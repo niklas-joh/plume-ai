@@ -35,4 +35,8 @@ describe( 'analytics-export workflow', () => {
 	it( 'uploads no artifact', () => {
 		expect( workflow ).not.toMatch( /upload-artifact/ );
 	} );
+
+	it( 'gates the BigQuery load on a non-dry-run (a dry run must write nothing)', () => {
+		expect( workflow ).toMatch( /Load into BigQuery[\s\S]*?if: \$\{\{ !inputs\.dry_run \}\}/ );
+	} );
 } );

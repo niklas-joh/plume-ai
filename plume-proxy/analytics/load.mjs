@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BQ_DATASET, PARTITION_EXPIRATION_SECONDS, TABLES, bigQuerySchema } from './columns.mjs';
 import { BqError, DEFAULT_PROJECT, failureMessage, isNotFound, runBq } from './bq.mjs';
-import { formatDay, parseDay } from './dates.mjs';
+import { DAY_MS, formatDay, parseDay } from './dates.mjs';
 
 /** @typedef {import('./columns.mjs').TableDef} TableDef */
 /** @typedef {import('./columns.mjs').SchemaField} SchemaField */
@@ -38,7 +38,6 @@ import { formatDay, parseDay } from './dates.mjs';
 export const VIEWS_DIR = path.join( path.dirname( fileURLToPath( import.meta.url ) ), 'views' );
 /** A day older than this may not be replaced by fewer rows (R6). */
 export const SHRINK_GUARD_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const HELP = `Usage: node plume-proxy/analytics/load.mjs <command> [options]
 

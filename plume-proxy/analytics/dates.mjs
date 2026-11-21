@@ -14,7 +14,8 @@ export const FIRST_RUN_DAYS = 90;
 /** Largest `--days` value accepted. */
 export const MAX_DAYS = 90;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Milliseconds in one UTC day. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Validate a `YYYY-MM-DD` string and return its UTC midnight in milliseconds.

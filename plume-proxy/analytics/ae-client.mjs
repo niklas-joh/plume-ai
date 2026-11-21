@@ -20,6 +20,7 @@ export const RETRY_DELAYS_MS = Object.freeze( [ 2000, 8000 ] );
 export const TIME_BOUNDS = Object.freeze( [ 'unix', 'string' ] );
 
 const ERROR_BODY_CHARS = 300;
+const SECONDS_PER_DAY = 86400;
 
 /** @type {SleepFn} */
 const defaultSleep = ( ms ) => new Promise( ( resolve ) => setTimeout( resolve, ms ) );
@@ -201,5 +202,5 @@ export async function fetchDay( {
 		return [ ...( await window( from, mid ) ), ...( await window( mid, to ) ) ];
 	};
 
-	return window( startSec, startSec + 86400 );
+	return window( startSec, startSec + SECONDS_PER_DAY );
 }

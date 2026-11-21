@@ -161,6 +161,23 @@ For the real-integration job in `pr-checks.yml` to run live API calls, these mus
 | `PLUME_CI_SITE_TOKEN` | Site token for proxy authentication in the `real-integration` job |
 | `PLUME_PROXY_URL` | Proxy endpoint URL used by the `real-integration` job |
 
+### Analytics export
+
+The daily BigQuery export (`.github/workflows/analytics-export.yml`) uses its own GitHub
+environment `analytics` (limited to `main`) and does nothing until the repository variable
+`ANALYTICS_EXPORT_ENABLED` is `true`. Only the owner can set it up; see
+[docs/analytics-setup.md](docs/analytics-setup.md) for every value.
+
+| Name | Kind | Where |
+|---|---|---|
+| `CLOUDFLARE_ANALYTICS_TOKEN` | Secret | Environment `analytics` (read-only Account Analytics token) |
+| `CLOUDFLARE_ACCOUNT_ID` | Variable | Environment `analytics` |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Variable | Environment `analytics` |
+| `GCP_SERVICE_ACCOUNT` | Variable | Environment `analytics` |
+| `ANALYTICS_EARLIEST_DATE` | Variable (required) | Environment `analytics` |
+| `ANALYTICS_AE_TIME_BOUNDS` | Variable (optional) | Environment `analytics` |
+| `ANALYTICS_EXPORT_ENABLED` | Variable | Repository |
+
 ## Release Process
 
 Releases are fully automated via semantic-release. Never bump version numbers manually.

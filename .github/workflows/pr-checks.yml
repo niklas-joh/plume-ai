@@ -63,6 +63,7 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             proxy:
               - 'plume-proxy/**'
+              - '.github/workflows/analytics-export.yml'
             autofix:
               - '.github/scripts/autofix-status*'
 

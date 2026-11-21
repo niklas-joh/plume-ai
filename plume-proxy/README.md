@@ -224,6 +224,20 @@ ORDER BY requests DESC
 The rate-limit `namespace_id`s in `wrangler.toml` (1101, 1102, 1201, 1202) must be
 unused elsewhere in the Cloudflare account.
 
+## Analytics export
+
+A scheduled GitHub Actions workflow (`.github/workflows/analytics-export.yml`) copies the
+production datasets `plume_metrics` and `plume_events` once a day into BigQuery
+(`plume_product`, EU), where partitions are kept for 730 days, and maintains the reporting
+views. The dev datasets (`plume_metrics_dev`, `plume_events_dev`) are never copied. The
+tooling lives in [`analytics/`](analytics/README.md) and is not part of the Worker bundle;
+changing it does not trigger a Worker deploy.
+
+When you add a slot to `src/metrics.ts` or `src/events.ts`, add the matching column at the
+end of its table in `analytics/columns.mjs` (the contract test fails otherwise); the next
+run adds the column in BigQuery. Owner setup and runbook:
+[`docs/analytics-setup.md`](../docs/analytics-setup.md).
+
 ## Reverting Claude-only
 
 The Claude-only behaviour from #1020 is temporary. It can be undone in two levels.

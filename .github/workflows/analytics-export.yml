@@ -66,7 +66,14 @@ jobs:
       # detects the first run, so the dry run copies the same days a real run would.
       - name: Check tables
         id: ensure
-        run: node plume-proxy/analytics/load.mjs ensure ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node plume-proxy/analytics/load.mjs ensure --dry-run
+          else
+            node plume-proxy/analytics/load.mjs ensure
+          fi
 
       # Inputs reach the script only through env and are validated in dates.mjs.
       - name: Export from Analytics Engine
@@ -85,4 +92,11 @@ jobs:
         run: node plume-proxy/analytics/load.mjs load --dir "$RUNNER_TEMP/analytics"
 
       - name: Apply views
-        run: node plume-proxy/analytics/load.mjs views ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node plume-proxy/analytics/load.mjs views --dry-run
+          else
+            node plume-proxy/analytics/load.mjs views
+          fi

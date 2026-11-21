@@ -13,10 +13,24 @@ describe( 'analytics-export workflow', () => {
 		expect( workflow ).not.toContain( 'ANALYTICS_BQ_VERBOSE' );
 	} );
 
-	it( 'interpolates no input into a run script except the fixed dry_run literal', () => {
-		for ( const line of lines.filter( ( l ) => /^\s*(- )?run:/.test( l ) ) ) {
-			const rest = line.replace( "${{ inputs.dry_run && '--dry-run' || '' }}", '' );
-			expect( rest ).not.toMatch( /\$\{\{/ );
+	it( 'interpolates no expression into any run script (values reach scripts only through env)', () => {
+		let inRun = false;
+		let runIndent = 0;
+		for ( const line of lines ) {
+			const indent = line.search( /\S/ );
+			const runStart = line.match( /^(\s*)(- )?run:\s*(.*)$/ );
+			if ( runStart ) {
+				inRun = true;
+				runIndent = runStart[ 1 ].length + ( runStart[ 2 ] ? 2 : 0 );
+				expect( runStart[ 3 ] ).not.toMatch( /\$\{\{/ );
+				continue;
+			}
+			if ( inRun && indent !== -1 && indent <= runIndent ) {
+				inRun = false;
+			}
+			if ( inRun ) {
+				expect( line ).not.toMatch( /\$\{\{/ );
+			}
 		}
 	} );
 

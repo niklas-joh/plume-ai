@@ -36,7 +36,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * digits. Because the width is fixed, MAX( sort_key ) over the posts with a gap
  * is the most recently modified one, ties broken by the highest ID, and the ID
  * is recovered with substr( $key, 19 ). That avoids one ORDER BY ... LIMIT 1
- * query per gap.
+ * query per gap. This matches the default sort of PostListTable.jsx (modified,
+ * descending), so the linked post is the one the list shows first. The list
+ * sorts by local `modified` with no ID tie-break, so the two can differ only on
+ * exact ties and for posts modified inside a DST change; that is expected.
  *
  * Capability approximation: the scope mirrors core map_meta_cap( 'edit_post' )
  * per post type and status (own posts, others' posts, published and private
@@ -221,7 +224,10 @@ final class ContentGaps {
 	 * Delete the cached counts, at most once per request.
 	 *
 	 * A single save can write several tracked meta rows; one delete is enough.
-	 * The guard resets whenever get_for_user() writes the cache again.
+	 * The guard resets whenever get_for_user() writes the cache again. In a
+	 * long-running process (a WP-CLI import), a web request can recompute the
+	 * cache after this process deleted it, and this process then skips further
+	 * deletes; per-entry expiry still bounds that staleness to TTL.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -429,6 +435,10 @@ final class ContentGaps {
 			. ' AND m.meta_key = %s AND CAST( m.meta_value AS UNSIGNED ) > 0 ) AS no_thumb'
 			. ' FROM %i p'
 			. ' WHERE ( ' . implode( ' OR ', $scope_sql ) . ' )'
+			// The LIMIT only stops MariaDB merging `g` into the outer query. Merged, it
+			// re-runs each NOT EXISTS once per outer reference (about 2.5 times the work).
+			// MySQL already materialises `g` because its select list has subqueries.
+			. ' LIMIT 18446744073709551615'
 			. ' ) g';
 
 		$args = array_merge(

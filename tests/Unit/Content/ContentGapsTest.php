@@ -231,6 +231,8 @@ class ContentGapsTest extends TestCase {
 		$this->assertSame( 17, substr_count( $sql, '%s' ) );
 		$this->assertSame( 0, substr_count( $sql, '%d' ) );
 		$this->assertSame( preg_match_all( '/%[isd]/', $sql ), count( $args ) );
+		// Keeps MariaDB from merging the derived table and re-running the subqueries.
+		$this->assertStringEndsWith( ' LIMIT 18446744073709551615 ) g', $sql );
 		$this->assertSame(
 			array_merge(
 				[ 'wp_postmeta', '_yoast_wpseo_title', 'rank_math_title' ],

@@ -278,6 +278,15 @@ describe( 'recordUsageBreakdown()', () => {
 		} );
 	} );
 
+	it( 'skips the KV round trip for a zero-credit continuation', async () => {
+		const env = makeEnv();
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
+		const put = vi.spyOn( env.USAGE_KV, 'put' );
+		await recordUsageBreakdown( env, TOKEN_A, month, 'chat', 0, false );
+		expect( get ).not.toHaveBeenCalled();
+		expect( put ).not.toHaveBeenCalled();
+	} );
+
 	it( 'overwrites a corrupt value', async () => {
 		const env = makeEnv();
 		await env.USAGE_KV.put( breakdownKey( TOKEN_A, month ), '{broken' );

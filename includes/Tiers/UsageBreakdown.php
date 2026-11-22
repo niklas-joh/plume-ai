@@ -121,7 +121,7 @@ final class UsageBreakdown {
 	 *         Normalised breakdown, or null when no valid month remains.
 	 */
 	private static function normalise( mixed $body ): ?array {
-		if ( ! is_array( $body ) || ! isset( $body['months'] ) || ! is_array( $body['months'] ) || ! array_is_list( $body['months'] ) ) {
+		if ( ! is_array( $body ) || ! isset( $body['months'] ) || ! is_array( $body['months'] ) || array_values( $body['months'] ) !== $body['months'] ) {
 			return null;
 		}
 

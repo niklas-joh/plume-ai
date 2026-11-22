@@ -282,6 +282,10 @@ export async function recordUsageBreakdown(
 	credits: number,
 	isAction: boolean
 ): Promise< void > {
+	// A zero-credit tool-result continuation changes nothing, so skip the KV round trip.
+	if ( credits <= 0 && ! isAction ) {
+		return;
+	}
 	try {
 		const key = breakdownKey( siteToken, month );
 		const stored = parseStoredBreakdown( await env.USAGE_KV.get( key ) ) ?? {
@@ -358,7 +362,7 @@ export async function handleUsageBreakdown(
 				);
 			} catch {
 				// eslint-disable-next-line no-console
-				console.warn( 'usage_breakdown: read failed' );
+				console.warn( 'usage_breakdown: read failed', { month } );
 				return null;
 			}
 		} )

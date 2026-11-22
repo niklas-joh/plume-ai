@@ -138,7 +138,7 @@ final class ContentGaps {
 	/**
 	 * Register the cache invalidation hooks.
 	 *
-	 * save_post also covers trash and untrash (both go through wp_update_post()),
+	 * The save_post hook also covers trash and untrash (both go through wp_update_post()),
 	 * status changes and scheduled publishing, so no trash hooks are added.
 	 *
 	 * @since NEXT_VERSION

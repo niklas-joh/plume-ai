@@ -14,6 +14,7 @@ import Screen from '../../shared/Screen';
 import { isOutOfCreditsError } from '../../shared/credits';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import { SURFACE_ADMIN_GENERATOR } from '../../shared/surfaces';
 
 const TONES = [
 	{ value: 'professional', label: __( 'Professional', 'plume' ) },
@@ -66,7 +67,7 @@ export default function GeneratorWizard() {
 			const res = await apiFetch( {
 				path: '/plume/v1/generate',
 				method: 'POST',
-				data: { ...form, surface: 'admin_generator' },
+				data: { ...form, surface: SURFACE_ADMIN_GENERATOR },
 			} );
 			setResult( res );
 			setStep( 3 );

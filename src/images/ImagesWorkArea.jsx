@@ -7,6 +7,7 @@ import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
+import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
 
 const {
 	nonce,
@@ -68,7 +69,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate } ) {
 					prompt,
 					aspect_ratio: aspectRatio,
 					count,
-					surface: 'admin_images',
+					surface: SURFACE_ADMIN_IMAGES,
 				},
 			} );
 			setImages( data.images ?? [] );

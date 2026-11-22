@@ -4,6 +4,7 @@ import { __ } from '@wordpress/i18n';
 import { FilePenLine, Minimize2, Wand2, Loader2 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
+import { SURFACE_EDITOR_BLOCK } from '../../shared/surfaces';
 
 // The reply replaces the block's text as-is, so the model must return the new
 // text and nothing else: an introduction ("Here is a rewritten version:") or
@@ -99,7 +100,7 @@ export default function BlockActions() {
 				method: 'POST',
 				data: {
 					content: action.prompt + blockText,
-					surface: 'editor_block',
+					surface: SURFACE_EDITOR_BLOCK,
 				},
 			} );
 			if ( ! res?.content ) {

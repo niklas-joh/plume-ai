@@ -7,6 +7,7 @@ import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { getErrorMessage } from '../../shared/errors';
 import { isOutOfCreditsError } from '../../shared/credits';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import { SURFACE_EDITOR_CHAT } from '../../shared/surfaces';
 
 /**
  * Compact chat interface embedded in the Block Editor plugin sidebar.
@@ -61,7 +62,7 @@ export default function MiniChat( { postId } ) {
 				data: {
 					content: text,
 					context_post_id: postId ?? 0,
-					surface: 'editor_chat',
+					surface: SURFACE_EDITOR_CHAT,
 				},
 			} );
 			setMessages( ( prev ) => [

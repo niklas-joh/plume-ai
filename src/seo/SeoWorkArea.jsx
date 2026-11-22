@@ -7,6 +7,7 @@ import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
+import { SURFACE_ADMIN_SEO } from '../shared/surfaces';
 
 const {
 	nonce,
@@ -96,7 +97,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate } ) {
 				url: `${ restUrl }/seo/generate`,
 				method: 'POST',
 				headers: { 'X-WP-Nonce': nonce },
-				data: { post_id: post.id, surface: 'admin_seo' },
+				data: { post_id: post.id, surface: SURFACE_ADMIN_SEO },
 			} );
 			setFields( {
 				meta_title: data.meta_title ?? '',

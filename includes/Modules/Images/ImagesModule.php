@@ -83,6 +83,7 @@ class ImagesModule {
 				'adminUrl'      => \esc_url_raw( \admin_url() ),
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
 				'imageProvider' => self::image_provider_status(),

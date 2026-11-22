@@ -14,6 +14,9 @@ if ( ! defined( 'PLUME_HTTP_TIMEOUT' ) ) {
 
 require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 
+// After the autoloader (and so Patchwork), so Brain Monkey can still redefine them.
+require_once __DIR__ . '/Helpers/wp-function-stubs.php';
+
 // Public website, as in plume.php (PrivacyPolicy::POLICY_URL and Utm need it).
 if ( ! defined( 'PLUME_WEBSITE_URL' ) ) {
 	define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );

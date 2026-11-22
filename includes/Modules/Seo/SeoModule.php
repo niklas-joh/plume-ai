@@ -19,6 +19,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Surface;
 use Plume\Tiers\TierManager;
 
 /**
@@ -116,6 +117,7 @@ class SeoModule {
 						'type'              => 'integer',
 						'sanitize_callback' => 'absint',
 					],
+					'surface' => Surface::rest_arg(),
 				],
 			]
 		);
@@ -213,11 +215,14 @@ class SeoModule {
 	 * @since 2.2.0 Returns the 'rate_limit_exceeded' error code (instead of
 	 *                      'provider_error') when the managed service's monthly credits
 	 *                      are exhausted.
-	 * @param int $post_id Post ID to generate metadata for.
-	 * @param int $user_id WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
+	 * @since NEXT_VERSION Accepts $surface.
+	 * @param int    $post_id Post ID to generate metadata for.
+	 * @param int    $user_id WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
+	 * @param string $surface Plugin screen the request came from (Surface::VALUES), for usage
+	 *                        statistics only; anything else is reported as ''.
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	public static function generate_for_post( int $post_id, int $user_id ): array|\WP_Error {
+	public static function generate_for_post( int $post_id, int $user_id, string $surface = '' ): array|\WP_Error {
 		$post = \get_post( $post_id );
 
 		if ( ! $post ) {
@@ -261,6 +266,7 @@ class SeoModule {
 			metadata:   [
 				'feature' => 'seo',
 				'post_id' => $post_id,
+				'surface' => Surface::normalise( $surface ),
 			],
 		);
 
@@ -307,19 +313,21 @@ class SeoModule {
 	 * @since 1.0.0
 	 * @since 2.2.0 Error bodies carry `message` and `code` alongside `error`;
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded'.
+	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
 	public static function handle_generate( \WP_REST_Request $request ): \WP_REST_Response {
 		$post_id = $request->get_param( 'post_id' );
 		$user_id = \get_current_user_id();
+		$surface = $request->get_param( 'surface' );
 
 		$post = \get_post( $post_id );
 		if ( ! $post ) {
 			return self::error_response( __( 'Post not found.', 'plume' ), 'not_found', 404 );
 		}
 
-		$result = self::generate_for_post( $post_id, $user_id );
+		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '' );
 		if ( \is_wp_error( $result ) ) {
 			$code_map = [
 				'not_found'           => 404,

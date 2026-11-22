@@ -60,26 +60,28 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Generate an image, recording an opt-in `ai_request` usage event.
 	 *
-	 * There is no retry, as before. The internal `turn_id` option is removed before the
-	 * provider sees the options.
+	 * There is no retry, as before. The internal `turn_id` and `surface` options are
+	 * removed before the provider sees the options.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $prompt  The image prompt.
-	 * @param array  $options Image generation options; `turn_id` groups the images of one request.
+	 * @param array  $options Image generation options; `turn_id` groups the images of one request,
+	 *                        `surface` is the plugin screen it came from (Surface::VALUES).
 	 * @return int Attachment ID.
 	 * @throws \Throwable Whatever do_generate_image() throws, unchanged.
 	 */
 	final public function generate_image( string $prompt, array $options = [] ): int {
 		$turn_id = is_string( $options['turn_id'] ?? null ) ? $options['turn_id'] : '';
-		unset( $options['turn_id'] );
+		$surface = is_string( $options['surface'] ?? null ) ? $options['surface'] : '';
+		unset( $options['turn_id'], $options['surface'] );
 		$started = hrtime( true );
 		try {
 			$attachment_id = $this->do_generate_image( $prompt, $options );
 		} catch ( \Throwable $e ) {
-			$this->record_image_request( null, $e, $started, $turn_id );
+			$this->record_image_request( null, $e, $started, $turn_id, $surface );
 			throw $e;
 		}
-		$this->record_image_request( $attachment_id, null, $started, $turn_id );
+		$this->record_image_request( $attachment_id, null, $started, $turn_id, $surface );
 		return $attachment_id;
 	}
 
@@ -353,6 +355,7 @@ abstract class AbstractProvider implements ProviderInterface {
 			$feature = (string) ( $request->metadata['feature'] ?? '' );
 			$model   = null !== $response && '' !== $response->model ? $response->model : $request->model;
 			$turn_id = is_string( $request->metadata['turn_id'] ?? null ) ? $request->metadata['turn_id'] : '';
+			$surface = is_string( $request->metadata['surface'] ?? null ) ? $request->metadata['surface'] : '';
 			// Proxy-route token counts are sent, except when the site turned off
 			// managed-service request statistics (#1076), so that switch keeps its meaning.
 			$zero_tokens = 'proxy' === $route && ! ProxyClient::shares_usage_stats();
@@ -368,6 +371,8 @@ abstract class AbstractProvider implements ProviderInterface {
 						'output_tokens'    => null === $response || $zero_tokens ? 0 : $response->completion_tokens,
 						'image_count'      => 0,
 						'attempts'         => max( 1, $attempts ),
+						// Not normalised here: EventSchema::sanitise() enforces Surface::VALUES.
+						'surface'          => $surface,
 					]
 				)
 			);
@@ -382,9 +387,10 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * @param \Throwable|null $error         Failure, when the call threw.
 	 * @param int             $started_ns    hrtime() at the start of the call.
 	 * @param string          $turn_id       Request group ID from the options.
+	 * @param string          $surface       Plugin screen from the options (since NEXT_VERSION).
 	 * @return void
 	 */
-	private function record_image_request( ?int $attachment_id, ?\Throwable $error, int $started_ns, string $turn_id ): void {
+	private function record_image_request( ?int $attachment_id, ?\Throwable $error, int $started_ns, string $turn_id, string $surface ): void {
 		if ( ! Telemetry::is_active() ) {
 			return;
 		}
@@ -402,6 +408,7 @@ abstract class AbstractProvider implements ProviderInterface {
 						'output_tokens'    => 0,
 						'image_count'      => null === $attachment_id ? 0 : 1,
 						'attempts'         => 1,
+						'surface'          => $surface,
 					]
 				)
 			);

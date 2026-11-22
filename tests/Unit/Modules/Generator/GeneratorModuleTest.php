@@ -177,6 +177,35 @@ class GeneratorModuleTest extends TestCase {
     }
 
     /**
+     * The wizard's surface reaches the managed-service request; a missing one is left out.
+     *
+     * @return void
+     */
+    public function test_handle_generate_sends_the_surface_param(): void {
+        $this->stub_managed_proxy( 429, [ 'error' => 'Monthly limit reached' ] );
+
+        $sent = [];
+        Functions\when( 'wp_remote_post' )->alias(
+            static function ( string $url, array $args ) use ( &$sent ) {
+                $sent[] = json_decode( $args['body'], true );
+                return [
+                    'response' => [ 'code' => 429 ],
+                    'body'     => '{}',
+                ];
+            }
+        );
+
+        $request = $this->make_request();
+        $request->set_param( 'surface', 'admin_generator' );
+        GeneratorModule::handle_generate( $request );
+        GeneratorModule::handle_generate( $this->make_request() );
+
+        self::assertSame( 'generator', $sent[0]['feature'] );
+        self::assertSame( 'admin_generator', $sent[0]['surface'] ?? null );
+        self::assertArrayNotHasKey( 'surface', $sent[1] );
+    }
+
+    /**
      * A long draft is given 120 s on the managed route.
      *
      * @since NEXT_VERSION

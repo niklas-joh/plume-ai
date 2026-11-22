@@ -455,6 +455,72 @@ class SeoModuleTest extends TestCase {
 	}
 
 	/**
+	 * Stub the out-of-credits managed proxy and capture the bodies sent to the Worker.
+	 *
+	 * @param array<int, array<string, mixed>> $bodies Receives each decoded request body.
+	 * @return void
+	 */
+	private function capture_managed_proxy_bodies( ?array &$bodies ): void {
+		$this->stub_managed_proxy_out_of_credits();
+		$bodies = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( $url, $args ) use ( &$bodies ) {
+				$bodies[] = json_decode( $args['body'], true );
+				return [
+					'response' => [ 'code' => 429 ],
+					'body'     => json_encode( [ 'error' => 'Monthly limit reached' ] ),
+				];
+			}
+		);
+	}
+
+	public function test_generate_for_post_sends_the_surface_with_the_seo_request(): void {
+		$this->capture_managed_proxy_bodies( $bodies );
+
+		SeoModule::generate_for_post( 1, 1, 'editor_chat' );
+		SeoModule::generate_for_post( 1, 1 );
+		SeoModule::generate_for_post( 1, 1, 'bogus' );
+
+		$this->assertCount( 3, $bodies );
+		$this->assertSame( 'seo', $bodies[0]['feature'] );
+		$this->assertSame( 'editor_chat', $bodies[0]['surface'] ?? null );
+		$this->assertArrayNotHasKey( 'surface', $bodies[1], 'The default parameter reports no surface.' );
+		$this->assertArrayNotHasKey( 'surface', $bodies[2], 'An unknown value is never sent.' );
+	}
+
+	public function test_handle_generate_passes_the_surface_param_on(): void {
+		$this->capture_managed_proxy_bodies( $bodies );
+
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_param( 'post_id', 1 );
+		$request->set_param( 'surface', 'admin_seo' );
+		SeoModule::handle_generate( $request );
+
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_param( 'post_id', 1 );
+		$request->set_param( 'surface', [ 'admin_seo' ] );
+		SeoModule::handle_generate( $request );
+
+		$this->assertSame( 'admin_seo', $bodies[0]['surface'] ?? null );
+		$this->assertArrayNotHasKey( 'surface', $bodies[1] );
+	}
+
+	public function test_seo_generate_route_accepts_a_coerced_surface_arg(): void {
+		$routes = [];
+		Functions\when( 'register_rest_route' )->alias(
+			function ( $ns, $route, $options ) use ( &$routes ) {
+				$routes[ $route ] = $options;
+			}
+		);
+		Functions\when( '__' )->returnArg();
+
+		SeoModule::register_routes();
+
+		$this->assertSame( \Plume\Telemetry\Surface::rest_arg(), $routes['/seo/generate']['args']['surface'] ?? null );
+		$this->assertArrayNotHasKey( 'surface', $routes['/seo/apply']['args'] ?? [] );
+	}
+
+	/**
 	 * The REST body must carry `code` and `message`: apiFetch rejects with the
 	 * parsed body only, so the client cannot see the HTTP status.
 	 *

@@ -193,6 +193,7 @@ class OpenAIProvider extends AbstractProvider {
 			'max_tokens' => $request->max_tokens,
 			'system'     => '' !== $request->system ? $this->build_system_field( $request->system ) : null,
 			'timeout'    => $request->timeout > 0 ? $request->timeout : null,
+			'surface'    => is_string( $request->metadata['surface'] ?? null ) ? $request->metadata['surface'] : '',
 		];
 		$options     = array_filter( $raw_options, fn( $v ) => null !== $v );
 		if ( ! empty( $request->tools ) ) {

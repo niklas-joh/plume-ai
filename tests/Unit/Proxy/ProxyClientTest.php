@@ -486,4 +486,64 @@ class ProxyClientTest extends TestCase {
 	public function test_chat_omits_no_stats_header_when_option_never_saved(): void {
 		$this->assertArrayNotHasKey( 'X-Plume-No-Stats', $this->chat_headers_with_share_option( null ) );
 	}
+
+	// ── Plugin screen (surface) ─────────────────────────────────────────────────
+
+	/**
+	 * Send a chat request with the given options and stored opt-out value and return
+	 * the decoded JSON body chat() sends to the Worker.
+	 *
+	 * @param array<string, mixed> $options Options passed to chat().
+	 * @param mixed                $share   Stored value of the opt-out option, or null when unset.
+	 * @return array<string, mixed>
+	 */
+	private function chat_body( array $options, mixed $share = null ): array {
+		$this->stub_site_options( $share );
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		$sent = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( $url, $args ) use ( &$sent ) {
+				$sent = $args;
+				return [];
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'content' => 'hello' ] ) );
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+
+		ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat', $options );
+
+		return json_decode( $sent['body'], true );
+	}
+
+	public function test_chat_sends_an_allow_listed_surface(): void {
+		$this->assertSame( 'editor_chat', $this->chat_body( [ 'surface' => 'editor_chat' ] )['surface'] ?? null );
+	}
+
+	/**
+	 * @dataProvider unsent_surfaces
+	 */
+	public function test_chat_leaves_out_an_empty_or_unknown_surface( mixed $surface ): void {
+		$this->assertArrayNotHasKey( 'surface', $this->chat_body( [ 'surface' => $surface ] ) );
+	}
+
+	public static function unsent_surfaces(): array {
+		return [
+			'empty'      => [ '' ],
+			'unknown'    => [ 'bogus' ],
+			'wrong case' => [ 'Editor_Chat' ],
+			'array'      => [ [ 'editor_chat' ] ],
+		];
+	}
+
+	public function test_chat_body_is_unchanged_without_a_surface_option(): void {
+		$this->assertSame( [ 'messages', 'provider', 'feature' ], array_keys( $this->chat_body( [] ) ) );
+	}
+
+	public function test_chat_leaves_out_the_surface_when_the_site_does_not_share_statistics(): void {
+		// update_option( false ) is read back by WordPress as an empty string.
+		$this->assertArrayNotHasKey( 'surface', $this->chat_body( [ 'surface' => 'editor_chat' ], '' ) );
+	}
 }

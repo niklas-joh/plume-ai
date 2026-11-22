@@ -1,6 +1,6 @@
 # Spec: stream Chat replies and Generator drafts (#1044)
 
-Status: draft for validator and owner review. Docs only. Based on `origin/main` @ 549f38e.
+Status: approved by the owner on 2026-11-22 (decisions in section 11). Docs only. Written against `main` @ 549f38e.
 
 ## 0. Decisions at a glance
 

@@ -28,6 +28,14 @@ describe( 'buildSql', () => {
 		expect( sql.trim().endsWith( 'FORMAT JSONEachRow' ) ).toBe( true );
 	} );
 
+	it( 'orders by the selected ts alias, never by timestamp (Analytics Engine returns 422)', () => {
+		for ( const style of [ 'unix', 'string' ] ) {
+			const sql = buildSql( PROXY_REQUESTS, DAY_START, DAY_START + 86400, 5, style );
+			expect( sql ).toContain( '\nORDER BY ts\n' );
+			expect( sql ).not.toMatch( /ORDER BY[^\n]*timestamp/ );
+		}
+	} );
+
 	it( 'supports the string bound form with an explicit UTC zone', () => {
 		const sql = buildSql( PROXY_REQUESTS, DAY_START, DAY_START + 86400, 5, 'string' );
 		expect( sql ).toContain( "timestamp >= toDateTime('2026-11-20 00:00:00', 'Etc/UTC')" );

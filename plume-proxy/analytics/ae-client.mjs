@@ -76,7 +76,9 @@ export function buildSql( def, startSec, endSec, limit, style = 'unix' ) {
 		`FROM ${ def.aeDataset }`,
 		`WHERE timestamp >= ${ bound( startSec, style ) }`,
 		`  AND timestamp < ${ bound( endSec, style ) }`,
-		'ORDER BY timestamp',
+		// Analytics Engine rejects ORDER BY on `timestamp` itself (HTTP 422, "unable to find
+		// type of column") when only toUnixTimestamp(timestamp) is selected; the alias works.
+		'ORDER BY ts',
 		`LIMIT ${ limit }`,
 		'FORMAT JSONEachRow',
 	].join( '\n' );

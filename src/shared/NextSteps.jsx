@@ -62,14 +62,20 @@ export default function NextSteps( {
 									className={ stepClass }
 									href={ step.href }
 									{ ...( step.newTab
-										? { target: '_blank', rel: 'noreferrer' }
+										? {
+												target: '_blank',
+												rel: 'noreferrer',
+											}
 										: {} ) }
 								>
 									{ step.label }
 									{ step.newTab && ' ' }
 									{ step.newTab && (
 										<span className="screen-reader-text">
-											{ __( '(opens in a new tab)', 'plume' ) }
+											{ __(
+												'(opens in a new tab)',
+												'plume'
+											) }
 										</span>
 									) }
 								</a>

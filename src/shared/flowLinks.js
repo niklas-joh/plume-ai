@@ -20,7 +20,7 @@ export const FLOW_POST_TYPES = Object.freeze( [ 'post', 'page' ] );
  *
  * Strict on purpose: `parseInt( '12abc' )` would quietly deep-link to post 12.
  *
- * @param {*} value Candidate id.
+ * @param {number|string|null|undefined} value Candidate id.
  * @return {number} Positive integer id, or 0 when the value is not one.
  */
 export function toPostId( value ) {
@@ -42,10 +42,10 @@ export function toPostId( value ) {
  * rather than `''` so callers can drop unavailable steps with one truthiness
  * check.
  *
- * @param {string} screen            One of FLOW_SCREENS.
- * @param {*}      postId            Post id (number or digit string).
- * @param {Object} [options]
- * @param {string} [options.postType] Post type, when known; types the lists do not show get no link.
+ * @param {string}        screen             One of FLOW_SCREENS.
+ * @param {number|string} postId             Post id (number or digit string).
+ * @param {Object}        [options]
+ * @param {string}        [options.postType] Post type, when known; types the lists do not show get no link.
  * @return {?string} Screen URL with the post arg, or null when the link must not render.
  */
 export function buildFlowUrl( screen, postId, { postType } = {} ) {
@@ -65,7 +65,7 @@ export function buildFlowUrl( screen, postId, { postType } = {} ) {
 /**
  * Block editor URL for a post.
  *
- * @param {*} postId Post id (number or digit string).
+ * @param {number|string} postId Post id (number or digit string).
  * @return {?string} Editor URL, or null for an invalid id.
  */
 export function buildEditUrl( postId ) {

@@ -28,16 +28,18 @@ const EMPTY_FIELDS = {
  *
  * Generates meta title, OG description, excerpt, and alt text in one request.
  * A re-generate guard (`confirmReplace`) prevents accidental overwrites of
- * already-generated fields. On apply, the work area closes and the parent
- * table row is patched with updated `plume_seo_status` values.
+ * already-generated fields. On apply, the parent table row is patched with
+ * updated `plume_seo_status` values and the parent shows next steps (or closes
+ * the row when it offers none).
  *
  * @param {Object}   props
- * @param {Object}   props.post      WordPress post object; must include `plume_seo_status`.
- * @param {Function} props.onClose   Called when the work area should be dismissed.
- * @param {Function} props.onUpdate  Called with a partial post patch after SEO fields are applied.
+ * @param {Object}   props.post     WordPress post object; must include `plume_seo_status`.
+ * @param {Function} props.onClose  Called when the work area should be dismissed.
+ * @param {Function} props.onUpdate Called with a partial post patch after SEO fields are applied.
+ * @param {Function} [props.onDone] Called after a successful apply; falls back to `onClose`.
  * @return {ReactElement}
  */
-export default function SeoWorkArea( { post, onClose, onUpdate } ) {
+export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ fields, setFields ] = useState( EMPTY_FIELDS );
 	const [ hasGenerated, setHasGenerated ] = useState( false );
 	const [ confirmReplace, setConfirmReplace ] = useState( false );
@@ -149,7 +151,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate } ) {
 						: { status: 'empty', value: '' },
 				},
 			} );
-			onClose();
+			( onDone ?? onClose )();
 		} catch ( e ) {
 			setError( getErrorMessage( e, __( 'Apply failed.', 'plume' ) ) );
 		} finally {

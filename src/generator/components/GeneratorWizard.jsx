@@ -145,6 +145,7 @@ export default function GeneratorWizard() {
 						<NextSteps
 							className="plume-generator__next-steps"
 							primaryClassName="components-button is-primary"
+							buttonClassName="components-button is-secondary"
 							steps={ [
 								{
 									key: 'editor',

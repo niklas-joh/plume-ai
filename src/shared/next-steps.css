@@ -49,6 +49,13 @@
 	margin-top: var(--space-4);
 }
 
+/* Done panel in the SEO/Images list: same inset and surface as the work area
+   it replaces (the row's td has no padding). */
+.plume-work-row__done {
+	padding: var(--space-4) var(--space-5);
+	background: var(--color-surface);
+}
+
 /* Deep link to a post that is not in the list. */
 .plume-list-notice {
 	margin: 0 0 var(--space-3);

@@ -537,7 +537,11 @@ function PostRow( {
 			{ done && ! expanded && (
 				<tr className="plume-work-row plume-work-row--done">
 					<td colSpan={ colSpan }>
-						<div ref={ doneRef } tabIndex={ -1 }>
+						<div
+							className="plume-work-row__done"
+							ref={ doneRef }
+							tabIndex={ -1 }
+						>
 							{ doneContent }
 						</div>
 					</td>

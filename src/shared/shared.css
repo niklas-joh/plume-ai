@@ -254,3 +254,17 @@
 		display: table-header-group;
 	}
 }
+
+/* Column widths for the fixed-layout table; the header row only shows from
+   783px. Layout widths, not spacing, so they are not tokens. */
+.plume-post-list__col--type {
+	width: 70px;
+}
+
+.plume-post-list__col--updated {
+	width: 90px;
+}
+
+.plume-post-list__col--actions {
+	width: 120px;
+}

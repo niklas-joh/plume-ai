@@ -23,7 +23,7 @@ const IMAGES_TABS = [
 const IMAGES_COLUMNS = [
 	{
 		label: __( 'Featured Image', 'plume' ),
-		width: 180,
+		className: 'plume-post-list__col--featured-image',
 		render: ( post ) => <ImagesBadge post={ post } />,
 	},
 ];

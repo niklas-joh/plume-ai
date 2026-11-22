@@ -17,7 +17,7 @@ const PER_PAGE = 20;
  * @param {Object}   props
  * @param {Array}    props.tabs      Tab definitions: `[{ id, label, filter }]` where `filter` is a predicate on a post object.
  * @param {Function} props.WorkArea  Component rendered in the expanded work-area row; receives `{ post, onClose, onUpdate }`.
- * @param {Array}    [props.columns] Optional extra column definitions: `[{ label, render, width? }]`.
+ * @param {Array}    [props.columns] Optional extra column definitions: `[{ label, render, className? }]`. `className` goes on the column's `<th>`; set the width in CSS.
  * @return {ReactElement}
  *
  * @example
@@ -172,21 +172,18 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 				<thead>
 					<tr>
 						<th>{ __( 'Title', 'plume' ) }</th>
-						<th style={ { width: 70 } }>
+						<th className="plume-post-list__col--type">
 							{ __( 'Type', 'plume' ) }
 						</th>
 						{ columns.map( ( col ) => (
-							<th
-								key={ col.label }
-								style={ col.width ? { width: col.width } : {} }
-							>
+							<th key={ col.label } className={ col.className }>
 								{ col.label }
 							</th>
 						) ) }
-						<th style={ { width: 90 } }>
+						<th className="plume-post-list__col--updated">
 							{ __( 'Updated', 'plume' ) }
 						</th>
-						<th style={ { width: 120 } }></th>
+						<th className="plume-post-list__col--actions"></th>
 					</tr>
 				</thead>
 				<tbody>

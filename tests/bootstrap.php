@@ -14,7 +14,10 @@ if ( ! defined( 'PLUME_HTTP_TIMEOUT' ) ) {
 
 require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 
-// After the autoloader (and so Patchwork), so Brain Monkey can still redefine them.
+// Brain Monkey only loads Patchwork in the first Monkey\setUp(), which is too late
+// for a function declared here: Patchwork can redefine only functions in files it
+// has instrumented, so load it first and Functions\expect() still works on them.
+require_once dirname( __DIR__ ) . '/vendor/antecedent/patchwork/Patchwork.php';
 require_once __DIR__ . '/Helpers/wp-function-stubs.php';
 
 // Public website, as in plume.php (PrivacyPolicy::POLICY_URL and Utm need it).

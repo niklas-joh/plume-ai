@@ -5,6 +5,7 @@ import { createHmac } from 'crypto';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import { breakdownKey, recentMonthKeys } from '../src/usageBreakdown';
 import type { SiteRecord } from '../src/types';
 
 const TEST_TOKEN =
@@ -312,6 +313,33 @@ describe( '/dev/reset-usage', () => {
 			`usage:${ TEST_TOKEN }:${ month }`
 		);
 		expect( stored ).toBe( '0' );
+	} );
+
+	it( "also clears this month's usage breakdown, and only this month's", async () => {
+		const env = makeDevEnv();
+		await seedSite( env );
+
+		const month = currentMonthKey();
+		const [ , previous ] = recentMonthKeys( new Date() );
+		const value = JSON.stringify( {
+			v: 1,
+			features: { chat: { credits: 5, actions: 2 } },
+		} );
+		await env.USAGE_KV.put( breakdownKey( TEST_TOKEN, month ), value );
+		await env.USAGE_KV.put( breakdownKey( TEST_TOKEN, previous ), value );
+
+		const res = await worker.fetch(
+			makeDevRequest( '/dev/reset-usage', '{}' ),
+			env,
+			makeCtx()
+		);
+		expect( res.status ).toBe( 200 );
+		expect(
+			await env.USAGE_KV.get( breakdownKey( TEST_TOKEN, month ) )
+		).toBeNull();
+		expect(
+			await env.USAGE_KV.get( breakdownKey( TEST_TOKEN, previous ) )
+		).toBe( value );
 	} );
 } );
 

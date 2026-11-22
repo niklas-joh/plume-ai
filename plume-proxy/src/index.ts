@@ -39,11 +39,22 @@ import {
 // TEMPORARY(#1020): Claude substitution of disabled providers.
 // On removal: delete this import together with src/substitution.ts.
 import { substituteRoute, toClaudeRequest } from './substitution';
+import {
+	VALID_FEATURES,
+	breakdownKey,
+	countsAsAction,
+	deferTask,
+	handleUsageBreakdown,
+	monthKeyFor,
+	recordUsageBreakdown,
+} from './usageBreakdown';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
 // Flat per-call credit cost for non-chat features. Chat is special-cased
 // (token-weighted) in handleChatProxy; everything else is a fixed lookup.
+// Any new path that charges these (e.g. a future /v1/images) must also call
+// recordUsageBreakdown(), the single write point for the #860 breakdown.
 const FLAT_FEATURE_CREDITS: Record<
 	Exclude< ProxyRequest[ 'feature' ], 'chat' >,
 	number
@@ -739,7 +750,7 @@ export default {
 			if ( request.method !== 'POST' ) {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
 			}
-			return handleChatProxy( request, env );
+			return handleChatProxy( request, env, ctx );
 		}
 
 		if ( pathname === '/v1/events' ) {
@@ -754,6 +765,13 @@ export default {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
 			}
 			return handleConfig( request, env );
+		}
+
+		if ( pathname === '/v1/usage-breakdown' ) {
+			if ( request.method !== 'GET' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleUsageBreakdown( request, env );
 		}
 
 		return jsonResponse( { error: 'Not found' }, 404 );
@@ -918,14 +936,6 @@ const DEV_TIMESTAMP_WINDOW_S = 60;
 /** Valid tier values accepted by /dev/set-tier. */
 const VALID_TIERS: SiteTier[] = [ 'free', 'pro_managed', 'pro_byok' ];
 
-/** Valid feature values accepted by /v1/chat — kept in lockstep with ProxyRequest['feature']. */
-const VALID_FEATURES: ProxyRequest[ 'feature' ][] = [
-	'chat',
-	'generator',
-	'seo',
-	'images',
-];
-
 type DevAuthResult =
 	| { authenticated: true; site_token: string; record: SiteRecord }
 	| { authenticated: false; error: string; status: number };
@@ -1054,7 +1064,8 @@ async function handleDevSetTier(
 }
 
 /**
- * Zero out this month's credit counter for the authenticated site.
+ * Zero out this month's credit counter for the authenticated site, and clear
+ * this month's per-feature breakdown so devtools gets a clean slate.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -1070,10 +1081,12 @@ async function handleDevResetUsage(
 		return jsonResponse( { error: auth.error }, auth.status );
 	}
 
-	const key = `usage:${ auth.site_token }:${ getCurrentMonth() }`;
+	const month = getCurrentMonth();
+	const key = `usage:${ auth.site_token }:${ month }`;
 	await env.USAGE_KV.put( key, '0', {
 		expirationTtl: getSecondsUntilNextMonth(),
 	} );
+	await env.USAGE_KV.delete( breakdownKey( auth.site_token, month ) );
 
 	return jsonResponse( { ok: true, usage: 0 } );
 }
@@ -1082,6 +1095,9 @@ async function handleDevResetUsage(
  * Set this month's credit counter to an explicit value for the authenticated site.
  * Pass the tier's monthly limit (free=100, pro_managed=500) to simulate a
  * fully-exhausted quota.
+ *
+ * Leaves the per-feature breakdown untouched, so after this call the breakdown
+ * total no longer matches the primary total. Acceptable for a dev-only override.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -1126,16 +1142,19 @@ async function handleDevSetUsage(
  * datapoint for every exit path. Metrics never alter the response.
  *
  * @since NEXT_VERSION
- * @param {Request} request Incoming request.
- * @param {Env}     env     Worker environment.
+ * @param {Request}          request Incoming request.
+ * @param {Env}              env     Worker environment.
+ * @param {ExecutionContext} [ctx]   Execution context for post-response work. Optional
+ *                                   because unit tests call fetch() without one.
  * @return {Promise<Response>} Handler response.
  */
 async function handleChatProxy(
 	request: Request,
-	env: Env
+	env: Env,
+	ctx?: ExecutionContext
 ): Promise< Response > {
 	const metric = newChatMetric();
-	const response = await handleChatProxyInner( request, env, metric );
+	const response = await handleChatProxyInner( request, env, metric, ctx );
 	if ( ! statsOptedOut( request ) ) {
 		recordMetric( env, () =>
 			buildChatDataPoint( {
@@ -1148,10 +1167,22 @@ async function handleChatProxy(
 	return response;
 }
 
+/**
+ * Authenticate, validate, rate-limit, call the upstream provider and bill one
+ * `/v1/chat` request.
+ *
+ * @since NEXT_VERSION Takes the optional ctx and records the per-feature breakdown.
+ * @param {Request}          request Incoming request.
+ * @param {Env}              env     Worker environment.
+ * @param {ChatMetric}       metric  Metric filled in for handleChatProxy() to record.
+ * @param {ExecutionContext} [ctx]   Execution context for the deferred breakdown write.
+ * @return {Promise<Response>} Handler response.
+ */
 async function handleChatProxyInner(
 	request: Request,
 	env: Env,
-	metric: ChatMetric
+	metric: ChatMetric,
+	ctx?: ExecutionContext
 ): Promise< Response > {
 	try {
 		const auth = await authenticateRequest( request, env );
@@ -1326,6 +1357,21 @@ async function handleChatProxyInner(
 		metric.toolCalls = normalized.tool_calls?.length ?? 0;
 
 		await updateUsage( siteToken, rawContribution, env );
+
+		// After the charge is stored nothing below can turn this into an error, so
+		// every billed call is recorded and no rejected one is. Deferred so the
+		// display-only breakdown never delays or fails the response.
+		deferTask(
+			ctx,
+			recordUsageBreakdown(
+				env,
+				siteToken,
+				getCurrentMonth(),
+				feature,
+				creditsCharged,
+				countsAsAction( feature, body.messages )
+			)
+		);
 
 		const responseData: Record< string, unknown > = {
 			content: normalized.content,
@@ -1519,11 +1565,7 @@ export function resolveDefaultModel(
 }
 
 function getCurrentMonth(): string {
-	const now = new Date();
-	return `${ now.getFullYear() }-${ String( now.getMonth() + 1 ).padStart(
-		2,
-		'0'
-	) }`;
+	return monthKeyFor( new Date() );
 }
 
 function getSecondsUntilNextMonth(): number {

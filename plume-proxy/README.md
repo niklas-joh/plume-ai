@@ -169,6 +169,65 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and
 `models` are all `null` (BYOK sites never use the proxy).
 
+## `GET /v1/usage-breakdown`
+
+Bearer-authenticated and read-only (#860). Returns the site's credits and actions per
+feature for the current month and the two before it, newest first:
+
+```json
+{
+  "months": [
+    {
+      "month": "2026-11",
+      "recorded": true,
+      "features": {
+        "chat":      { "credits": 42, "actions": 17 },
+        "generator": { "credits": 30, "actions": 3 },
+        "seo":       { "credits": 4,  "actions": 4 },
+        "images":    { "credits": 0,  "actions": 0 }
+      }
+    },
+    { "month": "2026-10", "recorded": true,  "features": { "…": "all four features" } },
+    { "month": "2026-09", "recorded": false, "features": { "…": "all four at 0" } }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `month` | `YYYY-MM` (UTC), the same month as the `usage:` key. |
+| `recorded` | `false` when the month has no stored breakdown: before this was deployed, no billed calls, or an expired or corrupt value. |
+| `features` | Always all four features, zero-filled. |
+| `credits` | Sum of each call's whole `credits_charged`. Across features this equals the rounded-up primary total, apart from lost concurrent increments (see below). |
+| `actions` | User-visible actions. Every billed generator, SEO or image call is one; a chat call counts only when it is a fresh user turn, not a tool-result continuation of the agentic loop. |
+
+There is no `total`: the plugin computes it from the features. Every key is built only
+from the authenticated token; the query string and body are ignored. Any tier may call
+it (a `pro_byok` site simply has no data). `405` for anything but `GET`, `401` for a
+missing or unknown token. A failed KV read for one month reports that month as
+`recorded: false` instead of failing the request.
+
+### KV key
+
+| | |
+|---|---|
+| Key | `usage-breakdown:{siteToken}:{YYYY-MM}`, separate from `usage:{siteToken}:{YYYY-MM}`, which stays a bare float read by the rate check. |
+| Value | `{ "v": 1, "features": { "chat": { "credits": n, "actions": n }, … } }`, only the features used. |
+| Expiry | Absolute: 00:00 UTC on the 1st of the month three months later (`2026-11` expires on `2027-02-01`). |
+| Written by | `recordUsageBreakdown()`, deferred with `ctx.waitUntil()` after each billed `/v1/chat` call. No write on any rejected or failed call. Any new path that charges credits must call it too. |
+
+The breakdown is **display-only** and the write is a non-atomic read-modify-write, like the
+primary key (#665, #312). Concurrent calls for one site, most often the back-to-back calls
+of one chat agentic loop, can lose an increment, so it can only under-count. A failed write
+is logged (`usage_breakdown: write failed`, no token) and never affects the response.
+
+Each billed call now costs one extra KV read and one extra KV write. On Workers Paid that is
+negligible; on Workers Free (1,000 KV writes a day) it roughly halves the number of billed
+calls a day before KV writes run out.
+
+`/dev/reset-usage` also deletes the current month's breakdown; `/dev/set-usage` leaves it
+untouched, so after it the breakdown no longer matches the primary total.
+
 ## `POST /v1/events`
 
 Opt-in product usage events from the plugin. A site only sends them after its owner

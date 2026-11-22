@@ -1,5 +1,6 @@
 @import "../styles/tokens.css";
 @import "../styles/animations.css";
+@import "./upgrade.css";
 
 :root {
 	--plume-sidebar-width: 220px;

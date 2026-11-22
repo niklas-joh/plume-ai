@@ -28,9 +28,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class TierStatusPage {
 
-	private const STYLE_HOOKS = [
-		'ai-mind_page_plume-upgrade',
-	];
+	/**
+	 * End of the Upgrade page's hook suffix. WordPress builds the prefix from
+	 * the (translated) parent menu title, so only the slug part is stable.
+	 */
+	private const HOOK_SUFFIX = '_page_plume-upgrade';
 
 	/**
 	 * Register WordPress hooks for the tier status page.
@@ -43,28 +45,41 @@ class TierStatusPage {
 	}
 
 	/**
-	 * Enqueue the admin stylesheet on the upgrade page only.
+	 * Enqueue the shared admin stylesheet on the upgrade page only.
+	 *
+	 * Only the stylesheet: the page is rendered in PHP, so the admin script
+	 * bundle is not needed.
 	 *
 	 * @since 1.2.0
+	 * @since NEXT_VERSION Matches the hook by page slug; enqueues the shared admin stylesheet.
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
 	 */
 	public static function enqueue_styles( string $hook ): void {
-		if ( ! in_array( $hook, self::STYLE_HOOKS, true ) ) {
+		if ( ! str_ends_with( $hook, self::HOOK_SUFFIX ) ) {
 			return;
 		}
+		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
+		$asset      = file_exists( $asset_file )
+			? require $asset_file
+			: [ 'version' => PLUME_VERSION ];
+
 		wp_enqueue_style(
-			'plume-admin-widgets',
-			PLUME_URL . 'assets/admin/plume-admin-widgets.css',
+			'plume-admin',
+			PLUME_URL . 'assets/admin/index.css',
 			[],
-			PLUME_VERSION
+			$asset['version']
 		);
 	}
 
 	/**
 	 * Render the Plan & Usage page for administrators.
 	 *
+	 * No `.wrap`: as on the React screens, core notices then stay above the
+	 * header instead of being moved under the first `.wrap h1`.
+	 *
 	 * @since 1.2.0
+	 * @since NEXT_VERSION Uses the shared page header and screen layout.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -78,9 +93,15 @@ class TierStatusPage {
 		$tier_label  = $tier_labels[ $tier ] ?? TierConfig::tier_label( $tier );
 		$registered  = SiteRegistration::is_registered();
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
-
+		<div id="plume-upgrade" class="plume-page">
+			<div class="plume-screen plume-screen--page plume-upgrade">
+			<?php
+			PageHeader::render(
+				get_admin_page_title(),
+				__( 'Your plan, credits and connection to the Plume service.', 'plume' )
+			);
+			?>
+			<div class="plume-screen__body">
 			<table class="form-table" role="presentation">
 				<tr>
 					<th scope="row"><?php esc_html_e( 'Current plan', 'plume' ); ?></th>
@@ -149,6 +170,8 @@ class TierStatusPage {
 				</a>
 			</p>
 			<?php endif; ?>
+			</div>
+			</div>
 		</div>
 		<?php
 	}

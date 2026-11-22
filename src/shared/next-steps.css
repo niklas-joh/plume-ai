@@ -43,6 +43,17 @@
 	align-items: center;
 }
 
+/* The Chat plan card's done state is a flex row. On phones the steps take a
+   line of their own, so "Post created." and "Edit post" keep one-line labels. */
+.plume-plan-card--done {
+	flex-wrap: wrap;
+}
+
+.plume-plan-card--done > .plume-next-steps--inline {
+	flex-basis: 100%;
+	margin-inline-start: 0;
+}
+
 /* Replaces the top margin the single generator link used to carry, on the
    wrapper so every step in the row lines up. */
 .plume-generator__next-steps {
@@ -74,6 +85,10 @@
 	/* Back to core button sizing. */
 	.wp-core-ui .plume-next-steps .plume-next-steps__actions > * {
 		min-height: 0;
+	}
+
+	.plume-plan-card--done > .plume-next-steps--inline {
+		flex-basis: auto;
 	}
 
 	/* The generator success block is centred; keep its steps centred too. */

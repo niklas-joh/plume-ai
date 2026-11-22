@@ -1186,7 +1186,7 @@ msgid "Share managed-service request statistics"
 msgstr ""
 
 #: assets/admin/index.js:14
-msgid "When you use the managed service, it records each request’s feature, model, tokens, credits and outcome for your site. Credits are still counted when this is off."
+msgid "When you use the managed service, it records each request’s feature and screen, model, tokens, credits and outcome for your site. Credits are still counted when this is off."
 msgstr ""
 
 #: assets/admin/index.js:14
@@ -2056,7 +2056,7 @@ msgid "This site uses the Plume AI plugin. Content you submit to its AI features
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:68
-msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics linked to this site's address: versions, language and plan, which AI features and providers are used, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
+msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics linked to this site's address: versions, language and plan, which AI features and providers are used, and from which plugin screens, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:69
@@ -2067,4 +2067,8 @@ msgstr ""
 #: includes/Telemetry/PrivacyPolicy.php:72
 #, php-format
 msgid "More information: %s"
+msgstr ""
+
+#: includes/Telemetry/Surface.php:79
+msgid "Plugin screen the request came from, used only for usage statistics."
 msgstr ""

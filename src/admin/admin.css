@@ -770,6 +770,7 @@ body:has(.plume-screen--app) #wpfooter {
 /* Shared base for any remaining raw <button> elements
    (attachment dismiss, etc.) */
 .plume-btn--ghost {
+	min-height: var(--plume-tap-target);
 	background: transparent;
 	color: var(--color-text-secondary);
 	border: 1px solid transparent;
@@ -782,6 +783,8 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-btn--icon {
+	min-width: var(--plume-tap-target);
+	min-height: var(--plume-tap-target);
 	padding: 0;
 	width: 36px;
 	height: 36px;
@@ -1123,6 +1126,7 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-btn--secondary {
+	min-height: var(--plume-tap-target);
 	font-size: 0.75rem;
 	font-weight: 500;
 	padding: var(--space-1) var(--space-3);
@@ -1140,8 +1144,10 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--color-text-primary);
 }
 
-/* ── Button shared base ── */
+/* ── Button shared base ──
+   Phone first: 44px tap targets, reset to desktop density from 783px. */
 .plume-btn {
+	min-height: var(--plume-tap-target);
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
@@ -1177,6 +1183,22 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-btn--sm {
 	font-size: var(--text-xs);
 	padding: 3px var(--space-2);
+}
+
+/* `auto` is the initial value, so the desktop reset is exact. The phone bar's
+   own 44px toggles below have two classes and keep their size. */
+@media (min-width: 783px) {
+
+	.plume-btn,
+	.plume-btn--ghost,
+	.plume-btn--secondary {
+		min-height: auto;
+	}
+
+	.plume-btn--icon {
+		min-width: auto;
+		min-height: auto;
+	}
 }
 
 /* 44px touch targets for the phone bar's drawer toggles. */

@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\UsageBreakdown;
 use Plume\Tiers\UsageTracker;
 
 /**
@@ -105,6 +106,7 @@ class UsageModule {
 	 * Return the current user's token usage summary.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Adds the site-wide per-feature 'breakdown' (null when unavailable).
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */
@@ -119,6 +121,9 @@ class UsageModule {
 				'limit'      => $usage['limit'],
 				'remaining'  => $usage['remaining'],
 				'can_use'    => $usage['can_use'],
+				// Only here, never in UsageTracker::get_usage(): that runs on every admin
+				// load and must not gain a network call.
+				'breakdown'  => UsageBreakdown::get(),
 			]
 		);
 	}

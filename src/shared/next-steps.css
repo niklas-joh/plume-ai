@@ -26,7 +26,17 @@
 	text-align: center;
 }
 
-/* Chat: keep the links in a wrapping row beside the existing button. */
+/* Chat: keep the links in a wrapping row beside the existing button. The
+   group flows inline after "View post" and is a flex item in the plan card. */
+.plume-next-steps--inline {
+	display: inline-block;
+	vertical-align: middle;
+}
+
+* + .plume-next-steps--inline {
+	margin-inline-start: var(--space-2);
+}
+
 .plume-next-steps--inline .plume-next-steps__actions {
 	flex-direction: row;
 	flex-wrap: wrap;

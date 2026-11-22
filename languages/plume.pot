@@ -285,6 +285,30 @@ msgstr ""
 msgid "No credit limit — using your own API key."
 msgstr ""
 
+#: includes/Content/ContentGapsRestController.php:78
+msgid "Sorry, you are not allowed to view this."
+msgstr ""
+
+#: includes/Content/ContentGapsRestController.php:154
+msgid "Whether the counts cover every post on the site or only the posts the current user may edit."
+msgstr ""
+
+#: includes/Content/ContentGapsRestController.php:160
+msgid "Post types included in the counts."
+msgstr ""
+
+#: includes/Content/ContentGapsRestController.php:166
+msgid "Number of posts included in the counts."
+msgstr ""
+
+#: includes/Content/ContentGapsRestController.php:172
+msgid "Count and first post for each gap type."
+msgstr ""
+
+#: includes/Content/ContentGapsRestController.php:178
+msgid "When the counts were computed (UTC)."
+msgstr ""
+
 #: includes/Modules/Chat/ChatRestController.php:233
 msgid "Failed to create conversation."
 msgstr ""

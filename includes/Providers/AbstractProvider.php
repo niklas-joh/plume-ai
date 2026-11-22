@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Proxy\ProxyClient;
 use Plume\Telemetry\ErrorCodes;
+use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 
 /**
@@ -72,7 +73,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 */
 	final public function generate_image( string $prompt, array $options = [] ): int {
 		$turn_id = is_string( $options['turn_id'] ?? null ) ? $options['turn_id'] : '';
-		$surface = is_string( $options['surface'] ?? null ) ? $options['surface'] : '';
+		$surface = Surface::from_metadata( $options );
 		unset( $options['turn_id'], $options['surface'] );
 		$started = hrtime( true );
 		try {
@@ -355,7 +356,7 @@ abstract class AbstractProvider implements ProviderInterface {
 			$feature = (string) ( $request->metadata['feature'] ?? '' );
 			$model   = null !== $response && '' !== $response->model ? $response->model : $request->model;
 			$turn_id = is_string( $request->metadata['turn_id'] ?? null ) ? $request->metadata['turn_id'] : '';
-			$surface = is_string( $request->metadata['surface'] ?? null ) ? $request->metadata['surface'] : '';
+			$surface = Surface::from_metadata( $request->metadata );
 			// Proxy-route token counts are sent, except when the site turned off
 			// managed-service request statistics (#1076), so that switch keeps its meaning.
 			$zero_tokens = 'proxy' === $route && ! ProxyClient::shares_usage_stats();

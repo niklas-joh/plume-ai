@@ -59,6 +59,21 @@ final class Surface {
 	}
 
 	/**
+	 * Read the `surface` from a metadata or options array, '' when absent or not a string.
+	 *
+	 * The value is intentionally left un-normalised: the schema (EventSchema::sanitise) and
+	 * ProxyClient::normalise deliberately own allow-list enforcement downstream, so this is
+	 * a pure shape helper, not a validator.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $metadata Request metadata or provider options.
+	 * @return string The raw surface string, or ''.
+	 */
+	public static function from_metadata( array $metadata ): string {
+		return is_string( $metadata['surface'] ?? null ) ? $metadata['surface'] : '';
+	}
+
+	/**
 	 * REST argument definition for `surface`, shared by every route that makes an AI request.
 	 *
 	 * There is deliberately no `enum` and never a `validate_callback`. With a custom

@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
+use Plume\Telemetry\Surface;
 
 /**
  * Handles completions, streaming, and key-aware routing for Anthropic Claude.
@@ -162,7 +163,7 @@ class ClaudeProvider extends AbstractProvider {
 			'max_tokens' => $request->max_tokens,
 			'system'     => '' !== $request->system ? $this->build_system_field( $request->system ) : null,
 			'timeout'    => $request->timeout > 0 ? $request->timeout : null,
-			'surface'    => is_string( $request->metadata['surface'] ?? null ) ? $request->metadata['surface'] : '',
+			'surface'    => Surface::from_metadata( $request->metadata ),
 		];
 		$options     = array_filter( $raw_options, fn( $v ) => null !== $v );
 		if ( ! empty( $request->tools ) ) {

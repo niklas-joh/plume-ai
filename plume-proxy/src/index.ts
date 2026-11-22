@@ -28,6 +28,7 @@ import {
 	type ChatMetric,
 } from './metrics';
 import { verifyHmac } from './signature';
+import { jsonResponse } from './http';
 import {
 	rawChatCreditUnits,
 	getCreditLimit,
@@ -1572,11 +1573,4 @@ function getSecondsUntilNextMonth(): number {
 	const now = new Date();
 	const next = new Date( now.getFullYear(), now.getMonth() + 1, 1 );
 	return Math.floor( ( next.getTime() - now.getTime() ) / 1000 );
-}
-
-function jsonResponse( data: unknown, status = 200 ): Response {
-	return new Response( JSON.stringify( data ), {
-		status,
-		headers: { 'Content-Type': 'application/json' },
-	} );
 }

@@ -17,6 +17,7 @@
 
 import type { Env, ProxyRequest } from './types';
 import { authenticateRequest } from './auth';
+import { jsonResponse } from './http';
 
 /**
  * A billable feature, as sent in the `/v1/chat` body.
@@ -349,7 +350,7 @@ export async function handleUsageBreakdown(
 ): Promise< Response > {
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token ) {
-		return reply( { error: 'Unauthorised' }, 401 );
+		return jsonResponse( { error: 'Unauthorised' }, 401 );
 	}
 	const siteToken = auth.site_token;
 
@@ -371,7 +372,7 @@ export async function handleUsageBreakdown(
 	const months: BreakdownMonth[] = monthKeys.map( ( month, i ) =>
 		toMonthEntry( month, stored[ i ] )
 	);
-	return reply( { months }, 200 );
+	return jsonResponse( { months }, 200 );
 }
 
 function toMonthEntry(
@@ -386,11 +387,4 @@ function toMonthEntry(
 		};
 	}
 	return { month, recorded: stored !== null, features };
-}
-
-function reply( data: unknown, status: number ): Response {
-	return new Response( JSON.stringify( data ), {
-		status,
-		headers: { 'Content-Type': 'application/json' },
-	} );
 }

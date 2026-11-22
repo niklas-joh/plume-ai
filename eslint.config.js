@@ -61,6 +61,7 @@ module.exports = [
 				'@wordpress/api-fetch',
 				'@wordpress/components',
 				'@wordpress/data',
+				'@wordpress/date',
 				'@wordpress/edit-post',
 				'@wordpress/i18n',
 				'@wordpress/plugins',

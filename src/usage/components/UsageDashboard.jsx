@@ -3,6 +3,9 @@ import { __, sprintf } from '@wordpress/i18n';
 import { BarChart2, Zap, Loader2 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
+import CreditActions from '../../shared/CreditActions';
+import { formatCreditsReset } from '../../shared/credits';
+import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 
@@ -12,6 +15,8 @@ import Screen from '../../shared/Screen';
  * Displays used, remaining, and monthly limit counts with a proportional
  * progress bar. When no limit applies (unlimited tier), the bar is hidden
  * and remaining shows ∞. The bar turns red when the limit is exhausted.
+ * The quota card shows the reset date and, when credits are low or used up,
+ * the ways forward.
  *
  * @return {ReactElement}
  */
@@ -70,13 +75,18 @@ export default function UsageDashboard() {
 		);
 	}
 
-	const { used, limit, can_use: canUse } = data;
+	const {
+		used,
+		limit,
+		can_use: canUse,
+		reset_at: resetAt = '',
+		is_low: isLow = false,
+	} = data;
 
 	const hasLimit = limit !== null && limit !== undefined;
-	const usedPct = hasLimit ? Math.min( 100, ( used / limit ) * 100 ) : 0;
 	// Round once so both cards derive from the same value and always sum to 100.
 	const usedPctRounded = hasLimit
-		? Math.min( 100, Math.round( usedPct ) )
+		? Math.min( 100, Math.round( ( used / limit ) * 100 ) )
 		: 0;
 
 	return (
@@ -112,38 +122,100 @@ export default function UsageDashboard() {
 			</div>
 
 			{ hasLimit && (
-				<div className="plume-usage__quota">
-					{ /* Native <progress>: the width is its value attribute, so
-					     no inline style is needed. Named and given a text value
-					     for assistive technology. */ }
-					<progress
-						className={ `plume-progress${
-							canUse ? '' : ' plume-progress--exhausted'
-						}` }
-						max={ 100 }
-						value={ usedPct }
-						aria-label={ __( 'Monthly credit usage', 'plume' ) }
-					>
-						{ usedPctRounded }%
-					</progress>
-					<p className="plume-usage__quota-text">
-						{ sprintf(
-							/* translators: 1: credits used, 2: monthly credit limit. */
-							__( '%1$s of %2$s credits used', 'plume' ),
-							used.toLocaleString(),
-							limit.toLocaleString()
-						) }
-					</p>
-					{ ! canUse && (
-						<p className="plume-usage__exhausted">
-							{ __(
-								'Monthly limit reached. Upgrade your plan to continue.',
-								'plume'
-							) }
-						</p>
-					) }
-				</div>
+				<UsageQuota
+					used={ used }
+					limit={ limit }
+					canUse={ canUse }
+					resetAt={ resetAt }
+					isLow={ isLow }
+					breakdown={ data.breakdown ?? null }
+				/>
 			) }
 		</Screen>
+	);
+}
+
+/**
+ * Quota bar, credit count, reset date and, when needed, the ways forward.
+ *
+ * Exhausted when the Worker says so (`can_use`, kept for compatibility although
+ * it is always true since 1.11.0) or when the counter has reached the limit.
+ * The per-user counter never exceeds the site total the Worker enforces, so it
+ * never claims exhaustion falsely.
+ *
+ * @param {Object}      props
+ * @param {number}      props.used        Credits used this month.
+ * @param {number}      props.limit       Monthly credit limit.
+ * @param {boolean}     props.canUse      `can_use` from the REST response.
+ * @param {string}      props.resetAt     ISO reset moment (`reset_at`).
+ * @param {boolean}     props.isLow       Low-credits flag (`is_low`).
+ * @param {Object|null} [props.breakdown] Reserved for the per-feature view (#860):
+ *                                        PR E sends it in `GET /usage` and renders it
+ *                                        below the quota text. Ignored while null.
+ * @return {ReactElement}
+ */
+function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
+	const usedPct = Math.min( 100, ( used / limit ) * 100 );
+	const exhausted = ! canUse || used >= limit;
+	const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
+		window.plumeData ?? {};
+
+	return (
+		<div className="plume-usage__quota">
+			{ /* Native <progress>: the width is its value attribute, so
+			     no inline style is needed. Named and given a text value
+			     for assistive technology. */ }
+			<progress
+				className={ `plume-progress${
+					exhausted ? ' plume-progress--exhausted' : ''
+				}` }
+				max={ 100 }
+				value={ usedPct }
+				aria-label={ __( 'Monthly credit usage', 'plume' ) }
+			>
+				{ Math.round( usedPct ) }%
+			</progress>
+			<p className="plume-usage__quota-text">
+				{ sprintf(
+					/* translators: 1: credits used, 2: monthly credit limit. */
+					__( '%1$s of %2$s credits used', 'plume' ),
+					used.toLocaleString(),
+					limit.toLocaleString()
+				) }
+			</p>
+			{ resetAt && (
+				<p className="plume-usage__reset">
+					{ formatCreditsReset( resetAt ) }
+				</p>
+			) }
+			{ exhausted && (
+				<div className="plume-usage__exhausted">
+					<p className="plume-usage__exhausted-text">
+						{ __(
+							'You’ve used all of this month’s credits.',
+							'plume'
+						) }
+					</p>
+					<CreditActions
+						websiteUrl={ websiteUrl }
+						screen="usage"
+						settingsUrl={ settingsUrl }
+						placement={ null }
+					/>
+				</div>
+			) }
+			{ isLow && ! exhausted && (
+				<p className="plume-usage__actions">
+					<CreditActions
+						websiteUrl={ websiteUrl }
+						screen="usage"
+						settingsUrl={ settingsUrl }
+						placement={ null }
+						utmContent="low_credits"
+						compact
+					/>
+				</p>
+			) }
+		</div>
 	);
 }

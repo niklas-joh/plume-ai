@@ -1,6 +1,7 @@
 import { CircleSlash } from 'lucide-react';
 import { __ } from '@wordpress/i18n';
-import { recordUpgradeClick, withUtm } from './telemetry';
+import CreditActions from './CreditActions';
+import { formatCreditsReset, getCreditStatus } from './credits';
 import './out-of-credits.css';
 
 /**
@@ -13,18 +14,22 @@ import './out-of-credits.css';
  * copy and CTA must make sense for an already-paying Pro Managed user too,
  * not just imply "upgrade from Free."
  *
- * The own-key link is the way forward that costs nothing, so it is offered
- * whenever the viewer can actually open Settings. `settingsUrl` is empty for
- * users without `manage_options`, and the link is then left out rather than
- * sending them to a "not allowed" page.
+ * Credits follow the UTC calendar month, not a subscription's billing cycle,
+ * so the copy says "this month" and names the day they reset.
+ *
+ * Both ways forward come from CreditActions: the own-key link for users who
+ * can open Settings (`settingsUrl` is empty without `manage_options`, and those
+ * users are asked to contact their administrator instead), and the pricing link.
  *
  * The pricing link carries UTM tags naming the screen, and a click records an
  * opt-in `upgrade_click` event (queued by the server only with consent).
  *
- * @param {Object} props
- * @param {string} props.websiteUrl    Base marketing-site URL (no trailing slash) used to build the pricing link.
- * @param {string} props.screen        Screen showing the notice: `'chat'`, `'editor'`, `'images'`, `'generator'` or `'seo'`.
- * @param {string} [props.settingsUrl] Plume settings URL; when non-empty, adds the "use your own API key" link.
+ * @param {Object}    props
+ * @param {string}    props.websiteUrl    Base marketing-site URL (no trailing slash) used to build the pricing link.
+ * @param {string}    props.screen        Screen showing the notice: `'chat'`, `'editor'`, `'images'`, `'generator'` or `'seo'`.
+ * @param {string}    [props.settingsUrl] Plume settings URL; when non-empty, adds the "use your own API key" link.
+ * @param {string}    [props.resetAt]     ISO reset moment; defaults to the localised `plumeData.creditStatus.reset_at`.
+ * @param {ReactNode} [props.children]    Extra content shown after the message.
  * @return {ReactElement}
  *
  * @example
@@ -38,36 +43,25 @@ export default function OutOfCreditsNotice( {
 	websiteUrl,
 	screen,
 	settingsUrl = '',
+	resetAt = getCreditStatus()?.reset_at ?? '',
+	children = null,
 } ) {
+	const resetSentence = formatCreditsReset( resetAt );
+
 	return (
 		<div className="plume-out-of-credits-banner">
-			<CircleSlash size={ 18 } />
+			<CircleSlash size={ 18 } aria-hidden="true" />
 			<span className="plume-out-of-credits-banner__text">
-				{ __(
-					'You’ve used all your credits for this billing period.',
-					'plume'
-				) }
+				{ __( 'You’ve used all of this month’s credits.', 'plume' ) }
+				{ resetSentence && ` ${ resetSentence }` }
+				{ children }
 			</span>
-			<span className="plume-out-of-credits-banner__actions">
-				{ settingsUrl && (
-					<a href={ settingsUrl }>
-						{ __( 'Use your own API key (free)', 'plume' ) }
-					</a>
-				) }
-				<a
-					href={ withUtm(
-						`${ websiteUrl }/pricing`,
-						screen,
-						'out_of_credits'
-					) }
-					className="button button-primary"
-					onClick={ () =>
-						recordUpgradeClick( 'out_of_credits', screen )
-					}
-				>
-					{ __( 'Get more credits →', 'plume' ) }
-				</a>
-			</span>
+			<CreditActions
+				websiteUrl={ websiteUrl }
+				screen={ screen }
+				settingsUrl={ settingsUrl }
+				placement="out_of_credits"
+			/>
 		</div>
 	);
 }

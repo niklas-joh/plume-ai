@@ -1,4 +1,5 @@
 import { __, sprintf } from '@wordpress/i18n';
+import { formatCreditsReset } from '../../shared/credits';
 
 /**
  * Compact usage widget embedded in the main Dashboard page.
@@ -13,12 +14,14 @@ import { __, sprintf } from '@wordpress/i18n';
  *                                    Only `tier_label` (the plan's display name) is shown;
  *                                    the `tier` slug is never rendered.
  *                                    When null or falsy the component renders nothing.
+ * @param {string}       [props.resetAt] ISO reset moment from `creditStatus.reset_at`; adds the
+ *                                    "Credits reset on …" line when set and a limit applies.
  * @return {ReactElement|null}
  *
  * @example
- * <UsageWidget usage={ data.usage ?? null } />
+ * <UsageWidget usage={ data.usage ?? null } resetAt={ data.creditStatus?.reset_at } />
  */
-export default function UsageWidget( { usage } ) {
+export default function UsageWidget( { usage, resetAt = '' } ) {
 	if ( ! usage ) {
 		return null;
 	}
@@ -29,6 +32,9 @@ export default function UsageWidget( { usage } ) {
 	const usedPct = hasLimit
 		? Math.min( 100, Math.round( ( used / limit ) * 100 ) )
 		: 0;
+	// can_use is always true since 1.11.0, so the counter decides; it never
+	// exceeds the site total the Worker enforces, so it never claims this falsely.
+	const exhausted = hasLimit && ( ! canUse || used >= limit );
 
 	return (
 		<div className="plume-usage-widget">
@@ -48,9 +54,9 @@ export default function UsageWidget( { usage } ) {
 			<div className="plume-usage-widget__value-row">
 				<span
 					className={ `plume-usage-widget__value${
-						canUse
-							? ''
-							: ' plume-usage-widget__value--limit-reached'
+						exhausted
+							? ' plume-usage-widget__value--limit-reached'
+							: ''
 					}` }
 				>
 					{ hasLimit ? usedPct + '%' : __( 'Unlimited', 'plume' ) }
@@ -73,23 +79,29 @@ export default function UsageWidget( { usage } ) {
 				</div>
 			) }
 
+			{ hasLimit && resetAt && (
+				<div className="plume-usage-widget__reset">
+					{ formatCreditsReset( resetAt ) }
+				</div>
+			) }
+
 			{ hasLimit && (
 				<div className="plume-usage-widget__bar-track">
 					<div
 						className={ `plume-usage-widget__bar-fill${
-							canUse
-								? ''
-								: ' plume-usage-widget__bar-fill--limit-reached'
+							exhausted
+								? ' plume-usage-widget__bar-fill--limit-reached'
+								: ''
 						}` }
 						style={ { width: `${ usedPct }%` } }
 					/>
 				</div>
 			) }
 
-			{ hasLimit && ! canUse && (
+			{ exhausted && (
 				<p className="plume-usage-widget__limit-message">
 					{ __(
-						'Monthly limit reached. Upgrade your plan to continue.',
+						'You’ve used all of this month’s credits.',
 						'plume'
 					) }
 				</p>

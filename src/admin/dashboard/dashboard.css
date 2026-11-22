@@ -19,6 +19,7 @@
 	border-radius: var(--radius);
 	padding: var(--space-2) var(--space-3);
 	display: flex;
+	flex-wrap: wrap; /* the actions drop below the text on a phone */
 	align-items: center;
 	gap: var(--space-3);
 	font-size: 0.75rem;
@@ -51,6 +52,11 @@
 	box-shadow: 0 0 5px rgba(220, 38, 38, 0.5);
 }
 
+.plume-dash-banner__text {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
 .plume-dash-banner__text strong {
 	color: var(--color-text-primary);
 	font-weight: 600;
@@ -63,8 +69,13 @@
 .plume-dash-banner__actions {
 	margin-left: auto;
 	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
 	gap: var(--space-1);
-	flex-shrink: 0;
+}
+
+.plume-dash-banner__ask {
+	color: var(--color-text-secondary);
 }
 
 /* ── Page body ──────────────────────────────────────────────────────────────── */
@@ -795,6 +806,12 @@
 	color: var(--color-text-muted);
 	margin-top: var(--space-0-5);
 	margin-bottom: var(--space-2);
+}
+
+.plume-usage-widget__reset {
+	margin-top: var(--space-0-5);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
 }
 
 .plume-usage-widget__bar-track {

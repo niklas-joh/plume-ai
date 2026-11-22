@@ -66,7 +66,8 @@ final class Surface {
 	 * run in the default rest_parse_request_arg()), so an `enum` would be dead data that
 	 * could drift from VALUES. A `validate_callback` would answer 400 for an unknown value,
 	 * and statistics must never break an AI request: normalise() turns it into '' instead.
-	 * `type` stays for the route schema only.
+	 * `type` stays for the route schema only. No translated `description`: routes are
+	 * registered before translations matter, and no other Plume route arg has one.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<string, mixed> Argument definition for register_rest_route().
@@ -76,7 +77,6 @@ final class Surface {
 			'type'              => 'string',
 			'default'           => '',
 			'sanitize_callback' => [ self::class, 'normalise' ],
-			'description'       => __( 'Plugin screen the request came from, used only for usage statistics.', 'plume' ),
 		];
 	}
 }

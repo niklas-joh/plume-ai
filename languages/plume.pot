@@ -2068,7 +2068,3 @@ msgstr ""
 #, php-format
 msgid "More information: %s"
 msgstr ""
-
-#: includes/Telemetry/Surface.php:79
-msgid "Plugin screen the request came from, used only for usage statistics."
-msgstr ""

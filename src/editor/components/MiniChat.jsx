@@ -58,7 +58,11 @@ export default function MiniChat( { postId } ) {
 			const res = await apiFetch( {
 				path: `/plume/v1/conversations/${ cid }/messages`,
 				method: 'POST',
-				data: { content: text, context_post_id: postId ?? 0 },
+				data: {
+					content: text,
+					context_post_id: postId ?? 0,
+					surface: 'editor_chat',
+				},
 			} );
 			setMessages( ( prev ) => [
 				...prev,

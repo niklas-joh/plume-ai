@@ -76,6 +76,13 @@ describe( 'GeneratorWizard — error handling', () => {
 		expect( container.textContent ).not.toContain(
 			'Generation failed. Please try again.'
 		);
+		const [ [ request ] ] = apiFetch.mock.calls;
+		expect( request.data ).toEqual(
+			expect.objectContaining( {
+				title: 'Ten tips for better sleep',
+				surface: 'admin_generator',
+			} )
+		);
 	} );
 
 	it( 'shows the out-of-credits notice when credits are exhausted', async () => {

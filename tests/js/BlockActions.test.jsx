@@ -199,6 +199,7 @@ describe( 'BlockActions', () => {
 		expect( request.data.content ).toMatch( /only the/i );
 		expect( request.data.content ).toMatch( /Markdown/ );
 		expect( request.data.content ).toContain( 'Old text' );
+		expect( request.data.surface ).toBe( 'editor_block' );
 	} );
 
 	it( 'deletes its throwaway conversation, whether the action worked or not', async () => {

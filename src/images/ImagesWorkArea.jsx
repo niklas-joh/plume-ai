@@ -64,7 +64,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate } ) {
 				url: `${ restUrl }/images/generate`,
 				method: 'POST',
 				headers: { 'X-WP-Nonce': nonce },
-				data: { prompt, aspect_ratio: aspectRatio, count },
+				data: {
+					prompt,
+					aspect_ratio: aspectRatio,
+					count,
+					surface: 'admin_images',
+				},
 			} );
 			setImages( data.images ?? [] );
 			if ( data.errors?.length ) {

@@ -312,6 +312,7 @@ export default function ReviewDrawer( {
 					provider: selectedProvider,
 					model: selectedModel,
 					context_post_id: currentPlan.post_id ?? 0,
+					surface: 'admin_chat',
 				},
 			} );
 

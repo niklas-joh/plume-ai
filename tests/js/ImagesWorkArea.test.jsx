@@ -94,6 +94,12 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 		expect( container.textContent ).toContain(
 			'You’ve used all your credits for this billing period.'
 		);
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+			expect.objectContaining( {
+				prompt: 'A sunset over mountains',
+				surface: 'admin_images',
+			} )
+		);
 	} );
 
 	it( 'renders the generic error message for a non-credits failure', async () => {

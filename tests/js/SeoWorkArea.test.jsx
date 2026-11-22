@@ -82,6 +82,10 @@ describe( 'SeoWorkArea — out-of-credits handling', () => {
 		expect(
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).not.toBeNull();
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			post_id: POST.id,
+			surface: 'admin_seo',
+		} );
 	} );
 
 	it( 'renders the generic error message for a non-credits failure', async () => {

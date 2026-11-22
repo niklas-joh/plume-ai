@@ -97,7 +97,10 @@ export default function BlockActions() {
 			const res = await apiFetch( {
 				path: `/plume/v1/conversations/${ conversationId }/messages`,
 				method: 'POST',
-				data: { content: action.prompt + blockText },
+				data: {
+					content: action.prompt + blockText,
+					surface: 'editor_block',
+				},
 			} );
 			if ( ! res?.content ) {
 				throw new Error(

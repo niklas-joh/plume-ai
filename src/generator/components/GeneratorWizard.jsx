@@ -66,7 +66,7 @@ export default function GeneratorWizard() {
 			const res = await apiFetch( {
 				path: '/plume/v1/generate',
 				method: 'POST',
-				data: form,
+				data: { ...form, surface: 'admin_generator' },
 			} );
 			setResult( res );
 			setStep( 3 );

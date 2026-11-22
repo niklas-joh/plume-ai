@@ -366,6 +366,7 @@ export default function ChatApp() {
 					provider: selectedProvider,
 					model: selectedModel,
 					context_post_id: contextPostId ?? attachedPost?.id ?? 0,
+					surface: 'admin_chat',
 				},
 			} );
 		} catch ( err ) {

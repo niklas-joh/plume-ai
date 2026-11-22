@@ -77,6 +77,14 @@ describe( 'MiniChat', () => {
 		await send( container, 'Tighten the intro' );
 
 		expect( container.textContent ).toContain( 'Here is a tighter intro.' );
+		const [ [ request ] ] = apiFetch.mock.calls.filter(
+			( [ args ] ) => args.path === '/plume/v1/conversations/3/messages'
+		);
+		expect( request.data ).toEqual( {
+			content: 'Tighten the intro',
+			context_post_id: 12,
+			surface: 'editor_chat',
+		} );
 	} );
 
 	it( 'shows why a message failed instead of going silent', async () => {

@@ -96,7 +96,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate } ) {
 				url: `${ restUrl }/seo/generate`,
 				method: 'POST',
 				headers: { 'X-WP-Nonce': nonce },
-				data: { post_id: post.id },
+				data: { post_id: post.id, surface: 'admin_seo' },
 			} );
 			setFields( {
 				meta_title: data.meta_title ?? '',

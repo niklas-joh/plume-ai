@@ -1,0 +1,66 @@
+/* Next-step actions shown after a result (Generator, SEO, Images, Chat).
+   Imported by NextSteps.jsx so every bundle that renders it gets the styles.
+   Layout only: the steps keep the button classes their screen passes in. */
+
+.plume-next-steps__message {
+	margin: 0 0 var(--space-2);
+}
+
+/* Phone first: steps stacked, full width. */
+.plume-next-steps__actions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+/* 44px tap targets on phones. Core's buttons.css gives `.wp-core-ui .button`
+   and `.wp-core-ui .button.button-small` a 40px minimum below 783px (up to
+   0,3,0 specificity), so this selector needs 0,3,0 too; it wins on source
+   order because plugin styles print after core's. */
+.wp-core-ui .plume-next-steps .plume-next-steps__actions > * {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	margin: 0;
+	text-align: center;
+}
+
+/* Chat: keep the links in a wrapping row beside the existing button. */
+.plume-next-steps--inline .plume-next-steps__actions {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+}
+
+/* Replaces the top margin the single generator link used to carry, on the
+   wrapper so every step in the row lines up. */
+.plume-generator__next-steps {
+	margin-top: var(--space-4);
+}
+
+/* Deep link to a post that is not in the list. */
+.plume-list-notice {
+	margin: 0 0 var(--space-3);
+	color: var(--color-text-secondary);
+}
+
+/* WordPress admin's desktop breakpoint. */
+@media (min-width: 783px) {
+
+	.plume-next-steps__actions {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+
+	/* Back to core button sizing. */
+	.wp-core-ui .plume-next-steps .plume-next-steps__actions > * {
+		min-height: 0;
+	}
+
+	/* The generator success block is centred; keep its steps centred too. */
+	.plume-generator__next-steps .plume-next-steps__actions {
+		justify-content: center;
+	}
+}

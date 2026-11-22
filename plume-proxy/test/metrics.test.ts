@@ -4,17 +4,20 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
 	BLOB,
 	DOUBLE,
+	SURFACES,
 	buildChatDataPoint,
 	buildRegisterDataPoint,
 	classifyChatOutcome,
 	errorCodeFromThrown,
 	newChatMetric,
+	normaliseSurface,
 	recordMetric,
 	siteKeyFromUrl,
 	statsOptedOut,
 } from '../src/metrics';
 import { makeEnv } from './helpers/kv-mock';
 import siteKeyCases from './fixtures/site-key-cases.json';
+import schema from '../src/event-schema.json';
 
 afterEach( () => {
 	vi.restoreAllMocks();
@@ -112,6 +115,7 @@ describe( 'data point builders', () => {
 			feature: 'chat',
 			provider: 'claude',
 			requestedProvider: 'openai',
+			surface: 'editor_block',
 			model: 'm',
 			tier: 'free',
 			errorCode: '',
@@ -133,6 +137,9 @@ describe( 'data point builders', () => {
 		expect( dp.blobs?.[ BLOB.PROVIDER ] ).toBe( 'claude' );
 		expect( dp.blobs?.[ BLOB.REQUESTED_PROVIDER ] ).toBe( 'openai' );
 		expect( BLOB.REQUESTED_PROVIDER ).toBe( 8 );
+		expect( dp.blobs?.[ BLOB.SURFACE ] ).toBe( 'editor_block' );
+		expect( BLOB.SURFACE ).toBe( 9 );
+		expect( dp.blobs ).toHaveLength( 10 );
 		expect( dp.blobs?.[ BLOB.MODEL ] ).toBe( 'm' );
 		expect( dp.blobs?.[ BLOB.TIER ] ).toBe( 'free' );
 		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'ok' );
@@ -165,8 +172,42 @@ describe( 'data point builders', () => {
 		expect( dp.blobs?.[ BLOB.EVENT ] ).toBe( 'register' );
 		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'registered' );
 		expect( dp.blobs?.[ BLOB.SITE_REF ] ).toBe( 'abc123def456' );
+		expect( dp.blobs?.[ BLOB.SURFACE ] ).toBe( '' );
+		expect( dp.blobs ).toHaveLength( 10 );
 		expect( dp.doubles?.[ DOUBLE.IS_NEW ] ).toBe( 1 );
 		expect( dp.doubles?.[ DOUBLE.HTTP_STATUS ] ).toBe( 201 );
+	} );
+} );
+
+describe( 'normaliseSurface', () => {
+	it( 'starts every chat metric without a surface', () => {
+		expect( newChatMetric().surface ).toBe( '' );
+	} );
+
+	it( 'keeps every allow-listed value', () => {
+		for ( const value of SURFACES ) {
+			expect( normaliseSurface( value ) ).toBe( value );
+		}
+	} );
+
+	it.each( [
+		[ 'wrong case', 'Editor_Block' ],
+		[ 'trailing space', 'editor_block ' ],
+		[ 'markup', '<script>' ],
+		[ 'long string', 'x'.repeat( 500 ) ],
+		[ 'empty string', '' ],
+		[ 'number', 123 ],
+		[ 'null', null ],
+		[ 'undefined', undefined ],
+		[ 'object', {} ],
+		[ 'array', [ 'editor_block' ] ],
+	] )( 'maps %s to an empty string', ( _label, value ) => {
+		expect( normaliseSurface( value ) ).toBe( '' );
+	} );
+
+	it( 'uses the plume_events list from event-schema.json, without duplicates', () => {
+		expect( [ ...SURFACES ] ).toEqual( schema.events.ai_request.surface.values );
+		expect( new Set( SURFACES ).size ).toBe( SURFACES.length );
 	} );
 } );
 

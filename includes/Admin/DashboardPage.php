@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Telemetry\Utm;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
@@ -93,29 +94,27 @@ class DashboardPage {
 	/**
 	 * Assemble the data object passed to the dashboard React app.
 	 *
-	 * Determines the upgrade banner state: free-tier users see a low-credits
-	 * nudge once their usage crosses 80% of their monthly limit; paid tiers
-	 * (pro_managed, pro_byok) never see the banner regardless of usage.
+	 * Determines the banner state: any tier with a monthly credit limit (free,
+	 * pro_managed) sees the low-credits banner once CreditStatus reports it low
+	 * (UsageTracker::LOW_CREDITS_THRESHOLD, metered default provider only);
+	 * pro_byok has no limit and never sees it.
 	 *
 	 * @since 1.0.0
 	 * @since 1.11.0 Removed the ProviderSettings/own-API-key lookup — that
 	 *                      signal no longer suppresses the banner on its own;
 	 *                      replaced isPro with isPaid and the free_tier banner
 	 *                      state with free_tier_low_credits (usage-threshold-gated).
-	 * @since NEXT_VERSION Website links carry UTM tags; adds telemetryConsent and telemetryAvailable.
+	 * @since NEXT_VERSION Website links carry UTM tags; adds telemetryConsent and telemetryAvailable;
+	 *                      low-credits banner from CreditStatus (state low_credits, any limited tier);
+	 *                      adds creditStatus and settingsUrl.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {
-		$is_paid = TierManager::is_paid();
-		$usage   = UsageTracker::get_usage();
+		$is_paid       = TierManager::is_paid();
+		$usage         = UsageTracker::get_usage();
+		$credit_status = CreditStatus::from_usage( $usage );
 
-		$banner_state = 'none';
-		if ( ! $is_paid && null !== $usage['limit'] && $usage['limit'] > 0 ) {
-			$pct = ( $usage['used'] / $usage['limit'] ) * 100;
-			if ( $pct > 80 ) {
-				$banner_state = 'free_tier_low_credits';
-			}
-		}
+		$banner_state = ( null !== $credit_status && $credit_status['is_low'] ) ? 'low_credits' : 'none';
 
 		return [
 			'bannerState'        => $banner_state,
@@ -154,6 +153,10 @@ class DashboardPage {
 			// offered to users who could not save it.
 			'telemetryConsent'   => Consent::get(),
 			'telemetryAvailable' => current_user_can( 'manage_options' ) && Telemetry::is_available(),
+			// Percentage, low flag and reset date only, so it is safe for editors too.
+			'creditStatus'       => $credit_status,
+			// Empty without manage_options, so the banner never links editors to Settings.
+			'settingsUrl'        => AdminMenu::settings_url(),
 		];
 	}
 }

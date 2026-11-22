@@ -8,6 +8,7 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\UsageTracker;
 
@@ -73,6 +74,7 @@ class UsageWidget {
 	 * Render the widget HTML showing tier label, progress bar, and credit counts.
 	 *
 	 * @since 1.2.0
+	 * @since NEXT_VERSION Shows the reset date; the warning follows CreditStatus.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -110,8 +112,19 @@ class UsageWidget {
 				esc_html( number_format_i18n( (int) $usage['remaining'] ) ),
 				esc_html__( 'remaining', 'plume' )
 			);
-			if ( $pct > 80 ) {
-				echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Over 80% of monthly credits used. Consider upgrading.', 'plume' ) . '</p></div>';
+			echo '<p class="plume-meta-text">' . esc_html( UsageTracker::format_reset_sentence() ) . '</p>';
+
+			// Same floored percentage and threshold as every other screen, so the widget
+			// and the in-app hint agree at the boundary.
+			$status = CreditStatus::from_usage( $usage );
+			if ( null !== $status && $status['is_low'] ) {
+				echo '<div class="notice notice-warning inline"><p>' . esc_html(
+					sprintf(
+						/* translators: %d: percentage of this month's credits used. */
+						__( 'You’ve used %d%% of this month’s credits. Add your own API key in Plume Settings, or get more credits.', 'plume' ),
+						$status['percent_used']
+					)
+				) . '</p></div>';
 			}
 		} else {
 			echo '<p>' . esc_html__( 'No credit limit — using your own API key.', 'plume' ) . '</p>';

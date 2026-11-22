@@ -67,6 +67,10 @@ class ChatPageTest extends TestCase {
 		// ManagedDefaults::model_id() checks its live-defaults transient first; a miss plus
 		// no site token (get_option returns '') means constants are used and nothing is fetched.
 		Functions\when( 'get_transient' )->justReturn( false );
+		// CreditStatus::for_user() reads this month's counter and caches the credit limit.
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_user_meta' )->justReturn( '85' );
+		Functions\when( 'set_transient' )->justReturn( true );
 		// publish_caps() is irrelevant here; no post types means no capability lookups.
 		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_allowed_post_types' === $hook ? [] : $value );
 		Functions\when( 'wp_localize_script' )->alias(
@@ -236,5 +240,27 @@ class ChatPageTest extends TestCase {
 	public function test_render_loads_script_translations(): void {
 		$this->label_for( 'free' );
 		$this->assertContains( [ 'plume-admin', 'plume', PLUME_DIR . 'languages' ], $this->translations );
+	}
+
+	/**
+	 * The Chat screen localises the low-credits status for the hint above the composer.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_the_credit_status(): void {
+		$this->label_for( 'free' );
+
+		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $this->localised['creditStatus'] ) );
+		$this->assertTrue( $this->localised['creditStatus']['is_low'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_no_credit_status_without_a_limit(): void {
+		$this->label_for( 'pro_byok' );
+
+		$this->assertArrayHasKey( 'creditStatus', $this->localised );
+		$this->assertNull( $this->localised['creditStatus'] );
 	}
 }

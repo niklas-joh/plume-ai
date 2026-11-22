@@ -16,9 +16,22 @@ class UsageWidgetTest extends TestCase {
 		// Default site-tier lookup returns the supplied default; individual tests
 		// override when they need a paid site tier.
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
+		// A site on UTC: the reset sentence names the day only.
+		Functions\when( 'wp_date' )->alias( fn( $format, $ts ) => gmdate( $format, $ts ) );
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		$this->original_env = getenv( 'CLAUDE_API_KEY' );
+		putenv( 'CLAUDE_API_KEY' );
 	}
 
+	/** @var string|false Original CLAUDE_API_KEY environment value. */
+	private string|false $original_env;
+
 	protected function tearDown(): void {
+		if ( false === $this->original_env ) {
+			putenv( 'CLAUDE_API_KEY' );
+		} else {
+			putenv( 'CLAUDE_API_KEY=' . $this->original_env );
+		}
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -130,9 +143,76 @@ class UsageWidgetTest extends TestCase {
 		UsageWidget::render();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'Over 80%', $output );
-		$this->assertStringContainsString( 'credits used', $output );
+		$this->assertStringContainsString( 'You’ve used 92% of this month’s credits.', $output );
+		$this->assertStringContainsString( 'notice-warning', $output );
+		$this->assertStringNotContainsString( 'Over 80%', $output );
 		$this->assertStringContainsString( 'plume-progress-bar--danger', $output );
+	}
+
+	/**
+	 * Render the widget for a free site with $used of 100 credits this month.
+	 *
+	 * @param int $used Credits used.
+	 * @return string Widget HTML.
+	 */
+	private function render_with_used( int $used ): string {
+		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
+
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_user_meta' )->alias(
+			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
+		);
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
+		Functions\when( 'esc_html' )->returnArg();
+		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'esc_html__' )->returnArg();
+
+		ob_start();
+		UsageWidget::render();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_the_reset_date(): void {
+		$output = $this->render_with_used( 25 );
+
+		$this->assertStringContainsString( \Plume\Tiers\UsageTracker::format_reset_sentence(), $output );
+		$this->assertMatchesRegularExpression( '/Credits reset on 1 [A-Z][a-z]+\./', $output );
+	}
+
+	/**
+	 * The warning follows CreditStatus: exactly 80% shows it and states the real figure.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_the_notice_at_exactly_80_percent(): void {
+		$output = $this->render_with_used( 80 );
+
+		$this->assertStringContainsString( 'notice-warning', $output );
+		$this->assertStringContainsString( 'You’ve used 80% of this month’s credits.', $output );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_notice_at_79_percent(): void {
+		$this->assertStringNotContainsString( 'notice-warning', $this->render_with_used( 79 ) );
+	}
+
+	/**
+	 * An own-key default is not metered, so no warning even at 92%.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_notice_for_an_own_key_default(): void {
+		putenv( 'CLAUDE_API_KEY=sk-test' );
+
+		$this->assertStringNotContainsString( 'notice-warning', $this->render_with_used( 92 ) );
 	}
 
 	// ── render() — unlimited tier (pro_byok) ─────────────────────────────────

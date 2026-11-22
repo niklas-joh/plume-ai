@@ -107,7 +107,8 @@ class ContentGapsRestControllerTest extends TestCase {
 	}
 
 	public function test_handle_shapes_every_gap(): void {
-		$computed_at = 1_795_000_000;
+		// Relative to now: a fixed timestamp would expire and turn this hit into a query.
+		$computed_at = time() - 10;
 		$this->serve_cached(
 			[
 				'seo_fields'       => [ 'count' => 5, 'first_post_id' => 812 ],

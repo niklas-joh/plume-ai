@@ -140,3 +140,63 @@ describe( 'SeoWorkArea — out-of-credits handling', () => {
 		);
 	} );
 } );
+
+describe( 'SeoWorkArea — after "Apply all"', () => {
+	let container;
+	let root;
+
+	// An existing meta title enables "Apply all" without generating first.
+	const SEEDED_POST = {
+		...POST,
+		plume_seo_status: {
+			meta_title: { status: 'filled', value: 'A title' },
+		},
+	};
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( {} );
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const applyAll = async ( props ) => {
+		await act( async () => {
+			root.render( <SeoWorkArea post={ SEEDED_POST } { ...props } /> );
+		} );
+		const button = Array.from( container.querySelectorAll( 'button' ) ).find(
+			( b ) => b.textContent.includes( 'Apply all' )
+		);
+		await act( async () => {
+			button.click();
+		} );
+	};
+
+	it( 'calls onUpdate and then onDone, not onClose', async () => {
+		const calls = [];
+		const onClose = jest.fn();
+		await applyAll( {
+			onClose,
+			onUpdate: () => calls.push( 'update' ),
+			onDone: () => calls.push( 'done' ),
+		} );
+
+		expect( calls ).toEqual( [ 'update', 'done' ] );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'falls back to onClose without onDone', async () => {
+		const onClose = jest.fn();
+		await applyAll( { onClose, onUpdate: jest.fn() } );
+
+		expect( onClose ).toHaveBeenCalledTimes( 1 );
+	} );
+} );

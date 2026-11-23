@@ -6,13 +6,15 @@ import {
 	Button,
 	Notice,
 } from '@wordpress/components';
-import { Wand2, Loader2, CheckCircle2, ExternalLink } from 'lucide-react';
+import { Wand2, Loader2, CheckCircle2 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 import { isOutOfCreditsError } from '../../shared/credits';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
+import NextSteps from '../../shared/NextSteps';
+import { buildFlowUrl, FLOW_SCREENS } from '../../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 
 const TONES = [
@@ -33,7 +35,8 @@ const LENGTHS = [
  *
  * Manages a three-state machine: step 1 (brief form) → step 2 (generating
  * spinner) → step 3 (success screen with preview). On success, the generated
- * post already exists in WordPress and the user is given a direct edit link.
+ * post already exists in WordPress and the user is offered the editor, SEO and
+ * featured-image screens for the new draft.
  *
  * The shared page header is shown on every step.
  *
@@ -139,13 +142,38 @@ export default function GeneratorWizard() {
 								result.credits_used
 							) }
 						</p>
-						<a
-							href={ result.edit_url }
-							className="components-button is-primary plume-generator__edit-link"
-						>
-							<ExternalLink size={ 14 } />{ ' ' }
-							{ __( 'Edit in WordPress', 'plume' ) }
-						</a>
+						<NextSteps
+							className="plume-generator__next-steps"
+							primaryClassName="components-button is-primary"
+							buttonClassName="components-button is-secondary"
+							steps={ [
+								{
+									key: 'editor',
+									label: __( 'Open in editor', 'plume' ),
+									href: result.edit_url,
+									primary: true,
+								},
+								{
+									key: 'seo',
+									label: __( 'Write SEO fields', 'plume' ),
+									href: buildFlowUrl(
+										FLOW_SCREENS.SEO,
+										result.post_id
+									),
+								},
+								{
+									key: 'images',
+									label: __(
+										'Create featured image',
+										'plume'
+									),
+									href: buildFlowUrl(
+										FLOW_SCREENS.IMAGES,
+										result.post_id
+									),
+								},
+							] }
+						/>
 					</div>
 					<div className="plume-generator__card plume-generator__preview-card">
 						<h3 className="plume-generator__preview-title">

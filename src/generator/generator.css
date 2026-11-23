@@ -65,14 +65,6 @@
 }
 
 /* Done state */
-.plume-generator__edit-link {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	margin-top: var(--space-4);
-	text-decoration: none;
-}
-
 .plume-generator__preview-title {
 	margin: 0 0 var(--space-2);
 	font-size: var(--text-sm);

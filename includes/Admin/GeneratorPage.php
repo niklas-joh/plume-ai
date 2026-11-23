@@ -71,6 +71,7 @@ class GeneratorPage {
 				// GeneratorModule::enqueue_assets()'s and wins, so both must carry them.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 			]
 		);
 

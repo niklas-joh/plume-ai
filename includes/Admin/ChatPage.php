@@ -91,6 +91,7 @@ class ChatPage {
 				'publishCaps'       => self::publish_caps(),
 				'websiteUrl'        => PLUME_WEBSITE_URL,
 				'settingsUrl'       => AdminMenu::settings_url(),
+				'flowUrls'          => AdminMenu::flow_urls(),
 			]
 		);
 

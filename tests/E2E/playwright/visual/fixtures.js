@@ -267,8 +267,18 @@ const PAGES = [
 	} ),
 ];
 
+// POST /plume/v1/generate success: the Generator's done step (next steps).
+const GENERATED = {
+	post_id: 12,
+	edit_url: '/wp-admin/post.php?post=12&action=edit',
+	content:
+		'<h2>Why we test</h2><p>Every recipe is cooked three times before it is published.</p>',
+	credits_used: 3,
+};
+
 module.exports = {
 	FIXED_NOW,
+	GENERATED,
 	UPDATED,
 	USAGE,
 	PLUME_DATA,

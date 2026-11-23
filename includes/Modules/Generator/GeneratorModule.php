@@ -106,6 +106,7 @@ class GeneratorModule {
 				'siteTitle'     => \get_bloginfo( 'name' ),
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 			]
 		);
 	}

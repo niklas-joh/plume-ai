@@ -85,6 +85,7 @@ class SeoModule {
 				'adminUrl'    => \esc_url_raw( \admin_url() ),
 				'websiteUrl'  => PLUME_WEBSITE_URL,
 				'settingsUrl' => AdminMenu::settings_url(),
+				'flowUrls'    => AdminMenu::flow_urls(),
 			]
 		);
 

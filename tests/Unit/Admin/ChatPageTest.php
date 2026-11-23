@@ -237,4 +237,20 @@ class ChatPageTest extends TestCase {
 		$this->label_for( 'free' );
 		$this->assertContains( [ 'plume-admin', 'plume', PLUME_DIR . 'languages' ], $this->translations );
 	}
+
+	/**
+	 * Chat localises the SEO and Images screen URLs for its next-step links.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_flow_urls(): void {
+		$this->label_for( 'free' );
+		$this->assertSame(
+			[
+				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				'images' => 'https://example.test/wp-admin/admin.php?page=plume-images',
+			],
+			$this->localised['flowUrls']
+		);
+	}
 }

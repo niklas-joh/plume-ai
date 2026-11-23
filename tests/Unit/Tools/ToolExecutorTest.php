@@ -253,6 +253,23 @@ class ToolExecutorTest extends TestCase {
 		$this->assertStringContainsString( 'post_id', $result['error'] );
 	}
 
+	public function test_execute_accepts_a_surface_without_changing_tool_results(): void {
+		Functions\when( 'absint' )->justReturn( 0 );
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\when( 'user_can' )->justReturn( false );
+
+		$executor = $this->make_executor();
+
+		$this->assertSame(
+			$executor->execute( 'generate_seo_meta', [ 'post_id' => 0 ], 1 ),
+			$executor->execute( 'generate_seo_meta', [ 'post_id' => 0 ], 1, 'editor_chat' )
+		);
+		$this->assertSame(
+			$executor->execute( 'get_recent_posts', [], 1 ),
+			$executor->execute( 'get_recent_posts', [], 1, 'editor_chat' )
+		);
+	}
+
 	public function test_generate_seo_meta_returns_error_when_post_not_found(): void {
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'get_post' )->justReturn( null );

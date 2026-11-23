@@ -37,19 +37,23 @@ class ToolExecutor {
 	/**
 	 * Dispatch a tool call by name.
 	 *
+	 * @since NEXT_VERSION Accepts `$surface`.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
+	 * @param string $surface    Plugin screen the chat turn came from (Surface::VALUES or ''),
+	 *                           for usage statistics only.
 	 * @return array
 	 */
-	public function execute( string $tool_name, array $args, int $user_id ): array {
+	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
 		$dispatch = [
 			'get_recent_posts'    => [ $this, 'get_recent_posts' ],
 			'get_post_content'    => [ $this, 'get_post_content' ],
 			'search_posts'        => [ $this, 'search_posts' ],
 			'get_pages'           => [ $this, 'get_pages' ],
 			'get_site_info'       => [ $this, 'get_site_info' ],
-			'generate_seo_meta'   => [ $this, 'generate_seo_meta' ],
+			// Only SEO makes a nested AI request, so only it needs the chat's surface.
+			'generate_seo_meta'   => fn( array $args, int $user_id ): array => $this->generate_seo_meta( $args, $user_id, $surface ),
 			'plan_post'           => [ $this, 'plan_post' ],
 			'plan_update'         => [ $this, 'plan_update' ],
 			'submit_post_content' => [ $this, 'submit_post_content' ],
@@ -540,11 +544,13 @@ class ToolExecutor {
 	 * the Worker side (it rejects exhausted requests), not via a local gate here.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Accepts `$surface`.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.
 	 * @param int                 $user_id WordPress user ID performing the call.
+	 * @param string              $surface Plugin screen of the chat turn, passed to the SEO request.
 	 * @return array<string,mixed>
 	 */
-	private function generate_seo_meta( array $args, int $user_id ): array {
+	private function generate_seo_meta( array $args, int $user_id, string $surface = '' ): array {
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => __( 'A valid post_id is required.', 'plume' ) ];
@@ -559,7 +565,7 @@ class ToolExecutor {
 			return [ 'error' => __( 'Insufficient permissions.', 'plume' ) ];
 		}
 
-		$seo_data = \Plume\Modules\Seo\SeoModule::generate_for_post( $post_id, $user_id );
+		$seo_data = \Plume\Modules\Seo\SeoModule::generate_for_post( $post_id, $user_id, $surface );
 		if ( \is_wp_error( $seo_data ) ) {
 			return [ 'error' => $seo_data->get_error_message() ];
 		}

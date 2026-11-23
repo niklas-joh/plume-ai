@@ -269,4 +269,44 @@ class AdminMenuTest extends TestCase {
 
 		$this->assertSame( '', AdminMenu::settings_url() );
 	}
+
+	// ── flow_urls ─────────────────────────────────────────────────────────────
+
+	/**
+	 * Users who can edit posts get the SEO and Images screen URLs.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_flow_urls_returns_seo_and_images_screens_for_editors(): void {
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'edit_posts' === $cap );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'esc_url_raw' )->returnArg();
+
+		$this->assertSame(
+			[
+				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				'images' => 'https://example.test/wp-admin/admin.php?page=plume-images',
+			],
+			AdminMenu::flow_urls()
+		);
+	}
+
+	/**
+	 * Users who cannot edit posts get empty URLs, so no next-step link renders.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_flow_urls_are_empty_for_users_who_cannot_edit_posts(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
+
+		$this->assertSame(
+			[
+				'seo'    => '',
+				'images' => '',
+			],
+			AdminMenu::flow_urls()
+		);
+	}
 }

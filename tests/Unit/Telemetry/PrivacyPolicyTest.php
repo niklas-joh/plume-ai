@@ -46,6 +46,7 @@ class PrivacyPolicyTest extends TestCase {
 		$this->assertStringContainsString( "linked to this site's address", $captured[1] );
 		$this->assertStringContainsString( 'Google Cloud project in the EU', $captured[1] );
 		$this->assertStringContainsString( 'up to 2 years', $captured[1] );
+		$this->assertStringContainsString( 'and from which plugin screens', $captured[1] );
 		$this->assertStringContainsString( '<a href="https://wpaimind.com/privacy-policy">', $captured[1] );
 		$this->assertStringContainsString( 'Share usage statistics with Plume', $captured[1] );
 		$this->assertStringContainsString( 'Share managed-service request statistics', $captured[1] );

@@ -22,7 +22,9 @@
 //   blob8   error_code         ai_request
 //   blob9   first_error_code   ai_request
 //   blob10  turn_id            ai_request
-//   blob11  origin             consent_given.source, onboarding_step.step, upgrade_click.placement
+//   blob11  origin             consent_given.source, onboarding_step.step, upgrade_click.placement,
+//                              ai_request.surface
+//           blob11 means something different per event: always filter on blob1.
 //   blob12  detail             onboarding_step.action, upgrade_click.screen
 //   blob13  plan               upgrade_click
 //   blob14  tier               heartbeat
@@ -131,6 +133,7 @@ export const FIELD_SLOTS: Record< string, Record< string, Slot > > = {
 		image_count: double( EVENT_DOUBLE.IMAGE_COUNT ),
 		attempts: double( EVENT_DOUBLE.ATTEMPTS ),
 		turn_id: blob( EVENT_BLOB.TURN_ID ),
+		surface: blob( EVENT_BLOB.ORIGIN ),
 	},
 	upgrade_click: {
 		placement: blob( EVENT_BLOB.ORIGIN ),

@@ -264,6 +264,18 @@ describe( 'FeaturesTab', () => {
 			expect( statsToggle().checked ).toBe( true );
 		} );
 
+		it( 'discloses that the screen of each request is recorded', async () => {
+			await act( async () => {
+				root.render(
+					<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
+				);
+			} );
+
+			expect( statsToggle().getAttribute( 'aria-description' ) ).toContain(
+				'records each request’s feature and screen, model'
+			);
+		} );
+
 		it( 'reflects a saved opt-out', async () => {
 			await act( async () => {
 				root.render(

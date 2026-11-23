@@ -17,7 +17,9 @@ use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
 /**
@@ -83,6 +85,8 @@ class ImagesModule {
 				'adminUrl'      => \esc_url_raw( \admin_url() ),
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'creditStatus'  => CreditStatus::for_user(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
 				'imageProvider' => self::image_provider_status(),
@@ -134,6 +138,7 @@ class ImagesModule {
 						'sanitize_callback' => 'absint',
 						'default'           => 3,
 					],
+					'surface'      => Surface::rest_arg(),
 				],
 			]
 		);
@@ -146,6 +151,7 @@ class ImagesModule {
 	 * least one succeeds, and 500 when all fail.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -188,6 +194,7 @@ class ImagesModule {
 		$errors = [];
 		// Groups the images of this request in the opt-in usage events ('' while inactive).
 		$options['turn_id'] = Telemetry::new_turn_id();
+		$options['surface'] = Surface::normalise( $request->get_param( 'surface' ) );
 
 		for ( $i = 0; $i < $count; $i++ ) {
 			try {

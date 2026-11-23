@@ -18,6 +18,8 @@ use Plume\Providers\HttpTimeout;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Surface;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
 /**
@@ -106,6 +108,8 @@ class GeneratorModule {
 				'siteTitle'     => \get_bloginfo( 'name' ),
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'creditStatus'  => CreditStatus::for_user(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 			]
 		);
 	}
@@ -151,6 +155,7 @@ class GeneratorModule {
 						'default'           => 'medium',
 						'enum'              => [ 'short', 'medium', 'long' ],
 					],
+					'surface'  => Surface::rest_arg(),
 				],
 			]
 		);
@@ -164,8 +169,11 @@ class GeneratorModule {
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded' and
 	 *                      other provider failures as 502 'provider_error'; a request that
 	 *                      times out is 502 'request_timeout'.
+	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since NEXT_VERSION Response includes credit_status.
 	 * @param \WP_REST_Request $request Incoming REST request.
-	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used;
+	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
+	 *                           credit_status (see CreditStatus::for_user());
 	 *                           429 when the managed service's credits are exhausted; 502 on
 	 *                           other provider errors (code 'provider_error', or
 	 *                           'request_timeout' when the provider took too long); 500 on
@@ -176,6 +184,7 @@ class GeneratorModule {
 		$keywords = $request->get_param( 'keywords' );
 		$tone     = $request->get_param( 'tone' );
 		$length   = $request->get_param( 'length' );
+		$surface  = $request->get_param( 'surface' );
 
 		$length_map = [
 			'short'  => '300–500',
@@ -212,6 +221,8 @@ class GeneratorModule {
 				metadata:    [
 					'feature'    => 'generator',
 					'post_title' => $title,
+					// Already allow-listed by the REST arg's sanitize_callback.
+					'surface'    => is_string( $surface ) ? $surface : '',
 				]
 			);
 
@@ -237,10 +248,12 @@ class GeneratorModule {
 
 			return new \WP_REST_Response(
 				[
-					'post_id'      => $post_id,
-					'edit_url'     => \get_edit_post_link( $post_id, 'raw' ),
-					'content'      => $content,
-					'credits_used' => $response->credits_charged,
+					'post_id'       => $post_id,
+					'edit_url'      => \get_edit_post_link( $post_id, 'raw' ),
+					'content'       => $content,
+					'credits_used'  => $response->credits_charged,
+					// The provider layer has already logged this request's credits.
+					'credit_status' => CreditStatus::for_user(),
 				],
 				201
 			);

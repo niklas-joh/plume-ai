@@ -16,6 +16,7 @@ use Plume\Providers\ManagedDefaults;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ToolRegistry;
@@ -91,6 +92,8 @@ class ChatPage {
 				'publishCaps'       => self::publish_caps(),
 				'websiteUrl'        => PLUME_WEBSITE_URL,
 				'settingsUrl'       => AdminMenu::settings_url(),
+				'creditStatus'      => CreditStatus::for_user(),
+				'flowUrls'          => AdminMenu::flow_urls(),
 			]
 		);
 

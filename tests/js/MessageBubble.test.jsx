@@ -311,3 +311,75 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.textContent ).not.toContain( 'claude-haiku' );
 	} );
 } );
+
+describe( 'MessageBubble after an update is applied', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		window.plumeData = {
+			flowUrls: {
+				seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				images: 'https://example.test/wp-admin/admin.php?page=plume-images',
+			},
+		};
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData;
+	} );
+
+	const renderApplied = ( extra ) =>
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Tightened the intro.',
+						applyEditUrl:
+							'https://example.test/wp-admin/post.php?post=9&action=edit',
+						...extra,
+					} }
+				/>
+			);
+		} );
+
+	const links = () =>
+		Array.from(
+			container.querySelectorAll( '.plume-bubble__apply-success a' )
+		).map( ( a ) => [ a.firstChild.textContent, a.getAttribute( 'href' ) ] );
+
+	it( 'offers SEO and featured-image links next to "View post"', () => {
+		renderApplied( { applyPostId: 9 } );
+
+		expect( links() ).toEqual( [
+			[
+				'View post',
+				'https://example.test/wp-admin/post.php?post=9&action=edit',
+			],
+			[
+				'Write SEO fields',
+				'https://example.test/wp-admin/admin.php?page=plume-seo&post=9',
+			],
+			[
+				'Create featured image',
+				'https://example.test/wp-admin/admin.php?page=plume-images&post=9',
+			],
+		] );
+	} );
+
+	it( 'shows only "View post" without a post id', () => {
+		renderApplied();
+
+		expect( links().map( ( [ label ] ) => label ) ).toEqual( [
+			'View post',
+		] );
+	} );
+} );

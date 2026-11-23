@@ -296,7 +296,7 @@ Then run the workflow with `date` = that day and `backfill_days` = `1`.
 | `events_unique` | event | Plugin events with resent batches removed. All other plugin views read this. |
 | `install_sites` | install | Site key of each install's latest heartbeat; the only link from plugin events to site data. `site_keys_reported` above 1 is worth a look. |
 | `funnel_daily` | first seen day, onboarding route | Distinct installs per stage. |
-| `feature_usage` | day, feature, provider, route, model, version | Weighted request, token and latency figures. |
+| `feature_usage` | day, feature, provider, route, model, version, surface | Weighted request, token and latency figures. `surface` is the plugin screen (NULL for older plugins); editor use is `surface` starting with `editor_`. |
 | `byok_failures` | day, route, provider, model, outcome, error | All own-key and Ollama requests, so rates have a denominator. |
 | `retention_cohorts` | cohort week, week number | Active installs per week after activation. |
 | `feature_value` | month, source, feature | Two sources stacked; never add them together. |

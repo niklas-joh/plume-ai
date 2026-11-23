@@ -166,6 +166,10 @@ msgstr ""
 msgid "The key could not be verified. The provider did not give a reason."
 msgstr ""
 
+#: includes/Admin/TierStatusPage.php:101
+msgid "Your plan, credits and connection to the Plume service."
+msgstr ""
+
 #: includes/Admin/TierStatusPage.php:85
 #: includes/Tiers/TierConfig.php:111
 msgid "Current plan"
@@ -275,10 +279,6 @@ msgstr ""
 #: includes/Admin/UsageWidget.php:111
 #: assets/usage/index.js:1
 msgid "remaining"
-msgstr ""
-
-#: includes/Admin/UsageWidget.php:114
-msgid "Over 80% of monthly credits used. Consider upgrading."
 msgstr ""
 
 #: includes/Admin/UsageWidget.php:117
@@ -634,14 +634,6 @@ msgstr ""
 #: assets/generator/index.js:1
 #: assets/images/index.js:3
 #: assets/seo/index.js:3
-msgid "You’ve used all your credits for this billing period."
-msgstr ""
-
-#: assets/admin/index.js:3
-#: assets/editor/index.js:1
-#: assets/generator/index.js:1
-#: assets/images/index.js:3
-#: assets/seo/index.js:3
 msgid "Use your own API key (free)"
 msgstr ""
 
@@ -800,6 +792,8 @@ msgid "Write a compelling 155-character meta description for this post."
 msgstr ""
 
 #: assets/admin/index.js:4
+#: assets/generator/index.js:2
+#: assets/seo/index.js:1
 msgid "Create featured image"
 msgstr ""
 
@@ -1202,6 +1196,8 @@ msgid "Statistics linked to your site address help us find where setup or AI req
 msgstr ""
 
 #: assets/admin/index.js:14
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -1210,7 +1206,7 @@ msgid "Share managed-service request statistics"
 msgstr ""
 
 #: assets/admin/index.js:14
-msgid "When you use the managed service, it records each request’s feature, model, tokens, credits and outcome for your site. Credits are still counted when this is off."
+msgid "When you use the managed service, it records each request’s feature and screen, model, tokens, credits and outcome for your site. Credits are still counted when this is off."
 msgstr ""
 
 #: assets/admin/index.js:14
@@ -1279,18 +1275,6 @@ msgid "Check your Settings."
 msgstr ""
 
 #: assets/admin/index.js:14
-msgid "You're running low on free credits."
-msgstr ""
-
-#: assets/admin/index.js:14
-msgid "Add your own key for unlimited access, or upgrade to Pro."
-msgstr ""
-
-#: assets/admin/index.js:14
-msgid "Add API key"
-msgstr ""
-
-#: assets/admin/index.js:14
 #: assets/admin/index.js:18
 msgid "Upgrade to Pro"
 msgstr ""
@@ -1344,11 +1328,6 @@ msgstr ""
 #: assets/admin/index.js:15
 #, js-format
 msgid "%1$s / %2$s credits"
-msgstr ""
-
-#: assets/admin/index.js:15
-#: assets/usage/index.js:2
-msgid "Monthly limit reached. Upgrade your plan to continue."
 msgstr ""
 
 #: assets/admin/index.js:15
@@ -1733,8 +1712,46 @@ msgid_plural "%s credits used"
 msgstr[0] ""
 msgstr[1] ""
 
+#: assets/generator/index.js:1
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+#: assets/admin/index.js:1
+msgid "Next steps"
+msgstr ""
+
 #: assets/generator/index.js:2
-msgid "Edit in WordPress"
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "Open in editor"
+msgstr ""
+
+#: assets/generator/index.js:2
+#: assets/images/index.js:1
+#: assets/admin/index.js:4
+msgid "Write SEO fields"
+msgstr ""
+
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "Next post that needs this"
+msgstr ""
+
+#: assets/seo/index.js:1
+msgid "SEO fields applied."
+msgstr ""
+
+#: assets/images/index.js:1
+msgid "Featured image set."
+msgstr ""
+
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "No other post in this view needs this."
+msgstr ""
+
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "The linked post could not be found in this list."
 msgstr ""
 
 #: assets/generator/index.js:2
@@ -2080,7 +2097,7 @@ msgid "This site uses the Plume AI plugin. Content you submit to its AI features
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:68
-msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics linked to this site's address: versions, language and plan, which AI features and providers are used, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
+msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics linked to this site's address: versions, language and plan, which AI features and providers are used, and from which plugin screens, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:69
@@ -2091,4 +2108,94 @@ msgstr ""
 #: includes/Telemetry/PrivacyPolicy.php:72
 #, php-format
 msgid "More information: %s"
+msgstr ""
+
+#. translators: PHP date format for the day credits reset, e.g. "1 December". See https://www.php.net/manual/datetime.format.php
+#: includes/Tiers/UsageTracker.php:123
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#: assets/images/index.js:1
+#: assets/seo/index.js:1
+#: assets/usage/index.js:1
+msgid "j F"
+msgstr ""
+
+#. translators: %s: date the monthly credits reset, e.g. "1 December".
+#: includes/Tiers/UsageTracker.php:127
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#: assets/images/index.js:1
+#: assets/seo/index.js:1
+#: assets/usage/index.js:1
+#, php-format
+msgid "Credits reset on %s."
+msgstr ""
+
+#. translators: 1: date the monthly credits reset, e.g. "30 November"; 2: local time, e.g. "4:00 pm".
+#: includes/Tiers/UsageTracker.php:132
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#: assets/images/index.js:1
+#: assets/seo/index.js:1
+#: assets/usage/index.js:1
+#, php-format
+msgid "Credits reset on %1$s at %2$s."
+msgstr ""
+
+#: includes/Admin/TierStatusPage.php:122
+msgid "Credits reset"
+msgstr ""
+
+#. translators: %d: percentage of this month's credits used.
+#: includes/Admin/UsageWidget.php:124
+#, php-format
+msgid "You’ve used %d%% of this month’s credits. Add your own API key in Plume Settings, or get more credits."
+msgstr ""
+
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#: assets/images/index.js:1
+#: assets/seo/index.js:1
+#: assets/usage/index.js:1
+msgid "You’ve used all of this month’s credits."
+msgstr ""
+
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#: assets/images/index.js:1
+#: assets/seo/index.js:1
+#: assets/usage/index.js:1
+msgid "Ask your site administrator to add an API key."
+msgstr ""
+
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#: assets/images/index.js:1
+#: assets/seo/index.js:1
+#: assets/usage/index.js:1
+msgid "Get more credits"
+msgstr ""
+
+#. translators: %d: percentage of this month's credits used.
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+#, php-format
+msgid "You’ve used %d%% of this month’s credits."
+msgstr ""
+
+#: assets/admin/index.js:1
+#: assets/editor/index.js:1
+#: assets/generator/index.js:1
+msgid "Dismiss for this session"
+msgstr ""
+
+#: assets/admin/index.js:14
+msgid "Add your own API key"
 msgstr ""

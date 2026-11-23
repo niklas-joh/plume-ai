@@ -3,6 +3,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../shared/PageHeader';
 import Screen from '../shared/Screen';
 import PostListTable from '../shared/PostListTable';
+import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import ImagesBadge from './ImagesBadge';
 import ImagesWorkArea from './ImagesWorkArea';
 
@@ -23,10 +24,20 @@ const IMAGES_TABS = [
 const IMAGES_COLUMNS = [
 	{
 		label: __( 'Featured Image', 'plume' ),
-		width: 180,
+		className: 'plume-post-list__col--featured-image',
 		render: ( post ) => <ImagesBadge post={ post } />,
 	},
 ];
+
+// "Next post that needs this" means a post without a featured image.
+const IMAGES_AFTER_APPLY = {
+	message: __( 'Featured image set.', 'plume' ),
+	needsWork: ( p ) => ! p.featured_media,
+	related: {
+		screen: FLOW_SCREENS.SEO,
+		label: __( 'Write SEO fields', 'plume' ),
+	},
+};
 
 /**
  * Root page component for the AI Images admin screen.
@@ -89,6 +100,8 @@ export default function ImagesApp() {
 				tabs={ IMAGES_TABS }
 				WorkArea={ ImagesWorkArea }
 				columns={ IMAGES_COLUMNS }
+				initialPostId={ getPostIdFromLocation() }
+				afterApply={ IMAGES_AFTER_APPLY }
 			/>
 		</Screen>
 	);

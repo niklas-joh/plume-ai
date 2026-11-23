@@ -11,6 +11,7 @@ namespace Plume\Proxy;
 
 use WP_Error;
 use Plume\Providers\HttpTimeout;
+use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\UsageTracker;
 
@@ -75,9 +76,10 @@ class ProxyClient {
 	 * its credits still reaches the Worker and is rejected there with a 429.
 	 *
 	 * @since 1.2.0
+	 * @since NEXT_VERSION Sends the 'surface' option to the Worker.
 	 * @param array<array{role: string, content: string}> $messages  Chat message history.
 	 * @param string                                      $feature  Feature tag the Worker uses for credit-cost lookup: 'chat', 'generator', or 'seo'. Image generation routes through generate_image() → post() directly and never reaches chat().
-	 * @param array<string, mixed>                        $options   Supports 'model', 'max_tokens', 'system', 'tools', 'timeout' (seconds; defaults to PLUME_HTTP_TIMEOUT).
+	 * @param array<string, mixed>                        $options   Supports 'model', 'max_tokens', 'system', 'tools', 'timeout' (seconds; defaults to PLUME_HTTP_TIMEOUT), 'surface' (plugin screen, Surface::VALUES; statistics only).
 	 * @param string                                      $provider  Provider slug: 'claude', 'openai', or 'gemini'. Defaults to 'claude'.
 	 * @return array<string, mixed>|WP_Error
 	 */
@@ -118,6 +120,11 @@ class ProxyClient {
 		}
 		if ( ! empty( $options['tools'] ) ) {
 			$payload['tools'] = $options['tools'];
+		}
+		// Used only for statistics, so it is left out when the site does not share them.
+		$surface = Surface::normalise( $options['surface'] ?? '' );
+		if ( '' !== $surface && self::shares_usage_stats() ) {
+			$payload['surface'] = $surface;
 		}
 
 		$body_json = wp_json_encode( $payload );

@@ -8,7 +8,9 @@
  * that every slot there is exported here under the lower-cased constant key.
  *
  * APPEND-ONLY, like the Analytics Engine layouts: never reorder or remove a column.
- * A new slot gets a new column at the end of its table's `slots` list.
+ * A new slot gets a new column at the end of its table's `slots` list (the `added`
+ * argument of slotColumns()), after the doubles, so a table that already exists in
+ * BigQuery only gains a column.
  */
 
 /** @typedef {'STRING'|'INT64'} SlotType */
@@ -38,16 +40,19 @@ export const ALLOWED_AE_DATASETS = Object.freeze( [ 'plume_metrics', 'plume_even
 /**
  * Build the slot list for one table.
  *
- * @param {string}   index1  Column name for `index1`.
- * @param {string[]} blobs   Column names for blob1..blobN, in slot order.
- * @param {string[]} doubles Column names for double1..doubleN, in slot order.
- * @return {SlotColumn[]} Slot columns, index first, then blobs, then doubles.
+ * @param {string}       index1  Column name for `index1`.
+ * @param {string[]}     blobs   Column names for blob1..blobN, in slot order.
+ * @param {string[]}     doubles Column names for double1..doubleN, in slot order.
+ * @param {SlotColumn[]} added   Slots added after the table was first exported, in the
+ *                               order they were added.
+ * @return {SlotColumn[]} Slot columns: index, blobs, doubles, then the added slots.
  */
-function slotColumns( index1, blobs, doubles ) {
+function slotColumns( index1, blobs, doubles, added = [] ) {
 	return [
 		{ name: index1, slot: 'index1', type: 'STRING' },
 		...blobs.map( ( name, i ) => ( { name, slot: `blob${ i + 1 }`, type: /** @type {SlotType} */ ( 'STRING' ) } ) ),
 		...doubles.map( ( name, i ) => ( { name, slot: `double${ i + 1 }`, type: /** @type {SlotType} */ ( 'INT64' ) } ) ),
+		...added,
 	];
 }
 
@@ -76,7 +81,8 @@ export const PROXY_REQUESTS = Object.freeze( {
 			'cache_write_tokens',
 			'tool_calls',
 			'is_new',
-		]
+		],
+		[ { name: 'surface', slot: 'blob10', type: 'STRING' } ]
 	),
 } );
 

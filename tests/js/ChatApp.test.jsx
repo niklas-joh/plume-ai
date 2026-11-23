@@ -222,6 +222,15 @@ describe( 'ChatApp', () => {
 				container.querySelector( '.plume-bubble--error' )
 			).toBeNull();
 			expect( container.textContent ).toContain( 'Hello back' );
+			const sends = apiFetch.mock.calls.filter(
+				( [ args ] ) =>
+					args.path === '/plume/v1/conversations/1/messages' &&
+					args.method === 'POST'
+			);
+			expect( sends ).toHaveLength( 2 );
+			for ( const [ args ] of sends ) {
+				expect( args.data.surface ).toBe( 'admin_chat' );
+			}
 		} );
 
 		it( 'shows exactly one error bubble when the retry also fails, without retrying a second time', async () => {
@@ -664,5 +673,121 @@ describe( 'ChatApp', () => {
 			expect( posted ).toHaveLength( 1 );
 			expect( posted[ 0 ].provider ).toBe( 'claude' );
 		} );
+	} );
+} );
+
+describe( 'ChatApp — low-credits hint', () => {
+	const LOW = {
+		percent_used: 85,
+		is_low: true,
+		reset_at: '2026-12-01T00:00:00Z',
+	};
+	let container;
+	let root;
+
+	function typeAndSubmit( text ) {
+		const textarea = container.querySelector( '.plume-composer__input' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		setter.call( textarea, text );
+		textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		textarea.dispatchEvent(
+			new KeyboardEvent( 'keydown', { key: 'Enter', bubbles: true } )
+		);
+	}
+
+	function mockChat( reply ) {
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( path === '/plume/v1/conversations' && method === 'POST' ) {
+				return Promise.resolve( { id: 1, title: 'New conversation' } );
+			}
+			if (
+				path === '/plume/v1/conversations/1/messages' &&
+				method === 'POST'
+			) {
+				return reply();
+			}
+			return Promise.resolve( [] );
+		} );
+	}
+
+	function expectHintBeforeComposer() {
+		const hint = container.querySelector( '.plume-low-credits' );
+		expect( hint ).not.toBeNull();
+		expect(
+			hint.nextElementSibling.classList.contains( 'plume-composer' )
+		).toBe( true );
+	}
+
+	beforeEach( () => {
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData.creditStatus;
+		window.sessionStorage.clear();
+	} );
+
+	it( 'shows the hint directly above the composer in the launch and thread views', async () => {
+		window.plumeData.creditStatus = LOW;
+		mockChat( () =>
+			Promise.resolve( { content: 'Hello.', credit_status: LOW } )
+		);
+
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+		expect( container.querySelector( '.plume-launch' ) ).not.toBeNull();
+		expectHintBeforeComposer();
+
+		await act( async () => {
+			typeAndSubmit( 'Hi there' );
+		} );
+		expect( container.querySelector( '.plume-launch' ) ).toBeNull();
+		expectHintBeforeComposer();
+	} );
+
+	it( 'shows the hint after a reply reports low credits', async () => {
+		mockChat( () =>
+			Promise.resolve( { content: 'Hello.', credit_status: LOW } )
+		);
+
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
+
+		await act( async () => {
+			typeAndSubmit( 'Hi there' );
+		} );
+		expect(
+			container.querySelector( '.plume-low-credits' ).textContent
+		).toContain( 'You’ve used 85% of this month’s credits.' );
+	} );
+
+	it( 'drops the hint once credits run out', async () => {
+		window.plumeData.creditStatus = LOW;
+		mockChat( () => Promise.reject( { code: 'rate_limit_exceeded' } ) );
+
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+		await act( async () => {
+			typeAndSubmit( 'Hi there' );
+		} );
+
+		expect(
+			container.querySelector( '.plume-out-of-credits-banner' )
+		).not.toBeNull();
+		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
 	} );
 } );

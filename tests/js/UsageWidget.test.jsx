@@ -25,11 +25,19 @@ describe( 'UsageWidget', () => {
 		document.body.removeChild( container );
 	} );
 
-	function render( usage ) {
+	function render( usage, resetAt ) {
 		act( () => {
-			root.render( <UsageWidget usage={ usage } /> );
+			root.render( <UsageWidget usage={ usage } resetAt={ resetAt } /> );
 		} );
 	}
+
+	const USAGE = {
+		tier_label: 'Free',
+		used: 20,
+		limit: 100,
+		remaining: 80,
+		can_use: true,
+	};
 
 	it( 'shows the plan name and never the tier slug', () => {
 		render( {
@@ -66,5 +74,52 @@ describe( 'UsageWidget', () => {
 	it( 'renders nothing without usage data', () => {
 		render( null );
 		expect( container.innerHTML ).toBe( '' );
+	} );
+
+	it( 'shows when the credits reset', () => {
+		render( USAGE, '2026-12-01T00:00:00Z' );
+
+		expect(
+			container.querySelector( '.plume-usage-widget__reset' ).textContent
+		).toBe( 'Credits reset on 1 December.' );
+	} );
+
+	it( 'shows no reset line without a reset moment', () => {
+		render( USAGE );
+		expect(
+			container.querySelector( '.plume-usage-widget__reset' )
+		).toBeNull();
+	} );
+
+	it( 'shows no reset line for an unlimited site', () => {
+		render(
+			{ ...USAGE, limit: null, remaining: null },
+			'2026-12-01T00:00:00Z'
+		);
+		expect(
+			container.querySelector( '.plume-usage-widget__reset' )
+		).toBeNull();
+	} );
+
+	it( 'treats a counter at the limit as used up even though can_use is true', () => {
+		render( { ...USAGE, used: 100, remaining: 0 } );
+
+		expect(
+			container.querySelector( '.plume-usage-widget__limit-message' )
+				.textContent
+		).toBe( 'You’ve used all of this month’s credits.' );
+		expect(
+			container.querySelector(
+				'.plume-usage-widget__value--limit-reached'
+			)
+		).not.toBeNull();
+	} );
+
+	it( 'does not claim the limit is reached below it', () => {
+		render( { ...USAGE, used: 99, remaining: 1 } );
+
+		expect(
+			container.querySelector( '.plume-usage-widget__limit-message' )
+		).toBeNull();
 	} );
 } );

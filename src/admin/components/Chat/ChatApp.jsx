@@ -17,8 +17,10 @@ import apiFetch from '@wordpress/api-fetch';
 import { LAUNCH_ACTIONS } from './actions';
 import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
-import { isOutOfCreditsError } from '../../../shared/credits';
+import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
 import { getErrorMessage } from '../../../shared/errors';
+import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
+import LowCreditsHint from '../../../shared/LowCreditsHint';
 import PageHeader from '../../../shared/PageHeader';
 import Screen from '../../../shared/Screen';
 
@@ -97,6 +99,11 @@ export default function ChatApp() {
 	// Tracks which conversation IDs have already had a title PATCH dispatched,
 	// preventing a second send if the user types quickly before state settles.
 	const titlePatchedConvsRef = useRef( new Set() );
+	const {
+		creditStatus,
+		updateFrom: updateCreditStatus,
+		clear: clearCreditStatus,
+	} = useCreditStatus();
 
 	useEffect( () => {
 		loadConversations();
@@ -366,6 +373,7 @@ export default function ChatApp() {
 					provider: selectedProvider,
 					model: selectedModel,
 					context_post_id: contextPostId ?? attachedPost?.id ?? 0,
+					surface: SURFACE_ADMIN_CHAT,
 				},
 			} );
 		} catch ( err ) {
@@ -464,6 +472,7 @@ export default function ChatApp() {
 					tools_used: passiveTools.length > 0 ? passiveTools : null,
 				},
 			] );
+			updateCreditStatus( res );
 			if ( res.pending_plan?.plan_type === 'update' ) {
 				setDrawerPlan( res.pending_plan );
 			}
@@ -494,6 +503,10 @@ export default function ChatApp() {
 				}
 			}
 		} catch ( err ) {
+			if ( isOutOfCreditsError( err ) ) {
+				// The out-of-credits notice replaces the quieter hint.
+				clearCreditStatus();
+			}
 			const errorText = getErrorMessage(
 				err,
 				__( 'Something went wrong. Please try again.', 'plume' )
@@ -717,6 +730,12 @@ export default function ChatApp() {
 							onDetach={ () => setAttachedPost( null ) }
 							forcePickerOpen={ forcePickerOpen }
 							onPickerClose={ handlePickerClose }
+							hint={
+								<LowCreditsHint
+									status={ creditStatus }
+									screen="chat"
+								/>
+							}
 						/>
 					) : (
 						<>
@@ -734,6 +753,10 @@ export default function ChatApp() {
 										current?.id === planId ? null : current
 									)
 								}
+							/>
+							<LowCreditsHint
+								status={ creditStatus }
+								screen="chat"
 							/>
 							<Composer
 								onSend={ sendMessage }
@@ -792,7 +815,7 @@ export default function ChatApp() {
 						convId={ activeConvId }
 						selectedProvider={ selectedProvider }
 						selectedModel={ selectedModel }
-						onApply={ ( { changes, editUrl } ) => {
+						onApply={ ( { changes, editUrl, postId } ) => {
 							setDrawerPlan( null );
 							setMessages( ( prev ) => [
 								...prev,
@@ -800,6 +823,7 @@ export default function ChatApp() {
 									role: 'assistant',
 									content: changes ?? '',
 									applyEditUrl: editUrl ?? null,
+									applyPostId: postId ?? null,
 								},
 							] );
 						} }
@@ -853,6 +877,7 @@ function withRestoredPlan( messages, plan ) {
  * @param {Function}    props.onDetach         Forwarded to Composer.
  * @param {boolean}     props.forcePickerOpen  Forwarded to Composer to open the context picker externally.
  * @param {Function}    props.onPickerClose    Forwarded to Composer; called when the picker is dismissed.
+ * @param {ReactNode}   [props.hint]           Shown directly above the composer (the low-credits hint).
  * @return {ReactElement}
  */
 function CenteredLaunch( {
@@ -864,6 +889,7 @@ function CenteredLaunch( {
 	onDetach,
 	forcePickerOpen,
 	onPickerClose,
+	hint = null,
 } ) {
 	return (
 		<div className="plume-launch">
@@ -883,6 +909,7 @@ function CenteredLaunch( {
 						</button>
 					) ) }
 				</div>
+				{ hint }
 				<Composer
 					onSend={ onSend }
 					isLoading={ isLoading }

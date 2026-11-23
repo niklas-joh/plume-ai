@@ -269,7 +269,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 						'plume'
 					) }
 					help={ __(
-						'When you use the managed service, it records each request’s feature, model, tokens, credits and outcome for your site. Credits are still counted when this is off.',
+						'When you use the managed service, it records each request’s feature and screen, model, tokens, credits and outcome for your site. Credits are still counted when this is off.',
 						'plume'
 					) }
 					checked={ shareUsageStats }

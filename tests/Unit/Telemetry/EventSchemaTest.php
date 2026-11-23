@@ -28,6 +28,13 @@ class EventSchemaTest extends TestCase {
 		$this->assertSame( [ 'route' => '' ], $clean );
 	}
 
+	public function test_ai_request_surface_is_an_allow_listed_enum(): void {
+		$this->assertSame( [ 'surface' => 'editor_block' ], EventSchema::sanitise( 'ai_request', [ 'surface' => 'editor_block' ] ) );
+		$this->assertSame( [ 'surface' => '' ], EventSchema::sanitise( 'ai_request', [ 'surface' => 'bogus' ] ) );
+		$this->assertSame( [ 'surface' => '' ], EventSchema::sanitise( 'ai_request', [ 'surface' => [ 'editor_block' ] ] ) );
+		$this->assertSame( 'surface', array_key_last( EventSchema::SPEC['ai_request'] ) );
+	}
+
 	public function test_ints_are_clamped_and_fall_back_to_the_default(): void {
 		$clean = EventSchema::sanitise(
 			'ai_request',

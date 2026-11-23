@@ -124,6 +124,10 @@ final class EventSchema {
 				'default' => 1,
 			],
 			'turn_id'          => [ 'type' => 'uuid4' ],
+			'surface'          => [
+				'type'   => 'enum',
+				'values' => Surface::VALUES,
+			],
 		],
 		'upgrade_click'   => [
 			'placement' => [

@@ -166,6 +166,10 @@ msgstr ""
 msgid "The key could not be verified. The provider did not give a reason."
 msgstr ""
 
+#: includes/Admin/TierStatusPage.php:101
+msgid "Your plan, credits and connection to the Plume service."
+msgstr ""
+
 #: includes/Admin/TierStatusPage.php:85
 #: includes/Tiers/TierConfig.php:111
 msgid "Current plan"

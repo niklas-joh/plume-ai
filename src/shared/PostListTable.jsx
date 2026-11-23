@@ -26,7 +26,7 @@ const PER_PAGE = 20;
  * @param {Object}   props
  * @param {Array}    props.tabs            Tab definitions: `[{ id, label, filter }]` where `filter` is a predicate on a post object.
  * @param {Function} props.WorkArea        Component rendered in the expanded work-area row; receives `{ post, onClose, onUpdate, onDone }`.
- * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, width? }]`.
+ * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, className? }]`. `className` goes on the column's `<th>`; set the width in CSS.
  * @param {number}   [props.initialPostId] Post whose work area opens once the list has loaded; 0 for none.
  * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
  * @return {ReactElement}
@@ -326,21 +326,18 @@ export default function PostListTable( {
 				<thead>
 					<tr>
 						<th>{ __( 'Title', 'plume' ) }</th>
-						<th style={ { width: 70 } }>
+						<th className="plume-post-list__col--type">
 							{ __( 'Type', 'plume' ) }
 						</th>
 						{ columns.map( ( col ) => (
-							<th
-								key={ col.label }
-								style={ col.width ? { width: col.width } : {} }
-							>
+							<th key={ col.label } className={ col.className }>
 								{ col.label }
 							</th>
 						) ) }
-						<th style={ { width: 90 } }>
+						<th className="plume-post-list__col--updated">
 							{ __( 'Updated', 'plume' ) }
 						</th>
-						<th style={ { width: 120 } }></th>
+						<th className="plume-post-list__col--actions"></th>
 					</tr>
 				</thead>
 				<tbody>

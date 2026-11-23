@@ -222,6 +222,15 @@ describe( 'ChatApp', () => {
 				container.querySelector( '.plume-bubble--error' )
 			).toBeNull();
 			expect( container.textContent ).toContain( 'Hello back' );
+			const sends = apiFetch.mock.calls.filter(
+				( [ args ] ) =>
+					args.path === '/plume/v1/conversations/1/messages' &&
+					args.method === 'POST'
+			);
+			expect( sends ).toHaveLength( 2 );
+			for ( const [ args ] of sends ) {
+				expect( args.data.surface ).toBe( 'admin_chat' );
+			}
 		} );
 
 		it( 'shows exactly one error bubble when the retry also fails, without retrying a second time', async () => {

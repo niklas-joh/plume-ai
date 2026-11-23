@@ -29,7 +29,8 @@
 			"output_tokens": { "type": "int", "min": 0, "max": 10000000, "default": 0 },
 			"image_count": { "type": "int", "min": 0, "max": 10, "default": 0 },
 			"attempts": { "type": "int", "min": 1, "max": 10, "default": 1 },
-			"turn_id": { "type": "uuid4" }
+			"turn_id": { "type": "uuid4" },
+			"surface": { "type": "enum", "values": [ "admin_chat", "admin_generator", "admin_seo", "admin_images", "editor_chat", "editor_block" ] }
 		},
 		"upgrade_click": {
 			"placement": { "type": "enum", "values": [ "onboarding", "dashboard_banner", "out_of_credits", "upgrade_page" ] },

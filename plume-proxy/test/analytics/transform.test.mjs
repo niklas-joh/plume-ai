@@ -33,6 +33,7 @@ describe( 'toBigQueryRow', () => {
 		expect( Object.keys( row ) ).toEqual( [ 'request_at', 'request_date', '_sample_interval', 'loaded_at', ...PROXY_REQUESTS.slots.map( ( s ) => s.name ) ] );
 		expect( row.site_key ).toBe( 'example.com' );
 		expect( row.credits_charged ).toBe( 3 );
+		expect( row.surface ).toBe( 'editor_chat' );
 	} );
 
 	it( 'turns empty strings into NULL', () => {
@@ -40,6 +41,7 @@ describe( 'toBigQueryRow', () => {
 		expect( row.site_key ).toBeNull();
 		expect( row.feature ).toBeNull();
 		expect( row.site_ref ).toBe( 'abcdef012345' );
+		expect( row.surface ).toBeNull();
 	} );
 
 	it( 'parses quoted numbers', () => {

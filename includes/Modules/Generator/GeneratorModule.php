@@ -18,6 +18,7 @@ use Plume\Providers\HttpTimeout;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Surface;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -154,6 +155,7 @@ class GeneratorModule {
 						'default'           => 'medium',
 						'enum'              => [ 'short', 'medium', 'long' ],
 					],
+					'surface'  => Surface::rest_arg(),
 				],
 			]
 		);
@@ -167,6 +169,7 @@ class GeneratorModule {
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded' and
 	 *                      other provider failures as 502 'provider_error'; a request that
 	 *                      times out is 502 'request_timeout'.
+	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since NEXT_VERSION Response includes credit_status.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
@@ -181,6 +184,7 @@ class GeneratorModule {
 		$keywords = $request->get_param( 'keywords' );
 		$tone     = $request->get_param( 'tone' );
 		$length   = $request->get_param( 'length' );
+		$surface  = $request->get_param( 'surface' );
 
 		$length_map = [
 			'short'  => '300–500',
@@ -217,6 +221,8 @@ class GeneratorModule {
 				metadata:    [
 					'feature'    => 'generator',
 					'post_title' => $title,
+					// Already allow-listed by the REST arg's sanitize_callback.
+					'surface'    => is_string( $surface ) ? $surface : '',
 				]
 			);
 

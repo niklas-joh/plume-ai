@@ -19,6 +19,7 @@ import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
 import { getErrorMessage } from '../../../shared/errors';
+import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import LowCreditsHint from '../../../shared/LowCreditsHint';
 import PageHeader from '../../../shared/PageHeader';
 import Screen from '../../../shared/Screen';
@@ -372,6 +373,7 @@ export default function ChatApp() {
 					provider: selectedProvider,
 					model: selectedModel,
 					context_post_id: contextPostId ?? attachedPost?.id ?? 0,
+					surface: SURFACE_ADMIN_CHAT,
 				},
 			} );
 		} catch ( err ) {

@@ -103,6 +103,12 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 		expect( ownKey.getAttribute( 'href' ) ).toBe(
 			'https://example.test/wp-admin/admin.php?page=plume-settings'
 		);
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+			expect.objectContaining( {
+				prompt: 'A sunset over mountains',
+				surface: 'admin_images',
+			} )
+		);
 	} );
 
 	it( 'renders the generic error message for a non-credits failure', async () => {

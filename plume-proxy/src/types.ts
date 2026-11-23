@@ -130,6 +130,13 @@ export interface ProxyRequest {
 	 * the upstream call, and must never guess the feature from request shape.
 	 */
 	feature: 'chat' | 'generator' | 'seo' | 'images';
+	/**
+	 * Plugin screen the request came from. Statistics only: never forwarded
+	 * upstream, allow-listed by normaliseSurface() (anything else becomes '').
+	 *
+	 * @since NEXT_VERSION
+	 */
+	surface?: string;
 }
 
 /**

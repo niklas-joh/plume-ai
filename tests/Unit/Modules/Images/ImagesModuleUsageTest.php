@@ -265,4 +265,29 @@ class ImagesModuleUsageTest extends TestCase {
 		$this->assertSame( 'dall-e-3', $events[0]['model'] );
 		$this->assertStringNotContainsString( 'lighthouse', (string) json_encode( $events ) );
 	}
+
+	/**
+	 * The screen param reaches every image event; an unknown value is recorded as ''.
+	 */
+	public function test_surface_param_is_recorded_for_every_image(): void {
+		$h = TelemetryHarness::install( [ 'plume_image_provider' => 'openai' ] );
+		$h->consent_yes();
+		$this->stub_generation( [ true, true ] );
+
+		$request = $this->request( 2 );
+		$request->set_param( 'surface', 'admin_images' );
+		ImagesModule::handle_generate( $request );
+		$this->assertSame( [ 'admin_images', 'admin_images' ], array_column( $h->flush(), 'surface' ) );
+	}
+
+	public function test_unknown_surface_param_is_recorded_as_empty(): void {
+		$h = TelemetryHarness::install( [ 'plume_image_provider' => 'openai' ] );
+		$h->consent_yes();
+		$this->stub_generation( [ true ] );
+
+		$request = $this->request( 1 );
+		$request->set_param( 'surface', 'bogus' );
+		ImagesModule::handle_generate( $request );
+		$this->assertSame( [ '' ], array_column( $h->flush(), 'surface' ) );
+	}
 }

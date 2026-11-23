@@ -17,6 +17,7 @@ import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import NextSteps from '../../shared/NextSteps';
 import { buildFlowUrl, FLOW_SCREENS } from '../../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import { SURFACE_ADMIN_GENERATOR } from '../../shared/surfaces';
 
 const TONES = [
 	{ value: 'professional', label: __( 'Professional', 'plume' ) },
@@ -75,7 +76,7 @@ export default function GeneratorWizard() {
 			const res = await apiFetch( {
 				path: '/plume/v1/generate',
 				method: 'POST',
-				data: form,
+				data: { ...form, surface: SURFACE_ADMIN_GENERATOR },
 			} );
 			setResult( res );
 			updateCreditStatus( res );

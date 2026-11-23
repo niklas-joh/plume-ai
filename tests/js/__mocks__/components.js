@@ -38,10 +38,12 @@ module.exports = {
 		),
 	Notice: ( { children, status, isDismissible, onRemove } ) =>
 		React.createElement( 'div', { role: 'alert', 'data-status': status }, children ),
-	ToggleControl: ( { label, checked, onChange, disabled } ) =>
+	ToggleControl: ( { label, help, checked, onChange, disabled } ) =>
 		React.createElement( 'input', {
 			type: 'checkbox',
 			'aria-label': label,
+			// Plain-string help only, so tests can assert disclosure text.
+			'aria-description': typeof help === 'string' ? help : undefined,
 			checked: !! checked,
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,

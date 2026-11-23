@@ -31,7 +31,9 @@ final class CompletionRequest {
 	 *                                'chat', 'generator' or 'seo' (anything else is reported as
 	 *                                'other' in usage events). `turn_id` (since NEXT_VERSION) is an
 	 *                                optional v4 UUID that groups the provider calls of one user
-	 *                                action in the opt-in usage events.
+	 *                                action in the opt-in usage events. `surface` (since
+	 *                                NEXT_VERSION) is the plugin screen the request came from: one
+	 *                                of Surface::VALUES, or '' when not reported.
 	 * @param array  $tools           Tool definitions in provider wire format (empty = no tools).
 	 * @param bool   $force_tool_use  When true, instructs the provider to always call a tool rather
 	 *                                than returning a bare text response. Requires tools to be non-empty.

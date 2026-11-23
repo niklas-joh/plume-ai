@@ -8,6 +8,7 @@ import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
 import { buildEditUrl } from '../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
+import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
 
 const {
 	nonce,
@@ -68,7 +69,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				url: `${ restUrl }/images/generate`,
 				method: 'POST',
 				headers: { 'X-WP-Nonce': nonce },
-				data: { prompt, aspect_ratio: aspectRatio, count },
+				data: {
+					prompt,
+					aspect_ratio: aspectRatio,
+					count,
+					surface: SURFACE_ADMIN_IMAGES,
+				},
 			} );
 			setImages( data.images ?? [] );
 			if ( data.errors?.length ) {

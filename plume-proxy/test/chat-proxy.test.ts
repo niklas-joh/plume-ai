@@ -1882,6 +1882,122 @@ describe( 'handleChatProxy usage metrics', () => {
 		expect( points ).toHaveLength( 0 );
 		expect( await getStoredUsage( env ) ).toBeGreaterThan( 0 );
 	} );
+
+	describe( 'surface (blob10)', () => {
+		const surfaceBody = ( extra: Record< string, unknown > ) =>
+			JSON.stringify( {
+				messages: [ { role: 'user', content: PROMPT_TEXT } ],
+				provider: 'claude',
+				feature: 'chat',
+				...extra,
+			} );
+
+		it( 'records an allow-listed surface', async () => {
+			const { env, points } = makeMetricsEnv();
+			await seedSite( env, 'free' );
+			stubOk();
+			const res = await worker.fetch(
+				makeChatRequest( surfaceBody( { surface: 'editor_chat' } ) ),
+				env
+			);
+			expect( res.status ).toBe( 200 );
+			expect( points ).toHaveLength( 1 );
+			expect( points[ 0 ].blobs?.[ 9 ] ).toBe( 'editor_chat' );
+		} );
+
+		it( 'records an empty surface for an older plugin that sends none', async () => {
+			const { env, points } = makeMetricsEnv();
+			await seedSite( env, 'free' );
+			stubOk();
+			const res = await worker.fetch( makeChatRequest( promptBody ), env );
+			expect( res.status ).toBe( 200 );
+			expect( points[ 0 ].blobs?.[ 9 ] ).toBe( '' );
+		} );
+
+		it.each( [ 'evil', 'Editor_Chat', 42, [ 'editor_chat' ], null ] )(
+			'never fails a request for an invalid surface (%j)',
+			async ( surface ) => {
+				const { env, points } = makeMetricsEnv();
+				await seedSite( env, 'free' );
+				stubOk();
+				const res = await worker.fetch(
+					makeChatRequest( surfaceBody( { surface } ) ),
+					env
+				);
+				expect( res.status ).toBe( 200 );
+				expect( points[ 0 ].blobs?.[ 9 ] ).toBe( '' );
+			}
+		);
+
+		it( 'keeps the surface on an invalid-feature 400', async () => {
+			const { env, points } = makeMetricsEnv();
+			await seedSite( env, 'free' );
+			const res = await worker.fetch(
+				makeChatRequest(
+					surfaceBody( { feature: 'unicorn', surface: 'editor_block' } )
+				),
+				env
+			);
+			expect( res.status ).toBe( 400 );
+			expect( points[ 0 ].blobs?.[ 5 ] ).toBe( 'bad_request' );
+			expect( points[ 0 ].blobs?.[ 9 ] ).toBe( 'editor_block' );
+		} );
+
+		it.each( [
+			[
+				'claude',
+				{
+					content: [ { type: 'text', text: 'ok' } ],
+					usage: { input_tokens: 1, output_tokens: 1 },
+				},
+			],
+			[
+				'openai',
+				{
+					choices: [ { message: { content: 'ok' } } ],
+					usage: { prompt_tokens: 1, completion_tokens: 1 },
+				},
+			],
+			[
+				'gemini',
+				{
+					candidates: [ { content: { parts: [ { text: 'ok' } ] } } ],
+					usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+				},
+			],
+		] )(
+			'never forwards the surface to the %s upstream body',
+			async ( provider, upstream ) => {
+				const { env } = makeMetricsEnv();
+				await seedSite( env, 'free' );
+				await enableAllProviders( env );
+				const sent: string[] = [];
+				vi.stubGlobal(
+					'fetch',
+					vi
+						.fn()
+						.mockImplementation(
+							async ( url: string, init: RequestInit ) => {
+								sent.push( `${ url } ${ String( init.body ) }` );
+								return new Response( JSON.stringify( upstream ), {
+									status: 200,
+								} );
+							}
+						)
+				);
+				const res = await worker.fetch(
+					makeChatRequest(
+						surfaceBody( { provider, surface: 'editor_block' } )
+					),
+					env
+				);
+				expect( res.status ).toBe( 200 );
+				expect( sent ).toHaveLength( 1 );
+				expect( sent[ 0 ] ).not.toContain( 'surface' );
+				expect( sent[ 0 ] ).not.toContain( 'editor_block' );
+			}
+		);
+	} );
 } );
 
 // TEMPORARY(#1020): Claude substitution of disabled providers. On removal:

@@ -15,6 +15,7 @@ import { storageGet, storageSet } from '../../utils/storage';
 import DiffView from './DiffView';
 import { buildRevisionMessage } from './revisionMessage';
 import MarkdownContent from '../../../shared/MarkdownContent';
+import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 
 const DRAWER_WIDTH_KEY = 'plume_drawer_width';
 const MIN_WIDTH = 280;
@@ -313,6 +314,7 @@ export default function ReviewDrawer( {
 					provider: selectedProvider,
 					model: selectedModel,
 					context_post_id: currentPlan.post_id ?? 0,
+					surface: SURFACE_ADMIN_CHAT,
 				},
 			} );
 

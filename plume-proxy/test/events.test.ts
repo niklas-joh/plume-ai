@@ -135,6 +135,7 @@ describe( 'slot layout', () => {
 				image_count: 'double7',
 				attempts: 'double8',
 				turn_id: 'blob10',
+				surface: 'blob11',
 			},
 			upgrade_click: {
 				placement: 'blob11',
@@ -190,6 +191,7 @@ describe( 'slot layout', () => {
 				image_count: 0,
 				attempts: 4,
 				turn_id: '11111111-2222-4333-8444-555555555555',
+				surface: 'editor_block',
 			},
 		} );
 		expect( dp ).toEqual( {
@@ -205,7 +207,7 @@ describe( 'slot layout', () => {
 				'rate_limited',
 				'rate_limited',
 				'11111111-2222-4333-8444-555555555555',
-				'',
+				'editor_block',
 				'',
 				'',
 				'',
@@ -217,6 +219,15 @@ describe( 'slot layout', () => {
 			],
 			doubles: [ 1_799_996_401, 2, 429, 1200, 0, 0, 0, 4, 0, 0 ],
 		} );
+	} );
+
+	it( 'leaves blob11 empty for an ai_request without a surface (older plugins)', () => {
+		const dp = buildEventDataPoint( INSTALL_ID, '2.3.0', {
+			name: 'ai_request',
+			ts: 1_799_996_401,
+			fields: { feature: 'chat' },
+		} );
+		expect( dp.blobs?.[ EVENT_BLOB.ORIGIN ] ).toBe( '' );
 	} );
 
 	it( 'builds a full heartbeat datapoint, with defaults for missing ints', () => {
@@ -329,6 +340,7 @@ describe( 'validateBatch', () => {
 					name: 'ai_request',
 					ts: NOW,
 					feature: 'hacking',
+					surface: 'bogus',
 					http_status: 9999,
 					latency_ms: -3,
 					attempts: 'many',
@@ -342,6 +354,7 @@ describe( 'validateBatch', () => {
 		}
 		expect( result.events[ 0 ].fields ).toEqual( {
 			feature: '',
+			surface: '',
 			http_status: 599,
 			latency_ms: 0,
 			attempts: 1,

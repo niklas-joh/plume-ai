@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
+use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Tests\Helpers\TelemetryHarness;
 use Plume\Tests\Helpers\WpdbStubFactory;
@@ -404,6 +405,27 @@ class ChatRestControllerTest extends TestCase {
         $this->assertContains( 'plume/v1/providers', $registered );
     }
 
+    public function test_send_message_route_accepts_a_coerced_surface_arg(): void {
+        $args = [];
+        Functions\when( 'register_rest_route' )->alias(
+            function( $ns, $route, $options ) use ( &$args ) {
+                if ( '/conversations/(?P<id>\\d+)/messages' === $route ) {
+                    foreach ( $options as $endpoint ) {
+                        if ( \WP_REST_Server::CREATABLE === $endpoint['methods'] ) {
+                            $args = $endpoint['args'];
+                        }
+                    }
+                }
+            }
+        );
+        Functions\when( 'get_option' )->justReturn( [] );
+        Functions\when( '__' )->returnArg();
+
+        ( new ChatRestController( $this->tool_registry, $this->tool_executor ) )->register_routes();
+
+        $this->assertSame( \Plume\Telemetry\Surface::rest_arg(), $args['surface'] ?? null );
+    }
+
     // ── Permission check ───────────────────────────────────────────────────────
     //
     // check_permission() no longer checks tier or quota — credit enforcement
@@ -651,6 +673,77 @@ class ChatRestControllerTest extends TestCase {
         // The assistant message is persisted with the whole turn's token total (30 + 20).
         $this->assertSame( 'assistant', $saved_messages[1][1] );
         $this->assertSame( 50, $saved_messages[1][4] );
+    }
+
+    /**
+     * The chat's surface reaches every provider call and the tool executor (which
+     * hands it to the nested SEO request); without the param both get ''.
+     *
+     * @dataProvider surface_params
+     */
+    public function test_send_message_passes_the_surface_to_the_provider_and_tools( array $params, string $expected ): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->alias( fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default );
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Hello' ] ] );
+        $store_mock->method( 'add_message' )->willReturn( 1 );
+
+        $tool_response  = new CompletionResponse(
+            content:           '',
+            model:             'claude-3-5-sonnet',
+            prompt_tokens:     1,
+            completion_tokens: 1,
+            raw:               [ 'content' => [] ],
+            tool_call:         [ 'id' => 'tc_1', 'name' => 'generate_seo_meta', 'arguments' => [ 'post_id' => 7 ] ],
+        );
+        $final_response = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
+
+        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_executor->expects( $this->once() )
+            ->method( 'execute' )
+            ->with( 'generate_seo_meta', [ 'post_id' => 7 ], 1, $expected )
+            ->willReturn( [ 'applied' => [] ] );
+
+        $surfaces      = [];
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( true );
+        $responses = [ $tool_response, $final_response ];
+        $provider_mock->method( 'complete' )->willReturnCallback(
+            function ( CompletionRequest $req ) use ( &$surfaces, &$responses ) {
+                $surfaces[] = $req->metadata['surface'] ?? null;
+                return array_shift( $responses );
+            }
+        );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '42' ] );
+        $request->set_body_params( [ 'content' => 'Hello', 'provider' => 'claude', 'model' => 'claude-3-5-sonnet' ] + $params );
+
+        $response = $this->make_controller( $store_mock, $factory_mock, $voice_mock )->send_message( $request );
+
+        $this->assertSame( 200, $response->get_status() );
+        $this->assertSame( [ $expected, $expected ], $surfaces );
+    }
+
+    public static function surface_params(): array {
+        return [
+            'editor block action' => [ [ 'surface' => 'editor_block' ], 'editor_block' ],
+            'older client'        => [ [], '' ],
+            // Called directly with a non-string (no REST arg coercion): never a warning.
+            'not a string'        => [ [ 'surface' => [ 'editor_block' ] ], '' ],
+        ];
     }
 
     public function test_send_message_returns_429_with_retry_after_header_on_rate_limit(): void {

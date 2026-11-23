@@ -21,6 +21,7 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
@@ -128,6 +129,7 @@ class ChatRestController {
 							'type'    => 'integer',
 							'default' => 0,
 						],
+						'surface'         => Surface::rest_arg(),
 					],
 				],
 			]
@@ -347,6 +349,8 @@ class ChatRestController {
 	 *                      resolved to Claude at runtime (see ProviderFactory::resolve_text_slug()).
 	 * @since 2.2.0 Removes the stored user message again when the provider fails, so a
 	 *                      failed turn leaves no unanswered message behind.
+	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) and passes it to the provider
+	 *                      metadata and to tool calls, for usage statistics only.
 	 * @since NEXT_VERSION Response includes credit_status.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success, with credit_status (see CreditStatus::for_user(),
@@ -367,6 +371,10 @@ class ChatRestController {
 		$content        = $request->get_param( 'content' );
 		$provider_param = $request->get_param( 'provider' );
 		$model          = $request->get_param( 'model' );
+
+		// Already allow-listed by the REST arg's sanitize_callback.
+		$surface_param = $request->get_param( 'surface' );
+		$surface       = is_string( $surface_param ) ? $surface_param : '';
 
 		$user_id = \get_current_user_id();
 		$store   = $this->make_store();
@@ -529,6 +537,7 @@ class ChatRestController {
 						'feature' => 'chat',
 						'post_id' => null,
 						'turn_id' => $turn_id,
+						'surface' => $surface,
 					],
 					tools:          $tools,
 					force_tool_use: ! empty( $tools ),
@@ -591,7 +600,7 @@ class ChatRestController {
 						continue;
 					}
 					$tool_name                 = $tu['name'];
-					$result                    = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id );
+					$result                    = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
 					$tool_results[ $tu['id'] ] = $result;
 					$tools_called[]            = $tool_name;
 

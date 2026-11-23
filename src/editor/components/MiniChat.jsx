@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../shared/errors';
 import { isOutOfCreditsError, useCreditStatus } from '../../shared/credits';
 import LowCreditsHint from '../../shared/LowCreditsHint';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import { SURFACE_EDITOR_CHAT } from '../../shared/surfaces';
 
 /**
  * Compact chat interface embedded in the Block Editor plugin sidebar.
@@ -64,7 +65,11 @@ export default function MiniChat( { postId } ) {
 			const res = await apiFetch( {
 				path: `/plume/v1/conversations/${ cid }/messages`,
 				method: 'POST',
-				data: { content: text, context_post_id: postId ?? 0 },
+				data: {
+					content: text,
+					context_post_id: postId ?? 0,
+					surface: SURFACE_EDITOR_CHAT,
+				},
 			} );
 			setMessages( ( prev ) => [
 				...prev,

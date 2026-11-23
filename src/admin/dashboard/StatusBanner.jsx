@@ -71,6 +71,16 @@ export default function StatusBanner( {
 			</div>
 			{ ! isError && (
 				<div className="plume-dash-banner__actions">
+					{ /*
+					   Deliberately not the shared <CreditActions>: the banner
+					   uses the dashboard button styling (plume-dash-btn), links
+					   to urls.upgrade rather than websiteUrl + /pricing, shows
+					   "Add your own API key" instead of the "(free)" phrasing,
+					   and records its own dashboard_banner telemetry placement.
+					   Reusing CreditActions here would mean threading className,
+					   href and link-text overrides through the shared component
+					   for this one caller, so the banner keeps its own markup.
+					*/ }
 					{ settingsUrl ? (
 						<a href={ settingsUrl } className="plume-dash-btn">
 							{ __( 'Add your own API key', 'plume' ) }

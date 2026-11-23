@@ -262,6 +262,58 @@ class AbstractProviderTest extends TestCase {
 		$this->assertSame( 'ok', $event['outcome'] );
 	}
 
+	/**
+	 * @dataProvider surface_cases
+	 */
+	public function test_completion_records_the_surface_from_metadata( array $metadata, string $expected ): void {
+		$h        = $this->active_harness();
+		$provider = $this->make_scripted_provider( [ new CompletionResponse( 'hi', 'gpt-4.1', 1, 1 ) ] );
+		$provider->complete( $this->request( '', [ 'feature' => 'chat' ] + $metadata ) );
+		$this->assertSame( $expected, $h->flush()[0]['surface'] );
+	}
+
+	public static function surface_cases(): array {
+		return [
+			'allow-listed'  => [ [ 'surface' => 'editor_block' ], 'editor_block' ],
+			'missing'       => [ [], '' ],
+			// Passed raw: EventSchema::sanitise() enforces the enum, not the recorder.
+			'unknown value' => [ [ 'surface' => 'bogus' ], '' ],
+			'not a string'  => [ [ 'surface' => [ 'editor_block' ] ], '' ],
+		];
+	}
+
+	public function test_generate_image_records_the_surface_and_strips_it_from_the_options(): void {
+		$h        = $this->active_harness();
+		$provider = $this->make_scripted_provider( [ 42 ] );
+		$provider->generate_image(
+			'a cat',
+			[
+				'size'    => '1024x1024',
+				'turn_id' => self::TURN_ID,
+				'surface' => 'admin_images',
+			]
+		);
+		$this->assertSame( [ 'size' => '1024x1024' ], $provider->image_options );
+		$this->assertSame( 'admin_images', $h->flush()[0]['surface'] );
+	}
+
+	public function test_generate_image_without_surface_records_empty(): void {
+		$h        = $this->active_harness();
+		$provider = $this->make_scripted_provider( [ 42 ] );
+		$provider->generate_image( 'a cat', [ 'size' => '1024x1024' ] );
+		$this->assertSame( '', $h->flush()[0]['surface'] );
+	}
+
+	public function test_inactive_telemetry_records_no_surface(): void {
+		$h = TelemetryHarness::install();
+		Telemetry::refresh();
+		$provider = $this->make_scripted_provider( [ 42 ] );
+		$provider->generate_image( 'a cat', [ 'surface' => 'admin_images' ] );
+		Telemetry::persist();
+		$this->assertSame( [], $h->queue() );
+		$this->assertSame( [], $provider->image_options );
+	}
+
 	public function test_generate_image_failure_records_error_and_rethrows(): void {
 		$h        = $this->active_harness();
 		$provider = $this->make_scripted_provider( [ new ProviderException( 'x', 'openai', 0, [], null, 'media_save_failed' ) ] );

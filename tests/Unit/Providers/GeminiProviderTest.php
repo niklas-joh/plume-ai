@@ -339,6 +339,37 @@ class GeminiProviderTest extends TestCase {
 		$this->assertSame( 'generator', $captured_body['feature'] );
 	}
 
+	public function test_complete_via_proxy_forwards_surface_from_request_metadata(): void {
+		$this->mock_free_tier_proxy();
+		$captured_body = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured_body ) {
+			$captured_body = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'content' => 'ok',
+					'usage'   => [ 'input_tokens' => 1, 'output_tokens' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+
+		$provider = new GeminiProvider( '' );
+		$provider->complete(
+			new CompletionRequest(
+				messages: [ [ 'role' => 'user', 'content' => 'Shorten this' ] ],
+				metadata: [ 'feature' => 'chat', 'surface' => 'editor_block' ],
+			)
+		);
+		$this->assertSame( 'editor_block', $captured_body['surface'] ?? null );
+
+		$captured_body = null;
+		$provider->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ] ) );
+		$this->assertNotNull( $captured_body );
+		$this->assertArrayNotHasKey( 'surface', $captured_body );
+	}
+
 	public function test_complete_via_proxy_defaults_feature_to_chat_when_metadata_absent(): void {
 		$this->mock_free_tier_proxy();
 		$captured_body = null;

@@ -12,9 +12,12 @@ jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
 );
 
-jest.mock( '../../src/shared/PostListTable', () => () => (
-	<div data-testid="post-list-table" />
-) );
+// Props of the last PostListTable render (`mock` prefix: allowed in jest.mock).
+let mockListProps = null;
+jest.mock( '../../src/shared/PostListTable', () => ( props ) => {
+	mockListProps = props;
+	return <div data-testid="post-list-table" />;
+} );
 
 beforeAll( () => {
 	global.window.plumeData = {
@@ -78,5 +81,56 @@ describe( 'SeoApp', () => {
 		} );
 
 		expect( container.querySelector( '.plume-pro-gate' ) ).toBeNull();
+	} );
+
+	describe( 'deep link and next steps', () => {
+		afterEach( () => {
+			window.history.replaceState( {}, '', '/' );
+		} );
+
+		it( 'opens the post named in the URL', async () => {
+			window.history.replaceState(
+				{},
+				'',
+				'/wp-admin/admin.php?page=plume-seo&post=2'
+			);
+			await act( async () => {
+				root.render( <SeoApp /> );
+			} );
+
+			expect( mockListProps.initialPostId ).toBe( 2 );
+		} );
+
+		it( 'opens no post without a post arg', async () => {
+			window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume-seo' );
+			await act( async () => {
+				root.render( <SeoApp /> );
+			} );
+
+			expect( mockListProps.initialPostId ).toBe( 0 );
+		} );
+
+		it( 'offers the next post with incomplete SEO and the featured-image screen', async () => {
+			await act( async () => {
+				root.render( <SeoApp /> );
+			} );
+
+			const { afterApply } = mockListProps;
+			expect( afterApply.message ).toBe( 'SEO fields applied.' );
+			expect( afterApply.related ).toEqual( {
+				screen: 'images',
+				label: 'Create featured image',
+			} );
+			expect( afterApply.needsWork( { plume_seo_status: null } ) ).toBe( true );
+			const complete = {
+				plume_seo_status: {
+					meta_title: { status: 'filled' },
+					og_description: { status: 'filled' },
+					excerpt: { status: 'filled' },
+					alt_text: { status: 'filled' },
+				},
+			};
+			expect( afterApply.needsWork( complete ) ).toBe( false );
+		} );
 	} );
 } );

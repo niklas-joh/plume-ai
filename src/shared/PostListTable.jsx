@@ -1,8 +1,11 @@
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { getErrorMessage } from './errors';
 import DOMPurify from 'dompurify';
+import NextSteps from './NextSteps';
+import { buildFlowUrl, buildEditUrl } from './flowLinks';
+import { findNextPost } from './nextPost';
 
 const PER_PAGE = 20;
 
@@ -14,16 +17,36 @@ const PER_PAGE = 20;
  * provides tab definitions, an expandable work area component, and optional
  * extra column definitions.
  *
+ * With `afterApply`, a finished post's row turns into a "done" panel of next
+ * steps (the next post that needs the same work, a related screen for this
+ * post, the editor) instead of just closing. `initialPostId` opens one post's
+ * work area on load, on whichever list page it sits (deep links from other
+ * screens).
+ *
  * @param {Object}   props
- * @param {Array}    props.tabs      Tab definitions: `[{ id, label, filter }]` where `filter` is a predicate on a post object.
- * @param {Function} props.WorkArea  Component rendered in the expanded work-area row; receives `{ post, onClose, onUpdate }`.
- * @param {Array}    [props.columns] Optional extra column definitions: `[{ label, render, width? }]`.
+ * @param {Array}    props.tabs            Tab definitions: `[{ id, label, filter }]` where `filter` is a predicate on a post object.
+ * @param {Function} props.WorkArea        Component rendered in the expanded work-area row; receives `{ post, onClose, onUpdate, onDone }`.
+ * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, className? }]`. `className` goes on the column's `<th>`; set the width in CSS.
+ * @param {number}   [props.initialPostId] Post whose work area opens once the list has loaded; 0 for none.
+ * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
  * @return {ReactElement}
  *
  * @example
- * <PostListTable tabs={ SEO_TABS } WorkArea={ SeoWorkArea } columns={ SEO_COLUMNS } />
+ * <PostListTable
+ *     tabs={ SEO_TABS }
+ *     WorkArea={ SeoWorkArea }
+ *     columns={ SEO_COLUMNS }
+ *     initialPostId={ getPostIdFromLocation() }
+ *     afterApply={ SEO_AFTER_APPLY }
+ * />
  */
-export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
+export default function PostListTable( {
+	tabs,
+	WorkArea,
+	columns = [],
+	initialPostId = 0,
+	afterApply,
+} ) {
 	const [ posts, setPosts ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
 	const [ error, setError ] = useState( null );
@@ -31,6 +54,10 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 	const [ search, setSearch ] = useState( '' );
 	const [ page, setPage ] = useState( 1 );
 	const [ expandedId, setExpandedId ] = useState( null );
+	const [ doneId, setDoneId ] = useState( null );
+	const [ deepLinkMissing, setDeepLinkMissing ] = useState( false );
+	const [ focusTarget, setFocusTarget ] = useState( null ); // { id, kind: 'work' | 'done' }
+	const [ announcement, setAnnouncement ] = useState( '' );
 
 	useEffect( () => {
 		const fetchAll = async () => {
@@ -89,6 +116,31 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 		fetchAll();
 	}, [] );
 
+	useEffect( () => {
+		if ( loading || ! initialPostId ) {
+			return;
+		}
+		const firstTab = tabs[ 0 ];
+		const list = posts.filter( firstTab?.filter ?? ( () => true ) );
+		const index = list.findIndex( ( p ) => p.id === initialPostId );
+		if ( index === -1 ) {
+			setDeepLinkMissing( true );
+			setAnnouncement(
+				__(
+					'The linked post could not be found in this list.',
+					'plume'
+				)
+			);
+			return;
+		}
+		setActiveTab( firstTab?.id ?? 'all' );
+		setPage( Math.floor( index / PER_PAGE ) + 1 );
+		setExpandedId( initialPostId );
+		setFocusTarget( { id: initialPostId, kind: 'work' } );
+		// Runs once, when the list first finishes loading; later tab, search or post changes must not re-open the linked row.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ loading ] );
+
 	const handlePostUpdate = ( updatedFields ) => {
 		setPosts( ( prev ) =>
 			prev.map( ( p ) =>
@@ -99,29 +151,115 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 
 	const activeFilter =
 		tabs.find( ( t ) => t.id === activeTab )?.filter ?? ( () => true );
-	const filtered = posts
-		.filter( activeFilter )
-		.filter( ( p ) =>
-			p.title.rendered.toLowerCase().includes( search.toLowerCase() )
-		);
+	const matchesSearch = ( p ) =>
+		p.title.rendered.toLowerCase().includes( search.toLowerCase() );
+	const inView = ( p ) => activeFilter( p ) && matchesSearch( p );
+	// The just-finished post stays listed even once it leaves the filter (it is
+	// no longer "Missing", say), so its done panel does not vanish.
+	const filtered = posts.filter( ( p ) => p.id === doneId || inView( p ) );
 
-	const totalPages = Math.ceil( filtered.length / PER_PAGE );
+	// Count only posts still matching the filter: a pinned done row can linger
+	// after leaving the filter and must not inflate the "of N" total or page count.
+	const inViewCount = filtered.filter( inView ).length;
+	const totalPages = Math.ceil( inViewCount / PER_PAGE );
 	const visible = filtered.slice( ( page - 1 ) * PER_PAGE, page * PER_PAGE );
 
 	const handleExpand = ( id ) => {
 		setExpandedId( ( prev ) => ( prev === id ? null : id ) );
+		setDoneId( null );
+		setAnnouncement( '' );
 	};
 
 	const handleTabChange = ( id ) => {
 		setActiveTab( id );
 		setPage( 1 );
 		setExpandedId( null );
+		setDoneId( null );
+		setAnnouncement( '' );
 	};
 
 	const handleSearch = ( e ) => {
 		setSearch( e.target.value );
 		setPage( 1 );
 		setExpandedId( null );
+		setDoneId( null );
+		setAnnouncement( '' );
+	};
+
+	// Single source for the done-panel text, so the visible message and the
+	// screen-reader announcement stay in sync whether or not a next post remains.
+	const doneMessage = ( hasNext ) =>
+		hasNext
+			? afterApply.message
+			: `${ afterApply.message } ${ __(
+					'No other post in this view needs this.',
+					'plume'
+				) }`;
+
+	const handleDone = ( id ) => {
+		setExpandedId( null );
+		if ( ! afterApply ) {
+			return;
+		}
+		setDoneId( id );
+		setFocusTarget( { id, kind: 'done' } );
+		setAnnouncement( doneMessage( !! nextFor( id ) ) );
+	};
+
+	const goToNext = ( next ) => {
+		// Index over the list as it renders once doneId is cleared (unpinned). The pinned done row
+		// may have left the filter and would otherwise shift every later index by one, giving the wrong page at a boundary.
+		const idx = posts
+			.filter( inView )
+			.findIndex( ( p ) => p.id === next.id );
+		setDoneId( null );
+		setAnnouncement( '' );
+		setPage( Math.floor( idx / PER_PAGE ) + 1 );
+		setExpandedId( next.id );
+		setFocusTarget( { id: next.id, kind: 'work' } );
+	};
+
+	const nextFor = ( id ) =>
+		afterApply
+			? findNextPost(
+					posts,
+					id,
+					( p ) => inView( p ) && afterApply.needsWork( p )
+				)
+			: null;
+
+	const renderDone = ( post ) => {
+		const next = nextFor( post.id );
+		return (
+			<NextSteps
+				message={ doneMessage( !! next ) }
+				steps={ [
+					next && {
+						key: 'next',
+						label: __( 'Next post that needs this', 'plume' ),
+						onClick: () => goToNext( next ),
+						primary: true,
+					},
+					afterApply.related && {
+						key: 'related',
+						label: afterApply.related.label,
+						href: buildFlowUrl(
+							afterApply.related.screen,
+							post.id,
+							{
+								postType: post.type,
+							}
+						),
+					},
+					{
+						key: 'editor',
+						label: __( 'Open in editor', 'plume' ),
+						href: buildEditUrl( post.id ),
+						newTab: true,
+					},
+				].filter( Boolean ) }
+			/>
+		);
 	};
 
 	if ( loading ) {
@@ -145,6 +283,22 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 
 	return (
 		<div className="plume-post-list">
+			{ /* Always mounted and empty at first: a live region inserted together with its text is often not announced. */ }
+			<div
+				className="screen-reader-text"
+				role="status"
+				aria-live="polite"
+			>
+				{ announcement }
+			</div>
+			{ deepLinkMissing && (
+				<p className="plume-list-notice">
+					{ __(
+						'The linked post could not be found in this list.',
+						'plume'
+					) }
+				</p>
+			) }
 			<div className="plume-list-toolbar">
 				<div className="plume-list-tabs">
 					{ tabs.map( ( tab ) => (
@@ -172,21 +326,18 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 				<thead>
 					<tr>
 						<th>{ __( 'Title', 'plume' ) }</th>
-						<th style={ { width: 70 } }>
+						<th className="plume-post-list__col--type">
 							{ __( 'Type', 'plume' ) }
 						</th>
 						{ columns.map( ( col ) => (
-							<th
-								key={ col.label }
-								style={ col.width ? { width: col.width } : {} }
-							>
+							<th key={ col.label } className={ col.className }>
 								{ col.label }
 							</th>
 						) ) }
-						<th style={ { width: 90 } }>
+						<th className="plume-post-list__col--updated">
 							{ __( 'Updated', 'plume' ) }
 						</th>
-						<th style={ { width: 120 } }></th>
+						<th className="plume-post-list__col--actions"></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -213,6 +364,17 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 							onExpand={ () => handleExpand( post.id ) }
 							onClose={ () => setExpandedId( null ) }
 							onUpdate={ handlePostUpdate }
+							onDone={ () => handleDone( post.id ) }
+							done={ doneId === post.id }
+							doneContent={
+								doneId === post.id ? renderDone( post ) : null
+							}
+							focusKind={
+								focusTarget?.id === post.id
+									? focusTarget.kind
+									: null
+							}
+							onFocused={ () => setFocusTarget( null ) }
 							WorkArea={ WorkArea }
 						/>
 					) ) }
@@ -227,11 +389,11 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 							_n(
 								'Showing %1$d of %2$d post or page',
 								'Showing %1$d of %2$d posts and pages',
-								filtered.length,
+								inViewCount,
 								'plume'
 							),
 							visible.length,
-							filtered.length
+							inViewCount
 						) }
 					</span>
 					<div className="plume-list-page-btns">
@@ -257,16 +419,26 @@ export default function PostListTable( { tabs, WorkArea, columns = [] } ) {
 }
 
 /**
- * Single row in the post list table, with an optional expandable work area.
+ * Single row in the post list table, with an optional expandable work area
+ * and an optional done panel shown after the post was finished.
+ *
+ * Focus follows the flow: it moves to the opened work area (after "Next" or a
+ * deep link) and to the done panel's first action after an apply, because the
+ * apply button that held focus has just unmounted.
  *
  * @param {Object}   props
- * @param {Object}   props.post      WordPress post object from the REST API.
- * @param {Array}    props.columns   Extra column definitions: `[{ label, render }]`.
- * @param {boolean}  props.expanded  Whether the work-area row is currently open.
- * @param {Function} props.onExpand  Called when the expand/collapse button is clicked.
- * @param {Function} props.onClose   Called to close the work-area row without expanding another.
- * @param {Function} props.onUpdate  Called with partial post fields after an in-row update.
- * @param {Function} props.WorkArea  Component to render in the expanded row.
+ * @param {Object}   props.post        WordPress post object from the REST API.
+ * @param {Array}    props.columns     Extra column definitions: `[{ label, render }]`.
+ * @param {boolean}  props.expanded    Whether the work-area row is currently open.
+ * @param {Function} props.onExpand    Called when the expand/collapse button is clicked.
+ * @param {Function} props.onClose     Called to close the work-area row without expanding another.
+ * @param {Function} props.onUpdate    Called with partial post fields after an in-row update.
+ * @param {Function} props.onDone      Called by the work area after a successful apply.
+ * @param {boolean}  props.done        Whether the done panel is shown for this post.
+ * @param {?Element} props.doneContent Content of the done panel.
+ * @param {?string}  props.focusKind   `'work'` or `'done'` when focus must move into this row, else null.
+ * @param {Function} props.onFocused   Called once focus has moved, to clear the request.
+ * @param {Function} props.WorkArea    Component to render in the expanded row.
  * @return {ReactElement}
  */
 function PostRow( {
@@ -276,8 +448,34 @@ function PostRow( {
 	onExpand,
 	onClose,
 	onUpdate,
+	onDone,
+	done,
+	doneContent,
+	focusKind,
+	onFocused,
 	WorkArea,
 } ) {
+	const workRef = useRef( null );
+	const doneRef = useRef( null );
+
+	useEffect( () => {
+		if ( focusKind === 'work' && expanded ) {
+			// Optional call: jsdom has no scrollIntoView.
+			workRef.current?.scrollIntoView?.( { block: 'nearest' } );
+			workRef.current?.focus();
+		} else if ( focusKind === 'done' && done ) {
+			const target =
+				doneRef.current?.querySelector( 'a[href], button' ) ??
+				doneRef.current;
+			target?.focus();
+		} else {
+			return;
+		}
+		onFocused();
+		// onFocused is a new function on every render; the request is keyed on these three values.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ focusKind, expanded, done ] );
+
 	const colSpan = 4 + columns.length;
 	const updated = new Date( post.modified ).toLocaleDateString(
 		navigator.language,
@@ -322,14 +520,51 @@ function PostRow( {
 			{ expanded && (
 				<tr className="plume-work-row">
 					<td colSpan={ colSpan }>
-						<WorkArea
-							post={ post }
-							onClose={ onClose }
-							onUpdate={ onUpdate }
-						/>
+						<div
+							className="plume-work-row__focus"
+							ref={ workRef }
+							tabIndex={ -1 }
+							role="region"
+							aria-label={ toPlainText( post.title.rendered ) }
+						>
+							<WorkArea
+								post={ post }
+								onClose={ onClose }
+								onUpdate={ onUpdate }
+								onDone={ onDone }
+							/>
+						</div>
+					</td>
+				</tr>
+			) }
+			{ done && ! expanded && (
+				<tr className="plume-work-row plume-work-row--done">
+					<td colSpan={ colSpan }>
+						<div
+							className="plume-work-row__done"
+							ref={ doneRef }
+							tabIndex={ -1 }
+						>
+							{ doneContent }
+						</div>
 					</td>
 				</tr>
 			) }
 		</>
+	);
+}
+
+/**
+ * Plain text of a rendered post title, for an accessible name.
+ *
+ * DOMParser decodes entities such as `&#8217;` and never runs scripts.
+ *
+ * @param {string} html Rendered title HTML.
+ * @return {string} Text content.
+ */
+function toPlainText( html ) {
+	return (
+		new window.DOMParser().parseFromString( html, 'text/html' ).body
+			.textContent ?? ''
 	);
 }

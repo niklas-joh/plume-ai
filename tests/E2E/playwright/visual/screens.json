@@ -13,6 +13,8 @@
 		{ "id": "generator", "title": "Generator" },
 		{ "id": "seo", "title": "SEO" },
 		{ "id": "images", "title": "Images" },
+		{ "id": "generator-done", "title": "Generator — next steps" },
+		{ "id": "seo-deep-link", "title": "SEO — deep link" },
 		{ "id": "usage", "title": "Usage" },
 		{ "id": "settings", "title": "Settings" },
 		{ "id": "editor-sidebar", "title": "Editor sidebar" }

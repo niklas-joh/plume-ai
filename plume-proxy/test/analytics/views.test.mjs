@@ -119,6 +119,13 @@ describe( 'views', () => {
 		expect( code( sql ) ).not.toContain( 'proxy_requests' );
 	} );
 
+	it( 'feature_usage reads the surface from origin, only for ai_request rows', () => {
+		const sql = code( read( '20_feature_usage.sql' ) );
+		expect( sql ).toMatch( /^\s*origin AS surface,$/m );
+		expect( sql ).toContain( "WHERE event = 'ai_request'" );
+		expect( sql ).toContain( 'GROUP BY 1, 2, 3, 4, 5, 6, 7' );
+	} );
+
 	it( 'site_monthly keeps typed NULL revenue placeholders', () => {
 		const sql = read( '55_site_monthly.sql' );
 		expect( sql ).toContain( 'CAST(NULL AS NUMERIC) AS revenue' );

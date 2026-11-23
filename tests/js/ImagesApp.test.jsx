@@ -12,9 +12,12 @@ jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
 );
 
-jest.mock( '../../src/shared/PostListTable', () => () => (
-	<div data-testid="post-list-table" />
-) );
+// Props of the last PostListTable render (`mock` prefix: allowed in jest.mock).
+let mockListProps = null;
+jest.mock( '../../src/shared/PostListTable', () => ( props ) => {
+	mockListProps = props;
+	return <div data-testid="post-list-table" />;
+} );
 
 beforeAll( () => {
 	global.window.plumeData = {
@@ -130,6 +133,40 @@ describe( 'ImagesApp', () => {
 			} );
 
 			expect( container.querySelector( '[role="alert"]' ) ).toBeNull();
+		} );
+	} );
+
+	describe( 'deep link and next steps', () => {
+		afterEach( () => {
+			window.history.replaceState( {}, '', '/' );
+		} );
+
+		it( 'opens the post named in the URL', async () => {
+			window.history.replaceState(
+				{},
+				'',
+				'/wp-admin/admin.php?page=plume-images&post=2'
+			);
+			await act( async () => {
+				root.render( <ImagesApp /> );
+			} );
+
+			expect( mockListProps.initialPostId ).toBe( 2 );
+		} );
+
+		it( 'offers the next post without an image and the SEO screen', async () => {
+			await act( async () => {
+				root.render( <ImagesApp /> );
+			} );
+
+			const { afterApply } = mockListProps;
+			expect( afterApply.message ).toBe( 'Featured image set.' );
+			expect( afterApply.related ).toEqual( {
+				screen: 'seo',
+				label: 'Write SEO fields',
+			} );
+			expect( afterApply.needsWork( { featured_media: 0 } ) ).toBe( true );
+			expect( afterApply.needsWork( { featured_media: 9 } ) ).toBe( false );
 		} );
 	} );
 } );

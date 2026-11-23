@@ -38,13 +38,33 @@ function expected( index1, blobs, doubles ) {
 	];
 }
 
+/**
+ * Slot columns in slot order (index, blobs, doubles), whatever their column order.
+ * Slots added after the first export are columns at the end of the table, so the
+ * mapping is compared here and the column order is locked separately below.
+ *
+ * @param {Array<{name: string, slot: string, type: string}>} cols Columns.
+ * @return {Array<{name: string, slot: string, type: string}>} Sorted copy.
+ */
+function bySlot( cols ) {
+	const rank = ( slot ) => {
+		const [ , kind, n ] = /^(index|blob|double)(\d+)$/.exec( slot );
+		return { index: 0, blob: 100, double: 200 }[ kind ] + Number( n );
+	};
+	return [ ...cols ].sort( ( a, b ) => rank( a.slot ) - rank( b.slot ) );
+}
+
 describe( 'columns contract', () => {
 	it( 'proxy_requests mirrors BLOB / DOUBLE in metrics.ts exactly', () => {
-		expect( PROXY_REQUESTS.slots ).toEqual( expected( 'site_key', BLOB, DOUBLE ) );
+		expect( bySlot( PROXY_REQUESTS.slots ) ).toEqual( expected( 'site_key', BLOB, DOUBLE ) );
 	} );
 
 	it( 'events mirrors EVENT_BLOB / EVENT_DOUBLE in events.ts exactly', () => {
-		expect( EVENTS.slots ).toEqual( expected( 'install_id', EVENT_BLOB, EVENT_DOUBLE ) );
+		expect( bySlot( EVENTS.slots ) ).toEqual( expected( 'install_id', EVENT_BLOB, EVENT_DOUBLE ) );
+	} );
+
+	it( 'appends the surface slot (blob10) as the last proxy_requests column', () => {
+		expect( PROXY_REQUESTS.slots.at( -1 ) ).toEqual( { name: 'surface', slot: 'blob10', type: 'STRING' } );
 	} );
 
 	it( 'carries the PR A site_key slot as blob19', () => {
@@ -66,6 +86,7 @@ describe( 'columns contract', () => {
 			'site_key', 'event', 'feature', 'provider', 'model', 'tier', 'outcome', 'error_code', 'site_ref',
 			'requested_provider', 'http_status', 'latency_ms', 'upstream_ms', 'credits_charged', 'credits_used_after',
 			'credit_limit', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'tool_calls', 'is_new',
+			'surface',
 		] );
 		expect( bigQuerySchema( EVENTS ).map( ( f ) => f.name ) ).toEqual( [
 			'received_at', 'received_date', '_sample_interval', 'loaded_at',

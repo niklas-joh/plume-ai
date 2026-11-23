@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
 /**
@@ -71,6 +72,8 @@ class GeneratorPage {
 				// GeneratorModule::enqueue_assets()'s and wins, so both must carry them.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'creditStatus'  => CreditStatus::for_user(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 			]
 		);
 

@@ -294,6 +294,26 @@ GROUP BY provider, error_code
 ORDER BY requests DESC
 ```
 
+`ai_request` also records the plugin screen the request came from (`surface`:
+`admin_chat`, `editor_block`, ..., `''` for older plugins). It is stored in blob11,
+which other events use for `origin` (`consent_given.source`, `onboarding_step.step`,
+`upgrade_click.placement`), so a blob11 read must always filter on `blob1`. The managed
+service records the same value in `plume_metrics` blob10. Editor use per screen and
+feature over the last 28 days:
+
+```sql
+SELECT
+  blob11 AS surface,
+  blob3 AS feature,
+  SUM(_sample_interval) AS requests
+FROM plume_events
+WHERE blob1 = 'ai_request'
+  AND startsWith(blob11, 'editor_')
+  AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
+GROUP BY surface, feature
+ORDER BY requests DESC
+```
+
 The rate-limit `namespace_id`s in `wrangler.toml` (1101, 1102, 1201, 1202) must be
 unused elsewhere in the Cloudflare account.
 

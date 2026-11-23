@@ -30,6 +30,7 @@ describe( 'UsageDashboard', () => {
 			root.unmount();
 		} );
 		document.body.removeChild( container );
+		delete window.plumeData;
 	} );
 
 	it( 'does not claim the limit is reached while credits remain', async () => {
@@ -48,8 +49,9 @@ describe( 'UsageDashboard', () => {
 
 		expect( container.textContent ).toContain( '10%' );
 		expect( container.textContent ).not.toContain(
-			'Monthly limit reached'
+			'You’ve used all of this month’s credits.'
 		);
+		expect( container.querySelector( '.plume-credit-actions' ) ).toBeNull();
 	} );
 
 	it( 'says the limit is reached when the server reports it', async () => {
@@ -65,7 +67,142 @@ describe( 'UsageDashboard', () => {
 			root.render( <UsageDashboard /> );
 		} );
 
-		expect( container.textContent ).toContain( 'Monthly limit reached' );
+		expect(
+			container.querySelector( '.plume-usage__exhausted' ).textContent
+		).toContain( 'You’ve used all of this month’s credits.' );
+		expect( container.textContent ).not.toContain( 'Upgrade your plan' );
+	} );
+
+	it( 'treats a counter at the limit as used up even though can_use is true', async () => {
+		// can_use has been hard-coded true since 1.11.0.
+		apiFetch.mockResolvedValue( {
+			tier_label: 'Free',
+			used: 100,
+			limit: 100,
+			remaining: 0,
+			can_use: true,
+			reset_at: '2026-12-01T00:00:00Z',
+			is_low: true,
+		} );
+		window.plumeData = {
+			websiteUrl: 'https://wpaimind.com',
+			settingsUrl: '/wp-admin/admin.php?page=plume-settings',
+		};
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		const exhausted = container.querySelector( '.plume-usage__exhausted' );
+		expect( exhausted.textContent ).toContain(
+			'You’ve used all of this month’s credits.'
+		);
+		expect(
+			exhausted
+				.querySelector( '.plume-credit-actions__own-key' )
+				.getAttribute( 'href' )
+		).toBe( '/wp-admin/admin.php?page=plume-settings' );
+		expect(
+			exhausted
+				.querySelector( '.plume-credit-actions__more' )
+				.getAttribute( 'href' )
+		).toBe(
+			'https://wpaimind.com/pricing?utm_source=plugin&utm_medium=usage&utm_content=out_of_credits'
+		);
+		expect(
+			container
+				.querySelector( 'progress' )
+				.classList.contains( 'plume-progress--exhausted' )
+		).toBe( true );
+		// The low-credits links are not shown twice.
+		expect(
+			container.querySelectorAll( '.plume-credit-actions' )
+		).toHaveLength( 1 );
+	} );
+
+	it( 'shows when the credits reset', async () => {
+		apiFetch.mockResolvedValue( {
+			tier_label: 'Free',
+			used: 10,
+			limit: 100,
+			remaining: 90,
+			can_use: true,
+			reset_at: '2026-12-01T00:00:00Z',
+			is_low: false,
+		} );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect(
+			container.querySelector( '.plume-usage__reset' ).textContent
+		).toBe( 'Credits reset on 1 December.' );
+	} );
+
+	it( 'offers the ways forward while credits are low', async () => {
+		apiFetch.mockResolvedValue( {
+			tier_label: 'Free',
+			used: 85,
+			limit: 100,
+			remaining: 15,
+			can_use: true,
+			reset_at: '2026-12-01T00:00:00Z',
+			is_low: true,
+		} );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		const actions = container.querySelector( '.plume-usage__actions' );
+		expect( actions ).not.toBeNull();
+		expect(
+			actions
+				.querySelector( '.plume-credit-actions__more' )
+				.getAttribute( 'href' )
+		).toContain( 'utm_content=low_credits' );
+		expect( container.querySelector( '.plume-usage__exhausted' ) ).toBeNull();
+	} );
+
+	it( 'accepts a breakdown and renders nothing extra for it yet', async () => {
+		// The per-feature breakdown (#860) is a reserved key; it must not break the screen.
+		apiFetch.mockResolvedValue( {
+			tier_label: 'Free',
+			used: 10,
+			limit: 100,
+			remaining: 90,
+			can_use: true,
+			reset_at: '2026-12-01T00:00:00Z',
+			is_low: false,
+			breakdown: { chat: 6, generator: 4 },
+		} );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( container.textContent ).toContain( '10 of 100 credits used' );
+		expect( container.textContent ).not.toContain( 'chat' );
+	} );
+
+	it( 'shows no reset date for an unlimited site', async () => {
+		apiFetch.mockResolvedValue( {
+			tier_label: 'Pro',
+			used: 10,
+			limit: null,
+			remaining: null,
+			can_use: true,
+			reset_at: '2026-12-01T00:00:00Z',
+			is_low: false,
+		} );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( container.textContent ).toContain( '∞' );
+		expect( container.querySelector( '.plume-usage__reset' ) ).toBeNull();
 	} );
 
 	it( 'shows the plan name, never the tier slug', async () => {

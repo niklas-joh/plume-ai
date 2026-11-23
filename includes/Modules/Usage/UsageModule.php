@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Admin\AdminMenu;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageBreakdown;
@@ -38,6 +40,7 @@ class UsageModule {
 	 * Enqueue usage-module assets on the usage admin page only.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Localises websiteUrl and settingsUrl for the credit actions.
 	 * @param string $hook Current admin page hook suffix (unused; page detection uses $_GET).
 	 * @return void
 	 */
@@ -73,6 +76,9 @@ class UsageModule {
 				'currentPostId' => 0,
 				'isPaid'        => TierManager::is_paid(),
 				'siteTitle'     => \get_bloginfo( 'name' ),
+				// For the credit actions (own key, more credits) on the quota card.
+				'websiteUrl'    => PLUME_WEBSITE_URL,
+				'settingsUrl'   => AdminMenu::settings_url(),
 			]
 		);
 
@@ -106,12 +112,13 @@ class UsageModule {
 	 * Return the current user's token usage summary.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Adds the site-wide per-feature 'breakdown' (null when unavailable).
+	 * @since NEXT_VERSION Adds reset_at, is_low and the site-wide per-feature 'breakdown' (null when unavailable).
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */
 	public static function get_usage( \WP_REST_Request $request ): \WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
-		$usage = UsageTracker::get_usage();
+		$usage  = UsageTracker::get_usage();
+		$status = CreditStatus::from_usage( $usage );
 
 		return new \WP_REST_Response(
 			[
@@ -121,6 +128,9 @@ class UsageModule {
 				'limit'      => $usage['limit'],
 				'remaining'  => $usage['remaining'],
 				'can_use'    => $usage['can_use'],
+				// The fallback only runs for pro_byok (no limit), where the screen shows ∞ and no date.
+				'reset_at'   => $status['reset_at'] ?? UsageTracker::get_reset_at_iso(),
+				'is_low'     => (bool) ( $status['is_low'] ?? false ),
 				// Only here, never in UsageTracker::get_usage(): that runs on every admin
 				// load and must not gain a network call.
 				'breakdown'  => UsageBreakdown::get(),

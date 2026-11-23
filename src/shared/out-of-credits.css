@@ -26,9 +26,16 @@
 	min-width: 0;
 }
 
-.plume-out-of-credits-banner__actions {
+/* The two ways forward (own key, more credits). Shared by the out-of-credits
+   notice, the low-credits hint and the Usage screen; CreditActions imports
+   this file itself. */
+.plume-credit-actions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2) var(--space-3);
+}
+
+.plume-credit-actions__ask {
+	color: var(--color-text-secondary);
 }

@@ -79,3 +79,13 @@ textarea.plume-field-input {
 		font-size: var(--plume-touch-font-size);
 	}
 }
+
+/* PostListTable column widths for this screen's extra columns (fixed-layout
+   table; layout widths, not spacing). */
+.plume-post-list__col--post-status {
+	width: 100px;
+}
+
+.plume-post-list__col--seo-status {
+	width: 130px;
+}

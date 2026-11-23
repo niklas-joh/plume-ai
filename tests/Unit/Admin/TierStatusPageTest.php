@@ -8,6 +8,16 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\TierStatusPage;
 
+if ( ! defined( 'PLUME_DIR' ) ) {
+	define( 'PLUME_DIR', dirname( __DIR__, 3 ) . '/' );
+}
+if ( ! defined( 'PLUME_URL' ) ) {
+	define( 'PLUME_URL', 'http://example.test/wp-content/plugins/plume/' );
+}
+if ( ! defined( 'PLUME_VERSION' ) ) {
+	define( 'PLUME_VERSION', '0.0.0-test' );
+}
+
 class TierStatusPageTest extends TestCase {
 
 	protected function setUp(): void {
@@ -36,6 +46,8 @@ class TierStatusPageTest extends TestCase {
 		Functions\when( 'get_admin_page_title' )->justReturn( 'Plume AI - Write and Design - Plan &amp; Usage' );
 		Functions\when( 'admin_url' )->alias( fn( $path ) => 'http://example.com/wp-admin/' . ltrim( $path, '/' ) );
 		Functions\when( 'wp_nonce_url' )->alias( fn( $url, $action ) => $url . '&_wpnonce=nonce-' . $action );
+		// A site on UTC: the reset sentence names the day only.
+		Functions\when( 'wp_date' )->alias( fn( $format, $ts ) => gmdate( $format, $ts ) );
 	}
 
 	/**
@@ -263,5 +275,122 @@ class TierStatusPageTest extends TestCase {
 
 		$this->assertStringContainsString( 'Manage your API keys', $output );
 		$this->assertStringContainsString( 'plume-settings', $output );
+	}
+
+	// ── Credits reset row ─────────────────────────────────────────────────────
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_when_credits_reset_for_a_limited_tier(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Credits reset', $output );
+		$this->assertStringContainsString( \Plume\Tiers\UsageTracker::format_reset_sentence(), $output );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_reset_row_without_a_limit(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'pro_byok', true );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Credits reset', $output );
+	}
+
+	// ── Shared page header and screen layout ─────────────────────────────────
+
+	public function test_render_uses_the_shared_screen_and_page_header(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 50 );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'plume-screen plume-screen--page', $output );
+		$this->assertStringContainsString( '<header class="plume-page-header">', $output );
+		$this->assertStringContainsString( 'class="plume-screen__body"', $output );
+		$this->assertStringContainsString( 'Your plan, credits and connection to the Plume service.', $output );
+		$this->assertSame( 1, substr_count( $output, '<h1' ) );
+		// No .wrap: core's common.js would move notices under `.wrap h1`.
+		$this->assertStringNotContainsString( 'class="wrap"', $output );
+	}
+
+	public function test_render_never_prints_a_plan_slug(): void {
+		$this->stub_display_functions();
+
+		foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
+			$this->stub_tier_and_registration( $tier, true, 50 );
+
+			ob_start();
+			TierStatusPage::render();
+			$output = ob_get_clean();
+
+			$this->assertStringNotContainsString( 'pro_managed', $output, "Slug printed for tier {$tier}." );
+			$this->assertStringNotContainsString( 'pro_byok', $output, "Slug printed for tier {$tier}." );
+		}
+	}
+
+	// ── Stylesheet enqueue ───────────────────────────────────────────────────
+
+	/**
+	 * Hook suffixes of the Upgrade page; the prefix follows the (translated)
+	 * parent menu title.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function upgrade_hook_provider(): array {
+		return [
+			'English menu title'    => [ 'plume-ai_page_plume-upgrade' ],
+			'translated menu title' => [ 'plume-ki_page_plume-upgrade' ],
+		];
+	}
+
+	/**
+	 * @dataProvider upgrade_hook_provider
+	 */
+	public function test_enqueue_styles_loads_the_shared_admin_stylesheet_on_the_upgrade_page( string $hook ): void {
+		Functions\expect( 'wp_enqueue_style' )
+			->once()
+			->with( 'plume-admin', PLUME_URL . 'assets/admin/index.css', [], \Mockery::type( 'string' ) );
+		Functions\expect( 'wp_enqueue_script' )->never();
+
+		TierStatusPage::enqueue_styles( $hook );
+
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * Hook suffixes of other Plume pages.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function other_hook_provider(): array {
+		return [
+			'dashboard' => [ 'toplevel_page_plume' ],
+			'usage'     => [ 'plume-ai_page_plume-usage' ],
+		];
+	}
+
+	/**
+	 * @dataProvider other_hook_provider
+	 */
+	public function test_enqueue_styles_does_nothing_on_other_pages( string $hook ): void {
+		Functions\expect( 'wp_enqueue_style' )->never();
+
+		TierStatusPage::enqueue_styles( $hook );
+
+		$this->addToAssertionCount( 1 );
 	}
 }

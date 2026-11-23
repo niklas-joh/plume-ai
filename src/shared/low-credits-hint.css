@@ -1,0 +1,78 @@
+/* Low-credits hint. Imported by the component itself so Chat, the Generator and
+   the editor sidebar all get it. Quieter than the out-of-credits notice: a
+   thin warning edge, secondary text and plain links. Mobile first: the text
+   takes its own line, then shares one line with the links from 600px. */
+.plume-low-credits {
+	display: flex;
+	flex-shrink: 0; /* never squeezed by a flex-column chat layout */
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border-left: 3px solid var(--color-warning);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+}
+
+.plume-low-credits__icon {
+	flex-shrink: 0;
+	color: var(--color-warning-text);
+}
+
+.plume-low-credits__text {
+	flex: 1 1 100%;
+	min-width: 0;
+}
+
+/* Tap targets: 44px on touch-sized layouts (an accessibility minimum, not a
+   design token). */
+.plume-low-credits .plume-credit-actions a,
+.plume-low-credits__dismiss {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}
+
+.plume-low-credits__dismiss {
+	justify-content: center;
+	min-width: 44px;
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--color-text-secondary);
+	cursor: pointer;
+}
+
+.plume-low-credits__dismiss:hover {
+	color: var(--color-text-primary);
+}
+
+.plume-low-credits a:focus-visible,
+.plume-low-credits__dismiss:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+@media (min-width: 600px) {
+
+	.plume-low-credits__text {
+		flex: 1 1 220px;
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-low-credits .plume-credit-actions a {
+		min-height: 0;
+	}
+
+	.plume-low-credits__dismiss {
+		min-width: 32px;
+		min-height: 32px;
+	}
+}

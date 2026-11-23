@@ -1,0 +1,102 @@
+/* Design tokens for the block editor.
+   A mirror of the base :root block in tokens.css, declared on the Plume
+   sidebar instead of :root: on :root these generic names (--color-bg,
+   --space-4, …) would reach the editor's <html> for every post and clash with
+   a theme's or another plugin's properties of the same name. CSS cannot
+   @import a file under another selector, so the declarations are copied;
+   tests/js/designParity.test.js fails if the two drift. The @supports and
+   gutter blocks of tokens.css serve the admin screen shell only and are left
+   out. */
+.plume-editor-sidebar {
+
+	/* Neutrals — WP admin light palette */
+	--color-bg: #fff;                  /* page background */
+	--color-surface: #f8f9fa;          /* card/panel background */
+	--color-surface-2: #f0f0f1;        /* input/hover background */
+	--color-border: #dcdcde;           /* default border */
+	--color-border-subtle: #e0e1e6;    /* subtle dividers */
+
+	/* Text — WP admin standard */
+	--color-text-primary: #1d2327;     /* primary text */
+	--color-text-secondary: #50575e;   /* secondary / label text */
+	--color-text-muted: #787c82;       /* muted / placeholder text */
+
+	/* Semantic */
+	--color-success: #16a34a;   /* green-600 */
+	--color-success-subtle: rgba(22, 163, 74, 0.1);
+	--color-warning: #d97706;   /* amber-600 */
+	--color-error: #dc2626;   /* red-600 */
+	--color-error-subtle: rgba(220, 38, 38, 0.08);
+
+	/* Text-safe variants of the semantic colours: >= 4.5:1 on white and on
+	   their own tinted backgrounds (the base colours are not, as text). */
+	--color-success-text: #166534;
+	--color-warning-text: #92400e;
+	--color-error-text: #b91c1c;
+	--color-neutral-text: #475569;
+
+	/* Spacing */
+	--space-0-5: 2px;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-7: 28px;
+	--space-8: 32px;
+	--space-9: 36px;
+	--space-10: 40px;
+	--space-12: 48px;
+
+	/* Radius */
+	--radius-sm: 4px;
+	--radius: 6px;
+	--radius-md: 8px;
+	--radius-lg: 12px;
+
+	/* Typography */
+	--font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, monospace;
+	--text-xs: 11px;
+	--text-sm: 12px;
+	--text-base: 14px;
+	--text-md: 14px;   /* Equal to --text-base for now; kept as a distinct step so callers can be retargeted without a rename. */
+	--text-lg: 16px;
+	--text-xl: 20px;
+
+	/* Touch-device form fields. 16px is the threshold below which iOS Safari
+	   zooms the whole page in when a field is focused; every (pointer: coarse)
+	   block uses this token so phones never trigger that zoom. */
+	--plume-touch-font-size: 16px;
+
+	/* Minimum touch target (WCAG 2.5.5 / Apple HIG); used below the 783px
+	   WordPress breakpoint and for coarse pointers. */
+	--plume-tap-target: 44px;
+
+	/* Screen shell (Screen / PageHeader). Content is centred at one width. */
+	--plume-screen-max: 1120px;
+
+	/* Viewport height under the WP admin bar, for app-style screens. Kept
+	   for parity only: the sidebar is not an app screen, so the dvh variant
+	   in tokens.css is not mirrored. */
+	--plume-app-viewport: calc(100vh - var(--wp-admin--admin-bar--height, 32px));
+
+	/* Right-hand gutter: WordPress gives admin pages none on a phone, and
+	   from 783px #wpcontent's own 20px left padding is mirrored. */
+	--plume-screen-gutter: var(--space-3);
+	--plume-stack: var(--space-6);   /* header-to-body and section rhythm */
+	--plume-logo-size: 32px;
+	--plume-logo-size-compact: 24px;
+
+	/* Motion. Reduced motion zeroes the duration once, below. */
+	--plume-duration: 200ms;
+	--plume-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.plume-editor-sidebar {
+		--plume-duration: 0ms;
+	}
+}

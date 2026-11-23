@@ -22,6 +22,7 @@ import {
 	buildChatDataPoint,
 	errorCodeFromThrown,
 	newChatMetric,
+	normaliseSurface,
 	recordMetric,
 	statsOptedOut,
 	siteKeyFromUrl,
@@ -1198,6 +1199,7 @@ async function handleChatProxyInner(
 		}
 
 		const body = JSON.parse( bodyText ) as ProxyRequest;
+		metric.surface = normaliseSurface( body.surface );
 		if ( ! body.feature || ! VALID_FEATURES.includes( body.feature ) ) {
 			return jsonResponse(
 				{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },

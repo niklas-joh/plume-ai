@@ -16,6 +16,8 @@
 //   blob8   site_ref     register only: first 12 hex chars of sha256(site_url)
 //   blob9   requested_provider  provider the client asked for (differs from blob3 when
 //                        a disabled provider is served by Claude, #1020); chat only
+//   blob10  surface      plugin screen the request came from (see SURFACES); '' when the
+//                        plugin did not say (older plugins); chat only
 //   double1 http_status
 //   double2 latency_ms
 //   double3 upstream_ms
@@ -29,6 +31,7 @@
 //   double11 tool_calls (count only)
 //   double12 is_new (register: 1 = new, 0 = existing)
 
+import schema from './event-schema.json';
 import type { Env, SiteTier } from './types';
 
 /** Zero-based positions inside `blobs`. @since NEXT_VERSION */
@@ -42,6 +45,7 @@ export const BLOB = {
 	ERROR_CODE: 6,
 	SITE_REF: 7,
 	REQUESTED_PROVIDER: 8,
+	SURFACE: 9,
 } as const;
 
 /** Zero-based positions inside `doubles`. @since NEXT_VERSION */
@@ -62,8 +66,30 @@ export const DOUBLE = {
 
 const MAX_INDEX_BYTES = 96;
 const MAX_BLOB_BYTES = 128;
-const BLOB_COUNT = 9;
+const BLOB_COUNT = 10;
 const DOUBLE_COUNT = 12;
+
+/**
+ * Plugin screens a chat request may name in `surface`. Shared with plume_events
+ * (`ai_request.surface` in event-schema.json), so both datasets accept one list.
+ *
+ * @since NEXT_VERSION
+ */
+export const SURFACES: readonly string[] = Object.freeze( [
+	...schema.events.ai_request.surface.values,
+] );
+
+/**
+ * Allow-list a client-supplied surface. Anything that is not exactly one of
+ * SURFACES becomes '', so an unknown value never fails a request.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value Raw `surface` from the request body.
+ * @return {string} A value from SURFACES, or ''.
+ */
+export function normaliseSurface( value: unknown ): string {
+	return typeof value === 'string' && SURFACES.includes( value ) ? value : '';
+}
 
 export type ChatOutcome =
 	| 'ok'
@@ -103,6 +129,8 @@ export interface ChatMetric {
 	provider: string;
 	/** Provider the client asked for; differs from `provider` when substituted. */
 	requestedProvider: string;
+	/** Plugin screen the request came from; always a SURFACES value or ''. */
+	surface: string;
 	model: string;
 	tier: SiteTier | '';
 	errorCode: string;
@@ -130,6 +158,7 @@ export function newChatMetric(): ChatMetric {
 		feature: '',
 		provider: '',
 		requestedProvider: '',
+		surface: '',
 		model: '',
 		tier: '',
 		errorCode: '',
@@ -295,6 +324,7 @@ export function buildChatDataPoint(
 	blobs[ BLOB.FEATURE ] = blob( m.feature );
 	blobs[ BLOB.PROVIDER ] = blob( m.provider );
 	blobs[ BLOB.REQUESTED_PROVIDER ] = blob( m.requestedProvider );
+	blobs[ BLOB.SURFACE ] = blob( m.surface );
 	blobs[ BLOB.MODEL ] = blob( m.model );
 	blobs[ BLOB.TIER ] = blob( m.tier );
 	blobs[ BLOB.OUTCOME ] = classifyChatOutcome( m.status, m.errorCode );

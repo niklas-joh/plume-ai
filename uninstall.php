@@ -21,6 +21,9 @@ $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}plume_messages" ); // phpcs:i
 // Nothing is sent at uninstall.
 wp_clear_scheduled_hook( 'plume_telemetry_send' );
 
+// Content gap counts cache. The plume_% LIKE delete below does not match _transient_plume_*.
+delete_transient( 'plume_content_gaps' );
+
 // The plume_% delete below also removes plume_telemetry_consent, plume_install_id,
 // the plume_telemetry_state queue and plume_activated_at.
 // Delete options — no WP helper exists for bulk LIKE-pattern option removal; value is escaped via esc_like().

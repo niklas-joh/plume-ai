@@ -3,14 +3,17 @@
 /**
  * Per-feature monthly usage breakdown (#860).
  *
- * The primary `usage:{siteToken}:{YYYY-MM}` key stays a bare float running total,
- * read by checkRateLimit() on every request. The breakdown lives under its own key
- * so that hot path never carries a larger payload for a reader that only checks
- * `used < limit`.
+ * The breakdown is stored as KV metadata on the existing
+ * `usage:{siteToken}:{YYYY-MM}` key and written by the single `put` that
+ * updateUsage() already makes for every billed call. The value itself stays the
+ * bare float running total, so checkRateLimit() (plain `get()`, which never
+ * returns metadata) and older Worker versions still running during a deploy or
+ * after a rollback read it exactly as before. This keeps KV writes at one per
+ * billed call, which matters on the Workers Free plan (1,000 writes a day).
  *
- * The breakdown is display-only: nothing enforces or bills against it. That is why
- * a lost increment (KV has no atomic increment) is acceptable here, and why every
- * failure is swallowed rather than surfaced to the caller.
+ * The breakdown is display-only: nothing enforces or bills against it. A write
+ * by older Worker code simply drops it, and the shared non-atomic
+ * read-modify-write (#665) can lose an increment, so it can only under-count.
  *
  * @since NEXT_VERSION
  */
@@ -62,14 +65,28 @@ export interface FeatureTally {
 }
 
 /**
- * The KV value stored under `usage-breakdown:{siteToken}:{YYYY-MM}`. Sparse: only
- * features that were used have an entry.
+ * The KV metadata stored on `usage:{siteToken}:{YYYY-MM}`. Sparse: only features
+ * that were used have an entry. At most about 280 bytes as JSON, well under KV's
+ * 1,024-byte metadata limit.
  *
  * @since NEXT_VERSION
  */
-export interface StoredBreakdown {
+export interface UsageMetadata {
 	v: 1;
 	features: Partial< Record< Feature, FeatureTally > >;
+}
+
+/**
+ * What one billed call adds to the breakdown.
+ *
+ * @since NEXT_VERSION
+ */
+export interface UsageCharge {
+	feature: Feature;
+	/** Whole credits charged for the call (`credits_charged`). */
+	creditsCharged: number;
+	/** Whether the call counts as a user-visible action. */
+	isAction: boolean;
 }
 
 /**
@@ -84,19 +101,20 @@ export interface BreakdownMonth {
 }
 
 /**
- * Build the breakdown KV key for a site and month.
+ * Build the usage KV key for a site and month. Its value is the running credit
+ * total; its metadata is the breakdown.
  *
  * @since NEXT_VERSION
  * @param {string} siteToken Authenticated site token.
  * @param {string} month     Month key in `YYYY-MM` form.
  * @return {string} KV key.
  */
-export function breakdownKey( siteToken: string, month: string ): string {
-	return `usage-breakdown:${ siteToken }:${ month }`;
+export function usageKey( siteToken: string, month: string ): string {
+	return `usage:${ siteToken }:${ month }`;
 }
 
 /**
- * Format a date as the `YYYY-MM` month key shared by the usage and breakdown keys.
+ * Format a date as the `YYYY-MM` month key used by the usage key.
  *
  * Uses local getters, as getCurrentMonth() always has; Workers run in UTC.
  *
@@ -133,15 +151,16 @@ export function recentMonthKeys(
 }
 
 /**
- * Absolute KV expiration for a month's breakdown key: 00:00 UTC on the 1st of
+ * Absolute KV expiration for a month's usage key: 00:00 UTC on the 1st of
  * month+3. A month stays readable while it is one of the two months before the
- * current one, and is gone once it drops out of that window.
+ * current one, and is gone once it drops out of that window. Rate limiting is
+ * unaffected: it only reads the current month's key.
  *
  * @since NEXT_VERSION
  * @param {string} month Month key in `YYYY-MM` form.
  * @return {number} Expiration in epoch seconds.
  */
-export function breakdownExpiration( month: string ): number {
+export function usageExpiration( month: string ): number {
 	const [ year, monthNumber ] = month.split( '-' ).map( Number );
 	return Date.UTC( year, monthNumber - 1 + 3, 1 ) / 1000;
 }
@@ -159,38 +178,23 @@ function toCount( value: unknown ): number {
 }
 
 /**
- * Parse a stored breakdown value without trusting it.
+ * Parse the usage key's metadata without trusting it.
  *
  * Unknown feature keys are dropped; negative, non-finite or non-numeric counts
- * become 0.
+ * become 0, and fractional counts are floored.
  *
  * @since NEXT_VERSION
- * @param {string|null} raw Raw KV value.
- * @return {StoredBreakdown|null} Parsed value, or null when missing, corrupt or of an unknown version.
+ * @param {unknown} meta Metadata returned by `getWithMetadata()`.
+ * @return {UsageMetadata|null} Parsed breakdown, or null when missing, malformed or of an unknown version.
  */
-export function parseStoredBreakdown(
-	raw: string | null
-): StoredBreakdown | null {
-	if ( raw === null ) {
-		return null;
-	}
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse( raw );
-	} catch {
-		return null;
-	}
-	if (
-		! isRecord( parsed ) ||
-		parsed.v !== 1 ||
-		! isRecord( parsed.features )
-	) {
+export function parseUsageMetadata( meta: unknown ): UsageMetadata | null {
+	if ( ! isRecord( meta ) || meta.v !== 1 || ! isRecord( meta.features ) ) {
 		return null;
 	}
 
-	const features: StoredBreakdown[ 'features' ] = {};
+	const features: UsageMetadata[ 'features' ] = {};
 	for ( const feature of VALID_FEATURES ) {
-		const tally = parsed.features[ feature ];
+		const tally = meta.features[ feature ];
 		if ( isRecord( tally ) ) {
 			features[ feature ] = {
 				credits: toCount( tally.credits ),
@@ -199,6 +203,34 @@ export function parseStoredBreakdown(
 		}
 	}
 	return { v: 1, features };
+}
+
+/**
+ * Add one billed call to a breakdown. Pure: returns a new object.
+ *
+ * @since NEXT_VERSION
+ * @param {UsageMetadata|null} breakdown Current breakdown, or null to start a new one.
+ * @param {UsageCharge}        charge    The billed call.
+ * @return {UsageMetadata} The updated breakdown.
+ */
+export function addToBreakdown(
+	breakdown: UsageMetadata | null,
+	charge: UsageCharge
+): UsageMetadata {
+	const previous = breakdown?.features[ charge.feature ] ?? {
+		credits: 0,
+		actions: 0,
+	};
+	return {
+		v: 1,
+		features: {
+			...breakdown?.features,
+			[ charge.feature ]: {
+				credits: previous.credits + toCount( charge.creditsCharged ),
+				actions: previous.actions + ( charge.isAction ? 1 : 0 ),
+			},
+		},
+	};
 }
 
 /**
@@ -253,91 +285,15 @@ export function countsAsAction( feature: Feature, messages: unknown ): boolean {
 }
 
 /**
- * Add one billed call to the site's breakdown for a month.
- *
- * The single write point for the breakdown: any path that charges managed
- * credits must call it. Never rejects; a failure is logged with a static message
- * (no token, key or payload) and the call is simply not recorded.
- *
- * Non-atomic read-modify-write, like the primary `usage:` key (#665; Durable
- * Object fix tracked in #312): two concurrent calls for one site can lose an
- * increment, so the breakdown can only under-count. The likeliest case is the
- * chat agentic loop, whose back-to-back calls let this deferred write of
- * iteration N race the read of iteration N+1. Acceptable because the breakdown
- * is display-only.
- *
- * @since NEXT_VERSION
- * @param {Env}     env       Worker environment.
- * @param {string}  siteToken Authenticated site token.
- * @param {string}  month     Month key in `YYYY-MM` form, captured when the call was charged.
- * @param {Feature} feature   Billed feature.
- * @param {number}  credits   Whole credits charged for the call (`credits_charged`).
- * @param {boolean} isAction  Whether the call counts as a user-visible action.
- * @return {Promise<void>} Resolves once the write is done or has failed.
- */
-export async function recordUsageBreakdown(
-	env: Env,
-	siteToken: string,
-	month: string,
-	feature: Feature,
-	credits: number,
-	isAction: boolean
-): Promise< void > {
-	// A zero-credit tool-result continuation changes nothing, so skip the KV round trip.
-	if ( credits <= 0 && ! isAction ) {
-		return;
-	}
-	try {
-		const key = breakdownKey( siteToken, month );
-		const stored = parseStoredBreakdown( await env.USAGE_KV.get( key ) ) ?? {
-			v: 1,
-			features: {},
-		};
-		const tally = stored.features[ feature ] ?? { credits: 0, actions: 0 };
-		tally.credits += credits;
-		if ( isAction ) {
-			tally.actions += 1;
-		}
-		stored.features[ feature ] = tally;
-		await env.USAGE_KV.put( key, JSON.stringify( stored ), {
-			expiration: breakdownExpiration( month ),
-		} );
-	} catch {
-		// eslint-disable-next-line no-console
-		console.warn( 'usage_breakdown: write failed', { feature } );
-	}
-}
-
-/**
- * Run a task after the response, without delaying it.
- *
- * Uses `ctx.waitUntil()` when there is a context. Unit tests that call
- * `fetch( request, env )` without one leave the promise floating, which is safe
- * because the tasks passed here never reject.
- *
- * @since NEXT_VERSION
- * @param {ExecutionContext|undefined} ctx  Worker execution context.
- * @param {Promise<unknown>}           task Task that never rejects.
- * @return {void}
- */
-export function deferTask(
-	ctx: ExecutionContext | undefined,
-	task: Promise< unknown >
-): void {
-	if ( typeof ctx?.waitUntil === 'function' ) {
-		ctx.waitUntil( task );
-	}
-}
-
-/**
  * Handle GET /v1/usage-breakdown.
  *
  * Every key is built only from the token authenticateRequest() verified against
  * `site:{token}`. The query string and body are ignored, so a caller can never
  * select another site's (or another month's) data.
  *
- * A failed read for one month reports that month as unrecorded rather than
- * failing the request.
+ * One `getWithMetadata()` read per month and no writes. A failed read for one
+ * month reports that month as unrecorded rather than failing the request; the
+ * log carries the month only, never the token or key.
  *
  * @since NEXT_VERSION
  * @param {Request} request Incoming request (Bearer site token).
@@ -358,9 +314,10 @@ export async function handleUsageBreakdown(
 	const stored = await Promise.all(
 		monthKeys.map( async ( month ) => {
 			try {
-				return parseStoredBreakdown(
-					await env.USAGE_KV.get( breakdownKey( siteToken, month ) )
+				const { metadata } = await env.USAGE_KV.getWithMetadata(
+					usageKey( siteToken, month )
 				);
+				return parseUsageMetadata( metadata );
 			} catch {
 				// eslint-disable-next-line no-console
 				console.warn( 'usage_breakdown: read failed', { month } );
@@ -377,7 +334,7 @@ export async function handleUsageBreakdown(
 
 function toMonthEntry(
 	month: string,
-	stored: StoredBreakdown | null
+	stored: UsageMetadata | null
 ): BreakdownMonth {
 	const features = {} as Record< Feature, FeatureTally >;
 	for ( const feature of VALID_FEATURES ) {

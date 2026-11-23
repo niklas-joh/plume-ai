@@ -196,7 +196,7 @@ feature for the current month and the two before it, newest first:
 | Field | Meaning |
 |---|---|
 | `month` | `YYYY-MM` (UTC), the same month as the `usage:` key. |
-| `recorded` | `false` when the month has no stored breakdown: before this was deployed, no billed calls, or an expired or corrupt value. |
+| `recorded` | `false` when the month has no stored breakdown: no billed calls since this was deployed, a value last written by an older Worker version, or expired or malformed metadata. |
 | `features` | Always all four features, zero-filled. |
 | `credits` | Sum of each call's whole `credits_charged`. Across features this equals the rounded-up primary total, apart from lost concurrent increments (see below). |
 | `actions` | User-visible actions. Every billed generator, SEO or image call is one; a chat call counts only when it is a fresh user turn, not a tool-result continuation of the agentic loop. |
@@ -207,26 +207,40 @@ it (a `pro_byok` site simply has no data). `405` for anything but `GET`, `401` f
 missing or unknown token. A failed KV read for one month reports that month as
 `recorded: false` instead of failing the request.
 
-### KV key
+### Storage: metadata on the `usage:` key
 
 | | |
 |---|---|
-| Key | `usage-breakdown:{siteToken}:{YYYY-MM}`, separate from `usage:{siteToken}:{YYYY-MM}`, which stays a bare float read by the rate check. |
-| Value | `{ "v": 1, "features": { "chat": { "credits": n, "actions": n }, … } }`, only the features used. |
-| Expiry | Absolute: 00:00 UTC on the 1st of the month three months later (`2026-11` expires on `2027-02-01`). |
-| Written by | `recordUsageBreakdown()`, deferred with `ctx.waitUntil()` after each billed `/v1/chat` call. No write on any rejected or failed call. Any new path that charges credits must call it too. |
+| Key | `usage:{siteToken}:{YYYY-MM}`, the existing monthly usage key. There is no separate breakdown key. |
+| Value | Unchanged: the bare float running total (for example `"42.5"`). `checkRateLimit()` reads it with a plain `get()`, which never returns metadata, so rate limiting is identical by construction, and older Worker versions (during a deploy, or after a rollback) read it as before. |
+| Metadata | `{ "v": 1, "features": { "chat": { "credits": n, "actions": n }, … } }`, only the features used. At most about 280 bytes as JSON (all eight counts at `Number.MAX_SAFE_INTEGER`), under KV's 1,024-byte metadata limit; a test pins this. |
+| Expiry | Absolute: 00:00 UTC on the 1st of the month three months later (`2026-11` expires on `2027-02-01`), so the two previous months stay readable. Before this change the key expired at the end of its month. The rate check only reads the current month's key, so enforcement is unaffected. |
+| Written by | `updateUsage()`, in the same single `put` that already stores the total after each billed `/v1/chat` call. No write on any rejected or failed call. Any new path that charges credits must go through `updateUsage()` with a `charge`. |
 
-The breakdown is **display-only** and the write is a non-atomic read-modify-write, like the
-primary key (#665, #312). Concurrent calls for one site, most often the back-to-back calls
-of one chat agentic loop, can lose an increment, so it can only under-count. A failed write
-is logged (`usage_breakdown: write failed`, no token) and never affects the response.
+The breakdown is **display-only**. It shares the total's existing non-atomic read-modify-write
+(#665, #312), so concurrent calls for one site can lose an increment of both, and the breakdown
+can only under-count. A write by an older Worker version keeps the total and drops the
+metadata, so that month then reads `recorded: false`. Keys written before the deploy keep no
+breakdown, so the deploy month is partial: its breakdown covers only calls made after it.
 
-Each billed call now costs one extra KV read and one extra KV write. On Workers Paid that is
-negligible; on Workers Free (1,000 KV writes a day) it roughly halves the number of billed
-calls a day before KV writes run out.
+#### KV operations (Workers Free plan)
 
-`/dev/reset-usage` also deletes the current month's breakdown; `/dev/set-usage` leaves it
-untouched, so after it the breakdown no longer matches the primary total.
+Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day for the
+whole account (deletes and lists have their own separate limits of 1,000 a day each). The
+breakdown adds **no** KV writes and **no** reads to the request path:
+
+| Path | KV operations |
+|---|---|
+| Billed `/v1/chat` call (including a zero-credit tool continuation) | 4 reads, 1 write, the same as before: `site:`, `usage:` (rate check), `config:models`, then `updateUsage()`'s re-read (now `getWithMetadata()`, still one read) and its one `put`. |
+| Rejected `/v1/chat` (429) | 2 reads, 0 writes |
+| 401 / 400 / 403 / 413 | 1 read, 0 writes |
+| `GET /v1/usage-breakdown` | 4 reads (`site:` plus one `getWithMetadata()` per month), 0 writes |
+| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 4 reads; when the daily `/v1/config` credit-limit transient also misses, up to **6 reads** (2 + 4). Never a write. |
+| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 1 read, 1 write each. No delete and no `list()`. |
+
+`/dev/reset-usage` and `/dev/set-usage` both clear the current month's breakdown in their
+single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary
+total.
 
 ## `POST /v1/events`
 

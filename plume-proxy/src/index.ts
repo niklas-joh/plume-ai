@@ -42,20 +42,23 @@ import {
 import { substituteRoute, toClaudeRequest } from './substitution';
 import {
 	VALID_FEATURES,
-	breakdownKey,
+	addToBreakdown,
 	countsAsAction,
-	deferTask,
 	handleUsageBreakdown,
 	monthKeyFor,
-	recordUsageBreakdown,
+	parseUsageMetadata,
+	usageExpiration,
+	usageKey,
+	type UsageCharge,
 } from './usageBreakdown';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
 // Flat per-call credit cost for non-chat features. Chat is special-cased
 // (token-weighted) in handleChatProxy; everything else is a fixed lookup.
-// Any new path that charges these (e.g. a future /v1/images) must also call
-// recordUsageBreakdown(), the single write point for the #860 breakdown.
+// Any new path that charges these (e.g. a future /v1/images) must go through
+// updateUsage() with a `charge`, the single write point for the total and the
+// #860 breakdown.
 const FLAT_FEATURE_CREDITS: Record<
 	Exclude< ProxyRequest[ 'feature' ], 'chat' >,
 	number
@@ -751,7 +754,7 @@ export default {
 			if ( request.method !== 'POST' ) {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
 			}
-			return handleChatProxy( request, env, ctx );
+			return handleChatProxy( request, env );
 		}
 
 		if ( pathname === '/v1/events' ) {
@@ -1065,8 +1068,9 @@ async function handleDevSetTier(
 }
 
 /**
- * Zero out this month's credit counter for the authenticated site, and clear
- * this month's per-feature breakdown so devtools gets a clean slate.
+ * Zero out this month's credit counter for the authenticated site. The put
+ * carries no metadata, so the same single write also clears this month's
+ * per-feature breakdown.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -1083,11 +1087,9 @@ async function handleDevResetUsage(
 	}
 
 	const month = getCurrentMonth();
-	const key = `usage:${ auth.site_token }:${ month }`;
-	await env.USAGE_KV.put( key, '0', {
-		expirationTtl: getSecondsUntilNextMonth(),
+	await env.USAGE_KV.put( usageKey( auth.site_token, month ), '0', {
+		expiration: usageExpiration( month ),
 	} );
-	await env.USAGE_KV.delete( breakdownKey( auth.site_token, month ) );
 
 	return jsonResponse( { ok: true, usage: 0 } );
 }
@@ -1097,8 +1099,8 @@ async function handleDevResetUsage(
  * Pass the tier's monthly limit (free=100, pro_managed=500) to simulate a
  * fully-exhausted quota.
  *
- * Leaves the per-feature breakdown untouched, so after this call the breakdown
- * total no longer matches the primary total. Acceptable for a dev-only override.
+ * Clears this month's per-feature breakdown in the same write (the put carries
+ * no metadata), because a breakdown cannot match an arbitrary total.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -1128,10 +1130,12 @@ async function handleDevSetUsage(
 		);
 	}
 
-	const key = `usage:${ auth.site_token }:${ getCurrentMonth() }`;
-	await env.USAGE_KV.put( key, String( body.usage ), {
-		expirationTtl: getSecondsUntilNextMonth(),
-	} );
+	const month = getCurrentMonth();
+	await env.USAGE_KV.put(
+		usageKey( auth.site_token, month ),
+		String( body.usage ),
+		{ expiration: usageExpiration( month ) }
+	);
 
 	return jsonResponse( { ok: true, usage: body.usage } );
 }
@@ -1143,19 +1147,16 @@ async function handleDevSetUsage(
  * datapoint for every exit path. Metrics never alter the response.
  *
  * @since NEXT_VERSION
- * @param {Request}          request Incoming request.
- * @param {Env}              env     Worker environment.
- * @param {ExecutionContext} [ctx]   Execution context for post-response work. Optional
- *                                   because unit tests call fetch() without one.
+ * @param {Request} request Incoming request.
+ * @param {Env}     env     Worker environment.
  * @return {Promise<Response>} Handler response.
  */
 async function handleChatProxy(
 	request: Request,
-	env: Env,
-	ctx?: ExecutionContext
+	env: Env
 ): Promise< Response > {
 	const metric = newChatMetric();
-	const response = await handleChatProxyInner( request, env, metric, ctx );
+	const response = await handleChatProxyInner( request, env, metric );
 	if ( ! statsOptedOut( request ) ) {
 		recordMetric( env, () =>
 			buildChatDataPoint( {
@@ -1168,22 +1169,10 @@ async function handleChatProxy(
 	return response;
 }
 
-/**
- * Authenticate, validate, rate-limit, call the upstream provider and bill one
- * `/v1/chat` request.
- *
- * @since NEXT_VERSION Takes the optional ctx and records the per-feature breakdown.
- * @param {Request}          request Incoming request.
- * @param {Env}              env     Worker environment.
- * @param {ChatMetric}       metric  Metric filled in for handleChatProxy() to record.
- * @param {ExecutionContext} [ctx]   Execution context for the deferred breakdown write.
- * @return {Promise<Response>} Handler response.
- */
 async function handleChatProxyInner(
 	request: Request,
 	env: Env,
-	metric: ChatMetric,
-	ctx?: ExecutionContext
+	metric: ChatMetric
 ): Promise< Response > {
 	try {
 		const auth = await authenticateRequest( request, env );
@@ -1357,22 +1346,11 @@ async function handleChatProxyInner(
 		metric.cacheWriteTokens = normalized.usage.cache_creation_input_tokens ?? 0;
 		metric.toolCalls = normalized.tool_calls?.length ?? 0;
 
-		await updateUsage( siteToken, rawContribution, env );
-
-		// After the charge is stored nothing below can turn this into an error, so
-		// every billed call is recorded and no rejected one is. Deferred so the
-		// display-only breakdown never delays or fails the response.
-		deferTask(
-			ctx,
-			recordUsageBreakdown(
-				env,
-				siteToken,
-				getCurrentMonth(),
-				feature,
-				creditsCharged,
-				countsAsAction( feature, body.messages )
-			)
-		);
+		await updateUsage( siteToken, rawContribution, env, {
+			feature,
+			creditsCharged,
+			isAction: countsAsAction( feature, body.messages ),
+		} );
 
 		const responseData: Record< string, unknown > = {
 			content: normalized.content,
@@ -1459,9 +1437,13 @@ async function checkRateLimit(
 async function updateUsage(
 	siteToken: string,
 	credits: number,
-	env: Env
+	env: Env,
+	charge: UsageCharge
 ): Promise< void > {
-	const key = `usage:${ siteToken }:${ getCurrentMonth() }`;
+	// One month for both the key and its expiry, so a call straddling midnight UTC
+	// on the 1st cannot write a key with another month's expiry.
+	const month = getCurrentMonth();
+	const key = usageKey( siteToken, month );
 	// Stored as a float (raw weighted-token-credit units), not a rounded integer.
 	// handleChatProxy() bills each call only the delta between consecutive whole-credit
 	// roundings of this running total (see #927), so the total itself must stay
@@ -1474,9 +1456,17 @@ async function updateUsage(
 	// enforcement fully atomic. NOT fixed by this migration — and this migration bills
 	// every agentic-loop iteration instead of just the turn's final call, so this path
 	// now runs more often per turn, marginally raising the race's likelihood.
-	const current = parseFloat( ( await env.USAGE_KV.get( key ) ) ?? '0' );
+	// The #860 breakdown rides in this key's metadata and shares the same race;
+	// it is display-only.
+	//
+	// The value stays a bare float string, so checkRateLimit() and older Worker
+	// versions (deploy overlap, rollback) read it unchanged; the breakdown costs
+	// no extra KV read or write. getWithMetadata() is one read, like get().
+	const { value, metadata } = await env.USAGE_KV.getWithMetadata( key );
+	const current = parseFloat( value ?? '0' );
 	await env.USAGE_KV.put( key, String( current + credits ), {
-		expirationTtl: getSecondsUntilNextMonth(),
+		expiration: usageExpiration( month ),
+		metadata: addToBreakdown( parseUsageMetadata( metadata ), charge ),
 	} );
 }
 
@@ -1567,10 +1557,4 @@ export function resolveDefaultModel(
 
 function getCurrentMonth(): string {
 	return monthKeyFor( new Date() );
-}
-
-function getSecondsUntilNextMonth(): number {
-	const now = new Date();
-	const next = new Date( now.getFullYear(), now.getMonth() + 1, 1 );
-	return Math.floor( ( next.getTime() - now.getTime() ) / 1000 );
 }

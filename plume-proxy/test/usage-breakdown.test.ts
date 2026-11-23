@@ -5,15 +5,16 @@ import worker from '../src/index';
 import {
 	BREAKDOWN_HISTORY_MONTHS,
 	VALID_FEATURES,
-	breakdownExpiration,
-	breakdownKey,
+	addToBreakdown,
 	countsAsAction,
 	monthKeyFor,
-	parseStoredBreakdown,
+	parseUsageMetadata,
 	recentMonthKeys,
-	recordUsageBreakdown,
+	usageExpiration,
+	usageKey,
+	type UsageMetadata,
 } from '../src/usageBreakdown';
-import { makeEnv } from './helpers/kv-mock';
+import { KV_METADATA_MAX_BYTES, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import {
 	GENERATOR_CREDITS,
@@ -34,16 +35,14 @@ const TOKEN_A =
 const TOKEN_B =
 	'bbbb000000000000000000000000000000000000000000000000000000000002';
 
-function makeCtx(): { ctx: ExecutionContext; waited: Promise< unknown >[] } {
-	const waited: Promise< unknown >[] = [];
-	const ctx = {
-		waitUntil( promise: Promise< unknown > ) {
-			waited.push( promise );
-		},
+const FLOAT_STRING = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/;
+
+function makeCtx(): ExecutionContext {
+	return {
+		waitUntil() {},
 		passThroughOnException() {},
 		props: {},
 	} as unknown as ExecutionContext;
-	return { ctx, waited };
 }
 
 async function seedSite(
@@ -108,6 +107,13 @@ function stubClaude( inputTokens = 10, outputTokens = 5 ): void {
 }
 
 const USER_TURN = [ { role: 'user', content: 'Hello' } ];
+const CONTINUATION = [
+	...USER_TURN,
+	{
+		role: 'user',
+		content: [ { type: 'tool_result', tool_use_id: 't1' } ],
+	},
+];
 
 function featureBody(
 	feature: string,
@@ -116,23 +122,60 @@ function featureBody(
 	return { messages, provider: 'claude', feature };
 }
 
-async function storedBreakdown(
+function send( env: Env, request: Request ): Promise< Response > {
+	return worker.fetch( request, env, makeCtx() );
+}
+
+async function stored(
 	env: Env,
 	token = TOKEN_A,
 	month = currentMonthKey()
-): Promise< unknown > {
-	const raw = ( await env.USAGE_KV.get( breakdownKey( token, month ) ) ) as
-		| string
-		| null;
-	return raw === null ? null : JSON.parse( raw );
+): Promise< { value: string | null; metadata: unknown } > {
+	const { value, metadata } = await env.USAGE_KV.getWithMetadata(
+		usageKey( token, month )
+	);
+	return { value, metadata };
 }
 
-async function fetchWithCtx( env: Env, request: Request ): Promise< Response > {
-	const { ctx, waited } = makeCtx();
-	const response = await worker.fetch( request, env, ctx );
-	await Promise.all( waited );
-	return response;
+const FULL_BREAKDOWN: UsageMetadata = {
+	v: 1,
+	features: {
+		chat: { credits: 40, actions: 12 },
+		generator: { credits: 30, actions: 3 },
+		seo: { credits: 5, actions: 5 },
+		images: { credits: 10, actions: 2 },
+	},
+};
+
+function spyKv( env: Env ) {
+	const kv = env.USAGE_KV;
+	return {
+		get: vi.spyOn( kv, 'get' ),
+		getWithMetadata: vi.spyOn( kv, 'getWithMetadata' ),
+		put: vi.spyOn( kv, 'put' ),
+		delete: vi.spyOn( kv, 'delete' ),
+		list: vi.spyOn( kv, 'list' ),
+	};
 }
+
+function opCounts( spies: ReturnType< typeof spyKv > ): Record< string, number > {
+	return Object.fromEntries(
+		Object.entries( spies ).map( ( [ op, spy ] ) => [
+			op,
+			spy.mock.calls.length,
+		] )
+	);
+}
+
+// The same counts as origin/main: site:, usage: (rate check), config:models,
+// then the usage: re-read and one put in updateUsage().
+const BILLED_CALL_OPS = {
+	get: 3,
+	getWithMetadata: 1,
+	put: 1,
+	delete: 0,
+	list: 0,
+};
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 
@@ -141,10 +184,8 @@ describe( 'usageBreakdown helpers', () => {
 		expect( VALID_FEATURES ).toEqual( [ 'chat', 'generator', 'seo', 'images' ] );
 	} );
 
-	it( 'breakdownKey() uses the usage-breakdown prefix', () => {
-		expect( breakdownKey( 'tok', '2026-11' ) ).toBe(
-			'usage-breakdown:tok:2026-11'
-		);
+	it( 'usageKey() is the primary usage key', () => {
+		expect( usageKey( 'tok', '2026-11' ) ).toBe( 'usage:tok:2026-11' );
 	} );
 
 	it( 'monthKeyFor() matches the primary key month', () => {
@@ -170,34 +211,40 @@ describe( 'usageBreakdown helpers', () => {
 		] );
 	} );
 
-	it( 'breakdownExpiration() is 00:00 UTC on the 1st of month+3', () => {
-		expect( breakdownExpiration( '2026-11' ) ).toBe(
+	it( 'usageExpiration() is 00:00 UTC on the 1st of month+3', () => {
+		expect( usageExpiration( '2026-11' ) ).toBe(
 			Date.UTC( 2027, 1, 1 ) / 1000
 		);
-		expect( breakdownExpiration( '2026-12' ) ).toBe(
+		expect( usageExpiration( '2026-12' ) ).toBe(
 			Date.UTC( 2027, 2, 1 ) / 1000
+		);
+		expect( usageExpiration( '2026-01' ) ).toBe(
+			Date.UTC( 2026, 3, 1 ) / 1000
 		);
 	} );
 
-	it( 'parseStoredBreakdown() rejects missing, corrupt and unknown-version values', () => {
-		expect( parseStoredBreakdown( null ) ).toBeNull();
-		expect( parseStoredBreakdown( 'not json' ) ).toBeNull();
-		expect( parseStoredBreakdown( '{"v":2,"features":{}}' ) ).toBeNull();
-		expect( parseStoredBreakdown( '[]' ) ).toBeNull();
-		expect( parseStoredBreakdown( '{"v":1,"features":[]}' ) ).toBeNull();
+	it( 'parseUsageMetadata() rejects missing, malformed and unknown-version metadata', () => {
+		expect( parseUsageMetadata( null ) ).toBeNull();
+		expect( parseUsageMetadata( undefined ) ).toBeNull();
+		expect( parseUsageMetadata( [] ) ).toBeNull();
+		expect( parseUsageMetadata( '{"v":1,"features":{}}' ) ).toBeNull();
+		expect( parseUsageMetadata( { v: 2, features: {} } ) ).toBeNull();
+		expect( parseUsageMetadata( { v: 1, features: [] } ) ).toBeNull();
+		expect( parseUsageMetadata( { v: 1, features: 'chat' } ) ).toBeNull();
 	} );
 
-	it( 'parseStoredBreakdown() zeroes bad numbers and drops unknown features', () => {
-		const raw = JSON.stringify( {
-			v: 1,
-			features: {
-				chat: { credits: -4, actions: 'NaN' },
-				seo: { credits: '7', actions: 2 },
-				generator: { credits: 20, actions: 2 },
-				unicorn: { credits: 99, actions: 99 },
-			},
-		} );
-		expect( parseStoredBreakdown( raw ) ).toEqual( {
+	it( 'parseUsageMetadata() zeroes bad numbers, floors fractions and drops unknown features', () => {
+		expect(
+			parseUsageMetadata( {
+				v: 1,
+				features: {
+					chat: { credits: -4, actions: Number.NaN },
+					seo: { credits: '7', actions: 2.9 },
+					generator: { credits: 20, actions: 2 },
+					unicorn: { credits: 99, actions: 99 },
+				},
+			} )
+		).toEqual( {
 			v: 1,
 			features: {
 				chat: { credits: 0, actions: 0 },
@@ -205,6 +252,51 @@ describe( 'usageBreakdown helpers', () => {
 				generator: { credits: 20, actions: 2 },
 			},
 		} );
+	} );
+
+	it( 'addToBreakdown() starts, accumulates and does not mutate its input', () => {
+		const first = addToBreakdown( null, {
+			feature: 'chat',
+			creditsCharged: 3,
+			isAction: true,
+		} );
+		expect( first ).toEqual( {
+			v: 1,
+			features: { chat: { credits: 3, actions: 1 } },
+		} );
+
+		const second = addToBreakdown( first, {
+			feature: 'chat',
+			creditsCharged: 2,
+			isAction: false,
+		} );
+		const third = addToBreakdown( second, {
+			feature: 'seo',
+			creditsCharged: 1,
+			isAction: true,
+		} );
+		expect( third ).toEqual( {
+			v: 1,
+			features: {
+				chat: { credits: 5, actions: 1 },
+				seo: { credits: 1, actions: 1 },
+			},
+		} );
+		expect( first ).toEqual( {
+			v: 1,
+			features: { chat: { credits: 3, actions: 1 } },
+		} );
+	} );
+
+	it( `the largest possible metadata stays under KV's ${ KV_METADATA_MAX_BYTES }-byte limit`, () => {
+		const max = { credits: Number.MAX_SAFE_INTEGER, actions: Number.MAX_SAFE_INTEGER };
+		const meta: UsageMetadata = {
+			v: 1,
+			features: { chat: max, generator: max, seo: max, images: max },
+		};
+		const bytes = new TextEncoder().encode( JSON.stringify( meta ) ).length;
+		expect( bytes ).toBeLessThan( 300 );
+		expect( bytes ).toBeLessThan( KV_METADATA_MAX_BYTES );
 	} );
 
 	it( 'countsAsAction(): every non-chat call is an action', () => {
@@ -225,15 +317,7 @@ describe( 'usageBreakdown helpers', () => {
 			] )
 		).toBe( false );
 		// Claude.
-		expect(
-			countsAsAction( 'chat', [
-				...USER_TURN,
-				{
-					role: 'user',
-					content: [ { type: 'tool_result', tool_use_id: 't1' } ],
-				},
-			] )
-		).toBe( false );
+		expect( countsAsAction( 'chat', CONTINUATION ) ).toBe( false );
 		// Gemini.
 		expect(
 			countsAsAction( 'chat', [
@@ -244,142 +328,238 @@ describe( 'usageBreakdown helpers', () => {
 	} );
 } );
 
-// ── recordUsageBreakdown() ───────────────────────────────────────────────────
+// ── KV operation budget (Workers Free plan) ──────────────────────────────────
 
-describe( 'recordUsageBreakdown()', () => {
-	const month = '2026-11';
-
-	it( 'creates the value on first write and accumulates after', async () => {
-		const env = makeEnv();
-		await recordUsageBreakdown( env, TOKEN_A, month, 'chat', 3, true );
-		expect( await storedBreakdown( env, TOKEN_A, month ) ).toEqual( {
-			v: 1,
-			features: { chat: { credits: 3, actions: 1 } },
-		} );
-
-		await recordUsageBreakdown( env, TOKEN_A, month, 'chat', 2, true );
-		await recordUsageBreakdown( env, TOKEN_A, month, 'seo', 1, true );
-		expect( await storedBreakdown( env, TOKEN_A, month ) ).toEqual( {
-			v: 1,
-			features: {
-				chat: { credits: 5, actions: 2 },
-				seo: { credits: 1, actions: 1 },
-			},
-		} );
-	} );
-
-	it( 'a zero-credit call still adds an action; a continuation adds credits only', async () => {
-		const env = makeEnv();
-		await recordUsageBreakdown( env, TOKEN_A, month, 'chat', 0, true );
-		await recordUsageBreakdown( env, TOKEN_A, month, 'chat', 4, false );
-		expect( await storedBreakdown( env, TOKEN_A, month ) ).toEqual( {
-			v: 1,
-			features: { chat: { credits: 4, actions: 1 } },
-		} );
-	} );
-
-	it( 'skips the KV round trip for a zero-credit continuation', async () => {
-		const env = makeEnv();
-		const get = vi.spyOn( env.USAGE_KV, 'get' );
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
-		await recordUsageBreakdown( env, TOKEN_A, month, 'chat', 0, false );
-		expect( get ).not.toHaveBeenCalled();
-		expect( put ).not.toHaveBeenCalled();
-	} );
-
-	it( 'overwrites a corrupt value', async () => {
-		const env = makeEnv();
-		await env.USAGE_KV.put( breakdownKey( TOKEN_A, month ), '{broken' );
-		await recordUsageBreakdown( env, TOKEN_A, month, 'generator', 10, true );
-		expect( await storedBreakdown( env, TOKEN_A, month ) ).toEqual( {
-			v: 1,
-			features: { generator: { credits: 10, actions: 1 } },
-		} );
-	} );
-
-	it( 'puts with the absolute month+3 expiration', async () => {
-		const env = makeEnv();
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
-		await recordUsageBreakdown( env, TOKEN_A, month, 'seo', 1, true );
-		expect( put ).toHaveBeenCalledWith(
-			breakdownKey( TOKEN_A, month ),
-			expect.any( String ),
-			{ expiration: breakdownExpiration( month ) }
-		);
-	} );
-
-	it.each( [ 'get', 'put' ] as const )(
-		'resolves and logs without the token when KV %s rejects',
-		async ( method ) => {
-			const env = makeEnv();
-			vi.spyOn( env.USAGE_KV, method ).mockRejectedValue(
-				new Error( `boom ${ TOKEN_A }` )
-			);
-			const warn = vi
-				.spyOn( console, 'warn' )
-				.mockImplementation( () => {} );
-
-			await expect(
-				recordUsageBreakdown( env, TOKEN_A, month, 'chat', 1, true )
-			).resolves.toBeUndefined();
-
-			expect( warn ).toHaveBeenCalledTimes( 1 );
-			expect( JSON.stringify( warn.mock.calls[ 0 ] ) ).not.toContain(
-				TOKEN_A
-			);
-		}
-	);
-} );
-
-// ── Write path through /v1/chat ──────────────────────────────────────────────
-
-describe( '/v1/chat records the breakdown', () => {
-	it( 'a successful chat call records credits_charged and one action', async () => {
+describe( 'KV operation budget', () => {
+	it( 'a billed chat call costs exactly what it does on main', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		stubClaude( 1500, 700 );
+		const spies = spyKv( env );
 
-		const response = await fetchWithCtx(
+		expect( ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status ).toBe( 200 );
+		expect( opCounts( spies ) ).toEqual( BILLED_CALL_OPS );
+	} );
+
+	it( 'a zero-credit tool continuation costs the same (no skip, no extra op)', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '0.5' );
+		stubClaude( 1, 0 );
+		const spies = spyKv( env );
+
+		const response = await send(
 			env,
-			chatRequest( featureBody( 'chat' ) )
+			chatRequest( featureBody( 'chat', CONTINUATION ) )
 		);
 		expect( response.status ).toBe( 200 );
-		const json = ( await response.json() ) as { credits_charged: number };
-		expect( json.credits_charged ).toBeGreaterThan( 0 );
+		expect(
+			( ( await response.json() ) as { credits_charged: number } )
+				.credits_charged
+		).toBe( 0 );
+		expect( opCounts( spies ) ).toEqual( BILLED_CALL_OPS );
+	} );
 
-		expect( await storedBreakdown( env ) ).toEqual( {
-			v: 1,
-			features: {
-				chat: { credits: json.credits_charged, actions: 1 },
-			},
+	it.each( [ 'generator', 'seo', 'images' ] )(
+		'a billed %s call costs the same',
+		async ( feature ) => {
+			const env = makeEnv();
+			await seedSite( env, TOKEN_A, 'pro_managed' );
+			stubClaude();
+			const spies = spyKv( env );
+
+			expect(
+				( await send( env, chatRequest( featureBody( feature ) ) ) ).status
+			).toBe( 200 );
+			expect( opCounts( spies ) ).toEqual( BILLED_CALL_OPS );
+		}
+	);
+
+	it( 'a 429 costs 2 reads and no writes', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '100' );
+		stubClaude();
+		const spies = spyKv( env );
+
+		expect( ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status ).toBe( 429 );
+		expect( opCounts( spies ) ).toEqual( {
+			get: 2,
+			getWithMetadata: 0,
+			put: 0,
+			delete: 0,
+			list: 0,
 		} );
 	} );
 
-	it( 'a tool-result continuation adds credits but no action', async () => {
+	it( 'GET /v1/usage-breakdown costs 1 get and 3 getWithMetadata, no writes', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const spies = spyKv( env );
+
+		expect( ( await send( env, breakdownRequest() ) ).status ).toBe( 200 );
+		expect( opCounts( spies ) ).toEqual( {
+			get: 1,
+			getWithMetadata: 3,
+			put: 0,
+			delete: 0,
+			list: 0,
+		} );
+	} );
+} );
+
+// ── The stored value is unchanged ────────────────────────────────────────────
+
+describe( 'usage value stays a bare float', () => {
+	it( 'puts the float total with the breakdown as metadata and the month+3 expiry', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		stubClaude( 1500, 700 );
+		const put = vi.spyOn( env.USAGE_KV, 'put' );
 
-		await fetchWithCtx( env, chatRequest( featureBody( 'chat' ) ) );
-		await fetchWithCtx(
-			env,
-			chatRequest(
-				featureBody( 'chat', [
-					...USER_TURN,
-					{
-						role: 'user',
-						content: [ { type: 'tool_result', tool_use_id: 't1' } ],
-					},
-				] )
-			)
-		);
-
-		const stored = ( await storedBreakdown( env ) ) as {
-			features: { chat: { actions: number } };
+		const response = await send( env, chatRequest( featureBody( 'chat' ) ) );
+		const { credits_charged: charged } = ( await response.json() ) as {
+			credits_charged: number;
 		};
-		expect( stored.features.chat.actions ).toBe( 1 );
+
+		const month = currentMonthKey();
+		const raw = rawChatCreditUnits( 1500, 700, 1 );
+		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( put ).toHaveBeenCalledWith( usageKey( TOKEN_A, month ), String( raw ), {
+			expiration: usageExpiration( month ),
+			metadata: { v: 1, features: { chat: { credits: charged, actions: 1 } } },
+		} );
+		for ( const [ , , options ] of put.mock.calls ) {
+			expect( options ).not.toHaveProperty( 'expirationTtl' );
+		}
 	} );
 
+	it( 'an old-code reader (plain get + parseFloat) reads the expected total', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const seed = 7.25;
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), String( seed ), {
+			metadata: FULL_BREAKDOWN,
+		} );
+		stubClaude( 333, 0 );
+
+		await send( env, chatRequest( featureBody( 'chat' ) ) );
+
+		const value = ( await env.USAGE_KV.get(
+			usageKey( TOKEN_A, currentMonthKey() )
+		) ) as string;
+		const raw = rawChatCreditUnits( 333, 0, 1 );
+		expect( value ).toMatch( FLOAT_STRING );
+		expect( value ).toBe( String( seed + raw ) );
+		expect( parseFloat( value ) ).toBe( seed + raw );
+	} );
+
+	it( 'a legacy mid-month value is read as before and gains only this call', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '0.5' );
+		stubClaude( 1500, 700 );
+
+		const response = await send( env, chatRequest( featureBody( 'chat' ) ) );
+		const { credits_charged: charged } = ( await response.json() ) as {
+			credits_charged: number;
+		};
+
+		const raw = rawChatCreditUnits( 1500, 700, 1 );
+		expect( await stored( env ) ).toEqual( {
+			value: String( 0.5 + raw ),
+			metadata: { v: 1, features: { chat: { credits: charged, actions: 1 } } },
+		} );
+	} );
+
+	it( 'an old-version write drops only the breakdown', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const key = usageKey( TOKEN_A, currentMonthKey() );
+		stubClaude( 1500, 700 );
+		await send( env, chatRequest( featureBody( 'chat' ) ) );
+		const before = await stored( env );
+		expect( before.metadata ).not.toBeNull();
+
+		// What main's updateUsage() writes: same value, no metadata.
+		await env.USAGE_KV.put( key, before.value as string, {
+			expirationTtl: 3600,
+		} );
+		expect( await stored( env ) ).toEqual( {
+			value: before.value,
+			metadata: null,
+		} );
+
+		const body = ( await (
+			await send( env, breakdownRequest() )
+		).json() ) as { months: Array< { recorded: boolean } > };
+		expect( body.months[ 0 ].recorded ).toBe( false );
+
+		// The rate check and billing carry on from the same total.
+		const next = await send( env, chatRequest( featureBody( 'chat' ) ) );
+		expect( next.status ).toBe( 200 );
+		expect( ( await stored( env ) ).value ).toBe(
+			String(
+				parseFloat( before.value as string ) +
+					rawChatCreditUnits( 1500, 700, 1 )
+			)
+		);
+	} );
+} );
+
+// ── Rate-limit equivalence: legacy value vs value + metadata ─────────────────
+
+describe( 'rate limiting is identical with and without metadata', () => {
+	const cases: Array< [ SiteRecord[ 'tier' ], number ] > = [
+		[ 'free', 100 ],
+		[ 'pro_managed', 500 ],
+	];
+
+	for ( const [ tier, limit ] of cases ) {
+		it.each( [ 0, 0.5, limit - 1, limit - 0.0001, limit, limit + 0.5 ] )(
+			`${ tier }: used = %s`,
+			async ( used ) => {
+				const run = async ( withMetadata: boolean ) => {
+					const env = makeEnv();
+					await seedSite( env, TOKEN_A, tier );
+					await env.USAGE_KV.put(
+						usageKey( TOKEN_A, currentMonthKey() ),
+						String( used ),
+						withMetadata ? { metadata: FULL_BREAKDOWN } : undefined
+					);
+					stubClaude( 1500, 700 );
+					const response = await send(
+						env,
+						chatRequest( featureBody( 'chat' ) )
+					);
+					return {
+						status: response.status,
+						body: await response.json(),
+						value: ( await stored( env ) ).value,
+					};
+				};
+
+				const legacy = await run( false );
+				const withMeta = await run( true );
+				expect( withMeta ).toEqual( legacy );
+				expect( legacy.value ).toMatch( FLOAT_STRING );
+				if ( used >= limit ) {
+					expect( legacy.status ).toBe( 429 );
+					expect( legacy.body ).toMatchObject( {
+						used: Math.ceil( used ),
+						limit,
+					} );
+				} else {
+					expect( legacy.status ).toBe( 200 );
+				}
+			}
+		);
+	}
+} );
+
+// ── Accumulation through /v1/chat ────────────────────────────────────────────
+
+describe( '/v1/chat records the breakdown', () => {
 	it.each( [
 		[ 'generator', GENERATOR_CREDITS ],
 		[ 'seo', SEO_CREDITS ],
@@ -391,19 +571,75 @@ describe( '/v1/chat records the breakdown', () => {
 			await seedSite( env, TOKEN_A, 'pro_managed' );
 			stubClaude();
 
-			const response = await fetchWithCtx(
-				env,
-				chatRequest( featureBody( feature ) )
-			);
-			expect( response.status ).toBe( 200 );
-			expect( await storedBreakdown( env ) ).toEqual( {
+			expect(
+				( await send( env, chatRequest( featureBody( feature ) ) ) ).status
+			).toBe( 200 );
+			expect( ( await stored( env ) ).metadata ).toEqual( {
 				v: 1,
 				features: { [ feature ]: { credits, actions: 1 } },
 			} );
 		}
 	);
 
-	it( 'writes nothing on 401, 403, 400, 429 or 503', async () => {
+	it( 'a zero-credit fresh turn adds an action; a continuation adds credits only', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '0.5' );
+
+		stubClaude( 1, 0 );
+		const zero = ( await (
+			await send( env, chatRequest( featureBody( 'chat' ) ) )
+		).json() ) as { credits_charged: number };
+		expect( zero.credits_charged ).toBe( 0 );
+
+		stubClaude( 1500, 700 );
+		const continued = ( await (
+			await send( env, chatRequest( featureBody( 'chat', CONTINUATION ) ) )
+		).json() ) as { credits_charged: number };
+		expect( continued.credits_charged ).toBeGreaterThan( 0 );
+
+		expect( ( await stored( env ) ).metadata ).toEqual( {
+			v: 1,
+			features: {
+				chat: { credits: continued.credits_charged, actions: 1 },
+			},
+		} );
+	} );
+
+	it( 'mixed calls accumulate, and in a fresh month the credits sum to the rounded-up total', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A, 'pro_managed' );
+
+		let chatCredits = 0;
+		for ( const tokens of [ 333, 512, 1777 ] ) {
+			stubClaude( tokens, 0 );
+			const json = ( await (
+				await send( env, chatRequest( featureBody( 'chat' ) ) )
+			).json() ) as { credits_charged: number };
+			chatCredits += json.credits_charged;
+		}
+		stubClaude();
+		await send( env, chatRequest( featureBody( 'generator' ) ) );
+		await send( env, chatRequest( featureBody( 'seo' ) ) );
+		await send( env, chatRequest( featureBody( 'seo' ) ) );
+
+		const { value, metadata } = await stored( env );
+		expect( metadata ).toEqual( {
+			v: 1,
+			features: {
+				chat: { credits: chatCredits, actions: 3 },
+				generator: { credits: GENERATOR_CREDITS, actions: 1 },
+				seo: { credits: 2 * SEO_CREDITS, actions: 2 },
+			},
+		} );
+		const sum = Object.values( ( metadata as UsageMetadata ).features ).reduce(
+			( total, tally ) => total + ( tally?.credits ?? 0 ),
+			0
+		);
+		expect( sum ).toBe( Math.ceil( parseFloat( value as string ) ) );
+	} );
+
+	it( 'writes nothing on 401, 403, 400, 413, 429 or 503', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		await seedSite( env, TOKEN_B, 'pro_byok' );
@@ -413,144 +649,47 @@ describe( '/v1/chat records the breakdown', () => {
 
 		// 401: unknown token.
 		expect(
-			( await fetchWithCtx( env, chatRequest( featureBody( 'chat' ), 'nope' ) ) )
-				.status
+			( await send( env, chatRequest( featureBody( 'chat' ), 'nope' ) ) ).status
 		).toBe( 401 );
 		// 403: BYOK.
 		expect(
-			( await fetchWithCtx( env, chatRequest( featureBody( 'chat' ), TOKEN_B ) ) )
-				.status
+			( await send( env, chatRequest( featureBody( 'chat' ), TOKEN_B ) ) ).status
 		).toBe( 403 );
 		// 400: bad feature.
 		expect(
-			( await fetchWithCtx( env, chatRequest( featureBody( 'unicorn' ) ) ) )
-				.status
+			( await send( env, chatRequest( featureBody( 'unicorn' ) ) ) ).status
 		).toBe( 400 );
+		// 413: body over 1 MB.
+		expect(
+			(
+				await send(
+					env,
+					chatRequest(
+						featureBody( 'chat', [
+							{ role: 'user', content: 'x'.repeat( 1_048_577 ) },
+						] )
+					)
+				)
+			).status
+		).toBe( 413 );
 		// 503: upstream error.
 		vi.stubGlobal(
 			'fetch',
 			vi.fn().mockResolvedValue( new Response( '{}', { status: 502 } ) )
 		);
 		expect(
-			( await fetchWithCtx( env, chatRequest( featureBody( 'chat' ) ) ) )
-				.status
+			( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status
 		).toBe( 503 );
-		// 429: at the limit.
-		await env.USAGE_KV.put( `usage:${ TOKEN_A }:${ currentMonthKey() }`, '100' );
+		expect( put ).not.toHaveBeenCalled();
+
+		// 429: at the limit (seeded after the assertion above).
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '100' );
+		put.mockClear();
 		stubClaude();
 		expect(
-			( await fetchWithCtx( env, chatRequest( featureBody( 'chat' ) ) ) )
-				.status
+			( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status
 		).toBe( 429 );
-
-		const breakdownPuts = put.mock.calls.filter( ( [ key ] ) =>
-			String( key ).startsWith( 'usage-breakdown:' )
-		);
-		expect( breakdownPuts ).toHaveLength( 0 );
-	} );
-
-	it( 'keeps the primary key a plain float that the rate check reads alone', async () => {
-		const env = makeEnv();
-		await seedSite( env, TOKEN_A );
-
-		const reads: string[] = [];
-		let upstreamCalled = false;
-		vi.stubGlobal(
-			'fetch',
-			vi.fn().mockImplementation( async () => {
-				upstreamCalled = true;
-				return new Response(
-					JSON.stringify( {
-						content: [ { type: 'text', text: 'ok' } ],
-						usage: { input_tokens: 333, output_tokens: 0 },
-					} ),
-					{ status: 200 }
-				);
-			} )
-		);
-		const realGet = env.USAGE_KV.get.bind( env.USAGE_KV );
-		env.USAGE_KV.get = ( async ( key: string, opts?: unknown ) => {
-			if ( ! upstreamCalled ) {
-				reads.push( key );
-			}
-			return realGet( key, opts as never );
-		} ) as KVNamespace[ 'get' ];
-
-		await fetchWithCtx( env, chatRequest( featureBody( 'chat' ) ) );
-		upstreamCalled = false;
-		await fetchWithCtx( env, chatRequest( featureBody( 'chat' ) ) );
-
-		expect( reads ).toContain( `usage:${ TOKEN_A }:${ currentMonthKey() }` );
-		expect(
-			reads.some( ( key ) => key.startsWith( 'usage-breakdown:' ) )
-		).toBe( false );
-
-		// Exactly the float string updateUsage() has always written for these calls.
-		const raw = rawChatCreditUnits( 333, 0, 1 );
-		expect(
-			await env.USAGE_KV.get( `usage:${ TOKEN_A }:${ currentMonthKey() }` )
-		).toBe( String( raw + raw ) );
-	} );
-
-	it( 'a failing breakdown write leaves the response unchanged', async () => {
-		const plain = makeEnv();
-		const failing = makeEnv();
-		await seedSite( plain, TOKEN_A );
-		await seedSite( failing, TOKEN_A );
-		const realPut = failing.USAGE_KV.put.bind( failing.USAGE_KV );
-		failing.USAGE_KV.put = ( async ( key: string, ...rest: unknown[] ) => {
-			if ( key.startsWith( 'usage-breakdown:' ) ) {
-				throw new Error( 'kv down' );
-			}
-			return realPut( key, ...( rest as [ string ] ) );
-		} ) as KVNamespace[ 'put' ];
-		vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
-		stubClaude( 1500, 700 );
-
-		const a = await fetchWithCtx( plain, chatRequest( featureBody( 'chat' ) ) );
-		const b = await fetchWithCtx(
-			failing,
-			chatRequest( featureBody( 'chat' ) )
-		);
-		expect( b.status ).toBe( 200 );
-		expect( await b.json() ).toEqual( await a.json() );
-		expect( await storedBreakdown( failing ) ).toBeNull();
-	} );
-
-	it( 'the breakdown credits sum to the rounded-up primary total', async () => {
-		const env = makeEnv();
-		await seedSite( env, TOKEN_A, 'pro_managed' );
-
-		for ( const tokens of [ 333, 512, 1777 ] ) {
-			stubClaude( tokens, 0 );
-			await fetchWithCtx( env, chatRequest( featureBody( 'chat' ) ) );
-		}
-		stubClaude();
-		await fetchWithCtx( env, chatRequest( featureBody( 'generator' ) ) );
-		await fetchWithCtx( env, chatRequest( featureBody( 'seo' ) ) );
-
-		const stored = ( await storedBreakdown( env ) ) as {
-			features: Record< string, { credits: number } >;
-		};
-		const sum = Object.values( stored.features ).reduce(
-			( total, tally ) => total + tally.credits,
-			0
-		);
-		const primary = await env.USAGE_KV.get(
-			`usage:${ TOKEN_A }:${ currentMonthKey() }`
-		);
-		expect( sum ).toBe( Math.ceil( Number( primary ) ) );
-	} );
-
-	it( 'still returns 200 when fetch() is called without ctx', async () => {
-		const env = makeEnv();
-		await seedSite( env, TOKEN_A );
-		stubClaude();
-		const response = await worker.fetch(
-			chatRequest( featureBody( 'chat' ) ),
-			env
-		);
-		expect( response.status ).toBe( 200 );
+		expect( put ).not.toHaveBeenCalled();
 	} );
 } );
 
@@ -569,32 +708,34 @@ describe( 'GET /v1/usage-breakdown', () => {
 	const zeros = { chat: ZERO, generator: ZERO, seo: ZERO, images: ZERO };
 
 	async function getBreakdown( env: Env, request: Request ): Promise< Body > {
-		const response = await worker.fetch( request, env, makeCtx().ctx );
+		const response = await send( env, request );
 		expect( response.status ).toBe( 200 );
 		return ( await response.json() ) as Body;
 	}
 
+	async function seedUsage(
+		env: Env,
+		token: string,
+		month: string,
+		features: UsageMetadata[ 'features' ]
+	): Promise< void > {
+		await env.USAGE_KV.put( usageKey( token, month ), '1.5', {
+			metadata: { v: 1, features },
+		} );
+	}
+
 	it( 'returns 401 for a missing or unknown token', async () => {
 		const env = makeEnv();
-		expect(
-			( await worker.fetch( breakdownRequest( null ), env, makeCtx().ctx ) )
-				.status
-		).toBe( 401 );
-		expect(
-			( await worker.fetch( breakdownRequest( 'nope' ), env, makeCtx().ctx ) )
-				.status
-		).toBe( 401 );
+		expect( ( await send( env, breakdownRequest( null ) ) ).status ).toBe( 401 );
+		expect( ( await send( env, breakdownRequest( 'nope' ) ) ).status ).toBe( 401 );
 	} );
 
 	it( 'returns 405 for POST', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
-		const response = await worker.fetch(
-			breakdownRequest( TOKEN_A, '', 'POST' ),
-			env,
-			makeCtx().ctx
-		);
-		expect( response.status ).toBe( 405 );
+		expect(
+			( await send( env, breakdownRequest( TOKEN_A, '', 'POST' ) ) ).status
+		).toBe( 405 );
 	} );
 
 	it( 'returns three dense months, newest first, with no total', async () => {
@@ -602,20 +743,12 @@ describe( 'GET /v1/usage-breakdown', () => {
 		vi.setSystemTime( new Date( 2026, 0, 15, 12 ) );
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
-		await env.USAGE_KV.put(
-			breakdownKey( TOKEN_A, '2026-01' ),
-			JSON.stringify( {
-				v: 1,
-				features: { chat: { credits: 42, actions: 17 } },
-			} )
-		);
-		await env.USAGE_KV.put(
-			breakdownKey( TOKEN_A, '2025-12' ),
-			JSON.stringify( {
-				v: 1,
-				features: { seo: { credits: 4, actions: 4 } },
-			} )
-		);
+		await seedUsage( env, TOKEN_A, '2026-01', {
+			chat: { credits: 42, actions: 17 },
+		} );
+		await seedUsage( env, TOKEN_A, '2025-12', {
+			seo: { credits: 4, actions: 4 },
+		} );
 
 		const body = await getBreakdown( env, breakdownRequest() );
 		expect( body ).toEqual( {
@@ -643,14 +776,8 @@ describe( 'GET /v1/usage-breakdown', () => {
 		const month = currentMonthKey();
 		await seedSite( env, TOKEN_A );
 		await seedSite( env, TOKEN_B );
-		await env.USAGE_KV.put(
-			breakdownKey( TOKEN_A, month ),
-			JSON.stringify( { v: 1, features: { chat: { credits: 1, actions: 1 } } } )
-		);
-		await env.USAGE_KV.put(
-			breakdownKey( TOKEN_B, month ),
-			JSON.stringify( { v: 1, features: { chat: { credits: 9, actions: 9 } } } )
-		);
+		await seedUsage( env, TOKEN_A, month, { chat: { credits: 1, actions: 1 } } );
+		await seedUsage( env, TOKEN_B, month, { chat: { credits: 9, actions: 9 } } );
 
 		const a = await getBreakdown( env, breakdownRequest( TOKEN_A ) );
 		const b = await getBreakdown( env, breakdownRequest( TOKEN_B ) );
@@ -662,21 +789,16 @@ describe( 'GET /v1/usage-breakdown', () => {
 			`?site_token=${ TOKEN_B }`,
 			`?month=${ month }&token=${ TOKEN_B }`,
 		] ) {
-			const viaQuery = await getBreakdown(
-				env,
-				breakdownRequest( TOKEN_A, query )
-			);
-			expect( viaQuery ).toEqual( a );
+			expect(
+				await getBreakdown( env, breakdownRequest( TOKEN_A, query ) )
+			).toEqual( a );
 		}
 	} );
 
-	it( 'reports a corrupt value as unrecorded zeros', async () => {
+	it( 'reports a legacy value without metadata as unrecorded zeros', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
-		await env.USAGE_KV.put(
-			breakdownKey( TOKEN_A, currentMonthKey() ),
-			'not json'
-		);
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '42.5' );
 		const body = await getBreakdown( env, breakdownRequest() );
 		expect( body.months[ 0 ] ).toEqual( {
 			month: currentMonthKey(),
@@ -685,22 +807,40 @@ describe( 'GET /v1/usage-breakdown', () => {
 		} );
 	} );
 
-	it( 'reports a failed read as unrecorded and logs without the token', async () => {
+	it( 'reports malformed metadata as unrecorded zeros', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
-		const realGet = env.USAGE_KV.get.bind( env.USAGE_KV );
-		env.USAGE_KV.get = ( async ( key: string, opts?: unknown ) => {
-			if ( key === breakdownKey( TOKEN_A, currentMonthKey() ) ) {
+		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '1', {
+			metadata: { v: 2, features: {} },
+		} );
+		const body = await getBreakdown( env, breakdownRequest() );
+		expect( body.months[ 0 ].recorded ).toBe( false );
+	} );
+
+	it( 'reports a failed read as unrecorded and logs the month, never the token', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const failing = usageKey( TOKEN_A, currentMonthKey() );
+		const realGetWithMetadata = env.USAGE_KV.getWithMetadata.bind(
+			env.USAGE_KV
+		);
+		vi.spyOn( env.USAGE_KV, 'getWithMetadata' ).mockImplementation( ( async (
+			key: string
+		) => {
+			if ( key === failing ) {
 				throw new Error( `boom ${ key }` );
 			}
-			return realGet( key, opts as never );
-		} ) as KVNamespace[ 'get' ];
+			return realGetWithMetadata( key );
+		} ) as never );
 		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
 
 		const body = await getBreakdown( env, breakdownRequest() );
 		expect( body.months ).toHaveLength( 3 );
 		expect( body.months[ 0 ].recorded ).toBe( false );
 		expect( warn ).toHaveBeenCalledTimes( 1 );
+		expect( warn ).toHaveBeenCalledWith( 'usage_breakdown: read failed', {
+			month: currentMonthKey(),
+		} );
 		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( TOKEN_A );
 	} );
 

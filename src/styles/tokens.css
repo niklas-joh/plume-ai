@@ -1,4 +1,6 @@
-/* Root tokens — define once in admin.css, use everywhere */
+/* Root tokens — define once in admin.css, use everywhere.
+   Mirrored for the block editor in tokens-editor.css (scoped to the Plume
+   sidebar, never :root). tests/js/designParity.test.js fails if the two drift. */
 :root {
 
 	/* Neutrals — WP admin light palette */
@@ -61,6 +63,10 @@
 	   zooms the whole page in when a field is focused; every (pointer: coarse)
 	   block uses this token so phones never trigger that zoom. */
 	--plume-touch-font-size: 16px;
+
+	/* Minimum touch target (WCAG 2.5.5 / Apple HIG); used below the 783px
+	   WordPress breakpoint and for coarse pointers. */
+	--plume-tap-target: 44px;
 
 	/* Screen shell (Screen / PageHeader). Content is centred at one width. */
 	--plume-screen-max: 1120px;

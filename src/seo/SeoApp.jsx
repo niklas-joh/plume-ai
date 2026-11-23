@@ -28,12 +28,12 @@ const SEO_TABS = [
 const SEO_COLUMNS = [
 	{
 		label: __( 'Post Status', 'plume' ),
-		width: 100,
+		className: 'plume-post-list__col--post-status',
 		render: ( post ) => <PostStatusBadge status={ post.status } />,
 	},
 	{
 		label: __( 'SEO Status', 'plume' ),
-		width: 130,
+		className: 'plume-post-list__col--seo-status',
 		render: ( post ) => <SeoBadge status={ getSeoStatus( post ) } />,
 	},
 ];

@@ -1,7 +1,8 @@
 /*
- * Plume — Admin widget and tier-status styles.
+ * Plume — Admin dashboard widget styles.
  *
- * Enqueued on relevant admin pages by UsageWidget and TierStatusPage.
+ * Enqueued by UsageWidget. The Upgrade page (TierStatusPage) uses the shared
+ * admin stylesheet instead (src/admin/upgrade.css).
  * Tokens match those defined in :root within assets/admin/index.css; hex
  * values are fallbacks for when the CSS custom properties are not yet defined.
  */
@@ -29,31 +30,4 @@
 .plume-meta-text {
 	color: var(--color-text-muted, #787c82);
 	font-size: 12px;
-}
-
-/* ---- Proxy / subscription status indicator ---- */
-
-.plume-status--active  { color: var(--color-success, #16a34a); }
-.plume-status--expired { color: var(--color-error,   #dc2626); }
-
-/* ---- Usage meter (native progress element) ---- */
-
-.plume-usage-meter {
-	display: block;
-	width: 100%;
-	max-width: 300px;
-}
-
-/* ---- Upgrade card ---- */
-
-.plume-upgrade-card {
-	margin-top: 1rem;
-	max-width: 600px;
-}
-
-.plume-upgrade-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: .5rem;
-	margin-top: .5rem;
 }

@@ -158,7 +158,10 @@ export default function PostListTable( {
 	// no longer "Missing", say), so its done panel does not vanish.
 	const filtered = posts.filter( ( p ) => p.id === doneId || inView( p ) );
 
-	const totalPages = Math.ceil( filtered.length / PER_PAGE );
+	// Count only posts still matching the filter: a pinned done row can linger
+	// after leaving the filter and must not inflate the "of N" total or page count.
+	const inViewCount = filtered.filter( inView ).length;
+	const totalPages = Math.ceil( inViewCount / PER_PAGE );
 	const visible = filtered.slice( ( page - 1 ) * PER_PAGE, page * PER_PAGE );
 
 	const handleExpand = ( id ) => {
@@ -183,6 +186,16 @@ export default function PostListTable( {
 		setAnnouncement( '' );
 	};
 
+	// Single source for the done-panel text, so the visible message and the
+	// screen-reader announcement stay in sync whether or not a next post remains.
+	const doneMessage = ( hasNext ) =>
+		hasNext
+			? afterApply.message
+			: `${ afterApply.message } ${ __(
+					'No other post in this view needs this.',
+					'plume'
+				) }`;
+
 	const handleDone = ( id ) => {
 		setExpandedId( null );
 		if ( ! afterApply ) {
@@ -190,7 +203,7 @@ export default function PostListTable( {
 		}
 		setDoneId( id );
 		setFocusTarget( { id, kind: 'done' } );
-		setAnnouncement( afterApply.message );
+		setAnnouncement( doneMessage( !! nextFor( id ) ) );
 	};
 
 	const goToNext = ( next ) => {
@@ -219,14 +232,7 @@ export default function PostListTable( {
 		const next = nextFor( post.id );
 		return (
 			<NextSteps
-				message={
-					next
-						? afterApply.message
-						: `${ afterApply.message } ${ __(
-								'No other post in this view needs this.',
-								'plume'
-							) }`
-				}
+				message={ doneMessage( !! next ) }
 				steps={ [
 					next && {
 						key: 'next',
@@ -386,11 +392,11 @@ export default function PostListTable( {
 							_n(
 								'Showing %1$d of %2$d post or page',
 								'Showing %1$d of %2$d posts and pages',
-								filtered.length,
+								inViewCount,
 								'plume'
 							),
 							visible.length,
-							filtered.length
+							inViewCount
 						) }
 					</span>
 					<div className="plume-list-page-btns">

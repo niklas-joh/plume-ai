@@ -1,5 +1,6 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { formatCreditsReset } from '../../shared/credits';
+import { ALL_CREDITS_USED_MESSAGE } from '../../shared/constants';
 
 /**
  * Compact usage widget embedded in the main Dashboard page.
@@ -100,10 +101,7 @@ export default function UsageWidget( { usage, resetAt = '' } ) {
 
 			{ exhausted && (
 				<p className="plume-usage-widget__limit-message">
-					{ __(
-						'You’ve used all of this month’s credits.',
-						'plume'
-					) }
+					{ ALL_CREDITS_USED_MESSAGE }
 				</p>
 			) }
 		</div>

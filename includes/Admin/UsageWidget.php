@@ -89,9 +89,11 @@ class UsageWidget {
 		echo '<p><strong>' . esc_html( $tier_label ) . ' ' . esc_html__( 'Plan', 'plume' ) . '</strong></p>';
 
 		if ( null !== $usage['limit'] && $usage['limit'] > 0 ) {
-			$pct = min( 100, (int) round( ( $usage['used'] / $usage['limit'] ) * 100 ) );
+			// Floored and thresholded on LOW_CREDITS_THRESHOLD like CreditStatus,
+			// so the danger band and the low-credits warning agree at the boundary.
+			$pct = min( 100, (int) floor( ( $usage['used'] / $usage['limit'] ) * 100 ) );
 
-			if ( $pct > 80 ) {
+			if ( $pct >= UsageTracker::LOW_CREDITS_THRESHOLD ) {
 				$bar_modifier = 'danger';
 			} elseif ( $pct > 60 ) {
 				$bar_modifier = 'warning';

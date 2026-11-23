@@ -5,7 +5,10 @@ import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import CreditActions from '../../shared/CreditActions';
 import { formatCreditsReset } from '../../shared/credits';
-import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import {
+	ALL_CREDITS_USED_MESSAGE,
+	DEFAULT_WEBSITE_URL,
+} from '../../shared/constants';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 
@@ -128,7 +131,6 @@ export default function UsageDashboard() {
 					canUse={ canUse }
 					resetAt={ resetAt }
 					isLow={ isLow }
-					breakdown={ data.breakdown ?? null }
 				/>
 			) }
 		</Screen>
@@ -149,9 +151,6 @@ export default function UsageDashboard() {
  * @param {boolean}     props.canUse      `can_use` from the REST response.
  * @param {string}      props.resetAt     ISO reset moment (`reset_at`).
  * @param {boolean}     props.isLow       Low-credits flag (`is_low`).
- * @param {Object|null} [props.breakdown] Reserved for the per-feature view (#860):
- *                                        PR E sends it in `GET /usage` and renders it
- *                                        below the quota text. Ignored while null.
  * @return {ReactElement}
  */
 function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
@@ -191,10 +190,7 @@ function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
 			{ exhausted && (
 				<div className="plume-usage__exhausted">
 					<p className="plume-usage__exhausted-text">
-						{ __(
-							'You’ve used all of this month’s credits.',
-							'plume'
-						) }
+						{ ALL_CREDITS_USED_MESSAGE }
 					</p>
 					<CreditActions
 						websiteUrl={ websiteUrl }

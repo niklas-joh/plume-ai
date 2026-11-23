@@ -434,6 +434,39 @@ describe( 'usage value stays a bare float', () => {
 		}
 	} );
 
+	it( 'a call straddling the month boundary keeps the key and its expiry in one month', async () => {
+		// Local-time dates, because getCurrentMonth() uses local getters: this
+		// straddles a month boundary in any time zone (Workers run in UTC).
+		const before = new Date( 2026, 10, 30, 23, 59, 59, 900 );
+		const after = new Date( 2026, 11, 1, 0, 0, 0, 100 );
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
+		vi.setSystemTime( before );
+
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		stubClaude( 1500, 700 );
+		const kv = env.USAGE_KV;
+		const realGetWithMetadata = kv.getWithMetadata.bind( kv );
+		// The clock ticks past midnight during updateUsage()'s read.
+		vi.spyOn( kv, 'getWithMetadata' ).mockImplementation( ( async (
+			key: string
+		) => {
+			vi.setSystemTime( after );
+			return realGetWithMetadata( key );
+		} ) as KVNamespace[ 'getWithMetadata' ] );
+		const put = vi.spyOn( kv, 'put' );
+
+		expect( ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status ).toBe( 200 );
+
+		const month = monthKeyFor( before );
+		expect( month ).not.toBe( monthKeyFor( after ) );
+		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( put.mock.calls[ 0 ][ 0 ] ).toBe( usageKey( TOKEN_A, month ) );
+		expect( put.mock.calls[ 0 ][ 2 ] ).toMatchObject( {
+			expiration: usageExpiration( month ),
+		} );
+	} );
+
 	it( 'an old-code reader (plain get + parseFloat) reads the expected total', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );

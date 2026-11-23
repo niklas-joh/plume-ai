@@ -2,6 +2,8 @@ import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { FileText, Pencil, X, ExternalLink, Loader2 } from 'lucide-react';
+import NextSteps from '../../../shared/NextSteps';
+import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
 
 const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
@@ -14,6 +16,8 @@ const STATUS_LABELS = {
  *
  * Displays the plan title, outline (or changes for updates), and post status.
  * The user can create/update the post, edit the plan details before confirming, or dismiss.
+ * Once done, the card links to the editor and, for posts and pages, to the SEO
+ * and featured-image screens for that post (new tabs, so the chat stays open).
  *
  * @param {Object}   props
  * @param {Object}   props.plan         Pending plan from the REST response.
@@ -57,6 +61,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 
 	const [ isExecuting, setIsExecuting ] = useState( false );
 	const [ editUrl, setEditUrl ] = useState( null );
+	const [ postId, setPostId ] = useState( null );
 	const [ error, setError ] = useState( null );
 
 	async function handleConfirm() {
@@ -81,6 +86,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 				data: body,
 			} );
 			setEditUrl( result.edit_url );
+			setPostId( result.post_id );
 		} catch ( err ) {
 			setError(
 				err?.message ??
@@ -112,6 +118,28 @@ export default function PlanCard( { plan, onDismiss } ) {
 					{ __( 'Edit post', 'plume' ) }
 					<ExternalLink size={ 12 } strokeWidth={ 1.5 } />
 				</a>
+				<NextSteps
+					className="plume-next-steps--inline"
+					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
+					steps={ [
+						{
+							key: 'seo',
+							label: __( 'Write SEO fields', 'plume' ),
+							href: buildFlowUrl( FLOW_SCREENS.SEO, postId, {
+								postType: plan.post_type ?? 'post',
+							} ),
+							newTab: true,
+						},
+						{
+							key: 'images',
+							label: __( 'Create featured image', 'plume' ),
+							href: buildFlowUrl( FLOW_SCREENS.IMAGES, postId, {
+								postType: plan.post_type ?? 'post',
+							} ),
+							newTab: true,
+						},
+					] }
+				/>
 			</div>
 		);
 	}

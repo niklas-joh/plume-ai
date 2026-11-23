@@ -200,6 +200,40 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'images' } );
 	},
 
+	async 'generator-done'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: [
+				{
+					method: 'POST',
+					route: /^\/generate$/,
+					reply: json( 200, fx.GENERATED ),
+				},
+			],
+		} );
+		await page.goto( `${ ADMIN }plume-generator` );
+		const title = page.locator( '.plume-generator__card input' ).first();
+		await expect( title ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await title.fill( 'How we test every recipe' );
+		await page.getByRole( 'button', { name: 'Generate Post' } ).click();
+		await expect(
+			page.getByRole( 'group', { name: 'Next steps' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, { id: 'generator-done' } );
+	},
+
+	async 'seo-deep-link'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			postLists: { posts: fx.POSTS, pages: fx.PAGES },
+		} );
+		await page.goto( `${ ADMIN }plume-seo&post=12` );
+		await expect( page.locator( '.plume-work-area' ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		await shoot( page, testInfo, log, { id: 'seo-deep-link' } );
+	},
+
 	async usage( { page, baseURL, testInfo } ) {
 		// UsageDashboard fetches only GET /usage; it has no other REST calls.
 		const log = await prepare( page, {

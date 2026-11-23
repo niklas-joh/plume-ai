@@ -36,6 +36,12 @@ async function submitBrief( container ) {
 	} );
 }
 
+const LOW = {
+	percent_used: 85,
+	is_low: true,
+	reset_at: '2026-12-01T00:00:00Z',
+};
+
 describe( 'GeneratorWizard — error handling', () => {
 	let container;
 	let root;
@@ -57,6 +63,7 @@ describe( 'GeneratorWizard — error handling', () => {
 		} );
 		document.body.removeChild( container );
 		delete global.window.plumeData;
+		window.sessionStorage.clear();
 	} );
 
 	it( 'shows the server error text sent in the `error` field', async () => {
@@ -163,5 +170,125 @@ describe( 'GeneratorWizard — error handling', () => {
 			container.querySelector( '[role="alert"][data-status="error"]' )
 				.textContent
 		).toBe( 'Boom' );
+	} );
+
+	it( 'shows the low-credits hint above the brief form', async () => {
+		window.plumeData.creditStatus = LOW;
+
+		await act( async () => {
+			root.render( <GeneratorWizard /> );
+		} );
+
+		const hint = container.querySelector( '.plume-low-credits' );
+		expect( hint ).not.toBeNull();
+		expect(
+			hint.nextElementSibling.classList.contains(
+				'plume-generator__card'
+			)
+		).toBe( true );
+	} );
+
+	it( 'hides the hint while the out-of-credits notice shows', async () => {
+		window.plumeData.creditStatus = LOW;
+		apiFetch.mockRejectedValue( { code: 'rate_limit_exceeded' } );
+
+		await act( async () => {
+			root.render( <GeneratorWizard /> );
+		} );
+		await submitBrief( container );
+
+		expect(
+			container.querySelector( '.plume-out-of-credits-banner' )
+		).not.toBeNull();
+		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
+	} );
+
+	it( 'refreshes the hint from the generate response', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			edit_url: 'https://example.test/edit',
+			content: '<p>Draft</p>',
+			credits_used: 3,
+			credit_status: LOW,
+		} );
+
+		await act( async () => {
+			root.render( <GeneratorWizard /> );
+		} );
+		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
+		await submitBrief( container );
+
+		const again = Array.from( container.querySelectorAll( 'button' ) ).find(
+			( b ) => b.textContent.includes( 'Generate another' )
+		);
+		await act( async () => {
+			again.click();
+		} );
+
+		expect(
+			container.querySelector( '.plume-low-credits' ).textContent
+		).toContain( 'You’ve used 85% of this month’s credits.' );
+	} );
+
+	describe( 'next steps on the done step', () => {
+		const DONE = {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			content: '<p>Draft</p>',
+			credits_used: 3,
+		};
+
+		/**
+		 * Map each next-step label to its link target.
+		 *
+		 * @param {HTMLElement} el Rendered wizard root.
+		 * @return {Object} Label => href.
+		 */
+		const stepLinks = ( el ) =>
+			Object.fromEntries(
+				Array.from( el.querySelectorAll( '.plume-next-steps a' ) ).map(
+					( a ) => [ a.textContent, a.getAttribute( 'href' ) ]
+				)
+			);
+
+		it( 'offers the editor, SEO and featured-image screens for the new post', async () => {
+			global.window.plumeData.flowUrls = {
+				seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				images: 'https://example.test/wp-admin/admin.php?page=plume-images',
+			};
+			apiFetch.mockResolvedValue( DONE );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+
+			expect( stepLinks( container ) ).toEqual( {
+				'Open in editor': DONE.edit_url,
+				'Write SEO fields':
+					'https://example.test/wp-admin/admin.php?page=plume-seo&post=7',
+				'Create featured image':
+					'https://example.test/wp-admin/admin.php?page=plume-images&post=7',
+			} );
+			expect( container.textContent ).not.toContain( 'Edit in WordPress' );
+			expect( container.textContent ).toContain( 'Generate another' );
+		} );
+
+		it.each( [
+			[ 'absent', undefined ],
+			[ 'empty', { seo: '', images: '' } ],
+		] )( 'shows only the editor link when flowUrls is %s', async ( _label, flowUrls ) => {
+			global.window.plumeData.flowUrls = flowUrls;
+			apiFetch.mockResolvedValue( DONE );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+
+			expect( stepLinks( container ) ).toEqual( {
+				'Open in editor': DONE.edit_url,
+			} );
+		} );
 	} );
 } );

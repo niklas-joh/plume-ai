@@ -4,8 +4,9 @@
 		'react-jsx-runtime',
 		'wp-api-fetch',
 		'wp-components',
+		'wp-date',
 		'wp-element',
 		'wp-i18n'
 	),
-	'version' => 'e6d3b465f9d01fd3c6ec'
+	'version' => 'b3c86781acdd3c3a42a5'
 );

@@ -27,6 +27,7 @@ use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
 use Plume\Voice\VoiceInjector;
 use Plume\Proxy\SiteRegistration;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
 
@@ -350,8 +351,10 @@ class ChatRestController {
 	 *                      failed turn leaves no unanswered message behind.
 	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) and passes it to the provider
 	 *                      metadata and to tool calls, for usage statistics only.
+	 * @since NEXT_VERSION Response includes credit_status.
 	 * @param \WP_REST_Request $request Incoming REST request.
-	 * @return \WP_REST_Response 201 on success; 403 if the conversation is not owned by the caller;
+	 * @return \WP_REST_Response 201 on success, with credit_status (see CreditStatus::for_user(),
+	 *                           null when the site has no credit limit); 403 if the conversation is not owned by the caller;
 	 *                           422 with code 'provider_key_missing' when the requested provider has no
 	 *                           key and is not served by the managed service; 422 with code 'site_unreachable' when a permanent site-verification
 	 *                           failure is on record; 429 with a `Retry-After` header (seconds until
@@ -678,6 +681,8 @@ class ChatRestController {
 					'completion_tokens' => $completion_tokens_total,
 					'pending_plan'      => $pending_plan,
 					'tools_called'      => \array_values( \array_unique( $tools_called ) ),
+					// Read after log_usage() above, so it already counts this turn.
+					'credit_status'     => CreditStatus::for_user( $user_id ),
 				]
 			);
 		} catch ( ProviderException $e ) {
@@ -702,8 +707,7 @@ class ChatRestController {
 				$status
 			);
 			if ( 429 === $status ) {
-				$next_month = new \DateTimeImmutable( 'first day of next month midnight UTC' );
-				$response->header( 'Retry-After', (string) max( 0, $next_month->getTimestamp() - time() ) );
+				$response->header( 'Retry-After', (string) max( 0, UsageTracker::get_reset_at()->getTimestamp() - time() ) );
 			}
 			return $response;
 		}

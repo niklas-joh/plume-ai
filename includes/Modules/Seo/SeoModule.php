@@ -20,6 +20,7 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
 /**
@@ -80,12 +81,14 @@ class SeoModule {
 			'plume-seo',
 			'plumeData',
 			[
-				'nonce'       => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'     => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'isPaid'      => TierManager::is_paid(),
-				'adminUrl'    => \esc_url_raw( \admin_url() ),
-				'websiteUrl'  => PLUME_WEBSITE_URL,
-				'settingsUrl' => AdminMenu::settings_url(),
+				'nonce'        => \wp_create_nonce( 'wp_rest' ),
+				'restUrl'      => \esc_url_raw( \rest_url( 'plume/v1' ) ),
+				'isPaid'       => TierManager::is_paid(),
+				'adminUrl'     => \esc_url_raw( \admin_url() ),
+				'websiteUrl'   => PLUME_WEBSITE_URL,
+				'settingsUrl'  => AdminMenu::settings_url(),
+				'creditStatus' => CreditStatus::for_user(),
+				'flowUrls'     => AdminMenu::flow_urls(),
 			]
 		);
 

@@ -26,6 +26,13 @@ class ChatRestControllerTest extends TestCase {
         Monkey\setUp();
         // Reply rows get a display name for their model id (ModelLabels).
         Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        // A successful turn returns credit_status (CreditStatus::for_user()), which reads
+        // this month's counter and the cached credit limit. Tests override as needed.
+        Functions\when( 'get_user_meta' )->justReturn( '' );
+        Functions\when( 'get_transient' )->alias(
+            static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
+        );
+        Functions\when( 'set_transient' )->justReturn( true );
         $this->tool_registry = $this->createMock( ToolRegistry::class );
         $this->tool_executor = $this->createMock( ToolExecutor::class );
         // Ensure a valid $wpdb stub is always present — other test classes (e.g.
@@ -778,6 +785,65 @@ class ChatRestControllerTest extends TestCase {
         $headers = $response->get_headers();
         $this->assertArrayHasKey( 'Retry-After', $headers, 'Retry-After header must be present on 429 responses.' );
         $this->assertGreaterThanOrEqual( 0, (int) $headers['Retry-After'], 'Retry-After must be a non-negative number of seconds.' );
+        // One rule for the reset moment: the header counts down to UsageTracker::get_reset_at().
+        $expected = max( 0, \Plume\Tiers\UsageTracker::get_reset_at()->getTimestamp() - time() );
+        $this->assertEqualsWithDelta( $expected, (int) $headers['Retry-After'], 2 );
+    }
+
+    /**
+     * A successful turn returns the credit status so Chat and the editor sidebar can
+     * refresh the low-credits hint without another request.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_send_message_returns_credit_status_after_logging_the_turn(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->alias(
+            static fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default
+        );
+        Functions\when( 'get_user_meta' )->justReturn( '85' );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [] );
+
+        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( false );
+        $provider_mock->method( 'complete' )->willReturn(
+            new CompletionResponse(
+                content:           'Hello.',
+                model:             'claude-3-5-sonnet',
+                prompt_tokens:     10,
+                completion_tokens: 5,
+                credits_charged:   2,
+            )
+        );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
+
+        $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '10' ] );
+        $request->set_body_params( [ 'content' => 'Hi', 'provider' => 'claude', 'model' => '' ] );
+
+        $response = $controller->send_message( $request );
+
+        $this->assertSame( 200, $response->get_status() );
+        $status = $response->data['credit_status'];
+        $this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $status ), 'Only the three editor-safe keys.' );
+        $this->assertSame( 85, $status['percent_used'] );
+        $this->assertTrue( $status['is_low'] );
+        $this->assertSame( \Plume\Tiers\UsageTracker::get_reset_at_iso(), $status['reset_at'] );
     }
 
     /**

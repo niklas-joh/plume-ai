@@ -14,6 +14,12 @@ if ( ! defined( 'PLUME_HTTP_TIMEOUT' ) ) {
 
 require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 
+// Brain Monkey only loads Patchwork in the first Monkey\setUp(), which is too late
+// for a function declared here: Patchwork can redefine only functions in files it
+// has instrumented, so load it first and Functions\expect() still works on them.
+require_once dirname( __DIR__ ) . '/vendor/antecedent/patchwork/Patchwork.php';
+require_once __DIR__ . '/Helpers/wp-function-stubs.php';
+
 // Public website, as in plume.php (PrivacyPolicy::POLICY_URL and Utm need it).
 if ( ! defined( 'PLUME_WEBSITE_URL' ) ) {
 	define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );

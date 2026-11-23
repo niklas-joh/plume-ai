@@ -198,3 +198,302 @@ describe( 'PostListTable', () => {
 		expect( searchInput.getAttribute( 'type' ) ).toBe( 'search' );
 	} );
 } );
+
+describe( 'PostListTable — deep links and next steps', () => {
+	let container;
+	let root;
+
+	/**
+	 * Work-area stub: "Apply" marks the post as done (todo: false) and reports
+	 * completion, as SeoWorkArea / ImagesWorkArea do after a successful apply.
+	 *
+	 * @param {Object}   props
+	 * @param {Object}   props.post     Post in the row.
+	 * @param {Function} props.onUpdate Row patch callback.
+	 * @param {Function} props.onDone   Completion callback.
+	 * @return {ReactElement} Stub markup.
+	 */
+	const ApplyWorkArea = ( { post, onUpdate, onDone } ) => (
+		<div className="stub-work-area" data-id={ post.id }>
+			<button
+				type="button"
+				className="stub-apply"
+				onClick={ () => {
+					onUpdate( { id: post.id, todo: false } );
+					onDone();
+				} }
+			>
+				Apply
+			</button>
+		</div>
+	);
+
+	const TABS = [
+		{ id: 'all', label: 'All', filter: () => true },
+		{ id: 'todo', label: 'To do', filter: ( p ) => p.todo },
+	];
+
+	const AFTER_APPLY = {
+		message: 'Done it.',
+		needsWork: ( p ) => p.todo,
+		related: { screen: 'images', label: 'Related step' },
+	};
+
+	// 25 posts, newest first in id order, so ids 21–25 sit on list page 2.
+	// Post 2 needs no work; post 3's title carries an entity.
+	const POSTS = Array.from( { length: 25 }, ( _, i ) => {
+		const id = i + 1;
+		return {
+			id,
+			title: {
+				rendered: 3 === id ? 'Writer&#8217;s guide' : `Post ${ id }`,
+			},
+			type: 'post',
+			status: 'publish',
+			modified: new Date( Date.UTC( 2026, 0, 31 ) - id * 60000 ).toISOString(),
+			todo: 2 !== id,
+			link: `https://example.com/${ id }/`,
+		};
+	} );
+
+	const flush = () => act( async () => {} );
+
+	const mount = async ( props = {} ) => {
+		await act( async () => {
+			root.render(
+				<PostListTable
+					tabs={ TABS }
+					WorkArea={ ApplyWorkArea }
+					afterApply={ AFTER_APPLY }
+					{ ...props }
+				/>
+			);
+		} );
+		await flush();
+	};
+
+	const rowFor = ( id ) =>
+		Array.from( container.querySelectorAll( 'tbody tr' ) ).find(
+			( tr ) =>
+				tr.querySelector( '.plume-post-title-link' )?.getAttribute( 'href' ) ===
+				`https://example.com/${ id }/`
+		);
+
+	const click = async ( el ) => {
+		await act( async () => {
+			el.click();
+		} );
+	};
+
+	const expandRow = ( id ) => click( rowFor( id ).querySelector( '.button-small' ) );
+
+	const apply = async () => {
+		const button = container.querySelector( '.stub-apply' );
+		button.focus();
+		await click( button );
+	};
+
+	const buttonByText = ( text ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find(
+			( b ) => b.textContent === text
+		);
+
+	const status = () => container.querySelector( '[role="status"]' );
+	const openWorkAreaId = () =>
+		container.querySelector( '.stub-work-area' )?.getAttribute( 'data-id' );
+
+	beforeEach( () => {
+		window.plumeData = {
+			adminUrl: 'https://example.test/wp-admin/',
+			flowUrls: {
+				seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				images: 'https://example.test/wp-admin/admin.php?page=plume-images',
+			},
+		};
+		const makeResponse = ( data ) => ( {
+			json: () => Promise.resolve( data ),
+			headers: { get: () => '1' },
+		} );
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				makeResponse( path.includes( '/wp/v2/posts' ) ? POSTS : [] )
+			)
+		);
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData;
+	} );
+
+	it( 'opens a deep-linked post on its list page and focuses its work area', async () => {
+		await mount( { initialPostId: 22 } );
+
+		expect( openWorkAreaId() ).toBe( '22' );
+		expect( rowFor( 1 ) ).toBeUndefined();
+		expect( document.activeElement ).toBe(
+			container.querySelector( '.plume-work-row__focus' )
+		);
+	} );
+
+	it( 'says so when a deep-linked post is not in the list', async () => {
+		await mount( { initialPostId: 999 } );
+
+		const notice = container.querySelector( '.plume-list-notice' );
+		expect( notice.textContent ).toBe(
+			'The linked post could not be found in this list.'
+		);
+		expect( notice.hasAttribute( 'role' ) ).toBe( false );
+		expect( status().textContent ).toBe(
+			'The linked post could not be found in this list.'
+		);
+		expect( container.querySelector( '.plume-work-row' ) ).toBeNull();
+	} );
+
+	it( 'announces an apply through the same, initially empty status region', async () => {
+		await mount();
+		const region = status();
+		expect( region.textContent ).toBe( '' );
+		expect( region.getAttribute( 'aria-live' ) ).toBe( 'polite' );
+
+		await expandRow( 1 );
+		await apply();
+		expect( status() ).toBe( region );
+		expect( region.textContent ).toBe( 'Done it.' );
+
+		await click( buttonByText( 'Next post that needs this' ) );
+		expect( status() ).toBe( region );
+		expect( region.textContent ).toBe( '' );
+	} );
+
+	it( 'turns the finished row into a done panel with next steps', async () => {
+		await mount();
+		await expandRow( 1 );
+		await apply();
+
+		const done = container.querySelector( '.plume-work-row--done' );
+		expect( done.textContent ).toContain( 'Done it.' );
+		expect( container.querySelector( '.stub-work-area' ) ).toBeNull();
+
+		const links = Object.fromEntries(
+			Array.from( done.querySelectorAll( 'a' ) ).map( ( a ) => [
+				a.firstChild.textContent,
+				a.getAttribute( 'href' ),
+			] )
+		);
+		expect( links ).toEqual( {
+			'Related step':
+				'https://example.test/wp-admin/admin.php?page=plume-images&post=1',
+			'Open in editor':
+				'https://example.test/wp-admin/post.php?post=1&action=edit',
+		} );
+	} );
+
+	it( 'moves focus to the next-post action after an apply', async () => {
+		await mount();
+		await expandRow( 1 );
+		await apply();
+
+		const active = document.activeElement;
+		expect( active ).not.toBe( document.body );
+		expect(
+			container.querySelector( '.plume-work-row--done' ).contains( active )
+		).toBe( true );
+		expect( active.textContent ).toBe( 'Next post that needs this' );
+	} );
+
+	it( 'moves focus to the first link when no other post needs the work', async () => {
+		await mount( {
+			afterApply: { ...AFTER_APPLY, needsWork: () => false },
+		} );
+		await expandRow( 1 );
+		await apply();
+
+		const done = container.querySelector( '.plume-work-row--done' );
+		expect( done.textContent ).toContain(
+			'Done it. No other post in this view needs this.'
+		);
+		expect( buttonByText( 'Next post that needs this' ) ).toBeUndefined();
+		expect( document.activeElement ).toBe( done.querySelector( 'a' ) );
+	} );
+
+	it( 'opens the next post that needs the work, skipping the rest', async () => {
+		await mount();
+		await expandRow( 1 );
+		await apply();
+		await click( buttonByText( 'Next post that needs this' ) );
+
+		// Post 2 needs no work, so post 3 opens.
+		expect( openWorkAreaId() ).toBe( '3' );
+		expect( container.querySelector( '.plume-work-row--done' ) ).toBeNull();
+		const region = container.querySelector( '.plume-work-row__focus' );
+		expect( document.activeElement ).toBe( region );
+		expect( region.getAttribute( 'role' ) ).toBe( 'region' );
+		expect( region.getAttribute( 'aria-label' ) ).toBe( 'Writer’s guide' );
+	} );
+
+	it( 'opens the right page when the finished post left the filter at a page boundary', async () => {
+		await mount();
+		await click( buttonByText( 'To do' ) );
+
+		// "To do" lists 24 posts (not post 2); post 21 is the last row of page 1.
+		await expandRow( 21 );
+		await apply();
+		await click( buttonByText( 'Next post that needs this' ) );
+
+		// Post 21 left the filter, so post 22 moved up to the last row of page 1.
+		expect( openWorkAreaId() ).toBe( '22' );
+	} );
+
+	it( 'keeps the done row while the finished post no longer matches the tab', async () => {
+		await mount();
+		await click( buttonByText( 'To do' ) );
+		await expandRow( 1 );
+		await apply();
+
+		expect( rowFor( 1 ) ).toBeDefined();
+		expect( container.querySelector( '.plume-work-row--done' ) ).not.toBeNull();
+	} );
+
+	it( 'removes the done panel and clears the status on tab change and search', async () => {
+		await mount();
+		await expandRow( 1 );
+		await apply();
+		await click( buttonByText( 'To do' ) );
+
+		expect( container.querySelector( '.plume-work-row--done' ) ).toBeNull();
+		expect( status().textContent ).toBe( '' );
+
+		await expandRow( 3 );
+		await apply();
+		expect( status().textContent ).toBe( 'Done it.' );
+
+		const input = container.querySelector( '.plume-list-search' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLInputElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( input, 'Post' );
+			input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+		expect( container.querySelector( '.plume-work-row--done' ) ).toBeNull();
+		expect( status().textContent ).toBe( '' );
+	} );
+
+	it( 'just closes the row when no next steps are configured', async () => {
+		await mount( { afterApply: undefined } );
+		await expandRow( 1 );
+		await apply();
+
+		expect( container.querySelector( '.plume-work-row' ) ).toBeNull();
+		expect( status().textContent ).toBe( '' );
+	} );
+} );

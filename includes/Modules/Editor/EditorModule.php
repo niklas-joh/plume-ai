@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
 /**
@@ -61,6 +62,7 @@ class EditorModule {
 				// For the out-of-credits notice in the sidebar chat.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'creditStatus'  => CreditStatus::for_user(),
 			]
 		);
 

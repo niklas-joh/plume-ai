@@ -42,7 +42,7 @@ const DEFAULT_WIDTH = 460;
  * @param {number}   props.convId             Active conversation ID for the revision request.
  * @param {string}   props.selectedProvider   Provider slug the user selected in chat; forwarded so the revision uses the same model.
  * @param {string}   props.selectedModel      Model slug the user selected in chat; forwarded with the revision request.
- * @param {Function} props.onApply            Called with `{ changes, editUrl }` after a successful plan execution.
+ * @param {Function} props.onApply            Called with `{ changes, editUrl, postId }` after a successful plan execution.
  * @param {Function} props.onClose            Called when the drawer is dismissed.
  * @param {Function} props.onMessagesRefresh  Called after a revision round-trip so ChatApp reloads history.
  * @return {ReactElement}
@@ -275,6 +275,7 @@ export default function ReviewDrawer( {
 			onApply( {
 				changes: currentPlan.changes,
 				editUrl: res.edit_url,
+				postId: res.post_id,
 			} );
 		} catch ( err ) {
 			setError(

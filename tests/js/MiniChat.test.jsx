@@ -42,6 +42,12 @@ async function send( container, text ) {
 	} );
 }
 
+const LOW = {
+	percent_used: 85,
+	is_low: true,
+	reset_at: '2026-12-01T00:00:00Z',
+};
+
 describe( 'MiniChat', () => {
 	let container;
 	let root;
@@ -62,6 +68,8 @@ describe( 'MiniChat', () => {
 			root.unmount();
 		} );
 		document.body.removeChild( container );
+		delete window.plumeData;
+		window.sessionStorage.clear();
 	} );
 
 	it( 'shows the reply', async () => {
@@ -128,5 +136,63 @@ describe( 'MiniChat', () => {
 		expect(
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).not.toBeNull();
+	} );
+
+	it( 'shows the low-credits hint directly above the composer', async () => {
+		window.plumeData = { creditStatus: LOW, settingsUrl: '' };
+		await act( async () => {
+			root.render( <MiniChat postId={ 12 } /> );
+		} );
+
+		const hint = container.querySelector( '.plume-low-credits' );
+		expect( hint ).not.toBeNull();
+		expect(
+			hint.nextElementSibling.classList.contains(
+				'plume-editor-mini-chat__composer'
+			)
+		).toBe( true );
+		expect( hint.textContent ).toContain(
+			'Ask your site administrator to add an API key.'
+		);
+	} );
+
+	it( 'refreshes the hint from the reply', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			path === '/plume/v1/conversations'
+				? Promise.resolve( { id: 3 } )
+				: Promise.resolve( {
+						content: 'Done.',
+						credit_status: { ...LOW, percent_used: 92 },
+				  } )
+		);
+		await act( async () => {
+			root.render( <MiniChat postId={ 12 } /> );
+		} );
+		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
+
+		await send( container, 'Tighten the intro' );
+
+		expect(
+			container.querySelector( '.plume-low-credits' ).textContent
+		).toContain( 'You’ve used 92% of this month’s credits.' );
+	} );
+
+	it( 'replaces the hint with the credits notice when credits run out', async () => {
+		window.plumeData = { creditStatus: LOW };
+		apiFetch.mockImplementation( ( { path } ) =>
+			path === '/plume/v1/conversations'
+				? Promise.resolve( { id: 3 } )
+				: Promise.reject( { code: 'rate_limit_exceeded' } )
+		);
+		await act( async () => {
+			root.render( <MiniChat postId={ 12 } /> );
+		} );
+
+		await send( container, 'Tighten the intro' );
+
+		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-out-of-credits-banner' ).textContent
+		).toContain( 'Credits reset on 1 December.' );
 	} );
 } );

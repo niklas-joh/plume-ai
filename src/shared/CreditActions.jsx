@@ -1,0 +1,86 @@
+import { __ } from '@wordpress/i18n';
+import { recordUpgradeClick, withUtm } from './telemetry';
+import './out-of-credits.css';
+
+/**
+ * The two ways past a credit limit: the site's own API key (free), and more credits.
+ *
+ * Administrators get a link to Settings, where the own-key route costs nothing.
+ * Users who cannot open Settings (`settingsUrl` is empty without
+ * `manage_options`) are asked to have their administrator add a key instead of
+ * being sent to a "not allowed" page. Everyone gets the pricing link.
+ *
+ * The pricing link carries UTM tags naming the screen. A click records an
+ * opt-in `upgrade_click` event only when `placement` is set, because the
+ * placement values are a fixed list mirrored in the Worker's event schema.
+ *
+ * @param {Object}      props
+ * @param {string}      props.websiteUrl    Marketing-site base URL (no trailing slash).
+ * @param {string}      props.screen        `'chat'`, `'editor'`, `'images'`, `'generator'`, `'seo'`, `'usage'` or `'dashboard'` (UTM medium).
+ * @param {string}      [props.settingsUrl] Non-empty only for `manage_options`; empty shows "ask your administrator".
+ * @param {string|null} [props.placement]   Telemetry placement for `upgrade_click`; null tags UTMs only and records no event.
+ * @param {string}      [props.utmContent]  UTM content (default `'out_of_credits'`).
+ * @param {boolean}     [props.compact]     Text links only (hint) instead of a link and a primary button (notice).
+ * @return {ReactElement}
+ *
+ * @example
+ * <CreditActions
+ *     websiteUrl={ websiteUrl }
+ *     screen="chat"
+ *     settingsUrl={ settingsUrl }
+ *     placement="out_of_credits"
+ * />
+ */
+export default function CreditActions( {
+	websiteUrl,
+	screen,
+	settingsUrl = '',
+	placement = null,
+	utmContent = 'out_of_credits',
+	compact = false,
+} ) {
+	return (
+		<span
+			className={ `plume-credit-actions${
+				compact ? ' plume-credit-actions--compact' : ''
+			}` }
+		>
+			{ settingsUrl ? (
+				<a
+					href={ settingsUrl }
+					className="plume-credit-actions__own-key"
+				>
+					{ __( 'Use your own API key (free)', 'plume' ) }
+				</a>
+			) : (
+				<span className="plume-credit-actions__ask">
+					{ __(
+						'Ask your site administrator to add an API key.',
+						'plume'
+					) }
+				</span>
+			) }
+			<a
+				href={ withUtm(
+					`${ websiteUrl }/pricing`,
+					screen,
+					utmContent
+				) }
+				className={
+					compact
+						? 'plume-credit-actions__more'
+						: 'button button-primary plume-credit-actions__more'
+				}
+				onClick={ () => {
+					if ( placement ) {
+						recordUpgradeClick( placement, screen );
+					}
+				} }
+			>
+				{ compact
+					? __( 'Get more credits', 'plume' )
+					: __( 'Get more credits →', 'plume' ) }
+			</a>
+		</span>
+	);
+}

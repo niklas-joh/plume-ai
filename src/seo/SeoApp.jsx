@@ -2,6 +2,7 @@ import { __ } from '@wordpress/i18n';
 import PageHeader from '../shared/PageHeader';
 import Screen from '../shared/Screen';
 import PostListTable from '../shared/PostListTable';
+import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import PostStatusBadge from '../shared/PostStatusBadge';
 import SeoBadge, { getSeoStatus } from './SeoBadge';
 import SeoWorkArea from './SeoWorkArea';
@@ -28,15 +29,25 @@ const SEO_TABS = [
 const SEO_COLUMNS = [
 	{
 		label: __( 'Post Status', 'plume' ),
-		width: 100,
+		className: 'plume-post-list__col--post-status',
 		render: ( post ) => <PostStatusBadge status={ post.status } />,
 	},
 	{
 		label: __( 'SEO Status', 'plume' ),
-		width: 130,
+		className: 'plume-post-list__col--seo-status',
 		render: ( post ) => <SeoBadge status={ getSeoStatus( post ) } />,
 	},
 ];
+
+// "Next post that needs this" means SEO that is still missing or partial.
+const SEO_AFTER_APPLY = {
+	message: __( 'SEO fields applied.', 'plume' ),
+	needsWork: ( p ) => getSeoStatus( p ) !== 'complete',
+	related: {
+		screen: FLOW_SCREENS.IMAGES,
+		label: __( 'Create featured image', 'plume' ),
+	},
+};
 
 /**
  * Root page component for the AI SEO admin screen.
@@ -64,6 +75,8 @@ export default function SeoApp() {
 				tabs={ SEO_TABS }
 				WorkArea={ SeoWorkArea }
 				columns={ SEO_COLUMNS }
+				initialPostId={ getPostIdFromLocation() }
+				afterApply={ SEO_AFTER_APPLY }
 			/>
 		</Screen>
 	);

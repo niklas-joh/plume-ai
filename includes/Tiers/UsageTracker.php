@@ -47,6 +47,17 @@ class UsageTracker {
 	public const FALLBACK_LIMIT = self::FREE_CREDITS;
 
 	/**
+	 * Usage share, in percent, at which the low-credits warning appears.
+	 *
+	 * One threshold for every screen (Chat, Generator, editor sidebar, dashboards),
+	 * compared with the floored percentage from CreditStatus, so they all agree at
+	 * the boundary.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LOW_CREDITS_THRESHOLD = 80;
+
+	/**
 	 * Returns the wp_usermeta key for the current calendar month's token counter.
 	 *
 	 * Centralises the key format so all consumers derive it from a single place —
@@ -60,6 +71,68 @@ class UsageTracker {
 	 */
 	public static function get_current_month_key(): string {
 		return 'plume_credits_' . gmdate( 'Y_m' );
+	}
+
+	/**
+	 * When this month's managed-service credits reset: 00:00 UTC on the 1st of next month.
+	 *
+	 * Mirrors the Worker, which keys usage by `usage:{siteToken}:{YYYY-MM}` using the
+	 * Workers runtime's (always UTC) calendar month, so this is the moment the Worker
+	 * starts a fresh counter. One place for the rule: payloads, Retry-After and the
+	 * PHP-rendered screens all derive from it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \DateTimeImmutable|null $now Reference time (any timezone); defaults to now. Injected for tests.
+	 * @return \DateTimeImmutable Reset moment in UTC.
+	 */
+	public static function get_reset_at( ?\DateTimeImmutable $now = null ): \DateTimeImmutable {
+		// An explicit UTC zone, so the result never depends on date_default_timezone_get().
+		$utc = new \DateTimeZone( 'UTC' );
+		$now = $now ?? new \DateTimeImmutable( 'now', $utc );
+
+		return $now->setTimezone( $utc )->modify( 'first day of next month' )->setTime( 0, 0, 0 );
+	}
+
+	/**
+	 * The reset moment as the ISO 8601 UTC string sent in every payload.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \DateTimeImmutable|null $now Reference time; defaults to now. Injected for tests.
+	 * @return string For example `2026-12-01T00:00:00Z`.
+	 */
+	public static function get_reset_at_iso( ?\DateTimeImmutable $now = null ): string {
+		return self::get_reset_at( $now )->format( 'Y-m-d\TH:i:s\Z' );
+	}
+
+	/**
+	 * The "Credits reset on …" sentence, in the site's locale and timezone.
+	 *
+	 * Mirrors formatCreditsReset() in src/shared/credits.js (same rule, same msgids):
+	 * the time is added only when the reset is not at local midnight (site not on UTC),
+	 * because a site west of UTC would otherwise read "30 November" and still be
+	 * blocked that morning.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \DateTimeImmutable|null $now Reference time; defaults to now. Injected for tests.
+	 * @return string Translated, unescaped sentence (callers escape).
+	 */
+	public static function format_reset_sentence( ?\DateTimeImmutable $now = null ): string {
+		$ts = self::get_reset_at( $now )->getTimestamp();
+		// wp_date() returns false only for an invalid timestamp; cast so the sentence is always a string.
+		/* translators: PHP date format for the day credits reset, e.g. "1 December". See https://www.php.net/manual/datetime.format.php */
+		$date = (string) wp_date( __( 'j F', 'plume' ), $ts );
+
+		if ( '00:00' === (string) wp_date( 'H:i', $ts ) ) {
+			/* translators: %s: date the monthly credits reset, e.g. "1 December". */
+			return sprintf( __( 'Credits reset on %s.', 'plume' ), $date );
+		}
+
+		return sprintf(
+			/* translators: 1: date the monthly credits reset, e.g. "30 November"; 2: local time, e.g. "4:00 pm". */
+			__( 'Credits reset on %1$s at %2$s.', 'plume' ),
+			$date,
+			(string) wp_date( (string) get_option( 'time_format' ), $ts )
+		);
 	}
 
 	/**
@@ -174,6 +247,7 @@ class UsageTracker {
 	 * Uses an atomic SQL UPDATE to avoid a read-modify-write race condition under concurrency.
 	 *
 	 * @since 1.2.0
+	 * @since NEXT_VERSION Clears the user-meta cache after the direct increment.
 	 * @param int      $credits Number of credits to add.
 	 * @param int|null $user_id User ID; defaults to the current user.
 	 * @return void
@@ -200,6 +274,12 @@ class UsageTracker {
 		);
 		if ( ! $wpdb->rows_affected ) {
 			add_user_meta( $user_id, $key, $credits, true );
+			return;
 		}
+		// The direct query bypasses the meta API, so the user-meta cache (primed by
+		// current_user_can() loading caps, among others) would still hold the
+		// pre-increment value for the credit_status returned in this same request,
+		// and for later requests under a persistent object cache.
+		wp_cache_delete( $user_id, 'user_meta' );
 	}
 }

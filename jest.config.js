@@ -24,6 +24,7 @@ module.exports = {
 		'^@wordpress/api-fetch$': '<rootDir>/tests/js/__mocks__/api-fetch.js',
 		'^@wordpress/i18n$': '<rootDir>/tests/js/__mocks__/i18n.js',
 		'^@wordpress/components$': '<rootDir>/tests/js/__mocks__/components.js',
+		'^@wordpress/date$': '<rootDir>/tests/js/__mocks__/date.js',
 		// marked ships as pure ESM — Jest (CJS mode) cannot parse it. Redirect to
 		// the UMD build which uses CommonJS-compatible module.exports syntax.
 		'^marked$': '<rootDir>/node_modules/marked/lib/marked.umd.js',

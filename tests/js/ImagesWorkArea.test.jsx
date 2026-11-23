@@ -7,7 +7,16 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
-import ImagesWorkArea from '../../src/images/ImagesWorkArea';
+
+// ImagesWorkArea reads plumeData once, when the module loads, so it is set before
+// the module is required (an import would be hoisted above this assignment).
+global.window.plumeData = {
+	nonce: 'test-nonce',
+	restUrl: 'http://example.test/wp-json/plume/v1',
+	websiteUrl: 'https://wpaimind.com',
+	settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
+};
+const ImagesWorkArea = require( '../../src/images/ImagesWorkArea' ).default;
 
 jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
@@ -23,14 +32,6 @@ const POST = {
 	title: { rendered: 'Test Post' },
 	_links: { self: [ { href: 'http://example.test/wp-json/wp/v2/posts/5' } ] },
 };
-
-beforeAll( () => {
-	global.window.plumeData = {
-		nonce: 'test-nonce',
-		restUrl: 'http://example.test/wp-json/plume/v1',
-		websiteUrl: 'https://wpaimind.com',
-	};
-} );
 
 afterAll( () => {
 	delete global.window.plumeData;
@@ -92,7 +93,15 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).not.toBeNull();
 		expect( container.textContent ).toContain(
-			'You’ve used all your credits for this billing period.'
+			'You’ve used all of this month’s credits.'
+		);
+		// Images used to be the one screen without the free own-key route.
+		const ownKey = container.querySelector(
+			'.plume-credit-actions__own-key'
+		);
+		expect( ownKey ).not.toBeNull();
+		expect( ownKey.getAttribute( 'href' ) ).toBe(
+			'https://example.test/wp-admin/admin.php?page=plume-settings'
 		);
 	} );
 

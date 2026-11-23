@@ -32,6 +32,8 @@ export default function DashboardApp() {
 		resourceUrls = {},
 		telemetryConsent = 'unset',
 		telemetryAvailable = false,
+		creditStatus = null,
+		settingsUrl = '',
 	} = data;
 
 	if ( ! onboardingSeen ) {
@@ -68,11 +70,19 @@ export default function DashboardApp() {
 				/>
 			}
 		>
-			<StatusBanner bannerState={ bannerState } urls={ urls } />
+			<StatusBanner
+				bannerState={ bannerState }
+				urls={ urls }
+				creditStatus={ creditStatus }
+				settingsUrl={ settingsUrl }
+			/>
 
 			<div className="plume-dash-body">
 				<StartTiles urls={ urls } />
-				<UsageWidget usage={ usage } />
+				<UsageWidget
+					usage={ usage }
+					resetAt={ creditStatus?.reset_at ?? '' }
+				/>
 				<ResourceList
 					resourceUrls={ resourceUrls }
 					version={ version }

@@ -5,7 +5,8 @@ import apiFetch from '@wordpress/api-fetch';
 import MarkdownContent from '../../shared/MarkdownContent';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { getErrorMessage } from '../../shared/errors';
-import { isOutOfCreditsError } from '../../shared/credits';
+import { isOutOfCreditsError, useCreditStatus } from '../../shared/credits';
+import LowCreditsHint from '../../shared/LowCreditsHint';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 
 /**
@@ -29,6 +30,11 @@ export default function MiniChat( { postId } ) {
 	const [ isLoading, setIsLoading ] = useState( false );
 	const [ convId, setConvId ] = useState( null );
 	const endRef = useRef( null );
+	const {
+		creditStatus,
+		updateFrom: updateCreditStatus,
+		clear: clearCreditStatus,
+	} = useCreditStatus();
 
 	useEffect( () => {
 		endRef.current?.scrollIntoView( { behavior: 'smooth' } );
@@ -64,7 +70,12 @@ export default function MiniChat( { postId } ) {
 				...prev,
 				{ role: 'assistant', content: res.content },
 			] );
+			updateCreditStatus( res );
 		} catch ( e ) {
+			if ( isOutOfCreditsError( e ) ) {
+				// The out-of-credits notice replaces the quieter hint.
+				clearCreditStatus();
+			}
 			setMessages( ( prev ) => [
 				...prev,
 				{
@@ -138,6 +149,7 @@ export default function MiniChat( { postId } ) {
 				) }
 				<div ref={ endRef } />
 			</div>
+			<LowCreditsHint status={ creditStatus } screen="editor" />
 			<div className="plume-editor-mini-chat__composer">
 				<input
 					className="plume-editor-mini-chat__input"

@@ -46,6 +46,8 @@ class TierStatusPageTest extends TestCase {
 		Functions\when( 'get_admin_page_title' )->justReturn( 'Plume AI - Write and Design - Plan &amp; Usage' );
 		Functions\when( 'admin_url' )->alias( fn( $path ) => 'http://example.com/wp-admin/' . ltrim( $path, '/' ) );
 		Functions\when( 'wp_nonce_url' )->alias( fn( $url, $action ) => $url . '&_wpnonce=nonce-' . $action );
+		// A site on UTC: the reset sentence names the day only.
+		Functions\when( 'wp_date' )->alias( fn( $format, $ts ) => gmdate( $format, $ts ) );
 	}
 
 	/**
@@ -273,6 +275,37 @@ class TierStatusPageTest extends TestCase {
 
 		$this->assertStringContainsString( 'Manage your API keys', $output );
 		$this->assertStringContainsString( 'plume-settings', $output );
+	}
+
+	// ── Credits reset row ─────────────────────────────────────────────────────
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_when_credits_reset_for_a_limited_tier(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Credits reset', $output );
+		$this->assertStringContainsString( \Plume\Tiers\UsageTracker::format_reset_sentence(), $output );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_reset_row_without_a_limit(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'pro_byok', true );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Credits reset', $output );
 	}
 
 	// ── Shared page header and screen layout ─────────────────────────────────

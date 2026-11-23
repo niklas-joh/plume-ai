@@ -14,6 +14,7 @@ const {
 	restUrl,
 	adminUrl = '/wp-admin/',
 	websiteUrl = DEFAULT_WEBSITE_URL,
+	settingsUrl = '',
 	imageProvider,
 } = window.plumeData ?? {};
 
@@ -301,7 +302,11 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 			) }
 
 			{ outOfCredits && (
-				<OutOfCreditsNotice websiteUrl={ websiteUrl } screen="images" />
+				<OutOfCreditsNotice
+					websiteUrl={ websiteUrl }
+					screen="images"
+					settingsUrl={ settingsUrl }
+				/>
 			) }
 			{ error && <p className="plume-work-error">{ error }</p> }
 

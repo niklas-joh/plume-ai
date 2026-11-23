@@ -79,7 +79,7 @@ class TierStatusPage {
 	 * header instead of being moved under the first `.wrap h1`.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Uses the shared page header and screen layout.
+	 * @since NEXT_VERSION Uses the shared page header and screen layout, and adds a "Credits reset" row.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -137,6 +137,10 @@ class TierStatusPage {
 						<tr>
 							<th scope="row"><?php esc_html_e( 'Credits remaining', 'plume' ); ?></th>
 							<td><?php echo esc_html( number_format_i18n( $usage['remaining'] ?? 0 ) ); ?></td>
+						</tr>
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Credits reset', 'plume' ); ?></th>
+							<td><?php echo esc_html( UsageTracker::format_reset_sentence() ); ?></td>
 						</tr>
 						<?php else : ?>
 						<tr>

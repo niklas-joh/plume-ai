@@ -40,7 +40,49 @@ describe( 'OutOfCreditsNotice', () => {
 		} );
 
 		expect( container.textContent ).toContain(
-			'You’ve used all your credits for this billing period.'
+			'You’ve used all of this month’s credits.'
+		);
+		expect( container.textContent ).not.toContain( 'billing period' );
+	} );
+
+	it( 'names the reset day from the resetAt prop', async () => {
+		await act( async () => {
+			root.render(
+				<OutOfCreditsNotice
+					websiteUrl="https://wpaimind.com"
+					resetAt="2026-12-01T00:00:00Z"
+				/>
+			);
+		} );
+
+		expect(
+			container.querySelector( '.plume-out-of-credits-banner__text' )
+				.textContent
+		).toBe(
+			'You’ve used all of this month’s credits. Credits reset on 1 December.'
+		);
+	} );
+
+	it( 'falls back to the localised credit status for the reset day', async () => {
+		window.plumeData = {
+			creditStatus: {
+				percent_used: 100,
+				is_low: true,
+				reset_at: '2027-01-01T00:00:00Z',
+			},
+		};
+		try {
+			await act( async () => {
+				root.render(
+					<OutOfCreditsNotice websiteUrl="https://wpaimind.com" />
+				);
+			} );
+		} finally {
+			delete window.plumeData;
+		}
+
+		expect( container.textContent ).toContain(
+			'Credits reset on 1 January.'
 		);
 	} );
 
@@ -89,7 +131,7 @@ describe( 'OutOfCreditsNotice', () => {
 		);
 	} );
 
-	it( 'omits the own-key link when the user cannot open Settings', async () => {
+	it( 'asks for the administrator instead when the user cannot open Settings', async () => {
 		await act( async () => {
 			root.render(
 				<OutOfCreditsNotice
@@ -100,6 +142,9 @@ describe( 'OutOfCreditsNotice', () => {
 		} );
 
 		expect( container.querySelectorAll( 'a' ).length ).toBe( 1 );
+		expect( container.textContent ).toContain(
+			'Ask your site administrator to add an API key.'
+		);
 	} );
 
 	it( 'tags the pricing link with the screen and records the click', async () => {

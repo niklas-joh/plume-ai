@@ -95,6 +95,152 @@ class UsageTrackerTest extends TestCase {
 		$this->addToAssertionCount( 1 );
 	}
 
+	/**
+	 * The direct UPDATE bypasses the meta API, so the user-meta cache must be cleared
+	 * or credit_status in the same request would read the pre-increment value.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_log_usage_clears_the_user_meta_cache_after_the_update(): void {
+		global $wpdb;
+
+		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wpdb->usermeta      = 'wp_usermeta';
+		$wpdb->rows_affected = 1;
+		$wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing( fn( $sql ) => $sql );
+		$wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
+
+		Functions\expect( 'wp_cache_delete' )->once()->with( 7, 'user_meta' )->andReturn( true );
+		Functions\expect( 'add_user_meta' )->never();
+
+		UsageTracker::log_usage( 3, 7 );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * add_user_meta() invalidates the cache itself, so no extra delete is needed.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_log_usage_insert_path_does_not_clear_the_cache_twice(): void {
+		global $wpdb;
+
+		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wpdb->usermeta      = 'wp_usermeta';
+		$wpdb->rows_affected = 0;
+		$wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing( fn( $sql ) => $sql );
+		$wpdb->shouldReceive( 'query' )->once()->andReturn( 0 );
+
+		Functions\expect( 'add_user_meta' )->once()->andReturn( true );
+		Functions\expect( 'wp_cache_delete' )->never();
+
+		UsageTracker::log_usage( 3, 7 );
+		$this->addToAssertionCount( 1 );
+	}
+
+	// ── get_reset_at() / get_reset_at_iso() / format_reset_sentence() ─────────
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_reset_at_is_midnight_utc_on_the_first_of_next_month(): void {
+		$utc = new \DateTimeZone( 'UTC' );
+
+		$this->assertSame( '2026-12-01T00:00:00Z', UsageTracker::get_reset_at_iso( new \DateTimeImmutable( '2026-11-21 12:00:00', $utc ) ) );
+		$this->assertSame( '2026-12-01T00:00:00Z', UsageTracker::get_reset_at_iso( new \DateTimeImmutable( '2026-11-30 23:59:59', $utc ) ), 'Last second of the month.' );
+		$this->assertSame( '2027-01-01T00:00:00Z', UsageTracker::get_reset_at_iso( new \DateTimeImmutable( '2026-12-01 00:00:00', $utc ) ), 'First instant of the month.' );
+		$this->assertSame( '2027-01-01T00:00:00Z', UsageTracker::get_reset_at_iso( new \DateTimeImmutable( '2026-12-15 08:00:00', $utc ) ), 'December rolls into January.' );
+		$this->assertSame( 'UTC', UsageTracker::get_reset_at( new \DateTimeImmutable( '2026-11-21', $utc ) )->getTimezone()->getName() );
+	}
+
+	/**
+	 * The month is the UTC month, whatever zone the reference time is given in.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_reset_at_uses_the_utc_month_for_any_input_zone(): void {
+		// 00:30 on 1 December in Stockholm is still 30 November in UTC.
+		$now = new \DateTimeImmutable( '2026-12-01 00:30:00', new \DateTimeZone( 'Europe/Stockholm' ) );
+
+		$this->assertSame( '2026-12-01T00:00:00Z', UsageTracker::get_reset_at_iso( $now ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_reset_at_ignores_the_php_default_timezone(): void {
+		$original = date_default_timezone_get();
+		date_default_timezone_set( 'America/Los_Angeles' );
+		try {
+			// 20:00 UTC on 30 November is still November in UTC (and in Los Angeles).
+			$iso = UsageTracker::get_reset_at_iso( new \DateTimeImmutable( '2026-11-30 20:00:00', new \DateTimeZone( 'UTC' ) ) );
+			$now = UsageTracker::get_reset_at();
+		} finally {
+			date_default_timezone_set( $original );
+		}
+
+		$this->assertSame( '2026-12-01T00:00:00Z', $iso );
+		$this->assertSame( 'UTC', $now->getTimezone()->getName() );
+		$this->assertSame( '00:00:00', $now->format( 'H:i:s' ) );
+		$this->assertSame( '01', $now->format( 'd' ) );
+	}
+
+	/**
+	 * Stub wp_date() and the time format as WordPress would for a site in $timezone.
+	 *
+	 * @param string $timezone Site timezone.
+	 */
+	private function simulate_site_timezone( string $timezone ): void {
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $default = false ) => 'time_format' === $key ? 'g:i a' : $default
+		);
+		Functions\when( 'wp_date' )->alias(
+			fn( string $format, int $ts ) => ( new \DateTimeImmutable( '@' . $ts ) )
+				->setTimezone( new \DateTimeZone( $timezone ) )
+				->format( $format )
+		);
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_format_reset_sentence_names_the_day_for_a_utc_site(): void {
+		$this->simulate_site_timezone( 'UTC' );
+
+		$this->assertSame(
+			'Credits reset on 1 December.',
+			UsageTracker::format_reset_sentence( new \DateTimeImmutable( '2026-11-21 12:00:00', new \DateTimeZone( 'UTC' ) ) )
+		);
+	}
+
+	/**
+	 * Parity fixture: tests/js/credits.test.js expects the same sentence for the same
+	 * moment and timezone from formatCreditsReset().
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_format_reset_sentence_west_of_utc_adds_the_time(): void {
+		$this->simulate_site_timezone( 'America/Los_Angeles' );
+
+		$this->assertSame(
+			'Credits reset on 30 November at 4:00 pm.',
+			UsageTracker::format_reset_sentence( new \DateTimeImmutable( '2026-11-21 12:00:00', new \DateTimeZone( 'UTC' ) ) )
+		);
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_format_reset_sentence_east_of_utc_adds_the_time(): void {
+		$this->simulate_site_timezone( 'Europe/Stockholm' );
+
+		$this->assertSame(
+			'Credits reset on 1 December at 1:00 am.',
+			UsageTracker::format_reset_sentence( new \DateTimeImmutable( '2026-11-21 12:00:00', new \DateTimeZone( 'UTC' ) ) )
+		);
+	}
+
 	public function test_log_usage_falls_back_to_insert_when_no_row_exists(): void {
 		global $wpdb;
 		$month_key = 'plume_credits_' . gmdate( 'Y_m' );

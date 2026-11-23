@@ -11,7 +11,8 @@ import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
-import { isOutOfCreditsError } from '../../shared/credits';
+import { isOutOfCreditsError, useCreditStatus } from '../../shared/credits';
+import LowCreditsHint from '../../shared/LowCreditsHint';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import NextSteps from '../../shared/NextSteps';
 import { buildFlowUrl, FLOW_SCREENS } from '../../shared/flowLinks';
@@ -53,6 +54,11 @@ export default function GeneratorWizard() {
 	const [ result, setResult ] = useState( null ); // { post_id, edit_url, content, credits_used }
 	const [ error, setError ] = useState( null );
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
+	const {
+		creditStatus,
+		updateFrom: updateCreditStatus,
+		clear: clearCreditStatus,
+	} = useCreditStatus();
 
 	function update( field, value ) {
 		setForm( ( prev ) => ( { ...prev, [ field ]: value } ) );
@@ -72,10 +78,12 @@ export default function GeneratorWizard() {
 				data: form,
 			} );
 			setResult( res );
+			updateCreditStatus( res );
 			setStep( 3 );
 		} catch ( e ) {
 			if ( isOutOfCreditsError( e ) ) {
 				setOutOfCredits( true );
+				clearCreditStatus();
 			} else {
 				setError(
 					getErrorMessage(
@@ -224,6 +232,13 @@ export default function GeneratorWizard() {
 					>
 						{ error }
 					</Notice>
+				) }
+
+				{ ! outOfCredits && (
+					<LowCreditsHint
+						status={ creditStatus }
+						screen="generator"
+					/>
 				) }
 
 				<div className="plume-generator__card">

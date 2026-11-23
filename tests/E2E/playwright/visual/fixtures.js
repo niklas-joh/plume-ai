@@ -16,6 +16,7 @@
  * | plumeData.siteTitle                     | get_bloginfo( 'name' )              | PLUME_DATA override |
  * | plumeData.imageProvider (Images)        | ImagesModule.php, own key present?  | PLUME_DATA override (hasKey: false) |
  * | plumeDashboard.usage / bannerState / isPaid / version | DashboardPage.php        | DASHBOARD override |
+ * | plumeData/plumeDashboard.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / DASHBOARD / USAGE override |
  * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, ActivationNotice, core nags | hidden by stabilise.js CSS |
  * | WordPress version in the footer         | #footer-upgrade                     | masked by stabilise.js |
  * | /settings, /providers, /usage, posts…   | REST                                | fixtures below (router) |
@@ -33,6 +34,16 @@ const USAGE = {
 	limit: 5000,
 	remaining: 3760,
 	can_use: true,
+	// For the /usage REST fixture; the first of the month after FIXED_NOW.
+	reset_at: '2026-02-01T00:00:00Z',
+	is_low: false,
+};
+
+/** Localised credit status: pinned, because the reset date follows the clock. */
+const CREDIT_STATUS = {
+	percent_used: 25,
+	is_low: false,
+	reset_at: '2026-02-01T00:00:00Z',
 };
 
 /** Merged over PHP's localised `plumeData` on every screen. */
@@ -41,6 +52,7 @@ const PLUME_DATA = {
 	siteTitle: 'Plume Demo',
 	defaultProvider: 'claude',
 	defaultModelLabel: 'Claude Sonnet',
+	creditStatus: CREDIT_STATUS,
 };
 
 /** Extra `plumeData` for the Images screen: the "no key yet" notice. */
@@ -55,6 +67,8 @@ const DASHBOARD = {
 	onboardingSeen: true,
 	usage: USAGE,
 	version: '0.0.0',
+	creditStatus: CREDIT_STATUS,
+	settingsUrl: '/wp-admin/admin.php?page=plume-settings',
 };
 
 const CONVERSATIONS = [

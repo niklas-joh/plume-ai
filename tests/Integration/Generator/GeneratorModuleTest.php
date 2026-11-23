@@ -118,6 +118,8 @@ class GeneratorModuleTest extends IntegrationTestCase {
 		$this->assertIsInt( $data['post_id'], 'post_id must be an integer.' );
 		$this->assertGreaterThan( 0, $data['post_id'], 'post_id must be a positive integer.' );
 		$this->assertSame( 10, $data['credits_used'], 'credits_used must reflect credits_charged from the Worker fixture.' );
+		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $data['credit_status'] ), 'Response must include credit_status, and nothing beyond its three keys.' );
+		$this->assertIsInt( $data['credit_status']['percent_used'] );
 
 		// Verify the draft post was actually created in the database.
 		$post = get_post( $data['post_id'] );

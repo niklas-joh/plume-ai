@@ -37,6 +37,8 @@ class DashboardPageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// Credit limits come from the hardcoded fallbacks, not a memoised Worker response.
+		\Plume\Tiers\WorkerConfig::reset_memo();
 		Functions\when( '__' )->returnArg();
 		// The payload reports Telemetry::is_available() and UTM-tagged website links.
 		Functions\when( 'wp_get_environment_type' )->justReturn( 'production' );
@@ -154,10 +156,89 @@ class DashboardPageTest extends TestCase {
 		$this->assertSame( 'none', $data['bannerState'] );
 	}
 
-	public function test_dashboard_data_banner_state_free_tier_low_credits_above_80_percent(): void {
+	public function test_dashboard_data_banner_state_low_credits_above_80_percent(): void {
 		// 85/100 = 85% — above the 80% threshold.
 		$data = $this->render_and_capture_payload( 'free', true, 85 );
-		$this->assertSame( 'free_tier_low_credits', $data['bannerState'] );
+		$this->assertSame( 'low_credits', $data['bannerState'] );
+	}
+
+	/**
+	 * One threshold everywhere: exactly 80% shows the banner (it used to need > 80).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_data_banner_state_low_credits_at_exactly_80_percent(): void {
+		$data = $this->render_and_capture_payload( 'free', true, 80 );
+		$this->assertSame( 'low_credits', $data['bannerState'] );
+
+		$data = $this->render_and_capture_payload( 'free', true, 79 );
+		$this->assertSame( 'none', $data['bannerState'] );
+	}
+
+	/**
+	 * Pro Managed has a monthly ceiling too, so it gets the banner as well.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_data_banner_state_low_credits_for_pro_managed(): void {
+		// 425/500 = 85%; pro_managed falls back to PRO_MANAGED_CREDITS without a Worker.
+		$data = $this->render_and_capture_payload( 'pro_managed', true, 425 );
+		$this->assertSame( 'low_credits', $data['bannerState'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_data_banner_state_none_for_pro_byok(): void {
+		$data = $this->render_and_capture_payload( 'pro_byok', true, 99999 );
+		$this->assertSame( 'none', $data['bannerState'] );
+		$this->assertNull( $data['creditStatus'] );
+	}
+
+	/**
+	 * An own-key default provider is not metered, so there is no banner.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_data_banner_state_none_for_own_key_default(): void {
+		$original = getenv( 'CLAUDE_API_KEY' );
+		putenv( 'CLAUDE_API_KEY=sk-test' );
+		try {
+			$data = $this->render_and_capture_payload( 'free', true, 85 );
+		} finally {
+			false === $original ? putenv( 'CLAUDE_API_KEY' ) : putenv( 'CLAUDE_API_KEY=' . $original );
+		}
+
+		$this->assertSame( 'none', $data['bannerState'] );
+		$this->assertSame( 85, $data['creditStatus']['percent_used'] );
+		$this->assertFalse( $data['creditStatus']['is_low'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_data_carries_credit_status_and_no_usage_reset_at(): void {
+		$data = $this->render_and_capture_payload( 'free', true, 85 );
+
+		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $data['creditStatus'] ) );
+		$this->assertSame( 85, $data['creditStatus']['percent_used'] );
+		$this->assertTrue( $data['creditStatus']['is_low'] );
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-01T00:00:00Z$/', $data['creditStatus']['reset_at'] );
+		$this->assertArrayNotHasKey( 'reset_at', $data['usage'], 'The reset moment is sent once, in creditStatus.' );
+	}
+
+	/**
+	 * Editors must not be linked to Settings, which they cannot open.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_settings_url_is_empty_for_editors(): void {
+		$data = $this->render_and_capture_payload( 'free', false, 85 );
+		$this->assertSame( '', $data['settingsUrl'] );
+		$this->assertSame( 'low_credits', $data['bannerState'] );
+
+		$data = $this->render_and_capture_payload( 'free', true );
+		$this->assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $data['settingsUrl'] );
 	}
 
 	public function test_dashboard_data_does_not_include_is_pro_key(): void {

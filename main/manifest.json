@@ -1,6 +1,6 @@
 {
-  "sha": "f498bce5e3d1537d7b69724752b3da26720bcbd3",
-  "capturedAt": "2026-11-23T15:08:06.654Z",
+  "sha": "becf7bfe0f701384c419f18e2df0094fc891ee8f",
+  "capturedAt": "2026-11-23T15:16:38.544Z",
   "env": {
     "runnerImage": "ubuntu26-20261116.202.1",
     "fonts": "c69d8910b3d007b4",
@@ -23,6 +23,10 @@
     "phone/seo.png": "b8a54d30e1c2230ad571dfdaa31ec4397f55f3f43188ecfca5af8cf83dd45d3c",
     "desktop/images.png": "d7b28b8b1994af34e8e0cfdaeb861ec97ad5e020689cc66cb75abdd18f6bfa70",
     "phone/images.png": "9162bb2499de077940e0da4b70cfdc72ce67635a567ea9674ddc7dc21cd9de29",
+    "desktop/generator-done.png": "6f48dc8bf6eabcc63b94afcbbb0b606d2f734c14b76c7b0b2c0d06fd4215a9b0",
+    "phone/generator-done.png": "6744f18adf5db29ea1dcb05a93ecf25ca3a51a2853e2d7ae9a628e9d058ba7df",
+    "desktop/seo-deep-link.png": "f6c2a3838102ccea81d2747dcb0b8177bfdf17397ec8ec31e8e7c5ad8ae7ce11",
+    "phone/seo-deep-link.png": "c28e15f6940509da61083165384615c4ccafd5c1b7307255fdea044af03b9f12",
     "desktop/usage.png": "32a7918aa0668aa8ccdd32fc46ca1cad25674edb66c7e87e07f9441555fdaf37",
     "phone/usage.png": "468c16511bf41d3795160aca88d89507a48eeafc999977f51987cb0424281985",
     "desktop/settings.png": "8625aea4703824d7954a7128dc980a25cb41efe1a8619cac6b22cee2fc97b58f",

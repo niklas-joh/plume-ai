@@ -6,6 +6,7 @@ import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
+import { buildEditUrl } from '../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 
 const {
@@ -28,15 +29,17 @@ const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
  * Sends a generation request to the /images/generate endpoint and renders a
  * selectable grid of results. On confirmation, sets the chosen image as the
  * post's featured media via the post's own REST self-link so the correct
- * post-type endpoint is used regardless of post type.
+ * post-type endpoint is used regardless of post type. The parent then shows
+ * next steps (or closes the row when it offers none).
  *
  * @param {Object}   props
- * @param {Object}   props.post      WordPress post object with `_links.self` populated.
- * @param {Function} props.onClose   Called when the work area should be dismissed.
- * @param {Function} props.onUpdate  Called with a partial post patch after the featured image is set.
+ * @param {Object}   props.post     WordPress post object with `_links.self` populated.
+ * @param {Function} props.onClose  Called when the work area should be dismissed.
+ * @param {Function} props.onUpdate Called with a partial post patch after the featured image is set.
+ * @param {Function} [props.onDone] Called after the featured image is set; falls back to `onClose`.
  * @return {ReactElement}
  */
-export default function ImagesWorkArea( { post, onClose, onUpdate } ) {
+export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ prompt, setPrompt ] = useState( '' );
 	const [ aspectRatio, setAspectRatio ] = useState( '16:9' );
 	const [ count, setCount ] = useState( 2 );
@@ -48,7 +51,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate } ) {
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
 	const [ warning, setWarning ] = useState( null );
 
-	const editUrl = `${ adminUrl }post.php?post=${ post.id }&action=edit`;
+	const editUrl = buildEditUrl( post.id );
 
 	const handleGenerate = async () => {
 		if ( ! prompt.trim() ) {
@@ -148,7 +151,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate } ) {
 					],
 				},
 			} );
-			onClose();
+			( onDone ?? onClose )();
 		} catch ( e ) {
 			setError(
 				getErrorMessage(

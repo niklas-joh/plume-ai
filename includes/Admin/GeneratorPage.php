@@ -73,6 +73,7 @@ class GeneratorPage {
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 			]
 		);
 

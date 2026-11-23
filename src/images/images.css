@@ -195,3 +195,9 @@
 		font-size: var(--plume-touch-font-size);
 	}
 }
+
+/* PostListTable column width for this screen's extra column (fixed-layout
+   table; a layout width, not spacing). */
+.plume-post-list__col--featured-image {
+	width: 180px;
+}

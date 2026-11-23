@@ -222,4 +222,66 @@ describe( 'GeneratorWizard — error handling', () => {
 			container.querySelector( '.plume-low-credits' ).textContent
 		).toContain( 'You’ve used 85% of this month’s credits.' );
 	} );
+
+	describe( 'next steps on the done step', () => {
+		const DONE = {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			content: '<p>Draft</p>',
+			credits_used: 3,
+		};
+
+		/**
+		 * Map each next-step label to its link target.
+		 *
+		 * @param {HTMLElement} el Rendered wizard root.
+		 * @return {Object} Label => href.
+		 */
+		const stepLinks = ( el ) =>
+			Object.fromEntries(
+				Array.from( el.querySelectorAll( '.plume-next-steps a' ) ).map(
+					( a ) => [ a.textContent, a.getAttribute( 'href' ) ]
+				)
+			);
+
+		it( 'offers the editor, SEO and featured-image screens for the new post', async () => {
+			global.window.plumeData.flowUrls = {
+				seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				images: 'https://example.test/wp-admin/admin.php?page=plume-images',
+			};
+			apiFetch.mockResolvedValue( DONE );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+
+			expect( stepLinks( container ) ).toEqual( {
+				'Open in editor': DONE.edit_url,
+				'Write SEO fields':
+					'https://example.test/wp-admin/admin.php?page=plume-seo&post=7',
+				'Create featured image':
+					'https://example.test/wp-admin/admin.php?page=plume-images&post=7',
+			} );
+			expect( container.textContent ).not.toContain( 'Edit in WordPress' );
+			expect( container.textContent ).toContain( 'Generate another' );
+		} );
+
+		it.each( [
+			[ 'absent', undefined ],
+			[ 'empty', { seo: '', images: '' } ],
+		] )( 'shows only the editor link when flowUrls is %s', async ( _label, flowUrls ) => {
+			global.window.plumeData.flowUrls = flowUrls;
+			apiFetch.mockResolvedValue( DONE );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+
+			expect( stepLinks( container ) ).toEqual( {
+				'Open in editor': DONE.edit_url,
+			} );
+		} );
+	} );
 } );

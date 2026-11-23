@@ -166,6 +166,10 @@ msgstr ""
 msgid "The key could not be verified. The provider did not give a reason."
 msgstr ""
 
+#: includes/Admin/TierStatusPage.php:101
+msgid "Your plan, credits and connection to the Plume service."
+msgstr ""
+
 #: includes/Admin/TierStatusPage.php:85
 #: includes/Tiers/TierConfig.php:111
 msgid "Current plan"
@@ -764,6 +768,8 @@ msgid "Write a compelling 155-character meta description for this post."
 msgstr ""
 
 #: assets/admin/index.js:4
+#: assets/generator/index.js:2
+#: assets/seo/index.js:1
 msgid "Create featured image"
 msgstr ""
 
@@ -1166,6 +1172,8 @@ msgid "Statistics linked to your site address help us find where setup or AI req
 msgstr ""
 
 #: assets/admin/index.js:14
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -1680,8 +1688,46 @@ msgid_plural "%s credits used"
 msgstr[0] ""
 msgstr[1] ""
 
+#: assets/generator/index.js:1
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+#: assets/admin/index.js:1
+msgid "Next steps"
+msgstr ""
+
 #: assets/generator/index.js:2
-msgid "Edit in WordPress"
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "Open in editor"
+msgstr ""
+
+#: assets/generator/index.js:2
+#: assets/images/index.js:1
+#: assets/admin/index.js:4
+msgid "Write SEO fields"
+msgstr ""
+
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "Next post that needs this"
+msgstr ""
+
+#: assets/seo/index.js:1
+msgid "SEO fields applied."
+msgstr ""
+
+#: assets/images/index.js:1
+msgid "Featured image set."
+msgstr ""
+
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "No other post in this view needs this."
+msgstr ""
+
+#: assets/seo/index.js:1
+#: assets/images/index.js:1
+msgid "The linked post could not be found in this list."
 msgstr ""
 
 #: assets/generator/index.js:2

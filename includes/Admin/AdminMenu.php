@@ -84,6 +84,31 @@ class AdminMenu {
 	}
 
 	/**
+	 * Admin URLs of the Plume screens that a result can hand off to.
+	 *
+	 * Shared by every screen that offers a "next step" for a post, so page slugs
+	 * live in PHP only. A screen the current user cannot open maps to an empty
+	 * string, and the JS omits that link.
+	 *
+	 * The URLs are nested inside the localised data, and wp_localize_script()
+	 * only decodes top-level scalars, so they use esc_url_raw(): esc_url() would
+	 * leave `&#038;` in the URL for JS to use as-is.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{seo: string, images: string} Screen key => admin URL, or '' when unavailable.
+	 */
+	public static function flow_urls(): array {
+		// Both screens are registered with `edit_posts` in register(), so this one
+		// check matches what the menu offers.
+		$can = current_user_can( 'edit_posts' );
+
+		return [
+			'seo'    => $can ? esc_url_raw( admin_url( 'admin.php?page=plume-seo' ) ) : '',
+			'images' => $can ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
+		];
+	}
+
+	/**
 	 * Build the base64-encoded SVG data URI used as the menu icon.
 	 *
 	 * Inline SVG — Lucide `feather` icon, zinc-400 (#a1a1aa).

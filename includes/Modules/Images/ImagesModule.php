@@ -85,6 +85,7 @@ class ImagesModule {
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
+				'flowUrls'      => AdminMenu::flow_urls(),
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
 				'imageProvider' => self::image_provider_status(),

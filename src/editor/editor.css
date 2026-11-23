@@ -1,4 +1,5 @@
 /* Plume — Editor Sidebar Styles */
+@import "../styles/tokens-editor.css";
 @import "../styles/animations.css";
 
 /* ── Sidebar container ──────────────────────────────────────────────── */
@@ -7,6 +8,15 @@
 	background: var(--color-bg);
 	color: var(--color-text-primary);
 	font-size: var(--text-base);
+}
+
+/* The sidebar icon renders in the editor header's pinned-items toolbar and
+   the More menu, outside .plume-editor-sidebar where the tokens live, so its
+   size carries a fallback (24px is WordPress's toolbar icon size). Two classes
+   so it beats the shared .plume-logo size. */
+.plume-logo.plume-editor-sidebar__icon {
+	width: var(--plume-logo-size-compact, 24px);
+	height: var(--plume-logo-size-compact, 24px);
 }
 
 /* ── Panel section — layout via adjacent-sibling rule below ─────────── */
@@ -58,8 +68,8 @@
 }
 
 .plume-editor-mini-chat__bubble--ai {
-	background: #f0f0f1;
-	color: #1d2327;
+	background: var(--color-surface-2);
+	color: var(--color-text-primary);
 	align-self: flex-start;
 	max-width: 92%;
 }
@@ -95,7 +105,8 @@
 
 .plume-editor-mini-chat__input {
 	flex: 1;
-	border: 1px solid #dcdcde;
+	min-height: var(--plume-tap-target);
+	border: 1px solid var(--color-border);
 	border-radius: var(--radius-sm);
 	background: var(--color-bg);
 	color: var(--color-text-primary);
@@ -120,6 +131,8 @@
 
 .plume-editor-mini-chat__send {
 	flex-shrink: 0;
+	min-width: var(--plume-tap-target);
+	min-height: var(--plume-tap-target);
 	background: var(--wp-admin-theme-color);
 	color: #fff;
 	border: none;
@@ -157,10 +170,11 @@
 .plume-block-actions__btn {
 	width: 100%;
 	text-align: left;
+	min-height: var(--plume-tap-target);
 	background: transparent;
-	border: 1px solid #dcdcde;
+	border: 1px solid var(--color-border);
 	border-radius: var(--radius-sm);
-	color: #1d2327;
+	color: var(--color-text-primary);
 	font-size: var(--text-sm);
 	padding: var(--space-2) var(--space-3);
 	cursor: pointer;
@@ -182,8 +196,23 @@
 }
 
 .plume-block-actions__btn:hover {
-	background: #f0f0f1;
+	background: var(--color-surface-2);
 	border-color: rgba(var(--wp-admin-theme-color--rgb), 0.3);
+}
+
+/* Phone tap targets above are reset to the sidebar's desktop density;
+   `auto` is the initial value, so the reset is exact. */
+@media (min-width: 783px) {
+
+	.plume-editor-mini-chat__input,
+	.plume-block-actions__btn {
+		min-height: auto;
+	}
+
+	.plume-editor-mini-chat__send {
+		min-width: auto;
+		min-height: auto;
+	}
 }
 
 /* ── SEO Panel ──────────────────────────────────────────────────────── */
@@ -250,10 +279,22 @@
 }
 
 /* Phone form fields: enlarge to the no-zoom size (see --plume-touch-font-size
-   in tokens.css for why). */
+   in tokens.css for why). WordPress buttons in the sidebar (the credits
+   notice, for one) get a 44px target for touch input; gated on the pointer,
+   not on width, because a min-width reset would have to restore WordPress's
+   own desktop sizes. */
 @media (pointer: coarse) {
 
 	.plume-editor-mini-chat__input {
 		font-size: var(--plume-touch-font-size);
+	}
+
+	.plume-editor-sidebar .button:not(.button-link),
+	.plume-editor-sidebar .components-button:not(.is-link) {
+		min-height: var(--plume-tap-target);
+	}
+
+	.plume-editor-sidebar .components-button.has-icon:not(.has-text) {
+		min-width: var(--plume-tap-target);
 	}
 }

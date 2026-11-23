@@ -813,7 +813,7 @@ export default function ChatApp() {
 						convId={ activeConvId }
 						selectedProvider={ selectedProvider }
 						selectedModel={ selectedModel }
-						onApply={ ( { changes, editUrl } ) => {
+						onApply={ ( { changes, editUrl, postId } ) => {
 							setDrawerPlan( null );
 							setMessages( ( prev ) => [
 								...prev,
@@ -821,6 +821,7 @@ export default function ChatApp() {
 									role: 'assistant',
 									content: changes ?? '',
 									applyEditUrl: editUrl ?? null,
+									applyPostId: postId ?? null,
 								},
 							] );
 						} }

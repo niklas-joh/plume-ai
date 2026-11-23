@@ -183,3 +183,90 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 		);
 	} );
 } );
+
+describe( 'ImagesWorkArea — after "Set as featured image"', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockImplementation( ( { url } ) =>
+			Promise.resolve(
+				url.endsWith( '/images/generate' )
+					? {
+							images: [
+								{
+									attachment_id: 42,
+									url: 'http://example.test/a.png',
+								},
+							],
+					  }
+					: {}
+			)
+		);
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const setFeatured = async ( props ) => {
+		await act( async () => {
+			root.render( <ImagesWorkArea post={ POST } { ...props } /> );
+		} );
+		const textarea = container.querySelector( '.plume-prompt-input' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( textarea, 'A sunset over mountains' );
+			textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+		const buttonByText = ( text ) =>
+			Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+				b.textContent.includes( text )
+			);
+		await act( async () => {
+			buttonByText( 'Generate' ).click();
+		} );
+		await act( async () => {
+			container.querySelector( '.plume-image-card' ).click();
+		} );
+		await act( async () => {
+			buttonByText( 'Set as featured image' ).click();
+		} );
+	};
+
+	it( 'posts to the self link, then calls onUpdate and onDone, not onClose', async () => {
+		const calls = [];
+		const onClose = jest.fn();
+		await setFeatured( {
+			onClose,
+			onUpdate: () => calls.push( 'update' ),
+			onDone: () => calls.push( 'done' ),
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				url: POST._links.self[ 0 ].href,
+				data: { featured_media: 42 },
+			} )
+		);
+		expect( calls ).toEqual( [ 'update', 'done' ] );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'falls back to onClose without onDone', async () => {
+		const onClose = jest.fn();
+		await setFeatured( { onClose, onUpdate: jest.fn() } );
+
+		expect( onClose ).toHaveBeenCalledTimes( 1 );
+	} );
+} );

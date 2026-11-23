@@ -128,3 +128,20 @@
 		display: block;
 	}
 }
+
+/* WordPress buttons inside Plume screens: 44px for touch input. Gated on the
+   pointer, not on width: a min-width reset would have to restore WordPress's
+   own desktop sizes, which this file does not own. Mouse users at any width
+   keep WordPress's density. Link-style buttons are inline text links and are
+   left alone. */
+@media (pointer: coarse) {
+
+	.plume-screen .button:not(.button-link),
+	.plume-screen .components-button:not(.is-link) {
+		min-height: var(--plume-tap-target);
+	}
+
+	.plume-screen .components-button.has-icon:not(.has-text) {
+		min-width: var(--plume-tap-target);
+	}
+}

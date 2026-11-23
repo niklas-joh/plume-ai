@@ -95,3 +95,85 @@ describe( 'PlanCard status options', () => {
 		expect( statusOptions() ).toEqual( [ 'draft', 'publish', 'pending' ] );
 	} );
 } );
+
+describe( 'PlanCard next steps after creating a post', () => {
+	const apiFetch = require( '@wordpress/api-fetch' );
+	const FLOW_URLS = {
+		seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',
+		images: 'https://example.test/wp-admin/admin.php?page=plume-images',
+	};
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+		} );
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData;
+	} );
+
+	/**
+	 * Render the card, confirm it, and return the next-step links.
+	 *
+	 * @param {Object} planProps Plan object to render.
+	 * @return {HTMLAnchorElement[]} Links inside the next-steps group.
+	 */
+	async function createAndGetSteps( planProps = plan ) {
+		await act( async () => {
+			root.render( <PlanCard plan={ planProps } onDismiss={ () => {} } /> );
+		} );
+		const create = Array.from( container.querySelectorAll( 'button' ) ).find(
+			( button ) => button.textContent.includes( 'Create post' )
+		);
+		await act( async () => {
+			create.click();
+		} );
+		expect( container.textContent ).toContain( 'Post created.' );
+		return Array.from(
+			container.querySelectorAll( '.plume-next-steps a' )
+		);
+	}
+
+	it( 'links to the SEO and featured-image screens for the new post in new tabs', async () => {
+		window.plumeData = { flowUrls: FLOW_URLS };
+		const links = await createAndGetSteps();
+
+		expect( links.map( ( a ) => a.getAttribute( 'href' ) ) ).toEqual( [
+			`${ FLOW_URLS.seo }&post=7`,
+			`${ FLOW_URLS.images }&post=7`,
+		] );
+		links.forEach( ( a ) => {
+			expect( a.getAttribute( 'target' ) ).toBe( '_blank' );
+		} );
+		expect( links[ 0 ].firstChild.textContent ).toBe( 'Write SEO fields' );
+		expect( links[ 1 ].firstChild.textContent ).toBe( 'Create featured image' );
+		expect( container.textContent ).toContain( 'Edit post' );
+	} );
+
+	it( 'shows no such links for a post type the screens do not list', async () => {
+		window.plumeData = { flowUrls: FLOW_URLS };
+		const links = await createAndGetSteps( { ...plan, post_type: 'product' } );
+
+		expect( links ).toHaveLength( 0 );
+	} );
+
+	it( 'shows no such links when the screens are unavailable', async () => {
+		window.plumeData = { flowUrls: { seo: '', images: '' } };
+		const links = await createAndGetSteps();
+
+		expect( links ).toHaveLength( 0 );
+		expect( container.textContent ).toContain( 'Edit post' );
+	} );
+} );

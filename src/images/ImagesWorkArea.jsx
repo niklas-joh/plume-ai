@@ -6,6 +6,7 @@ import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
+import { buildEditUrl } from '../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 
 const {
@@ -49,7 +50,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
 	const [ warning, setWarning ] = useState( null );
 
-	const editUrl = `${ adminUrl }post.php?post=${ post.id }&action=edit`;
+	const editUrl = buildEditUrl( post.id );
 
 	const handleGenerate = async () => {
 		if ( ! prompt.trim() ) {

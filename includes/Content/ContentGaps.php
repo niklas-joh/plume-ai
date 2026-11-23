@@ -292,7 +292,12 @@ final class ContentGaps {
 	public static function on_meta_change( $meta_ids, $object_id, $meta_key ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Required by the *_post_meta hook signature.
 		// Untracked keys such as _edit_lock and _edit_last are written constantly
 		// while the editor is open, so they must not clear the cache.
-		$tracked = array_merge( self::TITLE_KEYS, self::DESC_KEYS, [ self::THUMB_KEY ] );
+		// PHP 8.1 cannot express the merged list as a const, so memoise it in a static
+		// local to avoid reallocating it on every site-wide post-meta write.
+		static $tracked = null;
+		if ( null === $tracked ) {
+			$tracked = array_merge( self::TITLE_KEYS, self::DESC_KEYS, [ self::THUMB_KEY ] );
+		}
 		if ( is_string( $meta_key ) && in_array( $meta_key, $tracked, true ) ) {
 			self::invalidate();
 		}

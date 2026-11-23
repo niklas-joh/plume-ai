@@ -107,10 +107,8 @@ final class ContentGapsRestController {
 
 		$gaps = [];
 		foreach ( ContentGaps::GAP_TYPES as $type ) {
-			$gap = $data['gaps'][ $type ] ?? [
-				'count'         => 0,
-				'first_post_id' => null,
-			];
+			// get_for_user() always returns every GAP_TYPES key, so no fallback is needed.
+			$gap = $data['gaps'][ $type ];
 
 			$gaps[ $type ] = [
 				'count'      => (int) $gap['count'],

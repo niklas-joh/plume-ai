@@ -1,10 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createHmac } from 'crypto';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import { usageExpiration, usageKey } from '../src/usageBreakdown';
 import type { SiteRecord } from '../src/types';
 
 const TEST_TOKEN =
@@ -313,6 +314,35 @@ describe( '/dev/reset-usage', () => {
 		);
 		expect( stored ).toBe( '0' );
 	} );
+
+	it( "clears this month's breakdown in the same single write, with no delete", async () => {
+		const env = makeDevEnv();
+		await seedSite( env );
+
+		const month = currentMonthKey();
+		const key = usageKey( TEST_TOKEN, month );
+		await env.USAGE_KV.put( key, '42.5', {
+			metadata: { v: 1, features: { chat: { credits: 43, actions: 2 } } },
+		} );
+		const put = vi.spyOn( env.USAGE_KV, 'put' );
+		const del = vi.spyOn( env.USAGE_KV, 'delete' );
+
+		const res = await worker.fetch(
+			makeDevRequest( '/dev/reset-usage', '{}' ),
+			env,
+			makeCtx()
+		);
+		expect( res.status ).toBe( 200 );
+		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( put ).toHaveBeenCalledWith( key, '0', {
+			expiration: usageExpiration( month ),
+		} );
+		expect( del ).not.toHaveBeenCalled();
+		expect( await env.USAGE_KV.getWithMetadata( key ) ).toMatchObject( {
+			value: '0',
+			metadata: null,
+		} );
+	} );
 } );
 
 // ── handleDevSetUsage ─────────────────────────────────────────────────────────
@@ -331,6 +361,38 @@ describe( '/dev/set-usage', () => {
 		const json = ( await res.json() ) as { ok: boolean; usage: number };
 		expect( json.ok ).toBe( true );
 		expect( json.usage ).toBe( 80 );
+	} );
+
+	it( "clears this month's breakdown in the same single write", async () => {
+		const env = makeDevEnv();
+		await seedSite( env );
+
+		const month = currentMonthKey();
+		const key = usageKey( TEST_TOKEN, month );
+		await env.USAGE_KV.put( key, '12', {
+			metadata: { v: 1, features: { seo: { credits: 12, actions: 12 } } },
+		} );
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
+		const getWithMetadata = vi.spyOn( env.USAGE_KV, 'getWithMetadata' );
+		const put = vi.spyOn( env.USAGE_KV, 'put' );
+
+		const res = await worker.fetch(
+			makeDevRequest( '/dev/set-usage', JSON.stringify( { usage: 80 } ) ),
+			env,
+			makeCtx()
+		);
+		expect( res.status ).toBe( 200 );
+		// Only the dev auth read of `site:`; no read of the usage key.
+		expect( get ).toHaveBeenCalledTimes( 1 );
+		expect( getWithMetadata ).not.toHaveBeenCalled();
+		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( put ).toHaveBeenCalledWith( key, '80', {
+			expiration: usageExpiration( month ),
+		} );
+		expect( await env.USAGE_KV.getWithMetadata( key ) ).toMatchObject( {
+			value: '80',
+			metadata: null,
+		} );
 	} );
 
 	it( 'returns 400 for a negative usage value', async () => {

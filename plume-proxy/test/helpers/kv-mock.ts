@@ -1,25 +1,57 @@
 import type { Env } from '../../src/types';
 
+/** Cloudflare KV's limit on a key's serialised metadata. */
+export const KV_METADATA_MAX_BYTES = 1024;
+
+interface StoredEntry {
+	value: string;
+	metadata: unknown;
+	options: KVNamespacePutOptions | undefined;
+}
+
 /**
  * Create an in-memory KVNamespace stub for unit tests.
+ *
+ * Models metadata like real KV: a `put` stores and replaces the value and its
+ * metadata together (a `put` without `metadata` clears it), plain `get()` never
+ * returns it, and `getWithMetadata()` returns both. Metadata over 1,024 bytes of
+ * JSON is rejected. Count KV operations with `vi.spyOn()` on the returned object.
  *
  * @return {KVNamespace} Minimal KV implementation backed by a Map.
  */
 export function makeKV(): KVNamespace {
-	const store = new Map< string, string >();
+	const store = new Map< string, StoredEntry >();
+	const read = ( raw: string | null, opts?: unknown ): unknown =>
+		raw !== null &&
+		( opts === 'json' ||
+			( typeof opts === 'object' &&
+				opts !== null &&
+				( opts as { type?: string } ).type === 'json' ) )
+			? JSON.parse( raw )
+			: raw;
 	return {
 		async get( key: string, opts?: unknown ): Promise< unknown > {
-			const raw = store.get( key ) ?? null;
-			if ( opts === 'json' && raw !== null ) {
-				return JSON.parse( raw );
-			}
-			return raw;
+			return read( store.get( key )?.value ?? null, opts );
 		},
-		async put( key: string, value: string | object ): Promise< void > {
-			store.set(
-				key,
-				typeof value === 'string' ? value : JSON.stringify( value )
-			);
+		async put(
+			key: string,
+			value: string | object,
+			options?: KVNamespacePutOptions
+		): Promise< void > {
+			const metadata = options?.metadata ?? null;
+			if (
+				metadata !== null &&
+				new TextEncoder().encode( JSON.stringify( metadata ) ).length >
+					KV_METADATA_MAX_BYTES
+			) {
+				throw new Error( 'KV metadata exceeds 1024 bytes' );
+			}
+			store.set( key, {
+				value:
+					typeof value === 'string' ? value : JSON.stringify( value ),
+				metadata,
+				options,
+			} );
 		},
 		async delete( key: string ): Promise< void > {
 			store.delete( key );
@@ -37,8 +69,20 @@ export function makeKV(): KVNamespace {
 				cacheStatus: null,
 			};
 		},
-		async getWithMetadata(): Promise< { value: null; metadata: null } > {
-			return { value: null, metadata: null };
+		async getWithMetadata(
+			key: string,
+			opts?: unknown
+		): Promise< {
+			value: unknown;
+			metadata: unknown;
+			cacheStatus: null;
+		} > {
+			const entry = store.get( key );
+			return {
+				value: read( entry?.value ?? null, opts ),
+				metadata: entry?.metadata ?? null,
+				cacheStatus: null,
+			};
 		},
 	} as unknown as KVNamespace;
 }

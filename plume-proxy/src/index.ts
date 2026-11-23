@@ -29,6 +29,7 @@ import {
 	type ChatMetric,
 } from './metrics';
 import { verifyHmac } from './signature';
+import { jsonResponse } from './http';
 import {
 	rawChatCreditUnits,
 	getCreditLimit,
@@ -40,11 +41,25 @@ import {
 // TEMPORARY(#1020): Claude substitution of disabled providers.
 // On removal: delete this import together with src/substitution.ts.
 import { substituteRoute, toClaudeRequest } from './substitution';
+import {
+	VALID_FEATURES,
+	addToBreakdown,
+	countsAsAction,
+	handleUsageBreakdown,
+	monthKeyFor,
+	parseUsageMetadata,
+	usageExpiration,
+	usageKey,
+	type UsageCharge,
+} from './usageBreakdown';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
 // Flat per-call credit cost for non-chat features. Chat is special-cased
 // (token-weighted) in handleChatProxy; everything else is a fixed lookup.
+// Any new path that charges these (e.g. a future /v1/images) must go through
+// updateUsage() with a `charge`, the single write point for the total and the
+// #860 breakdown.
 const FLAT_FEATURE_CREDITS: Record<
 	Exclude< ProxyRequest[ 'feature' ], 'chat' >,
 	number
@@ -757,6 +772,13 @@ export default {
 			return handleConfig( request, env );
 		}
 
+		if ( pathname === '/v1/usage-breakdown' ) {
+			if ( request.method !== 'GET' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleUsageBreakdown( request, env );
+		}
+
 		return jsonResponse( { error: 'Not found' }, 404 );
 	},
 };
@@ -919,14 +941,6 @@ const DEV_TIMESTAMP_WINDOW_S = 60;
 /** Valid tier values accepted by /dev/set-tier. */
 const VALID_TIERS: SiteTier[] = [ 'free', 'pro_managed', 'pro_byok' ];
 
-/** Valid feature values accepted by /v1/chat — kept in lockstep with ProxyRequest['feature']. */
-const VALID_FEATURES: ProxyRequest[ 'feature' ][] = [
-	'chat',
-	'generator',
-	'seo',
-	'images',
-];
-
 type DevAuthResult =
 	| { authenticated: true; site_token: string; record: SiteRecord }
 	| { authenticated: false; error: string; status: number };
@@ -1055,7 +1069,9 @@ async function handleDevSetTier(
 }
 
 /**
- * Zero out this month's credit counter for the authenticated site.
+ * Zero out this month's credit counter for the authenticated site. The put
+ * carries no metadata, so the same single write also clears this month's
+ * per-feature breakdown.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -1071,9 +1087,9 @@ async function handleDevResetUsage(
 		return jsonResponse( { error: auth.error }, auth.status );
 	}
 
-	const key = `usage:${ auth.site_token }:${ getCurrentMonth() }`;
-	await env.USAGE_KV.put( key, '0', {
-		expirationTtl: getSecondsUntilNextMonth(),
+	const month = getCurrentMonth();
+	await env.USAGE_KV.put( usageKey( auth.site_token, month ), '0', {
+		expiration: usageExpiration( month ),
 	} );
 
 	return jsonResponse( { ok: true, usage: 0 } );
@@ -1083,6 +1099,9 @@ async function handleDevResetUsage(
  * Set this month's credit counter to an explicit value for the authenticated site.
  * Pass the tier's monthly limit (free=100, pro_managed=500) to simulate a
  * fully-exhausted quota.
+ *
+ * Clears this month's per-feature breakdown in the same write (the put carries
+ * no metadata), because a breakdown cannot match an arbitrary total.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -1112,10 +1131,12 @@ async function handleDevSetUsage(
 		);
 	}
 
-	const key = `usage:${ auth.site_token }:${ getCurrentMonth() }`;
-	await env.USAGE_KV.put( key, String( body.usage ), {
-		expirationTtl: getSecondsUntilNextMonth(),
-	} );
+	const month = getCurrentMonth();
+	await env.USAGE_KV.put(
+		usageKey( auth.site_token, month ),
+		String( body.usage ),
+		{ expiration: usageExpiration( month ) }
+	);
 
 	return jsonResponse( { ok: true, usage: body.usage } );
 }
@@ -1327,7 +1348,11 @@ async function handleChatProxyInner(
 		metric.cacheWriteTokens = normalized.usage.cache_creation_input_tokens ?? 0;
 		metric.toolCalls = normalized.tool_calls?.length ?? 0;
 
-		await updateUsage( siteToken, rawContribution, env );
+		await updateUsage( siteToken, rawContribution, env, {
+			feature,
+			creditsCharged,
+			isAction: countsAsAction( feature, body.messages ),
+		} );
 
 		const responseData: Record< string, unknown > = {
 			content: normalized.content,
@@ -1414,9 +1439,13 @@ async function checkRateLimit(
 async function updateUsage(
 	siteToken: string,
 	credits: number,
-	env: Env
+	env: Env,
+	charge: UsageCharge
 ): Promise< void > {
-	const key = `usage:${ siteToken }:${ getCurrentMonth() }`;
+	// One month for both the key and its expiry, so a call straddling midnight UTC
+	// on the 1st cannot write a key with another month's expiry.
+	const month = getCurrentMonth();
+	const key = usageKey( siteToken, month );
 	// Stored as a float (raw weighted-token-credit units), not a rounded integer.
 	// handleChatProxy() bills each call only the delta between consecutive whole-credit
 	// roundings of this running total (see #927), so the total itself must stay
@@ -1429,9 +1458,17 @@ async function updateUsage(
 	// enforcement fully atomic. NOT fixed by this migration — and this migration bills
 	// every agentic-loop iteration instead of just the turn's final call, so this path
 	// now runs more often per turn, marginally raising the race's likelihood.
-	const current = parseFloat( ( await env.USAGE_KV.get( key ) ) ?? '0' );
+	// The #860 breakdown rides in this key's metadata and shares the same race;
+	// it is display-only.
+	//
+	// The value stays a bare float string, so checkRateLimit() and older Worker
+	// versions (deploy overlap, rollback) read it unchanged; the breakdown costs
+	// no extra KV read or write. getWithMetadata() is one read, like get().
+	const { value, metadata } = await env.USAGE_KV.getWithMetadata( key );
+	const current = parseFloat( value ?? '0' );
 	await env.USAGE_KV.put( key, String( current + credits ), {
-		expirationTtl: getSecondsUntilNextMonth(),
+		expiration: usageExpiration( month ),
+		metadata: addToBreakdown( parseUsageMetadata( metadata ), charge ),
 	} );
 }
 
@@ -1521,22 +1558,5 @@ export function resolveDefaultModel(
 }
 
 function getCurrentMonth(): string {
-	const now = new Date();
-	return `${ now.getFullYear() }-${ String( now.getMonth() + 1 ).padStart(
-		2,
-		'0'
-	) }`;
-}
-
-function getSecondsUntilNextMonth(): number {
-	const now = new Date();
-	const next = new Date( now.getFullYear(), now.getMonth() + 1, 1 );
-	return Math.floor( ( next.getTime() - now.getTime() ) / 1000 );
-}
-
-function jsonResponse( data: unknown, status = 200 ): Response {
-	return new Response( JSON.stringify( data ), {
-		status,
-		headers: { 'Content-Type': 'application/json' },
-	} );
+	return monthKeyFor( new Date() );
 }

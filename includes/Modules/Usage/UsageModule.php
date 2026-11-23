@@ -17,6 +17,7 @@ use Plume\Admin\AdminMenu;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\UsageBreakdown;
 use Plume\Tiers\UsageTracker;
 
 /**
@@ -111,7 +112,7 @@ class UsageModule {
 	 * Return the current user's token usage summary.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Adds reset_at and is_low. A per-feature 'breakdown' key is reserved for #860 (not emitted yet).
+	 * @since NEXT_VERSION Adds reset_at, is_low and the site-wide per-feature 'breakdown' (null when unavailable).
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */
@@ -130,6 +131,9 @@ class UsageModule {
 				// The fallback only runs for pro_byok (no limit), where the screen shows ∞ and no date.
 				'reset_at'   => $status['reset_at'] ?? UsageTracker::get_reset_at_iso(),
 				'is_low'     => (bool) ( $status['is_low'] ?? false ),
+				// Only here, never in UsageTracker::get_usage(): that runs on every admin
+				// load and must not gain a network call.
+				'breakdown'  => UsageBreakdown::get(),
 			]
 		);
 	}

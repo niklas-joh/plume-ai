@@ -9,6 +9,7 @@ import {
 	siteKeyFromUrl,
 	type RegisterMetric,
 } from './metrics';
+import { jsonResponse } from './http';
 
 export const REGISTRATION_RATE_LIMIT = 5; // max new registrations per IP per hour
 export const CHALLENGE_RATE_LIMIT = 20; // max challenge requests per IP per hour
@@ -324,11 +325,4 @@ function isValidUrl( url: string ): boolean {
 	} catch {
 		return false;
 	}
-}
-
-function jsonResponse( data: unknown, status = 200 ): Response {
-	return new Response( JSON.stringify( data ), {
-		status,
-		headers: { 'Content-Type': 'application/json' },
-	} );
 }

@@ -854,3 +854,32 @@ test( 'readVerifiedPng rejects keys outside the allow-list, symlinks, non-PNGs a
 		null
 	);
 } );
+
+test( 'pixel diff: a delta-5 colour change of a one-row border is changed', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 12, ( x, y ) =>
+		y === 4 ? LINE.map( ( v ) => v + 5 ) : border( 4 )( x, y )
+	);
+	assert.equal( pixelDiff( decodePng( base ), decodePng( pr ) ), true );
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+} );
+
+test( 'pixel diff: a faint (#fafafa) 1px border added on white is changed', () => {
+	const white = () => [ 255, 255, 255 ];
+	const base = encodePng( 720, 12, white );
+	const pr = encodePng( 720, 12, ( x, y ) =>
+		y === 6 ? [ 0xfa, 0xfa, 0xfa ] : white()
+	);
+	assert.equal( pixelDiff( decodePng( base ), decodePng( pr ) ), true );
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+} );
+
+test( 'readVerifiedPng rejects a viewport directory that is a symlink', () => {
+	const outside = tmp();
+	const png = encodePng( 2, 2, () => BG );
+	const sha = createHash( 'sha256' ).update( png ).digest( 'hex' );
+	fs.writeFileSync( path.join( outside, 'chat.png' ), png );
+	const dir = tmp();
+	fs.symlinkSync( outside, path.join( dir, 'desktop' ) );
+	assert.equal( readVerifiedPng( dir, 'desktop/chat.png', sha, DEF ), null );
+} );

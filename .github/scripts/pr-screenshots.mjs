@@ -340,7 +340,13 @@ export function decodePng( buf ) {
  * over the band (plus one row either side) must stay within SHIFT_EPSILON.
  * That is what a sub-pixel vertical shift of a thin border looks like:
  * anti-aliased intensity moves between neighbouring rows, none is added or
- * removed. Anything else is a change.
+ * removed. So, in addition, every column and channel whose delta exceeds
+ * NOISE_DELTA must have an opposite-sign delta of at least (largest delta −
+ * NOISE_DELTA) in the same window; a faint line added, removed or recoloured
+ * by a few levels fails that. Anything else is a change.
+ *
+ * Accepted limit: an isolated 1px line that moves by exactly one whole row is
+ * indistinguishable from sub-pixel snapping noise and passes as unchanged.
  *
  * @param {{width: number, height: number, data: Buffer}} a Baseline.
  * @param {{width: number, height: number, data: Buffer}} b PR capture.
@@ -380,11 +386,25 @@ export function pixelDiff( a, b ) {
 		const to = Math.min( a.height - 1, end + 1 );
 		for ( let i = 0; i < rowBytes; i++ ) {
 			let sum = 0;
+			let up = 0; // largest positive delta in the window
+			let down = 0; // largest negative delta, as a positive number
 			for ( let y = from; y <= to; y++ ) {
 				const o = y * rowBytes + i;
-				sum += b.data[ o ] - a.data[ o ];
+				const d = b.data[ o ] - a.data[ o ];
+				sum += d;
+				up = Math.max( up, d );
+				down = Math.max( down, -d );
 			}
 			if ( Math.abs( sum ) > SHIFT_EPSILON ) {
+				return true;
+			}
+			// Intensity that moved must have come from somewhere: a delta
+			// above the noise floor needs an opposite one nearly as large.
+			const peak = Math.max( up, down );
+			if (
+				peak > NOISE_DELTA &&
+				Math.min( up, down ) < peak - NOISE_DELTA
+			) {
 				return true;
 			}
 		}
@@ -395,8 +415,8 @@ export function pixelDiff( a, b ) {
 /**
  * Reads one screenshot with every check the untrusted inputs need.
  *
- * The key must be allow-listed by the screen definitions, the file must be a
- * regular file (lstat: no symlinks) of at most MAX_PNG_BYTES, start with the
+ * The key must be allow-listed by the screen definitions, its directory must
+ * resolve inside `rootDir`, the file must be a regular file (lstat: no symlinks) of at most MAX_PNG_BYTES, start with the
  * PNG signature, and hash to `expectedHash` (the manifest's or the hash taken
  * when the artefact was collected).
  *
@@ -413,6 +433,13 @@ export function readVerifiedPng( rootDir, key, expectedHash, def ) {
 	}
 	const file = path.join( rootDir, parsed.viewport, `${ parsed.id }.png` );
 	try {
+		// The viewport directory itself must not be a symlink out of rootDir.
+		if (
+			fs.realpathSync( path.dirname( file ) ) !==
+			path.join( fs.realpathSync( rootDir ), parsed.viewport )
+		) {
+			return null;
+		}
 		const st = fs.lstatSync( file );
 		if ( ! st.isFile() || st.size > MAX_PNG_BYTES ) {
 			return null;

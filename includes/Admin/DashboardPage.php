@@ -134,19 +134,21 @@ class DashboardPage {
 			),
 			// A disabled module's screen is not registered, so its URL is left out
 			// and the dashboard drops the tile instead of linking to "not allowed".
-			'urls'               => array_filter(
+			// Only the seo/images keys are conditional, so they are omitted
+			// explicitly rather than filtering the whole array for falsy values.
+			'urls'               => array_merge(
 				[
 					'chat'      => admin_url( 'admin.php?page=plume-chat' ),
 					'generator' => admin_url( 'admin.php?page=plume-generator' ),
-					'images'    => $modules->is_enabled( 'images' ) ? admin_url( 'admin.php?page=plume-images' ) : '',
-					'seo'       => $modules->is_enabled( 'seo' ) ? admin_url( 'admin.php?page=plume-seo' ) : '',
 					'usage'     => admin_url( 'admin.php?page=plume-usage' ),
 					'settings'  => admin_url( 'admin.php?page=plume-settings' ),
 					'posts'     => admin_url( 'edit.php' ),
 					'upgrade'   => Utm::tag( PLUME_WEBSITE_URL . '/pricing', 'dashboard' ),
 					'docs'      => Utm::tag( PLUME_WEBSITE_URL . '/docs', 'dashboard' ),
 					'support'   => Utm::tag( PLUME_WEBSITE_URL . '/support', 'dashboard' ),
-				]
+				],
+				$modules->is_enabled( 'images' ) ? [ 'images' => admin_url( 'admin.php?page=plume-images' ) ] : [],
+				$modules->is_enabled( 'seo' ) ? [ 'seo' => admin_url( 'admin.php?page=plume-seo' ) ] : []
 			),
 			'resourceUrls'       => [
 				'gettingStarted' => Utm::tag( PLUME_WEBSITE_URL . '/docs/getting-started', 'dashboard', 'getting_started' ),

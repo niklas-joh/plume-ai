@@ -113,7 +113,9 @@ class AdminMenu {
 	 */
 	public static function flow_urls(): array {
 		// Both screens are registered with `edit_posts` in register(), so this one
-		// check matches what the menu offers.
+		// capability check matches what the menu offers. Registration (and this
+		// mapping) is also conditional on is_enabled('seo'|'images'), so a disabled
+		// module's screen maps to '' even for a user with `edit_posts`.
 		$can     = current_user_can( 'edit_posts' );
 		$modules = new ModuleRegistry();
 

@@ -177,7 +177,9 @@ final class ContentGapsRestController {
 				'gaps'        => [
 					'description' => __( 'Count and first post for each gap type.', 'plume' ),
 					'type'        => 'object',
-					'properties'  => $gap_properties,
+					// stdClass when empty (SEO and Images both off) so the schema's
+					// `properties` serialises as `{}` rather than `[]`, matching the response.
+					'properties'  => [] === $gap_properties ? new \stdClass() : $gap_properties,
 					'readonly'    => true,
 				],
 				'computed_at' => [

@@ -1352,9 +1352,9 @@ async function handleChatProxyInner(
 		// write must not turn the reply into a 500. Hitting the Workers Free plan's
 		// daily KV write limit is the expected cause: the call goes unrecorded and
 		// the site is under-counted, which is accepted until the Durable Object
-		// counter (#312) replaces this read-modify-write. Not retried, so the KV
-		// op budget is unchanged. Logs the error name only: a message can carry
-		// key or payload detail.
+		// counter (#1121, see #665) replaces this read-modify-write. Not retried,
+		// so the KV op budget is unchanged. Logs the error name only: a message
+		// can carry key or payload detail.
 		try {
 			await updateUsage( siteToken, rawContribution, env, {
 				feature,

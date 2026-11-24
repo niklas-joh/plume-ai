@@ -97,7 +97,12 @@ final class UsageBreakdown {
 
 		$result = null;
 		if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
-			$result = self::normalise( json_decode( wp_remote_retrieve_body( $response ), true ) );
+			$body = json_decode( wp_remote_retrieve_body( $response ), true );
+			// Record the current month's site-wide `used` (#1107) separately from the
+			// parse, so normalise() stays a pure validate/transform. UsageTracker ignores
+			// any non-current month and any malformed figure.
+			self::record_site_used( $body );
+			$result = self::normalise( $body );
 		}
 
 		if ( null === $result ) {
@@ -113,9 +118,8 @@ final class UsageBreakdown {
 	 * Validate and normalise the Worker's response, which is not trusted.
 	 *
 	 * Keeps at most three well-formed months and only the known features, zero-fills
-	 * missing ones, and computes each month's total here (the Worker sends none).
-	 * The current month's site-wide `used` is recorded through UsageTracker, not
-	 * returned (#1107).
+	 * missing ones, and computes each month's total here (the Worker sends none). Pure:
+	 * the current month's `used` is recorded separately by get(), not here (#1107).
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $body Decoded response body.
@@ -157,11 +161,6 @@ final class UsageBreakdown {
 				$total['actions'] += $actions;
 			}
 
-			// Only the current month carries `used`; record_site_used() ignores any other month.
-			if ( isset( $entry['used'] ) ) {
-				UsageTracker::record_site_used( $entry['used'], $entry['month'] );
-			}
-
 			$months[] = [
 				'month'    => $entry['month'],
 				'recorded' => (bool) ( $entry['recorded'] ?? false ),
@@ -171,6 +170,29 @@ final class UsageBreakdown {
 		}
 
 		return [] === $months ? null : [ 'months' => $months ];
+	}
+
+	/**
+	 * Record the current month's site-wide `used` from the raw Worker response.
+	 *
+	 * The write side-effect kept out of normalise() (#1107). Only the current month
+	 * carries `used`; UsageTracker::record_site_used() validates the figure and the
+	 * month and ignores anything that is not the current UTC month, so the untrusted
+	 * body is forwarded as-is.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $body Decoded response body.
+	 * @return void
+	 */
+	private static function record_site_used( mixed $body ): void {
+		if ( ! is_array( $body ) || ! isset( $body['months'] ) || ! is_array( $body['months'] ) ) {
+			return;
+		}
+		foreach ( $body['months'] as $entry ) {
+			if ( is_array( $entry ) && isset( $entry['used'], $entry['month'] ) ) {
+				UsageTracker::record_site_used( $entry['used'], $entry['month'] );
+			}
+		}
 	}
 
 	/**

@@ -1469,7 +1469,7 @@ async function updateUsage(
 	//
 	// KV does not support atomic increments, so concurrent requests perform a
 	// non-atomic read-modify-write. Under burst load this can under-count credits.
-	// Replace with a Durable Object counter (tracked in issue #312) to make
+	// Replace with a Durable Object counter (tracked in issue #1121) to make
 	// enforcement fully atomic. NOT fixed by this migration — and this migration bills
 	// every agentic-loop iteration instead of just the turn's final call, so this path
 	// now runs more often per turn, marginally raising the race's likelihood.

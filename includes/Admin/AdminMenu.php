@@ -15,8 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
  *
- * The 'Upgrade' sub-menu is conditionally added only for free users; Pro
- * users see a clean menu without the upsell entry.
+ * The 'Upgrade' sub-menu is conditionally added only for free sites and only
+ * administrators see it; Pro users see a clean menu without the upsell entry.
  */
 class AdminMenu {
 
@@ -24,6 +24,7 @@ class AdminMenu {
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Upgrade needs `manage_options`.
 	 * @return void
 	 */
 	public static function register(): void {
@@ -53,13 +54,15 @@ class AdminMenu {
 			add_submenu_page( 'plume', __( 'Usage', 'plume' ), __( 'Usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
 		}
 
+		// Changing the site's plan is an administrator task. TierStatusPage::render()
+		// checks `manage_options` again in case the page is reached another way.
 		$tier = \Plume\Tiers\TierManager::get_user_tier();
 		if ( 'free' === $tier ) {
 			add_submenu_page(
 				'plume',
 				__( 'Upgrade', 'plume' ),
 				__( 'Upgrade ✦', 'plume' ),
-				'edit_posts',
+				'manage_options',
 				'plume-upgrade',
 				[ \Plume\Admin\TierStatusPage::class, 'render' ]
 			);

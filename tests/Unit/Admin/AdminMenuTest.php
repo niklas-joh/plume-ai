@@ -202,6 +202,30 @@ class AdminMenuTest extends TestCase {
 		$this->assertTrue( $upgrade_added, 'Upgrade submenu must be registered for free-tier users.' );
 	}
 
+	/**
+	 * The Upgrade screen changes the site's plan, so only administrators see it (#1103).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_adds_upgrade_submenu_with_manage_options_capability(): void {
+		$capability = null;
+
+		$this->stub_free_tier();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $cap, $menu_slug ) use ( &$capability ): void {
+				if ( 'plume-upgrade' === $menu_slug ) {
+					$capability = $cap;
+				}
+			}
+		);
+
+		AdminMenu::register();
+
+		$this->assertSame( 'manage_options', $capability );
+	}
+
 	public function test_register_omits_upgrade_submenu_for_pro_managed_tier(): void {
 		$upgrade_added = false;
 

@@ -424,4 +424,314 @@ class UsageTrackerTest extends TestCase {
 
 		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
 	}
+
+	// ── Site-wide used figure (#1107) ────────────────────────────────────────
+
+	/**
+	 * Stub the options get_usage() reads: the site tier and the site-wide used figure.
+	 *
+	 * @param mixed  $site_used Stored plume_site_used value, or null when the option is unset.
+	 * @param string $tier      Site tier.
+	 * @return void
+	 */
+	private function stub_site_used( mixed $site_used, string $tier = 'free' ): void {
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default = false ) use ( $site_used, $tier ) {
+				if ( 'plume_site_tier' === $key ) {
+					return $tier;
+				}
+				if ( UsageTracker::SITE_USED_OPTION === $key && null !== $site_used ) {
+					return $site_used;
+				}
+				return $default;
+			}
+		);
+		Functions\when( 'get_transient' )->justReturn( 100 );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_site_used_option_name_is_pinned(): void {
+		$this->assertSame( 'plume_site_used', UsageTracker::SITE_USED_OPTION );
+	}
+
+	/**
+	 * Another author's spend makes the site figure higher than this user's meta.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_uses_the_site_figure_when_it_is_higher(): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 85,
+			]
+		);
+		Functions\when( 'get_user_meta' )->justReturn( '10' );
+
+		$usage = UsageTracker::get_usage( 1 );
+
+		$this->assertSame( 85, $usage['used'] );
+		$this->assertSame( 15, $usage['remaining'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_keeps_the_user_meta_when_it_is_higher(): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 5,
+			]
+		);
+		Functions\when( 'get_user_meta' )->justReturn( '40' );
+
+		$this->assertSame( 40, UsageTracker::get_usage( 1 )['used'] );
+	}
+
+	/**
+	 * Last month's figure must never show as this month's usage.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_ignores_a_site_figure_from_another_month(): void {
+		$this->stub_site_used(
+			[
+				'month' => '1999_12',
+				'used'  => 99,
+			]
+		);
+		Functions\when( 'get_user_meta' )->justReturn( '10' );
+
+		$this->assertSame( 10, UsageTracker::get_usage( 1 )['used'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_falls_back_to_user_meta_when_the_option_is_missing(): void {
+		$this->stub_site_used( null );
+		Functions\when( 'get_user_meta' )->justReturn( '12' );
+
+		$this->assertSame( 12, UsageTracker::get_usage( 1 )['used'] );
+	}
+
+	/**
+	 * @dataProvider malformed_site_used
+	 * @since NEXT_VERSION
+	 * @param mixed $stored Malformed stored option.
+	 */
+	public function test_get_usage_ignores_a_malformed_site_figure( mixed $stored ): void {
+		$this->stub_site_used( $stored );
+		Functions\when( 'get_user_meta' )->justReturn( '12' );
+
+		$this->assertSame( 12, UsageTracker::get_usage( 1 )['used'] );
+	}
+
+	/**
+	 * @return array<string, array{0: mixed}>
+	 */
+	public static function malformed_site_used(): array {
+		return [
+			'string'        => [ 'garbage' ],
+			'missing used'  => [ [ 'month' => gmdate( 'Y_m' ) ] ],
+			'missing month' => [ [ 'used' => 90 ] ],
+			'non-int used'  => [
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 'ninety',
+				],
+			],
+		];
+	}
+
+	/**
+	 * Every admin screen calls get_usage(): it must never reach the Worker.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_makes_no_http_request(): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 50,
+			]
+		);
+		Functions\when( 'get_user_meta' )->justReturn( '10' );
+		Functions\expect( 'wp_remote_get' )->never();
+		Functions\expect( 'wp_remote_post' )->never();
+		Functions\expect( 'wp_remote_request' )->never();
+		Functions\expect( 'update_option' )->never();
+
+		UsageTracker::get_usage( 1 );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * Consumers (and the editor payload built on it) rely on this exact shape.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_key_set_is_unchanged_with_a_site_figure(): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 50,
+			]
+		);
+		Functions\when( 'get_user_meta' )->justReturn( '10' );
+
+		$this->assertSame( [ 'tier', 'used', 'limit', 'remaining', 'can_use' ], array_keys( UsageTracker::get_usage( 1 ) ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_record_site_used_stores_the_first_figure_of_the_month_non_autoloaded(): void {
+		$this->stub_site_used( null );
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 42,
+				],
+				false
+			)
+			->andReturn( true );
+
+		UsageTracker::record_site_used( 42, gmdate( 'Y-m' ) );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_record_site_used_replaces_a_figure_from_an_earlier_month_even_when_lower(): void {
+		$this->stub_site_used(
+			[
+				'month' => '1999_12',
+				'used'  => 400,
+			]
+		);
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 3,
+				],
+				false
+			)
+			->andReturn( true );
+
+		UsageTracker::record_site_used( 3, gmdate( 'Y-m' ) );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_record_site_used_raises_the_figure_within_the_month(): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 40,
+			]
+		);
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 41,
+				],
+				false
+			)
+			->andReturn( true );
+
+		UsageTracker::record_site_used( 41, gmdate( 'Y-m' ) );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * An out-of-order response (or a stale cached breakdown) must never lower it.
+	 *
+	 * @dataProvider not_higher
+	 * @since NEXT_VERSION
+	 * @param int $used Reported figure.
+	 */
+	public function test_record_site_used_never_writes_a_lower_or_equal_value( int $used ): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 40,
+			]
+		);
+		Functions\expect( 'update_option' )->never();
+
+		UsageTracker::record_site_used( $used, gmdate( 'Y-m' ) );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @return array<string, array{0: int}>
+	 */
+	public static function not_higher(): array {
+		return [
+			'lower' => [ 39 ],
+			'equal' => [ 40 ],
+		];
+	}
+
+	/**
+	 * A figure for a month other than the plugin's current UTC month (the Worker's
+	 * month-boundary case) is not stored.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_record_site_used_ignores_a_stale_month(): void {
+		$this->stub_site_used( null );
+		Functions\expect( 'update_option' )->never();
+
+		$previous = ( new \DateTimeImmutable( 'first day of last month', new \DateTimeZone( 'UTC' ) ) )->format( 'Y-m' );
+		UsageTracker::record_site_used( 90, $previous );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * The Worker's response is not trusted.
+	 *
+	 * @dataProvider invalid_reports
+	 * @since NEXT_VERSION
+	 * @param mixed $used  Reported figure.
+	 * @param mixed $month Reported month.
+	 */
+	public function test_record_site_used_ignores_invalid_input( mixed $used, mixed $month ): void {
+		$this->stub_site_used( null );
+		Functions\expect( 'update_option' )->never();
+
+		UsageTracker::record_site_used( $used, $month );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @return array<string, array{0: mixed, 1: mixed}>
+	 */
+	public static function invalid_reports(): array {
+		$month = gmdate( 'Y-m' );
+		return [
+			'missing used'      => [ null, $month ],
+			'non-numeric used'  => [ 'lots', $month ],
+			'negative used'     => [ -5, $month ],
+			'missing month'     => [ 10, null ],
+			'malformed month'   => [ 10, 'November' ],
+			'underscored month' => [ 10, gmdate( 'Y_m' ) ],
+		];
+	}
 }

@@ -77,6 +77,7 @@ class ProxyClient {
 	 *
 	 * @since 1.2.0
 	 * @since NEXT_VERSION Sends the 'surface' option to the Worker.
+	 * @since NEXT_VERSION Records the Worker's site-wide credits used (#1107).
 	 * @param array<array{role: string, content: string}> $messages  Chat message history.
 	 * @param string                                      $feature  Feature tag the Worker uses for credit-cost lookup: 'chat', 'generator', or 'seo'. Image generation routes through generate_image() → post() directly and never reaches chat().
 	 * @param array<string, mixed>                        $options   Supports 'model', 'max_tokens', 'system', 'tools', 'timeout' (seconds; defaults to PLUME_HTTP_TIMEOUT), 'surface' (plugin screen, Surface::VALUES; statistics only).
@@ -161,6 +162,8 @@ class ProxyClient {
 		$body = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
 
 		if ( 429 === $code ) {
+			// The Worker's site-wide total (#1107): a limit reached by another author shows here too.
+			UsageTracker::record_site_used( $body['used'] ?? null, $body['credits_month'] ?? null );
 			return new WP_Error( 'rate_limit_exceeded', __( 'Monthly usage limit reached.', 'plume' ) );
 		}
 
@@ -206,6 +209,13 @@ class ProxyClient {
 		// The per-iteration ProxyClient call must not additionally log them here.
 		if ( isset( $body['credits_charged'] ) && 'chat' !== $feature ) {
 			UsageTracker::log_usage( (int) $body['credits_charged'], $user_id );
+		}
+
+		// Every managed feature goes through here, so this one call keeps the site-wide
+		// figure current for all of them (#1107). Unlike log_usage() above it is a
+		// running total, so recording it on every agentic-loop iteration is correct.
+		if ( isset( $body['credits_used'] ) ) {
+			UsageTracker::record_site_used( $body['credits_used'], $body['credits_month'] ?? null );
 		}
 
 		return $body;

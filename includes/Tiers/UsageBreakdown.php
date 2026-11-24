@@ -114,6 +114,8 @@ final class UsageBreakdown {
 	 *
 	 * Keeps at most three well-formed months and only the known features, zero-fills
 	 * missing ones, and computes each month's total here (the Worker sends none).
+	 * The current month's site-wide `used` is recorded through UsageTracker, not
+	 * returned (#1107).
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $body Decoded response body.
@@ -153,6 +155,11 @@ final class UsageBreakdown {
 
 				$total['credits'] += $credits;
 				$total['actions'] += $actions;
+			}
+
+			// Only the current month carries `used`; record_site_used() ignores any other month.
+			if ( isset( $entry['used'] ) ) {
+				UsageTracker::record_site_used( $entry['used'], $entry['month'] );
 			}
 
 			$months[] = [

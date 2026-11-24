@@ -155,6 +155,9 @@ class SeoStatusFieldTest extends TestCase {
 		$this->assertSame( 'New description', $second['og_description']['value'] );
 		$this->assertSame( 'New alt', $second['alt_text']['value'] );
 
+		// Guards against regressing to a plugin-side cache: production writes nothing to
+		// wp_cache_set, so $cache stays empty and this loop body never runs today. It fails
+		// only if a future change starts persisting a stale seo_status_meta_ entry (#1105).
 		foreach ( $cache as $group => $entries ) {
 			foreach ( array_keys( $entries ) as $key ) {
 				$this->assertStringStartsNotWith( 'seo_status_meta_', (string) $key, "Unexpected cache write in group '{$group}'." );

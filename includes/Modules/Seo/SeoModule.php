@@ -540,11 +540,8 @@ class SeoModule {
 		// Read meta directly: core's post_meta object cache already caches these values,
 		// primes them for REST collections and invalidates them on every meta add/update/delete.
 		// A separate plugin cache only served stale values under persistent object caches (#1105).
-		$yoast_title = \get_post_meta( $post_id, '_yoast_wpseo_title', true );
-		$meta_title  = (string) ( $yoast_title ? $yoast_title : \get_post_meta( $post_id, 'rank_math_title', true ) );
-
-		$yoast_desc     = \get_post_meta( $post_id, '_yoast_wpseo_metadesc', true );
-		$og_description = (string) ( $yoast_desc ? $yoast_desc : \get_post_meta( $post_id, 'rank_math_description', true ) );
+		$meta_title     = self::first_meta( $post_id, '_yoast_wpseo_title', 'rank_math_title' );
+		$og_description = self::first_meta( $post_id, '_yoast_wpseo_metadesc', 'rank_math_description' );
 
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id
@@ -571,5 +568,22 @@ class SeoModule {
 				'value'  => $alt_text,
 			],
 		];
+	}
+
+	/**
+	 * Return the first non-empty meta value from the Yoast key, falling back to Rank Math.
+	 *
+	 * Keeps the two-provider fallback in one place so title and description stay in sync.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id       Post whose meta is read.
+	 * @param string $yoast_key     Yoast SEO meta key, tried first.
+	 * @param string $rank_math_key Rank Math meta key, used when the Yoast value is empty.
+	 * @return string The resolved meta value, or an empty string when neither is set.
+	 */
+	private static function first_meta( int $post_id, string $yoast_key, string $rank_math_key ): string {
+		$yoast = \get_post_meta( $post_id, $yoast_key, true );
+
+		return (string) ( $yoast ? $yoast : \get_post_meta( $post_id, $rank_math_key, true ) );
 	}
 }

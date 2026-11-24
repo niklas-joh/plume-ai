@@ -121,6 +121,31 @@ class ContentGapsRestTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Gaps fixed on a disabled module's screen are left out of the response and
+	 * the schema; the cached counts and the total are unchanged (#1106).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_gaps_of_disabled_modules_are_omitted(): void {
+		self::factory()->post->create();
+		wp_set_current_user( self::$editor_user_id );
+
+		update_option( 'plume_modules', [ 'seo' => false ] );
+		$data = $this->rest_do( 'GET', self::ROUTE )->get_data();
+
+		$this->assertSame( [ 'featured_image' ], array_keys( $data['gaps'] ) );
+		$this->assertSame( 1, $data['total'] );
+		$schema = $this->rest_do( 'OPTIONS', self::ROUTE )->get_data()['schema'];
+		$this->assertSame( [ 'featured_image' ], array_keys( $schema['properties']['gaps']['properties'] ) );
+
+		update_option( 'plume_modules', [ 'images' => false ] );
+		$data = $this->rest_do( 'GET', self::ROUTE )->get_data();
+
+		$this->assertSame( [ 'seo_fields', 'meta_description', 'seo_title' ], array_keys( $data['gaps'] ) );
+	}
+
+	/**
 	 * OPTIONS exposes the route-level schema.
 	 *
 	 * @return void

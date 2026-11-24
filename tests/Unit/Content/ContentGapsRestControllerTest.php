@@ -19,6 +19,7 @@ class ContentGapsRestControllerTest extends TestCase {
 		Monkey\setUp();
 		ContentGaps::reset_request_state();
 		Functions\when( '__' )->returnArg();
+		$this->stub_modules( [] );
 
 		global $wpdb;
 		$this->previous_wpdb = $wpdb;
@@ -64,6 +65,17 @@ class ContentGapsRestControllerTest extends TestCase {
 		];
 		$key   = md5( (string) json_encode( ContentGaps::build_scope( 1 ) ) );
 		Functions\when( 'get_transient' )->justReturn( [ $key => $entry ] );
+	}
+
+	/**
+	 * Stub the plume_modules option.
+	 *
+	 * @param array<string, bool> $modules Stored module state.
+	 */
+	private function stub_modules( array $modules ): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => 'plume_modules' === $key ? $modules : $default
+		);
 	}
 
 	private function stub_posts( array $titles ): void {
@@ -227,5 +239,65 @@ class ContentGapsRestControllerTest extends TestCase {
 
 		ContentGapsRestController::register_routes();
 		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * Gaps fixed on a disabled module's screen are left out, so the dashboard
+	 * never links to a screen that is not registered (#1106).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_seo_gaps_are_omitted_when_the_seo_module_is_disabled(): void {
+		$this->serve_cached(
+			[
+				'seo_title'      => [ 'count' => 2, 'first_post_id' => 790 ],
+				'featured_image' => [ 'count' => 1, 'first_post_id' => 812 ],
+			],
+			time()
+		);
+		$this->stub_modules( [ 'seo' => false ] );
+		$this->stub_posts( [ 812 => 'Spring', 790 => 'About' ] );
+		Functions\when( 'get_edit_post_link' )->alias( fn( $id ) => "http://example.test/wp-admin/post.php?post={$id}&action=edit" );
+		// Only the post linked from a returned gap is primed.
+		Functions\expect( '_prime_post_caches' )->once()->with( [ 812 ], false, false );
+
+		$data = $this->handle();
+
+		$this->assertSame( [ 'featured_image' ], array_keys( $data['gaps'] ) );
+		$this->assertSame( 812, $data['gaps']['featured_image']['first_post']['id'] );
+		$this->assertSame( 40, $data['total'] );
+		$this->assertSame( [ 'featured_image' ], array_keys( ContentGapsRestController::get_schema()['properties']['gaps']['properties'] ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_featured_image_gap_is_omitted_when_the_images_module_is_disabled(): void {
+		$this->serve_cached( [], time() );
+		$this->stub_modules( [ 'images' => false ] );
+
+		$data = $this->handle();
+
+		$this->assertSame( [ 'seo_fields', 'meta_description', 'seo_title' ], array_keys( $data['gaps'] ) );
+		$this->assertEqualsCanonicalizing(
+			array_keys( $data['gaps'] ),
+			array_keys( ContentGapsRestController::get_schema()['properties']['gaps']['properties'] )
+		);
+	}
+
+	/**
+	 * With both modules off there is nothing to fix: an empty gaps object.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_gaps_are_empty_when_seo_and_images_are_disabled(): void {
+		$this->serve_cached( [ 'seo_title' => [ 'count' => 2, 'first_post_id' => 790 ] ], time() );
+		$this->stub_modules( [ 'seo' => false, 'images' => false ] );
+		Functions\expect( '_prime_post_caches' )->never();
+
+		$data = $this->handle();
+
+		$this->assertSame( [], $data['gaps'] );
+		$this->assertSame( 40, $data['total'] );
 	}
 }

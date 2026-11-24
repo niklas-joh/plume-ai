@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\ModuleRegistry;
+
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
  *
@@ -24,10 +26,12 @@ class AdminMenu {
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Upgrade needs `manage_options`.
+	 * @since NEXT_VERSION Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
 	 * @return void
 	 */
 	public static function register(): void {
+		$modules = new ModuleRegistry();
+
 		add_menu_page(
 			__( 'Plume AI — Write and Design', 'plume' ),
 			__( 'Plume AI', 'plume' ),
@@ -43,14 +47,19 @@ class AdminMenu {
 		add_submenu_page( 'plume', __( 'Dashboard', 'plume' ), __( 'Dashboard', 'plume' ), 'edit_posts', 'plume', [ DashboardPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
-		add_submenu_page( 'plume', __( 'SEO', 'plume' ), __( 'SEO', 'plume' ), 'edit_posts', 'plume-seo', [ SeoPage::class, 'render' ] );
-		add_submenu_page( 'plume', __( 'Images', 'plume' ), __( 'Images', 'plume' ), 'edit_posts', 'plume-images', [ ImagesPage::class, 'render' ] );
+		// A disabled module loads no assets or REST routes, so its screen is not listed.
+		if ( $modules->is_enabled( 'seo' ) ) {
+			add_submenu_page( 'plume', __( 'SEO', 'plume' ), __( 'SEO', 'plume' ), 'edit_posts', 'plume-seo', [ SeoPage::class, 'render' ] );
+		}
+		if ( $modules->is_enabled( 'images' ) ) {
+			add_submenu_page( 'plume', __( 'Images', 'plume' ), __( 'Images', 'plume' ), 'edit_posts', 'plume-images', [ ImagesPage::class, 'render' ] );
+		}
 		add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-settings', [ SettingsPage::class, 'render' ] );
 
 		// The Usage screen's REST endpoint needs `manage_options`, so the screen
 		// does too. It is only listed while the Usage module (which enqueues its
 		// assets and registers the endpoint) is enabled.
-		if ( ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'usage' ) ) {
+		if ( $modules->is_enabled( 'usage' ) ) {
 			add_submenu_page( 'plume', __( 'Usage', 'plume' ), __( 'Usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
 		}
 
@@ -97,17 +106,20 @@ class AdminMenu {
 	 * only decodes top-level scalars, so they use esc_url_raw(): esc_url() would
 	 * leave `&#038;` in the URL for JS to use as-is.
 	 *
+	 * A disabled module's screen is not registered, so it maps to '' as well.
+	 *
 	 * @since NEXT_VERSION
 	 * @return array{seo: string, images: string} Screen key => admin URL, or '' when unavailable.
 	 */
 	public static function flow_urls(): array {
 		// Both screens are registered with `edit_posts` in register(), so this one
 		// check matches what the menu offers.
-		$can = current_user_can( 'edit_posts' );
+		$can     = current_user_can( 'edit_posts' );
+		$modules = new ModuleRegistry();
 
 		return [
-			'seo'    => $can ? esc_url_raw( admin_url( 'admin.php?page=plume-seo' ) ) : '',
-			'images' => $can ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
+			'seo'    => ( $can && $modules->is_enabled( 'seo' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-seo' ) ) : '',
+			'images' => ( $can && $modules->is_enabled( 'images' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
 		];
 	}
 

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\ModuleRegistry;
 use Plume\Core\RestApi;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -87,15 +88,20 @@ final class ContentGapsRestController {
 	 * is null when the count is 0, the post no longer exists, or the user cannot
 	 * edit it. `first_post.title` is plain text: render it as text, never as HTML.
 	 *
+	 * Gaps whose screen belongs to a disabled module are omitted, since that
+	 * screen is not registered. `total` still counts every post in scope.
+	 *
 	 * @since NEXT_VERSION
 	 * @param WP_REST_Request $request Incoming request.
 	 * @return WP_REST_Response
 	 */
 	public static function handle( WP_REST_Request $request ): WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
-		$data = ContentGaps::get_for_user( get_current_user_id() );
+		$data  = ContentGaps::get_for_user( get_current_user_id() );
+		$types = self::enabled_gap_types();
 
 		$ids = [];
-		foreach ( $data['gaps'] as $gap ) {
+		foreach ( $types as $type ) {
+			$gap = $data['gaps'][ $type ];
 			if ( $gap['count'] > 0 && null !== $gap['first_post_id'] ) {
 				$ids[] = $gap['first_post_id'];
 			}
@@ -106,8 +112,9 @@ final class ContentGapsRestController {
 		}
 
 		$gaps = [];
-		foreach ( ContentGaps::GAP_TYPES as $type ) {
-			// get_for_user() always returns every GAP_TYPES key, so no fallback is needed.
+		foreach ( $types as $type ) {
+			// get_for_user() returns every GAP_TYPES key whatever the module toggles, so
+			// the cache is shared; this response leaves out the gaps of disabled modules.
 			$gap = $data['gaps'][ $type ];
 
 			$gaps[ $type ] = [
@@ -139,7 +146,7 @@ final class ContentGapsRestController {
 	 */
 	public static function get_schema(): array {
 		$gap_properties = [];
-		foreach ( ContentGaps::GAP_TYPES as $type ) {
+		foreach ( self::enabled_gap_types() as $type ) {
 			$gap_properties[ $type ] = self::gap_schema();
 		}
 
@@ -180,6 +187,25 @@ final class ContentGapsRestController {
 				],
 			],
 		];
+	}
+
+	/**
+	 * Gap types whose fixing screen's module is enabled, in GAP_TYPES order.
+	 *
+	 * SCREENS values are module slugs ('seo', 'images').
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	private static function enabled_gap_types(): array {
+		$modules = new ModuleRegistry();
+
+		return array_values(
+			array_filter(
+				ContentGaps::GAP_TYPES,
+				static fn( string $type ): bool => $modules->is_enabled( self::SCREENS[ $type ] )
+			)
+		);
 	}
 
 	/**

@@ -253,6 +253,24 @@ class ToolExecutorTest extends TestCase {
 		$this->assertStringContainsString( 'post_id', $result['error'] );
 	}
 
+	/**
+	 * The executor, not only the tool list, refuses SEO while the module is off (#1106).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_seo_meta_returns_error_when_seo_module_is_disabled(): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => 'plume_modules' === $key ? [ 'seo' => false ] : $default
+		);
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\expect( 'get_post' )->never();
+
+		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+
+		$this->assertArrayHasKey( 'error', $result );
+		$this->assertStringContainsString( 'SEO module', $result['error'] );
+	}
+
 	public function test_execute_accepts_a_surface_without_changing_tool_results(): void {
 		Functions\when( 'absint' )->justReturn( 0 );
 		Functions\when( '__' )->alias( fn( $s ) => $s );

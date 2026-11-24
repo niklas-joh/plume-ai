@@ -297,7 +297,8 @@ class ContentGapsRestControllerTest extends TestCase {
 
 		$data = $this->handle();
 
-		$this->assertSame( [], $data['gaps'] );
+		$this->assertEquals( new \stdClass(), $data['gaps'] );
+		$this->assertSame( '{}', wp_json_encode( $data['gaps'] ) );
 		$this->assertSame( 40, $data['total'] );
 	}
 }

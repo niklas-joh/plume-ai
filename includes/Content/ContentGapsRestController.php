@@ -131,7 +131,8 @@ final class ContentGapsRestController {
 				'scope'       => $data['scope'],
 				'post_types'  => $data['post_types'],
 				'total'       => (int) $data['total'],
-				'gaps'        => $gaps,
+				// stdClass when empty (SEO and Images both off) so JSON has `{}`, matching the object schema.
+				'gaps'        => [] === $gaps ? new \stdClass() : $gaps,
 				'computed_at' => gmdate( 'c', (int) $data['computed_at'] ),
 			],
 			200

@@ -733,6 +733,7 @@ describe( 'GET /v1/usage-breakdown', () => {
 		months: Array< {
 			month: string;
 			recorded: boolean;
+			used?: number;
 			features: Record< string, { credits: number; actions: number } >;
 		} >;
 	};
@@ -789,6 +790,8 @@ describe( 'GET /v1/usage-breakdown', () => {
 				{
 					month: '2026-01',
 					recorded: true,
+					// #1107: ceil of the seeded '1.5' running total; current month only.
+					used: 2,
 					features: { ...zeros, chat: { credits: 42, actions: 17 } },
 				},
 				{
@@ -836,6 +839,8 @@ describe( 'GET /v1/usage-breakdown', () => {
 		expect( body.months[ 0 ] ).toEqual( {
 			month: currentMonthKey(),
 			recorded: false,
+			// The running total is reported even without a breakdown.
+			used: 43,
 			features: zeros,
 		} );
 	} );
@@ -870,11 +875,36 @@ describe( 'GET /v1/usage-breakdown', () => {
 		const body = await getBreakdown( env, breakdownRequest() );
 		expect( body.months ).toHaveLength( 3 );
 		expect( body.months[ 0 ].recorded ).toBe( false );
+		// An unknown total is left out, never reported as 0.
+		expect( body.months[ 0 ] ).not.toHaveProperty( 'used' );
 		expect( warn ).toHaveBeenCalledTimes( 1 );
 		expect( warn ).toHaveBeenCalledWith( 'usage_breakdown: read failed', {
 			month: currentMonthKey(),
 		} );
 		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( TOKEN_A );
+	} );
+
+	it( '#1107: reports the current month’s rounded-up running total as used, and only for that month', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const [ current, previous ] = recentMonthKeys( new Date() );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, current ), '87.2', {
+			metadata: FULL_BREAKDOWN,
+		} );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, previous ), '300' );
+
+		const body = await getBreakdown( env, breakdownRequest() );
+		expect( body.months[ 0 ].month ).toBe( current );
+		expect( body.months[ 0 ].used ).toBe( 88 );
+		expect( body.months[ 1 ] ).not.toHaveProperty( 'used' );
+		expect( body.months[ 2 ] ).not.toHaveProperty( 'used' );
+	} );
+
+	it( '#1107: reports used 0 for a current month with no usage yet', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const body = await getBreakdown( env, breakdownRequest() );
+		expect( body.months[ 0 ].used ).toBe( 0 );
 	} );
 
 	it( 'answers a pro_byok site with unrecorded months', async () => {

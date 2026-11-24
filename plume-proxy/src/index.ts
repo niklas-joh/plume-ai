@@ -1248,6 +1248,9 @@ async function handleChatProxyInner(
 					// for display so this doesn't surface a fractional credit count.
 					used: Math.ceil( rateLimitCheck.used ),
 					limit: rateLimitCheck.limit,
+					// The month `used` belongs to, so the plugin can store it as the
+					// site-wide figure without guessing (#1107).
+					credits_month: rateLimitCheck.month,
 				},
 				429
 			);
@@ -1358,6 +1361,12 @@ async function handleChatProxyInner(
 			content: normalized.content,
 			usage: normalized.usage,
 			credits_charged: creditsCharged,
+			// Site-wide post-charge total (all users), so the plugin can show the
+			// figure the Worker enforces (#1107). Labelled with the month that was
+			// read: at a UTC month boundary updateUsage() may charge the new month,
+			// and the plugin then ignores this stale-month figure.
+			credits_used: metric.creditsUsedAfter,
+			credits_month: rateLimitCheck.month,
 			model: route.model,
 		};
 		if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
@@ -1426,14 +1435,15 @@ async function checkRateLimit(
 	siteToken: string,
 	tier: ProxyTier,
 	env: Env
-): Promise< { allowed: boolean; used: number; limit: number } > {
+): Promise< { allowed: boolean; used: number; limit: number; month: string } > {
 	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
-	const key = `usage:${ siteToken }:${ getCurrentMonth() }`;
+	const month = getCurrentMonth();
+	const key = `usage:${ siteToken }:${ month }`;
 	// Stored (and read here) as a float, not a rounded integer — see updateUsage()'s
 	// comment. `used` is the precise raw running total, reused by handleChatProxy()'s
 	// delta-of-cumulative-ceiling billing so it doesn't need a second KV read.
 	const used = parseFloat( ( await env.USAGE_KV.get( key ) ) ?? '0' );
-	return { allowed: used < limit, used, limit };
+	return { allowed: used < limit, used, limit, month };
 }
 
 async function updateUsage(

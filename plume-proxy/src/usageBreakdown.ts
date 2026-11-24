@@ -97,6 +97,11 @@ export interface UsageCharge {
 export interface BreakdownMonth {
 	month: string;
 	recorded: boolean;
+	/**
+	 * Site-wide credits used, rounded up from the stored running total (#1107).
+	 * Current month only, and left out when its read failed.
+	 */
+	used?: number;
 	features: Record< Feature, FeatureTally >;
 }
 
@@ -295,6 +300,9 @@ export function countsAsAction( feature: Feature, messages: unknown ): boolean {
  * month reports that month as unrecorded rather than failing the request; the
  * log carries the month only, never the token or key.
  *
+ * The current month also carries `used`, the running total from the value that
+ * same read already returns, so it costs no extra KV operation (#1107).
+ *
  * @since NEXT_VERSION
  * @param {Request} request Incoming request (Bearer site token).
  * @param {Env}     env     Worker environment.
@@ -314,22 +322,39 @@ export async function handleUsageBreakdown(
 	const stored = await Promise.all(
 		monthKeys.map( async ( month ) => {
 			try {
-				const { metadata } = await env.USAGE_KV.getWithMetadata(
+				const { value, metadata } = await env.USAGE_KV.getWithMetadata(
 					usageKey( siteToken, month )
 				);
-				return parseUsageMetadata( metadata );
+				return {
+					breakdown: parseUsageMetadata( metadata ),
+					used: toUsed( value ),
+				};
 			} catch {
 				// eslint-disable-next-line no-console
 				console.warn( 'usage_breakdown: read failed', { month } );
-				return null;
+				return { breakdown: null, used: null };
 			}
 		} )
 	);
 
-	const months: BreakdownMonth[] = monthKeys.map( ( month, i ) =>
-		toMonthEntry( month, stored[ i ] )
-	);
+	const months: BreakdownMonth[] = monthKeys.map( ( month, i ) => {
+		const entry = toMonthEntry( month, stored[ i ].breakdown );
+		// Index 0 is the current month: the only one the plugin compares against.
+		const used = stored[ i ].used;
+		return i === 0 && used !== null ? { ...entry, used } : entry;
+	} );
 	return jsonResponse( { months }, 200 );
+}
+
+/**
+ * Round a stored running total up to whole credits, as every displayed figure is.
+ *
+ * @param {string|null} value Raw KV value (a float string), or null when unset.
+ * @return {number|null} Whole credits; 0 when unset; null when not a finite number.
+ */
+function toUsed( value: string | null ): number | null {
+	const total = parseFloat( value ?? '0' );
+	return Number.isFinite( total ) ? Math.max( 0, Math.ceil( total ) ) : null;
 }
 
 function toMonthEntry(

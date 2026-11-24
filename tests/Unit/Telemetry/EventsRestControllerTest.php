@@ -107,4 +107,26 @@ class EventsRestControllerTest extends TestCase {
 		$this->assertArrayNotHasKey( 'extra', $queue[0] );
 		$this->assertSame( [], $h->posts );
 	}
+
+	public function test_low_credits_click_on_usage_screen_is_queued_while_active(): void {
+		$h = TelemetryHarness::install();
+		$h->consent_yes();
+		EventsRestController::handle(
+			$this->request( 'upgrade_click', [ 'placement' => 'low_credits', 'screen' => 'usage', 'plan' => 'pricing' ] )
+		);
+		$queue = $h->flush();
+		$this->assertSame( 'upgrade_click', $queue[0]['name'] );
+		$this->assertSame( 'low_credits', $queue[0]['placement'] );
+		$this->assertSame( 'usage', $queue[0]['screen'] );
+	}
+
+	public function test_low_credits_click_is_not_queued_without_consent(): void {
+		$h        = TelemetryHarness::install();
+		$response = EventsRestController::handle(
+			$this->request( 'upgrade_click', [ 'placement' => 'low_credits', 'screen' => 'usage', 'plan' => 'pricing' ] )
+		);
+		$this->assertSame( 202, $response->get_status() );
+		Telemetry::persist();
+		$this->assertSame( [], $h->queue() );
+	}
 }

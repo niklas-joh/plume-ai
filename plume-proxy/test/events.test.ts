@@ -274,6 +274,8 @@ describe( 'slot layout', () => {
 		[ 'onboarding_step', { step: 'providers', action: 'viewed' }, { 10: 'providers', 11: 'viewed' } ],
 		[ 'onboarding_done', { route: 'managed' }, { 5: 'managed' } ],
 		[ 'upgrade_click', { placement: 'onboarding', screen: 'dashboard', plan: 'pricing' }, { 10: 'onboarding', 11: 'dashboard', 12: 'pricing' } ],
+		[ 'upgrade_click', { placement: 'low_credits', screen: 'usage', plan: 'pricing' }, { 10: 'low_credits', 11: 'usage', 12: 'pricing' } ],
+		[ 'upgrade_click', { placement: 'out_of_credits', screen: 'usage', plan: 'pricing' }, { 10: 'out_of_credits', 11: 'usage', 12: 'pricing' } ],
 		[ 'deactivated', {}, {} ],
 	] )( 'builds a %s datapoint', ( name, fields, expectedBlobs ) => {
 		const dp = buildEventDataPoint( INSTALL_ID, '2.3.0', {
@@ -360,6 +362,21 @@ describe( 'validateBatch', () => {
 			attempts: 1,
 			image_count: 0,
 		} );
+	} );
+
+	it( 'keeps the low_credits placement and usage screen on upgrade_click, and blanks unknown ones', () => {
+		const result = validateBatch(
+			batch( [
+				{ name: 'upgrade_click', ts: NOW, placement: 'low_credits', screen: 'usage', plan: 'pricing' },
+				{ name: 'upgrade_click', ts: NOW, placement: 'sidebar_nag', screen: 'billing', plan: 'pricing' },
+			] ),
+			NOW
+		);
+		if ( ! result.ok ) {
+			throw new Error( 'expected ok' );
+		}
+		expect( result.events[ 0 ].fields ).toEqual( { placement: 'low_credits', screen: 'usage', plan: 'pricing' } );
+		expect( result.events[ 1 ].fields ).toEqual( { placement: '', screen: '', plan: 'pricing' } );
 	} );
 
 	it( 'keeps the exact ts (floored to the second) and drops events outside the window', () => {

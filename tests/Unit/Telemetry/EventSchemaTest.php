@@ -35,6 +35,33 @@ class EventSchemaTest extends TestCase {
 		$this->assertSame( 'surface', array_key_last( EventSchema::SPEC['ai_request'] ) );
 	}
 
+	public function test_upgrade_click_accepts_low_credits_placement_and_usage_screen(): void {
+		$this->assertSame(
+			[
+				'placement' => 'low_credits',
+				'screen'    => 'usage',
+			],
+			EventSchema::sanitise( 'upgrade_click', [ 'placement' => 'low_credits', 'screen' => 'usage' ] )
+		);
+		$this->assertSame(
+			[
+				'placement' => 'out_of_credits',
+				'screen'    => 'usage',
+			],
+			EventSchema::sanitise( 'upgrade_click', [ 'placement' => 'out_of_credits', 'screen' => 'usage' ] )
+		);
+	}
+
+	public function test_upgrade_click_still_blanks_unknown_placement_and_screen(): void {
+		$this->assertSame(
+			[
+				'placement' => '',
+				'screen'    => '',
+			],
+			EventSchema::sanitise( 'upgrade_click', [ 'placement' => 'sidebar_nag', 'screen' => 'billing' ] )
+		);
+	}
+
 	public function test_ints_are_clamped_and_fall_back_to_the_default(): void {
 		$clean = EventSchema::sanitise(
 			'ai_request',

@@ -133,7 +133,7 @@ final class UsageBreakdown {
 				break;
 			}
 			if ( ! is_array( $entry ) || ! isset( $entry['month'] ) || ! is_string( $entry['month'] )
-				|| 1 !== preg_match( '/^\d{4}-(0[1-9]|1[0-2])$/', $entry['month'] ) ) {
+				|| 1 !== preg_match( WorkerConfig::MONTH_KEY_PATTERN, $entry['month'] ) ) {
 				continue;
 			}
 

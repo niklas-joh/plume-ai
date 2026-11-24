@@ -226,7 +226,7 @@ class UsageTracker {
 		if ( null === $used ) {
 			return;
 		}
-		if ( ! is_string( $credits_month ) || 1 !== preg_match( '/^\d{4}-(0[1-9]|1[0-2])$/', $credits_month ) ) {
+		if ( ! is_string( $credits_month ) || 1 !== preg_match( WorkerConfig::MONTH_KEY_PATTERN, $credits_month ) ) {
 			return;
 		}
 

@@ -201,6 +201,57 @@ async function prepare(
 }
 
 /**
+ * Elements whose box must sit on whole CSS pixels (#1120). A fractional
+ * header height (e.g. 11px × line-height 1.2 = 13.2px) puts every border
+ * below it on a sub-pixel, and anti-aliasing of those borders flips between
+ * runs, so untouched screens showed up as changed.
+ */
+const WHOLE_PIXEL = {
+	height: [ '.plume-page-header' ],
+	top: [
+		'.plume-page-header',
+		'.plume-generator__card',
+		'.plume-usage__stat-card',
+		'.plume-post-list',
+	],
+};
+
+/**
+ * Fails the shot when a header height or a key card top is not a whole pixel.
+ *
+ * Only elements present on the screen are checked.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string} id Screen id, for the failure message.
+ * @return {Promise<void>}
+ */
+async function assertWholePixelLayout( page, id ) {
+	const problems = await page.evaluate( ( spec ) => {
+		const out = [];
+		const fractional = ( v ) => Math.abs( v - Math.round( v ) ) > 0.01;
+		for ( const [ edge, selectors ] of Object.entries( spec ) ) {
+			for ( const selector of selectors ) {
+				for ( const el of document.querySelectorAll( selector ) ) {
+					const rect = el.getBoundingClientRect();
+					const value =
+						edge === 'top' ? rect.top + window.scrollY : rect.height;
+					if ( fractional( value ) ) {
+						out.push( `${ selector } ${ edge } ${ value }px` );
+					}
+				}
+			}
+		}
+		return out;
+	}, WHOLE_PIXEL );
+	expect(
+		problems,
+		`sub-pixel layout on "${ id }" (borders below it anti-alias differently between runs): ${ problems.join(
+			', '
+		) } — give the element above an integer line-height or size`
+	).toEqual( [] );
+}
+
+/**
  * Waits until the page is visually settled and writes the screenshot.
  *
  * @param {import('@playwright/test').Page}     page
@@ -249,6 +300,8 @@ async function shoot(
 		) } — add a fixture in screens.spec.js`
 	).toEqual( [] );
 
+	await assertWholePixelLayout( page, id );
+
 	await page.screenshot( {
 		path: path.join( OUT, testInfo.project.name, `${ id }.png` ),
 		fullPage,
@@ -259,4 +312,11 @@ async function shoot(
 	} );
 }
 
-module.exports = { prepare, shoot, json, restRoute, OUT };
+module.exports = {
+	prepare,
+	shoot,
+	json,
+	restRoute,
+	assertWholePixelLayout,
+	OUT,
+};

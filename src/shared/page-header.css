@@ -12,6 +12,13 @@
 	padding-block: var(--space-4);
 	padding-inline-end: var(--plume-screen-gutter);
 	font-family: var(--font-sans);
+
+	/* Whole pixels (#1120): WordPress sets body to 13px / 1.4em, which every
+	   descendant inherits as 18.2px (notices, headings, icon lines). Each such
+	   line put the borders below it on a sub-pixel, and their anti-aliasing
+	   flickered between screenshot runs. Elements with their own line-height
+	   are unaffected. */
+	line-height: 18px;
 	color: var(--color-text-primary);
 }
 

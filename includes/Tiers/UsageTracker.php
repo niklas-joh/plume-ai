@@ -68,6 +68,16 @@ class UsageTracker {
 	public const SITE_USED_OPTION = 'plume_site_used';
 
 	/**
+	 * Largest site-wide figure accepted from the Worker.
+	 *
+	 * Far above any real monthly allowance. A higher value can only be corrupt, and
+	 * since the stored figure never decreases within a month it would otherwise stick.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SITE_USED_MAX = 10_000_000;
+
+	/**
 	 * Returns the wp_usermeta key for the current calendar month's token counter.
 	 *
 	 * Centralises the key format so all consumers derive it from a single place —
@@ -212,7 +222,8 @@ class UsageTracker {
 	 * @return void
 	 */
 	public static function record_site_used( mixed $used, mixed $credits_month ): void {
-		if ( ! is_numeric( $used ) || (int) $used < 0 ) {
+		$used = self::to_site_used( $used );
+		if ( null === $used ) {
 			return;
 		}
 		if ( ! is_string( $credits_month ) || 1 !== preg_match( '/^\d{4}-(0[1-9]|1[0-2])$/', $credits_month ) ) {
@@ -225,7 +236,6 @@ class UsageTracker {
 			return;
 		}
 
-		$used   = (int) $used;
 		$stored = self::read_site_used_option();
 		if ( null !== $stored && $stored['month'] === $month && $used <= $stored['used'] ) {
 			return;
@@ -239,6 +249,36 @@ class UsageTracker {
 			],
 			false
 		);
+	}
+
+	/**
+	 * Validate a site-wide figure from the Worker as a whole number within bounds.
+	 *
+	 * Accepts an int, or a float or numeric string with an integral value (what JSON
+	 * decoding can yield for a whole number). Rejects fractions, negatives, values
+	 * above SITE_USED_MAX (e.g. "1e30") and anything non-numeric.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $used Reported figure.
+	 * @return int|null The figure as an int, or null when rejected.
+	 */
+	private static function to_site_used( mixed $used ): ?int {
+		if ( is_int( $used ) ) {
+			$number = $used;
+		} elseif ( is_float( $used ) || ( is_string( $used ) && is_numeric( $used ) ) ) {
+			$number = (float) $used;
+			// Checked before any int cast, which is undefined for out-of-range floats.
+			if ( ! is_finite( $number ) || floor( $number ) !== $number ) {
+				return null;
+			}
+		} else {
+			return null;
+		}
+
+		if ( $number < 0 || $number > self::SITE_USED_MAX ) {
+			return null;
+		}
+		return (int) $number;
 	}
 
 	/**

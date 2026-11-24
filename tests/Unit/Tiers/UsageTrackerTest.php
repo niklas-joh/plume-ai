@@ -705,6 +705,44 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	/**
+	 * Integral floats and numeric strings are what JSON decoding can yield for a whole number.
+	 *
+	 * @dataProvider integral_reports
+	 * @since NEXT_VERSION
+	 * @param mixed $used     Reported figure.
+	 * @param int   $expected Stored figure.
+	 */
+	public function test_record_site_used_accepts_integral_values( mixed $used, int $expected ): void {
+		$this->stub_site_used( null );
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => $expected,
+				],
+				false
+			)
+			->andReturn( true );
+
+		UsageTracker::record_site_used( $used, gmdate( 'Y-m' ) );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @return array<string, array{0: mixed, 1: int}>
+	 */
+	public static function integral_reports(): array {
+		return [
+			'zero'           => [ 0, 0 ],
+			'integral float' => [ 12.0, 12 ],
+			'numeric string' => [ '12', 12 ],
+			'at the bound'   => [ UsageTracker::SITE_USED_MAX, UsageTracker::SITE_USED_MAX ],
+		];
+	}
+
+	/**
 	 * The Worker's response is not trusted.
 	 *
 	 * @dataProvider invalid_reports
@@ -732,6 +770,13 @@ class UsageTrackerTest extends TestCase {
 			'missing month'     => [ 10, null ],
 			'malformed month'   => [ 10, 'November' ],
 			'underscored month' => [ 10, gmdate( 'Y_m' ) ],
+			'huge numeric str'  => [ '1e30', $month ],
+			'huge float'        => [ 1e20, $month ],
+			'fractional float'  => [ 1.5, $month ],
+			'fractional string' => [ '1.5', $month ],
+			'negative int'      => [ -1, $month ],
+			'above the bound'   => [ UsageTracker::SITE_USED_MAX + 1, $month ],
+			'bool'              => [ true, $month ],
 		];
 	}
 }

@@ -228,13 +228,18 @@ const WHOLE_PIXEL = {
 async function assertWholePixelLayout( page, id ) {
 	const problems = await page.evaluate( ( spec ) => {
 		const out = [];
-		const fractional = ( v ) => Math.abs( v - Math.round( v ) ) > 0.01;
+		// Device pixels: what the rasteriser snaps to (2 per CSS px on the phone).
+		const dpr = window.devicePixelRatio || 1;
+		const fractional = ( v ) =>
+			Math.abs( v * dpr - Math.round( v * dpr ) ) > 0.01;
 		for ( const [ edge, selectors ] of Object.entries( spec ) ) {
 			for ( const selector of selectors ) {
 				for ( const el of document.querySelectorAll( selector ) ) {
 					const rect = el.getBoundingClientRect();
 					const value =
-						edge === 'top' ? rect.top + window.scrollY : rect.height;
+						edge === 'top'
+							? rect.top + window.scrollY
+							: rect.height;
 					if ( fractional( value ) ) {
 						out.push( `${ selector } ${ edge } ${ value }px` );
 					}

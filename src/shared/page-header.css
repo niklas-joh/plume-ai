@@ -115,6 +115,11 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
+
+	/* Whole pixels (#1120): below 783px the actions wrap into the header, so
+	   their height is part of it. Children inherit this as a px value, which
+	   keeps badges off WordPress's 1.4em (13px → 18.2px) body line-height. */
+	line-height: 18px;
 }
 
 /* The compact header drops the description below the WP breakpoint. */

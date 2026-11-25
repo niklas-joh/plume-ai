@@ -102,28 +102,27 @@ export default function PlanCard( { plan, onDismiss } ) {
 		: __( 'Create post', 'plume' );
 
 	if ( editUrl ) {
+		// Single source for the status line and steps, so the "Post created/updated."
+		// copy cannot drift from chatNextSteps.js.
+		const done = stepsForAction( {
+			action: isUpdate
+				? CHAT_ACTIONS.POST_UPDATED
+				: CHAT_ACTIONS.POST_CREATED,
+			post_id: postId,
+			post_type: plan.post_type ?? 'post',
+			edit_url: editUrl,
+		} );
 		return (
 			<div className="plume-plan-card plume-plan-card--done">
 				<span className="plume-plan-card__done-text">
-					{ isUpdate
-						? __( 'Post updated.', 'plume' )
-						: __( 'Post created.', 'plume' ) }
+					{ done.message }
 				</span>
 				{ /* A direct child with --inline, for the done-state layout in
 				next-steps.css. The status line is the span above, so no message. */ }
 				<NextSteps
 					className="plume-next-steps--inline"
 					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
-					steps={
-						stepsForAction( {
-							action: isUpdate
-								? CHAT_ACTIONS.POST_UPDATED
-								: CHAT_ACTIONS.POST_CREATED,
-							post_id: postId,
-							post_type: plan.post_type ?? 'post',
-							edit_url: editUrl,
-						} ).steps
-					}
+					steps={ done.steps }
 				/>
 			</div>
 		);

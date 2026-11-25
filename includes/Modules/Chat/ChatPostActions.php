@@ -162,7 +162,10 @@ final class ChatPostActions {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<int, array{action:string,post_id:int}> $actions Stored actions.
-	 * @param int                                          $user_id User the response is for.
+	 * @param int                                          $user_id User the response is for; must be the
+	 *                                                              current user, as edit_url below is built
+	 *                                                              from get_edit_post_link(), which checks the
+	 *                                                              current user rather than $user_id.
 	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string}>
 	 */
 	public static function hydrate( array $actions, int $user_id ): array {

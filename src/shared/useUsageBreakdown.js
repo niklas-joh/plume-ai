@@ -41,34 +41,24 @@ export function resetUsageBreakdownCache() {
  * localised `usage` object). Nothing is requested while `enabled` is false.
  *
  * @param {boolean} [enabled] Whether to fetch; defaults to true.
- * @return {{breakdown: Object|null, isLoading: boolean}} The breakdown (null when unavailable) and whether it is still loading.
+ * @return {{breakdown: Object|null}} The breakdown; null while loading, when disabled or when unavailable.
  *
  * @example
  * const { breakdown } = useUsageBreakdown( Boolean( settingsUrl ) );
  * const line = formatProducedLine( breakdown );
  */
 export default function useUsageBreakdown( enabled = true ) {
-	const [ state, setState ] = useState( {
-		breakdown: null,
-		isLoading: Boolean( enabled ),
-	} );
+	const [ breakdown, setBreakdown ] = useState( null );
 
 	useEffect( () => {
 		if ( ! enabled ) {
-			setState( ( previous ) =>
-				previous.isLoading || previous.breakdown
-					? { breakdown: null, isLoading: false }
-					: previous
-			);
+			setBreakdown( null );
 			return undefined;
 		}
 		let active = true;
-		setState( ( previous ) =>
-			previous.isLoading ? previous : { ...previous, isLoading: true }
-		);
-		loadBreakdown().then( ( breakdown ) => {
+		loadBreakdown().then( ( result ) => {
 			if ( active ) {
-				setState( { breakdown, isLoading: false } );
+				setBreakdown( result );
 			}
 		} );
 		return () => {
@@ -76,5 +66,5 @@ export default function useUsageBreakdown( enabled = true ) {
 		};
 	}, [ enabled ] );
 
-	return state;
+	return { breakdown };
 }

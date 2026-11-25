@@ -11,6 +11,11 @@ import useUsageBreakdown from '../../shared/useUsageBreakdown';
  * bar. Visible only when the `usage` prop is truthy (i.e. the current user
  * has the `manage_options` capability, as gated by PHP before localisation).
  *
+ * When a limit applies, the widget also fetches the site-wide breakdown itself
+ * and adds the "This month on this site: …" line. `usage` is localised only
+ * for `manage_options`, which the route requires, so no request is made for
+ * other users.
+ *
  * @param {Object}       props
  * @param {Object|null}  props.usage  Usage summary from `NJ_Usage_Tracker::get_usage()`:
  *                                    `{ tier, tier_label, used, limit, remaining, can_use }`.
@@ -19,12 +24,6 @@ import useUsageBreakdown from '../../shared/useUsageBreakdown';
  *                                    When null or falsy the component renders nothing.
  * @param {string}       [props.resetAt] ISO reset moment from `creditStatus.reset_at`; adds the
  *                                    "Credits reset on …" line when set and a limit applies.
- *
- * When a limit applies, the widget also fetches the site-wide breakdown itself
- * and adds the "This month on this site: …" line. `usage`
- * is localised only for `manage_options`, which the route requires, so no
- * request is made for other users.
- *
  * @return {ReactElement|null}
  *
  * @example

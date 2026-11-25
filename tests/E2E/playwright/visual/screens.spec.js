@@ -106,6 +106,63 @@ const dashboardCapture =
 	};
 
 /**
+ * Opens onboarding (forced unseen) and, unless `welcomeOnly`, finishes the
+ * managed route so the first-result step loads with `gapsReply`.
+ *
+ * @param {Object}  args
+ * @param {import('@playwright/test').Page}     args.page
+ * @param {string}  args.baseURL
+ * @param {import('@playwright/test').TestInfo} args.testInfo
+ * @param {string}  args.id          Screen id.
+ * @param {?Object} args.gapsReply   Reply for GET /content-gaps, or null for the welcome step.
+ * @param {string}  [args.heading]   Result <h2> to wait for.
+ * @return {Promise<void>}
+ */
+async function captureOnboarding( {
+	page,
+	baseURL,
+	testInfo,
+	id,
+	gapsReply,
+	heading,
+} ) {
+	const log = await prepare( page, {
+		baseURL,
+		dashboard: fx.ONBOARDING_DASHBOARD,
+		handlers: [
+			{
+				method: 'POST',
+				route: /^\/onboarding$/,
+				reply: json( 200, fx.ONBOARDING_REPLY ),
+			},
+			...( gapsReply
+				? [
+						{
+							method: 'GET',
+							route: /^\/content-gaps$/,
+							reply: gapsReply,
+						},
+					]
+				: [] ),
+		],
+	} );
+	await page.goto( `${ ADMIN }plume` );
+	await expect( page.locator( '.plume-ob-consent' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	if ( gapsReply ) {
+		await page.getByRole( 'button', { name: 'Get started →' } ).click();
+		await expect(
+			page.getByRole( 'heading', { level: 2, name: heading } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect( page.locator( '.plume-ob-result--loading' ) ).toHaveCount(
+			0
+		);
+	}
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
  *
@@ -148,6 +205,44 @@ const CAPTURE = {
 		( page ) => page.locator( '.plume-briefing__status[aria-busy="true"]' ),
 		{ networkIdle: false }
 	),
+
+	async 'onboarding-welcome'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-welcome',
+			gapsReply: null,
+		} );
+	},
+
+	async 'onboarding-result-seo'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-seo',
+			gapsReply: json( 200, fx.onboardingGaps() ),
+			heading: "Here's a first quick win",
+		} );
+	},
+
+	async 'onboarding-result-no-posts'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-no-posts',
+			gapsReply: json( 200, fx.onboardingGaps( { total: 0, seo: 0 } ) ),
+			heading: "Let's write your first post",
+		} );
+	},
+
+	async 'onboarding-result-unavailable'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-unavailable',
+			gapsReply: json( 500, {
+				code: 'internal_server_error',
+				message: 'Screenshot capture: content gaps unavailable',
+			} ),
+			heading: "You're all set",
+		} );
+	},
 
 	async chat( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {

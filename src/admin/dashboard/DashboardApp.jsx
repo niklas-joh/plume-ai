@@ -46,6 +46,9 @@ export default function DashboardApp() {
 				urls={ urls }
 				telemetryConsent={ telemetryConsent }
 				telemetryAvailable={ telemetryAvailable }
+				flowUrls={ flowUrls }
+				creditStatus={ creditStatus }
+				settingsUrl={ settingsUrl }
 			/>
 		);
 	}

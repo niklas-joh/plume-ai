@@ -687,49 +687,6 @@
 	font-size: 0.5625rem;
 }
 
-/* Success / Done */
-.plume-ob-success {
-	text-align: center;
-	padding: var(--space-3) 0 var(--space-1);
-}
-
-.plume-ob-success__title {
-	font-size: 0.875rem;
-	font-weight: 700;
-	color: var(--color-text-primary);
-	margin-bottom: var(--space-1);
-}
-
-.plume-ob-success__sub {
-	font-size: 0.6875rem;
-	color: var(--color-text-secondary);
-	line-height: 1.5;
-	margin-bottom: var(--space-3);
-}
-
-.plume-ob-success__cta {
-	display: block;
-	width: 100%;
-	padding: var(--space-2) 0;
-	background: var(--color-success);
-	border: none;
-	border-radius: var(--radius);
-	font-size: 0.75rem;
-	font-weight: 600;
-	color: #fff;
-	cursor: pointer;
-	text-align: center;
-	text-decoration: none;
-	font-family: inherit;
-	transition: background 0.12s;
-}
-
-.plume-ob-success__cta:hover {
-	background: color-mix(in srgb, var(--color-success) 85%, #000);
-	color: #fff;
-	text-decoration: none;
-}
-
 /* Skip / back button */
 .plume-ob-skip {
 	font-size: 0.6875rem;

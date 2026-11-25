@@ -6,6 +6,9 @@ import { useContentGaps } from '../../shared/contentGaps';
 import { formatCreditsReset } from '../../shared/credits';
 import { pickFirstResult } from './firstResult';
 
+// Written in describeResult()'s chat action and on the render's secondary link.
+const OPEN_CHAT_LABEL = __( 'Open Chat →', 'plume' );
+
 /**
  * Heading, facts and actions for each first-result state.
  *
@@ -13,13 +16,11 @@ import { pickFirstResult } from './firstResult';
  * @param {Object} urls   `{ chat, generator }`.
  * @return {{heading: string, facts: Array<ReactNode>, action: ?{href: string, label: string}, chat: boolean}} Copy.
  */
-function describe( result, urls ) {
+function describeResult( result, urls ) {
 	const generator = urls.generator
 		? { href: urls.generator, label: '' }
 		: null;
-	const chat = urls.chat
-		? { href: urls.chat, label: __( 'Open Chat →', 'plume' ) }
-		: null;
+	const chat = urls.chat ? { href: urls.chat, label: OPEN_CHAT_LABEL } : null;
 
 	switch ( result.kind ) {
 		case 'seo':
@@ -167,7 +168,7 @@ export default function FirstResult( {
 		creditStatus,
 		flowUrls,
 	} );
-	const copy = describe( result, urls );
+	const copy = describeResult( result, urls );
 
 	// The status region is mounted empty and filled after the first paint, so
 	// screen readers announce the loading line and the result that replaces it.
@@ -240,7 +241,7 @@ export default function FirstResult( {
 						) }
 						{ chatHref && (
 							<a href={ chatHref } className="plume-dash-btn">
-								{ __( 'Open Chat →', 'plume' ) }
+								{ OPEN_CHAT_LABEL }
 							</a>
 						) }
 					</div>

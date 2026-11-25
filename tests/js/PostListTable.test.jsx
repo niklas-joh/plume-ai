@@ -187,6 +187,36 @@ describe( 'PostListTable', () => {
 		expect( link.getAttribute( 'rel' ) ).toBe( 'noopener noreferrer' );
 	} );
 
+	it( 'opens on the tab named by initialTab', async () => {
+		await act( async () => {
+			root.render(
+				<PostListTable
+					tabs={ STUB_TABS }
+					WorkArea={ StubWorkArea }
+					initialTab="published"
+				/>
+			);
+		} );
+
+		const active = container.querySelector( '.plume-list-tabs .is-active' );
+		expect( active.textContent ).toBe( 'Published' );
+	} );
+
+	it( 'falls back to the first tab for an unknown initialTab', async () => {
+		await act( async () => {
+			root.render(
+				<PostListTable
+					tabs={ STUB_TABS }
+					WorkArea={ StubWorkArea }
+					initialTab="nope"
+				/>
+			);
+		} );
+
+		const active = container.querySelector( '.plume-list-tabs .is-active' );
+		expect( active.textContent ).toBe( 'All Posts' );
+	} );
+
 	it( 'renders the search input', async () => {
 		await act( async () => {
 			root.render( <PostListTable tabs={ STUB_TABS } WorkArea={ StubWorkArea } /> );

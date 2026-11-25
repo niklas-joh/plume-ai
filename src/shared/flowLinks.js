@@ -46,10 +46,11 @@ export function toPostId( value ) {
  * @param {number|string} postId             Post id (number or digit string).
  * @param {Object}        [options]
  * @param {string}        [options.postType] Post type, when known; types the lists do not show get no link.
+ * @param {Object}        [options.flowUrls] Screen base URLs ({ seo, images }); defaults to window.plumeData.flowUrls.
  * @return {?string} Screen URL with the post arg, or null when the link must not render.
  */
-export function buildFlowUrl( screen, postId, { postType } = {} ) {
-	const base = window.plumeData?.flowUrls?.[ screen ];
+export function buildFlowUrl( screen, postId, { postType, flowUrls } = {} ) {
+	const base = ( flowUrls ?? window.plumeData?.flowUrls )?.[ screen ];
 	const id = toPostId( postId );
 	if ( ! base || ! id ) {
 		return null;

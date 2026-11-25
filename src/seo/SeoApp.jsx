@@ -26,6 +26,23 @@ const SEO_TABS = [
 	},
 ];
 
+/**
+ * Query arg that opens the list on one tab, e.g. `filter=missing` (the
+ * "Find posts that need SEO" command builds it in CommandPalette::data()).
+ */
+export const SEO_FILTER_PARAM = 'filter';
+
+/**
+ * Tab a link asks the SEO screen to open on.
+ *
+ * @param {string} [search] Query string; defaults to the current location's.
+ * @return {string} A SEO_TABS id; the first tab's when the arg is absent or unknown.
+ */
+export function getSeoTabFromLocation( search = window.location.search ) {
+	const id = new URLSearchParams( search ).get( SEO_FILTER_PARAM );
+	return SEO_TABS.some( ( tab ) => tab.id === id ) ? id : SEO_TABS[ 0 ].id;
+}
+
 const SEO_COLUMNS = [
 	{
 		label: __( 'Post Status', 'plume' ),
@@ -76,6 +93,7 @@ export default function SeoApp() {
 				WorkArea={ SeoWorkArea }
 				columns={ SEO_COLUMNS }
 				initialPostId={ getPostIdFromLocation() }
+				initialTab={ getSeoTabFromLocation() }
 				afterApply={ SEO_AFTER_APPLY }
 			/>
 		</Screen>

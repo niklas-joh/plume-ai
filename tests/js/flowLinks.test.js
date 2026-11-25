@@ -92,6 +92,22 @@ describe( 'flowLinks', () => {
 			delete window.plumeData;
 			expect( buildFlowUrl( FLOW_SCREENS.SEO, 1 ) ).toBeNull();
 		} );
+		it( 'uses the flowUrls option over plumeData, and plumeData when omitted', () => {
+			const flowUrls = { seo: IMAGES_URL };
+			expect( buildFlowUrl( FLOW_SCREENS.SEO, 3, { flowUrls } ) ).toBe(
+				`${ IMAGES_URL }&post=3`
+			);
+			expect(
+				buildFlowUrl( FLOW_SCREENS.SEO, 3, { flowUrls: { seo: '' } } )
+			).toBeNull();
+			expect( buildFlowUrl( FLOW_SCREENS.SEO, 3 ) ).toBe(
+				`${ SEO_URL }&post=3`
+			);
+			delete window.plumeData;
+			expect( buildFlowUrl( FLOW_SCREENS.SEO, 3, { flowUrls } ) ).toBe(
+				`${ IMAGES_URL }&post=3`
+			);
+		} );
 	} );
 
 	describe( 'buildEditUrl', () => {

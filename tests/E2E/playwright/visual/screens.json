@@ -17,6 +17,8 @@
 		{ "id": "seo-deep-link", "title": "SEO — deep link" },
 		{ "id": "usage", "title": "Usage" },
 		{ "id": "settings", "title": "Settings" },
-		{ "id": "editor-sidebar", "title": "Editor sidebar" }
+		{ "id": "editor-sidebar", "title": "Editor sidebar" },
+		{ "id": "palette-admin", "title": "Command palette — admin" },
+		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]
 }

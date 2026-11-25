@@ -1,0 +1,319 @@
+/**
+ * Unit tests for the Plume command palette entries.
+ *
+ * @see src/commands/commands.jsx
+ * @see src/commands/index.js
+ */
+import { isValidElement } from 'react';
+import {
+	buildPostCommands,
+	buildStaticCommands,
+	PLUME_SIDEBAR_ID,
+} from '../../src/commands/commands';
+
+// lucide-react ships ESM only; any component stands in for an icon.
+jest.mock( 'lucide-react', () =>
+	new Proxy( {}, { get: () => () => null } )
+);
+
+jest.mock( '@wordpress/element', () => ( {
+	...jest.requireActual( 'react' ),
+} ) );
+
+// Store calls made by src/commands/index.js (`mock` prefix: allowed in jest.mock).
+const mockStore = {
+	commandsStore: { name: 'core/commands' },
+	registerCommand: jest.fn(),
+	registerCommandLoader: jest.fn(),
+	openGeneralSidebar: jest.fn(),
+	editor: null,
+};
+
+jest.mock(
+	'@wordpress/commands',
+	() => ( {
+		get store() {
+			return mockStore.commandsStore;
+		},
+	} ),
+	{ virtual: true }
+);
+
+jest.mock(
+	'@wordpress/data',
+	() => ( {
+		dispatch: ( store ) =>
+			store === 'core/edit-post'
+				? { openGeneralSidebar: mockStore.openGeneralSidebar }
+				: {
+						registerCommand: mockStore.registerCommand,
+						registerCommandLoader: mockStore.registerCommandLoader,
+				  },
+		useSelect: ( callback ) =>
+			callback( ( name ) =>
+				'core/editor' === name ? mockStore.editor : undefined
+			),
+	} ),
+	{ virtual: true }
+);
+
+const BASE = 'https://example.test/wp-admin/admin.php?page=';
+const URLS = {
+	chat: `${ BASE }plume-chat`,
+	generator: `${ BASE }plume-generator`,
+	settings: `${ BASE }plume-settings`,
+	seo: `${ BASE }plume-seo`,
+	seoMissing: `${ BASE }plume-seo&filter=missing`,
+};
+const EMPTY_URLS = {
+	chat: '',
+	generator: '',
+	settings: '',
+	seo: '',
+	seoMissing: '',
+};
+
+const names = ( commands ) => commands.map( ( c ) => c.name );
+const byName = ( commands, name ) => commands.find( ( c ) => c.name === name );
+
+describe( 'buildStaticCommands', () => {
+	const deps = () => ( { navigate: jest.fn(), openSidebar: jest.fn() } );
+
+	it( 'offers every command when every URL is available', () => {
+		const commands = buildStaticCommands(
+			{ urls: URLS, editorSidebar: '' },
+			deps()
+		);
+		expect( names( commands ) ).toEqual( [
+			'plume/ask',
+			'plume/generate-post',
+			'plume/seo-missing',
+			'plume/settings',
+		] );
+		commands.forEach( ( command ) => {
+			expect( typeof command.label ).toBe( 'string' );
+			expect( isValidElement( command.icon ) ).toBe( true );
+			expect( Array.isArray( command.keywords ) ).toBe( true );
+		} );
+		expect( byName( commands, 'plume/seo-missing' ).label ).toBe(
+			'Find posts that need SEO'
+		);
+	} );
+
+	it.each( [
+		[ 'chat', 'plume/ask' ],
+		[ 'generator', 'plume/generate-post' ],
+		[ 'seoMissing', 'plume/seo-missing' ],
+		[ 'settings', 'plume/settings' ],
+	] )( 'leaves a command out when urls.%s is empty', ( key, name ) => {
+		const commands = buildStaticCommands(
+			{ urls: { ...URLS, [ key ]: '' } },
+			deps()
+		);
+		expect( names( commands ) ).not.toContain( name );
+		expect( commands ).toHaveLength( 3 );
+	} );
+
+	it( 'offers nothing without URLs or data', () => {
+		expect( buildStaticCommands( { urls: EMPTY_URLS }, deps() ) ).toEqual(
+			[]
+		);
+		expect( buildStaticCommands( undefined, deps() ) ).toEqual( [] );
+	} );
+
+	it( 'opens the Plume sidebar from "Ask Plume" in the post editor', () => {
+		const d = deps();
+		const close = jest.fn();
+		const commands = buildStaticCommands(
+			{ urls: URLS, editorSidebar: '1' },
+			d
+		);
+		byName( commands, 'plume/ask' ).callback( { close } );
+		expect( close ).toHaveBeenCalled();
+		expect( d.openSidebar ).toHaveBeenCalledWith( 'plume/plume-sidebar' );
+		expect( PLUME_SIDEBAR_ID ).toBe( 'plume/plume-sidebar' );
+		expect( d.navigate ).not.toHaveBeenCalled();
+	} );
+
+	it( 'closes and goes to Chat when editorSidebar is empty', () => {
+		const d = deps();
+		const close = jest.fn();
+		const commands = buildStaticCommands(
+			{ urls: URLS, editorSidebar: '' },
+			d
+		);
+		byName( commands, 'plume/ask' ).callback( { close } );
+		expect( close ).toHaveBeenCalled();
+		expect( d.openSidebar ).not.toHaveBeenCalled();
+		expect( d.navigate ).toHaveBeenCalledWith( URLS.chat );
+	} );
+
+	it.each( [
+		[ 'plume/generate-post', URLS.generator ],
+		[ 'plume/seo-missing', URLS.seoMissing ],
+		[ 'plume/settings', URLS.settings ],
+	] )( '%s closes the palette and opens %s', ( name, url ) => {
+		const d = deps();
+		const close = jest.fn();
+		byName( buildStaticCommands( { urls: URLS }, d ), name ).callback( {
+			close,
+		} );
+		expect( close ).toHaveBeenCalled();
+		expect( d.navigate ).toHaveBeenCalledWith( url );
+	} );
+} );
+
+describe( 'buildPostCommands', () => {
+	const build = ( overrides = {} ) =>
+		buildPostCommands( {
+			postId: 42,
+			postType: 'post',
+			status: 'draft',
+			urls: URLS,
+			navigate: jest.fn(),
+			...overrides,
+		} );
+
+	it( 'offers SEO for a saved post', () => {
+		const navigate = jest.fn();
+		const close = jest.fn();
+		const commands = build( { navigate } );
+		expect( names( commands ) ).toEqual( [ 'plume/seo-current' ] );
+		expect( commands[ 0 ].label ).toBe( 'Write SEO fields for this post' );
+		expect( isValidElement( commands[ 0 ].icon ) ).toBe( true );
+		commands[ 0 ].callback( { close } );
+		expect( close ).toHaveBeenCalled();
+		expect( navigate ).toHaveBeenCalledWith( `${ URLS.seo }&post=42` );
+	} );
+
+	it( 'says "this page" for a page', () => {
+		expect( build( { postType: 'page' } )[ 0 ].label ).toBe(
+			'Write SEO fields for this page'
+		);
+	} );
+
+	it.each( [
+		[ { postType: 'wp_template' } ],
+		[ { postType: 'product' } ],
+		[ { postId: 0 } ],
+		[ { status: 'auto-draft' } ],
+		[ { urls: { ...URLS, seo: '' } } ],
+	] )( 'offers nothing for %p', ( overrides ) => {
+		expect( build( overrides ) ).toEqual( [] );
+	} );
+
+	it( 'never offers a featured-image command', () => {
+		expect( names( build() ) ).not.toContain( 'plume/image-current' );
+	} );
+} );
+
+describe( 'index.js registration', () => {
+	// React and react-dom come from the same isolate as index.js: a hook must
+	// render with the React copy it imported.
+	const load = () => {
+		let mod;
+		jest.isolateModules( () => {
+			mod = {
+				...require( '../../src/commands/index' ),
+				React: require( 'react' ),
+				createRoot: require( 'react-dom/client' ).createRoot,
+			};
+		} );
+		return mod;
+	};
+
+	beforeEach( () => {
+		mockStore.commandsStore = { name: 'core/commands' };
+		mockStore.registerCommand.mockClear();
+		mockStore.registerCommandLoader.mockClear();
+		mockStore.openGeneralSidebar.mockClear();
+		mockStore.editor = null;
+	} );
+
+	afterEach( () => {
+		delete window.plumeCommands;
+	} );
+
+	it( 'registers nothing without window.plumeCommands', () => {
+		load();
+		expect( mockStore.registerCommand ).not.toHaveBeenCalled();
+		expect( mockStore.registerCommandLoader ).not.toHaveBeenCalled();
+	} );
+
+	it( 'registers nothing, without throwing, when the commands store is missing', () => {
+		window.plumeCommands = { urls: URLS, editorSidebar: '' };
+		mockStore.commandsStore = undefined;
+		expect( load ).not.toThrow();
+		expect( mockStore.registerCommand ).not.toHaveBeenCalled();
+	} );
+
+	it( 'registers the static commands and the current-post loader', () => {
+		window.plumeCommands = { urls: URLS, editorSidebar: '' };
+		load();
+		expect( mockStore.registerCommand ).toHaveBeenCalledTimes( 4 );
+		expect( mockStore.registerCommandLoader ).toHaveBeenCalledTimes( 1 );
+		const loader = mockStore.registerCommandLoader.mock.calls[ 0 ][ 0 ];
+		expect( loader.name ).toBe( 'plume/current-post' );
+		expect( loader.context ).toBe( 'entity-edit' );
+		expect( typeof loader.hook ).toBe( 'function' );
+	} );
+
+	it( 'opens the sidebar through core/edit-post', () => {
+		window.plumeCommands = { urls: URLS, editorSidebar: '1' };
+		load();
+		const ask = mockStore.registerCommand.mock.calls
+			.map( ( [ c ] ) => c )
+			.find( ( c ) => c.name === 'plume/ask' );
+		ask.callback( { close: jest.fn() } );
+		expect( mockStore.openGeneralSidebar ).toHaveBeenCalledWith(
+			'plume/plume-sidebar'
+		);
+	} );
+
+	describe( 'usePlumePostCommands', () => {
+		const runHook = ( { usePlumePostCommands, React, createRoot } ) => {
+			let result;
+			const Probe = () => {
+				result = usePlumePostCommands();
+				return null;
+			};
+			const root = createRoot( document.createElement( 'div' ) );
+			React.act( () => root.render( React.createElement( Probe ) ) );
+			React.act( () => root.unmount() );
+			return result;
+		};
+
+		it( 'returns no commands where core/editor is absent', () => {
+			window.plumeCommands = { urls: URLS };
+			expect( runHook( load() ) ).toEqual( {
+				commands: [],
+				isLoading: false,
+			} );
+		} );
+
+		it( 'returns the SEO command for the post being edited', () => {
+			window.plumeCommands = { urls: URLS };
+			mockStore.editor = {
+				getCurrentPostId: () => 7,
+				getCurrentPostType: () => 'page',
+				getEditedPostAttribute: () => 'publish',
+			};
+			const { commands, isLoading } = runHook( load() );
+			expect( isLoading ).toBe( false );
+			expect( names( commands ) ).toEqual( [ 'plume/seo-current' ] );
+			expect( commands[ 0 ].label ).toBe(
+				'Write SEO fields for this page'
+			);
+		} );
+
+		it( 'returns no commands for an unsaved new post', () => {
+			window.plumeCommands = { urls: URLS };
+			mockStore.editor = {
+				getCurrentPostId: () => 8,
+				getCurrentPostType: () => 'post',
+				getEditedPostAttribute: () => 'auto-draft',
+			};
+			expect( runHook( load() ).commands ).toEqual( [] );
+		} );
+	} );
+} );

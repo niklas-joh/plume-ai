@@ -78,6 +78,33 @@ async function sendPrompt( page ) {
 }
 
 /**
+ * Opens the core command palette through its store (a keyboard shortcut is
+ * not available on phones) and searches it.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          search Text typed into the palette.
+ * @return {Promise<void>}
+ */
+async function openPalette( page, search ) {
+	// Since 6.9 core mounts the palette from an inline script after its
+	// bundles load, so wait for the store as well as the package global.
+	await page.waitForFunction(
+		() =>
+			// @ts-ignore -- wp is the admin's global.
+			!! window.wp?.commands && !! window.wp?.data?.select( 'core/commands' ),
+		null,
+		{ timeout: READY_TIMEOUT }
+	);
+	await page.evaluate( () => {
+		// @ts-ignore -- wp is the admin's global.
+		window.wp.data.dispatch( 'core/commands' ).open();
+	} );
+	const input = page.locator( '.commands-command-menu input' ).first();
+	await expect( input ).toBeVisible( { timeout: READY_TIMEOUT } );
+	await input.fill( search );
+}
+
+/**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
  *
@@ -331,6 +358,65 @@ const CAPTURE = {
 		// The block editor rarely reaches network idle (autosave, heartbeat).
 		await shoot( page, testInfo, log, {
 			id: 'editor-sidebar',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
+
+	async 'palette-admin'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, { baseURL } );
+		await page.goto( '/wp-admin/index.php' );
+		await openPalette( page, 'plume' );
+		await expect(
+			page.getByRole( 'option', { name: 'Ask Plume' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect(
+			page.getByRole( 'option', { name: 'Find posts that need SEO' } )
+		).toBeVisible();
+		await shoot( page, testInfo, log, {
+			id: 'palette-admin',
+			fullPage: false,
+		} );
+	},
+
+	async 'palette-editor'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, { baseURL } );
+		await page.goto( '/wp-admin/post-new.php' );
+		await page.waitForFunction(
+			() =>
+				// @ts-ignore -- wp is the block editor's global.
+				!! window.wp?.data
+					?.select( 'core/editor' )
+					?.getCurrentPostId?.(),
+			null,
+			{ timeout: READY_TIMEOUT }
+		);
+		// Post commands are only offered once the post is saved (not an auto-draft).
+		await page.evaluate( async () => {
+			// @ts-ignore -- wp is the block editor's global.
+			const { dispatch } = window.wp.data;
+			const prefs = dispatch( 'core/preferences' );
+			prefs?.set( 'core/edit-post', 'welcomeGuide', false );
+			prefs?.set( 'core', 'enableChoosePatternModal', false );
+			dispatch( 'core/editor' ).editPost( {
+				title: 'How we test every recipe',
+			} );
+			await dispatch( 'core/editor' ).savePost();
+		} );
+		const modal = page.locator( '.components-modal__frame' );
+		if ( await modal.count() ) {
+			await page.keyboard.press( 'Escape' );
+			await expect( modal ).toHaveCount( 0 );
+		}
+		await openPalette( page, 'SEO' );
+		await expect(
+			page.getByRole( 'option', {
+				name: 'Write SEO fields for this post',
+			} )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		// The block editor rarely reaches network idle (autosave, heartbeat).
+		await shoot( page, testInfo, log, {
+			id: 'palette-editor',
 			fullPage: false,
 			networkIdle: false,
 		} );

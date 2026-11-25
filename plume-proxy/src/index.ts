@@ -1358,6 +1358,7 @@ async function handleChatProxyInner(
 		// counter (#1121, see #665) replaces this read-modify-write. Not retried,
 		// so the KV op budget is unchanged. Logs the error name only: a message
 		// can carry key or payload detail.
+		let usageSaved = true;
 		try {
 			await updateUsage( siteToken, rawContribution, env, {
 				feature,
@@ -1365,6 +1366,7 @@ async function handleChatProxyInner(
 				isAction: countsAsAction( feature, body.messages ),
 			} );
 		} catch ( error ) {
+			usageSaved = false;
 			metric.errorCode = 'usage_write_failed';
 			// eslint-disable-next-line no-console
 			console.error( 'usage: write failed', {
@@ -1376,14 +1378,18 @@ async function handleChatProxyInner(
 			content: normalized.content,
 			usage: normalized.usage,
 			credits_charged: creditsCharged,
-			// Site-wide post-charge total (all users), so the plugin can show the
-			// figure the Worker enforces (#1107). Labelled with the month that was
-			// read: at a UTC month boundary updateUsage() may charge the new month,
-			// and the plugin then ignores this stale-month figure.
-			credits_used: metric.creditsUsedAfter,
-			credits_month: rateLimitCheck.month,
 			model: route.model,
 		};
+		// Site-wide post-charge total (all users), so the plugin can show the
+		// figure the Worker enforces (#1107). Labelled with the month that was
+		// read: at a UTC month boundary updateUsage() may charge the new month,
+		// and the plugin then ignores this stale-month figure. Left out when the
+		// write failed: the plugin keeps rising values only, so an unsaved total
+		// would stick for the rest of the month.
+		if ( usageSaved ) {
+			responseData.credits_used = metric.creditsUsedAfter;
+			responseData.credits_month = rateLimitCheck.month;
+		}
 		if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
 			responseData.tool_calls = normalized.tool_calls;
 		}

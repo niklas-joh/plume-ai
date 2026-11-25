@@ -513,7 +513,13 @@ describe( 'a failed usage write still answers 200', () => {
 				content: unknown;
 				credits_charged: number;
 			};
-			expect( body ).toEqual( expected );
+			// The site total was never saved, so it is left out (#1107 follow-up):
+			// the plugin stores rising values only and would keep an unsaved charge.
+			const { credits_used: _used, credits_month: _month, ...rest } =
+				expected as Record< string, unknown >;
+			expect( body ).toEqual( rest );
+			expect( body ).not.toHaveProperty( 'credits_used' );
+			expect( body ).not.toHaveProperty( 'credits_month' );
 			expect( body.content ).toBeDefined();
 			expect( body.credits_charged ).toBeGreaterThan( 0 );
 

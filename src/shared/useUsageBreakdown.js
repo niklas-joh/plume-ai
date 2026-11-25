@@ -1,5 +1,6 @@
 import apiFetch from '@wordpress/api-fetch';
 import { useEffect, useState } from '@wordpress/element';
+import { USAGE_ROUTE } from './constants';
 
 let cachedRequest = null;
 
@@ -16,7 +17,7 @@ let cachedRequest = null;
 function loadBreakdown() {
 	if ( ! cachedRequest ) {
 		cachedRequest = Promise.resolve()
-			.then( () => apiFetch( { path: '/plume/v1/usage' } ) )
+			.then( () => apiFetch( { path: USAGE_ROUTE } ) )
 			.then( ( response ) => response?.breakdown ?? null )
 			.catch( () => null );
 	}

@@ -8,15 +8,13 @@ import { formatCreditsReset } from '../../shared/credits';
 import {
 	ALL_CREDITS_USED_MESSAGE,
 	DEFAULT_WEBSITE_URL,
+	USAGE_ROUTE,
+	BYOK_TIER,
 } from '../../shared/constants';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 import { formatProducedLine } from '../../shared/usageBreakdown';
 import UsageBreakdown from './UsageBreakdown';
-
-// Sites on their own API key have no managed credits, so no breakdown.
-// Compared only, never rendered.
-const BYOK_TIER = 'pro_byok';
 
 /**
  * Admin page showing monthly credit usage stats fetched from the REST API.
@@ -35,7 +33,7 @@ export default function UsageDashboard() {
 	const [ error, setError ] = useState( null );
 
 	useEffect( () => {
-		apiFetch( { path: '/plume/v1/usage' } )
+		apiFetch( { path: USAGE_ROUTE } )
 			.then( setData )
 			.catch( ( e ) =>
 				setError(

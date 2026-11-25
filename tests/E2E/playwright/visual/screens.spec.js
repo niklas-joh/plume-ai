@@ -106,8 +106,9 @@ const dashboardCapture =
 	};
 
 /**
- * Opens onboarding (forced unseen) and, unless `welcomeOnly`, finishes the
- * managed route so the first-result step loads with `gapsReply`.
+ * Opens onboarding (forced unseen) and, when `gapsReply` is set, finishes the
+ * managed route so the first-result step loads with that reply.
+ * `gapsReply: null` captures the welcome step.
  *
  * @param {Object}  args
  * @param {import('@playwright/test').Page}     args.page
@@ -116,6 +117,7 @@ const dashboardCapture =
  * @param {string}  args.id          Screen id.
  * @param {?Object} args.gapsReply   Reply for GET /content-gaps, or null for the welcome step.
  * @param {string}  [args.heading]   Result <h2> to wait for.
+ * @param {Object}  [args.dashboard] Extra plumeDashboard overrides over ONBOARDING_DASHBOARD.
  * @return {Promise<void>}
  */
 async function captureOnboarding( {
@@ -125,10 +127,11 @@ async function captureOnboarding( {
 	id,
 	gapsReply,
 	heading,
+	dashboard = {},
 } ) {
 	const log = await prepare( page, {
 		baseURL,
-		dashboard: fx.ONBOARDING_DASHBOARD,
+		dashboard: { ...fx.ONBOARDING_DASHBOARD, ...dashboard },
 		handlers: [
 			{
 				method: 'POST',
@@ -220,6 +223,16 @@ const CAPTURE = {
 			id: 'onboarding-result-seo',
 			gapsReply: json( 200, fx.onboardingGaps() ),
 			heading: "Here's a first quick win",
+		} );
+	},
+
+	async 'onboarding-result-out-of-credits'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-out-of-credits',
+			gapsReply: json( 200, fx.onboardingGaps() ),
+			heading: "Here's a first quick win",
+			dashboard: { creditStatus: fx.ONBOARDING_OUT_OF_CREDITS },
 		} );
 	},
 

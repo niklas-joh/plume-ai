@@ -66,7 +66,8 @@
 	white-space: normal;
 }
 
-.plume-ob-footer--plain {
+/* Two classes: dashboard.css's .plume-ob-footer prints later in the bundle. */
+.plume-ob-footer.plume-ob-footer--plain {
 	border-top: none;
 	padding-top: 0;
 	justify-content: center;

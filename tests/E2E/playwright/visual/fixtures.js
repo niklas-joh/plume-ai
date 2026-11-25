@@ -304,6 +304,13 @@ const ONBOARDING_DASHBOARD = {
 	},
 };
 
+/** Localised credit status with this month's credits used up. */
+const ONBOARDING_OUT_OF_CREDITS = {
+	percent_used: 100,
+	is_low: true,
+	reset_at: '2026-02-01T00:00:00Z',
+};
+
 /** POST /onboarding reply: no registration side effect. */
 const ONBOARDING_REPLY = { success: true, registered: true };
 
@@ -344,6 +351,7 @@ module.exports = {
 	FIXED_NOW,
 	ONBOARDING_DASHBOARD,
 	ONBOARDING_REPLY,
+	ONBOARDING_OUT_OF_CREDITS,
 	onboardingGaps,
 	GENERATED,
 	UPDATED,

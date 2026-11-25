@@ -43,11 +43,14 @@ function describe( result, urls ) {
 							result.title || __( '(no title)', 'plume' )
 						) }
 					</span>,
-					__(
-						'Plume suggests a title and description for you to review. Nothing changes until you apply it.',
-						'plume'
-					),
-				],
+					// Generating needs credits, so the promise waits until there are some.
+					result.outOfCredits
+						? null
+						: __(
+								'Plume suggests a title and description for you to review. Nothing changes until you apply it.',
+								'plume'
+							),
+				].filter( Boolean ),
 				action: {
 					href: result.href,
 					label: __( 'Write SEO fields for this post →', 'plume' ),
@@ -105,9 +108,13 @@ function describe( result, urls ) {
 				chat: true,
 			};
 		default:
-			// 'loading' and 'unavailable': today's finish, Chat first.
+			// 'loading' and 'unavailable'. While loading the heading is neutral:
+			// it already has focus, and a later text change is not announced.
 			return {
-				heading: __( "You're all set", 'plume' ),
+				heading:
+					result.kind === 'unavailable'
+						? __( "You're all set", 'plume' )
+						: __( 'Your next step', 'plume' ),
 				facts:
 					result.kind === 'unavailable'
 						? [
@@ -207,7 +214,6 @@ export default function FirstResult( {
 							{ formatCreditsReset( creditStatus?.reset_at ) }
 						</p>
 						<CreditActions
-							compact
 							websiteUrl={ DEFAULT_WEBSITE_URL }
 							screen="dashboard"
 							settingsUrl={ settingsUrl }

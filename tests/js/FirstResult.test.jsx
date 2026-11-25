@@ -121,6 +121,9 @@ describe( 'FirstResult', () => {
 		} );
 		await render();
 		expect( status().textContent ).toBe( 'Looking at your posts…' );
+		expect( container.querySelector( 'h2' ).textContent ).toBe(
+			'Your next step'
+		);
 		expect( button( 'Go to Dashboard' ) ).toBeDefined();
 	} );
 
@@ -280,7 +283,13 @@ describe( 'FirstResult', () => {
 			"You've used this month's credits."
 		);
 		expect( credits.textContent ).toContain( 'Credits reset on' );
-		const more = link( 'Get more credits' );
+		// One primary action: the way past the limit.
+		const more = link( 'Get more credits →' );
+		expect( more.className ).toContain( 'button-primary' );
+		expect(
+			container.querySelectorAll( '.plume-dash-btn--primary' )
+		).toHaveLength( 0 );
+		expect( status().textContent ).not.toContain( 'Nothing changes' );
 		const url = new URL( more.href );
 		expect( url.searchParams.get( 'utm_content' ) ).toBe(
 			'onboarding_result'

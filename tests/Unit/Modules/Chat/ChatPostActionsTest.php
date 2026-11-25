@@ -97,6 +97,7 @@ class ChatPostActionsTest extends TestCase {
 	// ── hydrate ─────────────────────────────────────────────────────────────
 
 	public function test_hydrate_adds_the_decoded_title_type_and_editor_link(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( $this->post( 9, 'page' ) );
 		Functions\when( 'user_can' )->justReturn( true );
 		// the_title filters (wptexturize) return entities; React would print them literally.
@@ -119,6 +120,7 @@ class ChatPostActionsTest extends TestCase {
 	}
 
 	public function test_hydrate_gives_an_empty_editor_link_when_core_returns_none(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( $this->post( 9 ) );
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'get_the_title' )->justReturn( 'Title' );
@@ -131,6 +133,7 @@ class ChatPostActionsTest extends TestCase {
 	}
 
 	public function test_hydrate_drops_posts_the_user_cannot_edit(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( $this->post( 9 ) );
 		Functions\expect( 'user_can' )->once()->with( 3, 'edit_post', 9 )->andReturn( false );
 		Functions\expect( 'get_edit_post_link' )->never();
@@ -139,6 +142,7 @@ class ChatPostActionsTest extends TestCase {
 	}
 
 	public function test_hydrate_drops_deleted_and_trashed_posts(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->alias( fn( $id ) => 1 === $id ? null : $this->post( $id, 'post', 'trash' ) );
 		Functions\expect( 'user_can' )->never();
 
@@ -189,6 +193,8 @@ class ChatPostActionsTest extends TestCase {
 			]
 		);
 
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_4_abc123' );
+
 		ChatPostActions::record_plan_executed( $store, 4, 'abc123', 'post_created', 8 );
 	}
 
@@ -202,6 +208,7 @@ class ChatPostActionsTest extends TestCase {
 
 		// A link whose conversation belongs to someone else.
 		Functions\when( 'get_transient' )->justReturn( [ 'conversation_id' => 42, 'message_id' => 17 ] );
+		Functions\when( 'delete_transient' )->justReturn( true );
 		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 5 ] );
 		ChatPostActions::record_plan_executed( $store, 4, 'abc123', 'post_created', 8 );
 	}
@@ -210,6 +217,33 @@ class ChatPostActionsTest extends TestCase {
 		Functions\expect( 'set_transient' )->never();
 
 		ChatPostActions::remember_plan_message( 4, 'abc123', 42, 0 );
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_hydrate_primes_the_post_cache_once_for_all_posts(): void {
+		Functions\expect( '_prime_post_caches' )->once()->with( [ 1, 2 ], false, false );
+		Functions\when( 'get_post' )->justReturn( null );
+
+		ChatPostActions::hydrate(
+			[
+				[ 'action' => 'seo_applied', 'post_id' => 1 ],
+				[ 'action' => 'seo_applied', 'post_id' => 2 ],
+			],
+			1
+		);
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_hydrate_queries_nothing_without_actions(): void {
+		Functions\expect( '_prime_post_caches' )->never();
+
+		$this->assertSame( [], ChatPostActions::hydrate( [], 1 ) );
+	}
+
+	public function test_forgetting_a_plan_deletes_its_link(): void {
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_4_abc123' );
+
+		ChatPostActions::forget_plan_message( 4, 'abc123' );
 		$this->addToAssertionCount( 1 );
 	}
 }

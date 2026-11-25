@@ -49,7 +49,7 @@ class ConversationStore {
 	 * $role must be 'user' or 'assistant'. $model is empty for user turns.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts `$meta`.
+	 * @since NEXT_VERSION Accepts `$meta`; retries without it when that insert fails.
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
 	 * @param string $content         Message text; HTML-sanitised via wp_kses_post before storage.
@@ -75,8 +75,14 @@ class ConversationStore {
 			$format[]     = '%s';
 		}
 		// $wpdb->insert handles its own preparation via format specifiers; no direct SQL involved.
-		$wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->insert_id;
+		$inserted = $wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( false === $inserted && isset( $data['meta'] ) ) {
+			// The meta column may be missing (schema upgrade not applied yet): keep the message, lose only its meta.
+			unset( $data['meta'] );
+			array_pop( $format );
+			$inserted = $wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		}
+		return false === $inserted ? 0 : (int) $wpdb->insert_id;
 	}
 
 	/**

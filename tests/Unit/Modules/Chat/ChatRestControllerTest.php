@@ -755,6 +755,7 @@ class ChatRestControllerTest extends TestCase {
         $post->ID        = 7;
         $post->post_type = 'post';
         Functions\when( 'get_post' )->justReturn( $post );
+        Functions\when( '_prime_post_caches' )->justReturn( null );
         Functions\when( 'user_can' )->justReturn( true );
         Functions\when( 'get_the_title' )->justReturn( 'Launch &amp; learn' );
         Functions\when( 'wp_strip_all_tags' )->returnArg();
@@ -835,6 +836,7 @@ class ChatRestControllerTest extends TestCase {
         $post->ID        = 7;
         $post->post_type = 'post';
         Functions\when( 'get_post' )->justReturn( $post );
+        Functions\when( '_prime_post_caches' )->justReturn( null );
         Functions\expect( 'user_can' )->once()->with( 1, 'edit_post', 7 )->andReturn( true );
         Functions\when( 'get_the_title' )->justReturn( 'Launch' );
         Functions\when( 'wp_strip_all_tags' )->returnArg();

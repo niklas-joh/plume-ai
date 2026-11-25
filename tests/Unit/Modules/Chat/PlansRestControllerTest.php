@@ -100,6 +100,8 @@ class PlansRestControllerTest extends TestCase {
 			'post_type'   => 'post',
 		] );
 		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_3_abc12345' );
+		// The stub returns an array for every key, so the (empty) message link is read and dropped too.
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_3_abc12345' );
 		Functions\when( 'get_edit_post_link' )->justReturn( 'http://example.com/wp-admin/post.php?post=99' );
 
 		$this->post_writer
@@ -182,6 +184,7 @@ class PlansRestControllerTest extends TestCase {
 			'new_content' => 'The updated post body goes here.',
 		] );
 		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_4_def67890' );
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_4_def67890' );
 		Functions\when( 'get_edit_post_link' )->justReturn( 'http://example.com/wp-admin/post.php?post=42' );
 
 		$this->post_writer
@@ -301,7 +304,9 @@ class PlansRestControllerTest extends TestCase {
 
 	public function test_dismiss_plan_deletes_the_transient_and_returns_204(): void {
 		Functions\when( 'get_current_user_id' )->justReturn( 7 );
-		Functions\expect( 'delete_transient' )->once()->andReturn( true );
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_7_ddd44444' )->andReturn( true );
+		// The link to the chat message that carried the plan goes too.
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_7_ddd44444' )->andReturn( true );
 
 		$controller = new PlansRestController( $this->post_writer );
 		$request    = $this->make_request( 'ddd44444' );

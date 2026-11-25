@@ -27,9 +27,12 @@ class FakeWpdb {
     /** @var array<int, array{0: array, 1: array}> Recorded update() data and where clauses. */
     public array $updated = [];
 
-    public function insert( string $table, array $data, array $format = [] ): int {
+    /** When true, an insert that writes `meta` fails, as when the column is missing. */
+    public bool $meta_column_missing = false;
+
+    public function insert( string $table, array $data, array $format = [] ): int|false {
         $this->inserted[] = [ $data, $format ];
-        return 1;
+        return $this->meta_column_missing && isset( $data['meta'] ) ? false : 1;
     }
 
     public function update( string $table, array $data, array $where, array $format = [], array $where_format = [] ): int {
@@ -144,5 +147,48 @@ class ConversationStoreTest extends TestCase {
         $this->assertSame( [ 'id' => 17, 'conversation_id' => 42 ], $fake->updated[0][1] );
         $this->assertSame( '{"post_actions":[]}', $fake->updated[0][0]['meta'] );
         $this->assertNull( $fake->updated[1][0]['meta'] );
+    }
+
+    /**
+     * A reply is never lost because its meta could not be stored.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_add_message_retries_without_meta_when_the_insert_fails(): void {
+        global $wpdb;
+        $fake                      = new FakeWpdb();
+        $fake->insert_id           = 55;
+        $fake->meta_column_missing = true;
+        $wpdb                      = $fake;
+        Functions\when( 'wp_kses_post' )->returnArg();
+        Functions\when( 'sanitize_text_field' )->returnArg();
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+        $id = ( new ConversationStore() )->add_message( 42, 'assistant', 'Done', '', 0, [ 'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ] ] );
+
+        $this->assertSame( 55, $id );
+        $this->assertCount( 2, $fake->inserted );
+        $this->assertArrayNotHasKey( 'meta', $fake->inserted[1][0] );
+        $this->assertCount( 5, $fake->inserted[1][1] );
+    }
+
+    /**
+     * A failed insert without meta is not retried and reports 0.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_add_message_returns_zero_when_a_plain_insert_fails(): void {
+        global $wpdb;
+        $wpdb = new class() extends FakeWpdb {
+            public function insert( string $table, array $data, array $format = [] ): int|false {
+                $this->inserted[] = [ $data, $format ];
+                return false;
+            }
+        };
+        Functions\when( 'wp_kses_post' )->returnArg();
+        Functions\when( 'sanitize_text_field' )->returnArg();
+
+        $this->assertSame( 0, ( new ConversationStore() )->add_message( 42, 'user', 'Hi' ) );
+        $this->assertCount( 1, $wpdb->inserted );
     }
 }

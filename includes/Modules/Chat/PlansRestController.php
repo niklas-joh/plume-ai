@@ -189,6 +189,7 @@ class PlansRestController {
 		$plan_id = $request->get_param( 'id' );
 
 		\delete_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
+		ChatPostActions::forget_plan_message( $user_id, (string) $plan_id );
 
 		return new \WP_REST_Response( null, 204 );
 	}

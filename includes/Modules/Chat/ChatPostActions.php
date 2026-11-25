@@ -166,8 +166,14 @@ final class ChatPostActions {
 	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string}>
 	 */
 	public static function hydrate( array $actions, int $user_id ): array {
-		$out = [];
-		foreach ( self::dedupe( $actions ) as $item ) {
+		$out     = [];
+		$actions = self::dedupe( $actions );
+		if ( [] === $actions ) {
+			return [];
+		}
+		// One query for every post instead of one get_post() each.
+		\_prime_post_caches( array_column( $actions, 'post_id' ), false, false );
+		foreach ( $actions as $item ) {
 			$post = \get_post( $item['post_id'] );
 			if ( ! $post instanceof \WP_Post || 'trash' === $post->post_status ) {
 				continue;
@@ -232,6 +238,8 @@ final class ChatPostActions {
 		if ( ! is_array( $link ) ) {
 			return;
 		}
+		// The plan is gone once executed, so the link has no further use.
+		self::forget_plan_message( $user_id, $plan_id );
 		$conv_id    = \absint( $link['conversation_id'] ?? 0 );
 		$message_id = \absint( $link['message_id'] ?? 0 );
 		if ( 0 === $conv_id || 0 === $message_id ) {
@@ -261,6 +269,18 @@ final class ChatPostActions {
 			)
 		);
 		$store->update_message_meta( $conv_id, $message_id, $meta );
+	}
+
+	/**
+	 * Drop the plan-to-message link, e.g. when the plan is dismissed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id Owner of the plan.
+	 * @param string $plan_id Plan id.
+	 * @return void
+	 */
+	public static function forget_plan_message( int $user_id, string $plan_id ): void {
+		\delete_transient( self::plan_message_key( $user_id, $plan_id ) );
 	}
 
 	/**

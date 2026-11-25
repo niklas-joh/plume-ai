@@ -102,19 +102,43 @@ class Schema {
         ) {$charset};"
 		);
 
-		update_option( self::VERSION_OPTION, self::DB_VERSION );
+		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without
+		// the column would stop every retry, so maybe_upgrade() tries again next time.
+		if ( self::has_column( 'messages', 'meta' ) ) {
+			update_option( self::VERSION_OPTION, self::DB_VERSION );
+		}
+	}
+
+	/**
+	 * Whether a plugin table has the given column.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name   Logical table name, see table().
+	 * @param string $column Column name.
+	 * @return bool
+	 */
+	private static function has_column( string $name, string $column ): bool {
+		global $wpdb;
+		// Schema introspection right after dbDelta: caching would defeat the check.
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', self::table( $name ), $column ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return null !== $found && '' !== $found;
 	}
 
 	/**
 	 * Bring the tables up to DB_VERSION on sites updated without re-activation.
 	 *
 	 * Plugin updates do not fire the activation hook, so new columns would otherwise
-	 * never be added. A single autoloaded option read on every request when current.
+	 * never be added. Hooked on init (admin and cron requests) and on rest_api_init
+	 * (REST_REQUEST is not defined yet on init), so a front-end visitor's request never
+	 * runs the ALTER. When current it costs one autoloaded option read.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public static function maybe_upgrade(): void {
+		if ( ! is_admin() && ! wp_doing_cron() && ! did_action( 'rest_api_init' ) ) {
+			return;
+		}
 		if ( (int) get_option( self::VERSION_OPTION, 0 ) >= self::DB_VERSION ) {
 			return;
 		}

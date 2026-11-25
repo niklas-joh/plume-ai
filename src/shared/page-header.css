@@ -12,6 +12,13 @@
 	padding-block: var(--space-4);
 	padding-inline-end: var(--plume-screen-gutter);
 	font-family: var(--font-sans);
+
+	/* Whole pixels (#1120): WordPress sets body to 13px / 1.4em, which every
+	   descendant inherits as 18.2px (notices, headings, icon lines). Each such
+	   line put the borders below it on a sub-pixel, and their anti-aliasing
+	   flickered between screenshot runs. Elements with their own line-height
+	   are unaffected. */
+	line-height: 18px;
 	color: var(--color-text-primary);
 }
 
@@ -84,7 +91,10 @@
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	color: var(--color-text-secondary);
-	line-height: 1.2;
+
+	/* Whole pixels (#1120): 11px × 1.2 = 13.2px put every border below the
+	   header on a sub-pixel, so screenshots of untouched screens flickered. */
+	line-height: 13px;
 }
 
 .plume-page-header__title {
@@ -92,13 +102,16 @@
 	padding: 0;
 	font-size: var(--text-xl);
 	font-weight: 600;
-	line-height: 1.3;
+	line-height: 26px; /* 20px × 1.3, kept whole-pixel (#1120). */
 	color: var(--color-text-primary);
 }
 
 .plume-page-header__description {
 	margin: var(--space-1) 0 0;
 	font-size: var(--text-base);
+
+	/* Explicit, so WordPress's unitless `p` line-height cannot make it fractional (#1120). */
+	line-height: 21px;
 	color: var(--color-text-secondary);
 }
 
@@ -109,6 +122,11 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-2);
+
+	/* Whole pixels (#1120): below 783px the actions wrap into the header, so
+	   their height is part of it. Children inherit this as a px value, which
+	   keeps badges off WordPress's 1.4em (13px → 18.2px) body line-height. */
+	line-height: 18px;
 }
 
 /* The compact header drops the description below the WP breakpoint. */

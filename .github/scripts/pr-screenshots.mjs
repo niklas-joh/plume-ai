@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* eslint-disable no-console -- CLI script: stdout carries workflow commands (::warning::) and logs. */
+/* eslint-disable no-bitwise -- PNG decoding: CRC-32 and byte-wise filter arithmetic. */
 /**
  * PR screenshots: publish, baseline and prune (review aid, never a check).
  *
@@ -28,11 +29,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
 
 export const STORE_BRANCH = 'ci-screenshots';
 export const COMMENT_LIMIT = 60000;
 export const MAX_PNG_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_SCREENS_FILE = 'tests/E2E/playwright/visual/screens.json';
+export const MAX_PNG_DIMENSION = 16384;
+export const MAX_PNG_PIXELS = 32 * 1024 * 1024;
+
+// Pixel comparison (#1120): a per-channel delta up to NOISE_DELTA is
+// rendering noise; larger deltas pass only as a sub-pixel shift confined to
+// bands of at most MAX_SHIFT_ROWS rows that conserve each column's intensity
+// to within SHIFT_EPSILON (rounding in the band plus noise in the two rows
+// around it).
+export const NOISE_DELTA = 2;
+export const MAX_SHIFT_ROWS = 3;
+export const SHIFT_EPSILON = 2 * NOISE_DELTA + MAX_SHIFT_ROWS;
 
 const PNG_MAGIC = Buffer.from( [
 	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -47,6 +60,17 @@ const ENV_LABELS = {
 	fonts: 'installed fonts',
 	playwright: 'Playwright version',
 };
+const CRC_TABLE = ( () => {
+	const table = new Uint32Array( 256 );
+	for ( let n = 0; n < 256; n++ ) {
+		let c = n;
+		for ( let k = 0; k < 8; k++ ) {
+			c = c & 1 ? 0xedb88320 ^ ( c >>> 1 ) : c >>> 1;
+		}
+		table[ n ] = c >>> 0;
+	}
+	return table;
+} )();
 const STORE_README =
 	'# ci-screenshots\n\nCI-only storage for PR screenshots (see `.github/scripts/pr-screenshots.mjs`).\nNever merge this branch and never base work on it.\n';
 
@@ -130,17 +154,359 @@ export function isPng( buf ) {
 }
 
 /**
+ * CRC-32 as used by PNG chunks. Own table rather than zlib.crc32, which the
+ * publish job's runner Node may predate.
+ *
+ * @param {Buffer} buf Bytes.
+ * @return {number} Unsigned CRC.
+ */
+export function crc32( buf ) {
+	let c = 0xffffffff;
+	for ( let i = 0; i < buf.length; i++ ) {
+		c = CRC_TABLE[ ( c ^ buf[ i ] ) & 0xff ] ^ ( c >>> 8 );
+	}
+	return ( c ^ 0xffffffff ) >>> 0;
+}
+
+/**
+ * The PNG Paeth predictor.
+ *
+ * @param {number} a Left byte.
+ * @param {number} b Byte above.
+ * @param {number} c Byte above-left.
+ * @return {number} Predicted byte.
+ */
+function paeth( a, b, c ) {
+	const p = a + b - c;
+	const pa = Math.abs( p - a );
+	const pb = Math.abs( p - b );
+	const pc = Math.abs( p - c );
+	if ( pa <= pb && pa <= pc ) {
+		return a;
+	}
+	return pb <= pc ? b : c;
+}
+
+/**
+ * Decodes a PNG produced by a browser screenshot into RGBA pixels.
+ *
+ * Deliberately strict, because the PR artefact is untrusted: 8-bit RGB or
+ * RGBA only, non-interlaced, every chunk CRC checked, dimensions capped, and
+ * the pixel stream inflated with an output cap of exactly the size the
+ * header declares (a decompression bomb fails instead of allocating).
+ *
+ * @param {Buffer} buf PNG file contents.
+ * @return {{width: number, height: number, data: Buffer}} RGBA pixels, row-major.
+ * @throws {Error} On anything that is not such a PNG.
+ */
+export function decodePng( buf ) {
+	if ( ! isPng( buf ) || buf.length > MAX_PNG_BYTES ) {
+		throw new Error( 'png: not a PNG or too large' );
+	}
+	let pos = 8;
+	let header = null;
+	const idat = [];
+	let ended = false;
+	while ( pos < buf.length ) {
+		if ( pos + 12 > buf.length ) {
+			throw new Error( 'png: truncated chunk' );
+		}
+		const len = buf.readUInt32BE( pos );
+		if ( len > buf.length - pos - 12 ) {
+			throw new Error( 'png: chunk overruns the file' );
+		}
+		const type = buf.toString( 'latin1', pos + 4, pos + 8 );
+		const data = buf.subarray( pos + 8, pos + 8 + len );
+		if (
+			crc32( buf.subarray( pos + 4, pos + 8 + len ) ) !==
+			buf.readUInt32BE( pos + 8 + len )
+		) {
+			throw new Error( `png: bad CRC in ${ type }` );
+		}
+		pos += 12 + len;
+		if ( ! header && type !== 'IHDR' ) {
+			throw new Error( 'png: IHDR must come first' );
+		}
+		if ( type === 'IHDR' ) {
+			if ( header || len !== 13 ) {
+				throw new Error( 'png: bad IHDR' );
+			}
+			header = {
+				width: data.readUInt32BE( 0 ),
+				height: data.readUInt32BE( 4 ),
+				bitDepth: data[ 8 ],
+				colourType: data[ 9 ],
+				compression: data[ 10 ],
+				filter: data[ 11 ],
+				interlace: data[ 12 ],
+			};
+		} else if ( type === 'IDAT' ) {
+			idat.push( data );
+		} else if ( type === 'IEND' ) {
+			ended = true;
+			break;
+		} else if ( type !== 'PLTE' && /^[A-Z]/.test( type ) ) {
+			// Unknown critical chunk: the image cannot be decoded faithfully.
+			throw new Error( `png: unsupported critical chunk ${ type }` );
+		}
+	}
+	if ( ! header || ! ended || pos !== buf.length || ! idat.length ) {
+		throw new Error( 'png: missing IHDR, IDAT or IEND, or trailing data' );
+	}
+	const { width, height, bitDepth, colourType } = header;
+	if (
+		width < 1 ||
+		height < 1 ||
+		width > MAX_PNG_DIMENSION ||
+		height > MAX_PNG_DIMENSION ||
+		width * height > MAX_PNG_PIXELS
+	) {
+		throw new Error( 'png: dimensions out of range' );
+	}
+	if (
+		bitDepth !== 8 ||
+		( colourType !== 2 && colourType !== 6 ) ||
+		header.compression !== 0 ||
+		header.filter !== 0 ||
+		header.interlace !== 0
+	) {
+		throw new Error(
+			'png: only 8-bit non-interlaced RGB/RGBA is supported'
+		);
+	}
+	const bpp = colourType === 6 ? 4 : 3;
+	const stride = width * bpp;
+	const expected = height * ( stride + 1 );
+	// Throws (RangeError) as soon as the stream inflates past `expected`.
+	const raw = zlib.inflateSync( Buffer.concat( idat ), {
+		maxOutputLength: expected,
+	} );
+	if ( raw.length !== expected ) {
+		throw new Error( 'png: pixel data does not match the declared size' );
+	}
+
+	const out = Buffer.alloc( width * height * 4 );
+	let prev = Buffer.alloc( stride );
+	for ( let y = 0; y < height; y++ ) {
+		const start = y * ( stride + 1 );
+		const filter = raw[ start ];
+		const row = Buffer.from(
+			raw.subarray( start + 1, start + 1 + stride )
+		);
+		for ( let i = 0; i < stride; i++ ) {
+			const a = i >= bpp ? row[ i - bpp ] : 0;
+			const b = prev[ i ];
+			const c = i >= bpp ? prev[ i - bpp ] : 0;
+			let pred;
+			switch ( filter ) {
+				case 0:
+					pred = 0;
+					break;
+				case 1:
+					pred = a;
+					break;
+				case 2:
+					pred = b;
+					break;
+				case 3:
+					pred = ( a + b ) >> 1;
+					break;
+				case 4:
+					pred = paeth( a, b, c );
+					break;
+				default:
+					throw new Error( `png: bad filter type ${ filter }` );
+			}
+			row[ i ] = ( row[ i ] + pred ) & 0xff;
+		}
+		for ( let x = 0; x < width; x++ ) {
+			const o = ( y * width + x ) * 4;
+			out[ o ] = row[ x * bpp ];
+			out[ o + 1 ] = row[ x * bpp + 1 ];
+			out[ o + 2 ] = row[ x * bpp + 2 ];
+			out[ o + 3 ] = bpp === 4 ? row[ x * bpp + 3 ] : 255;
+		}
+		prev = row;
+	}
+	return { width, height, data: out };
+}
+
+/**
+ * Whether two decoded screenshots differ visibly.
+ *
+ * Per-channel deltas up to NOISE_DELTA are ignored. Rows with larger deltas
+ * are grouped into bands of consecutive rows; each band must be at most
+ * MAX_SHIFT_ROWS tall and, per column and channel, the signed sum of deltas
+ * over the band (plus one row either side) must stay within SHIFT_EPSILON.
+ * That is what a sub-pixel vertical shift of a thin border looks like:
+ * anti-aliased intensity moves between neighbouring rows, none is added or
+ * removed. So, in addition, every column and channel whose delta exceeds
+ * NOISE_DELTA must have an opposite-sign delta of at least (largest delta −
+ * NOISE_DELTA) in the same window; a faint line added, removed or recoloured
+ * by a few levels fails that. Anything else is a change.
+ *
+ * Accepted limit: an isolated 1px line that moves by exactly one whole row is
+ * indistinguishable from sub-pixel snapping noise and passes as unchanged.
+ *
+ * @param {{width: number, height: number, data: Buffer}} a Baseline.
+ * @param {{width: number, height: number, data: Buffer}} b PR capture.
+ * @return {boolean} True when the images differ.
+ */
+export function pixelDiff( a, b ) {
+	if ( a.width !== b.width || a.height !== b.height ) {
+		return true;
+	}
+	const rowBytes = a.width * 4;
+	const significant = ( y ) => {
+		const o = y * rowBytes;
+		for ( let i = 0; i < rowBytes; i++ ) {
+			if ( Math.abs( a.data[ o + i ] - b.data[ o + i ] ) > NOISE_DELTA ) {
+				return true;
+			}
+		}
+		return false;
+	};
+	const bands = [];
+	for ( let y = 0; y < a.height; y++ ) {
+		if ( ! significant( y ) ) {
+			continue;
+		}
+		const last = bands.at( -1 );
+		if ( last && last.end === y - 1 ) {
+			last.end = y;
+		} else {
+			bands.push( { start: y, end: y } );
+		}
+	}
+	for ( const { start, end } of bands ) {
+		if ( end - start + 1 > MAX_SHIFT_ROWS ) {
+			return true;
+		}
+		const from = Math.max( 0, start - 1 );
+		const to = Math.min( a.height - 1, end + 1 );
+		for ( let i = 0; i < rowBytes; i++ ) {
+			let sum = 0;
+			let up = 0; // largest positive delta in the window
+			let down = 0; // largest negative delta, as a positive number
+			for ( let y = from; y <= to; y++ ) {
+				const o = y * rowBytes + i;
+				const d = b.data[ o ] - a.data[ o ];
+				sum += d;
+				up = Math.max( up, d );
+				down = Math.max( down, -d );
+			}
+			if ( Math.abs( sum ) > SHIFT_EPSILON ) {
+				return true;
+			}
+			// Intensity that moved must have come from somewhere: a delta
+			// above the noise floor needs an opposite one nearly as large.
+			const peak = Math.max( up, down );
+			if (
+				peak > NOISE_DELTA &&
+				Math.min( up, down ) < peak - NOISE_DELTA
+			) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Reads one screenshot with every check the untrusted inputs need.
+ *
+ * The key must be allow-listed by the screen definitions, its directory must
+ * resolve inside `rootDir`, the file must be a regular file (lstat: no symlinks) of at most MAX_PNG_BYTES, start with the
+ * PNG signature, and hash to `expectedHash` (the manifest's or the hash taken
+ * when the artefact was collected).
+ *
+ * @param {string} rootDir      Directory holding `<viewport>/<id>.png`.
+ * @param {string} key          `<viewport>/<id>.png`.
+ * @param {string} expectedHash sha256 hex the contents must match.
+ * @param {Object} def          Screens definition.
+ * @return {?Buffer} File contents, or null when any check fails.
+ */
+export function readVerifiedPng( rootDir, key, expectedHash, def ) {
+	const parsed = parseShotPath( key, def );
+	if ( ! parsed || ! HASH_RE.test( String( expectedHash ) ) ) {
+		return null;
+	}
+	const file = path.join( rootDir, parsed.viewport, `${ parsed.id }.png` );
+	try {
+		// The viewport directory itself must not be a symlink out of rootDir.
+		if (
+			fs.realpathSync( path.dirname( file ) ) !==
+			path.join( fs.realpathSync( rootDir ), parsed.viewport )
+		) {
+			return null;
+		}
+		const st = fs.lstatSync( file );
+		if ( ! st.isFile() || st.size > MAX_PNG_BYTES ) {
+			return null;
+		}
+		const buf = fs.readFileSync( file );
+		if (
+			buf.length > MAX_PNG_BYTES ||
+			! isPng( buf ) ||
+			createHash( 'sha256' ).update( buf ).digest( 'hex' ) !==
+				expectedHash
+		) {
+			return null;
+		}
+		return buf;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Builds the `sameImage` callback for diffShots(): true only when both files
+ * pass readVerifiedPng(), decode, and pixelDiff() finds no visible change.
+ * Any failure counts as changed.
+ *
+ * @param {Object} args
+ * @param {string} args.prDir      PR capture directory.
+ * @param {string} args.baseDir    Baseline directory (`main/` in the store).
+ * @param {Record<string, string>} args.prHashes   PR hashes from collectShots().
+ * @param {Record<string, string>} args.baseHashes Baseline manifest hashes.
+ * @param {Object} args.def        Screens definition.
+ * @return {(key: string) => boolean} Callback.
+ */
+export function makeShotComparer( {
+	prDir,
+	baseDir,
+	prHashes,
+	baseHashes,
+	def,
+} ) {
+	return ( key ) => {
+		const pr = readVerifiedPng( prDir, key, prHashes?.[ key ], def );
+		const base = readVerifiedPng( baseDir, key, baseHashes?.[ key ], def );
+		if ( ! pr || ! base ) {
+			return false;
+		}
+		try {
+			return ! pixelDiff( decodePng( base ), decodePng( pr ) );
+		} catch {
+			return false;
+		}
+	};
+}
+
+/**
  * Compares the PR capture with the baseline, per screen and viewport.
  *
- * States: `changed` (hash differs), `new` (no baseline file), `unchanged`,
- * `missing` (this capture produced no file — the screen failed).
+ * States: `changed` (hash differs and `sameImage` does not clear it), `new`
+ * (no baseline file), `unchanged`, `missing` (this capture produced no
+ * file — the screen failed).
  *
  * @param {Record<string, string>}  prHashes   Map of `<viewport>/<id>.png` to sha256.
  * @param {?Record<string, string>} baseHashes Baseline map, or null when there is no baseline.
  * @param {{screens: Array<{id: string, title: string}>, viewports: Array<{id: string}>}} def Screens definition.
+ * @param {?(key: string) => boolean} [sameImage] Called only when the hashes differ; true when the pixels match within tolerance (see makeShotComparer()).
  * @return {Array<{id: string, title: string, cells: Record<string, string>}>} One row per screen, in screens.json order.
  */
-export function diffShots( prHashes, baseHashes, def ) {
+export function diffShots( prHashes, baseHashes, def, sameImage = null ) {
 	return def.screens.map( ( { id, title } ) => {
 		const cells = {};
 		for ( const { id: viewport } of def.viewports ) {
@@ -152,7 +518,8 @@ export function diffShots( prHashes, baseHashes, def ) {
 			} else if ( ! base ) {
 				cells[ viewport ] = 'new';
 			} else {
-				cells[ viewport ] = pr === base ? 'unchanged' : 'changed';
+				cells[ viewport ] =
+					pr === base || sameImage?.( key ) ? 'unchanged' : 'changed';
 			}
 		}
 		return { id, title, cells };
@@ -1030,7 +1397,24 @@ async function cmdPublishPr() {
 		? normaliseManifest( store.read( 'main/manifest.json' ), def )
 		: null;
 	const baseStoreSha = baseline ? store.head : null;
-	const rows = diffShots( hashes, baseline?.files ?? null, def );
+	let noise = 0;
+	const sameImage = makeShotComparer( {
+		prDir: shotsDir,
+		baseDir: path.join( store.dir, 'main' ),
+		prHashes: hashes,
+		baseHashes: baseline?.files ?? {},
+		def,
+	} );
+	const rows = diffShots( hashes, baseline?.files ?? null, def, ( key ) => {
+		const same = sameImage( key );
+		noise += same ? 1 : 0;
+		return same;
+	} );
+	if ( noise ) {
+		console.log(
+			`PR screenshots: ${ noise } shot(s) differ from the baseline only by sub-pixel rendering noise; treated as unchanged.`
+		);
+	}
 	const toPush = filesToPush( rows );
 	const prDir = `pr-${ env.PR_NUMBER }`;
 

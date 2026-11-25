@@ -106,7 +106,7 @@ class DashboardPage {
 	 *                      state with free_tier_low_credits (usage-threshold-gated).
 	 * @since NEXT_VERSION Website links carry UTM tags; adds telemetryConsent and telemetryAvailable;
 	 *                      low-credits banner from CreditStatus (state low_credits, any limited tier);
-	 *                      adds creditStatus and settingsUrl.
+	 *                      adds creditStatus and settingsUrl; adds flowUrls.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {
@@ -157,6 +157,8 @@ class DashboardPage {
 			'creditStatus'       => $credit_status,
 			// Empty without manage_options, so the banner never links editors to Settings.
 			'settingsUrl'        => AdminMenu::settings_url(),
+			// Deep links for the content briefing; the dashboard localises no plumeData.
+			'flowUrls'           => AdminMenu::flow_urls(),
 		];
 	}
 }

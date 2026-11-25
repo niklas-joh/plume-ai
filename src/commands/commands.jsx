@@ -52,7 +52,7 @@ const goTo =
  * @param {string}   [data.urls.generator]   Generator screen.
  * @param {string}   [data.urls.settings]    Settings screen (administrators only).
  * @param {string}   [data.urls.seoMissing]  SEO screen on its "Missing" tab.
- * @param {string}   [data.editorSidebar]    Truthy ("1") in the post editor when the Plume sidebar is available.
+ * @param {boolean}  [data.editorSidebar]    `true` in the post editor when the Plume sidebar is available.
  * @param {Object}   deps
  * @param {Function} deps.navigate           `( url ) => void`.
  * @param {Function} deps.openSidebar        `( id ) => void`, opens an editor sidebar.

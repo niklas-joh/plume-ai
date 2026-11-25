@@ -113,10 +113,13 @@ export function buildStaticCommands( data, { navigate, openSidebar } ) {
 	if ( urls.seoMissing ) {
 		commands.push( {
 			name: 'plume/seo-missing',
-			label: __( 'Find posts that need SEO', 'plume' ),
+			label: __( 'Find posts with no SEO fields', 'plume' ),
 			icon: <ListChecks />,
 			category: 'view',
 			keywords: [
+				// Untranslated: the product name, so searching "plume" finds it.
+				'Plume',
+				__( 'need SEO', 'plume' ),
 				__( 'SEO', 'plume' ),
 				__( 'missing', 'plume' ),
 				__( 'meta description', 'plume' ),
@@ -192,6 +195,7 @@ export function buildPostCommands( {
 			icon: <Search />,
 			category: 'view',
 			keywords: [
+				'Plume',
 				__( 'SEO', 'plume' ),
 				__( 'meta description', 'plume' ),
 				__( 'title', 'plume' ),

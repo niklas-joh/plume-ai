@@ -92,21 +92,32 @@ describe( 'flowLinks', () => {
 			delete window.plumeData;
 			expect( buildFlowUrl( FLOW_SCREENS.SEO, 1 ) ).toBeNull();
 		} );
-		it( 'uses the flowUrls option over plumeData, and plumeData when omitted', () => {
-			const flowUrls = { seo: IMAGES_URL };
-			expect( buildFlowUrl( FLOW_SCREENS.SEO, 3, { flowUrls } ) ).toBe(
-				`${ IMAGES_URL }&post=3`
-			);
+	} );
+
+	describe( 'buildFlowUrl with a flowUrls option', () => {
+		it( 'uses the passed map over window.plumeData', () => {
+			window.plumeData = { flowUrls: { seo: IMAGES_URL } };
 			expect(
-				buildFlowUrl( FLOW_SCREENS.SEO, 3, { flowUrls: { seo: '' } } )
+				buildFlowUrl( FLOW_SCREENS.SEO, 4, {
+					flowUrls: { seo: SEO_URL },
+				} )
+			).toBe( `${ SEO_URL }&post=4` );
+		} );
+
+		it( 'works without window.plumeData', () => {
+			expect(
+				buildFlowUrl( FLOW_SCREENS.IMAGES, 4, {
+					flowUrls: { images: IMAGES_URL },
+					postType: 'post',
+				} )
+			).toBe( `${ IMAGES_URL }&post=4` );
+		} );
+
+		it( 'does not fall back to plumeData for a screen the map lacks', () => {
+			window.plumeData = { flowUrls: { seo: SEO_URL } };
+			expect(
+				buildFlowUrl( FLOW_SCREENS.SEO, 4, { flowUrls: { seo: '' } } )
 			).toBeNull();
-			expect( buildFlowUrl( FLOW_SCREENS.SEO, 3 ) ).toBe(
-				`${ SEO_URL }&post=3`
-			);
-			delete window.plumeData;
-			expect( buildFlowUrl( FLOW_SCREENS.SEO, 3, { flowUrls } ) ).toBe(
-				`${ IMAGES_URL }&post=3`
-			);
 		} );
 	} );
 

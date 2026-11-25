@@ -95,9 +95,11 @@ describe( 'buildStaticCommands', () => {
 			expect( isValidElement( command.icon ) ).toBe( true );
 			expect( Array.isArray( command.keywords ) ).toBe( true );
 		} );
-		expect( byName( commands, 'plume/seo-missing' ).label ).toBe(
-			'Find posts that need SEO'
-		);
+		const seoMissing = byName( commands, 'plume/seo-missing' );
+		expect( seoMissing.label ).toBe( 'Find posts with no SEO fields' );
+		// The palette-admin screenshot searches "plume".
+		expect( seoMissing.keywords ).toContain( 'Plume' );
+		expect( seoMissing.keywords ).toContain( 'need SEO' );
 	} );
 
 	it.each( [
@@ -180,6 +182,7 @@ describe( 'buildPostCommands', () => {
 		const commands = build( { navigate } );
 		expect( names( commands ) ).toEqual( [ 'plume/seo-current' ] );
 		expect( commands[ 0 ].label ).toBe( 'Write SEO fields for this post' );
+		expect( commands[ 0 ].keywords ).toContain( 'Plume' );
 		expect( isValidElement( commands[ 0 ].icon ) ).toBe( true );
 		commands[ 0 ].callback( { close } );
 		expect( close ).toHaveBeenCalled();

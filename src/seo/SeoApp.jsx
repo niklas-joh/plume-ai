@@ -28,7 +28,7 @@ const SEO_TABS = [
 
 /**
  * Query arg that opens the list on one tab, e.g. `filter=missing` (the
- * "Find posts that need SEO" command builds it in CommandPalette::data()).
+ * "Find posts with no SEO fields" command builds it in CommandPalette::data()).
  */
 export const SEO_FILTER_PARAM = 'filter';
 

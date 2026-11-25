@@ -371,7 +371,7 @@ const CAPTURE = {
 			page.getByRole( 'option', { name: 'Ask Plume' } )
 		).toBeVisible( { timeout: READY_TIMEOUT } );
 		await expect(
-			page.getByRole( 'option', { name: 'Find posts that need SEO' } )
+			page.getByRole( 'option', { name: 'Find posts with no SEO fields' } )
 		).toBeVisible();
 		await shoot( page, testInfo, log, {
 			id: 'palette-admin',

@@ -92,6 +92,9 @@ describe( 'ContentBriefing', () => {
 			root.render( <ContentBriefing flowUrls={ FLOW_URLS } urls={ URLS } /> );
 		} );
 		expect( status().textContent ).toBe( 'Checking your posts…' );
+		expect(
+			status().classList.contains( 'plume-briefing__status--hidden' )
+		).toBe( false );
 		expect( status().getAttribute( 'aria-busy' ) ).toBe( 'true' );
 		expect( status().querySelector( '.components-spinner' ) ).not.toBeNull();
 		expect( container.querySelector( 'h2' ).textContent ).toBe(
@@ -123,7 +126,11 @@ describe( 'ContentBriefing', () => {
 		expect( status() ).not.toBeNull();
 		expect( status().getAttribute( 'aria-busy' ) ).toBe( 'false' );
 		expect( status().querySelector( 'a, ul' ) ).toBeNull();
-		expect( status().textContent ).toBe( '' );
+		// Announced, but visually hidden: the row below shows the same text.
+		expect( status().textContent ).toBe( '14 posts need SEO fields' );
+		expect(
+			status().classList.contains( 'plume-briefing__status--hidden' )
+		).toBe( true );
 	} );
 
 	it( 'renders an HTML title as literal text', async () => {

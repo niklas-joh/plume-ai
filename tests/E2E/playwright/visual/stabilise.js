@@ -86,8 +86,9 @@ function json( status, body, headers = {} ) {
  * @param {import('@playwright/test').Page} page
  * @param {Object}  opts
  * @param {string}  opts.baseURL      Site origin; every other origin is aborted.
- * @param {Array<{method: string, route: RegExp, reply: Object}>} [opts.handlers] Plume
- *        mocks; `route` is matched against the part after `/plume/v1`.
+ * @param {Array<{method: string, route: RegExp, reply: ?Object}>} [opts.handlers] Plume
+ *        mocks; `route` is matched against the part after `/plume/v1`. A `null`
+ *        reply never answers, for loading states (shoot with networkIdle: false).
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
  * @return {Promise<{seen: string[], violations: string[], aborted: string[]}>} Live
@@ -167,7 +168,8 @@ async function prepare(
 				( h ) => h.method === method && h.route.test( sub )
 			);
 			if ( handler ) {
-				return route.fulfill( handler.reply );
+				// Left pending on purpose: the page stays in its loading state.
+				return handler.reply ? route.fulfill( handler.reply ) : undefined;
 			}
 			log.violations.push( key );
 			return route.fulfill(

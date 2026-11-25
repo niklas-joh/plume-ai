@@ -19,8 +19,9 @@ const BRIEFING_KEYS = Object.freeze( [ 'seo_fields' ] );
  * link that starts on the first post needing it.
  *
  * Short status text goes in a live region that is mounted from the first
- * render, so it is announced; the list of links sits outside it, so screen
- * readers do not re-read interactive rows. When counts exist but no screen
+ * render, so it is announced; with gaps it holds a visually hidden summary.
+ * The list of links sits outside it, so screen readers do not re-read
+ * interactive rows. When counts exist but no screen
  * can be linked, the card renders nothing rather than claim all is clear.
  *
  * @param {Object} props
@@ -79,7 +80,9 @@ export default function ContentBriefing( { flowUrls = {}, urls = {} } ) {
 			</div>
 
 			<div
-				className="plume-briefing__status"
+				className={ `plume-briefing__status${
+					message ? '' : ' plume-briefing__status--hidden'
+				}` }
 				aria-live="polite"
 				aria-busy={ 'loading' === status }
 			>
@@ -87,6 +90,7 @@ export default function ContentBriefing( { flowUrls = {}, urls = {} } ) {
 				{ message && (
 					<p className="plume-briefing__message">{ message }</p>
 				) }
+				{ ! message && items.map( ( item ) => item.label ).join( ' ' ) }
 			</div>
 
 			{ 'error' === status && (

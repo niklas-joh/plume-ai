@@ -77,6 +77,34 @@ async function sendPrompt( page ) {
 	await input.press( 'Enter' );
 }
 
+// ── Dashboard briefing ────────────────────────────────────────────────────────
+/**
+ * Dashboard capture with one GET /content-gaps reply; the reply decides which
+ * briefing state is shown.
+ *
+ * @param {string}   id                  Screen id from screens.json.
+ * @param {?Object}  reply               Response for GET …/content-gaps, or null to never answer.
+ * @param {(page: import('@playwright/test').Page) => import('@playwright/test').Locator} ready
+ *                                       Element that proves the briefing is in its state.
+ * @param {Object}   [shotOptions]       Extra shoot() options.
+ * @return {(args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>} Capture step.
+ */
+const dashboardCapture =
+	( id, reply, ready, shotOptions = {} ) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: [ { method: 'GET', route: /^\/content-gaps$/, reply } ],
+		} );
+		await page.goto( `${ ADMIN }plume` );
+		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
+			{ timeout: READY_TIMEOUT }
+		);
+		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
+		await expect( ready( page ) ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, { id, ...shotOptions } );
+	};
+
 /**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
@@ -84,17 +112,42 @@ async function sendPrompt( page ) {
  * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
  */
 const CAPTURE = {
-	async dashboard( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
-		await page.goto( `${ ADMIN }plume` );
-		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
-			{
-				timeout: READY_TIMEOUT,
-			}
-		);
-		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
-		await shoot( page, testInfo, log, { id: 'dashboard' } );
-	},
+	dashboard: dashboardCapture(
+		'dashboard',
+		json( 200, fx.CONTENT_GAPS ),
+		( page ) => page.locator( '.plume-briefing__item' )
+	),
+	'dashboard-briefing-all-clear': dashboardCapture(
+		'dashboard-briefing-all-clear',
+		json( 200, fx.CONTENT_GAPS_ALL_CLEAR ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing__message' )
+				.filter( { hasText: 'all caught up' } )
+	),
+	'dashboard-briefing-no-posts': dashboardCapture(
+		'dashboard-briefing-no-posts',
+		json( 200, fx.CONTENT_GAPS_NO_POSTS ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing' )
+				.getByRole( 'link', { name: 'Write your first post' } )
+	),
+	'dashboard-briefing-error': dashboardCapture(
+		'dashboard-briefing-error',
+		json( 500, fx.CONTENT_GAPS_ERROR ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing' )
+				.getByRole( 'button', { name: 'Try again' } )
+	),
+	// A reply that never comes: no network idle to wait for.
+	'dashboard-briefing-loading': dashboardCapture(
+		'dashboard-briefing-loading',
+		null,
+		( page ) => page.locator( '.plume-briefing__status[aria-busy="true"]' ),
+		{ networkIdle: false }
+	),
 
 	async chat( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {

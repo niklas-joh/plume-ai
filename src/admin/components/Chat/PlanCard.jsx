@@ -1,9 +1,9 @@
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
-import { FileText, Pencil, X, ExternalLink, Loader2 } from 'lucide-react';
+import { FileText, Pencil, X, Loader2 } from 'lucide-react';
 import NextSteps from '../../../shared/NextSteps';
-import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
+import { CHAT_ACTIONS, stepsForAction } from './chatNextSteps';
 
 const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
@@ -16,8 +16,8 @@ const STATUS_LABELS = {
  *
  * Displays the plan title, outline (or changes for updates), and post status.
  * The user can create/update the post, edit the plan details before confirming, or dismiss.
- * Once done, the card links to the editor and, for posts and pages, to the SEO
- * and featured-image screens for that post (new tabs, so the chat stays open).
+ * Once done, the card offers the same next steps as a reply that changed a post
+ * (see chatNextSteps.js): the editor and, for posts and pages, the SEO screen.
  *
  * @param {Object}   props
  * @param {Object}   props.plan         Pending plan from the REST response.
@@ -109,36 +109,21 @@ export default function PlanCard( { plan, onDismiss } ) {
 						? __( 'Post updated.', 'plume' )
 						: __( 'Post created.', 'plume' ) }
 				</span>
-				<a
-					href={ editUrl }
-					target="_blank"
-					rel="noreferrer"
-					className="plume-btn plume-btn--ghost plume-btn--sm"
-				>
-					{ __( 'Edit post', 'plume' ) }
-					<ExternalLink size={ 12 } strokeWidth={ 1.5 } />
-				</a>
+				{ /* A direct child with --inline, for the done-state layout in
+				next-steps.css. The status line is the span above, so no message. */ }
 				<NextSteps
 					className="plume-next-steps--inline"
 					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
-					steps={ [
-						{
-							key: 'seo',
-							label: __( 'Write SEO fields', 'plume' ),
-							href: buildFlowUrl( FLOW_SCREENS.SEO, postId, {
-								postType: plan.post_type ?? 'post',
-							} ),
-							newTab: true,
-						},
-						{
-							key: 'images',
-							label: __( 'Create featured image', 'plume' ),
-							href: buildFlowUrl( FLOW_SCREENS.IMAGES, postId, {
-								postType: plan.post_type ?? 'post',
-							} ),
-							newTab: true,
-						},
-					] }
+					steps={
+						stepsForAction( {
+							action: isUpdate
+								? CHAT_ACTIONS.POST_UPDATED
+								: CHAT_ACTIONS.POST_CREATED,
+							post_id: postId,
+							post_type: plan.post_type ?? 'post',
+							edit_url: editUrl,
+						} ).steps
+					}
 				/>
 			</div>
 		);

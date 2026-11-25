@@ -22,6 +22,23 @@ class Schema {
 
 	private const PREFIX = 'plume_';
 
+	/**
+	 * Version of the table definitions below. Bump it whenever create_tables() changes,
+	 * so maybe_upgrade() re-runs dbDelta on sites that updated without re-activating.
+	 *
+	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DB_VERSION = 2;
+
+	/**
+	 * Option holding the DB_VERSION the tables were last created or upgraded with.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const VERSION_OPTION = 'plume_db_version';
+
 	private const TABLES = [
 		'conversations' => 'conversations',
 		'messages'      => 'messages',
@@ -44,9 +61,10 @@ class Schema {
 	}
 
 	/**
-	 * Run on plugin activation via dbDelta().
+	 * Run on plugin activation via dbDelta(), and by maybe_upgrade().
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Adds messages.meta and records DB_VERSION.
 	 * @return void
 	 */
 	public static function create_tables(): void {
@@ -78,10 +96,29 @@ class Schema {
             content         LONGTEXT        NOT NULL,
             model           VARCHAR(100)             DEFAULT NULL,
             tokens          INT UNSIGNED             DEFAULT NULL,
+            meta            LONGTEXT                 NULL,
             PRIMARY KEY (id),
             KEY conversation_id (conversation_id)
         ) {$charset};"
 		);
+
+		update_option( self::VERSION_OPTION, self::DB_VERSION );
+	}
+
+	/**
+	 * Bring the tables up to DB_VERSION on sites updated without re-activation.
+	 *
+	 * Plugin updates do not fire the activation hook, so new columns would otherwise
+	 * never be added. A single autoloaded option read on every request when current.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function maybe_upgrade(): void {
+		if ( (int) get_option( self::VERSION_OPTION, 0 ) >= self::DB_VERSION ) {
+			return;
+		}
+		self::create_tables();
 	}
 
 	/**

@@ -254,6 +254,8 @@ class ChatRestController {
 	 * Return all messages for the given conversation.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Assistant rows carry post_actions, rebuilt from the stored meta for
+	 *                     the current user; the raw meta column is never returned.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
 	 *                           is not owned by the caller.
@@ -269,11 +271,18 @@ class ChatRestController {
 		}
 
 		$messages = array_map(
-			static function ( $message ) {
+			static function ( $message ) use ( $user_id ) {
 				// Reply rows carry the provider's own model id (possibly a dated snapshot);
 				// add a readable name beside it. Kept after the ownership check above.
 				if ( is_array( $message ) && isset( $message['model'] ) ) {
 					$message['model_label'] = ModelLabels::for_id( (string) $message['model'] );
+				}
+				if ( is_array( $message ) && array_key_exists( 'meta', $message ) ) {
+					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
+					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
+						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );
+					}
+					unset( $message['meta'] );
 				}
 				return $message;
 			},
@@ -352,6 +361,8 @@ class ChatRestController {
 	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) and passes it to the provider
 	 *                      metadata and to tool calls, for usage statistics only.
 	 * @since NEXT_VERSION Response includes credit_status.
+	 * @since NEXT_VERSION Response includes post_actions (see ChatPostActions::hydrate()), which
+	 *                      are also stored with the reply so they survive a reload.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success, with credit_status (see CreditStatus::for_user(),
 	 *                           null when the site has no credit limit); 403 if the conversation is not owned by the caller;
@@ -509,6 +520,7 @@ class ChatRestController {
 			$pending_plan             = null;
 			$pending_plan_message     = '';
 			$tools_called             = [];
+			$post_actions             = [];
 			$force_submit_content     = false;
 			$credits_accumulated      = 0;
 			$prompt_tokens_total      = 0;
@@ -603,6 +615,10 @@ class ChatRestController {
 					$result                    = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
 					$tool_results[ $tu['id'] ] = $result;
 					$tools_called[]            = $tool_name;
+					$post_action               = ChatPostActions::from_tool_result( $tool_name, $result );
+					if ( null !== $post_action ) {
+						$post_actions[] = $post_action;
+					}
 
 					$status = $result['status'] ?? '';
 					if ( 'awaiting_content' === $status ) {
@@ -657,7 +673,8 @@ class ChatRestController {
 			// place that writes it.
 			UsageTracker::log_usage( $credits_accumulated, $user_id );
 
-			$store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total );
+			$post_actions = ChatPostActions::dedupe( $post_actions );
+			$message_id   = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, ChatPostActions::to_meta( $post_actions ) );
 
 			// Remember which plan this conversation is currently awaiting approval on
 			// so a page reload (or another device) can re-open the review drawer. The
@@ -669,6 +686,7 @@ class ChatRestController {
 					$pending_plan['id'],
 					HOUR_IN_SECONDS
 				);
+				ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
 			}
 
 			return rest_ensure_response(
@@ -681,6 +699,8 @@ class ChatRestController {
 					'completion_tokens' => $completion_tokens_total,
 					'pending_plan'      => $pending_plan,
 					'tools_called'      => \array_values( \array_unique( $tools_called ) ),
+					// Same shape as a reloaded message's post_actions (see get_messages()).
+					'post_actions'      => ChatPostActions::hydrate( $post_actions, $user_id ),
 					// Read after log_usage() above, so it already counts this turn.
 					'credit_status'     => CreditStatus::for_user( $user_id ),
 				]

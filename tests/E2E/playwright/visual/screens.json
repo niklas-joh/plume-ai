@@ -8,6 +8,7 @@
 		{ "id": "dashboard", "title": "Dashboard" },
 		{ "id": "chat", "title": "Chat" },
 		{ "id": "chat-reply", "title": "Chat — reply" },
+		{ "id": "chat-next-steps", "title": "Chat — next steps" },
 		{ "id": "chat-error", "title": "Chat — error" },
 		{ "id": "chat-out-of-credits", "title": "Chat — out of credits" },
 		{ "id": "generator", "title": "Generator" },

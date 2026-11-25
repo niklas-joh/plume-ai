@@ -2008,9 +2008,15 @@ body:has(.plume-screen--app) #wpfooter {
 	padding-left: var(--space-5);
 }
 
-/* Apply-success "View post" link in the chat bubble */
-.plume-bubble__apply-success {
-	padding: var(--space-2) var(--space-4) var(--space-3);
+/* Next steps under a reply that changed a post: one group per post, stacked.
+   Inside each group, next-steps.css stacks the links on phones (44px targets)
+   and lays them out in a row from 783px. */
+.plume-bubble__next-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+	padding: 0 var(--space-4);
 }
 
 /* Small button variants used inside the drawer */

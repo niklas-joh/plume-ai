@@ -21,7 +21,19 @@ class FakeWpdb {
         return 1;
     }
 
+    /** @var array<int, array{0: array, 1: array}> Recorded insert() data and formats. */
+    public array $inserted = [];
+
+    /** @var array<int, array{0: array, 1: array}> Recorded update() data and where clauses. */
+    public array $updated = [];
+
     public function insert( string $table, array $data, array $format = [] ): int {
+        $this->inserted[] = [ $data, $format ];
+        return 1;
+    }
+
+    public function update( string $table, array $data, array $where, array $format = [], array $where_format = [] ): int {
+        $this->updated[] = [ $data, $where ];
         return 1;
     }
 }
@@ -89,5 +101,48 @@ class ConversationStoreTest extends TestCase {
         ( new ConversationStore() )->delete_message( 42, 0 );
 
         $this->assertCount( 0, $fake->deleted );
+    }
+
+    /**
+     * Plain messages never write the meta column, so they do not depend on it.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_add_message_stores_meta_only_when_given(): void {
+        global $wpdb;
+        $fake = new FakeWpdb();
+        $wpdb = $fake;
+        Functions\when( 'wp_kses_post' )->returnArg();
+        Functions\when( 'sanitize_text_field' )->returnArg();
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+        $store = new ConversationStore();
+        $store->add_message( 42, 'assistant', 'Hi' );
+        $store->add_message( 42, 'assistant', 'Done', '', 0, [ 'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ] ] );
+
+        $this->assertArrayNotHasKey( 'meta', $fake->inserted[0][0] );
+        $this->assertCount( 5, $fake->inserted[0][1] );
+        $this->assertSame( '{"post_actions":[{"action":"seo_applied","post_id":7}]}', $fake->inserted[1][0]['meta'] );
+        $this->assertCount( 6, $fake->inserted[1][1] );
+    }
+
+    /**
+     * Meta is updated only within the message's own conversation; empty meta clears it.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_update_message_meta_scopes_to_the_conversation(): void {
+        global $wpdb;
+        $fake = new FakeWpdb();
+        $wpdb = $fake;
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+        $store = new ConversationStore();
+        $this->assertTrue( $store->update_message_meta( 42, 17, [ 'post_actions' => [] ] ) );
+        $store->update_message_meta( 42, 17, [] );
+
+        $this->assertSame( [ 'id' => 17, 'conversation_id' => 42 ], $fake->updated[0][1] );
+        $this->assertSame( '{"post_actions":[]}', $fake->updated[0][0]['meta'] );
+        $this->assertNull( $fake->updated[1][0]['meta'] );
     }
 }

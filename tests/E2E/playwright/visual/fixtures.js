@@ -127,6 +127,26 @@ const REPLY = {
 	credits: 2,
 };
 
+/** A reply after Chat saved SEO fields: the server's post_actions drive the next steps. */
+const REPLY_SEO_APPLIED = {
+	content:
+		'I\'ve written the SEO title and description for “Twelve weeknight recipes”.',
+	model: 'claude-sonnet-4-5',
+	model_label: 'Claude Sonnet 4.5',
+	tokens: 80,
+	credits: 1,
+	tools_called: [ 'generate_seo_meta', 'chat_response' ],
+	post_actions: [
+		{
+			action: 'seo_applied',
+			post_id: 11,
+			post_type: 'post',
+			title: 'Twelve weeknight recipes',
+			edit_url: '/wp-admin/post.php?post=11&action=edit',
+		},
+	],
+};
+
 const PROVIDER_ERROR = {
 	code: 'provider_error',
 	message: 'The AI provider did not respond. Please try again.',
@@ -303,6 +323,7 @@ module.exports = {
 	USER_PROMPT,
 	RENAMED_TITLE,
 	REPLY,
+	REPLY_SEO_APPLIED,
 	PROVIDER_ERROR,
 	OUT_OF_CREDITS,
 	PROVIDERS,

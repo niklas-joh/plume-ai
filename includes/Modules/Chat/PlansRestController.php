@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\RestApi;
+use Plume\DB\ConversationStore;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolExecutor;
@@ -113,6 +114,7 @@ class PlansRestController {
 	 * Execute a pending plan by creating or updating a post.
 	 *
 	 * @since 1.8.0
+	 * @since NEXT_VERSION Records the change on the chat message that carried the plan.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -156,6 +158,10 @@ class PlansRestController {
 		}
 
 		\delete_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
+
+		// So the reply that proposed the plan still offers next steps after a reload.
+		$action = 'update' === ( $plan['plan_type'] ?? 'create' ) ? ChatPostActions::POST_UPDATED : ChatPostActions::POST_CREATED;
+		ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'] );
 
 		return new \WP_REST_Response(
 			[
@@ -271,6 +277,16 @@ class PlansRestController {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Conversation store; overridable in tests.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ConversationStore
+	 */
+	protected function make_store(): ConversationStore {
+		return new ConversationStore();
 	}
 
 	// -------------------------------------------------------------------------

@@ -119,6 +119,56 @@ class PlansRestControllerTest extends TestCase {
 		$this->assertSame( 99, $response->data['post_id'] );
 	}
 
+	/**
+	 * The reply that proposed the plan keeps a post_created action, so its next
+	 * steps are still there after a reload.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_execute_plan_records_the_new_post_on_the_message_that_carried_the_plan(): void {
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\when( 'get_current_user_id' )->justReturn( 3 );
+		Functions\when( 'get_transient' )->alias(
+			static fn( $key ) => match ( $key ) {
+				'plume_plan_3_abc12345'         => [
+					'id'          => 'abc12345',
+					'plan_type'   => 'create',
+					'title'       => 'New Post',
+					'content'     => 'Body',
+					'post_status' => 'draft',
+					'post_type'   => 'post',
+				],
+				'plume_plan_message_3_abc12345' => [ 'conversation_id' => 42, 'message_id' => 17 ],
+				default                         => false,
+			}
+		);
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_edit_post_link' )->justReturn( 'http://example.com/wp-admin/post.php?post=99' );
+		$this->post_writer->method( 'create' )->willReturn( [ 'post_id' => 99 ] );
+
+		$store = $this->createMock( \Plume\DB\ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 3 ] );
+		$store->method( 'get_message' )->willReturn( [ 'meta' => null ] );
+		$store->expects( $this->once() )->method( 'update_message_meta' )->with(
+			42,
+			17,
+			[ 'post_actions' => [ [ 'action' => 'post_created', 'post_id' => 99 ] ] ]
+		);
+
+		$controller = new class( $this->post_writer, $store ) extends PlansRestController {
+			public function __construct( PostWriter $writer, private \Plume\DB\ConversationStore $store_override ) {
+				parent::__construct( $writer );
+			}
+			protected function make_store(): \Plume\DB\ConversationStore {
+				return $this->store_override;
+			}
+		};
+
+		$response = $controller->execute_plan( $this->make_request( 'abc12345' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+	}
+
 	// ── execute_plan: update happy path ──────────────────────────────────────
 
 	public function test_execute_plan_updates_post_and_deletes_transient(): void {

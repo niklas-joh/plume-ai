@@ -670,6 +670,8 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( 30, $response->data['prompt_tokens'] );
         $this->assertSame( 20, $response->data['completion_tokens'] );
         $this->assertArrayNotHasKey( 'cost_usd', $response->data );
+        // A read tool changes no post: the key is always present, and empty.
+        $this->assertSame( [], $response->data['post_actions'] );
         // The assistant message is persisted with the whole turn's token total (30 + 20).
         $this->assertSame( 'assistant', $saved_messages[1][1] );
         $this->assertSame( 50, $saved_messages[1][4] );
@@ -735,6 +737,129 @@ class ChatRestControllerTest extends TestCase {
 
         $this->assertSame( 200, $response->get_status() );
         $this->assertSame( [ $expected, $expected ], $surfaces );
+    }
+
+    /**
+     * A successful generate_seo_meta call comes back as a post action and is stored
+     * with the reply as {action, post_id} only, so it survives a reload.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_send_message_returns_and_stores_post_actions_after_seo_is_applied(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->alias( fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default );
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+        Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );
+        $post            = new \WP_Post();
+        $post->ID        = 7;
+        $post->post_type = 'post';
+        Functions\when( 'get_post' )->justReturn( $post );
+        Functions\when( 'user_can' )->justReturn( true );
+        Functions\when( 'get_the_title' )->justReturn( 'Launch &amp; learn' );
+        Functions\when( 'wp_strip_all_tags' )->returnArg();
+        Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/wp-admin/post.php?post=7&action=edit' );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Hello' ] ] );
+        $saved = [];
+        $store_mock->method( 'add_message' )->willReturnCallback(
+            function ( ...$args ) use ( &$saved ) {
+                $saved[] = $args;
+                return count( $saved );
+            }
+        );
+
+        $tool_response = new CompletionResponse(
+            content:           '',
+            model:             'claude-3-5-sonnet',
+            prompt_tokens:     1,
+            completion_tokens: 1,
+            raw:               [ 'content' => [] ],
+            tool_call:         [ 'id' => 'tc_1', 'name' => 'generate_seo_meta', 'arguments' => [ 'post_id' => 7 ] ],
+        );
+        $final_response = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
+
+        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_executor->method( 'execute' )->willReturn( [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ] );
+
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( true );
+        $provider_mock->method( 'complete' )->willReturnOnConsecutiveCalls( $tool_response, $final_response );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '42' ] );
+        $request->set_body_params( [ 'content' => 'Hello', 'provider' => 'claude', 'model' => 'claude-3-5-sonnet' ] );
+
+        $response = $this->make_controller( $store_mock, $factory_mock, $voice_mock )->send_message( $request );
+
+        $this->assertSame(
+            [
+                [
+                    'action'    => 'seo_applied',
+                    'post_id'   => 7,
+                    'post_type' => 'post',
+                    'title'     => 'Launch & learn',
+                    'edit_url'  => 'https://example.test/wp-admin/post.php?post=7&action=edit',
+                ],
+            ],
+            $response->data['post_actions']
+        );
+        $this->assertSame( 'assistant', $saved[1][1] );
+        $this->assertSame(
+            [ 'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ] ],
+            $saved[1][5],
+            'Only the action and post id are stored.'
+        );
+    }
+
+    /**
+     * Reloaded replies get their post actions rebuilt for the reader; the raw
+     * meta column never leaves the server.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_get_messages_rebuilds_post_actions_from_the_stored_meta(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );
+        $post            = new \WP_Post();
+        $post->ID        = 7;
+        $post->post_type = 'post';
+        Functions\when( 'get_post' )->justReturn( $post );
+        Functions\expect( 'user_can' )->once()->with( 1, 'edit_post', 7 )->andReturn( true );
+        Functions\when( 'get_the_title' )->justReturn( 'Launch' );
+        Functions\when( 'wp_strip_all_tags' )->returnArg();
+        Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/wp-admin/post.php?post=7&action=edit' );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [
+            [ 'role' => 'user', 'content' => 'Hi', 'model' => null, 'meta' => null ],
+            [ 'role' => 'assistant', 'content' => 'Done', 'model' => null, 'meta' => '{"post_actions":[{"action":"seo_applied","post_id":7}]}' ],
+            [ 'role' => 'assistant', 'content' => 'Plain', 'model' => null, 'meta' => null ],
+        ] );
+
+        $request = new \WP_REST_Request( 'GET' );
+        $request->set_url_params( [ 'id' => '42' ] );
+
+        $rows = $this->make_controller_with_store( $store_mock )->get_messages( $request )->data;
+
+        foreach ( $rows as $row ) {
+            $this->assertArrayNotHasKey( 'meta', $row );
+        }
+        $this->assertArrayNotHasKey( 'post_actions', $rows[0], 'User rows carry no actions.' );
+        $this->assertSame( 'seo_applied', $rows[1]['post_actions'][0]['action'] );
+        $this->assertSame( 'Launch', $rows[1]['post_actions'][0]['title'] );
+        $this->assertSame( [], $rows[2]['post_actions'] );
     }
 
     public static function surface_params(): array {
@@ -2073,7 +2198,13 @@ class ChatRestControllerTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( 'claude' );
         Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
         // send_message records a conversation→plan pointer transient when a plan is pending.
-        Functions\when( 'set_transient' )->justReturn( true );
+        $transients = [];
+        Functions\when( 'set_transient' )->alias(
+            static function ( $key, $value ) use ( &$transients ) {
+                $transients[ $key ] = $value;
+                return true;
+            }
+        );
         Functions\when( '__' )->alias( fn( $v ) => $v );
 
         $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
@@ -2081,6 +2212,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_messages' )->willReturn( [
             [ 'role' => 'user', 'content' => 'Write a post about widgets' ],
         ] );
+        $store_mock->method( 'add_message' )->willReturnOnConsecutiveCalls( 30, 31 );
 
         $plan_response = new CompletionResponse(
             content:           '',
@@ -2135,6 +2267,8 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( "I've prepared the changes for your review.", $response->data['content'] );
         $this->assertSame( $pending, $response->data['pending_plan'], 'pending_plan must be surfaced in the REST response' );
         $this->assertContains( 'plan_post', $response->data['tools_called'] );
+        // Applying the plan later is recorded on this reply (message 31), so its next steps survive a reload.
+        $this->assertSame( [ 'conversation_id' => 42, 'message_id' => 31 ], $transients['plume_plan_message_1_abc12345'] ?? null );
     }
 
     public function test_send_message_uses_analysis_as_content_when_plan_update_includes_it(): void {

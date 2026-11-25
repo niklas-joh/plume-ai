@@ -105,6 +105,8 @@ class Plugin {
 		// home without consent). ProxyClient and ChatRestController schedule
 		// SiteRegistration::maybe_register() on shutdown of the first
 		// user-initiated proxy request instead.
+		// On init, so the tables are current before any REST route or admin screen reads them.
+		add_action( 'init', [ Schema::class, 'maybe_upgrade' ] );
 		add_action( 'admin_menu', [ $this, 'register_admin_menu' ] );
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
 		add_action( 'plume_register_menu', [ \Plume\Admin\AdminMenu::class, 'register' ] );

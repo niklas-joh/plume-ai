@@ -15,6 +15,8 @@ import ModelSelector from '../RightPanel/ModelSelector';
 import ReviewDrawer from './ReviewDrawer';
 import apiFetch from '@wordpress/api-fetch';
 import { LAUNCH_ACTIONS } from './actions';
+import { CHAT_ACTIONS } from './chatNextSteps';
+import { toAssistantMessage } from './turnResult';
 import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
@@ -453,25 +455,7 @@ export default function ChatApp() {
 				content,
 				resolvedContextPostId
 			);
-			// Filter out internal plumbing tools from the passive indicator.
-			const passiveTools = ( res.tools_called ?? [] ).filter(
-				( t ) =>
-					! [ 'chat_response', 'plan_post', 'plan_update' ].includes(
-						t
-					)
-			);
-			setMessages( ( prev ) => [
-				...prev,
-				{
-					role: 'assistant',
-					content: res.content,
-					model: res.model,
-					model_label: res.model_label,
-					credits: res.credits,
-					pending_plan: res.pending_plan ?? null,
-					tools_used: passiveTools.length > 0 ? passiveTools : null,
-				},
-			] );
+			setMessages( ( prev ) => [ ...prev, toAssistantMessage( res ) ] );
 			updateCreditStatus( res );
 			if ( res.pending_plan?.plan_type === 'update' ) {
 				setDrawerPlan( res.pending_plan );
@@ -822,8 +806,15 @@ export default function ChatApp() {
 								{
 									role: 'assistant',
 									content: changes ?? '',
-									applyEditUrl: editUrl ?? null,
-									applyPostId: postId ?? null,
+									// postType 'post': ReviewDrawer only loads /wp/v2/posts/{id}.
+									post_actions: [
+										{
+											action: CHAT_ACTIONS.POST_UPDATED,
+											post_id: postId,
+											post_type: 'post',
+											edit_url: editUrl ?? '',
+										},
+									],
 								},
 							] );
 						} }

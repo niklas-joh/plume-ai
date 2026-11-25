@@ -66,7 +66,10 @@ export default function ContentBriefing( { flowUrls = {}, urls = {} } ) {
 	return (
 		<section className="plume-briefing" aria-labelledby={ headingId }>
 			<div className="plume-briefing__head">
-				<h2 id={ headingId } className="plume-briefing__title">
+				<h2
+					id={ headingId }
+					className="plume-dash-section-title plume-briefing__title"
+				>
 					{ __( 'Your content', 'plume' ) }
 				</h2>
 				{ 'own' === data?.scope && (
@@ -122,7 +125,10 @@ export default function ContentBriefing( { flowUrls = {}, urls = {} } ) {
 							>
 								{ item.count.toLocaleString() }
 							</span>
-							<span className="plume-briefing__label">
+							<span
+								className="plume-briefing__label"
+								aria-hidden="true"
+							>
 								{ item.label }
 							</span>
 							<a

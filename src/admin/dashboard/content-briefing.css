@@ -19,15 +19,10 @@
 	gap: var(--space-1);
 }
 
-/* An h2 for the outline, styled like the other section titles. */
+/* An h2 for the outline. Shares its typography with .plume-dash-section-title
+   (both class names are on the element); only the heading reset is local. */
 .plume-briefing__title {
 	margin: 0;
-	font-size: 0.625rem;
-	font-weight: 600;
-	color: var(--color-text-muted);
-	text-transform: uppercase;
-	letter-spacing: 0.1em;
-	font-family: var(--font-mono, monospace);
 }
 
 .plume-briefing__scope,

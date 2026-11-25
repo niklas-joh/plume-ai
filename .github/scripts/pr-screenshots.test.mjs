@@ -1,11 +1,14 @@
 // Unit tests for pr-screenshots.mjs. Run: node --test .github/scripts/pr-screenshots.test.mjs
+/* eslint-disable no-bitwise -- PNG encoding: filter arithmetic and test patterns. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 import {
 	normaliseScreens,
@@ -24,6 +27,11 @@ import {
 	renderSummary,
 	collectShots,
 	openStore,
+	crc32,
+	decodePng,
+	pixelDiff,
+	readVerifiedPng,
+	makeShotComparer,
 	MAX_PNG_BYTES,
 	STORE_BRANCH,
 } from './pr-screenshots.mjs';
@@ -512,4 +520,366 @@ test( 'openStore creates the orphan branch, pushes, skips no-op commits and re-a
 	assert.deepEqual( tree.sort(), [ 'README.md', 'pr-2/y.png' ] );
 	// History is linear and never rewritten.
 	assert.equal( gitOut( remote, [ 'rev-list', '--count', shaC ] ), '3' );
+} );
+
+// ── Pixel comparison (#1120) ────────────────────────────────────────────────
+
+/**
+ * Builds one PNG chunk.
+ *
+ * @param {string} type Four-letter chunk type.
+ * @param {Buffer} data Chunk data.
+ * @return {Buffer} Chunk bytes with length and CRC.
+ */
+function chunk( type, data ) {
+	const len = Buffer.alloc( 4 );
+	len.writeUInt32BE( data.length );
+	const body = Buffer.concat( [ Buffer.from( type, 'latin1' ), data ] );
+	const crc = Buffer.alloc( 4 );
+	crc.writeUInt32BE( crc32( body ) );
+	return Buffer.concat( [ len, body, crc ] );
+}
+
+/**
+ * Encodes an RGB(A) image as a PNG, filtering every row with `filter`.
+ *
+ * @param {number} width  Width.
+ * @param {number} height Height.
+ * @param {(x: number, y: number) => number[]} pixel RGB or RGBA at (x, y).
+ * @param {Object} [opts]
+ * @param {number} [opts.colourType] 2 (RGB) or 6 (RGBA).
+ * @param {number|((y: number) => number)} [opts.filter] Filter type per row.
+ * @param {Object} [opts.ihdr] IHDR overrides (bitDepth, interlace, width, height).
+ * @param {Buffer} [opts.idat] Raw IDAT payload instead of the encoded pixels.
+ * @return {Buffer} PNG.
+ */
+function encodePng( width, height, pixel, opts = {} ) {
+	const colourType = opts.colourType ?? 2;
+	const bpp = colourType === 6 ? 4 : 3;
+	const stride = width * bpp;
+	const raw = Buffer.alloc( height * ( stride + 1 ) );
+	let prev = Buffer.alloc( stride );
+	for ( let y = 0; y < height; y++ ) {
+		const row = Buffer.alloc( stride );
+		for ( let x = 0; x < width; x++ ) {
+			const px = pixel( x, y );
+			for ( let c = 0; c < bpp; c++ ) {
+				row[ x * bpp + c ] = px[ c ] ?? 255;
+			}
+		}
+		const f =
+			typeof opts.filter === 'function'
+				? opts.filter( y )
+				: ( opts.filter ?? 0 );
+		const out = raw.subarray( y * ( stride + 1 ) );
+		out[ 0 ] = f;
+		for ( let i = 0; i < stride; i++ ) {
+			const a = i >= bpp ? row[ i - bpp ] : 0;
+			const b = prev[ i ];
+			const cc = i >= bpp ? prev[ i - bpp ] : 0;
+			let pred = 0;
+			if ( f === 1 ) {
+				pred = a;
+			} else if ( f === 2 ) {
+				pred = b;
+			} else if ( f === 3 ) {
+				pred = ( a + b ) >> 1;
+			} else if ( f === 4 ) {
+				const p = a + b - cc;
+				const pa = Math.abs( p - a );
+				const pb = Math.abs( p - b );
+				const pc = Math.abs( p - cc );
+				if ( pa <= pb && pa <= pc ) {
+					pred = a;
+				} else {
+					pred = pb <= pc ? b : cc;
+				}
+			}
+			out[ 1 + i ] = ( row[ i ] - pred ) & 0xff;
+		}
+		prev = row;
+	}
+	const ihdr = Buffer.alloc( 13 );
+	ihdr.writeUInt32BE( opts.ihdr?.width ?? width, 0 );
+	ihdr.writeUInt32BE( opts.ihdr?.height ?? height, 4 );
+	ihdr[ 8 ] = opts.ihdr?.bitDepth ?? 8;
+	ihdr[ 9 ] = colourType;
+	ihdr[ 12 ] = opts.ihdr?.interlace ?? 0;
+	return Buffer.concat( [
+		Buffer.from( [ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a ] ),
+		chunk( 'IHDR', ihdr ),
+		chunk( 'IDAT', opts.idat ?? zlib.deflateSync( raw ) ),
+		chunk( 'IEND', Buffer.alloc( 0 ) ),
+	] );
+}
+
+const BG = [ 246, 247, 247 ];
+const LINE = [ 220, 220, 222 ];
+
+/**
+ * A 720×12 card edge: background with a 1px horizontal border whose top edge
+ * sits at `top` (fractional values are anti-aliased as a browser does, by
+ * coverage), plus a fixed text-like pattern far from the border.
+ *
+ * @param {number} top Border top in pixels.
+ * @return {(x: number, y: number) => number[]} Pixel function.
+ */
+const border = ( top ) => ( x, y ) => {
+	if ( y === 10 && x % 7 === 0 ) {
+		return [ 30, 30, 30 ];
+	}
+	const cover = Math.max(
+		0,
+		Math.min( y + 1, top + 1 ) - Math.max( y, top )
+	);
+	return BG.map( ( b, c ) =>
+		Math.round( b * ( 1 - cover ) + LINE[ c ] * cover )
+	);
+};
+
+/**
+ * Writes PR and baseline PNGs and returns a comparer plus the hashes.
+ *
+ * @param {Buffer}  pr   PR PNG.
+ * @param {Buffer}  base Baseline PNG.
+ * @param {Object}  [opts]
+ * @param {string}  [opts.baseHash] Manifest hash to claim for the baseline.
+ * @return {{state: string}} diffShots state for desktop/chat.png.
+ */
+function compareFiles( pr, base, opts = {} ) {
+	const root = tmp();
+	const prDir = path.join( root, 'pr' );
+	const baseDir = path.join( root, 'main' );
+	for ( const [ dir, buf ] of [
+		[ prDir, pr ],
+		[ baseDir, base ],
+	] ) {
+		fs.mkdirSync( path.join( dir, 'desktop' ), { recursive: true } );
+		fs.writeFileSync( path.join( dir, 'desktop/chat.png' ), buf );
+	}
+	const sha = ( b ) => createHash( 'sha256' ).update( b ).digest( 'hex' );
+	const prHashes = { 'desktop/chat.png': sha( pr ) };
+	const baseHashes = { 'desktop/chat.png': opts.baseHash ?? sha( base ) };
+	const same = makeShotComparer( {
+		prDir,
+		baseDir,
+		prHashes,
+		baseHashes,
+		def: DEF,
+	} );
+	return {
+		state: diffShots( prHashes, baseHashes, DEF, same )[ 1 ].cells.desktop,
+	};
+}
+
+test( 'decodePng round-trips RGB and RGBA through all five filter types', () => {
+	const px = ( x, y ) => [
+		( x * 37 + y ) & 0xff,
+		( y * 53 ) & 0xff,
+		x ^ y,
+		200,
+	];
+	for ( const colourType of [ 2, 6 ] ) {
+		const img = decodePng(
+			encodePng( 9, 10, px, { colourType, filter: ( y ) => y % 5 } )
+		);
+		assert.equal( img.width, 9 );
+		assert.equal( img.height, 10 );
+		for ( let y = 0; y < 10; y++ ) {
+			for ( let x = 0; x < 9; x++ ) {
+				const i = ( y * 9 + x ) * 4;
+				const want = px( x, y );
+				assert.deepEqual(
+					[ ...img.data.subarray( i, i + 4 ) ],
+					[
+						want[ 0 ],
+						want[ 1 ],
+						want[ 2 ],
+						colourType === 6 ? 200 : 255,
+					],
+					`type ${ colourType } at ${ x },${ y }`
+				);
+			}
+		}
+	}
+} );
+
+test( 'decodePng is strict about format, CRC and sizes', () => {
+	const ok = ( x, y ) => [ x, y, 0 ];
+	assert.throws( () =>
+		decodePng( encodePng( 2, 2, ok, { ihdr: { bitDepth: 16 } } ) )
+	);
+	assert.throws( () =>
+		decodePng( encodePng( 2, 2, ok, { ihdr: { interlace: 1 } } ) )
+	);
+	assert.throws( () =>
+		decodePng( encodePng( 2, 2, ok, { colourType: 3 } ) )
+	);
+	assert.throws( () =>
+		decodePng( encodePng( 2, 2, ok, { ihdr: { width: 0 } } ) )
+	);
+	assert.throws( () =>
+		decodePng( encodePng( 2, 2, ok, { ihdr: { width: 100000 } } ) )
+	);
+	assert.throws( () => decodePng( encodePng( 2, 2, ok, { filter: 5 } ) ) );
+	const bad = encodePng( 2, 2, ok );
+	bad[ 30 ] ^= 1; // inside IHDR: CRC no longer matches
+	assert.throws( () => decodePng( bad ) );
+	assert.throws( () => decodePng( Buffer.from( 'not a png' ) ) );
+	// Too little pixel data for the declared size.
+	const short = encodePng( 2, 2, ok, { ihdr: { height: 3 } } );
+	assert.throws( () => decodePng( short ) );
+} );
+
+test( 'pixel diff (a): a sub-pixel shift of a 720px border is unchanged', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 12, border( 4.2 ) );
+	assert.notEqual(
+		createHash( 'sha256' ).update( base ).digest( 'hex' ),
+		createHash( 'sha256' ).update( pr ).digest( 'hex' )
+	);
+	assert.equal( pixelDiff( decodePng( base ), decodePng( pr ) ), false );
+	assert.equal( compareFiles( pr, base ).state, 'unchanged' );
+	// Also over two rows of coverage and with filtered rows.
+	assert.equal(
+		compareFiles(
+			encodePng( 720, 12, border( 4.6 ), { filter: ( y ) => y % 5 } ),
+			base
+		).state,
+		'unchanged'
+	);
+} );
+
+test( 'pixel diff: delta <= 2 per channel is noise', () => {
+	const base = encodePng( 40, 6, () => BG );
+	const pr = encodePng( 40, 6, ( x ) => BG.map( ( v ) => v - ( x % 3 ) ) );
+	assert.equal( compareFiles( pr, base ).state, 'unchanged' );
+} );
+
+test( 'pixel diff (b): removing a border is changed', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 12, border( 100 ) );
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+} );
+
+test( 'pixel diff (c): a one-row colour change is changed', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 12, ( x, y ) =>
+		y === 4 ? [ 200, 30, 30 ] : border( 4 )( x, y )
+	);
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+	// A shift taller than three rows (e.g. a moved block of text) is changed too.
+	const tall = ( top ) => ( x, y ) =>
+		y >= top && y < top + 5 ? [ 30, 30, 30 ] : BG;
+	assert.equal(
+		compareFiles(
+			encodePng( 50, 12, tall( 3 ) ),
+			encodePng( 50, 12, tall( 4 ) )
+		).state,
+		'changed'
+	);
+} );
+
+test( 'pixel diff (d): a decompression bomb is changed, not inflated', () => {
+	const base = encodePng( 720, 3, border( 1 ) );
+	const bomb = encodePng( 720, 3, border( 1 ), {
+		idat: zlib.deflateSync( Buffer.alloc( 64 * 1024 * 1024 ) ),
+	} );
+	assert.throws( () => decodePng( bomb ) );
+	assert.equal( compareFiles( bomb, base ).state, 'changed' );
+} );
+
+test( 'pixel diff (e): a baseline whose hash differs from the manifest is changed', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 12, border( 4.2 ) );
+	assert.equal(
+		compareFiles( pr, base, { baseHash: 'f'.repeat( 64 ) } ).state,
+		'changed'
+	);
+} );
+
+test( 'pixel diff (f): a size mismatch is changed', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 13, border( 4 ) );
+	assert.equal( pixelDiff( decodePng( base ), decodePng( pr ) ), true );
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+} );
+
+test( 'readVerifiedPng rejects keys outside the allow-list, symlinks, non-PNGs and oversize files', () => {
+	const dir = tmp();
+	fs.mkdirSync( path.join( dir, 'desktop' ) );
+	const png = encodePng( 2, 2, () => BG );
+	const sha = createHash( 'sha256' ).update( png ).digest( 'hex' );
+	fs.writeFileSync( path.join( dir, 'desktop/chat.png' ), png );
+	assert.ok( readVerifiedPng( dir, 'desktop/chat.png', sha, DEF ) );
+	assert.equal(
+		readVerifiedPng( dir, '../desktop/chat.png', sha, DEF ),
+		null
+	);
+	assert.equal(
+		readVerifiedPng( dir, 'desktop/unknown.png', sha, DEF ),
+		null
+	);
+	assert.equal(
+		readVerifiedPng( dir, 'desktop/chat.png', 'nothex', DEF ),
+		null
+	);
+	fs.symlinkSync(
+		path.join( dir, 'desktop/chat.png' ),
+		path.join( dir, 'desktop/dashboard.png' )
+	);
+	assert.equal(
+		readVerifiedPng( dir, 'desktop/dashboard.png', sha, DEF ),
+		null
+	);
+	fs.writeFileSync( path.join( dir, 'desktop/chat-reply.png' ), 'not a png' );
+	assert.equal(
+		readVerifiedPng(
+			dir,
+			'desktop/chat-reply.png',
+			createHash( 'sha256' ).update( 'not a png' ).digest( 'hex' ),
+			DEF
+		),
+		null
+	);
+	const big = Buffer.concat( [ png, Buffer.alloc( MAX_PNG_BYTES ) ] );
+	fs.writeFileSync( path.join( dir, 'desktop/chat-reply.png' ), big );
+	assert.equal(
+		readVerifiedPng(
+			dir,
+			'desktop/chat-reply.png',
+			createHash( 'sha256' ).update( big ).digest( 'hex' ),
+			DEF
+		),
+		null
+	);
+} );
+
+test( 'pixel diff: a delta-5 colour change of a one-row border is changed', () => {
+	const base = encodePng( 720, 12, border( 4 ) );
+	const pr = encodePng( 720, 12, ( x, y ) =>
+		y === 4 ? LINE.map( ( v ) => v + 5 ) : border( 4 )( x, y )
+	);
+	assert.equal( pixelDiff( decodePng( base ), decodePng( pr ) ), true );
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+} );
+
+test( 'pixel diff: a faint (#fafafa) 1px border added on white is changed', () => {
+	const white = () => [ 255, 255, 255 ];
+	const base = encodePng( 720, 12, white );
+	const pr = encodePng( 720, 12, ( x, y ) =>
+		y === 6 ? [ 0xfa, 0xfa, 0xfa ] : white()
+	);
+	assert.equal( pixelDiff( decodePng( base ), decodePng( pr ) ), true );
+	assert.equal( compareFiles( pr, base ).state, 'changed' );
+} );
+
+test( 'readVerifiedPng rejects a viewport directory that is a symlink', () => {
+	const outside = tmp();
+	const png = encodePng( 2, 2, () => BG );
+	const sha = createHash( 'sha256' ).update( png ).digest( 'hex' );
+	fs.writeFileSync( path.join( outside, 'chat.png' ), png );
+	const dir = tmp();
+	fs.symlinkSync( outside, path.join( dir, 'desktop' ) );
+	assert.equal( readVerifiedPng( dir, 'desktop/chat.png', sha, DEF ), null );
 } );

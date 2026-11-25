@@ -1351,11 +1351,26 @@ async function handleChatProxyInner(
 		metric.cacheWriteTokens = normalized.usage.cache_creation_input_tokens ?? 0;
 		metric.toolCalls = normalized.tool_calls?.length ?? 0;
 
-		await updateUsage( siteToken, rawContribution, env, {
-			feature,
-			creditsCharged,
-			isAction: countsAsAction( feature, body.messages ),
-		} );
+		// The provider has already answered (and been paid), so a failed usage
+		// write must not turn the reply into a 500. Hitting the Workers Free plan's
+		// daily KV write limit is the expected cause: the call goes unrecorded and
+		// the site is under-counted, which is accepted until the Durable Object
+		// counter (#1121, see #665) replaces this read-modify-write. Not retried,
+		// so the KV op budget is unchanged. Logs the error name only: a message
+		// can carry key or payload detail.
+		try {
+			await updateUsage( siteToken, rawContribution, env, {
+				feature,
+				creditsCharged,
+				isAction: countsAsAction( feature, body.messages ),
+			} );
+		} catch ( error ) {
+			metric.errorCode = 'usage_write_failed';
+			// eslint-disable-next-line no-console
+			console.error( 'usage: write failed', {
+				name: ( error as { name?: unknown } )?.name,
+			} );
+		}
 
 		const responseData: Record< string, unknown > = {
 			content: normalized.content,
@@ -1464,7 +1479,7 @@ async function updateUsage(
 	//
 	// KV does not support atomic increments, so concurrent requests perform a
 	// non-atomic read-modify-write. Under burst load this can under-count credits.
-	// Replace with a Durable Object counter (tracked in issue #312) to make
+	// Replace with a Durable Object counter (tracked in issue #1121) to make
 	// enforcement fully atomic. NOT fixed by this migration — and this migration bills
 	// every agentic-loop iteration instead of just the turn's final call, so this path
 	// now runs more often per turn, marginally raising the race's likelihood.

@@ -121,14 +121,14 @@ export function usageKey( siteToken: string, month: string ): string {
 /**
  * Format a date as the `YYYY-MM` month key used by the usage key.
  *
- * Uses local getters, as getCurrentMonth() always has; Workers run in UTC.
+ * Uses UTC getters, so the key never depends on the host's time zone (#1108).
  *
  * @since NEXT_VERSION
  * @param {Date} date Date to format.
  * @return {string} Month key in `YYYY-MM` form.
  */
 export function monthKeyFor( date: Date ): string {
-	return `${ date.getFullYear() }-${ String( date.getMonth() + 1 ).padStart(
+	return `${ date.getUTCFullYear() }-${ String( date.getUTCMonth() + 1 ).padStart(
 		2,
 		'0'
 	) }`;
@@ -149,7 +149,11 @@ export function recentMonthKeys(
 	const keys: string[] = [];
 	for ( let i = 0; i < count; i++ ) {
 		keys.push(
-			monthKeyFor( new Date( now.getFullYear(), now.getMonth() - i, 1 ) )
+			monthKeyFor(
+				new Date(
+					Date.UTC( now.getUTCFullYear(), now.getUTCMonth() - i, 1 )
+				)
+			)
 		);
 	}
 	return keys;

@@ -1,6 +1,8 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { formatCreditsReset } from '../../shared/credits';
 import { ALL_CREDITS_USED_MESSAGE } from '../../shared/constants';
+import { formatProducedLine } from '../../shared/usageBreakdown';
+import useUsageBreakdown from '../../shared/useUsageBreakdown';
 
 /**
  * Compact usage widget embedded in the main Dashboard page.
@@ -17,19 +19,28 @@ import { ALL_CREDITS_USED_MESSAGE } from '../../shared/constants';
  *                                    When null or falsy the component renders nothing.
  * @param {string}       [props.resetAt] ISO reset moment from `creditStatus.reset_at`; adds the
  *                                    "Credits reset on …" line when set and a limit applies.
+ *
+ * When a limit applies, the widget also fetches the site-wide breakdown itself
+ * and adds the "This month on this site: …" line. `usage`
+ * is localised only for `manage_options`, which the route requires, so no
+ * request is made for other users.
+ *
  * @return {ReactElement|null}
  *
  * @example
  * <UsageWidget usage={ data.usage ?? null } resetAt={ data.creditStatus?.reset_at } />
  */
 export default function UsageWidget( { usage, resetAt = '' } ) {
+	const hasLimit = usage?.limit !== null && usage?.limit !== undefined;
+	// Called before the early return: hooks must run on every render.
+	const { breakdown } = useUsageBreakdown( Boolean( usage ) && hasLimit );
+
 	if ( ! usage ) {
 		return null;
 	}
 
 	const { tier_label: tierLabel, used, limit, can_use: canUse } = usage;
-
-	const hasLimit = limit !== null && limit !== undefined;
+	const producedLine = hasLimit ? formatProducedLine( breakdown ) : '';
 	const usedPct = hasLimit
 		? Math.min( 100, Math.round( ( used / limit ) * 100 ) )
 		: 0;
@@ -83,6 +94,12 @@ export default function UsageWidget( { usage, resetAt = '' } ) {
 			{ hasLimit && resetAt && (
 				<div className="plume-usage-widget__reset">
 					{ formatCreditsReset( resetAt ) }
+				</div>
+			) }
+
+			{ producedLine && (
+				<div className="plume-usage-widget__produced">
+					{ producedLine }
 				</div>
 			) }
 

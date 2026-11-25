@@ -28,7 +28,7 @@ let settings = DEFAULT_SETTINGS;
 const pad = ( n ) => String( n ).padStart( 2, '0' );
 
 /**
- * Format a date with the PHP-style characters the plugin uses (j F H i g a).
+ * Format a date with the PHP-style characters the plugin uses (j F Y H i g a).
  *
  * @param {string}                 format PHP date format.
  * @param {string|number|Date} value  Date to format.
@@ -41,12 +41,13 @@ function dateI18n( format, value ) {
 	const map = {
 		j: String( d.getUTCDate() ),
 		F: MONTHS[ d.getUTCMonth() ],
+		Y: String( d.getUTCFullYear() ),
 		H: pad( hours ),
 		i: pad( d.getUTCMinutes() ),
 		g: String( hours % 12 || 12 ),
 		a: hours < 12 ? 'am' : 'pm',
 	};
-	return String( format ).replace( /[jFHiga]/g, ( c ) => map[ c ] );
+	return String( format ).replace( /[jFYHiga]/g, ( c ) => map[ c ] );
 }
 
 module.exports = {

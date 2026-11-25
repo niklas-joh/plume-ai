@@ -259,4 +259,107 @@ describe( 'UsageDashboard', () => {
 		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
 		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
 	} );
+	const BREAKDOWN = {
+		months: [
+			{
+				month: '2026-11',
+				recorded: true,
+				features: {
+					chat: { credits: 4, actions: 2 },
+					generator: { credits: 120, actions: 12 },
+					seo: { credits: 30, actions: 30 },
+					images: { credits: 0, actions: 0 },
+				},
+				total: { credits: 154, actions: 44 },
+			},
+		],
+	};
+
+	const LIMITED = {
+		tier: 'free',
+		tier_label: 'Free',
+		used: 40,
+		limit: 100,
+		remaining: 60,
+		can_use: true,
+	};
+
+	it( 'says what this month produced on the site, and shows the breakdown', async () => {
+		apiFetch.mockResolvedValue( { ...LIMITED, breakdown: BREAKDOWN } );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect(
+			container.querySelector( '.plume-usage__produced' ).textContent
+		).toBe(
+			'This month on this site: 12 drafts, 30 SEO suggestions, 2 chat messages.'
+		);
+		expect(
+			container.querySelector( '.plume-usage__breakdown table' )
+		).not.toBeNull();
+		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
+		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
+	} );
+
+	it( 'shows no produced line and an unavailable note when breakdown is null', async () => {
+		apiFetch.mockResolvedValue( { ...LIMITED, breakdown: null } );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( container.querySelector( '.plume-usage__produced' ) ).toBeNull();
+		expect( container.textContent ).toContain(
+			'A breakdown by feature isn’t available right now.'
+		);
+	} );
+
+	it( 'copes with an older response that has no breakdown key', async () => {
+		apiFetch.mockResolvedValue( LIMITED );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( container.querySelector( '.plume-usage__produced' ) ).toBeNull();
+		expect( container.textContent ).toContain( '40 of 100 credits used' );
+	} );
+
+	it( 'shows the breakdown on an unlimited managed plan', async () => {
+		apiFetch.mockResolvedValue( {
+			...LIMITED,
+			tier: 'pro_managed',
+			limit: null,
+			remaining: null,
+			breakdown: BREAKDOWN,
+		} );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect(
+			container.querySelector( '.plume-usage__breakdown table' )
+		).not.toBeNull();
+	} );
+
+	it( 'hides the breakdown on a site using its own API key', async () => {
+		apiFetch.mockResolvedValue( {
+			tier: 'pro_byok',
+			used: 0,
+			limit: null,
+			remaining: null,
+			can_use: true,
+			breakdown: null,
+		} );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( container.querySelector( '.plume-usage__breakdown' ) ).toBeNull();
+		expect( container.textContent ).not.toContain( 'pro_byok' );
+	} );
 } );

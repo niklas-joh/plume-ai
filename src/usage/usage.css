@@ -123,6 +123,95 @@
 	font-size: var(--text-sm);
 }
 
+.plume-usage__produced {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+/* ── Breakdown by feature: months stacked on a phone, a grid from 600px ── */
+.plume-usage__breakdown {
+	margin-top: var(--plume-stack);
+}
+
+.plume-usage__breakdown-title {
+	margin: 0 0 var(--space-1);
+	font-size: var(--text-lg);
+	color: var(--color-text-primary);
+}
+
+.plume-usage__breakdown-intro,
+.plume-usage__breakdown-note {
+	margin: 0 0 var(--space-3);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+.plume-usage__months {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-4);
+}
+
+@media (min-width: 600px) {
+
+	.plume-usage__months {
+		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	}
+}
+
+.plume-usage__month {
+	background: var(--color-surface);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-md);
+	padding: var(--space-4);
+}
+
+.plume-usage__month-title {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-base);
+	color: var(--color-text-primary);
+}
+
+.plume-usage__month .plume-usage__breakdown-note {
+	margin: 0;
+}
+
+.plume-usage__table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+	color: var(--color-text-primary);
+}
+
+.plume-usage__table th,
+.plume-usage__table td {
+	padding: var(--space-1) 0 var(--space-1) var(--space-2);
+	border-bottom: 1px solid var(--color-border-subtle);
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.plume-usage__table thead th {
+	font-weight: 600;
+	color: var(--color-text-secondary);
+}
+
+.plume-usage__table tbody th {
+	font-weight: 400;
+}
+
+.plume-usage__table tfoot th,
+.plume-usage__table tfoot td {
+	border-bottom: 0;
+	font-weight: 600;
+}
+
+.plume-usage__table th:first-child {
+	padding-left: 0;
+	text-align: left;
+}
+
 /* ── Empty state ── */
 .plume-usage__empty {
 	text-align: center;

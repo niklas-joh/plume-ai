@@ -6,13 +6,17 @@
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import apiFetch from '@wordpress/api-fetch';
 import UsageWidget from '../../src/admin/dashboard/UsageWidget';
+import { resetUsageBreakdownCache } from '../../src/shared/useUsageBreakdown';
 
 describe( 'UsageWidget', () => {
 	let container;
 	let root;
 
 	beforeEach( () => {
+		apiFetch.mockReset();
+		resetUsageBreakdownCache();
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
 		root = createRoot( container );
@@ -121,5 +125,61 @@ describe( 'UsageWidget', () => {
 		expect(
 			container.querySelector( '.plume-usage-widget__limit-message' )
 		).toBeNull();
+	} );
+	const BREAKDOWN = {
+		months: [
+			{
+				month: '2026-11',
+				recorded: true,
+				features: {
+					chat: { credits: 0, actions: 0 },
+					generator: { credits: 30, actions: 3 },
+					seo: { credits: 1, actions: 1 },
+					images: { credits: 50, actions: 5 },
+				},
+				total: { credits: 81, actions: 9 },
+			},
+		],
+	};
+
+	it( 'adds what this month produced once the breakdown arrives', async () => {
+		apiFetch.mockResolvedValue( { breakdown: BREAKDOWN } );
+
+		await act( async () => {
+			root.render( <UsageWidget usage={ USAGE } /> );
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch ).toHaveBeenCalledWith( { path: '/plume/v1/usage' } );
+		expect(
+			container.querySelector( '.plume-usage-widget__produced' )
+				.textContent
+		).toBe( 'This month on this site: 3 drafts, 1 SEO suggestion.' );
+	} );
+
+	it( 'shows no produced line when the request fails', async () => {
+		apiFetch.mockRejectedValue( { status: 403 } );
+
+		await act( async () => {
+			root.render( <UsageWidget usage={ USAGE } /> );
+		} );
+
+		expect(
+			container.querySelector( '.plume-usage-widget__produced' )
+		).toBeNull();
+		expect( container.textContent ).toContain( '20%' );
+	} );
+
+	it( 'makes no request without a limit or without usage', async () => {
+		await act( async () => {
+			root.render(
+				<UsageWidget usage={ { ...USAGE, limit: null, remaining: null } } />
+			);
+		} );
+		await act( async () => {
+			root.render( <UsageWidget usage={ null } /> );
+		} );
+
+		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
 } );

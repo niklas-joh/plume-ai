@@ -11,6 +11,12 @@ import {
 } from '../../shared/constants';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
+import { formatProducedLine } from '../../shared/usageBreakdown';
+import UsageBreakdown from './UsageBreakdown';
+
+// Sites on their own API key have no managed credits, so no breakdown.
+// Compared only, never rendered.
+const BYOK_TIER = 'pro_byok';
 
 /**
  * Admin page showing monthly credit usage stats fetched from the REST API.
@@ -19,7 +25,7 @@ import Screen from '../../shared/Screen';
  * progress bar. When no limit applies (unlimited tier), the bar is hidden
  * and remaining shows ∞. The bar turns red when the limit is exhausted.
  * The quota card shows the reset date and, when credits are low or used up,
- * the ways forward.
+ * the ways forward. Below it, the site-wide breakdown by feature.
  *
  * @return {ReactElement}
  */
@@ -84,6 +90,7 @@ export default function UsageDashboard() {
 		can_use: canUse,
 		reset_at: resetAt = '',
 		is_low: isLow = false,
+		breakdown = null,
 	} = data;
 
 	const hasLimit = limit !== null && limit !== undefined;
@@ -131,8 +138,14 @@ export default function UsageDashboard() {
 					canUse={ canUse }
 					resetAt={ resetAt }
 					isLow={ isLow }
+					breakdown={ breakdown }
 				/>
 			) }
+
+			<UsageBreakdown
+				breakdown={ breakdown }
+				isByok={ BYOK_TIER === data.tier }
+			/>
 		</Screen>
 	);
 }
@@ -151,11 +164,21 @@ export default function UsageDashboard() {
  * @param {boolean}     props.canUse      `can_use` from the REST response.
  * @param {string}      props.resetAt     ISO reset moment (`reset_at`).
  * @param {boolean}     props.isLow       Low-credits flag (`is_low`).
+ * @param {Object|null} [props.breakdown] Site-wide `breakdown`; adds the
+ *                                        "This month on this site: …" line when it has something to say.
  * @return {ReactElement}
  */
-function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
+function UsageQuota( {
+	used,
+	limit,
+	canUse,
+	resetAt,
+	isLow,
+	breakdown = null,
+} ) {
 	const usedPct = Math.min( 100, ( used / limit ) * 100 );
 	const exhausted = ! canUse || used >= limit;
+	const producedLine = formatProducedLine( breakdown );
 	const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
 		window.plumeData ?? {};
 
@@ -186,6 +209,9 @@ function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
 				<p className="plume-usage__reset">
 					{ formatCreditsReset( resetAt ) }
 				</p>
+			) }
+			{ producedLine && (
+				<p className="plume-usage__produced">{ producedLine }</p>
 			) }
 			{ exhausted && (
 				<div className="plume-usage__exhausted">

@@ -33,6 +33,21 @@ describe( 'UsageDashboard', () => {
 		delete window.plumeData;
 	} );
 
+	async function clickPricing( scope ) {
+		const link = scope.querySelector( '.plume-credit-actions__more' );
+		link.addEventListener( 'click', ( e ) => e.preventDefault() );
+		await act( async () => {
+			link.click();
+		} );
+	}
+
+	function upgradeClicks() {
+		return apiFetch.mock.calls
+			.map( ( [ options ] ) => options )
+			.filter( ( options ) => options?.path === '/plume/v1/telemetry/event' )
+			.map( ( options ) => options.data );
+	}
+
 	it( 'does not claim the limit is reached while credits remain', async () => {
 		// The shape /plume/v1/usage really sends: snake_case `can_use`.
 		apiFetch.mockResolvedValue( {
@@ -118,6 +133,18 @@ describe( 'UsageDashboard', () => {
 		expect(
 			container.querySelectorAll( '.plume-credit-actions' )
 		).toHaveLength( 1 );
+
+		await clickPricing( exhausted );
+		expect( upgradeClicks() ).toEqual( [
+			{
+				event: 'upgrade_click',
+				props: {
+					placement: 'out_of_credits',
+					screen: 'usage',
+					plan: 'pricing',
+				},
+			},
+		] );
 	} );
 
 	it( 'shows when the credits reset', async () => {
@@ -163,6 +190,18 @@ describe( 'UsageDashboard', () => {
 				.getAttribute( 'href' )
 		).toContain( 'utm_content=low_credits' );
 		expect( container.querySelector( '.plume-usage__exhausted' ) ).toBeNull();
+
+		await clickPricing( actions );
+		expect( upgradeClicks() ).toEqual( [
+			{
+				event: 'upgrade_click',
+				props: {
+					placement: 'low_credits',
+					screen: 'usage',
+					plan: 'pricing',
+				},
+			},
+		] );
 	} );
 
 	it( 'accepts a breakdown and renders nothing extra for it yet', async () => {

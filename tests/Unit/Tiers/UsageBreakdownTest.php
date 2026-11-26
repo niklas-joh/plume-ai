@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageBreakdown;
+use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
 
 /**
@@ -109,6 +110,67 @@ class UsageBreakdownTest extends TestCase {
 		Functions\when( 'set_transient' )->justReturn( true );
 
 		return UsageBreakdown::get();
+	}
+
+	/**
+	 * The current month's `used` is stored as the site-wide figure (#1107).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_records_the_current_months_used_figure(): void {
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 64,
+				],
+				false
+			)
+			->andReturn( true );
+
+		$result = $this->get_with_body(
+			[
+				'months' => [
+					array_merge( $this->month( gmdate( 'Y-m' ) ), [ 'used' => 64 ] ),
+				],
+			]
+		);
+
+		$this->assertNotNull( $result );
+		// The normalised shape is unchanged: `used` is recorded, not passed through.
+		$this->assertArrayNotHasKey( 'used', $result['months'][0] );
+	}
+
+	/**
+	 * A `used` on any other month is never stored as this month's figure.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_ignores_a_used_figure_on_another_month(): void {
+		Functions\expect( 'update_option' )->never();
+
+		$this->get_with_body(
+			[
+				'months' => [
+					array_merge( $this->month( '2020-01' ), [ 'used' => 64 ] ),
+				],
+			]
+		);
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * An older Worker sends no `used`: nothing is written.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_records_nothing_without_a_used_figure(): void {
+		Functions\expect( 'update_option' )->never();
+
+		$this->get_with_body( [ 'months' => [ $this->month( gmdate( 'Y-m' ) ) ] ] );
+		$this->addToAssertionCount( 1 );
 	}
 
 	/**

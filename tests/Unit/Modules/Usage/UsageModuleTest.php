@@ -132,6 +132,60 @@ class UsageModuleTest extends TestCase {
 	}
 
 	/**
+	 * A fresh breakdown records the site-wide figure (#1107); the headline `used` on the
+	 * same load must already reflect it, so the breakdown is fetched first.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_headline_reflects_a_freshly_fetched_site_figure(): void {
+		$options = [ 'plume_site_token' => 'sometoken' ];
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default = false ) use ( &$options ) {
+				return $options[ $key ] ?? $default;
+			}
+		);
+		Functions\when( 'update_option' )->alias(
+			static function ( $key, $value ) use ( &$options ) {
+				$options[ $key ] = $value;
+				return true;
+			}
+		);
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_user_meta' )->justReturn( '3' );
+		// Warm credit limit, cold breakdown cache.
+		Functions\when( 'get_transient' )->alias(
+			static fn( $key ) => UsageBreakdown::TRANSIENT === $key ? false : 100
+		);
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
+		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn(
+			(string) json_encode( // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
+				[
+					'months' => [
+						[
+							'month'    => gmdate( 'Y-m' ),
+							'recorded' => true,
+							'used'     => 77,
+							'features' => [],
+						],
+					],
+				]
+			)
+		);
+
+		$data = UsageModule::get_usage( new \WP_REST_Request() )->data;
+
+		self::assertSame( 77, $data['used'] );
+		self::assertSame( 23, $data['remaining'] );
+		self::assertSame(
+			[ 'tier', 'tier_label', 'used', 'limit', 'remaining', 'can_use', 'reset_at', 'is_low', 'breakdown' ],
+			array_keys( $data )
+		);
+	}
+
+	/**
 	 * @since NEXT_VERSION
 	 */
 	public function test_get_usage_adds_a_human_plan_label(): void {

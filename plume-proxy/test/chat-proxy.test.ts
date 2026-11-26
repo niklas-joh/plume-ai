@@ -1285,6 +1285,8 @@ describe( 'handleChatProxy', () => {
 			error: 'Rate limit exceeded',
 			used: 100,
 			limit: 100,
+			// #1107: the month the figure belongs to, so the plugin can store it site-wide.
+			credits_month: currentMonthKey(),
 		} );
 	} );
 
@@ -1306,6 +1308,7 @@ describe( 'handleChatProxy', () => {
 			error: 'Rate limit exceeded',
 			used: 500,
 			limit: 500,
+			credits_month: currentMonthKey(),
 		} );
 	} );
 
@@ -1406,6 +1409,80 @@ describe( 'handleChatProxy', () => {
 		// used=100 is no longer < limit=100 — blocked.
 		const second = await worker.fetch( makeChatRequest(), env );
 		expect( second.status ).toBe( 429 );
+	} );
+
+	it( '#1107: success response carries the site-wide credits_used and the credits_month it belongs to', async () => {
+		const env = await makeEnvWithSiteToken( 'free' );
+		const fractionalSeed = 41.3;
+		await env.USAGE_KV.put(
+			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
+			String( fractionalSeed )
+		);
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation( async () => {
+				return new Response(
+					JSON.stringify( {
+						content: [ { type: 'text', text: 'ok' } ],
+						usage: { input_tokens: 500, output_tokens: 500 },
+					} ),
+					{ status: 200 }
+				);
+			} )
+		);
+
+		const response = await worker.fetch( makeChatRequest(), env );
+		expect( response.status ).toBe( 200 );
+		const json = ( await response.json() ) as {
+			credits_charged: number;
+			credits_used: number;
+			credits_month: string;
+		};
+		// The post-charge running total, rounded up like every other displayed figure.
+		expect( json.credits_used ).toBe(
+			Math.ceil( fractionalSeed + rawChatCreditUnits( 500, 500, 1 ) )
+		);
+		expect( json.credits_used ).toBe(
+			Math.ceil( await getStoredUsage( env ) )
+		);
+		expect( Number.isInteger( json.credits_used ) ).toBe( true );
+		expect( json.credits_month ).toBe( currentMonthKey() );
+	} );
+
+	it( '#1107: credits_used counts every site user, not just the caller', async () => {
+		const env = await makeEnvWithSiteToken( 'pro_managed' );
+		// Another author on the same site has already spent 200 credits this month.
+		await env.USAGE_KV.put(
+			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
+			'200'
+		);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation(
+				async () =>
+					new Response(
+						JSON.stringify( {
+							content: [ { type: 'text', text: 'ok' } ],
+							usage: { input_tokens: 10, output_tokens: 5 },
+						} ),
+						{ status: 200 }
+					)
+			)
+		);
+
+		const body = JSON.stringify( {
+			messages: [ { role: 'user', content: 'Hello' } ],
+			provider: 'claude',
+			feature: 'generator',
+		} );
+		const response = await worker.fetch( makeChatRequest( body ), env );
+		expect( response.status ).toBe( 200 );
+		const json = ( await response.json() ) as {
+			credits_charged: number;
+			credits_used: number;
+		};
+		expect( json.credits_used ).toBe( 200 + json.credits_charged );
 	} );
 } );
 
@@ -1605,6 +1682,10 @@ describe( 'handleChatProxy usage metrics', () => {
 		expect( res.status ).toBe( 200 );
 		expect( points ).toHaveLength( 1 );
 		const dp = points[ 0 ];
+		// #1107: the response reports the same post-charge total the metric records
+		// (metric.creditsUsedAfter), so the two can never disagree.
+		const json = ( await res.json() ) as { credits_used: number };
+		expect( json.credits_used ).toBe( dp.doubles?.[ 4 ] );
 		expect( dp.indexes ).toEqual( [ 'example.com/blog' ] );
 		expect( dp.blobs?.[ 0 ] ).toBe( 'chat' );
 		expect( dp.blobs?.[ 1 ] ).toBe( 'chat' );
@@ -2060,6 +2141,8 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 		expect( Object.keys( json ).sort() ).toEqual( [
 			'content',
 			'credits_charged',
+			'credits_month',
+			'credits_used',
 			'model',
 			'usage',
 		] );

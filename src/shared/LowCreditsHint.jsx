@@ -98,7 +98,7 @@ export default function LowCreditsHint( {
 				websiteUrl={ websiteUrl }
 				screen={ screen }
 				settingsUrl={ settingsUrl }
-				placement={ null }
+				placement="low_credits"
 				utmContent="low_credits"
 				compact
 			/>

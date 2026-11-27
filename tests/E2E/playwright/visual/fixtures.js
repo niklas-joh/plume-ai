@@ -368,8 +368,69 @@ const GENERATED = {
 	credits_used: 3,
 };
 
+/**
+ * Dashboard overrides for the onboarding captures. flowUrls are pinned
+ * relative URLs so the deep link does not depend on the site URL.
+ */
+const ONBOARDING_DASHBOARD = {
+	onboardingSeen: false,
+	telemetryConsent: 'unset',
+	telemetryAvailable: true,
+	flowUrls: {
+		seo: '/wp-admin/admin.php?page=plume-seo',
+		images: '/wp-admin/admin.php?page=plume-images',
+	},
+};
+
+/** Localised credit status with this month's credits used up. */
+const ONBOARDING_OUT_OF_CREDITS = {
+	percent_used: 100,
+	is_low: true,
+	reset_at: '2026-02-01T00:00:00Z',
+};
+
+/** POST /onboarding reply: no registration side effect. */
+const ONBOARDING_REPLY = { success: true, registered: true };
+
+/**
+ * GET /content-gaps body for the onboarding captures (long first-post title).
+ *
+ * @param {Object} [options]
+ * @param {number} [options.total] Posts counted.
+ * @param {number} [options.seo]   Posts missing SEO fields.
+ * @return {Object} Response body.
+ */
+const onboardingGaps = ( { total = 18, seo = 7 } = {} ) => ( {
+	scope: 'site',
+	post_types: [ 'post', 'page' ],
+	total,
+	computed_at: '2026-01-15T09:55:00Z',
+	gaps: {
+		seo_fields: {
+			count: seo,
+			screen: 'seo',
+			first_post: seo
+				? {
+						id: 12,
+						type: 'post',
+						// Long on purpose: the phone capture checks the wrap.
+						title: 'How we test every recipe in our kitchen before it reaches the blog, step by step',
+						edit_url: '/wp-admin/post.php?post=12&action=edit',
+					}
+				: null,
+		},
+		meta_description: { count: seo, screen: 'seo', first_post: null },
+		seo_title: { count: 0, screen: 'seo', first_post: null },
+		featured_image: { count: 0, screen: 'images', first_post: null },
+	},
+} );
+
 module.exports = {
 	FIXED_NOW,
+	ONBOARDING_DASHBOARD,
+	ONBOARDING_REPLY,
+	ONBOARDING_OUT_OF_CREDITS,
+	onboardingGaps,
 	GENERATED,
 	UPDATED,
 	USAGE,
@@ -394,3 +455,40 @@ module.exports = {
 	PAGES,
 	makePost,
 };
+
+// ── Content gaps (dashboard briefing) ─────────────────────────────────────────
+// GET /plume/v1/content-gaps. first_post 12 matches POSTS and the seo-deep-link shot.
+const contentGaps = ( total, seoCount ) => ( {
+	scope: 'site',
+	post_types: [ 'post', 'page' ],
+	total,
+	gaps: {
+		seo_fields: {
+			count: seoCount,
+			screen: 'seo',
+			first_post: seoCount
+				? {
+						id: 12,
+						type: 'post',
+						title: 'How we test every recipe',
+						edit_url: '/wp-admin/post.php?post=12&action=edit',
+				  }
+				: null,
+		},
+		meta_description: { count: seoCount, screen: 'seo', first_post: null },
+		seo_title: { count: 0, screen: 'seo', first_post: null },
+		featured_image: { count: 0, screen: 'images', first_post: null },
+	},
+	computed_at: FIXED_NOW,
+} );
+
+Object.assign( module.exports, {
+	CONTENT_GAPS: contentGaps( 5, 3 ),
+	CONTENT_GAPS_ALL_CLEAR: contentGaps( 5, 0 ),
+	CONTENT_GAPS_NO_POSTS: contentGaps( 0, 0 ),
+	CONTENT_GAPS_ERROR: {
+		code: 'internal_server_error',
+		message: 'Screenshot capture: content gaps unavailable.',
+		data: { status: 500 },
+	},
+} );

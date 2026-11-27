@@ -128,6 +128,7 @@ class Plugin {
 		\Plume\Admin\ActivationNotice::register();
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
+		\Plume\Admin\CommandPalette::register();
 		// Opt-in usage events: inert (no WordPress calls beyond the consent read) until
 		// the site owner says yes.
 		Telemetry::register();

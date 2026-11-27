@@ -1,0 +1,95 @@
+/* Onboarding inside the shared Screen, and its first-result step.
+   Imported by OnboardingPage.jsx; the older step rules stay in dashboard.css. */
+
+/* The Screen brings its own gutter, so the card drops its page padding. */
+.plume-onboarding .plume-ob-page {
+	padding: var(--space-4) 0 0;
+}
+
+/* Step titles are <h2>s: undo wp-admin's h2 margin and size. */
+.plume-ob-title {
+	margin: 0 0 var(--space-1);
+	padding: 0;
+	font-size: 0.9375rem;
+	line-height: 1.4;
+}
+
+/* Focus is moved here by script on each step change; keyboard users still get
+   the ring through :focus-visible. */
+.plume-ob-title:focus:not(:focus-visible) {
+	outline: none;
+}
+
+.plume-ob-result__status,
+.plume-ob-result__credits {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.plume-ob-result__fact {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-text-primary);
+}
+
+/* Titles can be long or a bare URL. */
+.plume-ob-result__post {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.plume-ob-result__small {
+	margin: 0;
+	font-size: var(--text-xs);
+	line-height: 1.5;
+	color: var(--color-text-secondary);
+}
+
+/* Phone first: actions stacked full width, primary first, 44px targets. */
+.plume-ob-result__actions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.plume-ob-result__actions .plume-dash-btn,
+.plume-ob-result__credits .plume-credit-actions a,
+.plume-ob-footer--plain .plume-ob-skip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--plume-tap-target);
+	min-width: var(--plume-tap-target);
+	text-align: center;
+	white-space: normal;
+}
+
+/* Two classes: dashboard.css's .plume-ob-footer prints later in the bundle. */
+.plume-ob-footer.plume-ob-footer--plain {
+	border-top: none;
+	padding-top: 0;
+	justify-content: center;
+}
+
+/* DOM order is visual order: no `order` or row-reverse. */
+@media (min-width: 480px) {
+
+	.plume-ob-result__actions {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+}
+
+/* WordPress admin's desktop breakpoint: back to the dashboard's button density. */
+@media (min-width: 783px) {
+
+	.plume-ob-result__actions .plume-dash-btn,
+	.plume-ob-result__credits .plume-credit-actions a,
+	.plume-ob-footer--plain .plume-ob-skip {
+		min-height: auto;
+		min-width: 0;
+	}
+}

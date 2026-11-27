@@ -101,6 +101,24 @@ describe( 'SeoApp', () => {
 			expect( mockListProps.initialPostId ).toBe( 2 );
 		} );
 
+		it.each( [
+			[ '?page=plume-seo&filter=missing', 'missing' ],
+			[ '?page=plume-seo&filter=partial', 'partial' ],
+			[ '?page=plume-seo&filter=bogus', 'all' ],
+			[ '?page=plume-seo', 'all' ],
+		] )( 'opens %p on the %p tab', async ( search, tab ) => {
+			window.history.replaceState(
+				{},
+				'',
+				`/wp-admin/admin.php${ search }`
+			);
+			await act( async () => {
+				root.render( <SeoApp /> );
+			} );
+
+			expect( mockListProps.initialTab ).toBe( tab );
+		} );
+
 		it( 'opens no post without a post arg', async () => {
 			window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume-seo' );
 			await act( async () => {

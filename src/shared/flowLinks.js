@@ -3,7 +3,8 @@
  * to another (Generator, Chat, SEO, Images).
  *
  * Screen base URLs come from PHP (`AdminMenu::flow_urls()`, localised as
- * `plumeData.flowUrls`), so page slugs are not repeated here.
+ * `plumeData.flowUrls`, and as `plumeDashboard.flowUrls` on the dashboard), so
+ * page slugs are not repeated here.
  */
 
 /** Query arg that carries the post id into the SEO and Images screens. */
@@ -46,10 +47,11 @@ export function toPostId( value ) {
  * @param {number|string} postId             Post id (number or digit string).
  * @param {Object}        [options]
  * @param {string}        [options.postType] Post type, when known; types the lists do not show get no link.
+ * @param {Object}        [options.flowUrls] Screen URL map to use instead of `window.plumeData.flowUrls`.
  * @return {?string} Screen URL with the post arg, or null when the link must not render.
  */
-export function buildFlowUrl( screen, postId, { postType } = {} ) {
-	const base = window.plumeData?.flowUrls?.[ screen ];
+export function buildFlowUrl( screen, postId, { postType, flowUrls } = {} ) {
+	const base = ( flowUrls ?? window.plumeData?.flowUrls )?.[ screen ];
 	const id = toPostId( postId );
 	if ( ! base || ! id ) {
 		return null;

@@ -59,6 +59,7 @@ module.exports = [
 			// `@wordpress/element` is declared, so it is deliberately absent.
 			'import/core-modules': [
 				'@wordpress/api-fetch',
+				'@wordpress/commands',
 				'@wordpress/components',
 				'@wordpress/data',
 				'@wordpress/date',

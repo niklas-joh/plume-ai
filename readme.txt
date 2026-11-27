@@ -1,7 +1,7 @@
 === Plume AI - Write and Design ===
 Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
-Requires at least: 6.4
+Requires at least: 6.9
 Tested up to: 7.1
 Stable tag: 2.2.0
 Requires PHP: 8.1

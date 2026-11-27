@@ -6,6 +6,15 @@
 	],
 	"screens": [
 		{ "id": "dashboard", "title": "Dashboard" },
+		{ "id": "dashboard-briefing-all-clear", "title": "Dashboard — all caught up" },
+		{ "id": "dashboard-briefing-no-posts", "title": "Dashboard — no posts" },
+		{ "id": "dashboard-briefing-error", "title": "Dashboard — briefing error" },
+		{ "id": "dashboard-briefing-loading", "title": "Dashboard — briefing loading" },
+		{ "id": "onboarding-welcome", "title": "Onboarding — welcome" },
+		{ "id": "onboarding-result-seo", "title": "Onboarding — first result" },
+		{ "id": "onboarding-result-out-of-credits", "title": "Onboarding — out of credits" },
+		{ "id": "onboarding-result-no-posts", "title": "Onboarding — no posts yet" },
+		{ "id": "onboarding-result-unavailable", "title": "Onboarding — gaps unavailable" },
 		{ "id": "chat", "title": "Chat" },
 		{ "id": "chat-reply", "title": "Chat — reply" },
 		{ "id": "chat-next-steps", "title": "Chat — next steps" },
@@ -20,6 +29,8 @@
 		{ "id": "usage-breakdown", "title": "Usage — breakdown by feature" },
 		{ "id": "usage-byok", "title": "Usage — own API key" },
 		{ "id": "settings", "title": "Settings" },
-		{ "id": "editor-sidebar", "title": "Editor sidebar" }
+		{ "id": "editor-sidebar", "title": "Editor sidebar" },
+		{ "id": "palette-admin", "title": "Command palette — admin" },
+		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]
 }

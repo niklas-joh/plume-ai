@@ -4,6 +4,7 @@
 const React = require( 'react' );
 
 module.exports = {
+	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className } ) =>
 		React.createElement( 'button', { onClick, disabled, type, style, className }, children ),
 	SelectControl: ( { label, value, onChange, options = [], disabled } ) =>

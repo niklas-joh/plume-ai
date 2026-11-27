@@ -28,6 +28,8 @@
 		{ "id": "usage-breakdown", "title": "Usage — breakdown by feature" },
 		{ "id": "usage-byok", "title": "Usage — own API key" },
 		{ "id": "settings", "title": "Settings" },
-		{ "id": "editor-sidebar", "title": "Editor sidebar" }
+		{ "id": "editor-sidebar", "title": "Editor sidebar" },
+		{ "id": "palette-admin", "title": "Command palette — admin" },
+		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]
 }

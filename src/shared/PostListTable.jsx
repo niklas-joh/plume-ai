@@ -28,6 +28,7 @@ const PER_PAGE = 20;
  * @param {Function} props.WorkArea        Component rendered in the expanded work-area row; receives `{ post, onClose, onUpdate, onDone }`.
  * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, className? }]`. `className` goes on the column's `<th>`; set the width in CSS.
  * @param {number}   [props.initialPostId] Post whose work area opens once the list has loaded; 0 for none.
+ * @param {string}   [props.initialTab]    Id of the tab to show first (e.g. from a URL arg); an unknown id falls back to the first tab.
  * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
  * @return {ReactElement}
  *
@@ -45,12 +46,17 @@ export default function PostListTable( {
 	WorkArea,
 	columns = [],
 	initialPostId = 0,
+	initialTab,
 	afterApply,
 } ) {
 	const [ posts, setPosts ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
 	const [ error, setError ] = useState( null );
-	const [ activeTab, setActiveTab ] = useState( tabs[ 0 ]?.id ?? 'all' );
+	const [ activeTab, setActiveTab ] = useState( () =>
+		tabs.some( ( t ) => t.id === initialTab )
+			? initialTab
+			: ( tabs[ 0 ]?.id ?? 'all' )
+	);
 	const [ search, setSearch ] = useState( '' );
 	const [ page, setPage ] = useState( 1 );
 	const [ expandedId, setExpandedId ] = useState( null );

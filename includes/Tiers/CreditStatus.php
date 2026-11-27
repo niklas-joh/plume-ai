@@ -23,9 +23,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * reach editors (edit_posts) on Chat/Generator/SEO/Images/editor, who must not
  * see the site's raw used/limit/plan (manage_options-only on the Usage screen).
  *
- * The percentage comes from the per-user counter (UsageTracker), while the Worker
- * enforces the limit per site. On a multi-author site the warning can therefore
- * come late for one author; the limit itself is still enforced correctly by the
+ * The percentage comes from UsageTracker::get_usage(): the higher of the user's
+ * own counter and the site-wide figure the Worker last reported (#1107), since
+ * the Worker enforces the limit per site. The site figure is only as fresh as
+ * the site's last managed call; the limit itself is always enforced by the
  * Worker's 429.
  *
  * @since NEXT_VERSION

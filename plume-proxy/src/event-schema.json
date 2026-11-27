@@ -33,8 +33,8 @@
 			"surface": { "type": "enum", "values": [ "admin_chat", "admin_generator", "admin_seo", "admin_images", "editor_chat", "editor_block" ] }
 		},
 		"upgrade_click": {
-			"placement": { "type": "enum", "values": [ "onboarding", "dashboard_banner", "out_of_credits", "upgrade_page" ] },
-			"screen": { "type": "enum", "values": [ "dashboard", "chat", "editor", "images", "generator", "seo", "upgrade" ] },
+			"placement": { "type": "enum", "values": [ "onboarding", "dashboard_banner", "out_of_credits", "upgrade_page", "low_credits" ] },
+			"screen": { "type": "enum", "values": [ "dashboard", "chat", "editor", "images", "generator", "seo", "upgrade", "usage" ] },
 			"plan": { "type": "enum", "values": [ "pricing", "monthly", "annual" ] }
 		},
 		"heartbeat": {

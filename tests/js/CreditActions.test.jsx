@@ -116,6 +116,32 @@ describe( 'CreditActions', () => {
 		);
 	} );
 
+	it( 'records a low_credits click on the usage screen', async () => {
+		render( {
+			placement: 'low_credits',
+			screen: 'usage',
+			utmContent: 'low_credits',
+			compact: true,
+		} );
+
+		await click( pricingLink() );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/plume/v1/telemetry/event',
+				data: {
+					event: 'upgrade_click',
+					props: {
+						placement: 'low_credits',
+						screen: 'usage',
+						plan: 'pricing',
+					},
+				},
+			} )
+		);
+	} );
+
 	it( 'records nothing without a placement', async () => {
 		render( { placement: null } );
 

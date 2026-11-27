@@ -220,7 +220,7 @@ function UsageQuota( {
 						websiteUrl={ websiteUrl }
 						screen="usage"
 						settingsUrl={ settingsUrl }
-						placement={ null }
+						placement="out_of_credits"
 					/>
 				</div>
 			) }
@@ -230,7 +230,7 @@ function UsageQuota( {
 						websiteUrl={ websiteUrl }
 						screen="usage"
 						settingsUrl={ settingsUrl }
-						placement={ null }
+						placement="low_credits"
 						utmContent="low_credits"
 						compact
 					/>

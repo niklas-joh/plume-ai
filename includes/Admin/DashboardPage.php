@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\ModuleRegistry;
 use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Telemetry\Utm;
@@ -106,7 +107,7 @@ class DashboardPage {
 	 *                      state with free_tier_low_credits (usage-threshold-gated).
 	 * @since NEXT_VERSION Website links carry UTM tags; adds telemetryConsent and telemetryAvailable;
 	 *                      low-credits banner from CreditStatus (state low_credits, any limited tier);
-	 *                      adds creditStatus and settingsUrl.
+	 *                      adds creditStatus and settingsUrl; omits the seo/images URLs of disabled modules.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {
@@ -115,6 +116,7 @@ class DashboardPage {
 		$credit_status = CreditStatus::from_usage( $usage );
 
 		$banner_state = ( null !== $credit_status && $credit_status['is_low'] ) ? 'low_credits' : 'none';
+		$modules      = new ModuleRegistry();
 
 		return [
 			'bannerState'        => $banner_state,
@@ -130,18 +132,24 @@ class DashboardPage {
 				admin_url( 'admin.php?page=plume&run_setup=1' ),
 				'plume_run_setup'
 			),
-			'urls'               => [
-				'chat'      => admin_url( 'admin.php?page=plume-chat' ),
-				'generator' => admin_url( 'admin.php?page=plume-generator' ),
-				'images'    => admin_url( 'admin.php?page=plume-images' ),
-				'seo'       => admin_url( 'admin.php?page=plume-seo' ),
-				'usage'     => admin_url( 'admin.php?page=plume-usage' ),
-				'settings'  => admin_url( 'admin.php?page=plume-settings' ),
-				'posts'     => admin_url( 'edit.php' ),
-				'upgrade'   => Utm::tag( PLUME_WEBSITE_URL . '/pricing', 'dashboard' ),
-				'docs'      => Utm::tag( PLUME_WEBSITE_URL . '/docs', 'dashboard' ),
-				'support'   => Utm::tag( PLUME_WEBSITE_URL . '/support', 'dashboard' ),
-			],
+			// A disabled module's screen is not registered, so its URL is left out
+			// and the dashboard drops the tile instead of linking to "not allowed".
+			// Only the seo/images keys are conditional, so they are omitted
+			// explicitly rather than filtering the whole array for falsy values.
+			'urls'               => array_merge(
+				[
+					'chat'      => admin_url( 'admin.php?page=plume-chat' ),
+					'generator' => admin_url( 'admin.php?page=plume-generator' ),
+					'usage'     => admin_url( 'admin.php?page=plume-usage' ),
+					'settings'  => admin_url( 'admin.php?page=plume-settings' ),
+					'posts'     => admin_url( 'edit.php' ),
+					'upgrade'   => Utm::tag( PLUME_WEBSITE_URL . '/pricing', 'dashboard' ),
+					'docs'      => Utm::tag( PLUME_WEBSITE_URL . '/docs', 'dashboard' ),
+					'support'   => Utm::tag( PLUME_WEBSITE_URL . '/support', 'dashboard' ),
+				],
+				$modules->is_enabled( 'images' ) ? [ 'images' => admin_url( 'admin.php?page=plume-images' ) ] : [],
+				$modules->is_enabled( 'seo' ) ? [ 'seo' => admin_url( 'admin.php?page=plume-seo' ) ] : []
+			),
 			'resourceUrls'       => [
 				'gettingStarted' => Utm::tag( PLUME_WEBSITE_URL . '/docs/getting-started', 'dashboard', 'getting_started' ),
 				'promptTips'     => Utm::tag( PLUME_WEBSITE_URL . '/docs/prompt-tips', 'dashboard', 'prompt_tips' ),

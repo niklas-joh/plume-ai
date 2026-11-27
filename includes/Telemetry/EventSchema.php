@@ -132,11 +132,11 @@ final class EventSchema {
 		'upgrade_click'   => [
 			'placement' => [
 				'type'   => 'enum',
-				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page' ],
+				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits' ],
 			],
 			'screen'    => [
 				'type'   => 'enum',
-				'values' => [ 'dashboard', 'chat', 'editor', 'images', 'generator', 'seo', 'upgrade' ],
+				'values' => [ 'dashboard', 'chat', 'editor', 'images', 'generator', 'seo', 'upgrade', 'usage' ],
 			],
 			'plan'      => [
 				'type'   => 'enum',

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tiers\UsageTracker;
 
 class ProxyClientTest extends TestCase {
 
@@ -359,6 +360,128 @@ class ProxyClientTest extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertArrayNotHasKey( 'usage', $result );
+	}
+
+	/**
+	 * Stub a registered site and a Worker reply for the site-wide used tests (#1107).
+	 *
+	 * @param int                  $code HTTP status.
+	 * @param array<string, mixed> $body Decoded response body.
+	 * @return void
+	 */
+	private function stub_worker_reply( int $code, array $body ): void {
+		$this->stub_site_options();
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		Functions\when( 'wp_remote_post' )->justReturn( [] );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( $code );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( $body ) );
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+	}
+
+	/**
+	 * Every managed feature goes through chat(), so this one place keeps the site figure current.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_chat_records_the_site_wide_used_figure_on_success(): void {
+		$this->stub_worker_reply(
+			200,
+			[
+				'content'         => 'hello',
+				'credits_charged' => 1,
+				'credits_used'    => 73,
+				'credits_month'   => gmdate( 'Y-m' ),
+			]
+		);
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 73,
+				],
+				false
+			)
+			->andReturn( true );
+
+		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
+
+		$this->assertIsArray( $result );
+	}
+
+	/**
+	 * The 429 body carries the figure too, so a limit hit by another author shows at once.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_chat_records_the_site_wide_used_figure_on_429(): void {
+		$this->stub_worker_reply(
+			429,
+			[
+				'error'         => 'Rate limit exceeded',
+				'used'          => 100,
+				'limit'         => 100,
+				'credits_month' => gmdate( 'Y-m' ),
+			]
+		);
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => 100,
+				],
+				false
+			)
+			->andReturn( true );
+
+		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rate_limit_exceeded', $result->get_error_code() );
+	}
+
+	/**
+	 * A Worker deployed before #1107 sends neither field: nothing is written.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_chat_records_nothing_without_the_site_wide_fields(): void {
+		$this->stub_worker_reply(
+			200,
+			[
+				'content'         => 'hello',
+				'credits_charged' => 1,
+			]
+		);
+		Functions\expect( 'update_option' )->never();
+
+		ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * A 429 from an older Worker carries `used` but no month, so it is not trusted.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_chat_records_nothing_on_a_429_without_a_month(): void {
+		$this->stub_worker_reply(
+			429,
+			[
+				'error' => 'Rate limit exceeded',
+				'used'  => 100,
+				'limit' => 100,
+			]
+		);
+		Functions\expect( 'update_option' )->never();
+
+		ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
+		$this->addToAssertionCount( 1 );
 	}
 
 	public function test_chat_sets_feature_in_payload_unconditionally(): void {

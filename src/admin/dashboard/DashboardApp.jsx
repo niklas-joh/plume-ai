@@ -2,6 +2,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 import StatusBanner from './StatusBanner';
+import ContentBriefing from './ContentBriefing';
 import StartTiles from './StartTiles';
 import UsageWidget from './UsageWidget';
 import ResourceList from './ResourceList';
@@ -34,6 +35,7 @@ export default function DashboardApp() {
 		telemetryAvailable = false,
 		creditStatus = null,
 		settingsUrl = '',
+		flowUrls = {},
 	} = data;
 
 	if ( ! onboardingSeen ) {
@@ -44,6 +46,9 @@ export default function DashboardApp() {
 				urls={ urls }
 				telemetryConsent={ telemetryConsent }
 				telemetryAvailable={ telemetryAvailable }
+				flowUrls={ flowUrls }
+				creditStatus={ creditStatus }
+				settingsUrl={ settingsUrl }
 			/>
 		);
 	}
@@ -76,6 +81,8 @@ export default function DashboardApp() {
 				creditStatus={ creditStatus }
 				settingsUrl={ settingsUrl }
 			/>
+
+			<ContentBriefing flowUrls={ flowUrls } urls={ urls } />
 
 			<div className="plume-dash-body">
 				<StartTiles urls={ urls } />

@@ -116,6 +116,101 @@ async function sendPrompt( page ) {
 	await input.press( 'Enter' );
 }
 
+// ── Dashboard briefing ────────────────────────────────────────────────────────
+/**
+ * Dashboard capture with one GET /content-gaps reply; the reply decides which
+ * briefing state is shown.
+ *
+ * @param {string}   id                  Screen id from screens.json.
+ * @param {?Object}  reply               Response for GET …/content-gaps, or null to never answer.
+ * @param {(page: import('@playwright/test').Page) => import('@playwright/test').Locator} ready
+ *                                       Element that proves the briefing is in its state.
+ * @param {Object}   [shotOptions]       Extra shoot() options.
+ * @return {(args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>} Capture step.
+ */
+const dashboardCapture =
+	( id, reply, ready, shotOptions = {} ) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			// The usage widget fetches GET /usage for its produced line (#1138).
+			handlers: [
+				usageHandler(),
+				{ method: 'GET', route: /^\/content-gaps$/, reply },
+			],
+		} );
+		await page.goto( `${ ADMIN }plume` );
+		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
+			{ timeout: READY_TIMEOUT }
+		);
+		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
+		await expect(
+			page.locator( '.plume-usage-widget__produced' )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect( ready( page ) ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, { id, ...shotOptions } );
+	};
+
+/**
+ * Opens onboarding (forced unseen) and, when `gapsReply` is set, finishes the
+ * managed route so the first-result step loads with that reply.
+ * `gapsReply: null` captures the welcome step.
+ *
+ * @param {Object}  args
+ * @param {import('@playwright/test').Page}     args.page
+ * @param {string}  args.baseURL
+ * @param {import('@playwright/test').TestInfo} args.testInfo
+ * @param {string}  args.id          Screen id.
+ * @param {?Object} args.gapsReply   Reply for GET /content-gaps, or null for the welcome step.
+ * @param {string}  [args.heading]   Result <h2> to wait for.
+ * @param {Object}  [args.dashboard] Extra plumeDashboard overrides over ONBOARDING_DASHBOARD.
+ * @return {Promise<void>}
+ */
+async function captureOnboarding( {
+	page,
+	baseURL,
+	testInfo,
+	id,
+	gapsReply,
+	heading,
+	dashboard = {},
+} ) {
+	const log = await prepare( page, {
+		baseURL,
+		dashboard: { ...fx.ONBOARDING_DASHBOARD, ...dashboard },
+		handlers: [
+			{
+				method: 'POST',
+				route: /^\/onboarding$/,
+				reply: json( 200, fx.ONBOARDING_REPLY ),
+			},
+			...( gapsReply
+				? [
+						{
+							method: 'GET',
+							route: /^\/content-gaps$/,
+							reply: gapsReply,
+						},
+					]
+				: [] ),
+		],
+	} );
+	await page.goto( `${ ADMIN }plume` );
+	await expect( page.locator( '.plume-ob-consent' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	if ( gapsReply ) {
+		await page.getByRole( 'button', { name: 'Get started →' } ).click();
+		await expect(
+			page.getByRole( 'heading', { level: 2, name: heading } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect( page.locator( '.plume-ob-result--loading' ) ).toHaveCount(
+			0
+		);
+	}
+	await shoot( page, testInfo, log, { id } );
+}
+
 /**
  * Opens the core command palette through its store (a keyboard shortcut is
  * not available on phones) and searches it.
@@ -150,25 +245,89 @@ async function openPalette( page, search ) {
  * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
  */
 const CAPTURE = {
-	async dashboard( { page, baseURL, testInfo } ) {
-		// The usage widget fetches GET /usage for its produced line.
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [ usageHandler() ],
+	dashboard: dashboardCapture(
+		'dashboard',
+		json( 200, fx.CONTENT_GAPS ),
+		( page ) => page.locator( '.plume-briefing__item' )
+	),
+	'dashboard-briefing-all-clear': dashboardCapture(
+		'dashboard-briefing-all-clear',
+		json( 200, fx.CONTENT_GAPS_ALL_CLEAR ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing__message' )
+				.filter( { hasText: 'all caught up' } )
+	),
+	'dashboard-briefing-no-posts': dashboardCapture(
+		'dashboard-briefing-no-posts',
+		json( 200, fx.CONTENT_GAPS_NO_POSTS ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing' )
+				.getByRole( 'link', { name: 'Write your first post' } )
+	),
+	'dashboard-briefing-error': dashboardCapture(
+		'dashboard-briefing-error',
+		json( 500, fx.CONTENT_GAPS_ERROR ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing' )
+				.getByRole( 'button', { name: 'Try again' } )
+	),
+	// A reply that never comes: no network idle to wait for.
+	'dashboard-briefing-loading': dashboardCapture(
+		'dashboard-briefing-loading',
+		null,
+		( page ) => page.locator( '.plume-briefing__status[aria-busy="true"]' ),
+		{ networkIdle: false }
+	),
+
+	async 'onboarding-welcome'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-welcome',
+			gapsReply: null,
 		} );
-		await page.goto( `${ ADMIN }plume` );
-		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
-			{
-				timeout: READY_TIMEOUT,
-			}
-		);
-		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
-		await expect(
-			page.locator( '.plume-usage-widget__produced' )
-		).toBeVisible( {
-			timeout: READY_TIMEOUT,
+	},
+
+	async 'onboarding-result-seo'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-seo',
+			gapsReply: json( 200, fx.onboardingGaps() ),
+			heading: "Here's a first quick win",
 		} );
-		await shoot( page, testInfo, log, { id: 'dashboard' } );
+	},
+
+	async 'onboarding-result-out-of-credits'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-out-of-credits',
+			gapsReply: json( 200, fx.onboardingGaps() ),
+			heading: "Here's a first quick win",
+			dashboard: { creditStatus: fx.ONBOARDING_OUT_OF_CREDITS },
+		} );
+	},
+
+	async 'onboarding-result-no-posts'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-no-posts',
+			gapsReply: json( 200, fx.onboardingGaps( { total: 0, seo: 0 } ) ),
+			heading: "Let's write your first post",
+		} );
+	},
+
+	async 'onboarding-result-unavailable'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-unavailable',
+			gapsReply: json( 500, {
+				code: 'internal_server_error',
+				message: 'Screenshot capture: content gaps unavailable',
+			} ),
+			heading: "You're all set",
+		} );
 	},
 
 	async chat( { page, baseURL, testInfo } ) {

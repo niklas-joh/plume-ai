@@ -51,7 +51,7 @@ export default function StartTiles( { urls } ) {
 		<div>
 			<div className="plume-dash-section-head">
 				<span className="plume-dash-section-title">
-					{ __( 'Start', 'plume' ) }
+					{ __( 'Shortcuts', 'plume' ) }
 				</span>
 			</div>
 			<div className="plume-dash-tiles">

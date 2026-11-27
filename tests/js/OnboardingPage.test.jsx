@@ -7,13 +7,44 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import {
+	normaliseContentGaps,
+	useContentGaps,
+} from '../../src/shared/contentGaps';
 import OnboardingPage from '../../src/admin/dashboard/OnboardingPage';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
+jest.mock( '../../src/shared/contentGaps', () => ( {
+	...jest.requireActual( '../../src/shared/contentGaps' ),
+	useContentGaps: jest.fn(),
+} ) );
+
+const FLOW_URLS = {
+	seo: 'http://example.test/wp-admin/admin.php?page=plume-seo',
+	images: 'http://example.test/wp-admin/admin.php?page=plume-images',
+};
+
+/** useContentGaps() state with one post missing SEO fields. */
+const SEO_GAPS = {
+	status: 'ready',
+	error: null,
+	retry: () => {},
+	data: normaliseContentGaps( {
+		total: 4,
+		gaps: {
+			seo_fields: {
+				count: 2,
+				screen: 'seo',
+				first_post: { id: 12, type: 'post', title: 'Spring menu' },
+			},
+		},
+	} ),
+};
 
 const REST = 'http://example.test/wp-json/plume/v1';
 const URLS = {
-	upgrade: 'https://wpaimind.com/pricing?utm_source=plugin&utm_medium=dashboard',
+	upgrade:
+		'https://wpaimind.com/pricing?utm_source=plugin&utm_medium=dashboard',
 	chat: 'http://example.test/wp-admin/admin.php?page=plume-chat',
 };
 
@@ -46,9 +77,12 @@ describe( 'OnboardingPage usage sharing', () => {
 	beforeEach( () => {
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( null );
+		useContentGaps.mockReset();
+		useContentGaps.mockReturnValue( SEO_GAPS );
 		window.fetch = jest.fn( () =>
 			Promise.resolve( {
-				json: () => Promise.resolve( { success: true, registered: true } ),
+				json: () =>
+					Promise.resolve( { success: true, registered: true } ),
 			} )
 		);
 		// jsdom cannot navigate; silence its "Not implemented" notice for reload().
@@ -83,6 +117,7 @@ describe( 'OnboardingPage usage sharing', () => {
 					urls={ URLS }
 					telemetryConsent="unset"
 					telemetryAvailable
+					flowUrls={ FLOW_URLS }
 					{ ...props }
 				/>
 			);
@@ -119,15 +154,17 @@ describe( 'OnboardingPage usage sharing', () => {
 		expect( yes.className ).toBe( 'plume-dash-btn' );
 		expect( no.className ).toBe( yes.className );
 		expect( yes.getAttribute( 'aria-pressed' ) ).toBeNull();
-		expect( container.querySelector( '.plume-dash-btn--primary' ).textContent ).toContain(
-			'Get started'
-		);
+		expect(
+			container.querySelector( '.plume-dash-btn--primary' ).textContent
+		).toContain( 'Get started' );
 	} );
 
 	it( 'shows the consent wording and a Learn more link to the privacy policy', async () => {
 		await render();
 		const card = container.querySelector( '.plume-ob-consent' );
-		expect( card.textContent ).toContain( 'Share usage statistics with Plume' );
+		expect( card.textContent ).toContain(
+			'Share usage statistics with Plume'
+		);
 		expect( card.textContent ).toContain(
 			'Statistics are linked to your site address.'
 		);
@@ -261,7 +298,10 @@ describe( 'OnboardingPage usage sharing', () => {
 		expect( fetchCalls() ).toContainEqual(
 			expect.objectContaining( {
 				url: `${ REST }/onboarding`,
-				body: expect.objectContaining( { seen: true, route: 'own_key' } ),
+				body: expect.objectContaining( {
+					seen: true,
+					route: 'own_key',
+				} ),
 			} )
 		);
 		const steps = apiFetch.mock.calls.map( ( [ req ] ) => req.data.props );
@@ -299,5 +339,136 @@ describe( 'OnboardingPage usage sharing', () => {
 			url: `${ REST }/onboarding`,
 			body: { seen: true, route: 'upgrade' },
 		} );
+	} );
+	const headings = ( level ) =>
+		Array.from(
+			container.querySelectorAll( level ),
+			( h ) => h.textContent
+		);
+
+	it( 'ends the managed route on the first result, not "Setup complete"', async () => {
+		await render();
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		await flush();
+		expect( container.textContent ).not.toContain( 'Setup complete' );
+		expect( headings( 'h2' ) ).toEqual( [ "Here's a first quick win" ] );
+		const cta = Array.from( container.querySelectorAll( 'a' ) ).find(
+			( a ) => a.textContent === 'Write SEO fields for this post →'
+		);
+		expect( new URL( cta.href ).searchParams.get( 'post' ) ).toBe( '12' );
+	} );
+
+	it( 'names the own-key provider as written by the provider', async () => {
+		await render();
+		await act( async () => {
+			container.querySelectorAll( '.plume-ob-choice' )[ 1 ].click();
+		} );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		await act( async () => {
+			container.querySelector( '.plume-ob-provider' ).click();
+		} );
+		await act( async () => {
+			button( 'Finish setup →' ).click();
+		} );
+		await flush();
+		expect( container.textContent ).toContain(
+			'Using your own OpenAI API key.'
+		);
+	} );
+
+	it( 'gives every step the shared header and one h1', async () => {
+		await render();
+		const check = ( h2 ) => {
+			expect( headings( 'h1' ) ).toEqual( [ 'Set up Plume' ] );
+			expect( container.querySelector( '.plume-logo' ) ).not.toBeNull();
+			expect(
+				container.querySelector( '.plume-screen .plume-ob-page' )
+			).not.toBeNull();
+			expect( headings( 'h2' ) ).toEqual( [ h2 ] );
+		};
+		check( 'Welcome to Plume - Write and Design' );
+
+		await act( async () => {
+			container.querySelectorAll( '.plume-ob-choice' )[ 1 ].click();
+		} );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		check( 'Choose your AI providers' );
+
+		await act( async () => {
+			button( 'Finish setup →' ).click();
+		} );
+		await flush();
+		check( "Here's a first quick win" );
+	} );
+
+	it( 'does not move focus on load, then focuses each new step title', async () => {
+		await render();
+		expect( document.activeElement ).toBe( document.body );
+
+		await act( async () => {
+			container.querySelectorAll( '.plume-ob-choice' )[ 1 ].click();
+		} );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		expect( document.activeElement.tagName ).toBe( 'H2' );
+		expect( document.activeElement.textContent ).toBe(
+			'Choose your AI providers'
+		);
+
+		await act( async () => {
+			button( 'Finish setup →' ).click();
+		} );
+		await flush();
+		expect( document.activeElement.textContent ).toBe(
+			"Here's a first quick win"
+		);
+	} );
+
+	it( 'records done/completed on the result action after consent yes', async () => {
+		await render( { telemetryConsent: 'yes' } );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		await flush();
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'a' ) )
+				.find(
+					( a ) =>
+						a.textContent === 'Write SEO fields for this post →'
+				)
+				.click();
+		} );
+		await flush();
+		const steps = apiFetch.mock.calls.map( ( [ req ] ) => req.data.props );
+		expect( steps ).toEqual( [
+			{ step: 'welcome', action: 'completed' },
+			{ step: 'done', action: 'viewed' },
+			{ step: 'done', action: 'completed' },
+		] );
+	} );
+
+	it( 'records no done/completed event without consent', async () => {
+		await render( { telemetryConsent: 'no' } );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		await flush();
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'a' ) )
+				.find(
+					( a ) =>
+						a.textContent === 'Write SEO fields for this post →'
+				)
+				.click();
+		} );
+		await flush();
+		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
 } );

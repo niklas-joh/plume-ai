@@ -202,6 +202,93 @@ class AdminMenuTest extends TestCase {
 		$this->assertTrue( $upgrade_added, 'Upgrade submenu must be registered for free-tier users.' );
 	}
 
+	/**
+	 * The Upgrade screen changes the site's plan, so only administrators see it (#1103).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_adds_upgrade_submenu_with_manage_options_capability(): void {
+		$capability = null;
+
+		$this->stub_free_tier();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $cap, $menu_slug ) use ( &$capability ): void {
+				if ( 'plume-upgrade' === $menu_slug ) {
+					$capability = $cap;
+				}
+			}
+		);
+
+		AdminMenu::register();
+
+		$this->assertSame( 'manage_options', $capability );
+	}
+
+	// ── register() — SEO and Images submenus ──────────────────────────────────
+
+	/**
+	 * Record the slugs registered as submenus.
+	 *
+	 * @param array<string, bool> $modules Stored plume_modules value.
+	 * @return string[]
+	 */
+	private function submenu_slugs_with_modules( array $modules ): array {
+		$slugs = [];
+
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'get_option' )->alias(
+			fn( string $key, $default = false ) => 'plume_modules' === $key ? $modules : $default
+		);
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$slugs ): void {
+				$slugs[] = $menu_slug;
+			}
+		);
+
+		AdminMenu::register();
+
+		return $slugs;
+	}
+
+	/**
+	 * SEO and Images are on by default, so both screens are listed.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_adds_seo_and_images_submenus_by_default(): void {
+		$slugs = $this->submenu_slugs_with_modules( [] );
+
+		$this->assertContains( 'plume-seo', $slugs );
+		$this->assertContains( 'plume-images', $slugs );
+	}
+
+	/**
+	 * A disabled module's screen is not listed, as its assets and REST routes
+	 * are not loaded either (#1106).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_omits_seo_and_images_submenus_when_disabled(): void {
+		$slugs = $this->submenu_slugs_with_modules( [ 'seo' => false, 'images' => false ] );
+
+		$this->assertNotContains( 'plume-seo', $slugs );
+		$this->assertNotContains( 'plume-images', $slugs );
+		$this->assertContains( 'plume-chat', $slugs );
+	}
+
+	public function test_register_omits_only_the_disabled_module_submenu(): void {
+		$slugs = $this->submenu_slugs_with_modules( [ 'seo' => false ] );
+
+		$this->assertNotContains( 'plume-seo', $slugs );
+		$this->assertContains( 'plume-images', $slugs );
+	}
+
 	public function test_register_omits_upgrade_submenu_for_pro_managed_tier(): void {
 		$upgrade_added = false;
 
@@ -279,6 +366,7 @@ class AdminMenuTest extends TestCase {
 	 * @return void
 	 */
 	public function test_flow_urls_returns_seo_and_images_screens_for_editors(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
 		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'edit_posts' === $cap );
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
 		Functions\when( 'esc_url_raw' )->returnArg();
@@ -299,11 +387,35 @@ class AdminMenuTest extends TestCase {
 	 * @return void
 	 */
 	public function test_flow_urls_are_empty_for_users_who_cannot_edit_posts(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
 		Functions\when( 'current_user_can' )->justReturn( false );
 
 		$this->assertSame(
 			[
 				'seo'    => '',
+				'images' => '',
+			],
+			AdminMenu::flow_urls()
+		);
+	}
+
+	/**
+	 * A disabled module's screen has no URL, so no next-step link points at it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_flow_urls_are_empty_for_disabled_modules(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'esc_url_raw' )->returnArg();
+		Functions\when( 'get_option' )->alias(
+			fn( string $key, $default = false ) => 'plume_modules' === $key ? [ 'images' => false ] : $default
+		);
+
+		$this->assertSame(
+			[
+				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
 				'images' => '',
 			],
 			AdminMenu::flow_urls()

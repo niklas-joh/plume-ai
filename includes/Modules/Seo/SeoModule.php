@@ -537,51 +537,53 @@ class SeoModule {
 			return [];
 		}
 
-		// Short-circuit repeated REST hits for the same post within a request.
-		// Excerpt is live data from the REST payload, so it is read after the cache check.
-		$cache_key  = 'seo_status_meta_' . $post_id;
-		$meta_cache = \wp_cache_get( $cache_key, 'plume' );
+		// Read meta directly: core's post_meta object cache already caches these values,
+		// primes them for REST collections and invalidates them on every meta add/update/delete.
+		// A separate plugin cache only served stale values under persistent object caches (#1105).
+		$meta_title     = self::first_meta( $post_id, '_yoast_wpseo_title', 'rank_math_title' );
+		$og_description = self::first_meta( $post_id, '_yoast_wpseo_metadesc', 'rank_math_description' );
 
-		if ( false === $meta_cache ) {
-			$yoast_title = \get_post_meta( $post_id, '_yoast_wpseo_title', true );
-			$meta_title  = $yoast_title ? $yoast_title : \get_post_meta( $post_id, 'rank_math_title', true );
-
-			$yoast_desc     = \get_post_meta( $post_id, '_yoast_wpseo_metadesc', true );
-			$og_description = $yoast_desc ? $yoast_desc : \get_post_meta( $post_id, 'rank_math_description', true );
-
-			$thumb_id = \get_post_thumbnail_id( $post_id );
-			$alt_text = $thumb_id
-				? \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true )
-				: '';
-
-			// get_post_meta with $single = true always returns a string, so no fallback needed.
-			$meta_cache = [
-				'meta_title'     => (string) $meta_title,
-				'og_description' => (string) $og_description,
-				'alt_text'       => (string) $alt_text,
-			];
-			\wp_cache_set( $cache_key, $meta_cache, 'plume' );
-		}
+		$thumb_id = \get_post_thumbnail_id( $post_id );
+		$alt_text = (string) ( $thumb_id
+			? \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true )
+			: '' );
 
 		$excerpt = $post_data['excerpt']['raw'] ?? '';
 
 		return [
 			'meta_title'     => [
-				'status' => $meta_cache['meta_title'] ? 'filled' : 'empty',
-				'value'  => $meta_cache['meta_title'],
+				'status' => $meta_title ? 'filled' : 'empty',
+				'value'  => $meta_title,
 			],
 			'og_description' => [
-				'status' => $meta_cache['og_description'] ? 'filled' : 'empty',
-				'value'  => $meta_cache['og_description'],
+				'status' => $og_description ? 'filled' : 'empty',
+				'value'  => $og_description,
 			],
 			'excerpt'        => [
 				'status' => $excerpt ? 'filled' : 'empty',
 				'value'  => (string) $excerpt,
 			],
 			'alt_text'       => [
-				'status' => $meta_cache['alt_text'] ? 'filled' : 'empty',
-				'value'  => $meta_cache['alt_text'],
+				'status' => $alt_text ? 'filled' : 'empty',
+				'value'  => $alt_text,
 			],
 		];
+	}
+
+	/**
+	 * Return the first non-empty meta value from the Yoast key, falling back to Rank Math.
+	 *
+	 * Keeps the two-provider fallback in one place so title and description stay in sync.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id       Post whose meta is read.
+	 * @param string $yoast_key     Yoast SEO meta key, tried first.
+	 * @param string $rank_math_key Rank Math meta key, used when the Yoast value is empty.
+	 * @return string The resolved meta value, or an empty string when neither is set.
+	 */
+	private static function first_meta( int $post_id, string $yoast_key, string $rank_math_key ): string {
+		$yoast = \get_post_meta( $post_id, $yoast_key, true );
+
+		return (string) ( $yoast ? $yoast : \get_post_meta( $post_id, $rank_math_key, true ) );
 	}
 }

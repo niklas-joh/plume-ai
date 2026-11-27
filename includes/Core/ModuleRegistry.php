@@ -24,13 +24,20 @@ class ModuleRegistry {
 
 	private const OPTION_KEY = 'plume_modules';
 
+	/**
+	 * Marker option set once maybe_migrate_defaults() has run.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DEFAULTS_MARKER = 'plume_modules_defaults_v2';
+
 	/** Modules that are on by default (no user action required). */
 	private const DEFAULTS = [
 		'chat'         => true,
 		'text_rewrite' => true,
 		'summaries'    => true,
-		'seo'          => false,
-		'images'       => false,
+		'seo'          => true,
+		'images'       => true,
 		'generator'    => true,
 		'usage'        => true,
 	];
@@ -49,7 +56,41 @@ class ModuleRegistry {
 	 */
 	public function __construct() {
 		$saved       = get_option( self::OPTION_KEY, [] );
-		$this->state = array_merge( self::DEFAULTS, (array) $saved );
+		$this->state = array_merge( self::DEFAULTS, is_array( $saved ) ? $saved : [] );
+	}
+
+	/**
+	 * One-time migration for the SEO and Images defaults changing from off to on.
+	 *
+	 * Saving Settings stores every module as an explicit boolean, so sites that
+	 * saved while SEO and Images were off by default hold `false` for both and
+	 * would never see the new default. Both being false is taken to be that old
+	 * default: the two keys are removed so they inherit the current default. If
+	 * either is true the admin made a choice, and the option is left alone.
+	 *
+	 * The autoloaded marker makes this a single cached option read once it has run.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function maybe_migrate_defaults(): void {
+		if ( get_option( self::DEFAULTS_MARKER, false ) ) {
+			return;
+		}
+
+		$saved = get_option( self::OPTION_KEY, [] );
+		if (
+			is_array( $saved )
+			&& array_key_exists( 'seo', $saved )
+			&& array_key_exists( 'images', $saved )
+			&& false === $saved['seo']
+			&& false === $saved['images']
+		) {
+			unset( $saved['seo'], $saved['images'] );
+			update_option( self::OPTION_KEY, $saved );
+		}
+
+		update_option( self::DEFAULTS_MARKER, true, true );
 	}
 
 	/**

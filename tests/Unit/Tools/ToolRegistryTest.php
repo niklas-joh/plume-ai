@@ -143,6 +143,41 @@ class ToolRegistryTest extends TestCase {
 		$this->assertContains( 'submit_post_content', $names );
 	}
 
+	/**
+	 * generate_seo_meta is offered while the SEO module is on (the default).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_seo_meta_offered_when_seo_module_enabled(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$names = array_column( ( new ToolRegistry() )->get_for_provider( 'claude' ), 'name' );
+
+		$this->assertContains( 'generate_seo_meta', $names );
+	}
+
+	/**
+	 * With the SEO module off, the chat must not offer to write SEO metadata (#1106).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_seo_meta_omitted_when_seo_module_disabled(): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( string $key, $default = false ) => match ( $key ) {
+				'plume_enable_write_tools' => true,
+				'plume_modules'            => [ 'seo' => false ],
+				default                    => $default,
+			}
+		);
+		$this->stub_apply_filters_passthrough();
+
+		$names = array_column( ( new ToolRegistry() )->get_for_provider( 'claude' ), 'name' );
+
+		$this->assertNotContains( 'generate_seo_meta', $names );
+		$this->assertContains( 'plan_post', $names );
+	}
+
 	public function test_plan_update_no_longer_accepts_new_content_directly(): void {
 		// new_content moved to submit_post_content so a single completion never has to
 		// share its output-token budget between a short summary and a potentially large

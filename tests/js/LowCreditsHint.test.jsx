@@ -117,7 +117,7 @@ describe( 'LowCreditsHint', () => {
 		).not.toBeNull();
 	} );
 
-	it( 'tags the pricing link and records no telemetry event', async () => {
+	it( 'tags the pricing link and records a low_credits upgrade click', async () => {
 		render( { status: LOW, screen: 'generator' } );
 
 		const link = container.querySelector( '.plume-credit-actions__more' );
@@ -129,6 +129,25 @@ describe( 'LowCreditsHint', () => {
 		await act( async () => {
 			link.click();
 		} );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/plume/v1/telemetry/event',
+				data: {
+					event: 'upgrade_click',
+					props: {
+						placement: 'low_credits',
+						screen: 'generator',
+						plan: 'pricing',
+					},
+				},
+			} )
+		);
+	} );
+
+	it( 'records nothing when the pricing link is not clicked', () => {
+		render( { status: LOW } );
+
 		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
 

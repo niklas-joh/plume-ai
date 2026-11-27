@@ -127,6 +127,66 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( 'gemini', $response->data['image_provider'] );
     }
 
+    // ── GET /settings — enabled_modules ───────────────────────────────────────
+
+    /**
+     * Call get_settings() with the given plume_modules value.
+     *
+     * @param mixed $modules Stored option value; null when the option is unset.
+     * @return string[] enabled_modules from the response.
+     */
+    private function enabled_modules_for( $modules ): array {
+        Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_post_types' )->justReturn( [] );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'get_user_meta' )->justReturn( '' );
+        Functions\when( 'get_option' )->alias(
+            fn( $key, $default = false ) => ( 'plume_modules' === $key && null !== $modules ) ? $modules : $default
+        );
+
+        $controller = new class extends SettingsRestController {
+            protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
+                return new class extends \Plume\Settings\ProviderSettings {
+                    public function __construct() {}
+                    public function has_key( string $provider ): bool { return false; }
+                    public function get_api_key( string $provider ): string { return ''; }
+                };
+            }
+        };
+
+        return $controller->get_settings( new \WP_REST_Request() )->data['enabled_modules'];
+    }
+
+    /**
+     * With nothing saved, the Features tab must show the modules that are
+     * really on, i.e. the registry defaults, not an empty list (#1106).
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_get_settings_reports_default_modules_when_option_unset(): void {
+        $enabled = $this->enabled_modules_for( null );
+
+        $this->assertEqualsCanonicalizing(
+            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'generator', 'usage' ],
+            $enabled
+        );
+    }
+
+    /**
+     * Saved values override the defaults; unsaved keys keep their default.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_get_settings_merges_saved_modules_with_defaults(): void {
+        $enabled = $this->enabled_modules_for( [ 'seo' => false, 'chat' => false ] );
+
+        $this->assertNotContains( 'seo', $enabled );
+        $this->assertNotContains( 'chat', $enabled );
+        $this->assertContains( 'images', $enabled );
+        $this->assertContains( 'generator', $enabled );
+    }
+
     // ── GET /settings — is_paid field ─────────────────────────────────────────
 
     private function make_controller_with_tier( string $tier ): SettingsRestController {

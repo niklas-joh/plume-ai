@@ -218,7 +218,7 @@ missing or unknown token. A failed KV read for one month reports that month as
 | Written by | `updateUsage()`, in the same single `put` that already stores the total after each billed `/v1/chat` call. No write on any rejected or failed call. Any new path that charges credits must go through `updateUsage()` with a `charge`. |
 
 The breakdown is **display-only**. It shares the total's existing non-atomic read-modify-write
-(#665, #312), so concurrent calls for one site can lose an increment of both, and the breakdown
+(#665, #1121), so concurrent calls for one site can lose an increment of both, and the breakdown
 can only under-count. A write by an older Worker version keeps the total and drops the
 metadata, so that month then reads `recorded: false`. Keys written before the deploy keep no
 breakdown, so the deploy month is partial: its breakdown covers only calls made after it.

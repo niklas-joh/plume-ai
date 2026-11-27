@@ -117,8 +117,11 @@ class UsageModule {
 	 * @return \WP_REST_Response
 	 */
 	public static function get_usage( \WP_REST_Request $request ): \WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
-		$usage  = UsageTracker::get_usage();
-		$status = CreditStatus::from_usage( $usage );
+		// Fetched first: a fresh breakdown records the Worker's site-wide figure (#1107),
+		// which get_usage() below then reflects in the headline on this same load.
+		$breakdown = UsageBreakdown::get();
+		$usage     = UsageTracker::get_usage();
+		$status    = CreditStatus::from_usage( $usage );
 
 		return new \WP_REST_Response(
 			[
@@ -133,7 +136,7 @@ class UsageModule {
 				'is_low'     => (bool) ( $status['is_low'] ?? false ),
 				// Only here, never in UsageTracker::get_usage(): that runs on every admin
 				// load and must not gain a network call.
-				'breakdown'  => UsageBreakdown::get(),
+				'breakdown'  => $breakdown,
 			]
 		);
 	}

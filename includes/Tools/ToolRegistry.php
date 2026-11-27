@@ -44,6 +44,15 @@ class ToolRegistry {
 	private const NO_LINKS_CONTENT_HINT = 'Do not add hyperlinks unless the user explicitly requested them.';
 
 	/**
+	 * Tools that belong to a module, keyed by tool name. A tool is offered only
+	 * while its module is enabled.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, string>
+	 */
+	private const TOOL_MODULES = [ 'generate_seo_meta' => 'seo' ];
+
+	/**
 	 * All registered tool definitions.
 	 *
 	 * @var ToolDefinition[]
@@ -66,17 +75,22 @@ class ToolRegistry {
 	/**
 	 * Return tools formatted for the given provider slug.
 	 *
-	 * Write tools are omitted when the plume_enable_write_tools option is falsy.
+	 * Write tools are omitted when the plume_enable_write_tools option is falsy,
+	 * and module tools (TOOL_MODULES) when their module is disabled.
 	 *
+	 * @since NEXT_VERSION Omits module tools whose module is disabled.
 	 * @param string $provider_slug One of: claude, openai, gemini, ollama.
 	 * @return array
 	 */
 	public function get_for_provider( string $provider_slug ): array {
 		$write_enabled = (bool) \get_option( 'plume_enable_write_tools', true );
+		// Read per call, not on construction, so a settings change applies to the next turn.
+		$modules = new \Plume\Core\ModuleRegistry();
 
 		$tools = array_filter(
 			$this->tools,
-			static fn( ToolDefinition $tool ): bool => ! $tool->requires_write_tools || $write_enabled
+			static fn( ToolDefinition $tool ): bool => ( ! $tool->requires_write_tools || $write_enabled )
+				&& ( ! isset( self::TOOL_MODULES[ $tool->name ] ) || $modules->is_enabled( self::TOOL_MODULES[ $tool->name ] ) )
 		);
 
 		return match ( $provider_slug ) {

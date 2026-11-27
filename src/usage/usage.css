@@ -8,7 +8,7 @@
 	padding: var(--space-0-5) var(--space-2);
 	font-size: var(--text-xs);
 	color: var(--color-text-secondary);
-	line-height: 1.6;
+	line-height: 18px; /* 11px × 1.6, rounded to a whole pixel (#1120). */
 }
 
 .plume-usage__loading {
@@ -39,10 +39,16 @@
 	border-radius: var(--radius-md);
 	padding: var(--space-5);
 	text-align: center;
+
+	/* Whole pixels (#1120): the cards stack on a phone, so each card's height
+	   sets the next one's top; WordPress's 1.4em would give the label 18.2px. */
+	line-height: 18px;
 }
 
+/* A block, so its height is the icon's 20px, not a font-dependent line box. */
 .plume-usage__stat-icon {
-	margin-bottom: var(--space-2);
+	display: block;
+	margin: 0 auto var(--space-2);
 	color: var(--wp-admin-theme-color);
 }
 

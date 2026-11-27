@@ -69,7 +69,8 @@ class SettingsRestController {
 	 * anything other than free, and `managed_providers` (string[]|null), the providers
 	 * the Plume service serves for this tier (null on pro_byok).
 	 *
-	 * @since NEXT_VERSION Adds `telemetry_consent` and `telemetry_available`.
+	 * @since NEXT_VERSION Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
+	 *                     includes modules enabled by default.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -86,7 +87,8 @@ class SettingsRestController {
 			// of falling back to its first entry.
 			'image_provider'       => '' !== $image_provider ? $image_provider : 'gemini',
 			'site_voice'           => sanitize_textarea_field( SiteVoice::get_free_text() ),
-			'enabled_modules'      => array_keys( array_filter( (array) get_option( 'plume_modules', [] ) ) ),
+			// From the registry, so modules never saved report their default state.
+			'enabled_modules'      => array_keys( array_filter( ( new \Plume\Core\ModuleRegistry() )->get_all() ) ),
 			'api_keys'             => [
 				'claude'     => $this->mask_key( $provider_settings->has_key( 'claude' ) ),
 				'openai'     => $this->mask_key( $provider_settings->has_key( 'openai' ) ),

@@ -59,9 +59,10 @@ class DashboardPageTest extends TestCase {
 	 * @param string $tier             Site tier slug.
 	 * @param bool   $manage_options   Whether the current user can see usage figures.
 	 * @param int    $used             Simulated credits used this month.
+	 * @param array  $modules          Stored plume_modules value.
 	 * @return array<string, mixed> The captured `plumeDashboard` payload.
 	 */
-	private function render_and_capture_payload( string $tier, bool $manage_options = true, int $used = 0 ): array {
+	private function render_and_capture_payload( string $tier, bool $manage_options = true, int $used = 0, array $modules = [] ): array {
 		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
 
 		Functions\when( 'wp_verify_nonce' )->justReturn( false );
@@ -82,9 +83,12 @@ class DashboardPageTest extends TestCase {
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'get_option' )->alias(
-			function ( $key, $default = false ) use ( $tier ) {
+			function ( $key, $default = false ) use ( $tier, $modules ) {
 				if ( 'plume_site_tier' === $key ) {
 					return $tier;
+				}
+				if ( 'plume_modules' === $key ) {
+					return $modules;
 				}
 				return $default;
 			}
@@ -265,6 +269,32 @@ class DashboardPageTest extends TestCase {
 			$data['resourceUrls']['gettingStarted']
 		);
 		$this->assertSame( 'http://example.test/wp-admin/admin.php?page=plume-chat', $data['urls']['chat'], 'Admin links are untouched.' );
+	}
+
+	/**
+	 * SEO and Images are on by default, so their tiles link to the screens.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_urls_include_seo_and_images_by_default(): void {
+		$data = $this->render_and_capture_payload( 'free' );
+
+		$this->assertSame( 'http://example.test/wp-admin/admin.php?page=plume-seo', $data['urls']['seo'] );
+		$this->assertSame( 'http://example.test/wp-admin/admin.php?page=plume-images', $data['urls']['images'] );
+	}
+
+	/**
+	 * A disabled module's screen is not registered, so its URL is left out and
+	 * the dashboard drops the tile (#1106).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_urls_omit_disabled_modules(): void {
+		$data = $this->render_and_capture_payload( 'free', true, 0, [ 'seo' => false, 'images' => false ] );
+
+		$this->assertArrayNotHasKey( 'seo', $data['urls'] );
+		$this->assertArrayNotHasKey( 'images', $data['urls'] );
+		$this->assertArrayHasKey( 'chat', $data['urls'] );
 	}
 
 	public function test_dashboard_data_includes_telemetry_keys(): void {

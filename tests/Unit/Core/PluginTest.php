@@ -15,6 +15,8 @@ class PluginTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
         Monkey\setUp();
+        // Booting runs ModuleRegistry::maybe_migrate_defaults(), which writes its marker.
+        Functions\when( 'update_option' )->justReturn( true );
     }
 
     protected function tearDown(): void {
@@ -165,5 +167,107 @@ class PluginTest extends TestCase {
             $registered,
             'SiteRegistration::maybe_register must not be hooked on admin_init (WP.org Guideline 7).'
         );
+    }
+
+    /**
+     * Collect the callbacks hooked while booting with the given plume_modules value.
+     *
+     * @param array<string, bool> $modules Stored module state.
+     * @return array<int, array{0: string, 1: mixed}>
+     */
+    private function boot_with_modules( array $modules ): array {
+        $registered = [];
+        Functions\when( 'add_action' )->alias(
+            static function ( $hook, $callback = null ) use ( &$registered ) {
+                $registered[] = [ $hook, $callback ];
+                return true;
+            }
+        );
+        Functions\when( 'add_filter' )->justReturn( true );
+        Functions\when( 'get_option' )->alias(
+            static fn( $key, $default = false ) => match ( $key ) {
+                'plume_modules'                                => $modules,
+                \Plume\Core\ModuleRegistry::DEFAULTS_MARKER => true,
+                default                                        => $default,
+            }
+        );
+
+        Plugin::instance();
+
+        return $registered;
+    }
+
+    /**
+     * SEO and Images register their routes, assets and the REST field by default.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_seo_and_images_modules_register_when_enabled(): void {
+        $registered = $this->boot_with_modules( [] );
+
+        $this->assertContains( [ 'rest_api_init', [ \Plume\Modules\Seo\SeoModule::class, 'register_routes' ] ], $registered );
+        $this->assertContains( [ 'rest_api_init', [ \Plume\Modules\Seo\SeoModule::class, 'register_seo_status_field' ] ], $registered );
+        $this->assertContains( [ 'rest_api_init', [ \Plume\Modules\Images\ImagesModule::class, 'register_routes' ] ], $registered );
+    }
+
+    /**
+     * A disabled module registers nothing, so its routes 404 and its assets and
+     * the plume_seo_status field are absent (#1106).
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_seo_and_images_modules_do_not_register_when_disabled(): void {
+        $registered = $this->boot_with_modules( [ 'seo' => false, 'images' => false ] );
+
+        $callbacks = array_column( $registered, 1 );
+        foreach ( $callbacks as $callback ) {
+            if ( is_array( $callback ) ) {
+                $this->assertNotContains(
+                    $callback[0],
+                    [ \Plume\Modules\Seo\SeoModule::class, \Plume\Modules\Images\ImagesModule::class ]
+                );
+            }
+        }
+    }
+
+    /**
+     * The defaults migration runs before the registry is read, so an upgraded
+     * site sees SEO and Images on in the same request.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_boot_migrates_old_module_defaults_before_reading_them(): void {
+        $stored = [ 'seo' => false, 'images' => false ];
+        $marker = false;
+        Functions\when( 'add_action' )->justReturn( true );
+        Functions\when( 'add_filter' )->justReturn( true );
+        Functions\when( 'get_option' )->alias(
+            static function ( $key, $default = false ) use ( &$stored, &$marker ) {
+                if ( 'plume_modules' === $key ) {
+                    return $stored;
+                }
+                if ( \Plume\Core\ModuleRegistry::DEFAULTS_MARKER === $key ) {
+                    return $marker;
+                }
+                return $default;
+            }
+        );
+        Functions\when( 'update_option' )->alias(
+            static function ( $key, $value ) use ( &$stored, &$marker ) {
+                if ( 'plume_modules' === $key ) {
+                    $stored = $value;
+                }
+                if ( \Plume\Core\ModuleRegistry::DEFAULTS_MARKER === $key ) {
+                    $marker = $value;
+                }
+                return true;
+            }
+        );
+
+        $plugin = Plugin::instance();
+
+        $this->assertTrue( $plugin->modules()->is_enabled( 'seo' ) );
+        $this->assertTrue( $plugin->modules()->is_enabled( 'images' ) );
+        $this->assertTrue( $marker );
     }
 }

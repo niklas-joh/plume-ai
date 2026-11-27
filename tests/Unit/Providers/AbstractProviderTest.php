@@ -106,7 +106,7 @@ class AbstractProviderTest extends TestCase {
 			public function get_default_model(): string { return 'gpt-4.1'; }
 			public function is_available(): bool        { return true; }
 			protected function telemetry_route(): string { return $this->route; }
-			protected function telemetry_image_model(): string { return 'dall-e-3'; }
+			protected function telemetry_image_model(): string { return 'gpt-image-2.6-sunburst'; }
 			protected function do_generate_image( string $p, array $o ): int {
 				$this->image_options = $o;
 				$next = array_shift( $this->script );
@@ -257,7 +257,7 @@ class AbstractProviderTest extends TestCase {
 		$event = $h->flush()[0];
 		$this->assertSame( 'images', $event['feature'] );
 		$this->assertSame( 1, $event['image_count'] );
-		$this->assertSame( 'dall-e-3', $event['model'] );
+		$this->assertSame( 'gpt-image-2.6-sunburst', $event['model'] );
 		$this->assertSame( self::TURN_ID, $event['turn_id'] );
 		$this->assertSame( 'ok', $event['outcome'] );
 	}

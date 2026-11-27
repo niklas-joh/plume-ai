@@ -42,28 +42,26 @@ const PROVIDERS = [
 const IMAGE_PROVIDERS = [
 	{
 		id: 'openai',
-		name: 'OpenAI (DALL·E)',
-		docsUrl: 'https://platform.openai.com/docs/guides/images',
+		name: 'OpenAI (GPT Image)',
+		docsUrl:
+			'https://developers.openai.com/api/docs/guides/image-generation',
 		docsLabel: sprintf(
-			/* translators: %s: image model name, e.g. "DALL·E". */
+			/* translators: %s: image model name, e.g. "GPT Image". */
 			__( '%s docs ↗', 'plume' ),
-			'DALL·E'
+			'GPT Image'
 		),
 		placeholder: `sk-…  ${ __( 'Paste your OpenAI API key', 'plume' ) }`,
 	},
 	{
 		id: 'gemini',
-		name: 'Gemini (Imagen 3)',
+		name: 'Gemini (Nano Banana)',
 		docsUrl: 'https://ai.google.dev/gemini-api/docs/image-generation',
 		docsLabel: sprintf(
-			/* translators: %s: image model name, e.g. "DALL·E". */
+			/* translators: %s: image model name, e.g. "GPT Image". */
 			__( '%s docs ↗', 'plume' ),
-			'Imagen'
+			'Nano Banana'
 		),
 		placeholder: `AI…  ${ __( 'Paste your Gemini API key', 'plume' ) }`,
-		// DEV NOTE: Verify Imagen 3 endpoint before shipping.
-		// Confirm if imagen-3.0-generate-* uses generativelanguage.googleapis.com
-		// (same as text) or requires Vertex AI / a separate endpoint.
 	},
 ];
 

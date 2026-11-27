@@ -44,7 +44,7 @@ class ImagesModuleUsageTest extends TestCase {
 
 		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 
-		// AbstractProvider::save_image_to_media_library() require_once's these core files.
+		// AbstractProvider::save_base64_image_to_media_library() require_once's these core files.
 		// They do not exist in the unit-test tree, so provide empty placeholders.
 		$dir = ABSPATH . 'wp-admin/includes';
 		foreach ( [ ABSPATH . 'wp-admin', $dir ] as $d ) {
@@ -82,7 +82,7 @@ class ImagesModuleUsageTest extends TestCase {
 				'esc_url_raw'              => null,
 				'sanitize_file_name'       => null,
 				'sanitize_textarea_field'  => null,
-				'wp_delete_file'           => null,
+				'wp_delete_file'           => static fn( string $f ) => @unlink( $f ), // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
 				'update_post_meta'         => true,
 				'wp_get_attachment_image_src' => static fn( int $id ) => [ "https://example.test/{$id}.png" ],
 			]
@@ -139,13 +139,13 @@ class ImagesModuleUsageTest extends TestCase {
 			static function () use ( &$http_calls, $outcomes ) {
 				$ok = $outcomes[ $http_calls++ ] ?? false;
 				return $ok
-					? [ 'body' => '{"data":[{"url":"https://example.test/img.png"}]}' ]
+					? [ 'body' => '{"data":[{"b64_json":"' . base64_encode( 'png-bytes' ) . '"}]}' ]
 					: new \WP_Error( 'http_request_failed', 'boom' );
 			}
 		);
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( array $r ): string => $r['body'] );
-		Functions\when( 'download_url' )->justReturn( '/tmp/plume-test.png' );
+		Functions\when( 'wp_tempnam' )->alias( static fn(): string => (string) tempnam( sys_get_temp_dir(), 'plume_test_' ) );
 
 		$attachment_id = 100;
 		Functions\when( 'media_handle_sideload' )->alias(
@@ -262,7 +262,7 @@ class ImagesModuleUsageTest extends TestCase {
 		$this->assertNotSame( '', $events[0]['turn_id'] );
 		$this->assertSame( [ 'ok', 'error', 'ok' ], array_column( $events, 'outcome' ) );
 		$this->assertSame( 'network', $events[1]['error_code'] );
-		$this->assertSame( 'dall-e-3', $events[0]['model'] );
+		$this->assertSame( 'gpt-image-2.6-sunburst', $events[0]['model'] );
 		$this->assertStringNotContainsString( 'lighthouse', (string) json_encode( $events ) );
 	}
 

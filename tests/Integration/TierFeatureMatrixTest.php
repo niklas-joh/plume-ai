@@ -204,8 +204,8 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 	 * Install an appropriate HTTP mock fixture for the given feature.
 	 *
 	 * Chat, SEO, and generator use the Claude proxy, so a standard Claude-format
-	 * fixture is sufficient. Images use the Gemini Imagen provider, which expects
-	 * a base64-encoded PNG in the predictions array.
+	 * fixture is sufficient. Images use the Gemini provider, which expects an
+	 * Interactions API response with a base64-encoded PNG image block.
 	 *
 	 * @since 1.0.0
 	 * @param string $feature Feature slug ('chat', 'seo', 'generator', 'images').
@@ -251,11 +251,11 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Build a Gemini Imagen-compatible HTTP fixture containing a minimal 1×1 PNG.
+	 * Build a Gemini Interactions API image fixture containing a minimal 1×1 PNG.
 	 *
-	 * The GeminiProvider::generate_image() method reads
-	 * $raw['predictions'][0]['bytesBase64Encoded'] and writes the decoded bytes
-	 * to a temp file before calling media_handle_sideload().
+	 * GeminiProvider::generate_image() reads the first image block in
+	 * $raw['steps'][]['content'][] and writes the decoded bytes to a temp file
+	 * before calling media_handle_sideload().
 	 *
 	 * @since 1.0.0
 	 * @return array<string, mixed> Fixture body compatible with GeminiProvider::generate_image().
@@ -265,10 +265,18 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 		$tiny_png_b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4DwAAAQEABRjYTgAAAABJRU5ErkJggg==';
 
 		return [
-			'predictions' => [
+			'object' => 'interaction',
+			'status' => 'completed',
+			'steps'  => [
 				[
-					'bytesBase64Encoded' => $tiny_png_b64,
-					'mimeType'           => 'image/png',
+					'type'    => 'model_output',
+					'content' => [
+						[
+							'type'      => 'image',
+							'mime_type' => 'image/png',
+							'data'      => $tiny_png_b64,
+						],
+					],
 				],
 			],
 		];

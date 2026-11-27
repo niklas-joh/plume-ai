@@ -20,8 +20,8 @@ use Plume\Tools\ToolRegistry;
 /**
  * Handles completions, streaming, and image generation for Google Gemini models.
  *
- * Image generation uses the Imagen 3 model, decoding the base64-encoded response
- * directly to a temp file to avoid a second HTTP round trip.
+ * Image generation uses the Nano Banana image model through the Interactions API,
+ * which returns the image as base64 data in the response.
  *
  * @since 1.0.0
  */
@@ -29,7 +29,22 @@ class GeminiProvider extends AbstractProvider {
 
 	private const API_BASE      = 'https://generativelanguage.googleapis.com/v1beta';
 	private const DEFAULT_MODEL = 'gemini-3.6-flash';
-	private const IMAGE_MODEL   = 'imagen-3.0-generate-001';
+	private const IMAGE_MODEL   = 'gemini-nano-banana-2.1';
+
+	/**
+	 * Aspect ratios offered on the Images screen; anything else falls back to square.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const ALLOWED_ASPECT_RATIOS = [ '1:1', '4:3', '16:9', '9:16' ];
+
+	/**
+	 * Image calls take longer than text completions, so they get their own timeout.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const IMAGE_TIMEOUT = 120;
 
 	/**
 	 * Mirrors the union of the Worker's DEFAULT_TIER_MODELS.gemini.free and
@@ -231,68 +246,63 @@ class GeminiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Generate an image using the Imagen 3 model.
-	 *
-	 * The base64-encoded image is decoded directly to a temp file to avoid a
-	 * second HTTP request, then handed off to media_handle_sideload.
+	 * Generate an image using the Nano Banana image model.
 	 *
 	 * @since 1.0.0
 	 * @since NEXT_VERSION Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
+	 * @since NEXT_VERSION Moved from Imagen 3 (shut down) to Nano Banana via the Interactions API.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'aspect_ratio'.
 	 * @return int WordPress attachment ID.
 	 * @throws ProviderException When the API returns no image data or sideload fails.
 	 */
 	protected function do_generate_image( string $prompt, array $options ): int {
-		$body = [
-			'instances'  => [ [ 'prompt' => $prompt ] ],
-			'parameters' => [
-				'sampleCount'       => 1,
-				'aspectRatio'       => $options['aspect_ratio'] ?? '1:1',
-				'safetyFilterLevel' => 'block_only_high',
+		$aspect_ratio = (string) ( $options['aspect_ratio'] ?? '1:1' );
+		if ( ! in_array( $aspect_ratio, self::ALLOWED_ASPECT_RATIOS, true ) ) {
+			$aspect_ratio = '1:1';
+		}
+
+		$body  = [
+			'model'           => self::IMAGE_MODEL,
+			'input'           => $prompt,
+			'response_format' => [
+				'type'         => 'image',
+				'aspect_ratio' => $aspect_ratio,
+				'image_size'   => '1K',
 			],
 		];
-		$raw  = $this->post( '/models/' . self::IMAGE_MODEL . ':predict', $body );
-		$b64  = $raw['predictions'][0]['bytesBase64Encoded'] ?? '';
-		$mime = $raw['predictions'][0]['mimeType'] ?? 'image/png';
+		$raw   = $this->post( '/interactions', $body, max( PLUME_HTTP_TIMEOUT, self::IMAGE_TIMEOUT ) );
+		$image = self::find_image_block( $raw );
 
-		if ( empty( $b64 ) ) {
-			throw new ProviderException( 'No image data in Imagen 3 response', 'gemini', 0, [], null, 'invalid_response' );
+		if ( null === $image ) {
+			throw new ProviderException( 'No image data in Gemini image response', 'gemini', 0, [], null, 'invalid_response' );
 		}
 
-		// Decode base64 directly to temp file (avoids second HTTP request).
-		$tmp_file = tempnam( sys_get_temp_dir(), 'plume_img_' );
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writing AI-generated image to temp file; WP_Filesystem is not available in this context.
-		file_put_contents( $tmp_file, base64_decode( $b64 ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode,WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Decoding AI-generated image data; temp file write before media_handle_sideload.
-		$ext      = str_contains( $mime, 'png' ) ? 'png' : 'jpg';
-		$filename = 'imagen3-' . time() . '.' . $ext;
+		return $this->save_base64_image_to_media_library( $image['data'], $image['mime_type'], 'plume-image-' . time(), $prompt );
+	}
 
-		require_once ABSPATH . 'wp-admin/includes/media.php';
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-
-		$attachment_id = media_handle_sideload(
-			[
-				'name'     => $filename,
-				'tmp_name' => $tmp_file,
-			],
-			0,
-			$prompt
-		);
-		wp_delete_file( $tmp_file );
-
-		if ( is_wp_error( $attachment_id ) ) {
-			throw new ProviderException(
-				'Failed to save Imagen 3 image: ' . $attachment_id->get_error_message(), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-				'gemini',
-				0,
-				[],
-				null,
-				'media_save_failed'
-			);
+	/**
+	 * Find the first image block in an Interactions API response.
+	 *
+	 * The response nests output as steps[] -> content[]; scanning every step keeps
+	 * this working if the API adds thinking or text steps before the image.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $raw Decoded Interactions API response.
+	 * @return array{data: string, mime_type: string}|null The image, or null when none is present.
+	 */
+	private static function find_image_block( array $raw ): ?array {
+		foreach ( (array) ( $raw['steps'] ?? [] ) as $step ) {
+			foreach ( (array) ( $step['content'] ?? [] ) as $block ) {
+				if ( 'image' === ( $block['type'] ?? '' ) && is_string( $block['data'] ?? null ) && '' !== $block['data'] ) {
+					return [
+						'data'      => $block['data'],
+						'mime_type' => is_string( $block['mime_type'] ?? null ) ? $block['mime_type'] : 'image/png',
+					];
+				}
+			}
 		}
-		update_post_meta( $attachment_id, '_plume_prompt', sanitize_textarea_field( $prompt ) );
-		return $attachment_id;
+		return null;
 	}
 
 	/**

@@ -160,11 +160,13 @@ class ImagesModule {
 		$aspect_ratio = $request->get_param( 'aspect_ratio' );
 		$count        = min( (int) $request->get_param( 'count' ), 3 );
 
+		// OpenAI only takes square, 3:2 and 2:3 sizes, so wide ratios map to the closest
+		// one; Gemini uses aspect_ratio directly and ignores size.
 		$size_map = [
 			'1:1'  => '1024x1024',
-			'16:9' => '1792x1024',
-			'4:3'  => '1024x768',
-			'9:16' => '1024x1792',
+			'16:9' => '1536x1024',
+			'4:3'  => '1536x1024',
+			'9:16' => '1024x1536',
 		];
 		$options  = [
 			'aspect_ratio' => $aspect_ratio,

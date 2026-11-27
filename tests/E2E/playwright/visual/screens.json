@@ -6,6 +6,10 @@
 	],
 	"screens": [
 		{ "id": "dashboard", "title": "Dashboard" },
+		{ "id": "dashboard-briefing-all-clear", "title": "Dashboard — all caught up" },
+		{ "id": "dashboard-briefing-no-posts", "title": "Dashboard — no posts" },
+		{ "id": "dashboard-briefing-error", "title": "Dashboard — briefing error" },
+		{ "id": "dashboard-briefing-loading", "title": "Dashboard — briefing loading" },
 		{ "id": "chat", "title": "Chat" },
 		{ "id": "chat-reply", "title": "Chat — reply" },
 		{ "id": "chat-error", "title": "Chat — error" },

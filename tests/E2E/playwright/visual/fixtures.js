@@ -373,3 +373,40 @@ module.exports = {
 	PAGES,
 	makePost,
 };
+
+// ── Content gaps (dashboard briefing) ─────────────────────────────────────────
+// GET /plume/v1/content-gaps. first_post 12 matches POSTS and the seo-deep-link shot.
+const contentGaps = ( total, seoCount ) => ( {
+	scope: 'site',
+	post_types: [ 'post', 'page' ],
+	total,
+	gaps: {
+		seo_fields: {
+			count: seoCount,
+			screen: 'seo',
+			first_post: seoCount
+				? {
+						id: 12,
+						type: 'post',
+						title: 'How we test every recipe',
+						edit_url: '/wp-admin/post.php?post=12&action=edit',
+				  }
+				: null,
+		},
+		meta_description: { count: seoCount, screen: 'seo', first_post: null },
+		seo_title: { count: 0, screen: 'seo', first_post: null },
+		featured_image: { count: 0, screen: 'images', first_post: null },
+	},
+	computed_at: FIXED_NOW,
+} );
+
+Object.assign( module.exports, {
+	CONTENT_GAPS: contentGaps( 5, 3 ),
+	CONTENT_GAPS_ALL_CLEAR: contentGaps( 5, 0 ),
+	CONTENT_GAPS_NO_POSTS: contentGaps( 0, 0 ),
+	CONTENT_GAPS_ERROR: {
+		code: 'internal_server_error',
+		message: 'Screenshot capture: content gaps unavailable.',
+		data: { status: 500 },
+	},
+} );

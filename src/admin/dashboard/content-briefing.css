@@ -1,0 +1,142 @@
+/* ── Content briefing (dashboard) ────────────────────────────────────────────
+   Mobile first: rows stack and Start fills the width. Kept out of dashboard.css
+   so the usage work there can change independently. Tokens only. */
+
+.plume-briefing {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-md);
+	background: var(--color-surface);
+}
+
+.plume-briefing__head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+/* An h2 for the outline. Shares its typography with .plume-dash-section-title
+   (both class names are on the element); only the heading reset is local. */
+.plume-briefing__title {
+	margin: 0;
+}
+
+.plume-briefing__scope,
+.plume-briefing__message {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+.plume-briefing__status {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+/* No visible status (has gaps): the live region stays mounted and announced,
+   but takes no space. display: none would drop it from the accessibility tree. */
+.plume-briefing__status--hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+.plume-briefing__status .components-spinner {
+	margin: 0;
+}
+
+.plume-briefing__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plume-briefing__item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1) var(--space-2);
+	margin: 0;
+}
+
+.plume-briefing__count {
+	font-size: var(--text-xl);
+	font-weight: 600;
+	line-height: 1.2;
+	color: var(--color-text-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+.plume-briefing__label {
+	flex: 1 1 0;
+	min-width: 0;
+	font-size: var(--text-base);
+	color: var(--color-text-primary);
+}
+
+/* Real 44px targets: .plume-dash-btn alone is a small inline element. */
+.plume-briefing__start,
+.plume-briefing__retry {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-height: var(--plume-tap-target);
+	width: 100%;
+}
+
+.plume-briefing__start {
+	font-size: var(--text-sm);
+}
+
+/* .plume-dash-btn has no focus style, and core's blue ring vanishes against a
+   primary button of the same colour, so draw an offset outline. */
+.plume-briefing__start:focus-visible,
+.plume-briefing__retry:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+@media (min-width: 600px) {
+
+	.plume-briefing__item {
+		flex-wrap: nowrap;
+		align-items: center;
+	}
+
+	.plume-briefing__start,
+	.plume-briefing__retry {
+		width: auto;
+	}
+
+	.plume-briefing__item .plume-briefing__start {
+		margin-left: auto;
+	}
+
+	.plume-briefing__retry,
+	.plume-briefing > .plume-briefing__start {
+		align-self: flex-start;
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-briefing {
+		padding: var(--space-5);
+	}
+}

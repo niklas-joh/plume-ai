@@ -245,6 +245,26 @@ class DashboardPageTest extends TestCase {
 		$this->assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $data['settingsUrl'] );
 	}
 
+	/**
+	 * The briefing deep-links into the SEO and Images screens.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_dashboard_data_includes_flow_urls(): void {
+		$data = $this->render_and_capture_payload( 'free' );
+		$this->assertSame(
+			[
+				'seo'    => 'http://example.test/wp-admin/admin.php?page=plume-seo',
+				'images' => 'http://example.test/wp-admin/admin.php?page=plume-images',
+			],
+			$data['flowUrls']
+		);
+
+		// current_user_can() is stubbed for every capability, so this is a user without edit_posts.
+		$data = $this->render_and_capture_payload( 'free', false );
+		$this->assertSame( [ 'seo' => '', 'images' => '' ], $data['flowUrls'] );
+	}
+
 	public function test_dashboard_data_does_not_include_is_pro_key(): void {
 		$data = $this->render_and_capture_payload( 'free' );
 		$this->assertArrayNotHasKey( 'isPro', $data, 'isPro must be renamed to isPaid entirely, not kept alongside it.' );

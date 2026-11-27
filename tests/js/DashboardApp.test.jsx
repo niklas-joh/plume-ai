@@ -9,6 +9,14 @@ import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import DashboardApp from '../../src/admin/dashboard/DashboardApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
+import OnboardingPage from '../../src/admin/dashboard/OnboardingPage';
+
+jest.mock( '../../src/admin/dashboard/OnboardingPage', () => {
+	const actual = jest.requireActual(
+		'../../src/admin/dashboard/OnboardingPage'
+	);
+	return { __esModule: true, default: jest.fn( actual.default ) };
+} );
 
 jest.mock(
 	'lucide-react',
@@ -135,5 +143,31 @@ describe( 'DashboardApp', () => {
 		);
 		expect( titles ).toContain( 'Shortcuts' );
 		expect( titles ).not.toContain( 'Start' );
+	} );
+
+	it( 'passes flowUrls, creditStatus and settingsUrl through to onboarding', async () => {
+		const flowUrls = { seo: '/seo', images: '/images' };
+		const creditStatus = {
+			percent_used: 100,
+			is_low: true,
+			reset_at: '2026-12-01T00:00:00Z',
+		};
+		window.plumeDashboard = {
+			onboardingSeen: false,
+			urls: {},
+			flowUrls,
+			creditStatus,
+			settingsUrl: '/settings',
+		};
+		await act( async () => {
+			root.render( <DashboardApp /> );
+		} );
+		expect( OnboardingPage.mock.lastCall[ 0 ] ).toEqual(
+			expect.objectContaining( {
+				flowUrls,
+				creditStatus,
+				settingsUrl: '/settings',
+			} )
+		);
 	} );
 } );

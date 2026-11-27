@@ -1,11 +1,15 @@
 import { useState, useCallback, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import PageHeader from '../../shared/PageHeader';
+import Screen from '../../shared/Screen';
 import {
 	recordClientEvent,
 	recordUpgradeClick,
 	withUtm,
 } from '../../shared/telemetry';
+import FirstResult from './FirstResult';
+import './onboarding.css';
 
 const PROVIDERS = [
 	{
@@ -211,9 +215,9 @@ function Step1( {
 					<div className="plume-ob-pip plume-ob-pip--active" />
 					{ /* Second pip only shown on own-key path — hidden here */ }
 				</div>
-				<div className="plume-ob-title">
+				<h2 className="plume-ob-title" tabIndex={ -1 }>
 					{ __( 'Welcome to Plume - Write and Design', 'plume' ) }
-				</div>
+				</h2>
 				<div className="plume-ob-sub">
 					{ __(
 						'How would you like to connect? You can change this anytime in Settings.',
@@ -373,9 +377,9 @@ function Step2( { onBack, onFinish, nonce, restUrl } ) {
 					<div className="plume-ob-pip plume-ob-pip--done" />
 					<div className="plume-ob-pip plume-ob-pip--active" />
 				</div>
-				<div className="plume-ob-title">
+				<h2 className="plume-ob-title" tabIndex={ -1 }>
 					{ __( 'Choose your AI providers', 'plume' ) }
-				</div>
+				</h2>
 				<div className="plume-ob-sub">
 					{ __(
 						'Pick a text provider and paste your key. Image generation is optional.',
@@ -687,80 +691,6 @@ function Step2( { onBack, onFinish, nonce, restUrl } ) {
 	);
 }
 
-// ── Done screen ───────────────────────────────────────────────────────────────
-
-/**
- * Final onboarding screen confirming that setup is complete.
- *
- * @param {Object}  props
- * @param {string}  props.apiTierLabel  Human-readable label describing the chosen API tier.
- * @param {Object}  props.urls          URL map with at least a `chat` key for the CTA link.
- * @param {boolean} props.registered    Whether the site is already registered with the proxy (proxy tiers only; irrelevant for BYOK).
- * @return {ReactElement}
- */
-function DoneScreen( { apiTierLabel, urls, registered } ) {
-	return (
-		<>
-			<div className="plume-ob-header">
-				<div className="plume-ob-pips">
-					<div className="plume-ob-pip plume-ob-pip--done" />
-					<div className="plume-ob-pip plume-ob-pip--done" />
-				</div>
-				<div className="plume-ob-title">
-					{ __( "You're all set", 'plume' ) }
-				</div>
-				<div className="plume-ob-sub">
-					{ __(
-						'Plume - Write and Design is ready to use.',
-						'plume'
-					) }
-				</div>
-			</div>
-
-			<div className="plume-ob-body">
-				<div className="plume-ob-success">
-					<div className="plume-ob-success__title">
-						{ __( 'Setup complete', 'plume' ) }
-					</div>
-					<div className="plume-ob-success__sub">
-						{ apiTierLabel }
-						<br />
-						{ __( 'Change this anytime in Settings.', 'plume' ) }
-					</div>
-					{ false === registered && (
-						<div className="plume-ob-success__sub">
-							{ __(
-								'Finishing setup — this can take a few seconds.',
-								'plume'
-							) }
-						</div>
-					) }
-					<a href={ urls.chat } className="plume-ob-success__cta">
-						{ __( 'Open Chat →', 'plume' ) }
-					</a>
-				</div>
-			</div>
-
-			<div
-				className="plume-ob-footer"
-				style={ {
-					borderTop: 'none',
-					paddingTop: 0,
-					justifyContent: 'center',
-				} }
-			>
-				<button
-					type="button"
-					className="plume-ob-skip"
-					onClick={ () => window.location.reload() }
-				>
-					{ __( 'Go to Dashboard instead', 'plume' ) }
-				</button>
-			</div>
-		</>
-	);
-}
-
 // ── Root page ─────────────────────────────────────────────────────────────────
 
 /**
@@ -768,7 +698,12 @@ function DoneScreen( { apiTierLabel, urls, registered } ) {
  *
  * Manages a three-state machine: `step1` → `step2` (own-key path only) → `done`.
  * Each transition persists progress to the /onboarding REST endpoint so the
- * wizard does not re-appear after completion.
+ * wizard does not re-appear after completion. `done` shows FirstResult: one
+ * quick win on the user's own posts.
+ *
+ * Every step sits in the shared Screen with one PageHeader <h1>; each step's
+ * title is an <h2> that takes focus when the step changes, because the button
+ * that was clicked unmounts.
  *
  * Usage sharing: when it is available and the site owner has not chosen yet,
  * step 1 shows a consent card. The choice is saved through POST /settings
@@ -781,6 +716,9 @@ function DoneScreen( { apiTierLabel, urls, registered } ) {
  * @param {Object}  props.urls                      URL map passed through to child steps (e.g. `upgrade`, `chat`).
  * @param {string}  [props.telemetryConsent]        Stored usage-sharing choice: `'unset'`, `'yes'` or `'no'`.
  * @param {boolean} [props.telemetryAvailable]      Whether usage sharing can be turned on on this site.
+ * @param {Object}  [props.flowUrls]                `{ seo, images }` screen URLs, for the first result's deep link.
+ * @param {?Object} [props.creditStatus]            Page-load credit status, or null when the site has no limit.
+ * @param {string}  [props.settingsUrl]             Settings URL; empty for users without `manage_options`.
  * @return {ReactElement}
  */
 export default function OnboardingPage( {
@@ -789,8 +727,13 @@ export default function OnboardingPage( {
 	urls,
 	telemetryConsent = 'unset',
 	telemetryAvailable = false,
+	flowUrls = {},
+	creditStatus = null,
+	settingsUrl = '',
 } ) {
 	const [ step, setStep ] = useState( 'step1' ); // 'step1' | 'step2' | 'done'
+	const pageRef = useRef( null );
+	const firstStep = useRef( true );
 	// Decided once, so the card (and its status message) stays after a choice.
 	const [ showConsentCard ] = useState(
 		telemetryAvailable && telemetryConsent === 'unset'
@@ -856,6 +799,15 @@ export default function OnboardingPage( {
 	}, [] );
 
 	useEffect( () => {
+		// Not on first render: the page load itself must not move focus.
+		if ( firstStep.current ) {
+			firstStep.current = false;
+			return;
+		}
+		pageRef.current?.querySelector( 'h2' )?.focus();
+	}, [ step ] );
+
+	useEffect( () => {
 		if ( step === 'step2' ) {
 			recordStep( 'providers', 'viewed' );
 		} else if ( step === 'done' ) {
@@ -911,10 +863,9 @@ export default function OnboardingPage( {
 				sprintf(
 					/* translators: %s: AI provider name, e.g. "Claude". */
 					__( 'Using your own %s API key.', 'plume' ),
-					provider
-						? provider.charAt( 0 ).toUpperCase() +
-								provider.slice( 1 )
-						: ''
+					PROVIDERS.find( ( p ) => p.id === provider )?.name ??
+						provider ??
+						''
 				)
 			);
 			setRegistered( result.registered !== false );
@@ -923,40 +874,55 @@ export default function OnboardingPage( {
 		[ postOnboarding, recordStep ]
 	);
 
+	const handleResultAction = useCallback(
+		() => recordStep( 'done', 'completed' ),
+		[ recordStep ]
+	);
+
 	return (
-		<div className="plume-ob-page">
-			<div className="plume-ob-page__inner">
-				{ step === 'step1' && (
-					<Step1
-						selection={ connection }
-						onSelect={ setConnection }
-						onContinue={ handleStep1Continue }
-						onSkip={ handleSkip }
-						onUpgrade={ handleUpgrade }
-						upgradeUrl={ urls.upgrade }
-						consentCard={
-							showConsentCard ? (
-								<ConsentCard onChoose={ handleConsent } />
-							) : null
-						}
-					/>
-				) }
-				{ step === 'step2' && (
-					<Step2
-						onBack={ () => setStep( 'step1' ) }
-						onFinish={ handleStep2Finish }
-						nonce={ nonce }
-						restUrl={ restUrl }
-					/>
-				) }
-				{ step === 'done' && (
-					<DoneScreen
-						apiTierLabel={ apiTierLabel }
-						urls={ urls }
-						registered={ registered }
-					/>
-				) }
+		<Screen
+			className="plume-onboarding"
+			header={ <PageHeader title={ __( 'Set up Plume', 'plume' ) } /> }
+		>
+			<div className="plume-ob-page" ref={ pageRef }>
+				<div className="plume-ob-page__inner">
+					{ step === 'step1' && (
+						<Step1
+							selection={ connection }
+							onSelect={ setConnection }
+							onContinue={ handleStep1Continue }
+							onSkip={ handleSkip }
+							onUpgrade={ handleUpgrade }
+							upgradeUrl={ urls.upgrade }
+							consentCard={
+								showConsentCard ? (
+									<ConsentCard onChoose={ handleConsent } />
+								) : null
+							}
+						/>
+					) }
+					{ step === 'step2' && (
+						<Step2
+							onBack={ () => setStep( 'step1' ) }
+							onFinish={ handleStep2Finish }
+							nonce={ nonce }
+							restUrl={ restUrl }
+						/>
+					) }
+					{ step === 'done' && (
+						<FirstResult
+							connection={ connection }
+							apiTierLabel={ apiTierLabel }
+							registered={ registered }
+							urls={ urls }
+							flowUrls={ flowUrls }
+							creditStatus={ creditStatus }
+							settingsUrl={ settingsUrl }
+							onPrimaryAction={ handleResultAction }
+						/>
+					) }
+				</div>
 			</div>
-		</div>
+		</Screen>
 	);
 }

@@ -1,0 +1,249 @@
+<?php
+declare( strict_types=1 );
+
+namespace Plume\Tests\Unit\Modules\Chat;
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use Plume\DB\ConversationStore;
+use Plume\Modules\Chat\ChatPostActions;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * @covers \Plume\Modules\Chat\ChatPostActions
+ * @since NEXT_VERSION
+ */
+class ChatPostActionsTest extends TestCase {
+
+	protected function setUp(): void {
+		parent::setUp();
+		Monkey\setUp();
+		Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
+	}
+
+	protected function tearDown(): void {
+		Monkey\tearDown();
+		parent::tearDown();
+	}
+
+	private function post( int $id, string $type = 'post', string $status = 'publish' ): \WP_Post {
+		$post              = new \WP_Post();
+		$post->ID          = $id;
+		$post->post_type   = $type;
+		$post->post_status = $status;
+		return $post;
+	}
+
+	// ── from_tool_result ────────────────────────────────────────────────────
+
+	public function test_a_successful_seo_call_is_recorded(): void {
+		$this->assertSame(
+			[ 'action' => 'seo_applied', 'post_id' => 7 ],
+			ChatPostActions::from_tool_result( 'generate_seo_meta', [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ] )
+		);
+	}
+
+	/**
+	 * @dataProvider unchanged_results
+	 */
+	public function test_a_call_that_changed_no_post_records_nothing( string $tool, array $result ): void {
+		$this->assertNull( ChatPostActions::from_tool_result( $tool, $result ) );
+	}
+
+	public static function unchanged_results(): array {
+		return [
+			'error'           => [ 'generate_seo_meta', [ 'error' => 'Insufficient permissions.' ] ],
+			'nothing applied' => [ 'generate_seo_meta', [ 'post_id' => 7, 'applied' => [] ] ],
+			'no post id'      => [ 'generate_seo_meta', [ 'applied' => [ 'meta_title' ] ] ],
+			'plan tool'       => [ 'plan_post', [ 'id' => 'abc', 'status' => 'pending_approval', 'post_id' => 7 ] ],
+			'read tool'       => [ 'get_post_content', [ 'post_id' => 7 ] ],
+		];
+	}
+
+	// ── dedupe / meta ───────────────────────────────────────────────────────
+
+	public function test_dedupe_keeps_the_newest_per_post_and_caps_the_list(): void {
+		$actions = [
+			[ 'action' => 'seo_applied', 'post_id' => 1 ],
+			[ 'action' => 'seo_applied', 'post_id' => 2 ],
+			[ 'action' => 'seo_applied', 'post_id' => 1 ],
+			[ 'action' => 'post_created', 'post_id' => 3 ],
+			[ 'action' => 'seo_applied', 'post_id' => 4 ],
+			[ 'action' => 'image_set', 'post_id' => 5 ],
+			[ 'action' => 'seo_applied', 'post_id' => 0 ],
+			'not an array',
+		];
+
+		$this->assertSame(
+			[
+				[ 'action' => 'seo_applied', 'post_id' => 1 ],
+				[ 'action' => 'post_created', 'post_id' => 3 ],
+				[ 'action' => 'seo_applied', 'post_id' => 4 ],
+			],
+			ChatPostActions::dedupe( $actions )
+		);
+	}
+
+	public function test_meta_round_trips_and_ignores_bad_values(): void {
+		$actions = [ [ 'action' => 'seo_applied', 'post_id' => 9 ] ];
+
+		$this->assertSame( [], ChatPostActions::to_meta( [] ) );
+		$this->assertSame( $actions, ChatPostActions::from_meta( json_encode( ChatPostActions::to_meta( $actions ) ) ) );
+		$this->assertSame( [], ChatPostActions::from_meta( null ) );
+		$this->assertSame( [], ChatPostActions::from_meta( '{not json' ) );
+		$this->assertSame( [], ChatPostActions::from_meta( '{"post_actions":"x"}' ) );
+	}
+
+	// ── hydrate ─────────────────────────────────────────────────────────────
+
+	public function test_hydrate_adds_the_decoded_title_type_and_editor_link(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( $this->post( 9, 'page' ) );
+		Functions\when( 'user_can' )->justReturn( true );
+		// the_title filters (wptexturize) return entities; React would print them literally.
+		Functions\when( 'get_the_title' )->justReturn( 'Don&#8217;t <em>stop</em> &amp; go' );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => strip_tags( $v ) );
+		Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/wp-admin/post.php?post=9&action=edit' );
+
+		$this->assertSame(
+			[
+				[
+					'action'    => 'seo_applied',
+					'post_id'   => 9,
+					'post_type' => 'page',
+					'title'     => "Don\u{2019}t stop & go",
+					'edit_url'  => 'https://example.test/wp-admin/post.php?post=9&action=edit',
+				],
+			],
+			ChatPostActions::hydrate( [ [ 'action' => 'seo_applied', 'post_id' => 9 ] ], 1 )
+		);
+	}
+
+	public function test_hydrate_gives_an_empty_editor_link_when_core_returns_none(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( $this->post( 9 ) );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'get_the_title' )->justReturn( 'Title' );
+		Functions\when( 'wp_strip_all_tags' )->returnArg();
+		Functions\when( 'get_edit_post_link' )->justReturn( null );
+
+		$rows = ChatPostActions::hydrate( [ [ 'action' => 'post_created', 'post_id' => 9 ] ], 1 );
+
+		$this->assertSame( '', $rows[0]['edit_url'] );
+	}
+
+	public function test_hydrate_drops_posts_the_user_cannot_edit(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( $this->post( 9 ) );
+		Functions\expect( 'user_can' )->once()->with( 3, 'edit_post', 9 )->andReturn( false );
+		Functions\expect( 'get_edit_post_link' )->never();
+
+		$this->assertSame( [], ChatPostActions::hydrate( [ [ 'action' => 'seo_applied', 'post_id' => 9 ] ], 3 ) );
+	}
+
+	public function test_hydrate_drops_deleted_and_trashed_posts(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->alias( fn( $id ) => 1 === $id ? null : $this->post( $id, 'post', 'trash' ) );
+		Functions\expect( 'user_can' )->never();
+
+		$this->assertSame(
+			[],
+			ChatPostActions::hydrate(
+				[
+					[ 'action' => 'seo_applied', 'post_id' => 1 ],
+					[ 'action' => 'seo_applied', 'post_id' => 2 ],
+				],
+				1
+			)
+		);
+	}
+
+	// ── plan link ───────────────────────────────────────────────────────────
+
+	public function test_an_executed_plan_is_recorded_on_the_message_that_carried_it(): void {
+		$stored = [];
+		Functions\when( 'set_transient' )->alias(
+			static function ( $key, $value ) use ( &$stored ) {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+		Functions\when( 'get_transient' )->alias(
+			static function ( $key ) use ( &$stored ) {
+				return $stored[ $key ] ?? false;
+			}
+		);
+
+		ChatPostActions::remember_plan_message( 4, 'abc123', 42, 17 );
+
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->with( 42 )->willReturn( [ 'user_id' => 4 ] );
+		$store->method( 'get_message' )->with( 42, 17 )->willReturn(
+			[ 'meta' => '{"post_actions":[{"action":"seo_applied","post_id":2}],"other":1}' ]
+		);
+		$store->expects( $this->once() )->method( 'update_message_meta' )->with(
+			42,
+			17,
+			[
+				'post_actions' => [
+					[ 'action' => 'seo_applied', 'post_id' => 2 ],
+					[ 'action' => 'post_created', 'post_id' => 8 ],
+				],
+				'other'        => 1,
+			]
+		);
+
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_4_abc123' );
+
+		ChatPostActions::record_plan_executed( $store, 4, 'abc123', 'post_created', 8 );
+	}
+
+	public function test_nothing_is_recorded_without_a_link_or_for_another_users_conversation(): void {
+		$store = $this->createMock( ConversationStore::class );
+		$store->expects( $this->never() )->method( 'update_message_meta' );
+
+		// No link (a plan from before this feature, or expired).
+		Functions\when( 'get_transient' )->justReturn( false );
+		ChatPostActions::record_plan_executed( $store, 4, 'abc123', 'post_created', 8 );
+
+		// A link whose conversation belongs to someone else.
+		Functions\when( 'get_transient' )->justReturn( [ 'conversation_id' => 42, 'message_id' => 17 ] );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 5 ] );
+		ChatPostActions::record_plan_executed( $store, 4, 'abc123', 'post_created', 8 );
+	}
+
+	public function test_a_failed_message_insert_links_nothing(): void {
+		Functions\expect( 'set_transient' )->never();
+
+		ChatPostActions::remember_plan_message( 4, 'abc123', 42, 0 );
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_hydrate_primes_the_post_cache_once_for_all_posts(): void {
+		Functions\expect( '_prime_post_caches' )->once()->with( [ 1, 2 ], false, false );
+		Functions\when( 'get_post' )->justReturn( null );
+
+		ChatPostActions::hydrate(
+			[
+				[ 'action' => 'seo_applied', 'post_id' => 1 ],
+				[ 'action' => 'seo_applied', 'post_id' => 2 ],
+			],
+			1
+		);
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_hydrate_queries_nothing_without_actions(): void {
+		Functions\expect( '_prime_post_caches' )->never();
+
+		$this->assertSame( [], ChatPostActions::hydrate( [], 1 ) );
+	}
+
+	public function test_forgetting_a_plan_deletes_its_link(): void {
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_message_4_abc123' );
+
+		ChatPostActions::forget_plan_message( 4, 'abc123' );
+		$this->addToAssertionCount( 1 );
+	}
+}

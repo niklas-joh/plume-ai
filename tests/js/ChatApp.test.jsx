@@ -417,6 +417,99 @@ describe( 'ChatApp', () => {
 				container.querySelectorAll( '.plume-bubble--error' ).length
 			).toBe( 0 );
 		} );
+
+		it( 'offers next steps under a reply that changed a post', async () => {
+			const apiFetch = require( '@wordpress/api-fetch' );
+			apiFetch.mockImplementation( ( { path, method } ) => {
+				if ( path === '/plume/v1/conversations' && method === 'POST' ) {
+					return Promise.resolve( {
+						id: 1,
+						title: 'New conversation',
+					} );
+				}
+				if (
+					path === '/plume/v1/conversations/1/messages' &&
+					method === 'POST'
+				) {
+					return Promise.resolve( {
+						content: 'SEO done.',
+						tools_called: [ 'generate_seo_meta' ],
+						post_actions: [
+							{
+								action: 'seo_applied',
+								post_id: 7,
+								post_type: 'post',
+								title: 'Launch post',
+								edit_url:
+									'https://example.test/wp-admin/post.php?post=7&action=edit',
+							},
+						],
+					} );
+				}
+				return Promise.resolve( [] );
+			} );
+
+			await act( async () => {
+				root.render( <ChatApp /> );
+			} );
+			await act( async () => {
+				typeAndSubmit( container, 'Write SEO for my launch post' );
+			} );
+
+			const group = container.querySelector(
+				'.plume-bubble__next-steps [role="group"]'
+			);
+			expect( group ).not.toBeNull();
+			expect( group.textContent ).toContain(
+				'SEO fields saved for ‘Launch post’.'
+			);
+			expect(
+				group.querySelector( 'a' ).getAttribute( 'href' )
+			).toBe( 'https://example.test/wp-admin/post.php?post=7&action=edit' );
+		} );
+	} );
+
+	it( 'keeps next steps on a reply after a reload', async () => {
+		const storage = require( '../../src/admin/utils/storage' );
+		storage.storageGet.mockImplementation( ( key ) =>
+			key === 'plume-active-conv' ? '5' : null
+		);
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path === '/plume/v1/conversations/5/messages' ) {
+				// Rebuilt server-side from the stored { action, post_id }.
+				return Promise.resolve( [
+					{ role: 'user', content: 'Write about herbs' },
+					{
+						role: 'assistant',
+						content: 'Here is a plan.',
+						post_actions: [
+							{
+								action: 'post_created',
+								post_id: 9,
+								post_type: 'post',
+								title: 'Spring herbs',
+								edit_url:
+									'https://example.test/wp-admin/post.php?post=9&action=edit',
+							},
+						],
+					},
+				] );
+			}
+			return Promise.resolve( [] );
+		} );
+
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		const group = container.querySelector(
+			'.plume-bubble__next-steps [role="group"]'
+		);
+		expect( group ).not.toBeNull();
+		expect( group.textContent ).toContain( 'Post created.' );
+		expect( group.textContent ).toContain( 'Open in editor' );
+		storage.storageGet.mockImplementation( () => null );
 	} );
 
 	it( 'shows a pending "New post" plan again after a reload', async () => {

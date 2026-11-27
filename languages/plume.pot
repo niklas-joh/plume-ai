@@ -582,10 +582,6 @@ msgid "Post created."
 msgstr ""
 
 #: assets/admin/index.js:3
-msgid "Edit post"
-msgstr ""
-
-#: assets/admin/index.js:3
 msgid "Proposed update"
 msgstr ""
 
@@ -688,10 +684,6 @@ msgstr ""
 
 #: assets/admin/index.js:3
 msgid "Copy"
-msgstr ""
-
-#: assets/admin/index.js:3
-msgid "View post"
 msgstr ""
 
 #: assets/admin/index.js:3
@@ -1722,6 +1714,7 @@ msgstr ""
 #: assets/generator/index.js:2
 #: assets/seo/index.js:1
 #: assets/images/index.js:1
+#: assets/admin/index.js:4
 msgid "Open in editor"
 msgstr ""
 
@@ -1729,6 +1722,20 @@ msgstr ""
 #: assets/images/index.js:1
 #: assets/admin/index.js:4
 msgid "Write SEO fields"
+msgstr ""
+
+#. translators: %s: post title.
+#: assets/admin/index.js:4
+#, js-format
+msgid "SEO fields saved for ‘%s’."
+msgstr ""
+
+#: assets/admin/index.js:4
+msgid "SEO fields saved."
+msgstr ""
+
+#: assets/admin/index.js:4
+msgid "Review SEO fields"
 msgstr ""
 
 #: assets/seo/index.js:1

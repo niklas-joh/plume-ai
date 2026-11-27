@@ -363,6 +363,27 @@ const CAPTURE = {
 		} );
 	},
 
+	// A mocked generate_seo_meta result: no real model call (#1119).
+	async 'chat-next-steps'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: chatHandlers( json( 200, fx.REPLY_SEO_APPLIED ) ),
+		} );
+		await sendPrompt( page );
+		await expect(
+			page
+				.locator( '.plume-bubble__next-steps' )
+				.getByRole( 'group', { name: 'Next steps' } )
+		).toContainText( 'SEO fields saved', { timeout: READY_TIMEOUT } );
+		await expect(
+			page.locator( '.plume-conv-item__title' ).first()
+		).toHaveText( fx.RENAMED_TITLE, { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, {
+			id: 'chat-next-steps',
+			fullPage: false,
+		} );
+	},
+
 	async 'chat-error'( { page, baseURL, testInfo } ) {
 		// provider_error: retryable, and not one of the codes ChatApp retries
 		// silently (not_registered, auth_failed).

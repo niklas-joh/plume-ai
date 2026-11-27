@@ -146,34 +146,52 @@ describe( 'PlanCard next steps after creating a post', () => {
 		);
 	}
 
-	it( 'links to the SEO and featured-image screens for the new post in new tabs', async () => {
+	it( 'offers the editor and the SEO screen for the new post in new tabs', async () => {
 		window.plumeData = { flowUrls: FLOW_URLS };
 		const links = await createAndGetSteps();
 
-		expect( links.map( ( a ) => a.getAttribute( 'href' ) ) ).toEqual( [
-			`${ FLOW_URLS.seo }&post=7`,
-			`${ FLOW_URLS.images }&post=7`,
+		expect(
+			links.map( ( a ) => [
+				a.firstChild.textContent,
+				a.getAttribute( 'href' ),
+			] )
+		).toEqual( [
+			[ 'Open in editor', 'https://example.test/wp-admin/post.php?post=7&action=edit' ],
+			[ 'Write SEO fields', `${ FLOW_URLS.seo }&post=7` ],
 		] );
 		links.forEach( ( a ) => {
 			expect( a.getAttribute( 'target' ) ).toBe( '_blank' );
 		} );
-		expect( links[ 0 ].firstChild.textContent ).toBe( 'Write SEO fields' );
-		expect( links[ 1 ].firstChild.textContent ).toBe( 'Create featured image' );
-		expect( container.textContent ).toContain( 'Edit post' );
+		expect( container.textContent ).not.toContain( 'featured image' );
 	} );
 
-	it( 'shows no such links for a post type the screens do not list', async () => {
+	it( 'says "Post created." once, as a direct inline group of the card', async () => {
+		window.plumeData = { flowUrls: FLOW_URLS };
+		await createAndGetSteps();
+
+		expect( container.textContent.split( 'Post created.' ) ).toHaveLength( 2 );
+		expect(
+			container.querySelector(
+				'.plume-plan-card--done > .plume-next-steps--inline'
+			)
+		).not.toBeNull();
+	} );
+
+	it( 'shows only the editor link for a post type the screens do not list', async () => {
 		window.plumeData = { flowUrls: FLOW_URLS };
 		const links = await createAndGetSteps( { ...plan, post_type: 'product' } );
 
-		expect( links ).toHaveLength( 0 );
+		expect( links.map( ( a ) => a.firstChild.textContent ) ).toEqual( [
+			'Open in editor',
+		] );
 	} );
 
 	it( 'shows no such links when the screens are unavailable', async () => {
 		window.plumeData = { flowUrls: { seo: '', images: '' } };
 		const links = await createAndGetSteps();
 
-		expect( links ).toHaveLength( 0 );
-		expect( container.textContent ).toContain( 'Edit post' );
+		expect( links.map( ( a ) => a.firstChild.textContent ) ).toEqual( [
+			'Open in editor',
+		] );
 	} );
 } );

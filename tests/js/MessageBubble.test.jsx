@@ -312,7 +312,7 @@ describe( 'MessageBubble post plan', () => {
 	} );
 } );
 
-describe( 'MessageBubble after an update is applied', () => {
+describe( 'MessageBubble next steps', () => {
 	let container;
 	let root;
 
@@ -336,16 +336,16 @@ describe( 'MessageBubble after an update is applied', () => {
 		delete window.plumeData;
 	} );
 
-	const renderApplied = ( extra ) =>
+	const EDIT_URL = 'https://example.test/wp-admin/post.php?post=9&action=edit';
+
+	const renderReply = ( message ) =>
 		act( () => {
 			root.render(
 				<MessageBubble
 					message={ {
 						role: 'assistant',
 						content: 'Tightened the intro.',
-						applyEditUrl:
-							'https://example.test/wp-admin/post.php?post=9&action=edit',
-						...extra,
+						...message,
 					} }
 				/>
 			);
@@ -353,33 +353,64 @@ describe( 'MessageBubble after an update is applied', () => {
 
 	const links = () =>
 		Array.from(
-			container.querySelectorAll( '.plume-bubble__apply-success a' )
+			container.querySelectorAll( '.plume-bubble__next-steps a' )
 		).map( ( a ) => [ a.firstChild.textContent, a.getAttribute( 'href' ) ] );
 
-	it( 'offers SEO and featured-image links next to "View post"', () => {
-		renderApplied( { applyPostId: 9 } );
+	it( 'offers the editor and SEO after an applied update', () => {
+		// The message ChatApp appends when the review drawer applies an update.
+		renderReply( {
+			post_actions: [
+				{
+					action: 'post_updated',
+					post_id: 9,
+					post_type: 'post',
+					edit_url: EDIT_URL,
+				},
+			],
+		} );
 
 		expect( links() ).toEqual( [
-			[
-				'View post',
-				'https://example.test/wp-admin/post.php?post=9&action=edit',
-			],
+			[ 'Open in editor', EDIT_URL ],
 			[
 				'Write SEO fields',
 				'https://example.test/wp-admin/admin.php?page=plume-seo&post=9',
 			],
-			[
-				'Create featured image',
-				'https://example.test/wp-admin/admin.php?page=plume-images&post=9',
-			],
 		] );
+		expect( container.textContent ).toContain( 'Post updated.' );
 	} );
 
-	it( 'shows only "View post" without a post id', () => {
-		renderApplied();
+	it( 'shows one named group per changed post', () => {
+		renderReply( {
+			post_actions: [
+				{ action: 'seo_applied', post_id: 9, title: 'First', edit_url: EDIT_URL },
+				{ action: 'seo_applied', post_id: 10, title: 'Second', edit_url: '' },
+			],
+		} );
 
-		expect( links().map( ( [ label ] ) => label ) ).toEqual( [
-			'View post',
-		] );
+		const groups = container.querySelectorAll(
+			'.plume-bubble__next-steps [role="group"]'
+		);
+		expect( groups ).toHaveLength( 2 );
+		expect( groups[ 0 ].textContent ).toContain( 'SEO fields saved for ‘First’.' );
+		expect( groups[ 1 ].textContent ).toContain( 'SEO fields saved for ‘Second’.' );
+	} );
+
+	it.each( [
+		[ 'a reply without actions', {} ],
+		[ 'an error', { isError: true, post_actions: [ { action: 'seo_applied', post_id: 9, edit_url: EDIT_URL } ] } ],
+		[ 'out of credits', { outOfCredits: true, post_actions: [ { action: 'seo_applied', post_id: 9, edit_url: EDIT_URL } ] } ],
+	] )( 'shows no next steps for %s', ( _label, message ) => {
+		renderReply( message );
+
+		expect( container.querySelector( '.plume-bubble__next-steps' ) ).toBeNull();
+	} );
+
+	it( 'shows nothing for a user message', () => {
+		renderReply( {
+			role: 'user',
+			post_actions: [ { action: 'seo_applied', post_id: 9, edit_url: EDIT_URL } ],
+		} );
+
+		expect( container.querySelector( '.plume-bubble__next-steps' ) ).toBeNull();
 	} );
 } );

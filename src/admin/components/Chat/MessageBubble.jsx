@@ -5,8 +5,7 @@ import { Cpu, Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
 import PlanCard from './PlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
-import NextSteps from '../../../shared/NextSteps';
-import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
+import ChatNextSteps from './ChatNextSteps';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
 
@@ -38,8 +37,7 @@ const TOOL_LABELS = {
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
  * @param {Object}   [props.message.pending_plan] Pending plan data; when present, renders a PlanCard.
  * @param {string[]} [props.message.tools_used]   Tool names called; shown as passive indicator chips.
- * @param {string}   [props.message.applyEditUrl] When present, renders a "View post" link after applying an update.
- * @param {number}   [props.message.applyPostId]  Post the update was applied to; adds SEO and featured-image links next to "View post".
+ * @param {Array}    [props.message.post_actions] Posts the reply changed; renders next steps for each (see ChatNextSteps).
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
@@ -234,44 +232,8 @@ export default function MessageBubble( {
 			{ isAI && plan && plan.plan_type !== 'update' && (
 				<PlanCard plan={ plan } onDismiss={ dismissPlan } />
 			) }
-			{ isAI && message.applyEditUrl && (
-				<div className="plume-bubble__apply-success">
-					<a
-						href={ message.applyEditUrl }
-						className="button button-secondary button-small"
-						target="_blank"
-						rel="noreferrer"
-					>
-						{ __( 'View post', 'plume' ) }
-					</a>
-					{ /* postType 'post': ReviewDrawer only loads /wp/v2/posts/{id}. */ }
-					<NextSteps
-						className="plume-next-steps--inline"
-						buttonClassName="button button-secondary button-small"
-						steps={ [
-							{
-								key: 'seo',
-								label: __( 'Write SEO fields', 'plume' ),
-								href: buildFlowUrl(
-									FLOW_SCREENS.SEO,
-									message.applyPostId,
-									{ postType: 'post' }
-								),
-								newTab: true,
-							},
-							{
-								key: 'images',
-								label: __( 'Create featured image', 'plume' ),
-								href: buildFlowUrl(
-									FLOW_SCREENS.IMAGES,
-									message.applyPostId,
-									{ postType: 'post' }
-								),
-								newTab: true,
-							},
-						] }
-					/>
-				</div>
+			{ isAI && ! message.isError && (
+				<ChatNextSteps actions={ message.post_actions } />
 			) }
 		</div>
 	);

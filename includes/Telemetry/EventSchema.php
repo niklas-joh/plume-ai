@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The plugin zip excludes plume-proxy/, so the data is duplicated here and a PHPUnit
  * contract test (EventSchemaTest) fails when the two drift apart.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class EventSchema {
 
 	/**
 	 * Error codes shared by `error_code` and `first_error_code`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	private const ERROR_ENUM = [
 		'type'   => 'enum',
@@ -37,7 +37,7 @@ final class EventSchema {
 	/**
 	 * Event name => field name => field spec.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var array<string, array<string, array<string, mixed>>>
 	 */
 	public const SPEC = [
@@ -188,7 +188,7 @@ final class EventSchema {
 	 * Events the browser may send through POST /plume/v1/telemetry/event, mapped to the
 	 * capability the current user needs for each.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var array<string, string>
 	 */
 	public const CLIENT_EVENTS = [
@@ -199,7 +199,7 @@ final class EventSchema {
 	/**
 	 * Provider types the `providers` field type accepts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var string[]
 	 */
 	public const PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
@@ -210,7 +210,7 @@ final class EventSchema {
 	 * Unknown keys are dropped. A known key with an invalid value becomes '' (string
 	 * types) or the field default (int types). Keys that were not supplied are left out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string               $event Event name.
 	 * @param array<string, mixed> $props Raw properties.
 	 * @return array<string, string|int>|null Clean properties, or null for an unknown event.
@@ -232,7 +232,7 @@ final class EventSchema {
 	/**
 	 * Whether a string is a version 4 UUID (any letter case).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $value Candidate value.
 	 * @return bool
 	 */
@@ -243,7 +243,7 @@ final class EventSchema {
 	/**
 	 * Clean a single value against its field spec.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<string, mixed> $spec  Field spec.
 	 * @param mixed                $value Raw value.
 	 * @return string|int

@@ -37,7 +37,7 @@ class ToolExecutor {
 	/**
 	 * Dispatch a tool call by name.
 	 *
-	 * @since NEXT_VERSION Accepts `$surface`.
+	 * @since 2.3.0 Accepts `$surface`.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
@@ -544,7 +544,7 @@ class ToolExecutor {
 	 * the Worker side (it rejects exhausted requests), not via a local gate here.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts `$surface`; returns an error while the SEO module is disabled.
+	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.
 	 * @param int                 $user_id WordPress user ID performing the call.
 	 * @param string              $surface Plugin screen of the chat turn, passed to the SEO request.

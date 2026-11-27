@@ -74,7 +74,7 @@ class UsageWidget {
 	 * Render the widget HTML showing tier label, progress bar, and credit counts.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Shows the reset date; the warning follows CreditStatus.
+	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
 	 * @return void
 	 */
 	public static function render(): void {

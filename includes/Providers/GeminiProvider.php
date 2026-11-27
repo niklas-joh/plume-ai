@@ -237,7 +237,7 @@ class GeminiProvider extends AbstractProvider {
 	 * second HTTP request, then handed off to media_handle_sideload.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
+	 * @since 2.3.0 Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'aspect_ratio'.
 	 * @return int WordPress attachment ID.
@@ -298,7 +298,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * Route for usage events: keyless sites go through the managed proxy.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string 'proxy' or 'byok'.
 	 */
 	protected function telemetry_route(): string {
@@ -308,7 +308,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * Image model ID for usage events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string
 	 */
 	protected function telemetry_image_model(): string {

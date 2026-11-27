@@ -25,14 +25,14 @@ use WP_REST_Server;
  * the site owner opted in. The answer is always 202, so the browser learns nothing
  * about the consent state.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class EventsRestController {
 
 	/**
 	 * Register the route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -66,7 +66,7 @@ final class EventsRestController {
 	/**
 	 * Check the capability required for the requested event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param WP_REST_Request $request Incoming request.
 	 * @return bool|\WP_Error
 	 */
@@ -86,7 +86,7 @@ final class EventsRestController {
 	/**
 	 * Queue the event and answer 202.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param WP_REST_Request $request Incoming request.
 	 * @return WP_REST_Response
 	 */

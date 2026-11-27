@@ -51,7 +51,7 @@ class TierStatusPage {
 	 * bundle is not needed.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Matches the hook by page slug; enqueues the shared admin stylesheet.
+	 * @since 2.3.0 Matches the hook by page slug; enqueues the shared admin stylesheet.
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
 	 */
@@ -79,7 +79,7 @@ class TierStatusPage {
 	 * header instead of being moved under the first `.wrap h1`.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Uses the shared page header and screen layout, and adds a "Credits reset" row.
+	 * @since 2.3.0 Uses the shared page header and screen layout, and adds a "Credits reset" row.
 	 * @return void
 	 */
 	public static function render(): void {

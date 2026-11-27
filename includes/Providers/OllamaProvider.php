@@ -150,7 +150,7 @@ class OllamaProvider extends AbstractProvider {
 	 * Image generation is not supported by Ollama.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Renamed from generate_image(); throws with code `image_unsupported`.
+	 * @since 2.3.0 Renamed from generate_image(); throws with code `image_unsupported`.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional generation options.
 	 * @throws ProviderException Always — Ollama does not support image generation.
@@ -169,7 +169,7 @@ class OllamaProvider extends AbstractProvider {
 	/**
 	 * Route for usage events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string Always 'ollama'.
 	 */
 	protected function telemetry_route(): string {

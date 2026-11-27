@@ -69,7 +69,7 @@ class SettingsRestController {
 	 * anything other than free, and `managed_providers` (string[]|null), the providers
 	 * the Plume service serves for this tier (null on pro_byok).
 	 *
-	 * @since NEXT_VERSION Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
+	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
@@ -117,7 +117,7 @@ class SettingsRestController {
 	/**
 	 * Saves plugin settings from the request body.
 	 *
-	 * @since NEXT_VERSION Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
+	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */

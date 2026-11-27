@@ -105,7 +105,7 @@ class DashboardPage {
 	 *                      signal no longer suppresses the banner on its own;
 	 *                      replaced isPro with isPaid and the free_tier banner
 	 *                      state with free_tier_low_credits (usage-threshold-gated).
-	 * @since NEXT_VERSION Website links carry UTM tags; adds telemetryConsent and telemetryAvailable;
+	 * @since 2.3.0 Website links carry UTM tags; adds telemetryConsent and telemetryAvailable;
 	 *                      low-credits banner from CreditStatus (state low_credits, any limited tier);
 	 *                      adds creditStatus and settingsUrl; omits the seo/images URLs of disabled modules;
 	 *                      adds flowUrls.

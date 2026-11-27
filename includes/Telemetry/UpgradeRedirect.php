@@ -22,21 +22,21 @@ use Plume\Proxy\SiteRegistration;
  * (only queued, never sent here). The checkout URL carries the site token, so the
  * handler requires manage_options, and the plan must be one of PLANS.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class UpgradeRedirect {
 
 	/**
 	 * Admin-post action and nonce action.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const ACTION = 'plume_upgrade';
 
 	/**
 	 * Plans with a checkout URL.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var string[]
 	 */
 	public const PLANS = [ 'monthly', 'annual' ];
@@ -44,7 +44,7 @@ final class UpgradeRedirect {
 	/**
 	 * Hook the admin-post handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -54,7 +54,7 @@ final class UpgradeRedirect {
 	/**
 	 * Nonced admin-post URL for a plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $plan One of PLANS.
 	 * @return string Unescaped URL; escape with esc_url() when printing.
 	 */
@@ -65,7 +65,7 @@ final class UpgradeRedirect {
 	/**
 	 * Verify the request, record the click and redirect to checkout.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function handle(): void {
@@ -102,7 +102,7 @@ final class UpgradeRedirect {
 	/**
 	 * Add the checkout host to the hosts wp_safe_redirect() accepts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string[] $hosts Allowed hosts.
 	 * @return string[]
 	 */

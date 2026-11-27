@@ -26,7 +26,7 @@ class AdminMenu {
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
+	 * @since 2.3.0 Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
 	 * @return void
 	 */
 	public static function register(): void {
@@ -108,7 +108,7 @@ class AdminMenu {
 	 *
 	 * A disabled module's screen is not registered, so it maps to '' as well.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return array{seo: string, images: string} Screen key => admin URL, or '' when unavailable.
 	 */
 	public static function flow_urls(): array {

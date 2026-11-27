@@ -254,7 +254,7 @@ class ChatRestController {
 	 * Return all messages for the given conversation.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Assistant rows carry post_actions, rebuilt from the stored meta for
+	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
 	 *                     the current user; the raw meta column is never returned.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
@@ -358,10 +358,10 @@ class ChatRestController {
 	 *                      resolved to Claude at runtime (see ProviderFactory::resolve_text_slug()).
 	 * @since 2.2.0 Removes the stored user message again when the provider fails, so a
 	 *                      failed turn leaves no unanswered message behind.
-	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) and passes it to the provider
+	 * @since 2.3.0 Accepts `surface` (the plugin screen) and passes it to the provider
 	 *                      metadata and to tool calls, for usage statistics only.
-	 * @since NEXT_VERSION Response includes credit_status.
-	 * @since NEXT_VERSION Response includes post_actions (see ChatPostActions::hydrate()), which
+	 * @since 2.3.0 Response includes credit_status.
+	 * @since 2.3.0 Response includes post_actions (see ChatPostActions::hydrate()), which
 	 *                      are also stored with the reply so they survive a reload.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success, with credit_status (see CreditStatus::for_user(),

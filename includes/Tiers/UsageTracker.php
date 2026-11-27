@@ -53,7 +53,7 @@ class UsageTracker {
 	 * compared with the floored percentage from CreditStatus, so they all agree at
 	 * the boundary.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const LOW_CREDITS_THRESHOLD = 80;
 
@@ -63,7 +63,7 @@ class UsageTracker {
 	 * Shape: `[ 'month' => 'Y_m' (UTC), 'used' => int ]`. Non-autoloaded. Written by
 	 * record_site_used() from responses the plugin already receives; never fetched.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const SITE_USED_OPTION = 'plume_site_used';
 
@@ -73,7 +73,7 @@ class UsageTracker {
 	 * Far above any real monthly allowance. A higher value can only be corrupt, and
 	 * since the stored figure never decreases within a month it would otherwise stick.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const SITE_USED_MAX = 10_000_000;
 
@@ -101,7 +101,7 @@ class UsageTracker {
 	 * starts a fresh counter. One place for the rule: payloads, Retry-After and the
 	 * PHP-rendered screens all derive from it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param \DateTimeImmutable|null $now Reference time (any timezone); defaults to now. Injected for tests.
 	 * @return \DateTimeImmutable Reset moment in UTC.
 	 */
@@ -116,7 +116,7 @@ class UsageTracker {
 	/**
 	 * The reset moment as the ISO 8601 UTC string sent in every payload.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param \DateTimeImmutable|null $now Reference time; defaults to now. Injected for tests.
 	 * @return string For example `2026-12-01T00:00:00Z`.
 	 */
@@ -132,7 +132,7 @@ class UsageTracker {
 	 * because a site west of UTC would otherwise read "30 November" and still be
 	 * blocked that morning.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param \DateTimeImmutable|null $now Reference time; defaults to now. Injected for tests.
 	 * @return string Translated, unescaped sentence (callers escape).
 	 */
@@ -166,7 +166,7 @@ class UsageTracker {
 	 * @since 1.11.0 limit now comes from get_cached_credit_limit() instead of
 	 *                      the deleted TierManager::get_monthly_limit(); can_use is
 	 *                      hardcoded true rather than computed locally.
-	 * @since NEXT_VERSION used is the higher of the user's own counter and the
+	 * @since 2.3.0 used is the higher of the user's own counter and the
 	 *                      site-wide figure last reported by the Worker (#1107),
 	 *                      since the Worker enforces the limit per site.
 	 * @param int|null $user_id User ID; defaults to the current user.
@@ -216,7 +216,7 @@ class UsageTracker {
 	 * the lower one may win. That is harmless, because the figure is display-only
 	 * and the next managed call reports the Worker's total again and corrects it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $used          Whole credits used site-wide (Worker `credits_used` or `used`).
 	 * @param mixed $credits_month Month the figure belongs to, in the Worker's `YYYY-MM` form.
 	 * @return void
@@ -258,7 +258,7 @@ class UsageTracker {
 	 * decoding can yield for a whole number). Rejects fractions, negatives, values
 	 * above SITE_USED_MAX (e.g. "1e30") and anything non-numeric.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $used Reported figure.
 	 * @return int|null The figure as an int, or null when rejected.
 	 */
@@ -284,7 +284,7 @@ class UsageTracker {
 	/**
 	 * The stored site-wide figure for the current UTC month, if there is one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return int|null Credits used site-wide, or null when missing, malformed or from another month.
 	 */
 	private static function get_site_used(): ?int {
@@ -298,7 +298,7 @@ class UsageTracker {
 	/**
 	 * Read and validate the site-wide figure option.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return array{month: string, used: int}|null The stored record, or null when missing or malformed.
 	 */
 	private static function read_site_used_option(): ?array {
@@ -384,7 +384,7 @@ class UsageTracker {
 	 * Uses an atomic SQL UPDATE to avoid a read-modify-write race condition under concurrency.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Clears the user-meta cache after the direct increment.
+	 * @since 2.3.0 Clears the user-meta cache after the direct increment.
 	 * @param int      $credits Number of credits to add.
 	 * @param int|null $user_id User ID; defaults to the current user.
 	 * @return void

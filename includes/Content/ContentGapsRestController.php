@@ -22,14 +22,14 @@ use WP_REST_Server;
 /**
  * GET /plume/v1/content-gaps: counts of posts that need SEO fields or a featured image.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class ContentGapsRestController {
 
 	/**
 	 * Admin screen that fixes each gap type. The UI maps it to plumeData.urls.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const SCREENS = [
 		'seo_fields'       => 'seo',
@@ -44,7 +44,7 @@ final class ContentGapsRestController {
 	 * The schema is a route-level sibling of the endpoint array, as in core
 	 * controllers, so OPTIONS requests expose it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -66,7 +66,7 @@ final class ContentGapsRestController {
 	/**
 	 * Allow users who can open the Dashboard, SEO and Images screens.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return true|\WP_Error True when allowed; 401 when logged out, 403 otherwise.
 	 */
 	public static function check_permission(): bool|\WP_Error {
@@ -91,7 +91,7 @@ final class ContentGapsRestController {
 	 * Gaps whose screen belongs to a disabled module are omitted, since that
 	 * screen is not registered. `total` still counts every post in scope.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param WP_REST_Request $request Incoming request.
 	 * @return WP_REST_Response
 	 */
@@ -142,7 +142,7 @@ final class ContentGapsRestController {
 	/**
 	 * JSON Schema for the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return array<string, mixed>
 	 */
 	public static function get_schema(): array {
@@ -197,7 +197,7 @@ final class ContentGapsRestController {
 	 *
 	 * SCREENS values are module slugs ('seo', 'images').
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string[]
 	 */
 	private static function enabled_gap_types(): array {

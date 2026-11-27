@@ -228,7 +228,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * Image generation is not supported by Claude.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Renamed from generate_image(); throws with code `image_unsupported`.
+	 * @since 2.3.0 Renamed from generate_image(); throws with code `image_unsupported`.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional generation options.
 	 * @throws ProviderException Always — Claude does not support image generation.
@@ -247,7 +247,7 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * Route for usage events: keyless sites go through the managed proxy.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string 'proxy' or 'byok'.
 	 */
 	protected function telemetry_route(): string {

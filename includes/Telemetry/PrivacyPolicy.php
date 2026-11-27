@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Adds Plume's paragraph to the Settings > Privacy policy guide.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class PrivacyPolicy {
 
@@ -24,14 +24,14 @@ final class PrivacyPolicy {
 	 * Plume's privacy policy. Not UTM-tagged: this text is copied into the site's own
 	 * public privacy policy, not shown on a plugin screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const POLICY_URL = PLUME_WEBSITE_URL . '/privacy-policy';
 
 	/**
 	 * Hook the privacy policy content.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -41,7 +41,7 @@ final class PrivacyPolicy {
 	/**
 	 * Register the suggested text with WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function add_content(): void {
@@ -57,7 +57,7 @@ final class PrivacyPolicy {
 	 * The IP address sentence mirrors readme.txt, External services, but speaks of the site's
 	 * server rather than "your" IP address, because this text is read by the site's visitors.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string Paragraphs separated by blank lines.
 	 */
 	public static function text(): string {

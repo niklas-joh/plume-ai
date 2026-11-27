@@ -218,7 +218,7 @@ class SeoModule {
 	 * @since 2.2.0 Returns the 'rate_limit_exceeded' error code (instead of
 	 *                      'provider_error') when the managed service's monthly credits
 	 *                      are exhausted.
-	 * @since NEXT_VERSION Accepts $surface.
+	 * @since 2.3.0 Accepts $surface.
 	 * @param int    $post_id Post ID to generate metadata for.
 	 * @param int    $user_id WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface Plugin screen the request came from (Surface::VALUES), for usage
@@ -316,7 +316,7 @@ class SeoModule {
 	 * @since 1.0.0
 	 * @since 2.2.0 Error bodies carry `message` and `code` alongside `error`;
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded'.
-	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -575,7 +575,7 @@ class SeoModule {
 	 *
 	 * Keeps the two-provider fallback in one place so title and description stay in sync.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int    $post_id       Post whose meta is read.
 	 * @param string $yoast_key     Yoast SEO meta key, tried first.
 	 * @param string $rank_math_key Rank Math meta key, used when the Yoast value is empty.

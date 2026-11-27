@@ -36,7 +36,7 @@ class SiteRegistration {
 	 * Host of the LemonSqueezy checkout. Shared with UpgradeRedirect, which must
 	 * allow exactly this host for wp_safe_redirect().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const CHECKOUT_HOST = 'plume.lemonsqueezy.com';
 

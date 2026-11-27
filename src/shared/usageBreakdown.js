@@ -5,10 +5,10 @@ import { __, _n, _x, sprintf } from '@wordpress/i18n';
  * Pure, null-safe readers and formatters for the per-feature usage breakdown
  * that `GET /plume/v1/usage` returns as `breakdown`.
  *
- * Why "on this site": the breakdown is counted per site (the site token),
- * while `used`/`limit` on the same screens are counted per user. The copy
- * never implies the two add up. The figures are display-only and may
- * under-count, so nothing here claims exactness.
+ * Why "on this site": the breakdown is counted per site (the site token), like
+ * the `used` headline since #1107, so the copy makes clear it covers every
+ * user. The figures are display-only, may under-count and omit hidden
+ * features, so nothing here claims they match the headline exactly.
  *
  * Shape: `null | { months: [ { month: 'YYYY-MM', recorded: boolean,
  * features: { chat|generator|seo|images: { credits, actions } },

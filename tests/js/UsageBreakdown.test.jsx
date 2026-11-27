@@ -76,6 +76,9 @@ describe( 'UsageBreakdown', () => {
 			'What your credits produced'
 		);
 		expect( container.textContent ).toContain( 'for the whole site' );
+		// Since #1107 the headline is site-wide too: no per-user claim.
+		expect( container.textContent ).toContain( 'may not add up exactly' );
+		expect( container.textContent ).not.toContain( 'per user' );
 	} );
 
 	it( 'renders a table with row and column headers and a credits total', () => {

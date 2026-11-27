@@ -153,8 +153,9 @@ export default function UsageDashboard() {
  *
  * Exhausted when the Worker says so (`can_use`, kept for compatibility although
  * it is always true since 1.11.0) or when the counter has reached the limit.
- * The per-user counter never exceeds the site total the Worker enforces, so it
- * never claims exhaustion falsely.
+ * `used` is the higher of the user's own counter and the site-wide total the
+ * Worker last reported (#1107), so it never exceeds the total the Worker
+ * enforces and never claims exhaustion falsely.
  *
  * @param {Object}      props
  * @param {number}      props.used        Credits used this month.

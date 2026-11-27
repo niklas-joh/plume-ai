@@ -13,9 +13,9 @@ import {
  * Site-wide credits and actions per feature, for this month and the two
  * before, on the Usage screen.
  *
- * The figures are for the whole site, while the quota above is per user, so
- * the intro says the totals can differ. Hidden features (see
- * `HIDDEN_FEATURES`) get no row.
+ * The figures are for the whole site, like the credits used above, but they
+ * are approximate and leave out hidden features (see `HIDDEN_FEATURES`, which
+ * get no row), so the intro says they may not add up exactly.
  *
  * @param {Object}      props
  * @param {Object|null} props.breakdown `breakdown` from `/plume/v1/usage`; null when unavailable.
@@ -51,7 +51,7 @@ export default function UsageBreakdown( { breakdown, isByok } ) {
 				<>
 					<p className="plume-usage__breakdown-intro">
 						{ __(
-							'Credits and actions for the whole site, by feature, for this month and the two before. Your own usage above is counted per user, so the totals can differ.',
+							'Credits and actions for the whole site, by feature, for this month and the two before. The figures are approximate, so they may not add up exactly to the credits used above.',
 							'plume'
 						) }
 					</p>

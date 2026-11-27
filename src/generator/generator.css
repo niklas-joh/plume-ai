@@ -91,6 +91,13 @@
 	padding: var(--space-10) var(--space-6);
 }
 
+/* A block, so its height is the icon's 40px, not a line box whose descent
+   depends on the installed font (#1120: whole-pixel layout). */
+.plume-generator__success > .plume-generator__accent {
+	display: block;
+	margin-inline: auto;
+}
+
 .plume-generator__success h2 {
 	font-size: var(--text-xl);
 	font-weight: 600;

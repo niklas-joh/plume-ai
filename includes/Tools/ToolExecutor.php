@@ -544,13 +544,19 @@ class ToolExecutor {
 	 * the Worker side (it rejects exhausted requests), not via a local gate here.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts `$surface`.
+	 * @since NEXT_VERSION Accepts `$surface`; returns an error while the SEO module is disabled.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.
 	 * @param int                 $user_id WordPress user ID performing the call.
 	 * @param string              $surface Plugin screen of the chat turn, passed to the SEO request.
 	 * @return array<string,mixed>
 	 */
 	private function generate_seo_meta( array $args, int $user_id, string $surface = '' ): array {
+		// ToolRegistry stops offering the tool while SEO is off, but a model can still
+		// name it (e.g. from earlier turns), so this is the gate that holds.
+		if ( ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' ) ) {
+			return [ 'error' => __( 'The SEO module is turned off.', 'plume' ) ];
+		}
+
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => __( 'A valid post_id is required.', 'plume' ) ];

@@ -39,6 +39,9 @@ const TILES = [
 /**
  * Grid of quick-start action tiles on the dashboard.
  *
+ * A tile whose URL is missing is not rendered: DashboardPage leaves out the URL
+ * of a screen whose module is disabled.
+ *
  * @param {Object} props
  * @param {Object} props.urls  URL map keyed by tile `urlKey` values (e.g. `generator`, `chat`).
  * @return {ReactElement}
@@ -52,23 +55,27 @@ export default function StartTiles( { urls } ) {
 				</span>
 			</div>
 			<div className="plume-dash-tiles">
-				{ TILES.map( ( tile ) => (
-					<a
-						key={ tile.urlKey }
-						href={ urls[ tile.urlKey ] }
-						className={ `plume-dash-tile${
-							tile.primary ? ' plume-dash-tile--primary' : ''
-						}` }
-					>
-						<div className="plume-dash-tile__verb">
-							{ tile.verb }
-						</div>
-						<div className="plume-dash-tile__desc">
-							{ tile.desc }
-						</div>
-						<span className="plume-dash-tile__arrow">&#x2197;</span>
-					</a>
-				) ) }
+				{ TILES.filter( ( tile ) => urls[ tile.urlKey ] ).map(
+					( tile ) => (
+						<a
+							key={ tile.urlKey }
+							href={ urls[ tile.urlKey ] }
+							className={ `plume-dash-tile${
+								tile.primary ? ' plume-dash-tile--primary' : ''
+							}` }
+						>
+							<div className="plume-dash-tile__verb">
+								{ tile.verb }
+							</div>
+							<div className="plume-dash-tile__desc">
+								{ tile.desc }
+							</div>
+							<span className="plume-dash-tile__arrow">
+								&#x2197;
+							</span>
+						</a>
+					)
+				) }
 			</div>
 		</div>
 	);

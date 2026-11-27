@@ -49,11 +49,35 @@ class SchemaTest extends TestCase {
     private function wpdb_with_meta_column( bool $exists ): object {
         return new class( $exists ) {
             public string $prefix = 'wp_';
-            public function __construct( private bool $exists ) {}
+            /** SHOW COLUMNS checks: one per create_tables() run, i.e. per dbDelta attempt. */
+            public int $column_checks = 0;
+            public function __construct( public bool $exists ) {}
             public function prepare( string $sql, ...$args ): string { return $sql; }
             public function get_charset_collate(): string { return ''; }
-            public function get_var( string $sql ): ?string { return $this->exists ? 'meta' : null; }
+            public function get_var( string $sql ): ?string {
+                ++$this->column_checks;
+                return $this->exists ? 'meta' : null;
+            }
         };
+    }
+
+    /**
+     * Back get/set/delete_transient with an array, so a test can expire the retry wait.
+     *
+     * @param array $store Transient values by key.
+     */
+    private function transients( array &$store ): void {
+        Functions\when( 'get_transient' )->alias( static function ( $key ) use ( &$store ) {
+            return $store[ $key ] ?? false;
+        } );
+        Functions\when( 'set_transient' )->alias( static function ( $key, $value ) use ( &$store ) {
+            $store[ $key ] = $value;
+            return true;
+        } );
+        Functions\when( 'delete_transient' )->alias( static function ( $key ) use ( &$store ) {
+            unset( $store[ $key ] );
+            return true;
+        } );
     }
 
     /** Admin context unless a test says otherwise. */
@@ -73,7 +97,11 @@ class SchemaTest extends TestCase {
         $wpdb = $this->wpdb_with_meta_column( true );
         $this->in_context();
         Functions\when( 'get_option' )->justReturn( 1 );
+        Functions\when( 'get_transient' )->justReturn( false );
         Functions\expect( 'update_option' )->once()->with( Schema::VERSION_OPTION, Schema::DB_VERSION );
+        // A successful upgrade clears any retry wait left by an earlier failure.
+        Functions\expect( 'delete_transient' )->once()->with( Schema::RETRY_TRANSIENT );
+        Functions\expect( 'set_transient' )->never();
 
         Schema::maybe_upgrade();
         $this->addToAssertionCount( 1 );
@@ -90,7 +118,9 @@ class SchemaTest extends TestCase {
         $wpdb = $this->wpdb_with_meta_column( false );
         $this->in_context();
         Functions\when( 'get_option' )->justReturn( 1 );
+        Functions\when( 'get_transient' )->justReturn( false );
         Functions\expect( 'update_option' )->never();
+        Functions\expect( 'set_transient' )->once()->with( Schema::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
 
         Schema::maybe_upgrade();
         $this->addToAssertionCount( 1 );
@@ -104,6 +134,8 @@ class SchemaTest extends TestCase {
     public function test_maybe_upgrade_skips_current_tables(): void {
         $this->in_context();
         Functions\when( 'get_option' )->justReturn( (string) Schema::DB_VERSION );
+        // Still a single option read: the retry transient is never looked at.
+        Functions\expect( 'get_transient' )->never();
         Functions\expect( 'update_option' )->never();
 
         Schema::maybe_upgrade();
@@ -135,10 +167,43 @@ class SchemaTest extends TestCase {
         $wpdb = $this->wpdb_with_meta_column( true );
         $this->in_context( false, $cron, $rest );
         Functions\when( 'get_option' )->justReturn( 0 );
+        Functions\when( 'get_transient' )->justReturn( false );
+        Functions\when( 'delete_transient' )->justReturn( true );
         Functions\expect( 'update_option' )->once();
 
         Schema::maybe_upgrade();
         $this->addToAssertionCount( 1 );
+    }
+
+    /**
+     * After a failed attempt, a second call in the same hour does not run dbDelta again;
+     * once the wait expires it retries, and success clears the wait.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_a_failed_upgrade_waits_an_hour_before_retrying(): void {
+        global $wpdb;
+        $wpdb  = $this->wpdb_with_meta_column( false );
+        $store = [];
+        $this->transients( $store );
+        $this->in_context();
+        Functions\when( 'get_option' )->justReturn( 1 );
+        Functions\when( 'update_option' )->justReturn( true );
+
+        Schema::maybe_upgrade();
+        $this->assertSame( 1, $wpdb->column_checks, 'The first attempt runs dbDelta.' );
+        $this->assertArrayHasKey( Schema::RETRY_TRANSIENT, $store );
+
+        Schema::maybe_upgrade();
+        $this->assertSame( 1, $wpdb->column_checks, 'No second attempt within the hour.' );
+
+        // The hour passes; meanwhile the privilege problem was fixed.
+        unset( $store[ Schema::RETRY_TRANSIENT ] );
+        $wpdb->exists = true;
+
+        Schema::maybe_upgrade();
+        $this->assertSame( 2, $wpdb->column_checks, 'It retries after the wait expires.' );
+        $this->assertArrayNotHasKey( Schema::RETRY_TRANSIENT, $store, 'Success clears the wait.' );
     }
 
     public static function upgrade_contexts(): array {

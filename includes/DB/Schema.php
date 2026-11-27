@@ -39,6 +39,13 @@ class Schema {
 	 */
 	public const VERSION_OPTION = 'plume_db_version';
 
+	/**
+	 * Transient set while a failed upgrade waits before maybe_upgrade() tries again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const RETRY_TRANSIENT = 'plume_db_upgrade_retry';
+
 	private const TABLES = [
 		'conversations' => 'conversations',
 		'messages'      => 'messages',
@@ -64,10 +71,10 @@ class Schema {
 	 * Run on plugin activation via dbDelta(), and by maybe_upgrade().
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Adds messages.meta and records DB_VERSION.
-	 * @return void
+	 * @since NEXT_VERSION Adds messages.meta and records DB_VERSION; returns whether the tables are current.
+	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
-	public static function create_tables(): void {
+	public static function create_tables(): bool {
 		global $wpdb;
 		$charset = $wpdb->get_charset_collate();
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -104,9 +111,11 @@ class Schema {
 
 		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without
 		// the column would stop every retry, so maybe_upgrade() tries again next time.
-		if ( self::has_column( 'messages', 'meta' ) ) {
-			update_option( self::VERSION_OPTION, self::DB_VERSION );
+		if ( ! self::has_column( 'messages', 'meta' ) ) {
+			return false;
 		}
+		update_option( self::VERSION_OPTION, self::DB_VERSION );
+		return true;
 	}
 
 	/**
@@ -130,7 +139,9 @@ class Schema {
 	 * Plugin updates do not fire the activation hook, so new columns would otherwise
 	 * never be added. Hooked on init (admin and cron requests) and on rest_api_init
 	 * (REST_REQUEST is not defined yet on init), so a front-end visitor's request never
-	 * runs the ALTER. When current it costs one autoloaded option read.
+	 * runs the ALTER. When current it costs one autoloaded option read. After a failed
+	 * attempt (the column is still missing) it waits an hour before trying again, so a
+	 * site without the ALTER privilege does not run dbDelta on every admin request.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -142,7 +153,14 @@ class Schema {
 		if ( (int) get_option( self::VERSION_OPTION, 0 ) >= self::DB_VERSION ) {
 			return;
 		}
-		self::create_tables();
+		if ( false !== get_transient( self::RETRY_TRANSIENT ) ) {
+			return;
+		}
+		if ( self::create_tables() ) {
+			delete_transient( self::RETRY_TRANSIENT );
+			return;
+		}
+		set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
 	}
 
 	/**

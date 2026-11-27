@@ -24,3 +24,22 @@ export const ALL_CREDITS_USED_MESSAGE = __(
 	'You’ve used all of this month’s credits.',
 	'plume'
 );
+
+/**
+ * REST route for the monthly usage stats and per-feature breakdown.
+ *
+ * Defined once so the path is not duplicated across the callers that fetch it.
+ *
+ * @type {string}
+ */
+export const USAGE_ROUTE = '/plume/v1/usage';
+
+/**
+ * Tier slug for sites on their own API key (bring-your-own-key).
+ *
+ * Such sites have no managed credits, so no usage breakdown is rendered. Shared
+ * so the slug is compared against in one place rather than redefined per screen.
+ *
+ * @type {string}
+ */
+export const BYOK_TIER = 'pro_byok';

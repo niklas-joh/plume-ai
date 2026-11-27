@@ -2,6 +2,8 @@ import { CircleSlash } from 'lucide-react';
 import { __ } from '@wordpress/i18n';
 import CreditActions from './CreditActions';
 import { formatCreditsReset, getCreditStatus } from './credits';
+import { formatProducedLine } from './usageBreakdown';
+import useUsageBreakdown from './useUsageBreakdown';
 import './out-of-credits.css';
 
 /**
@@ -20,6 +22,12 @@ import './out-of-credits.css';
  * Both ways forward come from CreditActions: the own-key link for users who
  * can open Settings (`settingsUrl` is empty without `manage_options`, and those
  * users are asked to contact their administrator instead), and the pricing link.
+ *
+ * It also says what this month produced on the site
+ * ("This month on this site: 12 drafts, …"), fetched once per page load. The
+ * route needs `manage_options`, so the fetch runs only when `settingsUrl` is
+ * non-empty (PHP leaves it empty without that capability); other users see
+ * the notice without the line and cause no request.
  *
  * The pricing link carries UTM tags naming the screen, and a click records an
  * opt-in `upgrade_click` event (queued by the server only with consent).
@@ -47,6 +55,8 @@ export default function OutOfCreditsNotice( {
 	children = null,
 } ) {
 	const resetSentence = formatCreditsReset( resetAt );
+	const { breakdown } = useUsageBreakdown( Boolean( settingsUrl ) );
+	const producedLine = formatProducedLine( breakdown );
 
 	return (
 		<div className="plume-out-of-credits-banner">
@@ -54,6 +64,7 @@ export default function OutOfCreditsNotice( {
 			<span className="plume-out-of-credits-banner__text">
 				{ __( 'You’ve used all of this month’s credits.', 'plume' ) }
 				{ resetSentence && ` ${ resetSentence }` }
+				{ producedLine && ` ${ producedLine }` }
 				{ children }
 			</span>
 			<CreditActions

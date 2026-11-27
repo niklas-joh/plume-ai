@@ -17,6 +17,45 @@ const ADMIN = '/wp-admin/admin.php?page=';
 const READY_TIMEOUT = 15_000;
 
 /**
+ * GET /usage mock. The Usage screen, the dashboard usage widget and the
+ * out-of-credits notice all read it (the last two for the produced line).
+ *
+ * @param {Object} body Response body.
+ * @return {Object} Router handler for prepare().
+ */
+const usageHandler = ( body = fx.USAGE_WITH_BREAKDOWN ) => ( {
+	method: 'GET',
+	route: /^\/usage$/,
+	reply: json( 200, body ),
+} );
+
+/**
+ * Captures the Usage screen with the given GET /usage body.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id   Screen id.
+ * @param {Object}                                    body Response body.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
+	// UsageDashboard fetches only GET /usage; it has no other REST calls.
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [ usageHandler( body ) ],
+	} );
+	await page.goto( `${ ADMIN }plume-usage` );
+	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await ready( page );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Chat mocks shared by every chat state; `messageReply` decides the state.
  *
  * @param {?Object} messageReply Response for POST …/messages, or null for none.
@@ -94,13 +133,20 @@ const dashboardCapture =
 	async ( { page, baseURL, testInfo } ) => {
 		const log = await prepare( page, {
 			baseURL,
-			handlers: [ { method: 'GET', route: /^\/content-gaps$/, reply } ],
+			// The usage widget fetches GET /usage for its produced line (#1138).
+			handlers: [
+				usageHandler(),
+				{ method: 'GET', route: /^\/content-gaps$/, reply },
+			],
 		} );
 		await page.goto( `${ ADMIN }plume` );
 		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
 			{ timeout: READY_TIMEOUT }
 		);
 		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
+		await expect(
+			page.locator( '.plume-usage-widget__produced' )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
 		await expect( ready( page ) ).toBeVisible( { timeout: READY_TIMEOUT } );
 		await shoot( page, testInfo, log, { id, ...shotOptions } );
 	};
@@ -300,7 +346,9 @@ const CAPTURE = {
 		await sendPrompt( page );
 		await expect(
 			page.getByRole( 'button', { name: 'Try again' } )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
+		).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
 		await shoot( page, testInfo, log, {
 			id: 'chat-error',
 			fullPage: false,
@@ -310,12 +358,18 @@ const CAPTURE = {
 	async 'chat-out-of-credits'( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
-			handlers: chatHandlers( json( 429, fx.OUT_OF_CREDITS ) ),
+			// The banner fetches GET /usage for its produced line (admin only).
+			handlers: [
+				...chatHandlers( json( 429, fx.OUT_OF_CREDITS ) ),
+				usageHandler(),
+			],
 		} );
 		await sendPrompt( page );
 		await expect(
 			page.locator( '.plume-out-of-credits-banner' )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
+		).toContainText( 'This month on this site:', {
+			timeout: READY_TIMEOUT,
+		} );
 		await shoot( page, testInfo, log, {
 			id: 'chat-out-of-credits',
 			fullPage: false,
@@ -352,7 +406,9 @@ const CAPTURE = {
 		} );
 		await page.goto( `${ ADMIN }plume-images` );
 		await expect( page.locator( '.plume-images-key-notice' ) ).toBeVisible(
-			{ timeout: READY_TIMEOUT }
+			{
+				timeout: READY_TIMEOUT,
+			}
 		);
 		await expect( page.locator( '.plume-post-list' ) ).toBeVisible( {
 			timeout: READY_TIMEOUT,
@@ -379,7 +435,9 @@ const CAPTURE = {
 		await page.getByRole( 'button', { name: 'Generate Post' } ).click();
 		await expect(
 			page.getByRole( 'group', { name: 'Next steps' } )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
+		).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
 		await shoot( page, testInfo, log, { id: 'generator-done' } );
 	},
 
@@ -395,24 +453,47 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'seo-deep-link' } );
 	},
 
-	async usage( { page, baseURL, testInfo } ) {
-		// UsageDashboard fetches only GET /usage; it has no other REST calls.
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [
-				{
-					method: 'GET',
-					route: /^\/usage$/,
-					reply: json( 200, fx.USAGE ),
-				},
-			],
-		} );
-		await page.goto( `${ ADMIN }plume-usage` );
-		await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await expect( page.locator( '.plume-progress' ) ).toBeVisible();
-		await shoot( page, testInfo, log, { id: 'usage' } );
+	async usage( args ) {
+		await captureUsage(
+			args,
+			'usage',
+			fx.USAGE_UNAVAILABLE,
+			async ( page ) => {
+				await expect( page.locator( '.plume-progress' ) ).toBeVisible();
+				await expect(
+					page.locator( '.plume-usage__breakdown-note' )
+				).toBeVisible();
+			}
+		);
+	},
+
+	async 'usage-breakdown'( args ) {
+		await captureUsage(
+			args,
+			'usage-breakdown',
+			fx.USAGE_WITH_BREAKDOWN,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-usage__month' )
+				).toHaveCount( 3 );
+				await expect(
+					page.locator( '.plume-usage__produced' )
+				).toBeVisible();
+			}
+		);
+	},
+
+	async 'usage-byok'( args ) {
+		await captureUsage(
+			args,
+			'usage-byok',
+			fx.USAGE_BYOK,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-usage__breakdown' )
+				).toHaveCount( 0 );
+			}
+		);
 	},
 
 	async settings( { page, baseURL, testInfo } ) {

@@ -814,6 +814,12 @@
 	color: var(--color-text-secondary);
 }
 
+.plume-usage-widget__produced {
+	margin-top: var(--space-0-5);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
 .plume-usage-widget__bar-track {
 	background: var(--color-border, #ddd);
 	border-radius: var(--radius-sm);

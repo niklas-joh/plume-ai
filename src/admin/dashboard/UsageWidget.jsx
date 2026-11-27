@@ -1,6 +1,8 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { formatCreditsReset } from '../../shared/credits';
 import { ALL_CREDITS_USED_MESSAGE } from '../../shared/constants';
+import { formatProducedLine } from '../../shared/usageBreakdown';
+import useUsageBreakdown from '../../shared/useUsageBreakdown';
 
 /**
  * Compact usage widget embedded in the main Dashboard page.
@@ -8,6 +10,11 @@ import { ALL_CREDITS_USED_MESSAGE } from '../../shared/constants';
  * Displays a plan badge, a percentage-based quota indicator, and a progress
  * bar. Visible only when the `usage` prop is truthy (i.e. the current user
  * has the `manage_options` capability, as gated by PHP before localisation).
+ *
+ * When a limit applies, the widget also fetches the site-wide breakdown itself
+ * and adds the "This month on this site: …" line. `usage` is localised only
+ * for `manage_options`, which the route requires, so no request is made for
+ * other users.
  *
  * @param {Object}       props
  * @param {Object|null}  props.usage  Usage summary from `NJ_Usage_Tracker::get_usage()`:
@@ -23,13 +30,16 @@ import { ALL_CREDITS_USED_MESSAGE } from '../../shared/constants';
  * <UsageWidget usage={ data.usage ?? null } resetAt={ data.creditStatus?.reset_at } />
  */
 export default function UsageWidget( { usage, resetAt = '' } ) {
+	const hasLimit = usage?.limit !== null && usage?.limit !== undefined;
+	// Called before the early return: hooks must run on every render.
+	const { breakdown } = useUsageBreakdown( Boolean( usage ) && hasLimit );
+
 	if ( ! usage ) {
 		return null;
 	}
 
 	const { tier_label: tierLabel, used, limit, can_use: canUse } = usage;
-
-	const hasLimit = limit !== null && limit !== undefined;
+	const producedLine = hasLimit ? formatProducedLine( breakdown ) : '';
 	const usedPct = hasLimit
 		? Math.min( 100, Math.round( ( used / limit ) * 100 ) )
 		: 0;
@@ -83,6 +93,12 @@ export default function UsageWidget( { usage, resetAt = '' } ) {
 			{ hasLimit && resetAt && (
 				<div className="plume-usage-widget__reset">
 					{ formatCreditsReset( resetAt ) }
+				</div>
+			) }
+
+			{ producedLine && (
+				<div className="plume-usage-widget__produced">
+					{ producedLine }
 				</div>
 			) }
 

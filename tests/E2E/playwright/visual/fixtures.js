@@ -39,6 +39,64 @@ const USAGE = {
 	is_low: false,
 };
 
+/**
+ * One breakdown month as GET /plume/v1/usage sends it.
+ *
+ * @param {string}  month    `YYYY-MM`.
+ * @param {Object}  counts   Feature => [ actions, credits ].
+ * @param {boolean} recorded Whether the Worker recorded this month.
+ * @return {Object} Month entry.
+ */
+const breakdownMonth = ( month, counts, recorded = true ) => {
+	const features = {};
+	let credits = 0;
+	let actions = 0;
+	[ 'chat', 'generator', 'seo', 'images' ].forEach( ( feature ) => {
+		const [ a, c ] = recorded
+			? ( counts[ feature ] ?? [ 0, 0 ] )
+			: [ 0, 0 ];
+		features[ feature ] = { credits: c, actions: a };
+		credits += c;
+		actions += a;
+	} );
+	return { month, recorded, features, total: { credits, actions } };
+};
+
+// Newest first, relative to FIXED_NOW (January 2026); the oldest month
+// predates the breakdown. Images are non-zero to show they stay hidden.
+const USAGE_BREAKDOWN = {
+	months: [
+		breakdownMonth( '2026-01', {
+			generator: [ 12, 360 ],
+			seo: [ 30, 300 ],
+			chat: [ 58, 580 ],
+			images: [ 2, 40 ],
+		} ),
+		breakdownMonth( '2025-12', {
+			generator: [ 20, 600 ],
+			seo: [ 41, 410 ],
+			chat: [ 112, 1120 ],
+		} ),
+		breakdownMonth( '2025-11', {}, false ),
+	],
+};
+
+const USAGE_WITH_BREAKDOWN = { ...USAGE, breakdown: USAGE_BREAKDOWN };
+
+const USAGE_UNAVAILABLE = { ...USAGE, breakdown: null };
+
+// Own API key: no limit and no breakdown, so the section is hidden.
+const USAGE_BYOK = {
+	...USAGE,
+	tier: 'pro_byok',
+	tier_label: 'Pro BYOK', // TierConfig::tier_label( 'pro_byok' )
+	used: 0,
+	limit: null,
+	remaining: null,
+	is_low: false,
+	breakdown: null,
+};
+
 /** Localised credit status: pinned, because the reset date follows the clock. */
 const CREDIT_STATUS = {
 	percent_used: 25,
@@ -295,6 +353,10 @@ module.exports = {
 	GENERATED,
 	UPDATED,
 	USAGE,
+	USAGE_BREAKDOWN,
+	USAGE_WITH_BREAKDOWN,
+	USAGE_UNAVAILABLE,
+	USAGE_BYOK,
 	PLUME_DATA,
 	IMAGES_DATA,
 	DASHBOARD,

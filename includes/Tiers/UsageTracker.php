@@ -58,6 +58,26 @@ class UsageTracker {
 	public const LOW_CREDITS_THRESHOLD = 80;
 
 	/**
+	 * Option holding the site-wide credits used this month, as last reported by the Worker.
+	 *
+	 * Shape: `[ 'month' => 'Y_m' (UTC), 'used' => int ]`. Non-autoloaded. Written by
+	 * record_site_used() from responses the plugin already receives; never fetched.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SITE_USED_OPTION = 'plume_site_used';
+
+	/**
+	 * Largest site-wide figure accepted from the Worker.
+	 *
+	 * Far above any real monthly allowance. A higher value can only be corrupt, and
+	 * since the stored figure never decreases within a month it would otherwise stick.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SITE_USED_MAX = 10_000_000;
+
+	/**
 	 * Returns the wp_usermeta key for the current calendar month's token counter.
 	 *
 	 * Centralises the key format so all consumers derive it from a single place —
@@ -146,6 +166,9 @@ class UsageTracker {
 	 * @since 1.11.0 limit now comes from get_cached_credit_limit() instead of
 	 *                      the deleted TierManager::get_monthly_limit(); can_use is
 	 *                      hardcoded true rather than computed locally.
+	 * @since NEXT_VERSION used is the higher of the user's own counter and the
+	 *                      site-wide figure last reported by the Worker (#1107),
+	 *                      since the Worker enforces the limit per site.
 	 * @param int|null $user_id User ID; defaults to the current user.
 	 * @return array{tier: string, used: int, limit: int|null, remaining: int|null, can_use: bool}
 	 */
@@ -156,6 +179,11 @@ class UsageTracker {
 
 		$key  = self::get_current_month_key();
 		$used = (int) get_user_meta( $user_id, $key, true );
+
+		$site_used = self::get_site_used();
+		if ( null !== $site_used ) {
+			$used = max( $used, $site_used );
+		}
 
 		if ( null === $limit ) {
 			return [
@@ -173,6 +201,115 @@ class UsageTracker {
 			'limit'     => $limit,
 			'remaining' => max( 0, $limit - $used ),
 			'can_use'   => true,
+		];
+	}
+
+	/**
+	 * Store the site-wide credits used this month, as reported by the Worker.
+	 *
+	 * Called with values taken straight from a Worker response, so both are
+	 * validated here. Writes only when the figure belongs to the current UTC month
+	 * and either starts that month's record or raises it; a lower value (an
+	 * out-of-order response) is ignored.
+	 *
+	 * The read-compare-write is not atomic: two concurrent responses can race and
+	 * the lower one may win. That is harmless, because the figure is display-only
+	 * and the next managed call reports the Worker's total again and corrects it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $used          Whole credits used site-wide (Worker `credits_used` or `used`).
+	 * @param mixed $credits_month Month the figure belongs to, in the Worker's `YYYY-MM` form.
+	 * @return void
+	 */
+	public static function record_site_used( mixed $used, mixed $credits_month ): void {
+		$used = self::to_site_used( $used );
+		if ( null === $used ) {
+			return;
+		}
+		if ( ! is_string( $credits_month ) || 1 !== preg_match( WorkerConfig::MONTH_KEY_PATTERN, $credits_month ) ) {
+			return;
+		}
+
+		// The Worker keys months as YYYY-MM; the plugin's month keys use gmdate( 'Y_m' ).
+		$month = str_replace( '-', '_', $credits_month );
+		if ( gmdate( 'Y_m' ) !== $month ) {
+			return;
+		}
+
+		$stored = self::read_site_used_option();
+		if ( null !== $stored && $stored['month'] === $month && $used <= $stored['used'] ) {
+			return;
+		}
+
+		update_option(
+			self::SITE_USED_OPTION,
+			[
+				'month' => $month,
+				'used'  => $used,
+			],
+			false
+		);
+	}
+
+	/**
+	 * Validate a site-wide figure from the Worker as a whole number within bounds.
+	 *
+	 * Accepts an int, or a float or numeric string with an integral value (what JSON
+	 * decoding can yield for a whole number). Rejects fractions, negatives, values
+	 * above SITE_USED_MAX (e.g. "1e30") and anything non-numeric.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $used Reported figure.
+	 * @return int|null The figure as an int, or null when rejected.
+	 */
+	private static function to_site_used( mixed $used ): ?int {
+		if ( is_int( $used ) ) {
+			$number = $used;
+		} elseif ( is_float( $used ) || ( is_string( $used ) && is_numeric( $used ) ) ) {
+			$number = (float) $used;
+			// Checked before any int cast, which is undefined for out-of-range floats.
+			if ( ! is_finite( $number ) || floor( $number ) !== $number ) {
+				return null;
+			}
+		} else {
+			return null;
+		}
+
+		if ( $number < 0 || $number > self::SITE_USED_MAX ) {
+			return null;
+		}
+		return (int) $number;
+	}
+
+	/**
+	 * The stored site-wide figure for the current UTC month, if there is one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int|null Credits used site-wide, or null when missing, malformed or from another month.
+	 */
+	private static function get_site_used(): ?int {
+		$stored = self::read_site_used_option();
+		if ( null === $stored || gmdate( 'Y_m' ) !== $stored['month'] ) {
+			return null;
+		}
+		return $stored['used'];
+	}
+
+	/**
+	 * Read and validate the site-wide figure option.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{month: string, used: int}|null The stored record, or null when missing or malformed.
+	 */
+	private static function read_site_used_option(): ?array {
+		$stored = get_option( self::SITE_USED_OPTION, [] );
+		if ( ! is_array( $stored ) || ! isset( $stored['month'], $stored['used'] )
+			|| ! is_string( $stored['month'] ) || ! is_int( $stored['used'] ) ) {
+			return null;
+		}
+		return [
+			'month' => $stored['month'],
+			'used'  => $stored['used'],
 		];
 	}
 

@@ -22,6 +22,7 @@ import {
 	SEO_CREDITS,
 	rawChatCreditUnits,
 } from '../src/credits';
+import { BLOB, DOUBLE } from '../src/metrics';
 import type { Env, SiteRecord } from '../src/types';
 
 afterEach( () => {
@@ -194,21 +195,85 @@ describe( 'usageBreakdown helpers', () => {
 
 	it( 'recentMonthKeys() returns the current and two previous months, newest first', () => {
 		expect( BREAKDOWN_HISTORY_MONTHS ).toBe( 3 );
-		expect( recentMonthKeys( new Date( 2026, 6, 15 ) ) ).toEqual( [
+		expect( recentMonthKeys( new Date( Date.UTC( 2026, 6, 15 ) ) ) ).toEqual( [
 			'2026-07',
 			'2026-06',
 			'2026-05',
 		] );
-		expect( recentMonthKeys( new Date( 2026, 0, 31 ) ) ).toEqual( [
+		expect( recentMonthKeys( new Date( Date.UTC( 2026, 0, 31 ) ) ) ).toEqual( [
 			'2026-01',
 			'2025-12',
 			'2025-11',
 		] );
-		expect( recentMonthKeys( new Date( 2026, 1, 28 ) ) ).toEqual( [
+		expect( recentMonthKeys( new Date( Date.UTC( 2026, 1, 28 ) ) ) ).toEqual( [
 			'2026-02',
 			'2026-01',
 			'2025-12',
 		] );
+	} );
+
+	describe( 'month keys use UTC whatever the host time zone (#1108)', () => {
+		const originalTz = process.env.TZ;
+
+		afterEach( () => {
+			if ( originalTz === undefined ) {
+				delete process.env.TZ;
+			} else {
+				process.env.TZ = originalTz;
+			}
+		} );
+
+		it( 'monthKeyFor() reads the UTC month, not the local one', () => {
+			// 23:59 UTC on 30 November is already 1 December in Auckland.
+			process.env.TZ = 'Pacific/Auckland';
+			const lateNovemberUtc = new Date( Date.UTC( 2026, 10, 30, 23, 59 ) );
+			expect( lateNovemberUtc.getMonth() ).toBe( 11 );
+			expect( monthKeyFor( lateNovemberUtc ) ).toBe( '2026-11' );
+		} );
+
+		it( 'recentMonthKeys() crosses a year boundary in UTC', () => {
+			// Midday UTC on 31 December is already 1 January 2026 in Auckland.
+			process.env.TZ = 'Pacific/Auckland';
+			const newYearsEveUtc = new Date( Date.UTC( 2025, 11, 31, 12 ) );
+			expect( newYearsEveUtc.getFullYear() ).toBe( 2026 );
+			expect( recentMonthKeys( newYearsEveUtc ) ).toEqual( [
+				'2025-12',
+				'2025-11',
+				'2025-10',
+			] );
+			expect(
+				recentMonthKeys( new Date( Date.UTC( 2026, 0, 1, 0, 30 ) ) )
+			).toEqual( [ '2026-01', '2025-12', '2025-11' ] );
+		} );
+
+		it( 'checkRateLimit() and the write use the UTC month key', async () => {
+			process.env.TZ = 'Pacific/Auckland';
+			vi.useFakeTimers( { toFake: [ 'Date' ] } );
+			vi.setSystemTime( new Date( Date.UTC( 2026, 10, 30, 23, 59 ) ) );
+
+			// The local (Auckland) month key is ignored by the rate check.
+			const env = makeEnv();
+			await seedSite( env, TOKEN_A );
+			await env.USAGE_KV.put( usageKey( TOKEN_A, '2026-12' ), '100' );
+			stubClaude( 1500, 700 );
+			expect(
+				( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status
+			).toBe( 200 );
+			expect( ( await stored( env, TOKEN_A, '2026-11' ) ).value ).toBe(
+				String( rawChatCreditUnits( 1500, 700, 1 ) )
+			);
+			expect( ( await stored( env, TOKEN_A, '2026-12' ) ).value ).toBe(
+				'100'
+			);
+
+			// The UTC month key at the limit is enforced.
+			const limited = makeEnv();
+			await seedSite( limited, TOKEN_A );
+			await limited.USAGE_KV.put( usageKey( TOKEN_A, '2026-11' ), '100' );
+			expect(
+				( await send( limited, chatRequest( featureBody( 'chat' ) ) ) ).status
+			).toBe( 429 );
+		} );
 	} );
 
 	it( 'usageExpiration() is 00:00 UTC on the 1st of month+3', () => {
@@ -408,6 +473,97 @@ describe( 'KV operation budget', () => {
 	} );
 } );
 
+// ── A failed usage write never fails the call (#1118) ───────────────────────
+
+describe( 'a failed usage write still answers 200', () => {
+	const SECRET = 'kv-error-detail-must-not-be-logged';
+
+	function metricsEnv(): { env: Env; writeDataPoint: ReturnType< typeof vi.fn > } {
+		const writeDataPoint = vi.fn();
+		const env = makeEnv( {
+			PLUME_METRICS: { writeDataPoint },
+		} as unknown as Partial< Env > );
+		return { env, writeDataPoint };
+	}
+
+	async function expectedBody(): Promise< unknown > {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		return ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).json();
+	}
+
+	it.each( [
+		[ 'put', { ...BILLED_CALL_OPS } ],
+		[ 'getWithMetadata', { ...BILLED_CALL_OPS, put: 0 } ],
+	] as const )(
+		'%s rejecting: content and credits_charged come back, logged by name only, no retry',
+		async ( failingOp, expectedOps ) => {
+			stubClaude( 1500, 700 );
+			const expected = await expectedBody();
+
+			const { env, writeDataPoint } = metricsEnv();
+			await seedSite( env, TOKEN_A );
+			const spies = spyKv( env );
+			spies[ failingOp ].mockRejectedValue( new Error( SECRET ) );
+			const error = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+
+			const response = await send( env, chatRequest( featureBody( 'chat' ) ) );
+			expect( response.status ).toBe( 200 );
+			const body = ( await response.json() ) as {
+				content: unknown;
+				credits_charged: number;
+			};
+			// The site total was never saved, so it is left out (#1107 follow-up):
+			// the plugin stores rising values only and would keep an unsaved charge.
+			const { credits_used: _used, credits_month: _month, ...rest } =
+				expected as Record< string, unknown >;
+			expect( body ).toEqual( rest );
+			expect( body ).not.toHaveProperty( 'credits_used' );
+			expect( body ).not.toHaveProperty( 'credits_month' );
+			expect( body.content ).toBeDefined();
+			expect( body.credits_charged ).toBeGreaterThan( 0 );
+
+			expect( error ).toHaveBeenCalledTimes( 1 );
+			expect( error ).toHaveBeenCalledWith( 'usage: write failed', {
+				name: 'Error',
+			} );
+			const logged = JSON.stringify( error.mock.calls );
+			expect( logged ).not.toContain( SECRET );
+			expect( logged ).not.toContain( TOKEN_A );
+			expect( logged ).not.toContain( 'Hello' );
+
+			const ops = opCounts( spies );
+			expect( ops ).toEqual( expectedOps );
+			for ( const [ op, count ] of Object.entries( ops ) ) {
+				expect( count ).toBeLessThanOrEqual(
+					BILLED_CALL_OPS[ op as keyof typeof BILLED_CALL_OPS ]
+				);
+			}
+
+			expect( writeDataPoint ).toHaveBeenCalledTimes( 1 );
+			const point = writeDataPoint.mock.calls[ 0 ][ 0 ] as {
+				blobs: string[];
+				doubles: number[];
+			};
+			expect( point.blobs[ BLOB.ERROR_CODE ] ).toBe( 'usage_write_failed' );
+			expect( point.blobs[ BLOB.OUTCOME ] ).toBe( 'ok' );
+			expect( point.doubles[ DOUBLE.HTTP_STATUS ] ).toBe( 200 );
+		}
+	);
+
+	it( 'a normal billed call records no error code and keeps the op budget', async () => {
+		const { env, writeDataPoint } = metricsEnv();
+		await seedSite( env, TOKEN_A );
+		stubClaude( 1500, 700 );
+		const spies = spyKv( env );
+
+		expect( ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status ).toBe( 200 );
+		expect( opCounts( spies ) ).toEqual( BILLED_CALL_OPS );
+		const point = writeDataPoint.mock.calls[ 0 ][ 0 ] as { blobs: string[] };
+		expect( point.blobs[ BLOB.ERROR_CODE ] ).toBe( '' );
+	} );
+} );
+
 // ── The stored value is unchanged ────────────────────────────────────────────
 
 describe( 'usage value stays a bare float', () => {
@@ -435,10 +591,9 @@ describe( 'usage value stays a bare float', () => {
 	} );
 
 	it( 'a call straddling the month boundary keeps the key and its expiry in one month', async () => {
-		// Local-time dates, because getCurrentMonth() uses local getters: this
-		// straddles a month boundary in any time zone (Workers run in UTC).
-		const before = new Date( 2026, 10, 30, 23, 59, 59, 900 );
-		const after = new Date( 2026, 11, 1, 0, 0, 0, 100 );
+		// UTC dates, because getCurrentMonth() uses UTC getters (#1108).
+		const before = new Date( Date.UTC( 2026, 10, 30, 23, 59, 59, 900 ) );
+		const after = new Date( Date.UTC( 2026, 11, 1, 0, 0, 0, 100 ) );
 		vi.useFakeTimers( { toFake: [ 'Date' ] } );
 		vi.setSystemTime( before );
 
@@ -733,6 +888,7 @@ describe( 'GET /v1/usage-breakdown', () => {
 		months: Array< {
 			month: string;
 			recorded: boolean;
+			used?: number;
 			features: Record< string, { credits: number; actions: number } >;
 		} >;
 	};
@@ -773,7 +929,7 @@ describe( 'GET /v1/usage-breakdown', () => {
 
 	it( 'returns three dense months, newest first, with no total', async () => {
 		vi.useFakeTimers( { toFake: [ 'Date' ] } );
-		vi.setSystemTime( new Date( 2026, 0, 15, 12 ) );
+		vi.setSystemTime( new Date( Date.UTC( 2026, 0, 15, 12 ) ) );
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		await seedUsage( env, TOKEN_A, '2026-01', {
@@ -789,6 +945,8 @@ describe( 'GET /v1/usage-breakdown', () => {
 				{
 					month: '2026-01',
 					recorded: true,
+					// #1107: ceil of the seeded '1.5' running total; current month only.
+					used: 2,
 					features: { ...zeros, chat: { credits: 42, actions: 17 } },
 				},
 				{
@@ -836,6 +994,8 @@ describe( 'GET /v1/usage-breakdown', () => {
 		expect( body.months[ 0 ] ).toEqual( {
 			month: currentMonthKey(),
 			recorded: false,
+			// The running total is reported even without a breakdown.
+			used: 43,
 			features: zeros,
 		} );
 	} );
@@ -870,11 +1030,36 @@ describe( 'GET /v1/usage-breakdown', () => {
 		const body = await getBreakdown( env, breakdownRequest() );
 		expect( body.months ).toHaveLength( 3 );
 		expect( body.months[ 0 ].recorded ).toBe( false );
+		// An unknown total is left out, never reported as 0.
+		expect( body.months[ 0 ] ).not.toHaveProperty( 'used' );
 		expect( warn ).toHaveBeenCalledTimes( 1 );
 		expect( warn ).toHaveBeenCalledWith( 'usage_breakdown: read failed', {
 			month: currentMonthKey(),
 		} );
 		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( TOKEN_A );
+	} );
+
+	it( '#1107: reports the current month’s rounded-up running total as used, and only for that month', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const [ current, previous ] = recentMonthKeys( new Date() );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, current ), '87.2', {
+			metadata: FULL_BREAKDOWN,
+		} );
+		await env.USAGE_KV.put( usageKey( TOKEN_A, previous ), '300' );
+
+		const body = await getBreakdown( env, breakdownRequest() );
+		expect( body.months[ 0 ].month ).toBe( current );
+		expect( body.months[ 0 ].used ).toBe( 88 );
+		expect( body.months[ 1 ] ).not.toHaveProperty( 'used' );
+		expect( body.months[ 2 ] ).not.toHaveProperty( 'used' );
+	} );
+
+	it( '#1107: reports used 0 for a current month with no usage yet', async () => {
+		const env = makeEnv();
+		await seedSite( env, TOKEN_A );
+		const body = await getBreakdown( env, breakdownRequest() );
+		expect( body.months[ 0 ].used ).toBe( 0 );
 	} );
 
 	it( 'answers a pro_byok site with unrecorded months', async () => {

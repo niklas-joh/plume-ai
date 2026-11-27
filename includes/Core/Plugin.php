@@ -44,8 +44,12 @@ class Plugin {
 	 * Initialise module registry and wire WordPress hooks.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Runs ModuleRegistry::maybe_migrate_defaults() first.
 	 */
 	private function __construct() {
+		// Before the registry reads the option, so an upgraded site gets the new
+		// defaults in this request rather than the next one.
+		ModuleRegistry::maybe_migrate_defaults();
 		$this->modules = new ModuleRegistry();
 		$this->init_hooks();
 	}
@@ -96,6 +100,7 @@ class Plugin {
 	 * Register all WordPress action hooks required by the plugin.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION SEO and Images register only while their module is enabled.
 	 * @return void
 	 */
 	private function init_hooks(): void {
@@ -136,10 +141,14 @@ class Plugin {
 		if ( $this->modules->is_enabled( 'usage' ) ) {
 			\Plume\Modules\Usage\UsageModule::register();
 		}
-		// SEO and Images are always registered so their admin pages enqueue assets;
-		// both are available on every tier.
-		\Plume\Modules\Seo\SeoModule::register();
-		\Plume\Modules\Images\ImagesModule::register();
+		// SEO and Images are available on every tier; the module toggles alone decide
+		// whether their routes, assets and the plume_seo_status REST field exist.
+		if ( $this->modules->is_enabled( 'seo' ) ) {
+			\Plume\Modules\Seo\SeoModule::register();
+		}
+		if ( $this->modules->is_enabled( 'images' ) ) {
+			\Plume\Modules\Images\ImagesModule::register();
+		}
 	}
 
 	/**

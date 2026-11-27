@@ -39,6 +39,18 @@ final class WorkerConfig {
 	public const TIMEOUT = 3;
 
 	/**
+	 * Regex matching the Worker's `YYYY-MM` month key, delimiters included.
+	 *
+	 * The Worker keys monthly usage as `YYYY-MM` (UTC calendar month). Both
+	 * UsageTracker::record_site_used() and UsageBreakdown::normalise() validate that
+	 * shape on untrusted Worker responses; sharing one pattern keeps the accepted
+	 * shape from drifting between them.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MONTH_KEY_PATTERN = '/^\d{4}-(0[1-9]|1[0-2])$/';
+
+	/**
 	 * Per-request memo of fetched config bodies, keyed by tier slug.
 	 *
 	 * Both `UsageTracker` (credit limit) and `ManagedCatalogue` (model catalogue)

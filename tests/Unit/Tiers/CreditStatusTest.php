@@ -161,6 +161,36 @@ class CreditStatusTest extends TestCase {
 		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( CreditStatus::for_user() ) );
 	}
 
+	/**
+	 * Another author's spend (the site-wide figure, #1107) drives the warning, while
+	 * the editor payload still carries only the three keys.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_site_wide_figure_drives_the_percent_without_changing_the_keys(): void {
+		$this->stub_site( 10, 'free', 100 );
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default = false ) {
+				if ( 'plume_site_tier' === $key ) {
+					return 'free';
+				}
+				if ( UsageTracker::SITE_USED_OPTION === $key ) {
+					return [
+						'month' => gmdate( 'Y_m' ),
+						'used'  => 90,
+					];
+				}
+				return $default;
+			}
+		);
+
+		$status = CreditStatus::for_user();
+
+		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $status ) );
+		$this->assertSame( 90, $status['percent_used'] );
+		$this->assertTrue( $status['is_low'] );
+	}
+
 	public function test_from_usage_reads_the_given_summary(): void {
 		$this->stub_site( 0 );
 		Functions\expect( 'get_user_meta' )->never();

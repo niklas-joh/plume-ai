@@ -9,6 +9,7 @@ import { isOutOfCreditsError, useCreditStatus } from '../../shared/credits';
 import LowCreditsHint from '../../shared/LowCreditsHint';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { SURFACE_EDITOR_CHAT } from '../../shared/surfaces';
+import scrollToEnd from '../../shared/scrollToEnd';
 
 /**
  * Compact chat interface embedded in the Block Editor plugin sidebar.
@@ -30,7 +31,7 @@ export default function MiniChat( { postId } ) {
 	const [ input, setInput ] = useState( '' );
 	const [ isLoading, setIsLoading ] = useState( false );
 	const [ convId, setConvId ] = useState( null );
-	const endRef = useRef( null );
+	const listRef = useRef( null );
 	const {
 		creditStatus,
 		updateFrom: updateCreditStatus,
@@ -38,7 +39,7 @@ export default function MiniChat( { postId } ) {
 	} = useCreditStatus();
 
 	useEffect( () => {
-		endRef.current?.scrollIntoView( { behavior: 'smooth' } );
+		scrollToEnd( listRef.current );
 	}, [ messages ] );
 
 	async function send() {
@@ -140,7 +141,7 @@ export default function MiniChat( { postId } ) {
 
 	return (
 		<div className="plume-editor-mini-chat">
-			<div className="plume-editor-mini-chat__messages">
+			<div className="plume-editor-mini-chat__messages" ref={ listRef }>
 				{ messages.length === 0 && (
 					<p className="plume-editor-mini-chat__empty">
 						{ __( 'Ask anything about this post…', 'plume' ) }
@@ -152,7 +153,6 @@ export default function MiniChat( { postId } ) {
 						<Loader2 size={ 14 } className="plume-spin" />
 					</div>
 				) }
-				<div ref={ endRef } />
 			</div>
 			<LowCreditsHint status={ creditStatus } screen="editor" />
 			<div className="plume-editor-mini-chat__composer">

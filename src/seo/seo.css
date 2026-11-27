@@ -44,6 +44,12 @@
 	letter-spacing: 0;
 }
 
+/* Past the recommended length: search engines truncate the rest. */
+.plume-char-count.is-over {
+	font-weight: 600;
+	color: var(--color-error);
+}
+
 .plume-field-input {
 	width: 100%;
 	padding: var(--space-2);
@@ -60,9 +66,14 @@
 	background: rgba(var(--wp-admin-theme-color--rgb, 0, 115, 170), 0.04);
 }
 
+/* Every field is a textarea that grows to fit its text (SeoField), so the
+   whole suggestion is readable on a phone; growth replaces manual resizing. */
 textarea.plume-field-input {
-	resize: vertical;
-	min-height: 72px;
+	display: block;
+	resize: none;
+	overflow-y: hidden;
+	line-height: 1.5;
+	font-family: inherit;
 }
 
 .plume-field-input:focus {

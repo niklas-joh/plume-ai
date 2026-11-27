@@ -204,3 +204,93 @@ describe( 'SeoWorkArea — after "Apply all"', () => {
 		expect( onClose ).toHaveBeenCalledTimes( 1 );
 	} );
 } );
+
+describe( 'SeoWorkArea — fields readable on a phone', () => {
+	let container;
+	let root;
+
+	const LONG_TITLE = 'x'.repeat( 61 );
+	const SEEDED_POST = {
+		...POST,
+		plume_seo_status: {
+			meta_title: { status: 'filled', value: LONG_TITLE },
+			og_description: { status: 'filled', value: 'Short' },
+		},
+	};
+
+	beforeEach( () => {
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+		act( () => {
+			root.render(
+				<SeoWorkArea
+					post={ SEEDED_POST }
+					onClose={ jest.fn() }
+					onUpdate={ jest.fn() }
+				/>
+			);
+		} );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	// React tracks a field's value, so a plain assignment would be ignored.
+	const typeInto = ( el, value ) => {
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		act( () => {
+			setter.call( el, value );
+			el.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	};
+
+	it( 'renders every field as a wrapping textarea', () => {
+		for ( const id of [
+			'seo-meta-title',
+			'seo-og-desc',
+			'seo-excerpt',
+			'seo-alt-text',
+		] ) {
+			expect( container.querySelector( `#${ id }` ).tagName ).toBe(
+				'TEXTAREA'
+			);
+		}
+	} );
+
+	it( 'keeps single-line fields on one line', () => {
+		const title = container.querySelector( '#seo-meta-title' );
+		typeInto( title, 'Line one\nline two\r\nthree' );
+		expect( title.value ).toBe( 'Line one line two three' );
+
+		const enter = new KeyboardEvent( 'keydown', {
+			key: 'Enter',
+			bubbles: true,
+			cancelable: true,
+		} );
+		act( () => {
+			title.dispatchEvent( enter );
+		} );
+		expect( enter.defaultPrevented ).toBe( true );
+	} );
+
+	it( 'still allows line breaks in the excerpt', () => {
+		const excerpt = container.querySelector( '#seo-excerpt' );
+		typeInto( excerpt, 'One\nTwo' );
+		expect( excerpt.value ).toBe( 'One\nTwo' );
+	} );
+
+	it( 'flags a count past the recommended length', () => {
+		const counts = container.querySelectorAll( '.plume-char-count' );
+		expect( counts[ 0 ].textContent ).toBe( '61 / 60' );
+		expect( counts[ 0 ].classList.contains( 'is-over' ) ).toBe( true );
+		expect( counts[ 1 ].classList.contains( 'is-over' ) ).toBe( false );
+	} );
+} );

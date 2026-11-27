@@ -119,6 +119,29 @@ class PluginTest extends TestCase {
     }
 
     /**
+     * The schema upgrade runs for admin/cron (init) and REST (rest_api_init) requests;
+     * Schema::maybe_upgrade() itself skips the front end.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_init_hooks_registers_the_schema_upgrade(): void {
+        $registered = [];
+        Functions\when( 'add_action' )->alias(
+            static function ( $hook, $callback = null ) use ( &$registered ) {
+                $registered[] = [ $hook, $callback ];
+                return true;
+            }
+        );
+        Functions\when( 'get_option' )->justReturn( [] );
+        Functions\when( 'add_filter' )->justReturn( true );
+
+        Plugin::instance();
+
+        $this->assertContains( [ 'init', [ \Plume\DB\Schema::class, 'maybe_upgrade' ] ], $registered );
+        $this->assertContains( [ 'rest_api_init', [ \Plume\DB\Schema::class, 'maybe_upgrade' ] ], $registered );
+    }
+
+    /**
      * Compliance guard (WP.org Guideline 7 — no phoning home without consent):
      * booting the plugin must NOT hook SiteRegistration::maybe_register on
      * admin_init. Registering there would transmit the site URL to the proxy

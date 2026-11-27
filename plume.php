@@ -4,7 +4,7 @@
  * Plugin URI:        https://wpaimind.com
  * Description:       AI-powered writing, image generation, and content design tools for WordPress.
  * Version:           2.2.0
- * Requires at least: 6.4
+ * Requires at least: 6.9
  * Requires PHP:      8.1
  * Author:            Niklas Johansson
  * Author URI:        https://github.com/niklas-joh

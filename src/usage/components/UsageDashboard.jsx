@@ -8,9 +8,13 @@ import { formatCreditsReset } from '../../shared/credits';
 import {
 	ALL_CREDITS_USED_MESSAGE,
 	DEFAULT_WEBSITE_URL,
+	USAGE_ROUTE,
+	BYOK_TIER,
 } from '../../shared/constants';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
+import { formatProducedLine } from '../../shared/usageBreakdown';
+import UsageBreakdown from './UsageBreakdown';
 
 /**
  * Admin page showing monthly credit usage stats fetched from the REST API.
@@ -19,7 +23,7 @@ import Screen from '../../shared/Screen';
  * progress bar. When no limit applies (unlimited tier), the bar is hidden
  * and remaining shows ∞. The bar turns red when the limit is exhausted.
  * The quota card shows the reset date and, when credits are low or used up,
- * the ways forward.
+ * the ways forward. Below it, the site-wide breakdown by feature.
  *
  * @return {ReactElement}
  */
@@ -29,7 +33,7 @@ export default function UsageDashboard() {
 	const [ error, setError ] = useState( null );
 
 	useEffect( () => {
-		apiFetch( { path: '/plume/v1/usage' } )
+		apiFetch( { path: USAGE_ROUTE } )
 			.then( setData )
 			.catch( ( e ) =>
 				setError(
@@ -84,6 +88,7 @@ export default function UsageDashboard() {
 		can_use: canUse,
 		reset_at: resetAt = '',
 		is_low: isLow = false,
+		breakdown = null,
 	} = data;
 
 	const hasLimit = limit !== null && limit !== undefined;
@@ -131,8 +136,14 @@ export default function UsageDashboard() {
 					canUse={ canUse }
 					resetAt={ resetAt }
 					isLow={ isLow }
+					breakdown={ breakdown }
 				/>
 			) }
+
+			<UsageBreakdown
+				breakdown={ breakdown }
+				isByok={ BYOK_TIER === data.tier }
+			/>
 		</Screen>
 	);
 }
@@ -142,8 +153,9 @@ export default function UsageDashboard() {
  *
  * Exhausted when the Worker says so (`can_use`, kept for compatibility although
  * it is always true since 1.11.0) or when the counter has reached the limit.
- * The per-user counter never exceeds the site total the Worker enforces, so it
- * never claims exhaustion falsely.
+ * `used` is the higher of the user's own counter and the site-wide total the
+ * Worker last reported (#1107), so it never exceeds the total the Worker
+ * enforces and never claims exhaustion falsely.
  *
  * @param {Object}      props
  * @param {number}      props.used        Credits used this month.
@@ -151,11 +163,21 @@ export default function UsageDashboard() {
  * @param {boolean}     props.canUse      `can_use` from the REST response.
  * @param {string}      props.resetAt     ISO reset moment (`reset_at`).
  * @param {boolean}     props.isLow       Low-credits flag (`is_low`).
+ * @param {Object|null} [props.breakdown] Site-wide `breakdown`; adds the
+ *                                        "This month on this site: …" line when it has something to say.
  * @return {ReactElement}
  */
-function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
+function UsageQuota( {
+	used,
+	limit,
+	canUse,
+	resetAt,
+	isLow,
+	breakdown = null,
+} ) {
 	const usedPct = Math.min( 100, ( used / limit ) * 100 );
 	const exhausted = ! canUse || used >= limit;
+	const producedLine = formatProducedLine( breakdown );
 	const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
 		window.plumeData ?? {};
 
@@ -186,6 +208,9 @@ function UsageQuota( { used, limit, canUse, resetAt, isLow } ) {
 				<p className="plume-usage__reset">
 					{ formatCreditsReset( resetAt ) }
 				</p>
+			) }
+			{ producedLine && (
+				<p className="plume-usage__produced">{ producedLine }</p>
 			) }
 			{ exhausted && (
 				<div className="plume-usage__exhausted">

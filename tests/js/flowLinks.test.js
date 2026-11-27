@@ -94,6 +94,33 @@ describe( 'flowLinks', () => {
 		} );
 	} );
 
+	describe( 'buildFlowUrl with a flowUrls option', () => {
+		it( 'uses the passed map over window.plumeData', () => {
+			window.plumeData = { flowUrls: { seo: IMAGES_URL } };
+			expect(
+				buildFlowUrl( FLOW_SCREENS.SEO, 4, {
+					flowUrls: { seo: SEO_URL },
+				} )
+			).toBe( `${ SEO_URL }&post=4` );
+		} );
+
+		it( 'works without window.plumeData', () => {
+			expect(
+				buildFlowUrl( FLOW_SCREENS.IMAGES, 4, {
+					flowUrls: { images: IMAGES_URL },
+					postType: 'post',
+				} )
+			).toBe( `${ IMAGES_URL }&post=4` );
+		} );
+
+		it( 'does not fall back to plumeData for a screen the map lacks', () => {
+			window.plumeData = { flowUrls: { seo: SEO_URL } };
+			expect(
+				buildFlowUrl( FLOW_SCREENS.SEO, 4, { flowUrls: { seo: '' } } )
+			).toBeNull();
+		} );
+	} );
+
 	describe( 'buildEditUrl', () => {
 		it( 'builds the editor URL from adminUrl', () => {
 			window.plumeData = { adminUrl: 'https://example.test/wp-admin/' };

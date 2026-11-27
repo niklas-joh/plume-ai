@@ -17,6 +17,45 @@ const ADMIN = '/wp-admin/admin.php?page=';
 const READY_TIMEOUT = 15_000;
 
 /**
+ * GET /usage mock. The Usage screen, the dashboard usage widget and the
+ * out-of-credits notice all read it (the last two for the produced line).
+ *
+ * @param {Object} body Response body.
+ * @return {Object} Router handler for prepare().
+ */
+const usageHandler = ( body = fx.USAGE_WITH_BREAKDOWN ) => ( {
+	method: 'GET',
+	route: /^\/usage$/,
+	reply: json( 200, body ),
+} );
+
+/**
+ * Captures the Usage screen with the given GET /usage body.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id   Screen id.
+ * @param {Object}                                    body Response body.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
+	// UsageDashboard fetches only GET /usage; it has no other REST calls.
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [ usageHandler( body ) ],
+	} );
+	await page.goto( `${ ADMIN }plume-usage` );
+	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await ready( page );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Chat mocks shared by every chat state; `messageReply` decides the state.
  *
  * @param {?Object} messageReply Response for POST …/messages, or null for none.
@@ -77,6 +116,128 @@ async function sendPrompt( page ) {
 	await input.press( 'Enter' );
 }
 
+// ── Dashboard briefing ────────────────────────────────────────────────────────
+/**
+ * Dashboard capture with one GET /content-gaps reply; the reply decides which
+ * briefing state is shown.
+ *
+ * @param {string}   id                  Screen id from screens.json.
+ * @param {?Object}  reply               Response for GET …/content-gaps, or null to never answer.
+ * @param {(page: import('@playwright/test').Page) => import('@playwright/test').Locator} ready
+ *                                       Element that proves the briefing is in its state.
+ * @param {Object}   [shotOptions]       Extra shoot() options.
+ * @return {(args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>} Capture step.
+ */
+const dashboardCapture =
+	( id, reply, ready, shotOptions = {} ) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			// The usage widget fetches GET /usage for its produced line (#1138).
+			handlers: [
+				usageHandler(),
+				{ method: 'GET', route: /^\/content-gaps$/, reply },
+			],
+		} );
+		await page.goto( `${ ADMIN }plume` );
+		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
+			{ timeout: READY_TIMEOUT }
+		);
+		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
+		await expect(
+			page.locator( '.plume-usage-widget__produced' )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect( ready( page ) ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, { id, ...shotOptions } );
+	};
+
+/**
+ * Opens onboarding (forced unseen) and, when `gapsReply` is set, finishes the
+ * managed route so the first-result step loads with that reply.
+ * `gapsReply: null` captures the welcome step.
+ *
+ * @param {Object}  args
+ * @param {import('@playwright/test').Page}     args.page
+ * @param {string}  args.baseURL
+ * @param {import('@playwright/test').TestInfo} args.testInfo
+ * @param {string}  args.id          Screen id.
+ * @param {?Object} args.gapsReply   Reply for GET /content-gaps, or null for the welcome step.
+ * @param {string}  [args.heading]   Result <h2> to wait for.
+ * @param {Object}  [args.dashboard] Extra plumeDashboard overrides over ONBOARDING_DASHBOARD.
+ * @return {Promise<void>}
+ */
+async function captureOnboarding( {
+	page,
+	baseURL,
+	testInfo,
+	id,
+	gapsReply,
+	heading,
+	dashboard = {},
+} ) {
+	const log = await prepare( page, {
+		baseURL,
+		dashboard: { ...fx.ONBOARDING_DASHBOARD, ...dashboard },
+		handlers: [
+			{
+				method: 'POST',
+				route: /^\/onboarding$/,
+				reply: json( 200, fx.ONBOARDING_REPLY ),
+			},
+			...( gapsReply
+				? [
+						{
+							method: 'GET',
+							route: /^\/content-gaps$/,
+							reply: gapsReply,
+						},
+					]
+				: [] ),
+		],
+	} );
+	await page.goto( `${ ADMIN }plume` );
+	await expect( page.locator( '.plume-ob-consent' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	if ( gapsReply ) {
+		await page.getByRole( 'button', { name: 'Get started →' } ).click();
+		await expect(
+			page.getByRole( 'heading', { level: 2, name: heading } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect( page.locator( '.plume-ob-result--loading' ) ).toHaveCount(
+			0
+		);
+	}
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
+ * Opens the core command palette through its store (a keyboard shortcut is
+ * not available on phones) and searches it.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          search Text typed into the palette.
+ * @return {Promise<void>}
+ */
+async function openPalette( page, search ) {
+	// Since 6.9 core mounts the palette from an inline script after its
+	// bundles load, so wait for the store as well as the package global.
+	await page.waitForFunction(
+		() =>
+			// @ts-ignore -- wp is the admin's global.
+			!! window.wp?.commands && !! window.wp?.data?.select( 'core/commands' ),
+		null,
+		{ timeout: READY_TIMEOUT }
+	);
+	await page.evaluate( () => {
+		// @ts-ignore -- wp is the admin's global.
+		window.wp.data.dispatch( 'core/commands' ).open();
+	} );
+	const input = page.locator( '.commands-command-menu input' ).first();
+	await expect( input ).toBeVisible( { timeout: READY_TIMEOUT } );
+	await input.fill( search );
+}
+
 /**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
@@ -84,16 +245,89 @@ async function sendPrompt( page ) {
  * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
  */
 const CAPTURE = {
-	async dashboard( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
-		await page.goto( `${ ADMIN }plume` );
-		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
-			{
-				timeout: READY_TIMEOUT,
-			}
-		);
-		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
-		await shoot( page, testInfo, log, { id: 'dashboard' } );
+	dashboard: dashboardCapture(
+		'dashboard',
+		json( 200, fx.CONTENT_GAPS ),
+		( page ) => page.locator( '.plume-briefing__item' )
+	),
+	'dashboard-briefing-all-clear': dashboardCapture(
+		'dashboard-briefing-all-clear',
+		json( 200, fx.CONTENT_GAPS_ALL_CLEAR ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing__message' )
+				.filter( { hasText: 'all caught up' } )
+	),
+	'dashboard-briefing-no-posts': dashboardCapture(
+		'dashboard-briefing-no-posts',
+		json( 200, fx.CONTENT_GAPS_NO_POSTS ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing' )
+				.getByRole( 'link', { name: 'Write your first post' } )
+	),
+	'dashboard-briefing-error': dashboardCapture(
+		'dashboard-briefing-error',
+		json( 500, fx.CONTENT_GAPS_ERROR ),
+		( page ) =>
+			page
+				.locator( '.plume-briefing' )
+				.getByRole( 'button', { name: 'Try again' } )
+	),
+	// A reply that never comes: no network idle to wait for.
+	'dashboard-briefing-loading': dashboardCapture(
+		'dashboard-briefing-loading',
+		null,
+		( page ) => page.locator( '.plume-briefing__status[aria-busy="true"]' ),
+		{ networkIdle: false }
+	),
+
+	async 'onboarding-welcome'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-welcome',
+			gapsReply: null,
+		} );
+	},
+
+	async 'onboarding-result-seo'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-seo',
+			gapsReply: json( 200, fx.onboardingGaps() ),
+			heading: "Here's a first quick win",
+		} );
+	},
+
+	async 'onboarding-result-out-of-credits'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-out-of-credits',
+			gapsReply: json( 200, fx.onboardingGaps() ),
+			heading: "Here's a first quick win",
+			dashboard: { creditStatus: fx.ONBOARDING_OUT_OF_CREDITS },
+		} );
+	},
+
+	async 'onboarding-result-no-posts'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-no-posts',
+			gapsReply: json( 200, fx.onboardingGaps( { total: 0, seo: 0 } ) ),
+			heading: "Let's write your first post",
+		} );
+	},
+
+	async 'onboarding-result-unavailable'( args ) {
+		await captureOnboarding( {
+			...args,
+			id: 'onboarding-result-unavailable',
+			gapsReply: json( 500, {
+				code: 'internal_server_error',
+				message: 'Screenshot capture: content gaps unavailable',
+			} ),
+			heading: "You're all set",
+		} );
 	},
 
 	async chat( { page, baseURL, testInfo } ) {
@@ -129,6 +363,27 @@ const CAPTURE = {
 		} );
 	},
 
+	// A mocked generate_seo_meta result: no real model call (#1119).
+	async 'chat-next-steps'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: chatHandlers( json( 200, fx.REPLY_SEO_APPLIED ) ),
+		} );
+		await sendPrompt( page );
+		await expect(
+			page
+				.locator( '.plume-bubble__next-steps' )
+				.getByRole( 'group', { name: 'Next steps' } )
+		).toContainText( 'SEO fields saved', { timeout: READY_TIMEOUT } );
+		await expect(
+			page.locator( '.plume-conv-item__title' ).first()
+		).toHaveText( fx.RENAMED_TITLE, { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, {
+			id: 'chat-next-steps',
+			fullPage: false,
+		} );
+	},
+
 	async 'chat-error'( { page, baseURL, testInfo } ) {
 		// provider_error: retryable, and not one of the codes ChatApp retries
 		// silently (not_registered, auth_failed).
@@ -139,7 +394,9 @@ const CAPTURE = {
 		await sendPrompt( page );
 		await expect(
 			page.getByRole( 'button', { name: 'Try again' } )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
+		).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
 		await shoot( page, testInfo, log, {
 			id: 'chat-error',
 			fullPage: false,
@@ -149,12 +406,18 @@ const CAPTURE = {
 	async 'chat-out-of-credits'( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
-			handlers: chatHandlers( json( 429, fx.OUT_OF_CREDITS ) ),
+			// The banner fetches GET /usage for its produced line (admin only).
+			handlers: [
+				...chatHandlers( json( 429, fx.OUT_OF_CREDITS ) ),
+				usageHandler(),
+			],
 		} );
 		await sendPrompt( page );
 		await expect(
 			page.locator( '.plume-out-of-credits-banner' )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
+		).toContainText( 'This month on this site:', {
+			timeout: READY_TIMEOUT,
+		} );
 		await shoot( page, testInfo, log, {
 			id: 'chat-out-of-credits',
 			fullPage: false,
@@ -191,7 +454,9 @@ const CAPTURE = {
 		} );
 		await page.goto( `${ ADMIN }plume-images` );
 		await expect( page.locator( '.plume-images-key-notice' ) ).toBeVisible(
-			{ timeout: READY_TIMEOUT }
+			{
+				timeout: READY_TIMEOUT,
+			}
 		);
 		await expect( page.locator( '.plume-post-list' ) ).toBeVisible( {
 			timeout: READY_TIMEOUT,
@@ -218,7 +483,9 @@ const CAPTURE = {
 		await page.getByRole( 'button', { name: 'Generate Post' } ).click();
 		await expect(
 			page.getByRole( 'group', { name: 'Next steps' } )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
+		).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
 		await shoot( page, testInfo, log, { id: 'generator-done' } );
 	},
 
@@ -234,24 +501,47 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'seo-deep-link' } );
 	},
 
-	async usage( { page, baseURL, testInfo } ) {
-		// UsageDashboard fetches only GET /usage; it has no other REST calls.
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [
-				{
-					method: 'GET',
-					route: /^\/usage$/,
-					reply: json( 200, fx.USAGE ),
-				},
-			],
-		} );
-		await page.goto( `${ ADMIN }plume-usage` );
-		await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await expect( page.locator( '.plume-progress' ) ).toBeVisible();
-		await shoot( page, testInfo, log, { id: 'usage' } );
+	async usage( args ) {
+		await captureUsage(
+			args,
+			'usage',
+			fx.USAGE_UNAVAILABLE,
+			async ( page ) => {
+				await expect( page.locator( '.plume-progress' ) ).toBeVisible();
+				await expect(
+					page.locator( '.plume-usage__breakdown-note' )
+				).toBeVisible();
+			}
+		);
+	},
+
+	async 'usage-breakdown'( args ) {
+		await captureUsage(
+			args,
+			'usage-breakdown',
+			fx.USAGE_WITH_BREAKDOWN,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-usage__month' )
+				).toHaveCount( 3 );
+				await expect(
+					page.locator( '.plume-usage__produced' )
+				).toBeVisible();
+			}
+		);
+	},
+
+	async 'usage-byok'( args ) {
+		await captureUsage(
+			args,
+			'usage-byok',
+			fx.USAGE_BYOK,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-usage__breakdown' )
+				).toHaveCount( 0 );
+			}
+		);
 	},
 
 	async settings( { page, baseURL, testInfo } ) {
@@ -331,6 +621,65 @@ const CAPTURE = {
 		// The block editor rarely reaches network idle (autosave, heartbeat).
 		await shoot( page, testInfo, log, {
 			id: 'editor-sidebar',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
+
+	async 'palette-admin'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, { baseURL } );
+		await page.goto( '/wp-admin/index.php' );
+		await openPalette( page, 'plume' );
+		await expect(
+			page.getByRole( 'option', { name: 'Ask Plume' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expect(
+			page.getByRole( 'option', { name: 'Find posts with no SEO fields' } )
+		).toBeVisible();
+		await shoot( page, testInfo, log, {
+			id: 'palette-admin',
+			fullPage: false,
+		} );
+	},
+
+	async 'palette-editor'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, { baseURL } );
+		await page.goto( '/wp-admin/post-new.php' );
+		await page.waitForFunction(
+			() =>
+				// @ts-ignore -- wp is the block editor's global.
+				!! window.wp?.data
+					?.select( 'core/editor' )
+					?.getCurrentPostId?.(),
+			null,
+			{ timeout: READY_TIMEOUT }
+		);
+		// Post commands are only offered once the post is saved (not an auto-draft).
+		await page.evaluate( async () => {
+			// @ts-ignore -- wp is the block editor's global.
+			const { dispatch } = window.wp.data;
+			const prefs = dispatch( 'core/preferences' );
+			prefs?.set( 'core/edit-post', 'welcomeGuide', false );
+			prefs?.set( 'core', 'enableChoosePatternModal', false );
+			dispatch( 'core/editor' ).editPost( {
+				title: 'How we test every recipe',
+			} );
+			await dispatch( 'core/editor' ).savePost();
+		} );
+		const modal = page.locator( '.components-modal__frame' );
+		if ( await modal.count() ) {
+			await page.keyboard.press( 'Escape' );
+			await expect( modal ).toHaveCount( 0 );
+		}
+		await openPalette( page, 'SEO' );
+		await expect(
+			page.getByRole( 'option', {
+				name: 'Write SEO fields for this post',
+			} )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		// The block editor rarely reaches network idle (autosave, heartbeat).
+		await shoot( page, testInfo, log, {
+			id: 'palette-editor',
 			fullPage: false,
 			networkIdle: false,
 		} );

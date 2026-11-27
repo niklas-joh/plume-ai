@@ -49,28 +49,89 @@ class ConversationStore {
 	 * $role must be 'user' or 'assistant'. $model is empty for user turns.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Accepts `$meta`; retries without it when that insert fails.
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
 	 * @param string $content         Message text; HTML-sanitised via wp_kses_post before storage.
 	 * @param string $model           Model slug (e.g. 'claude-opus-4-6'); empty for user turns.
 	 * @param int    $tokens          Token count for usage tracking; 0 if unknown.
+	 * @param array  $meta            Optional JSON-serialisable data stored with the message
+	 *                                (e.g. `post_actions`); nothing is stored when empty.
 	 * @return int Inserted message row ID, or 0 on failure.
 	 */
-	public function add_message( int $conversation_id, string $role, string $content, string $model = '', int $tokens = 0 ): int {
+	public function add_message( int $conversation_id, string $role, string $content, string $model = '', int $tokens = 0, array $meta = [] ): int {
 		global $wpdb;
+		$data   = [
+			'conversation_id' => $conversation_id,
+			'role'            => $role,
+			'content'         => wp_kses_post( $content ),
+			'model'           => sanitize_text_field( $model ),
+			'tokens'          => $tokens,
+		];
+		$format = [ '%d', '%s', '%s', '%s', '%d' ];
+		// Only written when there is something to store, so a plain message never depends on the column.
+		if ( ! empty( $meta ) ) {
+			$data['meta'] = wp_json_encode( $meta );
+			$format[]     = '%s';
+		}
 		// $wpdb->insert handles its own preparation via format specifiers; no direct SQL involved.
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			Schema::table( 'messages' ),
-			[
-				'conversation_id' => $conversation_id,
-				'role'            => $role,
-				'content'         => wp_kses_post( $content ),
-				'model'           => sanitize_text_field( $model ),
-				'tokens'          => $tokens,
-			],
-			[ '%d', '%s', '%s', '%s', '%d' ]
+		$inserted = $wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( false === $inserted && isset( $data['meta'] ) ) {
+			// The meta column may be missing (schema upgrade not applied yet): keep the message, lose only its meta.
+			unset( $data['meta'] );
+			array_pop( $format );
+			$inserted = $wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		}
+		return false === $inserted ? 0 : (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Fetch one message of a conversation.
+	 *
+	 * Both ids are in the WHERE clause, so a message is only found in its own conversation.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $conversation_id Conversation the message belongs to.
+	 * @param int $message_id      Message row ID.
+	 * @return array<string, mixed>|null Message row, or null if not found.
+	 */
+	public function get_message( int $conversation_id, int $message_id ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'SELECT * FROM %i WHERE id = %d AND conversation_id = %d',
+				Schema::table( 'messages' ),
+				$message_id,
+				$conversation_id
+			),
+			ARRAY_A
 		);
-		return (int) $wpdb->insert_id;
+		return ! empty( $row ) ? $row : null;
+	}
+
+	/**
+	 * Replace the meta stored with one message of a conversation.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $conversation_id Conversation the message belongs to.
+	 * @param int   $message_id      Message row ID.
+	 * @param array $meta            JSON-serialisable data; an empty array clears it.
+	 * @return bool True on success, false if the DB update failed.
+	 */
+	public function update_message_meta( int $conversation_id, int $message_id, array $meta ): bool {
+		global $wpdb;
+		// $wpdb->update handles its own preparation via format specifiers.
+		$result = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			Schema::table( 'messages' ),
+			[ 'meta' => ! empty( $meta ) ? wp_json_encode( $meta ) : null ],
+			[
+				'id'              => $message_id,
+				'conversation_id' => $conversation_id,
+			],
+			[ '%s' ],
+			[ '%d', '%d' ]
+		);
+		return false !== $result;
 	}
 
 	/**

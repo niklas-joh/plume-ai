@@ -1,0 +1,300 @@
+<?php
+/**
+ * Post actions a Chat turn completed, which the client turns into next steps.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+namespace Plume\Modules\Chat;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+use Plume\DB\ConversationStore;
+
+/**
+ * Records which post a Chat reply changed, and how, so the reply can offer next steps.
+ *
+ * Only `{ action, post_id }` is stored with the assistant message (messages.meta).
+ * Everything shown to the user (title, post type, editor link) is rebuilt by
+ * hydrate() on every read, after a fresh `edit_post` check, so a renamed post shows
+ * its current title and a post the user can no longer edit, or that was deleted,
+ * drops out.
+ *
+ * @since NEXT_VERSION
+ */
+final class ChatPostActions {
+
+	/**
+	 * Action recorded when generate_seo_meta wrote SEO fields to a post.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SEO_APPLIED = 'seo_applied';
+
+	/**
+	 * Action recorded when a "New post" plan was executed.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const POST_CREATED = 'post_created';
+
+	/**
+	 * Action recorded when an update plan was applied.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const POST_UPDATED = 'post_updated';
+
+	/**
+	 * Every action the client knows how to offer next steps for.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const ACTIONS = [ self::SEO_APPLIED, self::POST_CREATED, self::POST_UPDATED ];
+
+	/**
+	 * Most actions kept per message; one turn can call generate_seo_meta several times.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_PER_MESSAGE = 3;
+
+	/**
+	 * Key of the action list inside a message's meta.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const META_KEY = 'post_actions';
+
+	/**
+	 * Map a finished tool call to the post action it completed, if any.
+	 *
+	 * Only generate_seo_meta changes a post inside the chat loop; plan tools only stage
+	 * a plan, whose own card or drawer is the next step. The `edit_post` check happens
+	 * in hydrate(), which every response goes through.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $tool   Tool name.
+	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
+	 * @return array{action:string,post_id:int}|null The action, or null when the call changed no post.
+	 */
+	public static function from_tool_result( string $tool, array $result ): ?array {
+		if ( 'generate_seo_meta' !== $tool || isset( $result['error'] ) ) {
+			return null;
+		}
+		$post_id = \absint( $result['post_id'] ?? 0 );
+		if ( 0 === $post_id || empty( $result['applied'] ) || ! is_array( $result['applied'] ) ) {
+			return null;
+		}
+		return [
+			'action'  => self::SEO_APPLIED,
+			'post_id' => $post_id,
+		];
+	}
+
+	/**
+	 * Keep only well-formed actions, the last one per action and post, at most MAX_PER_MESSAGE.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $actions Candidate list, e.g. decoded from a message's meta.
+	 * @return array<int, array{action:string,post_id:int}> Oldest first.
+	 */
+	public static function dedupe( mixed $actions ): array {
+		if ( ! is_array( $actions ) ) {
+			return [];
+		}
+		$kept = [];
+		foreach ( $actions as $item ) {
+			if ( ! is_array( $item ) || ! in_array( $item['action'] ?? null, self::ACTIONS, true ) ) {
+				continue;
+			}
+			$post_id = \absint( $item['post_id'] ?? 0 );
+			if ( 0 === $post_id ) {
+				continue;
+			}
+			$key = $item['action'] . ':' . $post_id;
+			// Unset first so a repeat moves to the end: the newest stays last.
+			unset( $kept[ $key ] );
+			$kept[ $key ] = [
+				'action'  => $item['action'],
+				'post_id' => $post_id,
+			];
+		}
+		return array_slice( array_values( $kept ), -self::MAX_PER_MESSAGE );
+	}
+
+	/**
+	 * Message meta holding the given actions.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{action:string,post_id:int}> $actions Actions to store.
+	 * @return array<string,mixed> Empty when there is nothing to store.
+	 */
+	public static function to_meta( array $actions ): array {
+		$actions = self::dedupe( $actions );
+		return [] === $actions ? [] : [ self::META_KEY => $actions ];
+	}
+
+	/**
+	 * Actions stored in a message row's meta column.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $meta Raw column value (JSON string or null).
+	 * @return array<int, array{action:string,post_id:int}>
+	 */
+	public static function from_meta( mixed $meta ): array {
+		if ( ! is_string( $meta ) || '' === $meta ) {
+			return [];
+		}
+		$decoded = json_decode( $meta, true );
+		return is_array( $decoded ) ? self::dedupe( $decoded[ self::META_KEY ] ?? [] ) : [];
+	}
+
+	/**
+	 * Add what the client shows for each action, dropping posts the user cannot edit.
+	 *
+	 * Deleted and trashed posts are dropped as well. The title is decoded because
+	 * get_the_title() runs wptexturize (an apostrophe arrives as `&#8217;`) and React
+	 * renders it as text.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{action:string,post_id:int}> $actions Stored actions.
+	 * @param int                                          $user_id User the response is for; must be the
+	 *                                                              current user, as edit_url below is built
+	 *                                                              from get_edit_post_link(), which checks the
+	 *                                                              current user rather than $user_id.
+	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string}>
+	 */
+	public static function hydrate( array $actions, int $user_id ): array {
+		$out     = [];
+		$actions = self::dedupe( $actions );
+		if ( [] === $actions ) {
+			return [];
+		}
+		// One query for every post instead of one get_post() each.
+		\_prime_post_caches( array_column( $actions, 'post_id' ), false, false );
+		foreach ( $actions as $item ) {
+			$post = \get_post( $item['post_id'] );
+			if ( ! $post instanceof \WP_Post || 'trash' === $post->post_status ) {
+				continue;
+			}
+			if ( ! \user_can( $user_id, 'edit_post', $item['post_id'] ) ) {
+				continue;
+			}
+			$out[] = [
+				'action'    => $item['action'],
+				'post_id'   => $item['post_id'],
+				'post_type' => (string) $post->post_type,
+				'title'     => html_entity_decode( \wp_strip_all_tags( \get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+				// null without edit_post for the current user; '' when the type has no edit screen.
+				'edit_url'  => (string) ( \get_edit_post_link( $item['post_id'], 'raw' ) ?? '' ),
+			];
+		}
+		return $out;
+	}
+
+	/**
+	 * Remember which assistant message carried a plan, so applying it can be recorded there.
+	 *
+	 * Lives as long as the plan transient itself (one hour).
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id    Owner of the plan and the conversation.
+	 * @param string $plan_id    Plan id.
+	 * @param int    $conv_id    Conversation id.
+	 * @param int    $message_id Assistant message id; 0 (a failed insert) stores nothing.
+	 * @return void
+	 */
+	public static function remember_plan_message( int $user_id, string $plan_id, int $conv_id, int $message_id ): void {
+		if ( $message_id <= 0 || '' === $plan_id ) {
+			return;
+		}
+		\set_transient(
+			self::plan_message_key( $user_id, $plan_id ),
+			[
+				'conversation_id' => $conv_id,
+				'message_id'      => $message_id,
+			],
+			HOUR_IN_SECONDS
+		);
+	}
+
+	/**
+	 * Record an executed plan on the assistant message that carried it.
+	 *
+	 * Best effort: a plan from before this feature, an expired link, or a conversation
+	 * the user no longer owns records nothing; the plan has been applied either way.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ConversationStore $store   Message store.
+	 * @param int               $user_id User who executed the plan.
+	 * @param string            $plan_id Plan id.
+	 * @param string            $action  self::POST_CREATED or self::POST_UPDATED.
+	 * @param int               $post_id Post the plan created or updated.
+	 * @return void
+	 */
+	public static function record_plan_executed( ConversationStore $store, int $user_id, string $plan_id, string $action, int $post_id ): void {
+		$link = \get_transient( self::plan_message_key( $user_id, $plan_id ) );
+		if ( ! is_array( $link ) ) {
+			return;
+		}
+		// The plan is gone once executed, so the link has no further use.
+		self::forget_plan_message( $user_id, $plan_id );
+		$conv_id    = \absint( $link['conversation_id'] ?? 0 );
+		$message_id = \absint( $link['message_id'] ?? 0 );
+		if ( 0 === $conv_id || 0 === $message_id ) {
+			return;
+		}
+		$conv = $store->get_conversation( $conv_id );
+		if ( ! $conv || $user_id !== (int) $conv['user_id'] ) {
+			return;
+		}
+		$message = $store->get_message( $conv_id, $message_id );
+		if ( ! $message ) {
+			return;
+		}
+		$meta = json_decode( (string) ( $message['meta'] ?? '' ), true );
+		$meta = is_array( $meta ) ? $meta : [];
+
+		$stored                 = $meta[ self::META_KEY ] ?? [];
+		$meta[ self::META_KEY ] = self::dedupe(
+			array_merge(
+				is_array( $stored ) ? $stored : [],
+				[
+					[
+						'action'  => $action,
+						'post_id' => $post_id,
+					],
+				]
+			)
+		);
+		$store->update_message_meta( $conv_id, $message_id, $meta );
+	}
+
+	/**
+	 * Drop the plan-to-message link, e.g. when the plan is dismissed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id Owner of the plan.
+	 * @param string $plan_id Plan id.
+	 * @return void
+	 */
+	public static function forget_plan_message( int $user_id, string $plan_id ): void {
+		\delete_transient( self::plan_message_key( $user_id, $plan_id ) );
+	}
+
+	/**
+	 * Transient key linking a plan to the assistant message that carried it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id Owner of the plan.
+	 * @param string $plan_id Plan id.
+	 * @return string
+	 */
+	private static function plan_message_key( int $user_id, string $plan_id ): string {
+		return "plume_plan_message_{$user_id}_{$plan_id}";
+	}
+}

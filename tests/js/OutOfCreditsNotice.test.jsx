@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import OutOfCreditsNotice from '../../src/shared/OutOfCreditsNotice';
+import { resetUsageBreakdownCache } from '../../src/shared/useUsageBreakdown';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
@@ -20,6 +21,7 @@ describe( 'OutOfCreditsNotice', () => {
 	let root;
 
 	beforeEach( () => {
+		resetUsageBreakdownCache();
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
 		root = createRoot( container );
@@ -181,5 +183,84 @@ describe( 'OutOfCreditsNotice', () => {
 				},
 			} )
 		);
+	} );
+	describe( 'what this month produced', () => {
+		const BREAKDOWN = {
+			months: [
+				{
+					month: '2026-11',
+					recorded: true,
+					features: {
+						chat: { credits: 0, actions: 0 },
+						generator: { credits: 120, actions: 12 },
+						seo: { credits: 0, actions: 0 },
+						images: { credits: 0, actions: 0 },
+					},
+					total: { credits: 120, actions: 12 },
+				},
+			],
+		};
+
+		beforeEach( () => {
+			apiFetch.mockReset();
+		} );
+
+		it( 'adds the produced line for users who can open Settings', async () => {
+			apiFetch.mockResolvedValue( { breakdown: BREAKDOWN } );
+
+			await act( async () => {
+				root.render(
+					<OutOfCreditsNotice
+						websiteUrl="https://wpaimind.com"
+						screen="generator"
+						settingsUrl="https://example.test/wp-admin/admin.php?page=plume-settings"
+					/>
+				);
+			} );
+
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/usage',
+			} );
+			expect(
+				container.querySelector( '.plume-out-of-credits-banner__text' )
+					.textContent
+			).toContain( 'This month on this site: 12 drafts.' );
+		} );
+
+		it( 'shows the notice without the line when the request fails', async () => {
+			apiFetch.mockRejectedValue( { status: 500 } );
+
+			await act( async () => {
+				root.render(
+					<OutOfCreditsNotice
+						websiteUrl="https://wpaimind.com"
+						screen="chat"
+						settingsUrl="https://example.test/settings"
+					/>
+				);
+			} );
+
+			expect( container.textContent ).toContain(
+				'You’ve used all of this month’s credits.'
+			);
+			expect( container.textContent ).not.toContain( 'on this site' );
+		} );
+
+		it( 'makes no request without a Settings URL (no manage_options)', async () => {
+			await act( async () => {
+				root.render(
+					<OutOfCreditsNotice
+						websiteUrl="https://wpaimind.com"
+						screen="chat"
+						settingsUrl=""
+					/>
+				);
+			} );
+
+			expect( apiFetch ).not.toHaveBeenCalledWith( {
+				path: '/plume/v1/usage',
+			} );
+			expect( container.textContent ).not.toContain( 'on this site' );
+		} );
 	} );
 } );

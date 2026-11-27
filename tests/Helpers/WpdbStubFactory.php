@@ -26,6 +26,7 @@ final class WpdbStubFactory {
 			public int    $rows_affected = 1;
 			public function prepare( string $sql, ...$args ): string { return $sql; }
 			public function query( string $sql ): int { return 1; }
+			public function get_var( string $sql ): ?string { return null; }
 			public function get_charset_collate(): string { return ''; }
 		};
 	}

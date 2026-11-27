@@ -22,6 +22,30 @@ class Schema {
 
 	private const PREFIX = 'plume_';
 
+	/**
+	 * Version of the table definitions below. Bump it whenever create_tables() changes,
+	 * so maybe_upgrade() re-runs dbDelta on sites that updated without re-activating.
+	 *
+	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DB_VERSION = 2;
+
+	/**
+	 * Option holding the DB_VERSION the tables were last created or upgraded with.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const VERSION_OPTION = 'plume_db_version';
+
+	/**
+	 * Transient set while a failed upgrade waits before maybe_upgrade() tries again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const RETRY_TRANSIENT = 'plume_db_upgrade_retry';
+
 	private const TABLES = [
 		'conversations' => 'conversations',
 		'messages'      => 'messages',
@@ -44,12 +68,13 @@ class Schema {
 	}
 
 	/**
-	 * Run on plugin activation via dbDelta().
+	 * Run on plugin activation via dbDelta(), and by maybe_upgrade().
 	 *
 	 * @since 1.0.0
-	 * @return void
+	 * @since NEXT_VERSION Adds messages.meta and records DB_VERSION; returns whether the tables are current.
+	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
-	public static function create_tables(): void {
+	public static function create_tables(): bool {
 		global $wpdb;
 		$charset = $wpdb->get_charset_collate();
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -78,10 +103,64 @@ class Schema {
             content         LONGTEXT        NOT NULL,
             model           VARCHAR(100)             DEFAULT NULL,
             tokens          INT UNSIGNED             DEFAULT NULL,
+            meta            LONGTEXT                 NULL,
             PRIMARY KEY (id),
             KEY conversation_id (conversation_id)
         ) {$charset};"
 		);
+
+		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without
+		// the column would stop every retry, so maybe_upgrade() tries again next time.
+		if ( ! self::has_column( 'messages', 'meta' ) ) {
+			return false;
+		}
+		update_option( self::VERSION_OPTION, self::DB_VERSION );
+		return true;
+	}
+
+	/**
+	 * Whether a plugin table has the given column.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name   Logical table name, see table().
+	 * @param string $column Column name.
+	 * @return bool
+	 */
+	private static function has_column( string $name, string $column ): bool {
+		global $wpdb;
+		// Schema introspection right after dbDelta: caching would defeat the check.
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', self::table( $name ), $column ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return null !== $found && '' !== $found;
+	}
+
+	/**
+	 * Bring the tables up to DB_VERSION on sites updated without re-activation.
+	 *
+	 * Plugin updates do not fire the activation hook, so new columns would otherwise
+	 * never be added. Hooked on init (admin and cron requests) and on rest_api_init
+	 * (REST_REQUEST is not defined yet on init), so a front-end visitor's request never
+	 * runs the ALTER. When current it costs one autoloaded option read. After a failed
+	 * attempt (the column is still missing) it waits an hour before trying again, so a
+	 * site without the ALTER privilege does not run dbDelta on every admin request.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function maybe_upgrade(): void {
+		if ( ! is_admin() && ! wp_doing_cron() && ! did_action( 'rest_api_init' ) ) {
+			return;
+		}
+		if ( (int) get_option( self::VERSION_OPTION, 0 ) >= self::DB_VERSION ) {
+			return;
+		}
+		if ( false !== get_transient( self::RETRY_TRANSIENT ) ) {
+			return;
+		}
+		if ( self::create_tables() ) {
+			delete_transient( self::RETRY_TRANSIENT );
+			return;
+		}
+		set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
 	}
 
 	/**

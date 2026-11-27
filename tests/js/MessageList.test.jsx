@@ -88,3 +88,48 @@ describe( 'MessageList — waiting for a reply', () => {
 		expect( status().textContent ).toBe( 'Thinking…' );
 	} );
 } );
+
+describe( 'MessageList — scrolling to the newest message', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	it( 'scrolls only the list, never its ancestors', () => {
+		const scrollIntoView = jest.fn();
+		window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+		// jsdom has no layout, so give the list a height to scroll to.
+		const heightSpy = jest
+			.spyOn( window.HTMLElement.prototype, 'scrollHeight', 'get' )
+			.mockReturnValue( 500 );
+
+		act( () => {
+			root.render(
+				<MessageList
+					messages={ [ { role: 'user', content: 'Hi' } ] }
+					isLoading={ false }
+				/>
+			);
+		} );
+
+		// scrollIntoView would also scroll the shell's clipped wrappers, which
+		// on iOS left blank space under the conversation.
+		expect( scrollIntoView ).not.toHaveBeenCalled();
+		expect(
+			container.querySelector( '.plume-messages' ).scrollTop
+		).toBe( 500 );
+
+		heightSpy.mockRestore();
+	} );
+} );

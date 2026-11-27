@@ -25,6 +25,86 @@ const EMPTY_FIELDS = {
 };
 
 /**
+ * One SEO field: a textarea that grows to fit its text, so a whole suggestion
+ * can be read on a phone instead of scrolling inside a one-line input.
+ *
+ * Single-line values (meta title, OG description, alt text) wrap visually but
+ * never hold a line break: Enter is ignored and pasted breaks become spaces.
+ *
+ * @param {Object}   props
+ * @param {string}   props.id           Field id, tied to the label.
+ * @param {string}   props.label        Visible label.
+ * @param {string}   props.value        Current value.
+ * @param {Function} props.onChange     Called with the new string value.
+ * @param {string}   props.className    Field classes.
+ * @param {number}   [props.limit]      Recommended length; shows a count when set.
+ * @param {boolean}  [props.singleLine] Keep the value on one line.
+ * @param {boolean}  [props.full]       Span both columns of the grid.
+ * @return {ReactElement}
+ */
+function SeoField( {
+	id,
+	label,
+	value,
+	onChange,
+	className,
+	limit,
+	singleLine = false,
+	full = false,
+} ) {
+	const ref = useRef( null );
+
+	// Reset to auto first so the box can shrink again when text is removed.
+	useEffect( () => {
+		const el = ref.current;
+		if ( ! el ) {
+			return;
+		}
+		el.style.height = 'auto';
+		el.style.height = `${ el.scrollHeight }px`;
+	}, [ value ] );
+
+	const isOver = limit && value.length > limit;
+
+	return (
+		<div className={ `plume-field${ full ? ' plume-field--full' : '' }` }>
+			<label htmlFor={ id } className="plume-field-label">
+				{ label }
+				{ limit && (
+					<span
+						className={ `plume-char-count${
+							isOver ? ' is-over' : ''
+						}` }
+					>
+						{ value.length } / { limit }
+					</span>
+				) }
+			</label>
+			<textarea
+				id={ id }
+				ref={ ref }
+				rows={ singleLine ? 1 : 3 }
+				className={ className }
+				value={ value }
+				onChange={ ( e ) =>
+					onChange(
+						singleLine
+							? e.target.value.replace( /\r?\n/g, ' ' )
+							: e.target.value
+					)
+				}
+				onKeyDown={ ( e ) => {
+					if ( singleLine && e.key === 'Enter' ) {
+						e.preventDefault();
+					}
+				} }
+				placeholder={ __( 'AI will generate this…', 'plume' ) }
+			/>
+		</div>
+	);
+}
+
+/**
  * Expanded work area for generating and applying SEO metadata to a post.
  *
  * Generates meta title, OG description, excerpt, and alt text in one request.
@@ -82,8 +162,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 	const editUrl = buildEditUrl( post.id );
 
-	const setField = ( key ) => ( e ) =>
-		setFields( ( f ) => ( { ...f, [ key ]: e.target.value } ) );
+	const setField = ( key ) => ( value ) =>
+		setFields( ( f ) => ( { ...f, [ key ]: value } ) );
 
 	const handleGenerate = async () => {
 		if ( hasGenerated && ! confirmReplace ) {
@@ -215,70 +295,41 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 			) }
 
 			<div className="plume-seo-fields-grid">
-				<div className="plume-field">
-					<label
-						htmlFor="seo-meta-title"
-						className="plume-field-label"
-					>
-						{ __( 'Meta title', 'plume' ) }
-						<span className="plume-char-count">
-							{ fields.meta_title.length } / 60
-						</span>
-					</label>
-					<input
-						id="seo-meta-title"
-						type="text"
-						className={ inputClass() }
-						value={ fields.meta_title }
-						onChange={ setField( 'meta_title' ) }
-						placeholder={ __( 'AI will generate this…', 'plume' ) }
-					/>
-				</div>
-
-				<div className="plume-field">
-					<label htmlFor="seo-og-desc" className="plume-field-label">
-						{ __( 'OG description', 'plume' ) }
-						<span className="plume-char-count">
-							{ fields.og_description.length } / 160
-						</span>
-					</label>
-					<input
-						id="seo-og-desc"
-						type="text"
-						className={ inputClass() }
-						value={ fields.og_description }
-						onChange={ setField( 'og_description' ) }
-						placeholder={ __( 'AI will generate this…', 'plume' ) }
-					/>
-				</div>
-
-				<div className="plume-field plume-field--full">
-					<label htmlFor="seo-excerpt" className="plume-field-label">
-						{ __( 'Excerpt', 'plume' ) }
-					</label>
-					<textarea
-						id="seo-excerpt"
-						className={ inputClass() }
-						value={ fields.excerpt }
-						onChange={ setField( 'excerpt' ) }
-						placeholder={ __( 'AI will generate this…', 'plume' ) }
-						rows={ 3 }
-					/>
-				</div>
-
-				<div className="plume-field plume-field--full">
-					<label htmlFor="seo-alt-text" className="plume-field-label">
-						{ __( 'Featured image alt text', 'plume' ) }
-					</label>
-					<input
-						id="seo-alt-text"
-						type="text"
-						className={ inputClass() }
-						value={ fields.alt_text }
-						onChange={ setField( 'alt_text' ) }
-						placeholder={ __( 'AI will generate this…', 'plume' ) }
-					/>
-				</div>
+				<SeoField
+					id="seo-meta-title"
+					label={ __( 'Meta title', 'plume' ) }
+					limit={ 60 }
+					singleLine
+					className={ inputClass() }
+					value={ fields.meta_title }
+					onChange={ setField( 'meta_title' ) }
+				/>
+				<SeoField
+					id="seo-og-desc"
+					label={ __( 'OG description', 'plume' ) }
+					limit={ 160 }
+					singleLine
+					className={ inputClass() }
+					value={ fields.og_description }
+					onChange={ setField( 'og_description' ) }
+				/>
+				<SeoField
+					id="seo-excerpt"
+					label={ __( 'Excerpt', 'plume' ) }
+					full
+					className={ inputClass() }
+					value={ fields.excerpt }
+					onChange={ setField( 'excerpt' ) }
+				/>
+				<SeoField
+					id="seo-alt-text"
+					label={ __( 'Featured image alt text', 'plume' ) }
+					full
+					singleLine
+					className={ inputClass() }
+					value={ fields.alt_text }
+					onChange={ setField( 'alt_text' ) }
+				/>
 			</div>
 
 			{ outOfCredits && (

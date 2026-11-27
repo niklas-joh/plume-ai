@@ -13,10 +13,16 @@
    admin bar, so its wrappers must not add their own height or scroll.
    Scoped by the Screen layout class, not a page hook class: the hook suffix is
    derived from the translated menu title, and the old `.toplevel_page_plume`
-   rule hit the Dashboard (the top-level page), not Chat. */
+   rule hit the Dashboard (the top-level page), not Chat.
+   `overflow: clip` (after its `hidden` fallback) on this and the shell's other
+   clipping wrappers: a `hidden` box can still be scrolled by script, and iOS
+   Safari scrolls them to keep the focused composer above the keyboard, leaving
+   an offset the user cannot scroll back (blank space below the conversation).
+   `clip` cannot be scrolled at all; only .plume-messages scrolls. */
 body:has(.plume-screen--app) #wpbody {
 	height: var(--plume-app-viewport);
 	overflow: hidden;
+	overflow: clip;
 }
 
 /* A flex column, so admin notices printed above the mount take their natural
@@ -29,6 +35,7 @@ body:has(.plume-screen--app) #wpbody-content {
 	height: 100%;
 	padding-bottom: 0;
 	overflow: hidden;
+	overflow: clip;
 }
 
 body:has(.plume-screen--app) #plume-chat {
@@ -53,6 +60,10 @@ body:has(.plume-screen--app) #wpfooter {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 
+	/* `clip` does not zero a grid row's content-based minimum as `hidden`
+	   does, so the one row is capped explicitly. */
+	grid-template-rows: minmax(0, 1fr);
+
 	/* Fills what the compact page header above leaves of the viewport; the
 	   viewport height itself is set once, on #wpbody. */
 	flex: 1;
@@ -62,6 +73,7 @@ body:has(.plume-screen--app) #wpfooter {
 	font-family: var(--font-sans);
 	font-size: var(--text-base);
 	overflow: hidden;
+	overflow: clip;
 
 	/* Anchor for the absolutely-positioned drawers and review drawer. */
 	position: relative;
@@ -317,7 +329,13 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-main {
 	display: flex;
 	flex-direction: column;
+
+	/* Explicit because `clip`, unlike `hidden`, keeps a grid item's automatic
+	   minimum size, which would let the conversation outgrow the shell. */
+	min-width: 0;
+	min-height: 0;
 	overflow: hidden;
+	overflow: clip;
 }
 
 /* ── Messages ── */

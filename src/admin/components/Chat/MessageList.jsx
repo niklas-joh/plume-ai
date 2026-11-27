@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
+import scrollToEnd from '../../../shared/scrollToEnd';
 
 // A turn can take up to a minute (several tool steps, each a provider call),
 // so the waiting text changes as the wait grows. Times are from the start of
@@ -44,7 +45,8 @@ function useWaitingText( isWaiting ) {
 /**
  * Scrollable list of message bubbles with a waiting indicator.
  *
- * Auto-scrolls to the bottom whenever `messages` or `isLoading` changes.
+ * Auto-scrolls the list (and nothing around it) to the bottom whenever
+ * `messages` or `isLoading` changes.
  *
  * While a reply is on its way, the indicator says what is happening and
  * reassures the user as the wait grows. The text lives in one status region
@@ -64,15 +66,15 @@ export default function MessageList( {
 	onRetry,
 	onPlanDismiss,
 } ) {
-	const bottomRef = useRef( null );
+	const listRef = useRef( null );
 	const waitingText = useWaitingText( isLoading );
 
 	useEffect( () => {
-		bottomRef.current?.scrollIntoView( { behavior: 'smooth' } );
+		scrollToEnd( listRef.current );
 	}, [ messages, isLoading ] );
 
 	return (
-		<div className="plume-messages">
+		<div className="plume-messages" ref={ listRef }>
 			{ messages.map( ( msg, i ) => (
 				<MessageBubble
 					key={ i }
@@ -111,7 +113,6 @@ export default function MessageList( {
 					{ waitingText }
 				</span>
 			</div>
-			<div ref={ bottomRef } />
 		</div>
 	);
 }

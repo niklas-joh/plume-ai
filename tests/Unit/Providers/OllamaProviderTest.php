@@ -86,4 +86,10 @@ class OllamaProviderTest extends TestCase {
 			$this->assertSame( 'http_request_failed', $e->get_error_code() );
 		}
 	}
+
+	public function test_image_message_is_null_because_ollama_models_are_not_known_to_see_images(): void {
+		$provider = new OllamaProvider( 'http://localhost:11434', 'llama3.2' );
+
+		$this->assertNull( $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' ) );
+	}
 }

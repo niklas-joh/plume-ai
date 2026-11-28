@@ -104,6 +104,32 @@ class GeminiProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Build a Gemini user message with an inline_data image part followed by the text.
+	 *
+	 * Uses `parts` so messages_to_contents() passes it through unchanged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text   Prompt text.
+	 * @param string $mime   Image MIME type.
+	 * @param string $base64 Base64-encoded image bytes.
+	 * @return array<string,mixed>
+	 */
+	public function image_message( string $text, string $mime, string $base64 ): ?array {
+		return [
+			'role'  => 'user',
+			'parts' => [
+				[
+					'inline_data' => [
+						'mime_type' => $mime,
+						'data'      => $base64,
+					],
+				],
+				[ 'text' => $text ],
+			],
+		];
+	}
+
+	/**
 	 * Return true if the provider can handle requests for the current user.
 	 *
 	 * Available when an API key is set (direct calls), or when the site is

@@ -394,4 +394,8 @@ class AbstractProviderTest extends TestCase {
 		$this->assertSame( 'custom', $event['model'] );
 		$this->assertSame( 3, $event['input_tokens'] );
 	}
+
+	public function test_image_message_defaults_to_null(): void {
+		$this->assertNull( $this->make_provider( 0 )->image_message( 'Describe it', 'image/jpeg', 'QUJD' ) );
+	}
 }

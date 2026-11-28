@@ -627,4 +627,74 @@ class GeminiProviderTest extends TestCase {
 			is_dir( $path ) ? rmdir( $path ) : unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
 		}
 	}
+
+	// ── Image input for alt text (#1155) ─────────────────────────────────────
+
+	public function test_image_message_builds_inline_data_parts_before_the_text(): void {
+		$message = ( new GeminiProvider( 'AIza-test' ) )->image_message( 'Describe it', 'image/gif', 'QUJD' );
+
+		$this->assertSame(
+			[
+				'role'  => 'user',
+				'parts' => [
+					[
+						'inline_data' => [
+							'mime_type' => 'image/gif',
+							'data'      => 'QUJD',
+						],
+					],
+					[ 'text' => 'Describe it' ],
+				],
+			],
+			$message
+		);
+	}
+
+	public function test_image_message_reaches_the_direct_request_body_unchanged(): void {
+		$this->mock_wpdb();
+		$captured = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured ) {
+			$captured = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'candidates'    => [ [ 'content' => [ 'parts' => [ [ 'text' => 'ok' ] ] ] ] ],
+					'usageMetadata' => [ 'promptTokenCount' => 1, 'candidatesTokenCount' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+		$provider = new GeminiProvider( 'AIza-test' );
+		$message  = $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' );
+		$provider->complete( new CompletionRequest( messages: [ $message ] ) );
+
+		$this->assertSame( [ $message ], $captured['contents'] );
+	}
+
+	public function test_image_message_reaches_the_proxy_unchanged(): void {
+		$this->mock_free_tier_proxy();
+		$captured = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured ) {
+			$captured = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'content' => 'ok',
+					'usage'   => [ 'input_tokens' => 1, 'output_tokens' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+
+		$provider = new GeminiProvider( '' );
+		$message  = $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' );
+		$provider->complete( new CompletionRequest( messages: [ $message ], metadata: [ 'feature' => 'seo' ] ) );
+
+		$this->assertSame( [ $message ], $captured['messages'] );
+	}
 }

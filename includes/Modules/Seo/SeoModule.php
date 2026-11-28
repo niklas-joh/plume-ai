@@ -351,10 +351,16 @@ class SeoModule {
 	 * Apply SEO metadata fields to a post and its featured image.
 	 *
 	 * Expects $fields with optional keys: 'excerpt', 'meta_title', 'og_description', 'alt_text'.
-	 * Returns an array with 'post_id' and 'updated' (list of applied field names).
+	 * Returns an array with 'post_id', 'updated' (list of applied field names) and
+	 * 'skipped' (field name => reason code, always a JSON object, '{}' when empty).
+	 *
+	 * Alt text reason codes: 'no_featured_image', 'image_missing' (the thumbnail is not
+	 * an attachment), 'cannot_edit_image' and 'save_failed' (the value read back after
+	 * saving differs, for example because another plugin changed it in a hook).
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
+	 * @since NEXT_VERSION Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -364,10 +370,11 @@ class SeoModule {
 	 *                                      sanitize_textarea_field() itself.
 	 * @param int                  $user_id Optional. User performing the change; defaults to the current user.
 	 *                                      Alt text is only written when this user may edit the attachment.
-	 * @return array<string,mixed>
+	 * @return array{post_id: int, updated: string[], skipped: object}
 	 */
 	public static function apply_for_post( int $post_id, array $fields, int $user_id = 0 ): array {
 		$updated = [];
+		$skipped = [];
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
@@ -396,18 +403,34 @@ class SeoModule {
 
 		$alt_text = $fields['alt_text'] ?? null;
 		if ( null !== $alt_text && '' !== $alt_text ) {
-			$thumb_id = \get_post_thumbnail_id( $post_id );
+			$thumb_id = (int) \get_post_thumbnail_id( $post_id );
 			$user_id  = 0 !== $user_id ? $user_id : \get_current_user_id();
-			// edit_post on the parent post does not grant rights over the attachment.
-			if ( $thumb_id && \user_can( $user_id, 'edit_post', $thumb_id ) ) {
+			if ( ! $thumb_id ) {
+				$skipped['alt_text'] = 'no_featured_image';
+			} elseif ( 'attachment' !== \get_post_type( $thumb_id ) ) {
+				$skipped['alt_text'] = 'image_missing';
+			} elseif ( ! \user_can( $user_id, 'edit_post', $thumb_id ) ) {
+				// edit_post on the parent post does not grant rights over the attachment.
+				$skipped['alt_text'] = 'cannot_edit_image';
+			} else {
 				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', $alt_text );
-				$updated[] = 'alt_text';
+				// Always read back: update_post_meta() is also false for an unchanged value,
+				// and a plugin hook can overwrite the value after a successful write (#1155).
+				\wp_cache_delete( $thumb_id, 'post_meta' );
+				$stored = (string) \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true );
+				if ( \wp_unslash( $alt_text ) === $stored ) {
+					$updated[] = 'alt_text';
+				} else {
+					$skipped['alt_text'] = 'save_failed';
+				}
 			}
 		}
 
 		return [
 			'post_id' => $post_id,
 			'updated' => $updated,
+			// An empty PHP array would encode as JSON [], so keep the reply an object.
+			'skipped' => (object) $skipped,
 		];
 	}
 
@@ -418,6 +441,7 @@ class SeoModule {
 	 * to apply_for_post() and returns the list of applied fields.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION The reply carries apply_for_post()'s 'skipped' map of field => reason code.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */

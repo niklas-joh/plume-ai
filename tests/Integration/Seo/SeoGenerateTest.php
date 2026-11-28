@@ -353,7 +353,88 @@ class SeoGenerateTest extends IntegrationTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertContains( 'alt_text', $response->get_data()['updated'] );
+		$this->assertSame( '{}', wp_json_encode( $response->get_data()['skipped'] ), 'Nothing skipped must still encode as a JSON object.' );
 		wp_cache_delete( $thumb_id, 'post_meta' );
 		$this->assertSame( 'A heron standing in shallow water', get_post_meta( $thumb_id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Verify that an author cannot save alt text on an administrator's image, and is told why.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_reports_cannot_edit_image_when_the_image_belongs_to_someone_else(): void {
+		$admin_id  = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$post_id   = self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_author' => $author_id,
+			]
+		);
+		$thumb_id  = self::factory()->attachment->create_object(
+			'admin.jpg',
+			0,
+			[
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => $admin_id,
+			]
+		);
+		update_post_meta( $post_id, '_thumbnail_id', $thumb_id );
+		wp_set_current_user( $author_id );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'  => $post_id,
+				'alt_text' => 'Should not be saved',
+			]
+		);
+
+		$data = $response->get_data();
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'alt_text', $data['updated'] );
+		$this->assertSame( 'cannot_edit_image', ( (array) $data['skipped'] )['alt_text'] ?? null );
+		$this->assertSame( '', get_post_meta( $thumb_id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Verify that a value overwritten by another plugin after saving is reported as save_failed.
+	 *
+	 * Decision-tree case (b) of #1155: the save reports success, but a hook changes
+	 * the value straight after, so the screen must not claim it was saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_reports_save_failed_when_another_plugin_blanks_the_value(): void {
+		wp_set_current_user( self::$editor_user_id );
+		[ $post_id, $thumb_id ] = $this->create_post_with_featured_image( self::$editor_user_id, 'attached' );
+
+		$blank = static function ( $meta_id, $object_id, $meta_key, $meta_value ) {
+			if ( '_wp_attachment_image_alt' === $meta_key && '' !== $meta_value ) {
+				update_post_meta( $object_id, '_wp_attachment_image_alt', '' );
+			}
+		};
+		add_action( 'added_post_meta', $blank, 10, 4 );
+		add_action( 'updated_post_meta', $blank, 10, 4 );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'  => $post_id,
+				'alt_text' => 'Overwritten by a hook',
+			]
+		);
+
+		remove_action( 'added_post_meta', $blank, 10 );
+		remove_action( 'updated_post_meta', $blank, 10 );
+
+		$data = $response->get_data();
+		$this->assertNotContains( 'alt_text', $data['updated'] );
+		$this->assertSame( 'save_failed', ( (array) $data['skipped'] )['alt_text'] ?? null );
 	}
 }

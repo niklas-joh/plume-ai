@@ -29,6 +29,13 @@ class SeoAltTextFromImageTest extends TestCase {
 	];
 
 	/**
+	 * How often the featured image's sizes were looked up, that is, a copy was started.
+	 *
+	 * @var int
+	 */
+	private int $image_reads = 0;
+
+	/**
 	 * Temporary uploads folder holding the featured image.
 	 *
 	 * @var string
@@ -203,8 +210,12 @@ class SeoAltTextFromImageTest extends TestCase {
 
 		// The featured image: a medium_large JPEG small enough to send as it is.
 		Functions\when( 'wp_get_upload_dir' )->justReturn( [ 'basedir' => $this->uploads ] );
+		$this->image_reads = 0;
 		Functions\when( 'image_get_intermediate_size' )->alias(
-			fn( $id, $size ) => 'medium_large' === $size ? [ 'path' => '2026/11/heron-768x512.jpg' ] : false
+			function ( $id, $size ) {
+				++$this->image_reads;
+				return 'medium_large' === $size ? [ 'path' => '2026/11/heron-768x512.jpg' ] : false;
+			}
 		);
 		Functions\when( 'get_attached_file' )->justReturn( false );
 		Functions\when( 'wp_get_image_mime' )->justReturn( $o['image_mime'] );
@@ -521,6 +532,46 @@ class SeoAltTextFromImageTest extends TestCase {
 		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true );
 
 		$this->assertCount( 1, $requests );
+		$this->assertSame( 'post', $result['alt_text_source'] );
+	}
+
+	/**
+	 * With nowhere to send the image, it is not read or resized at all.
+	 *
+	 * @return array<string, array{0: array<string, mixed>}>
+	 */
+	public static function sites_with_no_vision_provider(): array {
+		return [
+			'image provider disabled on the managed service' => [
+				[
+					'tier'       => 'free',
+					'keys'       => [],
+					'site_token' => 'site-token',
+					'enabled'    => [ 'claude' ],
+				],
+			],
+			'unknown image provider setting'                 => [ [ 'image_provider' => 'bogus' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider sites_with_no_vision_provider
+	 */
+	public function test_no_image_copy_is_made_without_a_provider_that_can_take_it( array $site ): void {
+		$this->stub_site(
+			array_merge(
+				$site,
+				[
+					'default' => 'ollama',
+					'replies' => [ self::ollama_reply( self::seo_json() ) ],
+				]
+			),
+			$requests
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true );
+
+		$this->assertSame( 0, $this->image_reads );
 		$this->assertSame( 'post', $result['alt_text_source'] );
 	}
 

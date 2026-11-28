@@ -260,10 +260,7 @@ class SeoModule {
 		$has_featured_image = $thumb_id > 0 && 'attachment' === \get_post_type( $thumb_id );
 
 		// Sending an image the user can never save alt text for would spend a credit for nothing.
-		$image  = $describe_image && $has_featured_image && \user_can( $user_id, 'edit_post', $thumb_id )
-			? SeoImagePayload::for_attachment( $thumb_id )
-			: null;
-		$locale = null !== $image ? self::post_locale( $post_id ) : '';
+		$wants_image = $describe_image && $has_featured_image && \user_can( $user_id, 'edit_post', $thumb_id );
 
 		$text_prompt = self::seo_prompt( $title, $excerpt, $content, "descriptive alt text for the featured image based on the post topic\n" );
 		$text_msg    = [
@@ -286,7 +283,13 @@ class SeoModule {
 			$factory  = new ProviderFactory( new ProviderSettings() );
 			$provider = $factory->make_default();
 
-			$image_msg = null !== $image
+			// Pick where the image goes first, so it is not read or resized for nothing.
+			$combined = $wants_image && null !== $provider->image_message( '', 'image/jpeg', '' );
+			$vision   = $combined ? $provider : ( $wants_image ? self::fallback_image_provider( $factory ) : null );
+			$image    = null !== $vision ? SeoImagePayload::for_attachment( $thumb_id ) : null;
+			$locale   = null !== $image ? self::post_locale( $post_id ) : '';
+
+			$image_msg = null !== $image && $combined
 				? $provider->image_message(
 					self::seo_prompt( $title, $excerpt, $content, 'alt text for the attached image. ' . self::alt_instructions( '', $locale ) . "\n" ),
 					$image['mime'],
@@ -319,8 +322,8 @@ class SeoModule {
 		$alt_text    = self::trim_alt_text( (string) ( $data['alt_text'] ?? '' ) );
 		$tokens_used = $response->total_tokens;
 
-		if ( null !== $image && null === $image_msg ) {
-			$alt = self::generate_alt_from_image( $factory, $image, $title, $locale, $metadata );
+		if ( null !== $image && null !== $vision && ! $combined ) {
+			$alt = self::generate_alt_from_image( $vision, $image, $title, $locale, $metadata );
 			if ( null !== $alt ) {
 				$alt_text        = $alt['alt_text'];
 				$alt_text_source = 'image';
@@ -427,7 +430,7 @@ class SeoModule {
 	 * The managed service hides the provider's own status: any provider failure,
 	 * a rejected image included, comes back as provider_unavailable. A direct call
 	 * shows the provider's HTTP 400. Credits, auth, registration and timeouts are
-	 * never retried.
+	 * never retried. The tier is the current user's, as in ProviderFactory::make_default().
 	 *
 	 * @since NEXT_VERSION
 	 * @param ProviderException $e       The failure.
@@ -445,23 +448,19 @@ class SeoModule {
 	/**
 	 * Ask the image provider for alt text when the default provider cannot see images.
 	 *
-	 * Any failure (an unknown provider setting included) returns null so the
-	 * post-based alt text is kept and Generate still succeeds.
+	 * Any failure returns null so the post-based alt text is kept and Generate still
+	 * succeeds.
 	 *
 	 * @since NEXT_VERSION
-	 * @param ProviderFactory                   $factory  Provider factory.
+	 * @param ProviderInterface                 $provider Image provider from fallback_image_provider().
 	 * @param array{mime:string, base64:string} $image    Image copy.
 	 * @param string                            $title    Post title, for context.
 	 * @param string                            $locale   Locale code of the post.
 	 * @param array<string,mixed>               $metadata Metadata shared with the main call.
 	 * @return array{alt_text:string, tokens_used:int}|null
 	 */
-	private static function generate_alt_from_image( ProviderFactory $factory, array $image, string $title, string $locale, array $metadata ): ?array {
+	private static function generate_alt_from_image( ProviderInterface $provider, array $image, string $title, string $locale, array $metadata ): ?array {
 		try {
-			$provider = self::fallback_image_provider( $factory );
-			if ( null === $provider ) {
-				return null;
-			}
 			$message = $provider->image_message(
 				'Write alt text for this image. ' . self::alt_instructions( $title, $locale ),
 				$image['mime'],
@@ -500,22 +499,31 @@ class SeoModule {
 	 * managed service no longer serves is checked here: the Worker would hand the request
 	 * to another provider whose format does not match the image part.
 	 *
+	 * The tier is the current user's, as in ProviderFactory::make_default(), so this
+	 * assumes generate_for_post() runs for the current user (true for REST and Chat).
+	 *
+	 * Any failure, an unknown image provider setting included, returns null: the
+	 * fallback must never fail the whole Generate.
+	 *
 	 * @since NEXT_VERSION
 	 * @param ProviderFactory $factory Provider factory.
-	 * @return ProviderInterface|null
-	 * @throws \InvalidArgumentException For an unknown image provider setting.
+	 * @return ProviderInterface|null Null when no image provider can take the image.
 	 */
 	private static function fallback_image_provider( ProviderFactory $factory ): ?ProviderInterface {
-		$provider = $factory->make_image_provider();
-		if ( ! $provider->is_available() ) {
+		try {
+			$provider = $factory->make_image_provider();
+			if ( ! $provider->is_available() || null === $provider->image_message( '', 'image/jpeg', '' ) ) {
+				return null;
+			}
+			$tier = TierManager::get_user_tier();
+			$slug = $provider->get_slug();
+			if ( $factory->is_managed_route( $slug, $tier ) && ! ManagedCatalogue::is_enabled( $slug, $tier ) ) {
+				return null;
+			}
+			return $provider;
+		} catch ( \Throwable $e ) {
 			return null;
 		}
-		$tier = TierManager::get_user_tier();
-		$slug = $provider->get_slug();
-		if ( $factory->is_managed_route( $slug, $tier ) && ! ManagedCatalogue::is_enabled( $slug, $tier ) ) {
-			return null;
-		}
-		return $provider;
 	}
 
 	/**

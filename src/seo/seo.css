@@ -100,3 +100,17 @@ textarea.plume-field-input {
 .plume-post-list__col--seo-status {
 	width: 130px;
 }
+
+/* One line per field that was not saved; no gap while the live region is empty. */
+.plume-seo-not-saved {
+	flex-direction: column;
+	align-items: flex-start;
+}
+
+.plume-seo-not-saved:empty {
+	margin: 0;
+}
+
+.plume-seo-not-saved p {
+	margin: 0;
+}

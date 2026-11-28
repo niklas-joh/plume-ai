@@ -25,6 +25,46 @@ const EMPTY_FIELDS = {
 };
 
 /**
+ * Message for a field the server did not save, from its reason code.
+ *
+ * Only alt text can be skipped today; unknown codes still get a plain message so
+ * this screen copes with reasons added on the server later.
+ *
+ * @param {string} field Field key from the `skipped` map.
+ * @param {string} code  Reason code.
+ * @return {string} Translated message.
+ */
+function skippedMessage( field, code ) {
+	if ( field !== 'alt_text' ) {
+		return __( 'A field was not saved.', 'plume' );
+	}
+	switch ( code ) {
+		case 'cannot_edit_image':
+			return __(
+				'Alt text not saved: you do not have permission to edit this image.',
+				'plume'
+			);
+		case 'no_featured_image':
+			return __(
+				'Alt text not saved: this post has no featured image.',
+				'plume'
+			);
+		case 'image_missing':
+			return __(
+				'Alt text not saved: the featured image could not be found.',
+				'plume'
+			);
+		case 'save_failed':
+			return __(
+				'Alt text not saved: WordPress did not keep the change. Another plugin may be changing it.',
+				'plume'
+			);
+		default:
+			return __( 'Alt text not saved.', 'plume' );
+	}
+}
+
+/**
  * One SEO field: a textarea that grows to fit its text, so a whole suggestion
  * can be read on a phone instead of scrolling inside a one-line input.
  *
@@ -128,6 +168,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ applying, setApplying ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
+	const [ notSaved, setNotSaved ] = useState( [] );
 
 	const yesButtonRef = useRef( null );
 
@@ -204,34 +245,38 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const handleApply = async () => {
 		setApplying( true );
 		setError( null );
+		setNotSaved( [] );
 		try {
-			await apiFetch( {
+			const reply = await apiFetch( {
 				url: `${ restUrl }/seo/apply`,
 				method: 'POST',
 				headers: { 'X-WP-Nonce': nonce },
 				data: { post_id: post.id, ...fields },
 			} );
-			// Mirror the { status, value } shape that PHP returns so the in-memory
-			// post object stays consistent with fresh REST responses. Use
-			// { status: 'empty', value: '' } for cleared fields so the badge
-			// reflects the user's deliberate removal rather than the previous state.
-			onUpdate( {
-				id: post.id,
-				plume_seo_status: {
-					meta_title: fields.meta_title
-						? { status: 'filled', value: fields.meta_title }
-						: { status: 'empty', value: '' },
-					og_description: fields.og_description
-						? { status: 'filled', value: fields.og_description }
-						: { status: 'empty', value: '' },
-					excerpt: fields.excerpt
-						? { status: 'filled', value: fields.excerpt }
-						: { status: 'empty', value: '' },
-					alt_text: fields.alt_text
-						? { status: 'filled', value: fields.alt_text }
-						: { status: 'empty', value: '' },
-				},
-			} );
+			const updated = Array.isArray( reply?.updated )
+				? reply.updated
+				: [];
+			// An older server sends [] for "nothing skipped"; Object.entries() reads both shapes.
+			const skipped = Object.entries( reply?.skipped ?? {} );
+
+			// Only what the server says it saved changes. The server never clears a
+			// field, so everything else keeps the status it had.
+			const status = { ...( post.plume_seo_status ?? {} ) };
+			for ( const key of updated ) {
+				if ( key in fields ) {
+					status[ key ] = { status: 'filled', value: fields[ key ] };
+				}
+			}
+			onUpdate( { id: post.id, plume_seo_status: status } );
+
+			if ( skipped.length > 0 ) {
+				setNotSaved(
+					skipped.map( ( [ field, code ] ) =>
+						skippedMessage( field, code )
+					)
+				);
+				return;
+			}
 			( onDone ?? onClose )();
 		} catch ( e ) {
 			setError( getErrorMessage( e, __( 'Apply failed.', 'plume' ) ) );
@@ -340,6 +385,16 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 				/>
 			) }
 			{ error && <p className="plume-work-error">{ error }</p> }
+			{ /* Always mounted: screen readers often skip a live region inserted already filled. */ }
+			<div
+				className="plume-work-warning plume-seo-not-saved"
+				role="status"
+				aria-live="polite"
+			>
+				{ notSaved.map( ( message ) => (
+					<p key={ message }>{ message }</p>
+				) ) }
+			</div>
 
 			<div className="plume-work-actions">
 				<a

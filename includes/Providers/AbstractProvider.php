@@ -34,6 +34,13 @@ abstract class AbstractProvider implements ProviderInterface {
 	private const RETRY_BASE_MS = 500; // Milliseconds.
 
 	/**
+	 * Image calls take longer than text completions, so they get their own timeout.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const IMAGE_TIMEOUT = 120;
+
+	/**
 	 * Run a completion request with automatic retry on retryable errors.
 	 *
 	 * @since 1.0.0
@@ -183,6 +190,19 @@ abstract class AbstractProvider implements ProviderInterface {
 	 */
 	protected function telemetry_image_model(): string {
 		return '';
+	}
+
+	/**
+	 * Resolve the HTTP timeout for an image generation call.
+	 *
+	 * Image generation is slower than text completion, so it uses the larger of the
+	 * default HTTP timeout and IMAGE_TIMEOUT.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int Timeout in seconds.
+	 */
+	protected function image_timeout(): int {
+		return max( PLUME_HTTP_TIMEOUT, self::IMAGE_TIMEOUT );
 	}
 
 	/**

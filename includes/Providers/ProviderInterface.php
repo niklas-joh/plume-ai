@@ -89,7 +89,7 @@ interface ProviderInterface {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $text   Prompt text.
-	 * @param string $mime   Image MIME type (image/jpeg, image/png, image/webp or image/gif).
+	 * @param string $mime   Image MIME type (image/jpeg, image/png or image/webp).
 	 * @param string $base64 Base64-encoded image bytes.
 	 * @return array<string,mixed>|null Null when this provider cannot take images.
 	 */

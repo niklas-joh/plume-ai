@@ -1,0 +1,255 @@
+{
+    "generated_from": "c046f9bb1ad3ca442d273fb266f9d515c6227d9d",
+    "system": "You are an AI writing assistant. Follow these guidelines:\nDo not insert hyperlinks or URLs in generated content unless the user explicitly asks for one, or a tool result provides one. Never invent internal permalinks.\n\nTool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.",
+    "tools": [
+        {
+            "name": "chat_response",
+            "description": "Send a conversational reply to the user. Call this for every text response — acknowledgements, explanations, answers, summaries, and follow-ups. Do NOT call this when proposing a post update or creation via plan_update or plan_post — those tools have an analysis field that is shown to the user as your message instead.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string",
+                        "description": "The reply to display to the user."
+                    }
+                },
+                "required": [
+                    "message"
+                ]
+            }
+        },
+        {
+            "name": "get_recent_posts",
+            "description": "Get a list of recent posts from the WordPress site. Each post includes its real `permalink` — use that verbatim when linking to a post; never construct or guess the URL.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "post_type": {
+                        "type": "string",
+                        "description": "The post type to retrieve.",
+                        "default": "post"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "Number of posts to return (1–20).",
+                        "minimum": 1,
+                        "maximum": 20,
+                        "default": 5
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Post status filter.",
+                        "default": "publish"
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "get_post_content",
+            "description": "Get the full content of a specific WordPress post or page by ID. The response includes the real `permalink` — use that verbatim when linking to the post; never construct or guess the URL.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "post_id": {
+                        "type": "integer",
+                        "description": "The ID of the post to retrieve."
+                    }
+                },
+                "required": [
+                    "post_id"
+                ]
+            }
+        },
+        {
+            "name": "search_posts",
+            "description": "Search for posts or pages matching a keyword query. Each result includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "The search query string."
+                    },
+                    "post_type": {
+                        "type": "string",
+                        "description": "Post type to search within.",
+                        "default": "post"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "description": "Number of results to return.",
+                        "default": 5
+                    }
+                },
+                "required": [
+                    "query"
+                ]
+            }
+        },
+        {
+            "name": "plan_post",
+            "description": "Propose a new WordPress blog post or page for user approval. Call this tool whenever the user asks you to write, create, draft, or generate a post or page. Do NOT send a chat_response before or instead of this tool call. In a single call provide: analysis (a short explanation of what you're proposing — shown to the user as your reply), title, outline (brief summary for the approval card), and content (the complete post body in Markdown). Do not call chat_response for this flow. Do not call plan_post again.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "analysis": {
+                        "type": "string",
+                        "description": "1–2 sentences explaining what you're creating and why — shown to the user as your reply; keep it concise."
+                    },
+                    "title": {
+                        "type": "string",
+                        "description": "The post title."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "draft",
+                            "publish",
+                            "pending"
+                        ],
+                        "description": "Publication status."
+                    },
+                    "outline": {
+                        "type": "string",
+                        "description": "A brief summary of the post shown to the user on the approval card: key sections, topics, and angle. 1–3 sentences."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "The complete post body to publish when the user approves. Must be the full content, not an outline or summary. Write it in Markdown; it is converted to WordPress blocks automatically when applied. Do not add hyperlinks unless the user explicitly requested them."
+                    },
+                    "post_type": {
+                        "type": "string",
+                        "description": "Post type (e.g. post, page, product). Must be in the site's allowed post types."
+                    },
+                    "meta_fields": {
+                        "type": "object",
+                        "description": "Optional post meta key/value pairs to set (e.g. {\"_price\":\"9.99\",\"_sku\":\"ABC\"}). String values only.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "analysis",
+                    "title",
+                    "content"
+                ]
+            }
+        },
+        {
+            "name": "plan_update",
+            "description": "Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately — do NOT send a chat_response first to ask permission or share your review, and do NOT include the rewritten post body here. In a single call provide: analysis (your conversational review of the post — this IS your message to the user), post_id, and changes (a human-readable summary for the approval card). Immediately after this call returns, you MUST call submit_post_content with the complete rewritten post body — it is the only tool available to you on that next turn. Do not call chat_response for this flow.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "analysis": {
+                        "type": "string",
+                        "description": "2–3 sentences summarising what you found and what you're changing — shown to the user as your message; keep it concise."
+                    },
+                    "post_id": {
+                        "type": "integer",
+                        "description": "The ID of the post to update."
+                    },
+                    "changes": {
+                        "type": "string",
+                        "description": "Human-readable summary of what is being changed. Shown to the user on the approval card (e.g. \"Made the intro punchier and tightened the conclusion\")."
+                    },
+                    "new_title": {
+                        "type": "string",
+                        "description": "The updated post title, if it is also changing. Omit if the title stays the same."
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "draft",
+                            "publish",
+                            "pending"
+                        ],
+                        "description": "New publication status, if changing."
+                    },
+                    "meta_fields": {
+                        "type": "object",
+                        "description": "Optional post meta key/value pairs to update (e.g. {\"_price\":\"9.99\"}). String values only.",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "analysis",
+                    "post_id",
+                    "changes"
+                ]
+            }
+        },
+        {
+            "name": "submit_post_content",
+            "description": "Submit the complete rewritten post body for the update you just proposed via plan_update. Call this immediately after plan_update returns — it is the only tool you can call on this turn. Write the full post content in Markdown, not a diff or partial snippet; the entire response budget for this turn is reserved for it, so do not add commentary — the analysis you already gave in plan_update is shown to the user as your message.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "post_id": {
+                        "type": "integer",
+                        "description": "The ID of the post being updated — must match the post_id given to plan_update."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "The complete updated post content. Must be the full post body, not a diff or partial snippet. Write it in Markdown; it is converted to WordPress blocks automatically when applied. Do not add hyperlinks unless the user explicitly requested them. If links already exist in the post, keep them unless asked to remove or change them."
+                    }
+                },
+                "required": [
+                    "post_id",
+                    "content"
+                ]
+            }
+        },
+        {
+            "name": "get_pages",
+            "description": "Get a list of pages on the WordPress site. Each page includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "description": "Number of pages to return.",
+                        "default": 10
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "get_site_info",
+            "description": "Get general information about the WordPress site",
+            "input_schema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "generate_seo_meta",
+            "description": "Generate and apply SEO metadata (meta title, OG description, excerpt, featured-image alt text) for a WordPress post. On the Pro plan the metadata is generated by AI and applied to the post automatically. On the free tier, returns the post data so you can draft SEO suggestions manually and inform the user that automatic application is available on the Pro plan.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "post_id": {
+                        "type": "integer",
+                        "description": "The ID of the post to optimise."
+                    }
+                },
+                "required": [
+                    "post_id"
+                ]
+            }
+        }
+    ],
+    "single_use_tools": [
+        "plan_post",
+        "plan_update",
+        "submit_post_content"
+    ],
+    "max_tool_iterations": 5,
+    "max_tokens": 8192
+}

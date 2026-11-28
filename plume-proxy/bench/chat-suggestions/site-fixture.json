@@ -1,0 +1,153 @@
+{
+	"note": "Fake gardening blog for the #1135 harness. Not real content; result shapes mirror includes/Tools/ToolExecutor.php.",
+	"site": {
+		"name": "Small Plot Gardening",
+		"description": "Growing more in less space",
+		"url": "https://smallplot.example",
+		"wp_version": "6.9",
+		"active_theme": "Twenty Twenty-Five"
+	},
+	"posts": [
+		{
+			"id": 101,
+			"title": "Growing tomatoes on a balcony",
+			"slug": "growing-tomatoes-on-a-balcony",
+			"date": "2026-10-28 08:30:00",
+			"status": "publish",
+			"type": "post",
+			"paragraphs": [
+				"A balcony is a better place for tomatoes than most people expect. Tomatoes want warmth, shelter from strong wind and at least six hours of direct sun, and a south- or west-facing balcony often gives them all three. The walls hold heat into the evening, the railings break the worst of the wind, and you can keep an eye on every plant while you drink your morning tea. What a balcony lacks is soil depth, so the whole game is about choosing the right varieties and giving their roots enough room.",
+				"Start with the variety. Tall cordon tomatoes such as 'Sungold' or 'Gardener's Delight' can work if you have a sturdy cane and a sheltered corner, but bush and tumbling types are far easier. 'Tumbling Tom', 'Red Robin' and 'Maskotka' stay compact, need little or no pinching out and crop heavily in a large pot or a hanging basket. If you want slicing tomatoes for sandwiches, look for a determinate variety bred for containers rather than trying to tame a beefsteak that wants to grow two metres tall.",
+				"Container size matters more than anything else. A single cordon plant needs a pot of at least thirty litres, and bush types do best in twenty litres or more. Small pots dry out within hours on a hot afternoon, and a tomato that wilts and recovers again and again will split its fruit and drop its flowers. Grow bags are cheap but shallow; if you use them, cut the bag in half, stand each half on end and plant one tomato in each to double the root run. Whatever you choose, make sure there are drainage holes and raise the pot slightly on feet so water can escape.",
+				"Use a good peat-free multipurpose compost mixed with a few handfuls of well-rotted manure or garden compost. Avoid garden soil, which compacts in containers and can carry disease. Plant deeply: tomatoes grow roots along any buried stem, so set each plant so the lowest leaves sit just above the surface. Wait until night temperatures stay above ten degrees, usually late May in most of the country, and harden plants off for a week first by putting them out during the day and bringing them in at night.",
+				"Watering is where balcony tomatoes succeed or fail. Water deeply and regularly rather than a little every time you pass. In midsummer a large pot may need watering every morning, and on very hot days again in the evening. Inconsistent watering leads to blossom end rot, the leathery black patch on the base of the fruit, which is caused by a shortage of calcium reaching the fruit rather than a shortage of calcium in the compost. A self-watering pot or a simple reservoir made from an upturned bottle can take a lot of the stress out of the routine, especially if you go away for a weekend.",
+				"Once the first truss of flowers has set fruit, feed every week with a high-potash tomato feed, following the dilution on the bottle. Too much nitrogen gives you lush leaves and few tomatoes. Cordon varieties need their side shoots pinched out as they appear in the joint between the main stem and a leaf; bush varieties can be left alone. Tie stems loosely to their support with soft twine every week or so, because a sudden gust can snap a heavily laden stem in a moment.",
+				"Pollination is usually not a problem outdoors, but on an enclosed balcony with few insects it helps to give the plants a gentle shake or tap the flower trusses on a warm, dry morning. This releases the pollen and noticeably improves fruit set. Removing a few lower leaves once the plant is established improves air flow and reduces the risk of blight, which spreads in warm, humid weather and is the most common reason tomato plants collapse in late summer.",
+				"Pick the fruit as soon as it is fully coloured and slightly soft to the touch, and keep picking to encourage the plant to ripen more. At the end of the season, when nights turn cold, pinch out the growing tip so the plant puts its energy into the fruit already on the vine. Green tomatoes left at the end can be ripened indoors in a drawer with a banana, or turned into chutney. A handful of well-chosen plants on a balcony can easily give you several kilograms of tomatoes over a summer, and they will taste better than anything you can buy."
+			],
+			"seo": {
+				"meta_title": "Growing tomatoes on a balcony: a small-space guide",
+				"og_description": "Choose compact varieties, big pots and steady watering to grow a heavy crop of tomatoes on even a small balcony.",
+				"excerpt": "How to grow tomatoes on a balcony, from choosing compact varieties to watering, feeding and picking.",
+				"alt_text": "Cherry tomatoes ripening in a pot on a sunny balcony"
+			}
+		},
+		{
+			"id": 102,
+			"title": "Starting seeds indoors",
+			"slug": "starting-seeds-indoors",
+			"date": "2026-10-14 09:00:00",
+			"status": "publish",
+			"type": "post",
+			"paragraphs": [
+				"Starting seeds indoors gives you a head start on the season, a wider choice of varieties than any garden centre offers, and the quiet pleasure of watching a windowsill turn green in late winter. It is also much cheaper than buying plug plants. All you really need is good light, a little warmth, clean containers and some patience, and most of the problems beginners run into come from getting one of those four things slightly wrong.",
+				"Timing is the first decision. Read the back of each packet and count back from your last expected frost date. Slow growers such as chillies, peppers and aubergines need a long season and can be sown as early as February. Tomatoes follow in March. Fast growers such as courgettes, squash and sweetcorn should wait until late April, because they grow quickly and become leggy and pot-bound if they are started too early. Sowing everything at once in February is the most common mistake, and it usually ends with a windowsill full of tall, pale seedlings and nowhere to put them.",
+				"Use fresh seed compost rather than multipurpose compost. Seed compost is finer and lower in nutrients, which young roots prefer. Fill modules or small pots, firm the surface gently, water from below by standing the tray in a shallow dish, and then sow. Most seeds should be covered with roughly twice their own depth of compost; very fine seeds such as lettuce or snapdragons can simply be pressed onto the surface. Label every row as you go. You will not remember which tray holds which tomato in three weeks' time.",
+				"Warmth helps germination, but light matters more once seedlings appear. A heated propagator or the top of a warm cupboard will bring up tomatoes and peppers quickly, but move the tray to the brightest place you have the moment the first green loops show. A south-facing windowsill is ideal in spring. If seedlings lean towards the glass, turn the tray every day. If they stretch tall and thin, they are short of light, and a simple LED grow light hung a short distance above the tray makes an enormous difference for very little electricity.",
+				"Water carefully. Overwatering kills more seedlings than drought, and the classic sign is damping off, when healthy-looking seedlings suddenly collapse at the base. Water from below, let the surface dry slightly between waterings, use clean pots and trays, and keep air moving with a slightly open window on mild days. Tap water is fine for most seedlings; water butts can carry the fungi that cause damping off, so save rainwater for older plants.",
+				"When seedlings have their first pair of true leaves, the ones that look like a miniature version of the adult plant, it is time to prick them out into individual pots. Hold each seedling by a leaf, never by the stem, which bruises easily, and ease the roots out with a pencil or a plant label. Replant tomatoes deeper than they were growing; most other seedlings should sit at the same level. Water them in and keep them out of strong sun for a day or two while they recover.",
+				"Before planting out, seedlings raised indoors need to harden off. Over seven to ten days, put them outside in a sheltered spot during the day and bring them in at night, gradually increasing the time they spend outdoors. A cold frame makes this much easier. Skipping this step exposes soft leaves to wind, cold and strong ultraviolet light all at once, and even sturdy plants can be badly checked or scorched.",
+				"Finally, keep notes. Write down what you sowed, when it germinated, how it grew and when you planted it out. After two or three seasons these notes become the most useful gardening book you own, because they describe your own windowsill, your own climate and your own mistakes. Starting seeds indoors is a skill that improves every year, and the reward is a garden full of plants you raised yourself."
+			]
+		},
+		{
+			"id": 103,
+			"title": "Winter care for potted plants",
+			"slug": "winter-care-for-potted-plants",
+			"date": "2026-09-30 10:15:00",
+			"status": "publish",
+			"type": "post",
+			"paragraphs": [
+				"Plants in pots face a much harder winter than the same plants growing in the ground. Soil in a border insulates roots and drains away excess water, while a pot exposes the roots to the cold on every side and can turn into a block of ice or a waterlogged bucket. With a little preparation in autumn, though, most hardy container plants come through even a cold winter in good shape, and tender ones can be protected or brought indoors.",
+				"The first job is to sort your pots into groups. Fully hardy plants such as box, lavender, heathers and most conifers can stay outside, although they still benefit from some shelter. Borderline plants such as agapanthus, olive trees, cordylines and many salvias need protection from hard frost and winter wet. Tender plants such as pelargoniums, fuchsias, citrus and most succulents should come indoors before the first frost, into a cool, bright room, a porch or a frost-free greenhouse.",
+				"Drainage matters more than cold for many plants. Roots sitting in cold, wet compost rot far faster than roots in cold, dry compost. Raise pots onto feet or a couple of bricks so water drains freely, clear out any blocked holes, and move pots away from places where water collects, such as under a dripping gutter. Plants with silver or hairy leaves, like lavender and rosemary, are especially sensitive to winter wet and appreciate a spot against a house wall where the eaves keep off the worst of the rain.",
+				"Protect the roots from freezing. Grouping pots together in a sheltered corner keeps them a few degrees warmer, and wrapping the pots themselves in bubble wrap, hessian or an old blanket insulates the root ball. Wrap the pot rather than the plant unless the plant itself is tender. Terracotta pots can crack when wet compost freezes and expands, so either wrap them or move them somewhere they will stay drier. Frost-proof stamps on the base of a pot are worth checking when you buy.",
+				"For borderline plants with tender top growth, a double layer of horticultural fleece on cold nights makes a real difference. Remove it during mild spells so the plant does not sweat and grow mould underneath. Tree ferns need their crowns packed with straw, and the leaves of cordylines can be gathered up and tied loosely to protect the growing point. Never use plastic sheeting directly on foliage, as condensation forms underneath and freezes.",
+				"Water sparingly. Most plants are dormant or growing very slowly in winter and need far less water than in summer. Check pots every week or two by pushing a finger into the compost; water only when it is dry a few centimetres down, and do it in the morning on a mild day so the plant is not left sitting in wet compost overnight. Evergreens in pots are an exception and can suffer from drought during dry, windy spells, especially if they sit in a rain shadow under a wall.",
+				"Stop feeding in early autumn. Fertiliser encourages soft new growth that is easily damaged by frost. Resume feeding in spring once you see fresh growth. Similarly, hold off pruning most shrubs until spring; the old growth helps protect the plant, and cuts made in autumn can let in disease and frost damage. Deadheading and tidying away fallen leaves is fine and reduces the places where slugs and fungal problems can shelter.",
+				"Plants brought indoors need light and coolness more than warmth. A warm living room is too dry and too dark for most of them, and they respond by growing weak and attracting pests such as whitefly and spider mite. Keep them in the coolest bright room you have, check the undersides of leaves for pests every few weeks, and water very lightly. In spring, move them back outside gradually, just as you would harden off seedlings, and they will be ready for another season on the patio."
+			]
+		},
+		{
+			"id": 104,
+			"title": "Composting for small gardens",
+			"slug": "composting-for-small-gardens",
+			"date": "2026-09-16 08:00:00",
+			"status": "publish",
+			"type": "post",
+			"paragraphs": [
+				"Composting is one of the most useful things you can do in a small garden. It turns kitchen scraps and garden waste into a rich, crumbly material that improves any soil, reduces what goes to landfill and saves money on bags of compost. You do not need a large plot or a row of wooden bays to do it well. A single bin in a corner of a courtyard, or even a sealed system on a balcony, can deal with most of the waste a household produces.",
+				"Choose a system that fits your space. A standard plastic compost bin of around three hundred litres fits in a corner a metre square and is the simplest option for a small garden. Hot composters are insulated and work faster, which suits people with a steady supply of material. Wormeries are compact and excellent for kitchen scraps, producing both compost and a liquid feed. Bokashi bins, which ferment food waste in a sealed bucket, can sit under the sink and handle cooked food and small amounts of meat that ordinary bins should not take.",
+				"The secret of good compost is the balance between greens and browns. Greens are wet, soft, nitrogen-rich materials such as vegetable peelings, fruit scraps, coffee grounds, tea leaves and fresh grass cuttings. Browns are dry, tough, carbon-rich materials such as cardboard, paper, egg boxes, straw, dry leaves and woody prunings cut small. Aim for roughly equal volumes of each. Too many greens and the heap turns slimy and smelly; too many browns and it sits dry and does very little for months.",
+				"Small gardens produce plenty of greens from the kitchen but often too few browns, so keep a bag of torn cardboard or shredded paper beside the bin and add a handful every time you empty the caddy. Avoid glossy paper and anything with plastic tape. Do not add cooked food, meat, fish, dairy, pet waste from cats and dogs, diseased plants or perennial weeds with their roots, such as bindweed and couch grass, which can survive and spread when you use the compost.",
+				"Air and moisture keep the process going. The microbes that break down waste need oxygen, so mix the contents every few weeks with a garden fork or a compost aerator. The heap should feel as damp as a wrung-out sponge. If it is dry, add water or more greens; if it is soggy, mix in more browns. Placing the bin directly on soil rather than paving lets worms and other soil life move in, which speeds things up considerably.",
+				"Patience is part of the method. In a cool bin that is filled gradually, compost usually takes nine to twelve months to mature. You will know it is ready when it is dark brown, crumbly and smells pleasantly of earth, and when you can no longer recognise most of what went in. Woody bits and eggshells that have not broken down can be sieved out and returned to the bin to go round again.",
+				"Use your finished compost generously. Spread a layer five centimetres thick on borders in autumn or spring as a mulch, and the worms will draw it into the soil for you. Mix it into planting holes for shrubs and perennials, or blend it with bought compost for containers. Even a small amount improves soil structure, helps sandy soils hold water and heavy clay soils drain, and feeds the soil life that keeps plants healthy.",
+				"Common problems are easy to fix. A bad smell means too many greens or too little air, so add browns and mix. Fruit flies mean exposed food, so bury scraps under a layer of browns. Rats are attracted by cooked food and warm, dry, undisturbed bins, so keep to raw scraps, keep the contents moist and turn the heap regularly. With these habits, composting quickly becomes a simple routine, and a small garden can become almost self-sufficient in organic matter."
+			]
+		},
+		{
+			"id": 105,
+			"title": "Attracting pollinators to a small garden",
+			"slug": "attracting-pollinators-to-a-small-garden",
+			"date": "2026-09-02 07:45:00",
+			"status": "publish",
+			"type": "post",
+			"paragraphs": [
+				"Bees, hoverflies, butterflies and moths are essential for a productive garden, and a small plot can support far more of them than its size suggests. Many pollinators travel only short distances, so a courtyard full of the right flowers can become an important stepping stone between larger green spaces. The good news is that what pollinators want is simple: a long season of accessible flowers, somewhere to shelter and nest, and a garden free from unnecessary chemicals.",
+				"Flowers with an open, simple shape are the most useful. Single dahlias, cosmos, scabious, open roses and daisies of every kind let insects reach the nectar and pollen easily. Highly bred double flowers, with petals packed tightly together, often have little or no pollen and can be impossible for insects to feed from. When you buy plants, look for those labelled as good for pollinators, and choose single forms where you have the option.",
+				"Aim for something in flower from early spring to late autumn. Early bumblebee queens emerging in February and March need crocus, hellebores, pulmonaria and flowering currant. Late spring brings alliums, wallflowers and fruit blossom. Summer is easy, with lavender, catmint, marjoram and salvias. Late season flowers such as sedum, Michaelmas daisies and ivy flowers are vital for insects building up reserves before winter, and they are often missing from small gardens.",
+				"Herbs are some of the best plants for pollinators and earn their place twice over in a small space. Thyme, marjoram, chives, rosemary and sage all flower generously and are loved by bees. Let a few of them flower rather than cutting every stem for the kitchen. Even a window box of herbs on a balcony will attract a surprising number of visitors on a sunny afternoon.",
+				"Shelter and nesting sites matter as much as food. Many solitary bees nest in bare soil or in hollow stems. Leave a small patch of sunny ground unmulched, and leave the stems of perennials standing over winter rather than cutting everything back in autumn. A bee hotel made from bamboo canes or drilled wood can help mason bees, provided it is placed in full sun, kept dry and cleaned or replaced every couple of years to prevent disease.",
+				"Water is easily overlooked. A shallow dish filled with pebbles and topped up with rainwater gives bees and other insects somewhere to drink without drowning. Place it in a sheltered spot near flowering plants and clean it regularly. A small pond, even one made from a sunken washing-up bowl, will attract hoverflies and dragonflies and add another habitat to the garden.",
+				"Avoid pesticides wherever possible. Many insecticides harm pollinators directly, and even products aimed at specific pests can affect the insects that eat them. Encourage natural predators instead: ladybirds, lacewings, hoverfly larvae and birds will keep most aphid problems in check if given time. A little tolerance for nibbled leaves is a small price for a garden full of life.",
+				"Finally, think about the garden as a whole. Grouping plants of the same kind together creates larger patches of colour and scent that are easier for insects to find than single scattered plants. Planting in layers, with climbers, shrubs and ground cover, creates more shelter. Over a season or two you will notice the difference, as more insects arrive, more fruit sets on your tomatoes and beans, and the garden becomes busier and more rewarding to spend time in.",
+				"Night-flying moths are pollinators too, and they are often forgotten. Pale, scented flowers that open in the evening, such as honeysuckle, night-scented stock, evening primrose and jasmine, feed moths after dark and fill a small garden with fragrance on summer evenings. Avoiding bright outdoor lights near these plants helps, because artificial light confuses moths and draws them away from the flowers they would otherwise visit."
+			]
+		},
+		{
+			"id": 106,
+			"title": "Watering wisely in a dry summer",
+			"slug": "watering-wisely-in-a-dry-summer",
+			"date": "2026-08-19 07:30:00",
+			"status": "publish",
+			"type": "post",
+			"paragraphs": [
+				"Long dry spells are becoming a normal part of summer, and they test every gardener's watering habits. Watering well is not about using more water; it is about putting the right amount in the right place at the right time. A few changes to how and when you water can keep plants healthier through a drought while using far less water, which matters when hosepipe bans and higher bills are increasingly common.",
+				"Water in the early morning if you can. The soil is cool, evaporation is low, and plants have moisture available when the heat of the day arrives. Evening watering is the next best choice, though it can leave foliage damp overnight and encourage slugs. Watering in the middle of a hot day wastes much of the water to evaporation before it reaches the roots.",
+				"Water deeply and less often. A light sprinkle every day wets only the surface, encourages shallow roots and leaves plants more vulnerable when you miss a day. A thorough soaking once or twice a week in borders encourages roots to grow deeper, where the soil stays moist for longer. Aim the water at the base of the plant rather than over the leaves, and apply it slowly enough that it soaks in rather than running off.",
+				"Prioritise. Not every plant needs the same attention. New plantings, seedlings, containers and leafy vegetables need regular water. Established shrubs and trees rarely need watering except in prolonged drought. Lawns can be left to turn brown; grass is remarkably resilient and recovers quickly once rain returns. Directing your effort where it matters most saves both time and water.",
+				"Mulch makes a huge difference. A layer of compost, bark or even grass clippings five centimetres deep, spread over moist soil, reduces evaporation, keeps roots cool and suppresses weeds that compete for water. Apply mulch after a good soaking or after rain, never over dry soil, as it can stop light rain from reaching the roots. In containers, a layer of gravel or slate on the surface does the same job.",
+				"Collect and reuse water. A water butt connected to a downpipe fills quickly in a summer storm and gives you free rainwater, which most plants prefer to tap water. Grey water from washing up or the bath can be used on ornamental plants, provided it does not contain bleach or strong detergents; avoid using it on edible crops. Even the water used to rinse vegetables can go straight onto a pot by the door.",
+				"Choose tools that put water where it is needed. A watering can with a rose gives you control and makes it easy to see how much you are using. Seep hoses and drip irrigation deliver water slowly at soil level and can be connected to a timer for early morning watering. Sprinklers are the least efficient choice, losing a large share of their water to evaporation and wind.",
+				"Finally, plan for drier summers. Choose drought-tolerant plants such as lavender, rosemary, sedums, ornamental grasses and Mediterranean herbs for the sunniest, driest spots. Improve your soil with organic matter every year, as it holds water like a sponge. Group thirsty plants together so you can water them efficiently. A garden designed with dry weather in mind needs far less help to look good through the hottest weeks of the year.",
+				"Containers need special care in a drought, because they hold so little water and heat up quickly in the sun. Group pots together so they shade one another, move them out of the fiercest afternoon sun where you can, and stand them in saucers during heatwaves so they can draw up water they would otherwise lose. Glazed or plastic pots lose less water than unglazed terracotta, and adding water-retaining granules or extra compost when you repot helps them hold moisture for longer."
+			]
+		}
+	],
+	"pages": [
+		{
+			"id": 201,
+			"title": "About",
+			"slug": "about",
+			"date": "2025-03-01 12:00:00",
+			"status": "publish",
+			"type": "page",
+			"paragraphs": [
+				"Hello, and welcome to Small Plot Gardening. I started this blog after moving into a terraced house with a courtyard garden barely bigger than a dining table, and discovering how much could be grown in a space that small. Over the years the courtyard has filled with pots of tomatoes, herbs, salad leaves and flowers for the bees, and this blog is where I share what has worked, what has failed and what I would do differently next time.",
+				"Everything here is written for people gardening in small spaces: courtyards, balconies, patios and narrow town gardens. I garden organically, use peat-free compost and try to make the most of every square metre. If you have a question or a tip of your own, I would love to hear from you through the contact page."
+			]
+		},
+		{
+			"id": 202,
+			"title": "Contact",
+			"slug": "contact",
+			"date": "2025-03-01 12:05:00",
+			"status": "publish",
+			"type": "page",
+			"paragraphs": [
+				"You can get in touch by email at hello@smallplot.example. I read every message and try to reply within a week, although it can take longer in the busy months of spring. I am happy to answer questions about anything covered on the blog, but I cannot identify plant diseases from photographs or give advice on commercial growing."
+			]
+		}
+	]
+}

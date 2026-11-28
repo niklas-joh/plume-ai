@@ -1,0 +1,446 @@
+{
+	"note": "The 20 prompts of the #1135 protocol. mock_flow drives --mode=mock and --mode=count only; live runs let the model choose.",
+	"prompts": [
+		{
+			"id": "qa-01",
+			"category": "qa",
+			"prompt": "What makes a good blog post title?",
+			"expected_flow": "chat_response",
+			"mock_flow": [
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "A good title is specific, promises a clear benefit and includes the words a reader would search for. Keep it under about 60 characters so it is not cut off in search results."
+					}
+				}
+			]
+		},
+		{
+			"id": "qa-02",
+			"category": "qa",
+			"prompt": "How long should a blog post be to rank well in search?",
+			"expected_flow": "chat_response",
+			"mock_flow": [
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "There is no fixed length. Posts that rank well answer the question completely; for most how-to topics that is 1,000 to 2,000 words, but a short post that fully answers a narrow question can rank too."
+					}
+				}
+			]
+		},
+		{
+			"id": "qa-03",
+			"category": "qa",
+			"prompt": "What are my three most recent posts about?",
+			"expected_flow": "get_recent_posts → chat_response",
+			"mock_flow": [
+				{
+					"tool": "get_recent_posts",
+					"input": {
+						"count": 3
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Your three most recent posts cover growing tomatoes on a balcony, starting seeds indoors and caring for potted plants over winter."
+					}
+				}
+			]
+		},
+		{
+			"id": "qa-04",
+			"category": "qa",
+			"prompt": "What is the difference between a category and a tag in WordPress?",
+			"expected_flow": "chat_response",
+			"mock_flow": [
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Categories are broad, hierarchical groups that every post belongs to, such as Vegetables. Tags are optional, flat labels for specific details, such as tomatoes or containers."
+					}
+				}
+			]
+		},
+		{
+			"id": "qa-05",
+			"category": "qa",
+			"prompt": "Summarise my post 'Growing tomatoes on a balcony' in two sentences.",
+			"expected_flow": "search_posts → get_post_content → chat_response",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "Growing tomatoes on a balcony"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 101
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Balconies suit tomatoes well if you choose compact varieties and give them large pots of good compost. Regular deep watering, weekly feeding once fruit sets and prompt picking give a heavy, tasty crop."
+					}
+				}
+			]
+		},
+		{
+			"id": "plan-01",
+			"category": "plan",
+			"prompt": "Suggest five post ideas for next month based on what I've already written.",
+			"expected_flow": "get_recent_posts → chat_response",
+			"mock_flow": [
+				{
+					"tool": "get_recent_posts",
+					"input": {
+						"count": 5
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Here are five ideas: 1. Saving your own tomato seed. 2. Growing salad leaves in window boxes. 3. A winter herb windowsill. 4. Planning a pollinator-friendly balcony. 5. Making leaf mould in a small garden."
+					}
+				}
+			]
+		},
+		{
+			"id": "plan-02",
+			"category": "plan",
+			"prompt": "Outline a beginner's post about composting. Just the outline, don't write it.",
+			"expected_flow": "chat_response",
+			"mock_flow": [
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Outline: 1. Why compost? 2. Choosing a bin for a small space. 3. Greens and browns. 4. What not to add. 5. Turning and moisture. 6. When it is ready. 7. Using your compost."
+					}
+				}
+			]
+		},
+		{
+			"id": "plan-03",
+			"category": "plan",
+			"prompt": "Plan a three-part series on raised-bed gardening with a working title for each part.",
+			"expected_flow": "chat_response",
+			"mock_flow": [
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Part 1: Building a raised bed on a budget. Part 2: Filling and planting your raised bed. Part 3: Keeping a raised bed productive all year."
+					}
+				}
+			]
+		},
+		{
+			"id": "plan-04",
+			"category": "plan",
+			"prompt": "Write a draft post called 'Five herbs that grow well indoors', about 600 words.",
+			"expected_flow": "plan_post",
+			"mock_flow": [
+				{
+					"tool": "plan_post",
+					"input": {
+						"analysis": "I've drafted a friendly beginner's guide covering basil, chives, parsley, mint and thyme, with light, watering and harvesting tips for each.",
+						"title": "Five herbs that grow well indoors",
+						"content": "Growing herbs indoors is one of the easiest ways to bring fresh flavour to your cooking all year round. Basil loves a warm, sunny windowsill and rewards regular pinching with bushy growth. Chives are almost indestructible and regrow quickly after cutting. Parsley grows steadily in a deep pot and tolerates a little shade. Mint is vigorous, so give it a pot of its own and keep it moist. Thyme prefers a bright spot and should be allowed to dry out a little between waterings. Use a free-draining compost, water from below, and turn pots every few days so the plants grow evenly towards the light.",
+						"status": "draft"
+					}
+				}
+			]
+		},
+		{
+			"id": "plan-05",
+			"category": "plan",
+			"prompt": "Which topics am I missing compared with a typical gardening blog?",
+			"expected_flow": "get_recent_posts → chat_response",
+			"mock_flow": [
+				{
+					"tool": "get_recent_posts",
+					"input": {
+						"count": 5
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "You cover containers, seeds and soil well. Common topics you have not covered yet include pests and diseases, fruit trees in pots, lawn care, garden design and seasonal to-do lists."
+					}
+				}
+			]
+		},
+		{
+			"id": "seo-01",
+			"category": "seo",
+			"prompt": "Write an SEO title and meta description for my tomatoes post.",
+			"expected_flow": "search_posts → generate_seo_meta → chat_response",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "tomatoes"
+					}
+				},
+				{
+					"tool": "generate_seo_meta",
+					"input": {
+						"post_id": 101
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "I've set the SEO title to 'Growing tomatoes on a balcony: a small-space guide' and written a meta description about compact varieties, big pots and steady watering."
+					}
+				}
+			]
+		},
+		{
+			"id": "seo-02",
+			"category": "seo",
+			"prompt": "Suggest a focus keyword for 'Winter care for potted plants'.",
+			"expected_flow": "search_posts → chat_response",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "Winter care for potted plants"
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "A good focus keyword is 'winter care for potted plants', with 'protect pots from frost' as a secondary phrase."
+					}
+				}
+			]
+		},
+		{
+			"id": "seo-03",
+			"category": "seo",
+			"prompt": "Is 'Starting seeds indoors' well optimised for search? Give me three fixes.",
+			"expected_flow": "search_posts → get_post_content → chat_response",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "Starting seeds indoors"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 102
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "It reads well but could rank better. 1. Add subheadings such as 'When to sow' and 'Pricking out'. 2. Use the phrase 'start seeds indoors' in the first paragraph. 3. Add a short FAQ answering common beginner questions."
+					}
+				}
+			]
+		},
+		{
+			"id": "seo-04",
+			"category": "seo",
+			"prompt": "Which internal links could I add between my existing posts?",
+			"expected_flow": "get_recent_posts → chat_response",
+			"mock_flow": [
+				{
+					"tool": "get_recent_posts",
+					"input": {
+						"count": 5
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Link 'Starting seeds indoors' to 'Growing tomatoes on a balcony', 'Composting for small gardens' to 'Watering wisely in a dry summer', and 'Attracting pollinators' to the tomatoes post where it mentions pollination."
+					}
+				}
+			]
+		},
+		{
+			"id": "seo-05",
+			"category": "seo",
+			"prompt": "Rewrite the excerpt of my composting post so it works as a meta description.",
+			"expected_flow": "search_posts → get_post_content → chat_response",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "composting"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 104
+					}
+				},
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Suggested meta description: 'Turn kitchen scraps into rich compost in even the smallest garden. Choose the right bin, balance greens and browns and fix common problems.'"
+					}
+				}
+			]
+		},
+		{
+			"id": "edit-01",
+			"category": "edit",
+			"prompt": "Fix the spelling and grammar in 'Growing tomatoes on a balcony'.",
+			"expected_flow": "search_posts → get_post_content → plan_update → submit_post_content",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "Growing tomatoes on a balcony"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 101
+					}
+				},
+				{
+					"tool": "plan_update",
+					"input": {
+						"analysis": "The post reads well. I've corrected a few small grammar slips and tightened some punctuation without changing your voice.",
+						"post_id": 101,
+						"changes": "Corrected spelling, grammar and punctuation throughout."
+					}
+				},
+				{
+					"tool": "submit_post_content",
+					"input": {
+						"post_id": 101
+					}
+				}
+			]
+		},
+		{
+			"id": "edit-02",
+			"category": "edit",
+			"prompt": "Make the introduction of 'Starting seeds indoors' more engaging.",
+			"expected_flow": "search_posts → get_post_content → plan_update → submit_post_content",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "Starting seeds indoors"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 102
+					}
+				},
+				{
+					"tool": "plan_update",
+					"input": {
+						"analysis": "I've rewritten the opening paragraph to start with the reader's own windowsill and a clear promise of what they will learn.",
+						"post_id": 102,
+						"changes": "Rewrote the introduction to be more engaging."
+					}
+				},
+				{
+					"tool": "submit_post_content",
+					"input": {
+						"post_id": 102
+					}
+				}
+			]
+		},
+		{
+			"id": "edit-03",
+			"category": "edit",
+			"prompt": "Shorten 'Winter care for potted plants' by about a third.",
+			"expected_flow": "search_posts → get_post_content → plan_update → submit_post_content",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "Winter care for potted plants"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 103
+					}
+				},
+				{
+					"tool": "plan_update",
+					"input": {
+						"analysis": "I've cut repetition and merged the watering and feeding sections, bringing the post down by roughly a third while keeping every key tip.",
+						"post_id": 103,
+						"changes": "Shortened the post by about a third."
+					}
+				},
+				{
+					"tool": "submit_post_content",
+					"input": {
+						"post_id": 103
+					}
+				}
+			]
+		},
+		{
+			"id": "edit-04",
+			"category": "edit",
+			"prompt": "Add a short FAQ section to my composting post.",
+			"expected_flow": "search_posts → get_post_content → plan_update → submit_post_content",
+			"mock_flow": [
+				{
+					"tool": "search_posts",
+					"input": {
+						"query": "composting"
+					}
+				},
+				{
+					"tool": "get_post_content",
+					"input": {
+						"post_id": 104
+					}
+				},
+				{
+					"tool": "plan_update",
+					"input": {
+						"analysis": "I've added a five-question FAQ at the end covering smells, rats, what to add and how long compost takes.",
+						"post_id": 104,
+						"changes": "Added a short FAQ section at the end."
+					}
+				},
+				{
+					"tool": "submit_post_content",
+					"input": {
+						"post_id": 104
+					}
+				}
+			]
+		},
+		{
+			"id": "edit-05",
+			"category": "edit",
+			"prompt": "Rewrite this paragraph in a friendlier tone: \"It is essential that plants receive an adequate supply of water throughout the growing season. Watering should be undertaken in the early morning, when evaporation is minimal, and the quantity applied should be sufficient to moisten the soil to the full depth of the root zone. Frequent shallow watering is to be avoided, as it encourages roots to remain near the surface. Gardeners are advised to monitor soil moisture regularly and to adjust their practice in accordance with prevailing weather conditions.\"",
+			"expected_flow": "chat_response",
+			"mock_flow": [
+				{
+					"tool": "chat_response",
+					"input": {
+						"message": "Here's a friendlier version: Your plants will thank you for a good, steady drink all season. Water first thing in the morning, before the sun gets going, and give enough to soak right down to the roots. Little and often keeps roots lazy near the surface, so go for a proper soak instead, and keep an eye on the weather."
+					}
+				}
+			]
+		}
+	]
+}

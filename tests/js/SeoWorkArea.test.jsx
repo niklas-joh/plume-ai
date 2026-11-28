@@ -426,6 +426,120 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 	} );
 } );
 
+describe( 'SeoWorkArea: note when the alt text is not from the image', () => {
+	let container;
+	let root;
+
+	const NOTE =
+		'Suggested from the post, not the image. Check it matches the picture.';
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const generate = async ( reply ) => {
+		apiFetch.mockResolvedValue( {
+			meta_title: 'Title',
+			og_description: 'Description',
+			excerpt: 'Excerpt',
+			alt_text: 'A guess from the post',
+			...reply,
+		} );
+		await act( async () => {
+			root.render(
+				<SeoWorkArea
+					post={ POST }
+					onClose={ jest.fn() }
+					onUpdate={ jest.fn() }
+				/>
+			);
+		} );
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'button' ) )
+				.find( ( b ) => b.textContent.includes( 'Generate SEO' ) )
+				.click();
+		} );
+	};
+
+	const hint = () => container.querySelector( '.plume-field-hint' );
+
+	it( 'shows the note for a featured image when the alt text came from the post', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: true,
+		} );
+
+		expect( hint().textContent ).toBe( NOTE );
+		expect(
+			container
+				.querySelector( '#seo-alt-text' )
+				.getAttribute( 'aria-describedby' )
+		).toBe( hint().id );
+		expect( hint().id ).toBe( 'seo-alt-text-hint' );
+	} );
+
+	it( 'hides the note when the alt text came from the image', async () => {
+		await generate( {
+			alt_text_source: 'image',
+			has_featured_image: true,
+		} );
+
+		expect( hint() ).toBeNull();
+	} );
+
+	it( 'hides the note when the post has no featured image', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: false,
+		} );
+
+		expect( hint() ).toBeNull();
+	} );
+
+	it( 'hides the note once the user rewrites the alt text', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: true,
+		} );
+		const alt = container.querySelector( '#seo-alt-text' );
+		act( () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLTextAreaElement.prototype,
+				'value'
+			).set.call( alt, 'A heron I photographed' );
+			alt.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+
+		expect( hint() ).toBeNull();
+		expect( alt.hasAttribute( 'aria-describedby' ) ).toBe( false );
+	} );
+
+	it( 'gives the other fields no aria-describedby', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: true,
+		} );
+
+		for ( const id of [ 'seo-meta-title', 'seo-og-desc', 'seo-excerpt' ] ) {
+			expect(
+				container
+					.querySelector( `#${ id }` )
+					.hasAttribute( 'aria-describedby' )
+			).toBe( false );
+		}
+	} );
+} );
+
 describe( 'SeoWorkArea — fields readable on a phone', () => {
 	let container;
 	let root;

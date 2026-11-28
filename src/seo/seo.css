@@ -114,3 +114,10 @@ textarea.plume-field-input {
 .plume-seo-not-saved p {
 	margin: 0;
 }
+
+/* The field's own gap (--space-2) already spaces the note from the textarea. */
+.plume-field-hint {
+	color: var(--color-text-muted);
+	font-size: 12px;
+	margin: 0;
+}

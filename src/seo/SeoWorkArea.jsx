@@ -80,6 +80,7 @@ function skippedMessage( field, code ) {
  * @param {number}   [props.limit]      Recommended length; shows a count when set.
  * @param {boolean}  [props.singleLine] Keep the value on one line.
  * @param {boolean}  [props.full]       Span both columns of the grid.
+ * @param {string}   [props.hint]       Short help text shown under the field and read by screen readers.
  * @return {ReactElement}
  */
 function SeoField( {
@@ -91,6 +92,7 @@ function SeoField( {
 	limit,
 	singleLine = false,
 	full = false,
+	hint,
 } ) {
 	const ref = useRef( null );
 
@@ -105,6 +107,7 @@ function SeoField( {
 	}, [ value ] );
 
 	const isOver = limit && value.length > limit;
+	const hintId = hint ? `${ id }-hint` : undefined;
 
 	return (
 		<div className={ `plume-field${ full ? ' plume-field--full' : '' }` }>
@@ -125,6 +128,7 @@ function SeoField( {
 				ref={ ref }
 				rows={ singleLine ? 1 : 3 }
 				className={ className }
+				aria-describedby={ hintId }
 				value={ value }
 				onChange={ ( e ) =>
 					onChange(
@@ -140,6 +144,11 @@ function SeoField( {
 				} }
 				placeholder={ __( 'AI will generate this…', 'plume' ) }
 			/>
+			{ hint && (
+				<p id={ hintId } className="plume-field-hint">
+					{ hint }
+				</p>
+			) }
 		</div>
 	);
 }
@@ -169,6 +178,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ error, setError ] = useState( null );
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
 	const [ notSaved, setNotSaved ] = useState( [] );
+	// What Generate said about the alt text: where it came from, and the suggestion itself.
+	const [ altOrigin, setAltOrigin ] = useState( null );
 
 	const yesButtonRef = useRef( null );
 
@@ -228,6 +239,11 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 				excerpt: data.excerpt ?? '',
 				alt_text: data.alt_text ?? '',
 			} );
+			setAltOrigin( {
+				source: data.alt_text_source,
+				hasImage: Boolean( data.has_featured_image ),
+				suggestion: data.alt_text ?? '',
+			} );
 			setHasGenerated( true );
 		} catch ( e ) {
 			if ( isOutOfCreditsError( e ) ) {
@@ -284,6 +300,12 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 			setApplying( false );
 		}
 	};
+
+	// Once the user rewrites the suggestion, "suggested from the post" is no longer true.
+	const showAltNote =
+		altOrigin?.hasImage &&
+		altOrigin.source === 'post' &&
+		fields.alt_text === altOrigin.suggestion;
 
 	const inputClass = ( base = 'plume-field-input' ) =>
 		`${ base }${ hasGenerated ? ' is-generated' : '' }`;
@@ -374,6 +396,14 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 					className={ inputClass() }
 					value={ fields.alt_text }
 					onChange={ setField( 'alt_text' ) }
+					hint={
+						showAltNote
+							? __(
+									'Suggested from the post, not the image. Check it matches the picture.',
+									'plume'
+								)
+							: undefined
+					}
 				/>
 			</div>
 

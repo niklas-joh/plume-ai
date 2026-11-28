@@ -30,21 +30,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * path are not resolved, IPv6 and percent-encoded hosts return '', and IPv4 shorthand
  * (for example `0x7f.1`) is not normalised.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class SiteKey {
 
 	/**
 	 * Byte limit of an Analytics Engine index, as in the Worker.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const MAX_BYTES = 96;
 
 	/**
 	 * Normalise a site URL to its site key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $url Site URL.
 	 * @return string The key, or '' when the URL is not a usable http(s) URL.
 	 */
@@ -86,7 +86,7 @@ final class SiteKey {
 	 * that filter it (for example to add a language path) change both in the same way, so they
 	 * stay consistent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string The key, or ''.
 	 */
 	public static function current(): string {
@@ -100,7 +100,7 @@ final class SiteKey {
 	 * not join: a host that still starts with `www.` after one was stripped (for example
 	 * `www.www.example.com`), and a key cut at the byte limit right after a slash.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $key Candidate key.
 	 * @return bool
 	 */

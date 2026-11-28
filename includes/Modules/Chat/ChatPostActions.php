@@ -23,49 +23,49 @@ use Plume\DB\ConversationStore;
  * its current title and a post the user can no longer edit, or that was deleted,
  * drops out.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class ChatPostActions {
 
 	/**
 	 * Action recorded when generate_seo_meta wrote SEO fields to a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const SEO_APPLIED = 'seo_applied';
 
 	/**
 	 * Action recorded when a "New post" plan was executed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const POST_CREATED = 'post_created';
 
 	/**
 	 * Action recorded when an update plan was applied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const POST_UPDATED = 'post_updated';
 
 	/**
 	 * Every action the client knows how to offer next steps for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const ACTIONS = [ self::SEO_APPLIED, self::POST_CREATED, self::POST_UPDATED ];
 
 	/**
 	 * Most actions kept per message; one turn can call generate_seo_meta several times.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const MAX_PER_MESSAGE = 3;
 
 	/**
 	 * Key of the action list inside a message's meta.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const META_KEY = 'post_actions';
 
@@ -76,7 +76,7 @@ final class ChatPostActions {
 	 * a plan, whose own card or drawer is the next step. The `edit_post` check happens
 	 * in hydrate(), which every response goes through.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string              $tool   Tool name.
 	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
 	 * @return array{action:string,post_id:int}|null The action, or null when the call changed no post.
@@ -98,7 +98,7 @@ final class ChatPostActions {
 	/**
 	 * Keep only well-formed actions, the last one per action and post, at most MAX_PER_MESSAGE.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $actions Candidate list, e.g. decoded from a message's meta.
 	 * @return array<int, array{action:string,post_id:int}> Oldest first.
 	 */
@@ -129,7 +129,7 @@ final class ChatPostActions {
 	/**
 	 * Message meta holding the given actions.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<int, array{action:string,post_id:int}> $actions Actions to store.
 	 * @return array<string,mixed> Empty when there is nothing to store.
 	 */
@@ -141,7 +141,7 @@ final class ChatPostActions {
 	/**
 	 * Actions stored in a message row's meta column.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $meta Raw column value (JSON string or null).
 	 * @return array<int, array{action:string,post_id:int}>
 	 */
@@ -160,7 +160,7 @@ final class ChatPostActions {
 	 * get_the_title() runs wptexturize (an apostrophe arrives as `&#8217;`) and React
 	 * renders it as text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<int, array{action:string,post_id:int}> $actions Stored actions.
 	 * @param int                                          $user_id User the response is for; must be the
 	 *                                                              current user, as edit_url below is built
@@ -201,7 +201,7 @@ final class ChatPostActions {
 	 *
 	 * Lives as long as the plan transient itself (one hour).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int    $user_id    Owner of the plan and the conversation.
 	 * @param string $plan_id    Plan id.
 	 * @param int    $conv_id    Conversation id.
@@ -228,7 +228,7 @@ final class ChatPostActions {
 	 * Best effort: a plan from before this feature, an expired link, or a conversation
 	 * the user no longer owns records nothing; the plan has been applied either way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param ConversationStore $store   Message store.
 	 * @param int               $user_id User who executed the plan.
 	 * @param string            $plan_id Plan id.
@@ -277,7 +277,7 @@ final class ChatPostActions {
 	/**
 	 * Drop the plan-to-message link, e.g. when the plan is dismissed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int    $user_id Owner of the plan.
 	 * @param string $plan_id Plan id.
 	 * @return void
@@ -289,7 +289,7 @@ final class ChatPostActions {
 	/**
 	 * Transient key linking a plan to the assistant message that carried it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int    $user_id Owner of the plan.
 	 * @param string $plan_id Plan id.
 	 * @return string

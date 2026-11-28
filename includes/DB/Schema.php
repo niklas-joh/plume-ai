@@ -28,21 +28,21 @@ class Schema {
 	 *
 	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const DB_VERSION = 2;
 
 	/**
 	 * Option holding the DB_VERSION the tables were last created or upgraded with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const VERSION_OPTION = 'plume_db_version';
 
 	/**
 	 * Transient set while a failed upgrade waits before maybe_upgrade() tries again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const RETRY_TRANSIENT = 'plume_db_upgrade_retry';
 
@@ -71,7 +71,7 @@ class Schema {
 	 * Run on plugin activation via dbDelta(), and by maybe_upgrade().
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Adds messages.meta and records DB_VERSION; returns whether the tables are current.
+	 * @since 2.3.0 Adds messages.meta and records DB_VERSION; returns whether the tables are current.
 	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
 	public static function create_tables(): bool {
@@ -121,7 +121,7 @@ class Schema {
 	/**
 	 * Whether a plugin table has the given column.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $name   Logical table name, see table().
 	 * @param string $column Column name.
 	 * @return bool
@@ -143,7 +143,7 @@ class Schema {
 	 * attempt (the column is still missing) it waits an hour before trying again, so a
 	 * site without the ALTER privilege does not run dbDelta on every admin request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function maybe_upgrade(): void {

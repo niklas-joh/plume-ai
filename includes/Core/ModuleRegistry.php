@@ -27,7 +27,7 @@ class ModuleRegistry {
 	/**
 	 * Marker option set once maybe_migrate_defaults() has run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const DEFAULTS_MARKER = 'plume_modules_defaults_v2';
 
@@ -70,7 +70,7 @@ class ModuleRegistry {
 	 *
 	 * The autoloaded marker makes this a single cached option read once it has run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function maybe_migrate_defaults(): void {

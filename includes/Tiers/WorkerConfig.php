@@ -46,7 +46,7 @@ final class WorkerConfig {
 	 * shape on untrusted Worker responses; sharing one pattern keeps the accepted
 	 * shape from drifting between them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const MONTH_KEY_PATTERN = '/^\d{4}-(0[1-9]|1[0-2])$/';
 

@@ -26,7 +26,7 @@ use Plume\Telemetry\Telemetry;
  * `ai_request` usage event (a no-op unless Telemetry is active).
  *
  * @since 1.0.0
- * @since NEXT_VERSION generate_image() is final and wraps do_generate_image().
+ * @since 2.3.0 generate_image() is final and wraps do_generate_image().
  */
 abstract class AbstractProvider implements ProviderInterface {
 
@@ -64,6 +64,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * There is no retry, as before. The internal `turn_id` and `surface` options are
 	 * removed before the provider sees the options.
 	 *
+	 * @since 2.3.0
 	 * @since NEXT_VERSION Returns the image itself; saving it is up to the caller (ImageDrafts).
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options; `turn_id` groups the images of one request,
@@ -157,7 +158,8 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Perform the actual image generation call (no telemetry wrapper).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
+	 * @since NEXT_VERSION Returns a GeneratedImage instead of an attachment ID.
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options.
 	 * @return GeneratedImage
@@ -168,7 +170,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Which route a request takes, for usage events: 'proxy', 'byok' or 'ollama'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string
 	 */
 	protected function telemetry_route(): string {
@@ -178,7 +180,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Model ID used for image generation, for usage events ('' when unsupported).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string
 	 */
 	protected function telemetry_image_model(): string {
@@ -189,7 +191,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * Wrap a provider call with exponential back-off retry (max 3 attempts).
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Added the by-reference $attempts and $first_error_code parameters.
+	 * @since 2.3.0 Added the by-reference $attempts and $first_error_code parameters.
 	 * @param callable $callback          Provider call to retry.
 	 * @param int      $attempts          By reference: number of tries made.
 	 * @param string   $first_error_code  By reference: normalised error code of the first failed

@@ -23,14 +23,14 @@ use Plume\Core\ModuleRegistry;
  * user cannot open that screen or its module is off, so the palette offers
  * what the menu offers.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class CommandPalette {
 
 	/**
 	 * Script handle of the commands bundle.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var string
 	 */
 	public const HANDLE = 'plume-commands';
@@ -38,7 +38,7 @@ final class CommandPalette {
 	/**
 	 * Register WordPress hooks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -48,7 +48,7 @@ final class CommandPalette {
 	/**
 	 * Enqueue the commands bundle and its data for users who can edit posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
@@ -89,7 +89,7 @@ final class CommandPalette {
 	 * The URLs are nested, and wp_localize_script() only decodes top-level
 	 * scalars, so they use esc_url_raw() (see AdminMenu::flow_urls()).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param bool $post_editor Whether the current screen is the block-based post editor.
 	 * @return array{urls: array{chat: string, generator: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
 	 *         Screen URLs ('' when unavailable) and whether "Ask Plume" can open the editor sidebar.

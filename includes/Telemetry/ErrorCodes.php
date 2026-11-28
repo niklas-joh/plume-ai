@@ -23,14 +23,14 @@ use Plume\Providers\ProviderException;
  * the provider's raw error body, and the HTTP status. The exception message is never
  * read, because it can contain prompt text, keys or URLs.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class ErrorCodes {
 
 	/**
 	 * Every category an event may carry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var string[]
 	 */
 	public const LIST = [
@@ -55,7 +55,7 @@ final class ErrorCodes {
 	/**
 	 * Explicit error code => category.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	private const CODE_MAP = [
 		HttpTimeout::ERROR_CODE     => 'timeout',
@@ -78,7 +78,7 @@ final class ErrorCodes {
 	/**
 	 * Map a failure to its category.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param \Throwable $e The failure.
 	 * @return string One of LIST.
 	 */

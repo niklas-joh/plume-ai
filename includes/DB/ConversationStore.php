@@ -49,7 +49,7 @@ class ConversationStore {
 	 * $role must be 'user' or 'assistant'. $model is empty for user turns.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts `$meta`; retries without it when that insert fails.
+	 * @since 2.3.0 Accepts `$meta`; retries without it when that insert fails.
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
 	 * @param string $content         Message text; HTML-sanitised via wp_kses_post before storage.
@@ -90,7 +90,7 @@ class ConversationStore {
 	 *
 	 * Both ids are in the WHERE clause, so a message is only found in its own conversation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int $conversation_id Conversation the message belongs to.
 	 * @param int $message_id      Message row ID.
 	 * @return array<string, mixed>|null Message row, or null if not found.
@@ -112,7 +112,7 @@ class ConversationStore {
 	/**
 	 * Replace the meta stored with one message of a conversation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int   $conversation_id Conversation the message belongs to.
 	 * @param int   $message_id      Message row ID.
 	 * @param array $meta            JSON-serialisable data; an empty array clears it.

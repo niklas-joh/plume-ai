@@ -29,14 +29,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the site's last managed call; the limit itself is always enforced by the
  * Worker's 429.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class CreditStatus {
 
 	/**
 	 * The credit status for a user, or null when the site has no credit limit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int|null $user_id Defaults to the current user.
 	 * @return array{percent_used:int, is_low:bool, reset_at:string}|null Null when the site has no credit limit (pro_byok).
 	 */
@@ -50,7 +50,7 @@ final class CreditStatus {
 	 * Lets a caller that also needs the raw summary (the Usage screen, the
 	 * dashboards) read the user meta once instead of twice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<string, mixed> $usage Summary from UsageTracker::get_usage(); reads `used` and `limit`.
 	 * @return array{percent_used:int, is_low:bool, reset_at:string}|null Null when the site has no credit limit (pro_byok).
 	 */
@@ -78,7 +78,7 @@ final class CreditStatus {
 	 * a cold cache (up to 3 s, on every screen that localises this status), and its
 	 * remap to Claude only happens when the result here is already true.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return bool False for an own-key or Ollama default.
 	 */
 	private static function uses_managed_text_route(): bool {

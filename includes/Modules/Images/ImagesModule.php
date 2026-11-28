@@ -307,7 +307,7 @@ class ImagesModule {
 	 * least one succeeds, and 500 when all fail.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since NEXT_VERSION Returns drafts ({draft_id, url}); accepts post_id and turn_id.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response

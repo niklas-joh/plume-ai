@@ -437,4 +437,25 @@ class SeoGenerateTest extends IntegrationTestCase {
 		$this->assertNotContains( 'alt_text', $data['updated'] );
 		$this->assertSame( 'save_failed', ( (array) $data['skipped'] )['alt_text'] ?? null );
 	}
+
+	/**
+	 * Verify that a real uploaded image gives a small JPEG copy and leaves no temp files.
+	 *
+	 * Runs the real image editor, so the temp file clean-up is checked against the
+	 * extension change the editor makes on save.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_image_payload_makes_a_jpeg_copy_of_a_real_upload(): void {
+		$thumb_id = self::factory()->attachment->create_upload_object( ABSPATH . 'wp-admin/images/w-logo-blue.png', 0 );
+		$before   = glob( get_temp_dir() . 'plume-seo-alt*' );
+
+		$payload = \Plume\Modules\Seo\SeoImagePayload::for_attachment( $thumb_id );
+
+		$this->assertIsArray( $payload );
+		$this->assertSame( 'image/jpeg', $payload['mime'] );
+		$this->assertSame( 'image/jpeg', getimagesizefromstring( base64_decode( $payload['base64'] ) )['mime'] );
+		$this->assertSame( $before, glob( get_temp_dir() . 'plume-seo-alt*' ), 'Temp files must be deleted.' );
+	}
 }

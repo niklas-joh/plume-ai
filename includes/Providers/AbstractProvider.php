@@ -329,7 +329,7 @@ abstract class AbstractProvider implements ProviderInterface {
 				array_merge(
 					$this->common_event_props( $route, $error, $started_ns, $turn_id ),
 					[
-						'feature'          => in_array( $feature, [ 'chat', 'generator', 'seo' ], true ) ? $feature : 'other',
+						'feature'          => in_array( $feature, [ 'chat', 'generator', 'seo', 'images' ], true ) ? $feature : 'other',
 						'model'            => $this->telemetry_model( (string) $model ),
 						'first_error_code' => $first_error,
 						'input_tokens'     => null === $response || $zero_tokens ? 0 : $response->prompt_tokens,

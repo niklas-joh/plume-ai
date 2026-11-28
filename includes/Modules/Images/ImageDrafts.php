@@ -50,6 +50,20 @@ final class ImageDrafts {
 	public const TRANSIENT_PREFIX = 'plume_img_draft_';
 
 	/**
+	 * Maximum characters for a generated title or filename before truncation.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const TITLE_MAX_LENGTH = 60;
+
+	/**
+	 * Keep a truncated title at least this long before backing off to a boundary.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const TITLE_MIN_LENGTH = 20;
+
+	/**
 	 * Create a draft from a generated image.
 	 *
 	 * @since NEXT_VERSION
@@ -213,18 +227,31 @@ final class ImageDrafts {
 	 */
 	public static function filename_for( string $alt_text, string $post_title ): string {
 		foreach ( [ $alt_text, $post_title ] as $source ) {
-			$slug = \sanitize_title( $source );
-			if ( strlen( $slug ) > 60 ) {
-				$slug = substr( $slug, 0, 60 );
-				$cut  = strrpos( $slug, '-' );
-				$slug = false !== $cut && $cut > 20 ? substr( $slug, 0, $cut ) : $slug;
-			}
-			$slug = trim( $slug, '-' );
+			$slug = trim( self::truncate_on_boundary( \sanitize_title( $source ), '-' ), '-' );
 			if ( '' !== $slug ) {
 				return $slug;
 			}
 		}
 		return 'featured-image';
+	}
+
+	/**
+	 * Truncate a title-like string to {@see TITLE_MAX_LENGTH} characters, backing
+	 * off to the last $boundary character when that falls past {@see TITLE_MIN_LENGTH}
+	 * so the result is not cropped too hard. Multibyte-safe.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text     Text to truncate.
+	 * @param string $boundary Character to back off to (e.g. '-' for a slug, ' ' for a title).
+	 * @return string
+	 */
+	public static function truncate_on_boundary( string $text, string $boundary ): string {
+		if ( mb_strlen( $text ) <= self::TITLE_MAX_LENGTH ) {
+			return $text;
+		}
+		$cut = mb_substr( $text, 0, self::TITLE_MAX_LENGTH );
+		$pos = mb_strrpos( $cut, $boundary );
+		return false !== $pos && $pos > self::TITLE_MIN_LENGTH ? mb_substr( $cut, 0, $pos ) : $cut;
 	}
 
 	/**

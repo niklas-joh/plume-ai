@@ -43,6 +43,34 @@ class ImagesModule {
 	public const ALT_BRIEF_META = '_plume_image_alt_brief';
 
 	/**
+	 * Maximum number of draft images a single generate request may produce.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_IMAGE_COUNT = 3;
+
+	/**
+	 * Maximum alt-text length accepted by the REST route.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const ALT_TEXT_MAX_LENGTH = 250;
+
+	/**
+	 * Characters of post content sent to the prompt writer.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PROMPT_CONTENT_LIMIT = 2000;
+
+	/**
+	 * Token cap for the prompt-writing completion.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PROMPT_MAX_TOKENS = 400;
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -199,7 +227,7 @@ class ImagesModule {
 					'alt_text' => [
 						'required'          => false,
 						'type'              => 'string',
-						'maxLength'         => 250,
+						'maxLength'         => self::ALT_TEXT_MAX_LENGTH,
 						'sanitize_callback' => 'sanitize_text_field',
 						'default'           => '',
 					],
@@ -287,7 +315,7 @@ class ImagesModule {
 	public static function handle_generate( \WP_REST_Request $request ): \WP_REST_Response {
 		$prompt       = $request->get_param( 'prompt' );
 		$aspect_ratio = $request->get_param( 'aspect_ratio' );
-		$count        = max( 1, min( (int) $request->get_param( 'count' ), 3 ) );
+		$count        = max( 1, min( (int) $request->get_param( 'count' ), self::MAX_IMAGE_COUNT ) );
 		$post_id      = (int) $request->get_param( 'post_id' );
 		$user_id      = \get_current_user_id();
 
@@ -419,14 +447,14 @@ class ImagesModule {
 			);
 		}
 
-		$content = mb_substr( \wp_strip_all_tags( $post->post_content ), 0, 2000 );
+		$content = mb_substr( \wp_strip_all_tags( $post->post_content ), 0, self::PROMPT_CONTENT_LIMIT );
 		$ask     = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
 			. "The prompt describes one concrete visual scene: subject, setting, lighting and mood, in 2-4 sentences. No text, letters, logos or watermarks in the image.\n"
 			. "The alt text describes what the image shows in at most 125 characters.\n"
 			. "Return a JSON object with exactly two keys, \"prompt\" and \"alt_text\". Only valid JSON, no markdown fences or commentary.\n\n"
 			. "Post title: {$post->post_title}\n"
 			. "Excerpt: {$post->post_excerpt}\n"
-			. "Content (first 2000 chars): {$content}";
+			. 'Content (first ' . self::PROMPT_CONTENT_LIMIT . " chars): {$content}";
 
 		$req = new CompletionRequest(
 			messages:   [
@@ -436,7 +464,7 @@ class ImagesModule {
 				],
 			],
 			system:     'You are an art director who writes precise prompts for image generators.',
-			max_tokens: 400,
+			max_tokens: self::PROMPT_MAX_TOKENS,
 			metadata:   [
 				'feature' => 'images',
 				'post_id' => $post_id,
@@ -657,12 +685,10 @@ class ImagesModule {
 	 * @return string
 	 */
 	private static function short_title( string $alt_text ): string {
-		if ( mb_strlen( $alt_text ) <= 60 ) {
+		if ( mb_strlen( $alt_text ) <= ImageDrafts::TITLE_MAX_LENGTH ) {
 			return $alt_text;
 		}
-		$cut   = mb_substr( $alt_text, 0, 60 );
-		$space = mb_strrpos( $cut, ' ' );
-		return rtrim( false !== $space && $space > 20 ? mb_substr( $cut, 0, $space ) : $cut, ' ,.;:-' );
+		return rtrim( ImageDrafts::truncate_on_boundary( $alt_text, ' ' ), ' ,.;:-' );
 	}
 
 	/**

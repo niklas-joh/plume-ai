@@ -23,6 +23,12 @@ const IMAGE_KEY_MISSING = imageProvider?.hasKey === false;
 
 const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
 
+// Keep in step with ImagesModule::MAX_IMAGE_COUNT (server caps the request at this).
+const MAX_IMAGE_COUNT = 3;
+
+// Keep in step with ImagesModule::ALT_TEXT_MAX_LENGTH (the REST route's maxLength).
+const ALT_TEXT_MAX_LENGTH = 250;
+
 /**
  * A shared ID for the parallel requests of one batch, so usage statistics group them.
  *
@@ -305,7 +311,10 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 							{ __( 'Count', 'plume' ) }
 						</span>
 						<div className="plume-count-pills">
-							{ [ 1, 2, 3 ].map( ( n ) => (
+							{ Array.from(
+								{ length: MAX_IMAGE_COUNT },
+								( _, i ) => i + 1
+							).map( ( n ) => (
 								<button
 									key={ n }
 									className={ `plume-pill${
@@ -363,10 +372,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 							role="button"
 							tabIndex={ 0 }
 							aria-pressed={ selectedId === img.draft_id }
-							onKeyDown={ ( e ) =>
-								e.key === 'Enter' &&
-								setSelectedId( img.draft_id )
-							}
+							onKeyDown={ ( e ) => {
+								if ( e.key === 'Enter' || e.key === ' ' ) {
+									e.preventDefault();
+									setSelectedId( img.draft_id );
+								}
+							} }
 						>
 							<img
 								src={ img.url }
@@ -420,7 +431,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 						type="text"
 						className="plume-field-input"
 						value={ altText }
-						maxLength={ 250 }
+						maxLength={ ALT_TEXT_MAX_LENGTH }
 						placeholder={ __(
 							'Describe the image for people who cannot see it',
 							'plume'

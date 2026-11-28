@@ -239,50 +239,57 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				/>
 			</div>
 
-			<div className="plume-images-source">
-				<button
-					className="button"
-					onClick={ () => handleWrite( 'post' ) }
-					disabled={ busy }
-				>
-					{ writing === 'post' ? (
-						<>
-							<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
-							{ __( 'Writing…', 'plume' ) }
-						</>
-					) : (
-						__( 'Write from post', 'plume' )
-					) }
-				</button>
-				{ post.plume_has_alt_brief && (
-					<button
-						className="button"
-						onClick={ () => handleWrite( 'alt' ) }
-						disabled={ busy }
-					>
-						{ writing === 'alt' ? (
-							<>
-								<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
-								{ __( 'Loading…', 'plume' ) }
-							</>
-						) : (
-							__( 'Use alt text', 'plume' )
-						) }
-					</button>
-				) }
-			</div>
-
 			<div className="plume-images-prompt-row">
-				<textarea
-					className="plume-prompt-input"
-					placeholder={ __(
-						'Describe the image you want to generate…',
-						'plume'
-					) }
-					value={ prompt }
-					onChange={ ( e ) => setPrompt( e.target.value ) }
-					rows={ 4 }
-				/>
+				<div className="plume-images-prompt-col">
+					<textarea
+						className="plume-prompt-input"
+						placeholder={ __(
+							'Describe the image you want to generate…',
+							'plume'
+						) }
+						value={ prompt }
+						onChange={ ( e ) => setPrompt( e.target.value ) }
+						rows={ 4 }
+					/>
+					<div className="plume-images-source">
+						<button
+							className="button"
+							onClick={ () => handleWrite( 'post' ) }
+							disabled={ busy }
+						>
+							{ writing === 'post' ? (
+								<>
+									<Loader2
+										size={ 12 }
+										className="plume-spin"
+									/>{ ' ' }
+									{ __( 'Writing…', 'plume' ) }
+								</>
+							) : (
+								__( 'Write from post', 'plume' )
+							) }
+						</button>
+						{ post.plume_has_alt_brief && (
+							<button
+								className="button"
+								onClick={ () => handleWrite( 'alt' ) }
+								disabled={ busy }
+							>
+								{ writing === 'alt' ? (
+									<>
+										<Loader2
+											size={ 12 }
+											className="plume-spin"
+										/>{ ' ' }
+										{ __( 'Loading…', 'plume' ) }
+									</>
+								) : (
+									__( 'Use alt text', 'plume' )
+								) }
+							</button>
+						) }
+					</div>
+				</div>
 				<div className="plume-images-controls">
 					<div className="plume-control">
 						<label

@@ -262,4 +262,98 @@ class SeoGenerateTest extends IntegrationTestCase {
 			'alt_text must be written to _wp_attachment_image_alt on the featured image'
 		);
 	}
+
+	/**
+	 * Roles and featured image set-ups that must all save the alt text (#1155).
+	 *
+	 * The image is either attached to the post, unattached, or created by a real
+	 * upload, so the save path is checked for each way an image reaches a post.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function alt_text_save_variants(): array {
+		return [
+			'administrator, attached image' => [ 'administrator', 'attached' ],
+			'editor, attached image'        => [ 'editor', 'attached' ],
+			'author, attached image'        => [ 'author', 'attached' ],
+			'editor, unattached image'      => [ 'editor', 'unattached' ],
+			'author, unattached image'      => [ 'author', 'unattached' ],
+			'administrator, uploaded image' => [ 'administrator', 'uploaded' ],
+		];
+	}
+
+	/**
+	 * Create a post for the user with a featured image set up as the variant says.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id Owner of the post and of the image.
+	 * @param string $image   'attached', 'unattached' or 'uploaded'.
+	 * @return array{0: int, 1: int} Post ID and featured image ID.
+	 */
+	private function create_post_with_featured_image( int $user_id, string $image ): array {
+		$post_id = self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_author' => $user_id,
+			]
+		);
+
+		if ( 'uploaded' === $image ) {
+			$thumb_id = self::factory()->attachment->create_upload_object( ABSPATH . 'wp-admin/images/w-logo-blue.png', 0 );
+			wp_update_post(
+				[
+					'ID'          => $thumb_id,
+					'post_author' => $user_id,
+				]
+			);
+		} else {
+			$thumb_id = self::factory()->attachment->create_object(
+				'featured.jpg',
+				'attached' === $image ? $post_id : 0,
+				[
+					'post_mime_type' => 'image/jpeg',
+					'post_author'    => $user_id,
+				]
+			);
+		}
+		update_post_meta( $post_id, '_thumbnail_id', $thumb_id );
+
+		return [ $post_id, $thumb_id ];
+	}
+
+	/**
+	 * Verify that Apply all saves the alt text for each role and image set-up.
+	 *
+	 * Guards the save path reported in #1155: the value must be in the database
+	 * afterwards, read past the object cache.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider alt_text_save_variants
+	 * @param string $role  Role of the user applying the suggestions.
+	 * @param string $image How the featured image was added.
+	 * @return void
+	 */
+	public function test_apply_saves_alt_text_for_each_role_and_image_set_up( string $role, string $image ): void {
+		$user_id = self::factory()->user->create( [ 'role' => $role ] );
+		wp_set_current_user( $user_id );
+		[ $post_id, $thumb_id ] = $this->create_post_with_featured_image( $user_id, $image );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'        => $post_id,
+				'meta_title'     => 'Title',
+				'og_description' => 'Description',
+				'excerpt'        => 'Excerpt.',
+				'alt_text'       => 'A heron standing in shallow water',
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertContains( 'alt_text', $response->get_data()['updated'] );
+		wp_cache_delete( $thumb_id, 'post_meta' );
+		$this->assertSame( 'A heron standing in shallow water', get_post_meta( $thumb_id, '_wp_attachment_image_alt', true ) );
+	}
 }

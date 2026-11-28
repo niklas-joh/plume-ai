@@ -25,14 +25,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (EventSchemaTest keeps them identical). Add a value only together with its caller, and
  * deploy the Worker first: until the Worker knows a value, it stores ''.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class Surface {
 
 	/**
 	 * Every screen an AI request may report.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var string[]
 	 */
 	public const VALUES = [
@@ -50,7 +50,7 @@ final class Surface {
 	 * Case-sensitive and never throws. Also used as a REST `sanitize_callback`, so the
 	 * extra arguments WordPress passes (request, parameter name) are ignored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $value Raw value.
 	 * @return string One of VALUES, or ''.
 	 */
@@ -65,7 +65,7 @@ final class Surface {
 	 * ProxyClient::normalise deliberately own allow-list enforcement downstream, so this is
 	 * a pure shape helper, not a validator.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<string, mixed> $metadata Request metadata or provider options.
 	 * @return string The raw surface string, or ''.
 	 */
@@ -84,7 +84,7 @@ final class Surface {
 	 * `type` stays for the route schema only. No translated `description`: routes are
 	 * registered before translations matter, and no other Plume route arg has one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return array<string, mixed> Argument definition for register_rest_route().
 	 */
 	public static function rest_arg(): array {

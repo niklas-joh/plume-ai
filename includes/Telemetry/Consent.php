@@ -18,35 +18,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The option is autoloaded because Telemetry::refresh() reads it on every request.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class Consent {
 
 	/**
 	 * No choice has been made yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const UNSET = 'unset';
 
 	/**
 	 * The site owner agreed to share usage statistics.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const YES = 'yes';
 
 	/**
 	 * The site owner declined, or withdrew consent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const NO = 'no';
 
 	/**
 	 * Where a choice may be made.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var string[]
 	 */
 	public const SOURCES = [ 'onboarding', 'settings' ];
@@ -54,7 +54,7 @@ final class Consent {
 	/**
 	 * Return the stored choice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string One of UNSET, YES or NO.
 	 */
 	public static function get(): string {
@@ -70,7 +70,7 @@ final class Consent {
 	 * install ID and any queued events and stops the job; nothing is sent. Withdrawal
 	 * works whether or not telemetry is available on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $value  YES or NO. UNSET is never written.
 	 * @param string $source One of SOURCES.
 	 * @return bool False for an invalid value or source.

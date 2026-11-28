@@ -36,7 +36,7 @@ class ProxyClient {
 	/**
 	 * Option holding whether the site shares usage statistics with the managed service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const OPTION_SHARE_USAGE_STATS = 'plume_share_usage_stats';
 
@@ -46,7 +46,7 @@ class ProxyClient {
 	 * Defaults to true when the option was never saved, so the option name and the
 	 * default-true semantics live in exactly one place for every reader.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return bool True when the site shares statistics (the default), false when it has opted out.
 	 */
 	public static function shares_usage_stats(): bool {
@@ -58,7 +58,7 @@ class ProxyClient {
 	 *
 	 * Only the statistics are skipped; the Worker still counts credits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return array<string, string> The opt-out header when the site has opted out, otherwise empty.
 	 */
 	public static function stats_headers(): array {
@@ -76,8 +76,8 @@ class ProxyClient {
 	 * its credits still reaches the Worker and is rejected there with a 429.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Sends the 'surface' option to the Worker.
-	 * @since NEXT_VERSION Records the Worker's site-wide credits used (#1107).
+	 * @since 2.3.0 Sends the 'surface' option to the Worker.
+	 * @since 2.3.0 Records the Worker's site-wide credits used (#1107).
 	 * @param array<array{role: string, content: string}> $messages  Chat message history.
 	 * @param string                                      $feature  Feature tag the Worker uses for credit-cost lookup: 'chat', 'generator', or 'seo'. Image generation routes through generate_image() → post() directly and never reaches chat().
 	 * @param array<string, mixed>                        $options   Supports 'model', 'max_tokens', 'system', 'tools', 'timeout' (seconds; defaults to PLUME_HTTP_TIMEOUT), 'surface' (plugin screen, Surface::VALUES; statistics only).

@@ -35,70 +35,70 @@ use Plume\Tiers\TierManager;
  * duplicate a request's events (read-modify-write on one option), and a failed send
  * drops that batch.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class Telemetry {
 
 	/**
 	 * Consent option (autoloaded: read on every request).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const OPTION_CONSENT = 'plume_telemetry_consent';
 
 	/**
 	 * Random install ID option (not autoloaded).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const OPTION_INSTALL_ID = 'plume_install_id';
 
 	/**
 	 * Queue and timers: { queue: list<array>, last_ai_at: int, last_heartbeat_at: int } (not autoloaded).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const OPTION_STATE = 'plume_telemetry_state';
 
 	/**
 	 * First activation time, Unix seconds (not autoloaded).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const OPTION_ACTIVATED_AT = 'plume_activated_at';
 
 	/**
 	 * Hourly send job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const CRON_HOOK = 'plume_telemetry_send';
 
 	/**
 	 * Worker path, appended to TierConfig::get_proxy_url().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const ENDPOINT = '/v1/events';
 
 	/**
 	 * Batch envelope schema version.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const SCHEMA_VERSION = 2;
 
 	/**
 	 * Most events kept in the queue; the oldest are dropped first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const MAX_QUEUE = 100;
 
 	/**
 	 * Events per POST, chosen so one batch always fits the Worker's 16 KB body limit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const BATCH_SIZE = 25;
 
@@ -119,7 +119,7 @@ final class Telemetry {
 	/**
 	 * Hook the queue, the send job and its self-healing schedule check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -135,7 +135,7 @@ final class Telemetry {
 	 * Consent is checked first so sites that have not opted in never reach
 	 * is_available(). The buffer is emptied when telemetry becomes inactive.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function refresh(): void {
@@ -155,7 +155,7 @@ final class Telemetry {
 	 * The result is read at `plugins_loaded`, so add the filter from a plugin or
 	 * mu-plugin: a theme's functions.php loads too late to affect sending.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return bool
 	 */
 	public static function is_available(): bool {
@@ -166,7 +166,7 @@ final class Telemetry {
 		 * Returning false hides the consent prompt and disables the setting. A site that
 		 * already consented can still withdraw.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.3.0
 		 * @param bool $enabled Default availability.
 		 */
 		return (bool) apply_filters( 'plume_telemetry_enabled', $default );
@@ -175,7 +175,7 @@ final class Telemetry {
 	/**
 	 * Default availability for an environment type and proxy URL.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $environment Value of wp_get_environment_type().
 	 * @param string $proxy_url   The proxy base URL in use.
 	 * @return bool False only for local or development sites using the production Worker.
@@ -189,7 +189,7 @@ final class Telemetry {
 	/**
 	 * Whether events are being recorded in this request (in-memory flag only).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return bool
 	 */
 	public static function is_active(): bool {
@@ -199,7 +199,7 @@ final class Telemetry {
 	/**
 	 * A random ID that groups the AI requests of one user action.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string A v4 UUID, or '' while inactive.
 	 */
 	public static function new_turn_id(): string {
@@ -212,7 +212,7 @@ final class Telemetry {
 	 * Does nothing while inactive or for an unknown event. Properties are cleaned against
 	 * EventSchema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string               $event Event name from EventSchema::SPEC.
 	 * @param array<string, mixed> $props Event properties.
 	 * @return void
@@ -237,7 +237,7 @@ final class Telemetry {
 	 * At most one get_option and one update_option, and only when events were recorded.
 	 * Concurrent requests can overwrite each other's additions; this is accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function persist(): void {
@@ -262,7 +262,7 @@ final class Telemetry {
 	 * adds a heartbeat when the last one is a day old, empties the queue in one write and
 	 * posts it in batches, stopping at the first failed batch. Unsent events are dropped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function send(): void {
@@ -313,7 +313,7 @@ final class Telemetry {
 	 * The site key is left out when home_url() cannot be normalised, so the Worker never
 	 * stores a blank one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<string, mixed> $state Telemetry state (for last_ai_at); may be empty.
 	 * @return array<string, string|int>
 	 */
@@ -359,7 +359,7 @@ final class Telemetry {
 	/**
 	 * Schedule the hourly send job if it is not scheduled yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function schedule(): void {
@@ -371,7 +371,7 @@ final class Telemetry {
 	/**
 	 * Remove the hourly send job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function unschedule(): void {
@@ -384,7 +384,7 @@ final class Telemetry {
 	 * Heals both directions: schedules when active and missing, unschedules when
 	 * inactive and present (for example after the filter turned telemetry off).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function maybe_reschedule(): void {
@@ -399,7 +399,7 @@ final class Telemetry {
 	/**
 	 * Delete the buffer and the queue option.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function clear_queue(): void {
@@ -412,7 +412,7 @@ final class Telemetry {
 	 *
 	 * The send is non-blocking and only happens while active. Events still queued are dropped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function on_deactivate(): void {
@@ -434,7 +434,7 @@ final class Telemetry {
 	 * Reset the in-memory state.
 	 *
 	 * @internal Test seam.
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function reset(): void {

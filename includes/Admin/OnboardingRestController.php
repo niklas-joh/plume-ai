@@ -97,7 +97,7 @@ class OnboardingRestController {
 	 *
 	 * @since 1.0.0
 	 * @since 1.12.0 Removed the own_api_key tier gate.
-	 * @since NEXT_VERSION Optional `route` param records the opt-in `onboarding_done` event.
+	 * @since 2.3.0 Optional `route` param records the opt-in `onboarding_done` event.
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response|\WP_Error 200 on success (with `registered` bool).
 	 */

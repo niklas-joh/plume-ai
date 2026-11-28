@@ -61,70 +61,70 @@ if ( ! defined( 'ABSPATH' ) ) {
  * whitespace-only meta value as '', and when one key has duplicate meta rows
  * the SQL looks at any row while get_post_meta( ..., true ) reads the first.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class ContentGaps {
 
 	/**
 	 * Transient that holds the scope key => entry map.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const TRANSIENT = 'plume_content_gaps';
 
 	/**
 	 * Lifetime of each cached entry, enforced through its computed_at.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
 	 * Upper bound on cached scope entries in the single transient.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const MAX_SCOPES = 20;
 
 	/**
 	 * Post types counted. Mirrors src/shared/PostListTable.jsx (posts and pages).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const POST_TYPES = [ 'post', 'page' ];
 
 	/**
 	 * Post statuses counted. Mirrors the status= parameter in PostListTable.jsx.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const STATUSES = [ 'publish', 'draft', 'pending', 'future', 'private' ];
 
 	/**
 	 * Gap keys, always all present in a result.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const GAP_TYPES = [ 'seo_fields', 'meta_description', 'seo_title', 'featured_image' ];
 
 	/**
 	 * Meta keys that hold an SEO title (Yoast, Rank Math).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const TITLE_KEYS = [ '_yoast_wpseo_title', 'rank_math_title' ];
 
 	/**
 	 * Meta keys that hold a meta description (Yoast, Rank Math).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const DESC_KEYS = [ '_yoast_wpseo_metadesc', 'rank_math_description' ];
 
 	/**
 	 * Meta key that holds the featured image attachment ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const THUMB_KEY = '_thumbnail_id';
 
@@ -141,7 +141,7 @@ final class ContentGaps {
 	 * The save_post hook also covers trash and untrash (both go through wp_update_post()),
 	 * status changes and scheduled publishing, so no trash hooks are added.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -159,7 +159,7 @@ final class ContentGaps {
 	 * otherwise computed with one aggregate query and cached. Database errors
 	 * return zero counts and are never cached.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int $user_id WordPress user ID.
 	 * @return array{scope: string, post_types: string[], total: int, gaps: array<string, array{count: int, first_post_id: int|null}>, computed_at: int}
 	 */
@@ -229,7 +229,7 @@ final class ContentGaps {
 	 * cache after this process deleted it, and this process then skips further
 	 * deletes; per-entry expiry still bounds that staleness to TTL.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function invalidate(): void {
@@ -244,7 +244,7 @@ final class ContentGaps {
 	 * Hook callback for save_post.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int      $post_id Post ID.
 	 * @param \WP_Post $post    Post object.
 	 * @return void
@@ -263,7 +263,7 @@ final class ContentGaps {
 	 * Hook callback for deleted_post.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int           $post_id Post ID.
 	 * @param \WP_Post|null $post    Deleted post (WordPress 5.5+ passes it).
 	 * @return void
@@ -283,7 +283,7 @@ final class ContentGaps {
 	 * this hook with an object ID of 0.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int|int[] $meta_ids  Meta ID or IDs.
 	 * @param int       $object_id Post ID (0 when deleting a key across all posts).
 	 * @param string    $meta_key  Meta key.
@@ -314,7 +314,7 @@ final class ContentGaps {
 	 * and editors share one cache entry.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param int $user_id WordPress user ID.
 	 * @return array{scope: string, post_types: string[], clauses: array<int, array<string, mixed>>}
 	 */
@@ -392,7 +392,7 @@ final class ContentGaps {
 	 * placeholders; every value is passed as an argument.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<string, mixed> $scope Output of build_scope() with at least one clause.
 	 * @return array{0: string, 1: array<int, int|string>} SQL and arguments, in placeholder order.
 	 */
@@ -462,7 +462,7 @@ final class ContentGaps {
 	 * Turn the aggregate row into counts and first post IDs.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param array<string, mixed>|null $row Row from the aggregate query, or null.
 	 * @return array{total: int, gaps: array<string, array{count: int, first_post_id: int|null}>}
 	 */
@@ -488,7 +488,7 @@ final class ContentGaps {
 	 * Reset the per-request invalidation guard. For tests only.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function reset_request_state(): void {

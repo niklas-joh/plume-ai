@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `used` figure from UsageTracker. It is display-only. Separate from WorkerConfig
  * because that class's tier guard and memo are specific to `/v1/config`.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class UsageBreakdown {
 
 	/**
 	 * Transient holding the normalised breakdown, or self::UNAVAILABLE after a failure.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const TRANSIENT = 'plume_usage_breakdown';
 
@@ -39,21 +39,21 @@ final class UsageBreakdown {
 	 * The PHP mirror of the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts);
 	 * both sides pin this literal in their tests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	public const FEATURES = [ 'chat', 'generator', 'seo', 'images' ];
 
 	/**
 	 * Months kept from the response: the current one plus the two before it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	private const MAX_MONTHS = 3;
 
 	/**
 	 * Transient sentinel cached after a failed fetch.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 */
 	private const UNAVAILABLE = 'unavailable';
 
@@ -64,7 +64,7 @@ final class UsageBreakdown {
 	 * that does not have the endpoint yet, is cached for 60 seconds so a slow or old
 	 * Worker cannot add the request timeout to every Usage screen load.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return array{months: list<array{month: string, recorded: bool, features: array<string, array{credits: int, actions: int}>, total: array{credits: int, actions: int}}>}|null
 	 *         Newest month first, or null for BYOK sites, unregistered sites and any failure.
 	 */
@@ -121,7 +121,7 @@ final class UsageBreakdown {
 	 * missing ones, and computes each month's total here (the Worker sends none). Pure:
 	 * the current month's `used` is recorded separately by get(), not here (#1107).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $body Decoded response body.
 	 * @return array{months: list<array{month: string, recorded: bool, features: array<string, array{credits: int, actions: int}>, total: array{credits: int, actions: int}}>}|null
 	 *         Normalised breakdown, or null when no valid month remains.
@@ -180,7 +180,7 @@ final class UsageBreakdown {
 	 * month and ignores anything that is not the current UTC month, so the untrusted
 	 * body is forwarded as-is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $body Decoded response body.
 	 * @return void
 	 */
@@ -201,7 +201,7 @@ final class UsageBreakdown {
 	 * Not absint(): that turns -5 into 5, which would make bad remote data look like
 	 * real usage. Matches the Worker's own rule (negative or non-numeric becomes 0).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param mixed $value Remote value.
 	 * @return int The value truncated to an integer, or 0 when negative or non-numeric.
 	 */

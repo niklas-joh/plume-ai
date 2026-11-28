@@ -169,8 +169,8 @@ class GeneratorModule {
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded' and
 	 *                      other provider failures as 502 'provider_error'; a request that
 	 *                      times out is 502 'request_timeout'.
-	 * @since NEXT_VERSION Accepts `surface` (the plugin screen) for usage statistics.
-	 * @since NEXT_VERSION Response includes credit_status.
+	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since 2.3.0 Response includes credit_status.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
 	 *                           credit_status (see CreditStatus::for_user());

@@ -47,7 +47,7 @@ class ToolRegistry {
 	 * Tools that belong to a module, keyed by tool name. A tool is offered only
 	 * while its module is enabled.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @var array<string, string>
 	 */
 	private const TOOL_MODULES = [ 'generate_seo_meta' => 'seo' ];
@@ -78,7 +78,7 @@ class ToolRegistry {
 	 * Write tools are omitted when the plume_enable_write_tools option is falsy,
 	 * and module tools (TOOL_MODULES) when their module is disabled.
 	 *
-	 * @since NEXT_VERSION Omits module tools whose module is disabled.
+	 * @since 2.3.0 Omits module tools whose module is disabled.
 	 * @param string $provider_slug One of: claude, openai, gemini, ollama.
 	 * @return array
 	 */

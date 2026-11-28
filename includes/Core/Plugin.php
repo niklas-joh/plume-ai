@@ -44,7 +44,7 @@ class Plugin {
 	 * Initialise module registry and wire WordPress hooks.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Runs ModuleRegistry::maybe_migrate_defaults() first.
+	 * @since 2.3.0 Runs ModuleRegistry::maybe_migrate_defaults() first.
 	 */
 	private function __construct() {
 		// Before the registry reads the option, so an upgraded site gets the new
@@ -100,7 +100,7 @@ class Plugin {
 	 * Register all WordPress action hooks required by the plugin.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION SEO and Images register only while their module is enabled.
+	 * @since 2.3.0 SEO and Images register only while their module is enabled.
 	 * @return void
 	 */
 	private function init_hooks(): void {
@@ -252,7 +252,7 @@ class Plugin {
 	 * the now-callback-less event on a deactivate/reactivate cycle.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Sends the opt-in `deactivated` event and clears the usage queue and its cron.
+	 * @since 2.3.0 Sends the opt-in `deactivated` event and clears the usage queue and its cron.
 	 * @return void
 	 */
 	public static function deactivate(): void {

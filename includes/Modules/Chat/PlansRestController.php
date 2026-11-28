@@ -114,7 +114,7 @@ class PlansRestController {
 	 * Execute a pending plan by creating or updating a post.
 	 *
 	 * @since 1.8.0
-	 * @since NEXT_VERSION Records the change on the chat message that carried the plan.
+	 * @since 2.3.0 Records the change on the chat message that carried the plan.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -283,7 +283,7 @@ class PlansRestController {
 	/**
 	 * Conversation store; overridable in tests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return ConversationStore
 	 */
 	protected function make_store(): ConversationStore {

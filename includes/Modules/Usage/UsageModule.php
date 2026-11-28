@@ -40,7 +40,7 @@ class UsageModule {
 	 * Enqueue usage-module assets on the usage admin page only.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Localises websiteUrl and settingsUrl for the credit actions.
+	 * @since 2.3.0 Localises websiteUrl and settingsUrl for the credit actions.
 	 * @param string $hook Current admin page hook suffix (unused; page detection uses $_GET).
 	 * @return void
 	 */
@@ -112,7 +112,7 @@ class UsageModule {
 	 * Return the current user's token usage summary.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Adds reset_at, is_low and the site-wide per-feature 'breakdown' (null when unavailable).
+	 * @since 2.3.0 Adds reset_at, is_low and the site-wide per-feature 'breakdown' (null when unavailable).
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */

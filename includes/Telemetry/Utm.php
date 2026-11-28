@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The tags carry no identifier and are added whatever the consent state. Links to any
  * other host (checkout, third parties) are returned unchanged.
  *
- * @since NEXT_VERSION
+ * @since 2.3.0
  */
 final class Utm {
 
 	/**
 	 * Add utm_source=plugin, utm_medium and (optionally) utm_content to a website link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @param string $url     Link URL.
 	 * @param string $medium  Placement, for example 'dashboard'.
 	 * @param string $content Optional link identifier within the placement.

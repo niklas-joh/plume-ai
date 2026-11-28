@@ -263,7 +263,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * Generate an image using the GPT Image model.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
+	 * @since 2.3.0 Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
 	 * @since NEXT_VERSION Moved from DALL-E 3 (removed from the API) to GPT Image, which returns base64 data.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'size'.
@@ -296,7 +296,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * Route for usage events: keyless sites go through the managed proxy.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string 'proxy' or 'byok'.
 	 */
 	protected function telemetry_route(): string {
@@ -306,7 +306,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * Image model ID for usage events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.3.0
 	 * @return string
 	 */
 	protected function telemetry_image_model(): string {

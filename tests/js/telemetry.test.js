@@ -5,10 +5,15 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 import {
+	NEXT_STEP,
+	NEXT_STEP_TRIGGER,
 	recordClientEvent,
+	recordNextStepClick,
 	recordUpgradeClick,
 	withUtm,
 } from '../../src/shared/telemetry';
+import * as surfaces from '../../src/shared/surfaces';
+import eventSchema from '../../plume-proxy/src/event-schema.json';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
@@ -100,5 +105,52 @@ describe( 'recordClientEvent', () => {
 				plan: 'pricing',
 			},
 		} );
+	} );
+} );
+
+describe( 'recordNextStepClick', () => {
+	beforeEach( () => {
+		apiFetch.mockReset();
+	} );
+
+	it( 'posts a next_step_click with keepalive', () => {
+		apiFetch.mockResolvedValue( null );
+		recordNextStepClick(
+			surfaces.SURFACE_ADMIN_CHAT,
+			NEXT_STEP.SEO,
+			NEXT_STEP_TRIGGER.SEO_APPLIED
+		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/telemetry/event',
+			method: 'POST',
+			data: {
+				event: 'next_step_click',
+				props: {
+					surface: 'admin_chat',
+					step: 'seo',
+					trigger: 'seo_applied',
+				},
+			},
+			keepalive: true,
+		} );
+	} );
+
+	it( 'uses exactly the values the event schema allows', () => {
+		const spec = eventSchema.events.next_step_click;
+		expect( Object.values( NEXT_STEP ) ).toEqual( spec.step.values );
+		expect( Object.values( NEXT_STEP_TRIGGER ) ).toEqual(
+			spec.trigger.values
+		);
+		// A namespace import lists exports alphabetically, so compare as sets.
+		expect( Object.values( surfaces ).sort() ).toEqual(
+			[ ...spec.surface.values ].sort()
+		);
+		expect( eventSchema.events.ai_request.surface.values ).toEqual(
+			spec.surface.values.filter(
+				( value ) =>
+					value !== surfaces.SURFACE_ADMIN_DASHBOARD &&
+					value !== surfaces.SURFACE_COMMAND_PALETTE
+			)
+		);
 	} );
 } );

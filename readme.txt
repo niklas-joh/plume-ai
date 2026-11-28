@@ -55,6 +55,7 @@ The plugin then sends, about once an hour in the background, statistics linked t
 * which AI provider types are set up (never keys);
 * which setup steps were viewed or completed;
 * clicks on upgrade links (where in the plugin);
+* clicks on suggested next steps, the dashboard content summary and Plume commands (which step, and where in the plugin);
 * a daily check-in, which includes the site address, and deactivation;
 * for each AI request: the time, feature and the plugin screen it was used from, provider, a known model name (custom and Ollama models are sent as "custom"), whether it used the managed service, your own key or Ollama, success or a fixed error category, HTTP status, response time, retry count, token or image counts, and a random ID per request group. Token counts for managed-service requests are left out while "Share managed-service request statistics" is off.
 

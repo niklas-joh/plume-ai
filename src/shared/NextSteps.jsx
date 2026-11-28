@@ -18,6 +18,12 @@ import './next-steps.css';
  * @param {string} [props.buttonClassName]  Class for non-primary steps. Default 'button'.
  * @param {string} [props.primaryClassName] Class for the primary step. Default 'button button-primary'.
  * @param {string} [props.className]        Extra wrapper class.
+ * @param {Function} [props.onStepClick]    Called with the step object on click (and
+ *                                          on middle-click for links), before the
+ *                                          step's own `onClick`. Errors are swallowed,
+ *                                          so it can never block navigation. "Open in
+ *                                          new tab" from the context menu fires no
+ *                                          event and is not reported.
  * @return {ReactElement|null} null when no step survives filtering and there is no message.
  *
  * @example
@@ -26,6 +32,14 @@ import './next-steps.css';
  *         { key: 'seo', label: __( 'Write SEO fields', 'plume' ), href: buildFlowUrl( 'seo', id ) },
  *     ] }
  * />
+ *
+ * @example
+ * <NextSteps
+ *     steps={ steps }
+ *     onStepClick={ ( step ) =>
+ *         recordNextStepClick( SURFACE_ADMIN_CHAT, step.key, NEXT_STEP_TRIGGER.POST_CREATED )
+ *     }
+ * />
  */
 export default function NextSteps( {
 	message,
@@ -33,8 +47,17 @@ export default function NextSteps( {
 	buttonClassName = 'button',
 	primaryClassName = 'button button-primary',
 	className = '',
+	onStepClick,
 } ) {
 	const shown = steps.filter( ( step ) => step.href || step.onClick );
+
+	const report = ( step ) => {
+		try {
+			onStepClick( step );
+		} catch {
+			// Reporting a click must never stop the click itself.
+		}
+	};
 
 	if ( ! shown.length && ! message ) {
 		return null;
@@ -61,6 +84,17 @@ export default function NextSteps( {
 									key={ step.key }
 									className={ stepClass }
 									href={ step.href }
+									{ ...( onStepClick
+										? {
+												onClick: () => report( step ),
+												// Middle-click opens a new tab; right-click (button 2) also fires auxclick.
+												onAuxClick: ( event ) => {
+													if ( event.button === 1 ) {
+														report( step );
+													}
+												},
+											}
+										: {} ) }
 									{ ...( step.newTab
 										? {
 												target: '_blank',
@@ -86,7 +120,14 @@ export default function NextSteps( {
 								key={ step.key }
 								type="button"
 								className={ stepClass }
-								onClick={ step.onClick }
+								onClick={
+									onStepClick
+										? ( event ) => {
+												report( step );
+												step.onClick( event );
+											}
+										: step.onClick
+								}
 							>
 								{ step.label }
 							</button>

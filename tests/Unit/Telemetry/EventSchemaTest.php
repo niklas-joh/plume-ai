@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\EventSchema;
+use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 use PHPUnit\Framework\TestCase;
 
@@ -132,6 +133,27 @@ class EventSchemaTest extends TestCase {
 	/**
 	 * Contract: the PHP copy and the Worker's JSON allowlist must be identical.
 	 */
+	public function test_next_step_click_keeps_known_values_and_blanks_unknown(): void {
+		$this->assertSame(
+			[ 'surface' => 'command_palette', 'step' => 'seo_list', 'trigger' => 'command' ],
+			EventSchema::sanitise( 'next_step_click', [ 'surface' => 'command_palette', 'step' => 'seo_list', 'trigger' => 'command' ] )
+		);
+		$this->assertSame(
+			[ 'surface' => '', 'step' => '', 'trigger' => '' ],
+			EventSchema::sanitise( 'next_step_click', [ 'surface' => 'admin_settings', 'step' => 'foo', 'trigger' => 'x', 'post_id' => 42 ] )
+		);
+	}
+
+	public function test_next_step_click_surfaces_extend_ai_request_surfaces(): void {
+		$this->assertSame(
+			[ ...Surface::VALUES, 'admin_dashboard', 'command_palette' ],
+			EventSchema::SPEC['next_step_click']['surface']['values']
+		);
+		$this->assertNotContains( 'admin_dashboard', Surface::VALUES );
+		$this->assertNotContains( 'command_palette', Surface::VALUES );
+		$this->assertSame( '', EventSchema::sanitise( 'ai_request', [ 'surface' => 'admin_dashboard' ] )['surface'] );
+	}
+
 	public function test_spec_matches_worker_event_schema_json(): void {
 		$path = dirname( __DIR__, 3 ) . '/plume-proxy/src/event-schema.json';
 		$json = json_decode( (string) file_get_contents( $path ), true );

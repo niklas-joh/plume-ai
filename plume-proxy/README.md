@@ -297,7 +297,10 @@ ORDER BY requests DESC
 `ai_request` also records the plugin screen the request came from (`surface`:
 `admin_chat`, `editor_block`, ..., `''` for older plugins). It is stored in blob11,
 which other events use for `origin` (`consent_given.source`, `onboarding_step.step`,
-`upgrade_click.placement`), so a blob11 read must always filter on `blob1`. The managed
+`upgrade_click.placement`, `next_step_click.surface`), so a blob11 read must always filter
+on `blob1`. The same holds for blob6 (`route`: `ai_request.route`, `onboarding_done.route`,
+`next_step_click.trigger`) and blob12 (`detail`: `onboarding_step.action`,
+`upgrade_click.screen`, `next_step_click.step`). The managed
 service records the same value in `plume_metrics` blob10. Editor use per screen and
 feature over the last 28 days:
 
@@ -312,6 +315,23 @@ WHERE blob1 = 'ai_request'
   AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
 GROUP BY surface, feature
 ORDER BY requests DESC
+```
+
+`next_step_click` records a click on a suggested next step (Chat, the Generator success
+screen, the dashboard content summary, the onboarding first result, or a Plume command in
+the command palette). Clicks per screen, step and trigger over the last 28 days:
+
+```sql
+SELECT
+  blob11 AS surface,
+  blob12 AS step,
+  blob6 AS trigger,
+  SUM(_sample_interval) AS clicks
+FROM plume_events
+WHERE blob1 = 'next_step_click'
+  AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
+GROUP BY surface, step, trigger
+ORDER BY clicks DESC
 ```
 
 The rate-limit `namespace_id`s in `wrangler.toml` (1101, 1102, 1201, 1202) must be

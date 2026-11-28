@@ -580,6 +580,8 @@ class SeoModule {
 	 * @since 2.2.0 Error bodies carry `message` and `code` alongside `error`;
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded'.
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since NEXT_VERSION Sends the featured image for alt text; the reply adds
+	 *                     `alt_text_source` and `has_featured_image`.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */

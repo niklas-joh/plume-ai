@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Modules\Images\ImagesModule;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Helpers\TelemetryHarness;
+use Plume\Tests\Helpers\TestImages;
 
 /**
  * Images are generated with the user's own API key and never reach the managed
@@ -35,6 +36,9 @@ class ImagesModuleUsageTest extends TestCase {
 	/** @var string[] Directories created for this test, removed in tearDown. */
 	private array $created_dirs = [];
 
+	/** @var string Throwaway uploads base directory. */
+	private string $uploads = '';
+
 	/** @var mixed Original $wpdb global, restored in tearDown. */
 	private mixed $original_wpdb = null;
 
@@ -44,7 +48,7 @@ class ImagesModuleUsageTest extends TestCase {
 
 		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 
-		// AbstractProvider::save_base64_image_to_media_library() require_once's these core files.
+		// ImageDrafts::promote() require_once's these core files.
 		// They do not exist in the unit-test tree, so provide empty placeholders.
 		$dir = ABSPATH . 'wp-admin/includes';
 		foreach ( [ ABSPATH . 'wp-admin', $dir ] as $d ) {
@@ -75,8 +79,24 @@ class ImagesModuleUsageTest extends TestCase {
 		putenv( 'OPENAI_API_KEY=sk-test' );
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ): bool => $v instanceof \WP_Error );
 		Functions\when( 'wp_json_encode' )->alias( static fn( $v ) => json_encode( $v ) );
+		// Drafts are written to a throwaway uploads directory.
+		$this->uploads = sys_get_temp_dir() . '/plume-uploads-' . uniqid();
+		$uploads       = $this->uploads;
+		Functions\when( 'wp_upload_dir' )->alias(
+			static fn() => [
+				'basedir' => $uploads,
+				'baseurl' => 'https://example.test/uploads',
+				'error'   => false,
+			]
+		);
+		Functions\when( 'wp_mkdir_p' )->alias( static fn( string $d ): bool => is_dir( $d ) || mkdir( $d, 0777, true ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
+		Functions\when( 'wp_generate_password' )->alias( static fn(): string => bin2hex( random_bytes( 16 ) ) );
+		Functions\when( 'untrailingslashit' )->alias( static fn( string $v ): string => rtrim( $v, '/' ) );
+		Functions\when( 'wp_is_uuid' )->alias( static fn( $v ): bool => is_string( $v ) && 1 === preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $v ) );
 		Functions\stubs(
 			[
+				'set_transient'            => true,
+				'wp_next_scheduled'        => 1,
 				'get_current_user_id'      => 7,
 				'__'                       => null,
 				'esc_url_raw'              => null,
@@ -91,6 +111,14 @@ class ImagesModuleUsageTest extends TestCase {
 
 	protected function tearDown(): void {
 		putenv( 'OPENAI_API_KEY' );
+		foreach ( (array) glob( $this->uploads . '/plume-drafts/*' ) as $file ) {
+			unlink( (string) $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
+		}
+		foreach ( [ $this->uploads . '/plume-drafts', $this->uploads ] as $d ) {
+			if ( is_dir( $d ) ) {
+				rmdir( $d ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- test fixture.
+			}
+		}
 		foreach ( $this->created_files as $file ) {
 			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
 		}
@@ -139,13 +167,12 @@ class ImagesModuleUsageTest extends TestCase {
 			static function () use ( &$http_calls, $outcomes ) {
 				$ok = $outcomes[ $http_calls++ ] ?? false;
 				return $ok
-					? [ 'body' => '{"data":[{"b64_json":"' . base64_encode( 'png-bytes' ) . '"}]}' ]
+					? [ 'body' => '{"data":[{"b64_json":"' . TestImages::PNG_B64 . '"}]}' ]
 					: new \WP_Error( 'http_request_failed', 'boom' );
 			}
 		);
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( array $r ): string => $r['body'] );
-		Functions\when( 'wp_tempnam' )->alias( static fn(): string => (string) tempnam( sys_get_temp_dir(), 'plume_test_' ) );
 
 		$attachment_id = 100;
 		Functions\when( 'media_handle_sideload' )->alias(
@@ -213,7 +240,7 @@ class ImagesModuleUsageTest extends TestCase {
 		Functions\when( 'wp_remote_post' )->alias(
 			static function ( $url, $args ) use ( &$sent ) {
 				$sent = json_decode( $args['body'], true );
-				return [ 'body' => '{"data":[{"b64_json":"' . base64_encode( 'png-bytes' ) . '"}]}' ];
+				return [ 'body' => '{"data":[{"b64_json":"' . TestImages::PNG_B64 . '"}]}' ];
 			}
 		);
 		$request = $this->request( 1 );
@@ -289,6 +316,45 @@ class ImagesModuleUsageTest extends TestCase {
 		$this->assertSame( 207, $response->get_status() );
 		$this->assertSame( 2, $response->data['count'] );
 		$this->assertCount( 1, $response->data['errors'] );
+	}
+
+	/**
+	 * Generating returns drafts and never touches the media library.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_returns_drafts_without_saving_to_the_media_library(): void {
+		$this->stub_generation( [ true ] );
+		Functions\expect( 'media_handle_sideload' )->never();
+
+		$response = ImagesModule::handle_generate( $this->request( 1 ) );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertMatchesRegularExpression( '/^[a-z0-9]{32}$/', $response->data['images'][0]['draft_id'] );
+		$this->assertStringStartsWith( 'https://example.test/uploads/plume-drafts/', $response->data['images'][0]['url'] );
+		$this->assertCount( 1, glob( $this->uploads . '/plume-drafts/*.png' ) );
+	}
+
+	/**
+	 * Parallel requests from the screen share the client's turn_id; a malformed one is replaced.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_client_turn_id_groups_parallel_requests(): void {
+		$h = TelemetryHarness::install( [ 'plume_image_provider' => 'openai' ] );
+		$h->consent_yes();
+		$this->stub_generation( [ true, true ] );
+
+		$request = $this->request( 1 );
+		$request->set_param( 'turn_id', '11111111-2222-4333-8444-555555555555' );
+		ImagesModule::handle_generate( $request );
+		$bad = $this->request( 1 );
+		$bad->set_param( 'turn_id', 'not-a-uuid' );
+		ImagesModule::handle_generate( $bad );
+
+		$events = $h->flush();
+		$this->assertSame( '11111111-2222-4333-8444-555555555555', $events[0]['turn_id'] );
+		$this->assertNotSame( 'not-a-uuid', $events[1]['turn_id'] );
 	}
 
 	/**

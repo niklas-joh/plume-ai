@@ -34,6 +34,8 @@ class ImagesTierGatingTest extends TestCase {
 			}
 		);
 
+		Functions\when( 'register_rest_field' )->justReturn( true );
+
 		ImagesModule::register_routes();
 	}
 
@@ -48,7 +50,7 @@ class ImagesTierGatingTest extends TestCase {
 
 		Functions\when( 'current_user_can' )->justReturn( true );
 
-		$this->assertTrue( (bool) $permission_callback() );
+		$this->assertTrue( (bool) $permission_callback( new \WP_REST_Request( 'POST', '/plume/v1/images/generate' ) ) );
 	}
 
 	public function test_images_generate_permission_callback_ignores_tier_entirely(): void {
@@ -59,7 +61,7 @@ class ImagesTierGatingTest extends TestCase {
 
 		foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
 			Functions\when( 'get_option' )->justReturn( $tier );
-			$this->assertTrue( (bool) $permission_callback(), "permission_callback() must return true for tier '{$tier}'." );
+			$this->assertTrue( (bool) $permission_callback( new \WP_REST_Request( 'POST', '/plume/v1/images/generate' ) ), "permission_callback() must return true for tier '{$tier}'." );
 		}
 	}
 
@@ -69,7 +71,7 @@ class ImagesTierGatingTest extends TestCase {
 
 		Functions\when( 'current_user_can' )->justReturn( false );
 
-		$this->assertFalse( (bool) $permission_callback() );
+		$this->assertFalse( (bool) $permission_callback( new \WP_REST_Request( 'POST', '/plume/v1/images/generate' ) ) );
 	}
 
 	public function test_aspect_ratio_arg_keeps_the_colon_and_enforces_the_enum(): void {

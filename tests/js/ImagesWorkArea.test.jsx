@@ -190,26 +190,40 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 	} );
 } );
 
-describe( 'ImagesWorkArea — after "Set as featured image"', () => {
+const DRAFT_A = 'a'.repeat( 32 );
+const DRAFT_B = 'b'.repeat( 32 );
+
+describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 	let container;
 	let root;
+	let nextDraft;
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockImplementation( ( { url } ) =>
-			Promise.resolve(
-				url.endsWith( '/images/generate' )
-					? {
-							images: [
-								{
-									attachment_id: 42,
-									url: 'http://example.test/a.png',
-								},
-							],
-					  }
-					: {}
-			)
-		);
+		nextDraft = [ DRAFT_A, DRAFT_B ];
+		apiFetch.mockImplementation( ( { url } ) => {
+			if ( url.endsWith( '/images/generate' ) ) {
+				const id = nextDraft.shift();
+				return Promise.resolve( {
+					images: [ { draft_id: id, url: `http://example.test/${ id }.png` } ],
+				} );
+			}
+			if ( url.endsWith( '/images/apply' ) ) {
+				return Promise.resolve( {
+					attachment_id: 42,
+					url: 'http://example.test/lake.png',
+					thumbnail_url: 'http://example.test/lake-150.png',
+					alt_text: 'A calm lake',
+				} );
+			}
+			if ( url.endsWith( '/images/prompt' ) ) {
+				return Promise.resolve( {
+					prompt: 'A cabin by a lake at sunrise.',
+					alt_text: 'Cabin by a lake',
+				} );
+			}
+			return Promise.resolve( {} );
+		} );
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
 		root = createRoot( container );
@@ -222,10 +236,22 @@ describe( 'ImagesWorkArea — after "Set as featured image"', () => {
 		document.body.removeChild( container );
 	} );
 
-	const setFeatured = async ( props ) => {
+	const buttonByText = ( text ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( text )
+		);
+	const callsTo = ( path ) =>
+		apiFetch.mock.calls
+			.map( ( [ arg ] ) => arg )
+			.filter( ( arg ) => arg.url.endsWith( path ) );
+
+	const render = async ( props, post = POST ) => {
 		await act( async () => {
-			root.render( <ImagesWorkArea post={ POST } { ...props } /> );
+			root.render( <ImagesWorkArea post={ post } { ...props } /> );
 		} );
+	};
+
+	const generate = async () => {
 		const textarea = container.querySelector( '.plume-prompt-input' );
 		const setter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
@@ -235,44 +261,120 @@ describe( 'ImagesWorkArea — after "Set as featured image"', () => {
 			setter.call( textarea, 'A sunset over mountains' );
 			textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 		} );
-		const buttonByText = ( text ) =>
-			Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
-				b.textContent.includes( text )
-			);
 		await act( async () => {
 			buttonByText( 'Generate' ).click();
 		} );
+	};
+
+	it( 'generates each image in its own parallel request sharing one turn_id', async () => {
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+		await generate();
+
+		const calls = callsTo( '/images/generate' );
+		expect( calls ).toHaveLength( 2 );
+		expect( calls[ 0 ].data ).toEqual(
+			expect.objectContaining( {
+				count: 1,
+				post_id: 5,
+				prompt: 'A sunset over mountains',
+			} )
+		);
+		expect( calls[ 0 ].data.turn_id ).toBe( calls[ 1 ].data.turn_id );
+		expect( container.querySelectorAll( '.plume-image-card' ) ).toHaveLength(
+			2
+		);
+	} );
+
+	it( '"Write from post" fills the prompt and the alt text', async () => {
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+
+		await act( async () => {
+			buttonByText( 'Write from post' ).click();
+		} );
+
+		expect( callsTo( '/images/prompt' )[ 0 ].data ).toEqual(
+			expect.objectContaining( { post_id: 5, source: 'post' } )
+		);
+		expect( container.querySelector( '.plume-prompt-input' ).value ).toBe(
+			'A cabin by a lake at sunrise.'
+		);
+		expect( buttonByText( 'Use alt text' ) ).toBeUndefined();
+	} );
+
+	it( 'offers "Use alt text" when the post has an alt brief', async () => {
+		await render(
+			{ onClose: jest.fn(), onUpdate: jest.fn() },
+			{ ...POST, plume_has_alt_brief: true }
+		);
+
+		await act( async () => {
+			buttonByText( 'Use alt text' ).click();
+		} );
+
+		expect( callsTo( '/images/prompt' )[ 0 ].data.source ).toBe( 'alt' );
+	} );
+
+	it( 'applies the chosen draft with its alt text and discards the other one', async () => {
+		const calls = [];
+		const onClose = jest.fn();
+		await render( {
+			onClose,
+			onUpdate: ( patch ) => calls.push( [ 'update', patch.featured_media ] ),
+			onDone: () => calls.push( 'done' ),
+		} );
+		await generate();
+		await act( async () => {
+			container.querySelector( '.plume-image-card' ).click();
+		} );
+		const alt = container.querySelector( '.plume-images-alt input' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLInputElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( alt, 'A calm lake' );
+			alt.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+		await act( async () => {
+			buttonByText( 'Set as featured image' ).click();
+		} );
+
+		expect( callsTo( '/images/apply' )[ 0 ].data ).toEqual( {
+			post_id: 5,
+			draft_id: DRAFT_A,
+			alt_text: 'A calm lake',
+			discard: [ DRAFT_B ],
+		} );
+		expect( calls ).toEqual( [ [ 'update', 42 ], 'done' ] );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'falls back to onClose without onDone', async () => {
+		const onClose = jest.fn();
+		await render( { onClose, onUpdate: jest.fn() } );
+		await generate();
 		await act( async () => {
 			container.querySelector( '.plume-image-card' ).click();
 		} );
 		await act( async () => {
 			buttonByText( 'Set as featured image' ).click();
 		} );
-	};
 
-	it( 'posts to the self link, then calls onUpdate and onDone, not onClose', async () => {
-		const calls = [];
-		const onClose = jest.fn();
-		await setFeatured( {
-			onClose,
-			onUpdate: () => calls.push( 'update' ),
-			onDone: () => calls.push( 'done' ),
-		} );
-
-		expect( apiFetch ).toHaveBeenCalledWith(
-			expect.objectContaining( {
-				url: POST._links.self[ 0 ].href,
-				data: { featured_media: 42 },
-			} )
-		);
-		expect( calls ).toEqual( [ 'update', 'done' ] );
-		expect( onClose ).not.toHaveBeenCalled();
+		expect( onClose ).toHaveBeenCalledTimes( 1 );
 	} );
 
-	it( 'falls back to onClose without onDone', async () => {
+	it( 'Discard deletes all drafts and closes', async () => {
 		const onClose = jest.fn();
-		await setFeatured( { onClose, onUpdate: jest.fn() } );
+		await render( { onClose, onUpdate: jest.fn() } );
+		await generate();
 
+		await act( async () => {
+			buttonByText( 'Discard' ).click();
+		} );
+
+		expect( callsTo( '/images/discard' )[ 0 ].data.draft_ids.sort() ).toEqual(
+			[ DRAFT_A, DRAFT_B ]
+		);
 		expect( onClose ).toHaveBeenCalledTimes( 1 );
 	} );
 } );

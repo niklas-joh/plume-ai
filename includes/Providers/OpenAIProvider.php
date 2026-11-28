@@ -260,10 +260,11 @@ class OpenAIProvider extends AbstractProvider {
 	 * @since NEXT_VERSION Moved from DALL-E 3 (removed from the API) to GPT Image, which returns base64 data.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'size'.
-	 * @return int WordPress attachment ID.
+	 * @since NEXT_VERSION Returns a GeneratedImage instead of saving to the media library.
+	 * @return GeneratedImage
 	 * @throws ProviderException When the API returns no image data.
 	 */
-	protected function do_generate_image( string $prompt, array $options ): int {
+	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
 		$size = (string) ( $options['size'] ?? '1024x1024' );
 		if ( ! in_array( $size, self::ALLOWED_IMAGE_SIZES, true ) ) {
 			$size = '1024x1024';
@@ -283,7 +284,7 @@ class OpenAIProvider extends AbstractProvider {
 		if ( '' === $b64 ) {
 			throw new ProviderException( 'No image data in response', 'openai', 0, [], null, 'invalid_response' );
 		}
-		return $this->save_base64_image_to_media_library( $b64, 'image/png', 'plume-image-' . time(), $prompt );
+		return GeneratedImage::from_base64( $b64, 'openai' );
 	}
 
 	/**

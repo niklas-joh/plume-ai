@@ -18,6 +18,7 @@ use Plume\Telemetry\PrivacyPolicy;
 use Plume\Telemetry\Telemetry;
 use Plume\Telemetry\UpgradeRedirect;
 use Plume\Tiers\TierManager;
+use Plume\Modules\Images\ImageDrafts;
 
 /**
  * Plugin bootstrap singleton — wires hooks and owns the module registry.
@@ -259,6 +260,7 @@ class Plugin {
 		// Defensive: shed the orphaned trial-check event left on installs upgraded
 		// from a version that scheduled it; the callback no longer exists.
 		wp_clear_scheduled_hook( 'plume_trial_check' );
+		wp_clear_scheduled_hook( ImageDrafts::CRON_HOOK );
 		Telemetry::on_deactivate();
 		flush_rewrite_rules();
 	}

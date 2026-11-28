@@ -246,10 +246,11 @@ class GeminiProvider extends AbstractProvider {
 	 * @since NEXT_VERSION Moved from Imagen 3 (shut down) to Nano Banana via the Interactions API.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'aspect_ratio'.
-	 * @return int WordPress attachment ID.
-	 * @throws ProviderException When the API returns no image data or sideload fails.
+	 * @since NEXT_VERSION Returns a GeneratedImage instead of saving to the media library.
+	 * @return GeneratedImage
+	 * @throws ProviderException When the API returns no image data.
 	 */
-	protected function do_generate_image( string $prompt, array $options ): int {
+	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
 		$aspect_ratio = (string) ( $options['aspect_ratio'] ?? '1:1' );
 		if ( ! in_array( $aspect_ratio, self::ALLOWED_ASPECT_RATIOS, true ) ) {
 			$aspect_ratio = '1:1';
@@ -265,37 +266,35 @@ class GeminiProvider extends AbstractProvider {
 			],
 		];
 		$raw   = $this->post( '/interactions', $body, $this->image_timeout() );
-		$image = self::find_image_block( $raw );
+		$image = self::find_image_data( $raw );
 
-		if ( null === $image ) {
+		if ( '' === $image ) {
 			throw new ProviderException( 'No image data in Gemini image response', 'gemini', 0, [], null, 'invalid_response' );
 		}
 
-		return $this->save_base64_image_to_media_library( $image['data'], $image['mime_type'], 'plume-image-' . time(), $prompt );
+		// The MIME type is read from the bytes; the response's mime_type is not trusted.
+		return GeneratedImage::from_base64( $image, 'gemini' );
 	}
 
 	/**
-	 * Find the first image block in an Interactions API response.
+	 * Find the first image's base64 data in an Interactions API response.
 	 *
 	 * The response nests output as steps[] -> content[]; scanning every step keeps
 	 * this working if the API adds thinking or text steps before the image.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $raw Decoded Interactions API response.
-	 * @return array{data: string, mime_type: string}|null The image, or null when none is present.
+	 * @return string Base64 image data, or '' when none is present.
 	 */
-	private static function find_image_block( array $raw ): ?array {
+	private static function find_image_data( array $raw ): string {
 		foreach ( (array) ( $raw['steps'] ?? [] ) as $step ) {
 			foreach ( (array) ( $step['content'] ?? [] ) as $block ) {
 				if ( 'image' === ( $block['type'] ?? '' ) && is_string( $block['data'] ?? null ) && '' !== $block['data'] ) {
-					return [
-						'data'      => $block['data'],
-						'mime_type' => is_string( $block['mime_type'] ?? null ) ? $block['mime_type'] : 'image/png',
-					];
+					return $block['data'];
 				}
 			}
 		}
-		return null;
+		return '';
 	}
 
 	/**

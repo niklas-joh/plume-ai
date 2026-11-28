@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
+use Plume\Providers\CompletionRequest;
+use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\ErrorCodes;
@@ -23,14 +25,50 @@ use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
 /**
- * Registers the image-generation admin assets and REST route.
+ * Registers the image-generation admin assets and REST routes.
  *
- * Multiple images are generated in a loop; partial failures are reported
- * via a 207 Multi-Status response rather than aborting the entire request.
+ * Generated images are drafts (see ImageDrafts) until the user picks one; only
+ * that one reaches the media library. Multiple images in one request are reported
+ * with a 207 Multi-Status response when some fail.
  */
 class ImagesModule {
 
 	use BuildsRestErrorResponse;
+
+	/**
+	 * Post meta holding the alt text SEO wrote for a post that has no featured image yet.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const ALT_BRIEF_META = '_plume_image_alt_brief';
+
+	/**
+	 * Maximum number of draft images a single generate request may produce.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_IMAGE_COUNT = 3;
+
+	/**
+	 * Maximum alt-text length accepted by the REST route.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const ALT_TEXT_MAX_LENGTH = 250;
+
+	/**
+	 * Characters of post content sent to the prompt writer.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PROMPT_CONTENT_LIMIT = 2000;
+
+	/**
+	 * Token cap for the prompt-writing completion.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PROMPT_MAX_TOKENS = 400;
 
 	/**
 	 * Register WordPress hooks for this module.
@@ -41,6 +79,7 @@ class ImagesModule {
 	public static function register(): void {
 		\add_action( 'admin_enqueue_scripts', [ self::class, 'enqueue_assets' ] );
 		\add_action( 'rest_api_init', [ self::class, 'register_routes' ] );
+		\add_action( ImageDrafts::CRON_HOOK, [ ImageDrafts::class, 'purge_expired' ] );
 	}
 
 	/**
@@ -104,9 +143,11 @@ class ImagesModule {
 	}
 
 	/**
-	 * Register the /plume/v1/images/generate REST route.
+	 * Register the Images REST routes and the post list's alt-brief field.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Adds /images/prompt, /images/apply, /images/discard and the
+	 *                     plume_has_alt_brief field; /images/generate takes post_id and turn_id.
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -114,11 +155,9 @@ class ImagesModule {
 			'plume/v1',
 			'/images/generate',
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
+				'methods'             => 'POST',
 				'callback'            => [ self::class, 'handle_generate' ],
-				'permission_callback' => function () {
-					return \current_user_can( 'upload_files' );
-				},
+				'permission_callback' => [ self::class, 'check_permission' ],
 				'args'                => [
 					'prompt'       => [
 						'required'          => true,
@@ -138,29 +177,147 @@ class ImagesModule {
 						'required'          => false,
 						'type'              => 'integer',
 						'sanitize_callback' => 'absint',
-						'default'           => 3,
+						'default'           => 1,
+					],
+					'post_id'      => self::post_id_arg( false ),
+					'turn_id'      => [
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+						'default'           => '',
 					],
 					'surface'      => Surface::rest_arg(),
 				],
 			]
 		);
+
+		\register_rest_route(
+			'plume/v1',
+			'/images/prompt',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ self::class, 'handle_prompt' ],
+				'permission_callback' => [ self::class, 'check_permission' ],
+				'args'                => [
+					'post_id' => self::post_id_arg( true ),
+					'source'  => [
+						'required' => true,
+						'type'     => 'string',
+						'enum'     => [ 'post', 'alt' ],
+					],
+					'surface' => Surface::rest_arg(),
+				],
+			]
+		);
+
+		\register_rest_route(
+			'plume/v1',
+			'/images/apply',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ self::class, 'handle_apply' ],
+				'permission_callback' => [ self::class, 'check_permission' ],
+				'args'                => [
+					'post_id'  => self::post_id_arg( true ),
+					'draft_id' => [
+						'required' => true,
+						'type'     => 'string',
+						'pattern'  => '^[a-z0-9]{32}$',
+					],
+					'alt_text' => [
+						'required'          => false,
+						'type'              => 'string',
+						'maxLength'         => self::ALT_TEXT_MAX_LENGTH,
+						'sanitize_callback' => 'sanitize_text_field',
+						'default'           => '',
+					],
+					'discard'  => self::draft_ids_arg(),
+				],
+			]
+		);
+
+		\register_rest_route(
+			'plume/v1',
+			'/images/discard',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ self::class, 'handle_discard' ],
+				'permission_callback' => [ self::class, 'check_permission' ],
+				'args'                => [
+					'draft_ids' => self::draft_ids_arg(),
+				],
+			]
+		);
+
+		$post_types = (array) \apply_filters( 'plume_seo_post_types', [ 'post', 'page' ] );
+		foreach ( $post_types as $post_type ) {
+			\register_rest_field(
+				$post_type,
+				'plume_has_alt_brief',
+				[
+					'get_callback'    => [ self::class, 'get_has_alt_brief' ],
+					'update_callback' => null,
+					'schema'          => [
+						'type'     => 'boolean',
+						'context'  => [ 'edit' ],
+						'readonly' => true,
+					],
+				]
+			);
+		}
 	}
 
 	/**
-	 * Generate one or more images and save them to the WordPress media library.
+	 * Permission check shared by the Images routes.
+	 *
+	 * Uploading is required for every route; a request naming a post also needs
+	 * edit rights on that post, because apply changes its featured image.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return bool
+	 */
+	public static function check_permission( \WP_REST_Request $request ): bool {
+		if ( ! \current_user_can( 'upload_files' ) ) {
+			return false;
+		}
+		$post_id = (int) $request->get_param( 'post_id' );
+		return 0 === $post_id || \current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Whether the post has an alt text brief waiting for an image (REST field).
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $post Post data from the REST controller.
+	 * @return bool
+	 */
+	public static function get_has_alt_brief( array $post ): bool {
+		$post_id = (int) ( $post['id'] ?? 0 );
+		return $post_id > 0
+			&& \current_user_can( 'edit_post', $post_id )
+			&& ! \get_post_thumbnail_id( $post_id )
+			&& '' !== self::alt_brief( $post_id );
+	}
+
+	/**
+	 * Generate one or more draft images (not saved to the media library).
 	 *
 	 * Returns 201 when all images succeed, 207 when at least one fails but at
 	 * least one succeeds, and 500 when all fail.
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since NEXT_VERSION Returns drafts ({draft_id, url}); accepts post_id and turn_id.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
 	public static function handle_generate( \WP_REST_Request $request ): \WP_REST_Response {
 		$prompt       = $request->get_param( 'prompt' );
 		$aspect_ratio = $request->get_param( 'aspect_ratio' );
-		$count        = min( (int) $request->get_param( 'count' ), 3 );
+		$count        = max( 1, min( (int) $request->get_param( 'count' ), self::MAX_IMAGE_COUNT ) );
+		$post_id      = (int) $request->get_param( 'post_id' );
+		$user_id      = \get_current_user_id();
 
 		// OpenAI only takes square, 3:2 and 2:3 sizes, so wide ratios map to the closest
 		// one; Gemini uses aspect_ratio directly and ignores size.
@@ -198,23 +355,23 @@ class ImagesModule {
 		$errors = [];
 		// Whether the first error already reads as a complete sentence for the user.
 		$first_is_policy = false;
-		// Groups the images of this request in the opt-in usage events ('' while inactive).
-		$options['turn_id'] = Telemetry::new_turn_id();
+		// Groups the images of one batch in the opt-in usage events ('' while inactive). The
+		// screen sends one image per request in parallel and passes a shared turn_id.
+		$client_turn_id     = (string) $request->get_param( 'turn_id' );
+		$options['turn_id'] = Telemetry::is_active() && \wp_is_uuid( $client_turn_id, 4 )
+			? $client_turn_id
+			: Telemetry::new_turn_id();
 		$options['surface'] = Surface::normalise( $request->get_param( 'surface' ) );
 
 		for ( $i = 0; $i < $count; $i++ ) {
 			try {
-				$attachment_id = $provider->generate_image( $prompt, $options );
-				$full          = \wp_get_attachment_image_src( $attachment_id, 'full' );
-				$thumb         = \wp_get_attachment_image_src( $attachment_id, 'thumbnail' );
-				$images[]      = [
-					'attachment_id' => $attachment_id,
-					'url'           => $full ? \esc_url_raw( $full[0] ) : '',
-					'thumbnail_url' => $thumb ? \esc_url_raw( $thumb[0] ) : '',
-					'prompt'        => $prompt,
+				$draft    = ImageDrafts::create( $provider->generate_image( $prompt, $options ), $user_id, $post_id, $prompt );
+				$images[] = [
+					'draft_id' => $draft['draft_id'],
+					'url'      => \esc_url_raw( $draft['url'] ),
 				];
 			} catch ( \Exception $e ) {
-				$message = self::content_policy_message( $e, $details['label'] );
+				$message = self::friendly_provider_message( $e, $details['label'] );
 				if ( '' !== $message && empty( $errors ) ) {
 					$first_is_policy = true;
 				}
@@ -259,19 +416,207 @@ class ImagesModule {
 	}
 
 	/**
-	 * Explain a provider's safety rejection without its raw API text.
+	 * Write an image prompt for a post, or return its alt text brief.
 	 *
-	 * The raw OpenAI message carries a request ID and a support URL that mean nothing
-	 * to a site editor, and it reads as if Plume had refused. This names the provider
-	 * and, when the provider lists them, the flagged categories.
+	 * `alt` makes no AI call. `post` makes one text call through the site's default
+	 * provider (managed credits on the free tier, as SEO does) that returns a visual
+	 * prompt plus alt text for the image.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_REST_Response {prompt, alt_text}, or an error body.
+	 */
+	public static function handle_prompt( \WP_REST_Request $request ): \WP_REST_Response {
+		$post_id = (int) $request->get_param( 'post_id' );
+		$post    = \get_post( $post_id );
+		if ( ! $post ) {
+			return self::error_response( __( 'Post not found.', 'plume' ), 'not_found', 404 );
+		}
+
+		if ( 'alt' === $request->get_param( 'source' ) ) {
+			$brief = self::alt_brief( $post_id );
+			if ( '' === $brief ) {
+				return self::error_response( __( 'This post has no alt text yet. Generate it on the SEO screen, or write the prompt from the post.', 'plume' ), 'no_alt_brief', 404 );
+			}
+			return new \WP_REST_Response(
+				[
+					'prompt'   => $brief,
+					'alt_text' => $brief,
+				],
+				200
+			);
+		}
+
+		$content = mb_substr( \wp_strip_all_tags( $post->post_content ), 0, self::PROMPT_CONTENT_LIMIT );
+		$ask     = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
+			. "The prompt describes one concrete visual scene: subject, setting, lighting and mood, in 2-4 sentences. No text, letters, logos or watermarks in the image.\n"
+			. "The alt text describes what the image shows in at most 125 characters.\n"
+			. "Return a JSON object with exactly two keys, \"prompt\" and \"alt_text\". Only valid JSON, no markdown fences or commentary.\n\n"
+			. "Post title: {$post->post_title}\n"
+			. "Excerpt: {$post->post_excerpt}\n"
+			. 'Content (first ' . self::PROMPT_CONTENT_LIMIT . " chars): {$content}";
+
+		$req = new CompletionRequest(
+			messages:   [
+				[
+					'role'    => 'user',
+					'content' => $ask,
+				],
+			],
+			system:     'You are an art director who writes precise prompts for image generators.',
+			max_tokens: self::PROMPT_MAX_TOKENS,
+			metadata:   [
+				'feature' => 'images',
+				'post_id' => $post_id,
+				'surface' => Surface::normalise( $request->get_param( 'surface' ) ),
+			],
+		);
+
+		try {
+			$response = ( new ProviderFactory( new ProviderSettings() ) )->make_default()->complete( $req );
+		} catch ( ProviderException $e ) {
+			// Credit exhaustion keeps its own code so the screen shows the out-of-credits notice.
+			if ( 'rate_limit_exceeded' === $e->get_error_code() ) {
+				return self::error_response( $e->getMessage(), 'rate_limit_exceeded', 429 );
+			}
+			$message = '' !== $e->getMessage() ? $e->getMessage() : __( 'Provider error. Please try again later.', 'plume' );
+			return self::error_response( $message, 'provider_error', 502 );
+		} catch ( \Throwable $e ) {
+			return self::error_response( __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 );
+		}
+
+		$raw  = trim( $response->content );
+		$raw  = (string) preg_replace( '/^```(?:json)?\s*/i', '', $raw );
+		$raw  = (string) preg_replace( '/\s*```$/i', '', $raw );
+		$data = json_decode( $raw, true );
+		$text = is_array( $data ) && is_string( $data['prompt'] ?? null ) ? \sanitize_textarea_field( $data['prompt'] ) : '';
+		if ( '' === $text ) {
+			return self::error_response( __( 'The AI did not return a usable prompt. Please try again.', 'plume' ), 'invalid_json', 502 );
+		}
+
+		return new \WP_REST_Response(
+			[
+				'prompt'   => $text,
+				'alt_text' => is_string( $data['alt_text'] ?? null ) ? \sanitize_text_field( $data['alt_text'] ) : '',
+			],
+			200
+		);
+	}
+
+	/**
+	 * Save a chosen draft to the media library and make it the post's featured image.
+	 *
+	 * The attachment gets a filename and title built from the alt text, the alt
+	 * text itself and the prompt as its description. The post's alt text brief is
+	 * used up, and the other drafts named in `discard` are deleted.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_REST_Response {attachment_id, url, thumbnail_url, alt_text}, or an error body.
+	 */
+	public static function handle_apply( \WP_REST_Request $request ): \WP_REST_Response {
+		$post_id = (int) $request->get_param( 'post_id' );
+		$user_id = \get_current_user_id();
+		$post    = \get_post( $post_id );
+		if ( ! $post ) {
+			return self::error_response( __( 'Post not found.', 'plume' ), 'not_found', 404 );
+		}
+
+		$draft = ImageDrafts::get( (string) $request->get_param( 'draft_id' ), $user_id );
+		// A draft made for one post is not applied to another.
+		if ( null === $draft || ( 0 !== $draft['post_id'] && $post_id !== $draft['post_id'] ) ) {
+			return self::error_response( __( 'This image is no longer available. Generate it again.', 'plume' ), 'draft_not_found', 404 );
+		}
+
+		$alt_text = (string) $request->get_param( 'alt_text' );
+		if ( '' === $alt_text ) {
+			$alt_text = self::alt_brief( $post_id );
+		}
+		if ( '' === $alt_text ) {
+			$alt_text = \sanitize_text_field( $post->post_title );
+		}
+
+		$attachment_id = ImageDrafts::promote(
+			$draft,
+			$post_id,
+			ImageDrafts::filename_for( $alt_text, $post->post_title ),
+			self::short_title( $alt_text ),
+			$alt_text,
+			$draft['prompt']
+		);
+		if ( \is_wp_error( $attachment_id ) ) {
+			return self::error_response( $attachment_id->get_error_message(), 'media_save_failed', 500 );
+		}
+
+		\set_post_thumbnail( $post_id, $attachment_id );
+		\delete_post_meta( $post_id, self::ALT_BRIEF_META );
+		ImageDrafts::discard( (array) $request->get_param( 'discard' ), $user_id );
+
+		$full  = \wp_get_attachment_image_src( $attachment_id, 'full' );
+		$thumb = \wp_get_attachment_image_src( $attachment_id, 'thumbnail' );
+		return new \WP_REST_Response(
+			[
+				'attachment_id' => $attachment_id,
+				'url'           => $full ? \esc_url_raw( $full[0] ) : '',
+				'thumbnail_url' => $thumb ? \esc_url_raw( $thumb[0] ) : '',
+				'alt_text'      => $alt_text,
+			],
+			200
+		);
+	}
+
+	/**
+	 * Delete the current user's drafts.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_REST_Response {deleted}
+	 */
+	public static function handle_discard( \WP_REST_Request $request ): \WP_REST_Response {
+		$deleted = ImageDrafts::discard( (array) $request->get_param( 'draft_ids' ), \get_current_user_id() );
+		return new \WP_REST_Response( [ 'deleted' => $deleted ], 200 );
+	}
+
+	/**
+	 * Explain a provider rejection in plain words, without request IDs or support links.
+	 *
+	 * Raw provider messages read as if Plume had refused and carry request IDs and
+	 * URLs that mean nothing to a site editor. Safety, quota and key rejections get
+	 * a sentence that names the provider; anything else is returned as ''.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \Throwable $e              Error thrown while generating an image.
 	 * @param string     $provider_label Brand name of the image provider, e.g. "OpenAI".
-	 * @return string The message, or '' when the error is not a safety rejection.
+	 * @return string The message, or '' when the raw message should be shown.
 	 */
-	private static function content_policy_message( \Throwable $e, string $provider_label ): string {
-		if ( 'content_policy' !== ErrorCodes::normalise( $e ) ) {
+	private static function friendly_provider_message( \Throwable $e, string $provider_label ): string {
+		$code = ErrorCodes::normalise( $e );
+
+		if ( 'quota_exceeded' === $code || 'rate_limited' === $code ) {
+			$detail = self::strip_links( $e->getMessage() );
+			return '' === $detail
+				? sprintf(
+					/* translators: %s: AI provider name, e.g. "OpenAI". */
+					__( '%s rejected the request: this API key has reached its usage limit or quota. Check your plan and billing with the provider.', 'plume' ),
+					$provider_label
+				)
+				: sprintf(
+					/* translators: 1: AI provider name, e.g. "OpenAI". 2: the provider's own explanation, e.g. "Rate limit exceeded (limit: 0 requests per day on Free Tier)". */
+					__( '%1$s rejected the request: this API key has reached its usage limit or quota. Check your plan and billing with the provider. (%2$s)', 'plume' ),
+					$provider_label,
+					$detail
+				);
+		}
+
+		if ( 'auth_invalid' === $code ) {
+			return sprintf(
+				/* translators: %s: AI provider name, e.g. "OpenAI". */
+				__( '%s rejected the API key. Check it in Plume AI → Settings.', 'plume' ),
+				$provider_label
+			);
+		}
+
+		if ( 'content_policy' !== $code ) {
 			return '';
 		}
 
@@ -302,6 +647,87 @@ class ImagesModule {
 			$provider_label,
 			implode( ', ', $categories )
 		);
+	}
+
+	/**
+	 * Drop the sentences of a provider message that carry links or request IDs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message Raw provider message.
+	 * @return string
+	 */
+	private static function strip_links( string $message ): string {
+		$sentences = (array) preg_split( '/(?<=[.!?])\s+/', trim( $message ) );
+		$kept      = array_filter(
+			$sentences,
+			static fn( $sentence ): bool => is_string( $sentence ) && '' !== $sentence
+				&& ! preg_match( '#https?://|\b[\w-]+\.(?:com|dev|ai|io)\b|\breq_[A-Za-z0-9]+#i', $sentence )
+		);
+		return \sanitize_text_field( implode( ' ', $kept ) );
+	}
+
+	/**
+	 * The alt text brief SEO stored for a post that has no featured image yet.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post ID.
+	 * @return string '' when there is none.
+	 */
+	private static function alt_brief( int $post_id ): string {
+		return (string) \get_post_meta( $post_id, self::ALT_BRIEF_META, true );
+	}
+
+	/**
+	 * Attachment title from alt text: at most 60 characters, cut on a word boundary.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $alt_text Alt text.
+	 * @return string
+	 */
+	private static function short_title( string $alt_text ): string {
+		if ( mb_strlen( $alt_text ) <= ImageDrafts::TITLE_MAX_LENGTH ) {
+			return $alt_text;
+		}
+		return rtrim( ImageDrafts::truncate_on_boundary( $alt_text, ' ' ), ' ,.;:-' );
+	}
+
+	/**
+	 * REST arg definition for post_id.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $required Whether the route needs a post.
+	 * @return array<string, mixed>
+	 */
+	private static function post_id_arg( bool $required ): array {
+		$arg = [
+			'required'          => $required,
+			'type'              => 'integer',
+			'minimum'           => $required ? 1 : 0,
+			'sanitize_callback' => 'absint',
+		];
+		if ( ! $required ) {
+			$arg['default'] = 0;
+		}
+		return $arg;
+	}
+
+	/**
+	 * REST arg definition for a list of draft IDs.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	private static function draft_ids_arg(): array {
+		return [
+			'required' => false,
+			'type'     => 'array',
+			'maxItems' => 10,
+			'items'    => [
+				'type'    => 'string',
+				'pattern' => '^[a-z0-9]{32}$',
+			],
+			'default'  => [],
+		];
 	}
 
 	/**

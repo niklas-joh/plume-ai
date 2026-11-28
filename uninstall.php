@@ -21,6 +21,24 @@ $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}plume_messages" ); // phpcs:i
 // Nothing is sent at uninstall.
 wp_clear_scheduled_hook( 'plume_telemetry_send' );
 
+// Image drafts (literal hook, prefix and directory: the plugin autoloader is not loaded here).
+// The plume_% LIKE delete below does not match _transient_plume_* rows.
+wp_clear_scheduled_hook( 'plume_purge_image_drafts' );
+delete_post_meta_by_key( '_plume_image_alt_brief' );
+$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_img_draft_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_img_draft_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+$plume_uploads = wp_upload_dir( null, false );
+if ( empty( $plume_uploads['error'] ) ) {
+	$plume_drafts_dir = trailingslashit( $plume_uploads['basedir'] ) . 'plume-drafts';
+	foreach ( (array) glob( $plume_drafts_dir . '/*' ) as $plume_draft_file ) {
+		if ( is_string( $plume_draft_file ) && is_file( $plume_draft_file ) ) {
+			wp_delete_file( $plume_draft_file );
+		}
+	}
+	if ( is_dir( $plume_drafts_dir ) ) {
+		rmdir( $plume_drafts_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removing the plugin's own, now empty, uploads subdirectory.
+	}
+}
+
 // Content gap counts cache. The plume_% LIKE delete below does not match _transient_plume_*.
 delete_transient( 'plume_content_gaps' );
 

@@ -368,6 +368,16 @@ class SeoModuleTest extends TestCase {
 		$this->assertSame( [], $result['updated'] );
 	}
 
+	public function test_apply_for_post_keeps_alt_text_on_the_post_when_there_is_no_image(): void {
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\expect( 'update_post_meta' )->once()->with( 1, '_plume_image_alt_brief', 'A lake at dawn' );
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'A lake at dawn' ] );
+
+		$this->assertSame( [ 'alt_text' ], $result['updated'] );
+	}
+
 	public function test_apply_for_post_skips_null_and_empty_fields(): void {
 		$fields = [
 			'meta_title'     => null,

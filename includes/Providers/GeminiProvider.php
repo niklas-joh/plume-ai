@@ -40,13 +40,6 @@ class GeminiProvider extends AbstractProvider {
 	private const ALLOWED_ASPECT_RATIOS = [ '1:1', '4:3', '16:9', '9:16' ];
 
 	/**
-	 * Image calls take longer than text completions, so they get their own timeout.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	private const IMAGE_TIMEOUT = 120;
-
-	/**
 	 * Mirrors the union of the Worker's DEFAULT_TIER_MODELS.gemini.free and
 	 * .pro_managed allow-lists (plume-proxy/src/index.ts) so the dropdown
 	 * never offers a model the Worker will reject for proxy-routed (non-BYOK)
@@ -272,7 +265,7 @@ class GeminiProvider extends AbstractProvider {
 				'image_size'   => '1K',
 			],
 		];
-		$raw   = $this->post( '/interactions', $body, max( PLUME_HTTP_TIMEOUT, self::IMAGE_TIMEOUT ) );
+		$raw   = $this->post( '/interactions', $body, $this->image_timeout() );
 		$image = self::find_image_data( $raw );
 
 		if ( '' === $image ) {

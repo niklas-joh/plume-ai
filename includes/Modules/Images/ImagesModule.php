@@ -353,8 +353,8 @@ class ImagesModule {
 
 		$images = [];
 		$errors = [];
-		// Indexes of $errors that already read as a complete sentence for the user.
-		$policy_errors = [];
+		// Whether the first error already reads as a complete sentence for the user.
+		$first_is_policy = false;
 		// Groups the images of one batch in the opt-in usage events ('' while inactive). The
 		// screen sends one image per request in parallel and passes a shared turn_id.
 		$client_turn_id     = (string) $request->get_param( 'turn_id' );
@@ -372,8 +372,8 @@ class ImagesModule {
 				];
 			} catch ( \Exception $e ) {
 				$message = self::friendly_provider_message( $e, $details['label'] );
-				if ( '' !== $message ) {
-					$policy_errors[ count( $errors ) ] = true;
+				if ( '' !== $message && empty( $errors ) ) {
+					$first_is_policy = true;
 				}
 				$errors[] = '' !== $message ? $message : $e->getMessage();
 			}
@@ -386,7 +386,7 @@ class ImagesModule {
 			return new \WP_REST_Response(
 				[
 					'error'   => __( 'All image generation requests failed.', 'plume' ),
-					'message' => isset( $policy_errors[0] )
+					'message' => $first_is_policy
 						? $first_error
 						: ( '' !== $first_error
 							/* translators: %s: error message returned by the image provider. */

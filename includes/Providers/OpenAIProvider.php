@@ -42,13 +42,6 @@ class OpenAIProvider extends AbstractProvider {
 	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x1024', '1024x1536' ];
 
 	/**
-	 * Image calls take longer than text completions, so they get their own timeout.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	private const IMAGE_TIMEOUT = 120;
-
-	/**
 	 * Models offered in the selector.
 	 *
 	 * Mirrors the union of plume-proxy/src/index.ts DEFAULT_TIER_MODELS.openai
@@ -286,7 +279,7 @@ class OpenAIProvider extends AbstractProvider {
 			'size'    => $size,
 			'quality' => self::IMAGE_QUALITY,
 		];
-		$raw  = $this->post( '/images/generations', $body, max( PLUME_HTTP_TIMEOUT, self::IMAGE_TIMEOUT ) );
+		$raw  = $this->post( '/images/generations', $body, $this->image_timeout() );
 		$b64  = (string) ( $raw['data'][0]['b64_json'] ?? '' );
 		if ( '' === $b64 ) {
 			throw new ProviderException( 'No image data in response', 'openai', 0, [], null, 'invalid_response' );

@@ -66,6 +66,8 @@ add_filter(
 		'used'  => $plume_visual_used,
 	]
 );
+// Arrow functions capture by value, so the file-scope helpers can go.
+unset( $plume_visual_name, $plume_visual_used );
 
 // UsageTracker::get_current_month_key(): the per-user counter reads 0, so the
 // site-wide figure above is what the page shows.

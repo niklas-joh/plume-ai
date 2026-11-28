@@ -571,7 +571,12 @@ const CAPTURE = {
 		await captureUpgrade( args, 'upgrade', async ( page ) => {
 			const table = page.locator( '#plume-upgrade .form-table' );
 			await expect( table ).toContainText( 'Free' );
-			await expect( table ).toContainText( 'Connected' );
+			await expect(
+				table
+					.locator( 'tr' )
+					.filter( { hasText: 'Service connection' } )
+					.locator( '.plume-status--active' )
+			).toContainText( 'Connected' );
 			await expect( table ).toContainText( '37 / 100' );
 		} );
 	},

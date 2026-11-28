@@ -44,7 +44,7 @@ class ImagesModuleUsageTest extends TestCase {
 
 		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 
-		// AbstractProvider::save_image_to_media_library() require_once's these core files.
+		// AbstractProvider::save_base64_image_to_media_library() require_once's these core files.
 		// They do not exist in the unit-test tree, so provide empty placeholders.
 		$dir = ABSPATH . 'wp-admin/includes';
 		foreach ( [ ABSPATH . 'wp-admin', $dir ] as $d ) {
@@ -82,7 +82,7 @@ class ImagesModuleUsageTest extends TestCase {
 				'esc_url_raw'              => null,
 				'sanitize_file_name'       => null,
 				'sanitize_textarea_field'  => null,
-				'wp_delete_file'           => null,
+				'wp_delete_file'           => static fn( string $f ) => @unlink( $f ), // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
 				'update_post_meta'         => true,
 				'wp_get_attachment_image_src' => static fn( int $id ) => [ "https://example.test/{$id}.png" ],
 			]
@@ -139,13 +139,13 @@ class ImagesModuleUsageTest extends TestCase {
 			static function () use ( &$http_calls, $outcomes ) {
 				$ok = $outcomes[ $http_calls++ ] ?? false;
 				return $ok
-					? [ 'body' => '{"data":[{"url":"https://example.test/img.png"}]}' ]
+					? [ 'body' => '{"data":[{"b64_json":"' . base64_encode( 'png-bytes' ) . '"}]}' ]
 					: new \WP_Error( 'http_request_failed', 'boom' );
 			}
 		);
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( array $r ): string => $r['body'] );
-		Functions\when( 'download_url' )->justReturn( '/tmp/plume-test.png' );
+		Functions\when( 'wp_tempnam' )->alias( static fn(): string => (string) tempnam( sys_get_temp_dir(), 'plume_test_' ) );
 
 		$attachment_id = 100;
 		Functions\when( 'media_handle_sideload' )->alias(
@@ -199,6 +199,55 @@ class ImagesModuleUsageTest extends TestCase {
 		$this->assertSame( 'image_generation_failed', $response->data['code'] );
 		$this->assertStringContainsString( 'boom', $response->data['message'] );
 		$this->assertArrayHasKey( 'error', $response->data );
+	}
+
+	/**
+	 * A 16:9 request reaches OpenAI as the closest documented wide size.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_wide_aspect_ratio_is_sent_as_wide_size(): void {
+		$this->stub_generation( [ true ] );
+		$sent = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			static function ( $url, $args ) use ( &$sent ) {
+				$sent = json_decode( $args['body'], true );
+				return [ 'body' => '{"data":[{"b64_json":"' . base64_encode( 'png-bytes' ) . '"}]}' ];
+			}
+		);
+		$request = $this->request( 1 );
+		$request->set_param( 'aspect_ratio', '16:9' );
+
+		ImagesModule::handle_generate( $request );
+
+		$this->assertSame( '1536x1024', $sent['size'] );
+	}
+
+	/**
+	 * A safety rejection names the provider and the flagged category, without the
+	 * raw request ID or support link.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_safety_rejection_is_explained_without_raw_api_text(): void {
+		$this->stub_generation( [ true ] );
+		$raw = 'Your request was rejected by the safety system. If you believe this is an error, contact us at help.openai.com and include the request ID req_abc123. safety_violations=[violence, sexual/minors].';
+		Functions\when( 'wp_remote_post' )->justReturn(
+			[ 'body' => json_encode( [ 'error' => [ 'code' => 'moderation_blocked', 'message' => $raw ] ] ) ]
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 400 );
+
+		$response = ImagesModule::handle_generate( $this->request( 1 ) );
+		$body     = (string) json_encode( $response->data );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertStringStartsWith( 'OpenAI declined to create this image', $response->data['message'] );
+		$this->assertStringContainsString( 'violence, sexual/minors', $response->data['message'] );
+		$this->assertSame( [ $response->data['message'] ], $response->data['details'] );
+		$this->assertStringNotContainsString( 'req_', $body );
+		$this->assertStringNotContainsString( 'help.openai.com', $body );
 	}
 
 	/**
@@ -262,7 +311,7 @@ class ImagesModuleUsageTest extends TestCase {
 		$this->assertNotSame( '', $events[0]['turn_id'] );
 		$this->assertSame( [ 'ok', 'error', 'ok' ], array_column( $events, 'outcome' ) );
 		$this->assertSame( 'network', $events[1]['error_code'] );
-		$this->assertSame( 'dall-e-3', $events[0]['model'] );
+		$this->assertSame( 'gpt-image-2.6-sunburst', $events[0]['model'] );
 		$this->assertStringNotContainsString( 'lighthouse', (string) json_encode( $events ) );
 	}
 

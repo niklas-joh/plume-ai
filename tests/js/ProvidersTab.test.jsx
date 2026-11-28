@@ -158,7 +158,7 @@ describe( 'ProvidersTab', () => {
 		const openai = option( 'Image Provider', 'openai' );
 		const gemini = option( 'Image Provider', 'gemini' );
 		expect( openai.disabled ).toBe( false );
-		expect( openai.textContent ).toBe( 'OpenAI (DALL·E)' );
+		expect( openai.textContent ).toBe( 'OpenAI (GPT Image)' );
 		expect( gemini.disabled ).toBe( false );
 		expect( gemini.textContent ).toBe( 'Google Gemini' );
 	} );

@@ -187,7 +187,7 @@ abstract class IntegrationTestCase extends \WP_UnitTestCase {
 
 	/**
 	 * Install a pre_http_request filter that intercepts HTTP calls and returns a
-	 * synthetic Gemini Imagen-format 200 response.
+	 * synthetic Gemini-format 200 response.
 	 *
 	 * Use this helper when the code under test calls the Gemini provider so the
 	 * mock's intent is clear and distinct from the Claude-specific variant.

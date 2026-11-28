@@ -34,6 +34,13 @@ abstract class AbstractProvider implements ProviderInterface {
 	private const RETRY_BASE_MS = 500; // Milliseconds.
 
 	/**
+	 * Image calls take longer than text completions, so they get their own timeout.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const IMAGE_TIMEOUT = 120;
+
+	/**
 	 * Run a completion request with automatic retry on retryable errors.
 	 *
 	 * @since 1.0.0
@@ -186,32 +193,74 @@ abstract class AbstractProvider implements ProviderInterface {
 	}
 
 	/**
-	 * Download an image URL into the WP media library and return its attachment ID.
+	 * Resolve the HTTP timeout for an image generation call.
 	 *
-	 * @since 1.0.0
-	 * @param string $image_url Remote image URL to download.
-	 * @param string $filename  Base filename (without extension) for the attachment.
-	 * @param string $prompt    Prompt used to generate the image; stored as post meta.
-	 * @return int Attachment ID.
-	 * @throws ProviderException On download or sideload failure.
+	 * Image generation is slower than text completion, so it uses the larger of the
+	 * default HTTP timeout and IMAGE_TIMEOUT.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int Timeout in seconds.
 	 */
-	protected function save_image_to_media_library( string $image_url, string $filename, string $prompt ): int {
+	protected function image_timeout(): int {
+		return max( PLUME_HTTP_TIMEOUT, self::IMAGE_TIMEOUT );
+	}
+
+	/**
+	 * Decode a base64-encoded image into the WP media library and return its attachment ID.
+	 *
+	 * Current image models (GPT Image, Nano Banana) return image bytes inline rather
+	 * than a download URL, so both providers save through this helper.
+	 *
+	 * @since NEXT_VERSION Replaces the URL-based save_image_to_media_library().
+	 * @param string $b64           Base64-encoded image bytes.
+	 * @param string $mime          Image MIME type, e.g. 'image/png'.
+	 * @param string $filename_base Base filename (without extension) for the attachment.
+	 * @param string $prompt        Prompt used to generate the image; stored as post meta.
+	 * @return int Attachment ID.
+	 * @throws ProviderException When the data cannot be decoded or saved.
+	 */
+	protected function save_base64_image_to_media_library( string $b64, string $mime, string $filename_base, string $prompt ): int {
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Decoding AI-generated image data returned by the provider API.
+		$bytes = base64_decode( $b64, true );
+		if ( false === $bytes || '' === $bytes ) {
+			throw new ProviderException( 'Image data in the response could not be decoded', $this->get_slug(), 0, [], null, 'invalid_response' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
 		require_once ABSPATH . 'wp-admin/includes/media.php';
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
-		$tmp = download_url( $image_url );
-		if ( is_wp_error( $tmp ) ) {
-			throw new ProviderException( 'Failed to download image: ' . $tmp->get_error_message(), $this->get_slug(), 0, [], null, 'media_save_failed' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		$extensions = [
+			'image/jpeg' => 'jpg',
+			'image/webp' => 'webp',
+		];
+		$filename   = sanitize_file_name( $filename_base . '.' . ( $extensions[ $mime ] ?? 'png' ) );
+
+		$tmp_file = wp_tempnam( $filename );
+		if ( ! $tmp_file ) {
+			throw new ProviderException( 'Could not create a temporary file for the image', $this->get_slug(), 0, [], null, 'media_save_failed' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 
-		$file_array = [
-			'name'     => sanitize_file_name( $filename . '.png' ),
-			'tmp_name' => $tmp,
-		];
+		try {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writing AI-generated image to temp file; WP_Filesystem is not available in this context.
+			if ( false === file_put_contents( $tmp_file, $bytes ) ) {
+				throw new ProviderException( 'Could not write the image to a temporary file', $this->get_slug(), 0, [], null, 'media_save_failed' );
+			}
 
-		$attachment_id = media_handle_sideload( $file_array, 0, $prompt );
-		wp_delete_file( $tmp );
+			$attachment_id = media_handle_sideload(
+				[
+					'name'     => $filename,
+					'tmp_name' => $tmp_file,
+				],
+				0,
+				$prompt
+			);
+		} finally {
+			// media_handle_sideload() moves the file on success; this only removes leftovers.
+			if ( file_exists( $tmp_file ) ) {
+				wp_delete_file( $tmp_file );
+			}
+		}
 
 		if ( is_wp_error( $attachment_id ) ) {
 			throw new ProviderException( 'Failed to save image: ' . $attachment_id->get_error_message(), $this->get_slug(), 0, [], null, 'media_save_failed' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped

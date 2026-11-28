@@ -30,7 +30,16 @@ class OpenAIProvider extends AbstractProvider {
 
 	private const API_BASE      = 'https://api.openai.com/v1';
 	private const DEFAULT_MODEL = 'gpt-6-sol';
-	private const IMAGE_MODEL   = 'dall-e-3';
+	private const IMAGE_MODEL   = 'gpt-image-2.6-sunburst';
+	private const IMAGE_QUALITY = 'medium';
+
+	/**
+	 * Sizes documented for the GPT Image models; anything else falls back to square.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x1024', '1024x1536' ];
 
 	/**
 	 * Models offered in the selector.
@@ -244,29 +253,37 @@ class OpenAIProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Generate an image using the DALL-E 3 model.
+	 * Generate an image using the GPT Image model.
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
+	 * @since NEXT_VERSION Moved from DALL-E 3 (removed from the API) to GPT Image, which returns base64 data.
 	 * @param string $prompt  Image generation prompt.
-	 * @param array  $options Optional overrides: 'size' and 'quality'.
+	 * @param array  $options Optional overrides: 'size'.
 	 * @return int WordPress attachment ID.
-	 * @throws ProviderException When the API returns no image URL.
+	 * @throws ProviderException When the API returns no image data.
 	 */
 	protected function do_generate_image( string $prompt, array $options ): int {
+		$size = (string) ( $options['size'] ?? '1024x1024' );
+		if ( ! in_array( $size, self::ALLOWED_IMAGE_SIZES, true ) ) {
+			$size = '1024x1024';
+		}
+
+		// GPT Image models always return base64 and reject DALL-E-only parameters
+		// (response_format, style, 'hd' quality), so none of those are sent.
 		$body = [
 			'model'   => self::IMAGE_MODEL,
 			'prompt'  => $prompt,
 			'n'       => 1,
-			'size'    => $options['size'] ?? '1024x1024',
-			'quality' => $options['quality'] ?? 'hd',
+			'size'    => $size,
+			'quality' => self::IMAGE_QUALITY,
 		];
-		$raw  = $this->post( '/images/generations', $body );
-		$url  = $raw['data'][0]['url'] ?? '';
-		if ( empty( $url ) ) {
-			throw new ProviderException( 'No image URL in response', 'openai', 0, [], null, 'invalid_response' );
+		$raw  = $this->post( '/images/generations', $body, $this->image_timeout() );
+		$b64  = (string) ( $raw['data'][0]['b64_json'] ?? '' );
+		if ( '' === $b64 ) {
+			throw new ProviderException( 'No image data in response', 'openai', 0, [], null, 'invalid_response' );
 		}
-		return $this->save_image_to_media_library( $url, 'dalle-' . time(), $prompt );
+		return $this->save_base64_image_to_media_library( $b64, 'image/png', 'plume-image-' . time(), $prompt );
 	}
 
 	/**

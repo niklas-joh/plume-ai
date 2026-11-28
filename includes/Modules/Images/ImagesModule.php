@@ -15,8 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Admin\AdminMenu;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ProviderFactory;
-use Plume\Providers\ProviderException;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
@@ -126,11 +126,13 @@ class ImagesModule {
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
 					'aspect_ratio' => [
-						'required'          => false,
-						'type'              => 'string',
-						'sanitize_callback' => 'sanitize_key',
-						'default'           => '1:1',
-						'enum'              => [ '1:1', '16:9', '4:3', '9:16' ],
+						'required' => false,
+						'type'     => 'string',
+						// No sanitize_callback: sanitize_key() stripped the colon ('16:9' → '169'),
+						// and a custom callback also skips the enum check. The default
+						// rest_parse_request_arg() validates against the enum instead.
+						'default'  => '1:1',
+						'enum'     => [ '1:1', '16:9', '4:3', '9:16' ],
 					],
 					'count'        => [
 						'required'          => false,
@@ -160,11 +162,13 @@ class ImagesModule {
 		$aspect_ratio = $request->get_param( 'aspect_ratio' );
 		$count        = min( (int) $request->get_param( 'count' ), 3 );
 
+		// OpenAI only takes square, 3:2 and 2:3 sizes, so wide ratios map to the closest
+		// one; Gemini uses aspect_ratio directly and ignores size.
 		$size_map = [
 			'1:1'  => '1024x1024',
-			'16:9' => '1792x1024',
-			'4:3'  => '1024x768',
-			'9:16' => '1024x1792',
+			'16:9' => '1536x1024',
+			'4:3'  => '1536x1024',
+			'9:16' => '1024x1536',
 		];
 		$options  = [
 			'aspect_ratio' => $aspect_ratio,
@@ -192,6 +196,8 @@ class ImagesModule {
 
 		$images = [];
 		$errors = [];
+		// Whether the first error already reads as a complete sentence for the user.
+		$first_is_policy = false;
 		// Groups the images of this request in the opt-in usage events ('' while inactive).
 		$options['turn_id'] = Telemetry::new_turn_id();
 		$options['surface'] = Surface::normalise( $request->get_param( 'surface' ) );
@@ -207,10 +213,12 @@ class ImagesModule {
 					'thumbnail_url' => $thumb ? \esc_url_raw( $thumb[0] ) : '',
 					'prompt'        => $prompt,
 				];
-			} catch ( ProviderException $e ) {
-				$errors[] = $e->getMessage();
 			} catch ( \Exception $e ) {
-				$errors[] = $e->getMessage();
+				$message = self::content_policy_message( $e, $details['label'] );
+				if ( '' !== $message && empty( $errors ) ) {
+					$first_is_policy = true;
+				}
+				$errors[] = '' !== $message ? $message : $e->getMessage();
 			}
 		}
 
@@ -221,10 +229,12 @@ class ImagesModule {
 			return new \WP_REST_Response(
 				[
 					'error'   => __( 'All image generation requests failed.', 'plume' ),
-					'message' => '' !== $first_error
-						/* translators: %s: error message returned by the image provider. */
-						? sprintf( __( 'Image generation failed: %s', 'plume' ), $first_error )
-						: __( 'All image generation requests failed.', 'plume' ),
+					'message' => $first_is_policy
+						? $first_error
+						: ( '' !== $first_error
+							/* translators: %s: error message returned by the image provider. */
+							? sprintf( __( 'Image generation failed: %s', 'plume' ), $first_error )
+							: __( 'All image generation requests failed.', 'plume' ) ),
 					'code'    => 'image_generation_failed',
 					'details' => $errors,
 				],
@@ -245,6 +255,52 @@ class ImagesModule {
 				'count'    => count( $images ),
 			],
 			$status
+		);
+	}
+
+	/**
+	 * Explain a provider's safety rejection without its raw API text.
+	 *
+	 * The raw OpenAI message carries a request ID and a support URL that mean nothing
+	 * to a site editor, and it reads as if Plume had refused. This names the provider
+	 * and, when the provider lists them, the flagged categories.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \Throwable $e              Error thrown while generating an image.
+	 * @param string     $provider_label Brand name of the image provider, e.g. "OpenAI".
+	 * @return string The message, or '' when the error is not a safety rejection.
+	 */
+	private static function content_policy_message( \Throwable $e, string $provider_label ): string {
+		if ( 'content_policy' !== ErrorCodes::normalise( $e ) ) {
+			return '';
+		}
+
+		$categories = [];
+		if ( preg_match( '/safety_violations=\[([^\]]*)\]/', $e->getMessage(), $matches ) ) {
+			// Keep the slash in categories such as 'sexual/minors'; drop anything else unexpected.
+			$categories = array_values(
+				array_filter(
+					array_map(
+						static fn( string $c ): string => (string) preg_replace( '/[^a-z0-9_\/-]/', '', strtolower( trim( $c ) ) ),
+						explode( ',', $matches[1] )
+					)
+				)
+			);
+		}
+
+		if ( empty( $categories ) ) {
+			return sprintf(
+				/* translators: %s: AI provider name, e.g. "OpenAI". */
+				__( '%s declined to create this image under its safety rules. Try rewording the prompt.', 'plume' ),
+				$provider_label
+			);
+		}
+
+		return sprintf(
+			/* translators: 1: AI provider name, e.g. "OpenAI". 2: comma-separated safety categories the provider flagged, e.g. "violence". */
+			__( '%1$s declined to create this image: its safety system flagged the prompt for %2$s. Try rewording the prompt.', 'plume' ),
+			$provider_label,
+			implode( ', ', $categories )
 		);
 	}
 

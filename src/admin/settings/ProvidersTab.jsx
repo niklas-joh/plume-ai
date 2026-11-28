@@ -26,7 +26,7 @@ const PROVIDER_OPTIONS = [
 const MANAGED_CAPABLE = [ 'claude', 'openai', 'gemini' ];
 
 const IMAGE_PROVIDER_OPTIONS = [
-	{ value: 'openai', label: 'OpenAI (DALL·E)' },
+	{ value: 'openai', label: 'OpenAI (GPT Image)' },
 	{ value: 'gemini', label: 'Google Gemini' },
 ];
 

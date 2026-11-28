@@ -491,6 +491,31 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( 'post', $result['alt_text_source'] );
 	}
 
+	public function test_generate_seo_meta_does_not_count_tokens_as_credits(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+		global $wpdb;
+		$wpdb = new class() extends \stdClass { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
+			public string $usermeta      = 'wp_usermeta';
+			public string $prefix        = 'wp_';
+			public int $rows_affected    = 1;
+			public array $queries        = [];
+			public function prepare( string $sql, ...$args ): string { return $sql; }
+			public function query( string $sql ): int { $this->queries[] = $sql; return 1; }
+			public function get_var( string $sql ): ?string { return null; }
+			public function insert(): int { return 1; }
+			public function get_charset_collate(): string { return ''; }
+		};
+		Functions\expect( 'add_user_meta' )->never();
+
+		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertArrayNotHasKey( 'error', $result );
+		$this->assertSame( 15, $result['tokens_used'] );
+		// Credits are counted by ProxyClient from the Worker's credits_charged, never from tokens.
+		$this->assertSame( [], array_filter( $wpdb->queries, fn( $q ) => str_contains( $q, 'usermeta' ) ) );
+	}
+
 	public function test_generate_seo_meta_sends_no_image_unless_describe_image_is_set(): void {
 		$this->stub_successful_seo_with_image( $bodies, true );
 		$asked = [];

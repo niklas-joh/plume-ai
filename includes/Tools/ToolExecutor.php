@@ -546,7 +546,8 @@ class ToolExecutor {
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
 	 * @since NEXT_VERSION Accepts the `describe_image` argument; the result adds `skipped`
-	 *                     (fields not saved, with a reason code) and `alt_text_source`.
+	 *                     (fields not saved, with a reason code) and `alt_text_source`. No longer
+	 *                     adds the token count to the local credit counter.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.
 	 * @param int                 $user_id WordPress user ID performing the call.
 	 * @param string              $surface Plugin screen of the chat turn, passed to the SEO request.
@@ -581,7 +582,8 @@ class ToolExecutor {
 			return [ 'error' => $seo_data->get_error_message() ];
 		}
 
-		\Plume\Tiers\UsageTracker::log_usage( $seo_data['tokens_used'], $user_id );
+		// No log_usage() here: it takes credits, and ProxyClient already counts the managed
+		// SEO calls from the Worker's credits_charged (see generate_for_post()).
 		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $seo_data, $user_id );
 
 		return [

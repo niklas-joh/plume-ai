@@ -545,6 +545,8 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
+	 * @since NEXT_VERSION Accepts the `describe_image` argument; the result adds `skipped`
+	 *                     (fields not saved, with a reason code) and `alt_text_source`.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.
 	 * @param int                 $user_id WordPress user ID performing the call.
 	 * @param string              $surface Plugin screen of the chat turn, passed to the SEO request.
@@ -571,7 +573,10 @@ class ToolExecutor {
 			return [ 'error' => __( 'Insufficient permissions.', 'plume' ) ];
 		}
 
-		$seo_data = \Plume\Modules\Seo\SeoModule::generate_for_post( $post_id, $user_id, $surface );
+		// The image is sent only when the user asked for its alt text, so Chat stays text-only otherwise.
+		$describe_image = true === filter_var( $args['describe_image'] ?? false, FILTER_VALIDATE_BOOLEAN );
+
+		$seo_data = \Plume\Modules\Seo\SeoModule::generate_for_post( $post_id, $user_id, $surface, $describe_image );
 		if ( \is_wp_error( $seo_data ) ) {
 			return [ 'error' => $seo_data->get_error_message() ];
 		}
@@ -580,13 +585,16 @@ class ToolExecutor {
 		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $seo_data, $user_id );
 
 		return [
-			'post_id'        => $post_id,
-			'meta_title'     => $seo_data['meta_title'],
-			'og_description' => $seo_data['og_description'],
-			'excerpt'        => $seo_data['excerpt'],
-			'alt_text'       => $seo_data['alt_text'],
-			'applied'        => $applied['updated'],
-			'tokens_used'    => $seo_data['tokens_used'],
+			'post_id'         => $post_id,
+			'meta_title'      => $seo_data['meta_title'],
+			'og_description'  => $seo_data['og_description'],
+			'excerpt'         => $seo_data['excerpt'],
+			'alt_text'        => $seo_data['alt_text'],
+			'alt_text_source' => $seo_data['alt_text_source'],
+			'applied'         => $applied['updated'],
+			// Lets the assistant say a field was not saved, and why, instead of implying it was.
+			'skipped'         => $applied['skipped'],
+			'tokens_used'     => $seo_data['tokens_used'],
 		];
 	}
 }

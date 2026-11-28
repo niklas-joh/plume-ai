@@ -399,6 +399,118 @@ class ToolExecutorTest extends TestCase {
 		}
 	}
 
+	/**
+	 * Stub a post with a featured image the user cannot edit, and a BYOK Claude site
+	 * whose SEO reply succeeds, capturing the provider request bodies.
+	 *
+	 * @param array<int, array<string, mixed>> $bodies Receives each decoded request body.
+	 */
+	private function stub_successful_seo_with_image( ?array &$bodies, bool $can_edit_image ): void {
+		global $wpdb;
+		$wpdb = \Plume\Tests\Helpers\WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
+
+		$post               = new \stdClass();
+		$post->ID           = 5;
+		$post->post_title   = 'Great Post';
+		$post->post_content = 'The post body content here.';
+		$post->post_excerpt = '';
+
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
+		Functions\when( 'user_can' )->alias( fn( $u, $cap, $id ) => 42 === (int) $id ? $can_edit_image : true );
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
+		Functions\when( 'wp_strip_all_tags' )->alias( fn( $s ) => $s );
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'sanitize_key' )->alias( fn( $v ) => $v );
+		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+		Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => match ( $key ) {
+				'plume_default_provider' => 'claude',
+				'plume_site_tier'        => 'pro_byok',
+				default                  => $default,
+			}
+		);
+		// No usable image file: the request stays text-only even when an image is asked for.
+		Functions\when( 'wp_get_upload_dir' )->justReturn( [ 'basedir' => sys_get_temp_dir() ] );
+		Functions\when( 'image_get_intermediate_size' )->justReturn( false );
+		Functions\when( 'get_attached_file' )->justReturn( false );
+		Functions\when( 'get_post_meta' )->justReturn( '' );
+		Functions\when( 'update_post_meta' )->justReturn( true );
+		Functions\when( 'wp_update_post' )->justReturn( 5 );
+		Functions\when( 'wp_cache_delete' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->alias( fn( $v ) => $v );
+
+		$bodies = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			function ( $url, $args ) use ( &$bodies ) {
+				$bodies[] = json_decode( $args['body'], true );
+				return [
+					'response' => [ 'code' => 200 ],
+					'body'     => json_encode(
+						[
+							'content' => [
+								[
+									'type' => 'text',
+									'text' => json_encode(
+										[
+											'meta_title'     => 'T',
+											'og_description' => 'D',
+											'excerpt'        => 'E',
+											'alt_text'       => 'A guess',
+										]
+									),
+								],
+							],
+							'usage'   => [ 'input_tokens' => 10, 'output_tokens' => 5 ],
+						]
+					),
+				];
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+		putenv( 'CLAUDE_API_KEY=sk-ant-test' );
+	}
+
+	public function test_generate_seo_meta_tells_the_model_why_the_alt_text_was_not_saved(): void {
+		$this->stub_successful_seo_with_image( $bodies, false );
+
+		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertArrayNotHasKey( 'error', $result );
+		$this->assertNotContains( 'alt_text', $result['applied'] );
+		$this->assertSame( [ 'alt_text' => 'cannot_edit_image' ], (array) $result['skipped'] );
+		$this->assertSame( 'post', $result['alt_text_source'] );
+	}
+
+	public function test_generate_seo_meta_sends_no_image_unless_describe_image_is_set(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+		$asked = [];
+		Functions\when( 'image_get_intermediate_size' )->alias(
+			function ( $id, $size ) use ( &$asked ) {
+				$asked[] = $size;
+				return false;
+			}
+		);
+
+		$this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		$without = $asked;
+		$asked   = [];
+		$this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5, 'describe_image' => true ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertSame( [], $without, 'Without describe_image the image is not even read.' );
+		$this->assertNotSame( [], $asked, 'With describe_image the featured image is read.' );
+	}
+
 	// -------------------------------------------------------------------------
 	// plan_update
 	// -------------------------------------------------------------------------

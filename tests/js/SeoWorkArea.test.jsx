@@ -394,6 +394,21 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 		).toBe( message );
 	} );
 
+	it( 'shows a plain message for a reason code this screen does not know', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: { alt_text: 'future_code' },
+		} );
+		const onDone = jest.fn();
+		await render( { onDone } );
+		await clickApply();
+
+		expect( onDone ).not.toHaveBeenCalled();
+		expect(
+			container.querySelector( '.plume-work-warning' ).textContent
+		).toBe( 'Alt text not saved.' );
+	} );
+
 	it( 'keeps the live region in the page before Apply so it is announced', async () => {
 		apiFetch.mockResolvedValue( {
 			updated: [],

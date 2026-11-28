@@ -64,26 +64,26 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * There is no retry, as before. The internal `turn_id` and `surface` options are
 	 * removed before the provider sees the options.
 	 *
-	 * @since NEXT_VERSION
+	 * @since NEXT_VERSION Returns the image itself; saving it is up to the caller (ImageDrafts).
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options; `turn_id` groups the images of one request,
 	 *                        `surface` is the plugin screen it came from (Surface::VALUES).
-	 * @return int Attachment ID.
+	 * @return GeneratedImage
 	 * @throws \Throwable Whatever do_generate_image() throws, unchanged.
 	 */
-	final public function generate_image( string $prompt, array $options = [] ): int {
+	final public function generate_image( string $prompt, array $options = [] ): GeneratedImage {
 		$turn_id = is_string( $options['turn_id'] ?? null ) ? $options['turn_id'] : '';
 		$surface = Surface::from_metadata( $options );
 		unset( $options['turn_id'], $options['surface'] );
 		$started = hrtime( true );
 		try {
-			$attachment_id = $this->do_generate_image( $prompt, $options );
+			$image = $this->do_generate_image( $prompt, $options );
 		} catch ( \Throwable $e ) {
-			$this->record_image_request( null, $e, $started, $turn_id, $surface );
+			$this->record_image_request( false, $e, $started, $turn_id, $surface );
 			throw $e;
 		}
-		$this->record_image_request( $attachment_id, null, $started, $turn_id, $surface );
-		return $attachment_id;
+		$this->record_image_request( true, null, $started, $turn_id, $surface );
+		return $image;
 	}
 
 	/**
@@ -160,10 +160,10 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * @since NEXT_VERSION
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options.
-	 * @return int Attachment ID.
+	 * @return GeneratedImage
 	 * @throws ProviderException On generation failure or unsupported provider.
 	 */
-	abstract protected function do_generate_image( string $prompt, array $options ): int;
+	abstract protected function do_generate_image( string $prompt, array $options ): GeneratedImage;
 
 	/**
 	 * Which route a request takes, for usage events: 'proxy', 'byok' or 'ollama'.
@@ -183,71 +183,6 @@ abstract class AbstractProvider implements ProviderInterface {
 	 */
 	protected function telemetry_image_model(): string {
 		return '';
-	}
-
-	/**
-	 * Decode a base64-encoded image into the WP media library and return its attachment ID.
-	 *
-	 * Current image models (GPT Image, Nano Banana) return image bytes inline rather
-	 * than a download URL, so both providers save through this helper.
-	 *
-	 * @since NEXT_VERSION Replaces the URL-based save_image_to_media_library().
-	 * @param string $b64           Base64-encoded image bytes.
-	 * @param string $mime          Image MIME type, e.g. 'image/png'.
-	 * @param string $filename_base Base filename (without extension) for the attachment.
-	 * @param string $prompt        Prompt used to generate the image; stored as post meta.
-	 * @return int Attachment ID.
-	 * @throws ProviderException When the data cannot be decoded or saved.
-	 */
-	protected function save_base64_image_to_media_library( string $b64, string $mime, string $filename_base, string $prompt ): int {
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Decoding AI-generated image data returned by the provider API.
-		$bytes = base64_decode( $b64, true );
-		if ( false === $bytes || '' === $bytes ) {
-			throw new ProviderException( 'Image data in the response could not be decoded', $this->get_slug(), 0, [], null, 'invalid_response' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		require_once ABSPATH . 'wp-admin/includes/media.php';
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-
-		$extensions = [
-			'image/jpeg' => 'jpg',
-			'image/webp' => 'webp',
-		];
-		$filename   = sanitize_file_name( $filename_base . '.' . ( $extensions[ $mime ] ?? 'png' ) );
-
-		$tmp_file = wp_tempnam( $filename );
-		if ( ! $tmp_file ) {
-			throw new ProviderException( 'Could not create a temporary file for the image', $this->get_slug(), 0, [], null, 'media_save_failed' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		try {
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writing AI-generated image to temp file; WP_Filesystem is not available in this context.
-			if ( false === file_put_contents( $tmp_file, $bytes ) ) {
-				throw new ProviderException( 'Could not write the image to a temporary file', $this->get_slug(), 0, [], null, 'media_save_failed' );
-			}
-
-			$attachment_id = media_handle_sideload(
-				[
-					'name'     => $filename,
-					'tmp_name' => $tmp_file,
-				],
-				0,
-				$prompt
-			);
-		} finally {
-			// media_handle_sideload() moves the file on success; this only removes leftovers.
-			if ( file_exists( $tmp_file ) ) {
-				wp_delete_file( $tmp_file );
-			}
-		}
-
-		if ( is_wp_error( $attachment_id ) ) {
-			throw new ProviderException( 'Failed to save image: ' . $attachment_id->get_error_message(), $this->get_slug(), 0, [], null, 'media_save_failed' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		update_post_meta( $attachment_id, '_plume_prompt', sanitize_textarea_field( $prompt ) );
-		return $attachment_id;
 	}
 
 	/**
@@ -413,14 +348,14 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Record the `ai_request` event for an image generation.
 	 *
-	 * @param int|null        $attachment_id Attachment ID on success.
+	 * @param bool            $ok            Whether an image was generated.
 	 * @param \Throwable|null $error         Failure, when the call threw.
 	 * @param int             $started_ns    hrtime() at the start of the call.
 	 * @param string          $turn_id       Request group ID from the options.
 	 * @param string          $surface       Plugin screen from the options (since NEXT_VERSION).
 	 * @return void
 	 */
-	private function record_image_request( ?int $attachment_id, ?\Throwable $error, int $started_ns, string $turn_id, string $surface ): void {
+	private function record_image_request( bool $ok, ?\Throwable $error, int $started_ns, string $turn_id, string $surface ): void {
 		if ( ! Telemetry::is_active() ) {
 			return;
 		}
@@ -436,7 +371,7 @@ abstract class AbstractProvider implements ProviderInterface {
 						'first_error_code' => null === $error ? '' : ErrorCodes::normalise( $error ),
 						'input_tokens'     => 0,
 						'output_tokens'    => 0,
-						'image_count'      => null === $attachment_id ? 0 : 1,
+						'image_count'      => $ok ? 1 : 0,
 						'attempts'         => 1,
 						'surface'          => $surface,
 					]

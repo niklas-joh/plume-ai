@@ -7,6 +7,7 @@ use Plume\Providers\OpenAIProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\TestImages;
 
 class OpenAIProviderTest extends TestCase {
 
@@ -559,105 +560,62 @@ class OpenAIProviderTest extends TestCase {
 		}
 	}
 
-	public function test_generate_image_sends_gpt_image_request_and_saves_b64(): void {
-		$stub     = $this->stub_media_layer();
+	public function test_generate_image_sends_gpt_image_request_and_returns_the_image(): void {
 		$captured = [];
 		Functions\when( 'wp_remote_post' )->alias(
 			function ( $url, $args ) use ( &$captured ) {
 				$captured = [ 'url' => $url, 'args' => $args ];
-				return [ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ 'data' => [ [ 'b64_json' => base64_encode( 'png-bytes' ) ] ] ] ) ];
+				return [ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ 'data' => [ [ 'b64_json' => TestImages::PNG_B64 ] ] ] ) ];
 			}
 		);
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		$saved = '';
-		Functions\when( 'media_handle_sideload' )->alias(
-			function ( $file ) use ( &$saved ) {
-				$saved = (string) file_get_contents( $file['tmp_name'] );
-				return 55;
-			}
-		);
+		Functions\expect( 'media_handle_sideload' )->never();
 
-		try {
-			$id = ( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat', [ 'size' => '1536x1024' ] );
-		} finally {
-			$this->remove_media_layer( $stub );
-		}
+		$image = ( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat', [ 'size' => '1536x1024' ] );
 
 		$body = json_decode( $captured['args']['body'], true );
-		$this->assertSame( 55, $id );
+		$this->assertSame( 'image/png', $image->mime );
+		$this->assertSame( base64_decode( TestImages::PNG_B64 ), $image->bytes );
 		$this->assertStringEndsWith( '/images/generations', $captured['url'] );
 		$this->assertSame( 'gpt-image-2.6-sunburst', $body['model'] );
 		$this->assertSame( 'medium', $body['quality'] );
 		$this->assertSame( '1536x1024', $body['size'] );
 		$this->assertArrayNotHasKey( 'response_format', $body );
 		$this->assertSame( 120, $captured['args']['timeout'] );
-		$this->assertSame( 'png-bytes', $saved );
 	}
 
 	public function test_generate_image_falls_back_to_square_for_unsupported_size(): void {
-		$stub     = $this->stub_media_layer();
 		$captured = [];
 		Functions\when( 'wp_remote_post' )->alias(
 			function ( $url, $args ) use ( &$captured ) {
 				$captured = json_decode( $args['body'], true );
-				return [ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ 'data' => [ [ 'b64_json' => base64_encode( 'x' ) ] ] ] ) ];
+				return [ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ 'data' => [ [ 'b64_json' => TestImages::PNG_B64 ] ] ] ) ];
 			}
 		);
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\when( 'media_handle_sideload' )->justReturn( 9 );
 
-		try {
-			( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat', [ 'size' => '1792x1024' ] );
-		} finally {
-			$this->remove_media_layer( $stub );
-		}
+		( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat', [ 'size' => '1792x1024' ] );
 
 		$this->assertSame( '1024x1024', $captured['size'] );
 	}
 
-	/**
-	 * Stub the media layer used by save_base64_image_to_media_library().
-	 *
-	 * @return array{dir: string, created: string[]} Placeholder include files to remove afterwards.
-	 */
-	private function stub_media_layer(): array {
-		$dir     = ABSPATH . 'wp-admin/includes';
-		$created = [];
-		foreach ( [ ABSPATH . 'wp-admin', $dir ] as $d ) {
-			if ( ! is_dir( $d ) ) {
-				mkdir( $d ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-				$created[] = $d;
-			}
-		}
-		foreach ( [ 'media', 'file', 'image' ] as $name ) {
-			$file = "{$dir}/{$name}.php";
-			if ( ! file_exists( $file ) ) {
-				file_put_contents( $file, "<?php\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test fixture.
-				$created[] = $file;
-			}
-		}
-		Functions\when( 'wp_tempnam' )->alias( static fn(): string => (string) tempnam( sys_get_temp_dir(), 'plume_test_' ) );
-		Functions\when( 'wp_delete_file' )->alias( static fn( string $f ) => @unlink( $f ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
-		Functions\when( 'sanitize_file_name' )->returnArg();
-		Functions\when( 'sanitize_textarea_field' )->returnArg();
-		Functions\when( 'update_post_meta' )->justReturn( true );
-		return [ 'dir' => $dir, 'created' => $created ];
-	}
-
-	/**
-	 * Remove placeholder files created by stub_media_layer().
-	 *
-	 * @param array{dir: string, created: string[]} $stub Return value of stub_media_layer().
-	 */
-	private function remove_media_layer( array $stub ): void {
-		foreach ( array_reverse( $stub['created'] ) as $path ) {
-			is_dir( $path ) ? rmdir( $path ) : unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
+	public function test_non_image_bytes_are_invalid_response(): void {
+		Functions\when( 'wp_remote_post' )->justReturn( [ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ 'data' => [ [ 'b64_json' => base64_encode( 'not an image' ) ] ] ] ) ] );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+		try {
+			( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat' );
+			$this->fail( 'Expected ProviderException.' );
+		} catch ( ProviderException $e ) {
+			$this->assertSame( 'invalid_response', $e->get_error_code() );
 		}
 	}
 }

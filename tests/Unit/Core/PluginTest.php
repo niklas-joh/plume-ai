@@ -9,6 +9,7 @@ use Plume\Core\Plugin;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Telemetry;
 use PHPUnit\Framework\TestCase;
+use Plume\Modules\Images\ImageDrafts;
 
 class PluginTest extends TestCase {
 
@@ -85,6 +86,7 @@ class PluginTest extends TestCase {
     public function test_deactivate_clears_orphaned_trial_check_cron_and_does_not_fatal(): void {
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( 'plume_trial_check' );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( Telemetry::CRON_HOOK );
+        Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( ImageDrafts::CRON_HOOK );
         Functions\expect( 'delete_option' )->once()->with( Telemetry::OPTION_STATE );
         Functions\expect( 'flush_rewrite_rules' )->once();
         // Telemetry is inactive (no consent), so deactivation sends nothing.

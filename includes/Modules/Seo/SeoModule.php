@@ -22,6 +22,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Modules\Images\ImagesModule;
 
 /**
  * Registers the SEO module admin assets, REST routes, and the plume_seo_status REST field.
@@ -355,6 +356,7 @@ class SeoModule {
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
+	 * @since NEXT_VERSION Without a featured image, alt text is kept as the post's image alt brief.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -398,8 +400,13 @@ class SeoModule {
 		if ( null !== $alt_text && '' !== $alt_text ) {
 			$thumb_id = \get_post_thumbnail_id( $post_id );
 			$user_id  = 0 !== $user_id ? $user_id : \get_current_user_id();
-			// edit_post on the parent post does not grant rights over the attachment.
-			if ( $thumb_id && \user_can( $user_id, 'edit_post', $thumb_id ) ) {
+			if ( ! $thumb_id ) {
+				// No image yet: keep the alt text on the post so the Images screen can use it
+				// as a prompt and as the alt text of the image it creates.
+				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, $alt_text );
+				$updated[] = 'alt_text';
+			} elseif ( \user_can( $user_id, 'edit_post', $thumb_id ) ) {
+				// edit_post on the parent post does not grant rights over the attachment.
 				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', $alt_text );
 				$updated[] = 'alt_text';
 			}
@@ -546,7 +553,7 @@ class SeoModule {
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id
 			? \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true )
-			: '' );
+			: \get_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, true ) );
 
 		$excerpt = $post_data['excerpt']['raw'] ?? '';
 

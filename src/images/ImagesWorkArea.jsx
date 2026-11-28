@@ -13,7 +13,6 @@ import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
 const {
 	nonce,
 	restUrl,
-	adminUrl = '/wp-admin/',
 	websiteUrl = DEFAULT_WEBSITE_URL,
 	settingsUrl = '',
 	imageProvider,
@@ -25,16 +24,26 @@ const IMAGE_KEY_MISSING = imageProvider?.hasKey === false;
 const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
 
 /**
+ * A shared ID for the parallel requests of one batch, so usage statistics group them.
+ *
+ * @return {string} A UUIDv4, or '' where the browser has no crypto.randomUUID.
+ */
+const newTurnId = () =>
+	typeof window.crypto?.randomUUID === 'function'
+		? window.crypto.randomUUID()
+		: '';
+
+/**
  * Expanded work area for generating and setting a featured image on a post.
  *
- * Sends a generation request to the /images/generate endpoint and renders a
- * selectable grid of results. On confirmation, sets the chosen image as the
- * post's featured media via the post's own REST self-link so the correct
- * post-type endpoint is used regardless of post type. The parent then shows
- * next steps (or closes the row when it offers none).
+ * The prompt can be written from the post, or taken from the alt text SEO wrote
+ * for it. Each image is generated in its own request, in parallel, so drafts
+ * appear as they arrive. Drafts stay out of the media library: only the image
+ * chosen with "Set as featured image" is saved there (with its alt text) and set
+ * on the post; "Discard" deletes the drafts.
  *
  * @param {Object}   props
- * @param {Object}   props.post     WordPress post object with `_links.self` populated.
+ * @param {Object}   props.post     WordPress post object; `plume_has_alt_brief` offers "Use alt text".
  * @param {Function} props.onClose  Called when the work area should be dismissed.
  * @param {Function} props.onUpdate Called with a partial post patch after the featured image is set.
  * @param {Function} [props.onDone] Called after the featured image is set; falls back to `onClose`.
@@ -42,68 +51,116 @@ const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
  */
 export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ prompt, setPrompt ] = useState( '' );
+	const [ altText, setAltText ] = useState( '' );
 	const [ aspectRatio, setAspectRatio ] = useState( '16:9' );
 	const [ count, setCount ] = useState( 2 );
 	const [ images, setImages ] = useState( [] );
+	const [ pending, setPending ] = useState( 0 );
 	const [ selectedId, setSelectedId ] = useState( null );
-	const [ generating, setGenerating ] = useState( false );
+	const [ writing, setWriting ] = useState( null );
 	const [ setting, setSetting ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
 	const [ warning, setWarning ] = useState( null );
 
+	const generating = pending > 0;
+	const busy = generating || setting || writing !== null;
 	const editUrl = buildEditUrl( post.id );
+
+	const postTo = ( path, data ) =>
+		apiFetch( {
+			url: `${ restUrl }${ path }`,
+			method: 'POST',
+			headers: { 'X-WP-Nonce': nonce },
+			data,
+		} );
+
+	// Best effort: drafts left behind are removed by the daily purge anyway.
+	const discardDrafts = ( ids ) => {
+		if ( ids.length ) {
+			postTo( '/images/discard', { draft_ids: ids } ).catch( () => {} );
+		}
+	};
+
+	const showFailure = ( e, fallback ) => {
+		if ( isOutOfCreditsError( e ) ) {
+			setOutOfCredits( true );
+		} else {
+			setError( getErrorMessage( e, fallback ) );
+		}
+	};
+
+	const handleWrite = async ( source ) => {
+		setWriting( source );
+		setError( null );
+		setOutOfCredits( false );
+		try {
+			const data = await postTo( '/images/prompt', {
+				post_id: post.id,
+				source,
+				surface: SURFACE_ADMIN_IMAGES,
+			} );
+			setPrompt( data.prompt ?? '' );
+			setAltText( data.alt_text ?? '' );
+		} catch ( e ) {
+			showFailure( e, __( 'Could not write a prompt.', 'plume' ) );
+		} finally {
+			setWriting( null );
+		}
+	};
 
 	const handleGenerate = async () => {
 		if ( ! prompt.trim() ) {
 			return;
 		}
-		setGenerating( true );
 		setError( null );
 		setOutOfCredits( false );
 		setWarning( null );
+		discardDrafts( images.map( ( img ) => img.draft_id ) );
 		setImages( [] );
 		setSelectedId( null );
-		try {
-			const data = await apiFetch( {
-				url: `${ restUrl }/images/generate`,
-				method: 'POST',
-				headers: { 'X-WP-Nonce': nonce },
-				data: {
+		setPending( count );
+
+		const turnId = newTurnId();
+		const results = await Promise.allSettled(
+			Array.from( { length: count }, () =>
+				postTo( '/images/generate', {
 					prompt,
 					aspect_ratio: aspectRatio,
-					count,
+					count: 1,
+					post_id: post.id,
+					turn_id: turnId,
 					surface: SURFACE_ADMIN_IMAGES,
-				},
-			} );
-			setImages( data.images ?? [] );
-			if ( data.errors?.length ) {
-				const failCount = data.errors.length;
-				const okCount = data.images?.length ?? 0;
-				setWarning(
-					sprintf(
-						/* translators: 1: number of images that failed, 2: number of images requested. */
-						_n(
-							'%1$d of %2$d image failed to generate.',
-							'%1$d of %2$d images failed to generate.',
-							failCount + okCount,
-							'plume'
-						),
-						failCount,
-						failCount + okCount
-					)
-				);
-			}
-		} catch ( e ) {
-			if ( isOutOfCreditsError( e ) ) {
-				setOutOfCredits( true );
-			} else {
-				setError(
-					getErrorMessage( e, __( 'Generation failed.', 'plume' ) )
-				);
-			}
-		} finally {
-			setGenerating( false );
+				} )
+					.then( ( data ) => {
+						const drafts = data.images ?? [];
+						setImages( ( prev ) => [ ...prev, ...drafts ] );
+						return drafts;
+					} )
+					.finally( () => setPending( ( n ) => n - 1 ) )
+			)
+		);
+
+		const failures = results.filter( ( r ) => r.status === 'rejected' );
+		if ( failures.length === results.length ) {
+			showFailure(
+				failures[ 0 ].reason,
+				__( 'Generation failed.', 'plume' )
+			);
+		} else if ( failures.length ) {
+			setWarning(
+				sprintf(
+					/* translators: 1: number of images that failed, 2: number of images requested. */
+					_n(
+						'%1$d of %2$d image failed to generate.',
+						'%1$d of %2$d images failed to generate.',
+						results.length,
+						'plume'
+					),
+					failures.length,
+					results.length
+				)
+			);
 		}
 	};
 
@@ -114,41 +171,31 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		setSetting( true );
 		setError( null );
 		try {
-			const selfHref = post._links?.self?.[ 0 ]?.href;
-			if ( ! selfHref ) {
-				throw new Error(
-					sprintf(
-						/* translators: %s: post type slug, e.g. "post". */
-						__(
-							'Cannot determine the REST endpoint for post type "%s".',
-							'plume'
-						),
-						post.type
-					)
-				);
-			}
-			await apiFetch( {
-				url: selfHref,
-				method: 'POST',
-				data: { featured_media: selectedId },
+			const saved = await postTo( '/images/apply', {
+				post_id: post.id,
+				draft_id: selectedId,
+				alt_text: altText.trim(),
+				discard: images
+					.map( ( img ) => img.draft_id )
+					.filter( ( id ) => id !== selectedId ),
 			} );
-			const selected = images.find(
-				( img ) => img.attachment_id === selectedId
-			);
 			onUpdate( {
 				id: post.id,
-				featured_media: selectedId,
+				featured_media: saved.attachment_id,
+				// The server used up the post's alt brief.
+				plume_has_alt_brief: false,
 				_embedded: {
 					...post._embedded,
 					'wp:featuredmedia': [
 						{
-							source_url: selected?.url ?? '',
+							source_url: saved.url ?? '',
+							alt_text: saved.alt_text ?? '',
 							media_details: {
 								sizes: {
 									thumbnail: {
 										source_url:
-											selected?.thumbnail_url ??
-											selected?.url ??
+											saved.thumbnail_url ||
+											saved.url ||
 											'',
 									},
 								},
@@ -170,6 +217,11 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		}
 	};
 
+	const handleDiscard = () => {
+		discardDrafts( images.map( ( img ) => img.draft_id ) );
+		onClose();
+	};
+
 	return (
 		<div className="plume-work-area">
 			<div className="plume-work-header">
@@ -179,6 +231,39 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 						__html: DOMPurify.sanitize( post.title.rendered ),
 					} }
 				/>
+			</div>
+
+			<div className="plume-images-source">
+				<button
+					className="button"
+					onClick={ () => handleWrite( 'post' ) }
+					disabled={ busy }
+				>
+					{ writing === 'post' ? (
+						<>
+							<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
+							{ __( 'Writing…', 'plume' ) }
+						</>
+					) : (
+						__( 'Write from post', 'plume' )
+					) }
+				</button>
+				{ post.plume_has_alt_brief && (
+					<button
+						className="button"
+						onClick={ () => handleWrite( 'alt' ) }
+						disabled={ busy }
+					>
+						{ writing === 'alt' ? (
+							<>
+								<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
+								{ __( 'Loading…', 'plume' ) }
+							</>
+						) : (
+							__( 'Use alt text', 'plume' )
+						) }
+					</button>
+				) }
 			</div>
 
 			<div className="plume-images-prompt-row">
@@ -237,7 +322,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 						className="button button-primary"
 						onClick={ handleGenerate }
 						disabled={
-							generating || ! prompt.trim() || IMAGE_KEY_MISSING
+							busy || ! prompt.trim() || IMAGE_KEY_MISSING
 						}
 					>
 						{ generating ? (
@@ -264,37 +349,38 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				</p>
 			) }
 
-			{ images.length > 0 && (
-				<div className="plume-image-grid">
+			{ ( images.length > 0 || generating ) && (
+				<div className="plume-image-grid" aria-busy={ generating }>
 					{ images.map( ( img ) => (
 						<div
-							key={ img.attachment_id }
+							key={ img.draft_id }
 							className={ `plume-image-card${
-								selectedId === img.attachment_id
+								selectedId === img.draft_id
 									? ' is-selected'
 									: ''
 							}` }
-							onClick={ () => setSelectedId( img.attachment_id ) }
+							onClick={ () => setSelectedId( img.draft_id ) }
 							role="button"
 							tabIndex={ 0 }
+							aria-pressed={ selectedId === img.draft_id }
 							onKeyDown={ ( e ) =>
 								e.key === 'Enter' &&
-								setSelectedId( img.attachment_id )
+								setSelectedId( img.draft_id )
 							}
 						>
 							<img
 								src={ img.url }
-								alt={ prompt }
+								alt={ altText || prompt }
 								className="plume-image-thumb"
 							/>
-							{ selectedId === img.attachment_id && (
+							{ selectedId === img.draft_id && (
 								<span className="plume-selected-badge">
 									{ __( '✓ Selected', 'plume' ) }
 								</span>
 							) }
 							<div className="plume-image-footer">
 								<a
-									href={ `${ adminUrl }post.php?post=${ img.attachment_id }&action=edit` }
+									href={ img.url }
 									target="_blank"
 									rel="noreferrer"
 									onClick={ ( e ) => e.stopPropagation() }
@@ -304,6 +390,43 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 							</div>
 						</div>
 					) ) }
+					{ Array.from( { length: pending }, ( _, i ) => (
+						<div
+							key={ `pending-${ i }` }
+							className="plume-image-card plume-image-card--pending"
+							style={ {
+								aspectRatio: aspectRatio.replace( ':', ' / ' ),
+							} }
+						>
+							<Loader2 size={ 20 } className="plume-spin" />
+							<span className="screen-reader-text">
+								{ __( 'Generating image…', 'plume' ) }
+							</span>
+						</div>
+					) ) }
+				</div>
+			) }
+
+			{ images.length > 0 && (
+				<div className="plume-control plume-images-alt">
+					<label
+						htmlFor={ `img-alt-${ post.id }` }
+						className="plume-field-label"
+					>
+						{ __( 'Alt text', 'plume' ) }
+					</label>
+					<input
+						id={ `img-alt-${ post.id }` }
+						type="text"
+						className="plume-field-input"
+						value={ altText }
+						maxLength={ 250 }
+						placeholder={ __(
+							'Describe the image for people who cannot see it',
+							'plume'
+						) }
+						onChange={ ( e ) => setAltText( e.target.value ) }
+					/>
 				</div>
 			) }
 
@@ -327,15 +450,15 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				</a>
 				<button
 					className="button"
-					onClick={ onClose }
-					disabled={ setting }
+					onClick={ handleDiscard }
+					disabled={ setting || generating }
 				>
 					{ __( 'Discard', 'plume' ) }
 				</button>
 				<button
 					className="button button-primary"
 					onClick={ handleSetFeatured }
-					disabled={ setting || ! selectedId }
+					disabled={ busy || ! selectedId }
 				>
 					{ setting
 						? __( 'Setting…', 'plume' )

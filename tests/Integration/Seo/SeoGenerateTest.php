@@ -458,4 +458,49 @@ class SeoGenerateTest extends IntegrationTestCase {
 		$this->assertSame( 'image/jpeg', getimagesizefromstring( base64_decode( $payload['base64'] ) )['mime'] );
 		$this->assertSame( $before, glob( get_temp_dir() . 'plume-seo-alt*' ), 'Temp files must be deleted.' );
 	}
+
+	/**
+	 * Verify that Generate on the SEO screen sends the featured image with the SEO request.
+	 *
+	 * The default provider (Claude on the managed service) can see images, so the image
+	 * goes with the one request and the alt text is marked as written from the image.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_generate_sends_the_featured_image_and_reports_the_alt_text_source(): void {
+		wp_set_current_user( self::$editor_user_id );
+		[ $post_id, $thumb_id ] = $this->create_post_with_featured_image( self::$editor_user_id, 'uploaded' );
+
+		$this->mock_http_with_claude_fixture(
+			[
+				'content' => wp_json_encode(
+					[
+						'meta_title'     => 'Title',
+						'og_description' => 'Description',
+						'excerpt'        => 'Excerpt.',
+						'alt_text'       => 'The WordPress logo in blue.',
+					]
+				),
+				'usage'   => [
+					'input_tokens'  => 600,
+					'output_tokens' => 40,
+				],
+			]
+		);
+
+		$response = $this->rest_do( 'POST', '/plume/v1/seo/generate', [ 'post_id' => $post_id ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'image', $data['alt_text_source'] );
+		$this->assertTrue( $data['has_featured_image'] );
+
+		$body    = json_decode( $this->last_http_args['body'], true );
+		$content = $body['messages'][0]['content'];
+		$this->assertSame( 'image', $content[0]['type'] );
+		$this->assertSame( 'image/jpeg', $content[0]['source']['media_type'] );
+		$this->assertNotEmpty( $content[0]['source']['data'] );
+		$this->assertLessThan( 1048576, strlen( $this->last_http_args['body'] ), 'The request must stay under the managed service limit.' );
+	}
 }

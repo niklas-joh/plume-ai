@@ -38,6 +38,7 @@ class ErrorCodesTest extends TestCase {
 			'429 type insufficient'    => [ $http( 429, [ 'error' => [ 'type' => 'insufficient_quota' ] ] ), 'quota_exceeded' ],
 			'429'                      => [ $http( 429 ), 'rate_limited' ],
 			'400 content policy'       => [ $http( 400, [ 'error' => [ 'code' => 'content_policy_violation' ] ] ), 'content_policy' ],
+			'400 moderation_blocked'   => [ $http( 400, [ 'error' => [ 'code' => 'moderation_blocked' ] ] ), 'content_policy' ],
 			'401'                      => [ $http( 401 ), 'auth_invalid' ],
 			'403'                      => [ $http( 403 ), 'auth_invalid' ],
 			'402'                      => [ $http( 402 ), 'quota_exceeded' ],

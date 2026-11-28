@@ -202,6 +202,55 @@ class ImagesModuleUsageTest extends TestCase {
 	}
 
 	/**
+	 * A 16:9 request reaches OpenAI as the closest documented wide size.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_wide_aspect_ratio_is_sent_as_wide_size(): void {
+		$this->stub_generation( [ true ] );
+		$sent = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			static function ( $url, $args ) use ( &$sent ) {
+				$sent = json_decode( $args['body'], true );
+				return [ 'body' => '{"data":[{"b64_json":"' . base64_encode( 'png-bytes' ) . '"}]}' ];
+			}
+		);
+		$request = $this->request( 1 );
+		$request->set_param( 'aspect_ratio', '16:9' );
+
+		ImagesModule::handle_generate( $request );
+
+		$this->assertSame( '1536x1024', $sent['size'] );
+	}
+
+	/**
+	 * A safety rejection names the provider and the flagged category, without the
+	 * raw request ID or support link.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_safety_rejection_is_explained_without_raw_api_text(): void {
+		$this->stub_generation( [ true ] );
+		$raw = 'Your request was rejected by the safety system. If you believe this is an error, contact us at help.openai.com and include the request ID req_abc123. safety_violations=[violence, sexual/minors].';
+		Functions\when( 'wp_remote_post' )->justReturn(
+			[ 'body' => json_encode( [ 'error' => [ 'code' => 'moderation_blocked', 'message' => $raw ] ] ) ]
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 400 );
+
+		$response = ImagesModule::handle_generate( $this->request( 1 ) );
+		$body     = (string) json_encode( $response->data );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertStringStartsWith( 'OpenAI declined to create this image', $response->data['message'] );
+		$this->assertStringContainsString( 'violence, sexual/minors', $response->data['message'] );
+		$this->assertSame( [ $response->data['message'] ], $response->data['details'] );
+		$this->assertStringNotContainsString( 'req_', $body );
+		$this->assertStringNotContainsString( 'help.openai.com', $body );
+	}
+
+	/**
 	 * Without an own key for the image provider the handler says so (422) instead
 	 * of calling the provider with an empty key and reporting a generic failure.
 	 *

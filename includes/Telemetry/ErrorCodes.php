@@ -102,7 +102,8 @@ final class ErrorCodes {
 		if ( 429 === $status ) {
 			return in_array( 'insufficient_quota', $raw_values, true ) ? 'quota_exceeded' : 'rate_limited';
 		}
-		if ( 400 === $status && in_array( 'content_policy_violation', $raw_values, true ) ) {
+		// GPT Image reports safety rejections as 'moderation_blocked'.
+		if ( 400 === $status && array_intersect( [ 'content_policy_violation', 'moderation_blocked' ], $raw_values ) ) {
 			return 'content_policy';
 		}
 		if ( 401 === $status || 403 === $status ) {

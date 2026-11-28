@@ -71,4 +71,13 @@ class ImagesTierGatingTest extends TestCase {
 
 		$this->assertFalse( (bool) $permission_callback() );
 	}
+
+	public function test_aspect_ratio_arg_keeps_the_colon_and_enforces_the_enum(): void {
+		$arg = $this->captured_routes['/images/generate']['args']['aspect_ratio'];
+
+		// A custom sanitize_callback ran sanitize_key(), turning '16:9' into '169', and
+		// skipped the enum check; the default rest_parse_request_arg() must apply.
+		$this->assertArrayNotHasKey( 'sanitize_callback', $arg );
+		$this->assertSame( [ '1:1', '16:9', '4:3', '9:16' ], $arg['enum'] );
+	}
 }

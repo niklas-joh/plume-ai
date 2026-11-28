@@ -117,7 +117,9 @@ to it (a few credits). The result is a note, not a gate. The Worker does not rea
 ## Expected cost
 
 Mock and count: $0. Live: about $4.20 at list price for 120 turns (about $5.50 with
-retries), billed to `CLAUDE_API_KEY`, with no Plume credits used. The cross-check uses a
+retries), billed to `CLAUDE_API_KEY`, with no Plume credits used. The `--budget-usd` check
+runs before each turn against that turn's mock-based estimate, so a run may exceed the cap
+by at most one turn. The cross-check uses a
 few dev-site credits.
 
 ## Files

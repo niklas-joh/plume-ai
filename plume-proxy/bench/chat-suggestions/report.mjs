@@ -145,26 +145,29 @@ export function buildSummary( rows, run, pricing ) {
 	}
 
 	const monthly = [];
+	const quota = [];
 	for ( const config of configs ) {
 		const group = pairs.filter( ( p ) => p.config === config );
 		const d = mp( group.map( ( p ) => p.d_credits ) );
 		const dUsd = mp( group.map( ( p ) => p.d_usd ) );
 		const base = median( group.map( ( p ) => p.base_credits ) );
+		const shape = CONFIGS[ /** @type {keyof typeof CONFIGS} */ ( config ) ]?.shape;
+		// Messages lost does not depend on the monthly volume, so it is one row per config.
+		/** @type {Record<string, number>} */
+		const lost = {};
+		for ( const [ tier, limit ] of Object.entries( MONTHLY_LIMITS ) ) {
+			lost[ tier ] = base > 0 ? limit / base - limit / ( base + d.median ) : 0;
+		}
+		quota.push( { config, shape, base_credits_median: base, d_credits_median: d.median, messages_lost: lost } );
 		for ( const volume of MONTHLY_VOLUMES ) {
-			/** @type {Record<string, number>} */
-			const lost = {};
-			for ( const [ tier, limit ] of Object.entries( MONTHLY_LIMITS ) ) {
-				lost[ tier ] = base > 0 ? limit / base - limit / ( base + d.median ) : 0;
-			}
 			monthly.push( {
 				config,
-				shape: CONFIGS[ /** @type {keyof typeof CONFIGS} */ ( config ) ]?.shape,
+				shape,
 				messages: volume,
 				d_credits_median: volume * d.median,
 				d_credits_p90: volume * d.p90,
 				pct_of_free: ( 100 * volume * d.median ) / MONTHLY_LIMITS.free,
 				pct_of_pro: ( 100 * volume * d.median ) / MONTHLY_LIMITS.pro_managed,
-				messages_lost: lost,
 				d_usd_median: volume * dUsd.median,
 				d_usd_p90: volume * dUsd.p90,
 			} );
@@ -204,6 +207,7 @@ export function buildSummary( rows, run, pricing ) {
 		unpaired,
 		per_message: perMessage,
 		monthly,
+		quota,
 		side_effects: sideEffects,
 		tool_set_deltas: run.tool_set_deltas ?? {},
 		option_a_deltas: run.option_a_deltas ?? {},
@@ -317,15 +321,26 @@ export function renderMarkdown( s ) {
 
 	out.push( '### Per month' );
 	out.push( '' );
-	out.push( 'Messages lost = L/A − L/(A+Δ), with A the median credits per message today and L the monthly allowance (free 100, pro 500). Own-key sites are not metered, so they get USD only.' );
+	out.push( 'Own-key sites are not metered, so they get USD only.' );
 	out.push( '' );
-	out.push( '| Config | Messages / month | Δ credits (median / p90) | % of free 100 | % of pro 500 | Messages lost (free / pro) | Δ USD (median / p90) |' );
-	out.push( '|---|---|---|---|---|---|---|' );
+	out.push( '| Config | Messages / month | Δ credits (median / p90) | % of free 100 | % of pro 500 | Δ USD (median / p90) |' );
+	out.push( '|---|---|---|---|---|---|' );
 	for ( const r of s.monthly ) {
 		const metered = r.shape === 'managed';
 		out.push(
-			`| ${ r.config } | ${ r.messages } | ${ metered ? `${ fmt( r.d_credits_median, 2 ) } / ${ fmt( r.d_credits_p90, 2 ) }` : 'n/a' } | ${ metered ? `${ fmt( r.pct_of_free, 1 ) }%` : 'n/a' } | ${ metered ? `${ fmt( r.pct_of_pro, 1 ) }%` : 'n/a' } | ${ metered ? `${ fmt( r.messages_lost.free, 2 ) } / ${ fmt( r.messages_lost.pro_managed, 2 ) }` : 'n/a' } | $${ fmt( r.d_usd_median, 4 ) } / $${ fmt( r.d_usd_p90, 4 ) } |`
+			`| ${ r.config } | ${ r.messages } | ${ metered ? `${ fmt( r.d_credits_median, 2 ) } / ${ fmt( r.d_credits_p90, 2 ) }` : 'n/a' } | ${ metered ? `${ fmt( r.pct_of_free, 1 ) }%` : 'n/a' } | ${ metered ? `${ fmt( r.pct_of_pro, 1 ) }%` : 'n/a' } | $${ fmt( r.d_usd_median, 4 ) } / $${ fmt( r.d_usd_p90, 4 ) } |`
 		);
+	}
+	out.push( '' );
+
+	out.push( '### Messages lost to quota' );
+	out.push( '' );
+	out.push( 'Messages lost per month = L/A − L/(A+Δ), with A the median credits per message today, Δ the median increase and L the monthly allowance. It does not depend on how many messages a site sends.' );
+	out.push( '' );
+	out.push( '| Config | A: credits per message today | Δ credits per message | Lost of free 100 | Lost of pro 500 |' );
+	out.push( '|---|---|---|---|---|' );
+	for ( const r of s.quota.filter( ( q ) => q.shape === 'managed' ) ) {
+		out.push( `| ${ r.config } | ${ fmt( r.base_credits_median, 3 ) } | ${ fmt( r.d_credits_median, 3 ) } | ${ fmt( r.messages_lost.free, 2 ) } | ${ fmt( r.messages_lost.pro_managed, 2 ) } |` );
 	}
 	out.push( '' );
 

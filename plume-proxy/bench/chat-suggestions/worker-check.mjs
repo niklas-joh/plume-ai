@@ -11,6 +11,8 @@
  *   PLUME_BENCH_ALLOW_SPEND=1 CLAUDE_API_KEY=… PLUME_BENCH_SITE_TOKEN=… \
  *     node bench/chat-suggestions/worker-check.mjs --spend [--config=managed-haiku] [--prompts=qa-01,qa-03,seo-02] [--yes]
  *
+ * The Worker host is fixed to DEV_WORKER_URL; there is deliberately no flag to change it.
+ *
  * PLUME_BENCH_SITE_TOKEN must belong to a dedicated dev-Worker site, never the CI or
  * staging4 site. Same spend guard as live mode: env flag, --spend and a confirmation.
  */
@@ -87,7 +89,6 @@ export async function main( argv, env, deps = {} ) {
 			options: {
 				spend: { type: 'boolean', default: false },
 				yes: { type: 'boolean', default: false },
-				url: { type: 'string', default: DEV_WORKER_URL },
 				config: { type: 'string', default: 'managed-haiku' },
 				prompts: { type: 'string', default: DEFAULT_PROMPTS },
 				fixture: { type: 'string' },
@@ -101,13 +102,8 @@ export async function main( argv, env, deps = {} ) {
 		return 2;
 	}
 
-	let base;
-	try {
-		base = assertDevWorkerUrl( values.url );
-	} catch ( err ) {
-		log( `Error: ${ err instanceof Error ? err.message : String( err ) }` );
-		return 2;
-	}
+	// The host is fixed; the assertion stays as defence in depth against an edit to the constant.
+	const base = assertDevWorkerUrl( DEV_WORKER_URL );
 	if ( env.PLUME_BENCH_ALLOW_SPEND !== '1' || ! values.spend ) {
 		log( 'Error: the cross-check spends money; set PLUME_BENCH_ALLOW_SPEND=1 and pass --spend.' );
 		return 2;
@@ -149,63 +145,85 @@ export async function main( argv, env, deps = {} ) {
 
 	const anthropic = createAnthropicClient( { apiKey: env.CLAUDE_API_KEY, fetchImpl } );
 	const weight = MODEL_WEIGHTS[ /** @type {keyof typeof MODEL_WEIGHTS} */ ( config.model ) ];
+	const outDir = values.out ? path.resolve( root, values.out ) : path.join( root, RESULTS_DIR );
+	/** @type {Record<string, any>[]} */
 	const results = [];
+	const save = () => {
+		fs.mkdirSync( outDir, { recursive: true } );
+		fs.writeFileSync( path.join( outDir, 'worker-check.json' ), JSON.stringify( { config: values.config, results }, null, 2 ) + '\n' );
+	};
+
 	for ( const prompt of prompts ) {
 		const messages = [ { role: 'user', content: prompt.prompt } ];
-		const response = await fetchImpl( new URL( '/v1/chat', base ), {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${ env.PLUME_BENCH_SITE_TOKEN }`,
-				'content-type': 'application/json',
-				'X-Plume-No-Stats': '1',
-			},
-			body: JSON.stringify( {
-				messages,
-				provider: 'claude',
-				feature: 'chat',
-				model: config.model,
-				max_tokens: fixture.max_tokens,
-				system: systemField( fixture.system ),
-				tools: toProxyTools( fixture.tools ),
-			} ),
-		} );
-		const text = await response.text();
-		if ( ! response.ok ) {
-			log( `Error: Worker returned ${ response.status }: ${ clean( text ).slice( 0, ERROR_BODY_CHARS ) }` );
+		try {
+			const response = await fetchImpl( new URL( '/v1/chat', base ), {
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${ env.PLUME_BENCH_SITE_TOKEN }`,
+					'content-type': 'application/json',
+					'X-Plume-No-Stats': '1',
+				},
+				body: JSON.stringify( {
+					messages,
+					provider: 'claude',
+					feature: 'chat',
+					model: config.model,
+					max_tokens: fixture.max_tokens,
+					system: systemField( fixture.system ),
+					tools: toProxyTools( fixture.tools ),
+				} ),
+			} );
+			const text = await response.text();
+			if ( ! response.ok ) {
+				throw new Error( `Worker returned ${ response.status }: ${ clean( text ).slice( 0, ERROR_BODY_CHARS ) }` );
+			}
+			const worker = JSON.parse( text );
+			const direct = await anthropic.messages(
+				buildBody( 'managed', { model: config.model, system: fixture.system, messages, tools: fixture.tools, maxTokens: fixture.max_tokens } )
+			);
+			const workerUsage = worker.usage ?? { input_tokens: 0, output_tokens: 0 };
+			results.push( {
+				prompt_id: prompt.id,
+				model_requested: config.model,
+				model_served: worker.model,
+				model_matches: worker.model === config.model,
+				worker_usage: workerUsage,
+				direct_usage: direct.usage,
+				input_tokens_match: totalInput( workerUsage ) === totalInput( direct.usage ),
+				credits_charged: worker.credits_charged,
+				credits_raw_expected: callCredits( workerUsage, weight ),
+			} );
+		} catch ( err ) {
+			// Keep what was already measured (and paid for), and say where it stopped.
+			const error = clean( err instanceof Error ? err.message : String( err ) ).slice( 0, ERROR_BODY_CHARS );
+			results.push( { prompt_id: prompt.id, model_requested: config.model, error } );
+			save();
+			log( `Error on ${ prompt.id }: ${ error }` );
+			log( `Wrote the ${ results.length - 1 } earlier result(s) to ${ path.join( outDir, 'worker-check.json' ) }.` );
 			return 1;
 		}
-		const worker = JSON.parse( text );
-		const direct = await anthropic.messages(
-			buildBody( 'managed', { model: config.model, system: fixture.system, messages, tools: fixture.tools, maxTokens: fixture.max_tokens } )
-		);
-		const workerUsage = worker.usage ?? { input_tokens: 0, output_tokens: 0 };
-		results.push( {
-			prompt_id: prompt.id,
-			model_requested: config.model,
-			model_served: worker.model,
-			model_matches: worker.model === config.model,
-			worker_usage: workerUsage,
-			direct_usage: direct.usage,
-			input_tokens_match: workerUsage.input_tokens + ( workerUsage.cache_creation_input_tokens ?? 0 ) + ( workerUsage.cache_read_input_tokens ?? 0 ) ===
-				direct.usage.input_tokens + ( direct.usage.cache_creation_input_tokens ?? 0 ) + ( direct.usage.cache_read_input_tokens ?? 0 ),
-			credits_charged: worker.credits_charged,
-			credits_raw_expected: callCredits( workerUsage, weight ),
-		} );
 	}
 
-	const outDir = values.out ? path.resolve( root, values.out ) : path.join( root, RESULTS_DIR );
-	fs.mkdirSync( outDir, { recursive: true } );
-	fs.writeFileSync( path.join( outDir, 'worker-check.json' ), JSON.stringify( { config: values.config, results }, null, 2 ) + '\n' );
+	save();
 	log( '| Prompt | Model served | Total input Worker / direct | Output Worker / direct | credits_charged | credits_raw |' );
 	log( '|---|---|---|---|---|---|' );
 	for ( const r of results ) {
-		const total = ( /** @type {any} */ u ) => u.input_tokens + ( u.cache_creation_input_tokens ?? 0 ) + ( u.cache_read_input_tokens ?? 0 );
 		log(
-			`| ${ r.prompt_id } | ${ r.model_served }${ r.model_matches ? '' : ' (MISMATCH)' } | ${ total( r.worker_usage ) } / ${ total( r.direct_usage ) } | ${ r.worker_usage.output_tokens } / ${ r.direct_usage.output_tokens } | ${ r.credits_charged } | ${ r.credits_raw_expected.toFixed( 3 ) } |`
+			`| ${ r.prompt_id } | ${ r.model_served }${ r.model_matches ? '' : ' (MISMATCH)' } | ${ totalInput( r.worker_usage ) } / ${ totalInput( r.direct_usage ) } | ${ r.worker_usage.output_tokens } / ${ r.direct_usage.output_tokens } | ${ r.credits_charged } | ${ r.credits_raw_expected.toFixed( 3 ) } |`
 		);
 	}
 	log( 'A note, not a gate: a KV weight override or rounding against the running total can explain credit differences.' );
 	return results.every( ( r ) => r.model_matches ) ? 0 : 1;
+}
+
+/**
+ * Input tokens including cache writes and reads.
+ *
+ * @param {import('./credits.mjs').Usage} u Usage block.
+ * @return {number} Total input tokens.
+ */
+function totalInput( u ) {
+	return u.input_tokens + ( u.cache_creation_input_tokens ?? 0 ) + ( u.cache_read_input_tokens ?? 0 );
 }
 
 if ( process.argv[ 1 ] && import.meta.url === pathToFileURL( process.argv[ 1 ] ).href ) {

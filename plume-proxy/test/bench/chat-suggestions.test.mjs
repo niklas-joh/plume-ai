@@ -29,7 +29,7 @@ import { appendToolExchange, createExecutor, phpJsonEncode, runTurn } from '../.
 import { createMockClient, DEFAULT_MOCK_SUGGESTIONS } from '../../bench/chat-suggestions/anthropic.mjs';
 import { applySuggestionsVariant, checkSuggestions, SUGGESTIONS_PROPERTY } from '../../bench/chat-suggestions/variant.mjs';
 import { inputOverheadForTurn, median, quantile, toolSetKey } from '../../bench/chat-suggestions/stats.mjs';
-import { main as runMain, validateFixture } from '../../bench/chat-suggestions/run.mjs';
+import { main as runMain, runPass, validateFixture } from '../../bench/chat-suggestions/run.mjs';
 import { assertDevWorkerUrl, main as workerCheckMain } from '../../bench/chat-suggestions/worker-check.mjs';
 
 const here = path.dirname( fileURLToPath( import.meta.url ) );
@@ -395,6 +395,10 @@ describe( 'safety', () => {
 		expect( md ).toContain( '**Mock run.**' );
 		expect( md ).toMatch( /\| managed-haiku \| all \| 20 \| \d+ \/ \d+ \|/ );
 		expect( md ).toMatch( /\| ownkey-sonnet \| 300 \| n\/a \|/ );
+		// Messages lost is shown once per metered config, not on every monthly row.
+		expect( md ).toContain( '### Messages lost to quota' );
+		expect( md.match( /^\| managed-haiku \| \d+\.\d{3} \| \d+\.\d{3} \|/gm ) ).toHaveLength( 1 );
+		expect( md ).not.toMatch( /^\| ownkey-sonnet \| \d+\.\d{3} \|/m );
 		const run = readJson( path.join( out, 'run.json' ) );
 		expect( run.fixture_sha256 ).toMatch( /^[0-9a-f]{64}$/ );
 		const summary = readJson( path.join( out, 'summary.json' ) );
@@ -489,7 +493,9 @@ describe( 'safety', () => {
 		const fx = [ '--fixture', path.join( here, 'fixtures', 'request-fixture.json' ) ];
 		expect( await workerCheckMain( [ ...fx ], env, { fetchImpl, confirm, log, root: tmp } ) ).toBe( 2 );
 		expect( await workerCheckMain( [ '--spend', ...fx ], { ...env, PLUME_BENCH_ALLOW_SPEND: undefined }, { fetchImpl, confirm, log, root: tmp } ) ).toBe( 2 );
+		// There is no flag to point it at another Worker.
 		expect( await workerCheckMain( [ '--spend', '--url=https://plume-proxy.plumewp.workers.dev', ...fx ], env, { fetchImpl, confirm, log, root: tmp } ) ).toBe( 2 );
+		expect( lines.join( '\n' ) ).toMatch( /Unknown option '--url'/ );
 		expect( await workerCheckMain( [ '--spend', '--prompts=qa-01,qa-02,qa-03,qa-04', ...fx ], env, { fetchImpl, confirm, log, root: tmp } ) ).toBe( 2 );
 		expect( await workerCheckMain( [ '--spend', '--config=ownkey-sonnet', ...fx ], env, { fetchImpl, confirm, log, root: tmp } ) ).toBe( 2 );
 		expect( confirm ).not.toHaveBeenCalled();
@@ -498,5 +504,95 @@ describe( 'safety', () => {
 		expect( fetchImpl ).not.toHaveBeenCalled();
 		expect( networkFetch ).not.toHaveBeenCalled();
 		expect( lines.join( '\n' ) ).not.toContain( CANARY );
+	} );
+
+	it( 'worker-check keeps the rows measured before a Worker error', async () => {
+		const workerOk = {
+			content: '',
+			usage: { input_tokens: 2000, output_tokens: 40 },
+			credits_charged: 1,
+			model: 'claude-haiku-4-5-20251001',
+		};
+		const anthropicOk = {
+			content: [ toolUse( 'x', 'chat_response', { message: 'hi' } ) ],
+			usage: { input_tokens: 2000, output_tokens: 40 },
+			model: 'claude-haiku-4-5-20251001',
+		};
+		let workerCalls = 0;
+		const fetchImpl = vi.fn( async ( url ) => {
+			if ( String( url ).startsWith( 'https://api.anthropic.com/' ) ) {
+				return new Response( JSON.stringify( anthropicOk ), { status: 200 } );
+			}
+			expect( String( url ) ).toBe( 'https://plume-proxy-dev.plumewp.workers.dev/v1/chat' );
+			workerCalls += 1;
+			return workerCalls === 1
+				? new Response( JSON.stringify( workerOk ), { status: 200 } )
+				: new Response( '{"error":"Internal proxy error","token":"site-token"}', { status: 500 } );
+		} );
+		const env = { CLAUDE_API_KEY: CANARY, PLUME_BENCH_SITE_TOKEN: 'site-token', PLUME_BENCH_ALLOW_SPEND: '1' };
+		const code = await workerCheckMain(
+			[ '--spend', '--yes', '--fixture', path.join( here, 'fixtures', 'request-fixture.json' ), '--out', path.join( tmp, 'out' ) ],
+			env,
+			{ fetchImpl, log, root: tmp }
+		);
+		expect( code ).toBe( 1 );
+		expect( workerCalls ).toBe( 2 );
+		const saved = readJson( path.join( tmp, 'out', 'worker-check.json' ) );
+		expect( saved.results ).toHaveLength( 2 );
+		expect( saved.results[ 0 ] ).toMatchObject( { prompt_id: 'qa-01', model_matches: true, input_tokens_match: true } );
+		expect( saved.results[ 1 ] ).toMatchObject( { prompt_id: 'qa-03' } );
+		expect( saved.results[ 1 ].error ).toMatch( /Worker returned 500/ );
+		expect( outputText() ).not.toContain( CANARY );
+		expect( outputText() ).not.toContain( 'site-token' );
+	} );
+} );
+
+describe( 'budget cap', () => {
+	it( 'stops before the turn that would pass the cap and makes no call after it', async () => {
+		let calls = 0;
+		const paid = {
+			mock: false,
+			async messages( body ) {
+				calls += 1;
+				return {
+					content: [ toolUse( `t${ calls }`, 'chat_response', { message: 'ok' } ) ],
+					// Haiku list price: 1000 × $1 + 100 × $5 per MTok = $0.0015 a call.
+					usage: { input_tokens: 1000, output_tokens: 100 },
+					stop_reason: 'tool_use',
+					model: body.model,
+				};
+			},
+			async countTokens() {
+				throw new Error( 'not used: counting goes to the mock client' );
+			},
+		};
+		const countClient = createMockClient( { prompts, site } );
+		const pricing = readJson( path.join( benchDir, 'pricing.json' ) );
+		const estimates = new Map();
+		for ( const p of prompts ) {
+			for ( const v of [ 'A', 'B' ] ) {
+				estimates.set( `managed-haiku|${ p.id }|${ v }`, 0.001 );
+			}
+		}
+		const pass = await runPass( {
+			configs: [ 'managed-haiku' ],
+			prompts,
+			messagesClient: paid,
+			countClient,
+			fixture,
+			site,
+			pricing,
+			budget: { limitUsd: 0.01, estimates },
+		} );
+		expect( pass.stoppedReason ).toMatch( /budget/ );
+		expect( pass.rows.length ).toBeGreaterThan( 0 );
+		expect( pass.rows.length ).toBeLessThan( prompts.length * 2 );
+		// Every call made belongs to a recorded row: nothing ran after the stop.
+		expect( calls ).toBe( pass.rows.reduce( ( n, r ) => n + r.calls.length, 0 ) );
+		expect( pass.spendUsd ).toBeCloseTo( 0.0015 * pass.rows.length, 10 );
+		// The estimate ($0.001) is below the real cost ($0.0015), so the run can pass the
+		// cap, but by at most one turn (as the README says).
+		expect( pass.spendUsd ).toBeGreaterThan( 0.01 - 0.0015 );
+		expect( pass.spendUsd ).toBeLessThanOrEqual( 0.01 + 0.0015 );
 	} );
 } );

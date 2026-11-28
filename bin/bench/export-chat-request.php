@@ -39,6 +39,18 @@ if ( ! str_contains( $plume_controller, PLUME_BENCH_TOOL_RULE ) ) {
 	fwrite( STDERR, "Warning: the tool rule no longer matches ChatRestController.php; update PLUME_BENCH_TOOL_RULE.\n" );
 }
 
+// The loop cap and per-call max_tokens are written into the fixture below; warn if the
+// controller has moved on from them, as for the tool rule.
+const PLUME_BENCH_MAX_TOOL_ITERATIONS = 5;
+const PLUME_BENCH_MAX_TOKENS          = 8192;
+if ( ! str_contains( $plume_controller, 'private const MAX_TOOL_ITERATIONS = ' . PLUME_BENCH_MAX_TOOL_ITERATIONS . ';' ) ) {
+	fwrite( STDERR, "Warning: MAX_TOOL_ITERATIONS in ChatRestController.php is no longer 5; update PLUME_BENCH_MAX_TOOL_ITERATIONS.\n" );
+}
+// The named argument is column-aligned in the controller, so any run of spaces is allowed.
+if ( 1 !== preg_match( '/max_tokens:\s+' . PLUME_BENCH_MAX_TOKENS . ',/', $plume_controller ) ) {
+	fwrite( STDERR, "Warning: the chat max_tokens in ChatRestController.php is no longer 8192; update PLUME_BENCH_MAX_TOKENS.\n" );
+}
+
 // Only get_option is stubbed: defaults everywhere, except that the SEO module and the
 // write tools are on, so the fixture carries the full chat tool list.
 \Brain\Monkey\Functions\when( 'get_option' )->alias(
@@ -69,8 +81,8 @@ $plume_fixture = [
 	'system'              => $plume_system,
 	'tools'               => $plume_tools,
 	'single_use_tools'    => \Plume\Tools\ToolRegistry::SINGLE_USE_TOOLS,
-	'max_tool_iterations' => 5,
-	'max_tokens'          => 8192,
+	'max_tool_iterations' => PLUME_BENCH_MAX_TOOL_ITERATIONS,
+	'max_tokens'          => PLUME_BENCH_MAX_TOKENS,
 ];
 
 $plume_json = json_encode( $plume_fixture, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR );

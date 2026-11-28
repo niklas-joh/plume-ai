@@ -131,7 +131,7 @@ class EventSchemaTest extends TestCase {
 	}
 
 	/**
-	 * Contract: the PHP copy and the Worker's JSON allowlist must be identical.
+	 * Unknown values blank out and extra keys such as post IDs are dropped.
 	 */
 	public function test_next_step_click_keeps_known_values_and_blanks_unknown(): void {
 		$this->assertSame(
@@ -144,6 +144,9 @@ class EventSchemaTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Click-only surfaces never become valid for ai_request.
+	 */
 	public function test_next_step_click_surfaces_extend_ai_request_surfaces(): void {
 		$this->assertSame(
 			[ ...Surface::VALUES, 'admin_dashboard', 'command_palette' ],
@@ -154,6 +157,9 @@ class EventSchemaTest extends TestCase {
 		$this->assertSame( '', EventSchema::sanitise( 'ai_request', [ 'surface' => 'admin_dashboard' ] )['surface'] );
 	}
 
+	/**
+	 * Contract: the PHP copy and the Worker's JSON allowlist must be identical.
+	 */
 	public function test_spec_matches_worker_event_schema_json(): void {
 		$path = dirname( __DIR__, 3 ) . '/plume-proxy/src/event-schema.json';
 		$json = json_decode( (string) file_get_contents( $path ), true );

@@ -283,7 +283,10 @@ export default function FirstResult( {
 					type="button"
 					className="plume-ob-skip"
 					onClick={ () => {
-						onStepClick( NEXT_STEP.DASHBOARD );
+						// Reporting must never block leaving onboarding.
+						try {
+							onStepClick( NEXT_STEP.DASHBOARD );
+						} catch {}
 						onDashboard();
 					} }
 				>

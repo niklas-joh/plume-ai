@@ -142,7 +142,7 @@ final class SeoImagePayload {
 
 		$size = $editor->get_size();
 		// The editor refuses to "resize" to a larger box, so only shrink.
-		if ( ( $size['width'] ?? 0 ) > self::MAX_EDGE || ( $size['height'] ?? 0 ) > self::MAX_EDGE ) {
+		if ( $size['width'] > self::MAX_EDGE || $size['height'] > self::MAX_EDGE ) {
 			if ( \is_wp_error( $editor->resize( self::MAX_EDGE, self::MAX_EDGE, false ) ) ) {
 				return null;
 			}
@@ -165,12 +165,12 @@ final class SeoImagePayload {
 				return null;
 			}
 			return [
-				'mime'  => (string) ( $saved['mime-type'] ?? 'image/jpeg' ),
+				'mime'  => $saved['mime-type'],
 				'bytes' => $bytes,
 			];
 		} finally {
 			// The editor may change the extension, so the saved file can differ from $tmp.
-			foreach ( [ $tmp, is_array( $saved ) ? (string) ( $saved['path'] ?? '' ) : '' ] as $file ) {
+			foreach ( [ $tmp, is_array( $saved ) ? $saved['path'] : '' ] as $file ) {
 				if ( '' !== $file && file_exists( $file ) ) {
 					\wp_delete_file( $file );
 				}

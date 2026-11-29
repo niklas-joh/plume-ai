@@ -19,8 +19,9 @@ const { FIXED_NOW, PLUME_DATA, DASHBOARD } = require( './fixtures' );
 
 const OUT = path.resolve( __dirname, '../../../../.artifacts/screenshots/ci' );
 
-// Well inside the 45s test timeout, so a stall fails with the pending list
-// below instead of a bare test timeout.
+// Kept well inside the per-test timeout (`timeout` in playwright.config.visual.js),
+// so a network-idle stall fails with the pending list below instead of a bare
+// test timeout. Keep this comfortably under that figure if the config changes.
 const NETWORK_IDLE_TIMEOUT = 20000;
 
 const FREEZE_CSS = `
@@ -98,7 +99,7 @@ function json( status, body, headers = {} ) {
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
  * @param {Array<function(URL): boolean>} [opts.block] Same-origin requests to abort,
  *        for core screens whose widgets fetch from wordpress.org server-side.
- * @return {Promise<{seen: string[], violations: string[], aborted: string[], pending: Set<string>}>}
+ * @return {Promise<{seen: string[], violations: string[], aborted: string[], pending: Map<string, number>}>}
  *         Live request log used by `shoot()` and by screen-specific waits.
  */
 async function prepare(
@@ -112,13 +113,25 @@ async function prepare(
 		block = [],
 	}
 ) {
-	const log = { seen: [], violations: [], aborted: [], pending: new Set() };
+	const log = { seen: [], violations: [], aborted: [], pending: new Map() };
 	const origin = new URL( baseURL ).origin;
 
 	// In-flight requests, so a network-idle stall names what it waited on.
-	page.on( 'request', ( r ) => log.pending.add( r.url() ) );
-	page.on( 'requestfinished', ( r ) => log.pending.delete( r.url() ) );
-	page.on( 'requestfailed', ( r ) => log.pending.delete( r.url() ) );
+	// Keyed by URL with an in-flight count, since siblings can share a URL
+	// (e.g. dashboard widgets POSTing to admin-ajax.php with the action in the
+	// body): a Set would dedupe them and drop the whole URL on the first finish.
+	const bump = ( r, delta ) => {
+		const url = r.url();
+		const next = ( log.pending.get( url ) || 0 ) + delta;
+		if ( next > 0 ) {
+			log.pending.set( url, next );
+		} else {
+			log.pending.delete( url );
+		}
+	};
+	page.on( 'request', ( r ) => bump( r, 1 ) );
+	page.on( 'requestfinished', ( r ) => bump( r, -1 ) );
+	page.on( 'requestfailed', ( r ) => bump( r, -1 ) );
 
 	await page.clock.setFixedTime( new Date( FIXED_NOW ) );
 
@@ -308,7 +321,7 @@ async function shoot(
 		} catch ( error ) {
 			throw new Error(
 				`"${ id }" never reached network idle; still pending: ${
-					[ ...log.pending ].join( ', ' ) || '(none)'
+					[ ...log.pending.keys() ].join( ', ' ) || '(none)'
 				} — abort the request in prepare() or shoot with networkIdle: false`,
 				{ cause: error }
 			);

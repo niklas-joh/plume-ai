@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\TierStatusPage;
+use Plume\Tiers\UsageBreakdown;
 
 if ( ! defined( 'PLUME_DIR' ) ) {
 	define( 'PLUME_DIR', dirname( __DIR__, 3 ) . '/' );
@@ -19,6 +20,9 @@ if ( ! defined( 'PLUME_VERSION' ) ) {
 }
 
 class TierStatusPageTest extends TestCase {
+
+	/** @var list<string> URLs passed to wp_remote_get() during the test. */
+	private array $requested_urls = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -62,8 +66,9 @@ class TierStatusPageTest extends TestCase {
 	 * @param string $tier       One of: free, pro_managed, pro_byok.
 	 * @param bool   $registered Whether the site has a stored token.
 	 * @param int    $used       Credits used this month (ignored for unlimited tiers).
+	 * @param array|null $breakdown Value of UsageBreakdown::LAST_GOOD_TRANSIENT, or null for none.
 	 */
-	private function stub_tier_and_registration( string $tier, bool $registered, int $used = 0 ): void {
+	private function stub_tier_and_registration( string $tier, bool $registered, int $used = 0, ?array $breakdown = null ): void {
 		$month_key = 'plume_usage_' . gmdate( 'Y_m' );
 		$token     = $registered ? 'test-site-token' : '';
 
@@ -77,9 +82,17 @@ class TierStatusPageTest extends TestCase {
 				return '';
 			}
 		);
-		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'get_transient' )->alias(
+			fn( $key ) => UsageBreakdown::LAST_GOOD_TRANSIENT === $key ? ( $breakdown ?? false ) : false
+		);
 		Functions\when( 'set_transient' )->justReturn( true );
-		Functions\when( 'wp_remote_get' )->justReturn( new \WP_Error( 'http_request_failed', 'stubbed' ) );
+		$this->requested_urls = [];
+		Functions\when( 'wp_remote_get' )->alias(
+			function ( string $url ) {
+				$this->requested_urls[] = $url;
+				return new \WP_Error( 'http_request_failed', 'stubbed' );
+			}
+		);
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( 'get_option' )->alias(
 			function ( string $key, $default = null ) use ( $token, $tier ) {
@@ -306,6 +319,128 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Credits reset', $output );
+	}
+
+	// ── What this month produced (#1134) ─────────────────────────────────────
+
+	/**
+	 * A cached breakdown for $month: 12 drafts, 30 SEO suggestions, 9 images (hidden).
+	 *
+	 * @param string|null $month Month key; defaults to the current UTC month.
+	 * @return array<string, mixed>
+	 */
+	private function breakdown( ?string $month = null ): array {
+		return [
+			'months' => [
+				[
+					'month'    => $month ?? gmdate( 'Y-m' ),
+					'recorded' => true,
+					'features' => [
+						'chat'      => [
+							'credits' => 0,
+							'actions' => 0,
+						],
+						'generator' => [
+							'credits' => 60,
+							'actions' => 12,
+						],
+						'seo'       => [
+							'credits' => 30,
+							'actions' => 30,
+						],
+						'images'    => [
+							'credits' => 9,
+							'actions' => 9,
+						],
+					],
+					'total'    => [
+						'credits' => 99,
+						'actions' => 51,
+					],
+				],
+			],
+		];
+	}
+
+	/**
+	 * Render the page with the formatter's gettext functions stubbed.
+	 *
+	 * @return string Page HTML.
+	 */
+	private function render_page(): string {
+		Functions\when( '_n' )->alias( fn( $single, $plural, $n ) => 1 === $n ? $single : $plural );
+		Functions\when( '_x' )->returnArg();
+
+		ob_start();
+		TierStatusPage::render();
+		$output = (string) ob_get_clean();
+
+		$this->assertSame( [], preg_grep( '#/v1/usage-breakdown#', $this->requested_urls ), 'The page must read the breakdown from cache only.' );
+		return $output;
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_what_this_month_produced_under_the_credits_meter(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 37, $this->breakdown() );
+
+		$output = $this->render_page();
+
+		$this->assertMatchesRegularExpression(
+			'#Credits used this month</th>\s*<td>(?:(?!</td>).)*</progress>\s*<p class="description">This month on this site: 12 drafts, 30 SEO suggestions\.</p>\s*</td>#s',
+			$output
+		);
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_produced_line_without_a_cached_breakdown(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 37 );
+
+		$this->assertStringNotContainsString( 'This month on this site', $this->render_page() );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_produced_line_for_last_months_copy(): void {
+		$this->stub_display_functions();
+		$last_month = gmdate( 'Y-m', (int) strtotime( 'first day of last month' ) );
+		$this->stub_tier_and_registration( 'free', true, 37, $this->breakdown( $last_month ) );
+
+		$this->assertStringNotContainsString( 'This month on this site', $this->render_page() );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_produced_line_for_pro_byok(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'pro_byok', true, 0, $this->breakdown() );
+
+		$output = $this->render_page();
+
+		$this->assertStringContainsString( 'No credit limit', $output );
+		$this->assertStringNotContainsString( 'This month on this site', $output );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_escapes_the_produced_line(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 37, $this->breakdown() );
+		Functions\when( 'esc_html' )->alias( fn( $s ) => htmlspecialchars( (string) $s, ENT_QUOTES ) );
+		Functions\when( '__' )->alias( fn( $s ) => 'This month on this site: %s.' === $s ? '<b>%s</b>' : $s );
+
+		$output = $this->render_page();
+
+		$this->assertStringContainsString( '&lt;b&gt;12 drafts, 30 SEO suggestions&lt;/b&gt;', $output );
+		$this->assertStringNotContainsString( '<b>', $output );
 	}
 
 	// ── Shared page header and screen layout ─────────────────────────────────

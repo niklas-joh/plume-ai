@@ -39,15 +39,15 @@ interface ProviderInterface {
 
 	/**
 	 * Generate an image from a text prompt.
-	 * Saves to WP Media Library and returns attachment ID.
 	 *
+	 * @since NEXT_VERSION Returns the image instead of saving it to the media library.
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options.
-	 * @return int Attachment ID.
+	 * @return GeneratedImage
 	 *
 	 * @throws ProviderException On generation failure or unsupported provider.
 	 */
-	public function generate_image( string $prompt, array $options = [] ): int;
+	public function generate_image( string $prompt, array $options = [] ): GeneratedImage;
 
 	/**
 	 * Returns the canonical provider slug, e.g. 'claude', 'openai'.

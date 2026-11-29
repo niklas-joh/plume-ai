@@ -91,6 +91,19 @@ class SeoStatusFieldTest extends TestCase {
 		$this->assertSame( 'A descriptive alt text', $result['alt_text']['value'] );
 	}
 
+	public function test_alt_text_brief_is_shown_when_no_featured_image(): void {
+		Functions\when( 'get_post_meta' )
+			->alias( function( $id, $key, $single ) {
+				return '_plume_image_alt_brief' === $key ? 'A lake at dawn' : '';
+			} );
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
+
+		$result = SeoModule::get_seo_status( [ 'id' => 42, 'excerpt' => [ 'raw' => '' ] ] );
+
+		$this->assertSame( 'filled', $result['alt_text']['status'] );
+		$this->assertSame( 'A lake at dawn', $result['alt_text']['value'] );
+	}
+
 	public function test_alt_text_empty_when_no_featured_image(): void {
 		Functions\when( 'get_post_meta' )->justReturn( '' );
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );

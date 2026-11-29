@@ -7,6 +7,7 @@ use Plume\Providers\GeminiProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\TestImages;
 
 class GeminiProviderTest extends TestCase {
 
@@ -522,15 +523,15 @@ class GeminiProviderTest extends TestCase {
 		}
 	}
 
-	public function test_generate_image_uses_interactions_api_and_saves_image(): void {
-		$stub     = $this->stub_media_layer();
+	public function test_generate_image_uses_interactions_api_and_returns_the_image(): void {
 		$captured = [];
 		$response = [
 			'object' => 'interaction',
 			'status' => 'completed',
 			'steps'  => [
 				[ 'type' => 'model_output', 'content' => [ [ 'type' => 'text', 'text' => 'Here you go' ] ] ],
-				[ 'type' => 'model_output', 'content' => [ [ 'type' => 'image', 'mime_type' => 'image/jpeg', 'data' => base64_encode( 'jpeg-bytes' ) ] ] ],
+				// The response claims PNG; the bytes are JPEG, and the bytes win.
+				[ 'type' => 'model_output', 'content' => [ [ 'type' => 'image', 'mime_type' => 'image/png', 'data' => TestImages::jpeg_b64() ] ] ],
 			],
 		];
 		Functions\when( 'wp_remote_post' )->alias(
@@ -543,33 +544,20 @@ class GeminiProviderTest extends TestCase {
 		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		$saved = [];
-		Functions\when( 'media_handle_sideload' )->alias(
-			function ( $file ) use ( &$saved ) {
-				$saved = [ 'name' => $file['name'], 'bytes' => (string) file_get_contents( $file['tmp_name'] ) ];
-				return 77;
-			}
-		);
 
-		try {
-			$id = ( new GeminiProvider( 'AIza-test' ) )->generate_image( 'a cat', [ 'aspect_ratio' => '16:9' ] );
-		} finally {
-			$this->remove_media_layer( $stub );
-		}
+		$image = ( new GeminiProvider( 'AIza-test' ) )->generate_image( 'a cat', [ 'aspect_ratio' => '16:9' ] );
 
 		$body = json_decode( $captured['args']['body'], true );
-		$this->assertSame( 77, $id );
 		$this->assertStringContainsString( '/v1beta/interactions?key=', $captured['url'] );
 		$this->assertSame( 'gemini-nano-banana-2.1', $body['model'] );
 		$this->assertSame( 'a cat', $body['input'] );
 		$this->assertSame( [ 'type' => 'image', 'aspect_ratio' => '16:9', 'image_size' => '1K' ], $body['response_format'] );
 		$this->assertSame( 120, $captured['args']['timeout'] );
-		$this->assertSame( 'jpeg-bytes', $saved['bytes'] );
-		$this->assertStringEndsWith( '.jpg', $saved['name'] );
+		$this->assertSame( 'image/jpeg', $image->mime );
+		$this->assertSame( 'jpg', $image->extension() );
 	}
 
 	public function test_invalid_base64_image_is_invalid_response(): void {
-		$stub = $this->stub_media_layer();
 		Functions\when( 'wp_remote_post' )->justReturn(
 			[ 'response' => [ 'code' => 200 ], 'body' => json_encode( [ 'steps' => [ [ 'type' => 'model_output', 'content' => [ [ 'type' => 'image', 'data' => '!!not base64!!' ] ] ] ] ] ) ]
 		);
@@ -577,54 +565,11 @@ class GeminiProviderTest extends TestCase {
 		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\expect( 'media_handle_sideload' )->never();
 		try {
 			( new GeminiProvider( 'AIza-test' ) )->generate_image( 'a cat' );
 			$this->fail( 'Expected ProviderException.' );
 		} catch ( ProviderException $e ) {
 			$this->assertSame( 'invalid_response', $e->get_error_code() );
-		} finally {
-			$this->remove_media_layer( $stub );
-		}
-	}
-
-	/**
-	 * Stub the media layer used by save_base64_image_to_media_library().
-	 *
-	 * @return array{dir: string, created: string[]} Placeholder include files to remove afterwards.
-	 */
-	private function stub_media_layer(): array {
-		$dir     = ABSPATH . 'wp-admin/includes';
-		$created = [];
-		foreach ( [ ABSPATH . 'wp-admin', $dir ] as $d ) {
-			if ( ! is_dir( $d ) ) {
-				mkdir( $d ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- test fixture.
-				$created[] = $d;
-			}
-		}
-		foreach ( [ 'media', 'file', 'image' ] as $name ) {
-			$file = "{$dir}/{$name}.php";
-			if ( ! file_exists( $file ) ) {
-				file_put_contents( $file, "<?php\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test fixture.
-				$created[] = $file;
-			}
-		}
-		Functions\when( 'wp_tempnam' )->alias( static fn(): string => (string) tempnam( sys_get_temp_dir(), 'plume_test_' ) );
-		Functions\when( 'wp_delete_file' )->alias( static fn( string $f ) => @unlink( $f ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink -- test fixture.
-		Functions\when( 'sanitize_file_name' )->returnArg();
-		Functions\when( 'sanitize_textarea_field' )->returnArg();
-		Functions\when( 'update_post_meta' )->justReturn( true );
-		return [ 'dir' => $dir, 'created' => $created ];
-	}
-
-	/**
-	 * Remove placeholder files created by stub_media_layer().
-	 *
-	 * @param array{dir: string, created: string[]} $stub Return value of stub_media_layer().
-	 */
-	private function remove_media_layer( array $stub ): void {
-		foreach ( array_reverse( $stub['created'] ) as $path ) {
-			is_dir( $path ) ? rmdir( $path ) : unlink( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- test fixture.
 		}
 	}
 

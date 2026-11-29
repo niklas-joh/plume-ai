@@ -44,11 +44,6 @@ function skippedMessage( field, code ) {
 				'Alt text not saved: you do not have permission to edit this image.',
 				'plume'
 			);
-		case 'no_featured_image':
-			return __(
-				'Alt text not saved: this post has no featured image.',
-				'plume'
-			);
 		case 'image_missing':
 			return __(
 				'Alt text not saved: the featured image could not be found.',

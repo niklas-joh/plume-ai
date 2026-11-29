@@ -25,6 +25,7 @@ use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Modules\Images\ImagesModule;
 
 /**
  * Registers the SEO module admin assets, REST routes, and the plume_seo_status REST field.
@@ -628,12 +629,14 @@ class SeoModule {
 	 * Returns an array with 'post_id', 'updated' (list of applied field names) and
 	 * 'skipped' (field name => reason code, always a JSON object, '{}' when empty).
 	 *
-	 * Alt text reason codes: 'no_featured_image', 'image_missing' (the thumbnail is not
+	 * Without a featured image, alt text is stored as the post's image alt brief and
+	 * counts as updated. Alt text reason codes: 'image_missing' (the thumbnail is not
 	 * an attachment), 'cannot_edit_image' and 'save_failed' (the value read back after
 	 * saving differs, for example because another plugin changed it in a hook).
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
+	 * @since NEXT_VERSION Without a featured image, alt text is kept as the post's image alt brief.
 	 * @since NEXT_VERSION Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
@@ -680,7 +683,10 @@ class SeoModule {
 			$thumb_id = (int) \get_post_thumbnail_id( $post_id );
 			$user_id  = 0 !== $user_id ? $user_id : \get_current_user_id();
 			if ( ! $thumb_id ) {
-				$skipped['alt_text'] = 'no_featured_image';
+				// No image yet: keep the alt text on the post so the Images screen can use it
+				// as a prompt and as the alt text of the image it creates.
+				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, $alt_text );
+				$updated[] = 'alt_text';
 			} elseif ( 'attachment' !== \get_post_type( $thumb_id ) ) {
 				$skipped['alt_text'] = 'image_missing';
 			} elseif ( ! \user_can( $user_id, 'edit_post', $thumb_id ) ) {
@@ -844,7 +850,7 @@ class SeoModule {
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id
 			? \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true )
-			: '' );
+			: \get_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, true ) );
 
 		$excerpt = $post_data['excerpt']['raw'] ?? '';
 

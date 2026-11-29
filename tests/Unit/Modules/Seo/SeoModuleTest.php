@@ -398,17 +398,6 @@ class SeoModuleTest extends TestCase {
 		$this->assertSame( [ 'alt_text' => 'cannot_edit_image' ], (array) $result['skipped'] );
 	}
 
-	public function test_apply_for_post_reports_no_featured_image_when_post_has_none(): void {
-		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
-		Functions\when( 'get_current_user_id' )->justReturn( 5 );
-		Functions\expect( 'update_post_meta' )->never();
-
-		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'Alt' ] );
-
-		$this->assertSame( [], $result['updated'] );
-		$this->assertSame( [ 'alt_text' => 'no_featured_image' ], (array) $result['skipped'] );
-	}
-
 	public function test_apply_for_post_reports_image_missing_when_thumbnail_is_not_an_attachment(): void {
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
 		Functions\when( 'get_post_type' )->justReturn( false );
@@ -491,6 +480,16 @@ class SeoModuleTest extends TestCase {
 
 		$this->assertSame( 7, $result['post_id'] );
 		$this->assertSame( [ 'excerpt', 'meta_title', 'og_description', 'alt_text' ], $result['updated'] );
+	}
+
+	public function test_apply_for_post_keeps_alt_text_on_the_post_when_there_is_no_image(): void {
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\expect( 'update_post_meta' )->once()->with( 1, '_plume_image_alt_brief', 'A lake at dawn' );
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'A lake at dawn' ] );
+
+		$this->assertSame( [ 'alt_text' ], $result['updated'] );
 	}
 
 	public function test_apply_for_post_skips_null_and_empty_fields(): void {

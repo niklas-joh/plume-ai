@@ -371,7 +371,6 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 	} );
 
 	it.each( [
-		[ 'no_featured_image', 'Alt text not saved: this post has no featured image.' ],
 		[
 			'image_missing',
 			'Alt text not saved: the featured image could not be found.',

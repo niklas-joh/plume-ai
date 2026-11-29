@@ -10,6 +10,8 @@ use Plume\Providers\ProviderException;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Helpers\TelemetryHarness;
 use PHPUnit\Framework\TestCase;
+use Plume\Providers\GeneratedImage;
+use Plume\Tests\Helpers\TestImages;
 
 class AbstractProviderTest extends TestCase {
 
@@ -74,7 +76,7 @@ class AbstractProviderTest extends TestCase {
 			public function get_models(): array        { return []; }
 			public function get_default_model(): string { return 'test-model'; }
 			public function is_available(): bool       { return true; }
-			protected function do_generate_image( string $p, array $o ): int { return 0; }
+			protected function do_generate_image( string $p, array $o ): GeneratedImage { return TestImages::png(); }
 			protected function do_complete( CompletionRequest $r ): CompletionResponse {
 				if ( $this->calls++ < $this->fail_count ) {
 					throw new ProviderException( 'rate limit', 'test', 429 );
@@ -107,13 +109,13 @@ class AbstractProviderTest extends TestCase {
 			public function is_available(): bool        { return true; }
 			protected function telemetry_route(): string { return $this->route; }
 			protected function telemetry_image_model(): string { return 'gpt-image-2.6-sunburst'; }
-			protected function do_generate_image( string $p, array $o ): int {
+			protected function do_generate_image( string $p, array $o ): GeneratedImage {
 				$this->image_options = $o;
 				$next = array_shift( $this->script );
 				if ( $next instanceof \Throwable ) {
 					throw $next;
 				}
-				return 42;
+				return TestImages::png();
 			}
 			protected function do_complete( CompletionRequest $r ): CompletionResponse {
 				$next = array_shift( $this->script );
@@ -212,7 +214,7 @@ class AbstractProviderTest extends TestCase {
 			public function get_models(): array         { return []; }
 			public function get_default_model(): string { return 'm'; }
 			public function is_available(): bool        { return true; }
-			protected function do_generate_image( string $p, array $o ): int { return 0; }
+			protected function do_generate_image( string $p, array $o ): GeneratedImage { return TestImages::png(); }
 			protected function do_complete( CompletionRequest $r ): CompletionResponse {
 				$this->done = true;
 				return new CompletionResponse( 'ok', 'm', 1, 1 );
@@ -251,7 +253,7 @@ class AbstractProviderTest extends TestCase {
 	public function test_generate_image_wrapper_records_image_count_and_strips_turn_id(): void {
 		$h        = $this->active_harness();
 		$provider = $this->make_scripted_provider( [ 42 ] );
-		$this->assertSame( 42, $provider->generate_image( 'a cat', [ 'size' => '1024x1024', 'turn_id' => self::TURN_ID ] ) );
+		$this->assertSame( 'image/png', $provider->generate_image( 'a cat', [ 'size' => '1024x1024', 'turn_id' => self::TURN_ID ] )->mime );
 		$this->assertSame( [ 'size' => '1024x1024' ], $provider->image_options );
 
 		$event = $h->flush()[0];

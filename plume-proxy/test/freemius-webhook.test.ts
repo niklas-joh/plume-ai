@@ -307,6 +307,18 @@ describe( 'POST /webhooks/freemius: request checks', () => {
 		expect( res.status ).toBe( 413 );
 	} );
 
+	it( 'accepts a body of exactly 512 KB', async () => {
+		stubFreemiusApi();
+		captureConsole();
+		const base = JSON.stringify( makeEvent( { pad: '' } ) );
+		const body = base.replace( '"pad":""', `"pad":"${ 'x'.repeat( 524_288 - base.length ) }"` );
+		expect( new TextEncoder().encode( body ).length ).toBe( 524_288 );
+		const res = await handleFreemiusWebhook( signedRequest( body ), freemiusEnv() );
+		expect( res.status ).toBe( 200 );
+		const over = handleFreemiusWebhook( signedRequest( body + ' ' ), freemiusEnv() );
+		expect( ( await over ).status ).toBe( 413 );
+	} );
+
 	it( 'answers 503 when the product id or secret is not configured', async () => {
 		captureConsole();
 		const body = JSON.stringify( makeEvent() );
@@ -569,6 +581,7 @@ describe( 'POST /webhooks/freemius: log redaction', () => {
 
 describe( 'POST /webhooks/freemius: sandbox', () => {
 	const sandboxEvent = () =>
+		// is_live is a guessed (undocumented) marker, kept as shadow-mode evidence.
 		makeEvent( {
 			objects: {
 				install: { id: '777', is_live: false },
@@ -585,6 +598,70 @@ describe( 'POST /webhooks/freemius: sandbox', () => {
 		expect( looksLikeSandbox( { 'event.environment': 0 } ) ).toBe( false );
 		expect( looksLikeSandbox( { 'data.is_sandbox': true } ) ).toBe( true );
 		expect( looksLikeSandbox( {} ) ).toBe( false );
+	} );
+
+	// The documented marker: environment 0 = production, 1 = sandbox, on License objects.
+	const licenceEnvEvent = ( environment: number ) =>
+		makeEvent( {
+			objects: {
+				install: { id: '777' },
+				license: { id: '888', plan_id: '4321', environment },
+			},
+		} );
+
+	it( 'ignores objects.license.environment=1 on production', async () => {
+		const fetchMock = stubFreemiusApi();
+		const out = captureConsole();
+		const res = await handleFreemiusWebhook(
+			signedRequest( JSON.stringify( licenceEnvEvent( 1 ) ) ),
+			freemiusEnv()
+		);
+		expect( res.status ).toBe( 200 );
+		expect( await res.json() ).toEqual( { ok: true, ignored: 'sandbox' } );
+		expect( fetchMock ).not.toHaveBeenCalled();
+		const entry = out.logs().find( ( c ) => c[ 0 ] === 'freemius_webhook' )?.[ 1 ] as {
+			sandbox_markers: Record< string, unknown >;
+		};
+		expect( entry.sandbox_markers ).toEqual( { 'objects.license.environment': 1 } );
+	} );
+
+	it( 'processes objects.license.environment=1 on the dev Worker', async () => {
+		const fetchMock = stubFreemiusApi();
+		captureConsole();
+		const res = await handleFreemiusWebhook(
+			signedRequest( JSON.stringify( licenceEnvEvent( 1 ) ) ),
+			freemiusEnv( { FREEMIUS_ACCEPT_SANDBOX: '1' } )
+		);
+		expect( await res.json() ).toEqual( { ok: true, mode: 'shadow' } );
+		expect( fetchMock ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'processes objects.license.environment=0 on production', async () => {
+		const fetchMock = stubFreemiusApi();
+		const out = captureConsole();
+		const res = await handleFreemiusWebhook(
+			signedRequest( JSON.stringify( licenceEnvEvent( 0 ) ) ),
+			freemiusEnv()
+		);
+		expect( await res.json() ).toEqual( { ok: true, mode: 'shadow' } );
+		expect( fetchMock ).toHaveBeenCalledTimes( 2 );
+		const entry = out.logs().find( ( c ) => c[ 0 ] === 'freemius_webhook' )?.[ 1 ] as {
+			sandbox: boolean;
+		};
+		expect( entry.sandbox ).toBe( false );
+	} );
+
+	it( 'handles install.plan.changed and install.plan.downgraded', async () => {
+		captureConsole();
+		for ( const type of [ 'install.plan.changed', 'install.plan.downgraded' ] ) {
+			const fetchMock = stubFreemiusApi();
+			const res = await handleFreemiusWebhook(
+				signedRequest( JSON.stringify( makeEvent( { type } ) ) ),
+				freemiusEnv()
+			);
+			expect( await res.json() ).toEqual( { ok: true, mode: 'shadow' } );
+			expect( fetchMock ).toHaveBeenCalledTimes( 2 );
+		}
 	} );
 
 	it( 'ignores a sandbox event on production (no FREEMIUS_ACCEPT_SANDBOX)', async () => {

@@ -259,8 +259,11 @@ What the route does, in order:
    keyed with the product secret key. The body is not parsed before this check passes.
 5. `400` when the body is not a JSON object with a `type`.
 6. `403` when `String( plugin_id )` is not `FREEMIUS_PRODUCT_ID`.
-7. Events that look like sandbox events are answered `200` and ignored unless
-   `FREEMIUS_ACCEPT_SANDBOX = "1"` (dev Worker only).
+7. Sandbox events are answered `200` and ignored unless `FREEMIUS_ACCEPT_SANDBOX = "1"`
+   (dev Worker only). Freemius documents `environment` (0 production, 1 sandbox) on
+   License, Payment, Subscription, Cart, Trial and Plugin objects, but not on Install or
+   on the event itself, so an event whose only object is an install cannot be recognised
+   as sandbox from its payload.
 8. Unknown event types: `200`, logged, nothing else.
 9. Handled event types (plan section 3.4): one `getInstall()` and one `getLicense()` read
    against `https://api.freemius.com/v1/products/{product_id}/...` with the API Bearer
@@ -268,8 +271,9 @@ What the route does, in order:
    answered `200`, because shadow mode decides nothing.
 
 The log line holds the event type and id, the plugin, install, licence and plan ids, where
-the licence id was found (`license_id_source`), candidate sandbox fields (`is_live`,
-`is_sandbox`, `sandbox`, `environment`, with their boolean or numeric values), and the
+the licence id was found (`license_id_source`), sandbox fields (the documented
+`environment`, plus the guessed `is_live`, `is_sandbox` and `sandbox`, kept only as
+evidence; boolean or numeric values only), and the
 **key names** of the event, its `data`, each entry of `objects` and each API result. It
 never holds values from those objects: no emails, names, IP addresses, site URLs, titles,
 user ids, secrets or tokens.
@@ -278,8 +282,11 @@ user ids, secrets or tokens.
 
 Do this on the dev Worker first, then on production.
 
-1. In the Freemius Developer Dashboard, open the Plume Pro product and note the product id,
-   the secret key and a product-scoped API Bearer token.
+1. In the Freemius Developer Dashboard, open the Plume Pro product, then **Settings > API &
+   Keys**, and note the product id, the secret key and the "API Bearer Authorization
+   Token". Regenerating the secret key also regenerates the API token, so after any
+   regeneration update both `FREEMIUS_SECRET_KEY` and `FREEMIUS_API_TOKEN` together on
+   every Worker that uses them.
 2. Set the secrets (run from `plume-proxy/`; values are prompted for, never committed):
 
    ```bash
@@ -298,7 +305,8 @@ Do this on the dev Worker first, then on production.
    - dev: `https://plume-proxy-dev.plumewp.workers.dev/webhooks/freemius`
    - production: `https://plume-proxy.plumewp.workers.dev/webhooks/freemius`
    - events: `license.created`, `license.activated`, `license.updated`,
-     `license.plan.changed`, `license.quota.changed`, `license.extended`,
+     `install.plan.changed`, `install.plan.downgraded`, `license.quota.changed`,
+     `license.extended`,
      `license.shortened`, `license.deactivated`, `license.expired`, `license.cancelled`,
      `license.deleted`, `payment.created`, `payment.refund`, `payment.dispute.created`,
      `payment.dispute.lost`, `subscription.cancelled`, `subscription.renewal.failed.last`,
@@ -309,8 +317,9 @@ Do this on the dev Worker first, then on production.
    - the response is `200` and the log shows `outcome: "shadow_logged"`;
    - `api.install.ok` and `api.license.ok` are `true` (the Bearer token works);
    - `license_id_source` and the key lists match what the reconciliation code expects;
-   - `sandbox_markers` shows a field that tells sandbox from live. If none does, use a
-     separate "Plume Pro (dev)" product whose webhook targets only the dev Worker.
+   - `sandbox_markers` shows `objects.license.environment: 1` (or another object's
+     `environment`) for sandbox events. If sandbox events reach the Worker without it,
+     use a separate "Plume Pro (dev)" product whose webhook targets only the dev Worker.
 6. The Worker logs key names only, so take the payloads from the Freemius dashboard's
    event log. Copy one payload per event type, with every personal value replaced, into
    `test/fixtures/` for the reconciliation PR. Never commit a real email, name, IP address

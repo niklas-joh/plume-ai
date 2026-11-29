@@ -23,7 +23,8 @@ export const FREEMIUS_HANDLED_EVENTS: ReadonlySet< string > = new Set( [
 	'license.created',
 	'license.activated',
 	'license.updated',
-	'license.plan.changed',
+	'install.plan.changed',
+	'install.plan.downgraded',
 	'license.quota.changed',
 	'license.extended',
 	'license.shortened',
@@ -42,7 +43,12 @@ export const FREEMIUS_HANDLED_EVENTS: ReadonlySet< string > = new Set( [
 	'install.deactivated',
 ] );
 
-/** Field names that might mark a sandbox object. Freemius documents none yet. */
+/**
+ * Field names that might mark a sandbox object. Freemius documents only
+ * `environment` (0 production, 1 sandbox) on License, Payment, Subscription,
+ * Cart, Trial and Plugin objects, not on Install or the event itself. The other
+ * keys are guesses, kept so the shadow log shows whether they ever appear.
+ */
 const SANDBOX_MARKER_KEYS = [ 'is_live', 'is_sandbox', 'sandbox', 'environment' ];
 
 /** Key names safe to log: short identifiers only, never free text. */
@@ -97,7 +103,7 @@ function markerValue( value: unknown ): boolean | number | string | null {
 
 /**
  * Collect candidate sandbox markers from the event, its `data` and each entry of
- * `objects`, keyed by where they were found (for example `objects.license.is_live`).
+ * `objects`, keyed by where they were found (for example `objects.license.environment`).
  *
  * @since NEXT_VERSION
  * @param {Json} event Parsed webhook event.
@@ -134,9 +140,10 @@ export function collectSandboxMarkers( event: Json ): Record< string, boolean | 
 /**
  * Whether any collected marker says sandbox.
  *
- * A guess until real sandbox events confirm the field (plan section 3.5): the
- * shadow log records every candidate so the owner can confirm or rule it out.
- * No marker means "not known to be sandbox".
+ * The documented marker is `environment === 1`; `is_live`, `is_sandbox` and
+ * `sandbox` are guesses that the shadow log records as evidence (plan section
+ * 3.5). Install-only events carry no documented marker, so no marker means
+ * "not known to be sandbox", not "live".
  *
  * @since NEXT_VERSION
  * @param {Record<string, boolean|number|string>} markers Output of collectSandboxMarkers().

@@ -271,6 +271,7 @@ describe( 'slot layout', () => {
 
 	it.each( [
 		[ 'consent_given', { source: 'settings' }, { 10: 'settings' } ],
+		[ 'consent_given', { source: 'dashboard' }, { 10: 'dashboard' } ],
 		[ 'onboarding_step', { step: 'providers', action: 'viewed' }, { 10: 'providers', 11: 'viewed' } ],
 		[ 'onboarding_done', { route: 'managed' }, { 5: 'managed' } ],
 		[ 'upgrade_click', { placement: 'onboarding', screen: 'dashboard', plan: 'pricing' }, { 10: 'onboarding', 11: 'dashboard', 12: 'pricing' } ],

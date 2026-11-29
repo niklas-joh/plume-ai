@@ -833,6 +833,16 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( 'onboarding', $queue[0]['source'] );
     }
 
+    public function test_yes_from_dashboard_passes_its_source(): void {
+        $h = TelemetryHarness::install();
+        $this->save_consent( [ 'telemetry_consent' => 'yes', 'telemetry_source' => 'dashboard' ] );
+
+        $this->assertSame( 'yes', $h->options[ Telemetry::OPTION_CONSENT ] );
+        $queue = $h->flush();
+        $this->assertSame( 'consent_given', $queue[0]['name'] );
+        $this->assertSame( 'dashboard', $queue[0]['source'] );
+    }
+
     public function test_yes_with_an_unknown_source_falls_back_to_settings(): void {
         $h = TelemetryHarness::install();
         $this->save_consent( [ 'telemetry_consent' => 'yes', 'telemetry_source' => 'email' ] );

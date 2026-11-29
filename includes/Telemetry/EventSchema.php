@@ -38,13 +38,14 @@ final class EventSchema {
 	 * Event name => field name => field spec.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Adds 'dashboard' to consent_given.source.
 	 * @var array<string, array<string, array<string, mixed>>>
 	 */
 	public const SPEC = [
 		'consent_given'   => [
 			'source' => [
 				'type'   => 'enum',
-				'values' => [ 'onboarding', 'settings' ],
+				'values' => [ 'onboarding', 'settings', 'dashboard' ],
 			],
 		],
 		'onboarding_step' => [

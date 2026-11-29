@@ -164,4 +164,9 @@ class EventSchemaTest extends TestCase {
 			Monkey\tearDown();
 		}
 	}
+
+	public function test_consent_given_source_accepts_dashboard_and_blanks_unknown_values(): void {
+		$this->assertSame( [ 'source' => 'dashboard' ], EventSchema::sanitise( 'consent_given', [ 'source' => 'dashboard' ] ) );
+		$this->assertSame( [ 'source' => '' ], EventSchema::sanitise( 'consent_given', [ 'source' => 'email' ] ) );
+	}
 }

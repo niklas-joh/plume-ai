@@ -6,7 +6,7 @@
 	"max_future_seconds": 3600,
 	"events": {
 		"consent_given": {
-			"source": { "type": "enum", "values": [ "onboarding", "settings" ] }
+			"source": { "type": "enum", "values": [ "onboarding", "settings", "dashboard" ] }
 		},
 		"onboarding_step": {
 			"step": { "type": "enum", "values": [ "welcome", "providers", "done" ] },

@@ -48,6 +48,20 @@ export const THRESHOLDS = Object.freeze( {
  * @param {import('./credits.mjs').Pricing}    pricing Loaded pricing.json.
  * @return {{ pairs: any[], unpaired: number }} Paired deltas.
  */
+/**
+ * Escapes model text for a Markdown table cell: backslashes first, then pipes,
+ * and newlines folded so a suggestion can never break the row.
+ *
+ * @param {unknown} value Raw suggestion.
+ * @return {string} Cell-safe text.
+ */
+export function mdCell( value ) {
+	return String( value )
+		.replace( /\\/g, '\\\\' )
+		.replace( /\|/g, '\\|' )
+		.replace( /\r?\n/g, ' ' );
+}
+
 export function pairRows( rows, pricing ) {
 	/** @type {Map<string, { A?: ResultRow, B?: ResultRow }>} */
 	const byKey = new Map();
@@ -384,7 +398,7 @@ export function renderMarkdown( s ) {
 	out.push( '| Config | Prompt | From | Suggestions |' );
 	out.push( '|---|---|---|---|' );
 	for ( const r of s.suggestions ) {
-		const list = Array.isArray( r.suggestions ) ? r.suggestions.map( ( x ) => String( x ).replace( /\|/g, '\\|' ) ).join( ' · ' ) : '(none)';
+		const list = Array.isArray( r.suggestions ) ? r.suggestions.map( mdCell ).join( ' · ' ) : '(none)';
 		out.push( `| ${ r.config } | ${ r.prompt_id } | ${ r.from ?? '–' } | ${ list } |` );
 	}
 	out.push( '' );

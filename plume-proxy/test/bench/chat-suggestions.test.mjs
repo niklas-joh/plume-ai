@@ -28,6 +28,7 @@ import { buildBody, systemField, toClaudeTools, toProxyTools, CACHE_MIN_CHARS } 
 import { appendToolExchange, createExecutor, phpJsonEncode, runTurn } from '../../bench/chat-suggestions/loop.mjs';
 import { createMockClient, DEFAULT_MOCK_SUGGESTIONS } from '../../bench/chat-suggestions/anthropic.mjs';
 import { applySuggestionsVariant, checkSuggestions, SUGGESTIONS_PROPERTY } from '../../bench/chat-suggestions/variant.mjs';
+import { mdCell } from '../../bench/chat-suggestions/report.mjs';
 import { inputOverheadForTurn, median, quantile, toolSetKey } from '../../bench/chat-suggestions/stats.mjs';
 import { main as runMain, runPass, validateFixture } from '../../bench/chat-suggestions/run.mjs';
 import { assertDevWorkerUrl, main as workerCheckMain } from '../../bench/chat-suggestions/worker-check.mjs';
@@ -594,5 +595,14 @@ describe( 'budget cap', () => {
 		// cap, but by at most one turn (as the README says).
 		expect( pass.spendUsd ).toBeGreaterThan( 0.01 - 0.0015 );
 		expect( pass.spendUsd ).toBeLessThanOrEqual( 0.01 + 0.0015 );
+	} );
+} );
+
+describe( 'report table cells', () => {
+	it( 'escapes backslashes before pipes and folds newlines', () => {
+		expect( mdCell( 'a\\|b' ) ).toBe( 'a\\\\\\|b' );
+		expect( mdCell( 'x|y' ) ).toBe( 'x\\|y' );
+		expect( mdCell( 'one\ntwo\r\nthree' ) ).toBe( 'one two three' );
+		expect( mdCell( 42 ) ).toBe( '42' );
 	} );
 } );

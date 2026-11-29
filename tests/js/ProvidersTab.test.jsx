@@ -19,21 +19,28 @@ jest.mock( '@wordpress/components', () => {
 	return {
 		Button: ( { children, onClick, disabled } ) =>
 			mockReact.createElement( 'button', { onClick, disabled }, children ),
-		SelectControl: ( { label, value, onChange, options = [] } ) =>
+		SelectControl: ( { label, value, onChange, options = [], help } ) =>
 			mockReact.createElement(
-				'select',
-				{
-					'aria-label': label,
-					value,
-					onChange: ( e ) => onChange( e.target.value ),
-				},
-				options.map( ( o ) =>
-					mockReact.createElement(
-						'option',
-						{ key: o.value, value: o.value, disabled: o.disabled },
-						o.label
+				mockReact.Fragment,
+				null,
+				mockReact.createElement(
+					'select',
+					{
+						'aria-label': label,
+						value,
+						onChange: ( e ) => onChange( e.target.value ),
+					},
+					options.map( ( o ) =>
+						mockReact.createElement(
+							'option',
+							{ key: o.value, value: o.value, disabled: o.disabled },
+							o.label
+						)
 					)
-				)
+				),
+				help
+					? mockReact.createElement( 'p', { 'data-help-for': label }, help )
+					: null
 			),
 		TextControl: ( { label, value, onChange } ) =>
 			mockReact.createElement( 'input', {
@@ -161,6 +168,20 @@ describe( 'ProvidersTab', () => {
 		expect( openai.textContent ).toBe( 'OpenAI (GPT Image)' );
 		expect( gemini.disabled ).toBe( false );
 		expect( gemini.textContent ).toBe( 'Google Gemini' );
+	} );
+
+	it( 'says the image provider key may also be used for SEO alt text', async () => {
+		await renderTab( {
+			default_provider: 'claude',
+			api_keys: NO_KEYS,
+		} );
+
+		const help = container.querySelector(
+			'[data-help-for="Image Provider"]'
+		);
+		expect( help ).not.toBeNull();
+		expect( help.textContent ).toContain( 'alt text' );
+		expect( help.textContent ).toContain( 'API key' );
 	} );
 
 	// TEMPORARY(#1020): the "Chats use Claude" notice is only true while the Worker

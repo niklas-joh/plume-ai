@@ -16,11 +16,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createAnthropicClient, createMockClient, redact } from './anthropic.mjs';
+import { terminalConfirm } from './confirm.mjs';
 import { buildBody } from './body.mjs';
 import { CONFIGS, MODEL_WEIGHTS, callCredits, usd } from './credits.mjs';
 import { createExecutor, runTurn } from './loop.mjs';
@@ -103,24 +103,6 @@ export function validateFixture( fixture, source ) {
  * @return {any} Parsed JSON.
  */
 const readJson = ( file ) => JSON.parse( fs.readFileSync( file, 'utf8' ) );
-
-/**
- * Ask on the terminal; refuses when stdin is not interactive.
- *
- * @param {string} question Question.
- * @return {Promise<boolean>} True when the answer is "yes".
- */
-async function terminalConfirm( question ) {
-	if ( ! process.stdin.isTTY ) {
-		return false;
-	}
-	const rl = readline.createInterface( { input: process.stdin, output: process.stdout } );
-	try {
-		return ( await rl.question( `${ question } Type "yes" to continue: ` ) ).trim().toLowerCase() === 'yes';
-	} finally {
-		rl.close();
-	}
-}
 
 /**
  * Tools named in `names`, in fixture order, optionally as variant B.

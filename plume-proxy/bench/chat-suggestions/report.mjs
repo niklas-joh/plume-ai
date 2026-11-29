@@ -62,6 +62,21 @@ export function mdCell( value ) {
 		.replace( /\r?\n/g, ' ' );
 }
 
+/**
+ * Credit weight for a row's served model, falling back to its config's model.
+ *
+ * @param {string} config Config id.
+ * @param {string} model  Served model id.
+ * @return {number | undefined} Weight, or undefined when neither is known.
+ */
+function modelWeightFor( config, model ) {
+	const configModel = CONFIGS[ /** @type {keyof typeof CONFIGS} */ ( config ) ]?.model;
+	return (
+		MODEL_WEIGHTS[ /** @type {keyof typeof MODEL_WEIGHTS} */ ( model ) ] ??
+		MODEL_WEIGHTS[ /** @type {keyof typeof MODEL_WEIGHTS} */ ( configModel ) ]
+	);
+}
+
 export function pairRows( rows, pricing ) {
 	/** @type {Map<string, { A?: ResultRow, B?: ResultRow }>} */
 	const byKey = new Map();
@@ -78,7 +93,7 @@ export function pairRows( rows, pricing ) {
 			unpaired += 1;
 			continue;
 		}
-		const weight = MODEL_WEIGHTS[ /** @type {keyof typeof MODEL_WEIGHTS} */ ( B.model ) ] ?? MODEL_WEIGHTS[ /** @type {keyof typeof MODEL_WEIGHTS} */ ( CONFIGS[ /** @type {keyof typeof CONFIGS} */ ( B.config ) ]?.model ) ];
+		const weight = modelWeightFor( B.config, B.model );
 		const price = priceFor( pricing, CONFIGS[ /** @type {keyof typeof CONFIGS} */ ( B.config ) ]?.model ?? B.model );
 		const weightedIn = sum( B.calls.map( ( c ) => ( c.input_overhead_tokens ?? 0 ) * schemaTokenMultiplier( c.usage ) ) );
 		const dPrompt = B.input_overhead_tokens ?? 0;

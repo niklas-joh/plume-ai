@@ -19,11 +19,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createAnthropicClient, redact, ERROR_BODY_CHARS } from './anthropic.mjs';
 import { buildBody, systemField, toProxyTools } from './body.mjs';
+import { terminalConfirm } from './confirm.mjs';
 import { CONFIGS, MODEL_WEIGHTS, callCredits } from './credits.mjs';
 import { RESULTS_DIR, repoRoot, validateFixture } from './run.mjs';
 
@@ -50,22 +50,6 @@ export function assertDevWorkerUrl( url ) {
 		throw new Error( `Refusing ${ parsed.origin }: only ${ DEV_WORKER_URL } is allowed.` );
 	}
 	return parsed;
-}
-
-/**
- * @param {string} question Question.
- * @return {Promise<boolean>} True on "yes"; false when stdin is not interactive.
- */
-async function terminalConfirm( question ) {
-	if ( ! process.stdin.isTTY ) {
-		return false;
-	}
-	const rl = readline.createInterface( { input: process.stdin, output: process.stdout } );
-	try {
-		return ( await rl.question( `${ question } Type "yes" to continue: ` ) ).trim().toLowerCase() === 'yes';
-	} finally {
-		rl.close();
-	}
 }
 
 /**

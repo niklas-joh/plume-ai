@@ -627,7 +627,16 @@ const CAPTURE = {
 	},
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
+		// The dashboard's Events and News widgets load over admin-ajax, and PHP
+		// fetches wordpress.org feeds for them, which kept index.php from ever
+		// reaching network idle on CI. Aborted, they fail fast and render the
+		// same placeholder on every run.
+		const log = await prepare( page, {
+			baseURL,
+			block: [
+				( url ) => url.pathname.endsWith( '/wp-admin/admin-ajax.php' ),
+			],
+		} );
 		await page.goto( '/wp-admin/index.php' );
 		await openPalette( page, 'plume' );
 		await expect(

@@ -19,6 +19,10 @@ const { FIXED_NOW, PLUME_DATA, DASHBOARD } = require( './fixtures' );
 
 const OUT = path.resolve( __dirname, '../../../../.artifacts/screenshots/ci' );
 
+// Well inside the 45s test timeout, so a stall fails with the pending list
+// below instead of a bare test timeout.
+const NETWORK_IDLE_TIMEOUT = 20000;
+
 const FREEZE_CSS = `
 *, *::before, *::after {
 	transition: none !important;
@@ -92,15 +96,29 @@ function json( status, body, headers = {} ) {
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {Object}  [opts.dashboard]  Extra `plumeDashboard` overrides, merged over DASHBOARD.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
- * @return {Promise<{seen: string[], violations: string[], aborted: string[]}>} Live
- *         request log used by `shoot()` and by screen-specific waits.
+ * @param {Array<function(URL): boolean>} [opts.block] Same-origin requests to abort,
+ *        for core screens whose widgets fetch from wordpress.org server-side.
+ * @return {Promise<{seen: string[], violations: string[], aborted: string[], pending: Set<string>}>}
+ *         Live request log used by `shoot()` and by screen-specific waits.
  */
 async function prepare(
 	page,
-	{ baseURL, handlers = [], plumeData = {}, dashboard = {}, postLists = null }
+	{
+		baseURL,
+		handlers = [],
+		plumeData = {},
+		dashboard = {},
+		postLists = null,
+		block = [],
+	}
 ) {
-	const log = { seen: [], violations: [], aborted: [] };
+	const log = { seen: [], violations: [], aborted: [], pending: new Set() };
 	const origin = new URL( baseURL ).origin;
+
+	// In-flight requests, so a network-idle stall names what it waited on.
+	page.on( 'request', ( r ) => log.pending.add( r.url() ) );
+	page.on( 'requestfinished', ( r ) => log.pending.delete( r.url() ) );
+	page.on( 'requestfailed', ( r ) => log.pending.delete( r.url() ) );
 
 	await page.clock.setFixedTime( new Date( FIXED_NOW ) );
 
@@ -148,6 +166,11 @@ async function prepare(
 
 		if ( url.origin !== origin ) {
 			log.aborted.push( url.origin );
+			return route.abort( 'blockedbyclient' );
+		}
+
+		if ( block.some( ( matches ) => matches( url ) ) ) {
+			log.aborted.push( url.pathname + url.search );
 			return route.abort( 'blockedbyclient' );
 		}
 
@@ -278,7 +301,18 @@ async function shoot(
 	{ id, fullPage = true, networkIdle = true }
 ) {
 	if ( networkIdle ) {
-		await page.waitForLoadState( 'networkidle' );
+		try {
+			await page.waitForLoadState( 'networkidle', {
+				timeout: NETWORK_IDLE_TIMEOUT,
+			} );
+		} catch ( error ) {
+			throw new Error(
+				`"${ id }" never reached network idle; still pending: ${
+					[ ...log.pending ].join( ', ' ) || '(none)'
+				} — abort the request in prepare() or shoot with networkIdle: false`,
+				{ cause: error }
+			);
+		}
 	}
 	await page.evaluate( async () => {
 		await document.fonts.ready;

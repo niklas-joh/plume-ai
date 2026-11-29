@@ -627,13 +627,19 @@ const CAPTURE = {
 	},
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {
-		// The dashboard's Events and News widgets load over admin-ajax, and PHP
-		// fetches wordpress.org feeds for them, which kept index.php from ever
-		// reaching network idle on CI. Aborted, they fail fast and render the
-		// same placeholder on every run.
+		// Aborted so index.php reaches network idle and renders the same on
+		// every run:
+		// - the palette's core search loaders for templates, template parts and
+		//   patterns, which stayed pending on CI (none match "plume" anyway);
+		// - the dashboard's Events and News widgets, which load over admin-ajax
+		//   while PHP fetches wordpress.org feeds for them.
 		const log = await prepare( page, {
 			baseURL,
 			block: [
+				( url ) =>
+					/^\/wp-json\/wp\/v2\/(templates|template-parts|blocks)\/?$/.test(
+						url.pathname
+					),
 				( url ) => url.pathname.endsWith( '/wp-admin/admin-ajax.php' ),
 			],
 		} );

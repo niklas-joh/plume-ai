@@ -545,15 +545,17 @@ describe( 'handleEvents', () => {
 	it( 'drops a heartbeat site_key sent by older plugins and leaves blob19 empty', async () => {
 		const { env, writes } = eventsEnv();
 		const ts = nowTs() - 7;
+		// A non-URL marker, so the leak check below is an exact value match, not a host check.
+		const marker = 'old-plugin-site-key-marker';
 		const res = await handleEvents(
-			post( batch( [ { name: 'heartbeat', ts, tier: 'free', site_key: 'example.com/blog' } ] ) ),
+			post( batch( [ { name: 'heartbeat', ts, tier: 'free', site_key: marker } ] ) ),
 			env
 		);
 		expect( res.status ).toBe( 202 );
 		expect( await res.json() ).toEqual( { accepted: 1, dropped: 0 } );
 		expect( writes ).toHaveLength( 1 );
 		expect( writes[ 0 ].blobs?.[ EVENT_BLOB.SITE_KEY ] ).toBe( '' );
-		expect( writes[ 0 ].blobs?.some( ( b ) => String( b ).includes( 'example.com' ) ) ).toBe( false );
+		expect( writes[ 0 ].blobs?.some( ( b ) => String( b ).includes( marker ) ) ).toBe( false );
 		expect( writes[ 0 ].doubles?.[ EVENT_DOUBLE.CLIENT_TS ] ).toBe( ts );
 		expect( writes[ 0 ].doubles?.[ EVENT_DOUBLE.SCHEMA_VERSION ] ).toBe( 2 );
 	} );

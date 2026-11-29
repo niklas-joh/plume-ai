@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
 	buildEntry,
 	cleanBullet,
@@ -147,4 +152,57 @@ test( 'insertEntry throws without a Changelog section', () => {
 	assert.throws( () =>
 		insertEntry( '=== Plume ===\n', '= 1.0.0 =', '1.0.0' )
 	);
+} );
+
+test( 'cleanBullet keeps titles that use the word "closes"', () => {
+	assert.equal(
+		cleanBullet(
+			'* **editor:** ensure the modal closes cleanly on save ([#1](https://x/1)) ([abc](https://x/c))'
+		),
+		'Ensure the modal closes cleanly on save'
+	);
+} );
+
+test( 'buildEntry publishes Performance Improvements as Performance', () => {
+	const changelog =
+		'## [1.3.0](https://x) (2026-12-01)\n\n### Performance Improvements\n\n* **seo:** load the overview faster ([#5](https://x/5)) ([ccc](https://x/c))\n';
+	assert.equal(
+		buildEntry( changelog, '1.3.0' ),
+		'= 1.3.0 =\n\n**Performance**\n\n* Load the overview faster'
+	);
+} );
+
+const SCRIPT = fileURLToPath(
+	new URL( './readme-changelog.mjs', import.meta.url )
+);
+const run = ( ...args ) =>
+	spawnSync( process.execPath, [ SCRIPT, ...args ], { encoding: 'utf8' } );
+
+test( 'CLI rejects a missing or invalid version', () => {
+	assert.equal( run().status, 1 );
+	assert.equal( run( 'next' ).status, 1 );
+} );
+
+test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'readme-changelog-' ) );
+	const readme = join( dir, 'readme.txt' );
+	const changelog = join( dir, 'CHANGELOG.md' );
+	writeFileSync( readme, README );
+	writeFileSync( changelog, CHANGELOG );
+
+	const first = run( '1.2.0', readme, changelog );
+	assert.equal( first.status, 0 );
+	assert.match( first.stdout, /added 1\.2\.0/ );
+	const written = readFileSync( readme, 'utf8' );
+	assert.match( written, /== Changelog ==\n\n= 1\.2\.0 =/ );
+
+	const second = run( '1.2.0', readme, changelog );
+	assert.equal( second.status, 0 );
+	assert.match( second.stdout, /already has an entry/ );
+	assert.equal( readFileSync( readme, 'utf8' ), written );
+
+	const internalOnly = run( '1.1.0', readme, changelog );
+	assert.equal( internalOnly.status, 0 );
+	assert.match( internalOnly.stdout, /no user-facing notes/ );
+	assert.equal( readFileSync( readme, 'utf8' ), written );
 } );

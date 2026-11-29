@@ -45,6 +45,13 @@ const INTERNAL_SCOPES = new Set( [
 	'tests',
 ] );
 
+/**
+ * Start of the paragraph after the last Changelog entry in readme.txt. It must
+ * match the readme wording, or the paragraph is treated as part of the oldest
+ * entry and dropped when that entry is trimmed.
+ */
+export const FOOTER_PREFIX = 'Earlier development history:';
+
 /** How many versions to keep in readme.txt; older ones stay in CHANGELOG.md. */
 export const MAX_ENTRIES = 10;
 
@@ -54,7 +61,7 @@ const escapeRegExp = ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
  * Turns one CHANGELOG.md bullet into plain readme text, or null to skip it.
  *
  * @param {string} line Bullet line, e.g. "* **chat:** add x ([#1](...)) ([abc](...))".
- * @return {string|null} Cleaned text, e.g. "Chat: add x".
+ * @return {string|null} Cleaned text without the scope, e.g. "Add x".
  */
 export function cleanBullet( line ) {
 	const match = line.match( /^\*\s+(?:\*\*([^*:]+):\*\*\s+)?(.*)$/ );
@@ -66,7 +73,9 @@ export function cleanBullet( line ) {
 		return null;
 	}
 	const text = match[ 2 ]
-		.replace( /,?\s*closes\s.*$/i, '' ) // "closes #1 #2" trailer.
+		// The generator's ", closes [#1](url) [#2](url)" trailer. Requiring the
+		// comma and the issue link keeps titles that use the word "closes".
+		.replace( /,\s*closes\s+\[#.*$/i, '' )
 		.replace( /\s*\(\[[^\]]*\]\([^)]*\)\)/g, '' ) // "([#123](url))" and "([abc1234](url))".
 		.replace( /\[([^\]]*)\]\([^)]*\)/g, '$1' ) // Any remaining link keeps its text.
 		.replace( /\s+/g, ' ' )
@@ -172,7 +181,7 @@ export function insertEntry( readme, entry, version ) {
 		}
 		// A footer paragraph can trail the last entry; keep it separate.
 		const footerMatch = block.match(
-			/\n\n(Earlier development history:.*)$/s
+			new RegExp( `\\n\\n(${ escapeRegExp( FOOTER_PREFIX ) }.*)$`, 's' )
 		);
 		if ( footerMatch ) {
 			footer = footerMatch[ 1 ].trim();

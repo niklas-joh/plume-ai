@@ -53,6 +53,8 @@ const SANDBOX_MARKER_KEYS = [ 'is_live', 'is_sandbox', 'sandbox', 'environment' 
 
 /** Key names safe to log: short identifiers only, never free text. */
 const SAFE_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+/** Short scalar marker token safe to log (for example a sandbox flag value). */
+const SAFE_MARKER_VALUE = /^[A-Za-z0-9_-]{1,16}$/;
 const MAX_LOGGED_KEYS = 100;
 
 type Json = Record< string, unknown >;
@@ -89,16 +91,14 @@ function safeToken( value: unknown ): string | null {
 	if ( typeof value === 'number' && Number.isSafeInteger( value ) ) {
 		return String( value );
 	}
-	return typeof value === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test( value )
-		? value
-		: null;
+	return typeof value === 'string' && SAFE_KEY.test( value ) ? value : null;
 }
 
 function markerValue( value: unknown ): boolean | number | string | null {
 	if ( typeof value === 'boolean' || ( typeof value === 'number' && Number.isFinite( value ) ) ) {
 		return value;
 	}
-	return typeof value === 'string' && /^[A-Za-z0-9_-]{1,16}$/.test( value ) ? value : null;
+	return typeof value === 'string' && SAFE_MARKER_VALUE.test( value ) ? value : null;
 }
 
 /**
@@ -241,12 +241,12 @@ export async function handleFreemiusWebhook(
 	// 503, not 4xx, so Freemius retries once the Worker is configured.
 	const mode = env.FREEMIUS_MODE?.trim() || 'shadow';
 	if ( mode !== 'shadow' ) {
-		console.error( 'freemius_webhook_rejected', { reason: 'mode_unsupported', status: 503 } );
+		console.warn( 'freemius_webhook_rejected', { reason: 'mode_unsupported', status: 503 } );
 		return jsonResponse( { error: 'mode_unsupported' }, 503 );
 	}
 	const productId = normaliseFreemiusId( env.FREEMIUS_PRODUCT_ID );
 	if ( ! productId || ! env.FREEMIUS_SECRET_KEY ) {
-		console.error( 'freemius_webhook_rejected', { reason: 'not_configured', status: 503 } );
+		console.warn( 'freemius_webhook_rejected', { reason: 'not_configured', status: 503 } );
 		return jsonResponse( { error: 'not_configured' }, 503 );
 	}
 

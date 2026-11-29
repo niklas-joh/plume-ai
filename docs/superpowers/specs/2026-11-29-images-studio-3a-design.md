@@ -58,6 +58,10 @@ Screen layout options shown to the owner: A (queue left, stage right), B (filmst
 
 ## 5. Decisions made with the owner
 
+- Style wording is Plume's own (no third-party text, no licence change); presets are stored in parts so other kinds of model can use them later.
+- The owner tests the preset wording later on the companion blog; 3a ships first-draft wording.
+- Image generation moves towards the WordPress AI Client in a separate piece of work (#1166).
+
 - Layout C. Phone: the same page; the open post's work area sits under its card.
 - No prices. No blog card preview; social share card plus theme crops instead.
 - Batch is "tick posts, then create for selected", not one button for every post (3c).
@@ -112,7 +116,7 @@ Top to bottom, matching mockup C:
 | `line-art` | Line art |
 | `duotone` | Duotone |
 
-Each style passage is 2 or 3 sentences: the medium named explicitly, how light, texture and detail should look, and what to avoid for that style (for example, photo: no illustration look; line art: no shading). The passages are English because the image models follow English best, whatever the site's language. The final wording is set by testing (section 9).
+Each preset is stored in parts, not as one fixed sentence: `medium` (the style named explicitly, e.g. "watercolour illustration"), `look` (how light, texture, line and detail should look) and `avoid` (what that style must not do, e.g. photo: no illustrated look; line art: no shading). `ImageLook` writes the parts out as 2 or 3 plain sentences for OpenAI and Gemini. Keeping the parts separate means a later image source that prefers keywords and a separate "avoid" list (open models such as SDXL or FLUX, through the WordPress AI Client) can reuse the presets without rewriting them (#1166). The wording is written for Plume, using open-source style lists only as inspiration, never copied. It is English because the image models follow English best, whatever the site's language. 3a ships first-draft wording; the owner tests it later on the companion blog, and a follow-up PR changes only the wording (section 9).
 
 **Storage.** One site option, `plume_image_look`: `{ preset: string|'' , use_palette: bool }`. The default is `preset: ''` (no Look), so existing sites keep today's output until someone picks a Look. The strip then reads "Choose a Look for your site's images". `use_palette` defaults to true. *(Builder's call recorded below: no-Look default.)*
 
@@ -157,13 +161,13 @@ The header description becomes "Give every post a featured image in your site's 
 
 ## 8. Seam for WordPress AI (prepare, do not build)
 
-Look composition lives in `ImageLook`, outside the provider classes, and runs before `generate_image()`. Any future image source (the WordPress AI client, or another provider) receives the finished prompt and gets the Look without changes. No hook or setting is added for it in 3a; the other session decides its own integration point.
+Look composition lives in `ImageLook`, outside the provider classes, and runs before `generate_image()`. Any future image source (the WordPress AI client, or another provider) receives the finished prompt and gets the Look without changes. No hook or setting is added for it in 3a; the other session decides its own integration point. The direction is recorded in #1166: generate through the WordPress AI Client where it is available, keep Plume's own OpenAI and Gemini code as the fallback. `ImageLook` and the provider image methods carry a short comment pointing to #1166, so nobody adds provider-specific style code in the meantime.
 
 ## 9. Testing
 
 - **PHP (TDD):** preset list and validation; option defaults; palette reading (theme, custom, none, duplicates, more than 5); composition with and without a Look, with and without a palette, `photo` wording; `/images/look` permissions (`manage_options`), validation and saving; `handle_generate()` sends the composed prompt but stores the user's prompt on the draft; localised data; uninstall cleanup.
 - **JS (TDD):** `PostListTable` cards render a list with `aria-expanded` buttons and the work area under the open card; table layout snapshot unchanged; `LookStrip` selection saves, rolls back on failure, disabled for non-admins; "Advanced" closed by default and still controls count and ratio; previews show the selected draft at the registered sizes; no prices anywhere.
-- **Preset wording (manual, owner's key):** generate one image per preset per provider for 2 sample posts on the companion blog (32 images), adjust wording until each preset is clearly recognisable and keeps no text in the image. Record prompts and results in `.artifacts/reports/`.
+- **Preset wording (manual, owner, after merge):** the owner generates images per preset and provider for sample posts on the companion blog, at their own pace and on their own key. Wording changes go in a small follow-up PR. 3a does not wait for this test. The build only checks that each preset composes to the expected text.
 - **Checks:** phpcs, phpstan, lint-js, build, Jest, PHPUnit; Playwright screenshots at 1280px and 390px for the reviewer.
 
 ## 10. Builder's calls (marked for the owner to check)
@@ -177,4 +181,4 @@ Look composition lives in `ImageLook`, outside the provider classes, and runs be
 
 ## 11. Left to the builder
 
-Exact preset wording (after testing), swatch artwork, component splits inside `src/images/`, and CSS details within the existing tokens.
+First-draft preset wording, swatch artwork, component splits inside `src/images/`, and CSS details within the existing tokens.

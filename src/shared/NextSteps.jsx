@@ -19,11 +19,13 @@ import './next-steps.css';
  * @param {string} [props.primaryClassName] Class for the primary step. Default 'button button-primary'.
  * @param {string} [props.className]        Extra wrapper class.
  * @param {Function} [props.onStepClick]    Called with the step object on click (and
- *                                          on middle-click for links), before the
- *                                          step's own `onClick`. Errors are swallowed,
- *                                          so it can never block navigation. "Open in
- *                                          new tab" from the context menu fires no
- *                                          event and is not reported.
+ *                                          on middle-click for links). For button steps
+ *                                          it runs before the step's own `onClick`; on
+ *                                          the anchor (href) path a step's own `onClick`
+ *                                          is ignored. Errors are swallowed, so it can
+ *                                          never block navigation. "Open in new tab" from
+ *                                          the context menu fires no event and is not
+ *                                          reported.
  * @return {ReactElement|null} null when no step survives filtering and there is no message.
  *
  * @example

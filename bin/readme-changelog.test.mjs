@@ -59,7 +59,10 @@ test( 'cleanBullet strips scope, links, hashes and closes trailer', () => {
 } );
 
 test( 'cleanBullet skips internal scopes', () => {
-	assert.equal( cleanBullet( '* **ci:** anything ([#1](https://x/1))' ), null );
+	assert.equal(
+		cleanBullet( '* **ci:** anything ([#1](https://x/1))' ),
+		null
+	);
 	assert.equal( cleanBullet( '* **telemetry:** anything' ), null );
 } );
 
@@ -102,13 +105,19 @@ test( 'insertEntry is a no-op when the version or a NEXT_VERSION entry exists', 
 		'== Changelog ==\n\n',
 		'== Changelog ==\n\n= NEXT_VERSION =\nHand-written notes.\n\n'
 	);
-	assert.equal( insertEntry( manual, '= 1.2.0 =\n\n* New.', '1.2.0' ), manual );
+	assert.equal(
+		insertEntry( manual, '= 1.2.0 =\n\n* New.', '1.2.0' ),
+		manual
+	);
 } );
 
 test( 'insertEntry ignores version headings outside the Changelog section', () => {
 	// "= 1.0.0 =" also appears under Upgrade Notice; 1.0.0 is already in the
 	// Changelog, but a version only in Upgrade Notice must still be added.
-	const readme = README.replace( '= 1.0.0 =\nFirst release.\n', '= 0.9.0 =\nOld.\n' ).replace(
+	const readme = README.replace(
+		'= 1.0.0 =\nFirst release.\n',
+		'= 0.9.0 =\nOld.\n'
+	).replace(
 		'== Upgrade Notice ==\n\n= 1.0.0 =',
 		'== Upgrade Notice ==\n\n= 1.3.0 ='
 	);
@@ -119,9 +128,15 @@ test( 'insertEntry ignores version headings outside the Changelog section', () =
 test( `insertEntry keeps at most ${ MAX_ENTRIES } entries`, () => {
 	let readme = README;
 	for ( let i = 1; i <= MAX_ENTRIES + 3; i++ ) {
-		readme = insertEntry( readme, `= 1.${ i }.0 =\n\n* Item ${ i }.`, `1.${ i }.0` );
+		readme = insertEntry(
+			readme,
+			`= 1.${ i }.0 =\n\n* Item ${ i }.`,
+			`1.${ i }.0`
+		);
 	}
-	const changelog = readme.split( '== Changelog ==' )[ 1 ].split( '== Upgrade Notice ==' )[ 0 ];
+	const changelog = readme
+		.split( '== Changelog ==' )[ 1 ]
+		.split( '== Upgrade Notice ==' )[ 0 ];
 	assert.equal( ( changelog.match( /^= /gm ) || [] ).length, MAX_ENTRIES );
 	assert.match( changelog, /^= 1\.13\.0 =/m );
 	assert.doesNotMatch( changelog, /^= 1\.0\.0 =/m );
@@ -129,5 +144,7 @@ test( `insertEntry keeps at most ${ MAX_ENTRIES } entries`, () => {
 } );
 
 test( 'insertEntry throws without a Changelog section', () => {
-	assert.throws( () => insertEntry( '=== Plume ===\n', '= 1.0.0 =', '1.0.0' ) );
+	assert.throws( () =>
+		insertEntry( '=== Plume ===\n', '= 1.0.0 =', '1.0.0' )
+	);
 } );

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+/* eslint-disable no-console -- CLI script: its log lines show in the release job output. */
 /**
  * Writes a WordPress.org changelog entry into readme.txt for a release.
  *
  * WordPress shows the "Changelog" tab from readme.txt, not CHANGELOG.md, so
  * without this step the plugin page falls behind on every release. The entry is
  * built from the release's section in CHANGELOG.md (written by
- * @semantic-release/changelog just before this runs): only user-facing
+ * `@semantic-release/changelog` just before this runs): only user-facing
  * sections are kept, links and commit hashes are removed, and internal scopes
  * are skipped.
  *
@@ -126,7 +127,9 @@ export function buildEntry( changelog, version ) {
 	}
 	flush();
 
-	return parts.length ? `= ${ version } =\n\n${ parts.join( '\n\n' ) }` : null;
+	return parts.length
+		? `= ${ version } =\n\n${ parts.join( '\n\n' ) }`
+		: null;
 }
 
 /**
@@ -144,7 +147,8 @@ export function insertEntry( readme, entry, version ) {
 	}
 	const bodyStart = startMatch.index + startMatch[ 0 ].length;
 	const nextSection = readme.slice( bodyStart ).search( /^== /m );
-	const bodyEnd = nextSection === -1 ? readme.length : bodyStart + nextSection;
+	const bodyEnd =
+		nextSection === -1 ? readme.length : bodyStart + nextSection;
 	const body = readme.slice( bodyStart, bodyEnd );
 
 	const existing = new RegExp(
@@ -167,7 +171,9 @@ export function insertEntry( readme, entry, version ) {
 			continue;
 		}
 		// A footer paragraph can trail the last entry; keep it separate.
-		const footerMatch = block.match( /\n\n(Earlier development history:.*)$/s );
+		const footerMatch = block.match(
+			/\n\n(Earlier development history:.*)$/s
+		);
 		if ( footerMatch ) {
 			footer = footerMatch[ 1 ].trim();
 			entries.push( block.slice( 0, footerMatch.index ).trim() );
@@ -177,14 +183,20 @@ export function insertEntry( readme, entry, version ) {
 	}
 	const kept = [ entry, ...entries ].slice( 0, MAX_ENTRIES );
 	const newBody =
-		'\n' + kept.join( '\n\n' ) + ( footer ? `\n\n${ footer }` : '' ) + '\n\n';
+		'\n' +
+		kept.join( '\n\n' ) +
+		( footer ? `\n\n${ footer }` : '' ) +
+		'\n\n';
 
 	return readme.slice( 0, bodyStart ) + newBody + readme.slice( bodyEnd );
 }
 
 function main( argv ) {
-	const [ version, readmePath = 'readme.txt', changelogPath = 'CHANGELOG.md' ] =
-		argv;
+	const [
+		version,
+		readmePath = 'readme.txt',
+		changelogPath = 'CHANGELOG.md',
+	] = argv;
 	if ( ! version || ! /^\d+\.\d+\.\d+/.test( version ) ) {
 		console.error(
 			'Usage: node bin/readme-changelog.mjs <version> [readme.txt] [CHANGELOG.md]'
@@ -193,13 +205,17 @@ function main( argv ) {
 	}
 	const entry = buildEntry( readFileSync( changelogPath, 'utf8' ), version );
 	if ( ! entry ) {
-		console.log( `readme-changelog: no user-facing notes for ${ version }, readme.txt unchanged` );
+		console.log(
+			`readme-changelog: no user-facing notes for ${ version }, readme.txt unchanged`
+		);
 		return 0;
 	}
 	const readme = readFileSync( readmePath, 'utf8' );
 	const updated = insertEntry( readme, entry, version );
 	if ( updated === readme ) {
-		console.log( `readme-changelog: readme.txt already has an entry for ${ version }` );
+		console.log(
+			`readme-changelog: readme.txt already has an entry for ${ version }`
+		);
 		return 0;
 	}
 	writeFileSync( readmePath, updated );

@@ -3,8 +3,6 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Unit\Telemetry;
 
-use Brain\Monkey;
-use Brain\Monkey\Functions;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\EventSchema;
 use Plume\Telemetry\Telemetry;
@@ -142,27 +140,16 @@ class EventSchemaTest extends TestCase {
 		$this->assertGreaterThanOrEqual( Telemetry::BATCH_SIZE, $json['max_events'] );
 	}
 
-	public function test_site_key_keeps_only_the_canonical_form(): void {
-		Monkey\setUp();
-		try {
-			Functions\when( 'wp_parse_url' )->alias( fn( $url, $component = -1 ) => parse_url( $url, $component ) );
-			$cases = [
-				'example.com/blog'      => 'example.com/blog',
-				'xn--bcher-kva.example' => 'xn--bcher-kva.example',
-				'Example.com'           => '',
-				'www.example.com'       => '',
-				'example.com/'          => '',
-				'https://example.com'   => '',
-				'example.com/a?b'       => '',
-				str_repeat( 'a', 97 )   => '',
-			];
-			foreach ( $cases as $input => $expected ) {
-				$this->assertSame( $expected, EventSchema::sanitise( 'heartbeat', [ 'site_key' => (string) $input ] )['site_key'], (string) $input );
-			}
-			$this->assertSame( '', EventSchema::sanitise( 'heartbeat', [ 'site_key' => 42 ] )['site_key'] );
-		} finally {
-			Monkey\tearDown();
-		}
+	public function test_heartbeat_site_key_is_dropped(): void {
+		$clean = EventSchema::sanitise(
+			'heartbeat',
+			[
+				'tier'     => 'free',
+				'site_key' => 'example.com/blog',
+			]
+		);
+		$this->assertSame( [ 'tier' => 'free' ], $clean );
+		$this->assertArrayNotHasKey( 'site_key', EventSchema::SPEC['heartbeat'] );
 	}
 
 	public function test_consent_given_source_accepts_dashboard_and_blanks_unknown_values(): void {

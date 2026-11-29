@@ -58,6 +58,7 @@ final class PrivacyPolicy {
 	 * server rather than "your" IP address, because this text is read by the site's visitors.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Usage statistics no longer include the site address.
 	 * @return string Paragraphs separated by blank lines.
 	 */
 	public static function text(): string {
@@ -65,7 +66,7 @@ final class PrivacyPolicy {
 
 		$paragraphs = [
 			__( 'This site uses the Plume AI plugin. Content you submit to its AI features is sent to the AI provider chosen by the site owner and, when the site has no own API key, through the Plume managed service, which records usage statistics including this site\'s address unless the site owner turns off "Share managed-service request statistics".', 'plume' ),
-			__( 'If the site owner has turned on "Share usage statistics with Plume", the plugin also sends Plume usage statistics linked to this site\'s address: versions, language and plan, which AI features and providers are used, and from which plugin screens, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume\'s Google Cloud project in the EU, where they are kept for up to 2 years.', 'plume' ),
+			__( 'If the site owner has turned on "Share usage statistics with Plume", the plugin also sends Plume usage statistics with a random install ID and without this site\'s address: versions, language and plan, which AI features and providers are used, and from which plugin screens, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume\'s Google Cloud project in the EU, where they are kept for up to 2 years.', 'plume' ),
 			__( 'The site\'s IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare\'s short-lived request logs, but it is not recorded in the usage statistics.', 'plume' ),
 			sprintf(
 				/* translators: %s: link to the Plume privacy policy. */

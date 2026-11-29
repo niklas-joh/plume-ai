@@ -21,6 +21,8 @@ if ( ! defined( 'PLUME_VERSION' ) ) {
 
 class TierStatusPageTest extends TestCase {
 
+	use ProducedBreakdownFixture;
+
 	/** @var list<string> URLs passed to wp_remote_get() during the test. */
 	private array $requested_urls = [];
 
@@ -322,45 +324,6 @@ class TierStatusPageTest extends TestCase {
 	}
 
 	// ── What this month produced (#1134) ─────────────────────────────────────
-
-	/**
-	 * A cached breakdown for $month: 12 drafts, 30 SEO suggestions, 9 images (hidden).
-	 *
-	 * @param string|null $month Month key; defaults to the current UTC month.
-	 * @return array<string, mixed>
-	 */
-	private function breakdown( ?string $month = null ): array {
-		return [
-			'months' => [
-				[
-					'month'    => $month ?? gmdate( 'Y-m' ),
-					'recorded' => true,
-					'features' => [
-						'chat'      => [
-							'credits' => 0,
-							'actions' => 0,
-						],
-						'generator' => [
-							'credits' => 60,
-							'actions' => 12,
-						],
-						'seo'       => [
-							'credits' => 30,
-							'actions' => 30,
-						],
-						'images'    => [
-							'credits' => 9,
-							'actions' => 9,
-						],
-					],
-					'total'    => [
-						'credits' => 99,
-						'actions' => 51,
-					],
-				],
-			],
-		];
-	}
 
 	/**
 	 * Render the page with the formatter's gettext functions stubbed.

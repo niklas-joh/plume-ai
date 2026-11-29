@@ -11,6 +11,8 @@ use Plume\Tiers\UsageBreakdown;
 
 class UsageWidgetTest extends TestCase {
 
+	use ProducedBreakdownFixture;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -250,45 +252,6 @@ class UsageWidgetTest extends TestCase {
 	}
 
 	// ── render() — what this month produced (#1134) ──────────────────────────
-
-	/**
-	 * A cached breakdown for $month: 12 drafts, 30 SEO suggestions, 9 images (hidden).
-	 *
-	 * @param string|null $month Month key; defaults to the current UTC month.
-	 * @return array<string, mixed>
-	 */
-	private function breakdown( ?string $month = null ): array {
-		return [
-			'months' => [
-				[
-					'month'    => $month ?? gmdate( 'Y-m' ),
-					'recorded' => true,
-					'features' => [
-						'chat'      => [
-							'credits' => 0,
-							'actions' => 0,
-						],
-						'generator' => [
-							'credits' => 60,
-							'actions' => 12,
-						],
-						'seo'       => [
-							'credits' => 30,
-							'actions' => 30,
-						],
-						'images'    => [
-							'credits' => 9,
-							'actions' => 9,
-						],
-					],
-					'total'    => [
-						'credits' => 99,
-						'actions' => 51,
-					],
-				],
-			],
-		];
-	}
 
 	/**
 	 * Stub a registered site without touching the network.

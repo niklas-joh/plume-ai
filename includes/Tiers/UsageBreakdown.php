@@ -79,10 +79,10 @@ final class UsageBreakdown {
 	 *         Newest month first, or null for BYOK sites, unregistered sites and any failure.
 	 */
 	public static function get(): ?array {
-		if ( ! self::has_managed_site() ) {
+		$token = self::managed_site_token();
+		if ( '' === $token ) {
 			return null;
 		}
-		$token = SiteRegistration::get_site_token();
 
 		$cached = get_transient( self::TRANSIENT );
 		if ( is_array( $cached ) ) {
@@ -133,7 +133,7 @@ final class UsageBreakdown {
 	 *         Same shape as get(), or null.
 	 */
 	public static function get_cached(): ?array {
-		if ( ! self::has_managed_site() ) {
+		if ( '' === self::managed_site_token() ) {
 			return null;
 		}
 
@@ -148,17 +148,20 @@ final class UsageBreakdown {
 	}
 
 	/**
-	 * Whether this site uses managed credits and is registered with the Worker.
+	 * The site token when this site uses managed credits and is registered, else ''.
 	 *
 	 * BYOK sites never use managed credits, and an unregistered site has no token
-	 * to key the breakdown by, so neither has a breakdown to fetch or show.
+	 * to key the breakdown by, so neither has a breakdown to fetch or show. Returning
+	 * the token lets callers reuse it instead of reading the option a second time.
 	 *
 	 * @since NEXT_VERSION
-	 * @return bool
+	 * @return string The managed site token, or '' when there is no breakdown to show.
 	 */
-	private static function has_managed_site(): bool {
-		return 'pro_byok' !== TierManager::get_user_tier()
-			&& '' !== SiteRegistration::get_site_token();
+	private static function managed_site_token(): string {
+		if ( 'pro_byok' === TierManager::get_user_tier() ) {
+			return '';
+		}
+		return SiteRegistration::get_site_token();
 	}
 
 	/**

@@ -44,9 +44,9 @@ export const RESOLVABLE = [
 /**
  * Adds a spelling to a map of lower-cased key => (spelling => set of sources).
  *
- * @param {Map<string, Map<string, string>>} map      Target map.
- * @param {string}                           spelling Exact spelling.
- * @param {string}                           source   Value stored for the spelling.
+ * @param {Map<string, Map<string, Set<string>>>} map      Target map.
+ * @param {string}                                spelling Exact spelling.
+ * @param {string}                                source   Value stored for the spelling.
  */
 function register( map, spelling, source ) {
 	const key = spelling.toLowerCase();
@@ -127,18 +127,24 @@ export function findCaseCollisions( paths ) {
 }
 
 /**
- * Lists tracked files, or returns null when git cannot.
+ * Lists tracked and untracked (not ignored) files, or returns null when git
+ * cannot. Untracked files are included so a new colliding file fails
+ * `npm start` / `npm run build` before it is ever staged.
  *
- * @return {string[]|null} Paths from the index.
+ * @return {string[]|null} Paths from the index and the working tree.
  */
 function trackedFiles() {
 	try {
-		const out = execFileSync( 'git', [ 'ls-files', '-z' ], {
-			encoding: 'utf8',
-			stdio: [ 'ignore', 'pipe', 'ignore' ],
-			maxBuffer: 64 * 1024 * 1024,
-		} );
-		return out.split( '\0' ).filter( Boolean );
+		const out = execFileSync(
+			'git',
+			[ 'ls-files', '-z', '--cached', '--others', '--exclude-standard' ],
+			{
+				encoding: 'utf8',
+				stdio: [ 'ignore', 'pipe', 'ignore' ],
+				maxBuffer: 64 * 1024 * 1024,
+			}
+		);
+		return [ ...new Set( out.split( '\0' ).filter( Boolean ) ) ];
 	} catch {
 		return null;
 	}

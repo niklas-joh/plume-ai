@@ -1,5 +1,5 @@
 // Unit tests for check-case-collisions.mjs. Run: npm run test:scripts
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,10 +38,20 @@ function cleanEnv( extra = {} ) {
  *
  * @return {string} Absolute path.
  */
+const tempDirs = [];
+
+after( () => {
+	for ( const dir of tempDirs ) {
+		fs.rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
 function tempDir() {
-	return fs.realpathSync(
+	const dir = fs.realpathSync(
 		fs.mkdtempSync( path.join( os.tmpdir(), 'plume-case-' ) )
 	);
+	tempDirs.push( dir );
+	return dir;
 }
 
 /**

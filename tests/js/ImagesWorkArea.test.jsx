@@ -385,7 +385,7 @@ const LOOK_PRESETS = [
 	{ slug: 'photo', label: 'Photo' },
 ];
 
-describe( 'ImagesWorkArea — studio layout', () => {
+describe( 'ImagesWorkArea studio layout', () => {
 	let container;
 	let root;
 

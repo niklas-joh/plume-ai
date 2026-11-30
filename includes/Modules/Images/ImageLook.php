@@ -168,14 +168,14 @@ final class ImageLook {
 	 * @return string
 	 */
 	public static function compose( string $prompt, array $look, array $palette ): string {
-		$passage = self::passage( (string) ( $look['preset'] ?? '' ) );
+		$passage = self::passage( $look['preset'] );
 		if ( '' === $passage ) {
 			return $prompt;
 		}
 
 		$out = $prompt . "\n\nStyle: " . $passage . "\n";
 
-		if ( ! empty( $look['use_palette'] ) && ! empty( $palette ) ) {
+		if ( $look['use_palette'] && ! empty( $palette ) ) {
 			$colours = implode(
 				', ',
 				array_map(

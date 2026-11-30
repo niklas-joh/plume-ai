@@ -394,7 +394,6 @@ class ChatRestController {
 		}
 	}
 
-
 	/**
 	 * Check the request and resolve everything the turn needs before the provider is called.
 	 *
@@ -573,7 +572,8 @@ class ChatRestController {
 		$surface       = $context->surface;
 		$system        = $context->system;
 		$user_id       = $context->user_id;
-		$messages      = $context->messages;
+		// Extended per iteration; $context->messages is the original history.
+		$messages = $context->messages;
 
 		$tools_full = $provider->supports_tools()
 			? $this->tool_registry->get_for_provider( $provider_slug )
@@ -858,7 +858,6 @@ class ChatRestController {
 		$observer->on_error( $code, $e->getMessage(), $status, $retry_after );
 		return $response;
 	}
-
 
 	/**
 	 * Update the title of a conversation owned by the current user.

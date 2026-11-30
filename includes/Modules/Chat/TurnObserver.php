@@ -85,16 +85,6 @@ interface TurnObserver {
 	public function on_text_reset(): void;
 
 	/**
-	 * Polled before each provider call after the first; true ends the turn early.
-	 *
-	 * Declared for S3b; S3a does not poll it.
-	 *
-	 * @since NEXT_VERSION
-	 * @return bool
-	 */
-	public function should_stop(): bool;
-
-	/**
 	 * Terminal: the turn finished (done).
 	 *
 	 * @since NEXT_VERSION

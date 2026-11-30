@@ -1,12 +1,12 @@
 /**
  * Unit tests for the Chat next-steps table.
  *
- * @see src/admin/components/Chat/chatNextSteps.js
+ * @see src/admin/components/Chat/chatPostActions.js
  */
 import {
 	CHAT_ACTIONS,
 	stepsForAction,
-} from '../../src/admin/components/Chat/chatNextSteps';
+} from '../../src/admin/components/Chat/chatPostActions';
 
 const FLOW_URLS = {
 	seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',

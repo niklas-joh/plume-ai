@@ -6,9 +6,60 @@
 import fs from 'fs';
 import path from 'path';
 import {
+	toAssistantMessage,
 	toAppliedPlanMessage,
 	toErrorMessage,
 } from '../../src/admin/components/Chat/turnResult';
+
+describe( 'toAssistantMessage', () => {
+	it( 'passes role and basic fields through', () => {
+		const msg = toAssistantMessage( {
+			content: 'Hello',
+			model: 'claude-3',
+			model_label: 'Claude 3',
+			credits: 5,
+		} );
+		expect( msg.role ).toBe( 'assistant' );
+		expect( msg.content ).toBe( 'Hello' );
+		expect( msg.model ).toBe( 'claude-3' );
+		expect( msg.model_label ).toBe( 'Claude 3' );
+		expect( msg.credits ).toBe( 5 );
+	} );
+
+	it( 'filters out hidden tools and keeps visible ones in tools_used', () => {
+		const msg = toAssistantMessage( {
+			content: '',
+			tools_called: [ 'chat_response', 'get_post_content' ],
+		} );
+		expect( msg.tools_used ).toEqual( [ 'get_post_content' ] );
+	} );
+
+	it( 'sets tools_used to null when only hidden tools were called', () => {
+		const msg = toAssistantMessage( {
+			content: '',
+			tools_called: [ 'chat_response', 'plan_post', 'plan_update' ],
+		} );
+		expect( msg.tools_used ).toBeNull();
+	} );
+
+	it( 'sets tools_used to null when tools_called is absent', () => {
+		expect( toAssistantMessage( { content: '' } ).tools_used ).toBeNull();
+	} );
+
+	it( 'defaults post_actions to [] when missing', () => {
+		expect( toAssistantMessage( { content: '' } ).post_actions ).toEqual( [] );
+	} );
+
+	it( 'defaults post_actions to [] for a non-array value', () => {
+		expect(
+			toAssistantMessage( { content: '', post_actions: null } ).post_actions
+		).toEqual( [] );
+	} );
+
+	it( 'defaults pending_plan to null when absent', () => {
+		expect( toAssistantMessage( { content: '' } ).pending_plan ).toBeNull();
+	} );
+} );
 
 describe( 'toAppliedPlanMessage', () => {
 	it( 'builds the "changes applied" message with a post_updated action', () => {

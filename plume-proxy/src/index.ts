@@ -5,6 +5,7 @@ import {
 	Env,
 	ModelConfig,
 	NormalizedResponse,
+	NormalizedUsage,
 	Provider,
 	ProxyRequest,
 	ProxyTier,
@@ -13,6 +14,17 @@ import {
 	SiteTier,
 } from './types';
 import { callClaude, callGemini, callOpenAI } from './providers';
+import {
+	INTERNAL_ERROR_TEXT,
+	PROVIDER_UNAVAILABLE_TEXT,
+	callClaudeStream,
+	callGeminiStream,
+	callOpenAIStream,
+	encodeSse,
+	type StreamOutcome,
+	type UpstreamStream,
+	type WireEvent,
+} from './streaming';
 import { authenticateRequest, generateToken } from './auth';
 import { handleActivationChallenge, handleRegistration } from './registration';
 import { handleWebhook } from './webhook';
@@ -32,6 +44,7 @@ import { verifyHmac } from './signature';
 import { jsonResponse } from './http';
 import {
 	rawChatCreditUnits,
+	generatorCancelCreditUnits,
 	getCreditLimit,
 	GENERATOR_CREDITS,
 	SEO_CREDITS,
@@ -367,7 +380,7 @@ export default {
 			if ( request.method !== 'POST' ) {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
 			}
-			return handleChatProxy( request, env );
+			return handleChatProxy( request, env, ctx );
 		}
 
 		if ( pathname === '/v1/events' ) {
@@ -443,6 +456,10 @@ async function handleRotateSecret(
  *
  * All three are null for the unmetered pro_byok tier, which never uses the proxy.
  *
+ * `streaming: true` tells the plugin this Worker understands `stream: true` on
+ * /v1/chat, so it never sends the flag to an older Worker (spec §5.2). It is on
+ * both shapes to keep one stable response; BYOK is still refused by /v1/chat.
+ *
  * Read-only — unlike /rotate-secret this never mutates the SiteRecord, so
  * it is safe for the plugin to call on every credit-limit cache miss
  * (see UsageTracker::get_cached_credit_limit() on the PHP side).
@@ -467,6 +484,7 @@ async function handleConfig(
 			default_models: null,
 			enabled_providers: null,
 			models: null,
+			streaming: true,
 		} );
 	}
 
@@ -477,6 +495,7 @@ async function handleConfig(
 		default_models: getDefaultModels( auth.tier, cfg ),
 		enabled_providers: getServedProviders( auth.tier, cfg ),
 		models: getServedModels( auth.tier, cfg ),
+		streaming: true,
 	} );
 }
 
@@ -757,146 +776,119 @@ async function handleDevSetUsage(
 
 /**
  * Chat proxy entry point: runs the handler and records exactly one usage
- * datapoint for every exit path. Metrics never alter the response.
+ * datapoint for every exit path. Metrics never alter the response. A streamed
+ * reply records its datapoint later, from the stream's settlement.
  *
  * @since NEXT_VERSION
- * @param {Request} request Incoming request.
- * @param {Env}     env     Worker environment.
+ * @param {Request}          request Incoming request.
+ * @param {Env}              env     Worker environment.
+ * @param {ExecutionContext} [ctx]   Execution context; required to stream.
  * @return {Promise<Response>} Handler response.
  */
 async function handleChatProxy(
 	request: Request,
-	env: Env
+	env: Env,
+	ctx?: ExecutionContext
 ): Promise< Response > {
 	const metric = newChatMetric();
-	const response = await handleChatProxyInner( request, env, metric );
-	if ( ! statsOptedOut( request ) ) {
+	let recorded = false;
+	const recordOnce = ( status: number ): void => {
+		if ( recorded ) {
+			return;
+		}
+		recorded = true;
+		if ( statsOptedOut( request ) ) {
+			return;
+		}
 		recordMetric( env, () =>
 			buildChatDataPoint( {
 				...metric,
-				status: response.status,
+				status,
 				latencyMs: Date.now() - metric.startedAt,
 			} )
 		);
+	};
+	const { response, deferredMetric } = await handleChatProxyInner(
+		request,
+		env,
+		metric,
+		recordOnce,
+		ctx
+	);
+	if ( ! deferredMetric ) {
+		recordOnce( response.status );
 	}
 	return response;
 }
 
+/**
+ * Everything the JSON and stream exits share once the request has passed every
+ * pre-upstream check.
+ *
+ * @since NEXT_VERSION
+ */
+interface PreparedChat {
+	body: ProxyRequest;
+	feature: ProxyRequest[ 'feature' ];
+	siteToken: string;
+	rateLimitCheck: RateLimitCheck;
+	cfg: ResolvedModelConfig;
+	route: ChatRoute;
+	clampedMaxTokens: number;
+	upstreamBody: ProxyRequest;
+}
+
+/** Features whose replies may be streamed; seo and images always answer JSON. */
+const STREAMABLE_FEATURES: readonly ProxyRequest[ 'feature' ][] = [
+	'chat',
+	'generator',
+];
+
 async function handleChatProxyInner(
 	request: Request,
 	env: Env,
-	metric: ChatMetric
-): Promise< Response > {
+	metric: ChatMetric,
+	recordOnce: ( status: number ) => void,
+	ctx?: ExecutionContext
+): Promise< { response: Response; deferredMetric: boolean } > {
 	try {
-		const auth = await authenticateRequest( request, env );
-		if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
-			return jsonResponse( { error: 'Unauthorised' }, 401 );
+		const prep = await prepareChat( request, env, metric );
+		if ( prep instanceof Response ) {
+			return { response: prep, deferredMetric: false };
 		}
 
-		// Set straight after auth so 413 and invalid-feature rows carry site/tier.
-		// Copy only these two fields; never the whole record (holds secrets).
-		metric.siteKey = siteKeyFromUrl( auth.site_url );
-		metric.tier = auth.tier;
-
-		const contentLength = Number(
-			request.headers.get( 'Content-Length' ) ?? 0
-		);
-		if ( contentLength > MAX_BODY_BYTES ) {
-			return jsonResponse( { error: 'Request too large' }, 413 );
-		}
-
-		const bodyText = await request.text();
-		if ( new TextEncoder().encode( bodyText ).length > MAX_BODY_BYTES ) {
-			return jsonResponse( { error: 'Request too large' }, 413 );
-		}
-
-		const body = JSON.parse( bodyText ) as ProxyRequest;
-		metric.surface = normaliseSurface( body.surface );
-		if ( ! body.feature || ! VALID_FEATURES.includes( body.feature ) ) {
-			return jsonResponse(
-				{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },
-				400
-			);
-		}
-		const { feature } = body;
-		metric.feature = feature;
-
-		const { model, max_tokens: maxTokens } = body;
-		const { site_token: siteToken, tier } = auth;
-
-		const provider: Provider = body.provider ?? 'claude';
+		// `ctx` is always present in production; only a test or a misconfigured
+		// caller lacks it, and then the reply falls back to JSON.
 		if (
-			provider !== 'claude' &&
-			provider !== 'openai' &&
-			provider !== 'gemini'
+			prep.body.stream === true &&
+			ctx &&
+			STREAMABLE_FEATURES.includes( prep.feature )
 		) {
-			return jsonResponse( { error: 'Unknown provider' }, 400 );
-		}
-		metric.provider = provider;
-		metric.requestedProvider = provider;
-
-		// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
-		if ( tier === 'pro_byok' ) {
-			return jsonResponse(
-				{ error: 'BYOK tier must call Anthropic directly' },
-				403
-			);
-		}
-
-		const effectiveTier = tier as ProxyTier;
-
-		const rateLimitCheck = await checkRateLimit(
-			siteToken,
-			effectiveTier,
-			env
-		);
-		metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
-		metric.creditLimit = rateLimitCheck.limit;
-		if ( ! rateLimitCheck.allowed ) {
-			return jsonResponse(
-				{
-					error: 'Rate limit exceeded',
-					// used is the raw (unrounded) running total internally; round up
-					// for display so this doesn't surface a fractional credit count.
-					used: Math.ceil( rateLimitCheck.used ),
-					limit: rateLimitCheck.limit,
-					// The month `used` belongs to, so the plugin can store it as the
-					// site-wide figure without guessing (#1107).
-					credits_month: rateLimitCheck.month,
-				},
-				429
-			);
-		}
-
-		const cfg = await getModelConfig( env );
-		const route = resolveChatRoute( provider, effectiveTier, cfg, model );
-		// Record what was actually served (the provider can be substituted, #1020).
-		metric.provider = route.provider;
-		metric.requestedProvider = route.requestedProvider;
-		metric.model = route.model;
-		const clampedMaxTokens = Math.min(
-			maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
-			MAX_TOKENS[ effectiveTier ]
-		);
-
-		let upstreamBody = body;
-		if ( route.substituted ) {
-			// TEMPORARY(#1020): translate provider-shaped history for Claude and log
-			// the substitution (no content, no site data).
-			// On removal: delete this block; resolveChatRoute then rejects the request.
-			upstreamBody = toClaudeRequest( body );
-			// eslint-disable-next-line no-console
-			console.log( 'provider_substituted', {
-				requested: route.requestedProvider,
-				served: route.provider,
-				model: route.model,
-				feature,
-			} );
+			const upstreamStart = Date.now();
+			let upstream: UpstreamStream;
+			try {
+				upstream = await openUpstreamStream( prep, env );
+			} finally {
+				metric.upstreamMs = Date.now() - upstreamStart;
+			}
+			return {
+				response: buildSseResponse(
+					upstream,
+					prep,
+					metric,
+					env,
+					ctx,
+					recordOnce,
+					upstreamStart
+				),
+				deferredMetric: true,
+			};
 		}
 
 		let normalized: NormalizedResponse;
 		const upstreamStart = Date.now();
 		try {
+			const { route, upstreamBody, clampedMaxTokens } = prep;
 			if ( route.provider === 'claude' ) {
 				normalized = await callClaude(
 					upstreamBody,
@@ -925,138 +917,526 @@ async function handleChatProxyInner(
 			metric.upstreamMs = Date.now() - upstreamStart;
 		}
 
-		// Every successful call is billed on its own real usage — there is no more
-		// "intermediate vs final" classification (previously hardcoded against
-		// specific tool names, which needed a new exception every time a new
-		// terminal tool was added — see #927). tool_calls surfacing below stays
-		// fully decoupled from billing: a billed response can still carry tool_calls.
-		const rawContribution =
-			feature === 'chat'
-				? rawChatCreditUnits(
-						normalized.usage.input_tokens,
-						normalized.usage.output_tokens,
-						cfg.tokenWeights[ route.model ] ?? 1,
-						{
-							provider: route.provider,
-							cacheWriteTokens:
-								normalized.usage.cache_creation_input_tokens,
-							cacheReadTokens:
-								normalized.usage.cache_read_input_tokens,
-						}
-				  )
-				: FLAT_FEATURE_CREDITS[ feature ];
-
-		// Delta-of-cumulative-ceiling: bills this call only what pushes the site's
-		// real running total over the next whole-credit boundary, so N calls within
-		// one agentic-loop turn summing to X tokens cost the same as one call for X
-		// tokens — never more, regardless of how many pieces the loop split the work
-		// into. (Deltas telescope: sum(ceil(Tn) - ceil(Tn-1)) === ceil(final) - ceil(start).)
-		const previousRawTotal = rateLimitCheck.used; // already read by the rate-limit check above
-		const creditsCharged =
-			Math.ceil( previousRawTotal + rawContribution ) - Math.ceil( previousRawTotal );
-
-		metric.creditsCharged = creditsCharged;
-		metric.creditsUsedAfter = Math.ceil( previousRawTotal + rawContribution );
-		metric.inputTokens = normalized.usage.input_tokens;
-		metric.outputTokens = normalized.usage.output_tokens;
-		metric.cacheReadTokens = normalized.usage.cache_read_input_tokens ?? 0;
-		metric.cacheWriteTokens = normalized.usage.cache_creation_input_tokens ?? 0;
-		metric.toolCalls = normalized.tool_calls?.length ?? 0;
-
-		// The provider has already answered (and been paid), so a failed usage
-		// write must not turn the reply into a 500. Hitting the Workers Free plan's
-		// daily KV write limit is the expected cause: the call goes unrecorded and
-		// the site is under-counted, which is accepted until the Durable Object
-		// counter (#1121, see #665) replaces this read-modify-write. Not retried,
-		// so the KV op budget is unchanged. Logs the error name only: a message
-		// can carry key or payload detail.
-		let usageSaved = true;
-		try {
-			await updateUsage( siteToken, rawContribution, env, {
-				feature,
-				creditsCharged,
-				isAction: countsAsAction( feature, body.messages ),
-			} );
-		} catch ( error ) {
-			usageSaved = false;
-			metric.errorCode = 'usage_write_failed';
-			// eslint-disable-next-line no-console
-			console.error( 'usage: write failed', {
-				name: ( error as { name?: unknown } )?.name,
-			} );
-		}
-
-		const responseData: Record< string, unknown > = {
-			content: normalized.content,
-			usage: normalized.usage,
-			credits_charged: creditsCharged,
-			model: route.model,
-		};
-		// Site-wide post-charge total (all users), so the plugin can show the
-		// figure the Worker enforces (#1107). Labelled with the month that was
-		// read: at a UTC month boundary updateUsage() may charge the new month,
-		// and the plugin then ignores this stale-month figure. Left out when the
-		// write failed: the plugin keeps rising values only, so an unsaved total
-		// would stick for the rest of the month.
-		if ( usageSaved ) {
-			responseData.credits_used = metric.creditsUsedAfter;
-			responseData.credits_month = rateLimitCheck.month;
-		}
-		if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
-			responseData.tool_calls = normalized.tool_calls;
-		}
-		return jsonResponse( responseData );
+		const responseData = await settleCharge( prep, normalized, metric, env );
+		return { response: jsonResponse( responseData ), deferredMetric: false };
 	} catch ( error ) {
-		// Log only the derived code, the upstream status and the error name. Never
-		// log `body` or `message`: an upstream body can echo prompt content, and a
-		// JSON.parse error message can contain a snippet of the payload.
-		metric.errorCode = errorCodeFromThrown( error );
-		const upstream = error as {
-			status?: number;
-			name?: string;
-			isValidationError?: boolean;
+		return {
+			response: chatErrorResponse( error, metric ),
+			deferredMetric: false,
 		};
-		// eslint-disable-next-line no-console
-		console.error( 'Proxy error:', {
-			code: metric.errorCode,
-			status: upstream?.status,
-			name: upstream?.name,
-		} );
-		// Only honour our own tagged validation error (the typed 400 from
-		// getModelForTier). Upstream provider errors also carry a `status`
-		// (e.g. a 429/401 from our Anthropic/OpenAI account) but must never be
-		// forwarded verbatim, as their status semantics collide with the
-		// proxy's own.
-		if (
-			upstream?.isValidationError === true &&
-			typeof upstream.status === 'number' &&
-			error instanceof Error
-		) {
-			return jsonResponse( { error: error.message }, upstream.status );
-		}
-		// Any other upstream failure (retired model, depleted provider credit,
-		// overload) gets a neutral code that never exposes billing or account
-		// details; the plugin renders a translatable message for it.
-		if ( typeof upstream?.status === 'number' ) {
-			return jsonResponse(
-				{
-					// Non-localised fallback for direct/legacy consumers only: the
-					// plugin maps on `code` and renders its own translatable string
-					// (ProxyClient.php), so this text is never surfaced to end users
-					// and the two strings need not be kept in sync.
-					error: 'This AI model is temporarily unavailable.',
-					code: 'provider_unavailable',
-				},
-				503
-			);
-		}
-		// `code` lets the plugin tell a genuine Worker fault apart from a legacy
-		// Worker's code-less 500, which it still treats as a provider outage.
+	}
+}
+
+/**
+ * Run every check that happens before the upstream call: auth, size, feature,
+ * provider, BYOK, rate limit and routing. Shared by the JSON and stream exits,
+ * so a streamed request is rejected with exactly the same JSON as today.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}    request Incoming request.
+ * @param {Env}        env     Worker environment.
+ * @param {ChatMetric} metric  Metric filled in as the checks pass.
+ * @return {Promise<Response|PreparedChat>} An early JSON response, or the prepared call.
+ */
+async function prepareChat(
+	request: Request,
+	env: Env,
+	metric: ChatMetric
+): Promise< Response | PreparedChat > {
+	const auth = await authenticateRequest( request, env );
+	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
+		return jsonResponse( { error: 'Unauthorised' }, 401 );
+	}
+
+	// Set straight after auth so 413 and invalid-feature rows carry site/tier.
+	// Copy only these two fields; never the whole record (holds secrets).
+	metric.siteKey = siteKeyFromUrl( auth.site_url );
+	metric.tier = auth.tier;
+
+	const contentLength = Number(
+		request.headers.get( 'Content-Length' ) ?? 0
+	);
+	if ( contentLength > MAX_BODY_BYTES ) {
+		return jsonResponse( { error: 'Request too large' }, 413 );
+	}
+
+	const bodyText = await request.text();
+	if ( new TextEncoder().encode( bodyText ).length > MAX_BODY_BYTES ) {
+		return jsonResponse( { error: 'Request too large' }, 413 );
+	}
+
+	const body = JSON.parse( bodyText ) as ProxyRequest;
+	metric.surface = normaliseSurface( body.surface );
+	if ( ! body.feature || ! VALID_FEATURES.includes( body.feature ) ) {
 		return jsonResponse(
-			{ error: 'Internal proxy error', code: 'internal_error' },
-			500
+			{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },
+			400
 		);
 	}
+	const { feature } = body;
+	metric.feature = feature;
+
+	const { model, max_tokens: maxTokens } = body;
+	const { site_token: siteToken, tier } = auth;
+
+	const provider: Provider = body.provider ?? 'claude';
+	if (
+		provider !== 'claude' &&
+		provider !== 'openai' &&
+		provider !== 'gemini'
+	) {
+		return jsonResponse( { error: 'Unknown provider' }, 400 );
+	}
+	metric.provider = provider;
+	metric.requestedProvider = provider;
+
+	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
+	if ( tier === 'pro_byok' ) {
+		return jsonResponse(
+			{ error: 'BYOK tier must call Anthropic directly' },
+			403
+		);
+	}
+
+	const effectiveTier = tier as ProxyTier;
+
+	const rateLimitCheck = await checkRateLimit(
+		siteToken,
+		effectiveTier,
+		env
+	);
+	metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
+	metric.creditLimit = rateLimitCheck.limit;
+	if ( ! rateLimitCheck.allowed ) {
+		return jsonResponse(
+			{
+				error: 'Rate limit exceeded',
+				// used is the raw (unrounded) running total internally; round up
+				// for display so this doesn't surface a fractional credit count.
+				used: Math.ceil( rateLimitCheck.used ),
+				limit: rateLimitCheck.limit,
+				// The month `used` belongs to, so the plugin can store it as the
+				// site-wide figure without guessing (#1107).
+				credits_month: rateLimitCheck.month,
+			},
+			429
+		);
+	}
+
+	const cfg = await getModelConfig( env );
+	const route = resolveChatRoute( provider, effectiveTier, cfg, model );
+	// Record what was actually served (the provider can be substituted, #1020).
+	metric.provider = route.provider;
+	metric.requestedProvider = route.requestedProvider;
+	metric.model = route.model;
+	const clampedMaxTokens = Math.min(
+		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
+		MAX_TOKENS[ effectiveTier ]
+	);
+
+	let upstreamBody = body;
+	if ( route.substituted ) {
+		// TEMPORARY(#1020): translate provider-shaped history for Claude and log
+		// the substitution (no content, no site data).
+		// On removal: delete this block; resolveChatRoute then rejects the request.
+		upstreamBody = toClaudeRequest( body );
+		// eslint-disable-next-line no-console
+		console.log( 'provider_substituted', {
+			requested: route.requestedProvider,
+			served: route.provider,
+			model: route.model,
+			feature,
+		} );
+	}
+
+	return {
+		body,
+		feature,
+		siteToken,
+		rateLimitCheck,
+		cfg,
+		route,
+		clampedMaxTokens,
+		upstreamBody,
+	};
+}
+
+/**
+ * Raw (unrounded) credit units one call adds to the site's running total.
+ *
+ * Chat is token-weighted; other features are flat. A cancelled generator
+ * stream is billed by its tokens, never above the flat fee (owner decision Q1).
+ *
+ * @since NEXT_VERSION
+ * @param {PreparedChat}    prep      Prepared call.
+ * @param {NormalizedUsage} usage     Usage to bill.
+ * @param {boolean}         cancelled Whether the stream was cancelled.
+ * @return {number} Raw credit units.
+ */
+function rawContributionFor(
+	prep: PreparedChat,
+	usage: NormalizedUsage,
+	cancelled: boolean
+): number {
+	const tokenUnits = (): number =>
+		rawChatCreditUnits(
+			usage.input_tokens,
+			usage.output_tokens,
+			prep.cfg.tokenWeights[ prep.route.model ] ?? 1,
+			{
+				provider: prep.route.provider,
+				cacheWriteTokens: usage.cache_creation_input_tokens,
+				cacheReadTokens: usage.cache_read_input_tokens,
+			}
+		);
+	if ( prep.feature === 'chat' ) {
+		return tokenUnits();
+	}
+	if ( cancelled && prep.feature === 'generator' ) {
+		return generatorCancelCreditUnits( tokenUnits() );
+	}
+	return FLAT_FEATURE_CREDITS[ prep.feature ];
+}
+
+/**
+ * Delta-of-cumulative-ceiling: bills this call only what pushes the site's
+ * real running total over the next whole-credit boundary, so N calls within
+ * one agentic-loop turn summing to X tokens cost the same as one call for X
+ * tokens — never more, regardless of how many pieces the loop split the work
+ * into. (Deltas telescope: sum(ceil(Tn) - ceil(Tn-1)) === ceil(final) - ceil(start).)
+ *
+ * @param {number} previousRawTotal Running total read by the rate-limit check.
+ * @param {number} rawContribution  Raw units added by this call.
+ * @return {number} Whole credits charged.
+ */
+function chargedCredits(
+	previousRawTotal: number,
+	rawContribution: number
+): number {
+	return (
+		Math.ceil( previousRawTotal + rawContribution ) -
+		Math.ceil( previousRawTotal )
+	);
+}
+
+/**
+ * Bill a finished (or cancelled) upstream call and build the response body.
+ * The single billing path for both JSON and streamed replies, so a completed
+ * stream is charged exactly what the same JSON request would be.
+ *
+ * The rate-limit read happened before the call and the write happens here, so
+ * a long stream widens the known KV read-modify-write race (#312, #1121).
+ *
+ * @since NEXT_VERSION
+ * @param {PreparedChat}          prep            Prepared call.
+ * @param {NormalizedResponse}    normalized      Normalised upstream reply.
+ * @param {ChatMetric}            metric          Metric to fill.
+ * @param {Env}                   env             Worker environment.
+ * @param {{cancelled?: boolean}} [opts]          Settlement options.
+ * @return {Promise<Record<string, unknown>>} Response body (the JSON reply, or the stream's `done`).
+ */
+async function settleCharge(
+	prep: PreparedChat,
+	normalized: NormalizedResponse,
+	metric: ChatMetric,
+	env: Env,
+	opts: { cancelled?: boolean } = {}
+): Promise< Record< string, unknown > > {
+	const { feature, rateLimitCheck, route, siteToken, body } = prep;
+	// Every successful call is billed on its own real usage — there is no more
+	// "intermediate vs final" classification (previously hardcoded against
+	// specific tool names, which needed a new exception every time a new
+	// terminal tool was added — see #927). tool_calls surfacing below stays
+	// fully decoupled from billing: a billed response can still carry tool_calls.
+	const rawContribution = rawContributionFor(
+		prep,
+		normalized.usage,
+		opts.cancelled === true
+	);
+
+	const previousRawTotal = rateLimitCheck.used; // already read by the rate-limit check
+	const creditsCharged = chargedCredits( previousRawTotal, rawContribution );
+
+	metric.creditsCharged = creditsCharged;
+	metric.creditsUsedAfter = Math.ceil( previousRawTotal + rawContribution );
+	metric.inputTokens = normalized.usage.input_tokens;
+	metric.outputTokens = normalized.usage.output_tokens;
+	metric.cacheReadTokens = normalized.usage.cache_read_input_tokens ?? 0;
+	metric.cacheWriteTokens = normalized.usage.cache_creation_input_tokens ?? 0;
+	metric.toolCalls = normalized.tool_calls?.length ?? 0;
+
+	// The provider has already answered (and been paid), so a failed usage
+	// write must not turn the reply into a 500. Hitting the Workers Free plan's
+	// daily KV write limit is the expected cause: the call goes unrecorded and
+	// the site is under-counted, which is accepted until the Durable Object
+	// counter (#1121, see #665) replaces this read-modify-write. Not retried,
+	// so the KV op budget is unchanged. Logs the error name only: a message
+	// can carry key or payload detail.
+	let usageSaved = true;
+	try {
+		await updateUsage( siteToken, rawContribution, env, {
+			feature,
+			creditsCharged,
+			isAction: countsAsAction( feature, body.messages ),
+		} );
+	} catch ( error ) {
+		usageSaved = false;
+		metric.errorCode = 'usage_write_failed';
+		// eslint-disable-next-line no-console
+		console.error( 'usage: write failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
+
+	const responseData: Record< string, unknown > = {
+		content: normalized.content,
+		usage: normalized.usage,
+		credits_charged: creditsCharged,
+		model: route.model,
+	};
+	// Site-wide post-charge total (all users), so the plugin can show the
+	// figure the Worker enforces (#1107). Labelled with the month that was
+	// read: at a UTC month boundary updateUsage() may charge the new month,
+	// and the plugin then ignores this stale-month figure. Left out when the
+	// write failed: the plugin keeps rising values only, so an unsaved total
+	// would stick for the rest of the month.
+	if ( usageSaved ) {
+		responseData.credits_used = metric.creditsUsedAfter;
+		responseData.credits_month = rateLimitCheck.month;
+	}
+	if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
+		responseData.tool_calls = normalized.tool_calls;
+	}
+	return responseData;
+}
+
+/**
+ * Map an error thrown before any reply was committed to today's JSON answer.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown}    error  Thrown value.
+ * @param {ChatMetric} metric Metric receiving the error code.
+ * @return {Response} JSON error response.
+ */
+function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
+	// Log only the derived code, the upstream status and the error name. Never
+	// log `body` or `message`: an upstream body can echo prompt content, and a
+	// JSON.parse error message can contain a snippet of the payload.
+	metric.errorCode = errorCodeFromThrown( error );
+	const upstream = error as {
+		status?: number;
+		name?: string;
+		isValidationError?: boolean;
+	};
+	// eslint-disable-next-line no-console
+	console.error( 'Proxy error:', {
+		code: metric.errorCode,
+		status: upstream?.status,
+		name: upstream?.name,
+	} );
+	// Only honour our own tagged validation error (the typed 400 from
+	// getModelForTier). Upstream provider errors also carry a `status`
+	// (e.g. a 429/401 from our Anthropic/OpenAI account) but must never be
+	// forwarded verbatim, as their status semantics collide with the
+	// proxy's own.
+	if (
+		upstream?.isValidationError === true &&
+		typeof upstream.status === 'number' &&
+		error instanceof Error
+	) {
+		return jsonResponse( { error: error.message }, upstream.status );
+	}
+	// Any other upstream failure (retired model, depleted provider credit,
+	// overload) gets a neutral code that never exposes billing or account
+	// details; the plugin renders a translatable message for it.
+	if ( typeof upstream?.status === 'number' ) {
+		return jsonResponse(
+			{
+				// Non-localised fallback for direct/legacy consumers only: the
+				// plugin maps on `code` and renders its own translatable string
+				// (ProxyClient.php), so this text is never surfaced to end users
+				// and the two strings need not be kept in sync.
+				error: PROVIDER_UNAVAILABLE_TEXT,
+				code: 'provider_unavailable',
+			},
+			503
+		);
+	}
+	// `code` lets the plugin tell a genuine Worker fault apart from a legacy
+	// Worker's code-less 500, which it still treats as a provider outage.
+	return jsonResponse(
+		{ error: INTERNAL_ERROR_TEXT, code: 'internal_error' },
+		500
+	);
+}
+
+/**
+ * Open the upstream provider stream for a prepared call. Throws the same
+ * tagged error as the JSON callers when the upstream answers non-2xx, so the
+ * client still gets today's 503 JSON before anything is committed.
+ *
+ * @param {PreparedChat} prep Prepared call.
+ * @param {Env}          env  Worker environment.
+ * @return {Promise<UpstreamStream>} Upstream stream.
+ */
+function openUpstreamStream(
+	prep: PreparedChat,
+	env: Env
+): Promise< UpstreamStream > {
+	const { route, upstreamBody, clampedMaxTokens } = prep;
+	if ( route.provider === 'claude' ) {
+		return callClaudeStream( upstreamBody, route.model, clampedMaxTokens, env );
+	}
+	if ( route.provider === 'openai' ) {
+		return callOpenAIStream( upstreamBody, route.model, clampedMaxTokens, env );
+	}
+	return callGeminiStream( upstreamBody, route.model, clampedMaxTokens, env );
+}
+
+/** Minimum gap between two `credits` events. */
+const CREDITS_EVENT_INTERVAL_MS = 1000;
+
+type Settlement = {
+	kind: StreamOutcome[ 'kind' ] | 'settle_failed';
+	body?: Record< string, unknown >;
+};
+
+/**
+ * Commit the `200 text/event-stream` reply for an open upstream stream.
+ *
+ * Billing and the metric run once, from the upstream's settle-once outcome
+ * (complete, cancelled or error), never from the downstream body handlers.
+ *
+ * @since NEXT_VERSION
+ * @param {UpstreamStream}   up            Open upstream stream.
+ * @param {PreparedChat}     prep          Prepared call.
+ * @param {ChatMetric}       metric        Metric to fill.
+ * @param {Env}              env           Worker environment.
+ * @param {ExecutionContext} ctx           Execution context.
+ * @param {Function}         recordOnce    Records the metric at most once.
+ * @param {number}           upstreamStart Time the upstream call started.
+ * @return {Response} Streaming response.
+ */
+function buildSseResponse(
+	up: UpstreamStream,
+	prep: PreparedChat,
+	metric: ChatMetric,
+	env: Env,
+	ctx: ExecutionContext,
+	recordOnce: ( status: number ) => void,
+	upstreamStart: number
+): Response {
+	const settlement: Promise< Settlement > = up.outcome
+		.then( async ( o ): Promise< Settlement > => {
+			metric.upstreamMs = Date.now() - upstreamStart;
+			if ( o.kind === 'error' ) {
+				// Not billed, like a thrown upstream error on the JSON path.
+				metric.errorCode ||=
+					o.code === 'upstream_stream'
+						? 'upstream_stream'
+						: errorCodeFromThrown( o.error );
+				// eslint-disable-next-line no-console
+				console.error( 'stream: upstream error', {
+					code: metric.errorCode,
+					name: ( o.error as { name?: unknown } )?.name,
+				} );
+				recordOnce( o.code === 'upstream_stream' ? 503 : 500 );
+				return { kind: 'error' };
+			}
+			const cancelled = o.kind === 'cancelled';
+			const body = await settleCharge( prep, o.final, metric, env, {
+				cancelled,
+			} );
+			// settleCharge() writes `usage_write_failed` first, and a lost charge
+			// is the signal that matters more than the Stop.
+			if ( cancelled ) {
+				metric.errorCode ||= 'cancelled';
+				// eslint-disable-next-line no-console
+				console.log( 'stream: cancel settled', {
+					provider: prep.route.provider,
+					credits: metric.creditsCharged,
+					estimated: o.final.estimated,
+				} );
+			}
+			recordOnce( 200 );
+			return { kind: o.kind, body };
+		} )
+		.catch( ( error: unknown ): Settlement => {
+			metric.errorCode ||= errorCodeFromThrown( error );
+			// eslint-disable-next-line no-console
+			console.error( 'stream: settle failed', {
+				code: metric.errorCode,
+				name: ( error as { name?: unknown } )?.name,
+			} );
+			recordOnce( 500 );
+			return { kind: 'settle_failed' };
+		} );
+	// Registered now, before a byte is sent: when WordPress disconnects (Stop),
+	// the runtime cancels the body and may end the request; only a promise
+	// handed to waitUntil() before that is kept alive to bill the partial call.
+	ctx.waitUntil( settlement );
+
+	const encoder = new TextEncoder();
+	const encode = ( event: string, data: unknown ): Uint8Array =>
+		encoder.encode( encodeSse( event, data ) );
+	let lastCreditsAt = Date.now();
+	let terminalSent = false;
+
+	const body = up.events.pipeThrough(
+		new TransformStream< WireEvent, Uint8Array >( {
+			transform( ev, controller ) {
+				controller.enqueue( encode( ev.event, ev.data ) );
+				if ( ev.event === 'error' ) {
+					terminalSent = true;
+					return;
+				}
+				const now = Date.now();
+				if (
+					! terminalSent &&
+					now - lastCreditsAt >= CREDITS_EVENT_INTERVAL_MS
+				) {
+					lastCreditsAt = now;
+					controller.enqueue(
+						encode( 'credits', {
+							so_far: chargedCredits(
+								prep.rateLimitCheck.used,
+								rawContributionFor(
+									prep,
+									up.estimateUsage(),
+									true
+								)
+							),
+						} )
+					);
+				}
+			},
+			async flush( controller ) {
+				const { kind, body: done } = await settlement;
+				if ( kind === 'error' || terminalSent ) {
+					// The streamer already sent the single `error` event.
+					return;
+				}
+				if ( done ) {
+					controller.enqueue( encode( 'done', done ) );
+					return;
+				}
+				controller.enqueue(
+					encode( 'error', {
+						code: 'internal_error',
+						error: INTERNAL_ERROR_TEXT,
+					} )
+				);
+			},
+		} )
+	);
+
+	return new Response( body, {
+		status: 200,
+		headers: {
+			'Content-Type': 'text/event-stream; charset=utf-8',
+			'Cache-Control': 'no-cache, no-transform',
+		},
+	} );
 }
 
 const MAX_TOKENS: Record< ProxyTier, number > = {
@@ -1064,11 +1444,19 @@ const MAX_TOKENS: Record< ProxyTier, number > = {
 	pro_managed: 8_000,
 };
 
+/** Result of the pre-call rate-limit read. @since NEXT_VERSION */
+interface RateLimitCheck {
+	allowed: boolean;
+	used: number;
+	limit: number;
+	month: string;
+}
+
 async function checkRateLimit(
 	siteToken: string,
 	tier: ProxyTier,
 	env: Env
-): Promise< { allowed: boolean; used: number; limit: number; month: string } > {
+): Promise< RateLimitCheck > {
 	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
 	const month = getCurrentMonth();
 	const key = `usage:${ siteToken }:${ month }`;

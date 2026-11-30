@@ -288,5 +288,27 @@ test( 'parseChangelogLines never publishes text from inside or around a comment'
 		'Changelog: has <b>markup</b>',
 		'Changelog: The real note.',
 	].join( '\n' );
-	assert.deepEqual( parseChangelogLines( body ), [ 'The real note.' ] );
+	// HTML tags are stripped; prose that survives stripping is kept.
+	assert.deepEqual( parseChangelogLines( body ), [
+		'Has markup',
+		'The real note.',
+	] );
+} );
+
+test( 'parseChangelogLines keeps notes with bare < or > (comparison operators)', () => {
+	assert.deepEqual(
+		parseChangelogLines( 'fix: msg\n\nChangelog: Credits < 10 now warn' ),
+		[ 'Credits < 10 now warn' ]
+	);
+} );
+
+test( 'parseChangelogLines: unclosed <!-- suppresses all subsequent Changelog: lines', () => {
+	const body = [
+		'fix: a commit',
+		'',
+		'<!--',
+		'Changelog: inside the open comment',
+		'Changelog: still suppressed',
+	].join( '\n' );
+	assert.equal( parseChangelogLines( body ), null );
 } );

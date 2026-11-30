@@ -105,6 +105,8 @@ export function parseChangelogLines( message ) {
 	// HTML comments hold the PR template's instructions, never notes. Lines
 	// inside or touching a comment are skipped whole rather than cut out of
 	// the text, so no partial "<!--" can survive into readme.txt.
+	// Note: a Changelog: note on the same line as a comment delimiter is also
+	// skipped whole; the PR template keeps notes on their own lines.
 	let inComment = false;
 	for ( const line of message.split( '\n' ) ) {
 		const opens = line.lastIndexOf( '<!--' );
@@ -119,9 +121,12 @@ export function parseChangelogLines( message ) {
 		const match = line.match(
 			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
 		);
-		// Notes are plain sentences; anything that looks like markup is dropped.
-		if ( match && match[ 1 ] && ! /[<>]/.test( match[ 1 ] ) ) {
-			notes.push( match[ 1 ] );
+		if ( match && match[ 1 ] ) {
+			// Strip HTML tags; bare < or > (e.g. comparison operators) are fine in plain text.
+			const stripped = match[ 1 ].replace( /<[^>]*>/g, '' ).trim();
+			if ( stripped ) {
+				notes.push( stripped );
+			}
 		}
 	}
 	if ( ! notes.length ) {

@@ -47,7 +47,7 @@ delete_transient( 'plume_content_gaps' );
 delete_transient( 'plume_db_upgrade_retry' );
 
 // The plume_% delete below also removes plume_telemetry_consent, plume_install_id,
-// the plume_telemetry_state queue, plume_activated_at and plume_image_look (the site Look).
+// the plume_telemetry_state queue and plume_activated_at.
 // Delete options — no WP helper exists for bulk LIKE-pattern option removal; value is escaped via esc_like().
 $plume_option_like = $wpdb->esc_like( 'plume_' ) . '%';
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $plume_option_like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

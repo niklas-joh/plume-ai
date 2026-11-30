@@ -57,7 +57,7 @@ export const SENSITIVE = [
 		why: 'CI and its permissions',
 	},
 	{
-		re: /(^|\/)(Licensing|Freemius)\/|freemius/i,
+		re: /(^|\/)Licensing\/|freemius/i,
 		why: 'licensing / payment provider',
 	},
 	{ re: /^plume-pro\//, why: 'paid Pro add-on' },
@@ -322,8 +322,10 @@ async function main() {
 	// Skip if the latest gate status on this commit already says the same thing,
 	// so re-checks triggered by other PRs' workflows don't repost it.
 	const current = (
-		await gh( `/repos/${ repo }/commits/${ pr.head.sha }/status` )
+		await gh( `/repos/${ repo }/commits/${ pr.head.sha }/status?per_page=100` )
 	).statuses.find( ( st ) => st.context === CONTEXT );
+	// Dedup on state+description only; target_url is intentionally not compared
+	// so stale run links don't trigger a repost on every unrelated re-check.
 	const unchanged =
 		current &&
 		current.state === verdict.state &&

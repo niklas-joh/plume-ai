@@ -73,6 +73,8 @@ jobs:
 
   phpunit-pro:
     name: PHPUnit (Plume Pro)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -94,6 +96,8 @@ jobs:
 
   pro-against-released-free:
     name: PHPUnit (Plume Pro against the released Plume AI)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

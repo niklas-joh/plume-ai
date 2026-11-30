@@ -17,7 +17,7 @@ This workflow dictates the sequence of events and agent interactions required to
    - Handoff -> State: `status: plan_review`, Owner: `reviewer` or `human`.
 3. **Plan Review (Reviewer / Human):**
    - The **Reviewer** critiques the document. 
-   - Human approval is REQUIRED. The Orchestrator strictly enforces `awaiting_human: true`.
+   - Apply the approval gate from `.claude/rules/autonomy-policy.md`. Only **T2** tasks set `awaiting_human: true`; T0/T1 proceed once the gate personas APPROVE.
    - Handoff -> State: `status: approved`, Owner: `coder`
 4. **Implementation (Coder):**
    - The **Coder** implements code exactly according to the approved plan.

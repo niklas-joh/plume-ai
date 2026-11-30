@@ -92,15 +92,33 @@ function json( status, body, headers = {} ) {
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {Object}  [opts.dashboard]  Extra `plumeDashboard` overrides, merged over DASHBOARD.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
+ * @param {?string} [opts.serverState] State name pinned server-side by the
+ *        visual-state mu-plugin (sent as the `plume_visual_state` cookie, on
+ *        this browser context only).
  * @return {Promise<{seen: string[], violations: string[], aborted: string[]}>} Live
  *         request log used by `shoot()` and by screen-specific waits.
  */
 async function prepare(
 	page,
-	{ baseURL, handlers = [], plumeData = {}, dashboard = {}, postLists = null }
+	{
+		baseURL,
+		handlers = [],
+		plumeData = {},
+		dashboard = {},
+		postLists = null,
+		serverState = null,
+	}
 ) {
 	const log = { seen: [], violations: [], aborted: [] };
 	const origin = new URL( baseURL ).origin;
+
+	if ( serverState ) {
+		await page
+			.context()
+			.addCookies( [
+				{ name: 'plume_visual_state', value: serverState, url: origin },
+			] );
+	}
 
 	await page.clock.setFixedTime( new Date( FIXED_NOW ) );
 

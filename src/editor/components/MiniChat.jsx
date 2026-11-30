@@ -110,9 +110,10 @@ export default function MiniChat( { postId } ) {
 	}
 
 	useEffect( () => {
-		activeRestoreRef.current = true;
-		restore( () => activeRestoreRef.current );
+		let isActive = true;
+		restore( () => isActive );
 		return () => {
+			isActive = false;
 			activeRestoreRef.current = false;
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- restore() reads only postId.

@@ -57,6 +57,15 @@ class ImagesModule {
 	public const ALT_TEXT_MAX_LENGTH = 250;
 
 	/**
+	 * Longest image prompt the REST route accepts, in characters.
+	 *
+	 * The site Look adds a bounded suffix, so the composed prompt stays within provider limits.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PROMPT_MAX_LENGTH = 4000;
+
+	/**
 	 * Characters of post content sent to the prompt writer.
 	 *
 	 * @since NEXT_VERSION
@@ -118,20 +127,21 @@ class ImagesModule {
 			'plume-images',
 			'plumeData',
 			[
-				'nonce'         => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'isPaid'        => TierManager::is_paid(),
-				'adminUrl'      => \esc_url_raw( \admin_url() ),
-				'websiteUrl'    => PLUME_WEBSITE_URL,
-				'settingsUrl'   => AdminMenu::settings_url(),
-				'creditStatus'  => CreditStatus::for_user(),
-				'flowUrls'      => AdminMenu::flow_urls(),
+				'nonce'           => \wp_create_nonce( 'wp_rest' ),
+				'restUrl'         => \esc_url_raw( \rest_url( 'plume/v1' ) ),
+				'isPaid'          => TierManager::is_paid(),
+				'adminUrl'        => \esc_url_raw( \admin_url() ),
+				'websiteUrl'      => PLUME_WEBSITE_URL,
+				'settingsUrl'     => AdminMenu::settings_url(),
+				'creditStatus'    => CreditStatus::for_user(),
+				'flowUrls'        => AdminMenu::flow_urls(),
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
-				'imageProvider' => self::image_provider_status(),
+				'imageProvider'   => self::image_provider_status(),
 				// Nested arrays for the same reason; the Look carries booleans.
-				'imageLook'     => ImageLook::for_screen( \current_user_can( 'manage_options' ) ),
-				'imageSizes'    => self::theme_crop_sizes(),
+				'imageLook'       => ImageLook::for_screen( \current_user_can( 'manage_options' ) ),
+				'imageSizes'      => self::theme_crop_sizes(),
+				'promptMaxLength' => self::PROMPT_MAX_LENGTH,
 			]
 		);
 
@@ -166,6 +176,7 @@ class ImagesModule {
 					'prompt'       => [
 						'required'          => true,
 						'type'              => 'string',
+						'maxLength'         => self::PROMPT_MAX_LENGTH,
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
 					'aspect_ratio' => [
@@ -404,6 +415,7 @@ class ImagesModule {
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since NEXT_VERSION Returns drafts ({draft_id, url}); accepts post_id and turn_id.
+	 * @since NEXT_VERSION Applies the site Look (ImageLook) to the prompt sent.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -446,6 +458,9 @@ class ImagesModule {
 			);
 		}
 
+		// Composed once: the provider gets the Look, the draft keeps the user's own words.
+		$composed = ImageLook::compose_for_site( $prompt );
+
 		$images = [];
 		$errors = [];
 		// Whether the first error already reads as a complete sentence for the user.
@@ -460,7 +475,7 @@ class ImagesModule {
 
 		for ( $i = 0; $i < $count; $i++ ) {
 			try {
-				$draft    = ImageDrafts::create( $provider->generate_image( $prompt, $options ), $user_id, $post_id, $prompt );
+				$draft    = ImageDrafts::create( $provider->generate_image( $composed, $options ), $user_id, $post_id, $prompt );
 				$images[] = [
 					'draft_id' => $draft['draft_id'],
 					'url'      => \esc_url_raw( $draft['url'] ),
@@ -543,8 +558,13 @@ class ImagesModule {
 		}
 
 		$content = mb_substr( \wp_strip_all_tags( $post->post_content ), 0, self::PROMPT_CONTENT_LIMIT );
-		$ask     = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
+		// With a site Look the style comes from ImageLook, so the writer must not add its own.
+		$no_style = '' !== ImageLook::get()['preset']
+			? "Describe only what the image shows. Do not name an art style, medium or colour palette: the site's Look adds those.\n"
+			: '';
+		$ask      = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
 			. "The prompt describes one concrete visual scene: subject, setting, lighting and mood, in 2-4 sentences. No text, letters, logos or watermarks in the image.\n"
+			. $no_style
 			. "The alt text describes what the image shows in at most 125 characters.\n"
 			. "Return a JSON object with exactly two keys, \"prompt\" and \"alt_text\". Only valid JSON, no markdown fences or commentary.\n\n"
 			. "Post title: {$post->post_title}\n"

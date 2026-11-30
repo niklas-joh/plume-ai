@@ -82,4 +82,11 @@ class ImagesTierGatingTest extends TestCase {
 		$this->assertArrayNotHasKey( 'sanitize_callback', $arg );
 		$this->assertSame( [ '1:1', '16:9', '4:3', '9:16' ], $arg['enum'] );
 	}
+
+	public function test_prompt_arg_is_capped_at_4000_characters(): void {
+		$arg = $this->captured_routes['/images/generate']['args']['prompt'];
+
+		$this->assertSame( 4000, $arg['maxLength'] );
+		$this->assertSame( 4000, ImagesModule::PROMPT_MAX_LENGTH );
+	}
 }

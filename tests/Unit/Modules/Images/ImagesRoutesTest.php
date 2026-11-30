@@ -157,6 +157,16 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertStringContainsString( 'Lakeside living', (string) json_encode( $sent() ) );
 	}
 
+	public function test_prompt_writer_leaves_style_out_only_with_a_look(): void {
+		$sent = $this->stub_claude( json_encode( [ 'prompt' => 'A cabin.', 'alt_text' => 'Cabin' ] ), [ 'preset' => 'duotone', 'use_palette' => true ] );
+		ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+		$this->assertStringContainsString( 'Do not name an art style', (string) json_encode( $sent() ) );
+
+		$sent = $this->stub_claude( json_encode( [ 'prompt' => 'A cabin.', 'alt_text' => 'Cabin' ] ) );
+		ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+		$this->assertStringNotContainsString( 'Do not name an art style', (string) json_encode( $sent() ) );
+	}
+
 	public function test_prompt_from_post_with_unusable_output_is_502(): void {
 		$this->stub_claude( 'sorry, no JSON today' );
 
@@ -434,16 +444,18 @@ class ImagesRoutesTest extends TestCase {
 	/**
 	 * Route the default provider to Claude with its own key, answering with $text.
 	 *
-	 * @param string $text Model output.
+	 * @param string                                        $text Model output.
+	 * @param array{preset: string, use_palette: bool}|null $look Site Look stored for the test, if any.
 	 * @return callable Returns the last request body sent.
 	 */
-	private function stub_claude( string $text ): callable {
+	private function stub_claude( string $text, ?array $look = null ): callable {
 		global $wpdb;
 		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
 		Functions\when( 'wp_strip_all_tags' )->returnArg();
 		Functions\when( 'get_option' )->alias(
-			static function ( string $key, $default = null ) {
+			static function ( string $key, $default = null ) use ( $look ) {
 				return match ( $key ) {
+					'plume_image_look' => $look ?? $default,
 					'plume_default_provider' => 'claude',
 					'plume_provider_settings' => [],
 					'plume_site_tier' => 'pro_byok',

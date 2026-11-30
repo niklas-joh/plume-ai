@@ -328,10 +328,38 @@ class SeoModuleTest extends TestCase {
 
 	// ── apply_for_post ────────────────────────────────────────────────────────
 
+	/**
+	 * Stub a featured image whose alt text is stored and read back as written.
+	 *
+	 * @param int $thumb_id Featured image ID.
+	 * @return void
+	 */
+	private function stub_alt_text_round_trip( int $thumb_id = 42 ): void {
+		$stored = [];
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( $thumb_id );
+		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
+		Functions\when( 'wp_unslash' )->alias( fn( $v ) => is_string( $v ) ? stripslashes( $v ) : $v );
+		Functions\when( 'wp_cache_delete' )->justReturn( true );
+		Functions\when( 'update_post_meta' )->alias(
+			static function ( $id, $key, $value ) use ( &$stored ) {
+				$value = stripslashes( (string) $value );
+				if ( ( $stored[ $id ][ $key ] ?? null ) === $value ) {
+					return false;
+				}
+				$stored[ $id ][ $key ] = $value;
+				return true;
+			}
+		);
+		Functions\when( 'get_post_meta' )->alias(
+			static function ( $id, $key ) use ( &$stored ) {
+				return $stored[ $id ][ $key ] ?? '';
+			}
+		);
+	}
+
 	public function test_apply_for_post_applies_all_fields_and_returns_updated_list(): void {
 		Functions\when( 'wp_update_post' )->justReturn( 1 );
-		Functions\when( 'update_post_meta' )->justReturn( true );
-		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		$this->stub_alt_text_round_trip();
 		Functions\when( 'get_current_user_id' )->justReturn( 5 );
 		Functions\when( 'user_can' )->justReturn( true );
 
@@ -353,6 +381,7 @@ class SeoModuleTest extends TestCase {
 
 	public function test_apply_for_post_skips_alt_text_when_user_cannot_edit_the_attachment(): void {
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
 		$checked = [];
 		Functions\when( 'user_can' )->alias(
 			static function ( int $user_id, string $capability, int $object_id ) use ( &$checked ): bool {
@@ -366,6 +395,91 @@ class SeoModuleTest extends TestCase {
 
 		$this->assertSame( [ [ 9, 'edit_post', 42 ] ], $checked );
 		$this->assertSame( [], $result['updated'] );
+		$this->assertSame( [ 'alt_text' => 'cannot_edit_image' ], (array) $result['skipped'] );
+	}
+
+	public function test_apply_for_post_reports_image_missing_when_thumbnail_is_not_an_attachment(): void {
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		Functions\when( 'get_post_type' )->justReturn( false );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\expect( 'update_post_meta' )->never();
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'Alt' ] );
+
+		$this->assertSame( [], $result['updated'] );
+		$this->assertSame( [ 'alt_text' => 'image_missing' ], (array) $result['skipped'] );
+	}
+
+	public function test_apply_for_post_reports_save_failed_when_value_does_not_stick(): void {
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->alias( fn( $v ) => $v );
+		Functions\when( 'update_post_meta' )->justReturn( true );
+		Functions\expect( 'wp_cache_delete' )->once()->with( 42, 'post_meta' )->andReturn( true );
+		// Another plugin blanked the value in a hook after it was written.
+		Functions\when( 'get_post_meta' )->justReturn( '' );
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'Alt' ] );
+
+		$this->assertSame( [], $result['updated'] );
+		$this->assertSame( [ 'alt_text' => 'save_failed' ], (array) $result['skipped'] );
+	}
+
+	public function test_apply_for_post_does_not_report_save_failed_when_value_was_already_equal(): void {
+		$this->stub_alt_text_round_trip();
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+
+		SeoModule::apply_for_post( 1, [ 'alt_text' => 'Same alt' ] );
+		// update_post_meta() returns false the second time because nothing changed.
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'Same alt' ] );
+
+		$this->assertSame( [ 'alt_text' ], $result['updated'] );
+		$this->assertSame( [], (array) $result['skipped'] );
+	}
+
+	public function test_apply_for_post_compares_unslashed_value_on_read_back(): void {
+		$this->stub_alt_text_round_trip();
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'C:\\\\photos\\\\heron' ] );
+
+		$this->assertSame( [ 'alt_text' ], $result['updated'] );
+		$this->assertSame( [], (array) $result['skipped'] );
+	}
+
+	public function test_apply_for_post_returns_skipped_as_json_object_when_empty(): void {
+		$this->stub_alt_text_round_trip();
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'Alt' ] );
+
+		$this->assertSame( '{}', json_encode( $result['skipped'] ) );
+	}
+
+	public function test_apply_for_post_keeps_updated_list_shape(): void {
+		Functions\when( 'wp_update_post' )->justReturn( 1 );
+		$this->stub_alt_text_round_trip();
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+
+		$result = SeoModule::apply_for_post(
+			7,
+			[
+				'excerpt'        => 'E',
+				'meta_title'     => 'T',
+				'og_description' => 'D',
+				'alt_text'       => 'A',
+			]
+		);
+
+		$this->assertSame( 7, $result['post_id'] );
+		$this->assertSame( [ 'excerpt', 'meta_title', 'og_description', 'alt_text' ], $result['updated'] );
 	}
 
 	public function test_apply_for_post_keeps_alt_text_on_the_post_when_there_is_no_image(): void {
@@ -706,8 +820,7 @@ class SeoModuleTest extends TestCase {
 		Functions\when( 'get_post' )->justReturn( $post );
 		Functions\when( 'current_user_can' )->alias( fn( ...$args ) => true );
 		Functions\when( 'wp_update_post' )->justReturn( 1 );
-		Functions\when( 'update_post_meta' )->justReturn( true );
-		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		$this->stub_alt_text_round_trip();
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'sanitize_text_field' )->alias( fn( $s ) => $s );

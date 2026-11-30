@@ -109,6 +109,36 @@ class OpenAIProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Build an OpenAI Chat Completions user message with the text and a data URL image part.
+	 *
+	 * Low detail keeps the image at a small, fixed token cost, which is plenty for alt text.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text   Prompt text.
+	 * @param string $mime   Image MIME type.
+	 * @param string $base64 Base64-encoded image bytes.
+	 * @return array<string,mixed>
+	 */
+	public function image_message( string $text, string $mime, string $base64 ): ?array {
+		return [
+			'role'    => 'user',
+			'content' => [
+				[
+					'type' => 'text',
+					'text' => $text,
+				],
+				[
+					'type'      => 'image_url',
+					'image_url' => [
+						'url'    => "data:{$mime};base64,{$base64}",
+						'detail' => 'low',
+					],
+				],
+			],
+		];
+	}
+
+	/**
 	 * Return true if the provider can handle requests for the current user.
 	 *
 	 * Available when an API key is set (direct calls), or when the site is

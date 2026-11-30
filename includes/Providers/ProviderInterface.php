@@ -83,4 +83,15 @@ interface ProviderInterface {
 	 * @return bool
 	 */
 	public function supports_tools(): bool;
+
+	/**
+	 * Build one user message holding text and an inline image, in this provider's own format.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text   Prompt text.
+	 * @param string $mime   Image MIME type (image/jpeg, image/png or image/webp).
+	 * @param string $base64 Base64-encoded image bytes.
+	 * @return array<string,mixed>|null Null when this provider cannot take images.
+	 */
+	public function image_message( string $text, string $mime, string $base64 ): ?array;
 }

@@ -1,0 +1,83 @@
+name: Merge Gate
+
+# Posts the required commit status `gate/merge` on each open PR's head and
+# squash-merges T0/T1 PRs that pass (SHA-guarded). Logic and tests:
+# .github/scripts/merge-gate.mjs (policy: .claude/rules/autonomy-policy.md).
+#
+# TRUST: pull_request_target runs this file and the script from the default
+# branch, so a PR cannot change its own gate. No PR code is checked out or run.
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
+  # Re-evaluate when CI, the review or an auto-fix finishes (their results feed the gate).
+  workflow_run:
+    workflows: ["CI", "Claude Code Review", "Batch Auto-fix Code Review Issues", "Auto-fix CI Failures"]
+    types: [completed]
+  # Re-evaluate when a blocking review issue is closed or relabelled.
+  issues:
+    types: [closed, reopened, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number (empty = all open PRs)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  statuses: write
+  pull-requests: read
+  issues: read
+  checks: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Merge gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Issue events only matter for review issues.
+    if: >-
+      github.event_name != 'issues' ||
+      contains(github.event.issue.labels.*.name, 'code-review')
+    steps:
+      - name: Checkout gate script (default branch)
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+
+      - name: Evaluate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # A PAT so the merge to main triggers downstream workflows
+          # (merges made with GITHUB_TOKEN do not trigger other workflows).
+          AUTO_MERGE_TOKEN: ${{ secrets.GH_PAT }}
+          PR_FROM_EVENT: ${{ github.event.pull_request.number }}
+          PR_FROM_INPUT: ${{ inputs.pr_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pr="${PR_FROM_EVENT:-${PR_FROM_INPUT:-}}"
+          if [[ -n "$pr" ]]; then
+            numbers="$pr"
+          else
+            # workflow_run / issues / dispatch without a number: re-check every open PR.
+            numbers=$(gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.draft | not) | .number')
+          fi
+          status=0
+          for n in $numbers; do
+            node .github/scripts/merge-gate.mjs "$n" || status=1
+          done
+          exit $status

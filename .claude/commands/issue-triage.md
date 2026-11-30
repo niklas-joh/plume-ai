@@ -1,6 +1,6 @@
 ---
 name: issue-triage
-description: Triage all open GitHub issues, classify by effort and priority, group into atomic PRs, draft a concrete implementation plan per group, run a dual parallel review of that plan, present it for approval, then implement. Never begins implementation without explicit user approval.
+description: Triage all open GitHub issues, classify by effort and priority, group into atomic PRs, draft a concrete implementation plan per group, run a dual parallel review of that plan, apply the tiered approval gate (T0/T1 proceed on reviewer approval, T2 waits for the owner), then implement.
 ---
 
 # Issue triage and implementation
@@ -256,19 +256,24 @@ Apply any `NEEDS REVISION` findings from either reviewer. Reorder or revise plan
 
 ---
 
-## Phase 6 — Present the plan for approval
+## Phase 6 — Approval gate (tiered)
 
-Present the final implementation plan to the user. Always. In every mode — interactive or nightly scheduled.
+Record the final implementation plan, then apply the approval gate from `.claude/rules/autonomy-policy.md`. Assign each group a risk tier (T0/T1/T2).
 
-Include:
+Write the plan as a comment on a tracking issue titled `Triage <date>`, or in the session if the owner is present. It must contain:
+
 - The filter summary (Phase 1e)
 - The prioritisation matrix (Phase 2/3)
 - The per-group implementation plans (Phase 4, post-review revisions)
 - Reviewer 1 verdict and adjustments made
 - Reviewer 2 verdict and adjustments made
 - The DEFER list with one-line rationale per item
+- The risk tier per group, with one line on why
 
-**Do not begin Phase 7 until the user explicitly approves.** In nightly mode, pause and await a response before proceeding. This is non-negotiable.
+**Gate:**
+- **T0/T1 groups** go to Phase 7 once both reviewers' verdicts are LGTM (after revisions). Add the engineering-manager and executive persona verdicts for T1, and security-reviewer/cfo where the policy requires them. Do not wait for a reply.
+- **T2 groups** (releases, licensing/credits/pricing, migrations, deletions, secrets, workflow permissions): don't implement them. Label the issues `needs-owner`, list them in the tracking issue and stop for those groups only.
+- **Interactive mode:** if the owner is in the session and asks to review the plan first, wait for them.
 
 ---
 

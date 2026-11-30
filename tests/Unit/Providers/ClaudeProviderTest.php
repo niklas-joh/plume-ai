@@ -634,4 +634,84 @@ class ClaudeProviderTest extends TestCase {
 			$this->assertSame( 'image_unsupported', $e->get_error_code() );
 		}
 	}
+
+	// ── Image input for alt text (#1155) ─────────────────────────────────────
+
+	public function test_image_message_builds_an_anthropic_image_block_before_the_text(): void {
+		$message = ( new ClaudeProvider( 'sk-ant-test' ) )->image_message( 'Describe it', 'image/png', 'QUJD' );
+
+		$this->assertSame(
+			[
+				'role'    => 'user',
+				'content' => [
+					[
+						'type'   => 'image',
+						'source' => [
+							'type'       => 'base64',
+							'media_type' => 'image/png',
+							'data'       => 'QUJD',
+						],
+					],
+					[
+						'type' => 'text',
+						'text' => 'Describe it',
+					],
+				],
+			],
+			$message
+		);
+	}
+
+	public function test_image_message_reaches_the_direct_request_body_unchanged(): void {
+		$this->mock_wpdb();
+		$captured = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured ) {
+			$captured = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'content' => [ [ 'type' => 'text', 'text' => 'ok' ] ],
+					'usage'   => [ 'input_tokens' => 1, 'output_tokens' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+		$provider = new ClaudeProvider( 'sk-ant-test' );
+		$message  = $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' );
+		$provider->complete( new CompletionRequest( messages: [ $message ] ) );
+
+		$this->assertSame( [ $message ], $captured['messages'] );
+	}
+
+	public function test_image_message_reaches_the_proxy_unchanged(): void {
+		$this->mock_wpdb();
+		Functions\when( 'get_user_meta' )->justReturn( 'free' );
+		Functions\when( 'get_option' )->justReturn( 'mock-site-token' );
+		Functions\stubs( [ '__' => fn( $str ) => $str ] );
+		$captured = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured ) {
+			$captured = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'content' => 'ok',
+					'usage'   => [ 'input_tokens' => 1, 'output_tokens' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+		$provider = new ClaudeProvider( '' );
+		$message  = $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' );
+		$provider->complete( new CompletionRequest( messages: [ $message ], metadata: [ 'feature' => 'seo' ] ) );
+
+		$this->assertSame( [ $message ], $captured['messages'] );
+	}
 }

@@ -94,6 +94,35 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Build an Anthropic user message with a base64 image block followed by the text.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text   Prompt text.
+	 * @param string $mime   Image MIME type.
+	 * @param string $base64 Base64-encoded image bytes.
+	 * @return array<string,mixed>
+	 */
+	public function image_message( string $text, string $mime, string $base64 ): ?array {
+		return [
+			'role'    => 'user',
+			'content' => [
+				[
+					'type'   => 'image',
+					'source' => [
+						'type'       => 'base64',
+						'media_type' => $mime,
+						'data'       => $base64,
+					],
+				],
+				[
+					'type' => 'text',
+					'text' => $text,
+				],
+			],
+		];
+	}
+
+	/**
 	 * Return true if the provider can handle requests for the current user.
 	 *
 	 * Available when an API key is set (direct calls), or when the site is

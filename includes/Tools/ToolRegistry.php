@@ -346,9 +346,13 @@ class ToolRegistry {
 			parameters:           [
 				'type'       => 'object',
 				'properties' => [
-					'post_id' => [
+					'post_id'        => [
 						'type'        => 'integer',
 						'description' => 'The ID of the post to optimise.',
+					],
+					'describe_image' => [
+						'type'        => 'boolean',
+						'description' => "Set to true only when the user asks to write or update the featured image's alt text. Sends the image to the AI provider.",
 					],
 				],
 				'required'   => [ 'post_id' ],

@@ -67,6 +67,7 @@ jobs:
               - '.github/workflows/analytics-export.yml'
             autofix:
               - '.github/scripts/autofix-status*'
+              - '.github/scripts/merge-gate*'
             readme_changelog:
               - 'bin/readme-changelog*'
               - '.releaserc.json'
@@ -88,6 +89,9 @@ jobs:
 
       - name: Run autofix-status tests
         run: node --test .github/scripts/autofix-status.test.mjs
+
+      - name: Run merge-gate tests
+        run: node --test .github/scripts/merge-gate.test.mjs
 
   # ── readme.txt changelog script unit tests (dependency-free, seconds) ────
   readme-changelog-tests:

@@ -1,7 +1,7 @@
 import { useMemo } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { computeDiff } from './computeDiff';
-import { toDiffRows } from './diffRows';
+import { toDiffRows, ROW_KINDS } from './diffRows';
 import { htmlToText } from './htmlToText';
 import './inline-diff.css';
 
@@ -16,7 +16,8 @@ import './inline-diff.css';
  *
  * @param {Object} props
  * @param {string} props.before Current content (block markup or HTML).
- * @param {string} props.after  Proposed content (Markdown or HTML).
+ * @param {string} props.after  Proposed content (Markdown or HTML). Treated as
+ *                              Markdown; raw HTML passthrough also works.
  * @return {Element} The diff.
  * @example
  * <InlineDiff before={ block.attributes.content } after={ suggestion } />
@@ -34,7 +35,9 @@ export default function InlineDiff( { before, after } ) {
 			aria-label={ __( 'Proposed change', 'plume' ) }
 		>
 			{ rows.map( ( row ) => {
-				if ( row.kind === 'inline' ) {
+				// ROW_KINDS.INLINE rows render with --changed, not --inline; the name
+				// reflects the data model (word-level diff), not the CSS state.
+				if ( row.kind === ROW_KINDS.INLINE ) {
 					return (
 						<div
 							key={ row.id }
@@ -58,8 +61,8 @@ export default function InlineDiff( { before, after } ) {
 				}
 
 				const srLabel = {
-					removed: __( 'Removed:', 'plume' ),
-					added: __( 'Added:', 'plume' ),
+					[ ROW_KINDS.REMOVED ]: __( 'Removed:', 'plume' ),
+					[ ROW_KINDS.ADDED ]: __( 'Added:', 'plume' ),
 				}[ row.kind ];
 
 				return (

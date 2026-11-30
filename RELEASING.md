@@ -137,10 +137,19 @@ If the deploy job fails (for example, missing secrets), fix the cause and re-run
 
 ### readme.txt and changelog
 
-`readme.txt` controls the public plugin page. semantic-release sets `Stable tag`
-and replaces `= NEXT_VERSION =` headings in the Changelog and Upgrade Notice
-sections with the real version. Before a release, add user-facing notes under a
-`= NEXT_VERSION =` heading. Plugin page images live in `wp-org-assets/`
+`readme.txt` controls the public plugin page, including its Changelog tab
+(WordPress.org does not read `CHANGELOG.md`). On every release semantic-release
+sets `Stable tag`, and `bin/readme-changelog.mjs` adds a Changelog entry built
+from the new `CHANGELOG.md` section: new features, bug fixes and performance
+items, without links, commit hashes or internal scopes (`ci`, `proxy`,
+`telemetry`, `docs` and similar). Only the latest 10 versions are kept; older
+ones stay in `CHANGELOG.md`, which the readme links to.
+
+Because the entry comes from PR titles, write PR titles a site owner would
+understand. To replace the generated text for a release, add your own notes
+under a `= NEXT_VERSION =` heading in the Changelog section: the script then
+leaves it alone and semantic-release renames the heading to the real version.
+The same heading works in Upgrade Notice. Plugin page images live in `wp-org-assets/`
 (icons, banners, `screenshot-N.png` matching the readme's Screenshots captions)
 and are synced on every deploy.
 

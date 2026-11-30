@@ -4,6 +4,8 @@ name: Merge Gate
 # squash-merges T0/T1 PRs that pass (SHA-guarded). Logic and tests:
 # .github/scripts/merge-gate.mjs (policy: .claude/rules/autonomy-policy.md).
 #
+# Setup (labels + required check): bin/setup-merge-gate.sh, run once by the owner.
+#
 # TRUST: pull_request_target runs this file and the script from the default
 # branch, so a PR cannot change its own gate. No PR code is checked out or run.
 

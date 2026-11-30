@@ -22,8 +22,10 @@ import {
 import {
 	FIXTURES,
 	claudeSseMessages,
+	geminiSseMessages,
 	nativeSse,
 	openaiSseMessages,
+	type FixtureProvider,
 } from './fixtures/provider-usage';
 import type { Env, SiteRecord, ToolParam } from '../src/types';
 
@@ -874,6 +876,68 @@ function parseEvents( text: string ): ParsedEvent[] {
 			return { event: ev.slice( 7 ), data: JSON.parse( data.slice( 6 ) ) };
 		} );
 }
+
+// ── Truncated upstream body ──────────────────────────────────────────────────
+
+describe( 'stream: an upstream body that ends before the end marker is an unbilled error', () => {
+	const truncated: Record< FixtureProvider, () => string[] > = {
+		// Everything up to, but without, message_stop.
+		claude: () => msgs( claudeSseMessages( FIXTURES.plain ).slice( 0, -1 ) ),
+		// Text and usage chunk, but no [DONE].
+		openai: () => msgs( openaiSseMessages( FIXTURES.plain ).slice( 0, -1 ) ),
+		// Text chunks, but not the finishReason chunk.
+		gemini: () => msgs( geminiSseMessages( FIXTURES.plain ).slice( 0, -1 ) ),
+	};
+
+	async function run( provider: FixtureProvider, body: string | string[] ) {
+		const errors = vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
+		stubSse( body );
+		const points: AnalyticsEngineDataPoint[] = [];
+		const env = await makeSite( { allProviders: true, points } );
+		const put = vi.spyOn( env.USAGE_KV, 'put' );
+		const { ctx, flushWaitUntil } = makeCtx();
+		const res = await worker.fetch(
+			chatRequest( { ...BASE, provider, stream: true } ),
+			env,
+			ctx
+		);
+		expect( res.status ).toBe( 200 );
+		const events = parseEvents( await res.text() );
+		await flushWaitUntil();
+		expect( only( events, 'done' ) ).toHaveLength( 0 );
+		expect( only( events, 'error' ) ).toHaveLength( 1 );
+		expect( events[ events.length - 1 ] ).toEqual( {
+			event: 'error',
+			data: {
+				code: 'provider_unavailable',
+				error: 'This AI model is temporarily unavailable.',
+			},
+		} );
+		expect( put ).not.toHaveBeenCalled();
+		expect( points ).toHaveLength( 1 );
+		expect( points[ 0 ].doubles?.[ 0 ] ).toBe( 503 );
+		expect( points[ 0 ].blobs?.[ 5 ] ).toBe( 'upstream_error' );
+		expect( points[ 0 ].blobs?.[ 6 ] ).toBe( 'upstream_stream' );
+		expect( errors ).toHaveBeenCalledWith( 'stream: upstream error', expect.anything() );
+		return events;
+	}
+
+	it.each( [ 'claude', 'openai', 'gemini' ] as const )(
+		'%s: body closes without the end marker',
+		async ( provider ) => {
+			const events = await run( provider, truncated[ provider ]() );
+			expect( only( events, 'text' ).length ).toBeGreaterThan( 0 );
+		}
+	);
+
+	it.each( [ 'claude', 'openai', 'gemini' ] as const )(
+		'%s: empty body',
+		async ( provider ) => {
+			const events = await run( provider, [] );
+			expect( only( events, 'text' ) ).toHaveLength( 0 );
+		}
+	);
+} );
 
 // ── Usage write failure ──────────────────────────────────────────────────────
 

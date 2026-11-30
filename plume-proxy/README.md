@@ -192,6 +192,11 @@ Wire format (one SSE message per event, `data` is JSON):
 | `done` | the JSON reply body | Exactly what the same request without `stream` returns. |
 | `error` | `{ code, error }` | `provider_unavailable` or `internal_error`. Terminal: no `done` follows. |
 
+`done` is authoritative. The streamed `text` is a live preview only: for a Gemini reply that
+holds both text and a function call, `done.content` is `''` (exactly as the JSON reply drops the
+text) although the text was streamed. The plugin (S2b) must store and render the reply from
+`done`, never from the concatenated `text` deltas.
+
 Billing:
 
 - A completed stream is billed by the same code on the same usage numbers as the
@@ -206,7 +211,9 @@ Billing:
 - A stopped `generator` is billed by its tokens, never more than its flat 10
   credits (owner decision Q1). A completed one costs the flat 10.
 - An upstream failure after the stream started is not billed, like a failed JSON
-  call. The metric records `upstream_stream` (status 503).
+  call. The metric records `upstream_stream` (status 503). This includes a body that
+  ends before the provider's end marker (Claude `message_stop`, OpenAI `[DONE]`,
+  Gemini `finishReason`): it gets an `error` event and never `done`.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
 - The rate-limit read happens before the stream and the usage write after it, so a

@@ -317,7 +317,10 @@ export interface PartialUsage {
 export interface Accumulator {
 	/** Characters of text and tool arguments produced so far. */
 	readonly streamedChars: number;
-	/** True once the provider's own end marker has arrived. */
+	/**
+	 * True once the provider's own end marker has arrived (Claude message_stop,
+	 * OpenAI [DONE], Gemini finishReason). A body that ends before it is an error.
+	 */
 	readonly ended: boolean;
 	/** True once the provider has reported real usage (no estimate needed). */
 	readonly usageKnown: boolean;
@@ -762,8 +765,15 @@ export class GeminiAccumulator implements Accumulator {
 			this.usageMetadata = data.usageMetadata as Record< string, unknown >;
 		}
 		const candidates = Array.isArray( data.candidates ) ? data.candidates : [];
-		const content = ( candidates[ 0 ] as { content?: { parts?: unknown } } | undefined )
-			?.content;
+		const candidate = candidates[ 0 ] as
+			| { content?: { parts?: unknown }; finishReason?: unknown }
+			| undefined;
+		// Gemini's SSE has no sentinel; the chunk carrying finishReason (with the
+		// final usageMetadata) is the last one.
+		if ( candidate?.finishReason ) {
+			this.ended = true;
+		}
+		const content = candidate?.content;
 		const parts = Array.isArray( content?.parts )
 			? ( content.parts as GeminiPart[] )
 			: [];
@@ -969,9 +979,9 @@ export function createUpstreamStream( opts: StreamerOptions ): UpstreamStream {
 							return;
 						}
 						if ( msg === null ) {
-							settle( { kind: 'complete', final: completeFinal() } );
-							controller.close();
-							return;
+							// The body ended before the provider's end marker: a truncated
+							// reply, handled like the JSON path's failed call (503, unbilled).
+							throw new UpstreamStreamError( 'upstream body ended early' );
 						}
 						const wire = acc.push( msg );
 						for ( const ev of wire ) {

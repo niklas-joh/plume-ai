@@ -56,8 +56,12 @@ class TierSyncTest extends TestCase {
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->alias( fn( string $key, $default = false ) => $this->options[ $key ] ?? $default );
+		// Like WordPress: false when the value is unchanged.
 		Functions\when( 'update_option' )->alias(
 			function ( string $key, $value ) {
+				if ( array_key_exists( $key, $this->options ) && $this->options[ $key ] === $value ) {
+					return false;
+				}
 				$this->options[ $key ] = $value;
 				return true;
 			}
@@ -167,7 +171,6 @@ class TierSyncTest extends TestCase {
 
 	public function test_plume_screen_adopts_a_new_tier_and_clears_caches(): void {
 		$this->stub_config( '{"tier":"pro_managed"}' );
-		$fired = 0;
 		Monkey\Actions\expectDone( 'plume_tier_changed' )->once()->with( 'pro_managed' );
 
 		TierSync::on_current_screen( $this->screen( 'toplevel_page_plume' ) );
@@ -177,7 +180,6 @@ class TierSyncTest extends TestCase {
 		$this->assertContains( 'plume_credit_limit_pro_managed', $this->deleted );
 		$this->assertContains( 'plume_credit_limit_free', $this->deleted );
 		$this->assertContains( 'plume_managed_catalogue_pro_managed', $this->deleted );
-		$this->assertSame( 0, $fired );
 	}
 
 	public function test_unchanged_tier_writes_nothing_but_the_transient(): void {
@@ -190,14 +192,34 @@ class TierSyncTest extends TestCase {
 		$this->assertSame( 1, $this->transients[ TierSync::TRANSIENT ] );
 	}
 
-	public function test_unverified_paid_tier_is_written_again_so_it_is_signed(): void {
-		$this->options[ TierManager::SITE_OPTION ]              = 'pro_managed';
-		$this->options['plume_tier_sync_secret']                = 'secret';
+	public function test_unverified_paid_tier_is_signed_when_the_worker_confirms_it(): void {
+		$this->options[ TierManager::SITE_OPTION ] = 'pro_managed';
+		$this->options['plume_tier_sync_secret']   = 'secret';
 		$this->stub_config( '{"tier":"pro_managed"}' );
+		Monkey\Actions\expectDone( 'plume_tier_changed' )->never();
 
 		$this->assertSame( 'free', TierManager::get_user_tier() );
 		$this->assertSame( 'pro_managed', TierSync::sync() );
 		$this->assertSame( 'pro_managed', TierManager::get_user_tier() );
+		$this->assertSame( 1, $this->transients[ TierSync::TRANSIENT ] );
+	}
+
+	public function test_failed_screen_sync_backs_off_for_an_hour(): void {
+		$this->stub_config( 'oops', 500 );
+
+		TierSync::on_current_screen( $this->screen( 'toplevel_page_plume' ) );
+
+		$this->assertSame( 1, $this->transients[ TierSync::FAILURE_TRANSIENT ] );
+		$this->assertArrayNotHasKey( TierSync::TRANSIENT, $this->transients );
+	}
+
+	public function test_recent_failure_makes_no_request(): void {
+		$this->transients[ TierSync::FAILURE_TRANSIENT ] = 1;
+		Functions\expect( 'wp_remote_get' )->never();
+
+		TierSync::on_current_screen( $this->screen( 'toplevel_page_plume' ) );
+
+		$this->addToAssertionCount( 1 );
 	}
 
 	public function test_worker_downgrade_is_adopted(): void {

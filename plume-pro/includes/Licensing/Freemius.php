@@ -170,8 +170,20 @@ final class Freemius {
 			$fs->add_filter( "permission_{$permission}_default", '__return_false' );
 		}
 		$fs->add_filter( 'show_deactivation_feedback_form', '__return_false' );
+		// Without a bundled icon the SDK copies or downloads one into its own folder.
+		$fs->add_filter( 'plugin_icon', [ self::class, 'icon_path' ] );
 		$fs->add_action( 'after_uninstall', [ Plugin::class, 'uninstall' ] );
 		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
+	}
+
+	/**
+	 * Local path of the icon shown on the SDK's licence screens.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function icon_path(): string {
+		return PLUME_PRO_DIR . 'assets/img/plume-pro-icon.png';
 	}
 
 	/**

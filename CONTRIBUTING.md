@@ -11,6 +11,7 @@
 
 ```bash
 composer install
+composer install --working-dir=plume-pro
 npm install
 npx playwright install chromium
 ```

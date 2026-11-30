@@ -85,6 +85,8 @@ class FreemiusTest extends TestCase {
 			$this->assertSame( '__return_false', $fs->filters[ "permission_{$permission}_default" ] );
 		}
 		$this->assertSame( '__return_false', $fs->filters['show_deactivation_feedback_form'] );
+		$this->assertSame( [ Freemius::class, 'icon_path' ], $fs->filters['plugin_icon'] );
+		$this->assertFileExists( Freemius::icon_path() );
 		$this->assertSame( [ \Plume\Pro\Core\Plugin::class, 'uninstall' ], $fs->actions['after_uninstall'] );
 	}
 }

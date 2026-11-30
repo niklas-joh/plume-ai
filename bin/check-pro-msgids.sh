@@ -5,6 +5,8 @@
 # Make the free POT with `wp i18n make-pot ... --ignore-domain` so a Pro string that
 # leaked into free code is caught whatever text domain it carries. Plugin header
 # entries ("Author of the plugin" and so on) are skipped: both plugins share an author.
+# This also skips the Pro plugin name "Plume Pro" when it only comes from the header;
+# that is intentional, as the free plugin may name the add-on in its own strings.
 set -euo pipefail
 
 PRO_POT="${1:?Usage: check-pro-msgids.sh <plume-pro.pot> <free.pot>}"

@@ -37,6 +37,14 @@ final class TierSync {
 	public const TRANSIENT = 'plume_tier_synced';
 
 	/**
+	 * Transient that holds back the screen-load sync for an hour after a failed sync,
+	 * so an unreachable Worker is not asked again on every Plume screen.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const FAILURE_TRANSIENT = 'plume_tier_sync_failed';
+
+	/**
 	 * Hook the sync onto Plume admin screen loads.
 	 *
 	 * Deliberately not on `init`, the front end or a cron event: the site only talks to
@@ -60,10 +68,14 @@ final class TierSync {
 		if ( ! is_object( $screen ) || ! isset( $screen->id ) || ! self::is_plume_screen( (string) $screen->id ) ) {
 			return;
 		}
-		if ( ! SiteRegistration::is_registered() || false !== get_transient( self::TRANSIENT ) ) {
+		if ( ! SiteRegistration::is_registered()
+			|| false !== get_transient( self::TRANSIENT )
+			|| false !== get_transient( self::FAILURE_TRANSIENT ) ) {
 			return;
 		}
-		self::sync();
+		if ( is_wp_error( self::sync() ) ) {
+			set_transient( self::FAILURE_TRANSIENT, 1, HOUR_IN_SECONDS );
+		}
 	}
 
 	/**
@@ -86,8 +98,8 @@ final class TierSync {
 	 * Read the Worker's tier for this site and adopt it when it differs locally.
 	 *
 	 * Compared with both the raw option and the resolved tier: a paid tier whose
-	 * signature does not verify resolves to 'free' locally, and writing the Worker's
-	 * tier again through TierManager re-signs it.
+	 * signature does not verify resolves to 'free' locally, so when the Worker confirms
+	 * the stored tier its signature is written again.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string|WP_Error The tier the site now holds, or an error when the site is
@@ -108,8 +120,14 @@ final class TierSync {
 		}
 
 		$stored = (string) get_option( TierManager::SITE_OPTION, 'free' );
-		if ( $stored !== $tier || TierManager::get_user_tier() !== $tier ) {
+		if ( $stored !== $tier ) {
 			if ( ! TierManager::set_site_tier( $tier ) ) {
+				return new WP_Error( 'tier_not_saved', __( 'The plan for this site could not be saved.', 'plume' ) );
+			}
+			self::flush_tier_caches();
+		} elseif ( TierManager::get_user_tier() !== $tier ) {
+			// Same tier, but its signature is missing or stale: the Worker just confirmed it.
+			if ( ! TierManager::sign_site_tier() ) {
 				return new WP_Error( 'tier_not_saved', __( 'The plan for this site could not be saved.', 'plume' ) );
 			}
 			self::flush_tier_caches();

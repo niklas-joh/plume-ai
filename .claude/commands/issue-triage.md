@@ -1,6 +1,6 @@
 ---
 name: issue-triage
-description: Triage all open GitHub issues, classify by effort and priority, group into atomic PRs, draft a concrete implementation plan per group, run a dual parallel review of that plan, apply the tiered approval gate (T0/T1 proceed on reviewer approval, T2 waits for Niklas), then implement.
+description: Triage all open GitHub issues, classify by effort and priority, group into atomic PRs, draft a concrete implementation plan per group, run a dual parallel review of that plan, apply the tiered approval gate (T0/T1 proceed on reviewer approval, T2 waits for the owner), then implement.
 ---
 
 # Issue triage and implementation
@@ -272,8 +272,8 @@ Write the plan as a comment on a tracking issue titled `Triage <date>`, or in th
 
 **Gate:**
 - **T0/T1 groups** go to Phase 7 once both reviewers' verdicts are LGTM (after revisions). Add the engineering-manager and executive persona verdicts for T1, and security-reviewer/cfo where the policy requires them. Do not wait for a reply.
-- **T2 groups** (releases, licensing/credits/pricing, migrations, deletions, secrets, workflow permissions): don't implement them. Label the issues `needs-niklas`, list them in the tracking issue and stop for those groups only.
-- **Interactive mode:** if Niklas is in the session and asks to review the plan first, wait for him.
+- **T2 groups** (releases, licensing/credits/pricing, migrations, deletions, secrets, workflow permissions): don't implement them. Label the issues `needs-owner`, list them in the tracking issue and stop for those groups only.
+- **Interactive mode:** if the owner is in the session and asks to review the plan first, wait for them.
 
 ---
 

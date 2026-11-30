@@ -40,7 +40,10 @@ the compiled `assets/` whenever `src/` files are committed. No manual build step
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
 - Include a short summary and a test plan in the PR body.
-- Merging follows `.claude/rules/autonomy-policy.md`: T0/T1 PRs may auto-merge (squash) once CI and the gate personas pass. T2 PRs (releases, payments/licensing/credits/pricing, migrations, deletions, secrets, CI permissions) are labelled `needs-owner` and never self-merged.
+- Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
+  - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline) must be `risk:t2`.
+  - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once the required CI checks are green it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
+  - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
 
 ### Commit Message Convention
 
@@ -108,7 +111,7 @@ without explicit user instruction.
 
 1. All PRs target `main` directly and are merged as **squash merges**.
    The squash commit message = the PR title, which must be a valid Conventional Commit.
-2. Every push to `main` triggers `release.yml`, which runs `npx semantic-release`.
+2. `release.yml` runs `npx semantic-release` on a schedule (**Fridays 10:00 UTC**) or by manual dispatch. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the Worker to production on every push to `main` that touches `plume-proxy/`, which is why such PRs are T2.
 3. `semantic-release` reads commit messages since the last `vX.Y.Z` tag to determine
    whether a release is warranted and what version bump to apply:
    - `feat(scope):` → minor bump
@@ -127,7 +130,7 @@ without explicit user instruction.
 
 - **NEVER bump versions manually** (no `sed`, no `npm version`, no hand-editing version strings).
   `semantic-release` owns all version state.
-- **NEVER push `v*` tags directly.** Tags are created by `semantic-release` on merge to `main`.
+- **NEVER push `v*` tags directly.** Tags are created by `semantic-release` during the scheduled release.
 - **NEVER trigger `release.yml`** or any release workflow without explicit user instruction.
 - The `[skip ci]` commit that `semantic-release` pushes back must never be amended or force-pushed.
 

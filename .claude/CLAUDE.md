@@ -40,7 +40,7 @@ the compiled `assets/` whenever `src/` files are committed. No manual build step
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
 - Include a short summary and a test plan in the PR body.
-- Request review before merging — do not self-merge without explicit user instruction.
+- Merging follows `.claude/rules/autonomy-policy.md`: T0/T1 PRs may auto-merge (squash) once CI and the gate personas pass. T2 PRs (releases, payments/licensing/credits/pricing, migrations, deletions, secrets, CI permissions) are labelled `needs-owner` and never self-merged.
 
 ### Commit Message Convention
 

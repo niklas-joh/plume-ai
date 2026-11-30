@@ -1,7 +1,7 @@
 # WordPress Development Profile — AI Agent Instructions (Plume)
 
 > This is the WordPress development profile for the `plume-ai` plugin repo.
-> Core skills (brainstorming, TDD, debugging, git worktrees, etc.) are in `.agents/_core/skills/`.
+> Core skills (brainstorming, TDD, debugging, git worktrees, etc.) are embedded as slash commands in `.claude/commands/` (source: `.agents/_core/skills/`).
 > Repo-specific git/PR/release rules are in `.claude/CLAUDE.md` — this file covers the
 > development pipeline and environment topology.
 >
@@ -16,14 +16,15 @@
 
 ## Mandatory Development Pipeline
 
-**Every coding request — no exceptions — must follow this pipeline. Never write code without an approved plan.**
+**Every coding request — no exceptions — must follow this pipeline. Never write code without a plan that passed its approval gate.**
 
 ```
 1. wordpress-planner             → draft implementation plan
 2. wordpress-standards-validator → validate plan against WP standards + block-first rules
        ↓ REVISE if rejected (back to step 1)
        ↓ APPROVED
-3. ⛔ HUMAN APPROVAL             → present plan to user, wait for explicit go-ahead
+3. ✅ APPROVAL GATE              → tier the task (T0/T1/T2) per .claude/rules/autonomy-policy.md;
+                                    T0/T1 continue once the gate personas APPROVE, T2 waits for the owner
 4. wordpress-coder               → implement approved plan locally
 5. wordpress-reviewer            → review against wp-env / the companion blog install
        ↓ FAIL → back to step 4 with reviewer findings
@@ -33,12 +34,14 @@
 ```
 
 Role definitions: `.claude/agents/{task-orchestrator,wordpress-planner,wordpress-standards-validator,wordpress-coder,wordpress-reviewer}.md`.
+Approval tiers: `.claude/rules/autonomy-policy.md`. Gate personas: `.claude/personas/` (engineering-manager, security-reviewer, cfo, executive).
+Stack-specific review rules for the personas: "Coding Conventions" below, plus `phpcs`, `phpstan` and Plugin Check results as evidence.
 
 **Shortcuts are not permitted:**
 - Never skip the planner because a task "seems small"
 - Never skip the validator because a plan "looks fine"
-- Never write a single line of production code before human approval
-- Never merge without a reviewer sign-off
+- Never write a single line of production code before the approval gate for the task's tier has passed
+- Never merge without a reviewer sign-off (the gate personas' `VERDICT: APPROVE` lines for T0/T1)
 
 ---
 
@@ -100,7 +103,7 @@ Never write these to the repo root.
 
 ## Core Skills
 
-Available in `.agents/_core/skills/`: brainstorming, dispatching-parallel-agents,
+Available as slash commands in `.claude/commands/`: brainstorming, dispatching-parallel-agents,
 executing-plans, finishing-a-development-branch, receiving-code-review,
 requesting-code-review, subagent-driven-development, systematic-debugging,
 test-driven-development, using-git-worktrees, using-superpowers,

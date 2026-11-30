@@ -14,8 +14,8 @@ This workflow dictates the accelerated sequence for handling bugs on `blog.njoha
    - Analyze error logs or staging to determine the root cause.
    - Draft a minimal plan to patch the issue in `/plans/`.
    - Handoff -> State: `status: plan_review`, Owner: `reviewer` or `human`.
-3. **Approval (Human):**
-   - If the patch touches database columns or core functionality, human approval is mandatory. Small CSS/logic fixes require it as a general rule, but they are fast-tracked.
+3. **Approval gate (tiered):**
+   - Apply the approval gate from `.claude/rules/autonomy-policy.md`. Patches touching database columns, licensing/billing or other T2 areas wait for the owner; T0/T1 fixes proceed once the gate personas APPROVE.
    - Handoff -> State: `status: approved`, Owner: `coder`.
 4. **Fix Configuration (Coder):**
    - **Coder** writes the fix locally   - Pushes code to GitHub.

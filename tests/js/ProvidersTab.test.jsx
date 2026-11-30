@@ -331,7 +331,7 @@ describe( 'ProvidersTab', () => {
 				data: { provider: 'openai', api_key: 'sk-good' },
 			} );
 			expect( saveSettings ).toHaveBeenCalledWith( {
-				api_keys: { ...NO_KEYS, openai: 'sk-good' },
+				api_keys: { openai: 'sk-good' },
 			} );
 			expect( container.textContent ).toContain(
 				'Key verified and saved.'
@@ -369,7 +369,7 @@ describe( 'ProvidersTab', () => {
 			await typeKeyAndSave( 'OpenAI', 'sk-unknown' );
 
 			expect( saveSettings ).toHaveBeenCalledWith( {
-				api_keys: { ...NO_KEYS, openai: 'sk-unknown' },
+				api_keys: { openai: 'sk-unknown' },
 			} );
 			expect(
 				container.querySelector( '.plume-key-status--warning' )
@@ -478,7 +478,7 @@ describe( 'ProvidersTab', () => {
 			await click( buttonIn( dialog, 'Remove key' ) );
 
 			expect( saveSettings ).toHaveBeenCalledWith( {
-				api_keys: { ...NO_KEYS, openai: '' },
+				api_keys: { openai: '' },
 			} );
 			expect( apiFetch ).not.toHaveBeenCalled();
 			expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();

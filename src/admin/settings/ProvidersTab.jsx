@@ -99,7 +99,9 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const defaultProviderName = PROVIDER_OPTIONS.find(
 		( option ) => option.value === defaultProvider
 	)?.label;
-	const hasAnyOwnKey = MANAGED_CAPABLE.some( ( id ) => !! effectiveApiKeys[ id ] );
+	const hasAnyOwnKey = MANAGED_CAPABLE.some(
+		( id ) => !! effectiveApiKeys[ id ]
+	);
 
 	function handleKeyChange( provider, value ) {
 		setDirty( ( prev ) => ( { ...prev, [ provider ]: value } ) );

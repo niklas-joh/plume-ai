@@ -133,11 +133,11 @@ class ProviderSettings {
 		if ( ! isset( self::ENV_VARS[ $provider ] ) ) {
 			return '';
 		}
-		if ( '' !== $this->env_key( $provider ) ) {
+		$env = $this->env_key( $provider );
+		if ( '' !== $env ) {
 			return 'env';
 		}
-		// With no environment key, get_api_key() returns the decrypted stored key.
-		return '' !== $this->get_api_key( $provider ) ? 'stored' : '';
+		return isset( $this->keys[ $provider ] ) ? 'stored' : '';
 	}
 
 	/**

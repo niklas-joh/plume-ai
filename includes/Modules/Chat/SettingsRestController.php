@@ -81,6 +81,14 @@ class SettingsRestController {
 
 		$image_provider = sanitize_text_field( (string) get_option( 'plume_image_provider', '' ) );
 
+		$api_keys        = [];
+		$api_key_sources = [];
+		foreach ( ProviderFactory::PROXY_CAPABLE as $p ) {
+			$api_keys[ $p ]        = $this->mask_key( $provider_settings->has_key( $p ) );
+			$api_key_sources[ $p ] = $provider_settings->key_source( $p );
+		}
+		$api_keys['ollama_url'] = sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) );
+
 		$data = [
 			'default_provider'     => sanitize_text_field( (string) get_option( 'plume_default_provider', 'claude' ) ),
 			// An unset option means Gemini (ProviderFactory::make_image_provider()). Report
@@ -90,19 +98,10 @@ class SettingsRestController {
 			'site_voice'           => sanitize_textarea_field( SiteVoice::get_free_text() ),
 			// From the registry, so modules never saved report their default state.
 			'enabled_modules'      => array_keys( array_filter( ( new \Plume\Core\ModuleRegistry() )->get_all() ) ),
-			'api_keys'             => [
-				'claude'     => $this->mask_key( $provider_settings->has_key( 'claude' ) ),
-				'openai'     => $this->mask_key( $provider_settings->has_key( 'openai' ) ),
-				'gemini'     => $this->mask_key( $provider_settings->has_key( 'gemini' ) ),
-				'ollama_url' => sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) ),
-			],
+			'api_keys'             => $api_keys,
 			// Where each key comes from: 'env', 'stored' or ''. The screen hides Remove
 			// for an 'env' key, which only the server can change.
-			'api_key_sources'      => [
-				'claude' => $provider_settings->key_source( 'claude' ),
-				'openai' => $provider_settings->key_source( 'openai' ),
-				'gemini' => $provider_settings->key_source( 'gemini' ),
-			],
+			'api_key_sources'      => $api_key_sources,
 			'allowed_post_types'   => \get_option( 'plume_allowed_post_types', [ 'post', 'page' ] ),
 			'available_post_types' => $this->get_public_post_types(),
 			'enable_write_tools'   => (bool) \get_option( 'plume_enable_write_tools', true ),

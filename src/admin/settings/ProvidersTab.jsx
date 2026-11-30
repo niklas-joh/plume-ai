@@ -62,6 +62,10 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const apiKeys = settings?.api_keys ?? {};
 	const keySources = settings?.api_key_sources ?? {};
 	const [ dirty, setDirty ] = useState( {} ); // { [provider]: string }
+	// Local mask overrides: after a save, store '••••••' here so the plaintext
+	// never lingers in shared settings state between re-renders.
+	const [ overrideMasks, setOverrideMasks ] = useState( {} ); // { [provider]: '••••••' }
+	const effectiveApiKeys = { ...apiKeys, ...overrideMasks };
 	// Per-provider result of the last save: { type: 'success'|'warning'|'error', text }.
 	const [ keyStatus, setKeyStatus ] = useState( {} );
 	// Slug of the provider whose key is being checked right now, or null.
@@ -72,12 +76,12 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const keyInputs = useRef( {} );
 
 	const managed = settings?.managed_providers;
-	// `apiKeys[ id ]` is a mask string when a key is set (SettingsRestController).
+	// `effectiveApiKeys[ id ]` is a mask string when a key is set (SettingsRestController).
 	const needsOwnKey = ( id ) =>
 		Array.isArray( managed ) &&
 		MANAGED_CAPABLE.includes( id ) &&
 		! managed.includes( id ) &&
-		! apiKeys[ id ];
+		! effectiveApiKeys[ id ];
 	const providerOptions = PROVIDER_OPTIONS.map( ( option ) =>
 		needsOwnKey( option.value )
 			? {
@@ -95,7 +99,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const defaultProviderName = PROVIDER_OPTIONS.find(
 		( option ) => option.value === defaultProvider
 	)?.label;
-	const hasAnyOwnKey = MANAGED_CAPABLE.some( ( id ) => !! apiKeys[ id ] );
+	const hasAnyOwnKey = MANAGED_CAPABLE.some( ( id ) => !! effectiveApiKeys[ id ] );
 
 	function handleKeyChange( provider, value ) {
 		setDirty( ( prev ) => ( { ...prev, [ provider ]: value } ) );
@@ -153,13 +157,15 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 		setVerifying( null );
 
 		const saved = await saveSettings( {
-			api_keys: { ...apiKeys, [ provider ]: value },
+			api_keys: { [ provider ]: value },
 		} );
 		// SettingsApp reports a failed save in its own notice.
 		if ( saved === false ) {
 			return;
 		}
 
+		// Replace plaintext in shared state with the mask so it doesn't linger.
+		setOverrideMasks( ( prev ) => ( { ...prev, [ provider ]: '••••••' } ) );
 		setDirty( ( prev ) => {
 			const next = { ...prev };
 			delete next[ provider ];
@@ -201,13 +207,18 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 		setStatus( provider, null );
 
 		const saved = await saveSettings( {
-			api_keys: { ...apiKeys, [ provider ]: '' },
+			api_keys: { [ provider ]: '' },
 		} );
 		// SettingsApp reports a failed save in its own notice.
 		if ( saved === false ) {
 			return;
 		}
 
+		setOverrideMasks( ( prev ) => {
+			const next = { ...prev };
+			delete next[ provider ];
+			return next;
+		} );
 		setDirty( ( prev ) => {
 			const next = { ...prev };
 			delete next[ provider ];
@@ -326,7 +337,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 									type="password"
 									value={ dirty[ id ] ?? '' }
 									placeholder={
-										apiKeys[ id ]
+										effectiveApiKeys[ id ]
 											? '••••••••••••'
 											: __( 'Enter API key…', 'plume' )
 									}
@@ -363,7 +374,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 								>
 									{ saveLabel( id ) }
 								</Button>
-								{ apiKeys[ id ] && ! isEnvKey && (
+								{ effectiveApiKeys[ id ] && ! isEnvKey && (
 									<Button
 										variant="secondary"
 										isDestructive

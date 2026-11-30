@@ -115,7 +115,7 @@ final class Plugin {
 			wp_delete_post( (int) $job_id, true );
 		}
 
-		foreach ( _get_cron_array() as $events ) {
+		foreach ( (array) _get_cron_array() as $events ) {
 			foreach ( array_keys( (array) $events ) as $hook ) {
 				if ( str_starts_with( (string) $hook, 'plume_pro_' ) ) {
 					wp_unschedule_hook( (string) $hook );

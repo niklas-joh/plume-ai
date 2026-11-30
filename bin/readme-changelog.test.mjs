@@ -298,7 +298,7 @@ test( 'parseChangelogLines never publishes text from inside or around a comment'
 test( 'parseChangelogLines keeps notes with bare < or > (comparison operators)', () => {
 	assert.deepEqual(
 		parseChangelogLines( 'fix: msg\n\nChangelog: Credits < 10 now warn' ),
-		[ 'Credits < 10 now warn' ]
+		[ 'Credits &lt; 10 now warn' ]
 	);
 } );
 
@@ -311,4 +311,24 @@ test( 'parseChangelogLines: unclosed <!-- suppresses all subsequent Changelog: l
 		'Changelog: still suppressed',
 	].join( '\n' );
 	assert.equal( parseChangelogLines( body ), null );
+} );
+
+test( 'parseChangelogLines never lets a leftover < form markup', () => {
+	assert.deepEqual(
+		parseChangelogLines(
+			'x\n\nChangelog: Fixed <<b>img src=x onerror=alert(1) in a note'
+		),
+		[ 'Fixed img src=x onerror=alert(1) in a note' ]
+	);
+	// An unclosed tag has no ">" to strip against, so it is encoded instead.
+	assert.deepEqual(
+		parseChangelogLines(
+			'x\n\nChangelog: Fixed <img src=x onerror=alert(1)'
+		),
+		[ 'Fixed &lt;img src=x onerror=alert(1)' ]
+	);
+	assert.deepEqual(
+		parseChangelogLines( 'x\n\nChangelog: <scr<b>ipt>alert(1)</script>' ),
+		[ 'Ipt&gt;alert(1)' ]
+	);
 } );

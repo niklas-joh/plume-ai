@@ -122,8 +122,14 @@ export function parseChangelogLines( message ) {
 			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
 		);
 		if ( match && match[ 1 ] ) {
-			// Strip HTML tags; bare < or > (e.g. comparison operators) are fine in plain text.
-			const stripped = match[ 1 ].replace( /<[^>]*>/g, '' ).trim();
+			// Strip HTML tags, then encode any < or > left over, so a bare
+			// "<" (e.g. "Credits < 10") still reads correctly but can never
+			// pair with a later ">" in readme.txt to form markup.
+			const stripped = match[ 1 ]
+				.replace( /<[^>]*>/g, '' )
+				.replace( /</g, '&lt;' )
+				.replace( />/g, '&gt;' )
+				.trim();
 			if ( stripped ) {
 				notes.push( stripped );
 			}

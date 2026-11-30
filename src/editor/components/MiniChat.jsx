@@ -55,6 +55,8 @@ export default function MiniChat( { postId } ) {
 	const [ isRestoring, setIsRestoring ] = useState( !! postId );
 	const [ restoreError, setRestoreError ] = useState( false );
 	const listRef = useRef( null );
+	// Shared staleness guard: set to false on unmount so both the mount path and retry bail out.
+	const activeRestoreRef = useRef( false );
 	const {
 		creditStatus,
 		updateFrom: updateCreditStatus,
@@ -108,10 +110,10 @@ export default function MiniChat( { postId } ) {
 	}
 
 	useEffect( () => {
-		let active = true; // A late reply for a post we left must not land here.
-		restore( () => active );
+		activeRestoreRef.current = true;
+		restore( () => activeRestoreRef.current );
 		return () => {
-			active = false;
+			activeRestoreRef.current = false;
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- restore() reads only postId.
 	}, [ postId ] );
@@ -119,7 +121,8 @@ export default function MiniChat( { postId } ) {
 	function retry() {
 		setRestoreError( false );
 		setIsRestoring( true );
-		restore( () => true );
+		activeRestoreRef.current = true;
+		restore( () => activeRestoreRef.current );
 	}
 
 	async function send() {

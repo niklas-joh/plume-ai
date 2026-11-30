@@ -27,10 +27,11 @@ class Schema {
 	 * so maybe_upgrade() re-runs dbDelta on sites that updated without re-activating.
 	 *
 	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
+	 * 3: conversations composite index user_post (user_id, post_id) for post-filtered queries.
 	 *
 	 * @since 2.3.0
 	 */
-	public const DB_VERSION = 2;
+	public const DB_VERSION = 3;
 
 	/**
 	 * Option holding the DB_VERSION the tables were last created or upgraded with.
@@ -89,7 +90,8 @@ class Schema {
             title      VARCHAR(255)             DEFAULT NULL,
             post_id    BIGINT UNSIGNED          DEFAULT NULL,
             PRIMARY KEY (id),
-            KEY user_id (user_id)
+            KEY user_id (user_id),
+            KEY user_post (user_id, post_id)
         ) {$charset};"
 		);
 

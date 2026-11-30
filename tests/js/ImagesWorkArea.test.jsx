@@ -17,6 +17,7 @@ global.window.plumeData = {
 	settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
 };
 const ImagesWorkArea = require( '../../src/images/ImagesWorkArea' ).default;
+const { ImageLookContext } = require( '../../src/images/lookContext' );
 
 jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
@@ -376,5 +377,170 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 			[ DRAFT_A, DRAFT_B ]
 		);
 		expect( onClose ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+const LOOK_PRESETS = [
+	{ slug: 'editorial', label: 'Editorial illustration' },
+	{ slug: 'photo', label: 'Photo' },
+];
+
+describe( 'ImagesWorkArea — studio layout', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockImplementation( ( { url } ) => {
+			if ( url.endsWith( '/images/generate' ) ) {
+				return Promise.resolve( {
+					images: [
+						{
+							draft_id: 'c'.repeat( 32 ),
+							url: 'http://example.test/c.png',
+						},
+					],
+				} );
+			}
+			return Promise.resolve( {} );
+		} );
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData.promptMaxLength;
+	} );
+
+	const render = async ( preset = 'editorial' ) => {
+		await act( async () => {
+			root.render(
+				<ImageLookContext.Provider
+					value={ {
+						look: { preset, use_palette: true },
+						presets: LOOK_PRESETS,
+					} }
+				>
+					<ImagesWorkArea
+						post={ POST }
+						onClose={ jest.fn() }
+						onUpdate={ jest.fn() }
+					/>
+				</ImageLookContext.Provider>
+			);
+		} );
+	};
+
+	const type = async ( text ) => {
+		const textarea = container.querySelector( '.plume-prompt-input' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( textarea, text );
+			textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	};
+
+	const buttonByText = ( text ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( text )
+		);
+
+	it( 'names the Look in use', async () => {
+		await render();
+		expect( container.textContent ).toContain(
+			'Look: Editorial illustration'
+		);
+	} );
+
+	it( 'says Look: None when no Look is set', async () => {
+		await render( '' );
+		expect( container.textContent ).toContain( 'Look: None' );
+	} );
+
+	it( 'labels the prompt box', async () => {
+		await render();
+		const textarea = container.querySelector( '.plume-prompt-input' );
+		const label = container.querySelector( `label[for="${ textarea.id }"]` );
+		expect( label.textContent ).toBe( 'What should the image show?' );
+	} );
+
+	it( 'keeps Advanced closed by default and still controls count and ratio', async () => {
+		await render();
+		const details = container.querySelector( 'details.plume-images-advanced' );
+		expect( details.open ).toBe( false );
+		expect( details.querySelector( 'summary' ).textContent ).toBe( 'Advanced' );
+
+		await act( async () => {
+			Array.from( details.querySelectorAll( '.plume-pill' ) )
+				.find( ( b ) => '3' === b.textContent )
+				.click();
+		} );
+		const select = details.querySelector( 'select' );
+		await act( async () => {
+			select.value = '1:1';
+			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+		await type( 'A sunset over mountains' );
+		await act( async () => {
+			buttonByText( 'Generate' ).click();
+		} );
+
+		const calls = apiFetch.mock.calls
+			.map( ( [ arg ] ) => arg )
+			.filter( ( arg ) => arg.url.endsWith( '/images/generate' ) );
+		expect( calls ).toHaveLength( 3 );
+		expect( calls.every( ( c ) => '1:1' === c.data.aspect_ratio ) ).toBe( true );
+	} );
+
+	it( 'labels each result tile as Generated', async () => {
+		await render();
+		await type( 'A sunset over mountains' );
+		await act( async () => {
+			buttonByText( 'Generate' ).click();
+		} );
+
+		const labels = container.querySelectorAll( '.plume-image-source' );
+		expect( labels ).toHaveLength( 2 );
+		expect( labels[ 0 ].textContent ).toBe( 'Generated' );
+	} );
+
+	it( 'explains that nothing is saved until an image is chosen', async () => {
+		await render();
+		expect( container.textContent ).toContain(
+			'Nothing is added to your media library until you choose an image.'
+		);
+	} );
+
+	it( 'no longer carries the Edit post link', async () => {
+		await render();
+		expect( container.textContent ).not.toContain( 'Edit post' );
+	} );
+
+	it( 'caps the prompt at plumeData.promptMaxLength', async () => {
+		window.plumeData.promptMaxLength = 4000;
+		await render();
+		expect( container.querySelector( '.plume-prompt-input' ).maxLength ).toBe(
+			4000
+		);
+	} );
+
+	it( 'leaves the prompt uncapped when the server sends no limit', async () => {
+		await render();
+		expect( container.querySelector( '.plume-prompt-input' ).maxLength ).toBe(
+			-1
+		);
+	} );
+
+	it( 'shows no prices', async () => {
+		await render();
+		expect( container.textContent ).not.toMatch( /[$€£]|\bprice\b|\bcost\b/i );
 	} );
 } );

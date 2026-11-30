@@ -16,21 +16,12 @@
 	flex-shrink: 0;
 }
 
-/* Prompt + controls layout */
+/* Prompt layout */
 .plume-images-prompt-row {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 	margin-bottom: var(--space-3);
-}
-
-/* Prompt and controls side by side once there is room. */
-@media (min-width: 600px) {
-
-	.plume-images-prompt-row {
-		flex-direction: row;
-		align-items: flex-start;
-	}
 }
 
 .plume-prompt-input {
@@ -52,16 +43,22 @@
 	box-shadow: 0 0 0 1px var(--wp-admin-theme-color);
 }
 
+/* Aspect ratio and count, inside the Advanced section. */
 .plume-images-controls {
-	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
+	padding-top: var(--space-2);
 }
 
 @media (min-width: 600px) {
 
 	.plume-images-controls {
+		flex-direction: row;
+		align-items: flex-end;
+	}
+
+	.plume-images-controls .plume-control {
 		width: 160px;
 	}
 }
@@ -210,10 +207,17 @@
 }
 
 .plume-image-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
 	background: var(--color-surface);
 	padding: var(--space-1) var(--space-2);
 	font-size: 11px;
-	text-align: right;
+}
+
+.plume-image-source {
+	color: var(--color-text-secondary);
 }
 
 /* Missing-key notice above the list. Core's Notice ships margins meant for the
@@ -406,5 +410,61 @@
 
 	.wp-core-ui .plume-look-advanced .button {
 		min-height: 0;
+	}
+}
+
+/* Look line and Generate button under the prompt. */
+.plume-images-generate-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	margin-bottom: var(--space-3);
+}
+
+.plume-images-look {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+/* Aspect ratio and count stay out of the way until asked for. */
+.plume-images-advanced {
+	margin-bottom: var(--space-3);
+}
+
+.plume-images-advanced summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+	cursor: pointer;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+/* The note takes its own line on a phone so the buttons never overflow. */
+.plume-work-actions:has(.plume-images-note) {
+	flex-wrap: wrap;
+}
+
+.plume-images-note {
+	flex: 1 1 100%;
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+@media (min-width: 600px) {
+
+	.plume-images-note {
+		flex: 1 1 0;
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-images-advanced summary {
+		min-height: auto;
 	}
 }

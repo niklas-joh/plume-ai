@@ -11,9 +11,9 @@
  * - `addedText` carries the *new-side* representation, which is always HTML
  *   produced by marked.parse() — plain text like "B" becomes "<p>B</p>".
  *
- * @see src/admin/utils/computeDiff.js
+ * @see src/shared/diff/computeDiff.js
  */
-import { computeDiff } from '../../src/admin/utils/computeDiff';
+import { computeDiff } from '../../src/shared/diff/computeDiff';
 
 /**
  * Count blocks that represent an actual change (a removal and/or an addition).
@@ -58,6 +58,21 @@ describe( 'computeDiff', () => {
 		expect( changes[ 0 ].removedText ).toBe( 'B' );
 		expect( changes[ 0 ].addedText ).toBeNull();
 		expect( changes[ 0 ].unchanged ).toEqual( [ 'A' ] );
+	} );
+
+	it( 'marks word-level edits with the shared del/ins classes', () => {
+		// InlineDiff and its stylesheet depend on these exact class names.
+		const [ block ] = computeDiff(
+			'The quick brown fox',
+			'The quick red fox'
+		);
+
+		expect( block.inlineHtml ).toContain(
+			'<del class="plume-diff-del">brown</del>'
+		);
+		expect( block.inlineHtml ).toContain(
+			'<ins class="plume-diff-ins">red</ins>'
+		);
 	} );
 
 	it( 'groups a replacement into a single remove+add block', () => {

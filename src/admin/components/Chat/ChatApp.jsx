@@ -927,7 +927,7 @@ function CenteredLaunch( {
 							}
 							type="button"
 							// The gap chip truncates long titles, so keep the full label reachable.
-							title={ s.post ? s.label : undefined }
+							title={ s.post ? s.label : null }
 							onClick={ () =>
 								onSend( s.prompt, s.requiresPost, s.post )
 							}

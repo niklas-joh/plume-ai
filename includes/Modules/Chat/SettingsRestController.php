@@ -71,6 +71,7 @@ class SettingsRestController {
 	 *
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
+	 * @since NEXT_VERSION Adds `api_key_sources` ('env', 'stored' or '' per provider).
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -95,6 +96,13 @@ class SettingsRestController {
 				'gemini'     => $this->mask_key( $provider_settings->has_key( 'gemini' ) ),
 				'ollama_url' => sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) ),
 			],
+			// Where each key comes from: 'env', 'stored' or ''. The screen hides Remove
+			// for an 'env' key, which only the server can change.
+			'api_key_sources'      => [
+				'claude' => $provider_settings->key_source( 'claude' ),
+				'openai' => $provider_settings->key_source( 'openai' ),
+				'gemini' => $provider_settings->key_source( 'gemini' ),
+			],
 			'allowed_post_types'   => \get_option( 'plume_allowed_post_types', [ 'post', 'page' ] ),
 			'available_post_types' => $this->get_public_post_types(),
 			'enable_write_tools'   => (bool) \get_option( 'plume_enable_write_tools', true ),
@@ -118,6 +126,7 @@ class SettingsRestController {
 	 * Saves plugin settings from the request body.
 	 *
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
+	 * @since NEXT_VERSION An empty `api_keys` entry removes that provider's stored key.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -157,14 +166,21 @@ class SettingsRestController {
 			update_option( 'plume_modules', $bool_map );
 		}
 
-		// API keys — skip any that are the mask placeholder (i.e. unchanged).
+		// API keys — skip any that are the mask placeholder (i.e. unchanged). An empty
+		// string is the only removal signal.
 		$api_keys = $request->get_param( 'api_keys' );
 		if ( is_array( $api_keys ) ) {
 			$provider_map = ProviderFactory::PROXY_CAPABLE;
 
 			foreach ( $provider_map as $provider ) {
-				if ( isset( $api_keys[ $provider ] ) && '••••••' !== $api_keys[ $provider ] ) {
-					$provider_settings->set_api_key( $provider, sanitize_text_field( (string) $api_keys[ $provider ] ) );
+				if ( ! isset( $api_keys[ $provider ] ) || '••••••' === $api_keys[ $provider ] ) {
+					continue;
+				}
+				$key = sanitize_text_field( (string) $api_keys[ $provider ] );
+				if ( '' === $key ) {
+					$provider_settings->delete_api_key( $provider );
+				} else {
+					$provider_settings->set_api_key( $provider, $key );
 				}
 			}
 

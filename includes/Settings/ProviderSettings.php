@@ -58,12 +58,9 @@ class ProviderSettings {
 	 * @return string Decrypted API key, or empty string if none is set.
 	 */
 	public function get_api_key( string $provider ): string {
-		$env_var = self::ENV_VARS[ $provider ] ?? null;
-		if ( $env_var ) {
-			$env_value = getenv( $env_var );
-			if ( false !== $env_value && '' !== $env_value ) {
-				return $env_value;
-			}
+		$env_value = $this->env_key( $provider );
+		if ( '' !== $env_value ) {
+			return $env_value;
 		}
 
 		if ( ! isset( $this->keys[ $provider ] ) ) {
@@ -75,9 +72,11 @@ class ProviderSettings {
 	/**
 	 * Encrypt and persist an API key for a provider.
 	 *
-	 * Silently ignores unknown provider slugs.
+	 * Silently ignores unknown provider slugs. An empty key removes the stored
+	 * entry rather than storing an encrypted empty string.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION An empty key deletes the stored entry.
 	 * @param string $provider Provider slug.
 	 * @param string $key      Plaintext API key to store.
 	 * @return void
@@ -86,8 +85,55 @@ class ProviderSettings {
 		if ( ! in_array( $provider, self::VALID_PROVIDERS, true ) ) {
 			return;
 		}
+		if ( '' === $key ) {
+			$this->delete_api_key( $provider );
+			return;
+		}
 		$this->keys[ $provider ] = self::encrypt( $key );
 		update_option( self::OPTION_KEY, $this->keys );
+	}
+
+	/**
+	 * Remove the stored API key for a provider.
+	 *
+	 * Silently ignores unknown provider slugs, and skips the database write when
+	 * nothing is stored for the provider. An environment-variable key is not
+	 * affected: it lives outside WordPress.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $provider Provider slug.
+	 * @return void
+	 */
+	public function delete_api_key( string $provider ): void {
+		if ( ! in_array( $provider, self::VALID_PROVIDERS, true ) ) {
+			return;
+		}
+		if ( ! array_key_exists( $provider, $this->keys ) ) {
+			return;
+		}
+		unset( $this->keys[ $provider ] );
+		update_option( self::OPTION_KEY, $this->keys );
+	}
+
+	/**
+	 * Report where the active API key for a provider comes from.
+	 *
+	 * When both an environment variable and a stored key exist, the environment
+	 * variable wins (as in get_api_key()) and the stored ciphertext stays in the
+	 * option; it cannot be removed from the settings screen until the server
+	 * variable is gone. Ollama has no key, so it always reports ''.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $provider Provider slug.
+	 * @return string 'env' for an environment-variable key, 'stored' for a
+	 *                database key, or '' when no key is set.
+	 */
+	public function key_source( string $provider ): string {
+		if ( '' !== $this->env_key( $provider ) ) {
+			return 'env';
+		}
+		// With no environment key, get_api_key() returns the decrypted stored key.
+		return '' !== $this->get_api_key( $provider ) ? 'stored' : '';
 	}
 
 	/**
@@ -122,6 +168,23 @@ class ProviderSettings {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Return the API key set by the provider's environment variable.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $provider Provider slug.
+	 * @return string The environment value, or empty string if unset or the
+	 *                provider has no environment variable.
+	 */
+	private function env_key( string $provider ): string {
+		$env_var = self::ENV_VARS[ $provider ] ?? null;
+		if ( null === $env_var ) {
+			return '';
+		}
+		$env_value = getenv( $env_var );
+		return false === $env_value ? '' : $env_value;
 	}
 
 	// ── Encryption helpers ─────────────────────────────────────────────────────

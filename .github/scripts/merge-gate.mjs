@@ -56,6 +56,11 @@ export const SENSITIVE = [
 		re: /^\.github\/(workflows|actions|scripts)\//,
 		why: 'CI and its permissions',
 	},
+	{
+		re: /(^|\/)(Licensing|Freemius)\/|freemius/i,
+		why: 'licensing / payment provider',
+	},
+	{ re: /^plume-pro\//, why: 'paid Pro add-on' },
 	{ re: /^uninstall\.php$/, why: 'deletes user data' },
 	{
 		re: /^\.releaserc\.json$|^bin\/(build-wporg|stamp-since-tags)\.sh$/,
@@ -314,15 +319,26 @@ async function main() {
 		`PR #${ number } @ ${ pr.head.sha.slice( 0, 7 ) }: ${ verdict.state } — ${ verdict.description }`
 	);
 
-	await gh( `/repos/${ repo }/statuses/${ pr.head.sha }`, {
-		method: 'POST',
-		body: {
-			state: verdict.state,
-			context: CONTEXT,
-			description: verdict.description,
-			target_url: `${ process.env.GITHUB_SERVER_URL || 'https://github.com' }/${ repo }/actions/runs/${ process.env.GITHUB_RUN_ID || '' }`,
-		},
-	} );
+	// Skip if the latest gate status on this commit already says the same thing,
+	// so re-checks triggered by other PRs' workflows don't repost it.
+	const current = (
+		await gh( `/repos/${ repo }/commits/${ pr.head.sha }/status` )
+	).statuses.find( ( st ) => st.context === CONTEXT );
+	const unchanged =
+		current &&
+		current.state === verdict.state &&
+		current.description === verdict.description;
+	if ( ! unchanged ) {
+		await gh( `/repos/${ repo }/statuses/${ pr.head.sha }`, {
+			method: 'POST',
+			body: {
+				state: verdict.state,
+				context: CONTEXT,
+				description: verdict.description,
+				target_url: `${ process.env.GITHUB_SERVER_URL || 'https://github.com' }/${ repo }/actions/runs/${ process.env.GITHUB_RUN_ID || '' }`,
+			},
+		} );
+	}
 	if ( verdict.autoMerge ) {
 		await mergePr( repo, pr );
 	}

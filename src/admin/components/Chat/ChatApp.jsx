@@ -15,8 +15,11 @@ import ModelSelector from '../RightPanel/ModelSelector';
 import ReviewDrawer from './ReviewDrawer';
 import apiFetch from '@wordpress/api-fetch';
 import { LAUNCH_ACTIONS } from './actions';
-import { CHAT_ACTIONS } from './chatPostActions';
-import { toAssistantMessage } from './turnResult';
+import {
+	toAppliedPlanMessage,
+	toAssistantMessage,
+	toErrorMessage,
+} from './turnResult';
 import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
@@ -497,17 +500,14 @@ export default function ChatApp() {
 			);
 			setMessages( ( prev ) => [
 				...prev,
-				{
-					role: 'assistant',
-					content: errorText,
-					isError: true,
+				toErrorMessage( errorText, {
 					// Rendered as the credits notice (with the ways forward)
 					// instead of a bare red error line.
 					outOfCredits: isOutOfCreditsError( err ),
 					retry: NOT_RETRYABLE_CODES.has( err?.code )
 						? null
 						: { content, contextPostId: resolvedContextPostId },
-				},
+				} ),
 			] );
 		} finally {
 			setIsLoading( false );
@@ -803,19 +803,11 @@ export default function ChatApp() {
 							setDrawerPlan( null );
 							setMessages( ( prev ) => [
 								...prev,
-								{
-									role: 'assistant',
-									content: changes ?? '',
-									// postType 'post': ReviewDrawer only loads /wp/v2/posts/{id}.
-									post_actions: [
-										{
-											action: CHAT_ACTIONS.POST_UPDATED,
-											post_id: postId,
-											post_type: 'post',
-											edit_url: editUrl ?? '',
-										},
-									],
-								},
+								toAppliedPlanMessage( {
+									changes,
+									editUrl,
+									postId,
+								} ),
 							] );
 						} }
 						onClose={ () => setDrawerPlan( null ) }

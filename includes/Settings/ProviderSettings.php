@@ -137,7 +137,11 @@ class ProviderSettings {
 		if ( '' !== $env ) {
 			return 'env';
 		}
-		return isset( $this->keys[ $provider ] ) ? 'stored' : '';
+		// A legacy entry that decrypts to '' counts as no key, as in has_key().
+		if ( ! isset( $this->keys[ $provider ] ) ) {
+			return '';
+		}
+		return '' !== self::decrypt( $this->keys[ $provider ] ) ? 'stored' : '';
 	}
 
 	/**

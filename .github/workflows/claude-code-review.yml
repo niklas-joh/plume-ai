@@ -286,7 +286,7 @@ jobs:
 
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://docs.claude.com/en/docs/claude-code/sdk#command-line for available options
-          claude_args: "--model claude-opus-4-8 --allowedTools Bash(gh:*),Read,Glob,Grep"
+          claude_args: "--model sonnet --allowedTools Bash(gh:*),Read,Glob,Grep"
 
       - name: Collect review issues (deterministic)
         # No LLM: queue = every open code-review issue for this PR minus those

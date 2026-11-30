@@ -49,12 +49,12 @@ export default function LookStrip( {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ look.preset, look.use_palette ] );
 
-	useEffect(
-		() => () => {
+	useEffect( () => {
+		mounted.current = true;
+		return () => {
 			mounted.current = false;
-		},
-		[]
-	);
+		};
+	}, [] );
 
 	const send = async () => {
 		const next = pending.current;

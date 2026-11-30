@@ -540,7 +540,7 @@
 	position: relative;
 	width: 100%;
 	max-width: 160px;
-	margin: 0 0 var(--space-5);
+	margin: 0 0 var(--space-8);
 	border: 1px solid var(--color-border);
 	background: var(--color-surface-2);
 }
@@ -557,7 +557,8 @@
 	top: 100%;
 	left: 0;
 	margin-top: var(--space-0-5);
+	width: 100%;
 	font-size: var(--text-xs);
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 	color: var(--color-text-muted);
 }

@@ -1017,4 +1017,28 @@ describe( 'ChatApp — site-aware starter chip', () => {
 			container.querySelectorAll( '.plume-suggestion-chip' )
 		).toHaveLength( 3 );
 	} );
+
+	it( 'keeps the generic chips when a post is already attached', async () => {
+		mockApi();
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		// Click the gap chip — sets attachedPost and starts a send.
+		await act( async () => {
+			gapChip().click();
+		} );
+
+		// We're in the thread view now. Click "New conversation" to reset
+		// messages without clearing attachedPost.
+		await act( async () => {
+			container
+				.querySelector( '[aria-label="New conversation"]' )
+				.click();
+		} );
+
+		// Back in the launch view but hasAttachedPost is true, so
+		// buildLaunchSuggestions suppresses the gap chip.
+		expect( gapChip() ).toBeNull();
+	} );
 } );

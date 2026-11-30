@@ -66,6 +66,7 @@ jobs:
               - '.github/workflows/analytics-export.yml'
             autofix:
               - '.github/scripts/autofix-status*'
+              - '.github/scripts/merge-gate*'
 
   # ── Auto-fix status script unit tests (dependency-free, seconds) ───────────
   autofix-status-tests:
@@ -84,6 +85,9 @@ jobs:
 
       - name: Run autofix-status tests
         run: node --test .github/scripts/autofix-status.test.mjs
+
+      - name: Run merge-gate tests
+        run: node --test .github/scripts/merge-gate.test.mjs
 
   # ── Cloud: PHPStan ──────────────────────────────────────────────────────────
   phpstan:

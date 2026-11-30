@@ -1,0 +1,193 @@
+<?php
+/**
+ * Site Look for generated images: presets, storage, theme palette and prompt composition.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+namespace Plume\Modules\Images;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The site Look is one house style the server writes into every image prompt.
+ *
+ * Each preset is kept as three separate parts (medium, look and what to avoid)
+ * so that a keyword-style source can reuse them later (#1166). The parts are
+ * Plume's own wording.
+ *
+ * Style is composed by ImageLook before this call; see #1166 before adding provider-specific style code.
+ *
+ * @since NEXT_VERSION
+ */
+final class ImageLook {
+
+	/**
+	 * Option holding the chosen Look: `{ preset: string, use_palette: bool }`.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const OPTION = 'plume_image_look';
+
+	/**
+	 * Most theme colours named in a prompt.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_PALETTE_COLOURS = 5;
+
+	/**
+	 * Longest colour name kept, in characters, so a long name cannot swell the prompt.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_COLOUR_NAME_LENGTH = 40;
+
+	/**
+	 * Closing line of every composed prompt.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const NO_TEXT = 'No text, letters, logos or watermarks.';
+
+	/**
+	 * Untranslated preset parts, in display order.
+	 *
+	 * Labels are added in presets() so each stays extractable for translation.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, array{medium: string, look: string, avoid: string}>
+	 */
+	private const PRESETS = [
+		'photo'        => [
+			'medium' => 'documentary-style photograph',
+			'look'   => 'Natural light, true-to-life colour and texture, a realistic lens with a shallow depth of field, and a calm, uncluttered composition.',
+			'avoid'  => 'illustration, painted or drawn effects, cartoon features, heavy filters',
+		],
+		'editorial'    => [
+			'medium' => 'editorial illustration',
+			'look'   => 'Bold, simplified shapes with confident outlines, a small set of flat and softly textured colours, and one clear idea told through a visual metaphor.',
+			'avoid'  => 'photographic detail, clutter, glossy 3D rendering',
+		],
+		'flat-vector'  => [
+			'medium' => 'flat vector illustration',
+			'look'   => 'Clean geometric shapes, solid fills without gradients, even line weights and plenty of empty space around the subject.',
+			'avoid'  => 'texture, shading, photographic detail, deep perspective',
+		],
+		'isometric-3d' => [
+			'medium' => 'isometric 3D illustration',
+			'look'   => 'A small scene seen from above at a fixed isometric angle, with smooth matte surfaces, soft even studio light and gentle shadows.',
+			'avoid'  => 'vanishing-point perspective, photographic realism, harsh shadows',
+		],
+		'watercolour'  => [
+			'medium' => 'watercolour illustration',
+			'look'   => 'Loose, translucent washes that bleed softly into each other, visible paper grain, light pencil marks and some white paper left showing.',
+			'avoid'  => 'hard digital edges, flat solid fills, photographic detail',
+		],
+		'risograph'    => [
+			'medium' => 'risograph print',
+			'look'   => 'Two or three bold ink colours layered with slight misregistration, a coarse grain and halftone texture, and simple shapes on off-white paper.',
+			'avoid'  => 'smooth gradients, photographic detail, glossy finishes',
+		],
+		'line-art'     => [
+			'medium' => 'line art drawing',
+			'look'   => 'Clean, continuous ink lines of an even weight on a plain light background, with all detail shown through line alone.',
+			'avoid'  => 'shading, colour fills, gradients, texture',
+		],
+		'duotone'      => [
+			'medium' => 'duotone image',
+			'look'   => 'A strong photograph or illustration printed in just two colours, one dark and one light, with high contrast and clear shapes.',
+			'avoid'  => 'full colour, more than two tones, soft low-contrast detail',
+		],
+	];
+
+	/**
+	 * The presets with translated labels, in display order.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{label: string, medium: string, look: string, avoid: string}>
+	 */
+	public static function presets(): array {
+		$labels = [
+			'photo'        => __( 'Photo', 'plume' ),
+			'editorial'    => __( 'Editorial illustration', 'plume' ),
+			'flat-vector'  => __( 'Flat vector', 'plume' ),
+			'isometric-3d' => __( 'Isometric 3D', 'plume' ),
+			'watercolour'  => __( 'Watercolour', 'plume' ),
+			'risograph'    => __( 'Risograph', 'plume' ),
+			'line-art'     => __( 'Line art', 'plume' ),
+			'duotone'      => __( 'Duotone', 'plume' ),
+		];
+
+		$presets = [];
+		foreach ( self::PRESETS as $slug => $parts ) {
+			$presets[ $slug ] = [ 'label' => $labels[ $slug ] ] + $parts;
+		}
+		return $presets;
+	}
+
+	/**
+	 * The preset slugs in display order.
+	 *
+	 * Calls no translation function, so route registration can use it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return list<string>
+	 */
+	public static function slugs(): array {
+		return array_keys( self::PRESETS );
+	}
+
+	/**
+	 * The English style passage for a preset.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug Preset slug.
+	 * @return string The passage, or '' for an unknown slug or ''.
+	 */
+	public static function passage( string $slug ): string {
+		if ( ! isset( self::PRESETS[ $slug ] ) ) {
+			return '';
+		}
+		$parts = self::PRESETS[ $slug ];
+		return ucfirst( $parts['medium'] ) . '. ' . $parts['look'] . ' Avoid ' . $parts['avoid'] . '.';
+	}
+
+	/**
+	 * Write the Look into a prompt.
+	 *
+	 * With no preset (or an unknown one) the prompt is returned unchanged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                                   $prompt  The user's prompt.
+	 * @param array{preset: string, use_palette: bool} $look    The site Look.
+	 * @param list<array{name: string, hex: string}>   $palette Theme colours to name.
+	 * @return string
+	 */
+	public static function compose( string $prompt, array $look, array $palette ): string {
+		$passage = self::passage( (string) ( $look['preset'] ?? '' ) );
+		if ( '' === $passage ) {
+			return $prompt;
+		}
+
+		$out = $prompt . "\n\nStyle: " . $passage . "\n";
+
+		if ( ! empty( $look['use_palette'] ) && ! empty( $palette ) ) {
+			$colours = implode(
+				', ',
+				array_map(
+					static fn( array $colour ): string => $colour['name'] . ' (' . $colour['hex'] . ')',
+					$palette
+				)
+			);
+			$out    .= 'photo' === $look['preset']
+				? 'Colours: Lean the colour grading towards ' . $colours . ".\n"
+				: 'Colours: Use a palette led by ' . $colours . ".\n";
+		}
+
+		return $out . self::NO_TEXT;
+	}
+}

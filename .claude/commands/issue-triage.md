@@ -260,7 +260,7 @@ Apply any `NEEDS REVISION` findings from either reviewer. Reorder or revise plan
 
 Record the final implementation plan, then apply the approval gate from `.agents/_core/_shared/autonomy-policy.md`. Assign each group a risk tier (T0/T1/T2).
 
-Write the plan as a comment on a tracking issue titled `Triage <date>`, or in the session if Niklas is present. It must contain:
+Write the plan as a comment on a tracking issue titled `Triage <date>`, or in the session if the owner is present. It must contain:
 
 - The filter summary (Phase 1e)
 - The prioritisation matrix (Phase 2/3)

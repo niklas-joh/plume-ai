@@ -495,3 +495,40 @@ Object.assign( module.exports, {
 		data: { status: 500 },
 	},
 } );
+
+// ── Editor sidebar chat ───────────────────────────────────────────────────────
+// GET /plume/v1/conversations?post_id= and GET /conversations/7/messages: the
+// thread MiniChat resumes when the sidebar opens.
+Object.assign( module.exports, {
+	EDITOR_CONVERSATIONS: [
+		{ id: 7, title: 'Tighten the intro', updated_at: UPDATED },
+	],
+	EDITOR_MESSAGES: [
+		{
+			id: 1,
+			conversation_id: 7,
+			role: 'user',
+			content: 'Tighten the intro',
+			model: '',
+			tokens: 0,
+			created_at: UPDATED,
+		},
+		{
+			id: 2,
+			conversation_id: 7,
+			role: 'assistant',
+			content:
+				'Here is a tighter intro:\n\n**Twelve weeknight recipes, tested in a real kitchen.**',
+			model: 'claude-sonnet-4-5',
+			model_label: 'Claude Sonnet 4.5',
+			tokens: 60,
+			created_at: UPDATED,
+			post_actions: [],
+		},
+	],
+	EDITOR_CHAT_ERROR: {
+		code: 'internal_server_error',
+		message: 'Screenshot capture: chat unavailable',
+		data: { status: 500 },
+	},
+} );

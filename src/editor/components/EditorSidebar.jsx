@@ -49,7 +49,8 @@ function PlumeSidebar() {
 						<h3 className="plume-panel__heading">
 							{ __( 'Chat', 'plume' ) }
 						</h3>
-						<MiniChat postId={ postId } />
+						{ /* A new post gets a fresh thread, credit hint and input, with no stale state. */ }
+						<MiniChat key={ postId ?? 0 } postId={ postId } />
 					</div>
 					<div className="plume-editor-panel">
 						<h3 className="plume-panel__heading">

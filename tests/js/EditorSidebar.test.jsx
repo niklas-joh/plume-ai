@@ -15,6 +15,7 @@ jest.mock( '@wordpress/element', () => ( {
 } ) );
 
 const mockPlugin = { render: null };
+const mockEditor = { postId: 1, miniChatMounts: [] };
 
 jest.mock(
 	'@wordpress/plugins',
@@ -50,14 +51,20 @@ jest.mock(
 	'@wordpress/data',
 	() => ( {
 		useSelect: ( callback ) =>
-			callback( () => ( { getCurrentPostId: () => 1 } ) ),
+			callback( () => ( { getCurrentPostId: () => mockEditor.postId } ) ),
 	} ),
 	{ virtual: true }
 );
 
-jest.mock( '../../src/editor/components/MiniChat', () => () => (
-	<div className="stub-mini-chat" />
-) );
+jest.mock( '../../src/editor/components/MiniChat', () => {
+	const { useEffect } = jest.requireActual( 'react' );
+	return function StubMiniChat( { postId } ) {
+		useEffect( () => {
+			mockEditor.miniChatMounts.push( postId );
+		}, [] ); // eslint-disable-line react-hooks/exhaustive-deps -- counts mounts only.
+		return <div className="stub-mini-chat" />;
+	};
+} );
 jest.mock( '../../src/editor/components/BlockActions', () => () => (
 	<div className="stub-block-actions" />
 ) );
@@ -84,6 +91,8 @@ describe( 'EditorSidebar', () => {
 	afterEach( () => {
 		act( () => root.unmount() );
 		container.remove();
+		mockEditor.postId = 1;
+		mockEditor.miniChatMounts = [];
 	} );
 
 	it( 'registers the plugin', () => {
@@ -142,5 +151,15 @@ describe( 'EditorSidebar', () => {
 				expect( text ).not.toContain( needle );
 			}
 		);
+	} );
+
+	it( 'gives each post a fresh chat', () => {
+		const Sidebar = mockPlugin.render;
+		mockEditor.postId = 2;
+		act( () => {
+			root.render( <Sidebar /> );
+		} );
+
+		expect( mockEditor.miniChatMounts ).toEqual( [ 1, 2 ] );
 	} );
 } );

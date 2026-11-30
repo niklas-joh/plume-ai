@@ -1,5 +1,5 @@
 import { __, sprintf } from '@wordpress/i18n';
-import { toPlainText } from '../shared/PostListTable';
+import { toPlainText } from '../shared/toPlainText';
 
 /**
  * Domain of a post's link, for the social card; '' when the link is not a URL.

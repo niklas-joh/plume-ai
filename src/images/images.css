@@ -1,19 +1,23 @@
 @import "../shared/shared.css";
 
-/* Thumbnail in table cell */
-.plume-image-badge-cell {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
+/* Card thumbnail (72 x 44) beside the post title. */
+.plume-post-card__thumb {
+	display: block;
+	box-sizing: border-box;
+	width: 72px;
+	height: 44px;
+	object-fit: cover;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
 }
 
-.plume-list-thumb {
-	width: 36px;
-	height: 36px;
-	object-fit: cover;
-	border-radius: var(--radius-sm);
-	border: 1px solid var(--color-border);
-	flex-shrink: 0;
+.plume-post-card__thumb--empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-style: dashed;
+	font-size: var(--text-xs);
+	color: var(--color-text-muted);
 }
 
 /* Prompt layout */
@@ -234,12 +238,6 @@
 	.plume-field-input {
 		font-size: var(--plume-touch-font-size);
 	}
-}
-
-/* PostListTable column width for this screen's extra column (fixed-layout
-   table; a layout width, not spacing). */
-.plume-post-list__col--featured-image {
-	width: 180px;
 }
 
 /* Site Look strip. Mobile first: a compact row with a Change button that

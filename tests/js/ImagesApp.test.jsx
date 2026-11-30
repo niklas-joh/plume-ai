@@ -136,6 +136,118 @@ describe( 'ImagesApp', () => {
 		} );
 	} );
 
+	describe( 'studio layout', () => {
+		const originalData = global.window.plumeData;
+		const PRESETS = [
+			'photo',
+			'editorial',
+			'flat-vector',
+			'isometric-3d',
+			'watercolour',
+			'risograph',
+			'line-art',
+			'duotone',
+		].map( ( slug ) => ( { slug, label: slug } ) );
+
+		beforeEach( () => {
+			global.window.plumeData = {
+				imageProvider: { label: 'OpenAI', hasKey: true },
+				imageLook: {
+					look: { preset: 'watercolour', use_palette: true },
+					presets: PRESETS,
+					palette: [ { name: 'Navy', hex: '#1e3a5f' } ],
+					canChange: true,
+				},
+			};
+		} );
+
+		afterEach( () => {
+			global.window.plumeData = originalData;
+		} );
+
+		const mount = async () => {
+			await act( async () => {
+				root.render( <ImagesApp /> );
+			} );
+		};
+
+		it( 'uses the new header description', async () => {
+			await mount();
+
+			expect(
+				container.querySelector( '.plume-page-header__description' )
+					.textContent
+			).toBe( "Give every post a featured image in your site's own style." );
+		} );
+
+		it( 'lists cards, opening on No image, tabs in order All, No image, Has image', async () => {
+			await mount();
+
+			expect( mockListProps.layout ).toBe( 'cards' );
+			expect( mockListProps.initialTab ).toBe( 'no-image' );
+			expect( mockListProps.tabs.map( ( t ) => t.id ) ).toEqual( [
+				'all',
+				'no-image',
+				'has-image',
+			] );
+		} );
+
+		it( 'renders the Look strip from plumeData.imageLook', async () => {
+			await mount();
+
+			const strip = container.querySelector( '.plume-look-strip' );
+			expect( strip ).not.toBeNull();
+			expect( strip.querySelectorAll( 'input[type="radio"]' ) ).toHaveLength(
+				8
+			);
+			expect(
+				container.querySelector( 'input[value="watercolour"]' ).checked
+			).toBe( true );
+		} );
+
+		it( 'leaves the Look strip out when the server sent no Look', async () => {
+			global.window.plumeData = { imageProvider: { hasKey: true } };
+			await mount();
+
+			expect( container.querySelector( '.plume-look-strip' ) ).toBeNull();
+		} );
+
+		it( 'puts the thumbnail in the card thumb slot and the alt text note with the meta', async () => {
+			await mount();
+
+			const [ image, alt ] = mockListProps.columns;
+			expect( image.slot ).toBe( 'thumb' );
+			expect( alt.slot ).toBe( 'meta' );
+		} );
+
+		it( 'marks posts with alt text ready', async () => {
+			await mount();
+
+			const alt = mockListProps.columns[ 1 ];
+			expect(
+				alt.render( { plume_has_alt_brief: false, featured_media: 0 } )
+			).toBeNull();
+			expect(
+				alt.render( { plume_has_alt_brief: true, featured_media: 9 } )
+			).toBeNull();
+
+			await act( async () => {
+				root.render(
+					alt.render( { plume_has_alt_brief: true, featured_media: 0 } )
+				);
+			} );
+			expect( container.textContent ).toBe( 'Alt text ready' );
+		} );
+
+		it( 'shows no prices', async () => {
+			await mount();
+
+			expect( container.textContent ).not.toMatch(
+				/[$€£]|\bprice\b|\bcost\b/i
+			);
+		} );
+	} );
+
 	describe( 'deep link and next steps', () => {
 		afterEach( () => {
 			window.history.replaceState( {}, '', '/' );

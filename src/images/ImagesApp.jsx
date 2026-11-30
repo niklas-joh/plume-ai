@@ -1,11 +1,15 @@
+import { useState } from '@wordpress/element';
 import { Notice } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../shared/PageHeader';
+import Badge from '../shared/Badge';
 import Screen from '../shared/Screen';
 import PostListTable from '../shared/PostListTable';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import ImagesBadge from './ImagesBadge';
 import ImagesWorkArea from './ImagesWorkArea';
+import LookStrip from './LookStrip';
+import { ImageLookContext } from './lookContext';
 
 const IMAGES_TABS = [
 	{ id: 'all', label: __( 'All', 'plume' ), filter: () => true },
@@ -21,11 +25,22 @@ const IMAGES_TABS = [
 	},
 ];
 
+// The thumbnail sits beside the title in a card; the alt text note joins the status line.
 const IMAGES_COLUMNS = [
 	{
-		label: __( 'Featured Image', 'plume' ),
-		className: 'plume-post-list__col--featured-image',
+		label: __( 'Image', 'plume' ),
+		slot: 'thumb',
 		render: ( post ) => <ImagesBadge post={ post } />,
+	},
+	{
+		label: __( 'Alt text', 'plume' ),
+		slot: 'meta',
+		render: ( post ) =>
+			post.plume_has_alt_brief && ! post.featured_media ? (
+				<Badge variant="partial">
+					{ __( 'Alt text ready', 'plume' ) }
+				</Badge>
+			) : null,
 	},
 ];
 
@@ -51,10 +66,21 @@ const IMAGES_AFTER_APPLY = {
  * front, because a first-time user would otherwise only find out from a failed
  * request.
  *
+ * The site Look is held here and shared through ImageLookContext, so an open
+ * work area names the current Look without being remounted when it changes.
+ *
  * @return {ReactElement}
  */
 export default function ImagesApp() {
-	const { imageProvider, settingsUrl = '' } = window.plumeData ?? {};
+	const {
+		imageProvider,
+		settingsUrl = '',
+		imageLook,
+	} = window.plumeData ?? {};
+	const [ look, setLook ] = useState(
+		imageLook?.look ?? { preset: '', use_palette: true }
+	);
+	const presets = imageLook?.presets ?? [];
 	// Strict comparison: only warn when the server has said the key is missing.
 	const keyMissing = imageProvider?.hasKey === false;
 
@@ -64,7 +90,7 @@ export default function ImagesApp() {
 				<PageHeader
 					title={ __( 'Images', 'plume' ) }
 					description={ __(
-						'Generate featured images from a text prompt and set them on any post or page.',
+						"Give every post a featured image in your site's own style.",
 						'plume'
 					) }
 				/>
@@ -96,13 +122,26 @@ export default function ImagesApp() {
 					) }
 				</Notice>
 			) }
-			<PostListTable
-				tabs={ IMAGES_TABS }
-				WorkArea={ ImagesWorkArea }
-				columns={ IMAGES_COLUMNS }
-				initialPostId={ getPostIdFromLocation() }
-				afterApply={ IMAGES_AFTER_APPLY }
-			/>
+			<ImageLookContext.Provider value={ { look, presets } }>
+				{ imageLook && (
+					<LookStrip
+						look={ look }
+						presets={ presets }
+						palette={ imageLook.palette ?? [] }
+						canChange={ !! imageLook.canChange }
+						onChange={ setLook }
+					/>
+				) }
+				<PostListTable
+					tabs={ IMAGES_TABS }
+					WorkArea={ ImagesWorkArea }
+					columns={ IMAGES_COLUMNS }
+					layout="cards"
+					initialTab="no-image"
+					initialPostId={ getPostIdFromLocation() }
+					afterApply={ IMAGES_AFTER_APPLY }
+				/>
+			</ImageLookContext.Provider>
 		</Screen>
 	);
 }

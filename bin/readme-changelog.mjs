@@ -10,12 +10,19 @@
  * sections are kept, links and commit hashes are removed, and internal scopes
  * are skipped.
  *
+ * Each CHANGELOG.md item links to its squash commit, whose body is the PR
+ * description. `Changelog:` lines there (see .github/pull_request_template.md)
+ * replace the PR title with plain notes for site owners, one item per line;
+ * `Changelog: none` leaves the PR out. Without such a line the cleaned-up
+ * title is used.
+ *
  * If readme.txt already has an entry for the version, or a hand-written
  * `= NEXT_VERSION =` entry, nothing is changed.
  *
  * Usage: node bin/readme-changelog.mjs <version> [readme.txt] [CHANGELOG.md]
  */
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -87,13 +94,99 @@ export function cleanBullet( line ) {
 }
 
 /**
+ * Reads the `Changelog:` lines from a commit message (the squashed PR description).
+ *
+ * @param {string} message Full commit message.
+ * @return {string[]|null} Notes to publish ([] for "none"), or null when the
+ *                         message has no filled-in Changelog line.
+ */
+export function parseChangelogLines( message ) {
+	const notes = [];
+	// HTML comments hold the PR template's instructions, never notes. Lines
+	// inside or touching a comment are skipped whole rather than cut out of
+	// the text, so no partial "<!--" can survive into readme.txt.
+	// Note: a Changelog: note on the same line as a comment delimiter is also
+	// skipped whole; the PR template keeps notes on their own lines.
+	let inComment = false;
+	for ( const line of message.split( '\n' ) ) {
+		const opens = line.lastIndexOf( '<!--' );
+		const closes = line.lastIndexOf( '-->' );
+		const touchesComment = inComment || opens !== -1 || closes !== -1;
+		if ( opens !== -1 || closes !== -1 ) {
+			inComment = opens > closes;
+		}
+		if ( touchesComment ) {
+			continue;
+		}
+		const match = line.match(
+			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
+		);
+		if ( match && match[ 1 ] ) {
+			// Notes are plain text: encode < and > rather than trying to strip
+			// tags, which a crafted note can always slip past. "Credits < 10"
+			// still reads correctly on the plugin page, and no markup survives.
+			const note = match[ 1 ]
+				.replace( /&/g, '&amp;' )
+				.replace( /</g, '&lt;' )
+				.replace( />/g, '&gt;' )
+				.trim();
+			if ( note ) {
+				notes.push( note );
+			}
+		}
+	}
+	if ( ! notes.length ) {
+		return null;
+	}
+	if ( notes.every( ( n ) => /^(none|n\/a|-)\.?$/i.test( n ) ) ) {
+		return [];
+	}
+	return notes
+		.filter( ( n ) => ! /^(none|n\/a|-)\.?$/i.test( n ) )
+		.map( ( n ) => n.charAt( 0 ).toUpperCase() + n.slice( 1 ) );
+}
+
+/**
+ * Returns the full commit hash a CHANGELOG.md bullet links to, if any.
+ *
+ * @param {string} line CHANGELOG.md bullet line.
+ * @return {string|null} Commit hash.
+ */
+export function bulletCommit( line ) {
+	const match = line.match( /\/commit\/([0-9a-f]{7,40})\)/ );
+	return match ? match[ 1 ] : null;
+}
+
+/**
+ * Reads a commit message from git, or null if git cannot find the commit.
+ *
+ * @param {string} hash Commit hash.
+ * @return {string|null} Commit message.
+ */
+export function gitCommitMessage( hash ) {
+	try {
+		return execFileSync( 'git', [ 'log', '-1', '--format=%B', hash ], {
+			encoding: 'utf8',
+			stdio: [ 'ignore', 'pipe', 'ignore' ],
+		} );
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Builds the readme.txt entry for a version from CHANGELOG.md.
  *
- * @param {string} changelog Full CHANGELOG.md contents.
- * @param {string} version   Release version, e.g. "2.3.0".
+ * @param {string}                         changelog     Full CHANGELOG.md contents.
+ * @param {string}                         version       Release version, e.g. "2.3.0".
+ * @param {(hash: string) => string|null} [readMessage] Returns a commit message; defaults to git.
  * @return {string|null} Entry text (starting "= x.y.z ="), or null if nothing user-facing.
  */
-export function buildEntry( changelog, version ) {
+export function buildEntry(
+	changelog,
+	version,
+	readMessage = gitCommitMessage
+) {
 	const heading = new RegExp(
 		`^##+ \\[?${ escapeRegExp( version ) }\\]?[ (].*$`,
 		'm'
@@ -128,6 +221,14 @@ export function buildEntry( changelog, version ) {
 			continue;
 		}
 		if ( label && line.startsWith( '* ' ) ) {
+			const hash = bulletCommit( line );
+			const message = hash ? readMessage( hash ) : null;
+			const notes = message ? parseChangelogLines( message ) : null;
+			if ( notes ) {
+				// The author's own notes win, even under an internal scope.
+				bullets.push( ...notes.map( ( n ) => `* ${ n }` ) );
+				continue;
+			}
 			const text = cleanBullet( line );
 			if ( text ) {
 				bullets.push( `* ${ text }` );

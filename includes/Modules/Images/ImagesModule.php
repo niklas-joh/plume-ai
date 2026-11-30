@@ -129,6 +129,9 @@ class ImagesModule {
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
 				'imageProvider' => self::image_provider_status(),
+				// Nested arrays for the same reason; the Look carries booleans.
+				'imageLook'     => ImageLook::for_screen( \current_user_can( 'manage_options' ) ),
+				'imageSizes'    => self::theme_crop_sizes(),
 			]
 		);
 
@@ -148,6 +151,7 @@ class ImagesModule {
 	 * @since 1.0.0
 	 * @since NEXT_VERSION Adds /images/prompt, /images/apply, /images/discard and the
 	 *                     plume_has_alt_brief field; /images/generate takes post_id and turn_id.
+	 * @since NEXT_VERSION Adds /images/look.
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -187,6 +191,27 @@ class ImagesModule {
 						'default'           => '',
 					],
 					'surface'      => Surface::rest_arg(),
+				],
+			]
+		);
+
+		\register_rest_route(
+			'plume/v1',
+			'/images/look',
+			[
+				'methods'             => 'POST',
+				'callback'            => [ self::class, 'handle_look' ],
+				'permission_callback' => [ self::class, 'check_manage_permission' ],
+				'args'                => [
+					'preset'      => [
+						'required' => true,
+						'type'     => 'string',
+						'enum'     => array_merge( [ '' ], ImageLook::slugs() ),
+					],
+					'use_palette' => [
+						'required' => true,
+						'type'     => 'boolean',
+					],
 				],
 			]
 		);
@@ -283,6 +308,76 @@ class ImagesModule {
 		}
 		$post_id = (int) $request->get_param( 'post_id' );
 		return 0 === $post_id || \current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Permission check for changing the site Look, which affects every author.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function check_manage_permission(): bool {
+		return \current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Save the site Look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_REST_Response The saved Look: {preset, use_palette}.
+	 */
+	public static function handle_look( \WP_REST_Request $request ): \WP_REST_Response {
+		return new \WP_REST_Response(
+			ImageLook::save( (string) $request->get_param( 'preset' ), (bool) $request->get_param( 'use_palette' ) ),
+			200
+		);
+	}
+
+	/**
+	 * Registered image sizes that crop, for the crop previews.
+	 *
+	 * Picks `post-thumbnail`, then `thumbnail`, then the largest remaining cropped size,
+	 * at most three.
+	 *
+	 * @since NEXT_VERSION
+	 * @return list<array{name: string, width: int, height: int, position: array{0: string, 1: string}}>
+	 */
+	public static function theme_crop_sizes(): array {
+		$cropped = [];
+		foreach ( (array) \wp_get_registered_image_subsizes() as $name => $size ) {
+			$width  = (int) ( $size['width'] ?? 0 );
+			$height = (int) ( $size['height'] ?? 0 );
+			if ( empty( $size['crop'] ) || $width <= 0 || $height <= 0 ) {
+				continue;
+			}
+			$cropped[ (string) $name ] = [
+				'name'     => (string) $name,
+				'width'    => $width,
+				'height'   => $height,
+				'position' => self::crop_position( $size['crop'] ),
+			];
+		}
+
+		$picked = [];
+		foreach ( [ 'post-thumbnail', 'thumbnail' ] as $name ) {
+			if ( isset( $cropped[ $name ] ) ) {
+				$picked[] = $cropped[ $name ];
+				unset( $cropped[ $name ] );
+			}
+		}
+
+		$largest = null;
+		foreach ( $cropped as $size ) {
+			if ( null === $largest || $size['width'] * $size['height'] > $largest['width'] * $largest['height'] ) {
+				$largest = $size;
+			}
+		}
+		if ( null !== $largest ) {
+			$picked[] = $largest;
+		}
+
+		return array_slice( $picked, 0, 3 );
 	}
 
 	/**
@@ -689,6 +784,22 @@ class ImagesModule {
 			return $alt_text;
 		}
 		return rtrim( ImageDrafts::truncate_on_boundary( $alt_text, ' ' ), ' ,.;:-' );
+	}
+
+	/**
+	 * Horizontal and vertical crop position of an image size.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $crop The size's `crop` value: true, or [ x, y ].
+	 * @return array{0: string, 1: string}
+	 */
+	private static function crop_position( $crop ): array {
+		$x = is_array( $crop ) ? (string) ( $crop[0] ?? '' ) : '';
+		$y = is_array( $crop ) ? (string) ( $crop[1] ?? '' ) : '';
+		return [
+			in_array( $x, [ 'left', 'center', 'right' ], true ) ? $x : 'center',
+			in_array( $y, [ 'top', 'center', 'bottom' ], true ) ? $y : 'center',
+		];
 	}
 
 	/**

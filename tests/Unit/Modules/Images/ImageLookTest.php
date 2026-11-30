@@ -179,4 +179,101 @@ class ImageLookTest extends TestCase {
 		$this->with_palette( [ 'theme' => [ [ 'name' => str_repeat( 'a', 60 ), 'color' => '#123456' ] ] ] );
 		$this->assertSame( 40, mb_strlen( ImageLook::palette()[0]['name'] ) );
 	}
+
+	// ── option and screen data ───────────────────────────────────────────────
+
+	public function test_get_defaults_to_no_look_with_palette_on(): void {
+		Functions\when( 'get_option' )->justReturn( false );
+		$this->assertSame(
+			[
+				'preset'      => '',
+				'use_palette' => true,
+			],
+			ImageLook::get()
+		);
+	}
+
+	public function test_get_drops_an_unknown_preset(): void {
+		Functions\when( 'get_option' )->justReturn(
+			[
+				'preset'      => 'oil',
+				'use_palette' => '0',
+			]
+		);
+		$this->assertSame(
+			[
+				'preset'      => '',
+				'use_palette' => false,
+			],
+			ImageLook::get()
+		);
+	}
+
+	public function test_save_writes_the_option_without_autoload(): void {
+		$look = [
+			'preset'      => 'risograph',
+			'use_palette' => false,
+		];
+		Functions\expect( 'update_option' )->once()->with( 'plume_image_look', $look, false );
+
+		$this->assertSame( $look, ImageLook::save( 'risograph', false ) );
+	}
+
+	public function test_save_stores_no_look_for_an_unknown_preset(): void {
+		Functions\expect( 'update_option' )->once()->with(
+			'plume_image_look',
+			[
+				'preset'      => '',
+				'use_palette' => true,
+			],
+			false
+		);
+		$this->assertSame( '', ImageLook::save( 'oil', true )['preset'] );
+	}
+
+	public function test_compose_for_site_uses_the_stored_look_and_theme_palette(): void {
+		Functions\when( 'get_option' )->justReturn(
+			[
+				'preset'      => 'duotone',
+				'use_palette' => true,
+			]
+		);
+		$this->with_palette( [ 'theme' => [ [ 'name' => 'Navy', 'color' => '#1e3a5f' ] ] ] );
+
+		$out = ImageLook::compose_for_site( 'x' );
+
+		$this->assertStringContainsString( 'Colours: Use a palette led by Navy (#1e3a5f).', $out );
+	}
+
+	public function test_compose_for_site_leaves_a_prompt_alone_without_a_look(): void {
+		Functions\when( 'get_option' )->justReturn( false );
+		Functions\expect( 'wp_get_global_settings' )->never();
+
+		$this->assertSame( 'x', ImageLook::compose_for_site( 'x' ) );
+	}
+
+	public function test_for_screen_lists_presets_palette_and_permission(): void {
+		Functions\when( 'get_option' )->justReturn( false );
+		$this->with_palette( [ 'theme' => [ [ 'name' => 'Navy', 'color' => '#1e3a5f' ] ] ] );
+
+		$data = ImageLook::for_screen( false );
+
+		$this->assertSame(
+			[
+				'slug'  => 'photo',
+				'label' => 'Photo',
+			],
+			$data['presets'][0]
+		);
+		$this->assertCount( 8, $data['presets'] );
+		$this->assertSame( [ [ 'name' => 'Navy', 'hex' => '#1e3a5f' ] ], $data['palette'] );
+		$this->assertSame(
+			[
+				'preset'      => '',
+				'use_palette' => true,
+			],
+			$data['look']
+		);
+		$this->assertFalse( $data['canChange'] );
+	}
 }

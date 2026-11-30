@@ -244,4 +244,78 @@ final class ImageLook {
 		}
 		return $palette;
 	}
+
+	/**
+	 * The saved site Look, normalised.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{preset: string, use_palette: bool} No Look (an empty preset) and the
+	 *                                                    palette on by default.
+	 */
+	public static function get(): array {
+		$stored = \get_option( self::OPTION, [] );
+		$stored = is_array( $stored ) ? $stored : [];
+		$preset = is_string( $stored['preset'] ?? null ) ? $stored['preset'] : '';
+
+		return [
+			'preset'      => in_array( $preset, self::slugs(), true ) ? $preset : '',
+			'use_palette' => (bool) ( $stored['use_palette'] ?? true ),
+		];
+	}
+
+	/**
+	 * Save the site Look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $preset      Preset slug, or '' for no Look.
+	 * @param bool   $use_palette Whether to name the theme colours in the prompt.
+	 * @return array{preset: string, use_palette: bool} The Look as stored.
+	 */
+	public static function save( string $preset, bool $use_palette ): array {
+		$look = [
+			'preset'      => in_array( $preset, self::slugs(), true ) ? $preset : '',
+			'use_palette' => $use_palette,
+		];
+		// Not autoloaded: only the Images screen and generate requests read it.
+		\update_option( self::OPTION, $look, false );
+		return $look;
+	}
+
+	/**
+	 * Write the saved site Look into a prompt.
+	 *
+	 * The theme palette is only read when a Look is set and uses it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $prompt The user's prompt.
+	 * @return string
+	 */
+	public static function compose_for_site( string $prompt ): string {
+		$look = self::get();
+		return self::compose( $prompt, $look, $look['use_palette'] && '' !== $look['preset'] ? self::palette() : [] );
+	}
+
+	/**
+	 * Everything the Images screen needs to show and change the Look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $can_change Whether the current user may change the site Look.
+	 * @return array{look: array{preset: string, use_palette: bool}, presets: list<array{slug: string, label: string}>, palette: list<array{name: string, hex: string}>, canChange: bool}
+	 */
+	public static function for_screen( bool $can_change ): array {
+		$presets = [];
+		foreach ( self::presets() as $slug => $preset ) {
+			$presets[] = [
+				'slug'  => $slug,
+				'label' => $preset['label'],
+			];
+		}
+
+		return [
+			'look'      => self::get(),
+			'presets'   => $presets,
+			'palette'   => self::palette(),
+			'canChange' => $can_change,
+		];
+	}
 }

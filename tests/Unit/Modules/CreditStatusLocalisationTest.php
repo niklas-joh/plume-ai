@@ -67,6 +67,8 @@ class CreditStatusLocalisationTest extends TestCase {
 				'get_user_meta'              => '85',
 				'get_transient'              => false,
 				'set_transient'              => true,
+				'wp_get_global_settings'     => [],
+				'wp_get_registered_image_subsizes' => [],
 			]
 		);
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );
@@ -121,5 +123,26 @@ class CreditStatusLocalisationTest extends TestCase {
 		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $this->localised['creditStatus'] ) );
 		$this->assertSame( 85, $this->localised['creditStatus']['percent_used'] );
 		$this->assertTrue( $this->localised['creditStatus']['is_low'] );
+	}
+
+	public function test_images_screen_localises_the_look_and_sizes(): void {
+		$_GET['page'] = 'plume-images';
+
+		ImagesModule::enqueue_assets( 'hook' );
+
+		$this->assertIsArray( $this->localised );
+		$look = $this->localised['imageLook'];
+		$this->assertSame( [ 'look', 'presets', 'palette', 'canChange' ], array_keys( $look ) );
+		$this->assertSame(
+			[
+				'preset'      => '',
+				'use_palette' => true,
+			],
+			$look['look']
+		);
+		$this->assertCount( 8, $look['presets'] );
+		$this->assertSame( [], $look['palette'] );
+		$this->assertTrue( $look['canChange'] );
+		$this->assertSame( [], $this->localised['imageSizes'] );
 	}
 }

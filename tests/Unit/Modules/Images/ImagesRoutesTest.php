@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Modules\Images\ImageDrafts;
+use Plume\Modules\Images\ImageLook;
 use Plume\Modules\Images\ImagesModule;
 use Plume\Providers\ProviderException;
 use Plume\Tests\Helpers\TestImages;
@@ -252,6 +253,109 @@ class ImagesRoutesTest extends TestCase {
 
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 55 );
 		$this->assertFalse( ImagesModule::get_has_alt_brief( [ 'id' => 12 ] ) );
+	}
+
+	// ── /images/look ─────────────────────────────────────────────────────────
+
+	public function test_look_route_needs_manage_options(): void {
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'upload_files' === $cap );
+
+		$this->assertFalse( ImagesModule::check_manage_permission() );
+
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$this->assertTrue( ImagesModule::check_manage_permission() );
+	}
+
+	public function test_look_route_saves_and_returns_the_look(): void {
+		$stored = null;
+		Functions\when( 'update_option' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored = [ $key, $value ];
+				return true;
+			}
+		);
+
+		$response = ImagesModule::handle_look(
+			$this->request(
+				'/images/look',
+				[
+					'preset'      => 'line-art',
+					'use_palette' => false,
+				]
+			)
+		);
+
+		$expected = [
+			'preset'      => 'line-art',
+			'use_palette' => false,
+		];
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $expected, $response->data );
+		$this->assertSame( [ 'plume_image_look', $expected ], $stored );
+	}
+
+	public function test_look_route_arg_rejects_unknown_presets(): void {
+		$routes = [];
+		Functions\when( 'register_rest_route' )->alias(
+			static function ( string $namespace, string $route, array $args ) use ( &$routes ): void {
+				$routes[ $route ] = $args;
+			}
+		);
+		Functions\when( 'register_rest_field' )->justReturn( true );
+		Functions\when( 'apply_filters' )->returnArg( 2 );
+
+		ImagesModule::register_routes();
+
+		$route = $routes['/images/look'];
+		$this->assertSame( array_merge( [ '' ], ImageLook::slugs() ), $route['args']['preset']['enum'] );
+		$this->assertTrue( $route['args']['preset']['required'] );
+		$this->assertTrue( $route['args']['use_palette']['required'] );
+		$this->assertSame( 'boolean', $route['args']['use_palette']['type'] );
+		$this->assertSame( [ ImagesModule::class, 'check_manage_permission' ], $route['permission_callback'] );
+	}
+
+	// ── theme crop sizes ─────────────────────────────────────────────────────
+
+	public function test_crop_sizes_pick_post_thumbnail_thumbnail_and_largest(): void {
+		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
+			[
+				'thumbnail'      => [ 'width' => 150, 'height' => 150, 'crop' => true ],
+				'medium'         => [ 'width' => 300, 'height' => 300, 'crop' => false ],
+				'post-thumbnail' => [ 'width' => 1200, 'height' => 675, 'crop' => true ],
+				'card'           => [ 'width' => 600, 'height' => 400, 'crop' => true ],
+				'hero'           => [ 'width' => 1600, 'height' => 900, 'crop' => [ 'left', 'top' ] ],
+				'zero'           => [ 'width' => 0, 'height' => 200, 'crop' => true ],
+			]
+		);
+
+		$sizes = ImagesModule::theme_crop_sizes();
+
+		$this->assertSame( [ 'post-thumbnail', 'thumbnail', 'hero' ], array_column( $sizes, 'name' ) );
+		$this->assertSame( [ 1200, 150, 1600 ], array_column( $sizes, 'width' ) );
+		$this->assertSame( [ 675, 150, 900 ], array_column( $sizes, 'height' ) );
+		$this->assertSame(
+			[ [ 'center', 'center' ], [ 'center', 'center' ], [ 'left', 'top' ] ],
+			array_column( $sizes, 'position' )
+		);
+	}
+
+	public function test_crop_positions_outside_the_allowed_words_become_centre(): void {
+		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
+			[ 'wide' => [ 'width' => 800, 'height' => 400, 'crop' => [ 'middle', 'bottom' ] ] ]
+		);
+
+		$this->assertSame( [ 'center', 'bottom' ], ImagesModule::theme_crop_sizes()[0]['position'] );
+	}
+
+	public function test_crop_sizes_are_empty_without_cropped_sizes(): void {
+		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
+			[
+				'medium' => [ 'width' => 300, 'height' => 300, 'crop' => false ],
+				'large'  => [ 'width' => 1024, 'height' => 1024, 'crop' => false ],
+			]
+		);
+
+		$this->assertSame( [], ImagesModule::theme_crop_sizes() );
 	}
 
 	// ── /images/discard ──────────────────────────────────────────────────────

@@ -277,3 +277,16 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 		].join( '\n' )
 	);
 } );
+
+test( 'parseChangelogLines never publishes text from inside or around a comment', () => {
+	const body = [
+		'<!--',
+		'Changelog: hidden in a multi-line comment',
+		'-->',
+		'Changelog: before <!-- a comment --> after',
+		'<!<!---->-- Changelog: crafted',
+		'Changelog: has <b>markup</b>',
+		'Changelog: The real note.',
+	].join( '\n' );
+	assert.deepEqual( parseChangelogLines( body ), [ 'The real note.' ] );
+} );

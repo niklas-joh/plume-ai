@@ -102,13 +102,25 @@ export function cleanBullet( line ) {
  */
 export function parseChangelogLines( message ) {
 	const notes = [];
-	// HTML comments hold the PR template's instructions, never notes.
-	const text = message.replace( /<!--[\s\S]*?-->/g, '' );
-	for ( const line of text.split( '\n' ) ) {
+	// HTML comments hold the PR template's instructions, never notes. Lines
+	// inside or touching a comment are skipped whole rather than cut out of
+	// the text, so no partial "<!--" can survive into readme.txt.
+	let inComment = false;
+	for ( const line of message.split( '\n' ) ) {
+		const opens = line.lastIndexOf( '<!--' );
+		const closes = line.lastIndexOf( '-->' );
+		const touchesComment = inComment || opens !== -1 || closes !== -1;
+		if ( opens !== -1 || closes !== -1 ) {
+			inComment = opens > closes;
+		}
+		if ( touchesComment ) {
+			continue;
+		}
 		const match = line.match(
 			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
 		);
-		if ( match && match[ 1 ] ) {
+		// Notes are plain sentences; anything that looks like markup is dropped.
+		if ( match && match[ 1 ] && ! /[<>]/.test( match[ 1 ] ) ) {
 			notes.push( match[ 1 ] );
 		}
 	}

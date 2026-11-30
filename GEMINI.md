@@ -27,9 +27,11 @@ Example: `.artifacts/screenshots/20260323-143022-review-homepage-1280.jpeg`
 
 ### Create the directories if missing
 
+Paths are relative to the repository root, so this works on any machine, in cloud sessions and in CI:
+
 ```bash
-mkdir -p /Users/niklas/Documents/Homepages/blog.njohansson.eu/.artifacts/screenshots
-mkdir -p /Users/niklas/Documents/Homepages/blog.njohansson.eu/.artifacts/reports
+ROOT="$(git rev-parse --show-toplevel)"
+mkdir -p "$ROOT/.artifacts/screenshots" "$ROOT/.artifacts/reports"
 ```
 
 ### Cleanup policy
@@ -121,6 +123,52 @@ Use WordPress admin color variables in wp-admin UI.
 
 ---
 
+# Autonomy Policy — who approves what
+
+Agents run unattended (Claude Code project threads, cloud scheduled tasks, CI). The **owner** (the human who owns the repo or project) wants **reports, not approval requests**. Approval comes from the **gates and personas** below. Only **T2** work waits for the owner.
+
+When a skill or workflow says "get user approval", "wait for the go-ahead" or "human approval", read it as **"pass the approval gate for this task's tier"**.
+
+Stack- and repo-specific details (paths, frameworks, deploy targets, release cadence) belong in the repo's `CLAUDE.md`/`AGENTS.md` or the project's instructions, not here.
+
+## 1. Classify every task first
+
+Put the tier in the plan, the PR body (`Risk: T0|T1|T2`) and a PR label (`risk:t0|t1|t2`). If you're unsure, pick the higher tier.
+
+| Tier | Typical changes | Approval gate | Merge |
+|---|---|---|---|
+| **T0** | Docs, tests, lint/format, dependency patch/minor bumps, refactors with no behaviour change, CI tweaks that don't touch secrets, permissions or deploy jobs | Standards validator (plan) + green checks | Auto-merge |
+| **T1** | Bug fixes, features (behind a flag or setting where practical), UI/copy, new non-critical endpoints | Validator + **engineering-manager** + **executive** personas. Add **security-reviewer** when the change touches authentication, authorisation, input/output handling, secrets, external calls or CI. Add **cfo** when it touches money or paid APIs | Auto-merge; listed in the weekly report |
+| **T2** | Production releases or deploys, payments / licensing / credits / pricing / billing logic, schema or data migrations, deleting data, branches or tags, secrets, CI permissions, anything irreversible | All relevant gates, **then stop**: add the label `needs-owner` and put the reason in one line at the top of the PR | Owner only |
+| **Never** | Sending email or messages as the owner to anyone but the owner, making payments, entering credentials, force-pushing the default branch, weakening branch protection or gates, handling the owner's employer or client data | — | — |
+
+## 2. Personas = review lenses, not chat participants
+
+Each persona is a rubric in `.claude/personas/` and follows the shared output contract in its `README.md`. Run it as a subagent (or as a CI gate) against the plan or diff.
+
+- **APPROVE** → continue.
+- **REVISE** → fix and re-run the same persona, at most 2 loops. Then escalate the task to T2.
+- **BLOCK** → T2 automatically.
+
+## 3. Report instead of asking
+
+- Don't ask the owner questions mid-task when a reasonable default exists. Choose it, record it under **"Assumptions"** in the PR body, and carry on.
+- If you're blocked by something outside your reach (missing secret, access, ambiguous product decision), say exactly what's missing in one line. Then add the label `agent:blocked` and stop that task. Don't stub, mock or guess around it.
+- Keep work state in GitHub (labels `agent:queued`, `agent:in-progress`, `agent:blocked`, `needs-owner`). Then a run that stops at a usage limit can be resumed by the next run.
+
+## 4. Budget discipline
+
+- Use model aliases, never pinned versions. **Sonnet** for coding threads, T0/T1 review and auto-fix. **Haiku** for triage, labelling and classification. **Opus** for the coordinator, architecture plans and T2 reviews.
+- Don't revive large idle threads for small follow-ups; start a fresh one.
+- If the cfo persona reports weekly usage above about 70% before the last two days of the week, defer T1 work and keep T0 only.
+
+## 5. Interactive sessions
+
+When the owner is in the session and asks to review something, their request overrides this policy for that task.
+
+
+---
+
 ---
 description: Bug Fix Workflow
 ---
@@ -137,8 +185,8 @@ This workflow dictates the accelerated sequence for handling bugs on `blog.njoha
    - Analyze error logs or staging to determine the root cause.
    - Draft a minimal plan to patch the issue in `/plans/`.
    - Handoff -> State: `status: plan_review`, Owner: `reviewer` or `human`.
-3. **Approval (Human):**
-   - If the patch touches database columns or core functionality, human approval is mandatory. Small CSS/logic fixes require it as a general rule, but they are fast-tracked.
+3. **Approval gate (tiered):**
+   - Apply the approval gate from `.claude/rules/autonomy-policy.md`. Patches touching database columns, licensing/billing or other T2 areas wait for the owner; T0/T1 fixes proceed once the gate personas APPROVE.
    - Handoff -> State: `status: approved`, Owner: `coder`.
 4. **Fix Configuration (Coder):**
    - **Coder** writes the fix locally   - Pushes code to GitHub.
@@ -199,7 +247,7 @@ This workflow dictates the sequence of events and agent interactions required to
    - Handoff -> State: `status: plan_review`, Owner: `reviewer` or `human`.
 3. **Plan Review (Reviewer / Human):**
    - The **Reviewer** critiques the document. 
-   - Human approval is REQUIRED. The Orchestrator strictly enforces `awaiting_human: true`.
+   - Apply the approval gate from `.claude/rules/autonomy-policy.md`. Only **T2** tasks set `awaiting_human: true`; T0/T1 proceed once the gate personas APPROVE.
    - Handoff -> State: `status: approved`, Owner: `coder`
 4. **Implementation (Coder):**
    - The **Coder** implements code exactly according to the approved plan.
@@ -249,7 +297,8 @@ If you are in a freshly cloned environment and `.claude/agents/` symlinks are mi
 2. wordpress-standards-validator → validate plan against WP standards + block-first rules
        ↓ REVISE if rejected (back to step 1)
        ↓ APPROVED
-3. ⛔ HUMAN APPROVAL             → present plan to user, wait for explicit go-ahead
+3. ✅ APPROVAL GATE              → tier the task (T0/T1/T2) per .claude/rules/autonomy-policy.md;
+                                    T0/T1 continue once gates APPROVE, T2 waits for the owner
 4. wordpress-coder               → implement approved plan locally
 5. wordpress-reviewer            → review on localhost:8080 (local Docker)
        ↓ FAIL → back to step 4 with reviewer findings
@@ -261,7 +310,7 @@ If you are in a freshly cloned environment and `.claude/agents/` symlinks are mi
 **Shortcuts are not permitted:**
 - Never skip the planner because a task "seems small"
 - Never skip the validator because a plan "looks fine"
-- Never write a single line of production code before human approval
+- Never write a single line of production code before the approval gate for the task's tier has passed
 - Never deploy to staging without a reviewer sign-off
 - Never deploy to production — that is always a manual human step
 
@@ -322,7 +371,7 @@ If you are in a freshly cloned environment and `.claude/agents/` symlinks are mi
 
 ## WordPress Coding Standards
 
-- Prefix all custom functions: `nj_` (theme/site plugins; Plume plugin uses `Plume\` namespace instead)
+- Prefix all custom functions: `nj_` (theme/site plugins; the Plume plugin uses the `Plume\` namespace instead)
 - Use British English in content and comments
 - Follow WordPress PHP Coding Standards
 - Escape output: `esc_html()`, `esc_attr()`, `esc_url()`
@@ -354,71 +403,64 @@ See `.agents/profiles/wordpress/_shared/block-reference.md` for the full decisio
 
 **Agent artifact rule:** All transient files created by agents MUST go to `.artifacts/`. This directory is gitignored. Each agent deletes only the files it created when its task is complete. Writing any `.png`, `.jpeg`, `.jpg`, or `.html` file to the repository root is a policy violation.
 
-**Tool compatibility:**
-- `CLAUDE.md` → symlink to `.agents/profiles/wordpress/AGENTS.md` (Claude Code)
-- `GEMINI.md` → symlink to `.agents/profiles/wordpress/AGENTS.md` (Gemini CLI)
-- `.claude/agents/` → symlinks into `.agents/profiles/wordpress/roles/`
+**Tool compatibility:** with `ai-init --embed` (recommended, and required for cloud sessions), `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` are embedded copies of `.agents/profiles/wordpress/AGENTS.md`. Roles are copied to `.claude/agents/`, skills and workflows to `.claude/commands/`, personas to `.claude/personas/` and the autonomy policy to `.claude/rules/`. Without `--embed` they are symlinks into `.agents/`.
 
 ---
 
 ## Plume Plugin
 
-Active plugin. Maintained in a dedicated repository: **[niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai)**
+Active plugin (formerly WP AI Mind / Stilus). Maintained in its own repository: **[niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai)**. That repo's `CLAUDE.md` is the source of truth for plugin development.
 
-The plugin is referenced in this blog repo as a git submodule at `wp-content/plugins/plume/`.
+The blog's local Docker stack bind-mounts the plugin checkout. It is **not** a submodule:
 
 | Item | Value |
 |------|-------|
-| Plugin repo | `https://github.com/niklas-joh/plume-ai` |
-| Submodule path | `wp-content/plugins/plume/` |
-| Active branches | `main` (stable), `develop` (next release) |
+| Plugin repo | `https://github.com/niklas-joh/plume-ai` (default branch `main`) |
+| Local checkout | `../wp-ai-mind` (sibling of this repo) |
+| Mounted at | `wp-content/plugins/plume/` (see `docker-compose.yml`) |
 | Namespace | `Plume\` (not `nj_` prefix) |
-| Release docs | `RELEASING.md` in plugin repo |
+| Releases | semantic-release on merge to `main`; see `RELEASING.md` in the plugin repo |
 
 ### Plugin Development Workflow
 
 ```bash
-# Start a session
+# Start a session (from this repo)
 docker compose up -d && ./bin/db-pull.sh
 
-# Plugin dev — work directly in submodule
-cd wp-content/plugins/plume
-git checkout develop   # or feature/xxx
+# Plugin dev happens in the plugin repo; edits are live in the blog container
+cd ../wp-ai-mind
+git checkout -b feat/short-description
 
 # After PHP edits — clear OPcache
 docker restart blognjohanssoneu-wordpress-1
 
-# Build React assets
+# Build React assets and run checks (from the plugin repo)
 npm run build
-
-# Tests (run from plugin dir)
 ./vendor/bin/phpunit tests/Unit/ --colors=always
 ./vendor/bin/phpcs --standard=phpcs.xml.dist
 ```
 
-### Initialise Submodule (fresh clone)
-
-```bash
-git submodule update --init --recursive
-```
-
-### Submodule Update (after plugin repo advances)
-
-```bash
-git -C wp-content/plugins/plume pull origin main
-git add wp-content/plugins/plume
-git commit -m "chore: update plume submodule"
-```
-
 ### Local Admin Credentials (Docker only)
-- Login: `nj_agent` / `C8IcqAWJu8F3dOw6E4ndWhIe`
+- Read from `.env`: `WP_AGENT_USER` / `WP_AGENT_PASSWORD` (UI login) and `WP_APP_USER` / `WP_APP_PASSWORD` (REST application password). See `.env.example`. Never write credentials into instruction files, plans or PRs.
 - Container names: `blognjohanssoneu-wordpress-1`, `blognjohanssoneu-db-1`
 
 ### Plugin Gotchas
-- **OPcache**: Docker serves stale bytecode after PHP edits — restart the container
-- **`json_decode($json, true)` converts `{}` → `[]`**: Cast empty arrays to `new \stdClass()` wherever JSON objects are required (tool `properties`, tool `input` fields)
-- **`plume_is_pro()`**: Global function in `Core/ProGate.php` — use `\plume_is_pro()` (global prefix) inside namespaced classes
-- **Staging deploy**: `git push origin main` in plugin repo, then `ssh siteground-staging "cd .../public_html && git submodule update --remote wp-content/plugins/plume"`
+- **OPcache**: Docker serves stale bytecode after PHP edits. Restart the container.
+- **`json_decode($json, true)` converts `{}` → `[]`**: cast empty arrays to `new \stdClass()` wherever JSON objects are required (tool `properties`, tool `input` fields).
+
+---
+
+## Review checklist
+
+Stack-specific checks for the review personas in `.claude/personas/` (security-reviewer, engineering-manager):
+
+- **Escaping:** output goes through `esc_html`, `esc_attr`, `esc_url` or `wp_kses*`. Input goes through `sanitize_*` or `absint`.
+- **Authorisation:** every state-changing path checks `current_user_can()` and a nonce (`check_admin_referer`, `check_ajax_referer`, `wp_verify_nonce`). A REST `permission_callback` is never `__return_true` on writes.
+- **SQL:** `$wpdb->prepare()` for every query with variables. Prefer core APIs (`WP_Query`, `get_option`) over raw SQL.
+- **Files:** every PHP file starts with `if ( ! defined( 'ABSPATH' ) ) { exit; }`. Uploads use `wp_handle_upload` and check the file type.
+- **Options:** large or rarely used options are not autoloaded.
+- **Conventions:** British English, all user-facing strings translatable with the project text domain, PHPDoc on public methods, block-first for UI.
+- **Tools:** PHPCS (WordPress standard), PHPStan and Plugin Check results are required evidence for review.
 
 
 

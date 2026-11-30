@@ -190,4 +190,58 @@ final class ImageLook {
 
 		return $out . self::NO_TEXT;
 	}
+
+	/**
+	 * Up to five colours from the active theme's palette.
+	 *
+	 * The theme's own origin is used, else the custom one; WordPress's core
+	 * default palette says nothing about the site, so it is never used. Only plain
+	 * 3 or 6 digit hex values are kept (not var(), rgb() or alpha hex), and a
+	 * colour already taken in another letter case is skipped.
+	 *
+	 * @since NEXT_VERSION
+	 * @return list<array{name: string, hex: string}>
+	 */
+	public static function palette(): array {
+		$origins = (array) \wp_get_global_settings( [ 'color', 'palette' ] );
+		$source  = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			if ( ! empty( $origins[ $origin ] ) && is_array( $origins[ $origin ] ) ) {
+				$source = $origins[ $origin ];
+				break;
+			}
+		}
+
+		$palette = [];
+		$seen    = [];
+		foreach ( $source as $entry ) {
+			if ( ! is_array( $entry ) || ! is_string( $entry['color'] ?? null ) ) {
+				continue;
+			}
+			$hex = strtolower( trim( $entry['color'] ) );
+			if ( ! preg_match( '/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/', $hex ) || isset( $seen[ $hex ] ) ) {
+				continue;
+			}
+			$seen[ $hex ] = true;
+
+			$name = '';
+			foreach ( [ 'name', 'slug' ] as $field ) {
+				if ( '' === $name && is_string( $entry[ $field ] ?? null ) ) {
+					$name = \sanitize_text_field( $entry[ $field ] );
+				}
+			}
+			if ( '' === $name ) {
+				$name = $hex;
+			}
+
+			$palette[] = [
+				'name' => mb_substr( $name, 0, self::MAX_COLOUR_NAME_LENGTH ),
+				'hex'  => $hex,
+			];
+			if ( count( $palette ) >= self::MAX_PALETTE_COLOURS ) {
+				break;
+			}
+		}
+		return $palette;
+	}
 }

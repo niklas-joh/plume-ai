@@ -94,4 +94,89 @@ class ImageLookTest extends TestCase {
 	public function test_empty_palette_skips_the_colours_line(): void {
 		$this->assertStringNotContainsString( 'Colours:', ImageLook::compose( 'x', [ 'preset' => 'duotone', 'use_palette' => true ], [] ) );
 	}
+
+	// ── palette ──────────────────────────────────────────────────────────────
+
+	/**
+	 * Stub the theme's global colour settings.
+	 *
+	 * @param array<string, mixed> $palette Origins keyed by theme, custom and default.
+	 */
+	private function with_palette( array $palette ): void {
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'wp_get_global_settings' )->justReturn( $palette );
+	}
+
+	public function test_palette_prefers_the_theme_origin(): void {
+		$this->with_palette(
+			[
+				'theme'  => [ [ 'name' => 'Navy', 'color' => '#1E3A5F' ] ],
+				'custom' => [ [ 'name' => 'Red', 'color' => '#f00' ] ],
+			]
+		);
+		$this->assertSame( [ [ 'name' => 'Navy', 'hex' => '#1e3a5f' ] ], ImageLook::palette() );
+	}
+
+	public function test_palette_falls_back_to_custom_then_none(): void {
+		$this->with_palette(
+			[
+				'theme'  => [],
+				'custom' => [ [ 'name' => 'Red', 'color' => '#f00' ] ],
+			]
+		);
+		$this->assertSame( [ [ 'name' => 'Red', 'hex' => '#f00' ] ], ImageLook::palette() );
+
+		$this->with_palette(
+			[
+				'theme'   => [],
+				'custom'  => [],
+				'default' => [ [ 'name' => 'Black', 'color' => '#000' ] ],
+			]
+		);
+		$this->assertSame( [], ImageLook::palette() );
+	}
+
+	public function test_palette_of_a_classic_theme_without_origins_is_empty(): void {
+		$this->with_palette( [] );
+		$this->assertSame( [], ImageLook::palette() );
+	}
+
+	public function test_palette_skips_odd_values_and_fills_missing_names(): void {
+		$this->with_palette(
+			[
+				'theme' => [
+					[ 'color' => 'var(--x)', 'name' => 'A' ],
+					[ 'color' => 'rgb(0,0,0)', 'name' => 'B' ],
+					[ 'color' => '#abcd', 'name' => 'C' ],
+					[ 'color' => '#ABC', 'slug' => 'accent' ],
+					[ 'color' => '#123456' ],
+				],
+			]
+		);
+		$this->assertSame(
+			[
+				[ 'name' => 'accent', 'hex' => '#abc' ],
+				[ 'name' => '#123456', 'hex' => '#123456' ],
+			],
+			ImageLook::palette()
+		);
+	}
+
+	public function test_palette_drops_duplicates_and_caps_at_five(): void {
+		$entries = [];
+		foreach ( [ '#aabbcc', '#AABBCC', '#111111', '#222222', '#333333', '#444444', '#555555' ] as $i => $hex ) {
+			$entries[] = [ 'name' => 'C' . $i, 'color' => $hex ];
+		}
+		$this->with_palette( [ 'theme' => $entries ] );
+
+		$palette = ImageLook::palette();
+
+		$this->assertCount( 5, $palette );
+		$this->assertSame( [ '#aabbcc', '#111111', '#222222', '#333333', '#444444' ], array_column( $palette, 'hex' ) );
+	}
+
+	public function test_palette_caps_long_names(): void {
+		$this->with_palette( [ 'theme' => [ [ 'name' => str_repeat( 'a', 60 ), 'color' => '#123456' ] ] ] );
+		$this->assertSame( 40, mb_strlen( ImageLook::palette()[0]['name'] ) );
+	}
 }

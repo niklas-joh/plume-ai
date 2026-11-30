@@ -258,6 +258,10 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						onChange={ ( val ) =>
 							saveSettings( { image_provider: val } )
 						}
+						help={ __(
+							'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your API key for this provider, or the Plume service, and counts as an SEO request.',
+							'plume'
+						) }
 						__nextHasNoMarginBottom
 					/>
 				</fieldset>

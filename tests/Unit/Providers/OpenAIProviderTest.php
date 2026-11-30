@@ -618,4 +618,78 @@ class OpenAIProviderTest extends TestCase {
 			$this->assertSame( 'invalid_response', $e->get_error_code() );
 		}
 	}
+
+	// ── Image input for alt text (#1155) ─────────────────────────────────────
+
+	public function test_image_message_builds_a_low_detail_data_url_part_after_the_text(): void {
+		$message = ( new OpenAIProvider( 'sk-test' ) )->image_message( 'Describe it', 'image/webp', 'QUJD' );
+
+		$this->assertSame(
+			[
+				'role'    => 'user',
+				'content' => [
+					[
+						'type' => 'text',
+						'text' => 'Describe it',
+					],
+					[
+						'type'      => 'image_url',
+						'image_url' => [
+							'url'    => 'data:image/webp;base64,QUJD',
+							'detail' => 'low',
+						],
+					],
+				],
+			],
+			$message
+		);
+	}
+
+	public function test_image_message_reaches_the_direct_request_body_unchanged(): void {
+		$this->mock_wpdb();
+		$captured = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured ) {
+			$captured = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'choices' => [ [ 'message' => [ 'content' => 'ok' ] ] ],
+					'usage'   => [ 'prompt_tokens' => 1, 'completion_tokens' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+		$provider = new OpenAIProvider( 'sk-test' );
+		$message  = $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' );
+		$provider->complete( new CompletionRequest( messages: [ $message ] ) );
+
+		$this->assertSame( [ $message ], $captured['messages'] );
+	}
+
+	public function test_image_message_reaches_the_proxy_unchanged(): void {
+		$this->mock_free_tier_proxy();
+		$captured = null;
+		Functions\when( 'wp_remote_post' )->alias( function ( $url, $args ) use ( &$captured ) {
+			$captured = json_decode( $args['body'], true );
+			return [
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode( [
+					'content' => 'ok',
+					'usage'   => [ 'input_tokens' => 1, 'output_tokens' => 1 ],
+				] ),
+			];
+		} );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
+
+		$provider = new OpenAIProvider( '' );
+		$message  = $provider->image_message( 'Describe it', 'image/jpeg', 'QUJD' );
+		$provider->complete( new CompletionRequest( messages: [ $message ], metadata: [ 'feature' => 'seo' ] ) );
+
+		$this->assertSame( [ $message ], $captured['messages'] );
+	}
 }

@@ -9,7 +9,9 @@
  *
  * | Value                                   | Source                              | Pinned by |
  * |-----------------------------------------|-------------------------------------|-----------|
- * | "Upgrade ✦" admin menu entry            | AdminMenu.php (tier === 'free')     | visual-setup.js: plume_site_tier = pro_managed |
+ * | "Upgrade ✦" admin menu entry            | AdminMenu.php (tier === 'free')     | visual-setup.js: plume_site_tier = pro_managed, except the Upgrade shots, where the cookie-gated mu-plugin forces free |
+ * | Upgrade page tier, token, used, limit   | TierStatusPage.php, UsageTracker, SiteRegistration | mu-plugins/plume-visual-state.php (cookie plume_visual_state) |
+ * | Upgrade page "Credits reset on …"       | server clock                        | not pinned: changes on the 1st of each month |
  * | plumeData.isPaid (every screen)         | TierManager::is_paid()              | site tier + PLUME_DATA override |
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
  * | plumeData.defaultProvider / defaultModelLabel (Chat) | ChatPage.php, own key vs managed | PLUME_DATA override |
@@ -18,6 +20,7 @@
  * | plumeDashboard.usage / bannerState / isPaid / version | DashboardPage.php        | DASHBOARD override |
  * | plumeData/plumeDashboard.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / DASHBOARD / USAGE override |
  * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, ActivationNotice, core nags | hidden by stabilise.js CSS |
+ * | TierSyncBackfill / SiteUnreachable notices on the Upgrade shots | may render under the faked token | hidden by stabilise.js CSS |
  * | WordPress version in the footer         | #footer-upgrade                     | masked by stabilise.js |
  * | /settings, /providers, /usage, posts…   | REST                                | fixtures below (router) |
  */

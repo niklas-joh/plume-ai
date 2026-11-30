@@ -3,13 +3,13 @@
  *
  * Uses the real content-gaps helpers, so a change to their API fails here.
  *
- * @see src/admin/dashboard/firstResult.js
+ * @see src/admin/dashboard/firstResultState.js
  */
 import { normaliseContentGaps } from '../../src/shared/contentGaps';
 import {
 	FIRST_RESULT_KEYS,
 	pickFirstResult,
-} from '../../src/admin/dashboard/firstResult';
+} from '../../src/admin/dashboard/firstResultState';
 
 const SEO_URL = 'https://example.test/wp-admin/admin.php?page=plume-seo';
 const FLOW_URLS = {

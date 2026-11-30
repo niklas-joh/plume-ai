@@ -15,11 +15,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
+use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderInterface;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
+use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImagesModule;
@@ -199,7 +202,15 @@ class SeoModule {
 	 * Generate SEO metadata for a post using the default AI provider.
 	 *
 	 * Returns an associative array with keys meta_title, og_description, excerpt,
-	 * alt_text, and tokens_used. Returns WP_Error on provider or parsing failure.
+	 * alt_text, alt_text_source ('image' when the alt text was written from the
+	 * featured image, else 'post'), has_featured_image and tokens_used. Returns
+	 * WP_Error on provider or parsing failure.
+	 *
+	 * With $describe_image, a small copy of the featured image is sent so the alt
+	 * text describes the picture: with the one SEO request when the default provider
+	 * can see images (retried once without the image if the provider rejects it), or
+	 * as a second, small request to the image provider otherwise. That second request
+	 * is a normal SEO call (one managed credit), and its failure never fails Generate.
 	 *
 	 * **Authorization:** This method performs a post-level capability check.
 	 * It verifies that $user_id holds 'edit_post' for $post_id and returns a
@@ -220,13 +231,17 @@ class SeoModule {
 	 *                      'provider_error') when the managed service's monthly credits
 	 *                      are exhausted.
 	 * @since 2.3.0 Accepts $surface.
-	 * @param int    $post_id Post ID to generate metadata for.
-	 * @param int    $user_id WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
-	 * @param string $surface Plugin screen the request came from (Surface::VALUES), for usage
-	 *                        statistics only; anything else is reported as ''.
+	 * @since NEXT_VERSION Accepts $describe_image; returns alt_text_source and has_featured_image,
+	 *                     and tokens_used covers both calls when the image provider was asked.
+	 * @param int    $post_id        Post ID to generate metadata for.
+	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
+	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
+	 *                               statistics only; anything else is reported as ''.
+	 * @param bool   $describe_image Send the featured image so the alt text describes it. Only
+	 *                               when $user_id may also edit the image.
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	public static function generate_for_post( int $post_id, int $user_id, string $surface = '' ): array|\WP_Error {
+	public static function generate_for_post( int $post_id, int $user_id, string $surface = '', bool $describe_image = false ): array|\WP_Error {
 		$post = \get_post( $post_id );
 
 		if ( ! $post ) {
@@ -242,42 +257,48 @@ class SeoModule {
 		$content = \wp_strip_all_tags( $post->post_content );
 		$content = mb_substr( $content, 0, 2000 );
 
-		$alt_text_current = '';
-		$thumb_id         = \get_post_thumbnail_id( $post_id );
-		if ( $thumb_id ) {
-			$alt_text_current = \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true );
+		$thumb_id           = (int) \get_post_thumbnail_id( $post_id );
+		$has_featured_image = $thumb_id > 0 && 'attachment' === \get_post_type( $thumb_id );
+
+		// Sending an image the user can never save alt text for would spend a credit for nothing.
+		$wants_image = $describe_image && $has_featured_image && \user_can( $user_id, 'edit_post', $thumb_id );
+
+		$text_prompt = self::seo_prompt( $title, $excerpt, $content, "descriptive alt text for the featured image based on the post topic\n" );
+		$text_msg    = [
+			'role'    => 'user',
+			'content' => $text_prompt,
+		];
+
+		// One ID for every call of this Generate, so usage statistics group them.
+		$turn_id  = Telemetry::new_turn_id();
+		$metadata = [
+			'feature' => 'seo',
+			'post_id' => $post_id,
+			'surface' => Surface::normalise( $surface ),
+		];
+		if ( '' !== $turn_id ) {
+			$metadata['turn_id'] = $turn_id;
 		}
-
-		$prompt = "You are an SEO specialist. Analyse this blog post and return a JSON object with exactly these four keys:\n"
-			. "- \"meta_title\": SEO title, maximum 60 characters, compelling and keyword-rich\n"
-			. "- \"og_description\": Open Graph description, maximum 160 characters, engaging summary\n"
-			. "- \"excerpt\": 1-3 sentence post summary for internal WordPress excerpt field\n"
-			. "- \"alt_text\": descriptive alt text for the featured image based on the post topic\n\n"
-			. "Post title: {$title}\n"
-			. "Current excerpt: {$excerpt}\n"
-			. "Post content (first 2000 chars): {$content}\n\n"
-			. 'Return only valid JSON. No markdown fences, no commentary.';
-
-		$req = new CompletionRequest(
-			messages:   [
-				[
-					'role'    => 'user',
-					'content' => $prompt,
-				],
-			],
-			system:     'You are an expert SEO specialist for WordPress blogs.',
-			max_tokens: 512,
-			metadata:   [
-				'feature' => 'seo',
-				'post_id' => $post_id,
-				'surface' => Surface::normalise( $surface ),
-			],
-		);
 
 		try {
 			$factory  = new ProviderFactory( new ProviderSettings() );
 			$provider = $factory->make_default();
-			$response = $provider->complete( $req );
+
+			// Pick where the image goes first, so it is not read or resized for nothing.
+			$combined = $wants_image && null !== $provider->image_message( '', 'image/jpeg', '' );
+			$vision   = $combined ? $provider : ( $wants_image ? self::fallback_image_provider( $factory ) : null );
+			$image    = null !== $vision ? SeoImagePayload::for_attachment( $thumb_id ) : null;
+			$locale   = null !== $image ? self::post_locale( $post_id ) : '';
+
+			$image_msg = null !== $image && $combined
+				? $provider->image_message(
+					self::seo_prompt( $title, $excerpt, $content, 'alt text for the attached image. ' . self::alt_instructions( '', $locale ) . "\n" ),
+					$image['mime'],
+					$image['base64']
+				)
+				: null;
+
+			[ $response, $alt_text_source ] = self::complete_seo( $provider, $factory, $image_msg, $text_msg, $metadata );
 		} catch ( ProviderException $e ) {
 			// Surface the provider message when it is user-actionable (e.g. proxy auth, not registered).
 			$raw_msg = $e->getMessage();
@@ -299,13 +320,263 @@ class SeoModule {
 			return new \WP_Error( 'invalid_json', __( 'AI returned invalid JSON.', 'plume' ) );
 		}
 
+		$alt_text    = self::trim_alt_text( (string) ( $data['alt_text'] ?? '' ) );
+		$tokens_used = $response->total_tokens;
+
+		if ( null !== $image && null !== $vision && ! $combined ) {
+			$alt = self::generate_alt_from_image( $vision, $image, $title, $locale, $metadata );
+			if ( null !== $alt ) {
+				$alt_text        = $alt['alt_text'];
+				$alt_text_source = 'image';
+				$tokens_used    += $alt['tokens_used'];
+			}
+		}
+
 		return [
-			'meta_title'     => \sanitize_text_field( $data['meta_title'] ?? '' ),
-			'og_description' => \sanitize_text_field( $data['og_description'] ?? '' ),
-			'excerpt'        => \sanitize_textarea_field( $data['excerpt'] ?? '' ),
-			'alt_text'       => \sanitize_text_field( $data['alt_text'] ?? '' ),
-			'tokens_used'    => $response->total_tokens,
+			'meta_title'         => \sanitize_text_field( $data['meta_title'] ?? '' ),
+			'og_description'     => \sanitize_text_field( $data['og_description'] ?? '' ),
+			'excerpt'            => \sanitize_textarea_field( $data['excerpt'] ?? '' ),
+			'alt_text'           => \sanitize_text_field( $alt_text ),
+			'alt_text_source'    => $alt_text_source,
+			'has_featured_image' => $has_featured_image,
+			'tokens_used'        => $tokens_used,
 		];
+	}
+
+	/**
+	 * Build the SEO prompt with the given instruction for the alt_text key.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title    Post title.
+	 * @param string $excerpt  Current excerpt.
+	 * @param string $content  Post text, already cut to 2000 characters.
+	 * @param string $alt_line What the alt_text value should be, ending in a line break.
+	 * @return string
+	 */
+	private static function seo_prompt( string $title, string $excerpt, string $content, string $alt_line ): string {
+		return "You are an SEO specialist. Analyse this blog post and return a JSON object with exactly these four keys:\n"
+			. "- \"meta_title\": SEO title, maximum 60 characters, compelling and keyword-rich\n"
+			. "- \"og_description\": Open Graph description, maximum 160 characters, engaging summary\n"
+			. "- \"excerpt\": 1-3 sentence post summary for internal WordPress excerpt field\n"
+			. "- \"alt_text\": {$alt_line}\n"
+			. "Post title: {$title}\n"
+			. "Current excerpt: {$excerpt}\n"
+			. "Post content (first 2000 chars): {$content}\n\n"
+			. 'Return only valid JSON. No markdown fences, no commentary.';
+	}
+
+	/**
+	 * The alt text instructions shared by both ways of sending the image.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title  Post title to name for context, or '' when the prompt already has it.
+	 * @param string $locale Locale code of the post.
+	 * @return string
+	 */
+	private static function alt_instructions( string $title, string $locale ): string {
+		return "About 125 characters, one sentence. Do not start with 'Image of' or 'Picture of'. Describe what is visible. "
+			. ( '' !== $title ? "Use the post title only for context: {$title}. " : 'Use the post title only for context. ' )
+			. "Write in the language with the locale code {$locale}.";
+	}
+
+	/**
+	 * Build the SEO completion request around one user message.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $message  User message (text only, or text and image).
+	 * @param array<string,mixed> $metadata Request metadata.
+	 * @return CompletionRequest
+	 */
+	private static function seo_request( array $message, array $metadata ): CompletionRequest {
+		return new CompletionRequest(
+			messages:   [ $message ],
+			system:     'You are an expert SEO specialist for WordPress blogs.',
+			max_tokens: 512,
+			metadata:   $metadata,
+		);
+	}
+
+	/**
+	 * Send the SEO request, with the image when there is an image message.
+	 *
+	 * A request the provider rejects because of the image is retried once without it,
+	 * so Generate still works with alt text from the post.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderInterface        $provider  Default provider.
+	 * @param ProviderFactory          $factory   Factory, to tell the route.
+	 * @param array<string,mixed>|null $image_msg Text and image message, or null to send text only.
+	 * @param array<string,mixed>      $text_msg  Text-only message.
+	 * @param array<string,mixed>      $metadata  Request metadata.
+	 * @return array{0: \Plume\Providers\CompletionResponse, 1: string} Response and alt_text_source.
+	 * @throws ProviderException When the request fails for any other reason, or the retry fails.
+	 */
+	private static function complete_seo( ProviderInterface $provider, ProviderFactory $factory, ?array $image_msg, array $text_msg, array $metadata ): array {
+		if ( null === $image_msg ) {
+			return [ $provider->complete( self::seo_request( $text_msg, $metadata ) ), 'post' ];
+		}
+		try {
+			return [ $provider->complete( self::seo_request( $image_msg, $metadata ) ), 'image' ];
+		} catch ( ProviderException $e ) {
+			if ( ! self::is_image_rejection( $e, $factory, $provider->get_slug() ) ) {
+				throw $e;
+			}
+		}
+		return [ $provider->complete( self::seo_request( $text_msg, $metadata ) ), 'post' ];
+	}
+
+	/**
+	 * Whether a failed request with the image should be retried once without it.
+	 *
+	 * The managed service hides the provider's own status: any provider failure,
+	 * a rejected image included, comes back as provider_unavailable. A direct call
+	 * shows the provider's HTTP 400. Credits, auth, registration and timeouts are
+	 * never retried. The tier is the current user's, as in ProviderFactory::make_default().
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderException $e       The failure.
+	 * @param ProviderFactory   $factory Factory, to tell the route.
+	 * @param string            $slug    Provider slug.
+	 * @return bool
+	 */
+	private static function is_image_rejection( ProviderException $e, ProviderFactory $factory, string $slug ): bool {
+		if ( $factory->is_managed_route( $slug, TierManager::get_user_tier() ) ) {
+			return 'provider_unavailable' === $e->get_error_code();
+		}
+		return 400 === $e->get_http_status();
+	}
+
+	/**
+	 * Ask the image provider for alt text when the default provider cannot see images.
+	 *
+	 * Any failure returns null so the post-based alt text is kept and Generate still
+	 * succeeds.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderInterface                 $provider Image provider from fallback_image_provider().
+	 * @param array{mime:string, base64:string} $image    Image copy.
+	 * @param string                            $title    Post title, for context.
+	 * @param string                            $locale   Locale code of the post.
+	 * @param array<string,mixed>               $metadata Metadata shared with the main call.
+	 * @return array{alt_text:string, tokens_used:int}|null
+	 */
+	private static function generate_alt_from_image( ProviderInterface $provider, array $image, string $title, string $locale, array $metadata ): ?array {
+		try {
+			$message = $provider->image_message(
+				'Write alt text for this image. ' . self::alt_instructions( $title, $locale ),
+				$image['mime'],
+				$image['base64']
+			);
+			if ( null === $message ) {
+				return null;
+			}
+			$response = $provider->complete(
+				new CompletionRequest(
+					messages:    [ $message ],
+					system:      'You write alt text for images on WordPress sites.',
+					temperature: 0.2,
+					max_tokens:  100,
+					metadata:    $metadata,
+				)
+			);
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+
+		$alt_text = self::trim_alt_text( $response->content );
+		if ( '' === $alt_text ) {
+			return null;
+		}
+		return [
+			'alt_text'    => $alt_text,
+			'tokens_used' => $response->total_tokens,
+		];
+	}
+
+	/**
+	 * The image provider, when it can describe images for this site.
+	 *
+	 * The make_image_provider() result does not go through resolve_text_slug(), so a provider the
+	 * managed service no longer serves is checked here: the Worker would hand the request
+	 * to another provider whose format does not match the image part.
+	 *
+	 * The tier is the current user's, as in ProviderFactory::make_default(), so this
+	 * assumes generate_for_post() runs for the current user (true for REST and Chat).
+	 *
+	 * Any failure, an unknown image provider setting included, returns null: the
+	 * fallback must never fail the whole Generate.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderFactory $factory Provider factory.
+	 * @return ProviderInterface|null Null when no image provider can take the image.
+	 */
+	private static function fallback_image_provider( ProviderFactory $factory ): ?ProviderInterface {
+		try {
+			$provider = $factory->make_image_provider();
+			if ( ! $provider->is_available() || null === $provider->image_message( '', 'image/jpeg', '' ) ) {
+				return null;
+			}
+			$tier = TierManager::get_user_tier();
+			$slug = $provider->get_slug();
+			if ( $factory->is_managed_route( $slug, $tier ) && ! ManagedCatalogue::is_enabled( $slug, $tier ) ) {
+				return null;
+			}
+			return $provider;
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Locale code the alt text should be written in.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post the suggestions are for.
+	 * @return string Locale code, for example de_DE.
+	 */
+	private static function post_locale( int $post_id ): string {
+		/**
+		 * Filters the locale used for SEO suggestions for a post.
+		 *
+		 * Multilingual plugins can return the post's own language here.
+		 *
+		 * @since NEXT_VERSION
+		 *
+		 * @param string $locale  Locale code, by default get_locale().
+		 * @param int    $post_id Post the suggestions are for.
+		 */
+		return (string) \apply_filters( 'plume_seo_post_locale', \get_locale(), $post_id );
+	}
+
+	/**
+	 * Clean up alt text from a model: fences, wrapping quotes, a leading "Image of", length.
+	 *
+	 * A closing full stop is kept: it is normal in alt text and helps screen readers pause.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Raw alt text.
+	 * @param int    $max  Length to cut to when the text is far too long.
+	 * @return string
+	 */
+	private static function trim_alt_text( string $text, int $max = 125 ): string {
+		$text       = trim( $text );
+		$text       = (string) preg_replace( '/^```[a-z]*\s*|\s*```$/i', '', $text );
+		$text       = trim( $text, " \t\n\r\0\x0B\"'\u{201C}\u{201D}\u{2018}\u{2019}" );
+		$unprefixed = (string) preg_replace( '/^(?:image|picture|photo)\s+of\s+/i', '', $text );
+		if ( $unprefixed !== $text && '' !== $unprefixed ) {
+			// "Image of a heron" becomes "A heron", still a sentence.
+			$unprefixed = mb_strtoupper( mb_substr( $unprefixed, 0, 1 ) ) . mb_substr( $unprefixed, 1 );
+		}
+		$text = $unprefixed;
+
+		// A little over the target is fine; only clearly long text is cut.
+		if ( mb_strlen( $text ) > 150 ) {
+			$cut   = mb_substr( $text, 0, $max );
+			$space = mb_strrpos( $cut, ' ' );
+			$text  = rtrim( false !== $space ? mb_substr( $cut, 0, $space ) : $cut, ' ,;:-' );
+		}
+
+		return $text;
 	}
 
 	/**
@@ -318,6 +589,8 @@ class SeoModule {
 	 * @since 2.2.0 Error bodies carry `message` and `code` alongside `error`;
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded'.
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
+	 * @since NEXT_VERSION Sends the featured image for alt text; the reply adds
+	 *                     `alt_text_source` and `has_featured_image`.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -331,7 +604,8 @@ class SeoModule {
 			return self::error_response( __( 'Post not found.', 'plume' ), 'not_found', 404 );
 		}
 
-		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '' );
+		// The SEO screen always asks for alt text that describes the featured image.
+		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '', true );
 		if ( \is_wp_error( $result ) ) {
 			$code_map = [
 				'not_found'           => 404,
@@ -352,11 +626,18 @@ class SeoModule {
 	 * Apply SEO metadata fields to a post and its featured image.
 	 *
 	 * Expects $fields with optional keys: 'excerpt', 'meta_title', 'og_description', 'alt_text'.
-	 * Returns an array with 'post_id' and 'updated' (list of applied field names).
+	 * Returns an array with 'post_id', 'updated' (list of applied field names) and
+	 * 'skipped' (field name => reason code, always a JSON object, '{}' when empty).
+	 *
+	 * Without a featured image, alt text is stored as the post's image alt brief and
+	 * counts as updated. Alt text reason codes: 'image_missing' (the thumbnail is not
+	 * an attachment), 'cannot_edit_image' and 'save_failed' (the value read back after
+	 * saving differs, for example because another plugin changed it in a hook).
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
 	 * @since NEXT_VERSION Without a featured image, alt text is kept as the post's image alt brief.
+	 * @since NEXT_VERSION Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -366,10 +647,11 @@ class SeoModule {
 	 *                                      sanitize_textarea_field() itself.
 	 * @param int                  $user_id Optional. User performing the change; defaults to the current user.
 	 *                                      Alt text is only written when this user may edit the attachment.
-	 * @return array<string,mixed>
+	 * @return array{post_id: int, updated: string[], skipped: object}
 	 */
 	public static function apply_for_post( int $post_id, array $fields, int $user_id = 0 ): array {
 		$updated = [];
+		$skipped = [];
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
@@ -398,23 +680,37 @@ class SeoModule {
 
 		$alt_text = $fields['alt_text'] ?? null;
 		if ( null !== $alt_text && '' !== $alt_text ) {
-			$thumb_id = \get_post_thumbnail_id( $post_id );
+			$thumb_id = (int) \get_post_thumbnail_id( $post_id );
 			$user_id  = 0 !== $user_id ? $user_id : \get_current_user_id();
 			if ( ! $thumb_id ) {
 				// No image yet: keep the alt text on the post so the Images screen can use it
 				// as a prompt and as the alt text of the image it creates.
 				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, $alt_text );
 				$updated[] = 'alt_text';
-			} elseif ( \user_can( $user_id, 'edit_post', $thumb_id ) ) {
+			} elseif ( 'attachment' !== \get_post_type( $thumb_id ) ) {
+				$skipped['alt_text'] = 'image_missing';
+			} elseif ( ! \user_can( $user_id, 'edit_post', $thumb_id ) ) {
 				// edit_post on the parent post does not grant rights over the attachment.
+				$skipped['alt_text'] = 'cannot_edit_image';
+			} else {
 				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', $alt_text );
-				$updated[] = 'alt_text';
+				// Always read back: update_post_meta() is also false for an unchanged value,
+				// and a plugin hook can overwrite the value after a successful write (#1155).
+				\wp_cache_delete( $thumb_id, 'post_meta' );
+				$stored = (string) \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true );
+				if ( \wp_unslash( $alt_text ) === $stored ) {
+					$updated[] = 'alt_text';
+				} else {
+					$skipped['alt_text'] = 'save_failed';
+				}
 			}
 		}
 
 		return [
 			'post_id' => $post_id,
 			'updated' => $updated,
+			// An empty PHP array would encode as JSON [], so keep the reply an object.
+			'skipped' => (object) $skipped,
 		];
 	}
 
@@ -425,6 +721,7 @@ class SeoModule {
 	 * to apply_for_post() and returns the list of applied fields.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION The reply carries apply_for_post()'s 'skipped' map of field => reason code.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */

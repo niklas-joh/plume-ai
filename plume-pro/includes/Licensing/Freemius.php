@@ -1,0 +1,204 @@
+<?php
+/**
+ * Freemius SDK set-up for Plume Pro.
+ *
+ * @package Plume\Pro
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\Licensing;
+
+use Plume\Pro\Core\Plugin;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Starts and configures the Freemius SDK.
+ *
+ * Plume Pro is its own premium-only Freemius product (not a Freemius add-on, which
+ * would need the SDK in the free plugin). The free plugin never loads Freemius.
+ *
+ * Product settings come from wp-config.php constants until the live product exists:
+ *
+ *     define( 'PLUME_PRO_FS_ID', '12345' );
+ *     define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_...' );
+ *     define( 'PLUME_PRO_FS_SECRET_KEY', 'sk_...' ); // Development only: turns on sandbox.
+ *
+ * The secret key never goes into the repository or a release zip.
+ *
+ * @since NEXT_VERSION
+ */
+final class Freemius {
+
+	/**
+	 * Live Freemius product id. Empty until the owner creates the live product.
+	 *
+	 * A PLUME_PRO_FS_ID constant overrides it, so a development site can point at a
+	 * sandbox product without changing code.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PRODUCT_ID = '';
+
+	/**
+	 * Live Freemius public key (public by design; it ships in the SDK snippet).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PUBLIC_KEY = '';
+
+	/**
+	 * Slug of the Plume AI top-level menu that holds the Account page.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PARENT_MENU = 'plume';
+
+	/**
+	 * The started SDK instance.
+	 *
+	 * @var \Freemius|null
+	 */
+	private static ?\Freemius $instance = null;
+
+	/**
+	 * Start the SDK on first call and return it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \Freemius|null Null while the product id or public key is missing.
+	 */
+	public static function instance(): ?\Freemius {
+		if ( null === self::$instance && self::is_configured() && function_exists( 'fs_dynamic_init' ) ) {
+			self::$instance = fs_dynamic_init( self::config() );
+			self::configure( self::$instance );
+		}
+		return self::$instance;
+	}
+
+	/**
+	 * Whether this site has the Freemius product id and public key.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function is_configured(): bool {
+		return '' !== self::product_id() && '' !== self::public_key();
+	}
+
+	/**
+	 * Freemius product id, from PLUME_PRO_FS_ID or the built-in live id.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function product_id(): string {
+		return self::setting( 'PLUME_PRO_FS_ID', self::PRODUCT_ID );
+	}
+
+	/**
+	 * Freemius public key, from PLUME_PRO_FS_PUBLIC_KEY or the built-in live key.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function public_key(): string {
+		return self::setting( 'PLUME_PRO_FS_PUBLIC_KEY', self::PUBLIC_KEY );
+	}
+
+	/**
+	 * SDK settings passed to fs_dynamic_init().
+	 *
+	 * Only the Account page is shown (no Contact, Support, Pricing or Add-ons pages),
+	 * and the SDK's own menu items sit under the Plume AI menu.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function config(): array {
+		$config = [
+			'id'               => self::product_id(),
+			'slug'             => 'plume-pro',
+			'premium_slug'     => 'plume-pro',
+			'type'             => 'plugin',
+			'public_key'       => self::public_key(),
+			'is_premium'       => true,
+			'is_premium_only'  => true,
+			'has_addons'       => false,
+			'has_paid_plans'   => true,
+			'is_org_compliant' => false,
+			'has_affiliation'  => false,
+			// No 'slug': Plume Pro has no settings page of its own. Before activation the SDK
+			// then adds a hidden page (admin.php?page=plume-pro) for the licence screen;
+			// afterwards its Account page sits under the Plume AI menu ('parent').
+			'menu'             => [
+				'account'     => true,
+				'contact'     => false,
+				'support'     => false,
+				'pricing'     => false,
+				'addons'      => false,
+				'affiliation' => false,
+				'parent'      => [
+					'slug' => self::PARENT_MENU,
+				],
+			],
+		];
+
+		$secret = self::setting( 'PLUME_PRO_FS_SECRET_KEY', '' );
+		if ( '' !== $secret ) {
+			$config['secret_key'] = $secret;
+		}
+
+		return $config;
+	}
+
+	/**
+	 * Apply Plume Pro's privacy defaults and lifecycle hooks to the SDK.
+	 *
+	 * Optional permissions (diagnostic info, plugins and themes list, newsletter) are
+	 * off unless the person activating the licence turns them on. The deactivation
+	 * survey is not shown.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \Freemius $fs The SDK instance.
+	 * @return void
+	 */
+	public static function configure( \Freemius $fs ): void {
+		foreach ( [ 'diagnostic', 'extensions', 'newsletter' ] as $permission ) {
+			$fs->add_filter( "permission_{$permission}_default", '__return_false' );
+		}
+		$fs->add_filter( 'show_deactivation_feedback_form', '__return_false' );
+		$fs->add_action( 'after_uninstall', [ Plugin::class, 'uninstall' ] );
+		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
+	}
+
+	/**
+	 * Give the SDK's hidden licence activation page a title.
+	 *
+	 * WordPress leaves `$title` empty for pages without a menu item, and the admin
+	 * header then passes null to strip_tags(), which PHP 8.1 reports as deprecated.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function set_activation_page_title(): void {
+		global $title;
+		if ( empty( $title ) ) {
+			$title = __( 'Plume Pro', 'plume-pro' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- WordPress reads the page title from this global.
+		}
+	}
+
+	/**
+	 * Read a string setting from a wp-config.php constant, falling back to a default.
+	 *
+	 * @param string $constant Constant name.
+	 * @param string $fallback Value when the constant is undefined or empty.
+	 * @return string
+	 */
+	private static function setting( string $constant, string $fallback ): string {
+		$value = defined( $constant ) ? trim( (string) constant( $constant ) ) : '';
+		return '' !== $value ? $value : $fallback;
+	}
+}

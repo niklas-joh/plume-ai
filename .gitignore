@@ -1,6 +1,7 @@
 vendor/
 node_modules/
 dist/
+dist-pro/
 freemius/
 *.log
 composer.phar

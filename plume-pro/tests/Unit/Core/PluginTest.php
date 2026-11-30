@@ -1,0 +1,130 @@
+<?php
+/**
+ * Unit tests for the Plume Pro bootstrap.
+ *
+ * @package Plume\Pro\Tests\Unit\Core
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\Tests\Unit\Core;
+
+use Brain\Monkey;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+use Plume\Pro\Core\Compat;
+use Plume\Pro\Core\Plugin;
+use Plume\Pro\Licensing\PrivacyPolicy;
+
+/**
+ * Covers boot order and uninstall.
+ *
+ * @since NEXT_VERSION
+ */
+class PluginTest extends TestCase {
+
+	protected function setUp(): void {
+		parent::setUp();
+		Monkey\setUp();
+		Plugin::reset();
+	}
+
+	protected function tearDown(): void {
+		Plugin::reset();
+		Monkey\tearDown();
+		parent::tearDown();
+	}
+
+	public function test_boot_listens_for_plume_loaded_and_registers_the_fallback_notice(): void {
+		Functions\when( 'did_action' )->justReturn( 0 );
+
+		Plugin::boot();
+
+		$this->assertNotFalse( has_action( 'plume_loaded', [ Plugin::class, 'on_plume_loaded' ] ) );
+		$this->assertSame( 20, has_action( 'plugins_loaded', [ Compat::class, 'maybe_notice' ] ) );
+		$this->assertNotFalse( has_action( 'init', [ Plugin::class, 'load_textdomain' ] ) );
+		$this->assertFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
+	}
+
+	public function test_boot_starts_at_once_when_plume_already_loaded(): void {
+		if ( ! Compat::check() ) {
+			$this->markTestSkipped( 'This copy of Plume AI is not compatible, so features never start.' );
+		}
+		Functions\when( 'did_action' )->justReturn( 1 );
+
+		Plugin::boot();
+
+		$this->assertTrue( Plugin::is_loaded() );
+		$this->assertNotFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
+	}
+
+	public function test_incompatible_plume_shows_the_update_notice_and_starts_nothing(): void {
+		if ( Compat::check() ) {
+			$this->markTestSkipped( 'Needs a Plume AI copy without the Extension API.' );
+		}
+
+		Plugin::on_plume_loaded();
+
+		$this->assertNotFalse( has_action( 'admin_notices', [ Compat::class, 'render_update_notice' ] ) );
+		$this->assertFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
+		$this->assertFalse( Plugin::is_loaded() );
+	}
+
+	public function test_on_plume_loaded_runs_once(): void {
+		if ( ! Compat::check() ) {
+			$this->markTestSkipped( 'This copy of Plume AI is not compatible, so features never start.' );
+		}
+		Monkey\Actions\expectAdded( 'admin_init' )->once();
+
+		Plugin::on_plume_loaded();
+		Plugin::on_plume_loaded();
+
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_load_textdomain_uses_the_pro_domain_and_languages_folder(): void {
+		Functions\expect( 'load_plugin_textdomain' )->once()->with( 'plume-pro', false, 'plume-pro/languages' );
+
+		Plugin::load_textdomain();
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_uninstall_removes_only_pro_data(): void {
+		global $wpdb;
+		$wpdb = new class() {
+			public string $options = 'wp_options';
+			/** @var string[] */
+			public array $likes = [];
+			public function esc_like( string $text ): string {
+				return addcslashes( $text, '_%\\' );
+			}
+			public function prepare( string $query, ...$args ): string {
+				$this->likes = $args;
+				return $query;
+			}
+			/** @return string[] */
+			public function get_col( string $query ): array {
+				return [ 'plume_pro_bulk_lock_7', '_transient_plume_pro_link_backoff' ];
+			}
+		};
+
+		Functions\expect( 'get_posts' )->once()->andReturn( [ 11, 12 ] );
+		Functions\expect( 'wp_delete_post' )->twice();
+		Functions\when( '_get_cron_array' )->justReturn(
+			[
+				1700000000 => [
+					'plume_pro_bulk_seo_batch' => [],
+					'plume_tier_sync'          => [],
+				],
+			]
+		);
+		Functions\expect( 'wp_unschedule_hook' )->once()->with( 'plume_pro_bulk_seo_batch' );
+		Functions\expect( 'delete_option' )->twice();
+
+		Plugin::uninstall();
+
+		foreach ( $wpdb->likes as $like ) {
+			$this->assertStringContainsString( 'plume\_pro\_', $like );
+		}
+	}
+}

@@ -8,6 +8,7 @@ import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
+import ImagePreviews from './ImagePreviews';
 import { ImageLookContext, lookLabel } from './lookContext';
 
 const {
@@ -77,6 +78,9 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const promptMaxLength =
 		Number( window.plumeData?.promptMaxLength ) || undefined;
 	const promptId = `img-prompt-${ post.id }`;
+	const imageSizes = window.plumeData?.imageSizes ?? [];
+
+	const selectedImage = images.find( ( img ) => img.draft_id === selectedId );
 
 	const generating = pending > 0;
 	const busy = generating || setting || writing !== null;
@@ -452,6 +456,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					) ) }
 				</div>
 			) }
+
+			<ImagePreviews
+				imageUrl={ selectedImage?.url ?? '' }
+				post={ post }
+				sizes={ imageSizes }
+			/>
 
 			{ images.length > 0 && (
 				<div className="plume-control plume-images-alt">

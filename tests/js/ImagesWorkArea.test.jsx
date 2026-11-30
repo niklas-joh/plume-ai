@@ -543,4 +543,51 @@ describe( 'ImagesWorkArea — studio layout', () => {
 		await render();
 		expect( container.textContent ).not.toMatch( /[$€£]|\bprice\b|\bcost\b/i );
 	} );
+
+	it( 'previews the selected draft', async () => {
+		window.plumeData.imageSizes = [
+			{
+				name: 'thumbnail',
+				width: 150,
+				height: 150,
+				position: [ 'center', 'center' ],
+			},
+		];
+		let drafts = [ 'c', 'd' ];
+		apiFetch.mockImplementation( ( { url } ) => {
+			if ( url.endsWith( '/images/generate' ) ) {
+				const id = drafts.shift();
+				return Promise.resolve( {
+					images: [
+						{
+							draft_id: id.repeat( 32 ),
+							url: `http://example.test/${ id }.png`,
+						},
+					],
+				} );
+			}
+			return Promise.resolve( {} );
+		} );
+		await render();
+		expect( container.querySelector( '.plume-image-previews' ) ).toBeNull();
+
+		await type( 'A sunset over mountains' );
+		await act( async () => {
+			buttonByText( 'Generate' ).click();
+		} );
+		await act( async () => {
+			container.querySelectorAll( '.plume-image-card' )[ 1 ].click();
+		} );
+
+		const imgs = container.querySelectorAll( '.plume-image-previews img' );
+		expect( imgs.length ).toBeGreaterThan( 0 );
+		imgs.forEach( ( img ) => {
+			expect( img.getAttribute( 'src' ) ).toMatch( /d\.png$/ );
+		} );
+		expect(
+			container.querySelectorAll( '.plume-preview-crop' )
+		).toHaveLength( 1 );
+		drafts = [];
+		delete window.plumeData.imageSizes;
+	} );
 } );

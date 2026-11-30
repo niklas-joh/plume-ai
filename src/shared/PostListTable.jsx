@@ -797,7 +797,7 @@ function PostCard( {
  * @param {string} html Rendered title HTML.
  * @return {string} Text content.
  */
-function toPlainText( html ) {
+export function toPlainText( html ) {
 	return (
 		new window.DOMParser().parseFromString( html, 'text/html' ).body
 			.textContent ?? ''

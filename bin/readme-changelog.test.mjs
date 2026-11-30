@@ -7,33 +7,38 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
 	buildEntry,
+	bulletCommit,
 	cleanBullet,
+	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
 } from './readme-changelog.mjs';
+
+// Stands in for git when a test is not about commit messages.
+const noMessage = () => null;
 
 const CHANGELOG = `## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)
 
 ### New Features
 
-* **chat:** suggest next steps ([#1146](https://example.com/issues/1146)) ([ecff3a6](https://example.com/commit/ecff3a6)), closes [#1119](https://example.com/issues/1119)
-* **telemetry:** record which screen a request came from ([#1099](https://example.com/issues/1099)) ([6452972](https://example.com/commit/6452972))
-* plain item without a scope ([abc1234](https://example.com/commit/abc1234))
+* **chat:** suggest next steps ([#1146](https://example.com/issues/1146)) ([0000001](https://example.com/commit/0000001)), closes [#1119](https://example.com/issues/1119)
+* **telemetry:** record which screen a request came from ([#1099](https://example.com/issues/1099)) ([0000002](https://example.com/commit/0000002))
+* plain item without a scope ([0000003](https://example.com/commit/0000003))
 
 ### Bug Fixes
 
-* **ci:** stop sub-pixel noise ([#1131](https://example.com/issues/1131)) ([165be0b](https://example.com/commit/165be0b))
-* **seo:** keep the [focus keyword](https://example.com/docs) field ([#1](https://example.com/issues/1)) ([aaa1111](https://example.com/commit/aaa1111))
+* **ci:** stop sub-pixel noise ([#1131](https://example.com/issues/1131)) ([0000004](https://example.com/commit/0000004))
+* **seo:** keep the [focus keyword](https://example.com/docs) field ([#1](https://example.com/issues/1)) ([0000005](https://example.com/commit/0000005))
 
 ### Documentation
 
-* **streaming:** add the design spec ([#1094](https://example.com/issues/1094)) ([b364bff](https://example.com/commit/b364bff))
+* **streaming:** add the design spec ([#1094](https://example.com/issues/1094)) ([0000006](https://example.com/commit/0000006))
 
 ## [1.1.0](https://example.com/compare/v1.0.0...v1.1.0) (2026-11-20)
 
 ### Bug Fixes
 
-* **ci:** only internal ([#2](https://example.com/issues/2)) ([bbb2222](https://example.com/commit/bbb2222))
+* **ci:** only internal ([#2](https://example.com/issues/2)) ([0000007](https://example.com/commit/0000007))
 `;
 
 const README = `=== Plume ===
@@ -73,7 +78,7 @@ test( 'cleanBullet skips internal scopes', () => {
 
 test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 	assert.equal(
-		buildEntry( CHANGELOG, '1.2.0' ),
+		buildEntry( CHANGELOG, '1.2.0', noMessage ),
 		[
 			'= 1.2.0 =',
 			'',
@@ -90,8 +95,8 @@ test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 } );
 
 test( 'buildEntry returns null when nothing is user-facing or version is missing', () => {
-	assert.equal( buildEntry( CHANGELOG, '1.1.0' ), null );
-	assert.equal( buildEntry( CHANGELOG, '9.9.9' ), null );
+	assert.equal( buildEntry( CHANGELOG, '1.1.0', noMessage ), null );
+	assert.equal( buildEntry( CHANGELOG, '9.9.9', noMessage ), null );
 } );
 
 test( 'insertEntry adds the entry above older ones and keeps the footer and next section', () => {
@@ -167,7 +172,7 @@ test( 'buildEntry publishes Performance Improvements as Performance', () => {
 	const changelog =
 		'## [1.3.0](https://x) (2026-12-01)\n\n### Performance Improvements\n\n* **seo:** load the overview faster ([#5](https://x/5)) ([ccc](https://x/c))\n';
 	assert.equal(
-		buildEntry( changelog, '1.3.0' ),
+		buildEntry( changelog, '1.3.0', noMessage ),
 		'= 1.3.0 =\n\n**Performance**\n\n* Load the overview faster'
 	);
 } );
@@ -205,4 +210,70 @@ test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
 	assert.equal( internalOnly.status, 0 );
 	assert.match( internalOnly.stdout, /no user-facing notes/ );
 	assert.equal( readFileSync( readme, 'utf8' ), written );
+} );
+
+test( 'parseChangelogLines reads filled-in lines and ignores the template comment', () => {
+	const body = [
+		'feat(credits): show when credits reset (#1114)',
+		'',
+		'## Summary',
+		'Adds a reset date.',
+		'',
+		'## Changelog',
+		'<!-- Changelog: one line per change, e.g. Changelog: You can now ... -->',
+		'Changelog: you can now see when your monthly credits reset.',
+		'- Changelog: A warning appears before you reach your limit.',
+	].join( '\n' );
+	assert.deepEqual( parseChangelogLines( body ), [
+		'You can now see when your monthly credits reset.',
+		'A warning appears before you reach your limit.',
+	] );
+} );
+
+test( 'parseChangelogLines: none omits, an empty line or no line falls back', () => {
+	assert.deepEqual( parseChangelogLines( 'x\n\nChangelog: none' ), [] );
+	assert.deepEqual( parseChangelogLines( 'x\n\nchangelog: None.' ), [] );
+	assert.equal( parseChangelogLines( 'x\n\nChangelog:\n' ), null );
+	assert.equal( parseChangelogLines( 'fix(seo): a title only' ), null );
+} );
+
+test( 'bulletCommit finds the linked commit', () => {
+	assert.equal(
+		bulletCommit(
+			'* **a:** b ([#1](https://x/1)) ([abc1234](https://x/commit/abc1234def))'
+		),
+		'abc1234def'
+	);
+	assert.equal( bulletCommit( '* no link' ), null );
+} );
+
+test( 'buildEntry prefers Changelog lines, honours none, and falls back to the title', () => {
+	const messages = {
+		'0000001':
+			'feat(chat): suggest next steps\n\nChangelog: Chat now suggests what to do next after it edits a post.',
+		'0000003': 'feat: plain item\n\nChangelog: none',
+		// An internal scope still publishes when the author wrote a line for it.
+		'0000002':
+			'feat(telemetry): record screens\n\nChangelog: Usage statistics now show which screen a request came from.',
+	};
+	const entry = buildEntry(
+		CHANGELOG,
+		'1.2.0',
+		( h ) => messages[ h ] ?? null
+	);
+	assert.equal(
+		entry,
+		[
+			'= 1.2.0 =',
+			'',
+			'**New features**',
+			'',
+			'* Chat now suggests what to do next after it edits a post.',
+			'* Usage statistics now show which screen a request came from.',
+			'',
+			'**Bug fixes**',
+			'',
+			'* Keep the focus keyword field',
+		].join( '\n' )
+	);
 } );

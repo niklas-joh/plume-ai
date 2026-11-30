@@ -1,0 +1,37 @@
+# Files embedded by ai-init from niklas-joh/ai-instructions. Do not edit;
+# re-sync deletes only these. Repo-local files elsewhere are kept.
+.claude/agents/README.md
+.claude/agents/task-orchestrator.md
+.claude/agents/wordpress-coder.md
+.claude/agents/wordpress-planner.md
+.claude/agents/wordpress-reviewer.md
+.claude/agents/wordpress-standards-validator.md
+.claude/commands/brainstorming.md
+.claude/commands/bug-fix.md
+.claude/commands/content-update.md
+.claude/commands/dispatching-parallel-agents.md
+.claude/commands/emergency-rollback.md
+.claude/commands/executing-plans.md
+.claude/commands/finishing-a-development-branch.md
+.claude/commands/new-feature.md
+.claude/commands/plugin-development.md
+.claude/commands/receiving-code-review.md
+.claude/commands/requesting-code-review.md
+.claude/commands/subagent-driven-development.md
+.claude/commands/superpowers.md
+.claude/commands/systematic-debugging.md
+.claude/commands/test-driven-development.md
+.claude/commands/theme-modification.md
+.claude/commands/using-git-worktrees.md
+.claude/commands/using-superpowers.md
+.claude/commands/verification-before-completion.md
+.claude/commands/writing-plans.md
+.claude/commands/writing-skills.md
+.claude/personas/README.md
+.claude/personas/cfo.md
+.claude/personas/chief-of-staff.md
+.claude/personas/engineering-manager.md
+.claude/personas/executive.md
+.claude/personas/retro.md
+.claude/personas/security-reviewer.md
+.claude/rules/autonomy-policy.md

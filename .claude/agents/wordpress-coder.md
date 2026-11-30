@@ -174,7 +174,7 @@ If any match is found inside HTML content (not inside a `<!-- wp:... -->` commen
 - Any test artifact, screenshot, or comparison file goes ONLY to `.artifacts/screenshots/` (visual) or `.artifacts/reports/` (reports). Never save to the repository root. Delete only the specific files you created when your task is complete. See `.agents/_shared/file-hygiene.md`.
 
 **Workflow Integration:**
-- Only implement approved plans - never code without approval
+- Only implement plans that passed the approval gate for their tier (see autonomy-policy)
 - Update `/state/current-task.yml` when starting/completing tasks
 - Coordinate with other agents via the state system
 - Prepare code for staging deployment

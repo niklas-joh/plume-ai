@@ -55,7 +55,11 @@ export function toDiffRows( blocks ) {
 			} );
 		}
 		if ( block.addedText ) {
-			rows.push( { id: block.id, kind: ROW_KINDS.ADDED, html: block.addedText } );
+			rows.push( {
+				id: block.id,
+				kind: ROW_KINDS.ADDED,
+				html: block.addedText,
+			} );
 		}
 	} );
 	return rows;

@@ -81,3 +81,5 @@ jobs:
       # The JS unit suite takes a few seconds, so it rides along in this job
       # instead of paying for a separate runner start-up.
       - run: npm run test:unit-js
+      # Unit tests for the case-collision guard (scripts/check-case-collisions.mjs).
+      - run: npm run test:scripts

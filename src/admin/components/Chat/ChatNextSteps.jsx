@@ -1,5 +1,5 @@
 import NextSteps from '../../../shared/NextSteps';
-import { stepsForAction } from './chatNextSteps';
+import { stepsForAction } from './chatPostActions';
 
 /**
  * Next steps under a Chat reply, one group per post the reply changed.

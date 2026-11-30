@@ -122,16 +122,16 @@ export function parseChangelogLines( message ) {
 			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
 		);
 		if ( match && match[ 1 ] ) {
-			// Strip HTML tags, then encode any < or > left over, so a bare
-			// "<" (e.g. "Credits < 10") still reads correctly but can never
-			// pair with a later ">" in readme.txt to form markup.
-			const stripped = match[ 1 ]
-				.replace( /<[^>]*>/g, '' )
+			// Notes are plain text: encode < and > rather than trying to strip
+			// tags, which a crafted note can always slip past. "Credits < 10"
+			// still reads correctly on the plugin page, and no markup survives.
+			const note = match[ 1 ]
+				.replace( /&/g, '&amp;' )
 				.replace( /</g, '&lt;' )
 				.replace( />/g, '&gt;' )
 				.trim();
-			if ( stripped ) {
-				notes.push( stripped );
+			if ( note ) {
+				notes.push( note );
 			}
 		}
 	}

@@ -288,9 +288,9 @@ test( 'parseChangelogLines never publishes text from inside or around a comment'
 		'Changelog: has <b>markup</b>',
 		'Changelog: The real note.',
 	].join( '\n' );
-	// HTML tags are stripped; prose that survives stripping is kept.
+	// Markup is encoded as plain text, never published as HTML.
 	assert.deepEqual( parseChangelogLines( body ), [
-		'Has markup',
+		'Has &lt;b&gt;markup&lt;/b&gt;',
 		'The real note.',
 	] );
 } );
@@ -318,9 +318,9 @@ test( 'parseChangelogLines never lets a leftover < form markup', () => {
 		parseChangelogLines(
 			'x\n\nChangelog: Fixed <<b>img src=x onerror=alert(1) in a note'
 		),
-		[ 'Fixed img src=x onerror=alert(1) in a note' ]
+		[ 'Fixed &lt;&lt;b&gt;img src=x onerror=alert(1) in a note' ]
 	);
-	// An unclosed tag has no ">" to strip against, so it is encoded instead.
+	// An unclosed tag is encoded too, so it cannot pair with a later ">".
 	assert.deepEqual(
 		parseChangelogLines(
 			'x\n\nChangelog: Fixed <img src=x onerror=alert(1)'
@@ -329,6 +329,13 @@ test( 'parseChangelogLines never lets a leftover < form markup', () => {
 	);
 	assert.deepEqual(
 		parseChangelogLines( 'x\n\nChangelog: <scr<b>ipt>alert(1)</script>' ),
-		[ 'Ipt&gt;alert(1)' ]
+		[ '&lt;scr&lt;b&gt;ipt&gt;alert(1)&lt;/script&gt;' ]
+	);
+} );
+
+test( 'parseChangelogLines encodes ampersands so entities cannot be smuggled in', () => {
+	assert.deepEqual(
+		parseChangelogLines( 'x\n\nChangelog: Q&A page and &lt;b&gt; text' ),
+		[ 'Q&amp;A page and &amp;lt;b&amp;gt; text' ]
 	);
 } );

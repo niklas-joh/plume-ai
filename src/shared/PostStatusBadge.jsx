@@ -21,6 +21,16 @@ const STATUS_VARIANTS = {
 };
 
 /**
+ * Display label of a post status.
+ *
+ * @param {string} status WordPress post status.
+ * @return {string} Translated label, or the status itself when it has none.
+ */
+export function statusLabel( status ) {
+	return STATUS_LABELS[ status ] ?? status;
+}
+
+/**
  * Colour-coded badge showing a post's publish status.
  *
  * @param {Object} props
@@ -35,7 +45,5 @@ export default function PostStatusBadge( { status } ) {
 		return null;
 	}
 	const variant = STATUS_VARIANTS[ status ] ?? 'muted';
-	return (
-		<Badge variant={ variant }>{ STATUS_LABELS[ status ] ?? status }</Badge>
-	);
+	return <Badge variant={ variant }>{ statusLabel( status ) }</Badge>;
 }

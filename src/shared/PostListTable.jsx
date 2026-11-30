@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from '@wordpress/element';
+import { useState, useEffect, useRef, Fragment } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { getErrorMessage } from './errors';
@@ -6,6 +6,7 @@ import DOMPurify from 'dompurify';
 import NextSteps from './NextSteps';
 import { buildFlowUrl, buildEditUrl } from './flowLinks';
 import { findNextPost } from './nextPost';
+import { statusLabel } from './PostStatusBadge';
 
 const PER_PAGE = 20;
 
@@ -26,7 +27,8 @@ const PER_PAGE = 20;
  * @param {Object}   props
  * @param {Array}    props.tabs            Tab definitions: `[{ id, label, filter }]` where `filter` is a predicate on a post object.
  * @param {Function} props.WorkArea        Component rendered in the expanded work-area row; receives `{ post, onClose, onUpdate, onDone }`.
- * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, className? }]`. `className` goes on the column's `<th>`; set the width in CSS.
+ * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, className?, slot? }]`. `className` goes on the column's `<th>`; set the width in CSS. `slot` (`'thumb'` or `'meta'`, default `'meta'`) places the column in the cards layout and is ignored by the table.
+ * @param {'table'|'cards'} [props.layout] `'table'` (default) lists posts in a table whose rows open a work area; `'cards'` lists full-width post cards that open their work area underneath.
  * @param {number}   [props.initialPostId] Post whose work area opens once the list has loaded; 0 for none.
  * @param {string}   [props.initialTab]    Id of the tab to show first (e.g. from a URL arg); an unknown id falls back to the first tab.
  * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
@@ -48,6 +50,7 @@ export default function PostListTable( {
 	initialPostId = 0,
 	initialTab,
 	afterApply,
+	layout = 'table',
 } ) {
 	const [ posts, setPosts ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
@@ -328,64 +331,106 @@ export default function PostListTable( {
 				/>
 			</div>
 
-			<table className="wp-list-table widefat fixed striped">
-				<thead>
-					<tr>
-						<th>{ __( 'Title', 'plume' ) }</th>
-						<th className="plume-post-list__col--type">
-							{ __( 'Type', 'plume' ) }
-						</th>
-						{ columns.map( ( col ) => (
-							<th key={ col.label } className={ col.className }>
-								{ col.label }
-							</th>
-						) ) }
-						<th className="plume-post-list__col--updated">
-							{ __( 'Updated', 'plume' ) }
-						</th>
-						<th className="plume-post-list__col--actions"></th>
-					</tr>
-				</thead>
-				<tbody>
+			{ 'cards' === layout ? (
+				<>
 					{ visible.length === 0 && (
-						<tr>
-							<td
-								colSpan={ 4 + columns.length }
-								style={ {
-									textAlign: 'center',
-									color: 'var(--color-text-muted)',
-									padding: '20px',
-								} }
-							>
-								{ __( 'No posts found.', 'plume' ) }
-							</td>
-						</tr>
+						<p className="plume-post-cards__empty">
+							{ __( 'No posts found.', 'plume' ) }
+						</p>
 					) }
-					{ visible.map( ( post ) => (
-						<PostRow
-							key={ post.id }
-							post={ post }
-							columns={ columns }
-							expanded={ expandedId === post.id }
-							onExpand={ () => handleExpand( post.id ) }
-							onClose={ () => setExpandedId( null ) }
-							onUpdate={ handlePostUpdate }
-							onDone={ () => handleDone( post.id ) }
-							done={ doneId === post.id }
-							doneContent={
-								doneId === post.id ? renderDone( post ) : null
-							}
-							focusKind={
-								focusTarget?.id === post.id
-									? focusTarget.kind
-									: null
-							}
-							onFocused={ () => setFocusTarget( null ) }
-							WorkArea={ WorkArea }
-						/>
-					) ) }
-				</tbody>
-			</table>
+					<ul className="plume-post-cards">
+						{ visible.map( ( post ) => (
+							<PostCard
+								key={ post.id }
+								post={ post }
+								columns={ columns }
+								expanded={ expandedId === post.id }
+								onExpand={ () => handleExpand( post.id ) }
+								onClose={ () => setExpandedId( null ) }
+								onUpdate={ handlePostUpdate }
+								onDone={ () => handleDone( post.id ) }
+								done={ doneId === post.id }
+								doneContent={
+									doneId === post.id
+										? renderDone( post )
+										: null
+								}
+								focusKind={
+									focusTarget?.id === post.id
+										? focusTarget.kind
+										: null
+								}
+								onFocused={ () => setFocusTarget( null ) }
+								WorkArea={ WorkArea }
+							/>
+						) ) }
+					</ul>
+				</>
+			) : (
+				<table className="wp-list-table widefat fixed striped">
+					<thead>
+						<tr>
+							<th>{ __( 'Title', 'plume' ) }</th>
+							<th className="plume-post-list__col--type">
+								{ __( 'Type', 'plume' ) }
+							</th>
+							{ columns.map( ( col ) => (
+								<th
+									key={ col.label }
+									className={ col.className }
+								>
+									{ col.label }
+								</th>
+							) ) }
+							<th className="plume-post-list__col--updated">
+								{ __( 'Updated', 'plume' ) }
+							</th>
+							<th className="plume-post-list__col--actions"></th>
+						</tr>
+					</thead>
+					<tbody>
+						{ visible.length === 0 && (
+							<tr>
+								<td
+									colSpan={ 4 + columns.length }
+									style={ {
+										textAlign: 'center',
+										color: 'var(--color-text-muted)',
+										padding: '20px',
+									} }
+								>
+									{ __( 'No posts found.', 'plume' ) }
+								</td>
+							</tr>
+						) }
+						{ visible.map( ( post ) => (
+							<PostRow
+								key={ post.id }
+								post={ post }
+								columns={ columns }
+								expanded={ expandedId === post.id }
+								onExpand={ () => handleExpand( post.id ) }
+								onClose={ () => setExpandedId( null ) }
+								onUpdate={ handlePostUpdate }
+								onDone={ () => handleDone( post.id ) }
+								done={ doneId === post.id }
+								doneContent={
+									doneId === post.id
+										? renderDone( post )
+										: null
+								}
+								focusKind={
+									focusTarget?.id === post.id
+										? focusTarget.kind
+										: null
+								}
+								onFocused={ () => setFocusTarget( null ) }
+								WorkArea={ WorkArea }
+							/>
+						) ) }
+					</tbody>
+				</table>
+			) }
 
 			{ totalPages > 1 && (
 				<div className="plume-list-pagination">
@@ -428,9 +473,7 @@ export default function PostListTable( {
  * Single row in the post list table, with an optional expandable work area
  * and an optional done panel shown after the post was finished.
  *
- * Focus follows the flow: it moves to the opened work area (after "Next" or a
- * deep link) and to the done panel's first action after an apply, because the
- * apply button that held focus has just unmounted.
+ * Focus moves as described on useRowFocus.
  *
  * @param {Object}   props
  * @param {Object}   props.post        WordPress post object from the REST API.
@@ -461,26 +504,12 @@ function PostRow( {
 	onFocused,
 	WorkArea,
 } ) {
-	const workRef = useRef( null );
-	const doneRef = useRef( null );
-
-	useEffect( () => {
-		if ( focusKind === 'work' && expanded ) {
-			// Optional call: jsdom has no scrollIntoView.
-			workRef.current?.scrollIntoView?.( { block: 'nearest' } );
-			workRef.current?.focus();
-		} else if ( focusKind === 'done' && done ) {
-			const target =
-				doneRef.current?.querySelector( 'a[href], button' ) ??
-				doneRef.current;
-			target?.focus();
-		} else {
-			return;
-		}
-		onFocused();
-		// onFocused is a new function on every render; the request is keyed on these three values.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [ focusKind, expanded, done ] );
+	const { workRef, doneRef } = useRowFocus( {
+		focusKind,
+		expanded,
+		done,
+		onFocused,
+	} );
 
 	const colSpan = 4 + columns.length;
 	const updated = new Date( post.modified ).toLocaleDateString(
@@ -557,6 +586,206 @@ function PostRow( {
 				</tr>
 			) }
 		</>
+	);
+}
+
+/**
+ * Moves focus into a row or card when the list asks for it.
+ *
+ * Focus follows the flow: it moves to the opened work area (after "Next" or a
+ * deep link) and to the done panel's first action after an apply, because the
+ * apply button that held focus has just unmounted.
+ *
+ * @param {Object}   args
+ * @param {?string}  args.focusKind `'work'` or `'done'` when focus must move in, else null.
+ * @param {boolean}  args.expanded  Whether the work area is open.
+ * @param {boolean}  args.done      Whether the done panel is shown.
+ * @param {Function} args.onFocused Called once focus has moved, to clear the request.
+ * @return {{workRef: Object, doneRef: Object}} Refs for the work area and the done panel.
+ */
+function useRowFocus( { focusKind, expanded, done, onFocused } ) {
+	const workRef = useRef( null );
+	const doneRef = useRef( null );
+
+	useEffect( () => {
+		if ( focusKind === 'work' && expanded ) {
+			// Optional call: jsdom has no scrollIntoView.
+			workRef.current?.scrollIntoView?.( { block: 'nearest' } );
+			workRef.current?.focus();
+		} else if ( focusKind === 'done' && done ) {
+			const target =
+				doneRef.current?.querySelector( 'a[href], button' ) ??
+				doneRef.current;
+			target?.focus();
+		} else {
+			return;
+		}
+		onFocused();
+		// onFocused is a new function on every render; the request is keyed on these three values.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ focusKind, expanded, done ] );
+
+	return { workRef, doneRef };
+}
+
+/**
+ * Full-width post card for the cards layout: a row with an optional thumbnail,
+ * the title and meta line, and an Open button; the work area (or the done
+ * panel) opens underneath inside the same list item.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.post        WordPress post object from the REST API.
+ * @param {Array}    props.columns     Column definitions: `[{ label, render, slot? }]`; `slot: 'thumb'` columns sit beside the title, the rest after the status and date.
+ * @param {boolean}  props.expanded    Whether the work area is open.
+ * @param {Function} props.onExpand    Called when the Open/Close button is clicked.
+ * @param {Function} props.onClose     Called to close the work area.
+ * @param {Function} props.onUpdate    Called with partial post fields after an in-card update.
+ * @param {Function} props.onDone      Called by the work area after a successful apply.
+ * @param {boolean}  props.done        Whether the done panel is shown for this post.
+ * @param {?Element} props.doneContent Content of the done panel.
+ * @param {?string}  props.focusKind   `'work'` or `'done'` when focus must move into this card, else null.
+ * @param {Function} props.onFocused   Called once focus has moved, to clear the request.
+ * @param {Function} props.WorkArea    Component to render in the open card.
+ * @return {ReactElement}
+ */
+function PostCard( {
+	post,
+	columns,
+	expanded,
+	onExpand,
+	onClose,
+	onUpdate,
+	onDone,
+	done,
+	doneContent,
+	focusKind,
+	onFocused,
+	WorkArea,
+} ) {
+	const { workRef, doneRef } = useRowFocus( {
+		focusKind,
+		expanded,
+		done,
+		onFocused,
+	} );
+
+	const title = toPlainText( post.title.rendered );
+	const workId = `plume-work-${ post.id }`;
+	const updated = new Date( post.modified ).toLocaleDateString(
+		navigator.language,
+		{
+			day: 'numeric',
+			month: 'short',
+		}
+	);
+	const thumbColumns = columns.filter( ( col ) => 'thumb' === col.slot );
+	const metaColumns = columns.filter( ( col ) => 'thumb' !== col.slot );
+
+	return (
+		<li className={ `plume-post-card${ expanded ? ' is-open' : '' }` }>
+			<div className="plume-post-card__row">
+				{ thumbColumns.length > 0 && (
+					<div className="plume-post-card__thumb-slot">
+						{ thumbColumns.map( ( col ) => (
+							<Fragment key={ col.label }>
+								{ col.render( post ) }
+							</Fragment>
+						) ) }
+					</div>
+				) }
+				<div className="plume-post-card__text">
+					<a
+						className="plume-post-title-link"
+						href={ post.link }
+						target="_blank"
+						rel="noopener noreferrer"
+						dangerouslySetInnerHTML={ {
+							__html: DOMPurify.sanitize( post.title.rendered ),
+						} }
+					/>
+					<div className="plume-post-card__meta">
+						<span>
+							{ sprintf(
+								/* translators: 1: post status, e.g. "Draft". 2: last-updated date. */
+								__( '%1$s · %2$s', 'plume' ),
+								statusLabel( post.status ),
+								updated
+							) }
+						</span>
+						{ metaColumns.map( ( col ) => (
+							<Fragment key={ col.label }>
+								{ col.render( post ) }
+							</Fragment>
+						) ) }
+					</div>
+				</div>
+				<div className="plume-post-card__actions">
+					{ expanded && (
+						<a
+							className="plume-action-link"
+							href={ buildEditUrl( post.id ) }
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							{ __( 'Edit post →', 'plume' ) }{ ' ' }
+							<span className="screen-reader-text">
+								{ __( '(opens in a new tab)', 'plume' ) }
+							</span>
+						</a>
+					) }
+					<button
+						type="button"
+						className="button"
+						aria-expanded={ expanded }
+						aria-controls={ expanded ? workId : undefined }
+						onClick={ onExpand }
+					>
+						{ expanded
+							? __( 'Close', 'plume' )
+							: __( 'Open', 'plume' ) }{ ' ' }
+						<span className="screen-reader-text">
+							{ expanded
+								? sprintf(
+										/* translators: %s: post title. */
+										__( 'Close %s', 'plume' ),
+										title
+									)
+								: sprintf(
+										/* translators: %s: post title. */
+										__( 'Open %s', 'plume' ),
+										title
+									) }
+						</span>
+					</button>
+				</div>
+			</div>
+			{ expanded && (
+				<div
+					id={ workId }
+					className="plume-work-row__focus plume-post-card__work"
+					ref={ workRef }
+					tabIndex={ -1 }
+					role="region"
+					aria-label={ title }
+				>
+					<WorkArea
+						post={ post }
+						onClose={ onClose }
+						onUpdate={ onUpdate }
+						onDone={ onDone }
+					/>
+				</div>
+			) }
+			{ done && ! expanded && (
+				<div
+					className="plume-work-row__done plume-post-card__work"
+					ref={ doneRef }
+					tabIndex={ -1 }
+				>
+					{ doneContent }
+				</div>
+			) }
+		</li>
 	);
 }
 

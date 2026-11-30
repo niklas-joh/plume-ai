@@ -262,12 +262,6 @@ async function openPalette( page, search ) {
 }
 
 /**
- * Per-screen capture steps, keyed by screen id. Each returns after the
- * screenshot is written.
- *
- * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
- */
-/**
  * Opens a new post in the block editor with the Plume sidebar showing.
  *
  * @param {import('@playwright/test').Page} page Playwright page.
@@ -370,6 +364,12 @@ const editorSidebarCapture =
 		} );
 	};
 
+/**
+ * Per-screen capture steps, keyed by screen id. Each returns after the
+ * screenshot is written.
+ *
+ * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
+ */
 const CAPTURE = {
 	dashboard: dashboardCapture(
 		'dashboard',

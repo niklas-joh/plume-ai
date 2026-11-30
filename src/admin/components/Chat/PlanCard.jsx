@@ -3,7 +3,7 @@ import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { FileText, Pencil, X, Loader2 } from 'lucide-react';
 import NextSteps from '../../../shared/NextSteps';
-import { CHAT_ACTIONS, stepsForAction } from './chatNextSteps';
+import { CHAT_ACTIONS, stepsForAction } from './chatPostActions';
 
 const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
@@ -17,7 +17,7 @@ const STATUS_LABELS = {
  * Displays the plan title, outline (or changes for updates), and post status.
  * The user can create/update the post, edit the plan details before confirming, or dismiss.
  * Once done, the card offers the same next steps as a reply that changed a post
- * (see chatNextSteps.js): the editor and, for posts and pages, the SEO screen.
+ * (see chatPostActions.js): the editor and, for posts and pages, the SEO screen.
  *
  * @param {Object}   props
  * @param {Object}   props.plan         Pending plan from the REST response.
@@ -103,7 +103,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 
 	if ( editUrl ) {
 		// Single source for the status line and steps, so the "Post created/updated."
-		// copy cannot drift from chatNextSteps.js.
+		// copy cannot drift from chatPostActions.js.
 		const done = stepsForAction( {
 			action: isUpdate
 				? CHAT_ACTIONS.POST_UPDATED

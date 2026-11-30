@@ -84,6 +84,9 @@ npm run lint:js
 npm run lint:css
 ```
 
+### File names that differ only in case
+Never give two files in one directory names that differ only in case, even with different extensions (`Foo.jsx` next to `foo.js`): macOS and Windows filesystems ignore case, so webpack, Jest and ESLint resolve `./foo` to the wrong file there while Linux CI stays green. `scripts/check-case-collisions.mjs` blocks this and runs before `build`, `start`, `lint:js` and `test:unit-js` (its own tests: `npm run test:scripts`). To fix a collision, rename one file to a different word, not a different case.
+
 ### Unit tests (PHPUnit)
 ```bash
 ./vendor/bin/phpunit tests/Unit/ --colors=always

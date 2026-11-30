@@ -2,7 +2,8 @@
 /**
  * Permanent URL-contract guard: Worker source ↔ WordPress REST namespace.
  *
- * Verifies that every TypeScript source file in plume-proxy/src/ uses the
+ * Verifies that every TypeScript source file in plume-proxy/src/ (including
+ * subfolders such as src/freemius/) uses the
  * correct /plume/v1 REST namespace and contains no legacy /wp-ai-mind/
  * references. Run with: npm test -- namespace-contract
  */
@@ -24,8 +25,14 @@ describe( 'Worker → WordPress REST namespace contract', () => {
 	} );
 
 	it( 'all Worker source files are free of legacy wp-ai-mind namespace', () => {
-		const files = readdirSync( SRC_DIR ).filter( f => f.endsWith( '.ts' ) );
+		const files = (
+			readdirSync( SRC_DIR, { recursive: true } ) as string[]
+		).filter( f => f.endsWith( '.ts' ) );
 		expect( files.length ).toBeGreaterThan( 0 );
+		expect(
+			files.some( f => f.includes( 'freemius' ) ),
+			'subfolders must be scanned'
+		).toBe( true );
 		for ( const file of files ) {
 			expect(
 				readFileSync( resolve( SRC_DIR, file ), 'utf-8' ),

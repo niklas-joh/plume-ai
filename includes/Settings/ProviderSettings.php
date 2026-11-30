@@ -121,7 +121,7 @@ class ProviderSettings {
 	 * When both an environment variable and a stored key exist, the environment
 	 * variable wins (as in get_api_key()) and the stored ciphertext stays in the
 	 * option; it cannot be removed from the settings screen until the server
-	 * variable is gone. Ollama has no key, so it always reports ''.
+	 * variable is gone. Providers without an API key (Ollama) always report ''.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $provider Provider slug.
@@ -129,6 +129,10 @@ class ProviderSettings {
 	 *                database key, or '' when no key is set.
 	 */
 	public function key_source( string $provider ): string {
+		// Only key-based providers have a source; Ollama is configured by URL.
+		if ( ! isset( self::ENV_VARS[ $provider ] ) ) {
+			return '';
+		}
 		if ( '' !== $this->env_key( $provider ) ) {
 			return 'env';
 		}

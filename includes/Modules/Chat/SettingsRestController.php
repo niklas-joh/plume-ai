@@ -166,8 +166,8 @@ class SettingsRestController {
 			update_option( 'plume_modules', $bool_map );
 		}
 
-		// API keys — skip any that are the mask placeholder (i.e. unchanged). An empty
-		// string is the only removal signal.
+		// API keys — skip any that are the mask placeholder (i.e. unchanged). A value
+		// that is empty after sanitising removes the stored key.
 		$api_keys = $request->get_param( 'api_keys' );
 		if ( is_array( $api_keys ) ) {
 			$provider_map = ProviderFactory::PROXY_CAPABLE;

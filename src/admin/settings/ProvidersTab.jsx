@@ -367,6 +367,12 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 									<Button
 										variant="secondary"
 										isDestructive
+										label={ sprintf(
+											/* translators: %s: AI provider name, e.g. "OpenAI". */
+											__( 'Remove %s key', 'plume' ),
+											label
+										) }
+										showTooltip={ false }
 										disabled={
 											isSaving || verifying !== null
 										}

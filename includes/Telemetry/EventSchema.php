@@ -35,6 +35,16 @@ final class EventSchema {
 	];
 
 	/**
+	 * Screens a `next_step_click` may come from: every AI request surface plus two
+	 * click-only screens. `admin_dashboard` and `command_palette` never send an AI
+	 * request, so they are not in Surface::VALUES and are never valid for
+	 * `ai_request.surface`.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const NEXT_STEP_SURFACES = [ ...Surface::VALUES, 'admin_dashboard', 'command_palette' ];
+
+	/**
 	 * Event name => field name => field spec.
 	 *
 	 * @since 2.3.0
@@ -144,6 +154,20 @@ final class EventSchema {
 				'values' => [ 'pricing', 'monthly', 'annual' ],
 			],
 		],
+		'next_step_click' => [
+			'surface' => [
+				'type'   => 'enum',
+				'values' => self::NEXT_STEP_SURFACES,
+			],
+			'step'    => [
+				'type'   => 'enum',
+				'values' => [ 'open_editor', 'seo', 'seo_list', 'images', 'generator', 'chat', 'settings', 'dashboard', 'generic' ],
+			],
+			'trigger' => [
+				'type'   => 'enum',
+				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter' ],
+			],
+		],
 		'heartbeat'       => [
 			'tier'                  => [
 				'type'   => 'enum',
@@ -191,6 +215,7 @@ final class EventSchema {
 	public const CLIENT_EVENTS = [
 		'onboarding_step' => 'manage_options',
 		'upgrade_click'   => 'edit_posts',
+		'next_step_click' => 'edit_posts',
 	];
 
 	/**

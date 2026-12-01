@@ -53,6 +53,10 @@ test( 'sensitive paths require T2', () => {
 		'.github/scripts/merge-gate.mjs',
 		'uninstall.php',
 		'.releaserc.json',
+		'plume-pro/includes/Licensing/Freemius.php',
+		'plume-pro/composer.json',
+		'includes/Licensing/LicenceCheck.php',
+		'plume-proxy/src/webhooks/freemius.ts',
 	] ) {
 		const v = run( { files: [ f ] } );
 		assert.equal( v.state, 'failure', f );

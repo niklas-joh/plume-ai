@@ -59,7 +59,7 @@ export function withUtm( url, medium, content = '' ) {
  * Fire and forget: `keepalive` lets the request finish when the click also
  * navigates away, and every failure is swallowed.
  *
- * @param {string} event   `'onboarding_step'` or `'upgrade_click'`.
+ * @param {string} event   `'onboarding_step'`, `'upgrade_click'` or `'next_step_click'`.
  * @param {Object} [props] Event properties (see the event allowlist).
  * @return {void}
  */
@@ -90,4 +90,50 @@ export function recordClientEvent( event, props = {} ) {
  */
 export function recordUpgradeClick( placement, screen, plan = 'pricing' ) {
 	recordClientEvent( 'upgrade_click', { placement, screen, plan } );
+}
+
+/**
+ * Steps a `next_step_click` may report. Mirrors the `step` enum of
+ * `EventSchema::SPEC['next_step_click']` (and plume-proxy/src/event-schema.json).
+ */
+export const NEXT_STEP = Object.freeze( {
+	OPEN_EDITOR: 'open_editor',
+	SEO: 'seo',
+	SEO_LIST: 'seo_list',
+	IMAGES: 'images',
+	GENERATOR: 'generator',
+	CHAT: 'chat',
+	SETTINGS: 'settings',
+	DASHBOARD: 'dashboard',
+	GENERIC: 'generic',
+} );
+
+/**
+ * What led to a `next_step_click`. Mirrors the `trigger` enum of
+ * `EventSchema::SPEC['next_step_click']` (and plume-proxy/src/event-schema.json).
+ */
+export const NEXT_STEP_TRIGGER = Object.freeze( {
+	SEO_APPLIED: 'seo_applied',
+	POST_CREATED: 'post_created',
+	POST_UPDATED: 'post_updated',
+	BRIEFING: 'briefing',
+	FIRST_RESULT: 'first_result',
+	COMMAND: 'command',
+	CHAT_STARTER: 'chat_starter',
+} );
+
+/**
+ * Record a click on a suggested next step, a content summary link or a Plume
+ * command. Only fixed labels are sent, never post IDs, titles or URLs.
+ *
+ * @param {string} surface Screen the click happened on (see shared/surfaces.js).
+ * @param {string} step    One of NEXT_STEP.
+ * @param {string} trigger One of NEXT_STEP_TRIGGER.
+ * @return {void}
+ *
+ * @example
+ * recordNextStepClick( SURFACE_ADMIN_CHAT, NEXT_STEP.SEO, NEXT_STEP_TRIGGER.SEO_APPLIED );
+ */
+export function recordNextStepClick( surface, step, trigger ) {
+	recordClientEvent( 'next_step_click', { surface, step, trigger } );
 }

@@ -2108,7 +2108,7 @@ msgid "This site uses the Plume AI plugin. Content you submit to its AI features
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:69
-msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics with a random install ID and without this site's address: versions, language and plan, which AI features and providers are used, and from which plugin screens, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
+msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics with a random install ID and without this site's address: versions, language and plan, which AI features and providers are used, and from which plugin screens, which suggested next steps and upgrade links are clicked, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:70

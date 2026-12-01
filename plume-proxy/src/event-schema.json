@@ -37,6 +37,11 @@
 			"screen": { "type": "enum", "values": [ "dashboard", "chat", "editor", "images", "generator", "seo", "upgrade", "usage" ] },
 			"plan": { "type": "enum", "values": [ "pricing", "monthly", "annual" ] }
 		},
+		"next_step_click": {
+			"surface": { "type": "enum", "values": [ "admin_chat", "admin_generator", "admin_seo", "admin_images", "editor_chat", "editor_block", "admin_dashboard", "command_palette" ] },
+			"step": { "type": "enum", "values": [ "open_editor", "seo", "seo_list", "images", "generator", "chat", "settings", "dashboard", "generic" ] },
+			"trigger": { "type": "enum", "values": [ "seo_applied", "post_created", "post_updated", "briefing", "first_result", "command", "chat_starter" ] }
+		},
 		"heartbeat": {
 			"tier": { "type": "enum", "values": [ "free", "pro_managed", "pro_byok" ] },
 			"providers": { "type": "providers" },

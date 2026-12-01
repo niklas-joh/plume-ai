@@ -158,6 +158,31 @@ class SiteRegistration {
 	}
 
 	/**
+	 * Register now when the site has no token yet, and report the outcome.
+	 *
+	 * Like maybe_register(), but for callers that must know whether the site is
+	 * registered afterwards (for example an add-on that links a licence to the site
+	 * token). Respects the same backoff, so repeated calls never hammer the Worker.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
+	 */
+	public static function ensure_registered(): ?WP_Error {
+		if ( self::is_registered() ) {
+			return null;
+		}
+
+		if ( get_transient( self::TRANSIENT_BACKOFF ) ) {
+			return self::get_unavailable_error();
+		}
+
+		$result = self::register();
+		self::record_registration_outcome( $result );
+
+		return is_wp_error( $result ) ? $result : null;
+	}
+
+	/**
 	 * Send a registration request to the proxy Worker.
 	 *
 	 * Performs a two-step challenge handshake: fetches a single-use challenge

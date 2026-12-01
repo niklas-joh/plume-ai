@@ -2,8 +2,11 @@ import { useState, useCallback, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
+import { SURFACE_ADMIN_DASHBOARD } from '../../shared/surfaces';
 import {
+	NEXT_STEP_TRIGGER,
 	recordClientEvent,
+	recordNextStepClick,
 	recordUpgradeClick,
 	withUtm,
 } from '../../shared/telemetry';
@@ -620,7 +623,8 @@ function Step2( { onBack, onFinish, nonce, restUrl } ) {
  *
  * Usage sharing: when it is available and the site owner has not chosen yet,
  * step 1 shows a consent card. The choice is saved through POST /settings
- * (not /onboarding, which would also register the site). Step events are sent
+ * (not /onboarding, which would also register the site). Step events
+ * (`onboarding_step`, and `next_step_click` for the first-result links) are sent
  * only once the local consent is `'yes'`, and each waits for the consent save.
  *
  * @param {Object}  props
@@ -692,17 +696,45 @@ export default function OnboardingPage( {
 		[ nonce, restUrl ]
 	);
 
-	const recordStep = useCallback( ( stepName, action ) => {
+	/**
+	 * Run `send` only when the local consent is `'yes'`, after any pending consent save.
+	 *
+	 * Consent may have been chosen seconds earlier on this page. The server drops
+	 * events while consent is not stored as `yes`, so sending before the save lands
+	 * would lose them.
+	 *
+	 * @param {Function} send Sends one usage event.
+	 * @return {void}
+	 */
+	const whenConsented = useCallback( ( send ) => {
 		if ( consentRef.current !== 'yes' ) {
 			return;
 		}
-		consentSaved.current.then( () =>
-			recordClientEvent( 'onboarding_step', {
-				step: stepName,
-				action,
-			} )
-		);
+		consentSaved.current.then( send );
 	}, [] );
+
+	const recordStep = useCallback(
+		( stepName, action ) =>
+			whenConsented( () =>
+				recordClientEvent( 'onboarding_step', {
+					step: stepName,
+					action,
+				} )
+			),
+		[ whenConsented ]
+	);
+
+	const recordResultStep = useCallback(
+		( resultStep ) =>
+			whenConsented( () =>
+				recordNextStepClick(
+					SURFACE_ADMIN_DASHBOARD,
+					resultStep,
+					NEXT_STEP_TRIGGER.FIRST_RESULT
+				)
+			),
+		[ whenConsented ]
+	);
 
 	useEffect( () => {
 		// Not on first render: the page load itself must not move focus.
@@ -780,9 +812,16 @@ export default function OnboardingPage( {
 		[ postOnboarding, recordStep ]
 	);
 
+	// onboarding_step done/completed stays on the primary link, as in 2.3.0, so the
+	// setup funnel stays comparable across plugin versions.
 	const handleResultAction = useCallback(
-		() => recordStep( 'done', 'completed' ),
-		[ recordStep ]
+		( resultStep, { primary } = {} ) => {
+			if ( primary ) {
+				recordStep( 'done', 'completed' );
+			}
+			recordResultStep( resultStep );
+		},
+		[ recordStep, recordResultStep ]
 	);
 
 	return (
@@ -827,7 +866,7 @@ export default function OnboardingPage( {
 							flowUrls={ flowUrls }
 							creditStatus={ creditStatus }
 							settingsUrl={ settingsUrl }
-							onPrimaryAction={ handleResultAction }
+							onStepClick={ handleResultAction }
 						/>
 					) }
 				</div>

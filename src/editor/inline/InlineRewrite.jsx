@@ -19,10 +19,21 @@ import PlumeLogo from '../../shared/PlumeLogo';
 import { isOutOfCreditsError } from '../../shared/credits';
 import { getErrorMessage } from '../../shared/errors';
 import { ADAPTERS, hasInlineFormatting, sanitiseInline } from './blockAdapters';
-import { askAboutBlock, fixedPrompt, FIXED_SLUGS } from './blockRequest';
+import {
+	askAboutBlock,
+	fixedPrompt,
+	FIXED_SLUGS,
+	parseReply,
+	stripMarkers,
+} from './blockRequest';
 import './inline-rewrite.css';
 
 const MAX_INSTRUCTION_LENGTH = 500;
+
+const MESSAGE_FALLBACK = __(
+	'Plume replied with a message instead of a change, so nothing was changed.',
+	'plume'
+);
 
 const FIXED_LABELS = {
 	rewrite: __( 'Rewrite', 'plume' ),
@@ -42,6 +53,7 @@ const INITIAL_STATE = {
 	before: '',
 	after: '',
 	error: null,
+	message: '',
 };
 
 /**
@@ -66,6 +78,8 @@ function reducer( state, action ) {
 			};
 		case 'preview':
 			return { ...state, status: 'preview', after: action.after };
+		case 'message':
+			return { ...state, status: 'message', message: action.message };
 		case 'error':
 			return { ...state, status: 'error', error: action.error };
 		case 'retry':
@@ -144,12 +158,42 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 		try {
 			const reply = await askAboutBlock( {
 				title,
-				prompt: buildPrompt( before ),
+				// Marker tags in the post text could forge a rewrite reply.
+				prompt: buildPrompt( stripMarkers( before ) ),
 			} );
 			if ( token !== requestToken.current ) {
 				return;
 			}
-			const after = sanitiseInline( reply, adapter.lists );
+			const parsed = parseReply( reply );
+			if ( parsed.kind === 'message' ) {
+				dispatch( {
+					type: 'message',
+					message:
+						parsed.text ||
+						( parsed.reason === 'cutoff'
+							? __(
+									'Plume’s reply was cut off. Try again.',
+									'plume'
+								)
+							: MESSAGE_FALLBACK ),
+				} );
+				return;
+			}
+			// Only parsed rewrite text ever reaches sanitiseInline and the block.
+			const after = sanitiseInline( parsed.text, adapter.lists );
+			if (
+				htmlToText( after ).trim() !== '' &&
+				htmlToText( after ).trim() === htmlToText( before ).trim()
+			) {
+				dispatch( {
+					type: 'message',
+					message: __(
+						'Plume suggested no change to this text.',
+						'plume'
+					),
+				} );
+				return;
+			}
 			if ( ! adapter.validate( after ) ) {
 				throw new Error(
 					__(
@@ -271,6 +315,24 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 						role="dialog"
 						aria-label={ __( 'Ask Plume', 'plume' ) }
 					>
+						{ /* One polite region, in the DOM before any text is put in it,
+						so screen readers announce the working and message states once. */ }
+						<div
+							className="plume-inline-rewrite__live"
+							role="status"
+						>
+							{ state.status === 'loading' && (
+								<span className="plume-inline-rewrite__working">
+									<Spinner />
+									{ __( 'Working…', 'plume' ) }
+								</span>
+							) }
+							{ state.status === 'message' && (
+								<span className="plume-inline-rewrite__message-text">
+									{ state.message }
+								</span>
+							) }
+						</div>
 						{ state.status === 'composing' && (
 							<Composing
 								state={ state }
@@ -280,12 +342,7 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 							/>
 						) }
 						{ state.status === 'loading' && (
-							<div
-								className="plume-inline-rewrite__loading"
-								role="status"
-							>
-								<Spinner />
-								<span>{ __( 'Working…', 'plume' ) }</span>
+							<div className="plume-inline-rewrite__loading">
 								<Button
 									variant="secondary"
 									onClick={ () => close( true ) }
@@ -293,6 +350,12 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 									{ __( 'Stop waiting', 'plume' ) }
 								</Button>
 							</div>
+						) }
+						{ state.status === 'message' && (
+							<MessageView
+								onRetry={ () => dispatch( { type: 'retry' } ) }
+								onClose={ () => close( true ) }
+							/>
 						) }
 						{ state.status === 'preview' && (
 							<Preview
@@ -429,6 +492,35 @@ function ErrorView( { error, onRetry } ) {
 			</Notice>
 			<Button variant="secondary" onClick={ onRetry }>
 				{ __( 'Try again', 'plume' ) }
+			</Button>
+		</div>
+	);
+}
+
+/**
+ * The buttons under a message reply: nothing was changed, so no Accept.
+ *
+ * The text itself is in the popover's polite status region. Focus moves to
+ * "Try again" because the controls that had it have just unmounted.
+ *
+ * @param {Object}   props
+ * @param {Function} props.onRetry Return to the compose step.
+ * @param {Function} props.onClose Close the popover.
+ * @return {ReactElement} The buttons.
+ */
+function MessageView( { onRetry, onClose } ) {
+	const buttons = useRef( null );
+	useEffect( () => {
+		buttons.current?.querySelector( 'button' )?.focus();
+	}, [] );
+
+	return (
+		<div className="plume-inline-rewrite__message" ref={ buttons }>
+			<Button variant="secondary" onClick={ onRetry }>
+				{ __( 'Try again', 'plume' ) }
+			</Button>
+			<Button variant="tertiary" onClick={ onClose }>
+				{ __( 'Close', 'plume' ) }
 			</Button>
 		</div>
 	);

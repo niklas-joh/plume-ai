@@ -4,7 +4,12 @@ import { __ } from '@wordpress/i18n';
 import { FilePenLine, Minimize2, Wand2, Loader2 } from 'lucide-react';
 import { getErrorMessage } from '../../shared/errors';
 import { sanitiseInline } from '../inline/sanitiseInline';
-import { askAboutBlock, fixedPrompt } from '../inline/blockRequest';
+import {
+	askAboutBlock,
+	fixedPrompt,
+	parseReply,
+	stripMarkers,
+} from '../inline/blockRequest';
 
 const ACTIONS = [
 	{
@@ -81,9 +86,31 @@ export default function BlockActions() {
 		try {
 			const raw = await askAboutBlock( {
 				title: action.label,
-				prompt: action.prompt + blockText,
+				// Marker tags in the post text could forge a rewrite reply.
+				prompt: action.prompt + stripMarkers( blockText ),
 			} );
-			const reply = sanitiseInline( raw );
+			const parsed = parseReply( raw );
+			if ( parsed.kind === 'message' ) {
+				// A refusal or question is shown, never written to the post.
+				throw new Error(
+					parsed.text ||
+						( parsed.reason === 'cutoff'
+							? __(
+									'Plume’s reply was cut off. Try again.',
+									'plume'
+								)
+							: __(
+									'Plume replied with a message instead of a change, so nothing was changed.',
+									'plume'
+								) )
+				);
+			}
+			const reply = sanitiseInline( parsed.text );
+			if ( reply.trim() === '' ) {
+				throw new Error(
+					__( 'The AI returned no text. Please try again.', 'plume' )
+				);
+			}
 
 			updateBlockAttributes( clientId, { [ attribute ]: reply } );
 			createSuccessNotice( action.done, {

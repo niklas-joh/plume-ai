@@ -45,7 +45,8 @@ class StreamingHttpTest extends IntegrationTestCase {
 		self::$port = (int) substr( strrchr( (string) stream_socket_get_name( $probe, false ), ':' ), 1 );
 		fclose( $probe );
 		self::$hits = (string) tempnam( sys_get_temp_dir(), 'plume-sse-hits' );
-		$env        = array_merge( getenv(), [ 'PLUME_SSE_HITS' => self::$hits ] );
+		// Several workers: a stopped request leaves its handler sleeping, which would otherwise delay later requests and their hit-log lines.
+		$env        = array_merge( getenv(), [ 'PLUME_SSE_HITS' => self::$hits, 'PHP_CLI_SERVER_WORKERS' => '4' ] );
 		$pipes      = [];
 		self::$server = proc_open(
 			[ PHP_BINARY, '-S', '127.0.0.1:' . self::$port, __DIR__ . '/fixtures/sse-server.php' ],

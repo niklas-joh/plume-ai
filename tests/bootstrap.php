@@ -11,6 +11,9 @@ if ( ! defined( 'PLUME_BASENAME' ) ) {
 if ( ! defined( 'PLUME_HTTP_TIMEOUT' ) ) {
 	define( 'PLUME_HTTP_TIMEOUT', 60 );
 }
+if ( ! defined( 'PLUME_VERSION' ) ) {
+	define( 'PLUME_VERSION', '0.0.0-test' );
+}
 
 require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 

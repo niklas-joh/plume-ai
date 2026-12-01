@@ -3,10 +3,9 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Unit\Telemetry;
 
-use Brain\Monkey;
-use Brain\Monkey\Functions;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\EventSchema;
+use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 use PHPUnit\Framework\TestCase;
 
@@ -130,6 +129,33 @@ class EventSchemaTest extends TestCase {
 	}
 
 	/**
+	 * Unknown values blank out and extra keys such as post IDs are dropped.
+	 */
+	public function test_next_step_click_keeps_known_values_and_blanks_unknown(): void {
+		$this->assertSame(
+			[ 'surface' => 'command_palette', 'step' => 'seo_list', 'trigger' => 'command' ],
+			EventSchema::sanitise( 'next_step_click', [ 'surface' => 'command_palette', 'step' => 'seo_list', 'trigger' => 'command' ] )
+		);
+		$this->assertSame(
+			[ 'surface' => '', 'step' => '', 'trigger' => '' ],
+			EventSchema::sanitise( 'next_step_click', [ 'surface' => 'admin_settings', 'step' => 'foo', 'trigger' => 'x', 'post_id' => 42 ] )
+		);
+	}
+
+	/**
+	 * Click-only surfaces never become valid for ai_request.
+	 */
+	public function test_next_step_click_surfaces_extend_ai_request_surfaces(): void {
+		$this->assertSame(
+			[ ...Surface::VALUES, 'admin_dashboard', 'command_palette' ],
+			EventSchema::SPEC['next_step_click']['surface']['values']
+		);
+		$this->assertNotContains( 'admin_dashboard', Surface::VALUES );
+		$this->assertNotContains( 'command_palette', Surface::VALUES );
+		$this->assertSame( '', EventSchema::sanitise( 'ai_request', [ 'surface' => 'admin_dashboard' ] )['surface'] );
+	}
+
+	/**
 	 * Contract: the PHP copy and the Worker's JSON allowlist must be identical.
 	 */
 	public function test_spec_matches_worker_event_schema_json(): void {
@@ -142,26 +168,20 @@ class EventSchemaTest extends TestCase {
 		$this->assertGreaterThanOrEqual( Telemetry::BATCH_SIZE, $json['max_events'] );
 	}
 
-	public function test_site_key_keeps_only_the_canonical_form(): void {
-		Monkey\setUp();
-		try {
-			Functions\when( 'wp_parse_url' )->alias( fn( $url, $component = -1 ) => parse_url( $url, $component ) );
-			$cases = [
-				'example.com/blog'      => 'example.com/blog',
-				'xn--bcher-kva.example' => 'xn--bcher-kva.example',
-				'Example.com'           => '',
-				'www.example.com'       => '',
-				'example.com/'          => '',
-				'https://example.com'   => '',
-				'example.com/a?b'       => '',
-				str_repeat( 'a', 97 )   => '',
-			];
-			foreach ( $cases as $input => $expected ) {
-				$this->assertSame( $expected, EventSchema::sanitise( 'heartbeat', [ 'site_key' => (string) $input ] )['site_key'], (string) $input );
-			}
-			$this->assertSame( '', EventSchema::sanitise( 'heartbeat', [ 'site_key' => 42 ] )['site_key'] );
-		} finally {
-			Monkey\tearDown();
-		}
+	public function test_heartbeat_site_key_is_dropped(): void {
+		$clean = EventSchema::sanitise(
+			'heartbeat',
+			[
+				'tier'     => 'free',
+				'site_key' => 'example.com/blog',
+			]
+		);
+		$this->assertSame( [ 'tier' => 'free' ], $clean );
+		$this->assertArrayNotHasKey( 'site_key', EventSchema::SPEC['heartbeat'] );
+	}
+
+	public function test_consent_given_source_accepts_dashboard_and_blanks_unknown_values(): void {
+		$this->assertSame( [ 'source' => 'dashboard' ], EventSchema::sanitise( 'consent_given', [ 'source' => 'dashboard' ] ) );
+		$this->assertSame( [ 'source' => '' ], EventSchema::sanitise( 'consent_given', [ 'source' => 'email' ] ) );
 	}
 }

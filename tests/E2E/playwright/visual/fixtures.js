@@ -12,6 +12,7 @@
  * | "Upgrade ✦" admin menu entry            | AdminMenu.php (tier === 'free')     | visual-setup.js: plume_site_tier = pro_managed, except the Upgrade shots, where the cookie-gated mu-plugin forces free |
  * | Upgrade page tier, token, used, limit   | TierStatusPage.php, UsageTracker, SiteRegistration | mu-plugins/plume-visual-state.php (cookie plume_visual_state) |
  * | Upgrade page "Credits reset on …"       | server clock                        | not pinned: changes on the 1st of each month |
+ * | Upgrade page produced line              | UsageBreakdown::get_cached() (plume_usage_breakdown_last) | mu-plugins/plume-visual-state.php (pre_transient_plume_usage_breakdown_last); month from the server clock |
  * | plumeData.isPaid (every screen)         | TierManager::is_paid()              | site tier + PLUME_DATA override |
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
  * | plumeData.defaultProvider / defaultModelLabel (Chat) | ChatPage.php, own key vs managed | PLUME_DATA override |
@@ -492,6 +493,43 @@ Object.assign( module.exports, {
 	CONTENT_GAPS_ERROR: {
 		code: 'internal_server_error',
 		message: 'Screenshot capture: content gaps unavailable.',
+		data: { status: 500 },
+	},
+} );
+
+// ── Editor sidebar chat ───────────────────────────────────────────────────────
+// GET /plume/v1/conversations?post_id= and GET /conversations/7/messages: the
+// thread MiniChat resumes when the sidebar opens.
+Object.assign( module.exports, {
+	EDITOR_CONVERSATIONS: [
+		{ id: 7, title: 'Tighten the intro', updated_at: UPDATED },
+	],
+	EDITOR_MESSAGES: [
+		{
+			id: 1,
+			conversation_id: 7,
+			role: 'user',
+			content: 'Tighten the intro',
+			model: '',
+			tokens: 0,
+			created_at: UPDATED,
+		},
+		{
+			id: 2,
+			conversation_id: 7,
+			role: 'assistant',
+			content:
+				'Here is a tighter intro:\n\n**Twelve weeknight recipes, tested in a real kitchen.**',
+			model: 'claude-sonnet-4-5',
+			model_label: 'Claude Sonnet 4.5',
+			tokens: 60,
+			created_at: UPDATED,
+			post_actions: [],
+		},
+	],
+	EDITOR_CHAT_ERROR: {
+		code: 'internal_server_error',
+		message: 'Screenshot capture: chat unavailable',
 		data: { status: 500 },
 	},
 } );

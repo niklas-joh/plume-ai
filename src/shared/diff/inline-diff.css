@@ -1,0 +1,42 @@
+/*
+ * Read-only diff used outside the review drawer (e.g. a block-toolbar
+ * popover). Imported by InlineDiff.jsx. Every token has a fallback: in the
+ * block editor the popover renders outside .plume-editor-sidebar, the only
+ * place editor tokens are declared (tokens-editor.css).
+ */
+.plume-inline-diff {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2, 8px);
+	overflow-wrap: anywhere;
+}
+
+/* Inner <p>/<h2> margins would double the row gap. */
+.plume-inline-diff__row > * > * {
+	margin: 0;
+}
+
+.plume-inline-diff__row--removed {
+	color: var(--color-error-text, #b91c1c);
+	text-decoration: line-through;
+}
+
+.plume-inline-diff__row--added {
+	color: var(--color-success-text, #166534);
+}
+
+.plume-inline-diff .plume-diff-del {
+	background: var(--color-error-subtle, rgba(220, 38, 38, 0.08));
+	color: var(--color-error-text, #b91c1c);
+	text-decoration: line-through;
+	border-radius: var(--radius-sm, 4px);
+	padding: 0 var(--space-0-5, 2px);
+}
+
+.plume-inline-diff .plume-diff-ins {
+	background: var(--color-success-subtle, rgba(22, 163, 74, 0.1));
+	color: var(--color-success-text, #166534);
+	text-decoration: none;
+	border-radius: var(--radius-sm, 4px);
+	padding: 0 var(--space-0-5, 2px);
+}

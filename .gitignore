@@ -1,6 +1,7 @@
 vendor/
 node_modules/
 dist/
+dist-pro/
 freemius/
 # The Worker's own Freemius webhook code is source, not the vendored SDK.
 !plume-proxy/src/freemius/

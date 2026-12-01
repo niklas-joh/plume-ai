@@ -419,7 +419,7 @@ The blog's local Docker stack bind-mounts the plugin checkout. It is **not** a s
 | Local checkout | `../wp-ai-mind` (sibling of this repo) |
 | Mounted at | `wp-content/plugins/plume/` (see `docker-compose.yml`) |
 | Namespace | `Plume\` (not `nj_` prefix) |
-| Releases | semantic-release on a schedule (Fridays 10:00 UTC), not on merge; see `RELEASING.md` in the plugin repo |
+| Releases | semantic-release runs on a schedule, not on merge; see `RELEASING.md` in the plugin repo |
 
 ### Plugin Development Workflow
 

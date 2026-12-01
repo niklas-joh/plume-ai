@@ -16,9 +16,20 @@ if [ -n "$STAGED_PHP" ]; then
     echo "PHPCS not found (dev dependencies not installed) — skipping PHP lint."
   else
     echo "PHP files staged — running PHPCS..."
-    echo "$STAGED_PHP" | xargs "$PHPCS_BIN" --standard=phpcs.xml.dist || {
-      echo "PHPCS failed. Run: ./vendor/bin/phpcbf --standard=phpcs.xml.dist for auto-fixes."
-      exit 1
-    }
+    # Plume Pro has its own text domain and prefixes, so its files use its own ruleset.
+    FREE_PHP=$(echo "$STAGED_PHP" | grep -v '^plume-pro/' || true)
+    PRO_PHP=$(echo "$STAGED_PHP" | grep '^plume-pro/' | grep -v '^plume-pro/vendor/' || true)
+    if [ -n "$FREE_PHP" ]; then
+      echo "$FREE_PHP" | xargs "$PHPCS_BIN" --standard=phpcs.xml.dist || {
+        echo "PHPCS failed. Run: ./vendor/bin/phpcbf --standard=phpcs.xml.dist for auto-fixes."
+        exit 1
+      }
+    fi
+    if [ -n "$PRO_PHP" ]; then
+      echo "$PRO_PHP" | xargs "$PHPCS_BIN" --standard=plume-pro/phpcs.xml.dist || {
+        echo "PHPCS failed. Run: ./vendor/bin/phpcbf --standard=plume-pro/phpcs.xml.dist for auto-fixes."
+        exit 1
+      }
+    fi
   fi
 fi

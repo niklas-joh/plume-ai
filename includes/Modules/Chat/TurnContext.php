@@ -1,0 +1,52 @@
+<?php
+/**
+ * What one Chat turn resolved before the provider is called.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+namespace Plume\Modules\Chat;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+use Plume\DB\ConversationStore;
+use Plume\Providers\ProviderInterface;
+
+/**
+ * Everything ChatRestController::prepare_turn() resolved for a turn.
+ *
+ * @since NEXT_VERSION
+ */
+final class TurnContext {
+
+	/**
+	 * Resolve the turn once, then pass it around.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                                              $conv_id         Conversation ID.
+	 * @param int                                              $user_id         Current user.
+	 * @param int                                              $user_message_id Stored user message.
+	 * @param ConversationStore                                $store           Conversation store.
+	 * @param ProviderInterface                                $provider        Resolved provider.
+	 * @param string                                           $provider_slug   Resolved provider slug.
+	 * @param string                                           $model           Requested model; empty for the provider default.
+	 * @param string                                           $surface         Plugin screen, for usage statistics.
+	 * @param string                                           $system          System prompt.
+	 * @param array<int, array{role: string, content: string}> $messages     Provider history including the new user turn.
+	 */
+	public function __construct(
+		public readonly int $conv_id,
+		public readonly int $user_id,
+		public readonly int $user_message_id,
+		public readonly ConversationStore $store,
+		public readonly ProviderInterface $provider,
+		public readonly string $provider_slug,
+		public readonly string $model,
+		public readonly string $surface,
+		public readonly string $system,
+		public readonly array $messages,
+	) {}
+}

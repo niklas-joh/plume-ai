@@ -1,3 +1,4 @@
+import { useState, useCallback } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
@@ -8,6 +9,7 @@ import UsageWidget from './UsageWidget';
 import ResourceList from './ResourceList';
 import PageFooter from './PageFooter';
 import OnboardingPage from './OnboardingPage';
+import ConsentCard, { saveConsent } from './ConsentCard';
 import './dashboard.css';
 
 /**
@@ -16,6 +18,11 @@ import './dashboard.css';
  * Reads all page data from the `plumeDashboard` global injected by PHP.
  * Renders the onboarding wizard in place of the normal dashboard when
  * `onboardingSeen` is false, so first-time users are guided through setup.
+ *
+ * Admins who never answered the usage-sharing question (for example sites updated
+ * from a version without it, or setup skipped) see the consent card below the status
+ * banner on every visit until they choose. Whether it shows is decided once per page
+ * load, so the thanks message stays after a choice.
  *
  * @return {ReactElement}
  */
@@ -37,6 +44,15 @@ export default function DashboardApp() {
 		settingsUrl = '',
 		flowUrls = {},
 	} = data;
+
+	// Hooks run before the onboarding early return (rules of hooks).
+	const [ showConsentCard ] = useState(
+		telemetryAvailable && telemetryConsent === 'unset'
+	);
+	const handleConsent = useCallback(
+		( value ) => saveConsent( restUrl, nonce, value, 'dashboard' ),
+		[ restUrl, nonce ]
+	);
 
 	if ( ! onboardingSeen ) {
 		return (
@@ -81,6 +97,10 @@ export default function DashboardApp() {
 				creditStatus={ creditStatus }
 				settingsUrl={ settingsUrl }
 			/>
+
+			{ showConsentCard && (
+				<ConsentCard placement="dashboard" onChoose={ handleConsent } />
+			) }
 
 			<ContentBriefing flowUrls={ flowUrls } urls={ urls } />
 

@@ -165,6 +165,49 @@ describe( 'buildStaticCommands', () => {
 	} );
 } );
 
+describe( 'buildStaticCommands recording', () => {
+	it.each( [
+		[ 'plume/ask', 'chat', '' ],
+		[ 'plume/ask', 'chat', '1' ],
+		[ 'plume/generate-post', 'generator', '' ],
+		[ 'plume/seo-missing', 'seo_list', '' ],
+		[ 'plume/settings', 'settings', '' ],
+	] )( '%s records %s before it leaves (editorSidebar "%s")', ( name, step, editorSidebar ) => {
+		const order = [];
+		const d = {
+			navigate: jest.fn( () => order.push( 'navigate' ) ),
+			openSidebar: jest.fn( () => order.push( 'sidebar' ) ),
+			record: jest.fn( ( s ) => order.push( `record:${ s }` ) ),
+		};
+		byName(
+			buildStaticCommands( { urls: URLS, editorSidebar }, d ),
+			name
+		).callback( { close: () => order.push( 'close' ) } );
+		expect( d.record ).toHaveBeenCalledTimes( 1 );
+		expect( order[ 0 ] ).toBe( `record:${ step }` );
+		expect( order[ 1 ] ).toBe( 'close' );
+		expect( order ).toHaveLength( 3 );
+	} );
+
+	it( 'still runs the command when recording throws', () => {
+		const navigate = jest.fn();
+		byName(
+			buildStaticCommands(
+				{ urls: URLS },
+				{
+					navigate,
+					openSidebar: jest.fn(),
+					record: () => {
+						throw new Error( 'telemetry down' );
+					},
+				}
+			),
+			'plume/generate-post'
+		).callback( { close: jest.fn() } );
+		expect( navigate ).toHaveBeenCalledWith( URLS.generator );
+	} );
+} );
+
 describe( 'buildPostCommands', () => {
 	const build = ( overrides = {} ) =>
 		buildPostCommands( {
@@ -187,6 +230,16 @@ describe( 'buildPostCommands', () => {
 		commands[ 0 ].callback( { close } );
 		expect( close ).toHaveBeenCalled();
 		expect( navigate ).toHaveBeenCalledWith( `${ URLS.seo }&post=42` );
+	} );
+
+	it( 'records seo before it leaves for the SEO screen', () => {
+		const order = [];
+		const commands = build( {
+			navigate: () => order.push( 'navigate' ),
+			record: ( step ) => order.push( `record:${ step }` ),
+		} );
+		commands[ 0 ].callback( { close: () => order.push( 'close' ) } );
+		expect( order ).toEqual( [ 'record:seo', 'close', 'navigate' ] );
 	} );
 
 	it( 'says "this page" for a page', () => {
@@ -220,6 +273,7 @@ describe( 'index.js registration', () => {
 				...require( '../../src/commands/index' ),
 				React: require( 'react' ),
 				createRoot: require( 'react-dom/client' ).createRoot,
+				apiFetch: require( '@wordpress/api-fetch' ),
 			};
 		} );
 		return mod;
@@ -271,6 +325,21 @@ describe( 'index.js registration', () => {
 		expect( mockStore.openGeneralSidebar ).toHaveBeenCalledWith(
 			'plume/plume-sidebar'
 		);
+	} );
+
+	it( 'records a command use as a command_palette next_step_click', () => {
+		window.plumeCommands = { urls: URLS, editorSidebar: '1' };
+		// The isolate loads its own api-fetch stub, the one index.js posts through.
+		const { apiFetch } = load();
+		mockStore.registerCommand.mock.calls
+			.map( ( [ c ] ) => c )
+			.find( ( c ) => c.name === 'plume/ask' )
+			.callback( { close: jest.fn() } );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			event: 'next_step_click',
+			props: { surface: 'command_palette', step: 'chat', trigger: 'command' },
+		} );
 	} );
 
 	describe( 'usePlumePostCommands', () => {

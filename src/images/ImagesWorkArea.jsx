@@ -75,8 +75,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 	const { look, presets } = useContext( ImageLookContext );
 	// Read here, not at module load: the limit comes from the server's localised data.
-	const promptMaxLength =
-		Number( window.plumeData?.promptMaxLength ) || undefined;
+	const promptMaxLength = window.plumeData?.promptMaxLength ?? undefined;
 	const promptId = `img-prompt-${ post.id }`;
 	const imageSizes = window.plumeData?.imageSizes ?? [];
 

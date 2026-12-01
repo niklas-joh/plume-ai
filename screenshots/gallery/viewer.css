@@ -3,7 +3,7 @@ h1{font-size:18px;margin:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;padding:0 16px 24px}
 .grid button{background:#fff;border:1px solid #c3c4c7;border-radius:6px;padding:8px;cursor:zoom-in;text-align:left;font:inherit}
 .grid img{width:100%;height:160px;object-fit:cover;object-position:top;display:block;margin-bottom:6px}
-#lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;flex-direction:column;color:#fff}
+#lb{position:fixed;inset:0;background:#111;display:none;flex-direction:column;color:#fff}
 #lb.on{display:flex}
 #bar{display:flex;gap:12px;align-items:center;padding:10px 16px}
 #bar b{flex:1}

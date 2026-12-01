@@ -15,9 +15,13 @@
  *   publish-baseline  Replace `main/` in the store branch with this capture.
  *   prune             Delete `pr-<n>/` (PR_NUMBER set) or every closed PR's folder.
  *
- * Store branch layout (`ci-screenshots`, CI-only, never merged):
- *   main/manifest.json, main/<viewport>/<id>.png
- *   pr-<n>/<headSha>/<viewport>/<id>.png   (only screens that differ from main)
+ * Store branch layout (`gh-pages`, served by GitHub Pages, never merged).
+ * CI owns only the `screenshots/` folder, so the rest of the branch stays free
+ * for a future site:
+ *   screenshots/main/manifest.json, screenshots/main/<viewport>/<id>.png
+ *   screenshots/pr-<n>/<headSha>/<viewport>/<id>.png   (only screens that differ from main)
+ *   screenshots/pr-<n>/index.html, slides.json          (lightbox gallery)
+ *   screenshots/gallery/viewer.{css,js}                 (shared viewer)
  *
  * Everything in the screenshot artefact is PR-controlled, so files are taken
  * only from an allow-list of paths, checked for PNG magic bytes and size, and
@@ -31,7 +35,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 
-export const STORE_BRANCH = 'ci-screenshots';
+export const STORE_BRANCH = 'gh-pages';
+/** Folder on the store branch that CI owns; nothing outside it is touched. */
+export const STORE_ROOT = 'screenshots';
 export const COMMENT_LIMIT = 60000;
 export const MAX_PNG_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_SCREENS_FILE = 'tests/E2E/playwright/visual/screens.json';
@@ -72,7 +78,7 @@ const CRC_TABLE = ( () => {
 	return table;
 } )();
 const STORE_README =
-	'# ci-screenshots\n\nCI-only storage for PR screenshots (see `.github/scripts/pr-screenshots.mjs`).\nNever merge this branch and never base work on it.\n';
+	'# screenshots\n\nCI-only storage for PR screenshots (see `.github/scripts/pr-screenshots.mjs`).\nThis folder is rewritten by CI; never edit it by hand.\n';
 
 // ── Pure helpers (unit-tested) ──────────────────────────────────────────────
 
@@ -562,7 +568,7 @@ export function filesToPush( rows ) {
  *
  * @param {string} repo     `owner/name`.
  * @param {string} sha      40-character store commit SHA.
- * @param {string} filePath Path inside the store branch.
+ * @param {string} filePath Path inside the `screenshots/` folder.
  * @return {string} URL.
  * @throws {Error} On an invalid repo, SHA or path.
  */
@@ -573,7 +579,7 @@ export function rawUrl( repo, sha, filePath ) {
 	if ( ! /^[a-z0-9-]+(?:\/[a-z0-9-]+)*\.png$/.test( filePath ) ) {
 		throw new Error( `rawUrl: invalid path ${ filePath }` );
 	}
-	return `https://github.com/${ repo }/blob/${ sha }/${ filePath }?raw=true`;
+	return `https://github.com/${ repo }/blob/${ sha }/${ STORE_ROOT }/${ filePath }?raw=true`;
 }
 
 /**
@@ -858,11 +864,11 @@ export function renderComment( {
  *
  * @param {string} base     Pages root of the store branch, e.g. `https://owner.github.io/repo`. Empty disables the gallery.
  * @param {string} prNumber PR number.
- * @return {string} URL ending in `/`, or '' when the base is unset or invalid.
+ * @return {string} URL ending in `/` (`<base>/screenshots/pr-<n>/`), or '' when the base is unset or invalid.
  */
 export function galleryPageUrl( base, prNumber ) {
 	const root = String( base || '' ).replace( /\/+$/, '' );
-	const url = `${ root }/pr-${ prNumber }/`;
+	const url = `${ root }/${ STORE_ROOT }/pr-${ prNumber }/`;
 	return root &&
 		/^\d{1,7}$/.test( String( prNumber ) ) &&
 		GALLERY_URL_RE.test( url )
@@ -913,12 +919,10 @@ const GALLERY_SRC = path.join(
  * Copies the shared viewer into the store checkout, rewriting a file only when
  * its content changed so unchanged PR runs add nothing to the store history.
  *
- * @param {string} dir Store working directory.
+ * @param {string} dir The `screenshots/` folder of the store working tree.
  * @return {void}
  */
 export function installGalleryViewer( dir ) {
-	// Pages must not run Jekyll over the branch.
-	writeIfChanged( path.join( dir, '.nojekyll' ), '' );
 	for ( const name of fs.readdirSync( GALLERY_SRC ) ) {
 		if ( name === 'index.html' ) {
 			continue; // index.html is copied per-PR to pr-N/; no shared gallery/ copy needed
@@ -1212,7 +1216,12 @@ export function openStore( { dir, remote, token = '' } ) {
 		);
 	}
 
-	const store = { dir, exists: probe.status === 0, head: null };
+	const store = {
+		dir,
+		root: path.join( dir, STORE_ROOT ),
+		exists: probe.status === 0,
+		head: null,
+	};
 
 	const sync = () => {
 		run( [ 'fetch', '-q', '--depth=1', 'origin', STORE_BRANCH ] );
@@ -1230,10 +1239,10 @@ export function openStore( { dir, remote, token = '' } ) {
 	/**
 	 * Reads a JSON file from the store's working tree.
 	 *
-	 * @param {string} rel Store-relative path.
+	 * @param {string} rel Path relative to the `screenshots/` folder.
 	 * @return {unknown} Parsed JSON or null.
 	 */
-	store.read = ( rel ) => readJson( path.join( dir, rel ) );
+	store.read = ( rel ) => readJson( path.join( store.root, rel ) );
 
 	/**
 	 * Applies a change, commits and pushes, re-applying on a rejected push.
@@ -1242,7 +1251,7 @@ export function openStore( { dir, remote, token = '' } ) {
 	 * writer owns disjoint paths (`main/`, `pr-<n>/`), so re-running an
 	 * idempotent `apply` on the newer tip gives the same result. Never forces.
 	 *
-	 * @param {(dir: string) => void} apply   Idempotent change to the working tree.
+	 * @param {(root: string) => void} apply  Idempotent change to the `screenshots/` folder.
 	 * @param {string}                message Commit message.
 	 * @param {Object}                [opts]
 	 * @param {number}                [opts.attempts] Push attempts.
@@ -1255,8 +1264,17 @@ export function openStore( { dir, remote, token = '' } ) {
 		{ attempts = 5, baseDelayMs = 2000 } = {}
 	) => {
 		for ( let attempt = 1; attempt <= attempts; attempt++ ) {
-			apply( dir );
-			fs.writeFileSync( path.join( dir, 'README.md' ), STORE_README );
+			fs.mkdirSync( store.root, { recursive: true } );
+			apply( store.root );
+			fs.writeFileSync(
+				path.join( store.root, 'README.md' ),
+				STORE_README
+			);
+			// Pages must not run Jekyll over the branch; only added when missing so
+			// a file the owner manages is never rewritten.
+			if ( ! fs.existsSync( path.join( dir, '.nojekyll' ) ) ) {
+				fs.writeFileSync( path.join( dir, '.nojekyll' ), '' );
+			}
 			run( [ 'add', '-A' ] );
 			const staged = run( [ 'diff', '--cached', '--quiet' ], {
 				allowFail: true,
@@ -1503,7 +1521,7 @@ async function cmdPublishPr() {
 	let noise = 0;
 	const sameImage = makeShotComparer( {
 		prDir: shotsDir,
-		baseDir: path.join( store.dir, 'main' ),
+		baseDir: path.join( store.root, 'main' ),
 		prHashes: hashes,
 		baseHashes: baseline?.files ?? {},
 		def,
@@ -1711,9 +1729,9 @@ async function cmdPrune() {
 				break;
 			}
 		}
-		targets = fs
-			.readdirSync( store.dir )
-			.filter( ( d ) => /^pr-\d+$/.test( d ) && ! open.has( d ) );
+		targets = (
+			fs.existsSync( store.root ) ? fs.readdirSync( store.root ) : []
+		).filter( ( d ) => /^pr-\d+$/.test( d ) && ! open.has( d ) );
 	}
 
 	const sha = await store.commitAndPush(

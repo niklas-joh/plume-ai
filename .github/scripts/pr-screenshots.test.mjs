@@ -178,7 +178,7 @@ test( 'diffShots without a baseline marks every captured screen new', () => {
 test( 'rawUrl pins to a commit and validates input', () => {
 	assert.equal(
 		rawUrl( 'o/r', SHA_A, 'main/phone/chat.png' ),
-		`https://github.com/o/r/blob/${ SHA_A }/main/phone/chat.png?raw=true`
+		`https://github.com/o/r/blob/${ SHA_A }/screenshots/main/phone/chat.png?raw=true`
 	);
 	assert.throws( () => rawUrl( 'o/r', 'main', 'main/phone/chat.png' ) );
 	assert.throws( () => rawUrl( 'o/r"x', SHA_A, 'main/phone/chat.png' ) );
@@ -293,13 +293,13 @@ test( 'renderComment: text overview, then before/after per changed screen, uncha
 	assert.match(
 		md,
 		new RegExp(
-			`\\| Desktop \\| <img src="https://github.com/o/r/blob/${ SHA_A }/main/desktop/chat.png\\?raw=true" width="420" alt="Chat, desktop, before"> \\| <img src="https://github.com/o/r/blob/${ SHA_B }/pr-42/${ HEAD }/desktop/chat.png\\?raw=true" width="420"`
+			`\\| Desktop \\| <img src="https://github.com/o/r/blob/${ SHA_A }/screenshots/main/desktop/chat.png\\?raw=true" width="420" alt="Chat, desktop, before"> \\| <img src="https://github.com/o/r/blob/${ SHA_B }/screenshots/pr-42/${ HEAD }/desktop/chat.png\\?raw=true" width="420"`
 		)
 	);
 	// Unchanged phone row of a changed screen links to the baseline only.
 	assert.match(
 		md,
-		/\| Phone \| _unchanged_ \| \[view\]\(https:\/\/github.com\/o\/r\/blob\/a+\/main\/phone\/chat.png\?raw=true\) \|/
+		/\| Phone \| _unchanged_ \| \[view\]\(https:\/\/github.com\/o\/r\/blob\/a+\/screenshots\/main\/phone\/chat.png\?raw=true\) \|/
 	);
 	// New screen and a failed capture.
 	assert.match( md, /\| Desktop \| _no baseline_ \| <img/ );
@@ -512,9 +512,62 @@ test( 'openStore creates the orphan branch, pushes, skips no-op commits and re-a
 		'--name-only',
 		shaC,
 	] ).split( '\n' );
-	assert.deepEqual( tree.sort(), [ 'README.md', 'pr-2/y.png' ] );
+	assert.deepEqual( tree.sort(), [
+		'.nojekyll',
+		'screenshots/README.md',
+		'screenshots/pr-2/y.png',
+	] );
 	// History is linear and never rewritten.
 	assert.equal( gitOut( remote, [ 'rev-list', '--count', shaC ] ), '3' );
+} );
+
+test( 'openStore leaves everything outside screenshots/ untouched', async () => {
+	const root = tmp();
+	const remote = path.join( root, 'remote.git' );
+	gitOut( root, [ 'init', '-q', '--bare', remote ] );
+	// A branch that already hosts another site, as gh-pages may later.
+	const seed = path.join( root, 'seed' );
+	fs.mkdirSync( seed );
+	gitOut( seed, [ 'init', '-q' ] );
+	gitOut( seed, [ 'symbolic-ref', 'HEAD', `refs/heads/${ STORE_BRANCH }` ] );
+	fs.writeFileSync( path.join( seed, 'index.html' ), '<p>site</p>' );
+	fs.writeFileSync( path.join( seed, 'README.md' ), 'site readme' );
+	gitOut( seed, [ 'add', '-A' ] );
+	gitOut( seed, [
+		'-c',
+		'user.name=t',
+		'-c',
+		'user.email=t@e.x',
+		'commit',
+		'-q',
+		'-m',
+		'site',
+	] );
+	gitOut( seed, [
+		'push',
+		'-q',
+		remote,
+		`HEAD:refs/heads/${ STORE_BRANCH }`,
+	] );
+
+	const store = openStore( { dir: path.join( root, 's' ), remote } );
+	const sha = await store.commitAndPush( ( dir ) => {
+		fs.mkdirSync( path.join( dir, 'pr-1' ), { recursive: true } );
+		fs.writeFileSync( path.join( dir, 'pr-1/x.png' ), PNG );
+	}, 'shots' );
+	assert.equal(
+		gitOut( remote, [ 'show', `${ sha }:index.html` ] ),
+		'<p>site</p>'
+	);
+	assert.equal(
+		gitOut( remote, [ 'show', `${ sha }:README.md` ] ),
+		'site readme'
+	);
+	assert.ok(
+		gitOut( remote, [ 'ls-tree', '-r', '--name-only', sha ] )
+			.split( '\n' )
+			.includes( 'screenshots/pr-1/x.png' )
+	);
 } );
 
 // ── Pixel comparison (#1120) ────────────────────────────────────────────────
@@ -912,7 +965,7 @@ test( 'buildSlides: one slide per changed or new screen and viewport, relative p
 test( 'galleryPageUrl: needs a valid https base, otherwise no link', () => {
 	assert.equal(
 		galleryPageUrl( 'https://o.github.io/r/', '42' ),
-		'https://o.github.io/r/pr-42/'
+		'https://o.github.io/r/screenshots/pr-42/'
 	);
 	assert.equal( galleryPageUrl( '', '42' ), '' );
 	assert.equal( galleryPageUrl( 'http://o.github.io/r', '42' ), '' );
@@ -921,8 +974,10 @@ test( 'galleryPageUrl: needs a valid https base, otherwise no link', () => {
 
 test( 'renderComment: gallery link only when changed screens and a URL exist', () => {
 	assert.ok(
-		render( { galleryUrl: 'https://o.github.io/r/pr-42/' } ).includes(
-			'[Open the gallery](https://o.github.io/r/pr-42/)'
+		render( {
+			galleryUrl: 'https://o.github.io/r/screenshots/pr-42/',
+		} ).includes(
+			'[Open the gallery](https://o.github.io/r/screenshots/pr-42/)'
 		)
 	);
 	assert.ok( ! render().includes( 'Open the gallery' ) );
@@ -934,7 +989,6 @@ test( 'installGalleryViewer copies the shared viewer once and is idempotent', ()
 	for ( const f of [ 'viewer.css', 'viewer.js' ] ) {
 		assert.ok( fs.existsSync( path.join( dir, 'gallery', f ) ), f );
 	}
-	assert.ok( fs.existsSync( path.join( dir, '.nojekyll' ) ) );
 	const file = path.join( dir, 'gallery', 'viewer.js' );
 	const before = fs.statSync( file ).mtimeMs;
 	installGalleryViewer( dir );

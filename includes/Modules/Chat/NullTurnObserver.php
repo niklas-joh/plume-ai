@@ -70,6 +70,16 @@ final class NullTurnObserver implements TurnObserver {
 	public function on_text_reset(): void {}
 
 	/**
+	 * Never ask the turn to stop.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function should_stop(): bool {
+		return false;
+	}
+
+	/**
 	 * Ignore the finished turn.
 	 *
 	 * @since NEXT_VERSION

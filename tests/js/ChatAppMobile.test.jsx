@@ -7,6 +7,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
+import { resetContentGapsCache } from '../../src/shared/contentGaps';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -45,6 +46,7 @@ describe( 'ChatApp on a phone', () => {
 	} );
 
 	beforeEach( () => {
+		resetContentGapsCache();
 		const apiFetch = require( '@wordpress/api-fetch' );
 		apiFetch.mockImplementation( ( { path } ) =>
 			path === '/plume/v1/conversations'

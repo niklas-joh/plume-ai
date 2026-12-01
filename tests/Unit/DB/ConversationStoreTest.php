@@ -39,6 +39,21 @@ class FakeWpdb {
         $this->updated[] = [ $data, $where ];
         return 1;
     }
+
+    /** @var array<int, array{0: string, 1: array}> Recorded prepare() queries and args. */
+    public array $prepared = [];
+
+    /** @var array<int, array<string, mixed>> Rows returned by get_results(). */
+    public array $results = [];
+
+    public function prepare( string $query, ...$args ): string {
+        $this->prepared[] = [ $query, $args ];
+        return $query;
+    }
+
+    public function get_results( string $query, string $output = 'OBJECT' ): array {
+        return $this->results;
+    }
 }
 
 class ConversationStoreTest extends TestCase {
@@ -190,5 +205,38 @@ class ConversationStoreTest extends TestCase {
 
         $this->assertSame( 0, ( new ConversationStore() )->add_message( 42, 'user', 'Hi' ) );
         $this->assertCount( 1, $wpdb->inserted );
+    }
+
+    /**
+     * The editor sidebar lists only the current post's conversations, so it
+     * never resumes a thread started on another post or in the Chat screen.
+     */
+    public function test_list_for_user_filters_by_post_when_given(): void {
+        global $wpdb;
+        $fake          = new FakeWpdb();
+        $fake->results = [ [ 'id' => '9' ] ];
+        $wpdb          = $fake;
+
+        $rows = ( new ConversationStore() )->list_for_user( 1, 50, 12 );
+
+        $this->assertSame( [ [ 'id' => '9' ] ], $rows );
+        [ $query, $args ] = $fake->prepared[0];
+        $this->assertStringContainsString( 'AND post_id = %d', $query );
+        $this->assertStringContainsString( 'id DESC', $query );
+        $this->assertSame( [ 'wp_plume_conversations', 1, 12, 50 ], $args );
+    }
+
+    /**
+     * Without a post the Chat screen's query and order stay as they were.
+     */
+    public function test_list_for_user_without_post_keeps_the_unfiltered_query(): void {
+        global $wpdb;
+        $fake = new FakeWpdb();
+        $wpdb = $fake;
+
+        $this->assertSame( [], ( new ConversationStore() )->list_for_user( 1 ) );
+        [ $query, $args ] = $fake->prepared[0];
+        $this->assertStringNotContainsString( 'post_id', $query );
+        $this->assertSame( [ 'wp_plume_conversations', 1, 50 ], $args );
     }
 }

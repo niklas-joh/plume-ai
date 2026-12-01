@@ -111,6 +111,12 @@ const chatHandlers = ( messageReply ) => [
 		reply: json( 200, { pending_plan: null } ),
 	},
 	{ method: 'GET', route: /^\/providers$/, reply: json( 200, fx.PROVIDERS ) },
+	// Site-aware starters read the content gaps when Chat opens.
+	{
+		method: 'GET',
+		route: /^\/content-gaps$/,
+		reply: json( 200, fx.CONTENT_GAPS ),
+	},
 	...( messageReply
 		? [
 				{
@@ -260,6 +266,109 @@ async function openPalette( page, search ) {
 	await expect( input ).toBeVisible( { timeout: READY_TIMEOUT } );
 	await input.fill( search );
 }
+
+/**
+ * Opens a new post in the block editor with the Plume sidebar showing.
+ *
+ * @param {import('@playwright/test').Page} page Playwright page.
+ * @return {Promise<import('@playwright/test').Locator>} The sidebar.
+ */
+async function openEditorSidebar( page ) {
+	await page.goto( '/wp-admin/post-new.php' );
+	await page.waitForFunction(
+		() =>
+			// @ts-ignore -- wp is the block editor's global.
+			!! window.wp?.data
+				?.select( 'core/editor' )
+				?.getCurrentPostId?.(),
+		null,
+		{ timeout: READY_TIMEOUT }
+	);
+	await page.evaluate( () => {
+		// @ts-ignore -- wp is the block editor's global.
+		const { dispatch } = window.wp.data;
+		const prefs = dispatch( 'core/preferences' );
+		prefs?.set( 'core/edit-post', 'welcomeGuide', false );
+		prefs?.set( 'core', 'enableChoosePatternModal', false );
+		// registerPlugin( 'plume' ) + PluginSidebar name="plume-sidebar".
+		const target = 'plume/plume-sidebar';
+		const editPost = dispatch( 'core/edit-post' );
+		if ( editPost?.openGeneralSidebar ) {
+			editPost.openGeneralSidebar( target );
+		} else {
+			dispatch( 'core/interface' ).enableComplementaryArea(
+				'core',
+				target
+			);
+		}
+	} );
+	const sidebar = page.locator( '.plume-editor-sidebar' );
+	await expect( sidebar ).toBeVisible( { timeout: READY_TIMEOUT } );
+	// Any modal still open (welcome guide, pattern chooser) is dismissed.
+	const modal = page.locator( '.components-modal__frame' );
+	if ( await modal.count() ) {
+		await page.keyboard.press( 'Escape' );
+		await expect( modal ).toHaveCount( 0 );
+		await expect( sidebar ).toBeVisible();
+	}
+	// The post canvas is an iframe with its own fonts (block themes).
+	const canvas = page.locator( 'iframe[name="editor-canvas"]' );
+	if ( await canvas.count() ) {
+		const frame = canvas.contentFrame();
+		await expect( frame.locator( '.editor-post-title' ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		await frame
+			.locator( 'body' )
+			.evaluate( () => document.fonts.ready.then( () => true ) );
+	}
+	return sidebar;
+}
+
+/**
+ * Mocks the sidebar chat's restore: the post's conversations, then a thread.
+ *
+ * @param {Object}  replies
+ * @param {?Object} replies.list     Reply for GET /conversations (null: never answers).
+ * @param {?Object} replies.messages Reply for GET /conversations/{id}/messages.
+ * @return {Array<Object>} prepare() handlers.
+ */
+const editorChatHandlers = ( { list, messages = json( 200, [] ) } ) => [
+	// restRoute() drops the ?post_id= query, so the bare route matches.
+	{ method: 'GET', route: /^\/conversations$/, reply: list },
+	{
+		method: 'GET',
+		route: /^\/conversations\/\d+\/messages$/,
+		reply: messages,
+	},
+];
+
+/**
+ * Builds an editor-sidebar capture that waits for one chat state.
+ *
+ * @param {string}   id      Screen id.
+ * @param {Object}   replies editorChatHandlers() replies.
+ * @param {Function} ready   ( sidebar ) => Locator that must be visible.
+ * @return {Function} The capture.
+ */
+const editorSidebarCapture =
+	( id, replies, ready ) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: editorChatHandlers( replies ),
+		} );
+		const sidebar = await openEditorSidebar( page );
+		await expect( ready( sidebar ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		// The block editor rarely reaches network idle (autosave, heartbeat).
+		await shoot( page, testInfo, log, {
+			id,
+			fullPage: false,
+			networkIdle: false,
+		} );
+	};
 
 /**
  * Per-screen capture steps, keyed by screen id. Each returns after the
@@ -628,63 +737,37 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'settings' } );
 	},
 
-	async 'editor-sidebar'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
-		await page.goto( '/wp-admin/post-new.php' );
-		await page.waitForFunction(
-			() =>
-				// @ts-ignore -- wp is the block editor's global.
-				!! window.wp?.data
-					?.select( 'core/editor' )
-					?.getCurrentPostId?.(),
-			null,
-			{ timeout: READY_TIMEOUT }
-		);
-		await page.evaluate( () => {
-			// @ts-ignore -- wp is the block editor's global.
-			const { dispatch } = window.wp.data;
-			const prefs = dispatch( 'core/preferences' );
-			prefs?.set( 'core/edit-post', 'welcomeGuide', false );
-			prefs?.set( 'core', 'enableChoosePatternModal', false );
-			// registerPlugin( 'plume' ) + PluginSidebar name="plume-sidebar".
-			const target = 'plume/plume-sidebar';
-			const editPost = dispatch( 'core/edit-post' );
-			if ( editPost?.openGeneralSidebar ) {
-				editPost.openGeneralSidebar( target );
-			} else {
-				dispatch( 'core/interface' ).enableComplementaryArea(
-					'core',
-					target
-				);
-			}
-		} );
-		const sidebar = page.locator( '.plume-editor-sidebar' );
-		await expect( sidebar ).toBeVisible( { timeout: READY_TIMEOUT } );
-		// Any modal still open (welcome guide, pattern chooser) is dismissed.
-		const modal = page.locator( '.components-modal__frame' );
-		if ( await modal.count() ) {
-			await page.keyboard.press( 'Escape' );
-			await expect( modal ).toHaveCount( 0 );
-			await expect( sidebar ).toBeVisible();
-		}
-		// The post canvas is an iframe with its own fonts (block themes).
-		const canvas = page.locator( 'iframe[name="editor-canvas"]' );
-		if ( await canvas.count() ) {
-			const frame = canvas.contentFrame();
-			await expect( frame.locator( '.editor-post-title' ) ).toBeVisible( {
-				timeout: READY_TIMEOUT,
-			} );
-			await frame
-				.locator( 'body' )
-				.evaluate( () => document.fonts.ready.then( () => true ) );
-		}
-		// The block editor rarely reaches network idle (autosave, heartbeat).
-		await shoot( page, testInfo, log, {
-			id: 'editor-sidebar',
-			fullPage: false,
-			networkIdle: false,
-		} );
-	},
+	'editor-sidebar': editorSidebarCapture(
+		'editor-sidebar',
+		{ list: json( 200, [] ) },
+		( sidebar ) =>
+			sidebar.locator( '.plume-editor-mini-chat__empty', {
+				hasText: 'Ask anything about this post',
+			} )
+	),
+	'editor-sidebar-resumed': editorSidebarCapture(
+		'editor-sidebar-resumed',
+		{
+			list: json( 200, fx.EDITOR_CONVERSATIONS ),
+			messages: json( 200, fx.EDITOR_MESSAGES ),
+		},
+		( sidebar ) =>
+			sidebar.locator( '.plume-editor-mini-chat__bubble--ai', {
+				hasText: 'Twelve weeknight recipes',
+			} )
+	),
+	'editor-sidebar-chat-error': editorSidebarCapture(
+		'editor-sidebar-chat-error',
+		{ list: json( 500, fx.EDITOR_CHAT_ERROR ) },
+		( sidebar ) => sidebar.locator( '.plume-editor-mini-chat [role="alert"]' )
+	),
+	// A list that never answers keeps the loading line up.
+	'editor-sidebar-chat-loading': editorSidebarCapture(
+		'editor-sidebar-chat-loading',
+		{ list: null },
+		( sidebar ) =>
+			sidebar.locator( '.plume-editor-mini-chat [role="status"]' )
+	),
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {
 		// Aborted so index.php reaches network idle:
@@ -717,7 +800,11 @@ const CAPTURE = {
 	},
 
 	async 'palette-editor'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
+		// The sidebar may come back open from saved preferences; its chat fetches on mount.
+		const log = await prepare( page, {
+			baseURL,
+			handlers: editorChatHandlers( { list: json( 200, [] ) } ),
+		} );
 		await page.goto( '/wp-admin/post-new.php' );
 		await page.waitForFunction(
 			() =>

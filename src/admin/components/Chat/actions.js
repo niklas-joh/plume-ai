@@ -81,3 +81,13 @@ export const LAUNCH_ACTIONS = [
 	QUICK_ACTIONS[ 1 ],
 	QUICK_ACTIONS[ 2 ],
 ];
+
+/**
+ * Prompt sent by the site-aware "gap" starter chip, which attaches the post
+ * that still lacks SEO fields. Lives here, not in chatStarters.js, so every
+ * prompt string stays in one file.
+ */
+export const SEO_FIELDS_STARTER = __(
+	'Write an SEO title and meta description for this post.',
+	'plume'
+);

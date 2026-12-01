@@ -3,6 +3,7 @@
 		'react',
 		'react-jsx-runtime',
 		'wp-api-fetch',
+		'wp-components',
 		'wp-data',
 		'wp-date',
 		'wp-edit-post',
@@ -10,5 +11,5 @@
 		'wp-i18n',
 		'wp-plugins'
 	),
-	'version' => '05a3dc5448e0ee5b8a7a'
+	'version' => '50c38431acca0b392382'
 );

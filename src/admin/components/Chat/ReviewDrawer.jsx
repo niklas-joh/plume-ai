@@ -10,7 +10,7 @@ import {
 	FileText,
 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
-import { computeDiff } from '../../utils/computeDiff';
+import { computeDiff } from '../../../shared/diff/computeDiff';
 import { storageGet, storageSet } from '../../utils/storage';
 import DiffView from './DiffView';
 import { buildRevisionMessage } from './revisionMessage';

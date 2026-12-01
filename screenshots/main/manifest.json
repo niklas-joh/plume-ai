@@ -1,9 +1,9 @@
 {
-  "sha": "b77d9a6fa23ed90b7f81285a776eace8554b36ba",
-  "capturedAt": "2026-12-01T18:35:00.621Z",
+  "sha": "0a47fd8ee8eac0474193ed062499228672f8d04f",
+  "capturedAt": "2026-12-01T21:42:35.173Z",
   "env": {
     "runnerImage": "ubuntu26-20261122.9.1",
-    "fonts": "c69d8910b3d007b4",
+    "fonts": "4128817269f28a77",
     "playwright": "1.63.0"
   },
   "files": {
@@ -47,7 +47,7 @@
     "phone/generator-done.png": "6110c28b4c68eb0839773aafe23e94c52a5632a81d24857fe807f39fc06098e6",
     "desktop/seo-deep-link.png": "a84db52ef10874d26c4e24bcc6a0adb684c011f22695c7149f1b7fb345d336ae",
     "phone/seo-deep-link.png": "545bc0a7a58400ed9ebf6fbbcf23d034f27122ae3cc4b7f7032cf85ba3841690",
-    "desktop/usage.png": "73d886cd551ca5b2a3d8028636f9165f2c88d4e2e47e4bd519fe48f6bf881164",
+    "desktop/usage.png": "ac8f18026694ae305d61cd9f59149df9123cf2cfe668974c8e79c44880a5431c",
     "phone/usage.png": "22d21b85dea38d1659de485fa3d6b0269044b6ebe4574b4a30c2c7673c879013",
     "desktop/usage-breakdown.png": "1fb50c543f0e991a7df0586b5c4b6827871518305404a1e71cc68ddcad3d847c",
     "phone/usage-breakdown.png": "93887aaf0461dbe8e32dd31554113c781c4f51109de34455d55e3d4af949f902",
@@ -67,9 +67,9 @@
     "phone/editor-sidebar-chat-error.png": "815ecfa04a74a8177f38a557bdc7308fbb08777fead801a890e1678bc91a7105",
     "desktop/editor-sidebar-chat-loading.png": "8a37889c79da543c66d130a5fe30d20c783152f731ec15c034ca9907db98c5b0",
     "phone/editor-sidebar-chat-loading.png": "945a43a2d6ea332f0ce1a9b3831f5ffcc95192cb81bacc3ed646dc42562b0258",
-    "desktop/palette-admin.png": "924f9f4307b7efa327fd3ebe37e9783e60791b1d9aceff9afd3ffa8a989cc5a6",
-    "phone/palette-admin.png": "8ef4fbad4239a1618f776b55bc38a9fcb30b919bd9f777f0c9d2870bacbeac54",
-    "desktop/palette-editor.png": "c625bcd91608e5e31c277bb7b10cf0c726b5e577c7ab3e307d98ad2e8107ec10",
+    "desktop/palette-admin.png": "1e505d741e2bec6e5f06a64fe3df004ac8db1f1dcc8fa79b94ae822e2491ad2c",
+    "phone/palette-admin.png": "7cea15961ac329edbc6881eb24f6789d40d22fa51e2dddfc8efd6709d2f7b761",
+    "desktop/palette-editor.png": "4355a264344cc59417632015c51b5a8824ec001f11e701e7246f68cffddf0ab5",
     "phone/palette-editor.png": "373fc09a61a373e0b0b037531a90a5460e7f17e5a50bd8d87e01ed581cafb206"
   }
 }

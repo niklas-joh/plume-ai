@@ -411,6 +411,19 @@ const askPlumeHandlers = ( reply ) => [
  */
 async function openInlineRewrite( page, name, attrs, inner = [] ) {
 	await openEditorSidebar( page );
+	// On a phone the open plugin sidebar fills the screen and hides the canvas
+	// and its block toolbar, so close it before selecting the block.
+	await page.evaluate( () => {
+		// @ts-ignore -- wp is the block editor's global.
+		const { dispatch } = window.wp.data;
+		const editPost = dispatch( 'core/edit-post' );
+		if ( editPost?.closeGeneralSidebar ) {
+			editPost.closeGeneralSidebar();
+		} else {
+			dispatch( 'core/interface' ).disableComplementaryArea( 'core' );
+		}
+	} );
+	await expect( page.locator( '.plume-editor-sidebar' ) ).toHaveCount( 0 );
 	await page.evaluate(
 		( [ blockName, blockAttrs, innerBlocks ] ) => {
 			// @ts-ignore -- wp is the block editor's global.
@@ -928,7 +941,7 @@ const CAPTURE = {
 	'editor-ask-plume-error': askPlumeCapture(
 		'editor-ask-plume-error',
 		json( 200, { content: 'Sorry, I could not make a list from that.' } ),
-		( popover ) => popover.locator( '[role="alert"]' ),
+		( popover ) => popover.locator( '.plume-inline-rewrite__error' ),
 		LIST_BLOCK
 	),
 	'editor-ask-plume-out-of-credits': askPlumeCapture(

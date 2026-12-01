@@ -20,7 +20,10 @@ async function mockPlume( page, reply ) {
 	await page.route( isPlumeUrl, async ( route ) => {
 		const request = route.request();
 		const url = request.url();
-		const method = request.method();
+		// apiFetch sends DELETE as a POST with this header and no body.
+		const method = (
+			request.headers()[ 'x-http-method-override' ] ?? request.method()
+		).toUpperCase();
 		seen.push( { method, url, body: request.postDataJSON?.() ?? null } );
 		if ( method === 'GET' ) {
 			return route.fulfill( {
@@ -137,14 +140,18 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 			( r ) => r.method === 'POST' && ! r.url.includes( '/messages' )
 		);
 		expect( posts.length ).toBeGreaterThan( 0 );
-		posts.forEach( ( r ) =>
-			expect( r.body ).not.toHaveProperty( 'post_id' )
-		);
+		posts.forEach( ( r ) => {
+			expect( r.body ).toHaveProperty( 'title' );
+			expect( r.body ).not.toHaveProperty( 'post_id' );
+		} );
 		seen
 			.filter( ( r ) => r.url.includes( '/messages' ) )
-			.forEach( ( r ) =>
-				expect( r.body ).not.toHaveProperty( 'context_post_id' )
-			);
+			.forEach( ( r ) => {
+				expect( r.body ).toHaveProperty( 'content' );
+				expect( r.body ).not.toHaveProperty( 'context_post_id' );
+			} );
+		// The clean-up DELETE ran for the throwaway conversation.
+		expect( seen.some( ( r ) => r.method === 'DELETE' ) ).toBe( true );
 	} );
 
 	test( 'a heading is rewritten the same way', async ( { page } ) => {
@@ -202,12 +209,34 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 			body: { content: SHORTER },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
-		await askButton( page ).focus();
+		// Real Tab presses from the block to the toolbar button.
+		// Put keyboard focus in the block (selecting it by API does not), then
+		// jump to the block toolbar with the editor's own shortcut.
+		const canvas = page.locator( 'iframe[name="editor-canvas"]' );
+		const scope = ( await canvas.count() )
+			? canvas.contentFrame()
+			: page;
+		await scope.locator( '[data-type="core/paragraph"]' ).click();
+		await page.keyboard.press( 'Alt+F10' );
+		await expect( askButton( page ) ).toBeFocused();
 		await page.keyboard.press( 'Enter' );
+		// Focus moves into the popover, onto its first control.
+		await expect(
+			page.getByRole( 'button', { name: 'Rewrite', exact: true } )
+		).toBeFocused();
+		await page.keyboard.press( 'Tab' ); // Make it shorter.
+		await page.keyboard.press( 'Tab' ); // Elaborate.
+		await page.keyboard.press( 'Tab' ); // Instruction field.
+		await expect(
+			page.getByRole( 'textbox', { name: 'Instruction for Plume' } )
+		).toBeFocused();
 		await page.keyboard.type( 'make it sound friendlier' );
 		await page.keyboard.press( 'Enter' );
 		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
-		await page.getByRole( 'button', { name: 'Accept' } ).focus();
+		// The preview takes focus, so Accept is one key press away.
+		await expect(
+			page.getByRole( 'button', { name: 'Accept' } )
+		).toBeFocused();
 		await page.keyboard.press( 'Enter' );
 		expect( await blockHtml( page ) ).toContain( SHORTER );
 	} );
@@ -223,9 +252,10 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		const before = await blockHtml( page );
 		await askButton( page ).click();
 		await page.getByRole( 'button', { name: 'Rewrite' } ).click();
-		await expect( page.locator( '.plume-inline-rewrite [role="alert"]' ) ).toContainText(
-			'Provider down.'
-		);
+		// The core Notice has no alert role of its own; it is the error block.
+		await expect(
+			page.locator( '.plume-inline-rewrite__error .components-notice' )
+		).toContainText( 'Provider down.' );
 		expect( await blockHtml( page ) ).toBe( before );
 	} );
 

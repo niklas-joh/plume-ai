@@ -365,6 +365,13 @@ function Composing( { state, dispatch, onFixed, onSubmit } ) {
  * @return {ReactElement} The preview.
  */
 function Preview( { state, onAccept, onReject } ) {
+	const buttons = useRef( null );
+	// The compose controls just unmounted; without this focus falls to the page
+	// and a keyboard user would have to find the popover again.
+	useEffect( () => {
+		buttons.current?.querySelector( 'button' )?.focus();
+	}, [] );
+
 	return (
 		<div className="plume-inline-rewrite__preview">
 			<InlineDiff before={ state.before } after={ state.after } />
@@ -376,7 +383,7 @@ function Preview( { state, onAccept, onReject } ) {
 					) }
 				</p>
 			) }
-			<div className="plume-inline-rewrite__buttons">
+			<div className="plume-inline-rewrite__buttons" ref={ buttons }>
 				<Button variant="primary" onClick={ onAccept }>
 					{ __( 'Accept', 'plume' ) }
 				</Button>

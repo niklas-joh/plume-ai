@@ -491,6 +491,30 @@ const askPlumeCapture =
 		if ( after ) {
 			await after( popover );
 		}
+		// The Refine form shares the left edge of the button row above it, on
+		// desktop and phone alike (the desktop grid once leaked a right-aligned column).
+		const field = popover.getByRole( 'textbox', { name: 'Refine' } );
+		if ( await field.count() ) {
+			const edge = async ( locator ) =>
+				( await locator.boundingBox() )?.x ?? Number.NaN;
+			const rowEdge = await edge(
+				popover.locator( '.plume-inline-rewrite__buttons button' ).first()
+			);
+			for ( const locator of [
+				popover.locator( '.plume-inline-rewrite__refine label' ).first(),
+				field,
+			] ) {
+				expect( Math.abs( ( await edge( locator ) ) - rowEdge ) ).toBeLessThanOrEqual( 1 );
+			}
+			if ( testInfo.project.name === 'phone' ) {
+				// Stacked: field and Send fill the same width.
+				const send = popover.getByRole( 'button', { name: 'Send refinement' } );
+				expect( Math.abs( ( await edge( send ) ) - rowEdge ) ).toBeLessThanOrEqual( 1 );
+				const widths = [ field, send ].map( async ( l ) => ( await l.boundingBox() )?.width ?? 0 );
+				const [ fieldWidth, sendWidth ] = await Promise.all( widths );
+				expect( Math.abs( fieldWidth - sendWidth ) ).toBeLessThanOrEqual( 1 );
+			}
+		}
 		// A screenshot cannot prove tap targets, so the phone run measures them.
 		if ( testInfo.project.name === 'phone' ) {
 			const controls = popover.locator(
@@ -998,6 +1022,36 @@ const CAPTURE = {
 			await popover
 				.getByRole( 'textbox', { name: 'Refine' } )
 				.fill( 'Make it more formal' );
+		}
+	),
+	// A refinement answered with a plain refusal: the reply goes under the
+	// proposal, and the diff and Accept stay.
+	'editor-ask-plume-refine-response': askPlumeCapture(
+		'editor-ask-plume-refine-response',
+		[
+			MARKED_SHORTER,
+			json( 200, {
+				content:
+					"I can't add a picture, but I can suggest a caption for one you add yourself.",
+			} ),
+		],
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		undefined,
+		async ( popover ) => {
+			await popover
+				.getByRole( 'textbox', { name: 'Refine' } )
+				.fill( 'Please add a picture.' );
+			await popover
+				.getByRole( 'button', { name: 'Send refinement' } )
+				.click();
+			await expect(
+				popover.locator( '.plume-inline-rewrite__response', {
+					hasText: "I can't add a picture",
+				} )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+			await expect(
+				popover.getByRole( 'button', { name: 'Accept' } )
+			).toBeVisible();
 		}
 	),
 	// Second request left pending: the refinement is working.

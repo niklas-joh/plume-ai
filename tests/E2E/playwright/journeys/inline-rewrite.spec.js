@@ -411,4 +411,56 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 				expect( r.body ).not.toHaveProperty( 'context_post_id' );
 			} );
 	} );
+
+	test( 'a reply to a refinement that is not a change stays under the proposal', async ( {
+		page,
+	} ) => {
+		let calls = 0;
+		const seen = await mockPlume( page, () => {
+			const n = calls++;
+			if ( n === 0 ) {
+				return { status: 200, body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` } };
+			}
+			if ( n === 1 ) {
+				return {
+					status: 200,
+					body: { content: "I can't add a picture, but I can suggest a caption." },
+				};
+			}
+			return { status: 200, body: { content: '<plume-rewrite>The fox jumps.</plume-rewrite>' } };
+		} );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const before = await blockHtml( page );
+
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+
+		const field = page.getByRole( 'textbox', { name: 'Refine' } );
+		await field.fill( 'Please add a picture.' );
+		await field.press( 'Enter' );
+		await expect(
+			page.locator( '.plume-inline-rewrite__response' )
+		).toContainText( "I can't add a picture" );
+		await expect( page.locator( '.plume-inline-diff' ) ).toContainText( 'quick fox' );
+		await expect( page.getByRole( 'button', { name: 'Accept' } ) ).toBeVisible();
+		expect( await blockHtml( page ) ).toBe( before );
+
+		await field.fill( 'Make it shorter still.' );
+		await field.press( 'Enter' );
+		await expect( page.locator( '.plume-inline-diff' ) ).toContainText( 'The fox jumps.' );
+		await expect( page.locator( '.plume-inline-rewrite__response' ) ).toHaveCount( 0 );
+
+		await page.getByRole( 'button', { name: 'Accept' } ).click();
+		expect( await blockHtml( page ) ).toContain( 'The fox jumps.' );
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data.dispatch( 'core/editor' ).undo()
+		);
+		expect( await blockHtml( page ) ).toBe( before );
+
+		seen
+			.filter( ( r ) => r.method === 'POST' && r.body )
+			.forEach( ( r ) => expect( r.body ).not.toHaveProperty( 'post_id' ) );
+	} );
 } );

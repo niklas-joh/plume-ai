@@ -116,6 +116,17 @@ describe( 'buildPrompt', () => {
 		);
 	} );
 
+	it( 'revises the content when refining from a message (no proposal)', () => {
+		const refine = buildPrompt( {
+			instruction: FIXED_INSTRUCTIONS.rewrite,
+			content: 'ORIGINAL',
+			comment: 'shorter',
+		} );
+		expect( refine ).toContain( 'Revise the CONTENT' );
+		expect( refine ).not.toContain( 'CURRENT PROPOSAL' );
+		expect( refine.startsWith( 'Rewrite the following' ) ).toBe( false );
+	} );
+
 	it( 'uses the list rule for lists', () => {
 		expect( buildPrompt( { instruction: 'I', content: 'C', format: 'list' } ) ).toContain(
 			'<ul><li>First item</li>'
@@ -132,8 +143,12 @@ describe( 'buildPrompt', () => {
 		expect( refine ).toContain( 'CONTENT (original):\n<plume-source>\nORIGINAL' );
 		expect( refine ).toContain( 'CURRENT PROPOSAL:\n<plume-source>\nPROPOSAL\n' );
 		expect( refine ).toContain(
-			"The author's comment on the current proposal: \"more 'formal' please\""
+			"The author's comment: \"more 'formal' please\""
 		);
+		expect( refine ).toContain( 'Revise the CURRENT PROPOSAL' );
+		expect( refine ).toContain( 'keeping the original meaning' );
+		expect( refine ).toContain( 'Original request: I' );
+		expect( refine ).not.toContain( 'Rewrite the following content' );
 		expect( refine.split( '<plume-source>' ) ).toHaveLength( 3 );
 	} );
 } );

@@ -84,6 +84,7 @@ const viewOf = ( state ) => ( {
 	after: state.after,
 	message: state.message,
 	raw: state.raw,
+	updated: state.updated,
 } );
 
 /**
@@ -115,6 +116,8 @@ function reducer( state, action ) {
 				...state,
 				status: 'loading',
 				round: state.round + 1,
+				// The comment was sent; the field starts empty for the next one.
+				comment: '',
 				resume: viewOf( state ),
 				error: null,
 			};
@@ -337,8 +340,9 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 	};
 
 	const proposal = state.status === 'preview' ? state.after : '';
+	// The proposal only counts while one is shown (not in the message view).
 	const tooLongToRefine =
-		state.before.length + state.after.length > MAX_PROMPT_LENGTH;
+		state.before.length + proposal.length > MAX_PROMPT_LENGTH;
 
 	const refine = ( event ) => {
 		event.preventDefault();

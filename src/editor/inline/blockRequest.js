@@ -88,14 +88,19 @@ export function buildPrompt( {
 	comment = '',
 } ) {
 	const { what, example } = format === 'list' ? FORMAT_LIST : FORMAT_TEXT;
-	const lines = [ stripMarkers( instruction ) ];
+	const lines = [];
 	if ( comment ) {
+		// A refinement: say which text to revise, so the first request's
+		// "Rewrite the following content" cannot send the model back to the original.
 		lines.push(
-			`The author's comment on the current proposal: "${ cleanTyped(
-				comment,
-				300
-			) }"`
+			proposal
+				? "Revise the CURRENT PROPOSAL so that it follows the author's comment, keeping the original meaning where the comment says nothing. CONTENT (original) is the author's text, for reference."
+				: "Revise the CONTENT so that it follows the author's comment, keeping the original meaning where the comment says nothing.",
+			`Original request: ${ stripMarkers( instruction ) }`,
+			`The author's comment: "${ cleanTyped( comment, 300 ) }"`
 		);
+	} else {
+		lines.push( stripMarkers( instruction ) );
 	}
 	lines.push(
 		'',

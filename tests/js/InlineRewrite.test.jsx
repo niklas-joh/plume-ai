@@ -803,6 +803,44 @@ describe( 'InlineRewrite', () => {
 			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
 		} );
 
+		it( 'does not announce an update again after Stop waiting or a failed refinement', async () => {
+			let n = 0;
+			mockApi( () =>
+				n++ === 0
+					? Promise.resolve( { content: rw( 'First.' ) } )
+					: Promise.reject( { message: 'Down.' } )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			expect( container.textContent ).not.toContain( 'Proposal updated.' );
+			await typeAndSend( 'again' );
+			await click( 'Try again' );
+			expect( container.querySelector( '.plume-inline-diff' ) ).not.toBeNull();
+			expect( container.textContent ).not.toContain( 'Proposal updated.' );
+		} );
+
+		it( 'clears the comment field once the refinement is sent', async () => {
+			mockApi( () => Promise.resolve( { content: rw( 'Round text.' ) } ) );
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'make it formal' );
+			expect( container.querySelector( 'input' ).value ).toBe( '' );
+		} );
+
+		it( 'counts only the original in the message view, where there is no proposal', async () => {
+			// 7990 characters alone fit; only a (non-existent) proposal would exceed 8000.
+			mockBlock.current = paragraph( 'x'.repeat( 7990 ) );
+			mockApi( () => Promise.resolve( { content: 'I need to clarify.' } ) );
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			expect( container.textContent ).toContain( 'I need to clarify.' );
+			expect( container.querySelector( 'form' ) ).not.toBeNull();
+			expect( container.textContent ).not.toContain( 'too long to refine' );
+		} );
+
 		it( 'disables Refine for text that is too long', async () => {
 			mockBlock.current = paragraph( 'x'.repeat( 7990 ) );
 			mockApi( () =>

@@ -22,7 +22,7 @@ function listToHtml( list ) {
 }
 
 /**
- * Parses an `<li>` list into `core/list-item` blocks, recursing into nested lists.
+ * Parses a `<ul>` or `<ol>` element into `core/list-item` blocks, recursing into nested lists.
  *
  * @param {Element} listEl A `ul` or `ol` element.
  * @return {Array<Object>} Blocks, empty when the list has no items.

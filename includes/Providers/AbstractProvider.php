@@ -12,6 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\Streaming\NdjsonParser;
+use Plume\Providers\Streaming\SseParser;
+use Plume\Providers\Streaming\StreamAssembler;
+use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
@@ -27,6 +31,8 @@ use Plume\Telemetry\Telemetry;
  *
  * @since 1.0.0
  * @since 2.3.0 generate_image() is final and wraps do_generate_image().
+ * @since NEXT_VERSION stream() takes StreamEvent callbacks and an optional StreamControl, and never
+ *                     retries once the response has started streaming.
  */
 abstract class AbstractProvider implements ProviderInterface {
 
@@ -41,6 +47,13 @@ abstract class AbstractProvider implements ProviderInterface {
 	private const IMAGE_TIMEOUT = 120;
 
 	/**
+	 * Whether the current stream attempt has accepted its first protocol frame.
+	 *
+	 * @var bool
+	 */
+	private bool $stream_committed = false;
+
+	/**
 	 * Run a completion request with automatic retry on retryable errors.
 	 *
 	 * @since 1.0.0
@@ -53,16 +66,163 @@ abstract class AbstractProvider implements ProviderInterface {
 	}
 
 	/**
-	 * Run a streaming completion request with automatic retry on retryable errors.
+	 * Run a streaming completion request.
+	 *
+	 * Failures before the response starts streaming are retried as in complete().
+	 * Nothing is retried once the stream has committed (see mark_stream_committed()),
+	 * once an event has reached the caller, or after a stop: a retry would bill a
+	 * second provider call and replay events the caller has already shown.
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback invoked with each text delta string.
+	 * @since NEXT_VERSION Takes StreamEvent callbacks and an optional StreamControl.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
 	 * @throws ProviderException On non-retryable error or exhausted retries.
 	 */
-	final public function stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse {
-		return $this->run_completion( $request, fn() => $this->do_stream( $request, $on_chunk ) );
+	final public function stream( CompletionRequest $request, callable $on_event, ?StreamControl $control = null ): CompletionResponse {
+		$emitted = false;
+		$relay   = static function ( StreamEvent $event ) use ( &$emitted, $on_event ): void {
+			$emitted = true;
+			$on_event( $event );
+		};
+		return $this->run_completion(
+			$request,
+			function () use ( $request, $relay, $control ): CompletionResponse {
+				$this->stream_committed = false;
+				return $this->do_stream( $request, $relay, $control );
+			},
+			function () use ( &$emitted, $control ): bool {
+				return ! $this->stream_committed && ! $emitted && ! ( null !== $control && $control->is_stopped() );
+			}
+		);
+	}
+
+	/**
+	 * Whether stream() delivers events as they arrive. Conservative default; providers override.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_streaming(): bool {
+		return false;
+	}
+
+	/**
+	 * Mark the current stream attempt as committed: it will not be retried.
+	 *
+	 * Called by do_stream() implementations once their assembler has accepted the
+	 * first protocol frame, before that frame's events are emitted. A protocol frame
+	 * can only arrive on a 2xx response (error bodies are plain JSON), so this is an
+	 * exact stand-in for "the 2xx status line has arrived" without reading it from
+	 * the cURL handle. From then on a mid-stream error or invalid tool JSON is final,
+	 * whatever HTTP status it maps to.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	protected function mark_stream_committed(): void {
+		$this->stream_committed = true;
+	}
+
+	/**
+	 * Stream by running a normal completion and emitting its events in one burst.
+	 *
+	 * Used on the managed (proxy) route until that route streams. Emits usage, then
+	 * each tool call's start and arguments, then the text.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request  The completion request.
+	 * @param callable          $on_event Receives each StreamEvent.
+	 * @return CompletionResponse The do_complete() result, unchanged.
+	 */
+	protected function stream_via_complete( CompletionRequest $request, callable $on_event ): CompletionResponse {
+		$response = $this->do_complete( $request );
+		$usage    = is_array( $response->raw ) && is_array( $response->raw['usage'] ?? null )
+			? $response->raw['usage']
+			: [
+				'input_tokens'  => $response->prompt_tokens,
+				'output_tokens' => $response->completion_tokens,
+			];
+		$on_event( StreamEvent::usage( $usage ) );
+
+		[ , $calls ] = CompletionResponse::first_and_all_tool_calls_from_proxy( $response->raw );
+		if ( [] === $calls && null !== $response->tool_call ) {
+			$calls = [ $response->tool_call ];
+		}
+		foreach ( array_values( $calls ) as $index => $call ) {
+			$on_event( StreamEvent::tool_start( $index, (string) ( $call['id'] ?? '' ), (string) ( $call['name'] ?? '' ) ) );
+			$on_event( StreamEvent::tool_args_delta( $index, (string) wp_json_encode( (object) ( $call['arguments'] ?? [] ) ) ) );
+		}
+		if ( '' !== $response->content ) {
+			$on_event( StreamEvent::text_delta( $response->content ) );
+		}
+		return $response;
+	}
+
+	/**
+	 * POST a streaming request and run its frames through a parser and an assembler.
+	 *
+	 * The attempt is marked committed as soon as the assembler accepts its first
+	 * protocol frame, before that frame's events reach the caller.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                 $url            Request URL.
+	 * @param array                  $args           wp_remote_post() args (headers, body).
+	 * @param SseParser|NdjsonParser $parser         Body parser.
+	 * @param StreamAssembler        $assembler      Provider assembler.
+	 * @param callable               $on_event       Receives each StreamEvent.
+	 * @param StreamControl|null     $control        Stop signal and tick hook.
+	 * @param int                    $idle_timeout_s Seconds without data before the call times out.
+	 * @param callable               $check_response Provider's check: throws for a WP_Error or non-2xx response.
+	 * @return array{0: array, 1: bool} The native body for parse_response(), and whether the caller stopped the stream.
+	 * @throws ProviderException On timeout, HTTP failure, a mid-stream provider error or invalid tool
+	 *                           input. Whatever $on_event throws is rethrown unchanged.
+	 */
+	protected function stream_request( string $url, array $args, SseParser|NdjsonParser $parser, StreamAssembler $assembler, callable $on_event, ?StreamControl $control, int $idle_timeout_s, callable $check_response ): array {
+		$emit     = function ( StreamEvent $event ) use ( $assembler, $on_event ): void {
+			if ( $assembler->committed() ) {
+				$this->mark_stream_committed();
+			}
+			$on_event( $event );
+		};
+		$consume  = function ( array $frames ) use ( $assembler, $emit ): void {
+			foreach ( $frames as $frame ) {
+				$assembler->consume( $frame, $emit );
+				if ( $assembler->committed() ) {
+					$this->mark_stream_committed();
+				}
+			}
+		};
+		$http     = new StreamingHttp(
+			static function ( string $bytes ) use ( $parser, $consume ): void {
+				$consume( $parser->feed( $bytes ) );
+			},
+			$control,
+			$idle_timeout_s
+		);
+		$response = $http->post( $url, $args );
+		if ( '' === $http->abort_reason() ) {
+			$consume( $parser->finish() );
+		}
+
+		if ( $http->idle_timed_out() ) {
+			$timeout = HttpTimeout::to_exception( $this->get_slug() );
+			throw $timeout;
+		}
+		if ( ! $http->stopped() ) {
+			$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+			if ( is_wp_error( $response ) || $code < 200 || $code >= 300 ) {
+				$check_response( $response );
+			}
+		}
+		$error = $assembler->has_error();
+		if ( null !== $error ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Provider message, not output.
+			throw new ProviderException( $error['message'], $this->get_slug(), $error['status'], $error['raw'], null, 'stream_error' );
+		}
+		return [ $assembler->final_body(), $http->stopped() ];
 	}
 
 	/**
@@ -97,17 +257,18 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Run a completion callback with retry, logging and the usage event.
 	 *
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $callback Provider call returning a CompletionResponse.
+	 * @param CompletionRequest $request   The completion request.
+	 * @param callable          $callback  Provider call returning a CompletionResponse.
+	 * @param callable|null     $may_retry Returns false when a failed try must not be retried.
 	 * @return CompletionResponse
 	 * @throws \Throwable Whatever the callback throws once retries are exhausted, unchanged.
 	 */
-	private function run_completion( CompletionRequest $request, callable $callback ): CompletionResponse {
+	private function run_completion( CompletionRequest $request, callable $callback, ?callable $may_retry = null ): CompletionResponse {
 		$started     = hrtime( true );
 		$attempts    = 0;
 		$first_error = '';
 		try {
-			$response = $this->with_retry( $callback, $attempts, $first_error );
+			$response = $this->with_retry( $callback, $attempts, $first_error, $may_retry );
 		} catch ( \Throwable $e ) {
 			$this->record_ai_request( $request, null, $e, $started, $attempts, $first_error );
 			throw $e;
@@ -169,11 +330,13 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * Perform the actual streaming API call (no retry wrapper).
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback invoked with each text delta string.
+	 * @since NEXT_VERSION Signature changed: StreamEvent callback and StreamControl.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
 	 */
-	abstract protected function do_stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse;
+	abstract protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse;
 
 	/**
 	 * Perform the actual image generation call (no telemetry wrapper).
@@ -225,14 +388,16 @@ abstract class AbstractProvider implements ProviderInterface {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Added the by-reference $attempts and $first_error_code parameters.
-	 * @param callable $callback          Provider call to retry.
-	 * @param int      $attempts          By reference: number of tries made.
-	 * @param string   $first_error_code  By reference: normalised error code of the first failed
-	 *                                    try; only filled while Telemetry is active.
+	 * @since NEXT_VERSION Added $may_retry.
+	 * @param callable      $callback          Provider call to retry.
+	 * @param int           $attempts          By reference: number of tries made.
+	 * @param string        $first_error_code  By reference: normalised error code of the first failed
+	 *                                         try; only filled while Telemetry is active.
+	 * @param callable|null $may_retry         Returns false when the failed try must not be retried.
 	 * @return CompletionResponse
 	 * @throws ProviderException When all retries are exhausted or the error is not retryable.
 	 */
-	private function with_retry( callable $callback, int &$attempts = 0, string &$first_error_code = '' ): CompletionResponse {
+	private function with_retry( callable $callback, int &$attempts = 0, string &$first_error_code = '', ?callable $may_retry = null ): CompletionResponse {
 		$last_exception = null;
 		for ( $attempt = 0; $attempt <= self::MAX_RETRIES; $attempt++ ) {
 			++$attempts;
@@ -243,7 +408,7 @@ abstract class AbstractProvider implements ProviderInterface {
 				if ( '' === $first_error_code && Telemetry::is_active() ) {
 					$first_error_code = ErrorCodes::normalise( $e );
 				}
-				if ( ! $e->is_retryable() || self::MAX_RETRIES === $attempt ) {
+				if ( ! $e->is_retryable() || self::MAX_RETRIES === $attempt || ( null !== $may_retry && ! $may_retry() ) ) {
 					throw $e;
 				}
 				// Exponential back-off: 500ms, 1000ms, 2000ms.

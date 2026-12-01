@@ -159,4 +159,34 @@ class ChatConversationTest extends IntegrationTestCase {
 		$roles = array_column( $messages, 'role' );
 		$this->assertContains( 'user', $roles, 'History must include at least one user message.' );
 	}
+
+	/**
+	 * Verify that post_id lists only the current user's conversations for that post.
+	 *
+	 * The editor sidebar resumes the latest of these, so a thread from another
+	 * post, the Chat screen or another user must never come back.
+	 *
+	 * @return void
+	 */
+	public function test_list_conversations_filters_by_post(): void {
+		$post_a = self::factory()->post->create();
+		$post_b = self::factory()->post->create();
+
+		$other_editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $other_editor );
+		$this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Not mine', 'post_id' => $post_a ] );
+
+		wp_set_current_user( self::$editor_user_id );
+		$mine = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Post A', 'post_id' => $post_a ] )->get_data()['id'];
+		$this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Post B', 'post_id' => $post_b ] );
+		$this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'No post' ] );
+
+		$response = $this->rest_do( 'GET', '/plume/v1/conversations', [ 'post_id' => $post_a ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ (int) $mine ], array_column( $response->get_data(), 'id' ) );
+
+		$invalid = $this->rest_do( 'GET', '/plume/v1/conversations', [ 'post_id' => -5 ] );
+		$this->assertSame( 400, $invalid->get_status() );
+	}
 }

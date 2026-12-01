@@ -283,6 +283,32 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( [], $response->data );
     }
 
+    /**
+     * The editor sidebar asks for one post's conversations to resume its chat.
+     */
+    public function test_list_conversations_passes_post_id_to_the_store(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->expects( $this->once() )->method( 'list_for_user' )->with( 1, 50, 12 )->willReturn( [] );
+
+        $request = new \WP_REST_Request( 'GET' );
+        $request->set_param( 'post_id', 12 );
+        $this->make_controller_with_store( $store_mock )->list_conversations( $request );
+    }
+
+    /**
+     * Without post_id (the Chat screen) every conversation is listed, as before.
+     */
+    public function test_list_conversations_defaults_to_all_posts(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->expects( $this->once() )->method( 'list_for_user' )->with( 1, 50, 0 )->willReturn( [] );
+
+        $this->make_controller_with_store( $store_mock )->list_conversations( new \WP_REST_Request( 'GET' ) );
+    }
+
     // ── create_conversation ───────────────────────────────────────────────────
 
     public function test_create_conversation_returns_201_with_conversation_data(): void {
@@ -424,6 +450,33 @@ class ChatRestControllerTest extends TestCase {
         ( new ChatRestController( $this->tool_registry, $this->tool_executor ) )->register_routes();
 
         $this->assertSame( \Plume\Telemetry\Surface::rest_arg(), $args['surface'] ?? null );
+    }
+
+    /**
+     * Core validates post_id (400 on bad input) only while the arg has no
+     * sanitize_callback of its own.
+     */
+    public function test_list_conversations_route_declares_post_id_arg(): void {
+        $args = null;
+        Functions\when( 'register_rest_route' )->alias(
+            function( $ns, $route, $options ) use ( &$args ) {
+                if ( '/conversations' === $route ) {
+                    foreach ( $options as $endpoint ) {
+                        if ( \WP_REST_Server::READABLE === $endpoint['methods'] ) {
+                            $args = $endpoint['args'] ?? [];
+                        }
+                    }
+                }
+            }
+        );
+        Functions\when( 'get_option' )->justReturn( [] );
+        Functions\when( '__' )->returnArg();
+
+        ( new ChatRestController( $this->tool_registry, $this->tool_executor ) )->register_routes();
+
+        $this->assertSame( 'integer', $args['post_id']['type'] ?? null );
+        $this->assertSame( 0, $args['post_id']['minimum'] ?? null );
+        $this->assertArrayNotHasKey( 'sanitize_callback', $args['post_id'] );
     }
 
     // ── Permission check ───────────────────────────────────────────────────────

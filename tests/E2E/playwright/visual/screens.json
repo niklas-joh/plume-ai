@@ -41,6 +41,7 @@
 		{ "id": "editor-ask-plume-diff-list", "title": "Editor: Ask Plume, proposed change (list)" },
 		{ "id": "editor-ask-plume-error", "title": "Editor: Ask Plume, error" },
 		{ "id": "editor-ask-plume-out-of-credits", "title": "Editor: Ask Plume, out of credits" },
+		{ "id": "editor-ask-plume-message", "title": "Editor: Ask Plume, message instead of a change" },
 		{ "id": "palette-admin", "title": "Command palette — admin" },
 		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]

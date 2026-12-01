@@ -112,7 +112,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	} ) => {
 		const seen = await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: SHORTER },
+			body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		const before = await blockHtml( page );
@@ -157,7 +157,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	test( 'a heading is rewritten the same way', async ( { page } ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: 'Shorter heading' },
+			body: { content: '<plume-rewrite>Shorter heading</plume-rewrite>' },
 		} ) );
 		await insertBlock( page, 'core/heading', {
 			content: 'A much longer heading about foxes',
@@ -179,7 +179,9 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	test( 'a two-item list is restored by one undo', async ( { page } ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: '<ul><li>Eggs</li><li>Milk</li></ul>' },
+			body: {
+				content: '<plume-rewrite><ul><li>Eggs</li><li>Milk</li></ul></plume-rewrite>',
+			},
 		} ) );
 		await insertBlock(
 			page,
@@ -206,7 +208,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	test( 'works from the keyboard alone', async ( { page } ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: SHORTER },
+			body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		// Real Tab presses from the block to the toolbar button.
@@ -275,7 +277,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	} ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: SHORTER },
+			body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		const toggle = askButton( page );
@@ -297,5 +299,35 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 			const box = await controls.nth( i ).boundingBox();
 			expect( box?.height ?? 0 ).toBeGreaterThanOrEqual( 44 );
 		}
+	} );
+
+	test( 'a conversational reply is shown as a message and never offered', async ( {
+		page,
+	} ) => {
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: {
+				content:
+					"I appreciate your request, but I need to clarify something. I don't have the ability to create images.",
+			},
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const before = await blockHtml( page );
+
+		await askButton( page ).click();
+		await page
+			.getByRole( 'textbox', { name: 'Instruction for Plume' } )
+			.fill( 'add a picture suitable for this introduction paragraph' );
+		await page.keyboard.press( 'Enter' );
+
+		await expect(
+			page.locator( '.plume-inline-rewrite [role="status"]' )
+		).toContainText( 'I need to clarify' );
+		await expect( page.getByRole( 'button', { name: 'Accept' } ) ).toHaveCount( 0 );
+		expect( await blockHtml( page ) ).toBe( before );
+
+		await page.getByRole( 'button', { name: 'Close' } ).click();
+		await expect( askButton( page ) ).toBeFocused();
+		expect( await blockHtml( page ) ).toBe( before );
 	} );
 } );

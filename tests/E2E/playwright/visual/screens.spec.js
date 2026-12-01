@@ -924,7 +924,7 @@ const CAPTURE = {
 		'editor-ask-plume-diff',
 		json( 200, {
 			content:
-				'We tested every recipe three times, in three kitchens, so the timings hold up.',
+				'<plume-rewrite>We tested every recipe three times, in three kitchens, so the timings hold up.</plume-rewrite>',
 		} ),
 		( popover ) => popover.locator( '.plume-inline-diff' )
 	),
@@ -932,7 +932,7 @@ const CAPTURE = {
 		'editor-ask-plume-diff-list',
 		json( 200, {
 			content:
-				'<ul><li>Two eggs</li><li>A cup of oat milk</li></ul>',
+				'<plume-rewrite><ul><li>Two eggs</li><li>A cup of oat milk</li></ul></plume-rewrite>',
 		} ),
 		( popover ) => popover.locator( '.plume-inline-diff' ),
 		LIST_BLOCK
@@ -940,9 +940,24 @@ const CAPTURE = {
 	// A list block whose reply has no <li> is refused rather than written (zero items).
 	'editor-ask-plume-error': askPlumeCapture(
 		'editor-ask-plume-error',
-		json( 200, { content: 'Sorry, I could not make a list from that.' } ),
+		json( 200, {
+			content:
+				'<plume-rewrite>Sorry, I could not make a list from that.</plume-rewrite>',
+		} ),
 		( popover ) => popover.locator( '.plume-inline-rewrite__error' ),
 		LIST_BLOCK
+	),
+	// A conversational reply (no marker tags) is shown as a message, with no Accept.
+	'editor-ask-plume-message': askPlumeCapture(
+		'editor-ask-plume-message',
+		json( 200, {
+			content:
+				"I appreciate your request, but I need to clarify something. I don't have the ability to create images. What I can do is suggest alt text for an image you add yourself.",
+		} ),
+		( popover ) =>
+			popover.locator( '[role="status"]', {
+				hasText: 'I need to clarify',
+			} )
 	),
 	'editor-ask-plume-out-of-credits': askPlumeCapture(
 		'editor-ask-plume-out-of-credits',

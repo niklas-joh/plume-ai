@@ -722,6 +722,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHOTS_DIR: .artifacts/screenshots/ci
+          # Pages root of the ci-screenshots branch (repo variable). Unset = no gallery link.
+          GALLERY_BASE_URL: ${{ vars.SCREENSHOT_GALLERY_URL }}
         run: node .github/scripts/pr-screenshots.mjs publish-pr
 
       - name: Post sticky comment

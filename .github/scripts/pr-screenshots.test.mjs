@@ -21,6 +21,9 @@ import {
 	escapeText,
 	envDifferences,
 	renderComment,
+	buildSlides,
+	galleryPageUrl,
+	installGalleryViewer,
 	normaliseEnv,
 	normaliseManifest,
 	readResults,
@@ -882,4 +885,66 @@ test( 'readVerifiedPng rejects a viewport directory that is a symlink', () => {
 	const dir = tmp();
 	fs.symlinkSync( outside, path.join( dir, 'desktop' ) );
 	assert.equal( readVerifiedPng( dir, 'desktop/chat.png', sha, DEF ), null );
+} );
+
+test( 'buildSlides: one slide per changed or new screen and viewport, relative paths', () => {
+	const rows = diffShots(
+		{
+			'desktop/chat.png': H2,
+			'phone/chat.png': H1,
+			'desktop/chat-reply.png': H1,
+		},
+		{ 'desktop/chat.png': H1, 'phone/chat.png': H1 },
+		DEF
+	);
+	const slides = buildSlides( { rows, def: DEF, headSha: HEAD } );
+	assert.deepEqual(
+		slides.filter(
+			( s ) =>
+				s.title.startsWith( 'Chat —' ) && ! s.title.includes( 'reply' )
+		),
+		[
+			{
+				title: 'Chat — desktop',
+				before: '../main/desktop/chat.png',
+				after: `${ HEAD }/desktop/chat.png`,
+			},
+		]
+	);
+	assert.ok(
+		slides.some( ( s ) => ! s.before ),
+		'new screens have no before'
+	);
+} );
+
+test( 'galleryPageUrl: needs a valid https base, otherwise no link', () => {
+	assert.equal(
+		galleryPageUrl( 'https://o.github.io/r/', '42' ),
+		'https://o.github.io/r/pr-42/'
+	);
+	assert.equal( galleryPageUrl( '', '42' ), '' );
+	assert.equal( galleryPageUrl( 'http://o.github.io/r', '42' ), '' );
+	assert.equal( galleryPageUrl( 'https://o.github.io/r', '4x' ), '' );
+} );
+
+test( 'renderComment: gallery link only when changed screens and a URL exist', () => {
+	assert.ok(
+		render( { galleryUrl: 'https://o.github.io/r/pr-42/' } ).includes(
+			'[Open the gallery](https://o.github.io/r/pr-42/)'
+		)
+	);
+	assert.ok( ! render().includes( 'Open the gallery' ) );
+} );
+
+test( 'installGalleryViewer copies the shared viewer once and is idempotent', () => {
+	const dir = tmp();
+	installGalleryViewer( dir );
+	for ( const f of [ 'index.html', 'viewer.css', 'viewer.js' ] ) {
+		assert.ok( fs.existsSync( path.join( dir, 'gallery', f ) ), f );
+	}
+	assert.ok( fs.existsSync( path.join( dir, '.nojekyll' ) ) );
+	const file = path.join( dir, 'gallery', 'viewer.js' );
+	const before = fs.statSync( file ).mtimeMs;
+	installGalleryViewer( dir );
+	assert.equal( fs.statSync( file ).mtimeMs, before );
 } );

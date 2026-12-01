@@ -218,6 +218,17 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 			: page;
 		await scope.locator( '[data-type="core/paragraph"]' ).click();
 		await page.keyboard.press( 'Alt+F10' );
+		// The toolbar uses a roving tabindex: focus lands on its first item, so
+		// arrow along it until Ask Plume has focus.
+		for ( let i = 0; i < 10; i++ ) {
+			const focused = await askButton( page ).evaluate(
+				( el ) => el === document.activeElement
+			);
+			if ( focused ) {
+				break;
+			}
+			await page.keyboard.press( 'ArrowRight' );
+		}
 		await expect( askButton( page ) ).toBeFocused();
 		await page.keyboard.press( 'Enter' );
 		// Focus moves into the popover, onto its first control.

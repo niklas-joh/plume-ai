@@ -999,8 +999,8 @@ const CAPTURE = {
 		( popover ) => popover.locator( '.plume-inline-rewrite__error' ),
 		LIST_BLOCK
 	),
-	// A reply without the marker tags is shown as a message, never offered
-	// automatically; the author can choose "Use this text instead" or refine.
+	// A reply without the marker tags is shown as a message and never written;
+	// the author can try again, close or refine.
 	'editor-ask-plume-message': askPlumeCapture(
 		'editor-ask-plume-message',
 		json( 200, {
@@ -1011,6 +1011,19 @@ const CAPTURE = {
 			popover.locator( '[role="status"]', {
 				hasText: 'We tested every recipe three times',
 			} )
+	),
+	// A clarification reply: Markdown is rendered (list, bold), nothing to accept.
+	'editor-ask-plume-message-clarification': askPlumeCapture(
+		'editor-ask-plume-message-clarification',
+		json( 200, {
+			content:
+				'I can shorten your text, but I need clarification on a couple of points:\n\n1. **Which post are you editing?** I do not have access to your posts.\n2. **What picture would you like to add?** I cannot add images.\n\nWhat I can do is shorten this paragraph.',
+		} ),
+		( popover ) =>
+			popover.locator(
+				'.plume-inline-rewrite__message-text li strong',
+				{ hasText: 'Which post are you editing?' }
+			)
 	),
 	// Preview with a refinement typed but not yet sent.
 	'editor-ask-plume-refine': askPlumeCapture(

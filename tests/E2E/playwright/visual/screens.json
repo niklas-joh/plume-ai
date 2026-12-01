@@ -45,6 +45,7 @@
 		{ "id": "editor-ask-plume-refine", "title": "Editor: Ask Plume, refine" },
 		{ "id": "editor-ask-plume-refine-loading", "title": "Editor: Ask Plume, refining" },
 		{ "id": "editor-ask-plume-refine-response", "title": "Editor: Ask Plume, response under the proposal" },
+		{ "id": "editor-ask-plume-message-clarification", "title": "Editor: Ask Plume, clarification reply" },
 		{ "id": "palette-admin", "title": "Command palette — admin" },
 		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]

@@ -331,7 +331,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		expect( await blockHtml( page ) ).toBe( before );
 	} );
 
-	test( 'an unmarked rewrite is only used when the author chooses it', async ( {
+	test( 'an unmarked reply is shown as a message and never written', async ( {
 		page,
 	} ) => {
 		await mockPlume( page, () => ( {
@@ -349,16 +349,10 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		await expect( page.getByRole( 'button', { name: 'Accept' } ) ).toHaveCount( 0 );
 		expect( await blockHtml( page ) ).toBe( before );
 
-		await page.getByRole( 'button', { name: 'Use this text instead' } ).click();
-		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
-		expect( await blockHtml( page ) ).toBe( before );
-		await page.getByRole( 'button', { name: 'Accept' } ).click();
-		expect( await blockHtml( page ) ).toContain( SHORTER );
-		await page.evaluate( () =>
-			// @ts-ignore -- wp is the block editor's global.
-			window.wp.data.dispatch( 'core/editor' ).undo()
-		);
-		expect( await blockHtml( page ) ).toBe( before );
+		await expect(
+			page.getByRole( 'button', { name: 'Use this text instead' } )
+		).toHaveCount( 0 );
+		await expect( page.getByRole( 'button', { name: 'Try again' } ) ).toBeVisible();
 	} );
 
 	test( 'refine: reject leaves the block alone, accept is one undo step', async ( {

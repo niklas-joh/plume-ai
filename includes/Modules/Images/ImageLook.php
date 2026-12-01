@@ -56,11 +56,11 @@ final class ImageLook {
 	public const MAX_LOOK_SUFFIX_LENGTH = 600;
 
 	/**
-	 * Closing line of every composed prompt.
+	 * Closing instruction appended to every composed prompt.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const NO_TEXT = 'No text, letters, logos or watermarks.';
+	public const PROMPT_NO_TEXT_INSTRUCTION = 'No text, letters, logos or watermarks.';
 
 	/**
 	 * Untranslated preset parts, in display order.
@@ -197,7 +197,7 @@ final class ImageLook {
 				: 'Colours: Use a palette led by ' . $colours . ".\n";
 		}
 
-		return $out . self::NO_TEXT;
+		return $out . self::PROMPT_NO_TEXT_INSTRUCTION;
 	}
 
 	/**
@@ -306,6 +306,9 @@ final class ImageLook {
 
 	/**
 	 * Everything the Images screen needs to show and change the Look.
+	 *
+	 * The palette is always read and returned — it drives the swatch list regardless
+	 * of whether a Look preset is active.
 	 *
 	 * @since NEXT_VERSION
 	 * @param bool $can_change Whether the current user may change the site Look.

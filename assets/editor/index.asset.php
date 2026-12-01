@@ -11,5 +11,5 @@
 		'wp-i18n',
 		'wp-plugins'
 	),
-	'version' => '705506ea5ea60698233e'
+	'version' => '50c38431acca0b392382'
 );

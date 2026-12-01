@@ -3,6 +3,10 @@ import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import { Send, Loader2 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
+import {
+	toAssistantMessage,
+	toErrorMessage,
+} from '../../admin/components/Chat/turnResult';
 import MarkdownContent from '../../shared/MarkdownContent';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { getErrorMessage } from '../../shared/errors';
@@ -157,10 +161,7 @@ export default function MiniChat( { postId } ) {
 					surface: SURFACE_EDITOR_CHAT,
 				},
 			} );
-			setMessages( ( prev ) => [
-				...prev,
-				{ role: 'assistant', content: res.content },
-			] );
+			setMessages( ( prev ) => [ ...prev, toAssistantMessage( res ) ] );
 			updateCreditStatus( res );
 		} catch ( e ) {
 			if ( isOutOfCreditsError( e ) ) {
@@ -169,15 +170,13 @@ export default function MiniChat( { postId } ) {
 			}
 			setMessages( ( prev ) => [
 				...prev,
-				{
-					role: 'assistant',
-					isError: true,
-					outOfCredits: isOutOfCreditsError( e ),
-					content: getErrorMessage(
+				toErrorMessage(
+					getErrorMessage(
 						e,
 						__( 'Something went wrong. Please try again.', 'plume' )
 					),
-				},
+					{ outOfCredits: isOutOfCreditsError( e ) }
+				),
 			] );
 		} finally {
 			setIsLoading( false );

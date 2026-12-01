@@ -26,16 +26,33 @@ interface ProviderInterface {
 	public function complete( CompletionRequest $request ): CompletionResponse;
 
 	/**
-	 * Streaming completion. Calls $on_chunk( string $delta ) for each chunk.
-	 * Returns the final CompletionResponse after all chunks are delivered.
+	 * Streaming completion.
 	 *
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback for each chunk.
+	 * Calls $on_event( StreamEvent $event ) as the response arrives, then returns the
+	 * final CompletionResponse, which equals what complete() would have returned. When
+	 * the caller stops the stream through $control, the response holds what arrived
+	 * so far and is marked partial.
+	 *
+	 * @since 1.0.0
+	 * @since NEXT_VERSION Takes StreamEvent callbacks and an optional StreamControl.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
 	 *
 	 * @throws ProviderException On API error or timeout.
 	 */
-	public function stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse;
+	public function stream( CompletionRequest $request, callable $on_event, ?StreamControl $control = null ): CompletionResponse;
+
+	/**
+	 * Whether stream() delivers events as they arrive on this site and route.
+	 *
+	 * When false, stream() still works but delivers every event at the end.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_streaming(): bool;
 
 	/**
 	 * Generate an image from a text prompt.

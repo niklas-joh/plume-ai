@@ -3,7 +3,8 @@
  *
  * Pure builders: they turn the PHP-computed `plumeCommands` data into command
  * objects for `@wordpress/commands`. Side effects (registration, navigation,
- * opening the sidebar) are injected, so the builders are fully unit-testable.
+ * opening the sidebar, recording a `next_step_click`) are injected, so the
+ * builders are fully unit-testable.
  */
 import { __ } from '@wordpress/i18n';
 import {
@@ -14,6 +15,7 @@ import {
 	Settings,
 } from 'lucide-react';
 import { buildFlowUrl, FLOW_SCREENS } from '../shared/flowLinks';
+import { NEXT_STEP } from '../shared/telemetry';
 
 /**
  * Complementary-area id of the Plume editor sidebar:
@@ -23,16 +25,36 @@ import { buildFlowUrl, FLOW_SCREENS } from '../shared/flowLinks';
  */
 export const PLUME_SIDEBAR_ID = 'plume/plume-sidebar';
 
+const noop = () => {};
+
 /**
- * Command callback that closes the palette, then leaves for a URL.
+ * Report a command use without ever stopping the command itself.
+ *
+ * @param {Function} record `( step ) => void`.
+ * @param {string}   step   One of NEXT_STEP.
+ * @return {void}
+ */
+const report = ( record, step ) => {
+	try {
+		record( step );
+	} catch {
+		// Usage events must never break a command.
+	}
+};
+
+/**
+ * Command callback that records the step, closes the palette, then leaves for a URL.
  *
  * @param {string}   url      Destination.
  * @param {Function} navigate `( url ) => void`.
+ * @param {Function} record   `( step ) => void`.
+ * @param {string}   step     One of NEXT_STEP.
  * @return {Function} Command callback.
  */
 const goTo =
-	( url, navigate ) =>
+	( url, navigate, record, step ) =>
 	( { close } ) => {
+		report( record, step );
 		close();
 		navigate( url );
 	};
@@ -56,15 +78,22 @@ const goTo =
  * @param {Object}   deps
  * @param {Function} deps.navigate           `( url ) => void`.
  * @param {Function} deps.openSidebar        `( id ) => void`, opens an editor sidebar.
+ * @param {Function} [deps.record]           `( step ) => void`, called with a NEXT_STEP value
+ *                                           when a command runs. Defaults to a no-op.
  * @return {Object[]} Command objects for `registerCommand()`.
  *
  * @example
  * buildStaticCommands( window.plumeCommands, {
  *     navigate: ( url ) => window.location.assign( url ),
  *     openSidebar: ( id ) => dispatch( 'core/edit-post' ).openGeneralSidebar( id ),
+ *     record: ( step ) =>
+ *         recordNextStepClick( SURFACE_COMMAND_PALETTE, step, NEXT_STEP_TRIGGER.COMMAND ),
  * } ).forEach( ( command ) => dispatch( commandsStore ).registerCommand( command ) );
  */
-export function buildStaticCommands( data, { navigate, openSidebar } ) {
+export function buildStaticCommands(
+	data,
+	{ navigate, openSidebar, record = noop }
+) {
 	const urls = data?.urls ?? {};
 	const commands = [];
 
@@ -82,6 +111,7 @@ export function buildStaticCommands( data, { navigate, openSidebar } ) {
 				__( 'write', 'plume' ),
 			],
 			callback: ( { close } ) => {
+				report( record, NEXT_STEP.CHAT );
 				close();
 				// In the post editor, keep the user in their post.
 				if ( data.editorSidebar ) {
@@ -106,7 +136,12 @@ export function buildStaticCommands( data, { navigate, openSidebar } ) {
 				__( 'article', 'plume' ),
 				__( 'AI', 'plume' ),
 			],
-			callback: goTo( urls.generator, navigate ),
+			callback: goTo(
+				urls.generator,
+				navigate,
+				record,
+				NEXT_STEP.GENERATOR
+			),
 		} );
 	}
 
@@ -126,7 +161,12 @@ export function buildStaticCommands( data, { navigate, openSidebar } ) {
 				__( 'title', 'plume' ),
 				__( 'excerpt', 'plume' ),
 			],
-			callback: goTo( urls.seoMissing, navigate ),
+			callback: goTo(
+				urls.seoMissing,
+				navigate,
+				record,
+				NEXT_STEP.SEO_LIST
+			),
 		} );
 	}
 
@@ -143,7 +183,12 @@ export function buildStaticCommands( data, { navigate, openSidebar } ) {
 				__( 'modules', 'plume' ),
 				__( 'plan', 'plume' ),
 			],
-			callback: goTo( urls.settings, navigate ),
+			callback: goTo(
+				urls.settings,
+				navigate,
+				record,
+				NEXT_STEP.SETTINGS
+			),
 		} );
 	}
 
@@ -163,10 +208,12 @@ export function buildStaticCommands( data, { navigate, openSidebar } ) {
  * @param {string}   args.status   Current (edited) post status.
  * @param {Object}   args.urls     `plumeCommands.urls`.
  * @param {Function} args.navigate `( url ) => void`.
+ * @param {Function} [args.record] `( step ) => void`, called with a NEXT_STEP value when
+ *                                 the command runs. Defaults to a no-op.
  * @return {Object[]} Command objects for a command loader.
  *
  * @example
- * buildPostCommands( { postId: 42, postType: 'post', status: 'draft', urls, navigate } );
+ * buildPostCommands( { postId: 42, postType: 'post', status: 'draft', urls, navigate, record } );
  */
 export function buildPostCommands( {
 	postId,
@@ -174,6 +221,7 @@ export function buildPostCommands( {
 	status,
 	urls,
 	navigate,
+	record = noop,
 } ) {
 	if ( 'auto-draft' === status ) {
 		return [];
@@ -201,7 +249,7 @@ export function buildPostCommands( {
 				__( 'title', 'plume' ),
 				__( 'excerpt', 'plume' ),
 			],
-			callback: goTo( seoUrl, navigate ),
+			callback: goTo( seoUrl, navigate, record, NEXT_STEP.SEO ),
 		},
 	];
 }

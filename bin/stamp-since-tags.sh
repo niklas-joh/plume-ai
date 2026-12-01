@@ -16,6 +16,7 @@ MATCHED_FILES=$(
     --exclude-dir=vendor \
     --exclude-dir=assets \
     --exclude-dir=dist \
+    --exclude-dir=dist-pro \
     "@since NEXT_VERSION" \
     "${REPO_ROOT}"
 )

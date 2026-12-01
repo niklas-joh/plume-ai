@@ -44,6 +44,13 @@ describe( 'toBigQueryRow', () => {
 		expect( row.surface ).toBeNull();
 	} );
 
+	it( 'stores a NULL site_key for a schema-2 heartbeat with an empty blob19', () => {
+		const row = toBigQueryRow( EVENTS, { ...events[ 0 ], blob19: '' }, ctx() );
+		expect( row.event ).toBe( 'heartbeat' );
+		expect( row.schema_version ).toBe( 2 );
+		expect( row.site_key ).toBeNull();
+	} );
+
 	it( 'parses quoted numbers', () => {
 		const row = toBigQueryRow( EVENTS, events[ 1 ], ctx() );
 		expect( row.schema_version ).toBe( 2 );

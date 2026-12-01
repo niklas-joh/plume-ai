@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin page displaying the current user's licence tier and usage status.
+ * Admin page displaying the site's plan and usage status.
  *
  * @package Plume
  */
@@ -12,6 +12,8 @@ use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\UpgradeRedirect;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\UsageBreakdown;
+use Plume\Tiers\UsageBreakdownFormatter;
 use Plume\Tiers\UsageTracker;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -80,6 +82,7 @@ class TierStatusPage {
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Uses the shared page header and screen layout, and adds a "Credits reset" row.
+	 * @since NEXT_VERSION Shows what this month produced on this site under the credits meter.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -132,6 +135,13 @@ class TierStatusPage {
 									max="<?php echo esc_attr( (string) $usage['limit'] ); ?>"
 									value="<?php echo esc_attr( (string) $usage['used'] ); ?>">
 								</progress>
+								<?php
+								// Cache only: the page must not wait on the Worker.
+								$produced = UsageBreakdownFormatter::format_produced_line( UsageBreakdown::get_cached() );
+								if ( '' !== $produced ) :
+									?>
+									<p class="description"><?php echo esc_html( $produced ); ?></p>
+								<?php endif; ?>
 							</td>
 						</tr>
 						<tr>

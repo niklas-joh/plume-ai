@@ -243,7 +243,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 					</h3>
 					<p className="plume-settings-section-desc">
 						{ __(
-							'Statistics linked to your site address help us find where setup or AI requests fail. Prompts and content are never included.',
+							'Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content.',
 							'plume'
 						) }{ ' ' }
 						<a
@@ -290,7 +290,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 										'plume'
 									)
 								: __(
-										'Off unless you turn it on. Turning it off stops sending and deletes this site’s install ID; statistics already sent are kept.',
+										'Statistics on which features are used and where setup or AI requests fail, without your site address or content. Turning this off stops sharing and deletes this site’s install ID.',
 										'plume'
 									)
 						}

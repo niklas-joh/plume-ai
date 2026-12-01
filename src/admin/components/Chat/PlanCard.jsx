@@ -4,6 +4,8 @@ import apiFetch from '@wordpress/api-fetch';
 import { FileText, Pencil, X, Loader2 } from 'lucide-react';
 import NextSteps from '../../../shared/NextSteps';
 import { CHAT_ACTIONS, stepsForAction } from './chatPostActions';
+import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
+import { recordNextStepClick } from '../../../shared/telemetry';
 
 const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
@@ -104,10 +106,12 @@ export default function PlanCard( { plan, onDismiss } ) {
 	if ( editUrl ) {
 		// Single source for the status line and steps, so the "Post created/updated."
 		// copy cannot drift from chatPostActions.js.
+		// CHAT_ACTIONS values double as next_step_click triggers.
+		const doneAction = isUpdate
+			? CHAT_ACTIONS.POST_UPDATED
+			: CHAT_ACTIONS.POST_CREATED;
 		const done = stepsForAction( {
-			action: isUpdate
-				? CHAT_ACTIONS.POST_UPDATED
-				: CHAT_ACTIONS.POST_CREATED,
+			action: doneAction,
 			post_id: postId,
 			post_type: plan.post_type ?? 'post',
 			edit_url: editUrl,
@@ -123,6 +127,13 @@ export default function PlanCard( { plan, onDismiss } ) {
 					className="plume-next-steps--inline"
 					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
 					steps={ done.steps }
+					onStepClick={ ( step ) =>
+						recordNextStepClick(
+							SURFACE_ADMIN_CHAT,
+							step.key,
+							doneAction
+						)
+					}
 				/>
 			</div>
 		);

@@ -1,0 +1,28 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "functionCall": {
+              "name": "chat_response",
+              "args": {
+                "message": "Hi there"
+              }
+            }
+          }
+        ],
+        "role": "model"
+      },
+      "index": 0,
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 40,
+    "candidatesTokenCount": 9,
+    "totalTokenCount": 49
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "mAitaLmkHPPlz7IPvtfUqQ4"
+}

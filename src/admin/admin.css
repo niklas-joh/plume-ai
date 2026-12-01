@@ -890,6 +890,14 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--color-text-primary);
 }
 
+/* Gap chips carry a post title, so only they truncate. */
+.plume-suggestion-chip--gap {
+	max-width: 100%;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
 .plume-composer--borderless {
 	border-top: none;
 	padding-top: 0;
@@ -977,6 +985,14 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-key-status--error {
 	color: var(--color-error);
+}
+
+/* Buttons at the foot of a confirmation Modal (e.g. removing an API key). */
+.plume-modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	margin-top: var(--space-4);
 }
 
 /* Voice footer */

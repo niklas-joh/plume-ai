@@ -19,6 +19,11 @@ const { FIXED_NOW, PLUME_DATA, DASHBOARD } = require( './fixtures' );
 
 const OUT = path.resolve( __dirname, '../../../../.artifacts/screenshots/ci' );
 
+// Kept well inside the per-test timeout (`timeout` in playwright.config.visual.js),
+// so a network-idle stall fails with the pending list below instead of a bare
+// test timeout. Keep this comfortably under that figure if the config changes.
+const NETWORK_IDLE_TIMEOUT = 20000;
+
 const FREEZE_CSS = `
 *, *::before, *::after {
 	transition: none !important;
@@ -95,8 +100,10 @@ function json( status, body, headers = {} ) {
  * @param {?string} [opts.serverState] State name pinned server-side by the
  *        visual-state mu-plugin (sent as the `plume_visual_state` cookie, on
  *        this browser context only).
- * @return {Promise<{seen: string[], violations: string[], aborted: string[]}>} Live
- *         request log used by `shoot()` and by screen-specific waits.
+ * @param {Array<function(URL): boolean>} [opts.block] Same-origin requests to abort,
+ *        for core screens whose widgets fetch from wordpress.org server-side.
+ * @return {Promise<{seen: string[], violations: string[], aborted: string[], pending: Map<string, number>}>}
+ *         Live request log used by `shoot()` and by screen-specific waits.
  */
 async function prepare(
 	page,
@@ -106,12 +113,29 @@ async function prepare(
 		plumeData = {},
 		dashboard = {},
 		postLists = null,
+		block = [],
 		serverState = null,
 	}
 ) {
-	const log = { seen: [], violations: [], aborted: [] };
+	const log = { seen: [], violations: [], aborted: [], pending: new Map() };
 	const origin = new URL( baseURL ).origin;
 
+	// In-flight requests, so a network-idle stall names what it waited on.
+	// Keyed by URL with an in-flight count, since siblings can share a URL
+	// (e.g. dashboard widgets POSTing to admin-ajax.php with the action in the
+	// body): a Set would dedupe them and drop the whole URL on the first finish.
+	const bump = ( r, delta ) => {
+		const url = r.url();
+		const next = ( log.pending.get( url ) || 0 ) + delta;
+		if ( next > 0 ) {
+			log.pending.set( url, next );
+		} else {
+			log.pending.delete( url );
+		}
+	};
+	page.on( 'request', ( r ) => bump( r, 1 ) );
+	page.on( 'requestfinished', ( r ) => bump( r, -1 ) );
+	page.on( 'requestfailed', ( r ) => bump( r, -1 ) );
 	if ( serverState ) {
 		await page
 			.context()
@@ -166,6 +190,11 @@ async function prepare(
 
 		if ( url.origin !== origin ) {
 			log.aborted.push( url.origin );
+			return route.abort( 'blockedbyclient' );
+		}
+
+		if ( block.some( ( matches ) => matches( url ) ) ) {
+			log.aborted.push( url.pathname + url.search );
 			return route.abort( 'blockedbyclient' );
 		}
 
@@ -296,7 +325,18 @@ async function shoot(
 	{ id, fullPage = true, networkIdle = true }
 ) {
 	if ( networkIdle ) {
-		await page.waitForLoadState( 'networkidle' );
+		try {
+			await page.waitForLoadState( 'networkidle', {
+				timeout: NETWORK_IDLE_TIMEOUT,
+			} );
+		} catch ( error ) {
+			throw new Error(
+				`"${ id }" never reached network idle; still pending: ${
+					[ ...log.pending.keys() ].join( ', ' ) || '(none)'
+				} — abort the request in prepare() or shoot with networkIdle: false`,
+				{ cause: error }
+			);
+		}
 	}
 	await page.evaluate( async () => {
 		await document.fonts.ready;

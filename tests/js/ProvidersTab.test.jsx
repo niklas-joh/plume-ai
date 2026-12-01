@@ -11,6 +11,8 @@ import ProvidersTab from '../../src/admin/settings/ProvidersTab';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
+	createInterpolateElement:
+		jest.requireActual( '@wordpress/element' ).createInterpolateElement,
 } ) );
 
 // The shared stub does not render per-option `disabled`; this one does.
@@ -18,7 +20,11 @@ jest.mock( '@wordpress/components', () => {
 	const mockReact = require( 'react' );
 	return {
 		Button: ( { children, onClick, disabled } ) =>
-			mockReact.createElement( 'button', { onClick, disabled }, children ),
+			mockReact.createElement(
+				'button',
+				{ onClick, disabled },
+				children
+			),
 		SelectControl: ( { label, value, onChange, options = [], help } ) =>
 			mockReact.createElement(
 				mockReact.Fragment,
@@ -33,21 +39,48 @@ jest.mock( '@wordpress/components', () => {
 					options.map( ( o ) =>
 						mockReact.createElement(
 							'option',
-							{ key: o.value, value: o.value, disabled: o.disabled },
+							{
+								key: o.value,
+								value: o.value,
+								disabled: o.disabled,
+							},
 							o.label
 						)
 					)
 				),
 				help
-					? mockReact.createElement( 'p', { 'data-help-for': label }, help )
+					? mockReact.createElement(
+							'p',
+							{ 'data-help-for': label },
+							help
+						)
 					: null
 			),
-		TextControl: ( { label, value, onChange } ) =>
-			mockReact.createElement( 'input', {
-				'aria-label': label,
-				value,
-				onChange: ( e ) => onChange( e.target.value ),
-			} ),
+		TextControl: ( { label, value, onChange, disabled, help, ref } ) =>
+			mockReact.createElement(
+				mockReact.Fragment,
+				null,
+				mockReact.createElement( 'input', {
+					ref,
+					'aria-label': label,
+					value,
+					disabled,
+					onChange: ( e ) => onChange( e.target.value ),
+				} ),
+				help
+					? mockReact.createElement(
+							'p',
+							{ 'data-help-for': label },
+							help
+						)
+					: null
+			),
+		Modal: ( { children, title } ) =>
+			mockReact.createElement(
+				'div',
+				{ role: 'dialog', 'aria-label': title },
+				children
+			),
 		Notice: ( { children, status } ) =>
 			mockReact.createElement(
 				'div',
@@ -58,6 +91,13 @@ jest.mock( '@wordpress/components', () => {
 } );
 
 const NO_KEYS = { claude: false, openai: false, gemini: false };
+
+// The confirmation Modal renders its own "Remove key" button, so look inside it.
+function buttonIn( root, text ) {
+	return Array.from( root.querySelectorAll( 'button' ) ).find(
+		( b ) => b.textContent === text
+	);
+}
 
 describe( 'ProvidersTab', () => {
 	let container;
@@ -291,9 +331,11 @@ describe( 'ProvidersTab', () => {
 				data: { provider: 'openai', api_key: 'sk-good' },
 			} );
 			expect( saveSettings ).toHaveBeenCalledWith( {
-				api_keys: { ...NO_KEYS, openai: 'sk-good' },
+				api_keys: { openai: 'sk-good' },
 			} );
-			expect( container.textContent ).toContain( 'Key verified and saved.' );
+			expect( container.textContent ).toContain(
+				'Key verified and saved.'
+			);
 		} );
 
 		it( 'does not save a key the provider rejects, and says why', async () => {
@@ -308,7 +350,9 @@ describe( 'ProvidersTab', () => {
 			expect( saveSettings ).not.toHaveBeenCalled();
 			const alert = container.querySelector( '.plume-key-status--error' );
 			expect( alert ).not.toBeNull();
-			expect( alert.textContent ).toContain( 'Incorrect API key provided' );
+			expect( alert.textContent ).toContain(
+				'Incorrect API key provided'
+			);
 			// The rejected key stays in the field so it can be corrected.
 			expect(
 				container.querySelector( 'input[aria-label="OpenAI"]' ).value
@@ -325,24 +369,214 @@ describe( 'ProvidersTab', () => {
 			await typeKeyAndSave( 'OpenAI', 'sk-unknown' );
 
 			expect( saveSettings ).toHaveBeenCalledWith( {
-				api_keys: { ...NO_KEYS, openai: 'sk-unknown' },
+				api_keys: { openai: 'sk-unknown' },
 			} );
 			expect(
 				container.querySelector( '.plume-key-status--warning' )
 			).not.toBeNull();
 		} );
 
-		it( 'removes a key without asking the provider', async () => {
+		it( 'keeps Save disabled for an empty value, so clearing the field removes nothing', async () => {
 			await renderWithSave();
 
-			// Typing and clearing leaves an empty value: a key removal.
 			await typeKey( 'OpenAI', 'x' );
-			await typeKeyAndSave( 'OpenAI', '' );
+			await typeKey( 'OpenAI', '  ' );
 
+			const saveButton = container
+				.querySelector( 'input[aria-label="OpenAI"]' )
+				.closest( '.plume-field-input-group' )
+				.querySelector( 'button' );
+			expect( saveButton.disabled ).toBe( true );
 			expect( apiFetch ).not.toHaveBeenCalled();
-			expect( saveSettings ).toHaveBeenCalledWith( {
-				api_keys: { ...NO_KEYS, openai: '' },
+			expect( saveSettings ).not.toHaveBeenCalled();
+		} );
+	} );
+
+	describe( 'removing an API key (#1151)', () => {
+		let saveSettings;
+
+		/**
+		 * Holds settings in state and merges each saved patch, like SettingsApp,
+		 * so the tab re-renders from what was saved without a reload.
+		 *
+		 * @param {Object} props
+		 * @param {Object} props.initial Settings the tab starts with.
+		 * @return {ReactElement} The tab under test.
+		 */
+		function Harness( { initial } ) {
+			const [ settings, setSettings ] = React.useState( initial );
+			async function save( patch ) {
+				await saveSettings( patch );
+				setSettings( ( prev ) => ( { ...prev, ...patch } ) );
+				return true;
+			}
+			return (
+				<ProvidersTab
+					settings={ settings }
+					saveSettings={ save }
+					isSaving={ false }
+				/>
+			);
+		}
+
+		beforeEach( () => {
+			apiFetch.mockReset();
+			saveSettings = jest.fn( () => Promise.resolve( true ) );
+		} );
+
+		async function renderHarness( initial ) {
+			await act( async () => {
+				root.render( <Harness initial={ initial } /> );
 			} );
+		}
+
+		function groupFor( label ) {
+			return container
+				.querySelector( `input[aria-label="${ label }"]` )
+				.closest( '.plume-field-input-group' );
+		}
+
+		function removeButton( label ) {
+			return (
+				Array.from(
+					groupFor( label ).querySelectorAll( 'button' )
+				).find( ( b ) => b.textContent === 'Remove key' ) ?? null
+			);
+		}
+
+		async function click( element ) {
+			await act( async () => {
+				element.click();
+			} );
+		}
+
+		const STORED_OPENAI = {
+			default_provider: 'claude',
+			api_keys: { ...NO_KEYS, openai: '••••••' },
+			api_key_sources: { claude: '', openai: 'stored', gemini: '' },
+		};
+
+		it( 'shows Remove only for a provider with a saved key', async () => {
+			await renderHarness( STORED_OPENAI );
+
+			expect( removeButton( 'OpenAI' ) ).not.toBeNull();
+			expect( removeButton( 'Claude (Anthropic)' ) ).toBeNull();
+			expect( removeButton( 'Google Gemini' ) ).toBeNull();
+		} );
+
+		it( 'asks for confirmation, then sends an empty key and says it was removed', async () => {
+			await renderHarness( STORED_OPENAI );
+
+			await click( removeButton( 'OpenAI' ) );
+			const dialog = container.querySelector( '[role="dialog"]' );
+			expect( dialog ).not.toBeNull();
+			expect( dialog.textContent ).toContain(
+				'Remove the saved OpenAI API key? Plume will stop using your own key for OpenAI until you add a new one.'
+			);
+			expect( saveSettings ).not.toHaveBeenCalled();
+
+			await click( buttonIn( dialog, 'Remove key' ) );
+
+			expect( saveSettings ).toHaveBeenCalledWith( {
+				api_keys: { openai: '' },
+			} );
+			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
+			expect( removeButton( 'OpenAI' ) ).toBeNull();
+			const status = container.querySelector(
+				'.plume-key-status--success'
+			);
+			expect( status.getAttribute( 'role' ) ).toBe( 'status' );
+			expect( status.textContent ).toBe( 'Key removed.' );
+			// The Remove button had focus and is gone, so focus moves to the field.
+			expect( document.activeElement ).toBe(
+				container.querySelector( 'input[aria-label="OpenAI"]' )
+			);
+		} );
+
+		it( 'sends nothing when the removal is cancelled', async () => {
+			await renderHarness( STORED_OPENAI );
+
+			await click( removeButton( 'OpenAI' ) );
+			await click(
+				buttonIn(
+					container.querySelector( '[role="dialog"]' ),
+					'Cancel'
+				)
+			);
+
+			expect( saveSettings ).not.toHaveBeenCalled();
+			expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
+			expect( removeButton( 'OpenAI' ) ).not.toBeNull();
+		} );
+
+		it( 'offers Remove straight after a key is saved, without a reload', async () => {
+			apiFetch.mockResolvedValue( { success: true } );
+			await renderHarness( {
+				default_provider: 'claude',
+				api_keys: NO_KEYS,
+				api_key_sources: { claude: '', openai: '', gemini: '' },
+			} );
+			expect( removeButton( 'Google Gemini' ) ).toBeNull();
+
+			const input = container.querySelector(
+				'input[aria-label="Google Gemini"]'
+			);
+			const setter = Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				'value'
+			).set;
+			await act( async () => {
+				setter.call( input, 'g-key' );
+				input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+			} );
+			await click(
+				groupFor( 'Google Gemini' ).querySelector( 'button' )
+			);
+
+			expect( removeButton( 'Google Gemini' ) ).not.toBeNull();
+		} );
+
+		it( 'says a server key is set by the server, and offers no Remove', async () => {
+			await renderHarness( {
+				default_provider: 'claude',
+				api_keys: { ...NO_KEYS, openai: '••••••' },
+				api_key_sources: { claude: '', openai: 'env', gemini: '' },
+			} );
+
+			expect( removeButton( 'OpenAI' ) ).toBeNull();
+			expect(
+				container.querySelector( 'input[aria-label="OpenAI"]' ).disabled
+			).toBe( true );
+			const help = container.querySelector( '[data-help-for="OpenAI"]' );
+			expect( help.textContent ).toBe(
+				'Set by the server (OPENAI_API_KEY). Remove it there to change it.'
+			);
+			expect( help.querySelector( 'code' ).textContent ).toBe(
+				'OPENAI_API_KEY'
+			);
+		} );
+
+		it( 'disables a non-managed provider again once its key is removed', async () => {
+			await renderHarness( {
+				...STORED_OPENAI,
+				managed_providers: [ 'claude' ],
+			} );
+			expect( option( 'Default AI Provider', 'openai' ).disabled ).toBe(
+				false
+			);
+
+			await click( removeButton( 'OpenAI' ) );
+			await click(
+				buttonIn(
+					container.querySelector( '[role="dialog"]' ),
+					'Remove key'
+				)
+			);
+
+			expect( option( 'Default AI Provider', 'openai' ).disabled ).toBe(
+				true
+			);
 		} );
 	} );
 } );

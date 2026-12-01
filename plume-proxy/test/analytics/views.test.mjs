@@ -84,18 +84,20 @@ describe( 'views', () => {
 			}
 		} );
 
-		it( 'R1: plugin events reach proxy rows only through install_sites', () => {
-			for ( const line of body.split( '\n' ) ) {
-				if ( /\bJOIN\b/i.test( line ) ) {
-					expect( line ).not.toMatch( /proxy_requests/ );
+		it( 'R1: plugin events are never combined with site-keyed data', () => {
+			const readsEvents = /plume_product\.events(_unique)?`/.test( body );
+			if ( readsEvents ) {
+				expect( body ).not.toMatch( /plume_product\.install_sites`/ );
+				if ( name === 'feature_value' ) {
+					// The only view that reads both, stacked with UNION ALL and never joined.
+					expect( body ).not.toMatch( /\bJOIN\b/i );
+				} else {
+					expect( body ).not.toMatch( /plume_product\.proxy_requests`/ );
 				}
 			}
-			const readsEvents = /plume_product\.events(_unique)?`/.test( body );
-			const readsProxy = /plume_product\.proxy_requests`/.test( body );
-			if ( name === 'feature_value' ) {
-				expect( body ).not.toMatch( /\bJOIN\b/i );
-			} else if ( readsEvents && readsProxy ) {
-				expect( body ).toMatch( /plume_product\.install_sites`/ );
+			if ( name === 'install_sites' ) {
+				// References no table at all: the only reference is its own name.
+				expect( refs ).toEqual( [ '{{PROJECT}}.plume_product.install_sites' ] );
 			}
 		} );
 
@@ -109,8 +111,32 @@ describe( 'views', () => {
 		} );
 	} );
 
-	it( 'install_sites only uses schema-2 heartbeats', () => {
-		expect( read( '05_install_sites.sql' ) ).toContain( 'schema_version >= 2' );
+	it( 'install_sites is an empty, typed, deprecated view', () => {
+		const sql = read( '05_install_sites.sql' );
+		expect( sql ).toContain( 'LIMIT 0' );
+		expect( sql ).toContain( 'CAST(NULL AS INT64) AS site_keys_reported' );
+		expect( parseRequires( sql ) ).toEqual( [] );
+	} );
+
+	it( 'events_unique masks site_key as NULL', () => {
+		const sql = code( read( '00_events_unique.sql' ) );
+		expect( sql ).toContain( 'CAST(NULL AS STRING) AS site_key' );
+		expect( sql ).toMatch( /\* EXCEPT \([^)]*\bsite_key\b[^)]*\)/ );
+	} );
+
+	it( 'funnel_daily keeps linked_installs as CAST(0 AS INT64)', () => {
+		expect( code( read( '10_funnel_daily.sql' ) ) ).toContain( 'CAST(0 AS INT64) AS linked_installs' );
+	} );
+
+	it( 'site_monthly keeps typed NULL plugin columns', () => {
+		const sql = code( read( '55_site_monthly.sql' ) );
+		expect( sql ).toContain( 'CAST(NULL AS INT64) AS installs' );
+		for ( const col of [ 'plugin_ai_requests', 'byok_requests', 'byok_failures', 'ollama_requests', 'upgrade_clicks' ] ) {
+			expect( sql ).toContain( `CAST(NULL AS FLOAT64) AS ${ col }` );
+		}
+		expect( sql ).toContain( 'CAST(NULL AS STRING) AS latest_tier' );
+		expect( sql ).toContain( 'FALSE AS has_plugin_statistics' );
+		expect( sql ).toContain( 'TRUE AS has_managed_statistics' );
 	} );
 
 	it( 'funnel_daily derives managed-service use from plugin events, not proxy_requests', () => {

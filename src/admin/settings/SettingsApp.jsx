@@ -47,7 +47,13 @@ export default function SettingsApp() {
 				method: 'POST',
 				data: patch,
 			} );
-			setSettings( ( prev ) => ( { ...prev, ...patch } ) );
+			setSettings( ( prev ) => {
+				const next = { ...prev, ...patch };
+				if ( patch.api_keys && prev?.api_keys ) {
+					next.api_keys = { ...prev.api_keys, ...patch.api_keys };
+				}
+				return next;
+			} );
 			setSaveResult( 'success' );
 			return true;
 		} catch {

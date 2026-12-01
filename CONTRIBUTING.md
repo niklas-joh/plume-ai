@@ -11,6 +11,7 @@
 
 ```bash
 composer install
+composer install --working-dir=plume-pro
 npm install
 npx playwright install chromium
 ```
@@ -59,6 +60,47 @@ The trade-off is that your local wp-env (`localhost:8888`) shows **no Add New / 
 
 > To use your existing blog Docker environment instead, set `WP_BASE_URL=http://localhost:8080` when running Playwright tests.
 
+### Plume Pro (`plume-pro/`)
+
+The repository holds two plugins: the free plugin at the root (slug `plume`, on WordPress.org) and the Plume Pro add-on in `plume-pro/` (slug `plume-pro`, sold and updated through Freemius). Pro has the header `Requires Plugins: plume`, which WordPress matches against folder names, so locally the free plugin must sit in `plugins/plume`, not `plugins/plume-ai`. Map both with `.wp-env.override.json` (CI writes the same file):
+
+```json
+{
+  "plugins": [],
+  "mappings": {
+    "wp-content/plugins/plume": ".",
+    "wp-content/plugins/plume-pro": "./plume-pro"
+  }
+}
+```
+
+Then install Pro's own dependencies (the Freemius SDK, pinned to 2.13.5) and activate both:
+
+```bash
+composer install --working-dir=plume-pro
+```
+
+```bash
+npx wp-env run cli wp plugin activate plume plume-pro
+```
+
+Rules for Pro code:
+
+- Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
+- Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; removing or changing anything needs a new `Api::VERSION_MAJOR`. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
+- Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
+- Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code.
+
+Freemius settings are read from `wp-config.php` until the live product exists. Use the sandbox product while developing, and never commit these values:
+
+```php
+define( 'PLUME_PRO_FS_ID', '12345' );
+define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_...' );
+define( 'PLUME_PRO_FS_SECRET_KEY', 'sk_...' ); // Development only; turns on sandbox mode.
+```
+
+Without them, Plume Pro still boots next to Plume AI but does not start the Freemius SDK. With them, the licence activation screen opens at `wp-admin/admin.php?page=plume-pro` (a page without a menu item), and after activation the Account page appears under the Plume AI menu.
+
 ## Running Checks Locally
 
 ### PHP linting (PHPCS)
@@ -84,10 +126,35 @@ npm run lint:js
 npm run lint:css
 ```
 
+### File names that differ only in case
+Never give two files in one directory names that differ only in case, even with different extensions (`Foo.jsx` next to `foo.js`): macOS and Windows filesystems ignore case, so webpack, Jest and ESLint resolve `./foo` to the wrong file there while Linux CI stays green. `scripts/check-case-collisions.mjs` blocks this and runs before `build`, `start`, `lint:js` and `test:unit-js` (its own tests: `npm run test:scripts`). To fix a collision, rename one file to a different word, not a different case.
+
 ### Unit tests (PHPUnit)
 ```bash
 ./vendor/bin/phpunit tests/Unit/ --colors=always
 ```
+
+### Plume Pro tests and zips
+
+```bash
+./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist
+```
+
+```bash
+PLUME_FREE_DIR=/path/to/released/plume ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist
+```
+
+The second form runs Pro's tests against another copy of the free plugin, as the CI job "Plume Pro against the released Plume AI" does with the latest release tag.
+
+```bash
+bash bin/build-wporg.sh && bash bin/check-wporg-zip.sh dist/plume-*.zip
+```
+
+```bash
+bash bin/build-pro.sh
+```
+
+`build-pro.sh` writes only to `dist-pro/`, so the Pro zip can never be attached to a GitHub release (whose asset glob is `dist/plume-*.zip`), and it fails if the zip contains anything that looks like a Freemius secret key.
 
 ### E2E tests (Playwright)
 ```bash
@@ -150,6 +217,10 @@ When you open a PR against `main`, two workflows run:
 - Lighthouse — front-end performance budget against a wp-env site
 - E2E Playwright tests (runs on `ubuntu-latest` via wp-env)
 - PR screenshots: desktop and phone screenshots of changed screens, posted as a PR comment (review aid, never fails the PR; see "PR screenshots (review aid)" above)
+- PHP integration tests in two cells: `free` and `free+pro` (wp-env with the mappings above). The `free+pro` cell also checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
+- WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code
+
+`ci.yml` also runs Plume Pro's PHPCS, its unit and contract tests, and the same tests against the latest released Plume AI.
 
 ## Required GitHub Secrets
 

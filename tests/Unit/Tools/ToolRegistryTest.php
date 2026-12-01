@@ -158,6 +158,23 @@ class ToolRegistryTest extends TestCase {
 	}
 
 	/**
+	 * The model may only send the featured image when the user asked for its alt text (#1155).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_seo_meta_has_an_optional_describe_image_flag(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$tools = array_column( ( new ToolRegistry() )->get_for_provider( 'claude' ), null, 'name' );
+		$props = $tools['generate_seo_meta']['input_schema']['properties'];
+
+		$this->assertSame( 'boolean', $props['describe_image']['type'] );
+		$this->assertStringContainsString( 'Set to true only when the user asks', $props['describe_image']['description'] );
+		$this->assertSame( [ 'post_id' ], $tools['generate_seo_meta']['input_schema']['required'] );
+	}
+
+	/**
 	 * With the SEO module off, the chat must not offer to write SEO metadata (#1106).
 	 *
 	 * @since NEXT_VERSION

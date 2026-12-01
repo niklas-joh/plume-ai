@@ -97,6 +97,9 @@ function json( status, body, headers = {} ) {
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {Object}  [opts.dashboard]  Extra `plumeDashboard` overrides, merged over DASHBOARD.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
+ * @param {?string} [opts.serverState] State name pinned server-side by the
+ *        visual-state mu-plugin (sent as the `plume_visual_state` cookie, on
+ *        this browser context only).
  * @param {Array<function(URL): boolean>} [opts.block] Same-origin requests to abort,
  *        for core screens whose widgets fetch from wordpress.org server-side.
  * @return {Promise<{seen: string[], violations: string[], aborted: string[], pending: Map<string, number>}>}
@@ -111,6 +114,7 @@ async function prepare(
 		dashboard = {},
 		postLists = null,
 		block = [],
+		serverState = null,
 	}
 ) {
 	const log = { seen: [], violations: [], aborted: [], pending: new Map() };
@@ -132,6 +136,13 @@ async function prepare(
 	page.on( 'request', ( r ) => bump( r, 1 ) );
 	page.on( 'requestfinished', ( r ) => bump( r, -1 ) );
 	page.on( 'requestfailed', ( r ) => bump( r, -1 ) );
+	if ( serverState ) {
+		await page
+			.context()
+			.addCookies( [
+				{ name: 'plume_visual_state', value: serverState, url: origin },
+			] );
+	}
 
 	await page.clock.setFixedTime( new Date( FIXED_NOW ) );
 

@@ -128,6 +128,19 @@ abstract class AbstractProvider implements ProviderInterface {
 	}
 
 	/**
+	 * Default: no image input. Providers whose models can see images override this.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text   Prompt text.
+	 * @param string $mime   Image MIME type.
+	 * @param string $base64 Base64-encoded image bytes.
+	 * @return array<string,mixed>|null Always null here.
+	 */
+	public function image_message( string $text, string $mime, string $base64 ): ?array {
+		return null;
+	}
+
+	/**
 	 * Format the system prompt for transmission to the provider API.
 	 *
 	 * The default returns the plain string, which is correct for OpenAI, Gemini,

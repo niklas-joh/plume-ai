@@ -56,6 +56,29 @@ async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
 }
 
 /**
+ * Captures the PHP-rendered Upgrade page in a state pinned server-side by the
+ * visual-state mu-plugin (the screen id is the state name). The page makes no
+ * Plume REST calls, so no handlers are needed.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id    Screen id and server state.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureUpgrade( { page, baseURL, testInfo }, id, ready ) {
+	const log = await prepare( page, { baseURL, serverState: id } );
+	await page.goto( `${ ADMIN }plume-upgrade` );
+	await expect(
+		page.locator( '#plume-upgrade .plume-upgrade-card' )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	await ready( page );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Chat mocks shared by every chat state; `messageReply` decides the state.
  *
  * @param {?Object} messageReply Response for POST …/messages, or null for none.
@@ -540,6 +563,37 @@ const CAPTURE = {
 				await expect(
 					page.locator( '.plume-usage__breakdown' )
 				).toHaveCount( 0 );
+			}
+		);
+	},
+
+	async upgrade( args ) {
+		await captureUpgrade( args, 'upgrade', async ( page ) => {
+			const table = page.locator( '#plume-upgrade .form-table' );
+			await expect( table ).toContainText( 'Free' );
+			await expect(
+				table
+					.locator( 'tr' )
+					.filter( { hasText: 'Service connection' } )
+					.locator( '.plume-status--active' )
+			).toContainText( 'Connected' );
+			await expect( table ).toContainText( '37 / 100' );
+		} );
+	},
+
+	async 'upgrade-out-of-credits'( args ) {
+		await captureUpgrade(
+			args,
+			'upgrade-out-of-credits',
+			async ( page ) => {
+				const table = page.locator( '#plume-upgrade .form-table' );
+				await expect( table ).toContainText( '100 / 100' );
+				await expect(
+					table
+						.locator( 'tr' )
+						.filter( { hasText: 'Credits remaining' } )
+						.locator( 'td' )
+				).toHaveText( '0' );
 			}
 		);
 	},

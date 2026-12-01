@@ -103,6 +103,27 @@ jobs:
             --description "Not auto-fixed: needs a human (reason is in the issue body)" \
             --repo "$REPO" 2>/dev/null || true
 
+      - name: Choose review model (Opus for T2, Sonnet otherwise)
+        # Aliases, not pinned IDs: `opus`/`sonnet` always resolve to the latest model.
+        # T2 = PR labelled risk:t2 OR touching money/auth/data/CI paths (path check
+        # covers the race where the label is added just after the PR opens).
+        id: model
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr_context.outputs.pr_number }}
+        run: |
+          labels=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/labels" --jq '[.[].name] | join(",")')
+          sensitive=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename' \
+            | grep -cE '^(includes/(Payments|Tiers|Proxy|DB)/|plume-proxy/src/(auth|credits|registration|signature)\.ts$|\.github/workflows/)' || true)
+          if [[ ",${labels}," == *",risk:t2,"* || "${sensitive}" -gt 0 ]]; then
+            echo "model=opus" >> "$GITHUB_OUTPUT"
+            echo "::notice::T2 or sensitive paths (${sensitive} files) — reviewing with Opus"
+          else
+            echo "model=sonnet" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run Claude Code Review
         if: steps.guard.outputs.skip != 'true'
         id: claude-review
@@ -286,7 +307,7 @@ jobs:
 
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://docs.claude.com/en/docs/claude-code/sdk#command-line for available options
-          claude_args: "--model claude-opus-4-8 --allowedTools Bash(gh:*),Read,Glob,Grep"
+          claude_args: "--model ${{ steps.model.outputs.model }} --allowedTools Bash(gh:*),Read,Glob,Grep"
 
       - name: Collect review issues (deterministic)
         # No LLM: queue = every open code-review issue for this PR minus those

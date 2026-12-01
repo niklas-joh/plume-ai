@@ -66,6 +66,14 @@ final class WorkerConfig {
 	private static array $memo = [];
 
 	/**
+	 * Memo key for the unguarded fetch_current() result. Not a tier slug, so it can
+	 * never collide with a tier-guarded entry.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const ANY_TIER = '*';
+
+	/**
 	 * Fetch the Worker's config for this site, memoised per request.
 	 *
 	 * Bearer-authenticated with the site's own token; the Worker resolves the tier
@@ -94,6 +102,27 @@ final class WorkerConfig {
 	}
 
 	/**
+	 * Fetch the Worker's config for this site without a tier guard, memoised per request.
+	 *
+	 * The tier-guarded fetch() discards a response whose `tier` differs from the caller's, as its
+	 * callers cache the result under that tier. Tier sync needs the opposite: it reads
+	 * the tier the Worker holds precisely to find out whether it differs from the local
+	 * one. The body is still Bearer-authenticated with the site's own token.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>|null Decoded response body, or null when the site is
+	 *                                   unregistered, the request fails or the body is not
+	 *                                   a JSON array.
+	 */
+	public static function fetch_current(): ?array {
+		if ( ! array_key_exists( self::ANY_TIER, self::$memo ) ) {
+			self::$memo[ self::ANY_TIER ] = self::request( null );
+		}
+
+		return self::$memo[ self::ANY_TIER ];
+	}
+
+	/**
 	 * Clear the per-request memo.
 	 *
 	 * Production code never needs this (the memo lives for one PHP request); it exists
@@ -110,10 +139,12 @@ final class WorkerConfig {
 	 * Perform the live `/v1/config` HTTP request and validate the response.
 	 *
 	 * @since 2.1.0
-	 * @param string $tier Tier slug the response's `tier` field must match.
+	 * @since NEXT_VERSION Accepts null to skip the tier check.
+	 * @param string|null $tier Tier slug the response's `tier` field must match, or null
+	 *                          to accept any tier.
 	 * @return array<string, mixed>|null Decoded response body, or null on any failure.
 	 */
-	private static function request( string $tier ): ?array {
+	private static function request( ?string $tier ): ?array {
 		$token = SiteRegistration::get_site_token();
 		if ( '' === $token ) {
 			return null;
@@ -136,7 +167,7 @@ final class WorkerConfig {
 			return null;
 		}
 
-		if ( ! isset( $body['tier'] ) || $tier !== $body['tier'] ) {
+		if ( null !== $tier && ( ! isset( $body['tier'] ) || $tier !== $body['tier'] ) ) {
 			return null;
 		}
 

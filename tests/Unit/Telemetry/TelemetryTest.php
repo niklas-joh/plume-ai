@@ -285,10 +285,9 @@ class TelemetryTest extends TestCase {
 		$props = Telemetry::heartbeat_props( [ 'last_ai_at' => time() - DAY_IN_SECONDS - 5 ] );
 
 		$this->assertSame(
-			[ 'tier', 'providers', 'wp_version', 'php_version', 'locale', 'days_since_activation', 'days_since_last_ai', 'site_key' ],
+			[ 'tier', 'providers', 'wp_version', 'php_version', 'locale', 'days_since_activation', 'days_since_last_ai' ],
 			array_keys( $props )
 		);
-		$this->assertSame( 'example.com/blog', $props['site_key'] );
 		$this->assertSame( 'free', $props['tier'] );
 		$this->assertSame( 'ollama', $props['providers'] );
 		$this->assertSame( '6.7', $props['wp_version'] );
@@ -301,20 +300,32 @@ class TelemetryTest extends TestCase {
 		$this->assertSame( -1, $props['days_since_last_ai'] );
 	}
 
-	public function test_heartbeat_leaves_out_site_key_when_home_url_cannot_be_normalised(): void {
-		TelemetryHarness::install();
-		Functions\when( 'home_url' )->justReturn( '' );
-		$this->assertArrayNotHasKey( 'site_key', Telemetry::heartbeat_props( [] ) );
-	}
-
-	public function test_sent_heartbeat_carries_the_site_key(): void {
+	public function test_sent_heartbeat_never_carries_a_site_address(): void {
 		$h = TelemetryHarness::install();
 		$h->consent_yes();
 		Telemetry::send();
 		$events = $h->sent_bodies()[0]['events'];
 		$beats  = array_values( array_filter( $events, fn( $e ) => 'heartbeat' === $e['name'] ) );
 		$this->assertCount( 1, $beats );
-		$this->assertSame( 'example.com/blog', $beats[0]['site_key'] );
+		$this->assertArrayNotHasKey( 'site_key', $beats[0] );
+		$raw = $h->posts[0]['args']['body'];
+		$this->assertStringNotContainsString( 'example.com', $raw );
+		$this->assertStringNotContainsString( (string) wp_json_encode( home_url() ), $raw );
+		$this->assertStringNotContainsString( home_url(), $raw );
+	}
+
+	public function test_post_sends_a_neutral_user_agent_and_no_site_url(): void {
+		$h = TelemetryHarness::install();
+		$h->consent_yes();
+		Telemetry::send();
+		$this->assertNotEmpty( $h->posts );
+		foreach ( $h->posts as $post ) {
+			$this->assertSame( 'Plume/' . PLUME_VERSION, $post['args']['user-agent'] );
+			$this->assertSame( [ 'Content-Type' => 'application/json' ], $post['args']['headers'] );
+			$body = json_decode( $post['args']['body'], true );
+			$this->assertSame( [ 'schema', 'install_id', 'plugin_version', 'events' ], array_keys( $body ) );
+			$this->assertSame( 2, $body['schema'] );
+		}
 	}
 
 	// ── Deactivation and schedule ─────────────────────────────────────────────

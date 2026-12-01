@@ -173,9 +173,9 @@ describe( 'FirstResult', () => {
 		expect( cta.getAttribute( 'aria-label' ) ).toBeNull();
 	} );
 
-	it( 'calls onPrimaryAction on the click without blocking navigation', async () => {
-		const onPrimaryAction = jest.fn();
-		await render( { onPrimaryAction } );
+	it( 'calls onStepClick for the primary link without blocking navigation', async () => {
+		const onStepClick = jest.fn();
+		await render( { onStepClick } );
 		let allowed;
 		await act( async () => {
 			allowed = link( 'Write SEO fields for this post →' ).dispatchEvent(
@@ -185,28 +185,33 @@ describe( 'FirstResult', () => {
 				} )
 			);
 		} );
-		expect( onPrimaryAction ).toHaveBeenCalledTimes( 1 );
+		expect( onStepClick ).toHaveBeenCalledTimes( 1 );
+		expect( onStepClick ).toHaveBeenCalledWith( 'seo', { primary: true } );
 		expect( allowed ).toBe( true );
 	} );
 
-	it( 'calls onDashboard from Go to Dashboard', async () => {
-		const onDashboard = jest.fn();
-		await render( { onDashboard } );
+	it( 'calls onDashboard from Go to Dashboard, after recording the step', async () => {
+		const order = [];
+		const onDashboard = jest.fn( () => order.push( 'dashboard' ) );
+		const onStepClick = jest.fn( ( step ) => order.push( `step:${ step }` ) );
+		await render( { onDashboard, onStepClick } );
 		await act( async () => {
 			button( 'Go to Dashboard' ).click();
 		} );
 		expect( onDashboard ).toHaveBeenCalledTimes( 1 );
+		expect( onStepClick ).toHaveBeenCalledWith( 'dashboard' );
+		expect( order ).toEqual( [ 'step:dashboard', 'dashboard' ] );
 	} );
 
 	it( 'falls back to Open Chat when the gaps are unavailable', async () => {
-		const onPrimaryAction = jest.fn();
+		const onStepClick = jest.fn();
 		useContentGaps.mockReturnValue( {
 			status: 'error',
 			data: null,
 			error: { code: 'plume_invalid_content_gaps' },
 			retry: jest.fn(),
 		} );
-		await render( { onPrimaryAction } );
+		await render( { onStepClick } );
 		expect( container.querySelector( 'h2' ).textContent ).toBe(
 			"You're all set"
 		);
@@ -215,7 +220,8 @@ describe( 'FirstResult', () => {
 		await act( async () => {
 			chat.click();
 		} );
-		expect( onPrimaryAction ).toHaveBeenCalledTimes( 1 );
+		expect( onStepClick ).toHaveBeenCalledTimes( 1 );
+		expect( onStepClick ).toHaveBeenCalledWith( 'chat', { primary: true } );
 		expect( button( 'Go to Dashboard' ) ).toBeDefined();
 	} );
 
@@ -235,6 +241,25 @@ describe( 'FirstResult', () => {
 			'Open Chat →',
 		] );
 		expect( actions[ 0 ].href ).toBe( URLS.generator );
+	} );
+
+	it( 'records the Generator as primary and Open Chat as a plain step', async () => {
+		useContentGaps.mockReturnValue(
+			readyGaps( { total: 0, count: 0, firstPost: null } )
+		);
+		const onStepClick = jest.fn();
+		await render( { onStepClick } );
+		const [ primary, chat ] = container.querySelectorAll(
+			'.plume-ob-result__actions a'
+		);
+		await act( async () => {
+			primary.click();
+			chat.click();
+		} );
+		expect( onStepClick.mock.calls ).toEqual( [
+			[ 'generator', { primary: true } ],
+			[ 'chat' ],
+		] );
 	} );
 
 	it( 'says the posts are in good shape only when all are clear', async () => {

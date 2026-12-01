@@ -1,18 +1,20 @@
-import { useState } from '@wordpress/element';
+import { useState, useRef, createInterpolateElement } from '@wordpress/element';
 import {
 	SelectControl,
 	TextControl,
 	Button,
 	Notice,
+	Modal,
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 
+// `envVar` mirrors ProviderSettings::ENV_VARS.
 const API_KEY_PROVIDERS = [
-	{ id: 'claude', label: 'Claude (Anthropic)' },
-	{ id: 'openai', label: 'OpenAI' },
-	{ id: 'gemini', label: 'Google Gemini' },
+	{ id: 'claude', label: 'Claude (Anthropic)', envVar: 'CLAUDE_API_KEY' },
+	{ id: 'openai', label: 'OpenAI', envVar: 'OPENAI_API_KEY' },
+	{ id: 'gemini', label: 'Google Gemini', envVar: 'GEMINI_API_KEY' },
 ];
 
 const PROVIDER_OPTIONS = [
@@ -44,28 +46,42 @@ const IMAGE_PROVIDER_OPTIONS = [
  * A listed-out provider is disabled in the default-provider select unless the site has
  * its own key for it, and a notice explains why when it is the stored default.
  *
+ * `settings.api_key_sources` says where each key comes from ('env', 'stored' or '').
+ * A saved key can be removed after confirmation; a key set by a server environment
+ * variable cannot be changed here, so its field is disabled and says so.
+ *
  * @param {Object}    props
  * @param {Object}    props.settings                    Full settings object from the REST API.
  * @param {?string[]} props.settings.managed_providers  Provider slugs served by the Plume service, or null for no restriction.
+ * @param {Object}    props.settings.api_key_sources    Key source per provider slug: 'env', 'stored' or ''.
  * @param {Function}  props.saveSettings                Persists a partial settings patch via POST.
  * @param {boolean}   props.isSaving                    True while a save request is in flight.
  * @return {ReactElement}
  */
 export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const apiKeys = settings?.api_keys ?? {};
+	const keySources = settings?.api_key_sources ?? {};
 	const [ dirty, setDirty ] = useState( {} ); // { [provider]: string }
+	// Local mask overrides: after a save, store '••••••' here so the plaintext
+	// never lingers in shared settings state between re-renders.
+	const [ overrideMasks, setOverrideMasks ] = useState( {} ); // { [provider]: '••••••' }
+	const effectiveApiKeys = { ...apiKeys, ...overrideMasks };
 	// Per-provider result of the last save: { type: 'success'|'warning'|'error', text }.
 	const [ keyStatus, setKeyStatus ] = useState( {} );
 	// Slug of the provider whose key is being checked right now, or null.
 	const [ verifying, setVerifying ] = useState( null );
+	// Slug of the provider whose key removal is awaiting confirmation, or null.
+	const [ confirmingRemove, setConfirmingRemove ] = useState( null );
+	// Key inputs by provider slug; focus moves here once the Remove button is gone.
+	const keyInputs = useRef( {} );
 
 	const managed = settings?.managed_providers;
-	// `apiKeys[ id ]` is a mask string when a key is set (SettingsRestController).
+	// `effectiveApiKeys[ id ]` is a mask string when a key is set (SettingsRestController).
 	const needsOwnKey = ( id ) =>
 		Array.isArray( managed ) &&
 		MANAGED_CAPABLE.includes( id ) &&
 		! managed.includes( id ) &&
-		! apiKeys[ id ];
+		! effectiveApiKeys[ id ];
 	const providerOptions = PROVIDER_OPTIONS.map( ( option ) =>
 		needsOwnKey( option.value )
 			? {
@@ -83,7 +99,9 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const defaultProviderName = PROVIDER_OPTIONS.find(
 		( option ) => option.value === defaultProvider
 	)?.label;
-	const hasAnyOwnKey = MANAGED_CAPABLE.some( ( id ) => !! apiKeys[ id ] );
+	const hasAnyOwnKey = MANAGED_CAPABLE.some(
+		( id ) => !! effectiveApiKeys[ id ]
+	);
 
 	function handleKeyChange( provider, value ) {
 		setDirty( ( prev ) => ( { ...prev, [ provider ]: value } ) );
@@ -100,7 +118,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	 * failure to the user's next chat, far from where it can be fixed. When the
 	 * check itself cannot run (provider outage, rate limit, network), the key is
 	 * stored anyway and the user is told it is unverified, so a provider hiccup
-	 * never blocks setup. An empty value removes the key and needs no check.
+	 * never blocks setup.
 	 *
 	 * @param {string} provider Provider slug (claude, openai or gemini).
 	 * @param {string} label    Provider name shown in messages.
@@ -112,56 +130,50 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 
 		setStatus( provider, null );
 
-		if ( value !== '' ) {
-			setVerifying( provider );
-			try {
-				await apiFetch( {
-					path: '/plume/v1/test-key',
-					method: 'POST',
-					data: { provider, api_key: value },
-				} );
-			} catch ( e ) {
-				if ( e?.code === 'invalid_key' ) {
-					setVerifying( null );
-					setStatus( provider, {
-						type: 'error',
-						text: sprintf(
-							/* translators: 1: AI provider name, e.g. "OpenAI". 2: error message from that provider. */
-							__(
-								'%1$s rejected this key, so it was not saved: %2$s',
-								'plume'
-							),
-							label,
-							getErrorMessage(
-								e,
-								__( 'Invalid API key.', 'plume' )
-							)
+		setVerifying( provider );
+		try {
+			await apiFetch( {
+				path: '/plume/v1/test-key',
+				method: 'POST',
+				data: { provider, api_key: value },
+			} );
+		} catch ( e ) {
+			if ( e?.code === 'invalid_key' ) {
+				setVerifying( null );
+				setStatus( provider, {
+					type: 'error',
+					text: sprintf(
+						/* translators: 1: AI provider name, e.g. "OpenAI". 2: error message from that provider. */
+						__(
+							'%1$s rejected this key, so it was not saved: %2$s',
+							'plume'
 						),
-					} );
-					return;
-				}
-				unverified = true;
+						label,
+						getErrorMessage( e, __( 'Invalid API key.', 'plume' ) )
+					),
+				} );
+				return;
 			}
-			setVerifying( null );
+			unverified = true;
 		}
+		setVerifying( null );
 
 		const saved = await saveSettings( {
-			api_keys: { ...apiKeys, [ provider ]: value },
+			api_keys: { [ provider ]: value },
 		} );
 		// SettingsApp reports a failed save in its own notice.
 		if ( saved === false ) {
 			return;
 		}
 
+		// Replace plaintext in shared state with the mask so it doesn't linger.
+		setOverrideMasks( ( prev ) => ( { ...prev, [ provider ]: '••••••' } ) );
 		setDirty( ( prev ) => {
 			const next = { ...prev };
 			delete next[ provider ];
 			return next;
 		} );
 
-		if ( value === '' ) {
-			return;
-		}
 		setStatus(
 			provider,
 			unverified
@@ -181,6 +193,44 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						text: __( 'Key verified and saved.', 'plume' ),
 					}
 		);
+	}
+
+	/**
+	 * Removes a saved API key once the user has confirmed it.
+	 *
+	 * An empty value is the REST API's removal signal. Focus moves to the key
+	 * field because the Remove button that had it disappears with the key.
+	 *
+	 * @param {string} provider Provider slug (claude, openai or gemini).
+	 * @return {Promise<void>}
+	 */
+	async function handleRemoveKey( provider ) {
+		setConfirmingRemove( null );
+		setStatus( provider, null );
+
+		const saved = await saveSettings( {
+			api_keys: { [ provider ]: '' },
+		} );
+		// SettingsApp reports a failed save in its own notice.
+		if ( saved === false ) {
+			return;
+		}
+
+		setOverrideMasks( ( prev ) => {
+			const next = { ...prev };
+			delete next[ provider ];
+			return next;
+		} );
+		setDirty( ( prev ) => {
+			const next = { ...prev };
+			delete next[ provider ];
+			return next;
+		} );
+		setStatus( provider, {
+			type: 'success',
+			text: __( 'Key removed.', 'plume' ),
+		} );
+		keyInputs.current[ provider ]?.focus();
 	}
 
 	function saveLabel( provider ) {
@@ -273,53 +323,135 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 					{ __( 'API Keys', 'plume' ) }
 				</h3>
 
-				{ API_KEY_PROVIDERS.map( ( { id, label } ) => (
-					<div
-						key={ id }
-						className="plume-field-row plume-field-row--key"
+				{ API_KEY_PROVIDERS.map( ( { id, label, envVar } ) => {
+					const isEnvKey = keySources[ id ] === 'env';
+					return (
+						<div
+							key={ id }
+							className="plume-field-row plume-field-row--key"
+						>
+							<div className="plume-field-input-group">
+								<TextControl
+									ref={ ( el ) => {
+										keyInputs.current[ id ] = el;
+									} }
+									label={ label }
+									type="password"
+									value={ dirty[ id ] ?? '' }
+									placeholder={
+										effectiveApiKeys[ id ]
+											? '••••••••••••'
+											: __( 'Enter API key…', 'plume' )
+									}
+									onChange={ ( val ) =>
+										handleKeyChange( id, val )
+									}
+									disabled={ isEnvKey }
+									help={
+										isEnvKey
+											? createInterpolateElement(
+													sprintf(
+														/* translators: %s: environment variable name, e.g. "OPENAI_API_KEY". */
+														__(
+															'Set by the server (<code>%s</code>). Remove it there to change it.',
+															'plume'
+														),
+														envVar
+													),
+													{ code: <code /> }
+												)
+											: undefined
+									}
+									autoComplete="new-password"
+									__nextHasNoMarginBottom
+								/>
+								<Button
+									variant="primary"
+									disabled={
+										isSaving ||
+										verifying !== null ||
+										( dirty[ id ] ?? '' ).trim() === ''
+									}
+									onClick={ () => handleSaveKey( id, label ) }
+								>
+									{ saveLabel( id ) }
+								</Button>
+								{ effectiveApiKeys[ id ] && ! isEnvKey && (
+									<Button
+										variant="secondary"
+										isDestructive
+										label={ sprintf(
+											/* translators: %s: AI provider name, e.g. "OpenAI". */
+											__( 'Remove %s key', 'plume' ),
+											label
+										) }
+										showTooltip={ false }
+										disabled={
+											isSaving || verifying !== null
+										}
+										onClick={ () =>
+											setConfirmingRemove( id )
+										}
+									>
+										{ __( 'Remove key', 'plume' ) }
+									</Button>
+								) }
+							</div>
+							{ keyStatus[ id ] && (
+								<p
+									className={ `plume-key-status plume-key-status--${ keyStatus[ id ].type }` }
+									role={
+										keyStatus[ id ].type === 'error'
+											? 'alert'
+											: 'status'
+									}
+								>
+									{ keyStatus[ id ].text }
+								</p>
+							) }
+						</div>
+					);
+				} ) }
+
+				{ confirmingRemove && (
+					// Stable Modal rather than __experimentalConfirmDialog, which the
+					// @wordpress/no-unsafe-wp-apis lint rule disallows.
+					<Modal
+						title={ __( 'Remove API key?', 'plume' ) }
+						onRequestClose={ () => setConfirmingRemove( null ) }
+						size="small"
 					>
-						<div className="plume-field-input-group">
-							<TextControl
-								label={ label }
-								type="password"
-								value={ dirty[ id ] ?? '' }
-								placeholder={
-									apiKeys[ id ]
-										? '••••••••••••'
-										: __( 'Enter API key…', 'plume' )
-								}
-								onChange={ ( val ) =>
-									handleKeyChange( id, val )
-								}
-								autoComplete="new-password"
-								__nextHasNoMarginBottom
-							/>
+						<p>
+							{ sprintf(
+								/* translators: %1$s: AI provider name, e.g. "OpenAI". */
+								__(
+									'Remove the saved %1$s API key? Plume will stop using your own key for %1$s until you add a new one.',
+									'plume'
+								),
+								API_KEY_PROVIDERS.find(
+									( p ) => p.id === confirmingRemove
+								)?.label
+							) }
+						</p>
+						<div className="plume-modal-actions">
+							<Button
+								variant="tertiary"
+								onClick={ () => setConfirmingRemove( null ) }
+							>
+								{ __( 'Cancel', 'plume' ) }
+							</Button>
 							<Button
 								variant="primary"
-								disabled={
-									isSaving ||
-									verifying !== null ||
-									dirty[ id ] === undefined
+								isDestructive
+								onClick={ () =>
+									handleRemoveKey( confirmingRemove )
 								}
-								onClick={ () => handleSaveKey( id, label ) }
 							>
-								{ saveLabel( id ) }
+								{ __( 'Remove key', 'plume' ) }
 							</Button>
 						</div>
-						{ keyStatus[ id ] && (
-							<p
-								className={ `plume-key-status plume-key-status--${ keyStatus[ id ].type }` }
-								role={
-									keyStatus[ id ].type === 'error'
-										? 'alert'
-										: 'status'
-								}
-							>
-								{ keyStatus[ id ].text }
-							</p>
-						) }
-					</div>
-				) ) }
+					</Modal>
+				) }
 			</section>
 
 			{ /* Ollama URL */ }

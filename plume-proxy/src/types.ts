@@ -7,7 +7,6 @@ export interface Env {
 	/**
 	 * Workers Analytics Engine dataset for opt-in plugin usage events (`/v1/events`).
 	 * Optional: an absent binding keeps the endpoint answering 202 while writing nothing.
-	 * Linked to PLUME_METRICS per site through the heartbeat site_key (blob19).
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -33,6 +32,39 @@ export interface Env {
 	// PROXY_SIGNATURE_SECRET intentionally removed — replaced by site token Bearer auth.
 	/** Present only in non-production environments; gates /dev/* endpoints to return 404 in production. */
 	DEV_ENDPOINTS_ENABLED?: string;
+	/**
+	 * Freemius product (plugin) id of Plume Pro. Webhooks for any other product are
+	 * refused. Absent means the Freemius route answers 503 (not configured).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_PRODUCT_ID?: string;
+	/**
+	 * Freemius product secret key (secret). Verifies the webhook `X-Signature`.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_SECRET_KEY?: string;
+	/**
+	 * Product-scoped Freemius API Bearer token (secret). Reads licences and installs.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_API_TOKEN?: string;
+	/**
+	 * How Freemius webhooks are handled. Only `shadow` (log, write nothing) exists so
+	 * far; absent means `shadow`, and any other value makes the route answer 503.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_MODE?: string;
+	/**
+	 * `'1'` only on the dev Worker: accept Freemius sandbox events. Anywhere else
+	 * events recognised as sandbox are acknowledged and ignored.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_ACCEPT_SANDBOX?: string;
 }
 
 /** Tiers handled by this proxy (rate-limited and counted). */

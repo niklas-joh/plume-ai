@@ -56,7 +56,7 @@ Use for: verifying REST route registration, block type availability via the API,
 
 ```bash
 # Source credentials from .env
-PROJECT_ROOT="/Users/niklas/Documents/Homepages/blog.njohansson.eu"
+PROJECT_ROOT="$(git rev-parse --show-toplevel)"
 set -a && source "${PROJECT_ROOT}/.env" && set +a
 
 # Verify user identity
@@ -102,7 +102,7 @@ All screenshots MUST be saved to `.artifacts/screenshots/`. Never save to the re
 
 Ensure the directory exists before saving:
 ```bash
-mkdir -p /Users/niklas/Documents/Homepages/blog.njohansson.eu/.artifacts/screenshots
+mkdir -p "$(git rev-parse --show-toplevel)/.artifacts/screenshots"
 ```
 
 Naming: `{timestamp}-{context}-{breakpoint}.{ext}` — timestamp first for chronological sorting
@@ -178,12 +178,10 @@ This gate is non-negotiable. A single error in a shared template part (e.g. head
 
 Also run the pre-commit lint checks before approving:
 ```bash
-grep -rn "position:sticky" /Users/niklas/Documents/Homepages/blog.njohansson.eu/wp-content/themes/nj-theme/parts/ \
-  /Users/niklas/Documents/Homepages/blog.njohansson.eu/wp-content/themes/nj-theme/templates/
-grep -rn "is-position-sticky" /Users/niklas/Documents/Homepages/blog.njohansson.eu/wp-content/themes/nj-theme/parts/ \
-  /Users/niklas/Documents/Homepages/blog.njohansson.eu/wp-content/themes/nj-theme/templates/
-grep -rn 'style="gap:' /Users/niklas/Documents/Homepages/blog.njohansson.eu/wp-content/themes/nj-theme/parts/ \
-  /Users/niklas/Documents/Homepages/blog.njohansson.eu/wp-content/themes/nj-theme/templates/
+THEME_DIR="$(git rev-parse --show-toplevel)/wp-content/themes/nj-theme"
+grep -rn "position:sticky" "$THEME_DIR/parts/" "$THEME_DIR/templates/"
+grep -rn "is-position-sticky" "$THEME_DIR/parts/" "$THEME_DIR/templates/"
+grep -rn 'style="gap:' "$THEME_DIR/parts/" "$THEME_DIR/templates/"
 ```
 Any match inside HTML content (not inside a `<!-- wp:... -->` comment) is an automatic FAIL.
 

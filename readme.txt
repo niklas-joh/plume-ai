@@ -55,6 +55,7 @@ The plugin then sends, about once an hour in the background, statistics linked t
 * which AI provider types are set up (never keys);
 * which setup steps were viewed or completed;
 * clicks on upgrade links (where in the plugin);
+* clicks on suggested next steps, the dashboard content summary and Plume commands (which step, and where in the plugin);
 * a daily check-in, which includes the site address, and deactivation;
 * for each AI request: the time, feature and the plugin screen it was used from, provider, a known model name (custom and Ollama models are sent as "custom"), whether it used the managed service, your own key or Ollama, success or a fixed error category, HTTP status, response time, retry count, token or image counts, and a random ID per request group. Token counts for managed-service requests are left out while "Share managed-service request statistics" is off.
 
@@ -121,6 +122,54 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 6. Settings: choose your default AI and image providers, or add your own API keys.
 
 == Changelog ==
+
+= 2.3.0 =
+
+**New features**
+
+* Suggest next steps after Chat changes a post
+* Add Plume to the WordPress command palette
+* Count posts that need SEO fields or a featured image
+* Show when credits reset and warn before the limit
+* Brief the site's content gaps with a next step
+* End every result with a next step
+* End setup with a first result on the user's own posts
+* Let site owners turn off managed-service usage statistics
+* Shared header on the Upgrade page and a scoped editor sidebar
+* Show what each month produced, per feature
+
+**Bug fixes**
+
+* Gate the Upgrade screen and honour the SEO and Images toggles
+* Stop Chat shifting under iOS Safari and make SEO fields readable
+* Replace retired OpenAI models
+* Drop stale seo_status object cache in get_seo_status
+* Show the site-wide credit total the Worker enforces
+
+= 2.2.0 =
+
+**New features**
+
+* Make Plume usable on phones
+* Smoother composing, waiting, retry and copy in Chat
+* One page header and layout across Plume screens
+* Page header on dashboard and chat, 14px base text
+* Show human model and plan names instead of ids
+
+**Bug fixes**
+
+* Give the block-editor sidebar clear feedback
+* Show real error messages, credit notices and API key problems
+* Give long drafts time to finish
+* Translate the admin and editor screens
+* Register the Usage screen so it can be opened
+* Apply the site voice saved in Settings
+
+= 2.1.0 =
+
+**New features**
+
+* Show only enabled managed providers from the Worker config
 
 = 2.0.0 =
 First release on WordPress.org.

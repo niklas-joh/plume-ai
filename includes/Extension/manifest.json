@@ -1,0 +1,29 @@
+{
+	"api_major": 1,
+	"capabilities": [
+		"registration.ensure",
+		"tier.sync"
+	],
+	"php": {
+		"class": "Plume\\Extension\\Api",
+		"constants": [
+			"CAPABILITIES",
+			"VERSION_MAJOR"
+		],
+		"methods": {
+			"ensure_registered": "ensure_registered(): ?WP_Error",
+			"site_token": "site_token(): string",
+			"supports": "supports(string $capability): bool",
+			"sync_tier": "sync_tier(): WP_Error|string"
+		},
+		"hooks": {
+			"LOADED": {
+				"name": "plume_loaded",
+				"type": "action",
+				"args": [
+					"string $version"
+				]
+			}
+		}
+	}
+}

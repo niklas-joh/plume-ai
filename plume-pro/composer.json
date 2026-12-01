@@ -1,0 +1,26 @@
+{
+  "name": "njohansson/plume-pro",
+  "description": "Plume Pro add-on for Plume AI",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=8.1",
+    "freemius/wordpress-sdk": "2.13.5"
+  },
+  "autoload": {
+    "psr-4": {
+      "Plume\\Pro\\": "includes/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Plume\\Pro\\Tests\\": "tests/"
+    }
+  },
+  "config": {
+    "platform": {
+      "php": "8.1.99"
+    },
+    "sort-packages": true
+  }
+}

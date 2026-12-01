@@ -694,6 +694,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/scripts
+            .github/gallery
             tests/E2E/playwright/visual/screens.json
           sparse-checkout-cone-mode: false
 

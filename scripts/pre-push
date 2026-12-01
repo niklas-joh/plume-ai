@@ -17,6 +17,15 @@ echo "Running pre-push checks..."
   exit 1
 }
 
+# phpstan.neon scans the Freemius SDK in plume-pro/vendor, so install Pro's dependencies first.
+if [ ! -d plume-pro/vendor/freemius/wordpress-sdk ]; then
+  echo "Installing Plume Pro dependencies for PHPStan (composer install --working-dir=plume-pro)..."
+  composer install --working-dir=plume-pro --no-interaction --quiet || {
+    echo "Could not install Plume Pro dependencies. Run: composer install --working-dir=plume-pro"
+    exit 1
+  }
+fi
+
 ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G || {
   echo "PHPStan failed. Fix type errors before pushing."
   exit 1

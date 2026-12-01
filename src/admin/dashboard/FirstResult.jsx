@@ -5,7 +5,7 @@ import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { useContentGaps } from '../../shared/contentGaps';
 import { formatCreditsReset } from '../../shared/credits';
 import { NEXT_STEP } from '../../shared/telemetry';
-import { pickFirstResult } from './firstResult';
+import { pickFirstResult } from './firstResultState';
 
 // Written in describeResult()'s chat action and on the render's secondary link.
 const OPEN_CHAT_LABEL = __( 'Open Chat →', 'plume' );

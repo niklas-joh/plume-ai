@@ -63,6 +63,17 @@ namespace_id = "1102"
 # wrangler secret put LS_PRO_ANNUAL_VARIANT_ID     ← LemonSqueezy: Products → Plume Pro → Variants
 # PROXY_SIGNATURE_SECRET is no longer used — can be deleted:
 # wrangler secret delete PROXY_SIGNATURE_SECRET
+#
+# Freemius (Plume Pro). Secrets, set per environment, never committed:
+# wrangler secret put FREEMIUS_SECRET_KEY    (Plume Pro product secret key; signs webhooks)
+# wrangler secret put FREEMIUS_API_TOKEN     (product-scoped API Bearer token)
+# Setup steps: README.md, "Freemius webhooks (shadow mode)".
+
+[vars]
+# Only "shadow" is supported: log events, call the Freemius API once, write nothing.
+FREEMIUS_MODE = "shadow"
+# Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
+# FREEMIUS_PRODUCT_ID = ""
 
 # ── Dev environment ───────────────────────────────────────────────────────────
 # Deployed separately as "plume-proxy-dev" — exposes /dev/* endpoints.
@@ -79,6 +90,8 @@ namespace_id = "1102"
 #      wrangler secret put LS_WEBHOOK_SECRET --env dev
 #      wrangler secret put LS_PRO_MONTHLY_VARIANT_ID --env dev
 #      wrangler secret put LS_PRO_ANNUAL_VARIANT_ID --env dev
+#      wrangler secret put FREEMIUS_SECRET_KEY --env dev
+#      wrangler secret put FREEMIUS_API_TOKEN --env dev
 #   3. npm run deploy:dev
 #      → Cloudflare will print the dev Worker URL (e.g. plume-proxy-dev.<account>.workers.dev)
 #   4. Set that URL as the proxy endpoint in your localhost + staging WP installs
@@ -87,6 +100,11 @@ name = "plume-proxy-dev"
 
 [env.dev.vars]
 DEV_ENDPOINTS_ENABLED = "1"
+# Vars are not inherited by environments, so the Freemius ones are repeated here.
+FREEMIUS_MODE = "shadow"
+# Sandbox events are accepted on the dev Worker only.
+FREEMIUS_ACCEPT_SANDBOX = "1"
+# FREEMIUS_PRODUCT_ID = ""
 
 [[env.dev.kv_namespaces]]
 binding = "USAGE_KV"

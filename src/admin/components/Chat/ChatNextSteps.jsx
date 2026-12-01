@@ -1,7 +1,7 @@
 import NextSteps from '../../../shared/NextSteps';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import { recordNextStepClick } from '../../../shared/telemetry';
-import { stepsForAction } from './chatNextSteps';
+import { stepsForAction } from './chatPostActions';
 
 /**
  * Next steps under a Chat reply, one group per post the reply changed.

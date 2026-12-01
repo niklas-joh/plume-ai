@@ -262,4 +262,245 @@ class SeoGenerateTest extends IntegrationTestCase {
 			'alt_text must be written to _wp_attachment_image_alt on the featured image'
 		);
 	}
+
+	/**
+	 * Roles and featured image set-ups that must all save the alt text (#1155).
+	 *
+	 * The image is either attached to the post, unattached, or created by a real
+	 * upload, so the save path is checked for each way an image reaches a post.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function alt_text_save_variants(): array {
+		return [
+			'administrator, attached image' => [ 'administrator', 'attached' ],
+			'editor, attached image'        => [ 'editor', 'attached' ],
+			'author, attached image'        => [ 'author', 'attached' ],
+			'editor, unattached image'      => [ 'editor', 'unattached' ],
+			'author, unattached image'      => [ 'author', 'unattached' ],
+			'administrator, uploaded image' => [ 'administrator', 'uploaded' ],
+		];
+	}
+
+	/**
+	 * Create a post for the user with a featured image set up as the variant says.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id Owner of the post and of the image.
+	 * @param string $image   'attached', 'unattached' or 'uploaded'.
+	 * @return array{0: int, 1: int} Post ID and featured image ID.
+	 */
+	private function create_post_with_featured_image( int $user_id, string $image ): array {
+		$post_id = self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_author' => $user_id,
+			]
+		);
+
+		if ( 'uploaded' === $image ) {
+			$thumb_id = self::factory()->attachment->create_upload_object( ABSPATH . 'wp-admin/images/w-logo-blue.png', 0 );
+			wp_update_post(
+				[
+					'ID'          => $thumb_id,
+					'post_author' => $user_id,
+				]
+			);
+		} else {
+			$thumb_id = self::factory()->attachment->create_object(
+				'featured.jpg',
+				'attached' === $image ? $post_id : 0,
+				[
+					'post_mime_type' => 'image/jpeg',
+					'post_author'    => $user_id,
+				]
+			);
+		}
+		update_post_meta( $post_id, '_thumbnail_id', $thumb_id );
+
+		return [ $post_id, $thumb_id ];
+	}
+
+	/**
+	 * Verify that Apply all saves the alt text for each role and image set-up.
+	 *
+	 * Guards the save path reported in #1155: the value must be in the database
+	 * afterwards, read past the object cache.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider alt_text_save_variants
+	 * @param string $role  Role of the user applying the suggestions.
+	 * @param string $image How the featured image was added.
+	 * @return void
+	 */
+	public function test_apply_saves_alt_text_for_each_role_and_image_set_up( string $role, string $image ): void {
+		$user_id = self::factory()->user->create( [ 'role' => $role ] );
+		wp_set_current_user( $user_id );
+		[ $post_id, $thumb_id ] = $this->create_post_with_featured_image( $user_id, $image );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'        => $post_id,
+				'meta_title'     => 'Title',
+				'og_description' => 'Description',
+				'excerpt'        => 'Excerpt.',
+				'alt_text'       => 'A heron standing in shallow water',
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertContains( 'alt_text', $response->get_data()['updated'] );
+		$this->assertSame( '{}', wp_json_encode( $response->get_data()['skipped'] ), 'Nothing skipped must still encode as a JSON object.' );
+		wp_cache_delete( $thumb_id, 'post_meta' );
+		$this->assertSame( 'A heron standing in shallow water', get_post_meta( $thumb_id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Verify that an author cannot save alt text on an administrator's image, and is told why.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_reports_cannot_edit_image_when_the_image_belongs_to_someone_else(): void {
+		$admin_id  = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$author_id = self::factory()->user->create( [ 'role' => 'author' ] );
+		$post_id   = self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_author' => $author_id,
+			]
+		);
+		$thumb_id  = self::factory()->attachment->create_object(
+			'admin.jpg',
+			0,
+			[
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => $admin_id,
+			]
+		);
+		update_post_meta( $post_id, '_thumbnail_id', $thumb_id );
+		wp_set_current_user( $author_id );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'  => $post_id,
+				'alt_text' => 'Should not be saved',
+			]
+		);
+
+		$data = $response->get_data();
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotContains( 'alt_text', $data['updated'] );
+		$this->assertSame( 'cannot_edit_image', ( (array) $data['skipped'] )['alt_text'] ?? null );
+		$this->assertSame( '', get_post_meta( $thumb_id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Verify that a value overwritten by another plugin after saving is reported as save_failed.
+	 *
+	 * Decision-tree case (b) of #1155: the save reports success, but a hook changes
+	 * the value straight after, so the screen must not claim it was saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_reports_save_failed_when_another_plugin_blanks_the_value(): void {
+		wp_set_current_user( self::$editor_user_id );
+		[ $post_id, $thumb_id ] = $this->create_post_with_featured_image( self::$editor_user_id, 'attached' );
+
+		$blank = static function ( $meta_id, $object_id, $meta_key, $meta_value ) {
+			if ( '_wp_attachment_image_alt' === $meta_key && '' !== $meta_value ) {
+				update_post_meta( $object_id, '_wp_attachment_image_alt', '' );
+			}
+		};
+		add_action( 'added_post_meta', $blank, 10, 4 );
+		add_action( 'updated_post_meta', $blank, 10, 4 );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'  => $post_id,
+				'alt_text' => 'Overwritten by a hook',
+			]
+		);
+
+		remove_action( 'added_post_meta', $blank, 10 );
+		remove_action( 'updated_post_meta', $blank, 10 );
+
+		$data = $response->get_data();
+		$this->assertNotContains( 'alt_text', $data['updated'] );
+		$this->assertSame( 'save_failed', ( (array) $data['skipped'] )['alt_text'] ?? null );
+	}
+
+	/**
+	 * Verify that a real uploaded image gives a small JPEG copy and leaves no temp files.
+	 *
+	 * Runs the real image editor, so the temp file clean-up is checked against the
+	 * extension change the editor makes on save.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_image_payload_makes_a_jpeg_copy_of_a_real_upload(): void {
+		$thumb_id = self::factory()->attachment->create_upload_object( ABSPATH . 'wp-admin/images/w-logo-blue.png', 0 );
+		$before   = glob( get_temp_dir() . 'plume-seo-alt*' );
+
+		$payload = \Plume\Modules\Seo\SeoImagePayload::for_attachment( $thumb_id );
+
+		$this->assertIsArray( $payload );
+		$this->assertSame( 'image/jpeg', $payload['mime'] );
+		$this->assertSame( 'image/jpeg', getimagesizefromstring( base64_decode( $payload['base64'] ) )['mime'] );
+		$this->assertSame( $before, glob( get_temp_dir() . 'plume-seo-alt*' ), 'Temp files must be deleted.' );
+	}
+
+	/**
+	 * Verify that Generate on the SEO screen sends the featured image with the SEO request.
+	 *
+	 * The default provider (Claude on the managed service) can see images, so the image
+	 * goes with the one request and the alt text is marked as written from the image.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_generate_sends_the_featured_image_and_reports_the_alt_text_source(): void {
+		wp_set_current_user( self::$editor_user_id );
+		[ $post_id, $thumb_id ] = $this->create_post_with_featured_image( self::$editor_user_id, 'uploaded' );
+
+		$this->mock_http_with_claude_fixture(
+			[
+				'content' => wp_json_encode(
+					[
+						'meta_title'     => 'Title',
+						'og_description' => 'Description',
+						'excerpt'        => 'Excerpt.',
+						'alt_text'       => 'The WordPress logo in blue.',
+					]
+				),
+				'usage'   => [
+					'input_tokens'  => 600,
+					'output_tokens' => 40,
+				],
+			]
+		);
+
+		$response = $this->rest_do( 'POST', '/plume/v1/seo/generate', [ 'post_id' => $post_id ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'image', $data['alt_text_source'] );
+		$this->assertTrue( $data['has_featured_image'] );
+
+		$body    = json_decode( $this->last_http_args['body'], true );
+		$content = $body['messages'][0]['content'];
+		$this->assertSame( 'image', $content[0]['type'] );
+		$this->assertSame( 'image/jpeg', $content[0]['source']['media_type'] );
+		$this->assertNotEmpty( $content[0]['source']['data'] );
+		$this->assertLessThan( 1048576, strlen( $this->last_http_args['body'] ), 'The request must stay under the managed service limit.' );
+	}
 }

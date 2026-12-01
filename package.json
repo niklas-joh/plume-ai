@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "prepare": "GIT_DIR=$(git rev-parse --git-dir 2>/dev/null) && mkdir -p \"$GIT_DIR/hooks\" && cp scripts/pre-commit \"$GIT_DIR/hooks/pre-commit\" && chmod +x \"$GIT_DIR/hooks/pre-commit\" && cp scripts/pre-push \"$GIT_DIR/hooks/pre-push\" && chmod +x \"$GIT_DIR/hooks/pre-push\"",
-    "build": "wp-scripts build",
-    "start": "wp-scripts start",
-    "lint:js": "wp-scripts lint-js",
+    "check:case-collisions": "node scripts/check-case-collisions.mjs",
+    "build": "npm run check:case-collisions && wp-scripts build",
+    "start": "npm run check:case-collisions && wp-scripts start",
+    "lint:js": "npm run check:case-collisions && wp-scripts lint-js",
     "lint:css": "wp-scripts lint-style",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
@@ -19,7 +20,8 @@
     "env:run": "wp-env run",
     "test:integration": "wp-env run tests-wordpress vendor/bin/phpunit -c phpunit-integration.xml.dist",
     "test:real-integration": "wp-env run tests-wordpress vendor/bin/phpunit -c phpunit-real-integration.xml.dist",
-    "test:unit-js": "wp-scripts test-unit-jest"
+    "test:unit-js": "npm run check:case-collisions && wp-scripts test-unit-jest",
+    "test:scripts": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "dompurify": "^3.4.16",

@@ -90,6 +90,20 @@ jobs:
           # because the branch ruleset blocks direct pushes; GH_PAT has bypass access.
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
 
+      # semantic-release's prepare step builds dist-pro/plume-pro-X.Y.Z.zip only when it
+      # publishes a release. It is kept as a 30-day workflow artifact for the owner to
+      # upload to Freemius, never as a GitHub release asset. On this public repository
+      # any signed-in GitHub user can download artifacts; the zip adds only the Freemius
+      # SDK to the Pro source that is already public here.
+      - name: Keep the Plume Pro zip as a workflow artifact
+        if: hashFiles('dist-pro/plume-pro-*.zip') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: plume-pro-zip
+          path: dist-pro/plume-pro-*.zip
+          retention-days: 30
+          if-no-files-found: error
+
   deploy-worker:
     name: Deploy prod Worker
     runs-on: ubuntu-latest

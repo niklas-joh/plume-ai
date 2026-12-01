@@ -10,6 +10,12 @@ parameters:
         - includes
         - plume.php
         - uninstall.php
+        - plume-pro/includes
+        - plume-pro/plume-pro.php
+    # Plume Pro calls the Freemius SDK: read its symbols, but never analyse it.
+    # Needs `composer install --working-dir=plume-pro` first.
+    scanDirectories:
+        - plume-pro/vendor/freemius/wordpress-sdk
     excludePaths:
         - vendor
         - node_modules

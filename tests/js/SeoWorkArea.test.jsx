@@ -159,7 +159,7 @@ describe( 'SeoWorkArea — after "Apply all"', () => {
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockResolvedValue( {} );
+		apiFetch.mockResolvedValue( { updated: [ 'meta_title' ], skipped: {} } );
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
 		root = createRoot( container );
@@ -202,6 +202,355 @@ describe( 'SeoWorkArea — after "Apply all"', () => {
 		await applyAll( { onClose, onUpdate: jest.fn() } );
 
 		expect( onClose ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+describe( 'SeoWorkArea: server reply after Apply all', () => {
+	let container;
+	let root;
+
+	const SEEDED_POST = {
+		...POST,
+		plume_seo_status: {
+			meta_title: { status: 'filled', value: 'Old title' },
+			og_description: { status: 'empty', value: '' },
+			excerpt: { status: 'filled', value: 'Old excerpt' },
+			alt_text: { status: 'empty', value: '' },
+		},
+	};
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const findButton = ( text ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( text )
+		);
+
+	const render = async ( props ) => {
+		await act( async () => {
+			root.render(
+				<SeoWorkArea
+					post={ SEEDED_POST }
+					onClose={ jest.fn() }
+					onUpdate={ jest.fn() }
+					{ ...props }
+				/>
+			);
+		} );
+	};
+
+	const clickApply = async () => {
+		await act( async () => {
+			findButton( 'Apply all' ).click();
+		} );
+	};
+
+	it( 'keeps the previous status of fields the server did not update', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: {},
+		} );
+		const onUpdate = jest.fn();
+		await render( { onUpdate } );
+		// An edit the server did not save must not show as saved.
+		const excerpt = container.querySelector( '#seo-excerpt' );
+		act( () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLTextAreaElement.prototype,
+				'value'
+			).set.call( excerpt, 'Edited excerpt' );
+			excerpt.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+		await clickApply();
+
+		expect( onUpdate ).toHaveBeenCalledWith( {
+			id: POST.id,
+			plume_seo_status: {
+				meta_title: { status: 'filled', value: 'Old title' },
+				og_description: { status: 'empty', value: '' },
+				excerpt: { status: 'filled', value: 'Old excerpt' },
+				alt_text: { status: 'empty', value: '' },
+			},
+		} );
+	} );
+
+	it( 'marks only the fields in `updated` as filled with the sent value', async () => {
+		apiFetch
+			.mockResolvedValueOnce( {
+				meta_title: 'New title',
+				og_description: 'New description',
+				excerpt: 'New excerpt',
+				alt_text: 'A heron in water',
+				alt_text_source: 'image',
+				has_featured_image: true,
+			} )
+			.mockResolvedValueOnce( {
+				updated: [ 'meta_title', 'og_description' ],
+				skipped: { alt_text: 'cannot_edit_image' },
+			} );
+		const onUpdate = jest.fn();
+		await render( { onUpdate } );
+		await act( async () => {
+			findButton( 'Generate SEO' ).click();
+		} );
+		await act( async () => {
+			findButton( 'Yes, replace' ).click();
+		} );
+		await clickApply();
+
+		const status = onUpdate.mock.calls[ 0 ][ 0 ].plume_seo_status;
+		expect( status.meta_title ).toEqual( {
+			status: 'filled',
+			value: 'New title',
+		} );
+		expect( status.og_description ).toEqual( {
+			status: 'filled',
+			value: 'New description',
+		} );
+		expect( status.excerpt ).toEqual( {
+			status: 'filled',
+			value: 'Old excerpt',
+		} );
+		expect( status.alt_text ).toEqual( { status: 'empty', value: '' } );
+	} );
+
+	it( 'sends the generated alt text in the request body', async () => {
+		apiFetch
+			.mockResolvedValueOnce( {
+				meta_title: 'New title',
+				og_description: '',
+				excerpt: '',
+				alt_text: 'A heron in water',
+			} )
+			.mockResolvedValueOnce( { updated: [ 'alt_text' ], skipped: {} } );
+		await render();
+		await act( async () => {
+			findButton( 'Generate SEO' ).click();
+		} );
+		await act( async () => {
+			findButton( 'Yes, replace' ).click();
+		} );
+		await clickApply();
+
+		expect( apiFetch.mock.calls[ 1 ][ 0 ].data.alt_text ).toBe(
+			'A heron in water'
+		);
+	} );
+
+	it( 'shows why the alt text was not saved and keeps the work area open', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: { alt_text: 'cannot_edit_image' },
+		} );
+		const onUpdate = jest.fn();
+		const onDone = jest.fn();
+		const onClose = jest.fn();
+		await render( { onUpdate, onDone, onClose } );
+		await clickApply();
+
+		expect( onUpdate ).toHaveBeenCalledTimes( 1 );
+		expect( onDone ).not.toHaveBeenCalled();
+		expect( onClose ).not.toHaveBeenCalled();
+		expect(
+			container.querySelector( '.plume-work-warning' ).textContent
+		).toBe(
+			'Alt text not saved: you do not have permission to edit this image.'
+		);
+	} );
+
+	it.each( [
+		[
+			'image_missing',
+			'Alt text not saved: the featured image could not be found.',
+		],
+		[
+			'save_failed',
+			'Alt text not saved: WordPress did not keep the change. Another plugin may be changing it.',
+		],
+		[ 'something_new', 'Alt text not saved.' ],
+	] )( 'shows the message for the %s reason', async ( code, message ) => {
+		apiFetch.mockResolvedValue( {
+			updated: [],
+			skipped: { alt_text: code },
+		} );
+		await render();
+		await clickApply();
+
+		expect(
+			container.querySelector( '.plume-work-warning' ).textContent
+		).toBe( message );
+	} );
+
+	it( 'shows a plain message for a reason code this screen does not know', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: { alt_text: 'future_code' },
+		} );
+		const onDone = jest.fn();
+		await render( { onDone } );
+		await clickApply();
+
+		expect( onDone ).not.toHaveBeenCalled();
+		expect(
+			container.querySelector( '.plume-work-warning' ).textContent
+		).toBe( 'Alt text not saved.' );
+	} );
+
+	it( 'keeps the live region in the page before Apply so it is announced', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [],
+			skipped: { alt_text: 'image_missing' },
+		} );
+		await render();
+
+		const region = container.querySelector( '.plume-work-warning' );
+		expect( region ).not.toBeNull();
+		expect( region.getAttribute( 'role' ) ).toBe( 'status' );
+		expect( region.getAttribute( 'aria-live' ) ).toBe( 'polite' );
+		expect( region.textContent ).toBe( '' );
+
+		await clickApply();
+
+		expect( container.querySelector( '.plume-work-warning' ) ).toBe( region );
+		expect( region.textContent ).not.toBe( '' );
+	} );
+
+	it( 'treats an empty `skipped` array (old reply shape) as nothing skipped', async () => {
+		apiFetch.mockResolvedValue( { updated: [ 'meta_title' ], skipped: [] } );
+		const onDone = jest.fn();
+		await render( { onDone } );
+		await clickApply();
+
+		expect( onDone ).toHaveBeenCalledTimes( 1 );
+		expect(
+			container.querySelector( '.plume-work-warning' ).textContent
+		).toBe( '' );
+	} );
+} );
+
+describe( 'SeoWorkArea: note when the alt text is not from the image', () => {
+	let container;
+	let root;
+
+	const NOTE =
+		'Suggested from the post, not the image. Check it matches the picture.';
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const generate = async ( reply ) => {
+		apiFetch.mockResolvedValue( {
+			meta_title: 'Title',
+			og_description: 'Description',
+			excerpt: 'Excerpt',
+			alt_text: 'A guess from the post',
+			...reply,
+		} );
+		await act( async () => {
+			root.render(
+				<SeoWorkArea
+					post={ POST }
+					onClose={ jest.fn() }
+					onUpdate={ jest.fn() }
+				/>
+			);
+		} );
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'button' ) )
+				.find( ( b ) => b.textContent.includes( 'Generate SEO' ) )
+				.click();
+		} );
+	};
+
+	const hint = () => container.querySelector( '.plume-field-hint' );
+
+	it( 'shows the note for a featured image when the alt text came from the post', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: true,
+		} );
+
+		expect( hint().textContent ).toBe( NOTE );
+		expect(
+			container
+				.querySelector( '#seo-alt-text' )
+				.getAttribute( 'aria-describedby' )
+		).toBe( hint().id );
+		expect( hint().id ).toBe( 'seo-alt-text-hint' );
+	} );
+
+	it( 'hides the note when the alt text came from the image', async () => {
+		await generate( {
+			alt_text_source: 'image',
+			has_featured_image: true,
+		} );
+
+		expect( hint() ).toBeNull();
+	} );
+
+	it( 'hides the note when the post has no featured image', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: false,
+		} );
+
+		expect( hint() ).toBeNull();
+	} );
+
+	it( 'hides the note once the user rewrites the alt text', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: true,
+		} );
+		const alt = container.querySelector( '#seo-alt-text' );
+		act( () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLTextAreaElement.prototype,
+				'value'
+			).set.call( alt, 'A heron I photographed' );
+			alt.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+
+		expect( hint() ).toBeNull();
+		expect( alt.hasAttribute( 'aria-describedby' ) ).toBe( false );
+	} );
+
+	it( 'gives the other fields no aria-describedby', async () => {
+		await generate( {
+			alt_text_source: 'post',
+			has_featured_image: true,
+		} );
+
+		for ( const id of [ 'seo-meta-title', 'seo-og-desc', 'seo-excerpt' ] ) {
+			expect(
+				container
+					.querySelector( `#${ id }` )
+					.hasAttribute( 'aria-describedby' )
+			).toBe( false );
+		}
 	} );
 } );
 

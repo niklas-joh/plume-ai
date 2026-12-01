@@ -3,6 +3,7 @@ import { useSelect, useDispatch } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { FilePenLine, Minimize2, Wand2, Loader2 } from 'lucide-react';
 import { getErrorMessage } from '../../shared/errors';
+import { sanitiseInline } from '../inline/blockAdapters';
 import { askAboutBlock, fixedPrompt } from '../inline/blockRequest';
 
 const ACTIONS = [
@@ -78,10 +79,11 @@ export default function BlockActions() {
 
 		setBusySlug( action.slug );
 		try {
-			const reply = await askAboutBlock( {
+			const raw = await askAboutBlock( {
 				title: action.label,
 				prompt: action.prompt + blockText,
 			} );
+			const reply = sanitiseInline( raw );
 
 			updateBlockAttributes( clientId, { [ attribute ]: reply } );
 			createSuccessNotice( action.done, {

@@ -69,13 +69,6 @@ final class ProxyStreamReader {
 	private ?array $error = null;
 
 	/**
-	 * Whether a frame could not be decoded.
-	 *
-	 * @var bool
-	 */
-	private bool $protocol_error = false;
-
-	/**
 	 * Streamed text so far.
 	 *
 	 * @var string
@@ -135,7 +128,6 @@ final class ProxyStreamReader {
 		}
 		$data = json_decode( $frame['data'], true );
 		if ( ! is_array( $data ) ) {
-			$this->protocol_error = true;
 			return;
 		}
 		if ( ! $this->committed ) {
@@ -211,16 +203,6 @@ final class ProxyStreamReader {
 	 */
 	public function error(): ?array {
 		return $this->error;
-	}
-
-	/**
-	 * Whether any frame could not be decoded.
-	 *
-	 * @since NEXT_VERSION
-	 * @return bool
-	 */
-	public function has_protocol_error(): bool {
-		return $this->protocol_error;
 	}
 
 	/**

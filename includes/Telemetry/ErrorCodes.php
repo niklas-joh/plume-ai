@@ -73,7 +73,6 @@ final class ErrorCodes {
 		'invalid_response'          => 'invalid_response',
 		'media_save_failed'         => 'media_error',
 		'image_unsupported'         => 'unsupported',
-		// Streamed tool input that is not valid JSON (since NEXT_VERSION).
 		'tool_input_invalid'        => 'invalid_response',
 	];
 

@@ -23,6 +23,8 @@ use Plume\Providers\StreamEvent;
  */
 final class ClaudeStreamAssembler implements StreamAssembler {
 
+	private const PROVIDER_SLUG = 'claude';
+
 	/**
 	 * HTTP status the same error type would carry outside a stream (kept for logs).
 	 */
@@ -241,7 +243,7 @@ final class ClaudeStreamAssembler implements StreamAssembler {
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception data, not output.
 			throw new ProviderException(
 				__( 'The AI model sent tool input that is not valid JSON.', 'plume' ),
-				'claude',
+				self::PROVIDER_SLUG,
 				0,
 				[
 					'tool_use_id' => (string) ( $block['id'] ?? '' ),

@@ -50,6 +50,10 @@ final class StreamingHttp {
 	 */
 	private const ARG = 'plume_stream_id';
 
+	private const ABORT_STOP  = 'stop';
+	private const ABORT_IDLE  = 'idle';
+	private const ABORT_ERROR = 'error';
+
 	/**
 	 * Receives each body chunk.
 	 *
@@ -93,7 +97,7 @@ final class StreamingHttp {
 	private int $last_data_ns = 0;
 
 	/**
-	 * '' while running, or 'stop', 'idle' or 'error'.
+	 * '' while running, or one of the ABORT_* constants.
 	 *
 	 * @var string
 	 */
@@ -178,7 +182,7 @@ final class StreamingHttp {
 	}
 
 	/**
-	 * Why the transfer was ended early: '', 'stop', 'idle' or 'error'.
+	 * Why the transfer was ended early: '' while running, or one of the ABORT_* constants.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
@@ -194,7 +198,7 @@ final class StreamingHttp {
 	 * @return bool
 	 */
 	public function stopped(): bool {
-		return 'stop' === $this->abort_reason;
+		return self::ABORT_STOP === $this->abort_reason;
 	}
 
 	/**
@@ -204,7 +208,7 @@ final class StreamingHttp {
 	 * @return bool
 	 */
 	public function idle_timed_out(): bool {
-		return 'idle' === $this->abort_reason;
+		return self::ABORT_IDLE === $this->abort_reason;
 	}
 
 	/**
@@ -273,11 +277,11 @@ final class StreamingHttp {
 				return 1;
 			}
 			if ( null !== $this->control && $this->control->should_stop() ) {
-				$this->abort_reason = 'stop';
+				$this->abort_reason = self::ABORT_STOP;
 				return 1;
 			}
 			if ( hrtime( true ) - $this->last_data_ns > $this->idle_timeout_s * 1_000_000_000 ) {
-				$this->abort_reason = 'idle';
+				$this->abort_reason = self::ABORT_IDLE;
 				return 1;
 			}
 			if ( null !== $this->control ) {
@@ -291,7 +295,7 @@ final class StreamingHttp {
 			return 0;
 		} catch ( \Throwable $t ) {
 			$this->failure      = $t;
-			$this->abort_reason = 'error';
+			$this->abort_reason = self::ABORT_ERROR;
 			return 1;
 		}
 	}
@@ -308,7 +312,7 @@ final class StreamingHttp {
 			( $this->on_bytes )( $bytes );
 		} catch ( \Throwable $t ) {
 			$this->failure      = $t;
-			$this->abort_reason = 'error';
+			$this->abort_reason = self::ABORT_ERROR;
 		} finally {
 			$this->in_callback = false;
 		}

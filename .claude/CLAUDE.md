@@ -51,6 +51,19 @@ the compiled `assets/` whenever `src/` files are committed. No manual build step
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once the required CI checks are green it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
   - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
 
+### Pick the type by what ships, not by what you did
+
+`semantic-release` turns `feat` into a minor release and `fix`/`perf` into a patch, whatever the scope.
+`feat(ci):` or `fix(ci):` therefore still bumps the plugin version and writes a changelog entry.
+Changes that do not alter the shipped plugin zip must use a non-releasing type:
+
+- CI workflows, `.github/` scripts, screenshot/gallery tooling, release tooling: `ci(scope):`
+- Tests only: `test(scope):`; dev-only docs: `docs(scope):`; repo housekeeping: `chore(scope):`
+- Use `feat`/`fix` only when a site owner or the plugin's behaviour changes.
+
+Check the PR title against `.releaserc.json` before opening the PR. The squash commit takes the PR title,
+so fixing it after merge is too late.
+
 ### Commit Message Convention
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):

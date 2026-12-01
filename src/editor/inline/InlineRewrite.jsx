@@ -19,16 +19,22 @@ import PlumeLogo from '../../shared/PlumeLogo';
 import { isOutOfCreditsError } from '../../shared/credits';
 import { getErrorMessage } from '../../shared/errors';
 import { ADAPTERS, hasInlineFormatting, sanitiseInline } from './blockAdapters';
-import { askAboutBlock, fixedPrompt } from './blockRequest';
+import { askAboutBlock, fixedPrompt, FIXED_SLUGS } from './blockRequest';
 import './inline-rewrite.css';
 
 const MAX_INSTRUCTION_LENGTH = 500;
 
-const FIXED_ACTIONS = [
-	{ slug: 'rewrite', label: __( 'Rewrite', 'plume' ) },
-	{ slug: 'shorten', label: __( 'Make it shorter', 'plume' ) },
-	{ slug: 'elaborate', label: __( 'Elaborate', 'plume' ) },
-];
+const FIXED_LABELS = {
+	rewrite:   __( 'Rewrite',         'plume' ),
+	shorten:   __( 'Make it shorter', 'plume' ),
+	elaborate: __( 'Elaborate',       'plume' ),
+};
+
+// Derived from FIXED_SLUGS so adding a new fixed action only requires touching blockRequest.js.
+const FIXED_ACTIONS = FIXED_SLUGS.map( ( slug ) => ( {
+	slug,
+	label: FIXED_LABELS[ slug ] ?? slug,
+} ) );
 
 const INITIAL_STATE = {
 	status: 'closed',

@@ -40,6 +40,12 @@ the compiled `assets/` whenever `src/` files are committed. No manual build step
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
 - Include a short summary and a test plan in the PR body.
+- Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR:
+  one `Changelog: <sentence>` line per change a site owner would notice, in plain British English
+  without jargon, file names or issue numbers (e.g. `Changelog: You can now see when your monthly
+  credits reset.`). Write `Changelog: none` when site owners will not notice the change. The squash
+  commit carries the PR description, and the release copies these lines to the WordPress.org
+  changelog in `readme.txt`; without one it falls back to the PR title.
 - Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
   - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline) must be `risk:t2`.
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once the required CI checks are green it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.

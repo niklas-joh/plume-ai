@@ -6,6 +6,12 @@ import {
 	mapContentGapItems,
 	useContentGaps,
 } from '../../shared/contentGaps';
+import { SURFACE_ADMIN_DASHBOARD } from '../../shared/surfaces';
+import {
+	NEXT_STEP,
+	NEXT_STEP_TRIGGER,
+	recordNextStepClick,
+} from '../../shared/telemetry';
 import './content-briefing.css';
 
 /**
@@ -23,6 +29,7 @@ const BRIEFING_KEYS = Object.freeze( [ 'seo_fields' ] );
  * The list of links sits outside it, so screen readers do not re-read
  * interactive rows. When counts exist but no screen
  * can be linked, the card renders nothing rather than claim all is clear.
+ * Clicks on Start and "Write your first post" are recorded as `next_step_click`.
  *
  * @param {Object} props
  * @param {Object} props.flowUrls Screen URLs `{ seo, images }` from `plumeDashboard.flowUrls`.
@@ -110,6 +117,13 @@ export default function ContentBriefing( { flowUrls = {}, urls = {} } ) {
 				<a
 					href={ urls.generator }
 					className="plume-dash-btn plume-dash-btn--primary plume-briefing__start"
+					onClick={ () =>
+						recordNextStepClick(
+							SURFACE_ADMIN_DASHBOARD,
+							NEXT_STEP.GENERATOR,
+							NEXT_STEP_TRIGGER.BRIEFING
+						)
+					}
 				>
 					{ __( 'Write your first post', 'plume' ) }
 				</a>
@@ -135,6 +149,14 @@ export default function ContentBriefing( { flowUrls = {}, urls = {} } ) {
 								href={ item.href }
 								className="plume-dash-btn plume-dash-btn--primary plume-briefing__start"
 								aria-label={ item.actionLabel }
+								// BRIEFING_KEYS is seo_fields only; map gap keys to steps once images return (#996).
+								onClick={ () =>
+									recordNextStepClick(
+										SURFACE_ADMIN_DASHBOARD,
+										NEXT_STEP.SEO,
+										NEXT_STEP_TRIGGER.BRIEFING
+									)
+								}
 							>
 								{ __( 'Start', 'plume' ) }
 							</a>

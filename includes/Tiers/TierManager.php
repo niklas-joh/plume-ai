@@ -119,6 +119,27 @@ class TierManager {
 	}
 
 	/**
+	 * Write the signature for the stored paid tier again, without changing the tier.
+	 *
+	 * The set_site_tier() method cannot do this: update_option() reports false when the value is
+	 * unchanged, so a stored but unsigned tier would never be signed. Used by tier sync
+	 * after the Worker confirmed the stored tier. Fires no `plume_tier_changed`, because
+	 * the tier did not change.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool True when the stored tier now verifies.
+	 */
+	public static function sign_site_tier(): bool {
+		$tier   = (string) get_option( self::SITE_OPTION, 'free' );
+		$secret = (string) get_option( TierUpdateWebhookController::OPTION_SECRET, '' );
+		if ( '' === $secret || ! in_array( $tier, [ 'pro_managed', 'pro_byok' ], true ) ) {
+			return false;
+		}
+		update_option( self::SITE_OPTION_SIG, hash_hmac( 'sha256', $tier, $secret ), false );
+		return self::get_user_tier() === $tier;
+	}
+
+	/**
 	 * Returns whether the current site is on a paid tier.
 	 *
 	 * Centralises the repeated `'free' !== get_user_tier()` computation duplicated

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\DB\Schema;
+use Plume\Extension\Hooks;
 use Plume\Telemetry\EventsRestController;
 use Plume\Telemetry\PrivacyPolicy;
 use Plume\Telemetry\Telemetry;
@@ -58,12 +59,17 @@ class Plugin {
 	/**
 	 * Return (or create) the single Plugin instance.
 	 *
+	 * Fires Hooks::LOADED once, after the instance is stored, so an add-on that
+	 * calls instance() from its listener gets this object instead of booting again.
+	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Fires the `plume_loaded` action after the first boot.
 	 * @return self
 	 */
 	public static function instance(): self {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
+			do_action( Hooks::LOADED, PLUME_VERSION ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::LOADED is 'plume_loaded'.
 		}
 		return self::$instance;
 	}
@@ -130,6 +136,8 @@ class Plugin {
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
 		\Plume\Admin\CommandPalette::register();
+		// Reads the plan back from the Worker on Plume admin screens, at most once a day.
+		\Plume\Tiers\TierSync::register();
 		// Opt-in usage events: inert (no WordPress calls beyond the consent read) until
 		// the site owner says yes.
 		Telemetry::register();

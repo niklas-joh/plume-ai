@@ -145,8 +145,22 @@ items, without links, commit hashes or internal scopes (`ci`, `proxy`,
 `telemetry`, `docs` and similar). Only the latest 10 versions are kept; older
 ones stay in `CHANGELOG.md`, which the readme links to.
 
-Because the entry comes from PR titles, write PR titles a site owner would
-understand. To replace the generated text for a release, add your own notes
+Each PR can say what site owners should read, Yoast style, in the `## Changelog`
+section of its description (see `.github/pull_request_template.md`):
+
+```
+Changelog: You can now see when your monthly credits reset.
+Changelog: A warning appears before you reach your monthly limit.
+```
+
+Squash merges keep the PR description as the commit body, so at release time the
+script reads each item's commit and uses these lines instead of the PR title,
+under the same New features / Bug fixes heading. `Changelog: none` leaves the PR
+out of the plugin page (it stays in `CHANGELOG.md`). A PR with no line falls back
+to its cleaned-up title. Edit the PR description before merging to change the
+wording; after merging, the commit is fixed.
+
+To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
 leaves it alone and semantic-release renames the heading to the real version.
 The same heading works in Upgrade Notice. Plugin page images live in `wp-org-assets/`

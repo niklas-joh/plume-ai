@@ -170,4 +170,142 @@ describe( 'DashboardApp', () => {
 			} )
 		);
 	} );
+
+	describe( 'usage sharing card', () => {
+		const REST = 'http://example.test/wp-json/plume/v1';
+
+		beforeEach( () => {
+			window.fetch = jest.fn( () => Promise.resolve( {} ) );
+		} );
+
+		afterEach( () => {
+			delete window.fetch;
+		} );
+
+		async function renderWith( props, target = root ) {
+			window.plumeDashboard = {
+				onboardingSeen: true,
+				urls: {},
+				resourceUrls: {},
+				nonce: 'n',
+				restUrl: REST,
+				telemetryAvailable: true,
+				telemetryConsent: 'unset',
+				...props,
+			};
+			await act( async () => {
+				target.render( <DashboardApp /> );
+			} );
+		}
+
+		const card = () =>
+			container.querySelector( 'section.plume-ob-consent' );
+		const cardHeading = () =>
+			card()
+				? document.getElementById(
+						card().getAttribute( 'aria-labelledby' )
+				  )
+				: null;
+		const button = ( text ) =>
+			Array.from( container.querySelectorAll( 'button' ) ).find(
+				( b ) => b.textContent === text
+			);
+		const hasDashboardCardLink = () =>
+			Array.from( container.querySelectorAll( 'a' ) ).some( ( a ) =>
+				a.href.includes( 'utm_medium=dashboard' ) &&
+				a.href.includes( 'utm_content=usage_sharing' )
+			);
+		const hasDashboardCardHeading = () =>
+			Array.from( container.querySelectorAll( 'h2' ) ).some(
+				( h ) => h.textContent === 'Help improve Plume'
+			);
+
+		it( 'is shown as an h2 section at the top of the dashboard body', async () => {
+			await renderWith( {} );
+			expect( card() ).not.toBeNull();
+			expect( cardHeading().tagName ).toBe( 'H2' );
+			expect( cardHeading().textContent ).toBe( 'Help improve Plume' );
+			// StatusBanner renders nothing for bannerState 'none', so the card opens the body.
+			expect(
+				container.querySelector( '.plume-screen__body' ).firstElementChild
+			).toBe( card() );
+			expect(
+				// eslint-disable-next-line no-bitwise
+				card().compareDocumentPosition(
+					container.querySelector( '.plume-dash-body' )
+				) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+		} );
+
+		it.each( [ 'yes', 'no' ] )(
+			'is hidden once the choice is %s',
+			async ( consent ) => {
+				await renderWith( { telemetryConsent: consent } );
+				expect( card() ).toBeNull();
+			}
+		);
+
+		it( 'is hidden when usage sharing is unavailable (or for non-admins)', async () => {
+			await renderWith( { telemetryAvailable: false } );
+			expect( card() ).toBeNull();
+		} );
+
+		it( 'is not the dashboard card during onboarding', async () => {
+			await renderWith( { onboardingSeen: false } );
+			expect( hasDashboardCardLink() ).toBe( false );
+			expect( hasDashboardCardHeading() ).toBe( false );
+		} );
+
+		it.each( [
+			[ 'Share statistics', 'yes' ],
+			[ 'No thanks', 'no' ],
+		] )(
+			'%s saves %s with the dashboard source and shows the thanks message',
+			async ( label, value ) => {
+				await renderWith( {} );
+				await act( async () => {
+					button( label ).click();
+				} );
+				expect( window.fetch ).toHaveBeenCalledTimes( 1 );
+				const [ url, opts ] = window.fetch.mock.calls[ 0 ];
+				expect( url ).toBe( `${ REST }/settings` );
+				expect( opts.headers[ 'X-WP-Nonce' ] ).toBe( 'n' );
+				expect( JSON.parse( opts.body ) ).toEqual( {
+					telemetry_consent: value,
+					telemetry_source: 'dashboard',
+				} );
+				expect( button( 'Share statistics' ) ).toBeUndefined();
+				expect( button( 'No thanks' ) ).toBeUndefined();
+				const status = card().querySelector( '[role="status"]' );
+				expect( document.activeElement ).toBe( status );
+			}
+		);
+
+		it( 'is gone on the next visit after a choice', async () => {
+			await renderWith( {} );
+			await act( async () => {
+				button( 'Share statistics' ).click();
+			} );
+			// showConsentCard is decided once per mount, so the next visit needs a fresh root.
+			act( () => {
+				root.unmount();
+			} );
+			root = createRoot( container );
+			await renderWith( { telemetryConsent: 'yes' } );
+			expect( card() ).toBeNull();
+		} );
+
+		it( 'does not throw when the save fails', async () => {
+			window.fetch = jest.fn( () =>
+				Promise.reject( new Error( 'offline' ) )
+			);
+			await renderWith( {} );
+			await act( async () => {
+				button( 'No thanks' ).click();
+			} );
+			expect( card().querySelector( '[role="status"]' ).textContent ).toBe(
+				'Thanks. You can change this in Settings → Features.'
+			);
+		} );
+	} );
 } );

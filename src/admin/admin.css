@@ -987,6 +987,14 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--color-error);
 }
 
+/* Buttons at the foot of a confirmation Modal (e.g. removing an API key). */
+.plume-modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+	margin-top: var(--space-4);
+}
+
 /* Voice footer */
 .plume-voice-footer {
 	display: flex;

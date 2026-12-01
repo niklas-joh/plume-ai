@@ -5,10 +5,14 @@
 -- Trade-off: two genuinely identical events in the same second collapse into one (F4).
 -- event_at / event_date are the event time (client_ts); received_at is when Plume got it.
 -- Every other view over plugin events reads this view, never the raw table (R2).
+-- site_key is always NULL here: plugin events carry no site address since NEXT_VERSION,
+-- and stored values from older plugins never reach a view. It stays in the dedupe key
+-- because the key is every payload column of events.
 -- requires: plume_product.events
 CREATE OR REPLACE VIEW `{{PROJECT}}.plume_product.events_unique` AS
 SELECT
-  * EXCEPT (received_at, received_date, loaded_at),
+  * EXCEPT (received_at, received_date, loaded_at, site_key),
+  CAST(NULL AS STRING) AS site_key,
   received_at,
   TIMESTAMP_SECONDS(client_ts) AS event_at,
   DATE(TIMESTAMP_SECONDS(client_ts)) AS event_date

@@ -179,6 +179,43 @@ describe( 'FeaturesTab', () => {
 		expect( container.textContent ).not.toMatch( /anon[y]m/i );
 	} );
 
+	it( 'shows the exact section description and usage-sharing help when available', async () => {
+		await act( async () => {
+			root.render(
+				<FeaturesTab
+					settings={ { telemetry_available: true } }
+					saveSettings={ jest.fn() }
+				/>
+			);
+		} );
+		const section = usageToggle().closest( 'section' );
+		expect(
+			section.querySelector( '.plume-settings-section-desc' ).textContent
+		).toContain(
+			'Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content.'
+		);
+		expect( usageToggle().getAttribute( 'aria-description' ) ).toBe(
+			'Statistics on which features are used and where setup or AI requests fail, without your site address or content. Turning this off stops sharing and deletes this site’s install ID.'
+		);
+	} );
+
+	it( 'keeps the unavailable help text when usage sharing is unavailable', async () => {
+		await act( async () => {
+			root.render(
+				<FeaturesTab
+					settings={ {
+						telemetry_consent: 'unset',
+						telemetry_available: false,
+					} }
+					saveSettings={ jest.fn() }
+				/>
+			);
+		} );
+		expect( usageToggle().getAttribute( 'aria-description' ) ).toBe(
+			'Usage sharing is turned off on this site.'
+		);
+	} );
+
 	it( 'saves yes and no when toggled', async () => {
 		const saveSettings = jest.fn();
 		await act( async () => {

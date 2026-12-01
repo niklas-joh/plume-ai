@@ -1,7 +1,7 @@
 -- feature_value: product-level value per month and feature, from two separate
 -- aggregates stacked with UNION ALL and told apart by the source column. It covers all
--- installs, including those without a heartbeat yet, so it deliberately does not go
--- through install_sites and contains no join. Per-site value is site_monthly.
+-- installs and contains no join. Plugin events carry no site address and are never
+-- joined per site (R1); site_monthly holds managed-service figures per site only.
 -- NEVER add the two sources together: a managed-service request appears in both (the
 -- plugin's ai_request with route = proxy, and the proxy's own chat row). Plugin token
 -- totals therefore overlap the managed-service totals.

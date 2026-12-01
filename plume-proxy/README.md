@@ -338,10 +338,10 @@ batches of at most 25 events; web requests never call this endpoint.
 - **Envelope:** `{ "schema": 2, "install_id": "<v4 UUID>", "plugin_version": "x.y.z", "events": [ ... ] }`,
   1 to 50 events, at most 16 384 bytes (`413` above that, checked on the header and on
   the streamed body). Each event is `{ "name": "...", "ts": <unix seconds>, ...fields }`.
-  Only schema 2 is accepted (`400` otherwise): `ts` is the exact event time and the
-  daily `heartbeat` carries `site_key` (blob19), the site's `home_url()` normalised
-  exactly like `siteKeyFromUrl()`; a value that is not in that canonical form is stored
-  as `''`. Deploy this Worker before or together with a plugin release that sends
+  Only schema 2 is accepted (`400` otherwise): `ts` is the exact event time. Events
+  carry a random install ID and no site address: blob19 (the former heartbeat
+  `site_key`) is retired and always `''`, and a `site_key` sent by older plugins is
+  dropped like any unknown key. Deploy this Worker before or together with a plugin release that sends
   schema 2, otherwise that release's events are rejected until the Worker catches up.
 - **Allowlist:** `src/event-schema.json`, shared with the plugin's `EventSchema::SPEC`
   (a PHPUnit contract test keeps them identical). Unknown events and events with a `ts`
@@ -358,9 +358,8 @@ batches of at most 25 events; web requests never call this endpoint.
   slot layout is documented in `src/events.ts` and locked by `test/events.test.ts`.
   Without the binding the endpoint still answers `202` and writes nothing.
 
-Plugin events are linked to sites through the heartbeat `site_key` (blob19), which
-equals `plume_metrics.index1` for the same site, so the two datasets can be joined per
-site via the install ID's heartbeats. Analytics Engine stamps each datapoint with the
+Plugin events carry no site address and are not linked to `plume_metrics` per site.
+Analytics Engine stamps each datapoint with the
 send time (the cron run), so use `double1` (`client_ts`, the exact event time since
 schema 2) for the time of the event:
 
@@ -380,7 +379,10 @@ ORDER BY requests DESC
 `ai_request` also records the plugin screen the request came from (`surface`:
 `admin_chat`, `editor_block`, ..., `''` for older plugins). It is stored in blob11,
 which other events use for `origin` (`consent_given.source`, `onboarding_step.step`,
-`upgrade_click.placement`), so a blob11 read must always filter on `blob1`. The managed
+`upgrade_click.placement`, `next_step_click.surface`), so a blob11 read must always filter
+on `blob1`. The same holds for blob6 (`route`: `ai_request.route`, `onboarding_done.route`,
+`next_step_click.trigger`) and blob12 (`detail`: `onboarding_step.action`,
+`upgrade_click.screen`, `next_step_click.step`). The managed
 service records the same value in `plume_metrics` blob10. Editor use per screen and
 feature over the last 28 days:
 
@@ -395,6 +397,23 @@ WHERE blob1 = 'ai_request'
   AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
 GROUP BY surface, feature
 ORDER BY requests DESC
+```
+
+`next_step_click` records a click on a suggested next step (Chat, the Generator success
+screen, the dashboard content summary, the onboarding first result, or a Plume command in
+the command palette). Clicks per screen, step and trigger over the last 28 days:
+
+```sql
+SELECT
+  blob11 AS surface,
+  blob12 AS step,
+  blob6 AS trigger,
+  SUM(_sample_interval) AS clicks
+FROM plume_events
+WHERE blob1 = 'next_step_click'
+  AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
+GROUP BY surface, step, trigger
+ORDER BY clicks DESC
 ```
 
 The rate-limit `namespace_id`s in `wrangler.toml` (1101, 1102, 1201, 1202) must be

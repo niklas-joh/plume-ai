@@ -274,8 +274,7 @@ class ClaudeProvider extends AbstractProvider {
 			new ClaudeStreamAssembler(),
 			$on_event,
 			$control,
-			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
-			fn( $response ) => $this->check_response( $response )
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT )
 		);
 		$response           = $this->parse_response( $raw, $request );
 		return $stopped ? $response->with_partial() : $response;
@@ -406,6 +405,19 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Anthropic authentication headers.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Header name => value.
+	 */
+	protected function auth_headers(): array {
+		return [
+			'x-api-key'         => $this->api_key,
+			'anthropic-version' => self::API_VERSION,
+		];
+	}
+
+	/**
 	 * POST a JSON body to the Anthropic API and return the decoded response.
 	 *
 	 * @since 1.0.0
@@ -416,55 +428,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 */
 	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
-		return $this->check_response( wp_remote_post( self::API_BASE . $path, $this->http_args( $body, $timeout ) ) );
-	}
-
-	/**
-	 * Request args for wp_remote_post() with a JSON body.
-	 *
-	 * @param array $body    Request payload.
-	 * @param int   $timeout Request timeout in seconds.
-	 * @return array
-	 */
-	private function http_args( array $body, int $timeout ): array {
-		return [
-			'timeout' => $timeout,
-			'headers' => [
-				'x-api-key'         => $this->api_key,
-				'anthropic-version' => self::API_VERSION,
-				'content-type'      => 'application/json',
-			],
-			'body'    => wp_json_encode( $body ),
-		];
-	}
-
-	/**
-	 * Map a wp_remote_post() result to the decoded body, or throw.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array|\WP_Error $response wp_remote_post() result.
-	 * @return array
-	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
-	 *
-	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
-	 */
-	private function check_response( array|\WP_Error $response ): array {
-		if ( is_wp_error( $response ) ) {
-			if ( HttpTimeout::is_timeout( $response ) ) {
-				throw HttpTimeout::to_exception( 'claude' );
-			}
-			throw new ProviderException( $response->get_error_message(), 'claude', 0, [], null, $response->get_error_code() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		$data = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
-
-		if ( $code < 200 || $code >= 300 ) {
-			$msg = $data['error']['message'] ?? "HTTP {$code}";
-			throw new ProviderException( $msg, 'claude', $code, $data ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		return $data;
+		return $this->post_json( self::API_BASE . $path, $body, $timeout );
 	}
 
 	/**

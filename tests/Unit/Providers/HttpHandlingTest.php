@@ -17,6 +17,7 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\GeminiProvider;
 use Plume\Providers\OllamaProvider;
 use Plume\Providers\OpenAIProvider;
+use Plume\Providers\HttpTimeout;
 use Plume\Providers\ProviderException;
 use Plume\Tests\Helpers\StreamingHttpFake;
 use PHPUnit\Framework\TestCase;
@@ -149,6 +150,20 @@ class HttpHandlingTest extends TestCase {
 			self::assertSame( 0, $e->get_http_status() );
 			self::assertSame( 'http_request_failed', $e->get_error_code() );
 			self::assertSame( [], $e->get_raw_response() );
+		}
+	}
+
+	/**
+	 * @dataProvider providers
+	 */
+	public function test_a_timeout_wp_error_throws_a_provider_exception_with_the_provider_slug( string $class, string $slug ): void {
+		$this->stub_post( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+		try {
+			$this->post( $this->make( $class ) );
+			self::fail( 'Expected a ProviderException.' );
+		} catch ( ProviderException $e ) {
+			self::assertSame( $slug, $e->get_provider() );
+			self::assertSame( HttpTimeout::ERROR_CODE, $e->get_error_code() );
 		}
 	}
 

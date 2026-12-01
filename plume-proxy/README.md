@@ -154,7 +154,8 @@ Bearer-authenticated and read-only. Response for the metered tiers:
     "gemini": "claude-haiku-4-5-20251001"
   },
   "enabled_providers": [ "claude" ],
-  "models": { "claude": [ "claude-haiku-4-5-20251001" ] }
+  "models": { "claude": [ "claude-haiku-4-5-20251001" ] },
+  "streaming": true
 }
 ```
 
@@ -165,9 +166,58 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 | `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
 | `enabled_providers` | Providers served natively for this tier, in canonical order. |
 | `models` | Allow-list per served provider for this tier. |
+| `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
 
 For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and
 `models` are all `null` (BYOK sites never use the proxy).
+
+## Streaming `POST /v1/chat`
+
+Send `"stream": true` in the body to get a `text/event-stream` reply. Only exactly
+`true` streams, and only for the `chat` and `generator` features; `seo`, `images`
+and every other value get the usual JSON reply. Every check before the upstream
+call (401, 413, 400, 403, 429) and an upstream non-2xx answer (503
+`provider_unavailable`) still answer JSON. The Worker commits to `200` only once the
+upstream provider has answered 2xx headers.
+
+Wire format (one SSE message per event, `data` is JSON):
+
+| Event | Data | Notes |
+|---|---|---|
+| `start` | `{ model, usage? }` | Exactly one, first. `usage` (input and cache counts) on Claude only. |
+| `text` | `{ delta }` | Reply text. For Claude only the first non-empty text block, matching the JSON `content`. |
+| `tool_start` | `{ index, id, name }` | `index` is the call's position in the final `tool_calls`. |
+| `tool_delta` | `{ index, partial_json }` | Joined fragments are the call's JSON arguments. |
+| `credits` | `{ so_far }` | Running estimate of the charge, at most once per second. |
+| `done` | the JSON reply body | Exactly what the same request without `stream` returns. |
+| `error` | `{ code, error }` | `provider_unavailable` or `internal_error`. Terminal: no `done` follows. |
+
+`done` is authoritative. The streamed `text` is a live preview only: for a Gemini reply that
+holds both text and a function call, `done.content` is `''` (exactly as the JSON reply drops the
+text) although the text was streamed. The plugin (S2b) must store and render the reply from
+`done`, never from the concatenated `text` deltas.
+
+Billing:
+
+- A completed stream is billed by the same code on the same usage numbers as the
+  JSON reply, so `credits_charged` is identical (pinned by
+  `test/chat-stream-contract.test.ts`).
+- A cancelled stream (the plugin aborts on Stop) is billed for the partial call
+  from `waitUntil()`: Claude uses the `message_start` input and cache counts and
+  `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max
+  tokens; Gemini uses the last cumulative `usageMetadata`; OpenAI keeps reading for
+  up to 20 s for its usage chunk, else estimates. With no usage reported yet, the
+  input is estimated from the request size.
+- A stopped `generator` is billed by its tokens, never more than its flat 10
+  credits (owner decision Q1). A completed one costs the flat 10.
+- An upstream failure after the stream started is not billed, like a failed JSON
+  call. The metric records `upstream_stream` (status 503). This includes a body that
+  ends before the provider's end marker (Claude `message_stop`, OpenAI `[DONE]`,
+  Gemini `finishReason`): it gets an `error` event and never `done`.
+- A cancel is recorded as status 200 with error code `cancelled` (or
+  `usage_write_failed` when the charge could not be saved).
+- The rate-limit read happens before the stream and the usage write after it, so a
+  long stream widens the known KV race (#312, #1121).
 
 ## `GET /v1/usage-breakdown`
 

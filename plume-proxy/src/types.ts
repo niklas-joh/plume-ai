@@ -169,6 +169,13 @@ export interface ProxyRequest {
 	 * @since NEXT_VERSION
 	 */
 	surface?: string;
+	/**
+	 * Ask for a `text/event-stream` reply. Only exactly `true` streams, and only
+	 * for the chat and generator features; anything else gets the JSON reply.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	stream?: boolean;
 }
 
 /**

@@ -1,36 +1,31 @@
 @import "../shared/shared.css";
 
-/* Thumbnail in table cell */
-.plume-image-badge-cell {
+/* Card thumbnail (72 x 44) beside the post title. */
+.plume-post-card__thumb {
+	display: block;
+	box-sizing: border-box;
+	width: 72px;
+	height: 44px;
+	object-fit: cover;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+}
+
+.plume-post-card__thumb--empty {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	justify-content: center;
+	border-style: dashed;
+	font-size: var(--text-xs);
+	color: var(--color-text-muted);
 }
 
-.plume-list-thumb {
-	width: 36px;
-	height: 36px;
-	object-fit: cover;
-	border-radius: var(--radius-sm);
-	border: 1px solid var(--color-border);
-	flex-shrink: 0;
-}
-
-/* Prompt + controls layout */
+/* Prompt layout */
 .plume-images-prompt-row {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 	margin-bottom: var(--space-3);
-}
-
-/* Prompt and controls side by side once there is room. */
-@media (min-width: 600px) {
-
-	.plume-images-prompt-row {
-		flex-direction: row;
-		align-items: flex-start;
-	}
 }
 
 .plume-prompt-input {
@@ -52,16 +47,22 @@
 	box-shadow: 0 0 0 1px var(--wp-admin-theme-color);
 }
 
+/* Aspect ratio and count, inside the Advanced section. */
 .plume-images-controls {
-	flex-shrink: 0;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
+	padding-top: var(--space-2);
 }
 
 @media (min-width: 600px) {
 
 	.plume-images-controls {
+		flex-direction: row;
+		align-items: flex-end;
+	}
+
+	.plume-images-controls .plume-control {
 		width: 160px;
 	}
 }
@@ -210,10 +211,17 @@
 }
 
 .plume-image-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
 	background: var(--color-surface);
 	padding: var(--space-1) var(--space-2);
 	font-size: 11px;
-	text-align: right;
+}
+
+.plume-image-source {
+	color: var(--color-text-secondary);
 }
 
 /* Missing-key notice above the list. Core's Notice ships margins meant for the
@@ -232,8 +240,326 @@
 	}
 }
 
-/* PostListTable column width for this screen's extra column (fixed-layout
-   table; a layout width, not spacing). */
-.plume-post-list__col--featured-image {
-	width: 180px;
+/* Site Look strip. Mobile first: a compact row with a Change button that
+   opens the swatches; from 783px the swatches always show. */
+.plume-look-strip {
+	margin-bottom: var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	background: var(--color-bg);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+}
+
+.plume-look-strip__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.plume-look-strip__summary {
+	min-width: 0;
+}
+
+.plume-look-strip__title {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--color-text-secondary);
+}
+
+.plume-look-strip__current {
+	margin: var(--space-0-5) 0 0;
+	font-size: var(--text-base);
+	font-weight: 600;
+	color: var(--color-text-primary);
+}
+
+.plume-look-strip__note {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+.wp-core-ui .plume-look-strip__toggle {
+	flex-shrink: 0;
+	min-height: var(--plume-tap-target);
+}
+
+.plume-look-strip__options {
+	display: none;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	border: 0;
+}
+
+.plume-look-strip__options.is-open {
+	display: grid;
+}
+
+.plume-look-swatch {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--plume-tap-target);
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	background: var(--color-bg);
+	cursor: pointer;
+}
+
+.plume-look-swatch:has(input:checked) {
+	border-color: var(--wp-admin-theme-color);
+	background: rgba(var(--wp-admin-theme-color--rgb), 0.04);
+}
+
+.plume-look-swatch:has(input:disabled) {
+	cursor: default;
+}
+
+.plume-look-swatch__image {
+	flex-shrink: 0;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-sm);
+}
+
+.plume-look-swatch__label {
+	min-width: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-primary);
+}
+
+.plume-look-palette {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plume-look-palette li {
+	margin: 0;
+}
+
+.plume-look-dot {
+	display: block;
+	width: 16px;
+	height: 16px;
+	border: 1px solid var(--color-border);
+	border-radius: 99px;
+}
+
+.plume-look-advanced {
+	margin-top: var(--space-3);
+}
+
+.plume-look-advanced summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+	cursor: pointer;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+.plume-look-advanced__option {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--plume-tap-target);
+}
+
+.wp-core-ui .plume-look-advanced .button {
+	min-height: var(--plume-tap-target);
+}
+
+@media (min-width: 600px) {
+
+	.plume-look-strip__options {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+@media (min-width: 783px) {
+
+	/* Outranks WordPress's .wp-core-ui .button, which would keep the button visible. */
+	.wp-core-ui .plume-look-strip__toggle {
+		display: none;
+	}
+
+	.plume-look-strip__options {
+		display: grid;
+	}
+
+	.plume-look-swatch {
+		min-height: auto;
+	}
+
+	.plume-look-advanced summary,
+	.plume-look-advanced__option {
+		min-height: auto;
+	}
+
+	.wp-core-ui .plume-look-advanced .button {
+		min-height: 0;
+	}
+}
+
+/* Look line and Generate button under the prompt. */
+.plume-images-generate-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	margin-bottom: var(--space-3);
+}
+
+.plume-images-look {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+/* Aspect ratio and count stay out of the way until asked for. */
+.plume-images-advanced {
+	margin-bottom: var(--space-3);
+}
+
+.plume-images-advanced summary {
+	display: flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+	cursor: pointer;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+/* The note takes its own line on a phone so the buttons never overflow. */
+.plume-work-actions:has(.plume-images-note) {
+	flex-wrap: wrap;
+}
+
+.plume-images-note {
+	flex: 1 1 100%;
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+@media (min-width: 600px) {
+
+	.plume-images-note {
+		flex: 1 1 0;
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-images-advanced summary {
+		min-height: auto;
+	}
+}
+
+/* Previews of the chosen image: social card and theme crops. */
+.plume-image-previews {
+	margin: var(--space-3) 0;
+	padding: var(--space-3);
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+}
+
+.plume-preview-social {
+	max-width: 400px;
+	margin: 0;
+	background: var(--color-bg);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
+.plume-preview-social__box {
+	width: 100%;
+	background: var(--color-surface-2);
+}
+
+.plume-preview-social__image {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center;
+}
+
+.plume-preview-social__text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-0-5);
+	padding: var(--space-2) var(--space-3);
+}
+
+.plume-preview-social__domain {
+	font-size: var(--text-xs);
+	text-transform: uppercase;
+	color: var(--color-text-muted);
+}
+
+.plume-preview-social__title {
+	font-size: var(--text-base);
+	font-weight: 600;
+	color: var(--color-text-primary);
+}
+
+.plume-preview-social__label {
+	font-size: var(--text-xs);
+	color: var(--color-text-muted);
+}
+
+.plume-image-previews__heading {
+	margin: var(--space-4) 0 var(--space-2);
+	font-size: var(--text-sm);
+	font-weight: 600;
+	color: var(--color-text-secondary);
+}
+
+.plume-preview-crops {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-3);
+}
+
+/* The figure is the crop box; its caption sits just below it. */
+.plume-preview-crop {
+	position: relative;
+	width: 100%;
+	max-width: 160px;
+	margin: 0 0 var(--space-8);
+	border: 1px solid var(--color-border);
+	background: var(--color-surface-2);
+}
+
+.plume-preview-crop__image {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.plume-preview-crop__caption {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	margin-top: var(--space-0-5);
+	width: 100%;
+	font-size: var(--text-xs);
+	overflow-wrap: anywhere;
+	color: var(--color-text-muted);
 }

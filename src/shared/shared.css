@@ -278,3 +278,109 @@
 .plume-post-list__col--actions {
 	width: 120px;
 }
+
+/* Cards layout of the post list (PostListTable layout="cards"): full-width post
+   cards that open their work area underneath. Mobile first. */
+.plume-post-cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plume-post-cards__empty {
+	margin: 0;
+	padding: var(--space-5);
+	text-align: center;
+	color: var(--color-text-muted);
+}
+
+.plume-post-card {
+	margin: 0;
+	background: var(--color-bg);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+}
+
+.plume-post-card.is-open {
+	border-color: var(--wp-admin-theme-color);
+	background: rgba(var(--wp-admin-theme-color--rgb), 0.04);
+}
+
+.plume-post-card__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-3);
+}
+
+.plume-post-card__thumb-slot {
+	flex: 0 0 auto;
+}
+
+.plume-post-card__text {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.plume-post-card__text .plume-post-title-link {
+	display: block;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.plume-post-card__meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin-top: var(--space-1);
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+
+.plume-post-card__actions {
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-3);
+}
+
+.plume-post-card__actions .plume-action-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+}
+
+.wp-core-ui .plume-post-card__actions .button {
+	min-height: var(--plume-tap-target);
+}
+
+/* The work area joins the card underneath: same border colour, no top radius. */
+.plume-post-card__work {
+	border-top: 1px solid var(--color-border);
+	border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.plume-post-card.is-open .plume-post-card__work {
+	border-top-color: var(--wp-admin-theme-color);
+}
+
+@media (min-width: 783px) {
+
+	.plume-post-card__actions {
+		flex: 0 0 auto;
+	}
+
+	.plume-post-card__actions .plume-action-link {
+		min-height: auto;
+	}
+
+	.wp-core-ui .plume-post-card__actions .button {
+		min-height: 0;
+	}
+}

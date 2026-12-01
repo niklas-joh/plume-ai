@@ -7,6 +7,8 @@ bin/
 docs/
 node_modules/
 plume-proxy/
+plume-pro/
+dist-pro/
 scripts/
 src/
 tests/

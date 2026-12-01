@@ -15,7 +15,7 @@ import ModelSelector from '../RightPanel/ModelSelector';
 import ReviewDrawer from './ReviewDrawer';
 import apiFetch from '@wordpress/api-fetch';
 import { LAUNCH_ACTIONS } from './actions';
-import { CHAT_ACTIONS } from './chatNextSteps';
+import { CHAT_ACTIONS } from './chatPostActions';
 import { toAssistantMessage } from './turnResult';
 import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';

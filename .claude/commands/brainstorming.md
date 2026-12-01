@@ -3,6 +3,9 @@ name: brainstorming
 description: "You MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation."
 ---
 
+> **Unattended runs:** when no human is in the session (project thread, scheduled task, CI), "user approval" in this skill means the approval gate in `.claude/rules/autonomy-policy.md`. Make the reasonable choice, record it under *Assumptions*, and continue — do not wait for replies.
+
+
 # Brainstorming Ideas Into Designs
 
 Help turn ideas into fully formed designs and specs through natural collaborative dialogue.

@@ -446,15 +446,49 @@ describe( 'OnboardingPage usage sharing', () => {
 				.click();
 		} );
 		await flush();
-		const steps = apiFetch.mock.calls.map( ( [ req ] ) => req.data.props );
-		expect( steps ).toEqual( [
-			{ step: 'welcome', action: 'completed' },
-			{ step: 'done', action: 'viewed' },
-			{ step: 'done', action: 'completed' },
+		const events = apiFetch.mock.calls.map( ( [ req ] ) => req.data );
+		expect( events ).toEqual( [
+			{ event: 'onboarding_step', props: { step: 'welcome', action: 'completed' } },
+			{ event: 'onboarding_step', props: { step: 'done', action: 'viewed' } },
+			{ event: 'onboarding_step', props: { step: 'done', action: 'completed' } },
+			{
+				event: 'next_step_click',
+				props: { surface: 'admin_dashboard', step: 'seo', trigger: 'first_result' },
+			},
 		] );
 	} );
 
-	it( 'records no done/completed event without consent', async () => {
+	it( 'records only next_step_click for Open Chat and Go to Dashboard', async () => {
+		useContentGaps.mockReturnValue( {
+			...SEO_GAPS,
+			data: normaliseContentGaps( { total: 0, gaps: {} } ),
+		} );
+		await render( { telemetryConsent: 'yes' } );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		await flush();
+		apiFetch.mockClear();
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'a' ) )
+				.find( ( a ) => a.textContent === 'Open Chat →' )
+				.click();
+			button( 'Go to Dashboard' ).click();
+		} );
+		await flush();
+		expect( apiFetch.mock.calls.map( ( [ req ] ) => req.data ) ).toEqual( [
+			{
+				event: 'next_step_click',
+				props: { surface: 'admin_dashboard', step: 'chat', trigger: 'first_result' },
+			},
+			{
+				event: 'next_step_click',
+				props: { surface: 'admin_dashboard', step: 'dashboard', trigger: 'first_result' },
+			},
+		] );
+	} );
+
+	it( 'records no done/completed or next_step_click event without consent', async () => {
 		await render( { telemetryConsent: 'no' } );
 		await act( async () => {
 			button( 'Get started →' ).click();

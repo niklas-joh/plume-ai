@@ -142,6 +142,11 @@ describe( 'slot layout', () => {
 				screen: 'blob12',
 				plan: 'blob13',
 			},
+			next_step_click: {
+				surface: 'blob11',
+				step: 'blob12',
+				trigger: 'blob6',
+			},
 			heartbeat: {
 				tier: 'blob14',
 				providers: 'blob15',
@@ -276,6 +281,8 @@ describe( 'slot layout', () => {
 		[ 'upgrade_click', { placement: 'onboarding', screen: 'dashboard', plan: 'pricing' }, { 10: 'onboarding', 11: 'dashboard', 12: 'pricing' } ],
 		[ 'upgrade_click', { placement: 'low_credits', screen: 'usage', plan: 'pricing' }, { 10: 'low_credits', 11: 'usage', 12: 'pricing' } ],
 		[ 'upgrade_click', { placement: 'out_of_credits', screen: 'usage', plan: 'pricing' }, { 10: 'out_of_credits', 11: 'usage', 12: 'pricing' } ],
+		[ 'next_step_click', { surface: 'admin_chat', step: 'open_editor', trigger: 'post_created' }, { 5: 'post_created', 10: 'admin_chat', 11: 'open_editor' } ],
+		[ 'next_step_click', { surface: 'command_palette', step: 'seo_list', trigger: 'command' }, { 5: 'command', 10: 'command_palette', 11: 'seo_list' } ],
 		[ 'deactivated', {}, {} ],
 	] )( 'builds a %s datapoint', ( name, fields, expectedBlobs ) => {
 		const dp = buildEventDataPoint( INSTALL_ID, '2.3.0', {
@@ -377,6 +384,22 @@ describe( 'validateBatch', () => {
 		}
 		expect( result.events[ 0 ].fields ).toEqual( { placement: 'low_credits', screen: 'usage', plan: 'pricing' } );
 		expect( result.events[ 1 ].fields ).toEqual( { placement: '', screen: '', plan: 'pricing' } );
+	} );
+
+	it( 'keeps a valid next_step_click and blanks unknown surface, step and trigger', () => {
+		const result = validateBatch(
+			batch( [
+				{ name: 'next_step_click', ts: NOW, surface: 'admin_dashboard', step: 'generator', trigger: 'first_result' },
+				{ name: 'next_step_click', ts: NOW, surface: 'admin_settings', step: 'next', trigger: 'hover', post_id: 7 },
+			] ),
+			NOW
+		);
+		if ( ! result.ok ) {
+			throw new Error( 'expected ok' );
+		}
+		expect( result.dropped ).toBe( 0 );
+		expect( result.events[ 0 ].fields ).toEqual( { surface: 'admin_dashboard', step: 'generator', trigger: 'first_result' } );
+		expect( result.events[ 1 ].fields ).toEqual( { surface: '', step: '', trigger: '' } );
 	} );
 
 	it( 'keeps the exact ts (floored to the second) and drops events outside the window', () => {

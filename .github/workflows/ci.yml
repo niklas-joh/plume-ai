@@ -45,9 +45,36 @@ jobs:
           restore-keys: composer-
       - run: composer install --no-interaction --prefer-dist
       - run: ./vendor/bin/phpcs --standard=phpcs.xml.dist --warning-severity=0
+      - name: PHPCS (Plume Pro, own text domain and prefixes)
+        working-directory: plume-pro
+        run: ../vendor/bin/phpcs --standard=phpcs.xml.dist --warning-severity=0
 
   phpunit:
     name: PHPUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          # Tags let the Extension API manifest test compare with the latest release.
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.1'
+          coverage: none
+          tools: composer:v2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --prefer-dist
+      - run: ./vendor/bin/phpunit tests/Unit/ --colors=always
+
+  phpunit-pro:
+    name: PHPUnit (Plume Pro)
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -62,8 +89,45 @@ jobs:
           path: vendor
           key: composer-${{ hashFiles('composer.lock') }}
           restore-keys: composer-
+      # Pro's unit and contract tests use the free plugin's dev tools and never load
+      # the Freemius SDK, so plume-pro/vendor is not needed here.
       - run: composer install --no-interaction --prefer-dist
-      - run: ./vendor/bin/phpunit tests/Unit/ --colors=always
+      - run: ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist --colors=always
+
+  pro-against-released-free:
+    name: PHPUnit (Plume Pro against the released Plume AI)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.1'
+          coverage: none
+          tools: composer:v2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+      - run: composer install --no-interaction --prefer-dist
+      - name: Extract the latest released Plume AI
+        id: released
+        run: |
+          tag="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
+          echo "Testing Plume Pro against Plume AI ${tag}"
+          mkdir -p "${RUNNER_TEMP}/free-released"
+          git archive "${tag}" includes | tar -x -C "${RUNNER_TEMP}/free-released"
+          echo "dir=${RUNNER_TEMP}/free-released" >> "$GITHUB_OUTPUT"
+      # Free and Pro update on separate schedules. Against a release without the
+      # Extension API, Pro must stay off and show the update notice; the tests check that.
+      - run: ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist --colors=always
+        env:
+          PLUME_FREE_DIR: ${{ steps.released.outputs.dir }}
 
   js-lint:
     name: JS / CSS Lint
@@ -81,3 +145,5 @@ jobs:
       # The JS unit suite takes a few seconds, so it rides along in this job
       # instead of paying for a separate runner start-up.
       - run: npm run test:unit-js
+      # Unit tests for the case-collision guard (scripts/check-case-collisions.mjs).
+      - run: npm run test:scripts

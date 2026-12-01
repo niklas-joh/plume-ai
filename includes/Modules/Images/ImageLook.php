@@ -47,6 +47,15 @@ final class ImageLook {
 	public const MAX_COLOUR_NAME_LENGTH = 40;
 
 	/**
+	 * Maximum characters appended by compose() in the worst case (longest preset passage +
+	 * five full-length palette entries). Keeps ImagesModule::PROMPT_MAX_LENGTH in step with
+	 * the DALL-E 3 provider cap of 4,000 chars.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_LOOK_SUFFIX_LENGTH = 600;
+
+	/**
 	 * Closing line of every composed prompt.
 	 *
 	 * @since NEXT_VERSION

@@ -1,14 +1,17 @@
 import { useState, useCallback, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
+import { SURFACE_ADMIN_DASHBOARD } from '../../shared/surfaces';
 import {
+	NEXT_STEP_TRIGGER,
 	recordClientEvent,
+	recordNextStepClick,
 	recordUpgradeClick,
 	withUtm,
 } from '../../shared/telemetry';
 import FirstResult from './FirstResult';
+import ConsentCard, { saveConsent } from './ConsentCard';
 import './onboarding.css';
 
 const PROVIDERS = [
@@ -64,91 +67,6 @@ const IMAGE_PROVIDERS = [
 		placeholder: `AI…  ${ __( 'Paste your Gemini API key', 'plume' ) }`,
 	},
 ];
-
-// ── Usage sharing consent ─────────────────────────────────────────────────────
-
-/**
- * Opt-in card for usage sharing, shown once at the top of step 1.
- *
- * The two choices are styled alike and neither is pre-selected; "Get started"
- * is never blocked by it. Details live on the Plume privacy policy, reached
- * through the "Learn more" link. After a choice the buttons are replaced by a status
- * message that is announced and receives focus.
- *
- * @param {Object}   props
- * @param {Function} props.onChoose Called with `'yes'` or `'no'`.
- * @return {ReactElement}
- */
-function ConsentCard( { onChoose } ) {
-	const [ chosen, setChosen ] = useState( false );
-	const statusRef = useRef( null );
-
-	useEffect( () => {
-		if ( chosen && statusRef.current ) {
-			statusRef.current.focus();
-		}
-	}, [ chosen ] );
-
-	const choose = ( value ) => {
-		setChosen( true );
-		onChoose( value );
-	};
-
-	return (
-		<div className="plume-ob-consent">
-			<div className="plume-ob-choice__title">
-				{ __( 'Share usage statistics with Plume', 'plume' ) }
-			</div>
-			<p className="plume-ob-choice__desc">
-				{ __(
-					'This helps us see where setup or AI requests fail. Statistics are linked to your site address. Nothing is shared unless you say yes.',
-					'plume'
-				) }
-			</p>
-			<p className="plume-ob-choice__desc">
-				<a
-					href={ withUtm(
-						DEFAULT_WEBSITE_URL + '/privacy-policy',
-						'onboarding',
-						'usage_sharing'
-					) }
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					{ __( 'Learn more', 'plume' ) }
-					<span className="screen-reader-text">
-						{ __( '(opens in a new tab)', 'plume' ) }
-					</span>
-				</a>
-			</p>
-			<div role="status" ref={ statusRef } tabIndex={ -1 }>
-				{ chosen &&
-					__(
-						'Thanks. You can change this in Settings → Features.',
-						'plume'
-					) }
-			</div>
-			{ ! chosen && (
-				<div className="plume-ob-consent__actions">
-					<button
-						type="button"
-						className="plume-dash-btn"
-						onClick={ () => choose( 'yes' ) }
-					>
-						{ __( 'Share usage statistics', 'plume' ) }
-					</button>
-					<button
-						type="button"
-						className="plume-dash-btn"
-						onClick={ () => choose( 'no' ) }
-					>
-						{ __( 'No thanks', 'plume' ) }
-					</button>
-				</div>
-			) }
-		</div>
-	);
-}
 
 // ── Step 1 ────────────────────────────────────────────────────────────────────
 
@@ -705,7 +623,8 @@ function Step2( { onBack, onFinish, nonce, restUrl } ) {
  *
  * Usage sharing: when it is available and the site owner has not chosen yet,
  * step 1 shows a consent card. The choice is saved through POST /settings
- * (not /onboarding, which would also register the site). Step events are sent
+ * (not /onboarding, which would also register the site). Step events
+ * (`onboarding_step`, and `next_step_click` for the first-result links) are sent
  * only once the local consent is `'yes'`, and each waits for the consent save.
  *
  * @param {Object}  props
@@ -767,34 +686,55 @@ export default function OnboardingPage( {
 	const handleConsent = useCallback(
 		( value ) => {
 			consentRef.current = value;
-			consentSaved.current = window
-				.fetch( `${ restUrl }/settings`, {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-						'X-WP-Nonce': nonce,
-					},
-					body: JSON.stringify( {
-						telemetry_consent: value,
-						telemetry_source: 'onboarding',
-					} ),
-				} )
-				.catch( () => {} );
+			consentSaved.current = saveConsent(
+				restUrl,
+				nonce,
+				value,
+				'onboarding'
+			);
 		},
 		[ nonce, restUrl ]
 	);
 
-	const recordStep = useCallback( ( stepName, action ) => {
+	/**
+	 * Run `send` only when the local consent is `'yes'`, after any pending consent save.
+	 *
+	 * Consent may have been chosen seconds earlier on this page. The server drops
+	 * events while consent is not stored as `yes`, so sending before the save lands
+	 * would lose them.
+	 *
+	 * @param {Function} send Sends one usage event.
+	 * @return {void}
+	 */
+	const whenConsented = useCallback( ( send ) => {
 		if ( consentRef.current !== 'yes' ) {
 			return;
 		}
-		consentSaved.current.then( () =>
-			recordClientEvent( 'onboarding_step', {
-				step: stepName,
-				action,
-			} )
-		);
+		consentSaved.current.then( send );
 	}, [] );
+
+	const recordStep = useCallback(
+		( stepName, action ) =>
+			whenConsented( () =>
+				recordClientEvent( 'onboarding_step', {
+					step: stepName,
+					action,
+				} )
+			),
+		[ whenConsented ]
+	);
+
+	const recordResultStep = useCallback(
+		( resultStep ) =>
+			whenConsented( () =>
+				recordNextStepClick(
+					SURFACE_ADMIN_DASHBOARD,
+					resultStep,
+					NEXT_STEP_TRIGGER.FIRST_RESULT
+				)
+			),
+		[ whenConsented ]
+	);
 
 	useEffect( () => {
 		// Not on first render: the page load itself must not move focus.
@@ -872,9 +812,16 @@ export default function OnboardingPage( {
 		[ postOnboarding, recordStep ]
 	);
 
+	// onboarding_step done/completed stays on the primary link, as in 2.3.0, so the
+	// setup funnel stays comparable across plugin versions.
 	const handleResultAction = useCallback(
-		() => recordStep( 'done', 'completed' ),
-		[ recordStep ]
+		( resultStep, { primary } = {} ) => {
+			if ( primary ) {
+				recordStep( 'done', 'completed' );
+			}
+			recordResultStep( resultStep );
+		},
+		[ recordStep, recordResultStep ]
 	);
 
 	return (
@@ -894,7 +841,10 @@ export default function OnboardingPage( {
 							upgradeUrl={ urls.upgrade }
 							consentCard={
 								showConsentCard ? (
-									<ConsentCard onChoose={ handleConsent } />
+									<ConsentCard
+										placement="onboarding"
+										onChoose={ handleConsent }
+									/>
 								) : null
 							}
 						/>
@@ -916,7 +866,7 @@ export default function OnboardingPage( {
 							flowUrls={ flowUrls }
 							creditStatus={ creditStatus }
 							settingsUrl={ settingsUrl }
-							onPrimaryAction={ handleResultAction }
+							onStepClick={ handleResultAction }
 						/>
 					) }
 				</div>

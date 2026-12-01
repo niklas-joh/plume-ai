@@ -46,6 +46,12 @@ jobs:
               - 'composer.lock'
               - 'phpcs.xml.dist'
               - 'phpstan.neon'
+              - 'plume-pro/**'
+              - 'bin/**'
+              - '.wp-env.json'
+              - '.releaserc.json'
+              - '.distignore'
+              - '.github/workflows/pr-checks.yml'
             js:
               - 'src/**'
               - 'package.json'
@@ -137,6 +143,9 @@ jobs:
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Install Plume Pro dependencies (Freemius SDK, scanned but not analysed)
+        run: composer install --working-dir=plume-pro --no-dev --prefer-dist --no-interaction --no-progress
 
       - name: Run PHPStan
         run: ./vendor/bin/phpstan analyse --error-format=github --memory-limit=1G
@@ -845,12 +854,16 @@ jobs:
   # ── Cloud: PHP Integration Tests (wp-env) ─────────────────────────────────
   # Runs tests/Integration/ against a real WordPress instance provided by
   # wp-env's tests-wordpress container, using phpunit-integration.xml.dist.
-  integration:
-    name: PHP Integration Tests
+  integration-matrix:
+    name: PHP Integration Tests (${{ matrix.cell }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [changes]
     if: needs.changes.outputs.php == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: ['free', 'free+pro']
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -880,6 +893,29 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
+      - name: Install Plume Pro dependencies
+        if: matrix.cell == 'free+pro'
+        run: composer install --working-dir=plume-pro --no-dev --prefer-dist --no-interaction --no-progress
+
+      # "Requires Plugins: plume" matches folder slugs, so the free plugin must be
+      # mounted as plugins/plume (not the checkout's folder name), with Pro beside it.
+      - name: Map the plugins into wp-env
+        env:
+          CELL: ${{ matrix.cell }}
+        run: |
+          if [ "$CELL" = "free+pro" ]; then
+            pro_mapping=', "wp-content/plugins/plume-pro": "./plume-pro"'
+          else
+            pro_mapping=''
+          fi
+          cat > .wp-env.override.json << EOF
+          {
+            "plugins": [],
+            "mappings": { "wp-content/plugins/plume": "."${pro_mapping} }
+          }
+          EOF
+          cat .wp-env.override.json
+
       - name: Start wp-env
         run: npx wp-env start
 
@@ -897,21 +933,88 @@ jobs:
 
       - name: Patch WordPress test utils for PHPUnit 10 compatibility
         # @wordpress/env bundles /wordpress-phpunit/ which still calls
-        # PHPUnit\Util\Test::parseTestMethodAnnotations() — removed in PHPUnit 10.
+        # PHPUnit\Util\Test::parseTestMethodAnnotations(), removed in PHPUnit 10.
         # The script replaces the call with a safe empty-array no-op.
         run: |
           npx wp-env run tests-wordpress -- php \
-            /var/www/html/wp-content/plugins/plume-ai/tests/phpunit10-compat.php
+            /var/www/html/wp-content/plugins/plume/tests/phpunit10-compat.php
 
-      - name: Run integration tests
+      - name: Run free integration tests
         run: |
           npx wp-env run tests-wordpress -- bash -c "
-            cd /var/www/html/wp-content/plugins/plume-ai
+            cd /var/www/html/wp-content/plugins/plume
             vendor/bin/phpunit \
               -c phpunit-integration.xml.dist \
               --colors=always
           "
 
+      - name: Assert Plume Pro activates next to Plume AI
+        if: matrix.cell == 'free+pro'
+        run: |
+          if npx wp-env run cli wp plugin activate plume-pro; then
+            echo "::error::Plume Pro activated without Plume AI; Requires Plugins is not enforced."
+            exit 1
+          fi
+          npx wp-env run cli wp plugin activate plume plume-pro
+          npx wp-env run cli wp plugin is-active plume-pro
+
+      - name: Run Plume Pro integration tests
+        if: matrix.cell == 'free+pro'
+        run: |
+          npx wp-env run tests-wordpress -- bash -c "
+            cd /var/www/html/wp-content/plugins/plume
+            vendor/bin/phpunit \
+              -c plume-pro/phpunit-integration.xml.dist \
+              --colors=always
+          "
+
+      # WP-CLI comes from the wp-env CLI container, so nothing is installed on the runner.
+      # The free POT ignores text domains, so a Pro string is caught whatever domain it has.
+      - name: Check no Plume Pro string is in the free plugin
+        if: matrix.cell == 'free+pro'
+        run: |
+          mkdir -p .artifacts
+          npx wp-env run cli bash -c "cd wp-content/plugins && wp i18n make-pot plume-pro plume/.artifacts/i18n-pro.pot --domain=plume-pro --exclude=vendor,tests && wp i18n make-pot plume plume/.artifacts/i18n-free.pot --ignore-domain --exclude=plume-pro,vendor,node_modules,tests,plume-proxy,assets,.artifacts"
+          bash bin/check-pro-msgids.sh .artifacts/i18n-pro.pot .artifacts/i18n-free.pot
+
       - name: Stop wp-env
         if: always()
         run: npx wp-env stop || true
+
+  # The WordPress.org zip must never contain Plume Pro or the Freemius SDK.
+  wporg-zip-guard:
+    name: WordPress.org zip guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [changes]
+    if: needs.changes.outputs.php == 'true' || needs.changes.outputs.js == 'true'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+          coverage: none
+
+      - name: Install production PHP dependencies
+        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction --no-progress
+
+      - name: Test the guard script
+        run: |
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q bats > /dev/null
+          bats tests/shell/check-wporg-zip.bats
+
+      # Built assets are committed, so the zip is built from them as release.yml does.
+      - name: Build the WordPress.org zip
+        run: bash bin/build-wporg.sh --skip-build
+
+      - name: Check the zip
+        run: bash bin/check-wporg-zip.sh dist/plume-*.zip
+
+      - name: Build the Plume Pro zip (must stay out of dist/)
+        run: |
+          bash bin/build-pro.sh --skip-build
+          test "$(ls dist/*.zip | wc -l)" -eq 1
+          ls dist-pro/plume-pro-*.zip

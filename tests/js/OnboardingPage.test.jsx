@@ -147,26 +147,41 @@ describe( 'OnboardingPage usage sharing', () => {
 		expect( container.querySelector( '.plume-ob-consent' ) ).toBeNull();
 	} );
 
-	it( 'styles the two choices alike and pre-selects neither', async () => {
+	it( 'emphasises Share statistics, keeps No thanks neutral and pre-selects neither', async () => {
 		await render();
-		const yes = button( 'Share usage statistics' );
+		const yes = button( 'Share statistics' );
 		const no = button( 'No thanks' );
-		expect( yes.className ).toBe( 'plume-dash-btn' );
-		expect( no.className ).toBe( yes.className );
+		expect( yes.className ).toBe( 'plume-dash-btn plume-dash-btn--primary' );
+		expect( no.className ).toBe( 'plume-dash-btn' );
 		expect( yes.getAttribute( 'aria-pressed' ) ).toBeNull();
+		expect( no.getAttribute( 'aria-pressed' ) ).toBeNull();
 		expect(
-			container.querySelector( '.plume-dash-btn--primary' ).textContent
-		).toContain( 'Get started' );
+			container.querySelector( '.plume-ob-consent' ).contains( document.activeElement )
+		).toBe( false );
+		expect(
+			Array.from(
+				container.querySelectorAll( '.plume-dash-btn--primary' ),
+				( b ) => b.textContent
+			).some( ( t ) => t.includes( 'Get started' ) )
+		).toBe( true );
+	} );
+
+	it( 'titles the onboarding card with an h3 that names its section', async () => {
+		await render();
+		const section = container.querySelector( 'section.plume-ob-consent' );
+		const heading = document.getElementById(
+			section.getAttribute( 'aria-labelledby' )
+		);
+		expect( heading.tagName ).toBe( 'H3' );
+		expect( heading.textContent ).toBe( 'Help improve Plume' );
 	} );
 
 	it( 'shows the consent wording and a Learn more link to the privacy policy', async () => {
 		await render();
 		const card = container.querySelector( '.plume-ob-consent' );
+		expect( card.textContent ).toContain( 'Help improve Plume' );
 		expect( card.textContent ).toContain(
-			'Share usage statistics with Plume'
-		);
-		expect( card.textContent ).toContain(
-			'Statistics are linked to your site address.'
+			'Share usage statistics, such as which features you use and where setup or AI requests fail. They don’t include your site address or content. You can change this in Settings at any time.'
 		);
 		expect( card.textContent ).not.toMatch( /anon[y]m/i );
 		expect( button( 'What is shared?' ) ).toBeUndefined();
@@ -186,7 +201,7 @@ describe( 'OnboardingPage usage sharing', () => {
 	it( 'saves yes through /settings with the onboarding source', async () => {
 		await render();
 		await act( async () => {
-			button( 'Share usage statistics' ).click();
+			button( 'Share statistics' ).click();
 		} );
 		expect( fetchCalls() ).toEqual( [
 			{
@@ -209,7 +224,7 @@ describe( 'OnboardingPage usage sharing', () => {
 			'Thanks. You can change this in Settings → Features.'
 		);
 		expect( document.activeElement ).toBe( status );
-		expect( button( 'Share usage statistics' ) ).toBeUndefined();
+		expect( button( 'Share statistics' ) ).toBeUndefined();
 	} );
 
 	it( 'sends no step events before consent', async () => {
@@ -224,7 +239,7 @@ describe( 'OnboardingPage usage sharing', () => {
 	it( 'sends step events after consent yes', async () => {
 		await render();
 		await act( async () => {
-			button( 'Share usage statistics' ).click();
+			button( 'Share statistics' ).click();
 		} );
 		await act( async () => {
 			button( 'Get started →' ).click();
@@ -246,7 +261,7 @@ describe( 'OnboardingPage usage sharing', () => {
 	it( 'records welcome/completed when consent and continue are clicked together', async () => {
 		await render();
 		await act( async () => {
-			button( 'Share usage statistics' ).click();
+			button( 'Share statistics' ).click();
 			button( 'Get started →' ).click();
 		} );
 		await flush();
@@ -446,15 +461,49 @@ describe( 'OnboardingPage usage sharing', () => {
 				.click();
 		} );
 		await flush();
-		const steps = apiFetch.mock.calls.map( ( [ req ] ) => req.data.props );
-		expect( steps ).toEqual( [
-			{ step: 'welcome', action: 'completed' },
-			{ step: 'done', action: 'viewed' },
-			{ step: 'done', action: 'completed' },
+		const events = apiFetch.mock.calls.map( ( [ req ] ) => req.data );
+		expect( events ).toEqual( [
+			{ event: 'onboarding_step', props: { step: 'welcome', action: 'completed' } },
+			{ event: 'onboarding_step', props: { step: 'done', action: 'viewed' } },
+			{ event: 'onboarding_step', props: { step: 'done', action: 'completed' } },
+			{
+				event: 'next_step_click',
+				props: { surface: 'admin_dashboard', step: 'seo', trigger: 'first_result' },
+			},
 		] );
 	} );
 
-	it( 'records no done/completed event without consent', async () => {
+	it( 'records only next_step_click for Open Chat and Go to Dashboard', async () => {
+		useContentGaps.mockReturnValue( {
+			...SEO_GAPS,
+			data: normaliseContentGaps( { total: 0, gaps: {} } ),
+		} );
+		await render( { telemetryConsent: 'yes' } );
+		await act( async () => {
+			button( 'Get started →' ).click();
+		} );
+		await flush();
+		apiFetch.mockClear();
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'a' ) )
+				.find( ( a ) => a.textContent === 'Open Chat →' )
+				.click();
+			button( 'Go to Dashboard' ).click();
+		} );
+		await flush();
+		expect( apiFetch.mock.calls.map( ( [ req ] ) => req.data ) ).toEqual( [
+			{
+				event: 'next_step_click',
+				props: { surface: 'admin_dashboard', step: 'chat', trigger: 'first_result' },
+			},
+			{
+				event: 'next_step_click',
+				props: { surface: 'admin_dashboard', step: 'dashboard', trigger: 'first_result' },
+			},
+		] );
+	} );
+
+	it( 'records no done/completed or next_step_click event without consent', async () => {
 		await render( { telemetryConsent: 'no' } );
 		await act( async () => {
 			button( 'Get started →' ).click();

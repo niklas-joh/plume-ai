@@ -12,7 +12,8 @@
  * credit limit) are server state that would otherwise differ between a PR run
  * and a baseline run. The browser's `prepare()` sets the cookie
  * `plume_visual_state` on its own context only, so the override applies to the
- * Upgrade shots alone and is safe with parallel workers.
+ * Upgrade shots alone and is safe with parallel workers. It also pins the cached
+ * usage breakdown (#1134), so the "This month on this site: …" line renders.
  *
  * Inert unless all of these hold: a `local` environment, an admin request, and
  * a cookie naming one of the known states.
@@ -28,11 +29,53 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Known states, keyed by cookie value. `used` is credits used this month.
+ * Known states, keyed by cookie value. `used` is credits used this month;
+ * `features` is this month's breakdown (credits / actions), whose credits sum
+ * to `used`. Images stay 0 while they are hidden (#996).
  */
 const STATES = [
-	'upgrade'                => [ 'used' => 37 ],
-	'upgrade-out-of-credits' => [ 'used' => 100 ],
+	'upgrade'                => [
+		'used'     => 37,
+		'features' => [
+			'chat'      => [
+				'credits' => 3,
+				'actions' => 3,
+			],
+			'generator' => [
+				'credits' => 24,
+				'actions' => 4,
+			],
+			'seo'       => [
+				'credits' => 10,
+				'actions' => 10,
+			],
+			'images'    => [
+				'credits' => 0,
+				'actions' => 0,
+			],
+		],
+	],
+	'upgrade-out-of-credits' => [
+		'used'     => 100,
+		'features' => [
+			'chat'      => [
+				'credits' => 10,
+				'actions' => 10,
+			],
+			'generator' => [
+				'credits' => 60,
+				'actions' => 10,
+			],
+			'seo'       => [
+				'credits' => 30,
+				'actions' => 30,
+			],
+			'images'    => [
+				'credits' => 0,
+				'actions' => 0,
+			],
+		],
+	],
 ];
 
 if ( 'local' !== wp_get_environment_type() || ! is_admin() || ! isset( $_COOKIE['plume_visual_state'] ) ) {
@@ -43,7 +86,8 @@ $plume_visual_name = sanitize_key( wp_unslash( $_COOKIE['plume_visual_state'] ) 
 if ( ! isset( STATES[ $plume_visual_name ] ) ) {
 	return;
 }
-$plume_visual_used = STATES[ $plume_visual_name ]['used'];
+$plume_visual_used     = STATES[ $plume_visual_name ]['used'];
+$plume_visual_features = STATES[ $plume_visual_name ]['features'];
 
 // Literals, not class constants: the plugin's classes are not loaded yet when
 // mu-plugins run.
@@ -66,8 +110,28 @@ add_filter(
 		'used'  => $plume_visual_used,
 	]
 );
+
+// UsageBreakdown::LAST_GOOD_TRANSIENT, read by UsageBreakdown::get_cached() (#1134).
+add_filter(
+	'pre_transient_plume_usage_breakdown_last',
+	static fn() => [
+		'months' => [
+			[
+				// Server clock, so get_cached()'s current-month check passes.
+				'month'    => gmdate( 'Y-m' ),
+				'recorded' => true,
+				// Dense: all four features, as UsageBreakdown::normalise() writes it.
+				'features' => $plume_visual_features,
+				'total'    => [
+					'credits' => $plume_visual_used,
+					'actions' => array_sum( array_column( $plume_visual_features, 'actions' ) ),
+				],
+			],
+		],
+	]
+);
 // Arrow functions capture by value, so the file-scope helpers can go.
-unset( $plume_visual_name, $plume_visual_used );
+unset( $plume_visual_name, $plume_visual_used, $plume_visual_features );
 
 // UsageTracker::get_current_month_key(): the per-user counter reads 0, so the
 // site-wide figure above is what the page shows.

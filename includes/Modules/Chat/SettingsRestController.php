@@ -126,6 +126,7 @@ class SettingsRestController {
 	 *
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
 	 * @since NEXT_VERSION An empty `api_keys` entry removes that provider's stored key.
+	 * @since NEXT_VERSION Accepts telemetry_source 'dashboard'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */

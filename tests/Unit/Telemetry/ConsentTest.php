@@ -59,6 +59,14 @@ class ConsentTest extends TestCase {
 		$this->assertSame( [], $h->posts, 'Consent never sends inline.' );
 	}
 
+	public function test_dashboard_source_is_accepted(): void {
+		$h = TelemetryHarness::install();
+		$this->assertTrue( Consent::set( Consent::YES, 'dashboard' ) );
+		$queue = $h->flush();
+		$this->assertSame( 'consent_given', $queue[0]['name'] );
+		$this->assertSame( 'dashboard', $queue[0]['source'] );
+	}
+
 	public function test_yes_twice_records_only_once(): void {
 		$h = TelemetryHarness::install();
 		Consent::set( 'yes', 'settings' );

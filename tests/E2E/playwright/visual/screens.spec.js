@@ -578,6 +578,9 @@ const CAPTURE = {
 					.locator( '.plume-status--active' )
 			).toContainText( 'Connected' );
 			await expect( table ).toContainText( '37 / 100' );
+			await expect( table ).toContainText(
+				'This month on this site: 4 drafts, 10 SEO suggestions, 3 chat messages.'
+			);
 		} );
 	},
 
@@ -594,6 +597,9 @@ const CAPTURE = {
 						.filter( { hasText: 'Credits remaining' } )
 						.locator( 'td' )
 				).toHaveText( '0' );
+				await expect( table ).toContainText(
+					'This month on this site: 10 drafts, 30 SEO suggestions, 10 chat messages.'
+				);
 			}
 		);
 	},
@@ -681,7 +687,21 @@ const CAPTURE = {
 	},
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
+		// Aborted so index.php reaches network idle:
+		// - the palette's core search loaders for templates, template parts and
+		//   patterns, which stayed pending on CI (none match "plume" anyway);
+		// - the Events and News widget's admin-ajax load, which makes PHP fetch
+		//   wordpress.org feeds when they are not cached yet.
+		const log = await prepare( page, {
+			baseURL,
+			block: [
+				( url ) =>
+					/^\/wp-json\/wp\/v2\/(templates|template-parts|blocks)\/?$/.test(
+						url.pathname
+					),
+				( url ) => url.pathname.endsWith( '/wp-admin/admin-ajax.php' ),
+			],
+		} );
 		await page.goto( '/wp-admin/index.php' );
 		await openPalette( page, 'plume' );
 		await expect(

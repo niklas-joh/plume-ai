@@ -338,10 +338,10 @@ batches of at most 25 events; web requests never call this endpoint.
 - **Envelope:** `{ "schema": 2, "install_id": "<v4 UUID>", "plugin_version": "x.y.z", "events": [ ... ] }`,
   1 to 50 events, at most 16 384 bytes (`413` above that, checked on the header and on
   the streamed body). Each event is `{ "name": "...", "ts": <unix seconds>, ...fields }`.
-  Only schema 2 is accepted (`400` otherwise): `ts` is the exact event time and the
-  daily `heartbeat` carries `site_key` (blob19), the site's `home_url()` normalised
-  exactly like `siteKeyFromUrl()`; a value that is not in that canonical form is stored
-  as `''`. Deploy this Worker before or together with a plugin release that sends
+  Only schema 2 is accepted (`400` otherwise): `ts` is the exact event time. Events
+  carry a random install ID and no site address: blob19 (the former heartbeat
+  `site_key`) is retired and always `''`, and a `site_key` sent by older plugins is
+  dropped like any unknown key. Deploy this Worker before or together with a plugin release that sends
   schema 2, otherwise that release's events are rejected until the Worker catches up.
 - **Allowlist:** `src/event-schema.json`, shared with the plugin's `EventSchema::SPEC`
   (a PHPUnit contract test keeps them identical). Unknown events and events with a `ts`
@@ -358,9 +358,8 @@ batches of at most 25 events; web requests never call this endpoint.
   slot layout is documented in `src/events.ts` and locked by `test/events.test.ts`.
   Without the binding the endpoint still answers `202` and writes nothing.
 
-Plugin events are linked to sites through the heartbeat `site_key` (blob19), which
-equals `plume_metrics.index1` for the same site, so the two datasets can be joined per
-site via the install ID's heartbeats. Analytics Engine stamps each datapoint with the
+Plugin events carry no site address and are not linked to `plume_metrics` per site.
+Analytics Engine stamps each datapoint with the
 send time (the cron run), so use `double1` (`client_ts`, the exact event time since
 schema 2) for the time of the event:
 

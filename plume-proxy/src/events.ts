@@ -3,9 +3,8 @@
 // POST /v1/events: opt-in product usage events from the WordPress plugin, written to
 // the Workers Analytics Engine dataset `plume_events` (one datapoint per event).
 //
-// Heartbeats carry the site key, normalised exactly like plume_metrics.index1
-// (siteKeyFromUrl in ./metrics), so the two datasets can be joined per site. The index
-// stays the random install ID. Since schema 2, client_ts is the exact event time; the
+// Events carry a random install ID and no site address. The index is the random
+// install ID. Since schema 2, client_ts is the exact event time; the
 // Analytics Engine timestamp is the plugin's hourly cron send time.
 //
 // SCHEMA IS APPEND-ONLY: never reorder or reuse a slot. A breaking change needs a new
@@ -34,7 +33,7 @@
 //   blob16  wp_version         heartbeat
 //   blob17  php_version        heartbeat
 //   blob18  locale             heartbeat
-//   blob19  site_key           heartbeat (schema 2)
+//   blob19  site_key retired NEXT_VERSION (always ''; never reuse)
 //   blob20  reserved
 //   double1 client_ts (schema 1: rounded down to the hour; schema 2: exact seconds)
 //   double2 schema_version (marks the client_ts precision change, so double1 is not
@@ -51,7 +50,6 @@
 //   double11-20 reserved
 
 import schema from './event-schema.json';
-import { siteKeyFromUrl } from './metrics';
 import type { Env } from './types';
 
 /** Version 4 UUID, any letter case. @since NEXT_VERSION */
@@ -83,6 +81,7 @@ export const EVENT_BLOB = {
 	WP_VERSION: 15,
 	PHP_VERSION: 16,
 	LOCALE: 17,
+	/** Retired NEXT_VERSION, always ''. Never reuse the slot. */
 	SITE_KEY: 18,
 } as const;
 
@@ -153,7 +152,6 @@ export const FIELD_SLOTS: Record< string, Record< string, Slot > > = {
 		wp_version: blob( EVENT_BLOB.WP_VERSION ),
 		php_version: blob( EVENT_BLOB.PHP_VERSION ),
 		locale: blob( EVENT_BLOB.LOCALE ),
-		site_key: blob( EVENT_BLOB.SITE_KEY ),
 		days_since_activation: double( EVENT_DOUBLE.DAYS_SINCE_ACTIVATION ),
 		days_since_last_ai: double( EVENT_DOUBLE.DAYS_SINCE_LAST_AI ),
 	},
@@ -165,8 +163,7 @@ type FieldSpec =
 	| { type: 'int'; min: number; max: number; default: number }
 	| { type: 'pattern'; regex: string; max_bytes: number }
 	| { type: 'uuid4' }
-	| { type: 'providers' }
-	| { type: 'site_key'; max_bytes: number };
+	| { type: 'providers' };
 
 /** The allowlist, from event-schema.json (shared with the plugin's EventSchema::SPEC). */
 const EVENTS = schema.events as unknown as Record<
@@ -266,18 +263,6 @@ function sanitiseValue( spec: FieldSpec, value: unknown ): string | number {
 			].sort();
 			return list.join( ',' );
 		}
-		case 'site_key':
-			// Only the canonical form is kept, so a key always equals what
-			// siteKeyFromUrl() stores in plume_metrics.index1. Two rare keys fail this
-			// round trip and are dropped (the site then does not join): a host that
-			// still starts with www. after one www. was stripped, and a key cut at the
-			// byte limit right after a slash.
-			return typeof value === 'string' &&
-				value !== '' &&
-				byteLength( value ) <= spec.max_bytes &&
-				siteKeyFromUrl( 'https://' + value ) === value
-				? value
-				: '';
 	}
 	return '';
 }

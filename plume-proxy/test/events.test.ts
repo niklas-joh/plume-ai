@@ -65,6 +65,10 @@ function nowTs(): number {
 // ── Slot lock (append-only schema) ────────────────────────────────────────────
 
 describe( 'slot layout', () => {
+	it( 'keeps schema_version at 2, because a bump rejects every batch from sites not yet updated', () => {
+		expect( schema.schema_version ).toBe( 2 );
+	} );
+
 	it( 'locks blob positions', () => {
 		expect( EVENT_BLOB ).toEqual( {
 			EVENT: 0,
@@ -153,7 +157,6 @@ describe( 'slot layout', () => {
 				wp_version: 'blob16',
 				php_version: 'blob17',
 				locale: 'blob18',
-				site_key: 'blob19',
 				days_since_activation: 'double9',
 				days_since_last_ai: 'double10',
 			},
@@ -245,7 +248,6 @@ describe( 'slot layout', () => {
 				wp_version: '6.7',
 				php_version: '8.3',
 				locale: 'en_GB',
-				site_key: 'example.com/blog',
 				days_since_activation: 12,
 			},
 		} );
@@ -268,7 +270,7 @@ describe( 'slot layout', () => {
 			'6.7',
 			'8.3',
 			'en_GB',
-			'example.com/blog',
+			'',
 		] );
 		expect( dp.blobs ).toHaveLength( 19 );
 		expect( dp.doubles ).toEqual( [ 1_799_996_401, 2, 0, 0, 0, 0, 0, 0, 12, -1 ] );
@@ -276,6 +278,7 @@ describe( 'slot layout', () => {
 
 	it.each( [
 		[ 'consent_given', { source: 'settings' }, { 10: 'settings' } ],
+		[ 'consent_given', { source: 'dashboard' }, { 10: 'dashboard' } ],
 		[ 'onboarding_step', { step: 'providers', action: 'viewed' }, { 10: 'providers', 11: 'viewed' } ],
 		[ 'onboarding_done', { route: 'managed' }, { 5: 'managed' } ],
 		[ 'upgrade_click', { placement: 'onboarding', screen: 'dashboard', plan: 'pricing' }, { 10: 'onboarding', 11: 'dashboard', 12: 'pricing' } ],
@@ -420,39 +423,6 @@ describe( 'validateBatch', () => {
 		expect( result.dropped ).toBe( 3 );
 	} );
 
-	it( 'keeps a canonical site_key and empties any other value', () => {
-		const result = validateBatch(
-			batch( [
-				{ name: 'heartbeat', ts: NOW, site_key: 'example.com/blog' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'xn--bcher-kva.example' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'Example.com' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'www.example.com' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'example.com/' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'https://example.com' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'example.com/a?b' },
-				{ name: 'heartbeat', ts: NOW, site_key: 'a'.repeat( 97 ) },
-				{ name: 'heartbeat', ts: NOW, site_key: '' },
-				{ name: 'heartbeat', ts: NOW, site_key: 42 },
-			] ),
-			NOW
-		);
-		if ( ! result.ok ) {
-			throw new Error( 'expected ok' );
-		}
-		expect( result.events.map( ( e ) => e.fields.site_key ) ).toEqual( [
-			'example.com/blog',
-			'xn--bcher-kva.example',
-			'',
-			'',
-			'',
-			'',
-			'',
-			'',
-			'',
-			'',
-		] );
-	} );
-
 	it( 'normalises the providers list', () => {
 		const result = validateBatch(
 			batch( [ { name: 'heartbeat', ts: NOW, providers: 'openai,claude, openai,acme' } ] ),
@@ -595,16 +565,20 @@ describe( 'handleEvents', () => {
 		expect( ( await handleEvents( post( batch( [] ) ), env ) ).status ).toBe( 400 );
 	} );
 
-	it( 'accepts schema 2 end to end and stores the heartbeat site_key in blob19', async () => {
+	it( 'drops a heartbeat site_key sent by older plugins and leaves blob19 empty', async () => {
 		const { env, writes } = eventsEnv();
 		const ts = nowTs() - 7;
+		// A non-URL marker, so the leak check below is an exact value match, not a host check.
+		const marker = 'old-plugin-site-key-marker';
 		const res = await handleEvents(
-			post( batch( [ { name: 'heartbeat', ts, tier: 'free', site_key: 'example.com/blog' } ] ) ),
+			post( batch( [ { name: 'heartbeat', ts, tier: 'free', site_key: marker } ] ) ),
 			env
 		);
 		expect( res.status ).toBe( 202 );
+		expect( await res.json() ).toEqual( { accepted: 1, dropped: 0 } );
 		expect( writes ).toHaveLength( 1 );
-		expect( writes[ 0 ].blobs?.[ EVENT_BLOB.SITE_KEY ] ).toBe( 'example.com/blog' );
+		expect( writes[ 0 ].blobs?.[ EVENT_BLOB.SITE_KEY ] ).toBe( '' );
+		expect( writes[ 0 ].blobs?.some( ( b ) => String( b ).includes( marker ) ) ).toBe( false );
 		expect( writes[ 0 ].doubles?.[ EVENT_DOUBLE.CLIENT_TS ] ).toBe( ts );
 		expect( writes[ 0 ].doubles?.[ EVENT_DOUBLE.SCHEMA_VERSION ] ).toBe( 2 );
 	} );

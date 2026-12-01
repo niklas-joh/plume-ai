@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-16T06:54:24+00:00\n"
+"POT-Creation-Date: 2026-11-29T21:30:40+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: plume\n"
@@ -1183,8 +1183,8 @@ msgstr ""
 msgid "Usage sharing"
 msgstr ""
 
-#: assets/admin/index.js:14
-msgid "Statistics linked to your site address help us find where setup or AI requests fail. Prompts and content are never included."
+#: assets/admin/index.js:24
+msgid "Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content."
 msgstr ""
 
 #: assets/admin/index.js:14
@@ -1209,8 +1209,8 @@ msgstr ""
 msgid "Usage sharing is turned off on this site."
 msgstr ""
 
-#: assets/admin/index.js:14
-msgid "Off unless you turn it on. Turning it off stops sending and deletes this site’s install ID; statistics already sent are kept."
+#: assets/admin/index.js:24
+msgid "Statistics on which features are used and where setup or AI requests fail, without your site address or content. Turning this off stops sharing and deletes this site’s install ID."
 msgstr ""
 
 #: assets/admin/index.js:14
@@ -2079,40 +2079,44 @@ msgstr ""
 msgid "%1$s of %2$s credits used"
 msgstr ""
 
-#: assets/admin/index.js:14
-msgid "This helps us see where setup or AI requests fail. Statistics are linked to your site address. Nothing is shared unless you say yes."
+#: assets/admin/index.js:34
+msgid "Help improve Plume"
+msgstr ""
+
+#: assets/admin/index.js:34
+msgid "Share usage statistics, such as which features you use and where setup or AI requests fail. They don’t include your site address or content. You can change this in Settings at any time."
 msgstr ""
 
 #: assets/admin/index.js:14
 msgid "Thanks. You can change this in Settings → Features."
 msgstr ""
 
-#: assets/admin/index.js:14
-msgid "Share usage statistics"
+#: assets/admin/index.js:34
+msgid "Share statistics"
 msgstr ""
 
 #: assets/admin/index.js:14
 msgid "No thanks"
 msgstr ""
 
-#: includes/Telemetry/PrivacyPolicy.php:64
+#: includes/Telemetry/PrivacyPolicy.php:65
 msgid "Plume privacy policy"
 msgstr ""
 
-#: includes/Telemetry/PrivacyPolicy.php:67
+#: includes/Telemetry/PrivacyPolicy.php:68
 msgid "This site uses the Plume AI plugin. Content you submit to its AI features is sent to the AI provider chosen by the site owner and, when the site has no own API key, through the Plume managed service, which records usage statistics including this site's address unless the site owner turns off \"Share managed-service request statistics\"."
 msgstr ""
 
-#: includes/Telemetry/PrivacyPolicy.php:68
-msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics linked to this site's address: versions, language and plan, which AI features and providers are used, and from which plugin screens, which suggested next steps and upgrade links are clicked, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
+#: includes/Telemetry/PrivacyPolicy.php:69
+msgid "If the site owner has turned on \"Share usage statistics with Plume\", the plugin also sends Plume usage statistics with a random install ID and without this site's address: versions, language and plan, which AI features and providers are used, and from which plugin screens, which suggested next steps and upgrade links are clicked, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years."
 msgstr ""
 
-#: includes/Telemetry/PrivacyPolicy.php:69
+#: includes/Telemetry/PrivacyPolicy.php:70
 msgid "The site's IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but it is not recorded in the usage statistics."
 msgstr ""
 
 #. translators: %s: link to the Plume privacy policy.
-#: includes/Telemetry/PrivacyPolicy.php:72
+#: includes/Telemetry/PrivacyPolicy.php:73
 #, php-format
 msgid "More information: %s"
 msgstr ""

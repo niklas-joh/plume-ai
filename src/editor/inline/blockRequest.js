@@ -18,8 +18,7 @@ export const LIST_OUTPUT_RULE =
 // block actions and the block toolbar, so the wording lives in one place.
 export const FIXED_INSTRUCTIONS = {
 	rewrite: 'Rewrite the following content to improve clarity and style.',
-	shorten:
-		'Shorten the following content while preserving the key message.',
+	shorten: 'Shorten the following content while preserving the key message.',
 	elaborate: 'Expand on the following content with more detail.',
 };
 

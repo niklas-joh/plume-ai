@@ -1,0 +1,83 @@
+/*
+ * Ask Plume popover in the block toolbar. The popover renders outside
+ * .plume-editor-sidebar, the only place editor tokens are declared, so every
+ * token carries a fallback. Mobile first: the default is the narrow layout.
+ */
+.plume-inline-rewrite .components-popover__content {
+	width: min(90vw, 360px);
+	max-height: 70vh;
+	overflow-y: auto;
+}
+
+.plume-inline-rewrite__content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3, 12px);
+	padding: var(--space-3, 12px);
+}
+
+.plume-inline-rewrite__compose,
+.plume-inline-rewrite__preview,
+.plume-inline-rewrite__error {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3, 12px);
+}
+
+.plume-inline-rewrite__actions,
+.plume-inline-rewrite__buttons,
+.plume-inline-rewrite__form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__loading {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__note {
+	margin: 0;
+	font-size: 12px;
+	color: var(--color-text-secondary, #50575e);
+}
+
+.plume-inline-rewrite .components-button {
+	justify-content: center;
+}
+
+.plume-inline-rewrite__toggle .plume-logo {
+	width: 24px;
+	height: 24px;
+}
+
+@media (pointer: coarse) {
+
+	.plume-inline-rewrite .components-button,
+	.plume-inline-rewrite .components-text-control__input {
+		min-height: var(--plume-tap-target, 44px);
+	}
+
+	.plume-inline-rewrite__toggle {
+		min-width: var(--plume-tap-target, 44px);
+		min-height: var(--plume-tap-target, 44px);
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-inline-rewrite__actions,
+	.plume-inline-rewrite__buttons,
+	.plume-inline-rewrite__form {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: flex-end;
+	}
+
+	.plume-inline-rewrite__form .components-base-control {
+		flex: 1;
+	}
+}

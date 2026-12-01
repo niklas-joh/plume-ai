@@ -622,6 +622,8 @@ export function envDifferences( baseEnv, prEnv ) {
 	return ENV_KEYS.filter( ( k ) => baseEnv[ k ] !== prEnv[ k ] );
 }
 
+const GALLERY_URL_RE = /^https:\/\/[\w.-]+(?::\d+)?\/[\w./-]*$/;
+
 /**
  * Renders the sticky PR comment.
  *
@@ -851,8 +853,6 @@ export function renderComment( {
 		.join( '\n' );
 }
 
-const GALLERY_URL_RE = /^https:\/\/[\w.-]+(?::\d+)?\/[\w./-]*$/;
-
 /**
  * Builds the gallery page URL for a PR from the Pages base URL.
  *
@@ -920,6 +920,9 @@ export function installGalleryViewer( dir ) {
 	// Pages must not run Jekyll over the branch.
 	writeIfChanged( path.join( dir, '.nojekyll' ), '' );
 	for ( const name of fs.readdirSync( GALLERY_SRC ) ) {
+		if ( name === 'index.html' ) {
+			continue; // index.html is copied per-PR to pr-N/; no shared gallery/ copy needed
+		}
 		writeIfChanged(
 			path.join( dir, 'gallery', name ),
 			fs.readFileSync( path.join( GALLERY_SRC, name ) )

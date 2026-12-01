@@ -326,7 +326,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		await expect( page.getByRole( 'button', { name: 'Accept' } ) ).toHaveCount( 0 );
 		expect( await blockHtml( page ) ).toBe( before );
 
-		await page.getByRole( 'button', { name: 'Close' } ).click();
+		await page.getByRole( 'button', { name: 'Close', exact: true } ).click();
 		await expect( askButton( page ) ).toBeFocused();
 		expect( await blockHtml( page ) ).toBe( before );
 	} );

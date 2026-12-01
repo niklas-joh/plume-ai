@@ -1,6 +1,6 @@
 {
-  "sha": "506504d419085c26461551288cfa2465b922182e",
-  "capturedAt": "2026-12-01T14:15:37.168Z",
+  "sha": "4f723a84c8eeb23bfd0ae7a7ab823f6ce07f4901",
+  "capturedAt": "2026-12-01T14:31:04.537Z",
   "env": {
     "runnerImage": "ubuntu26-20261122.9.1",
     "fonts": "c69d8910b3d007b4",
@@ -49,7 +49,7 @@
     "phone/seo-deep-link.png": "545bc0a7a58400ed9ebf6fbbcf23d034f27122ae3cc4b7f7032cf85ba3841690",
     "desktop/usage.png": "73d886cd551ca5b2a3d8028636f9165f2c88d4e2e47e4bd519fe48f6bf881164",
     "phone/usage.png": "22d21b85dea38d1659de485fa3d6b0269044b6ebe4574b4a30c2c7673c879013",
-    "desktop/usage-breakdown.png": "b133854b3fda12ebd841813a8f15a67f8ee889988ab7e8c820fa5ea3c906f7cc",
+    "desktop/usage-breakdown.png": "1fb50c543f0e991a7df0586b5c4b6827871518305404a1e71cc68ddcad3d847c",
     "phone/usage-breakdown.png": "93887aaf0461dbe8e32dd31554113c781c4f51109de34455d55e3d4af949f902",
     "desktop/usage-byok.png": "1af15f3e118458e98992091c654f2954501d3b81bb92c886adac556ac68825af",
     "phone/usage-byok.png": "a28bb4e85a3a0d48bfd76d7f81e0a833c6f7058f05d43a5a304dffe76a46f2fd",
@@ -67,8 +67,8 @@
     "phone/editor-sidebar-chat-error.png": "815ecfa04a74a8177f38a557bdc7308fbb08777fead801a890e1678bc91a7105",
     "desktop/editor-sidebar-chat-loading.png": "8a37889c79da543c66d130a5fe30d20c783152f731ec15c034ca9907db98c5b0",
     "phone/editor-sidebar-chat-loading.png": "945a43a2d6ea332f0ce1a9b3831f5ffcc95192cb81bacc3ed646dc42562b0258",
-    "desktop/palette-admin.png": "bc7211cb407f7668504d9cc9ce7838478095832104d81525d1273f88aea5ca46",
-    "phone/palette-admin.png": "6b33270856eeff6dea0fda5ab831a88cf31d3df12f0fd7ce0d11e3a87b453c76",
+    "desktop/palette-admin.png": "150380bf52c45928a63fa1c9bc3526f08500b0deb6162fc355669e2b4d94186f",
+    "phone/palette-admin.png": "72c9e5c1ccc214a957b3be422476c07e6fd16510fd2406053e9e06394bc32211",
     "desktop/palette-editor.png": "4355a264344cc59417632015c51b5a8824ec001f11e701e7246f68cffddf0ab5",
     "phone/palette-editor.png": "373fc09a61a373e0b0b037531a90a5460e7f17e5a50bd8d87e01ed581cafb206"
   }

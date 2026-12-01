@@ -111,6 +111,12 @@ const chatHandlers = ( messageReply ) => [
 		reply: json( 200, { pending_plan: null } ),
 	},
 	{ method: 'GET', route: /^\/providers$/, reply: json( 200, fx.PROVIDERS ) },
+	// Site-aware starters read the content gaps when Chat opens.
+	{
+		method: 'GET',
+		route: /^\/content-gaps$/,
+		reply: json( 200, fx.CONTENT_GAPS ),
+	},
 	...( messageReply
 		? [
 				{

@@ -180,7 +180,7 @@ npm run test:e2e:screens   # PNGs land in .artifacts/screenshots/ci/{desktop,pho
 - Every `plume/v1` request is answered by a fixture and every other origin is blocked, so the capture never calls an AI provider. An unmocked Plume route fails that screen with `unmocked Plume route(s)` on purpose: add a fixture for it.
 - To add a screen, add an entry to `tests/E2E/playwright/visual/screens.json` and a matching capture in `screens.spec.js`.
 - Site-level admin notices are hidden and the WordPress version is masked, so they never show up as changes.
-- Images are stored on the CI-only `ci-screenshots` branch. Never merge it or base work on it.
+- Images are stored on the CI-only `gh-pages` branch, under its `screenshots/` folder. Never merge it or base work on it.
 
 ## Git Hooks
 

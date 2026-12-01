@@ -673,7 +673,7 @@ jobs:
   # Separate from e2e so the write token never shares a job with `npm ci`,
   # PR-authored specs or Docker images: this job installs nothing and runs
   # only a zero-dependency Node script. Same-repo PRs only, since fork and
-  # Dependabot tokens are read-only. Pushes go to the CI-only ci-screenshots
+  # Dependabot tokens are read-only. Pushes go to the CI-only gh-pages
   # branch (main is ruleset-protected); GITHUB_TOKEN pushes trigger no runs.
   publish-screenshots:
     name: Screenshots — publish to PR (review aid)
@@ -686,7 +686,7 @@ jobs:
           && github.event.pull_request.head.repo.full_name == github.repository
           && github.actor != 'dependabot[bot]' }}
     permissions:
-      contents: write        # push to the ci-screenshots branch
+      contents: write        # push to the gh-pages branch (screenshots/ folder)
       pull-requests: write   # sticky comment
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -722,6 +722,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHOTS_DIR: .artifacts/screenshots/ci
+          # Pages root of the gh-pages branch (repo variable). Unset = no gallery link.
+          GALLERY_BASE_URL: ${{ vars.SCREENSHOT_GALLERY_URL }}
         run: node .github/scripts/pr-screenshots.mjs publish-pr
 
       - name: Post sticky comment

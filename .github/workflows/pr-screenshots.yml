@@ -3,7 +3,7 @@ name: PR Screenshots — baseline & prune
 # Review-aid plumbing for the screenshots that pr-checks.yml posts on PRs.
 # - baseline: recaptures every screen from main, so PR comments can show
 #   "before" images. Runs when a merge touches the UI (path filter) or by hand.
-# - prune: deletes a closed PR's images from the CI-only ci-screenshots
+# - prune: deletes a closed PR's images from the CI-only gh-pages
 #   branch; a manual "sweep" catches any that a missed run left behind.
 # Neither job is a check, and failures only produce warnings.
 
@@ -49,7 +49,7 @@ jobs:
       group: pr-screenshots-baseline
       cancel-in-progress: true
     permissions:
-      contents: write        # push to the ci-screenshots branch only
+      contents: write        # push to the gh-pages branch only (screenshots/ folder)
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -158,7 +158,7 @@ jobs:
       group: pr-screenshots-prune-${{ github.event.pull_request.number || 'sweep' }}
       cancel-in-progress: false
     permissions:
-      contents: write        # push to the ci-screenshots branch only
+      contents: write        # push to the gh-pages branch only (screenshots/ folder)
       pull-requests: read    # sweep lists open PRs
     steps:
       # Always run the trusted script from the default branch: the PR's merge

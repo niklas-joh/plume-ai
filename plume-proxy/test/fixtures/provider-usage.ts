@@ -170,7 +170,7 @@ export function openaiJson( f: ReplyFixture ): Record< string, unknown > {
 		choices: [
 			{
 				message: {
-					content: hasTools ? null : ( f.texts[ 0 ] ?? '' ),
+					content: f.texts[ 0 ] ?? ( hasTools ? null : '' ),
 					...( hasTools
 						? {
 								tool_calls: f.tools.map( ( t ) => ( {
@@ -196,10 +196,9 @@ export function openaiSseMessages( f: ReplyFixture ): SseOut[] {
 	const out: SseOut[] = [
 		{ data: { choices: [ { index: 0, delta: { role: 'assistant', content: '' } } ] } },
 	];
-	if ( ! hasTools ) {
-		for ( const piece of pieces( f.texts[ 0 ] ?? '', 5 ) ) {
-			out.push( { data: { choices: [ { index: 0, delta: { content: piece } } ] } } );
-		}
+	// OpenAI may stream text before its tool calls; the Worker's final reply then drops it.
+	for ( const piece of pieces( f.texts[ 0 ] ?? '', 5 ) ) {
+		out.push( { data: { choices: [ { index: 0, delta: { content: piece } } ] } } );
 	}
 	f.tools.forEach( ( t, i ) => {
 		out.push( {
@@ -375,4 +374,22 @@ export const FIXTURES: Record< string, ReplyFixture > = {
 		input: 300,
 		output: 20,
 	},
+};
+
+/**
+ * Text next to a tool call. Kept out of FIXTURES on purpose: the streamed text deltas
+ * are a preview that the final reply does not repeat for OpenAI and Gemini, so the
+ * contract test's "deltas add up to the reply" check does not apply to it.
+ */
+export const TEXT_AND_TOOL: ReplyFixture = {
+	texts: [ 'Let me look that post up.' ],
+	tools: [
+		{
+			id: 'toolu_02',
+			name: 'get_post_content',
+			args: { post_id: 7 },
+		},
+	],
+	input: 800,
+	output: 60,
 };

@@ -267,8 +267,7 @@ class GeminiProvider extends AbstractProvider {
 			new GeminiStreamAssembler(),
 			$on_event,
 			$control,
-			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
-			fn( $response ) => $this->check_response( $response )
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT )
 		);
 		$response           = $this->parse_response( $raw, $model );
 		return $stopped ? $response->with_partial() : $response;
@@ -428,21 +427,6 @@ class GeminiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Request args for wp_remote_post() with a JSON body.
-	 *
-	 * @param array $body    Request payload.
-	 * @param int   $timeout Request timeout in seconds.
-	 * @return array
-	 */
-	private function http_args( array $body, int $timeout ): array {
-		return [
-			'timeout' => $timeout,
-			'headers' => [ 'Content-Type' => 'application/json' ],
-			'body'    => wp_json_encode( $body ),
-		];
-	}
-
-	/**
 	 * POST a JSON body to the Gemini API and return the decoded response.
 	 *
 	 * @since 1.0.0
@@ -453,35 +437,7 @@ class GeminiProvider extends AbstractProvider {
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 */
 	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
-		return $this->check_response( wp_remote_post( $this->url( $path ), $this->http_args( $body, $timeout ) ) );
-	}
-
-	/**
-	 * Map a wp_remote_post() result to the decoded body, or throw.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array|\WP_Error $response wp_remote_post() result.
-	 * @return array
-	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
-	 *
-	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
-	 */
-	private function check_response( array|\WP_Error $response ): array {
-		if ( is_wp_error( $response ) ) {
-			if ( HttpTimeout::is_timeout( $response ) ) {
-				throw HttpTimeout::to_exception( 'gemini' );
-			}
-			throw new ProviderException( $response->get_error_message(), 'gemini', 0, [], null, $response->get_error_code() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		$data = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
-
-		if ( $code < 200 || $code >= 300 ) {
-			$msg = $data['error']['message'] ?? "HTTP {$code}";
-			throw new ProviderException( $msg, 'gemini', $code, $data ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-		return $data;
+		return $this->post_json( $this->url( $path ), $body, $timeout );
 	}
 
 	/**

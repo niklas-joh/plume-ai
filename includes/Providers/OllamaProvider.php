@@ -127,8 +127,7 @@ class OllamaProvider extends AbstractProvider {
 			new OllamaStreamAssembler(),
 			$on_event,
 			$control,
-			HttpTimeout::resolve( $request->timeout, self::DEFAULT_TIMEOUT ),
-			fn( $response ) => $this->check_response( $response )
+			HttpTimeout::resolve( $request->timeout, self::DEFAULT_TIMEOUT )
 		);
 		$response          = $this->parse_response( $raw );
 		return $stopped ? $response->with_partial() : $response;
@@ -218,18 +217,15 @@ class OllamaProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Request args for wp_remote_post() with a JSON body.
+	 * Ollama reports a plain string in `error`, not a nested message.
 	 *
-	 * @param array $body    Request payload.
-	 * @param int   $timeout Request timeout in seconds.
-	 * @return array
+	 * @since NEXT_VERSION
+	 * @param array $data Decoded response body.
+	 * @param int   $code HTTP status code.
+	 * @return string Error message.
 	 */
-	private function http_args( array $body, int $timeout ): array {
-		return [
-			'timeout' => $timeout,
-			'headers' => [ 'Content-Type' => 'application/json' ],
-			'body'    => wp_json_encode( $body ),
-		];
+	protected function error_message( array $data, int $code ): string {
+		return $data['error'] ?? "HTTP {$code}";
 	}
 
 	/**
@@ -243,33 +239,6 @@ class OllamaProvider extends AbstractProvider {
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 */
 	private function post( string $path, array $body, int $timeout = self::DEFAULT_TIMEOUT ): array {
-		return $this->check_response( wp_remote_post( rtrim( $this->base_url, '/' ) . $path, $this->http_args( $body, $timeout ) ) );
-	}
-
-	/**
-	 * Map a wp_remote_post() result to the decoded body, or throw.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array|\WP_Error $response wp_remote_post() result.
-	 * @return array
-	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
-	 *
-	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
-	 */
-	private function check_response( array|\WP_Error $response ): array {
-		if ( is_wp_error( $response ) ) {
-			if ( HttpTimeout::is_timeout( $response ) ) {
-				throw HttpTimeout::to_exception( 'ollama' );
-			}
-			throw new ProviderException( $response->get_error_message(), 'ollama', 0, [], null, $response->get_error_code() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		$data = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
-
-		if ( $code < 200 || $code >= 300 ) {
-			throw new ProviderException( $data['error'] ?? "HTTP {$code}", 'ollama', $code, $data ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-		return $data;
+		return $this->post_json( rtrim( $this->base_url, '/' ) . $path, $body, $timeout );
 	}
 }

@@ -175,12 +175,11 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * @param callable               $on_event       Receives each StreamEvent.
 	 * @param StreamControl|null     $control        Stop signal and tick hook.
 	 * @param int                    $idle_timeout_s Seconds without data before the call times out.
-	 * @param callable               $check_response Provider's check: throws for a WP_Error or non-2xx response.
 	 * @return array{0: array, 1: bool} The native body for parse_response(), and whether the caller stopped the stream.
 	 * @throws ProviderException On timeout, HTTP failure, a mid-stream provider error or invalid tool
 	 *                           input. Whatever $on_event throws is rethrown unchanged.
 	 */
-	protected function stream_request( string $url, array $args, SseParser|NdjsonParser $parser, StreamAssembler $assembler, callable $on_event, ?StreamControl $control, int $idle_timeout_s, callable $check_response ): array {
+	protected function stream_request( string $url, array $args, SseParser|NdjsonParser $parser, StreamAssembler $assembler, callable $on_event, ?StreamControl $control, int $idle_timeout_s ): array {
 		$emit     = function ( StreamEvent $event ) use ( $assembler, $on_event ): void {
 			if ( $assembler->committed() ) {
 				$this->mark_stream_committed();
@@ -214,7 +213,7 @@ abstract class AbstractProvider implements ProviderInterface {
 		if ( ! $http->stopped() ) {
 			$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
 			if ( is_wp_error( $response ) || $code < 200 || $code >= 300 ) {
-				$check_response( $response );
+				$this->check_response( $response );
 			}
 		}
 		$error = $assembler->has_error();
@@ -349,6 +348,92 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * @throws ProviderException On generation failure or unsupported provider.
 	 */
 	abstract protected function do_generate_image( string $prompt, array $options ): GeneratedImage;
+
+	/**
+	 * Provider-specific request headers, merged over the shared JSON content type.
+	 *
+	 * The default is none; providers that authenticate in a header override it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Header name => value.
+	 */
+	protected function auth_headers(): array {
+		return [];
+	}
+
+	/**
+	 * Request args for wp_remote_post() with a JSON body.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $body    Request payload.
+	 * @param int   $timeout Request timeout in seconds.
+	 * @return array wp_remote_post() args (timeout, headers, body).
+	 */
+	protected function http_args( array $body, int $timeout ): array {
+		return [
+			'timeout' => $timeout,
+			'headers' => array_merge( [ 'Content-Type' => 'application/json' ], $this->auth_headers() ),
+			'body'    => wp_json_encode( $body ),
+		];
+	}
+
+	/**
+	 * POST a JSON body and return the decoded response.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $url     Full request URL.
+	 * @param array  $body    Request payload.
+	 * @param int    $timeout Request timeout in seconds.
+	 * @return array Decoded response body.
+	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
+	 */
+	protected function post_json( string $url, array $body, int $timeout ): array {
+		return $this->check_response( wp_remote_post( $url, $this->http_args( $body, $timeout ) ) );
+	}
+
+	/**
+	 * Map a wp_remote_post() result to the decoded body, or throw.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|\WP_Error $response wp_remote_post() result.
+	 * @return array Decoded response body; empty when the body is empty or not JSON.
+	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
+	 *
+	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
+	 */
+	protected function check_response( array|\WP_Error $response ): array {
+		if ( is_wp_error( $response ) ) {
+			if ( HttpTimeout::is_timeout( $response ) ) {
+				$timeout = HttpTimeout::to_exception( $this->get_slug() );
+				throw $timeout;
+			}
+			throw new ProviderException( $response->get_error_message(), $this->get_slug(), 0, [], null, $response->get_error_code() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
+
+		if ( $code < 200 || $code >= 300 ) {
+			$message = $this->error_message( $data, $code );
+			throw new ProviderException( $message, $this->get_slug(), $code, $data ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Pull the message out of a non-2xx response body.
+	 *
+	 * Override for an API whose error body is not shaped `{"error": {"message": "…"}}`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $data Decoded response body.
+	 * @param int   $code HTTP status code.
+	 * @return string Error message.
+	 */
+	protected function error_message( array $data, int $code ): string {
+		return $data['error']['message'] ?? "HTTP {$code}";
+	}
 
 	/**
 	 * Which route a request takes, for usage events: 'proxy', 'byok' or 'ollama'.

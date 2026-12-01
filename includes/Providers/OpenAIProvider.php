@@ -274,8 +274,7 @@ class OpenAIProvider extends AbstractProvider {
 			new OpenAIStreamAssembler(),
 			$on_event,
 			$control,
-			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
-			fn( $response ) => $this->check_response( $response )
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT )
 		);
 		$response               = $this->parse_response( $raw, $model );
 		return $stopped ? $response->with_partial() : $response;
@@ -304,6 +303,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * @throws ProviderException When the API returns no image data.
 	 */
 	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
+		// Style is composed by ImageLook before this call; see #1166 before adding provider-specific style code.
 		$size = (string) ( $options['size'] ?? '1024x1024' );
 		if ( ! in_array( $size, self::ALLOWED_IMAGE_SIZES, true ) ) {
 			$size = '1024x1024';
@@ -383,21 +383,13 @@ class OpenAIProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Request args for wp_remote_post() with a JSON body.
+	 * OpenAI authentication header.
 	 *
-	 * @param array $body    Request payload.
-	 * @param int   $timeout Request timeout in seconds.
-	 * @return array
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Header name => value.
 	 */
-	private function http_args( array $body, int $timeout ): array {
-		return [
-			'timeout' => $timeout,
-			'headers' => [
-				'Authorization' => 'Bearer ' . $this->api_key,
-				'Content-Type'  => 'application/json',
-			],
-			'body'    => wp_json_encode( $body ),
-		];
+	protected function auth_headers(): array {
+		return [ 'Authorization' => 'Bearer ' . $this->api_key ];
 	}
 
 	/**
@@ -411,36 +403,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 */
 	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
-		return $this->check_response( wp_remote_post( self::API_BASE . $path, $this->http_args( $body, $timeout ) ) );
-	}
-
-	/**
-	 * Map a wp_remote_post() result to the decoded body, or throw.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array|\WP_Error $response wp_remote_post() result.
-	 * @return array
-	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
-	 *
-	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
-	 */
-	private function check_response( array|\WP_Error $response ): array {
-		if ( is_wp_error( $response ) ) {
-			if ( HttpTimeout::is_timeout( $response ) ) {
-				throw HttpTimeout::to_exception( 'openai' );
-			}
-			throw new ProviderException( $response->get_error_message(), 'openai', 0, [], null, $response->get_error_code() ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		$data = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
-
-		if ( $code < 200 || $code >= 300 ) {
-			$msg = $data['error']['message'] ?? "HTTP {$code}";
-			throw new ProviderException( $msg, 'openai', $code, $data ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		}
-
-		return $data;
+		return $this->post_json( self::API_BASE . $path, $body, $timeout );
 	}
 
 	/**

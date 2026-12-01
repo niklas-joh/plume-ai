@@ -5,6 +5,7 @@ namespace Plume\Tests\Unit\Modules\Images;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Plume\Modules\Images\ImageLook;
 use Plume\Modules\Images\ImagesModule;
 use PHPUnit\Framework\TestCase;
 
@@ -81,5 +82,12 @@ class ImagesTierGatingTest extends TestCase {
 		// skipped the enum check; the default rest_parse_request_arg() must apply.
 		$this->assertArrayNotHasKey( 'sanitize_callback', $arg );
 		$this->assertSame( [ '1:1', '16:9', '4:3', '9:16' ], $arg['enum'] );
+	}
+
+	public function test_prompt_arg_is_capped_at_the_prompt_limit(): void {
+		$arg = $this->captured_routes['/images/generate']['args']['prompt'];
+
+		$this->assertSame( ImagesModule::PROMPT_MAX_LENGTH, $arg['maxLength'] );
+		$this->assertLessThanOrEqual( 4000, ImagesModule::PROMPT_MAX_LENGTH + ImageLook::MAX_LOOK_SUFFIX_LENGTH );
 	}
 }

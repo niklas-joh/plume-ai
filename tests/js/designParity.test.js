@@ -166,6 +166,7 @@ describe( 'mobile tap targets', () => {
 		[ 'src/shared/shared.css', '.plume-tab' ],
 		[ 'src/admin/admin.css', '.plume-btn' ],
 		[ 'src/editor/editor.css', '.plume-block-actions__btn' ],
+		[ 'src/images/images.css', '.plume-look-swatch' ],
 	] )(
 		'%s gives %s 44px on a phone and resets it from 783px',
 		( file, selector ) => {

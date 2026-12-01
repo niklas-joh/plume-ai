@@ -1,4 +1,4 @@
-import { useState } from '@wordpress/element';
+import { useContext, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
@@ -6,9 +6,10 @@ import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
-import { buildEditUrl } from '../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
+import ImagePreviews from './ImagePreviews';
+import { ImageLookContext, lookLabel } from './lookContext';
 
 const {
 	nonce,
@@ -48,6 +49,9 @@ const newTurnId = () =>
  * chosen with "Set as featured image" is saved there (with its alt text) and set
  * on the post; "Discard" deletes the drafts.
  *
+ * The site Look (from ImageLookContext) is named above Generate; the server
+ * writes it into the prompt. Aspect ratio and count sit under "Advanced".
+ *
  * @param {Object}   props
  * @param {Object}   props.post     WordPress post object; `plume_has_alt_brief` offers "Use alt text".
  * @param {Function} props.onClose  Called when the work area should be dismissed.
@@ -69,9 +73,17 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
 	const [ warning, setWarning ] = useState( null );
 
+	const { look, presets } = useContext( ImageLookContext );
+	// Read here, not at module load: the limit comes from the server's localised data.
+	const promptMaxLength =
+		Number( window.plumeData?.promptMaxLength ) || undefined;
+	const promptId = `img-prompt-${ post.id }`;
+	const imageSizes = window.plumeData?.imageSizes ?? [];
+
+	const selectedImage = images.find( ( img ) => img.draft_id === selectedId );
+
 	const generating = pending > 0;
 	const busy = generating || setting || writing !== null;
-	const editUrl = buildEditUrl( post.id );
 
 	const postTo = ( path, data ) =>
 		apiFetch( {
@@ -241,13 +253,18 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 			<div className="plume-images-prompt-row">
 				<div className="plume-images-prompt-col">
+					<label htmlFor={ promptId } className="plume-field-label">
+						{ __( 'What should the image show?', 'plume' ) }
+					</label>
 					<textarea
+						id={ promptId }
 						className="plume-prompt-input"
 						placeholder={ __(
 							'Describe the image you want to generate…',
 							'plume'
 						) }
 						value={ prompt }
+						maxLength={ promptMaxLength }
 						onChange={ ( e ) => setPrompt( e.target.value ) }
 						rows={ 4 }
 					/>
@@ -290,6 +307,34 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 						) }
 					</div>
 				</div>
+			</div>
+
+			<div className="plume-images-generate-row">
+				<p className="plume-images-look">
+					{ sprintf(
+						/* translators: %s: Look name, e.g. "Editorial illustration". */
+						__( 'Look: %s', 'plume' ),
+						lookLabel( look, presets ) || __( 'None', 'plume' )
+					) }
+				</p>
+				<button
+					className="button button-primary"
+					onClick={ handleGenerate }
+					disabled={ busy || ! prompt.trim() || IMAGE_KEY_MISSING }
+				>
+					{ generating ? (
+						<>
+							<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
+							{ __( 'Generating…', 'plume' ) }
+						</>
+					) : (
+						__( '✦ Generate', 'plume' )
+					) }
+				</button>
+			</div>
+
+			<details className="plume-images-advanced">
+				<summary>{ __( 'Advanced', 'plume' ) }</summary>
 				<div className="plume-images-controls">
 					<div className="plume-control">
 						<label
@@ -334,24 +379,8 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 							) ) }
 						</div>
 					</div>
-					<button
-						className="button button-primary"
-						onClick={ handleGenerate }
-						disabled={
-							busy || ! prompt.trim() || IMAGE_KEY_MISSING
-						}
-					>
-						{ generating ? (
-							<>
-								<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
-								{ __( 'Generating…', 'plume' ) }
-							</>
-						) : (
-							__( '✦ Generate', 'plume' )
-						) }
-					</button>
 				</div>
-			</div>
+			</details>
 
 			{ warning && (
 				<p className="plume-work-warning">
@@ -397,6 +426,9 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 								</span>
 							) }
 							<div className="plume-image-footer">
+								<span className="plume-image-source">
+									{ __( 'Generated', 'plume' ) }
+								</span>
 								<a
 									href={ img.url }
 									target="_blank"
@@ -424,6 +456,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					) ) }
 				</div>
 			) }
+
+			<ImagePreviews
+				imageUrl={ selectedImage?.url ?? '' }
+				post={ post }
+				sizes={ imageSizes }
+			/>
 
 			{ images.length > 0 && (
 				<div className="plume-control plume-images-alt">
@@ -458,14 +496,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 			{ error && <p className="plume-work-error">{ error }</p> }
 
 			<div className="plume-work-actions">
-				<a
-					href={ editUrl }
-					target="_blank"
-					rel="noreferrer"
-					className="plume-action-link"
-				>
-					{ __( 'Edit post →', 'plume' ) }
-				</a>
+				<p className="plume-images-note">
+					{ __(
+						'Nothing is added to your media library until you choose an image.',
+						'plume'
+					) }
+				</p>
 				<button
 					className="button"
 					onClick={ handleDiscard }

@@ -304,6 +304,73 @@ class ImagesModuleUsageTest extends TestCase {
 	}
 
 	/**
+	 * With a site Look the provider gets the composed prompt, but the draft keeps what the user wrote.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_sends_the_composed_prompt_but_stores_the_users_prompt(): void {
+		Functions\when( 'get_option' )->alias(
+			static function ( string $name, $default = false ) {
+				return match ( $name ) {
+					'plume_image_provider' => 'openai',
+					'plume_image_look'     => [
+						'preset'      => 'watercolour',
+						'use_palette' => true,
+					],
+					default                => $default,
+				};
+			}
+		);
+		Functions\when( 'wp_get_global_settings' )->justReturn( [ 'theme' => [ [ 'name' => 'Navy', 'color' => '#1e3a5f' ] ] ] );
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		$stored = [];
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+		$sent = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			static function ( $url, $args ) use ( &$sent ) {
+				$sent = json_decode( $args['body'], true );
+				return [ 'body' => '{"data":[{"b64_json":"' . TestImages::PNG_B64 . '"}]}' ];
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( array $r ): string => $r['body'] );
+
+		$response = ImagesModule::handle_generate( $this->request( 1 ) );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertStringStartsWith( "a lighthouse at dusk\n\nStyle: Watercolour illustration.", $sent['prompt'] );
+		$this->assertStringContainsString( 'Colours: Use a palette led by Navy (#1e3a5f).', $sent['prompt'] );
+		$draft = array_values( $stored )[0];
+		$this->assertSame( 'a lighthouse at dusk', $draft['prompt'] );
+	}
+
+	/**
+	 * Without a Look the prompt goes out exactly as written.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_generate_without_a_look_sends_the_prompt_unchanged(): void {
+		$sent = [];
+		Functions\when( 'wp_remote_post' )->alias(
+			static function ( $url, $args ) use ( &$sent ) {
+				$sent = json_decode( $args['body'], true );
+				return [ 'body' => '{"data":[{"b64_json":"' . TestImages::PNG_B64 . '"}]}' ];
+			}
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( array $r ): string => $r['body'] );
+
+		ImagesModule::handle_generate( $this->request( 1 ) );
+
+		$this->assertSame( 'a lighthouse at dusk', $sent['prompt'] );
+	}
+
+	/**
 	 * A partial failure returns 207 and writes no usage.
 	 *
 	 * @since NEXT_VERSION

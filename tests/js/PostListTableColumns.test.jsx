@@ -120,7 +120,6 @@ describe( 'PostListTable column widths', () => {
 			[ [ 'shared', 'shared.css' ], 'actions', 120 ],
 			[ [ 'seo', 'seo.css' ], 'post-status', 100 ],
 			[ [ 'seo', 'seo.css' ], 'seo-status', 130 ],
-			[ [ 'images', 'images.css' ], 'featured-image', 180 ],
 		] )( '%j sets the %s column width', ( file, col, px ) => {
 			const css = read( ...file );
 			expect( css ).toMatch(
@@ -133,7 +132,6 @@ describe( 'PostListTable column widths', () => {
 		it.each( [
 			[ [ 'seo', 'SeoApp.jsx' ], 'post-status' ],
 			[ [ 'seo', 'SeoApp.jsx' ], 'seo-status' ],
-			[ [ 'images', 'ImagesApp.jsx' ], 'featured-image' ],
 		] )( '%j names the %s column class', ( file, col ) => {
 			const src = read( ...file );
 			expect( src ).toContain( `'plume-post-list__col--${ col }'` );

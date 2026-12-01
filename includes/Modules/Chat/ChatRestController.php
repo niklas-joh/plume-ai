@@ -79,6 +79,14 @@ class ChatRestController {
 					'methods'             => \WP_REST_Server::READABLE,
 					'callback'            => [ $this, 'list_conversations' ],
 					'permission_callback' => [ $this, 'check_permission' ],
+					// No sanitize_callback: core then validates type and minimum and returns 400 on bad input.
+					'args'                => [
+						'post_id' => [
+							'type'    => 'integer',
+							'default' => 0,
+							'minimum' => 0,
+						],
+					],
 				],
 				[
 					'methods'             => \WP_REST_Server::CREATABLE,
@@ -199,15 +207,16 @@ class ChatRestController {
 	}
 
 	/**
-	 * Return all conversations for the current user.
+	 * Return the current user's conversations, optionally only those for one post.
 	 *
 	 * @since 1.0.0
-	 * @param \WP_REST_Request $request Incoming REST request (unused).
+	 * @since NEXT_VERSION Filters by post_id when given.
+	 * @param \WP_REST_Request $request Incoming REST request; optional `post_id`.
 	 * @return \WP_REST_Response
 	 */
-	public function list_conversations( \WP_REST_Request $request ): \WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
+	public function list_conversations( \WP_REST_Request $request ): \WP_REST_Response {
 		$store         = $this->make_store();
-		$conversations = $store->list_for_user( get_current_user_id() );
+		$conversations = $store->list_for_user( get_current_user_id(), 50, absint( $request->get_param( 'post_id' ) ) );
 		$response      = array_map(
 			fn( $c ) => [
 				'id'         => (int) $c['id'],

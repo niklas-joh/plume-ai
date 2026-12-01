@@ -389,7 +389,8 @@
 
 @media (min-width: 783px) {
 
-	.plume-look-strip__toggle {
+	/* Outranks WordPress's .wp-core-ui .button, which would keep the button visible. */
+	.wp-core-ui .plume-look-strip__toggle {
 		display: none;
 	}
 

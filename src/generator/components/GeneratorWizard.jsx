@@ -18,6 +18,7 @@ import NextSteps from '../../shared/NextSteps';
 import { buildFlowUrl, FLOW_SCREENS } from '../../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { SURFACE_ADMIN_GENERATOR } from '../../shared/surfaces';
+import { NEXT_STEP_TRIGGER, recordNextStepClick } from '../../shared/telemetry';
 
 const TONES = [
 	{ value: 'professional', label: __( 'Professional', 'plume' ) },
@@ -157,7 +158,7 @@ export default function GeneratorWizard() {
 							buttonClassName="components-button is-secondary"
 							steps={ [
 								{
-									key: 'editor',
+									key: 'open_editor',
 									label: __( 'Open in editor', 'plume' ),
 									href: result.edit_url,
 									primary: true,
@@ -182,6 +183,13 @@ export default function GeneratorWizard() {
 									),
 								},
 							] }
+							onStepClick={ ( nextStep ) =>
+								recordNextStepClick(
+									SURFACE_ADMIN_GENERATOR,
+									nextStep.key,
+									NEXT_STEP_TRIGGER.POST_CREATED
+								)
+							}
 						/>
 					</div>
 					<div className="plume-generator__card plume-generator__preview-card">

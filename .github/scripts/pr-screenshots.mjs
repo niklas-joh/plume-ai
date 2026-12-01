@@ -15,9 +15,13 @@
  *   publish-baseline  Replace `main/` in the store branch with this capture.
  *   prune             Delete `pr-<n>/` (PR_NUMBER set) or every closed PR's folder.
  *
- * Store branch layout (`ci-screenshots`, CI-only, never merged):
- *   main/manifest.json, main/<viewport>/<id>.png
- *   pr-<n>/<headSha>/<viewport>/<id>.png   (only screens that differ from main)
+ * Store branch layout (`gh-pages`, served by GitHub Pages, never merged).
+ * CI owns only the `screenshots/` folder, so the rest of the branch stays free
+ * for a future site:
+ *   screenshots/main/manifest.json, screenshots/main/<viewport>/<id>.png
+ *   screenshots/pr-<n>/<headSha>/<viewport>/<id>.png   (only screens that differ from main)
+ *   screenshots/pr-<n>/index.html, slides.json          (lightbox gallery)
+ *   screenshots/gallery/viewer.{css,js}                 (shared viewer)
  *
  * Everything in the screenshot artefact is PR-controlled, so files are taken
  * only from an allow-list of paths, checked for PNG magic bytes and size, and
@@ -28,10 +32,12 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 
-export const STORE_BRANCH = 'ci-screenshots';
+export const STORE_BRANCH = 'gh-pages';
+/** Folder on the store branch that CI owns; nothing outside it is touched. */
+export const STORE_ROOT = 'screenshots';
 export const COMMENT_LIMIT = 60000;
 export const MAX_PNG_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_SCREENS_FILE = 'tests/E2E/playwright/visual/screens.json';
@@ -72,7 +78,7 @@ const CRC_TABLE = ( () => {
 	return table;
 } )();
 const STORE_README =
-	'# ci-screenshots\n\nCI-only storage for PR screenshots (see `.github/scripts/pr-screenshots.mjs`).\nNever merge this branch and never base work on it.\n';
+	'# screenshots\n\nCI-only storage for PR screenshots (see `.github/scripts/pr-screenshots.mjs`).\nThis folder is rewritten by CI; never edit it by hand.\n';
 
 // ── Pure helpers (unit-tested) ──────────────────────────────────────────────
 
@@ -562,7 +568,7 @@ export function filesToPush( rows ) {
  *
  * @param {string} repo     `owner/name`.
  * @param {string} sha      40-character store commit SHA.
- * @param {string} filePath Path inside the store branch.
+ * @param {string} filePath Path inside the `screenshots/` folder.
  * @return {string} URL.
  * @throws {Error} On an invalid repo, SHA or path.
  */
@@ -573,7 +579,7 @@ export function rawUrl( repo, sha, filePath ) {
 	if ( ! /^[a-z0-9-]+(?:\/[a-z0-9-]+)*\.png$/.test( filePath ) ) {
 		throw new Error( `rawUrl: invalid path ${ filePath }` );
 	}
-	return `https://github.com/${ repo }/blob/${ sha }/${ filePath }?raw=true`;
+	return `https://github.com/${ repo }/blob/${ sha }/${ STORE_ROOT }/${ filePath }?raw=true`;
 }
 
 /**
@@ -622,6 +628,8 @@ export function envDifferences( baseEnv, prEnv ) {
 	return ENV_KEYS.filter( ( k ) => baseEnv[ k ] !== prEnv[ k ] );
 }
 
+const GALLERY_URL_RE = /^https:\/\/[\w.-]+(?::\d+)?\/[\w./-]*$/;
+
 /**
  * Renders the sticky PR comment.
  *
@@ -641,6 +649,7 @@ export function envDifferences( baseEnv, prEnv ) {
  * @param {?{sha: string, capturedAt: string}} args.baseline Baseline manifest summary.
  * @param {string[]} args.envDiff    Output of envDifferences().
  * @param {string}  args.runUrl      Workflow run URL.
+ * @param {string}  [args.galleryUrl] Gallery page URL (see galleryPageUrl()); omitted when empty.
  * @param {number}  [args.limit]     Character budget.
  * @return {string} Markdown.
  */
@@ -655,6 +664,7 @@ export function renderComment( {
 	baseline,
 	envDiff,
 	runUrl,
+	galleryUrl = '',
 	limit = COMMENT_LIMIT,
 } ) {
 	const short = ( sha ) =>
@@ -738,6 +748,12 @@ export function renderComment( {
 		head.push(
 			'',
 			`> [!WARNING]\n> Could not capture: ${ missing.join( ', ' ) }. See the ${ runLink }.`
+		);
+	}
+	if ( changed.length && galleryUrl && GALLERY_URL_RE.test( galleryUrl ) ) {
+		head.push(
+			'',
+			`**[Open the gallery](${ galleryUrl })** to flip through every changed screen in a lightbox (arrow keys or swipe).`
 		);
 	}
 	head.push( '' );
@@ -841,6 +857,97 @@ export function renderComment( {
 	return [ head.join( '\n' ), ...out, details, footer ]
 		.filter( Boolean )
 		.join( '\n' );
+}
+
+/**
+ * Builds the gallery page URL for a PR from the Pages base URL.
+ *
+ * @param {string} base     Pages root of the store branch, e.g. `https://owner.github.io/repo`. Empty disables the gallery.
+ * @param {string} prNumber PR number.
+ * @return {string} URL ending in `/` (`<base>/screenshots/pr-<n>/`), or '' when the base is unset or invalid.
+ */
+export function galleryPageUrl( base, prNumber ) {
+	const root = String( base || '' ).replace( /\/+$/, '' );
+	const url = `${ root }/${ STORE_ROOT }/pr-${ prNumber }/`;
+	return root &&
+		/^\d{1,7}$/.test( String( prNumber ) ) &&
+		GALLERY_URL_RE.test( url )
+		? url
+		: '';
+}
+
+/**
+ * Lists the slides for a PR's gallery: one per changed screen and viewport.
+ * Paths are relative to the PR folder (`pr-N/`) on the store branch, so the
+ * JSON needs no URL and no token. The viewer in `.github/gallery/` is static
+ * and shared by every PR; only this file differs per PR.
+ *
+ * @param {Object} args
+ * @param {Array<{id: string, title: string, cells: Record<string, string>}>} args.rows Diff rows.
+ * @param {Object} args.def     Screens definition.
+ * @param {string} args.headSha PR head SHA (folder holding the "after" images).
+ * @return {Array<{title: string, before: string, after: string}>} Slides.
+ */
+export function buildSlides( { rows, def, headSha } ) {
+	const slides = [];
+	for ( const row of rows ) {
+		for ( const v of def.viewports ) {
+			const state = row.cells[ v.id ];
+			if ( state !== 'changed' && state !== 'new' ) {
+				continue;
+			}
+			slides.push( {
+				title: `${ row.title } — ${ v.title.toLowerCase() }`,
+				before:
+					state === 'changed'
+						? `../main/${ v.id }/${ row.id }.png`
+						: '',
+				after: `${ headSha }/${ v.id }/${ row.id }.png`,
+			} );
+		}
+	}
+	return slides;
+}
+
+const GALLERY_SRC = path.join(
+	path.dirname( fileURLToPath( import.meta.url ) ),
+	'..',
+	'gallery'
+);
+
+/**
+ * Copies the shared viewer into the store checkout, rewriting a file only when
+ * its content changed so unchanged PR runs add nothing to the store history.
+ *
+ * @param {string} dir The `screenshots/` folder of the store working tree.
+ * @return {void}
+ */
+export function installGalleryViewer( dir ) {
+	for ( const name of fs.readdirSync( GALLERY_SRC ) ) {
+		if ( name === 'index.html' ) {
+			continue; // index.html is copied per-PR to pr-N/; no shared gallery/ copy needed
+		}
+		writeIfChanged(
+			path.join( dir, 'gallery', name ),
+			fs.readFileSync( path.join( GALLERY_SRC, name ) )
+		);
+	}
+}
+
+/**
+ * Writes a file unless it already holds exactly this content.
+ *
+ * @param {string}        file    Target path.
+ * @param {string|Buffer} content New content.
+ * @return {void}
+ */
+function writeIfChanged( file, content ) {
+	const next = Buffer.from( content );
+	if ( fs.existsSync( file ) && fs.readFileSync( file ).equals( next ) ) {
+		return;
+	}
+	fs.mkdirSync( path.dirname( file ), { recursive: true } );
+	fs.writeFileSync( file, next );
 }
 
 /**
@@ -1109,7 +1216,12 @@ export function openStore( { dir, remote, token = '' } ) {
 		);
 	}
 
-	const store = { dir, exists: probe.status === 0, head: null };
+	const store = {
+		dir,
+		root: path.join( dir, STORE_ROOT ),
+		exists: probe.status === 0,
+		head: null,
+	};
 
 	const sync = () => {
 		run( [ 'fetch', '-q', '--depth=1', 'origin', STORE_BRANCH ] );
@@ -1127,10 +1239,10 @@ export function openStore( { dir, remote, token = '' } ) {
 	/**
 	 * Reads a JSON file from the store's working tree.
 	 *
-	 * @param {string} rel Store-relative path.
+	 * @param {string} rel Path relative to the `screenshots/` folder.
 	 * @return {unknown} Parsed JSON or null.
 	 */
-	store.read = ( rel ) => readJson( path.join( dir, rel ) );
+	store.read = ( rel ) => readJson( path.join( store.root, rel ) );
 
 	/**
 	 * Applies a change, commits and pushes, re-applying on a rejected push.
@@ -1139,7 +1251,7 @@ export function openStore( { dir, remote, token = '' } ) {
 	 * writer owns disjoint paths (`main/`, `pr-<n>/`), so re-running an
 	 * idempotent `apply` on the newer tip gives the same result. Never forces.
 	 *
-	 * @param {(dir: string) => void} apply   Idempotent change to the working tree.
+	 * @param {(root: string) => void} apply  Idempotent change to the `screenshots/` folder.
 	 * @param {string}                message Commit message.
 	 * @param {Object}                [opts]
 	 * @param {number}                [opts.attempts] Push attempts.
@@ -1152,8 +1264,17 @@ export function openStore( { dir, remote, token = '' } ) {
 		{ attempts = 5, baseDelayMs = 2000 } = {}
 	) => {
 		for ( let attempt = 1; attempt <= attempts; attempt++ ) {
-			apply( dir );
-			fs.writeFileSync( path.join( dir, 'README.md' ), STORE_README );
+			fs.mkdirSync( store.root, { recursive: true } );
+			apply( store.root );
+			fs.writeFileSync(
+				path.join( store.root, 'README.md' ),
+				STORE_README
+			);
+			// Pages must not run Jekyll over the branch; only added when missing so
+			// a file the owner manages is never rewritten.
+			if ( ! fs.existsSync( path.join( dir, '.nojekyll' ) ) ) {
+				fs.writeFileSync( path.join( dir, '.nojekyll' ), '' );
+			}
 			run( [ 'add', '-A' ] );
 			const staged = run( [ 'diff', '--cached', '--quiet' ], {
 				allowFail: true,
@@ -1400,7 +1521,7 @@ async function cmdPublishPr() {
 	let noise = 0;
 	const sameImage = makeShotComparer( {
 		prDir: shotsDir,
-		baseDir: path.join( store.dir, 'main' ),
+		baseDir: path.join( store.root, 'main' ),
 		prHashes: hashes,
 		baseHashes: baseline?.files ?? {},
 		def,
@@ -1418,8 +1539,15 @@ async function cmdPublishPr() {
 	const toPush = filesToPush( rows );
 	const prDir = `pr-${ env.PR_NUMBER }`;
 
+	const galleryUrl = galleryPageUrl(
+		process.env.GALLERY_BASE_URL,
+		env.PR_NUMBER
+	);
 	const prStoreSha = await store.commitAndPush(
 		( dir ) => {
+			if ( galleryUrl && toPush.length ) {
+				installGalleryViewer( dir );
+			}
 			// Older head-SHA folders go; comments pointing at them stay valid
 			// because their URLs are pinned to older store commits.
 			fs.rmSync( path.join( dir, prDir ), {
@@ -1430,6 +1558,24 @@ async function cmdPublishPr() {
 				const target = path.join( dir, prDir, env.HEAD_SHA, key );
 				fs.mkdirSync( path.dirname( target ), { recursive: true } );
 				fs.copyFileSync( path.join( shotsDir, key ), target );
+			}
+			if ( galleryUrl && toPush.length ) {
+				const prPage = path.join( dir, prDir );
+				fs.writeFileSync(
+					path.join( prPage, 'slides.json' ),
+					JSON.stringify( {
+						pr: Number( env.PR_NUMBER ),
+						slides: buildSlides( {
+							rows,
+							def,
+							headSha: env.HEAD_SHA,
+						} ),
+					} )
+				);
+				fs.copyFileSync(
+					path.join( GALLERY_SRC, 'index.html' ),
+					path.join( prPage, 'index.html' )
+				);
 			}
 		},
 		`PR #${ env.PR_NUMBER } @ ${ env.HEAD_SHA.slice( 0, 7 ) }: ${ toPush.length } screenshot(s)`
@@ -1446,6 +1592,7 @@ async function cmdPublishPr() {
 		baseline,
 		envDiff: envDifferences( baseline?.env, prEnv ),
 		runUrl: env.RUN_URL,
+		galleryUrl: toPush.length ? galleryUrl : '',
 	} );
 	fs.mkdirSync( path.dirname( commentPath ), { recursive: true } );
 	fs.writeFileSync( commentPath, markdown );
@@ -1582,9 +1729,9 @@ async function cmdPrune() {
 				break;
 			}
 		}
-		targets = fs
-			.readdirSync( store.dir )
-			.filter( ( d ) => /^pr-\d+$/.test( d ) && ! open.has( d ) );
+		targets = (
+			fs.existsSync( store.root ) ? fs.readdirSync( store.root ) : []
+		).filter( ( d ) => /^pr-\d+$/.test( d ) && ! open.has( d ) );
 	}
 
 	const sha = await store.commitAndPush(

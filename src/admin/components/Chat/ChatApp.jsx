@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from '@wordpress/element';
+import { useState, useEffect, useRef, useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	Plus,
@@ -15,6 +15,7 @@ import ModelSelector from '../RightPanel/ModelSelector';
 import ReviewDrawer from './ReviewDrawer';
 import apiFetch from '@wordpress/api-fetch';
 import { LAUNCH_ACTIONS } from './actions';
+import { buildLaunchSuggestions } from './chatStarters';
 import {
 	toAppliedPlanMessage,
 	toAssistantMessage,
@@ -23,7 +24,9 @@ import {
 import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
+import { useContentGaps } from '../../../shared/contentGaps';
 import { getErrorMessage } from '../../../shared/errors';
+import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import LowCreditsHint from '../../../shared/LowCreditsHint';
 import PageHeader from '../../../shared/PageHeader';
@@ -90,6 +93,25 @@ export default function ChatApp() {
 	const toolsRef = useRef( null );
 	const mainRef = useRef( null );
 	const [ attachedPost, setAttachedPost ] = useState( null );
+	// Shares one cached request with the dashboard; an error just leaves the
+	// generic chips in place, so status and error are not needed here.
+	const { data: gapsData } = useContentGaps();
+	const gapFirstPost = gapsData?.gaps?.seo_fields?.firstPost;
+	// Same gate as the chat next-step links: no SEO flow URL means the SEO
+	// module is off, or the post type is not one the SEO screen lists.
+	const seoEnabled = Boolean(
+		buildFlowUrl( FLOW_SCREENS.SEO, gapFirstPost?.id, {
+			postType: gapFirstPost?.type,
+		} )
+	);
+	const launchSuggestions = useMemo(
+		() =>
+			buildLaunchSuggestions( LAUNCH_SUGGESTIONS, gapsData, {
+				seoEnabled,
+				hasAttachedPost: !! attachedPost,
+			} ),
+		[ gapsData, seoEnabled, attachedPost ]
+	);
 	const [ pendingQuickAction, setPendingQuickAction ] = useState( null );
 	const [ forcePickerOpen, setForcePickerOpen ] = useState( false );
 	const [ deletingIds, setDeletingIds ] = useState( new Set() );
@@ -529,8 +551,14 @@ export default function ChatApp() {
 		setForcePickerOpen( true );
 	}
 
-	// Called by suggestion chips (prompt, requiresPost).
-	function handleQuickAction( prompt, requiresPost = false ) {
+	// Called by suggestion chips (prompt, requiresPost, post). A chip that
+	// carries its own post attaches it and sends in one step.
+	function handleQuickAction( prompt, requiresPost = false, post = null ) {
+		if ( post ) {
+			setAttachedPost( post );
+			sendMessage( prompt, post.id );
+			return;
+		}
 		if ( requiresPost && ! attachedPost ) {
 			guardedQuickAction( prompt );
 			return;
@@ -706,7 +734,7 @@ export default function ChatApp() {
 					) }
 					{ messages.length === 0 && ! isLoading ? (
 						<CenteredLaunch
-							suggestions={ LAUNCH_SUGGESTIONS }
+							suggestions={ launchSuggestions }
 							onSend={ handleQuickAction }
 							isLoading={ isLoading }
 							attachedPost={ attachedPost }
@@ -852,8 +880,8 @@ function withRestoredPlan( messages, plan ) {
  * in the main column. Clicking a chip auto-submits that prompt.
  *
  * @param {Object}      props
- * @param {Array}       props.suggestions      Array of {label, prompt, requiresPost} objects.
- * @param {Function}    props.onSend           Forwarded to chip clicks: called with (prompt, requiresPost).
+ * @param {Array}       props.suggestions      Array of {label, prompt, requiresPost, post?} objects.
+ * @param {Function}    props.onSend           Forwarded to chip clicks: called with (prompt, requiresPost, post).
  * @param {boolean}     props.isLoading        Forwarded to Composer.
  * @param {Object|null} props.attachedPost     Forwarded to Composer.
  * @param {Function}    props.onAttach         Forwarded to Composer.
@@ -884,9 +912,17 @@ function CenteredLaunch( {
 					{ suggestions.map( ( s ) => (
 						<button
 							key={ s.id }
-							className="plume-suggestion-chip"
+							className={
+								s.post
+									? 'plume-suggestion-chip plume-suggestion-chip--gap'
+									: 'plume-suggestion-chip'
+							}
 							type="button"
-							onClick={ () => onSend( s.prompt, s.requiresPost ) }
+							// The gap chip truncates long titles, so keep the full label reachable.
+							title={ s.post ? s.label : null }
+							onClick={ () =>
+								onSend( s.prompt, s.requiresPost, s.post )
+							}
 						>
 							{ s.label }
 						</button>

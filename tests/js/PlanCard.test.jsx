@@ -131,16 +131,22 @@ describe( 'PlanCard next steps after creating a post', () => {
 	 * @return {HTMLAnchorElement[]} Links inside the next-steps group.
 	 */
 	async function createAndGetSteps( planProps = plan ) {
+		const isUpdate = planProps.plan_type === 'update';
 		await act( async () => {
 			root.render( <PlanCard plan={ planProps } onDismiss={ () => {} } /> );
 		} );
 		const create = Array.from( container.querySelectorAll( 'button' ) ).find(
-			( button ) => button.textContent.includes( 'Create post' )
+			( button ) =>
+				button.textContent.includes(
+					isUpdate ? 'Apply update' : 'Create post'
+				)
 		);
 		await act( async () => {
 			create.click();
 		} );
-		expect( container.textContent ).toContain( 'Post created.' );
+		expect( container.textContent ).toContain(
+			isUpdate ? 'Post updated.' : 'Post created.'
+		);
 		return Array.from(
 			container.querySelectorAll( '.plume-next-steps a' )
 		);
@@ -193,5 +199,31 @@ describe( 'PlanCard next steps after creating a post', () => {
 		expect( links.map( ( a ) => a.firstChild.textContent ) ).toEqual( [
 			'Open in editor',
 		] );
+	} );
+
+	it.each( [
+		[ 'post_created', plan, 'Open in editor', 'open_editor' ],
+		[
+			'post_updated',
+			{ ...plan, plan_type: 'update', new_title: 'Widgets', new_content: 'New body.' },
+			'Write SEO fields',
+			'seo',
+		],
+	] )( 'records a %s next-step click', async ( trigger, planProps, label, step ) => {
+		window.plumeData = { flowUrls: FLOW_URLS };
+		const links = await createAndGetSteps( planProps );
+		apiFetch.mockClear();
+		const stop = ( event ) => event.preventDefault();
+		document.addEventListener( 'click', stop );
+		act( () => {
+			links.find( ( a ) => a.firstChild.textContent === label ).click();
+		} );
+		document.removeEventListener( 'click', stop );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			event: 'next_step_click',
+			props: { surface: 'admin_chat', step, trigger },
+		} );
 	} );
 } );

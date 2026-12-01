@@ -90,12 +90,47 @@ class UsageBreakdownTest extends TestCase {
 	}
 
 	/**
-	 * Expect the failure sentinel to be cached for one minute.
+	 * Expect the failure sentinel to be cached for one minute, and nothing else.
+	 *
+	 * Strict: any other set_transient() call, such as one to LAST_GOOD_TRANSIENT,
+	 * matches no expectation and fails the test.
 	 */
 	private function expect_failure_cached(): void {
 		Functions\expect( 'set_transient' )
 			->once()
 			->with( UsageBreakdown::TRANSIENT, 'unavailable', MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * Record every set_transient() call.
+	 *
+	 * @return \ArrayObject<int, array<int, mixed>> Recorded argument lists, filled as calls happen.
+	 */
+	private function record_set_transient(): \ArrayObject {
+		$calls = new \ArrayObject();
+		Functions\when( 'set_transient' )->alias(
+			static function ( ...$args ) use ( $calls ): bool {
+				$calls[] = $args;
+				return true;
+			}
+		);
+		return $calls;
+	}
+
+	/**
+	 * Stub the site and the last-good transient for get_cached(), which must never fetch.
+	 *
+	 * @param mixed  $cached Value of LAST_GOOD_TRANSIENT.
+	 * @param string $token  Site token.
+	 * @param string $tier   Site tier.
+	 */
+	private function stub_cached( mixed $cached, string $token = 'sometoken', string $tier = 'free' ): void {
+		$this->stub_site( $token, $tier );
+		Functions\when( 'get_transient' )->alias(
+			static fn( string $key ) => UsageBreakdown::LAST_GOOD_TRANSIENT === $key ? $cached : false
+		);
+		Functions\expect( 'wp_remote_get' )->never();
+		Functions\expect( 'update_option' )->never();
 	}
 
 	/**
@@ -322,11 +357,112 @@ class UsageBreakdownTest extends TestCase {
 			],
 		];
 
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( UsageBreakdown::TRANSIENT, $expected, 5 * MINUTE_IN_SECONDS );
+		$calls = $this->record_set_transient();
 
 		$this->assertSame( $expected, UsageBreakdown::get() );
+		$this->assertSame(
+			[
+				[ UsageBreakdown::TRANSIENT, $expected, 5 * MINUTE_IN_SECONDS ],
+				[ UsageBreakdown::LAST_GOOD_TRANSIENT, $expected, DAY_IN_SECONDS ],
+			],
+			$calls->getArrayCopy()
+		);
+	}
+
+	/**
+	 * An older Worker's 404 must not erase the last good copy the PHP screens read.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_failure_never_writes_the_last_good_copy(): void {
+		$this->stub_site( 'sometoken' );
+		$this->stub_response( 404, '{"error":"Not found"}' );
+		$calls = $this->record_set_transient();
+
+		$this->assertNull( UsageBreakdown::get() );
+		$this->assertSame( [ [ UsageBreakdown::TRANSIENT, 'unavailable', MINUTE_IN_SECONDS ] ], $calls->getArrayCopy() );
+	}
+
+	/**
+	 * A breakdown whose newest month is $month.
+	 *
+	 * @param string $month Month key.
+	 * @return array<string, mixed>
+	 */
+	private function cached_breakdown( string $month ): array {
+		return [
+			'months' => [
+				[
+					'month'    => $month,
+					'recorded' => true,
+					'features' => [
+						'chat'      => self::ZERO,
+						'generator' => [
+							'credits' => 6,
+							'actions' => 2,
+						],
+						'seo'       => self::ZERO,
+						'images'    => self::ZERO,
+					],
+					'total'    => [
+						'credits' => 6,
+						'actions' => 2,
+					],
+				],
+			],
+		];
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_cached_returns_the_current_months_copy_without_a_request(): void {
+		$cached = $this->cached_breakdown( gmdate( 'Y-m' ) );
+		$this->stub_cached( $cached );
+
+		$this->assertSame( $cached, UsageBreakdown::get_cached() );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_cached_is_null_for_byok_and_unregistered_sites(): void {
+		$cached = $this->cached_breakdown( gmdate( 'Y-m' ) );
+
+		$this->stub_cached( $cached, 'sometoken', 'pro_byok' );
+		$this->assertNull( UsageBreakdown::get_cached() );
+
+		$this->stub_cached( $cached, '' );
+		$this->assertNull( UsageBreakdown::get_cached() );
+	}
+
+	/**
+	 * @return array<string, array{mixed}>
+	 */
+	public static function unusable_cache_provider(): array {
+		$last_month = gmdate( 'Y-m', (int) strtotime( 'first day of last month', time() ) );
+		return [
+			'missing'        => [ false ],
+			'failure'        => [ 'unavailable' ],
+			'not an array'   => [ 42 ],
+			'no months'      => [ [ 'total' => [] ] ],
+			'empty months'   => [ [ 'months' => [] ] ],
+			'last month'     => [ [ 'months' => [ [ 'month' => $last_month ] ] ] ],
+			'month not text' => [ [ 'months' => [ [ 'month' => 202611 ] ] ] ],
+		];
+	}
+
+	/**
+	 * The copy can be a day old, so last month's figures must not read as this month's.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $cached Value of LAST_GOOD_TRANSIENT.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'unusable_cache_provider' )]
+	public function test_get_cached_is_null_without_a_current_month_copy( mixed $cached ): void {
+		$this->stub_cached( $cached );
+
+		$this->assertNull( UsageBreakdown::get_cached() );
 	}
 
 	/**

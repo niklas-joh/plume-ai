@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# bin/check-wporg-zip.sh: fail when the WordPress.org zip contains Plume Pro or Freemius code.
+# Usage: ./bin/check-wporg-zip.sh dist/plume-1.2.3.zip
+#
+# The free plugin on WordPress.org must never ship Pro code or the Freemius SDK.
+# Needs only unzip and grep, so it runs unchanged in CI and in release.yml.
+set -euo pipefail
+
+ZIP="${1:?Usage: check-wporg-zip.sh <zip>}"
+if [[ ! -f "$ZIP" ]]; then
+    echo "check-wporg-zip: no such file: $ZIP" >&2
+    exit 2
+fi
+
+FAILED=0
+
+# 1. Paths that must never be in the zip.
+FORBIDDEN_PATHS='(^|/)(plume-pro|freemius|includes/Pro)/'
+PATH_HITS=$(unzip -Z1 "$ZIP" | grep -E "$FORBIDDEN_PATHS" || true)
+if [[ -n "$PATH_HITS" ]]; then
+    echo "check-wporg-zip: forbidden paths found:" >&2
+    echo "$PATH_HITS" | head -20 >&2
+    FAILED=1
+fi
+
+# 2. Freemius SDK and Plume Pro signatures in file contents.
+# Allowed: checkout.freemius.com links and the word "Freemius" in prose.
+# CHANGELOG.md is skipped: it quotes pull request titles, not code.
+SIGNATURES=(
+    'fs_dynamic_init'
+    'class Freemius'
+    'freemius/wordpress-sdk'
+    'api\.freemius\.com'
+    'wp\.freemius\.com'
+    'Plume\\{1,2}Pro\b'
+    'plume_pro_'
+    'plume-pro/v1'
+    "'plume-pro'"
+)
+
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+unzip -q "$ZIP" -d "$WORK_DIR"
+
+for signature in "${SIGNATURES[@]}"; do
+    HITS=$(grep -rIlE --exclude='CHANGELOG.md' -e "$signature" "$WORK_DIR" | sed "s|^${WORK_DIR}/||" || true)
+    if [[ -n "$HITS" ]]; then
+        echo "check-wporg-zip: signature '${signature}' found in:" >&2
+        echo "$HITS" | head -20 >&2
+        FAILED=1
+    fi
+done
+
+if [[ "$FAILED" -ne 0 ]]; then
+    echo "check-wporg-zip: FAILED, $ZIP contains Plume Pro or Freemius code." >&2
+    exit 1
+fi
+
+echo "check-wporg-zip: OK, $ZIP contains no Plume Pro or Freemius code."

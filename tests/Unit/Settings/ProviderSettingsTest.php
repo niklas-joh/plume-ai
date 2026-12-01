@@ -88,6 +88,120 @@ class ProviderSettingsTest extends TestCase {
         $this->assertNotContains( 'sk-proj-plaintext', $option_value );
     }
 
+    // ── delete_api_key() / key_source() (#1151) ───────────────────────────────
+
+    /**
+     * Back get_option()/update_option() with an in-memory store.
+     *
+     * @param array $stored Option store, passed by reference so tests can inspect it.
+     * @return void
+     */
+    private function stub_option_store( array &$stored ): void {
+        Functions\when( 'get_option' )->alias( function( $k, $d = null ) use ( &$stored ) { return $stored[ $k ] ?? $d; } );
+        Functions\when( 'update_option' )->alias( function( $k, $v ) use ( &$stored ) {
+            $stored[ $k ] = $v;
+            return true;
+        } );
+        if ( ! defined( 'AUTH_KEY' ) )         define( 'AUTH_KEY',         'test-auth-key-32-chars-exactly!!' );
+        if ( ! defined( 'SECURE_AUTH_KEY' ) )  define( 'SECURE_AUTH_KEY',  'test-secure-auth-32-chars!!!!!!' );
+    }
+
+    public function test_delete_api_key_unsets_the_option_entry(): void {
+        $stored = [];
+        $this->stub_option_store( $stored );
+        putenv( 'OPENAI_API_KEY' );
+
+        $settings = new ProviderSettings();
+        $settings->set_api_key( 'openai', 'sk-proj-remove-me' );
+        $settings->set_api_key( 'claude', 'sk-ant-keep-me' );
+
+        ( new ProviderSettings() )->delete_api_key( 'openai' );
+
+        $this->assertArrayNotHasKey( 'openai', $stored['plume_provider_keys'] );
+        $this->assertArrayHasKey( 'claude', $stored['plume_provider_keys'] );
+        $reloaded = new ProviderSettings();
+        $this->assertSame( '', $reloaded->get_api_key( 'openai' ) );
+        $this->assertSame( 'sk-ant-keep-me', $reloaded->get_api_key( 'claude' ) );
+    }
+
+    public function test_delete_api_key_does_not_write_when_nothing_is_stored(): void {
+        Functions\when( 'get_option' )->justReturn( [] );
+        Functions\expect( 'update_option' )->never();
+
+        ( new ProviderSettings() )->delete_api_key( 'gemini' );
+
+        $this->addToAssertionCount( 1 ); // Brain Monkey verifies never() on tearDown.
+    }
+
+    public function test_delete_api_key_ignores_unknown_provider(): void {
+        Functions\when( 'get_option' )->justReturn( [ 'unknown' => 'x' ] );
+        Functions\expect( 'update_option' )->never();
+
+        ( new ProviderSettings() )->delete_api_key( 'unknown' );
+
+        $this->addToAssertionCount( 1 );
+    }
+
+    public function test_set_api_key_with_empty_value_deletes_the_entry(): void {
+        $stored = [];
+        $this->stub_option_store( $stored );
+
+        $settings = new ProviderSettings();
+        $settings->set_api_key( 'gemini', 'g-key' );
+        $settings->set_api_key( 'gemini', '' );
+
+        // No encrypted empty string is left behind.
+        $this->assertArrayNotHasKey( 'gemini', $stored['plume_provider_keys'] );
+    }
+
+    public function test_key_source_is_env_when_environment_variable_is_set(): void {
+        $stored = [];
+        $this->stub_option_store( $stored );
+        ( new ProviderSettings() )->set_api_key( 'openai', 'sk-proj-from-db' );
+
+        putenv( 'OPENAI_API_KEY=sk-from-env' );
+        try {
+            // The environment wins even when a stored key exists.
+            $this->assertSame( 'env', ( new ProviderSettings() )->key_source( 'openai' ) );
+        } finally {
+            putenv( 'OPENAI_API_KEY' );
+        }
+    }
+
+    public function test_key_source_is_stored_for_a_database_key(): void {
+        $stored = [];
+        $this->stub_option_store( $stored );
+        putenv( 'CLAUDE_API_KEY' );
+        ( new ProviderSettings() )->set_api_key( 'claude', 'sk-ant-from-db' );
+
+        $this->assertSame( 'stored', ( new ProviderSettings() )->key_source( 'claude' ) );
+    }
+
+    public function test_key_source_is_empty_when_no_key_is_set(): void {
+        Functions\when( 'get_option' )->justReturn( [] );
+        putenv( 'GEMINI_API_KEY' );
+
+        $this->assertSame( '', ( new ProviderSettings() )->key_source( 'gemini' ) );
+    }
+
+    public function test_key_source_is_empty_for_ollama(): void {
+        Functions\when( 'get_option' )->justReturn( [ 'ollama' => 'x' ] );
+
+        $this->assertSame( '', ( new ProviderSettings() )->key_source( 'ollama' ) );
+    }
+
+    public function test_key_source_is_empty_for_a_legacy_encrypted_empty_string(): void {
+        $stored = [];
+        $this->stub_option_store( $stored );
+        putenv( 'CLAUDE_API_KEY' );
+
+        // Older versions stored an encrypted '' when a key was cleared.
+        $encrypt = new \ReflectionMethod( ProviderSettings::class, 'encrypt' );
+        $stored['plume_provider_keys'] = [ 'claude' => $encrypt->invoke( null, '' ) ];
+
+        $this->assertSame( '', ( new ProviderSettings() )->key_source( 'claude' ) );
+    }
+
     // ── TEMPORARY(#1020): has_any_key() ───────────────────────────────────────
     // On removal: delete this block together with ProviderSettings::has_any_key().
 

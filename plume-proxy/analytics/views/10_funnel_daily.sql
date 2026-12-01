@@ -5,12 +5,12 @@
 -- consented from Settings long after activation start at their consent date.
 -- used_managed_service comes from the plugin's own ai_request events (route = proxy),
 -- so it also counts installs without a heartbeat yet and sites that turned off
--- managed-service statistics. linked_installs counts installs with a site key (R1:
--- only through install_sites). on_paid_plan counts pro_managed and pro_byok as paid
+-- managed-service statistics. linked_installs is deprecated NEXT_VERSION and always 0:
+-- plugin events carry no site address, so no install is linked to a site (R1).
+-- on_paid_plan counts pro_managed and pro_byok as paid
 -- (from the heartbeat tier) until phase 3 revenue replaces it.
 -- Counts are COUNT(DISTINCT install_id) only (R3).
 -- requires: plume_product.events_unique
--- requires: plume_product.install_sites
 CREATE OR REPLACE VIEW `{{PROJECT}}.plume_product.funnel_daily` AS
 WITH per_install AS (
   SELECT
@@ -27,17 +27,12 @@ WITH per_install AS (
     LOGICAL_OR(event = 'deactivated') AS deactivated
   FROM `{{PROJECT}}.plume_product.events_unique`
   GROUP BY install_id
-),
-per_install_linked AS (
-  SELECT p.*, s.site_key
-  FROM per_install AS p
-  LEFT JOIN `{{PROJECT}}.plume_product.install_sites` AS s USING (install_id)
 )
 SELECT
   first_seen_date,
   IFNULL(onboarding_route, 'not_finished') AS onboarding_route,
   COUNT(DISTINCT install_id) AS installs,
-  COUNT(DISTINCT IF(site_key IS NOT NULL, install_id, NULL)) AS linked_installs,
+  CAST(0 AS INT64) AS linked_installs,  -- deprecated NEXT_VERSION, always 0
   COUNT(DISTINCT IF(used_managed_service, install_id, NULL)) AS used_managed_service,
   COUNT(DISTINCT IF(finished_onboarding, install_id, NULL)) AS finished_onboarding,
   COUNT(DISTINCT IF(had_ai_success, install_id, NULL)) AS first_ai_success,
@@ -46,5 +41,5 @@ SELECT
   COUNT(DISTINCT IF(clicked_upgrade, install_id, NULL)) AS clicked_upgrade,
   COUNT(DISTINCT IF(on_paid_plan, install_id, NULL)) AS on_paid_plan,
   COUNT(DISTINCT IF(deactivated, install_id, NULL)) AS deactivated
-FROM per_install_linked
+FROM per_install
 GROUP BY 1, 2

@@ -1,0 +1,338 @@
+// src/freemius/webhook.ts
+
+import type { Env } from '../types';
+import { jsonResponse } from '../http';
+import { verifyFreemiusSignature } from './signature';
+import {
+	getInstall,
+	getLicense,
+	normaliseFreemiusId,
+	type FreemiusApiResult,
+} from './api';
+
+/** Largest webhook body accepted, in bytes. Freemius events are a few KB. */
+export const MAX_FREEMIUS_WEBHOOK_BYTES = 524_288;
+
+/**
+ * Event types Plume reacts to (plan section 3.4). Every other type is verified,
+ * acknowledged with 200 and otherwise ignored.
+ *
+ * @since NEXT_VERSION
+ */
+export const FREEMIUS_HANDLED_EVENTS: ReadonlySet< string > = new Set( [
+	'license.created',
+	'license.activated',
+	'license.updated',
+	'install.plan.changed',
+	'install.plan.downgraded',
+	'license.quota.changed',
+	'license.extended',
+	'license.shortened',
+	'license.deactivated',
+	'license.expired',
+	'license.cancelled',
+	'license.deleted',
+	'payment.created',
+	'payment.refund',
+	'payment.dispute.created',
+	'payment.dispute.lost',
+	'subscription.cancelled',
+	'subscription.renewal.failed.last',
+	'install.url.updated',
+	'install.uninstalled',
+	'install.deactivated',
+] );
+
+/**
+ * Field names that might mark a sandbox object. Freemius documents only
+ * `environment` (0 production, 1 sandbox) on License, Payment, Subscription,
+ * Cart, Trial and Plugin objects, not on Install or the event itself. The other
+ * keys are guesses, kept so the shadow log shows whether they ever appear.
+ */
+const SANDBOX_MARKER_KEYS = [ 'is_live', 'is_sandbox', 'sandbox', 'environment' ];
+
+/** Key names safe to log: short identifiers only, never free text. */
+const SAFE_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+/** Short scalar marker token safe to log (for example a sandbox flag value). */
+const SAFE_MARKER_VALUE = /^[A-Za-z0-9_-]{1,16}$/;
+const MAX_LOGGED_KEYS = 100;
+
+type Json = Record< string, unknown >;
+
+function asObject( value: unknown ): Json | null {
+	return value !== null && typeof value === 'object' && ! Array.isArray( value )
+		? ( value as Json )
+		: null;
+}
+
+/**
+ * Key names of an object, sorted and filtered to safe identifiers.
+ *
+ * Only names are logged, never values: Freemius objects carry emails, names,
+ * IP addresses and site URLs, and a key name is the one part that is not
+ * personal data.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value Object whose keys to list.
+ * @return {string[]} Safe key names (empty for a non-object).
+ */
+export function safeKeys( value: unknown ): string[] {
+	const obj = asObject( value );
+	if ( ! obj ) {
+		return [];
+	}
+	return Object.keys( obj )
+		.filter( ( k ) => SAFE_KEY.test( k ) )
+		.sort()
+		.slice( 0, MAX_LOGGED_KEYS );
+}
+
+function safeToken( value: unknown ): string | null {
+	if ( typeof value === 'number' && Number.isSafeInteger( value ) ) {
+		return String( value );
+	}
+	return typeof value === 'string' && SAFE_KEY.test( value ) ? value : null;
+}
+
+function markerValue( value: unknown ): boolean | number | string | null {
+	if ( typeof value === 'boolean' || ( typeof value === 'number' && Number.isFinite( value ) ) ) {
+		return value;
+	}
+	return typeof value === 'string' && SAFE_MARKER_VALUE.test( value ) ? value : null;
+}
+
+/**
+ * Collect candidate sandbox markers from the event, its `data` and each entry of
+ * `objects`, keyed by where they were found (for example `objects.license.environment`).
+ *
+ * @since NEXT_VERSION
+ * @param {Json} event Parsed webhook event.
+ * @return {Record<string, boolean|number|string>} Markers with scalar values only.
+ */
+export function collectSandboxMarkers( event: Json ): Record< string, boolean | number | string > {
+	const sources: Array< [ string, Json | null ] > = [
+		[ 'event', event ],
+		[ 'data', asObject( event.data ) ],
+	];
+	const objects = asObject( event.objects );
+	if ( objects ) {
+		for ( const name of safeKeys( objects ) ) {
+			sources.push( [ `objects.${ name }`, asObject( objects[ name ] ) ] );
+		}
+	}
+	const markers: Record< string, boolean | number | string > = {};
+	for ( const [ where, obj ] of sources ) {
+		if ( ! obj ) {
+			continue;
+		}
+		for ( const key of SANDBOX_MARKER_KEYS ) {
+			if ( key in obj ) {
+				const value = markerValue( obj[ key ] );
+				if ( value !== null ) {
+					markers[ `${ where }.${ key }` ] = value;
+				}
+			}
+		}
+	}
+	return markers;
+}
+
+/**
+ * Whether any collected marker says sandbox.
+ *
+ * The documented marker is `environment === 1`; `is_live`, `is_sandbox` and
+ * `sandbox` are guesses that the shadow log records as evidence (plan section
+ * 3.5). Install-only events carry no documented marker, so no marker means
+ * "not known to be sandbox", not "live".
+ *
+ * @since NEXT_VERSION
+ * @param {Record<string, boolean|number|string>} markers Output of collectSandboxMarkers().
+ * @return {boolean} True when a marker indicates a sandbox object.
+ */
+export function looksLikeSandbox( markers: Record< string, boolean | number | string > ): boolean {
+	return Object.entries( markers ).some( ( [ where, value ] ) => {
+		const key = where.slice( where.lastIndexOf( '.' ) + 1 );
+		const v = typeof value === 'string' ? value.toLowerCase() : value;
+		if ( key === 'is_live' ) {
+			return v === false || v === 0 || v === '0' || v === 'false';
+		}
+		if ( key === 'environment' ) {
+			return v === 1 || v === '1' || v === 'sandbox' || v === 'test';
+		}
+		return v === true || v === 1 || v === '1' || v === 'true';
+	} );
+}
+
+/**
+ * Pull the licence id from where Freemius may put it, and record which place
+ * held it, so the shadow log shows the real payload shape.
+ */
+function findLicenseId( event: Json ): { id: string | null; source: string | null } {
+	const data = asObject( event.data );
+	const objects = asObject( event.objects );
+	const candidates: Array< [ string, unknown ] > = [
+		[ 'data.license_id', data?.license_id ],
+		[ 'objects.license.id', asObject( objects?.license )?.id ],
+		[ 'objects.install.license_id', asObject( objects?.install )?.license_id ],
+		[ 'event.license_id', event.license_id ],
+	];
+	for ( const [ source, value ] of candidates ) {
+		const id = normaliseFreemiusId( value );
+		if ( id ) {
+			return { id, source };
+		}
+	}
+	return { id: null, source: null };
+}
+
+function findInstallId( event: Json ): string | null {
+	const objects = asObject( event.objects );
+	return (
+		normaliseFreemiusId( event.install_id ) ??
+		normaliseFreemiusId( asObject( objects?.install )?.id )
+	);
+}
+
+function findPlanId( event: Json ): string | null {
+	const data = asObject( event.data );
+	const objects = asObject( event.objects );
+	return (
+		normaliseFreemiusId( data?.plan_id ) ??
+		normaliseFreemiusId( asObject( objects?.license )?.plan_id )
+	);
+}
+
+function summariseApi( result: FreemiusApiResult | null ): Json | null {
+	if ( ! result ) {
+		return null;
+	}
+	return result.ok
+		? { ok: true, status: result.status, keys: safeKeys( result.data ) }
+		: { ok: false, status: result.status, error: result.error };
+}
+
+function reject( reason: string, status: number ): Response {
+	console.warn( 'freemius_webhook_rejected', { reason, status } );
+	return jsonResponse( { error: reason }, status );
+}
+
+/**
+ * Handle `POST /webhooks/freemius`.
+ *
+ * Order matters: method, configuration and size first, then the signature over
+ * the raw bytes, and only then is the body parsed. A verified event for another
+ * product is refused. In shadow mode (the only mode so far) a handled event is
+ * logged as type, ids and key names, one licence read and one install read prove
+ * the API token works, and nothing is written to KV, so no site tier can change.
+ *
+ * @since NEXT_VERSION
+ * @param {Request} request Incoming Worker request.
+ * @param {Env}     env     Worker environment bindings.
+ * @return {Promise<Response>} JSON response.
+ */
+export async function handleFreemiusWebhook(
+	request: Request,
+	env: Env
+): Promise< Response > {
+	if ( request.method !== 'POST' ) {
+		return jsonResponse( { error: 'Method not allowed' }, 405 );
+	}
+
+	// 503, not 4xx, so Freemius retries once the Worker is configured.
+	const mode = env.FREEMIUS_MODE?.trim() || 'shadow';
+	if ( mode !== 'shadow' ) {
+		console.warn( 'freemius_webhook_rejected', { reason: 'mode_unsupported', status: 503 } );
+		return jsonResponse( { error: 'mode_unsupported' }, 503 );
+	}
+	const productId = normaliseFreemiusId( env.FREEMIUS_PRODUCT_ID );
+	if ( ! productId || ! env.FREEMIUS_SECRET_KEY ) {
+		console.warn( 'freemius_webhook_rejected', { reason: 'not_configured', status: 503 } );
+		return jsonResponse( { error: 'not_configured' }, 503 );
+	}
+
+	const contentLength = Number( request.headers.get( 'Content-Length' ) ?? 0 );
+	if ( contentLength > MAX_FREEMIUS_WEBHOOK_BYTES ) {
+		return reject( 'payload_too_large', 413 );
+	}
+	const body = new Uint8Array( await request.arrayBuffer() );
+	if ( body.byteLength > MAX_FREEMIUS_WEBHOOK_BYTES ) {
+		return reject( 'payload_too_large', 413 );
+	}
+
+	const signature = request.headers.get( 'X-Signature' ) ?? '';
+	if ( ! signature ) {
+		return reject( 'missing_signature', 401 );
+	}
+	if ( ! ( await verifyFreemiusSignature( body, signature, env.FREEMIUS_SECRET_KEY ) ) ) {
+		return reject( 'invalid_signature', 401 );
+	}
+
+	let event: Json | null;
+	try {
+		event = asObject(
+			JSON.parse( new TextDecoder( 'utf-8', { fatal: true, ignoreBOM: false } ).decode( body ) )
+		);
+	} catch {
+		event = null;
+	}
+	const type = event ? safeToken( event.type ) : null;
+	if ( ! event || ! type ) {
+		return reject( 'invalid_payload', 400 );
+	}
+
+	// Freemius sends ids as numbers or strings depending on the endpoint.
+	const pluginId = normaliseFreemiusId( event.plugin_id );
+	if ( pluginId !== productId ) {
+		return reject( 'product_mismatch', 403 );
+	}
+
+	const license = findLicenseId( event );
+	const installId = findInstallId( event );
+	const markers = collectSandboxMarkers( event );
+	const sandbox = looksLikeSandbox( markers );
+	const objects = asObject( event.objects );
+	const summary: Json = {
+		mode,
+		event_id: safeToken( event.id ),
+		type,
+		handled: FREEMIUS_HANDLED_EVENTS.has( type ),
+		plugin_id: pluginId,
+		install_id: installId,
+		license_id: license.id,
+		license_id_source: license.source,
+		plan_id: findPlanId( event ),
+		sandbox,
+		sandbox_markers: markers,
+		event_keys: safeKeys( event ),
+		data_keys: safeKeys( event.data ),
+		objects: Object.fromEntries(
+			safeKeys( objects ).map( ( name ) => [ name, safeKeys( objects?.[ name ] ) ] )
+		),
+	};
+
+	if ( sandbox && env.FREEMIUS_ACCEPT_SANDBOX !== '1' ) {
+		console.log( 'freemius_webhook', { ...summary, outcome: 'sandbox_ignored' } );
+		return jsonResponse( { ok: true, ignored: 'sandbox' } );
+	}
+	if ( ! summary.handled ) {
+		console.log( 'freemius_webhook', { ...summary, outcome: 'unknown_type' } );
+		return jsonResponse( { ok: true, ignored: 'unknown_type' } );
+	}
+
+	// One read of each object proves the Bearer token and records the real
+	// response shape for the reconciliation PR. Failures are logged, not
+	// retried by Freemius, because shadow mode decides nothing.
+	const [ installResult, licenseResult ] = await Promise.all( [
+		installId ? getInstall( installId, env ) : Promise.resolve( null ),
+		license.id ? getLicense( license.id, env ) : Promise.resolve( null ),
+	] );
+	console.log( 'freemius_webhook', {
+		...summary,
+		outcome: 'shadow_logged',
+		api: {
+			install: summariseApi( installResult ),
+			license: summariseApi( licenseResult ),
+		},
+	} );
+	return jsonResponse( { ok: true, mode } );
+}

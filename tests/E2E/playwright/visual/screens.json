@@ -32,6 +32,9 @@
 		{ "id": "upgrade-out-of-credits", "title": "Upgrade — out of credits" },
 		{ "id": "settings", "title": "Settings" },
 		{ "id": "editor-sidebar", "title": "Editor sidebar" },
+		{ "id": "editor-sidebar-resumed", "title": "Editor sidebar — resumed chat" },
+		{ "id": "editor-sidebar-chat-error", "title": "Editor sidebar — chat failed to load" },
+		{ "id": "editor-sidebar-chat-loading", "title": "Editor sidebar — chat loading" },
 		{ "id": "palette-admin", "title": "Command palette — admin" },
 		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]

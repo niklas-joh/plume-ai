@@ -421,3 +421,21 @@ describe( '/v1/config enabled_providers and models', () => {
 		);
 	} );
 } );
+
+describe( '/v1/config streaming capability', () => {
+	it.each( [ 'free', 'pro_managed', 'pro_byok' ] as const )(
+		'reports streaming: true for a %s site',
+		async ( tier ) => {
+			const env = makeEnv();
+			await seedSite( env, { tier } );
+			const res = await worker.fetch(
+				makeConfigRequest( `Bearer ${ TEST_TOKEN }` ),
+				env,
+				makeCtx()
+			);
+			expect( res.status ).toBe( 200 );
+			const data = ( await res.json() ) as { streaming?: unknown };
+			expect( data.streaming ).toBe( true );
+		}
+	);
+} );

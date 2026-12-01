@@ -3,6 +3,20 @@
 import { Provider, ProxyTier, SiteTier } from './types';
 
 export const GENERATOR_CREDITS = 10;
+
+/**
+ * Raw credit units for a generator stream the user stopped (owner decision
+ * Q1): billed by its tokens, never above the flat generator fee. The cap is on
+ * the raw units; the delta-of-cumulative-ceiling charge then stays at or below
+ * GENERATOR_CREDITS, because ceil(p + r) - ceil(p) <= ceil(r).
+ *
+ * @since NEXT_VERSION
+ * @param {number} rawTokenUnits Token-weighted raw units of the partial call.
+ * @return {number} Raw units to add to the running total.
+ */
+export function generatorCancelCreditUnits( rawTokenUnits: number ): number {
+	return Math.min( rawTokenUnits, GENERATOR_CREDITS );
+}
 export const SEO_CREDITS = 1;
 export const IMAGE_CREDITS = 15;
 

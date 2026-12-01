@@ -35,16 +35,27 @@ final class EventSchema {
 	];
 
 	/**
+	 * Screens a `next_step_click` may come from: every AI request surface plus two
+	 * click-only screens. `admin_dashboard` and `command_palette` never send an AI
+	 * request, so they are not in Surface::VALUES and are never valid for
+	 * `ai_request.surface`.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const NEXT_STEP_SURFACES = [ ...Surface::VALUES, 'admin_dashboard', 'command_palette' ];
+
+	/**
 	 * Event name => field name => field spec.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Heartbeats no longer carry site_key. Adds 'dashboard' to consent_given.source.
 	 * @var array<string, array<string, array<string, mixed>>>
 	 */
 	public const SPEC = [
 		'consent_given'   => [
 			'source' => [
 				'type'   => 'enum',
-				'values' => [ 'onboarding', 'settings' ],
+				'values' => [ 'onboarding', 'settings', 'dashboard' ],
 			],
 		],
 		'onboarding_step' => [
@@ -143,6 +154,20 @@ final class EventSchema {
 				'values' => [ 'pricing', 'monthly', 'annual' ],
 			],
 		],
+		'next_step_click' => [
+			'surface' => [
+				'type'   => 'enum',
+				'values' => self::NEXT_STEP_SURFACES,
+			],
+			'step'    => [
+				'type'   => 'enum',
+				'values' => [ 'open_editor', 'seo', 'seo_list', 'images', 'generator', 'chat', 'settings', 'dashboard', 'generic' ],
+			],
+			'trigger' => [
+				'type'   => 'enum',
+				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter' ],
+			],
+		],
 		'heartbeat'       => [
 			'tier'                  => [
 				'type'   => 'enum',
@@ -163,10 +188,6 @@ final class EventSchema {
 				'type'      => 'pattern',
 				'regex'     => '^[a-z]{2,3}(_[A-Z]{2})?(_[a-z0-9]{1,10})?$',
 				'max_bytes' => 16,
-			],
-			'site_key'              => [
-				'type'      => 'site_key',
-				'max_bytes' => 96,
 			],
 			'days_since_activation' => [
 				'type'    => 'int',
@@ -194,6 +215,7 @@ final class EventSchema {
 	public const CLIENT_EVENTS = [
 		'onboarding_step' => 'manage_options',
 		'upgrade_click'   => 'edit_posts',
+		'next_step_click' => 'edit_posts',
 	];
 
 	/**
@@ -278,14 +300,6 @@ final class EventSchema {
 				$list = array_values( array_unique( array_intersect( array_map( 'trim', explode( ',', $value ) ), self::PROVIDERS ) ) );
 				sort( $list );
 				return implode( ',', $list );
-
-			case 'site_key':
-				// Only the canonical form is kept, so the value always equals the
-				// managed service's plume_metrics.index1 for the same site.
-				if ( ! is_string( $value ) || strlen( $value ) > $spec['max_bytes'] ) {
-					return '';
-				}
-				return SiteKey::is_valid( $value ) ? $value : '';
 		}
 		return '';
 	}

@@ -1,0 +1,51 @@
+<?php
+/**
+ * What the provider loop of one Chat turn produced.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+namespace Plume\Modules\Chat;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+use Plume\Providers\CompletionResponse;
+
+/**
+ * Outcome of ChatRestController::run_turn(), before it is stored.
+ *
+ * @since NEXT_VERSION
+ */
+final class TurnResult {
+
+	public const COMPLETE     = 'complete';
+	public const STEP_LIMIT   = 'step_limit';
+	public const CREDIT_LIMIT = 'credit_limit';
+
+	/**
+	 * Carry the outcome of the provider loop.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionResponse               $final_response    The reply.
+	 * @param array<string, mixed>|null        $pending_plan      Plan awaiting approval.
+	 * @param string[]                         $tools_called      Tool names, with repeats.
+	 * @param array<int, array<string, mixed>> $post_actions Raw post actions, not yet deduplicated.
+	 * @param int                              $credits           Credits charged across the turn.
+	 * @param int                              $prompt_tokens     Prompt tokens across the turn.
+	 * @param int                              $completion_tokens Completion tokens across the turn.
+	 * @param string                           $turn_status       One of the status constants; internal only.
+	 */
+	public function __construct(
+		public readonly CompletionResponse $final_response,
+		public readonly ?array $pending_plan,
+		public readonly array $tools_called,
+		public readonly array $post_actions,
+		public readonly int $credits,
+		public readonly int $prompt_tokens,
+		public readonly int $completion_tokens,
+		public readonly string $turn_status,
+	) {}
+}

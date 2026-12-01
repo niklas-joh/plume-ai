@@ -12,7 +12,9 @@
 //   blob4   model        resolved model only (never the client-supplied one)
 //   blob5   tier         free | pro_managed | pro_byok | ''
 //   blob6   outcome      see ChatOutcome / RegisterOutcome
-//   blob7   error_code   upstream_<status> | validation | internal | verification reason
+//   blob7   error_code   upstream_<status> | validation | internal | verification reason |
+//                        usage_write_failed | cancelled (stream stopped by the client, status 200) |
+//                        upstream_stream (upstream failed after a stream was committed, status 503)
 //   blob8   site_ref     register only: first 12 hex chars of sha256(site_url)
 //   blob9   requested_provider  provider the client asked for (differs from blob3 when
 //                        a disabled provider is served by Claude, #1020); chat only

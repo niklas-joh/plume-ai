@@ -39,6 +39,7 @@ final class CompletionResponse {
 	 * @param int        $cache_read_tokens   Tokens served from the prompt cache (Anthropic cache_read_input_tokens).
 	 * @param int        $cache_write_tokens  Tokens written to the prompt cache (Anthropic cache_creation_input_tokens).
 	 * @param int        $credits_charged     Credits charged by the Worker for this call; 0 on the BYOK path (no Worker).
+	 * @param bool       $partial             True when a stream was stopped before the provider finished (since NEXT_VERSION).
 	 */
 	public function __construct(
 		public readonly string $content,
@@ -50,6 +51,7 @@ final class CompletionResponse {
 		public readonly int $cache_read_tokens = 0,
 		public readonly int $cache_write_tokens = 0,
 		public readonly int $credits_charged = 0,
+		public readonly bool $partial = false,
 	) {
 		$this->total_tokens = $prompt_tokens + $completion_tokens;
 	}
@@ -111,6 +113,31 @@ final class CompletionResponse {
 			cache_read_tokens:  $this->cache_read_tokens,
 			cache_write_tokens: $this->cache_write_tokens,
 			credits_charged:    $this->credits_charged,
+			partial:            $this->partial,
+		);
+	}
+
+	/**
+	 * Return a copy marked as partial (or not).
+	 *
+	 * Used when the caller stopped a stream: the response holds what arrived before the stop.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $partial Whether the response is partial.
+	 * @return self
+	 */
+	public function with_partial( bool $partial = true ): self {
+		return new self(
+			content:            $this->content,
+			model:              $this->model,
+			prompt_tokens:      $this->prompt_tokens,
+			completion_tokens:  $this->completion_tokens,
+			raw:                $this->raw,
+			tool_call:          $this->tool_call,
+			cache_read_tokens:  $this->cache_read_tokens,
+			cache_write_tokens: $this->cache_write_tokens,
+			credits_charged:    $this->credits_charged,
+			partial:            $partial,
 		);
 	}
 }

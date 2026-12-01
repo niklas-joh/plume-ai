@@ -157,4 +157,40 @@ class WorkerConfigTest extends TestCase {
 
 		$this->assertNull( WorkerConfig::fetch( 'free' ) );
 	}
+	/**
+	 * fetch_current() returns whatever tier the Worker holds, so tier sync can see a
+	 * difference that fetch() would discard.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_fetch_current_accepts_any_tier(): void {
+		$this->stub_token( 'sometoken' );
+		$this->stub_ok_response( '{"tier":"pro_managed","credit_limit":500}' );
+
+		$this->assertSame( 'pro_managed', WorkerConfig::fetch_current()['tier'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_fetch_current_is_memoised_separately_from_tier_guarded_fetches(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'wp_remote_get' )->twice()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '{"tier":"pro_managed"}' );
+
+		$this->assertNull( WorkerConfig::fetch( 'free' ) );
+		$this->assertSame( 'pro_managed', WorkerConfig::fetch_current()['tier'] );
+		$this->assertSame( 'pro_managed', WorkerConfig::fetch_current()['tier'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_fetch_current_returns_null_without_a_token(): void {
+		$this->stub_token( '' );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertNull( WorkerConfig::fetch_current() );
+	}
 }

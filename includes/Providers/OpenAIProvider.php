@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\Streaming\OpenAIStreamAssembler;
+use Plume\Providers\Streaming\SseParser;
+use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
@@ -173,32 +176,9 @@ class OpenAIProvider extends AbstractProvider {
 
 		// Own key configured — direct OpenAI API call; AbstractProvider::complete() will log usage.
 		$this->proxy_logged = false;
-		$messages           = $request->messages;
-		if ( '' !== $request->system ) {
-			array_unshift(
-				$messages,
-				[
-					'role'    => 'system',
-					'content' => $request->system,
-				]
-			);
-		}
-		$model = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
-		// Mirrors callOpenAI() in plume-proxy/src/index.ts: `max_tokens` is deprecated
-		// for OpenAI reasoning models, and gpt-6-luna/sol allow function calling on
-		// Chat Completions only with reasoning_effort 'none'.
-		$body = [
-			'model'                 => $model,
-			'messages'              => $messages,
-			'max_completion_tokens' => $request->max_tokens,
-			'reasoning_effort'      => 'none',
-			'temperature'           => $request->temperature,
-		];
-		if ( ! empty( $request->tools ) ) {
-			$body['tools']       = $request->tools; // Already in OpenAI wire format from ToolRegistry.
-			$body['tool_choice'] = $request->force_tool_use ? 'required' : 'auto';
-		}
-		$raw = $this->post( '/chat/completions', $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
+		$model              = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
+		$body               = $this->build_body( $request, $model );
+		$raw                = $this->post( '/chat/completions', $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
 		return $this->parse_response( $raw, $model );
 	}
 
@@ -265,21 +245,50 @@ class OpenAIProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Simulate streaming by word-chunking a non-streaming completion.
+	 * Stream a chat completion.
+	 *
+	 * Keyless sites go through the managed proxy, which does not stream yet: the
+	 * completion's events are then delivered in one burst at the end.
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback invoked with each word token.
+	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
-	 * @throws ProviderException On HTTP failure or non-2xx status.
+	 * @throws ProviderException On HTTP failure, timeout, non-2xx status or a stream error.
 	 */
-	protected function do_stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse {
-		$response = $this->do_complete( $request );
-		$words    = explode( ' ', $response->content );
-		foreach ( $words as $i => $word ) {
-			$on_chunk( ( $i > 0 ? ' ' : '' ) . $word );
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
+		if ( '' === $this->api_key ) {
+			return $this->stream_via_complete( $request, $on_event );
 		}
-		return $response;
+		$this->proxy_logged     = false;
+		$model                  = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
+		$body                   = $this->build_body( $request, $model );
+		$body['stream']         = true;
+		$body['stream_options'] = [ 'include_usage' => true ];
+		[ $raw, $stopped ]      = $this->stream_request(
+			self::API_BASE . '/chat/completions',
+			$this->http_args( $body, PLUME_HTTP_TIMEOUT ),
+			new SseParser(),
+			new OpenAIStreamAssembler(),
+			$on_event,
+			$control,
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
+			fn( $response ) => $this->check_response( $response )
+		);
+		$response               = $this->parse_response( $raw, $model );
+		return $stopped ? $response->with_partial() : $response;
+	}
+
+	/**
+	 * Own-key calls stream when the cURL transport is available; the proxy route does not yet.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_streaming(): bool {
+		return '' !== $this->api_key && StreamingHttp::is_supported();
 	}
 
 	/**
@@ -339,6 +348,60 @@ class OpenAIProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Build the Chat Completions request body.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request The completion request.
+	 * @param string            $model   Resolved model ID.
+	 * @return array
+	 */
+	private function build_body( CompletionRequest $request, string $model ): array {
+		$messages = $request->messages;
+		if ( '' !== $request->system ) {
+			array_unshift(
+				$messages,
+				[
+					'role'    => 'system',
+					'content' => $request->system,
+				]
+			);
+		}
+		// Mirrors callOpenAI() in plume-proxy/src/index.ts: `max_tokens` is deprecated
+		// for OpenAI reasoning models, and gpt-6-luna/sol allow function calling on
+		// Chat Completions only with reasoning_effort 'none'.
+		$body = [
+			'model'                 => $model,
+			'messages'              => $messages,
+			'max_completion_tokens' => $request->max_tokens,
+			'reasoning_effort'      => 'none',
+			'temperature'           => $request->temperature,
+		];
+		if ( ! empty( $request->tools ) ) {
+			$body['tools']       = $request->tools; // Already in OpenAI wire format from ToolRegistry.
+			$body['tool_choice'] = $request->force_tool_use ? 'required' : 'auto';
+		}
+		return $body;
+	}
+
+	/**
+	 * Request args for wp_remote_post() with a JSON body.
+	 *
+	 * @param array $body    Request payload.
+	 * @param int   $timeout Request timeout in seconds.
+	 * @return array
+	 */
+	private function http_args( array $body, int $timeout ): array {
+		return [
+			'timeout' => $timeout,
+			'headers' => [
+				'Authorization' => 'Bearer ' . $this->api_key,
+				'Content-Type'  => 'application/json',
+			],
+			'body'    => wp_json_encode( $body ),
+		];
+	}
+
+	/**
 	 * POST a JSON body to the OpenAI API and return the decoded response.
 	 *
 	 * @since 1.0.0
@@ -347,22 +410,22 @@ class OpenAIProvider extends AbstractProvider {
 	 * @param int    $timeout Request timeout in seconds; the default is a defensive fallback for callers that omit it (e.g. image generation).
 	 * @return array
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
+	 */
+	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
+		return $this->check_response( wp_remote_post( self::API_BASE . $path, $this->http_args( $body, $timeout ) ) );
+	}
+
+	/**
+	 * Map a wp_remote_post() result to the decoded body, or throw.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|\WP_Error $response wp_remote_post() result.
+	 * @return array
+	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 *
 	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
 	 */
-	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
-		$response = wp_remote_post(
-			self::API_BASE . $path,
-			[
-				'timeout' => $timeout,
-				'headers' => [
-					'Authorization' => 'Bearer ' . $this->api_key,
-					'Content-Type'  => 'application/json',
-				],
-				'body'    => wp_json_encode( $body ),
-			]
-		);
-
+	private function check_response( array|\WP_Error $response ): array {
 		if ( is_wp_error( $response ) ) {
 			if ( HttpTimeout::is_timeout( $response ) ) {
 				throw HttpTimeout::to_exception( 'openai' );

@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\Streaming\ClaudeStreamAssembler;
+use Plume\Providers\Streaming\SseParser;
+use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
@@ -32,6 +35,17 @@ class ClaudeProvider extends AbstractProvider {
 	private const DEFAULT_MODEL = 'claude-sonnet-4-6';
 	// English text averages ~4 chars/token; Anthropic's minimum cacheable prompt is 2,048 tokens.
 	private const CACHE_MIN_CHARS = 8_192;
+
+	/**
+	 * Tools whose input is streamed as Claude writes it (fine-grained tool streaming).
+	 *
+	 * These carry the reply text or post content, so their arguments are worth showing
+	 * before the call completes. Set only on streaming requests.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const EAGER_INPUT_TOOLS = [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
 	 * Selectable model ids mapped to display labels.
@@ -233,24 +247,48 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Simulate streaming by word-chunking a non-streaming completion.
+	 * Stream a Messages API call (SSE).
 	 *
-	 * The WP HTTP API does not support SSE natively, so a full completion is
-	 * fetched and the response is word-split to simulate incremental delivery.
+	 * Keyless sites go through the managed proxy, which does not stream yet: the
+	 * completion's events are then delivered in one burst at the end.
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback invoked with each word token.
+	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
-	 * @throws ProviderException On API or proxy failure.
+	 * @throws ProviderException On HTTP failure, timeout, non-2xx status, a stream error or invalid tool input.
 	 */
-	protected function do_stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse {
-		$response = $this->do_complete( $request );
-		$words    = explode( ' ', $response->content );
-		foreach ( $words as $i => $word ) {
-			$on_chunk( ( $i > 0 ? ' ' : '' ) . $word );
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
+		if ( '' === $this->api_key ) {
+			return $this->stream_via_complete( $request, $on_event );
 		}
-		return $response;
+		$this->proxy_logged = false;
+		$body               = $this->build_body( $request, true );
+		$body['stream']     = true;
+		[ $raw, $stopped ]  = $this->stream_request(
+			self::API_BASE . '/messages',
+			$this->http_args( $body, PLUME_HTTP_TIMEOUT ),
+			new SseParser(),
+			new ClaudeStreamAssembler(),
+			$on_event,
+			$control,
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
+			fn( $response ) => $this->check_response( $response )
+		);
+		$response           = $this->parse_response( $raw, $request );
+		return $stopped ? $response->with_partial() : $response;
+	}
+
+	/**
+	 * Own-key calls stream when the cURL transport is available; the proxy route does not yet.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_streaming(): bool {
+		return '' !== $this->api_key && StreamingHttp::is_supported();
 	}
 
 	/**
@@ -335,10 +373,12 @@ class ClaudeProvider extends AbstractProvider {
 	 * Build the Anthropic API request body from a completion request.
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request The completion request.
+	 * @since NEXT_VERSION Added $streaming.
+	 * @param CompletionRequest $request   The completion request.
+	 * @param bool              $streaming Whether the body is for a streaming request (adds eager_input_streaming).
 	 * @return array
 	 */
-	private function build_body( CompletionRequest $request ): array {
+	private function build_body( CompletionRequest $request, bool $streaming = false ): array {
 		$body = [
 			'model'      => ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL,
 			'max_tokens' => $request->max_tokens,
@@ -349,7 +389,15 @@ class ClaudeProvider extends AbstractProvider {
 		}
 		if ( ! empty( $request->tools ) ) {
 			// Already in Claude wire format from ToolRegistry; cache_control added here.
-			$body['tools'] = $this->apply_tools_cache_control( $request->tools );
+			$tools = $request->tools;
+			if ( $streaming ) {
+				foreach ( $tools as $i => $tool ) {
+					if ( in_array( $tool['name'] ?? '', self::EAGER_INPUT_TOOLS, true ) ) {
+						$tools[ $i ]['eager_input_streaming'] = true;
+					}
+				}
+			}
+			$body['tools'] = $this->apply_tools_cache_control( $tools );
 			if ( $request->force_tool_use ) {
 				$body['tool_choice'] = [ 'type' => 'any' ];
 			}
@@ -366,23 +414,41 @@ class ClaudeProvider extends AbstractProvider {
 	 * @param int    $timeout Request timeout in seconds; the default is a defensive fallback for callers that omit it.
 	 * @return array
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
+	 */
+	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
+		return $this->check_response( wp_remote_post( self::API_BASE . $path, $this->http_args( $body, $timeout ) ) );
+	}
+
+	/**
+	 * Request args for wp_remote_post() with a JSON body.
+	 *
+	 * @param array $body    Request payload.
+	 * @param int   $timeout Request timeout in seconds.
+	 * @return array
+	 */
+	private function http_args( array $body, int $timeout ): array {
+		return [
+			'timeout' => $timeout,
+			'headers' => [
+				'x-api-key'         => $this->api_key,
+				'anthropic-version' => self::API_VERSION,
+				'content-type'      => 'application/json',
+			],
+			'body'    => wp_json_encode( $body ),
+		];
+	}
+
+	/**
+	 * Map a wp_remote_post() result to the decoded body, or throw.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|\WP_Error $response wp_remote_post() result.
+	 * @return array
+	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 *
 	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
 	 */
-	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
-		$response = wp_remote_post(
-			self::API_BASE . $path,
-			[
-				'timeout' => $timeout,
-				'headers' => [
-					'x-api-key'         => $this->api_key,
-					'anthropic-version' => self::API_VERSION,
-					'content-type'      => 'application/json',
-				],
-				'body'    => wp_json_encode( $body ),
-			]
-		);
-
+	private function check_response( array|\WP_Error $response ): array {
 		if ( is_wp_error( $response ) ) {
 			if ( HttpTimeout::is_timeout( $response ) ) {
 				throw HttpTimeout::to_exception( 'claude' );

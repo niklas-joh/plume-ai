@@ -73,6 +73,7 @@ final class ErrorCodes {
 		'invalid_response'          => 'invalid_response',
 		'media_save_failed'         => 'media_error',
 		'image_unsupported'         => 'unsupported',
+		'tool_input_invalid'        => 'invalid_response',
 	];
 
 	/**

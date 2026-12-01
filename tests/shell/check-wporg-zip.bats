@@ -1,0 +1,71 @@
+#!/usr/bin/env bats
+# Tests for bin/check-wporg-zip.sh
+#
+# Run with: bats tests/shell/check-wporg-zip.bats
+
+SCRIPT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/bin/check-wporg-zip.sh"
+
+setup() {
+  WORK="$(mktemp -d /tmp/check-wporg-zip-XXXXXX)"
+  mkdir -p "$WORK/plume/includes/Proxy"
+  printf '<?php\nnamespace Plume\\Proxy;\nclass SiteRegistration {}\n' > "$WORK/plume/includes/Proxy/SiteRegistration.php"
+  printf '=== Plume ===\nBuy Plume Pro through Freemius at https://checkout.freemius.com/\n' > "$WORK/plume/readme.txt"
+  printf '* feat(pro): add plume_pro_ options and Plume\\Pro classes\n' > "$WORK/plume/CHANGELOG.md"
+}
+
+teardown() {
+  rm -rf "$WORK"
+}
+
+make_zip() {
+  (cd "$WORK" && zip -qr plume.zip plume)
+}
+
+@test "passes a clean zip (Plume\\Proxy, Freemius in prose and the changelog are allowed)" {
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"OK"* ]]
+}
+
+@test "fails when the zip contains a plume-pro folder" {
+  mkdir -p "$WORK/plume/plume-pro"
+  printf 'x' > "$WORK/plume/plume-pro/readme.txt"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
+@test "fails when the zip contains the Freemius SDK folder" {
+  mkdir -p "$WORK/plume/vendor/freemius/wordpress-sdk"
+  printf 'x' > "$WORK/plume/vendor/freemius/wordpress-sdk/start.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
+@test "fails when the zip contains an includes/Pro folder" {
+  mkdir -p "$WORK/plume/includes/Pro"
+  printf '<?php\n' > "$WORK/plume/includes/Pro/Thing.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
+@test "fails on each Freemius or Pro signature in code" {
+  for signature in "fs_dynamic_init( \$c );" "class Freemius {}" "freemius/wordpress-sdk" "https://api.freemius.com" "wp.freemius.com" "use Plume\\Pro\\Core;" "'Plume\\\\Pro\\\\X'" "get_option( 'plume_pro_x' );" "'/plume-pro/v1'" "__( 'x', 'plume-pro' );"; do
+    rm -f "$WORK/plume.zip"
+    printf '<?php\n%s\n' "$signature" > "$WORK/plume/includes/leak.php"
+    make_zip
+    run "$SCRIPT" "$WORK/plume.zip"
+    if [ "$status" -ne 1 ]; then
+      echo "not caught: $signature"
+      return 1
+    fi
+  done
+}
+
+@test "fails with a usage error when the zip is missing" {
+  run "$SCRIPT" "$WORK/missing.zip"
+  [ "$status" -eq 2 ]
+}

@@ -181,21 +181,32 @@ class ConversationStore {
 	 * List conversations belonging to a user, newest first.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Accepts $post_id to list only that post's conversations.
 	 * @param int $user_id WordPress user ID.
 	 * @param int $limit   Maximum rows to return; defaults to 50.
+	 * @param int $post_id Only conversations started for this post; 0 lists all.
 	 * @return array<int, array<string, mixed>> Conversation rows; empty array if none.
 	 */
-	public function list_for_user( int $user_id, int $limit = 50 ): array {
+	public function list_for_user( int $user_id, int $limit = 50, int $post_id = 0 ): array {
 		global $wpdb;
-		$results = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare(
+		if ( $post_id > 0 ) {
+			// updated_at only moves on a rename, so rows created in the same second need id as a stable tie-break.
+			$sql = $wpdb->prepare(
+				'SELECT * FROM %i WHERE user_id = %d AND post_id = %d ORDER BY updated_at DESC, id DESC LIMIT %d',
+				Schema::table( 'conversations' ),
+				$user_id,
+				$post_id,
+				$limit
+			);
+		} else {
+			$sql = $wpdb->prepare(
 				'SELECT * FROM %i WHERE user_id = %d ORDER BY updated_at DESC LIMIT %d',
 				Schema::table( 'conversations' ),
 				$user_id,
 				$limit
-			),
-			ARRAY_A
-		);
+			);
+		}
+		$results = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- $sql is prepared above.
 		return ! empty( $results ) ? $results : [];
 	}
 

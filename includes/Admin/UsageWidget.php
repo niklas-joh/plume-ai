@@ -1,6 +1,6 @@
 <?php
 /**
- * WordPress admin dashboard widget showing current-user credit usage.
+ * WordPress admin dashboard widget showing the site's plan and credit usage.
  *
  * @package Plume
  */
@@ -10,6 +10,8 @@ namespace Plume\Admin;
 
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
+use Plume\Tiers\UsageBreakdown;
+use Plume\Tiers\UsageBreakdownFormatter;
 use Plume\Tiers\UsageTracker;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -17,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Dashboard widget showing the current user's tier and credit usage.
+ * Dashboard widget showing the site's plan and credit usage.
  *
  * @since 1.2.0
  */
@@ -75,6 +77,7 @@ class UsageWidget {
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
+	 * @since NEXT_VERSION Shows what this month produced on this site.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -115,6 +118,12 @@ class UsageWidget {
 				esc_html__( 'remaining', 'plume' )
 			);
 			echo '<p class="plume-meta-text">' . esc_html( UsageTracker::format_reset_sentence() ) . '</p>';
+
+			// Cache only: the core dashboard must not wait on the Worker.
+			$produced = UsageBreakdownFormatter::format_produced_line( UsageBreakdown::get_cached() );
+			if ( '' !== $produced ) {
+				echo '<p class="plume-meta-text">' . esc_html( $produced ) . '</p>';
+			}
 
 			// Same floored percentage and threshold as every other screen, so the widget
 			// and the in-app hint agree at the boundary.

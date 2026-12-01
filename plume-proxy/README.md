@@ -154,7 +154,8 @@ Bearer-authenticated and read-only. Response for the metered tiers:
     "gemini": "claude-haiku-4-5-20251001"
   },
   "enabled_providers": [ "claude" ],
-  "models": { "claude": [ "claude-haiku-4-5-20251001" ] }
+  "models": { "claude": [ "claude-haiku-4-5-20251001" ] },
+  "streaming": true
 }
 ```
 
@@ -165,9 +166,58 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 | `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
 | `enabled_providers` | Providers served natively for this tier, in canonical order. |
 | `models` | Allow-list per served provider for this tier. |
+| `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
 
 For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and
 `models` are all `null` (BYOK sites never use the proxy).
+
+## Streaming `POST /v1/chat`
+
+Send `"stream": true` in the body to get a `text/event-stream` reply. Only exactly
+`true` streams, and only for the `chat` and `generator` features; `seo`, `images`
+and every other value get the usual JSON reply. Every check before the upstream
+call (401, 413, 400, 403, 429) and an upstream non-2xx answer (503
+`provider_unavailable`) still answer JSON. The Worker commits to `200` only once the
+upstream provider has answered 2xx headers.
+
+Wire format (one SSE message per event, `data` is JSON):
+
+| Event | Data | Notes |
+|---|---|---|
+| `start` | `{ model, usage? }` | Exactly one, first. `usage` (input and cache counts) on Claude only. |
+| `text` | `{ delta }` | Reply text. For Claude only the first non-empty text block, matching the JSON `content`. |
+| `tool_start` | `{ index, id, name }` | `index` is the call's position in the final `tool_calls`. |
+| `tool_delta` | `{ index, partial_json }` | Joined fragments are the call's JSON arguments. |
+| `credits` | `{ so_far }` | Running estimate of the charge, at most once per second. |
+| `done` | the JSON reply body | Exactly what the same request without `stream` returns. |
+| `error` | `{ code, error }` | `provider_unavailable` or `internal_error`. Terminal: no `done` follows. |
+
+`done` is authoritative. The streamed `text` is a live preview only: for a Gemini reply that
+holds both text and a function call, `done.content` is `''` (exactly as the JSON reply drops the
+text) although the text was streamed. The plugin (S2b) must store and render the reply from
+`done`, never from the concatenated `text` deltas.
+
+Billing:
+
+- A completed stream is billed by the same code on the same usage numbers as the
+  JSON reply, so `credits_charged` is identical (pinned by
+  `test/chat-stream-contract.test.ts`).
+- A cancelled stream (the plugin aborts on Stop) is billed for the partial call
+  from `waitUntil()`: Claude uses the `message_start` input and cache counts and
+  `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max
+  tokens; Gemini uses the last cumulative `usageMetadata`; OpenAI keeps reading for
+  up to 20 s for its usage chunk, else estimates. With no usage reported yet, the
+  input is estimated from the request size.
+- A stopped `generator` is billed by its tokens, never more than its flat 10
+  credits (owner decision Q1). A completed one costs the flat 10.
+- An upstream failure after the stream started is not billed, like a failed JSON
+  call. The metric records `upstream_stream` (status 503). This includes a body that
+  ends before the provider's end marker (Claude `message_stop`, OpenAI `[DONE]`,
+  Gemini `finishReason`): it gets an `error` event and never `done`.
+- A cancel is recorded as status 200 with error code `cancelled` (or
+  `usage_write_failed` when the charge could not be saved).
+- The rate-limit read happens before the stream and the usage write after it, so a
+  long stream widens the known KV race (#312, #1121).
 
 ## `GET /v1/usage-breakdown`
 
@@ -242,6 +292,89 @@ breakdown adds **no** KV writes and **no** reads to the request path:
 single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary
 total.
 
+## Freemius webhooks (shadow mode)
+
+`POST /webhooks/freemius` receives Freemius events for the Plume Pro product. For now it
+runs in **shadow mode** only: it proves that signatures, payloads and the Freemius API
+work, and changes nothing. It writes nothing to KV, so no site tier changes.
+
+What the route does, in order:
+
+1. `405` unless `POST`.
+2. `503` when `FREEMIUS_MODE` is set to anything but `shadow` (absent means `shadow`), or
+   when `FREEMIUS_PRODUCT_ID` or `FREEMIUS_SECRET_KEY` is missing. A `503` makes Freemius
+   retry, so nothing is lost while the Worker is being configured.
+3. `413` above 512 KB.
+4. `401` when `X-Signature` is missing or is not the hex HMAC-SHA256 of the raw body bytes
+   keyed with the product secret key. The body is not parsed before this check passes.
+5. `400` when the body is not a JSON object with a `type`.
+6. `403` when `String( plugin_id )` is not `FREEMIUS_PRODUCT_ID`.
+7. Sandbox events are answered `200` and ignored unless `FREEMIUS_ACCEPT_SANDBOX = "1"`
+   (dev Worker only). Freemius documents `environment` (0 production, 1 sandbox) on
+   License, Payment, Subscription, Cart, Trial and Plugin objects, but not on Install or
+   on the event itself, so an event whose only object is an install cannot be recognised
+   as sandbox from its payload.
+8. Unknown event types: `200`, logged, nothing else.
+9. Handled event types (plan section 3.4): one `getInstall()` and one `getLicense()` read
+   against `https://api.freemius.com/v1/products/{product_id}/...` with the API Bearer
+   token, then one `freemius_webhook` log line and `200`. API failures are logged and still
+   answered `200`, because shadow mode decides nothing.
+
+The log line holds the event type and id, the plugin, install, licence and plan ids, where
+the licence id was found (`license_id_source`), sandbox fields (the documented
+`environment`, plus the guessed `is_live`, `is_sandbox` and `sandbox`, kept only as
+evidence; boolean or numeric values only), and the
+**key names** of the event, its `data`, each entry of `objects` and each API result. It
+never holds values from those objects: no emails, names, IP addresses, site URLs, titles,
+user ids, secrets or tokens.
+
+### Owner setup
+
+Do this on the dev Worker first, then on production.
+
+1. In the Freemius Developer Dashboard, open the Plume Pro product, then **Settings > API &
+   Keys**, and note the product id, the secret key and the "API Bearer Authorization
+   Token". Regenerating the secret key also regenerates the API token, so after any
+   regeneration update both `FREEMIUS_SECRET_KEY` and `FREEMIUS_API_TOKEN` together on
+   every Worker that uses them.
+2. Set the secrets (run from `plume-proxy/`; values are prompted for, never committed):
+
+   ```bash
+   npx wrangler secret put FREEMIUS_SECRET_KEY --env dev
+   npx wrangler secret put FREEMIUS_API_TOKEN --env dev
+   # production, once dev works:
+   npx wrangler secret put FREEMIUS_SECRET_KEY
+   npx wrangler secret put FREEMIUS_API_TOKEN
+   ```
+
+3. Put the product id in `wrangler.toml` (`FREEMIUS_PRODUCT_ID`, under `[vars]` and under
+   `[env.dev.vars]`) and deploy (`npm run deploy:dev`; production deploys with the release
+   run). It is not a secret, and a value set only in the Cloudflare dashboard is
+   overwritten by the next `wrangler deploy`.
+4. In Freemius, add a webhook listener for the product:
+   - dev: `https://plume-proxy-dev.plumewp.workers.dev/webhooks/freemius`
+   - production: `https://plume-proxy.plumewp.workers.dev/webhooks/freemius`
+   - events: `license.created`, `license.activated`, `license.updated`,
+     `install.plan.changed`, `install.plan.downgraded`, `license.quota.changed`,
+     `license.extended`,
+     `license.shortened`, `license.deactivated`, `license.expired`, `license.cancelled`,
+     `license.deleted`, `payment.created`, `payment.refund`, `payment.dispute.created`,
+     `payment.dispute.lost`, `subscription.cancelled`, `subscription.renewal.failed.last`,
+     `install.url.updated`, `install.uninstalled`, `install.deactivated`.
+5. Watch the dev log with `npx wrangler tail --env dev` and send sandbox test events (a
+   sandbox checkout with a test card, then activate, deactivate and cancel the licence).
+   Check, for each event, that:
+   - the response is `200` and the log shows `outcome: "shadow_logged"`;
+   - `api.install.ok` and `api.license.ok` are `true` (the Bearer token works);
+   - `license_id_source` and the key lists match what the reconciliation code expects;
+   - `sandbox_markers` shows `objects.license.environment: 1` (or another object's
+     `environment`) for sandbox events. If sandbox events reach the Worker without it,
+     use a separate "Plume Pro (dev)" product whose webhook targets only the dev Worker.
+6. The Worker logs key names only, so take the payloads from the Freemius dashboard's
+   event log. Copy one payload per event type, with every personal value replaced, into
+   `test/fixtures/` for the reconciliation PR. Never commit a real email, name, IP address
+   or site URL.
+
 ## `POST /v1/events`
 
 Opt-in product usage events from the plugin. A site only sends them after its owner
@@ -255,10 +388,10 @@ batches of at most 25 events; web requests never call this endpoint.
 - **Envelope:** `{ "schema": 2, "install_id": "<v4 UUID>", "plugin_version": "x.y.z", "events": [ ... ] }`,
   1 to 50 events, at most 16 384 bytes (`413` above that, checked on the header and on
   the streamed body). Each event is `{ "name": "...", "ts": <unix seconds>, ...fields }`.
-  Only schema 2 is accepted (`400` otherwise): `ts` is the exact event time and the
-  daily `heartbeat` carries `site_key` (blob19), the site's `home_url()` normalised
-  exactly like `siteKeyFromUrl()`; a value that is not in that canonical form is stored
-  as `''`. Deploy this Worker before or together with a plugin release that sends
+  Only schema 2 is accepted (`400` otherwise): `ts` is the exact event time. Events
+  carry a random install ID and no site address: blob19 (the former heartbeat
+  `site_key`) is retired and always `''`, and a `site_key` sent by older plugins is
+  dropped like any unknown key. Deploy this Worker before or together with a plugin release that sends
   schema 2, otherwise that release's events are rejected until the Worker catches up.
 - **Allowlist:** `src/event-schema.json`, shared with the plugin's `EventSchema::SPEC`
   (a PHPUnit contract test keeps them identical). Unknown events and events with a `ts`
@@ -275,9 +408,8 @@ batches of at most 25 events; web requests never call this endpoint.
   slot layout is documented in `src/events.ts` and locked by `test/events.test.ts`.
   Without the binding the endpoint still answers `202` and writes nothing.
 
-Plugin events are linked to sites through the heartbeat `site_key` (blob19), which
-equals `plume_metrics.index1` for the same site, so the two datasets can be joined per
-site via the install ID's heartbeats. Analytics Engine stamps each datapoint with the
+Plugin events carry no site address and are not linked to `plume_metrics` per site.
+Analytics Engine stamps each datapoint with the
 send time (the cron run), so use `double1` (`client_ts`, the exact event time since
 schema 2) for the time of the event:
 
@@ -297,7 +429,10 @@ ORDER BY requests DESC
 `ai_request` also records the plugin screen the request came from (`surface`:
 `admin_chat`, `editor_block`, ..., `''` for older plugins). It is stored in blob11,
 which other events use for `origin` (`consent_given.source`, `onboarding_step.step`,
-`upgrade_click.placement`), so a blob11 read must always filter on `blob1`. The managed
+`upgrade_click.placement`, `next_step_click.surface`), so a blob11 read must always filter
+on `blob1`. The same holds for blob6 (`route`: `ai_request.route`, `onboarding_done.route`,
+`next_step_click.trigger`) and blob12 (`detail`: `onboarding_step.action`,
+`upgrade_click.screen`, `next_step_click.step`). The managed
 service records the same value in `plume_metrics` blob10. Editor use per screen and
 feature over the last 28 days:
 
@@ -312,6 +447,23 @@ WHERE blob1 = 'ai_request'
   AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
 GROUP BY surface, feature
 ORDER BY requests DESC
+```
+
+`next_step_click` records a click on a suggested next step (Chat, the Generator success
+screen, the dashboard content summary, the onboarding first result, or a Plume command in
+the command palette). Clicks per screen, step and trigger over the last 28 days:
+
+```sql
+SELECT
+  blob11 AS surface,
+  blob12 AS step,
+  blob6 AS trigger,
+  SUM(_sample_interval) AS clicks
+FROM plume_events
+WHERE blob1 = 'next_step_click'
+  AND double1 >= toUnixTimestamp(NOW() - INTERVAL '28' DAY)
+GROUP BY surface, step, trigger
+ORDER BY clicks DESC
 ```
 
 The rate-limit `namespace_id`s in `wrangler.toml` (1101, 1102, 1201, 1202) must be

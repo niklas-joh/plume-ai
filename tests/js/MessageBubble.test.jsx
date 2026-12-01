@@ -405,6 +405,34 @@ describe( 'MessageBubble next steps', () => {
 		expect( container.querySelector( '.plume-bubble__next-steps' ) ).toBeNull();
 	} );
 
+	it.each( [
+		[ 'seo_applied', 'Review SEO fields', 'seo' ],
+		[ 'seo_applied', 'Open in editor', 'open_editor' ],
+		[ 'post_created', 'Open in editor', 'open_editor' ],
+		[ 'post_updated', 'Write SEO fields', 'seo' ],
+	] )( 'records a %s click on "%s"', ( action, label, step ) => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( null );
+		const stop = ( event ) => event.preventDefault();
+		document.addEventListener( 'click', stop );
+		renderReply( {
+			post_actions: [ { action, post_id: 9, edit_url: EDIT_URL } ],
+		} );
+		const link = Array.from(
+			container.querySelectorAll( '.plume-bubble__next-steps a' )
+		).find( ( a ) => a.firstChild.textContent === label );
+		act( () => {
+			link.click();
+		} );
+		document.removeEventListener( 'click', stop );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			event: 'next_step_click',
+			props: { surface: 'admin_chat', step, trigger: action },
+		} );
+	} );
+
 	it( 'shows nothing for a user message', () => {
 		renderReply( {
 			role: 'user',

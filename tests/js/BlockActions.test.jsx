@@ -256,9 +256,12 @@ describe( 'BlockActions', () => {
 			'POST'
 		);
 		const content = request.data.content;
-		expect( content.slice( content.indexOf( 'Hi ' ) ) ).not.toMatch(
-			/plume-rewrite/i
+		const postPart = content.slice(
+			content.indexOf( '<plume-source>' ) + 14,
+			content.indexOf( '</plume-source>' )
 		);
+		expect( postPart ).toContain( 'Hi' );
+		expect( postPart ).not.toMatch( /plume-rewrite/i );
 	} );
 
 	it( 'keeps the throwaway conversation unlinked from the post', async () => {

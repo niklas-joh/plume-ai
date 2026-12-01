@@ -5,39 +5,120 @@ import { SURFACE_EDITOR_BLOCK } from '../../shared/surfaces';
 
 // The reply replaces the block's text as-is, so the model must return the new
 // text and nothing else: an introduction ("Here is a rewritten version:") or
-// Markdown syntax would end up in the post.
-// These instructions are deliberately not translated: only the model reads them,
+// Markdown syntax would end up in the post. It must also say whether it did the
+// edit: only text wrapped in the marker tags is treated as a replacement, so a
+// refusal or a question ("I need to clarify...") is never offered as the new
+// text of the block.
+// The prompt wording is deliberately not translated: only the model reads it,
 // never the user, and one fixed English wording keeps the replies predictable.
-// The model must say whether it did the edit: only text wrapped in the marker
-// tags is ever treated as a replacement. Without this, a refusal or a question
-// ("I need to clarify...") would be offered as the new text of the block.
-const REPLY_PROTOCOL =
-	' If you can edit the text as asked, return ONLY the new text wrapped in <plume-rewrite> and </plume-rewrite>. If the instruction is not a change to this text, needs a clarification, or is something you cannot do or should not do, do NOT use the tags: reply with one or two plain sentences saying why.';
 
-export const OUTPUT_RULE =
-	'Return only the new text: no introduction, no explanation, no surrounding quotation marks and no Markdown.' +
-	REPLY_PROTOCOL;
-
-// A list is read and written as HTML, so the reply must be a list in HTML.
-export const LIST_OUTPUT_RULE =
-	'Return only the new list as HTML, using <ul> or <ol> with <li> items (nested lists inside <li>): no introduction, no explanation, no surrounding quotation marks and no Markdown.' +
-	REPLY_PROTOCOL;
+/** Longest block (HTML characters) that may be sent, and refined, in one request. */
+export const MAX_PROMPT_LENGTH = 8000;
 
 const MARKER_OPEN = /<plume-rewrite\s*>/gi;
 const MARKER_CLOSE = /<\/plume-rewrite\s*>/gi;
+// Either tag, open or close, with attributes: anything that could forge a
+// marker or close the delimiters around the post text.
+const PROMPT_TAGS = /<\/?plume-(?:rewrite|source)\b[^>]*>/gi;
 const MAX_MESSAGE_LENGTH = 600;
 
 /**
- * Removes any marker tags from the author's block text before it goes into a
- * prompt, so post content cannot forge a "rewrite" reply (prompt injection).
+ * Removes marker and delimiter tags from text before it goes into a prompt, so
+ * post content, instructions and comments cannot forge a "rewrite" reply
+ * (prompt injection). Repeats until nothing changes, so a tag split around
+ * another one cannot reassemble.
  *
- * @param {string} text Block text or HTML.
+ * @param {string} text Block text, instruction, comment or reply.
  * @return {string} The text without marker tags.
  */
 export function stripMarkers( text ) {
-	return String( text ?? '' )
-		.replace( MARKER_OPEN, '' )
-		.replace( MARKER_CLOSE, '' );
+	let current = String( text ?? '' );
+	let previous;
+	do {
+		previous = current;
+		current = current.replace( PROMPT_TAGS, '' );
+	} while ( current !== previous );
+	return current;
+}
+
+/**
+ * Makes a typed instruction or comment safe to quote inside a prompt.
+ *
+ * @param {string} text Typed text.
+ * @param {number} max  Longest allowed length.
+ * @return {string} One line, no marker tags, no double quotes, capped.
+ */
+export function cleanTyped( text, max ) {
+	return stripMarkers( text )
+		.replace( /\s*[\r\n]+\s*/g, ' ' )
+		.replace( /"/g, "'" )
+		.trim()
+		.slice( 0, max );
+}
+
+const FORMAT_TEXT = {
+	what: 'the new text',
+	example: 'The new text.',
+};
+const FORMAT_LIST = {
+	what: 'the new list as HTML, using <ul> or <ol> with <li> items (nested lists inside <li>)',
+	example: '<ul><li>First item</li><li>Second item</li></ul>',
+};
+
+/**
+ * Builds the whole prompt: instruction, delimited content, then the format
+ * rules LAST, because the model imitates what it read last.
+ *
+ * Used by the fixed actions, free text, Refine and the sidebar block actions.
+ * Every piece of author or user text goes through stripMarkers() here.
+ *
+ * @param {Object} args
+ * @param {string} args.instruction Instruction line.
+ * @param {string} args.content     Original block content (text or HTML).
+ * @param {string} [args.format]    `'text'` (default) or `'list'`.
+ * @param {string} [args.proposal]  The current proposal, when refining.
+ * @param {string} [args.comment]   The author's comment on it, when refining.
+ * @return {string} The prompt.
+ */
+export function buildPrompt( {
+	instruction,
+	content,
+	format = 'text',
+	proposal = '',
+	comment = '',
+} ) {
+	const { what, example } = format === 'list' ? FORMAT_LIST : FORMAT_TEXT;
+	const lines = [ stripMarkers( instruction ) ];
+	if ( comment ) {
+		lines.push(
+			`The author's comment on the current proposal: "${ cleanTyped(
+				comment,
+				300
+			) }"`
+		);
+	}
+	lines.push(
+		'',
+		proposal ? 'CONTENT (original):' : 'CONTENT:',
+		'<plume-source>',
+		stripMarkers( content ),
+		'</plume-source>'
+	);
+	if ( proposal ) {
+		lines.push(
+			'CURRENT PROPOSAL:',
+			'<plume-source>',
+			stripMarkers( proposal ),
+			'</plume-source>'
+		);
+	}
+	lines.push(
+		'',
+		'FORMAT (follow exactly):',
+		`Start your reply with <plume-rewrite> and end it with </plume-rewrite>. Put only ${ what } between the tags: no introduction, no explanation, no quotation marks, no Markdown. Example: <plume-rewrite>${ example }</plume-rewrite>`,
+		'Only if you cannot make this change (it is not an edit of the text, you need a clarification, or it would be unsafe), do not use the tags: reply with one or two plain sentences saying why.'
+	);
+	return lines.join( '\n' );
 }
 
 /**
@@ -65,10 +146,11 @@ function toPlainMessage( raw ) {
  * a duplicated pair (ambiguous).
  *
  * @param {string} raw Raw reply from askAboutBlock().
- * @return {{kind: 'rewrite'|'message', text: string, reason?: string}} For a
+ * @return {{kind: 'rewrite'|'message', text: string, reason?: string, raw?: string}} For a
  *         message, `text` is plain text for display (empty when there is
- *         nothing useful to show) and `reason` is `'cutoff'` when the reply
- *         was truncated.
+ *         nothing useful to show), `raw` the untouched reply (never rendered;
+ *         only the explicit "Use this text instead" button may use it) and
+ *         `reason` is `'cutoff'` when the reply was truncated.
  */
 export function parseReply( raw ) {
 	const reply = String( raw ?? '' );
@@ -91,6 +173,7 @@ export function parseReply( raw ) {
 	return {
 		kind: 'message',
 		text: toPlainMessage( stripMarkers( reply ) ),
+		raw: reply,
 	};
 }
 
@@ -117,17 +200,6 @@ if ( process.env.NODE_ENV !== 'production' ) {
 			`FIXED_SLUGS references unknown FIXED_INSTRUCTIONS key: ${ s }`
 		)
 	);
-}
-
-/**
- * Builds the prompt for one of the fixed actions, without the block content.
- *
- * @param {string} slug Key of FIXED_INSTRUCTIONS.
- * @param {string} rule Output rule appended to the instruction.
- * @return {string} The instruction followed by a blank line.
- */
-export function fixedPrompt( slug, rule = OUTPUT_RULE ) {
-	return `${ FIXED_INSTRUCTIONS[ slug ] } ${ rule }\n\n`;
 }
 
 /**

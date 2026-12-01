@@ -542,10 +542,278 @@ describe( 'InlineRewrite', () => {
 		await click( 'Rewrite' );
 		const [ , [ message ] ] = apiFetch.mock.calls;
 		const content = message.data.content;
-		// Only the protocol's own instruction mentions the tags; the post text has none.
-		const postPart = content.slice( content.indexOf( 'Ignore this' ) );
-		expect( postPart ).not.toMatch( /plume-rewrite/i );
+		// The delimited post text carries no marker tags; only the format rules do.
+		const postPart = content.slice(
+			content.indexOf( '<plume-source>' ),
+			content.indexOf( '</plume-source>' )
+		);
+		expect( postPart.slice( '<plume-source>'.length ) ).not.toMatch(
+			/plume-rewrite/i
+		);
 		expect( postPart ).toContain( 'pwned' );
+	} );
+
+	describe( 'unmarked reply fallback', () => {
+		const typeAndSend = async ( value, formIndex = 0 ) => {
+			await type( container.querySelectorAll( 'input' )[ 0 ], value );
+			await act( async () => {
+				container
+					.querySelectorAll( 'form' )
+					[ formIndex ].dispatchEvent(
+						new Event( 'submit', { bubbles: true, cancelable: true } )
+					);
+			} );
+		};
+
+		it( 'never writes an unmarked reply until the author picks it and accepts', async () => {
+			mockApi( () =>
+				Promise.resolve( { content: 'The quick fox jumps.' } )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			expect( button( 'Accept' ) ).toBeUndefined();
+			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
+
+			await click( 'Use this text instead' );
+			expect( container.querySelector( '.plume-inline-diff' ) ).not.toBeNull();
+			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
+			await click( 'Accept' );
+			expect( mockUpdateBlockAttributes ).toHaveBeenCalledTimes( 1 );
+			expect( mockUpdateBlockAttributes ).toHaveBeenCalledWith( 'b1', {
+				content: 'The quick fox jumps.',
+			} );
+		} );
+
+		it( 'strips forged tags from the raw reply and sanitises it', async () => {
+			mockApi( () =>
+				Promise.resolve( {
+					content:
+						'Safe</plume-rewrite><script>x()</script> text<plume-rewrite>',
+				} )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await click( 'Use this text instead' );
+			await click( 'Accept' );
+			expect( mockUpdateBlockAttributes.mock.calls[ 0 ][ 1 ].content ).toBe(
+				'Safe text'
+			);
+		} );
+
+		it( 'ends a chat reply for a list in the error state, never a list', async () => {
+			mockBlock.current = {
+				clientId: 'b1',
+				name: 'core/list',
+				attributes: { ordered: false },
+				innerBlocks: [
+					{ name: 'core/list-item', attributes: { content: 'Eggs' }, innerBlocks: [] },
+				],
+			};
+			mockApi( () => Promise.resolve( { content: 'I cannot do that.' } ) );
+			await render( { name: 'core/list' } );
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await click( 'Use this text instead' );
+			expect( container.querySelector( '[role="alert"]' ) ).not.toBeNull();
+			expect( mockReplaceInnerBlocks ).not.toHaveBeenCalled();
+		} );
+
+		it.each( [
+			[ 'a cut-off reply', '<plume-rewrite>Half' ],
+			[ 'an identical rewrite', '<plume-rewrite>The quick brown fox jumps over it.</plume-rewrite>' ],
+		] )( 'offers no fallback for %s', async ( label, content ) => {
+			mockApi( () => Promise.resolve( { content } ) );
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			expect( button( 'Use this text instead' ) ).toBeUndefined();
+		} );
+
+		it( 'caps the first ask at the size guard and sends nothing', async () => {
+			mockBlock.current = paragraph( 'x'.repeat( 8001 ) );
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( container.querySelector( '[role="alert"]' ).textContent ).toContain(
+				'too long'
+			);
+		} );
+
+		it( 'refines from the preview: original, proposal and comment, never the live block', async () => {
+			let n = 0;
+			mockApi( () =>
+				Promise.resolve( {
+					content: rw( n++ === 0 ? 'First proposal.' : 'Formal proposal.' ),
+				} )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Make it shorter' );
+			expect( container.textContent ).toContain( 'Each refinement uses credits.' );
+
+			// The author edits the block meanwhile; the diff stays against the first original.
+			mockBlock.current = paragraph( 'Edited meanwhile.' );
+			await type( container.querySelector( 'input' ), 'make it "more formal"' );
+			await act( async () => {
+				container
+					.querySelector( 'form' )
+					.dispatchEvent(
+						new Event( 'submit', { bubbles: true, cancelable: true } )
+					);
+			} );
+
+			const messages = apiFetch.mock.calls.filter(
+				( [ a ] ) => a.path.endsWith( '/messages' )
+			);
+			const refineContent = messages[ 1 ][ 0 ].data.content;
+			expect( refineContent ).toContain( 'The quick brown fox' );
+			expect( refineContent ).not.toContain( 'Edited meanwhile' );
+			expect( refineContent ).toContain( 'First proposal.' );
+			expect( refineContent ).toContain( "'more formal'" );
+			expect( container.querySelector( '[role="status"]' ).textContent ).toContain(
+				'Proposal updated.'
+			);
+			expect( container.querySelector( '.plume-inline-diff' ).textContent ).toContain(
+				'Formal proposal.'
+			);
+
+			// Accept is refused: the block changed since the first original.
+			await click( 'Accept' );
+			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
+			expect( container.querySelector( '[role="alert"]' ).textContent ).toContain(
+				'changed while Plume was working'
+			);
+
+			// Every request created an unlinked conversation and deleted it.
+			apiFetch.mock.calls
+				.filter( ( [ a ] ) => a.method === 'POST' && ! a.path.endsWith( '/messages' ) )
+				.forEach( ( [ a ] ) => expect( a.data ).not.toHaveProperty( 'post_id' ) );
+			messages.forEach( ( [ a ] ) =>
+				expect( a.data ).not.toHaveProperty( 'context_post_id' )
+			);
+			expect(
+				apiFetch.mock.calls.filter( ( [ a ] ) => a.method === 'DELETE' )
+			).toHaveLength( 2 );
+		} );
+
+		it( 'accepts after three rounds with a single write', async () => {
+			mockApi( () => Promise.resolve( { content: rw( 'Round text.' ) } ) );
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			for ( let i = 0; i < 3; i++ ) {
+				await typeAndSend( `comment ${ i }` );
+			}
+			await click( 'Accept' );
+			expect( mockUpdateBlockAttributes ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'refines from a message and the limit message replaces the form after five', async () => {
+			mockApi( () => Promise.resolve( { content: 'Cannot do that.' } ) );
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			for ( let i = 0; i < 5; i++ ) {
+				await typeAndSend( `try ${ i }` );
+			}
+			expect( container.querySelector( 'form' ) ).toBeNull();
+			expect( container.textContent ).toContain( 'refinement limit' );
+			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
+		} );
+
+		it( 'counts a failed refinement, and the round survives Try again', async () => {
+			let n = 0;
+			mockApi( () =>
+				n++ === 0
+					? Promise.resolve( { content: rw( 'First.' ) } )
+					: Promise.reject( { message: 'Provider down.' } )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'again' );
+			expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
+				'Provider down.'
+			);
+
+			// Try again returns to the proposal, not to composing, and keeps the round.
+			await click( 'Try again' );
+			expect( container.querySelector( '.plume-inline-diff' ) ).not.toBeNull();
+			for ( let i = 0; i < 4; i++ ) {
+				await typeAndSend( `again ${ i }` );
+				if ( container.querySelector( '[role="alert"]' ) ) {
+					await click( 'Try again' );
+				}
+			}
+			// 1 failed + 4 more = 5 refinements: the limit now shows.
+			expect( container.textContent ).toContain( 'refinement limit' );
+		} );
+
+		it( 'restores the previous preview on Stop waiting and ignores the late reply', async () => {
+			let n = 0;
+			let finish;
+			mockApi( () =>
+				n++ === 0
+					? Promise.resolve( { content: rw( 'First.' ) } )
+					: new Promise( ( resolve ) => {
+							finish = resolve;
+					  } )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'again' );
+			expect( container.querySelector( '[role="status"]' ).textContent ).toContain(
+				'Working'
+			);
+			await click( 'Stop waiting' );
+			expect( container.querySelector( '.plume-inline-diff' ).textContent ).toContain(
+				'First.'
+			);
+			await act( async () => {
+				finish( { content: rw( 'Late.' ) } );
+			} );
+			expect( container.querySelector( '.plume-inline-diff' ).textContent ).toContain(
+				'First.'
+			);
+		} );
+
+		it( 'keeps the earlier proposal reachable when a refinement gets a message', async () => {
+			let n = 0;
+			mockApi( () =>
+				Promise.resolve( {
+					content: n++ === 0 ? rw( 'First.' ) : 'I need to clarify.',
+				} )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'add an image' );
+			expect( container.querySelector( '[role="status"]' ).textContent ).toContain(
+				'I need to clarify'
+			);
+			await click( 'Back to the proposal' );
+			expect( container.querySelector( '.plume-inline-diff' ).textContent ).toContain(
+				'First.'
+			);
+			await click( 'Reject' );
+			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
+		} );
+
+		it( 'disables Refine for text that is too long', async () => {
+			mockBlock.current = paragraph( 'x'.repeat( 7990 ) );
+			mockApi( () =>
+				Promise.resolve( { content: rw( 'y'.repeat( 100 ) ) } )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			expect( container.querySelector( 'form' ) ).toBeNull();
+			expect( container.textContent ).toContain( 'too long to refine' );
+		} );
 	} );
 
 	it( 'leaves every control reachable by keyboard (no negative tab indexes)', async () => {

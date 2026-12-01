@@ -1,5 +1,4 @@
 import { createBlock } from '@wordpress/blocks';
-import { LIST_OUTPUT_RULE, OUTPUT_RULE } from './blockRequest';
 export { sanitiseInline, hasInlineFormatting } from './sanitiseInline';
 
 /**
@@ -72,7 +71,7 @@ function parseListReply( html ) {
 
 const textAdapter = {
 	lists: false,
-	outputRule: OUTPUT_RULE,
+	format: 'text',
 	read: ( block ) => String( block?.attributes?.content ?? '' ),
 	validate: ( html ) => html !== '',
 	write: ( clientId, html, { updateBlockAttributes } ) =>
@@ -81,7 +80,7 @@ const textAdapter = {
 
 const listAdapter = {
 	lists: true,
-	outputRule: LIST_OUTPUT_RULE,
+	format: 'list',
 	read: ( block ) => ( block ? listToHtml( block ) : '' ),
 	validate: ( html ) => /<li[\s>]/i.test( html ) && Boolean( html ),
 	write: ( clientId, html, { replaceInnerBlocks } ) => {

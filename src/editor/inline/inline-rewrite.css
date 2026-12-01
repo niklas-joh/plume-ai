@@ -71,7 +71,8 @@
 
 	.plume-inline-rewrite__actions,
 	.plume-inline-rewrite__buttons,
-	.plume-inline-rewrite__form {
+	.plume-inline-rewrite__form,
+	.plume-inline-rewrite__refine {
 		flex-direction: row;
 		flex-wrap: wrap;
 		align-items: flex-end;
@@ -103,7 +104,8 @@
 	gap: var(--space-2, 8px);
 }
 
-.plume-inline-rewrite__message {
+.plume-inline-rewrite__message,
+.plume-inline-rewrite__refine {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2, 8px);
@@ -111,7 +113,11 @@
 
 @media (min-width: 783px) {
 
-	.plume-inline-rewrite__message {
-		flex-direction: row;
+	.plume-inline-rewrite__refine .components-base-control {
+		flex: 1;
+	}
+
+	.plume-inline-rewrite__refine .plume-inline-rewrite__note {
+		flex-basis: 100%;
 	}
 }

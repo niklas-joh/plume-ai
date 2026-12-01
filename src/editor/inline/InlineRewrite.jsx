@@ -21,14 +21,20 @@ import { getErrorMessage } from '../../shared/errors';
 import { ADAPTERS, hasInlineFormatting, sanitiseInline } from './blockAdapters';
 import {
 	askAboutBlock,
-	fixedPrompt,
+	buildPrompt,
+	cleanTyped,
+	FIXED_INSTRUCTIONS,
 	FIXED_SLUGS,
+	MAX_PROMPT_LENGTH,
 	parseReply,
 	stripMarkers,
 } from './blockRequest';
 import './inline-rewrite.css';
 
 const MAX_INSTRUCTION_LENGTH = 500;
+const MAX_COMMENT_LENGTH = 300;
+// Each refinement is one more charged chat call; this bounds one open popover.
+const MAX_REFINEMENTS = 5;
 
 const MESSAGE_FALLBACK = __(
 	'Plume replied with a message instead of a change, so nothing was changed.',
@@ -54,10 +60,34 @@ const INITIAL_STATE = {
 	after: '',
 	error: null,
 	message: '',
+	// Instruction line of the current request, reused by Refine.
+	instruction: '',
+	// Refinements started in this open popover (failed and abandoned ones count).
+	round: 0,
+	comment: '',
+	// Untouched chat reply, kept only for "Use this text instead"; never rendered.
+	raw: '',
+	// The view to return to when a refinement is abandoned or fails.
+	resume: null,
+	// True when the preview shows a refined proposal (announced once).
+	updated: false,
 };
 
 /**
- * State machine for one block: closed, composing, loading, preview or error.
+ * Snapshot of the view a refinement started from.
+ *
+ * @param {Object} state Reducer state.
+ * @return {Object} The fields needed to show that view again.
+ */
+const viewOf = ( state ) => ( {
+	status: state.status,
+	after: state.after,
+	message: state.message,
+	raw: state.raw,
+} );
+
+/**
+ * State machine for one block: closed, composing, loading, preview, message or error.
  *
  * @param {Object} state  Current state.
  * @param {Object} action Action with a `type` and its payload.
@@ -69,21 +99,52 @@ function reducer( state, action ) {
 			return { ...state, status: 'composing', error: null };
 		case 'text':
 			return { ...state, text: action.text };
+		case 'comment':
+			return { ...state, comment: action.comment };
 		case 'loading':
 			return {
 				...state,
 				status: 'loading',
 				before: action.before,
+				instruction: action.instruction,
+				error: null,
+				resume: null,
+			};
+		case 'refine':
+			return {
+				...state,
+				status: 'loading',
+				round: state.round + 1,
+				resume: viewOf( state ),
 				error: null,
 			};
 		case 'preview':
-			return { ...state, status: 'preview', after: action.after };
+			return {
+				...state,
+				status: 'preview',
+				after: action.after,
+				raw: '',
+				resume: null,
+				updated: Boolean( action.updated ),
+			};
 		case 'message':
-			return { ...state, status: 'message', message: action.message };
+			return {
+				...state,
+				status: 'message',
+				message: action.message,
+				raw: action.raw ?? '',
+			};
 		case 'error':
 			return { ...state, status: 'error', error: action.error };
+		case 'restore':
+			// Back to the view a refinement started from; the round is not refunded.
+			return state.resume
+				? { ...state, ...state.resume, resume: null, error: null }
+				: state;
 		case 'retry':
-			return { ...state, status: 'composing', error: null };
+			return state.resume
+				? { ...state, ...state.resume, resume: null, error: null }
+				: { ...state, status: 'composing', error: null };
 		case 'close':
 			return {
 				...INITIAL_STATE,
@@ -147,19 +208,61 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 		anchor?.focus();
 	};
 
-	async function ask( buildPrompt, title ) {
-		const before = adapter.read( readLiveBlock() );
-		if ( htmlToText( before ).trim() === '' ) {
-			return;
+	/**
+	 * Turns text that may become the proposal into the next state.
+	 *
+	 * Only parsed rewrite text, or the raw reply the author explicitly chose to
+	 * use, ever gets here; it is sanitised, compared with the original and
+	 * validated before any preview exists. Nothing here touches the block.
+	 *
+	 * @param {string}  text    Candidate replacement.
+	 * @param {string}  before  The original block content.
+	 * @param {boolean} updated Whether this is a refined proposal.
+	 * @return {Object} The action to dispatch; throws when the text is unusable.
+	 */
+	function proposalAction( text, before, updated ) {
+		const after = sanitiseInline( text, adapter.lists );
+		if (
+			htmlToText( after ).trim() !== '' &&
+			htmlToText( after ).trim() === htmlToText( before ).trim()
+		) {
+			return {
+				type: 'message',
+				message: __(
+					'Plume suggested no change to this text.',
+					'plume'
+				),
+			};
 		}
+		if ( ! adapter.validate( after ) ) {
+			throw new Error(
+				__(
+					'Plume’s reply could not be used. Please try again.',
+					'plume'
+				)
+			);
+		}
+		return { type: 'preview', after, updated };
+	}
+
+	/**
+	 * Sends one request and turns the reply into the next state. Shared by the
+	 * first ask and Refine, so both parse, sanitise and validate identically.
+	 *
+	 * @param {Object}  args
+	 * @param {Object}  args.start   Action that starts the request (shows loading).
+	 * @param {string}  args.prompt  Full prompt.
+	 * @param {string}  args.before  Original block content.
+	 * @param {boolean} args.updated Whether the reply is a refinement.
+	 */
+	async function request( { start, prompt, before, updated } ) {
 		requestToken.current += 1;
 		const token = requestToken.current;
-		dispatch( { type: 'loading', before } );
+		dispatch( start );
 		try {
 			const reply = await askAboutBlock( {
-				title,
-				// Marker tags in the post text could forge a rewrite reply.
-				prompt: buildPrompt( stripMarkers( before ) ),
+				title: __( 'Ask Plume', 'plume' ),
+				prompt,
 			} );
 			if ( token !== requestToken.current ) {
 				return;
@@ -176,33 +279,12 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 									'plume'
 								)
 							: MESSAGE_FALLBACK ),
+					// A cut-off reply is never offered as text.
+					raw: parsed.reason === 'cutoff' ? '' : parsed.raw,
 				} );
 				return;
 			}
-			// Only parsed rewrite text ever reaches sanitiseInline and the block.
-			const after = sanitiseInline( parsed.text, adapter.lists );
-			if (
-				htmlToText( after ).trim() !== '' &&
-				htmlToText( after ).trim() === htmlToText( before ).trim()
-			) {
-				dispatch( {
-					type: 'message',
-					message: __(
-						'Plume suggested no change to this text.',
-						'plume'
-					),
-				} );
-				return;
-			}
-			if ( ! adapter.validate( after ) ) {
-				throw new Error(
-					__(
-						'Plume’s reply could not be used. Please try again.',
-						'plume'
-					)
-				);
-			}
-			dispatch( { type: 'preview', after } );
+			dispatch( proposalAction( parsed.text, before, updated ) );
 		} catch ( e ) {
 			if ( token === requestToken.current ) {
 				dispatch( { type: 'error', error: e } );
@@ -210,26 +292,85 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 		}
 	}
 
-	const askFixed = ( action ) =>
-		ask(
-			( before ) =>
-				fixedPrompt( action.slug, adapter.outputRule ) + before,
-			action.label
-		);
+	function ask( instruction ) {
+		const before = adapter.read( readLiveBlock() );
+		if ( htmlToText( before ).trim() === '' ) {
+			return;
+		}
+		if ( before.length > MAX_PROMPT_LENGTH ) {
+			// Same guard as Refine: nothing is sent, so nothing is charged.
+			dispatch( { type: 'loading', before, instruction } );
+			dispatch( {
+				type: 'error',
+				error: new Error(
+					__(
+						'This text is too long for Ask Plume. Try a shorter block.',
+						'plume'
+					)
+				),
+			} );
+			return;
+		}
+		request( {
+			start: { type: 'loading', before, instruction },
+			prompt: buildPrompt( {
+				instruction,
+				content: before,
+				format: adapter.format,
+			} ),
+			before,
+			updated: false,
+		} );
+	}
+
+	const askFixed = ( action ) => ask( FIXED_INSTRUCTIONS[ action.slug ] );
 
 	const askFreeText = ( event ) => {
 		event.preventDefault();
-		const instruction = state.text
-			.trim()
-			.slice( 0, MAX_INSTRUCTION_LENGTH );
+		const instruction = cleanTyped( state.text, MAX_INSTRUCTION_LENGTH );
 		if ( ! instruction ) {
 			return;
 		}
 		ask(
-			( before ) =>
-				`Apply this instruction to the following content: "${ instruction }". ${ adapter.outputRule }\n\n${ before }`,
-			__( 'Ask Plume', 'plume' )
+			`Apply this instruction to the following content: "${ instruction }".`
 		);
+	};
+
+	const proposal = state.status === 'preview' ? state.after : '';
+	const tooLongToRefine =
+		state.before.length + state.after.length > MAX_PROMPT_LENGTH;
+
+	const refine = ( event ) => {
+		event.preventDefault();
+		const comment = cleanTyped( state.comment, MAX_COMMENT_LENGTH );
+		if ( ! comment || tooLongToRefine || state.round >= MAX_REFINEMENTS ) {
+			return;
+		}
+		// The original (state.before) is kept; the live block is not read here.
+		request( {
+			start: { type: 'refine' },
+			prompt: buildPrompt( {
+				instruction: state.instruction,
+				content: state.before,
+				format: adapter.format,
+				proposal,
+				comment,
+			} ),
+			before: state.before,
+			updated: true,
+		} );
+	};
+
+	// The author explicitly chose the unmarked reply: it still goes through
+	// sanitise, the no-change check and validation, then a full diff.
+	const useRawReply = () => {
+		try {
+			dispatch(
+				proposalAction( stripMarkers( state.raw ), state.before, false )
+			);
+		} catch ( e ) {
+			dispatch( { type: 'error', error: e } );
+		}
 	};
 
 	const accept = () => {
@@ -258,6 +399,17 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 		}
 		close();
 		speak( __( 'Change accepted.', 'plume' ) );
+	};
+
+	// Abandons the request: a refinement returns to the view it started from, the
+	// first ask closes. Either way the late reply is ignored (the call is still charged).
+	const stopWaiting = () => {
+		if ( state.resume ) {
+			requestToken.current += 1;
+			dispatch( { type: 'restore' } );
+		} else {
+			close( true );
+		}
 	};
 
 	const toolbarLabel = isEmpty
@@ -332,6 +484,11 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 									{ state.message }
 								</span>
 							) }
+							{ state.status === 'preview' && state.updated && (
+								<span className="screen-reader-text">
+									{ __( 'Proposal updated.', 'plume' ) }
+								</span>
+							) }
 						</div>
 						{ state.status === 'composing' && (
 							<Composing
@@ -342,24 +499,27 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 							/>
 						) }
 						{ state.status === 'loading' && (
-							<div className="plume-inline-rewrite__loading">
-								<Button
-									variant="secondary"
-									onClick={ () => close( true ) }
-								>
-									{ __( 'Stop waiting', 'plume' ) }
-								</Button>
-							</div>
+							<LoadingView onStop={ stopWaiting } />
 						) }
 						{ state.status === 'message' && (
 							<MessageView
+								state={ state }
+								canGoBack={ state.resume?.status === 'preview' }
+								tooLong={ tooLongToRefine }
 								onRetry={ () => dispatch( { type: 'retry' } ) }
+								onBack={ () => dispatch( { type: 'restore' } ) }
+								onUseRaw={ useRawReply }
 								onClose={ () => close( true ) }
+								dispatch={ dispatch }
+								onRefine={ refine }
 							/>
 						) }
 						{ state.status === 'preview' && (
 							<Preview
 								state={ state }
+								tooLong={ tooLongToRefine }
+								dispatch={ dispatch }
+								onRefine={ refine }
 								onAccept={ accept }
 								onReject={ () => close() }
 							/>
@@ -425,15 +585,103 @@ function Composing( { state, dispatch, onFixed, onSubmit } ) {
 }
 
 /**
- * The proposed change with Accept and Reject.
+ * The Refine form: a short comment becomes a new proposal.
  *
  * @param {Object}   props
  * @param {Object}   props.state    Reducer state.
+ * @param {boolean}  props.tooLong  Whether original plus proposal exceed the size guard.
+ * @param {Function} props.dispatch Reducer dispatch.
+ * @param {Function} props.onRefine Form submit handler.
+ * @return {ReactElement} The form, or why Refine is unavailable.
+ */
+function RefineForm( { state, tooLong, dispatch, onRefine } ) {
+	if ( state.round >= MAX_REFINEMENTS ) {
+		return (
+			<p className="plume-inline-rewrite__note">
+				{ __(
+					'You have reached the refinement limit. Accept, reject or start again.',
+					'plume'
+				) }
+			</p>
+		);
+	}
+	if ( tooLong ) {
+		return (
+			<p className="plume-inline-rewrite__note">
+				{ __( 'This text is too long to refine.', 'plume' ) }
+			</p>
+		);
+	}
+	return (
+		<form
+			className="plume-inline-rewrite__refine"
+			role="group"
+			aria-label={ __( 'Refine the suggestion', 'plume' ) }
+			onSubmit={ onRefine }
+		>
+			<TextControl
+				__nextHasNoMarginBottom
+				__next40pxDefaultSize
+				label={ __( 'Refine', 'plume' ) }
+				placeholder={ __(
+					'For example: make it more formal',
+					'plume'
+				) }
+				maxLength={ MAX_COMMENT_LENGTH }
+				value={ state.comment }
+				onChange={ ( comment ) =>
+					dispatch( { type: 'comment', comment } )
+				}
+			/>
+			<Button
+				type="submit"
+				variant="secondary"
+				aria-label={ __( 'Send refinement', 'plume' ) }
+				aria-disabled={ state.comment.trim() === '' }
+			>
+				{ __( 'Send', 'plume' ) }
+			</Button>
+			<p className="plume-inline-rewrite__note">
+				{ __( 'Each refinement uses credits.', 'plume' ) }
+			</p>
+		</form>
+	);
+}
+
+/**
+ * The working view: a way to stop waiting, focused because it is the only control.
+ *
+ * @param {Object}   props
+ * @param {Function} props.onStop Stop-waiting handler.
+ * @return {ReactElement} The loading controls.
+ */
+function LoadingView( { onStop } ) {
+	const wrapper = useRef( null );
+	useEffect( () => {
+		wrapper.current?.querySelector( 'button' )?.focus();
+	}, [] );
+	return (
+		<div className="plume-inline-rewrite__loading" ref={ wrapper }>
+			<Button variant="secondary" onClick={ onStop }>
+				{ __( 'Stop waiting', 'plume' ) }
+			</Button>
+		</div>
+	);
+}
+
+/**
+ * The proposed change with Accept, Reject and Refine.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.state    Reducer state.
+ * @param {boolean}  props.tooLong  Whether Refine is unavailable for size.
+ * @param {Function} props.dispatch Reducer dispatch.
+ * @param {Function} props.onRefine Refine submit handler.
  * @param {Function} props.onAccept Accept handler.
  * @param {Function} props.onReject Reject handler.
  * @return {ReactElement} The preview.
  */
-function Preview( { state, onAccept, onReject } ) {
+function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
 	const buttons = useRef( null );
 	// The compose controls just unmounted; without this focus falls to the page
 	// and a keyboard user would have to find the popover again.
@@ -460,6 +708,78 @@ function Preview( { state, onAccept, onReject } ) {
 					{ __( 'Reject', 'plume' ) }
 				</Button>
 			</div>
+			<RefineForm
+				state={ state }
+				tooLong={ tooLong }
+				dispatch={ dispatch }
+				onRefine={ onRefine }
+			/>
+		</div>
+	);
+}
+
+/**
+ * The buttons under a message reply: nothing was changed, so no Accept.
+ *
+ * The text itself is in the popover's polite status region. Focus moves to
+ * "Try again" because the controls that had it have just unmounted. "Use this
+ * text instead" is the author's explicit choice to treat an unmarked reply as
+ * the new text; it opens the full diff, and Accept is a second action.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.state     Reducer state.
+ * @param {boolean}  props.canGoBack Whether an earlier proposal can be shown again.
+ * @param {boolean}  props.tooLong   Whether Refine is unavailable for size.
+ * @param {Function} props.dispatch  Reducer dispatch.
+ * @param {Function} props.onRefine  Refine submit handler.
+ * @param {Function} props.onRetry   Return to the compose step.
+ * @param {Function} props.onBack    Show the earlier proposal again.
+ * @param {Function} props.onUseRaw  Use the unmarked reply as a proposal.
+ * @param {Function} props.onClose   Close the popover.
+ * @return {ReactElement} The buttons and the Refine form.
+ */
+function MessageView( {
+	state,
+	canGoBack,
+	tooLong,
+	dispatch,
+	onRefine,
+	onRetry,
+	onBack,
+	onUseRaw,
+	onClose,
+} ) {
+	const buttons = useRef( null );
+	useEffect( () => {
+		buttons.current?.querySelector( 'button' )?.focus();
+	}, [] );
+
+	return (
+		<div className="plume-inline-rewrite__message">
+			<div className="plume-inline-rewrite__buttons" ref={ buttons }>
+				<Button variant="secondary" onClick={ onRetry }>
+					{ __( 'Try again', 'plume' ) }
+				</Button>
+				{ canGoBack && (
+					<Button variant="secondary" onClick={ onBack }>
+						{ __( 'Back to the proposal', 'plume' ) }
+					</Button>
+				) }
+				{ state.raw !== '' && (
+					<Button variant="secondary" onClick={ onUseRaw }>
+						{ __( 'Use this text instead', 'plume' ) }
+					</Button>
+				) }
+				<Button variant="tertiary" onClick={ onClose }>
+					{ __( 'Close', 'plume' ) }
+				</Button>
+			</div>
+			<RefineForm
+				state={ state }
+				tooLong={ tooLong }
+				dispatch={ dispatch }
+				onRefine={ onRefine }
+			/>
 		</div>
 	);
 }
@@ -492,35 +812,6 @@ function ErrorView( { error, onRetry } ) {
 			</Notice>
 			<Button variant="secondary" onClick={ onRetry }>
 				{ __( 'Try again', 'plume' ) }
-			</Button>
-		</div>
-	);
-}
-
-/**
- * The buttons under a message reply: nothing was changed, so no Accept.
- *
- * The text itself is in the popover's polite status region. Focus moves to
- * "Try again" because the controls that had it have just unmounted.
- *
- * @param {Object}   props
- * @param {Function} props.onRetry Return to the compose step.
- * @param {Function} props.onClose Close the popover.
- * @return {ReactElement} The buttons.
- */
-function MessageView( { onRetry, onClose } ) {
-	const buttons = useRef( null );
-	useEffect( () => {
-		buttons.current?.querySelector( 'button' )?.focus();
-	}, [] );
-
-	return (
-		<div className="plume-inline-rewrite__message" ref={ buttons }>
-			<Button variant="secondary" onClick={ onRetry }>
-				{ __( 'Try again', 'plume' ) }
-			</Button>
-			<Button variant="tertiary" onClick={ onClose }>
-				{ __( 'Close', 'plume' ) }
 			</Button>
 		</div>
 	);

@@ -6,9 +6,9 @@ import { getErrorMessage } from '../../shared/errors';
 import { sanitiseInline } from '../inline/sanitiseInline';
 import {
 	askAboutBlock,
-	fixedPrompt,
+	buildPrompt,
+	FIXED_INSTRUCTIONS,
 	parseReply,
-	stripMarkers,
 } from '../inline/blockRequest';
 
 const ACTIONS = [
@@ -17,21 +17,21 @@ const ACTIONS = [
 		label: __( 'Rewrite block', 'plume' ),
 		done: __( 'Block rewritten.', 'plume' ),
 		icon: FilePenLine,
-		prompt: fixedPrompt( 'rewrite' ),
+		instruction: FIXED_INSTRUCTIONS.rewrite,
 	},
 	{
 		slug: 'shorten',
 		label: __( 'Make it shorter', 'plume' ),
 		done: __( 'Block shortened.', 'plume' ),
 		icon: Minimize2,
-		prompt: fixedPrompt( 'shorten' ),
+		instruction: FIXED_INSTRUCTIONS.shorten,
 	},
 	{
 		slug: 'elaborate',
 		label: __( 'Elaborate', 'plume' ),
 		done: __( 'Block expanded.', 'plume' ),
 		icon: Wand2,
-		prompt: fixedPrompt( 'elaborate' ),
+		instruction: FIXED_INSTRUCTIONS.elaborate,
 	},
 ];
 
@@ -86,8 +86,10 @@ export default function BlockActions() {
 		try {
 			const raw = await askAboutBlock( {
 				title: action.label,
-				// Marker tags in the post text could forge a rewrite reply.
-				prompt: action.prompt + stripMarkers( blockText ),
+				prompt: buildPrompt( {
+					instruction: action.instruction,
+					content: blockText,
+				} ),
 			} );
 			const parsed = parseReply( raw );
 			if ( parsed.kind === 'message' ) {

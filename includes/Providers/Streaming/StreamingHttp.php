@@ -234,7 +234,9 @@ final class StreamingHttp {
 		// Starts the idle clock here; left at 0 the first tick would report idle.
 		$this->last_data_ns = hrtime( true );
 		curl_setopt( $handle, CURLOPT_NOPROGRESS, false ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- Core http_api_curl extension point; Stop and idle abort are impossible otherwise, and aborting from the write callback makes Requests re-send the request.
-		curl_setopt( $handle, CURLOPT_XFERINFOFUNCTION, [ $this, 'on_xferinfo' ] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- Core http_api_curl extension point; Stop and idle abort are impossible otherwise, and aborting from the write callback makes Requests re-send the request.
+		// CURLOPT_XFERINFOFUNCTION only exists from PHP 8.2; the older PROGRESSFUNCTION has the same callback arguments and also aborts on a non-zero return.
+		$progress_option = defined( 'CURLOPT_XFERINFOFUNCTION' ) ? CURLOPT_XFERINFOFUNCTION : CURLOPT_PROGRESSFUNCTION;
+		curl_setopt( $handle, $progress_option, [ $this, 'on_xferinfo' ] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.curl_curl_setopt -- Core http_api_curl extension point; Stop and idle abort are impossible otherwise, and aborting from the write callback makes Requests re-send the request.
 	}
 
 	/**

@@ -2,17 +2,8 @@ import { useState } from '@wordpress/element';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { FilePenLine, Minimize2, Wand2, Loader2 } from 'lucide-react';
-import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
-import { SURFACE_EDITOR_BLOCK } from '../../shared/surfaces';
-
-// The reply replaces the block's text as-is, so the model must return the new
-// text and nothing else: an introduction ("Here is a rewritten version:") or
-// Markdown syntax would end up in the post.
-// These instructions are deliberately not translated: only the model reads them,
-// never the user, and one fixed English wording keeps the replies predictable.
-const OUTPUT_RULE =
-	'Return only the new text: no introduction, no explanation, no surrounding quotation marks and no Markdown.';
+import { askAboutBlock, fixedPrompt } from '../inline/blockRequest';
 
 const ACTIONS = [
 	{
@@ -20,21 +11,21 @@ const ACTIONS = [
 		label: __( 'Rewrite block', 'plume' ),
 		done: __( 'Block rewritten.', 'plume' ),
 		icon: FilePenLine,
-		prompt: `Rewrite the following content to improve clarity and style. ${ OUTPUT_RULE }\n\n`,
+		prompt: fixedPrompt( 'rewrite' ),
 	},
 	{
 		slug: 'shorten',
 		label: __( 'Make it shorter', 'plume' ),
 		done: __( 'Block shortened.', 'plume' ),
 		icon: Minimize2,
-		prompt: `Shorten the following content while preserving the key message. ${ OUTPUT_RULE }\n\n`,
+		prompt: fixedPrompt( 'shorten' ),
 	},
 	{
 		slug: 'elaborate',
 		label: __( 'Elaborate', 'plume' ),
 		done: __( 'Block expanded.', 'plume' ),
 		icon: Wand2,
-		prompt: `Expand on the following content with more detail. ${ OUTPUT_RULE }\n\n`,
+		prompt: fixedPrompt( 'elaborate' ),
 	},
 ];
 
@@ -84,32 +75,15 @@ export default function BlockActions() {
 		// Captured now: the selection may move while the request is in flight.
 		const { clientId } = selectedBlock;
 		const previous = attributes[ attribute ];
-		let conversationId = null;
 
 		setBusySlug( action.slug );
 		try {
-			const conversation = await apiFetch( {
-				path: '/plume/v1/conversations',
-				method: 'POST',
-				data: { title: action.label },
+			const reply = await askAboutBlock( {
+				title: action.label,
+				prompt: action.prompt + blockText,
 			} );
-			conversationId = conversation.id;
 
-			const res = await apiFetch( {
-				path: `/plume/v1/conversations/${ conversationId }/messages`,
-				method: 'POST',
-				data: {
-					content: action.prompt + blockText,
-					surface: SURFACE_EDITOR_BLOCK,
-				},
-			} );
-			if ( ! res?.content ) {
-				throw new Error(
-					__( 'The AI returned no text. Please try again.', 'plume' )
-				);
-			}
-
-			updateBlockAttributes( clientId, { [ attribute ]: res.content } );
+			updateBlockAttributes( clientId, { [ attribute ]: reply } );
 			createSuccessNotice( action.done, {
 				type: 'snackbar',
 				actions: [
@@ -131,13 +105,6 @@ export default function BlockActions() {
 			);
 		} finally {
 			setBusySlug( null );
-			if ( conversationId ) {
-				// Best effort: a failed clean-up only leaves a stray conversation.
-				apiFetch( {
-					path: `/plume/v1/conversations/${ conversationId }`,
-					method: 'DELETE',
-				} ).catch( () => {} );
-			}
 		}
 	}
 

@@ -202,6 +202,24 @@ describe( 'BlockActions', () => {
 		expect( request.data.surface ).toBe( 'editor_block' );
 	} );
 
+	it( 'keeps the throwaway conversation unlinked from the post', async () => {
+		mockApi( () => Promise.resolve( { content: 'New text' } ) );
+		await act( async () => {
+			root.render( <BlockActions /> );
+		} );
+		await act( async () => {
+			buttons()[ 0 ].click();
+		} );
+
+		const [ [ create ] ] = callsTo( '/plume/v1/conversations', 'POST' );
+		const [ [ message ] ] = callsTo(
+			'/plume/v1/conversations/9/messages',
+			'POST'
+		);
+		expect( create.data ).not.toHaveProperty( 'post_id' );
+		expect( message.data ).not.toHaveProperty( 'context_post_id' );
+	} );
+
 	it( 'deletes its throwaway conversation, whether the action worked or not', async () => {
 		mockApi( () => Promise.resolve( { content: 'New text' } ) );
 		await act( async () => {

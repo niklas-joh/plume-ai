@@ -32,6 +32,7 @@ class ErrorCodesTest extends TestCase {
 			'http_request_failed'      => [ $code( 'http_request_failed' ), 'network' ],
 			'http_failure'             => [ $code( 'http_failure' ), 'network' ],
 			'invalid_response'         => [ $code( 'invalid_response' ), 'invalid_response' ],
+			'tool_input_invalid'       => [ $code( 'tool_input_invalid' ), 'invalid_response' ],
 			'media_save_failed'        => [ $code( 'media_save_failed' ), 'media_error' ],
 			'image_unsupported'        => [ $code( 'image_unsupported' ), 'unsupported' ],
 			'429 insufficient_quota'   => [ $http( 429, [ 'error' => [ 'code' => 'insufficient_quota' ] ] ), 'quota_exceeded' ],

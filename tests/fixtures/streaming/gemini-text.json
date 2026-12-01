@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "thoughtSignature": "c2lnbmF0dXJlLTE="
+          },
+          {
+            "text": "Hello"
+          },
+          {
+            "text": " café"
+          },
+          {
+            "text": " 😀!"
+          }
+        ],
+        "role": "model"
+      },
+      "index": 0,
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 8,
+    "candidatesTokenCount": 5,
+    "totalTokenCount": 13,
+    "promptTokensDetails": [
+      {
+        "modality": "TEXT",
+        "tokenCount": 8
+      }
+    ]
+  },
+  "modelVersion": "gemini-3.6-flash",
+  "responseId": "mAitaLmkHPPlz7IPvtfUqQ4"
+}

@@ -7,6 +7,8 @@ use Plume\Providers\AbstractProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
+use Plume\Providers\StreamControl;
+use Plume\Providers\StreamEvent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Helpers\TelemetryHarness;
 use PHPUnit\Framework\TestCase;
@@ -83,8 +85,8 @@ class AbstractProviderTest extends TestCase {
 				}
 				return new CompletionResponse( 'hello', 'test-model', 10, 5 );
 			}
-			protected function do_stream( CompletionRequest $r, callable $cb ): CompletionResponse {
-				$cb( 'hello' );
+			protected function do_stream( CompletionRequest $r, callable $cb, ?StreamControl $c ): CompletionResponse {
+				$cb( StreamEvent::text_delta( 'hello' ) );
 				return new CompletionResponse( 'hello', 'test-model', 10, 5 );
 			}
 		};
@@ -124,7 +126,7 @@ class AbstractProviderTest extends TestCase {
 				}
 				return $next;
 			}
-			protected function do_stream( CompletionRequest $r, callable $cb ): CompletionResponse {
+			protected function do_stream( CompletionRequest $r, callable $cb, ?StreamControl $c ): CompletionResponse {
 				return $this->do_complete( $r );
 			}
 		};
@@ -219,7 +221,7 @@ class AbstractProviderTest extends TestCase {
 				$this->done = true;
 				return new CompletionResponse( 'ok', 'm', 1, 1 );
 			}
-			protected function do_stream( CompletionRequest $r, callable $cb ): CompletionResponse {
+			protected function do_stream( CompletionRequest $r, callable $cb, ?StreamControl $c ): CompletionResponse {
 				return $this->do_complete( $r );
 			}
 		};

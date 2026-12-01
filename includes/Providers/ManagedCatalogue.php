@@ -64,7 +64,7 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 */
-	private const TRANSIENT_PREFIX = 'plume_managed_catalogue_';
+	public const TRANSIENT_PREFIX = 'plume_managed_catalogue_';
 
 	/**
 	 * Most model ids kept per provider; a sanity bound on Worker data.

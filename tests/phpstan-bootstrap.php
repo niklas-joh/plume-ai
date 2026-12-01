@@ -11,3 +11,8 @@ defined( 'PLUME_DIR' ) || define( 'PLUME_DIR', __DIR__ . '/../' );
 defined( 'PLUME_URL' ) || define( 'PLUME_URL', 'https://example.com/wp-content/plugins/plume/' );
 defined( 'PLUME_BASENAME' ) || define( 'PLUME_BASENAME', 'plume/plume.php' );
 defined( 'PLUME_HTTP_TIMEOUT' ) || define( 'PLUME_HTTP_TIMEOUT', 60 );
+defined( 'PLUME_PRO_VERSION' ) || define( 'PLUME_PRO_VERSION', '1.0.0' );
+defined( 'PLUME_PRO_FILE' ) || define( 'PLUME_PRO_FILE', __DIR__ . '/../plume-pro/plume-pro.php' );
+defined( 'PLUME_PRO_DIR' ) || define( 'PLUME_PRO_DIR', __DIR__ . '/../plume-pro/' );
+defined( 'PLUME_PRO_BASENAME' ) || define( 'PLUME_PRO_BASENAME', 'plume-pro/plume-pro.php' );
+defined( 'PLUME_PRO_REQUIRED_API_MAJOR' ) || define( 'PLUME_PRO_REQUIRED_API_MAJOR', 1 );

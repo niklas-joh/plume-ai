@@ -22,6 +22,23 @@ export const FIXED_INSTRUCTIONS = {
 	elaborate: 'Expand on the following content with more detail.',
 };
 
+// Canonical slug list — FIXED_ACTIONS in InlineRewrite.jsx is built from this
+// so adding a new entry to FIXED_INSTRUCTIONS only requires one edit here.
+export const FIXED_SLUGS = /** @type {const} */ ( [
+	'rewrite',
+	'shorten',
+	'elaborate',
+] );
+if ( process.env.NODE_ENV !== 'production' ) {
+	FIXED_SLUGS.forEach( ( s ) =>
+		// eslint-disable-next-line no-console
+		console.assert(
+			s in FIXED_INSTRUCTIONS,
+			`FIXED_SLUGS references unknown FIXED_INSTRUCTIONS key: ${ s }`
+		)
+	);
+}
+
 /**
  * Builds the prompt for one of the fixed actions, without the block content.
  *

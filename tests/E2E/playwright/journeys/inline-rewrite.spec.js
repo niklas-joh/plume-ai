@@ -1,0 +1,260 @@
+// @ts-check
+const { test, expect } = require( '@playwright/test' );
+const { wpLogin } = require( '../helpers/login' );
+
+// Matches both pretty-permalink and plain-permalink REST URLs.
+const isPlumeUrl = ( url ) => url.href.includes( 'plume/v1/conversations' );
+
+const ORIGINAL = 'The quick brown fox jumps over the lazy dog near the river.';
+const SHORTER = 'The quick fox jumps over the dog.';
+
+/**
+ * Mocks the throwaway conversation and records what was sent.
+ *
+ * @param {import('@playwright/test').Page} page  Page.
+ * @param {Function}                        reply Returns the message reply for a request.
+ * @return {Promise<Array<{method: string, url: string, body: any}>>} Recorded requests.
+ */
+async function mockPlume( page, reply ) {
+	const seen = [];
+	await page.route( isPlumeUrl, async ( route ) => {
+		const request = route.request();
+		const url = request.url();
+		const method = request.method();
+		seen.push( { method, url, body: request.postDataJSON?.() ?? null } );
+		if ( method === 'GET' ) {
+			return route.fulfill( {
+				status: 200,
+				contentType: 'application/json',
+				body: '[]',
+			} );
+		}
+		if ( method === 'DELETE' ) {
+			return route.fulfill( {
+				status: 200,
+				contentType: 'application/json',
+				body: '{"deleted":true}',
+			} );
+		}
+		if ( url.includes( '/messages' ) ) {
+			const { status, body } = reply();
+			return route.fulfill( {
+				status,
+				contentType: 'application/json',
+				body: JSON.stringify( body ),
+			} );
+		}
+		return route.fulfill( {
+			status: 201,
+			contentType: 'application/json',
+			body: JSON.stringify( { id: 7, title: 'Ask Plume' } ),
+		} );
+	} );
+	return seen;
+}
+
+/**
+ * Inserts a block and selects it, keeping the insert as a single history step.
+ *
+ * @param {import('@playwright/test').Page} page  Page.
+ * @param {string}                          name  Block name.
+ * @param {Object}                          attrs Block attributes.
+ * @param {Array<Array>}                    inner Inner blocks.
+ */
+async function insertBlock( page, name, attrs, inner = [] ) {
+	await page.goto( '/wp-admin/post-new.php' );
+	await page.waitForFunction(
+		() =>
+			// @ts-ignore -- wp is the block editor's global.
+			!! window.wp?.data?.select( 'core/editor' )?.getCurrentPostId?.()
+	);
+	await page.evaluate(
+		( [ blockName, blockAttrs, innerBlocks ] ) => {
+			// @ts-ignore -- wp is the block editor's global.
+			const { data, blocks } = window.wp;
+			data.dispatch( 'core/preferences' )?.set(
+				'core/edit-post',
+				'welcomeGuide',
+				false
+			);
+			const block = blocks.createBlock(
+				blockName,
+				blockAttrs,
+				innerBlocks.map( ( [ n, a ] ) => blocks.createBlock( n, a ) )
+			);
+			data.dispatch( 'core/block-editor' ).insertBlock( block );
+			data.dispatch( 'core/block-editor' ).selectBlock( block.clientId );
+		},
+		[ name, attrs, inner ]
+	);
+}
+
+const askButton = ( page ) =>
+	page.getByRole( 'button', { name: 'Ask Plume', exact: true } );
+
+const blockHtml = ( page ) =>
+	page.evaluate( () => {
+		// @ts-ignore -- wp is the block editor's global.
+		const { data, blocks } = window.wp;
+		return blocks.serialize( data.select( 'core/block-editor' ).getBlocks() );
+	} );
+
+test.describe( 'Ask Plume in the block toolbar', () => {
+	test.beforeEach( async ( { page } ) => {
+		await wpLogin( page );
+	} );
+
+	test( 'reject leaves the block untouched, accept is one undo step', async ( {
+		page,
+	} ) => {
+		const seen = await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: SHORTER },
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const before = await blockHtml( page );
+
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Reject' } ).click();
+		expect( await blockHtml( page ) ).toBe( before );
+
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await page.getByRole( 'button', { name: 'Accept' } ).click();
+		expect( await blockHtml( page ) ).toContain( SHORTER );
+
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data.dispatch( 'core/editor' ).undo()
+		);
+		expect( await blockHtml( page ) ).toBe( before );
+
+		// The throwaway conversation never links to the post, so the sidebar
+		// chat's resumed thread is not displaced.
+		const posts = seen.filter(
+			( r ) => r.method === 'POST' && ! r.url.includes( '/messages' )
+		);
+		expect( posts.length ).toBeGreaterThan( 0 );
+		posts.forEach( ( r ) =>
+			expect( r.body ).not.toHaveProperty( 'post_id' )
+		);
+		seen
+			.filter( ( r ) => r.url.includes( '/messages' ) )
+			.forEach( ( r ) =>
+				expect( r.body ).not.toHaveProperty( 'context_post_id' )
+			);
+	} );
+
+	test( 'a heading is rewritten the same way', async ( { page } ) => {
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: 'Shorter heading' },
+		} ) );
+		await insertBlock( page, 'core/heading', {
+			content: 'A much longer heading about foxes',
+			level: 2,
+		} );
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await page.getByRole( 'button', { name: 'Accept' } ).click();
+		expect( await blockHtml( page ) ).toContain( 'Shorter heading' );
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data.dispatch( 'core/editor' ).undo()
+		);
+		expect( await blockHtml( page ) ).toContain(
+			'A much longer heading about foxes'
+		);
+	} );
+
+	test( 'a two-item list is restored by one undo', async ( { page } ) => {
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: '<ul><li>Eggs</li><li>Milk</li></ul>' },
+		} ) );
+		await insertBlock(
+			page,
+			'core/list',
+			{ ordered: false },
+			[
+				[ 'core/list-item', { content: 'Two free-range eggs' } ],
+				[ 'core/list-item', { content: 'A cup of oat milk' } ],
+			]
+		);
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await page.getByRole( 'button', { name: 'Accept' } ).click();
+		expect( await blockHtml( page ) ).toContain( '<li>Eggs</li>' );
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data.dispatch( 'core/editor' ).undo()
+		);
+		const html = await blockHtml( page );
+		expect( html ).toContain( 'Two free-range eggs' );
+		expect( html ).toContain( 'A cup of oat milk' );
+	} );
+
+	test( 'works from the keyboard alone', async ( { page } ) => {
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: SHORTER },
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		await askButton( page ).focus();
+		await page.keyboard.press( 'Enter' );
+		await page.keyboard.type( 'make it sound friendlier' );
+		await page.keyboard.press( 'Enter' );
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Accept' } ).focus();
+		await page.keyboard.press( 'Enter' );
+		expect( await blockHtml( page ) ).toContain( SHORTER );
+	} );
+
+	test( 'a failed request shows the error state and leaves the block alone', async ( {
+		page,
+	} ) => {
+		await mockPlume( page, () => ( {
+			status: 500,
+			body: { code: 'provider_error', message: 'Provider down.' },
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const before = await blockHtml( page );
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Rewrite' } ).click();
+		await expect( page.locator( '.plume-inline-rewrite [role="alert"]' ) ).toContainText(
+			'Provider down.'
+		);
+		expect( await blockHtml( page ) ).toBe( before );
+	} );
+
+	test( 'tap targets are at least 44px under a coarse pointer', async ( {
+		page,
+	} ) => {
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: SHORTER },
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const toggle = askButton( page );
+		const toggleBox = await toggle.boundingBox();
+		await toggle.click();
+		const controls = page.locator(
+			'.plume-inline-rewrite .components-button, .plume-inline-rewrite .components-text-control__input'
+		);
+		const count = await controls.count();
+		expect( count ).toBeGreaterThan( 0 );
+		// Only a touch device matches (pointer: coarse); on a mouse run the
+		// rule is not applied, so the check is skipped there.
+		const coarse = await page.evaluate(
+			() => window.matchMedia( '(pointer: coarse)' ).matches
+		);
+		test.skip( ! coarse, 'Needs a touch (coarse pointer) project.' );
+		expect( toggleBox?.height ?? 0 ).toBeGreaterThanOrEqual( 44 );
+		for ( let i = 0; i < count; i++ ) {
+			const box = await controls.nth( i ).boundingBox();
+			expect( box?.height ?? 0 ).toBeGreaterThanOrEqual( 44 );
+		}
+	} );
+} );

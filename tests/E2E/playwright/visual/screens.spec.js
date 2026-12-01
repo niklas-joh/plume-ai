@@ -371,6 +371,118 @@ const editorSidebarCapture =
 	};
 
 /**
+ * Mocks the throwaway conversation behind an Ask Plume request.
+ *
+ * @param {?Object} reply Reply for POST /conversations/7/messages (null: never answers).
+ * @return {Array<Object>} prepare() handlers, with the sidebar chat's own.
+ */
+const askPlumeHandlers = ( reply ) => [
+	...editorChatHandlers( { list: json( 200, [] ) } ),
+	// The out-of-credits notice fetches its produced line (admin only).
+	usageHandler(),
+	{
+		method: 'POST',
+		route: /^\/conversations$/,
+		reply: json( 201, { id: 7, title: 'Make it shorter' } ),
+	},
+	{
+		method: 'POST',
+		route: /^\/conversations\/7\/messages$/,
+		reply,
+	},
+	{
+		method: 'DELETE',
+		route: /^\/conversations\/7$/,
+		reply: json( 200, { deleted: true } ),
+	},
+];
+
+/**
+ * Opens a new post with one fixed block selected and its Ask Plume popover open.
+ *
+ * Builds on openEditorSidebar()'s post-new setup, then inserts the block with
+ * fixed text so the diff is the same on every run.
+ *
+ * @param {import('@playwright/test').Page} page  Playwright page.
+ * @param {string}                          name  Block name.
+ * @param {Object}                          attrs Block attributes.
+ * @param {Array<Object>}                   inner Inner blocks as [ name, attributes ] pairs.
+ * @return {Promise<import('@playwright/test').Locator>} The popover.
+ */
+async function openInlineRewrite( page, name, attrs, inner = [] ) {
+	await openEditorSidebar( page );
+	await page.evaluate(
+		( [ blockName, blockAttrs, innerBlocks ] ) => {
+			// @ts-ignore -- wp is the block editor's global.
+			const { data, blocks } = window.wp;
+			const block = blocks.createBlock(
+				blockName,
+				blockAttrs,
+				innerBlocks.map( ( [ n, a ] ) => blocks.createBlock( n, a ) )
+			);
+			data.dispatch( 'core/block-editor' ).insertBlock( block );
+			data.dispatch( 'core/block-editor' ).selectBlock( block.clientId );
+		},
+		[ name, attrs, inner ]
+	);
+	await page
+		.getByRole( 'button', { name: 'Ask Plume', exact: true } )
+		.click();
+	const popover = page.locator( '.plume-inline-rewrite' );
+	await expect( popover ).toBeVisible( { timeout: READY_TIMEOUT } );
+	return popover;
+}
+
+const PARAGRAPH = {
+	content:
+		'We tested every recipe in this collection at least three times, in three different kitchens, so that the timings hold up for you.',
+};
+
+/**
+ * Builds an Ask Plume capture: asks "Make it shorter", then waits for one state.
+ *
+ * @param {string}         id     Screen id.
+ * @param {?Object}        reply  Reply for the message request (null: never answers).
+ * @param {Function}       ready  ( popover ) => Locator that must be visible.
+ * @param {Object}         [block] Block to insert: { name, attrs, inner }.
+ * @return {Function} The capture.
+ */
+const askPlumeCapture =
+	( id, reply, ready, block = { name: 'core/paragraph', attrs: PARAGRAPH } ) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: askPlumeHandlers( reply ),
+		} );
+		const popover = await openInlineRewrite(
+			page,
+			block.name,
+			block.attrs,
+			block.inner
+		);
+		await popover
+			.getByRole( 'button', { name: 'Make it shorter' } )
+			.click();
+		await expect( ready( popover ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		await shoot( page, testInfo, log, {
+			id,
+			fullPage: false,
+			networkIdle: false,
+		} );
+	};
+
+const LIST_BLOCK = {
+	name: 'core/list',
+	attrs: { ordered: false },
+	inner: [
+		[ 'core/list-item', { content: 'Two eggs, at room temperature' } ],
+		[ 'core/list-item', { content: 'A cup of oat milk' } ],
+	],
+};
+
+/**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
  *
@@ -767,6 +879,62 @@ const CAPTURE = {
 		{ list: null },
 		( sidebar ) =>
 			sidebar.locator( '.plume-editor-mini-chat [role="status"]' )
+	),
+
+	// Composing: the popover as it opens, before anything is asked.
+	async 'editor-ask-plume'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: askPlumeHandlers( null ),
+		} );
+		const popover = await openInlineRewrite(
+			page,
+			'core/paragraph',
+			PARAGRAPH
+		);
+		await expect(
+			popover.getByRole( 'button', { name: 'Elaborate' } )
+		).toBeVisible();
+		await shoot( page, testInfo, log, {
+			id: 'editor-ask-plume',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
+	// A message that never answers keeps the working state up.
+	'editor-ask-plume-loading': askPlumeCapture(
+		'editor-ask-plume-loading',
+		null,
+		( popover ) => popover.locator( '[role="status"]' )
+	),
+	'editor-ask-plume-diff': askPlumeCapture(
+		'editor-ask-plume-diff',
+		json( 200, {
+			content:
+				'We tested every recipe three times, in three kitchens, so the timings hold up.',
+		} ),
+		( popover ) => popover.locator( '.plume-inline-diff' )
+	),
+	'editor-ask-plume-diff-list': askPlumeCapture(
+		'editor-ask-plume-diff-list',
+		json( 200, {
+			content:
+				'<ul><li>Two eggs</li><li>A cup of oat milk</li></ul>',
+		} ),
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		LIST_BLOCK
+	),
+	// A list block whose reply has no <li> is refused rather than written (zero items).
+	'editor-ask-plume-error': askPlumeCapture(
+		'editor-ask-plume-error',
+		json( 200, { content: 'Sorry, I could not make a list from that.' } ),
+		( popover ) => popover.locator( '[role="alert"]' ),
+		LIST_BLOCK
+	),
+	'editor-ask-plume-out-of-credits': askPlumeCapture(
+		'editor-ask-plume-out-of-credits',
+		json( 429, fx.OUT_OF_CREDITS ),
+		( popover ) => popover.locator( '.plume-out-of-credits-banner' )
 	),
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {

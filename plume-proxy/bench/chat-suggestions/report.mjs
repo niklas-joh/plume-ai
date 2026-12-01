@@ -310,7 +310,8 @@ export function fmt( n, decimals ) {
 const pair = ( v, decimals ) => `${ fmt( v.median, decimals ) } / ${ fmt( v.p90, decimals ) }`;
 
 /**
- * Render the summary as Markdown, ready to paste into a #1135 comment.
+ * Render the summary as Markdown for the owner. It holds cost figures, so keep it
+ * private: never paste it into a public issue, PR or comment.
  *
  * @param {Record<string, any>} s Summary from buildSummary().
  * @return {string} Markdown.

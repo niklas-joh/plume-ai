@@ -3,7 +3,9 @@
 Measures what an optional `suggestions` field (at most 3 short next steps) on the chat
 reply tools would cost per message, before anything ships. Dev tooling only: nothing
 here is deployed or included in the plugin zip, and it is to be deleted in a follow-up
-`chore` PR once #1135 is decided. Results go in an issue comment.
+`chore` PR once #1135 is decided. Results are private: they go to the owner only and are
+never posted on the issue, the PR or any other public channel. Raw run data stays in the
+gitignored `.artifacts/reports/1135/`.
 
 ## What is compared
 

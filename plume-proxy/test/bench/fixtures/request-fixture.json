@@ -1,5 +1,5 @@
 {
-    "generated_from": "c046f9bb1ad3ca442d273fb266f9d515c6227d9d",
+    "generated_from": "9828cb8a8ffa2cb5cc6db374ab52e038df1b8ba0",
     "system": "You are an AI writing assistant. Follow these guidelines:\nDo not insert hyperlinks or URLs in generated content unless the user explicitly asks for one, or a tool result provides one. Never invent internal permalinks.\n\nTool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.",
     "tools": [
         {
@@ -237,6 +237,10 @@
                     "post_id": {
                         "type": "integer",
                         "description": "The ID of the post to optimise."
+                    },
+                    "describe_image": {
+                        "type": "boolean",
+                        "description": "Set to true only when the user asks to write or update the featured image's alt text. Sends the image to the AI provider."
                     }
                 },
                 "required": [

@@ -305,6 +305,8 @@ class StreamingProviderTest extends TestCase {
 		Functions\when( 'sanitize_key' )->alias( fn( $v ) => $v );
 		Functions\when( 'get_user_meta' )->justReturn( 'free' );
 		Functions\when( 'get_option' )->justReturn( 'mock-site-token' );
+		// A Worker that does not report streaming: the managed route falls back to one burst.
+		Functions\when( 'get_transient' )->justReturn( self::catalogue( false ) );
 		Functions\when( 'wp_remote_post' )->justReturn( [ 'response' => [ 'code' => 200 ], 'body' => json_encode( $result ) ] );
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
@@ -334,7 +336,24 @@ class StreamingProviderTest extends TestCase {
 		$this->assertSame( 'Hi from the proxy', $events[3]->text );
 	}
 
+	/**
+	 * A cached managed catalogue.
+	 *
+	 * @param bool $streaming Whether the Worker reports streaming.
+	 * @return array<string, mixed>
+	 */
+	private static function catalogue( bool $streaming ): array {
+		return [
+			'enabled_providers' => [ 'claude', 'openai', 'gemini' ],
+			'models'            => [],
+			'default_models'    => [],
+			'streaming'         => $streaming,
+		];
+	}
+
 	public function test_supports_streaming_by_route(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_transient' )->justReturn( self::catalogue( false ) );
 		$curl = StreamingHttp::is_supported();
 		$this->assertSame( $curl, ( new ClaudeProvider( 'sk' ) )->supports_streaming() );
 		$this->assertSame( $curl, ( new OpenAIProvider( 'sk' ) )->supports_streaming() );
@@ -343,6 +362,12 @@ class StreamingProviderTest extends TestCase {
 		$this->assertFalse( ( new ClaudeProvider( '' ) )->supports_streaming() );
 		$this->assertFalse( ( new OpenAIProvider( '' ) )->supports_streaming() );
 		$this->assertFalse( ( new GeminiProvider( '' ) )->supports_streaming() );
+
+		// Keyless providers stream once the Worker reports it (and cURL is there).
+		Functions\when( 'get_transient' )->justReturn( self::catalogue( true ) );
+		$this->assertSame( $curl, ( new ClaudeProvider( '' ) )->supports_streaming() );
+		$this->assertSame( $curl, ( new OpenAIProvider( '' ) )->supports_streaming() );
+		$this->assertSame( $curl, ( new GeminiProvider( '' ) )->supports_streaming() );
 	}
 
 	public function test_stream_records_the_same_single_ai_request_as_complete(): void {

@@ -1,0 +1,11 @@
+{
+  "content": "Hello there, this is a streamed reply — with ünïcödé.",
+  "usage": {
+    "input_tokens": 1200,
+    "output_tokens": 340
+  },
+  "credits_charged": 1,
+  "model": "gemini-3.1-flash-lite",
+  "credits_used": 2,
+  "credits_month": "2026-12"
+}

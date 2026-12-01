@@ -1,0 +1,1 @@
+{"content": "Hello there, this is a reply from an older Worker.", "usage": {"input_tokens": 1200, "output_tokens": 340}, "credits_charged": 1, "model": "claude-haiku-4-5-20251001", "credits_used": 2, "credits_month": "2026-12"}

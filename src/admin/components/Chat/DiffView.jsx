@@ -2,49 +2,8 @@ import { useState, useRef, useCallback, useEffect } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { MessageSquare } from 'lucide-react';
 import CommentThread from './CommentThread';
-import { htmlToText } from '../../utils/htmlToText';
-
-/**
- * Flatten DiffBlocks into a single list of paragraph rows so that every
- * paragraph — unchanged, removed, added, or an inline word-diff — is an
- * independently selectable, commentable unit rendered with uniform typography.
- * Change is conveyed only by the red (removed) / green (added) markers, not by
- * any per-block background or border.
- *
- * @param {Array} blocks computeDiff output.
- * @return {Array<{id: string, kind: 'unchanged'|'removed'|'added'|'inline', html: string}>}
- */
-function buildRows( blocks ) {
-	const rows = [];
-	blocks.forEach( ( block ) => {
-		block.unchanged.forEach( ( para, i ) => {
-			rows.push( {
-				id: `${ block.id }-u${ i }`,
-				kind: 'unchanged',
-				html: para,
-			} );
-		} );
-		if ( block.inlineHtml ) {
-			rows.push( {
-				id: block.id,
-				kind: 'inline',
-				html: block.inlineHtml,
-			} );
-			return;
-		}
-		if ( block.removedText ) {
-			rows.push( {
-				id: `${ block.id }-r`,
-				kind: 'removed',
-				html: block.removedText,
-			} );
-		}
-		if ( block.addedText ) {
-			rows.push( { id: block.id, kind: 'added', html: block.addedText } );
-		}
-	} );
-	return rows;
-}
+import { htmlToText } from '../../../shared/diff/htmlToText';
+import { toDiffRows } from '../../../shared/diff/diffRows';
 
 /**
  * Scrollable diff body with text-selection tooltip and sticky legend bar.
@@ -199,7 +158,7 @@ export default function DiffView( {
 				style={ { position: 'relative' } }
 			>
 				{ header }
-				{ buildRows( blocks ).map( ( row ) => {
+				{ toDiffRows( blocks ).map( ( row ) => {
 					const rowComments = commentsForBlock( row.id );
 					const kindClass = {
 						unchanged: 'plume-diff-block__unchanged',

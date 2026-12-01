@@ -640,6 +640,81 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( [ [ 'claude', 'sk-free-attempt' ] ], $api_key_calls );
     }
 
+    // ── Removing a key / key sources (#1151) ──────────────────────────────────
+
+    public function test_save_settings_empty_api_key_deletes_and_mask_is_skipped(): void {
+        Functions\when( 'update_option' )->justReturn( true );
+        Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( '__' )->returnArg();
+
+        $calls      = [];
+        $controller = new class( $calls ) extends SettingsRestController {
+            private array $calls;
+            public function __construct( array &$calls ) { $this->calls = &$calls; }
+            protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
+                $calls = &$this->calls;
+                return new class( $calls ) extends \Plume\Settings\ProviderSettings {
+                    private array $calls;
+                    public function __construct( array &$calls ) { $this->calls = &$calls; }
+                    public function set_api_key( string $provider, string $key ): void {
+                        $this->calls[] = [ 'set', $provider, $key ];
+                    }
+                    public function delete_api_key( string $provider ): void {
+                        $this->calls[] = [ 'delete', $provider ];
+                    }
+                };
+            }
+        };
+
+        $request = new \WP_REST_Request();
+        $request->set_body_params( [
+            'api_keys' => [
+                'claude' => '',
+                'openai' => '••••••',
+                'gemini' => 'g-new',
+            ],
+        ] );
+
+        $controller->save_settings( $request );
+
+        $this->assertSame(
+            [
+                [ 'delete', 'claude' ],
+                [ 'set', 'gemini', 'g-new' ],
+            ],
+            $calls
+        );
+    }
+
+    public function test_get_settings_reports_api_key_sources(): void {
+        Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_post_types' )->justReturn( [] );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'get_user_meta' )->justReturn( '' );
+
+        $controller = new class extends SettingsRestController {
+            protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
+                return new class extends \Plume\Settings\ProviderSettings {
+                    public function __construct() {}
+                    public function has_key( string $provider ): bool { return 'gemini' !== $provider; }
+                    public function get_api_key( string $provider ): string { return ''; }
+                    public function key_source( string $provider ): string {
+                        return [ 'claude' => 'stored', 'openai' => 'env' ][ $provider ] ?? '';
+                    }
+                };
+            }
+        };
+
+        $data = $controller->get_settings( new \WP_REST_Request() )->data;
+
+        $this->assertSame(
+            [ 'claude' => 'stored', 'openai' => 'env', 'gemini' => '' ],
+            $data['api_key_sources']
+        );
+    }
+
     // ── managed_providers (#1020) ─────────────────────────────────────────────
 
     private function get_settings_for_tier( string $tier ): array {

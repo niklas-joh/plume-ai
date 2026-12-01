@@ -71,6 +71,7 @@ class SettingsRestController {
 	 *
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
+	 * @since NEXT_VERSION Adds `api_key_sources` ('env', 'stored' or '' per provider).
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -79,6 +80,14 @@ class SettingsRestController {
 		$tier              = TierManager::get_user_tier();
 
 		$image_provider = sanitize_text_field( (string) get_option( 'plume_image_provider', '' ) );
+
+		$api_keys        = [];
+		$api_key_sources = [];
+		foreach ( ProviderFactory::PROXY_CAPABLE as $p ) {
+			$api_keys[ $p ]        = $this->mask_key( $provider_settings->has_key( $p ) );
+			$api_key_sources[ $p ] = $provider_settings->key_source( $p );
+		}
+		$api_keys['ollama_url'] = sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) );
 
 		$data = [
 			'default_provider'     => sanitize_text_field( (string) get_option( 'plume_default_provider', 'claude' ) ),
@@ -89,12 +98,10 @@ class SettingsRestController {
 			'site_voice'           => sanitize_textarea_field( SiteVoice::get_free_text() ),
 			// From the registry, so modules never saved report their default state.
 			'enabled_modules'      => array_keys( array_filter( ( new \Plume\Core\ModuleRegistry() )->get_all() ) ),
-			'api_keys'             => [
-				'claude'     => $this->mask_key( $provider_settings->has_key( 'claude' ) ),
-				'openai'     => $this->mask_key( $provider_settings->has_key( 'openai' ) ),
-				'gemini'     => $this->mask_key( $provider_settings->has_key( 'gemini' ) ),
-				'ollama_url' => sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) ),
-			],
+			'api_keys'             => $api_keys,
+			// Where each key comes from: 'env', 'stored' or ''. The screen hides Remove
+			// for an 'env' key, which only the server can change.
+			'api_key_sources'      => $api_key_sources,
 			'allowed_post_types'   => \get_option( 'plume_allowed_post_types', [ 'post', 'page' ] ),
 			'available_post_types' => $this->get_public_post_types(),
 			'enable_write_tools'   => (bool) \get_option( 'plume_enable_write_tools', true ),
@@ -118,6 +125,7 @@ class SettingsRestController {
 	 * Saves plugin settings from the request body.
 	 *
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
+	 * @since NEXT_VERSION An empty `api_keys` entry removes that provider's stored key.
 	 * @since NEXT_VERSION Accepts telemetry_source 'dashboard'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
@@ -158,14 +166,21 @@ class SettingsRestController {
 			update_option( 'plume_modules', $bool_map );
 		}
 
-		// API keys — skip any that are the mask placeholder (i.e. unchanged).
+		// API keys — skip any that are the mask placeholder (i.e. unchanged). A value
+		// that is empty after sanitising removes the stored key.
 		$api_keys = $request->get_param( 'api_keys' );
 		if ( is_array( $api_keys ) ) {
 			$provider_map = ProviderFactory::PROXY_CAPABLE;
 
 			foreach ( $provider_map as $provider ) {
-				if ( isset( $api_keys[ $provider ] ) && '••••••' !== $api_keys[ $provider ] ) {
-					$provider_settings->set_api_key( $provider, sanitize_text_field( (string) $api_keys[ $provider ] ) );
+				if ( ! isset( $api_keys[ $provider ] ) || '••••••' === $api_keys[ $provider ] ) {
+					continue;
+				}
+				$key = sanitize_text_field( (string) $api_keys[ $provider ] );
+				if ( '' === $key ) {
+					$provider_settings->delete_api_key( $provider );
+				} else {
+					$provider_settings->set_api_key( $provider, $key );
 				}
 			}
 

@@ -12,6 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\Streaming\NdjsonParser;
+use Plume\Providers\Streaming\OllamaStreamAssembler;
+use Plume\Providers\Streaming\StreamingHttp;
+
 /**
  * Handles completions via a local Ollama instance.
  *
@@ -98,52 +102,46 @@ class OllamaProvider extends AbstractProvider {
 	 * @throws ProviderException On HTTP failure or non-2xx status.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
-		$messages = $request->messages;
-		if ( '' !== $request->system ) {
-			array_unshift(
-				$messages,
-				[
-					'role'    => 'system',
-					'content' => $request->system,
-				]
-			);
-		}
-		$body = [
-			'model'    => ! empty( $request->model ) ? $request->model : $this->default_model,
-			'messages' => $messages,
-			'stream'   => false,
-			'options'  => [ 'temperature' => $request->temperature ],
-		];
-		$raw  = $this->post( '/api/chat', $body, HttpTimeout::resolve( $request->timeout, self::DEFAULT_TIMEOUT ) );
-
-		$content    = $raw['message']['content'] ?? '';
-		$in_tokens  = (int) ( $raw['prompt_eval_count'] ?? 0 );
-		$out_tokens = (int) ( $raw['eval_count'] ?? 0 );
-
-		return new CompletionResponse(
-			$content,
-			$raw['model'] ?? $this->default_model,
-			$in_tokens,
-			$out_tokens,
-			raw: $raw
-		);
+		$raw = $this->post( '/api/chat', $this->build_body( $request ), HttpTimeout::resolve( $request->timeout, self::DEFAULT_TIMEOUT ) );
+		return $this->parse_response( $raw );
 	}
 
 	/**
-	 * Simulate streaming by word-chunking a non-streaming completion.
+	 * Stream a completion from Ollama's NDJSON chat endpoint.
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback invoked with each word token.
+	 * @since NEXT_VERSION Streams for real instead of word-splitting a completion.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
-	 * @throws ProviderException On HTTP failure or non-2xx status.
+	 * @throws ProviderException On HTTP failure, timeout, non-2xx status or a stream error.
 	 */
-	protected function do_stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse {
-		$response = $this->do_complete( $request );
-		foreach ( explode( ' ', $response->content ) as $i => $word ) {
-			$on_chunk( ( $i > 0 ? ' ' : '' ) . $word );
-		}
-		return $response;
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
+		$body              = $this->build_body( $request );
+		$body['stream']    = true;
+		[ $raw, $stopped ] = $this->stream_request(
+			rtrim( $this->base_url, '/' ) . '/api/chat',
+			$this->http_args( $body, self::DEFAULT_TIMEOUT ),
+			new NdjsonParser(),
+			new OllamaStreamAssembler(),
+			$on_event,
+			$control,
+			HttpTimeout::resolve( $request->timeout, self::DEFAULT_TIMEOUT ),
+			fn( $response ) => $this->check_response( $response )
+		);
+		$response          = $this->parse_response( $raw );
+		return $stopped ? $response->with_partial() : $response;
+	}
+
+	/**
+	 * Ollama streams whenever the cURL transport is available.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_streaming(): bool {
+		return StreamingHttp::is_supported();
 	}
 
 	/**
@@ -177,6 +175,64 @@ class OllamaProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Build the /api/chat request body (non-streaming; do_stream() turns streaming on).
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request The completion request.
+	 * @return array
+	 */
+	private function build_body( CompletionRequest $request ): array {
+		$messages = $request->messages;
+		if ( '' !== $request->system ) {
+			array_unshift(
+				$messages,
+				[
+					'role'    => 'system',
+					'content' => $request->system,
+				]
+			);
+		}
+		return [
+			'model'    => ! empty( $request->model ) ? $request->model : $this->default_model,
+			'messages' => $messages,
+			'stream'   => false,
+			'options'  => [ 'temperature' => $request->temperature ],
+		];
+	}
+
+	/**
+	 * Turn a decoded /api/chat response into a CompletionResponse.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $raw Decoded response body.
+	 * @return CompletionResponse
+	 */
+	private function parse_response( array $raw ): CompletionResponse {
+		return new CompletionResponse(
+			$raw['message']['content'] ?? '',
+			$raw['model'] ?? $this->default_model,
+			(int) ( $raw['prompt_eval_count'] ?? 0 ),
+			(int) ( $raw['eval_count'] ?? 0 ),
+			raw: $raw
+		);
+	}
+
+	/**
+	 * Request args for wp_remote_post() with a JSON body.
+	 *
+	 * @param array $body    Request payload.
+	 * @param int   $timeout Request timeout in seconds.
+	 * @return array
+	 */
+	private function http_args( array $body, int $timeout ): array {
+		return [
+			'timeout' => $timeout,
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'body'    => wp_json_encode( $body ),
+		];
+	}
+
+	/**
 	 * POST a JSON body to the Ollama API and return the decoded response.
 	 *
 	 * @since 1.0.0
@@ -185,19 +241,22 @@ class OllamaProvider extends AbstractProvider {
 	 * @param int    $timeout Request timeout in seconds; the default is a defensive fallback for callers that omit it.
 	 * @return array
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
+	 */
+	private function post( string $path, array $body, int $timeout = self::DEFAULT_TIMEOUT ): array {
+		return $this->check_response( wp_remote_post( rtrim( $this->base_url, '/' ) . $path, $this->http_args( $body, $timeout ) ) );
+	}
+
+	/**
+	 * Map a wp_remote_post() result to the decoded body, or throw.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|\WP_Error $response wp_remote_post() result.
+	 * @return array
+	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 *
 	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
 	 */
-	private function post( string $path, array $body, int $timeout = self::DEFAULT_TIMEOUT ): array {
-		$response = wp_remote_post(
-			rtrim( $this->base_url, '/' ) . $path,
-			[
-				'timeout' => $timeout,
-				'headers' => [ 'Content-Type' => 'application/json' ],
-				'body'    => wp_json_encode( $body ),
-			]
-		);
-
+	private function check_response( array|\WP_Error $response ): array {
 		if ( is_wp_error( $response ) ) {
 			if ( HttpTimeout::is_timeout( $response ) ) {
 				throw HttpTimeout::to_exception( 'ollama' );

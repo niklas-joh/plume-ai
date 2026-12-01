@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\Streaming\GeminiStreamAssembler;
+use Plume\Providers\Streaming\SseParser;
+use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
@@ -165,18 +168,8 @@ class GeminiProvider extends AbstractProvider {
 		// Own key configured — direct Gemini API call; AbstractProvider::complete() will log usage.
 		$this->proxy_logged = false;
 		$model              = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
-		$contents           = $this->messages_to_contents( $request->messages );
-		$body               = [ 'contents' => $contents ];
-		if ( '' !== $request->system ) {
-			$body['systemInstruction'] = [ 'parts' => [ [ 'text' => $request->system ] ] ];
-		}
-		if ( ! empty( $request->tools ) ) {
-			$body['tools'] = $request->tools; // Already in Gemini wire format (functionDeclarations).
-			if ( $request->force_tool_use ) {
-				$body['tool_config'] = [ 'function_calling_config' => [ 'mode' => 'ANY' ] ];
-			}
-		}
-		$raw = $this->post( "/models/{$model}:generateContent", $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
+		$body               = $this->build_body( $request );
+		$raw                = $this->post( "/models/{$model}:generateContent", $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
 		return $this->parse_response( $raw, $model );
 	}
 
@@ -248,20 +241,47 @@ class GeminiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Simulate streaming by word-chunking a non-streaming completion.
+	 * Stream a completion through streamGenerateContent (SSE).
+	 *
+	 * Keyless sites go through the managed proxy, which does not stream yet: the
+	 * completion's events are then delivered in one burst at the end.
 	 *
 	 * @since 1.0.0
-	 * @param CompletionRequest $request  The completion request.
-	 * @param callable          $on_chunk Callback invoked with each word token.
+	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion.
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
-	 * @throws ProviderException On HTTP failure or non-2xx status.
+	 * @throws ProviderException On HTTP failure, timeout, non-2xx status or a stream error.
 	 */
-	protected function do_stream( CompletionRequest $request, callable $on_chunk ): CompletionResponse {
-		$response = $this->do_complete( $request );
-		foreach ( explode( ' ', $response->content ) as $i => $word ) {
-			$on_chunk( ( $i > 0 ? ' ' : '' ) . $word );
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
+		if ( '' === $this->api_key ) {
+			return $this->stream_via_complete( $request, $on_event );
 		}
-		return $response;
+		$this->proxy_logged = false;
+		$model              = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
+		[ $raw, $stopped ]  = $this->stream_request(
+			$this->url( "/models/{$model}:streamGenerateContent", [ 'alt' => 'sse' ] ),
+			$this->http_args( $this->build_body( $request ), PLUME_HTTP_TIMEOUT ),
+			new SseParser(),
+			new GeminiStreamAssembler(),
+			$on_event,
+			$control,
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
+			fn( $response ) => $this->check_response( $response )
+		);
+		$response           = $this->parse_response( $raw, $model );
+		return $stopped ? $response->with_partial() : $response;
+	}
+
+	/**
+	 * Own-key calls stream when the cURL transport is available; the proxy route does not yet.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_streaming(): bool {
+		return '' !== $this->api_key && StreamingHttp::is_supported();
 	}
 
 	/**
@@ -373,6 +393,55 @@ class GeminiProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Build the generateContent request body.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request The completion request.
+	 * @return array
+	 */
+	private function build_body( CompletionRequest $request ): array {
+		$body = [ 'contents' => $this->messages_to_contents( $request->messages ) ];
+		if ( '' !== $request->system ) {
+			$body['systemInstruction'] = [ 'parts' => [ [ 'text' => $request->system ] ] ];
+		}
+		if ( ! empty( $request->tools ) ) {
+			$body['tools'] = $request->tools; // Already in Gemini wire format (functionDeclarations).
+			if ( $request->force_tool_use ) {
+				$body['tool_config'] = [ 'function_calling_config' => [ 'mode' => 'ANY' ] ];
+			}
+		}
+		return $body;
+	}
+
+	/**
+	 * Full API URL with the key (and any extra query args) appended.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $path  API endpoint path.
+	 * @param array<string,string> $query Extra query args, placed before the key.
+	 * @return string
+	 */
+	private function url( string $path, array $query = [] ): string {
+		$query['key'] = $this->api_key;
+		return self::API_BASE . $path . '?' . http_build_query( $query, '', '&', PHP_QUERY_RFC3986 );
+	}
+
+	/**
+	 * Request args for wp_remote_post() with a JSON body.
+	 *
+	 * @param array $body    Request payload.
+	 * @param int   $timeout Request timeout in seconds.
+	 * @return array
+	 */
+	private function http_args( array $body, int $timeout ): array {
+		return [
+			'timeout' => $timeout,
+			'headers' => [ 'Content-Type' => 'application/json' ],
+			'body'    => wp_json_encode( $body ),
+		];
+	}
+
+	/**
 	 * POST a JSON body to the Gemini API and return the decoded response.
 	 *
 	 * @since 1.0.0
@@ -381,20 +450,22 @@ class GeminiProvider extends AbstractProvider {
 	 * @param int    $timeout Request timeout in seconds; the default is a defensive fallback for callers that omit it (e.g. image generation).
 	 * @return array
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
+	 */
+	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
+		return $this->check_response( wp_remote_post( $this->url( $path ), $this->http_args( $body, $timeout ) ) );
+	}
+
+	/**
+	 * Map a wp_remote_post() result to the decoded body, or throw.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|\WP_Error $response wp_remote_post() result.
+	 * @return array
+	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
 	 *
 	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- HttpTimeout::to_exception() returns a ProviderException the sniff cannot resolve.
 	 */
-	private function post( string $path, array $body, int $timeout = PLUME_HTTP_TIMEOUT ): array {
-		$url      = self::API_BASE . $path . '?key=' . rawurlencode( $this->api_key );
-		$response = wp_remote_post(
-			$url,
-			[
-				'timeout' => $timeout,
-				'headers' => [ 'Content-Type' => 'application/json' ],
-				'body'    => wp_json_encode( $body ),
-			]
-		);
-
+	private function check_response( array|\WP_Error $response ): array {
 		if ( is_wp_error( $response ) ) {
 			if ( HttpTimeout::is_timeout( $response ) ) {
 				throw HttpTimeout::to_exception( 'gemini' );

@@ -1,0 +1,2 @@
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"id":"fc_7f3a","name":"chat_response","args":{"message":"Hi there"}},"thoughtSignature":"c2lnbmF0dXJlLTI="}],"role":"model"},"index":0,"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":9,"totalTokenCount":49},"modelVersion":"gemini-3.6-flash","responseId":"mAitaLmkHPPlz7IPvtfUqQ4"}
+

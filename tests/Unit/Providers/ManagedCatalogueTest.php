@@ -91,6 +91,7 @@ class ManagedCatalogueTest extends TestCase {
 				'claude' => 'claude-haiku-4-5-20251001',
 				'openai' => 'claude-haiku-4-5-20251001',
 			],
+			'streaming'         => false,
 		];
 		Functions\expect( 'set_transient' )
 			->once()
@@ -140,6 +141,7 @@ class ManagedCatalogueTest extends TestCase {
 					'enabled_providers' => ManagedCatalogue::FALLBACK_ENABLED,
 					'models'            => [],
 					'default_models'    => [],
+					'streaming'         => false,
 				],
 				ManagedCatalogue::FAILURE_TTL
 			)
@@ -206,6 +208,7 @@ class ManagedCatalogueTest extends TestCase {
 					'enabled_providers' => [ 'claude' ],
 					'models'            => [],
 					'default_models'    => [],
+					'streaming'         => false,
 				],
 				ManagedCatalogue::FAILURE_TTL
 			)
@@ -378,6 +381,138 @@ class ManagedCatalogueTest extends TestCase {
 
 		$own = [ 'gpt-6-sol' => 'GPT-6 Sol' ];
 		$this->assertSame( $own, ManagedCatalogue::labelled_models( 'openai', 'free', $own ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_streaming_is_true_only_for_the_boolean_true(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => true ] );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertTrue( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * @dataProvider not_streaming_bodies
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $body Worker body that must not enable streaming.
+	 */
+	public function test_streaming_fails_closed_for_anything_but_true( array $body ): void {
+		$this->arrange_fetch( $body );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>}>
+	 */
+	public static function not_streaming_bodies(): array {
+		return [
+			'old worker, key absent'          => [ [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ] ] ],
+			'old worker, no providers either' => [ [ 'tier' => 'free' ] ],
+			'string "true"'                   => [ [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => 'true' ] ],
+			'integer 1'                       => [ [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => 1 ] ],
+			'null'                            => [ [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => null ] ],
+			'false'                           => [ [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => false ] ],
+			'array'                           => [ [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => [ true ] ] ],
+		];
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_streaming_is_read_from_an_old_workers_shape_too(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'streaming' => true ] );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertTrue( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_streaming_is_false_after_a_failed_fetch_and_the_failure_is_cached(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\expect( 'wp_remote_get' )->once()->andReturn( new \WP_Error( 'http_request_failed', 'timeout' ) );
+		Functions\expect( 'set_transient' )->once()->with( self::KEY_FREE, \Mockery::on( fn( $v ) => false === $v['streaming'] ), ManagedCatalogue::FAILURE_TTL )->andReturn( true );
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_streaming_is_false_for_an_unregistered_site_without_a_fetch(): void {
+		$this->stub_token( '' );
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_streaming_is_false_for_pro_byok_without_a_fetch(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'pro_byok' ) );
+	}
+
+	/**
+	 * A transient written before the flag existed has no key: it reads false until it expires.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_streaming_is_false_for_a_cached_entry_written_before_the_flag(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'get_transient' )->once()->andReturn(
+			[
+				'enabled_providers' => [ 'claude' ],
+				'models'            => [],
+				'default_models'    => [],
+			]
+		);
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * A cached `streaming: false` is served without any /v1/config fetch.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_cached_streaming_false_makes_no_fetch(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'get_transient' )->once()->andReturn(
+			[
+				'enabled_providers' => [ 'claude' ],
+				'models'            => [],
+				'default_models'    => [],
+				'streaming'         => false,
+			]
+		);
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'free' ) );
+	}
+
+	/**
+	 * Cold cache: one fetch serves the flag and the catalogue (the memo answers the second read).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_cold_cache_fetches_config_once_for_the_flag_and_the_catalogue(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'streaming' => false ] );
+		Functions\expect( 'set_transient' )->twice()->andReturn( true ); // The stubbed transient never hits, so each read re-caches.
+
+		$this->assertFalse( ManagedCatalogue::streaming( 'free' ) );
+		$this->assertTrue( ManagedCatalogue::is_enabled( 'claude', 'free' ) );
 	}
 
 	// TEMPORARY(#1020): On removal: update this pin to all three providers together with

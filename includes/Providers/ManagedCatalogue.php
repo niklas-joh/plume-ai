@@ -36,6 +36,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * | Unregistered site (no token)                 | FALLBACK_ENABLED         | none                    | none             |
  * | pro_byok tier                                | every PROXY_CAPABLE      | none                    | none             |
  *
+ * The `streaming` flag follows the same chain but fails closed: it is true only when the
+ * Worker sends the boolean `true`. A missing key (old Worker), another type, a failed fetch,
+ * an unregistered site, the pro_byok tier and a cache entry written before the flag existed
+ * all read false.
+ *
  * @since 2.1.0
  */
 final class ManagedCatalogue {
@@ -96,7 +101,8 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 * @param string $tier Tier slug.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>}
+	 * @since NEXT_VERSION Carries `streaming`.
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool}
 	 */
 	public static function get( string $tier ): array {
 		if ( 'pro_byok' === $tier ) {
@@ -105,6 +111,7 @@ final class ManagedCatalogue {
 				'enabled_providers' => ProviderFactory::PROXY_CAPABLE,
 				'models'            => [],
 				'default_models'    => [],
+				'streaming'         => false,
 			];
 		}
 
@@ -124,6 +131,21 @@ final class ManagedCatalogue {
 
 		set_transient( $key, $catalog, null === $live ? self::FAILURE_TTL : self::LIVE_TTL );
 		return $catalog;
+	}
+
+	/**
+	 * Whether the Worker streams `/v1/chat` replies for a tier.
+	 *
+	 * Fails closed: true only when `/v1/config` reported the boolean `true`. This is the one
+	 * gate for sending the `stream` field, so an older Worker never receives it. It adds no
+	 * fetch of its own; the catalogue transient and the per-request memo already serve it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tier Tier slug.
+	 * @return bool
+	 */
+	public static function streaming( string $tier ): bool {
+		return true === ( self::get( $tier )['streaming'] ?? false );
 	}
 
 	/**
@@ -181,13 +203,15 @@ final class ManagedCatalogue {
 	 * The catalogue used when the Worker cannot be asked or answered badly.
 	 *
 	 * @since 2.1.0
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>}
+	 * @since NEXT_VERSION Carries `streaming`, always false.
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool}
 	 */
 	private static function fallback(): array {
 		return [
 			'enabled_providers' => self::FALLBACK_ENABLED,
 			'models'            => [],
 			'default_models'    => [],
+			'streaming'         => false,
 		];
 	}
 
@@ -209,14 +233,16 @@ final class ManagedCatalogue {
 	 * Validate a Worker response into a catalogue entry.
 	 *
 	 * @since 2.1.0
+	 * @since NEXT_VERSION Reads `streaming` strictly: only the boolean true counts.
 	 * @param array<string, mixed>|null $body Decoded /v1/config body, or null on failure.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>}|null
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool}|null
 	 *         Null when the body is missing or `enabled_providers` is present but not a list.
 	 */
 	private static function parse( ?array $body ): ?array {
 		if ( null === $body ) {
 			return null;
 		}
+		$streaming = true === ( $body['streaming'] ?? false );
 
 		// An absent key means an old Worker (today's behaviour: every provider is routed);
 		// a present key of the wrong type is a broken body, not an old Worker.
@@ -225,6 +251,7 @@ final class ManagedCatalogue {
 				'enabled_providers' => ProviderFactory::PROXY_CAPABLE,
 				'models'            => [],
 				'default_models'    => self::sanitise_default_models( $body['default_models'] ?? null ),
+				'streaming'         => $streaming,
 			];
 		}
 		if ( ! is_array( $body['enabled_providers'] ) ) {
@@ -242,6 +269,7 @@ final class ManagedCatalogue {
 			'enabled_providers' => $enabled,
 			'models'            => self::sanitise_models( $body['models'] ?? null, $enabled ),
 			'default_models'    => self::sanitise_default_models( $body['default_models'] ?? null ),
+			'streaming'         => $streaming,
 		];
 	}
 

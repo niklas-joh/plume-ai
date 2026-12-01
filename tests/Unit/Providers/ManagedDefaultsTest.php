@@ -68,6 +68,7 @@ class ManagedDefaultsTest extends TestCase {
 			'enabled_providers' => [ 'claude', 'openai', 'gemini' ],
 			'models'            => [],
 			'default_models'    => $defaults,
+			'streaming'         => false,
 		];
 	}
 
@@ -81,6 +82,7 @@ class ManagedDefaultsTest extends TestCase {
 			'enabled_providers' => [ 'claude' ],
 			'models'            => [],
 			'default_models'    => [],
+			'streaming'         => false,
 		];
 	}
 

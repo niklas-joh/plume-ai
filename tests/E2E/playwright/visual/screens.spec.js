@@ -373,7 +373,8 @@ const editorSidebarCapture =
 /**
  * Mocks the throwaway conversation behind an Ask Plume request.
  *
- * @param {?Object} reply Reply for POST /conversations/7/messages (null: never answers).
+ * @param {?Object|Array<?Object>} reply Reply for POST /conversations/7/messages
+ *        (null: never answers; an array is served one entry per request).
  * @return {Array<Object>} prepare() handlers, with the sidebar chat's own.
  */
 const askPlumeHandlers = ( reply ) => [
@@ -388,7 +389,7 @@ const askPlumeHandlers = ( reply ) => [
 	{
 		method: 'POST',
 		route: /^\/conversations\/7\/messages$/,
-		reply,
+		...( Array.isArray( reply ) ? { replies: reply } : { reply } ),
 	},
 	{
 		method: 'DELETE',
@@ -458,10 +459,18 @@ const PARAGRAPH = {
  * @param {?Object}        reply  Reply for the message request (null: never answers).
  * @param {Function}       ready  ( popover ) => Locator that must be visible.
  * @param {Object}         [block] Block to insert: { name, attrs, inner }.
+ * @param {Function}       [after] ( popover, ready ) => Promise run once `ready` shows,
+ *                                 for steps such as typing in the Refine field.
  * @return {Function} The capture.
  */
 const askPlumeCapture =
-	( id, reply, ready, block = { name: 'core/paragraph', attrs: PARAGRAPH } ) =>
+	(
+		id,
+		reply,
+		ready,
+		block = { name: 'core/paragraph', attrs: PARAGRAPH },
+		after = null
+	) =>
 	async ( { page, baseURL, testInfo } ) => {
 		const log = await prepare( page, {
 			baseURL,
@@ -479,12 +488,31 @@ const askPlumeCapture =
 		await expect( ready( popover ) ).toBeVisible( {
 			timeout: READY_TIMEOUT,
 		} );
+		if ( after ) {
+			await after( popover );
+		}
+		// A screenshot cannot prove tap targets, so the phone run measures them.
+		if ( testInfo.project.name === 'phone' ) {
+			const controls = popover.locator(
+				'.components-button, .components-text-control__input'
+			);
+			const count = await controls.count();
+			for ( let i = 0; i < count; i++ ) {
+				const box = await controls.nth( i ).boundingBox();
+				expect( box?.height ?? 0 ).toBeGreaterThanOrEqual( 44 );
+			}
+		}
 		await shoot( page, testInfo, log, {
 			id,
 			fullPage: false,
 			networkIdle: false,
 		} );
 	};
+
+const MARKED_SHORTER = json( 200, {
+	content:
+		'<plume-rewrite>We tested every recipe three times, in three kitchens, so the timings hold up.</plume-rewrite>',
+} );
 
 const LIST_BLOCK = {
 	name: 'core/list',
@@ -947,17 +975,48 @@ const CAPTURE = {
 		( popover ) => popover.locator( '.plume-inline-rewrite__error' ),
 		LIST_BLOCK
 	),
-	// A conversational reply (no marker tags) is shown as a message, with no Accept.
+	// A reply without the marker tags is shown as a message, never offered
+	// automatically; the author can choose "Use this text instead" or refine.
 	'editor-ask-plume-message': askPlumeCapture(
 		'editor-ask-plume-message',
 		json( 200, {
 			content:
-				"I appreciate your request, but I need to clarify something. I don't have the ability to create images. What I can do is suggest alt text for an image you add yourself.",
+				'We tested every recipe three times, in three kitchens, so the timings hold up.',
 		} ),
 		( popover ) =>
 			popover.locator( '[role="status"]', {
-				hasText: 'I need to clarify',
+				hasText: 'We tested every recipe three times',
 			} )
+	),
+	// Preview with a refinement typed but not yet sent.
+	'editor-ask-plume-refine': askPlumeCapture(
+		'editor-ask-plume-refine',
+		MARKED_SHORTER,
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		undefined,
+		async ( popover ) => {
+			await popover
+				.getByRole( 'textbox', { name: 'Refine' } )
+				.fill( 'Make it more formal' );
+		}
+	),
+	// Second request left pending: the refinement is working.
+	'editor-ask-plume-refine-loading': askPlumeCapture(
+		'editor-ask-plume-refine-loading',
+		[ MARKED_SHORTER, null ],
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		undefined,
+		async ( popover ) => {
+			await popover
+				.getByRole( 'textbox', { name: 'Refine' } )
+				.fill( 'Make it more formal' );
+			await popover
+				.getByRole( 'button', { name: 'Send refinement' } )
+				.click();
+			await expect(
+				popover.locator( '[role="status"]', { hasText: 'Working' } )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+		}
 	),
 	'editor-ask-plume-out-of-credits': askPlumeCapture(
 		'editor-ask-plume-out-of-credits',

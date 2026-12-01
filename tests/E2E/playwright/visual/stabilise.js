@@ -94,6 +94,10 @@ function json( status, body, headers = {} ) {
  * @param {Array<{method: string, route: RegExp, reply: ?Object}>} [opts.handlers] Plume
  *        mocks; `route` is matched against the part after `/plume/v1`. A `null`
  *        reply never answers, for loading states (shoot with networkIdle: false).
+ *        A handler may carry `replies: []` instead of `reply`: they are served
+ *        in order, one per request (the last repeats), and a `null` entry stays
+ *        pending. The counter lives inside this prepare() call, so screens do
+ *        not leak state into each other.
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {Object}  [opts.dashboard]  Extra `plumeDashboard` overrides, merged over DASHBOARD.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
@@ -119,6 +123,8 @@ async function prepare(
 ) {
 	const log = { seen: [], violations: [], aborted: [], pending: new Map() };
 	const origin = new URL( baseURL ).origin;
+	// Requests served so far per `replies` handler (see opts.handlers).
+	const servedCounts = new Map();
 
 	// In-flight requests, so a network-idle stall names what it waited on.
 	// Keyed by URL with an in-flight count, since siblings can share a URL
@@ -216,8 +222,17 @@ async function prepare(
 				( h ) => h.method === method && h.route.test( sub )
 			);
 			if ( handler ) {
+				let reply = handler.reply;
+				if ( handler.replies ) {
+					const served = servedCounts.get( handler ) ?? 0;
+					servedCounts.set( handler, served + 1 );
+					reply =
+						handler.replies[
+							Math.min( served, handler.replies.length - 1 )
+						];
+				}
 				// Left pending on purpose: the page stays in its loading state.
-				return handler.reply ? route.fulfill( handler.reply ) : undefined;
+				return reply ? route.fulfill( reply ) : undefined;
 			}
 			log.violations.push( key );
 			return route.fulfill(

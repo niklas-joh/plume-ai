@@ -42,6 +42,8 @@
 		{ "id": "editor-ask-plume-error", "title": "Editor: Ask Plume, error" },
 		{ "id": "editor-ask-plume-out-of-credits", "title": "Editor: Ask Plume, out of credits" },
 		{ "id": "editor-ask-plume-message", "title": "Editor: Ask Plume, message instead of a change" },
+		{ "id": "editor-ask-plume-refine", "title": "Editor: Ask Plume, refine" },
+		{ "id": "editor-ask-plume-refine-loading", "title": "Editor: Ask Plume, refining" },
 		{ "id": "palette-admin", "title": "Command palette — admin" },
 		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]

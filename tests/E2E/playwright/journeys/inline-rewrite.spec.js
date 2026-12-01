@@ -330,4 +330,85 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		await expect( askButton( page ) ).toBeFocused();
 		expect( await blockHtml( page ) ).toBe( before );
 	} );
+
+	test( 'an unmarked rewrite is only used when the author chooses it', async ( {
+		page,
+	} ) => {
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: SHORTER },
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const before = await blockHtml( page );
+
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await expect(
+			page.locator( '.plume-inline-rewrite [role="status"]' )
+		).toContainText( SHORTER );
+		await expect( page.getByRole( 'button', { name: 'Accept' } ) ).toHaveCount( 0 );
+		expect( await blockHtml( page ) ).toBe( before );
+
+		await page.getByRole( 'button', { name: 'Use this text instead' } ).click();
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+		expect( await blockHtml( page ) ).toBe( before );
+		await page.getByRole( 'button', { name: 'Accept' } ).click();
+		expect( await blockHtml( page ) ).toContain( SHORTER );
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data.dispatch( 'core/editor' ).undo()
+		);
+		expect( await blockHtml( page ) ).toBe( before );
+	} );
+
+	test( 'refine: reject leaves the block alone, accept is one undo step', async ( {
+		page,
+	} ) => {
+		let calls = 0;
+		const seen = await mockPlume( page, () => ( {
+			status: 200,
+			body: {
+				content: `<plume-rewrite>${
+					calls++ === 0 ? SHORTER : 'The fox jumps.'
+				}</plume-rewrite>`,
+			},
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const before = await blockHtml( page );
+
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+
+		// Keyboard only: Accept has focus, Tab to Reject, then to the Refine field.
+		await expect( page.getByRole( 'button', { name: 'Accept' } ) ).toBeFocused();
+		await page.keyboard.press( 'Tab' );
+		await page.keyboard.press( 'Tab' );
+		await expect( page.getByRole( 'textbox', { name: 'Refine' } ) ).toBeFocused();
+		await page.keyboard.type( 'make it more formal' );
+		await page.keyboard.press( 'Enter' );
+		await expect( page.locator( '.plume-inline-diff' ) ).toContainText(
+			'The fox jumps.'
+		);
+
+		await page.getByRole( 'button', { name: 'Reject' } ).click();
+		expect( await blockHtml( page ) ).toBe( before );
+
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await page.getByRole( 'button', { name: 'Accept' } ).click();
+		expect( await blockHtml( page ) ).toContain( 'The fox jumps.' );
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data.dispatch( 'core/editor' ).undo()
+		);
+		expect( await blockHtml( page ) ).toBe( before );
+
+		seen
+			.filter( ( r ) => r.method === 'POST' && r.body )
+			.forEach( ( r ) => {
+				expect( r.body ).not.toHaveProperty( 'post_id' );
+				expect( r.body ).not.toHaveProperty( 'context_post_id' );
+			} );
+	} );
 } );

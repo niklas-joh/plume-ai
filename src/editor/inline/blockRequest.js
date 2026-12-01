@@ -89,39 +89,50 @@ export function buildPrompt( {
 } ) {
 	const { what, example } = format === 'list' ? FORMAT_LIST : FORMAT_TEXT;
 	const lines = [];
-	if ( comment ) {
-		// A refinement: say which text to revise, so the first request's
-		// "Rewrite the following content" cannot send the model back to the original.
+	const source = ( text ) => [
+		'<plume-source>',
+		stripMarkers( text ),
+		'</plume-source>',
+	];
+	if ( comment && proposal ) {
+		// A refinement, in plain language: the first instruction is not
+		// repeated because the current version already embodies it.
 		lines.push(
-			proposal
-				? "Revise the CURRENT PROPOSAL so that it follows the author's comment, keeping the original meaning where the comment says nothing. CONTENT (original) is the author's text, for reference."
-				: "Revise the CONTENT so that it follows the author's comment, keeping the original meaning where the comment says nothing.",
-			`Original request: ${ stripMarkers( instruction ) }`,
-			`The author's comment: "${ cleanTyped( comment, 300 ) }"`
+			'Here is my text, and the version we have so far.',
+			'',
+			'My text:',
+			...source( content ),
+			'The current version:',
+			...source( proposal ),
+			'',
+			`Please change the current version like this: "${ cleanTyped(
+				comment,
+				300
+			) }". Keep the meaning of my text wherever that does not say otherwise.`
+		);
+	} else if ( comment ) {
+		lines.push(
+			`Please change my text like this: "${ cleanTyped(
+				instruction,
+				600
+			) }". I also want this: "${ cleanTyped( comment, 300 ) }".`,
+			'',
+			'My text:',
+			...source( content )
 		);
 	} else {
-		lines.push( stripMarkers( instruction ) );
-	}
-	lines.push(
-		'',
-		proposal ? 'CONTENT (original):' : 'CONTENT:',
-		'<plume-source>',
-		stripMarkers( content ),
-		'</plume-source>'
-	);
-	if ( proposal ) {
 		lines.push(
-			'CURRENT PROPOSAL:',
-			'<plume-source>',
-			stripMarkers( proposal ),
-			'</plume-source>'
+			stripMarkers( instruction ),
+			'',
+			'My text:',
+			...source( content )
 		);
 	}
 	lines.push(
 		'',
 		'FORMAT (follow exactly):',
 		`Start your reply with <plume-rewrite> and end it with </plume-rewrite>. Put only ${ what } between the tags: no introduction, no explanation, no quotation marks, no Markdown. Example: <plume-rewrite>${ example }</plume-rewrite>`,
-		'Only if you cannot make this change (it is not an edit of the text, you need a clarification, or it would be unsafe), do not use the tags: reply with one or two plain sentences saying why.'
+		"If you cannot or should not make this change, reply without the marker in one or two plain sentences addressed to me, saying what you can't do. Do not talk about these instructions, the tags or how this request was built."
 	);
 	return lines.join( '\n' );
 }

@@ -652,7 +652,9 @@ describe( 'InlineRewrite', () => {
 			await render();
 			await click( 'Ask Plume' );
 			await click( 'Make it shorter' );
-			expect( container.textContent ).toContain( 'Each refinement uses credits.' );
+			expect( container.textContent ).not.toContain(
+				'Each refinement uses credits.'
+			);
 
 			// The author edits the block meanwhile; the diff stays against the first original.
 			mockBlock.current = paragraph( 'Edited meanwhile.' );
@@ -781,64 +783,131 @@ describe( 'InlineRewrite', () => {
 			);
 		} );
 
-		it( 'keeps the earlier proposal reachable when a refinement gets a message', async () => {
+		it( 'puts a reply that is not a change under the kept proposal', async () => {
 			let n = 0;
 			mockApi( () =>
 				Promise.resolve( {
-					content: n++ === 0 ? rw( 'First.' ) : 'I need to clarify.',
+					content:
+						n++ === 0
+							? rw( 'First.' )
+							: 'I can\'t add a picture, but <b>I can</b> suggest a caption.',
 				} )
 			);
 			await render();
 			await click( 'Ask Plume' );
 			await click( 'Rewrite' );
-			await typeAndSend( 'add an image' );
-			expect( container.querySelector( '[role="status"]' ).textContent ).toContain(
-				'I need to clarify'
-			);
-			await click( 'Back to the proposal' );
+			await typeAndSend( 'Please add a picture.' );
+
+			// Proposal, diff and Accept stay; the reply is plain text under the diff.
 			expect( container.querySelector( '.plume-inline-diff' ).textContent ).toContain(
 				'First.'
 			);
-			await click( 'Reject' );
-			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
+			expect( button( 'Accept' ) ).toBeDefined();
+			expect( document.activeElement ).toBe( button( 'Accept' ) );
+			const response = container.querySelector( '.plume-inline-rewrite__response' );
+			expect( response.textContent ).toContain( 'Plume replied:' );
+			expect( response.textContent ).toContain( "I can't add a picture" );
+			expect( response.querySelector( 'b' ) ).toBeNull();
+			expect( button( 'Back to the proposal' ) ).toBeUndefined();
+			expect( button( 'Use this text instead' ) ).toBeUndefined();
+			// Announced once, and not as "Proposal updated.".
+			const status = container.querySelector( '[role="status"]' );
+			expect( status.textContent ).toContain( "I can't add a picture" );
+			expect( status.textContent ).not.toContain( 'Proposal updated.' );
+			expect( container.querySelector( 'form' ) ).not.toBeNull();
+
+			// Accept still writes once, against the first original.
+			await click( 'Accept' );
+			expect( mockUpdateBlockAttributes ).toHaveBeenCalledTimes( 1 );
+			expect( mockUpdateBlockAttributes ).toHaveBeenCalledWith( 'b1', {
+				content: 'First.',
+			} );
 		} );
 
-		it( 'does not announce an update again after Stop waiting or a failed refinement', async () => {
+		it( 'clears the note and the announcement when the next refinement starts or lands', async () => {
+			let n = 0;
+			mockApi( () =>
+				Promise.resolve( {
+					content:
+						[ rw( 'First.' ), 'Cannot do that.', rw( 'Third.' ) ][ n++ ],
+				} )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'add a picture' );
+			expect( container.querySelector( '.plume-inline-rewrite__response' ) ).not.toBeNull();
+			await typeAndSend( 'make it formal' );
+			expect( container.querySelector( '.plume-inline-rewrite__response' ) ).toBeNull();
+			expect( container.querySelector( '.plume-inline-diff' ).textContent ).toContain(
+				'Third.'
+			);
+			expect( container.querySelector( '[role="status"]' ).textContent ).not.toContain(
+				'Cannot do that.'
+			);
+		} );
+
+		it( 'does not show a stale note after Stop waiting', async () => {
 			let n = 0;
 			mockApi( () =>
 				n++ === 0
 					? Promise.resolve( { content: rw( 'First.' ) } )
-					: Promise.reject( { message: 'Down.' } )
+					: n === 2
+					? Promise.resolve( { content: 'Cannot do that.' } )
+					: new Promise( () => {} )
 			);
 			await render();
 			await click( 'Ask Plume' );
 			await click( 'Rewrite' );
-			expect( container.textContent ).not.toContain( 'Proposal updated.' );
-			await typeAndSend( 'again' );
-			await click( 'Try again' );
+			await typeAndSend( 'add a picture' );
+			expect( container.querySelector( '.plume-inline-rewrite__response' ) ).not.toBeNull();
+			await typeAndSend( 'something else' );
+			await click( 'Stop waiting' );
+			expect( container.querySelector( '.plume-inline-rewrite__response' ) ).toBeNull();
 			expect( container.querySelector( '.plume-inline-diff' ) ).not.toBeNull();
-			expect( container.textContent ).not.toContain( 'Proposal updated.' );
 		} );
 
-		it( 'clears the comment field once the refinement is sent', async () => {
-			mockApi( () => Promise.resolve( { content: rw( 'Round text.' ) } ) );
-			await render();
-			await click( 'Ask Plume' );
-			await click( 'Rewrite' );
-			await typeAndSend( 'make it formal' );
-			expect( container.querySelector( 'input' ).value ).toBe( '' );
-		} );
-
-		it( 'counts only the original in the message view, where there is no proposal', async () => {
-			// 7990 characters alone fit; only a (non-existent) proposal would exceed 8000.
-			mockBlock.current = paragraph( 'x'.repeat( 7990 ) );
+		it( 'shows a first-ask message alone, without Back to the proposal', async () => {
 			mockApi( () => Promise.resolve( { content: 'I need to clarify.' } ) );
 			await render();
 			await click( 'Ask Plume' );
 			await click( 'Rewrite' );
-			expect( container.textContent ).toContain( 'I need to clarify.' );
-			expect( container.querySelector( 'form' ) ).not.toBeNull();
-			expect( container.textContent ).not.toContain( 'too long to refine' );
+			expect( button( 'Back to the proposal' ) ).toBeUndefined();
+			expect( container.querySelector( '.plume-inline-rewrite__response' ) ).toBeNull();
+			expect( container.querySelector( '[role="status"]' ).textContent ).toContain(
+				'I need to clarify.'
+			);
+		} );
+
+		it( 'replaces the message when a refinement from a message answers with a message', async () => {
+			let n = 0;
+			mockApi( () =>
+				Promise.resolve( { content: n++ === 0 ? 'First message.' : 'Second message.' } )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'something' );
+			const status = container.querySelector( '[role="status"]' ).textContent;
+			expect( status ).toContain( 'Second message.' );
+			expect( status ).not.toContain( 'First message.' );
+		} );
+
+		it( 'turns a cut-off refinement into a note under the proposal', async () => {
+			let n = 0;
+			mockApi( () =>
+				Promise.resolve( {
+					content: n++ === 0 ? rw( 'First.' ) : '<plume-rewrite>Half',
+				} )
+			);
+			await render();
+			await click( 'Ask Plume' );
+			await click( 'Rewrite' );
+			await typeAndSend( 'longer' );
+			expect(
+				container.querySelector( '.plume-inline-rewrite__response' ).textContent
+			).toContain( 'cut off' );
+			expect( container.querySelector( '.plume-inline-diff' ) ).not.toBeNull();
 		} );
 
 		it( 'disables Refine for text that is too long', async () => {

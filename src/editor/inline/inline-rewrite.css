@@ -71,8 +71,7 @@
 
 	.plume-inline-rewrite__actions,
 	.plume-inline-rewrite__buttons,
-	.plume-inline-rewrite__form,
-	.plume-inline-rewrite__refine {
+	.plume-inline-rewrite__form {
 		flex-direction: row;
 		flex-wrap: wrap;
 		align-items: flex-end;
@@ -104,20 +103,46 @@
 	gap: var(--space-2, 8px);
 }
 
-.plume-inline-rewrite__message,
-.plume-inline-rewrite__refine {
+.plume-inline-rewrite__message {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2, 8px);
 }
 
+.plume-inline-rewrite__response {
+	margin: 0;
+	overflow-wrap: anywhere;
+	max-height: 30vh;
+	overflow-y: auto;
+}
+
+/*
+ * Refine: a grid, not flex. Narrow: label, field and Send each fill the row and
+ * share the left edge of the buttons above. From 783px the field and Send sit
+ * on one row; the field takes the rest of the width.
+ */
+.plume-inline-rewrite__refine {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-2, 8px);
+	justify-items: stretch;
+}
+
+.plume-inline-rewrite__refine .components-base-control {
+	margin: 0;
+	width: 100%;
+	min-width: 0;
+}
+
+.plume-inline-rewrite__refine .components-text-control__input {
+	width: 100%;
+	box-sizing: border-box;
+}
+
 @media (min-width: 783px) {
 
-	.plume-inline-rewrite__refine .components-base-control {
-		flex: 1;
-	}
-
-	.plume-inline-rewrite__refine .plume-inline-rewrite__note {
-		flex-basis: 100%;
+	.plume-inline-rewrite__refine {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: end;
 	}
 }

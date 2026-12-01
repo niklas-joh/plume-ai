@@ -71,6 +71,10 @@ const INITIAL_STATE = {
 	resume: null,
 	// True when the preview shows a refined proposal (announced once).
 	updated: false,
+	// Plume's reply to a refinement that was not a change; shown under the proposal.
+	note: '',
+	// Text announced once by the polite status region (cleared by the next action).
+	announce: '',
 };
 
 /**
@@ -101,7 +105,7 @@ function reducer( state, action ) {
 		case 'text':
 			return { ...state, text: action.text };
 		case 'comment':
-			return { ...state, comment: action.comment };
+			return { ...state, comment: action.comment, announce: '' };
 		case 'loading':
 			return {
 				...state,
@@ -118,6 +122,8 @@ function reducer( state, action ) {
 				round: state.round + 1,
 				// The comment was sent; the field starts empty for the next one.
 				comment: '',
+				note: '',
+				announce: '',
 				resume: viewOf( state ),
 				error: null,
 			};
@@ -129,6 +135,22 @@ function reducer( state, action ) {
 				raw: '',
 				resume: null,
 				updated: Boolean( action.updated ),
+				note: '',
+				announce: '',
+			};
+		case 'note':
+			// A reply to a refinement that is not a change goes under the proposal
+			// it was about; the proposal, diff and Accept stay as they were.
+			return {
+				...state,
+				...state.resume,
+				status: 'preview',
+				resume: null,
+				raw: '',
+				updated: false,
+				note: action.message,
+				announce: action.message,
+				error: null,
 			};
 		case 'message':
 			return {
@@ -142,12 +164,32 @@ function reducer( state, action ) {
 		case 'restore':
 			// Back to the view a refinement started from; the round is not refunded.
 			return state.resume
-				? { ...state, ...state.resume, resume: null, error: null }
+				? {
+						...state,
+						...state.resume,
+						resume: null,
+						error: null,
+						note: '',
+						announce: '',
+					}
 				: state;
 		case 'retry':
 			return state.resume
-				? { ...state, ...state.resume, resume: null, error: null }
-				: { ...state, status: 'composing', error: null };
+				? {
+						...state,
+						...state.resume,
+						resume: null,
+						error: null,
+						note: '',
+						announce: '',
+					}
+				: {
+						...state,
+						status: 'composing',
+						error: null,
+						note: '',
+						announce: '',
+					};
 		case 'close':
 			return {
 				...INITIAL_STATE,
@@ -257,8 +299,12 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 	 * @param {string}  args.prompt  Full prompt.
 	 * @param {string}  args.before  Original block content.
 	 * @param {boolean} args.updated Whether the reply is a refinement.
+	 * @param {boolean} [args.fromPreview] A refinement started from a proposal, so a
+	 *                                    reply that is not a change becomes a note under it.
+	 * @param {boolean} [args.fromPreview] Whether a refinement started from a proposal,
+	 *                                    so a non-change reply becomes a note under it.
 	 */
-	async function request( { start, prompt, before, updated } ) {
+	async function request( { start, prompt, before, updated, fromPreview } ) {
 		requestToken.current += 1;
 		const token = requestToken.current;
 		dispatch( start );
@@ -273,7 +319,7 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 			const parsed = parseReply( reply );
 			if ( parsed.kind === 'message' ) {
 				dispatch( {
-					type: 'message',
+					type: fromPreview ? 'note' : 'message',
 					message:
 						parsed.text ||
 						( parsed.reason === 'cutoff'
@@ -287,7 +333,12 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 				} );
 				return;
 			}
-			dispatch( proposalAction( parsed.text, before, updated ) );
+			const next = proposalAction( parsed.text, before, updated );
+			dispatch(
+				fromPreview && next.type === 'message'
+					? { ...next, type: 'note' }
+					: next
+			);
 		} catch ( e ) {
 			if ( token === requestToken.current ) {
 				dispatch( { type: 'error', error: e } );
@@ -362,6 +413,7 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 			} ),
 			before: state.before,
 			updated: true,
+			fromPreview: state.status === 'preview',
 		} );
 	};
 
@@ -488,6 +540,11 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 									{ state.message }
 								</span>
 							) }
+							{ state.status === 'preview' && state.announce && (
+								<span className="screen-reader-text">
+									{ state.announce }
+								</span>
+							) }
 							{ state.status === 'preview' && state.updated && (
 								<span className="screen-reader-text">
 									{ __( 'Proposal updated.', 'plume' ) }
@@ -508,10 +565,8 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 						{ state.status === 'message' && (
 							<MessageView
 								state={ state }
-								canGoBack={ state.resume?.status === 'preview' }
 								tooLong={ tooLongToRefine }
 								onRetry={ () => dispatch( { type: 'retry' } ) }
-								onBack={ () => dispatch( { type: 'restore' } ) }
 								onUseRaw={ useRawReply }
 								onClose={ () => close( true ) }
 								dispatch={ dispatch }
@@ -645,9 +700,6 @@ function RefineForm( { state, tooLong, dispatch, onRefine } ) {
 			>
 				{ __( 'Send', 'plume' ) }
 			</Button>
-			<p className="plume-inline-rewrite__note">
-				{ __( 'Each refinement uses credits.', 'plume' ) }
-			</p>
 		</form>
 	);
 }
@@ -696,6 +748,12 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
 	return (
 		<div className="plume-inline-rewrite__preview">
 			<InlineDiff before={ state.before } after={ state.after } />
+			{ state.note && (
+				<p className="plume-inline-rewrite__response">
+					<strong>{ __( 'Plume replied:', 'plume' ) }</strong>{ ' ' }
+					{ state.note }
+				</p>
+			) }
 			{ hasInlineFormatting( state.after ) && (
 				<p className="plume-inline-rewrite__note">
 					{ __(
@@ -732,24 +790,20 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
  *
  * @param {Object}   props
  * @param {Object}   props.state     Reducer state.
- * @param {boolean}  props.canGoBack Whether an earlier proposal can be shown again.
  * @param {boolean}  props.tooLong   Whether Refine is unavailable for size.
  * @param {Function} props.dispatch  Reducer dispatch.
  * @param {Function} props.onRefine  Refine submit handler.
  * @param {Function} props.onRetry   Return to the compose step.
- * @param {Function} props.onBack    Show the earlier proposal again.
  * @param {Function} props.onUseRaw  Use the unmarked reply as a proposal.
  * @param {Function} props.onClose   Close the popover.
  * @return {ReactElement} The buttons and the Refine form.
  */
 function MessageView( {
 	state,
-	canGoBack,
 	tooLong,
 	dispatch,
 	onRefine,
 	onRetry,
-	onBack,
 	onUseRaw,
 	onClose,
 } ) {
@@ -764,11 +818,6 @@ function MessageView( {
 				<Button variant="secondary" onClick={ onRetry }>
 					{ __( 'Try again', 'plume' ) }
 				</Button>
-				{ canGoBack && (
-					<Button variant="secondary" onClick={ onBack }>
-						{ __( 'Back to the proposal', 'plume' ) }
-					</Button>
-				) }
 				{ state.raw !== '' && (
 					<Button variant="secondary" onClick={ onUseRaw }>
 						{ __( 'Use this text instead', 'plume' ) }

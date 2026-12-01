@@ -18,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Fetches and caches the site's per-feature monthly usage breakdown (#860).
  *
- * The data is site-wide (keyed by the site token on the Worker), unlike the per-user
- * `used` figure from UsageTracker. It is display-only. Separate from WorkerConfig
+ * Like the `used` headline since #1107, it is site-wide (keyed by the site token on
+ * the Worker). It is display-only. Separate from WorkerConfig
  * because that class's tier guard and memo are specific to `/v1/config`.
  *
  * @since 2.3.0
@@ -32,6 +32,16 @@ final class UsageBreakdown {
 	 * @since 2.3.0
 	 */
 	public const TRANSIENT = 'plume_usage_breakdown';
+
+	/**
+	 * Transient holding the last successful breakdown for a day (#1134).
+	 *
+	 * For PHP-rendered screens; written on success only, so a failure or an older
+	 * Worker's 404 never erases good data; never fetched on read.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LAST_GOOD_TRANSIENT = 'plume_usage_breakdown_last';
 
 	/**
 	 * Features reported per month, in display order.
@@ -69,12 +79,7 @@ final class UsageBreakdown {
 	 *         Newest month first, or null for BYOK sites, unregistered sites and any failure.
 	 */
 	public static function get(): ?array {
-		// BYOK sites never use managed credits, so there is nothing to show.
-		if ( 'pro_byok' === TierManager::get_user_tier() ) {
-			return null;
-		}
-
-		$token = SiteRegistration::get_site_token();
+		$token = self::managed_site_token();
 		if ( '' === $token ) {
 			return null;
 		}
@@ -111,7 +116,52 @@ final class UsageBreakdown {
 		}
 
 		set_transient( self::TRANSIENT, $result, 5 * MINUTE_IN_SECONDS );
+		set_transient( self::LAST_GOOD_TRANSIENT, $result, DAY_IN_SECONDS );
 		return $result;
+	}
+
+	/**
+	 * The last breakdown fetched for this site, from cache only. Never makes a request.
+	 *
+	 * For PHP-rendered screens (core dashboard widget, Upgrade page), which must not add
+	 * the Worker's latency to the page load. Null unless the newest cached month is the
+	 * current UTC month: the copy can be up to a day old and so can cross a month boundary.
+	 * Stricter than JS getCurrentMonth() on purpose, whose data is at most 5 minutes old.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{months: list<array{month: string, recorded: bool, features: array<string, array{credits: int, actions: int}>, total: array{credits: int, actions: int}}>}|null
+	 *         Same shape as get(), or null.
+	 */
+	public static function get_cached(): ?array {
+		if ( '' === self::managed_site_token() ) {
+			return null;
+		}
+
+		$cached = get_transient( self::LAST_GOOD_TRANSIENT );
+		// The Worker keys months in UTC.
+		if ( ! is_array( $cached ) || ! isset( $cached['months'][0]['month'] )
+			|| gmdate( 'Y-m' ) !== $cached['months'][0]['month'] ) {
+			return null;
+		}
+
+		return $cached;
+	}
+
+	/**
+	 * The site token when this site uses managed credits and is registered, else ''.
+	 *
+	 * BYOK sites never use managed credits, and an unregistered site has no token
+	 * to key the breakdown by, so neither has a breakdown to fetch or show. Returning
+	 * the token lets callers reuse it instead of reading the option a second time.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string The managed site token, or '' when there is no breakdown to show.
+	 */
+	private static function managed_site_token(): string {
+		if ( 'pro_byok' === TierManager::get_user_tier() ) {
+			return '';
+		}
+		return SiteRegistration::get_site_token();
 	}
 
 	/**

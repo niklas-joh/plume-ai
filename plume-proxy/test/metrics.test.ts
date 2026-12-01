@@ -50,9 +50,8 @@ describe( 'siteKeyFromUrl', () => {
 	} );
 } );
 
-// The same file is run through the plugin's SiteKey::from_url() by PHPUnit
-// (tests/Unit/Telemetry/SiteKeyTest.php), so the heartbeat site_key always matches
-// plume_metrics.index1.
+// Shared cases for the managed service's plume_metrics.index1. The plugin no longer
+// sends a site key (retired NEXT_VERSION), so only the Worker runs this fixture.
 describe( 'siteKeyFromUrl shared fixture', () => {
 	it.each( siteKeyCases as [ string, string ][] )( '%j -> %j', ( input, expected ) => {
 		expect( siteKeyFromUrl( input ) ).toBe( expected );

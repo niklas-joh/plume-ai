@@ -7,6 +7,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
+import { resetContentGapsCache } from '../../src/shared/contentGaps';
 
 // @wordpress/element re-exports React hooks. Mock it to forward to React so
 // useState/useEffect/useRef are available in the jsdom environment without
@@ -49,6 +50,9 @@ describe( 'ChatApp', () => {
 	let root;
 
 	beforeEach( () => {
+		// The content-gaps request is memoised per page load; reset it so each
+		// test fetches afresh.
+		resetContentGapsCache();
 		// apiFetch resolves with empty arrays by default so the component does
 		// not enter an error state during mount.
 		const apiFetch = require( '@wordpress/api-fetch' );
@@ -463,9 +467,9 @@ describe( 'ChatApp', () => {
 			expect( group.textContent ).toContain(
 				'SEO fields saved for ‘Launch post’.'
 			);
-			expect(
-				group.querySelector( 'a' ).getAttribute( 'href' )
-			).toBe( 'https://example.test/wp-admin/post.php?post=7&action=edit' );
+			expect( group.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+				'https://example.test/wp-admin/post.php?post=7&action=edit'
+			);
 		} );
 	} );
 
@@ -882,5 +886,159 @@ describe( 'ChatApp — low-credits hint', () => {
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).not.toBeNull();
 		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
+	} );
+} );
+
+describe( 'ChatApp — site-aware starter chip', () => {
+	const GAPS = {
+		scope: 'site',
+		total: 5,
+		gaps: {
+			seo_fields: {
+				count: 2,
+				screen: 'seo',
+				first_post: {
+					id: 42,
+					type: 'post',
+					title: 'Spring ideas',
+					edit_url:
+						'http://localhost/wp-admin/post.php?post=42&action=edit',
+				},
+			},
+		},
+	};
+	let container;
+	let root;
+	let posted;
+
+	function mockApi( gaps = GAPS ) {
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockClear();
+		posted = [];
+		apiFetch.mockImplementation( ( { path, method, data } ) => {
+			if ( path === '/plume/v1/content-gaps' ) {
+				return Promise.resolve( gaps );
+			}
+			if ( path === '/plume/v1/conversations' && method === 'POST' ) {
+				return Promise.resolve( { id: 1, title: 'New conversation' } );
+			}
+			if (
+				path === '/plume/v1/conversations/1/messages' &&
+				method === 'POST'
+			) {
+				posted.push( data );
+				return Promise.resolve( { content: 'Done.', credits: 1 } );
+			}
+			return Promise.resolve( [] );
+		} );
+		return apiFetch;
+	}
+
+	const gapChip = () =>
+		container.querySelector( '.plume-suggestion-chip--gap' );
+
+	beforeEach( () => {
+		resetContentGapsCache();
+		window.plumeData.flowUrls = {
+			seo: 'http://localhost/wp-admin/admin.php?page=plume-seo',
+			images: '',
+		};
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData.flowUrls;
+	} );
+
+	it( 'shows the chip, attaches the post and sends with its id on click', async () => {
+		const apiFetch = mockApi();
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		const chip = gapChip();
+		expect( chip.textContent ).toBe(
+			'Write SEO fields for “Spring ideas”'
+		);
+		expect( chip.getAttribute( 'title' ) ).toBe( chip.textContent );
+		expect(
+			apiFetch.mock.calls.filter(
+				( [ args ] ) => args.path === '/plume/v1/content-gaps'
+			)
+		).toHaveLength( 1 );
+
+		await act( async () => {
+			chip.click();
+		} );
+
+		expect( posted ).toHaveLength( 1 );
+		expect( posted[ 0 ].context_post_id ).toBe( 42 );
+		expect( posted[ 0 ].content ).toBe(
+			'Write an SEO title and meta description for this post.'
+		);
+		expect(
+			container.querySelector( '.plume-composer__attachment-pill' )
+				.textContent
+		).toContain( 'Spring ideas' );
+	} );
+
+	it( 'keeps the generic chips when the SEO flow is unavailable', async () => {
+		mockApi();
+		window.plumeData.flowUrls = { seo: '', images: '' };
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		expect( gapChip() ).toBeNull();
+		expect(
+			container.querySelectorAll( '.plume-suggestion-chip' )
+		).toHaveLength( 3 );
+	} );
+
+	it( 'keeps the generic chips when the request fails', async () => {
+		const apiFetch = mockApi();
+		apiFetch.mockImplementation( ( { path } ) =>
+			path === '/plume/v1/content-gaps'
+				? Promise.reject( { code: 'rest_forbidden' } )
+				: Promise.resolve( [] )
+		);
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		expect( gapChip() ).toBeNull();
+		expect(
+			container.querySelectorAll( '.plume-suggestion-chip' )
+		).toHaveLength( 3 );
+	} );
+
+	it( 'keeps the generic chips when a post is already attached', async () => {
+		mockApi();
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		// Click the gap chip — sets attachedPost and starts a send.
+		await act( async () => {
+			gapChip().click();
+		} );
+
+		// We're in the thread view now. Click "New conversation" to reset
+		// messages without clearing attachedPost.
+		await act( async () => {
+			container
+				.querySelector( '[aria-label="New conversation"]' )
+				.click();
+		} );
+
+		// Back in the launch view but hasAttachedPost is true, so
+		// buildLaunchSuggestions suppresses the gap chip.
+		expect( gapChip() ).toBeNull();
 	} );
 } );

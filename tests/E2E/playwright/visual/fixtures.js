@@ -12,6 +12,7 @@
  * | "Upgrade ✦" admin menu entry            | AdminMenu.php (tier === 'free')     | visual-setup.js: plume_site_tier = pro_managed, except the Upgrade shots, where the cookie-gated mu-plugin forces free |
  * | Upgrade page tier, token, used, limit   | TierStatusPage.php, UsageTracker, SiteRegistration | mu-plugins/plume-visual-state.php (cookie plume_visual_state) |
  * | Upgrade page "Credits reset on …"       | server clock                        | not pinned: changes on the 1st of each month |
+ * | Upgrade page produced line              | UsageBreakdown::get_cached() (plume_usage_breakdown_last) | mu-plugins/plume-visual-state.php (pre_transient_plume_usage_breakdown_last); month from the server clock |
  * | plumeData.isPaid (every screen)         | TierManager::is_paid()              | site tier + PLUME_DATA override |
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
  * | plumeData.defaultProvider / defaultModelLabel (Chat) | ChatPage.php, own key vs managed | PLUME_DATA override |

@@ -17,6 +17,7 @@ import {
 import { authenticateRequest, generateToken } from './auth';
 import { handleActivationChallenge, handleRegistration } from './registration';
 import { handleWebhook } from './webhook';
+import { handleFreemiusWebhook } from './freemius/webhook';
 import { handleEvents } from './events';
 import {
 	buildChatDataPoint,
@@ -720,6 +721,9 @@ export default {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
 			}
 			return handleWebhook( request, env, ctx );
+		}
+		if ( pathname === '/webhooks/freemius' ) {
+			return handleFreemiusWebhook( request, env );
 		}
 		if ( pathname === '/rotate-secret' ) {
 			if ( request.method !== 'POST' ) {

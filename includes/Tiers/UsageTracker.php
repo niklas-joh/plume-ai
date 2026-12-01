@@ -47,6 +47,13 @@ class UsageTracker {
 	public const FALLBACK_LIMIT = self::FREE_CREDITS;
 
 	/**
+	 * Transient key prefix for the cached monthly credit limit; the tier slug is appended.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CREDIT_LIMIT_TRANSIENT_PREFIX = 'plume_credit_limit_';
+
+	/**
 	 * Usage share, in percent, at which the low-credits warning appears.
 	 *
 	 * One threshold for every screen (Chat, Generator, editor sidebar, dashboards),
@@ -336,7 +343,7 @@ class UsageTracker {
 			return null;
 		}
 
-		$transient_key = 'plume_credit_limit_' . $tier;
+		$transient_key = self::CREDIT_LIMIT_TRANSIENT_PREFIX . $tier;
 		$cached        = get_transient( $transient_key );
 		if ( false !== $cached ) {
 			return (int) $cached;

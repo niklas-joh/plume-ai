@@ -165,6 +165,32 @@ describe( 'ContentBriefing', () => {
 		expect( link.getAttribute( 'href' ) ).toBe( URLS.generator );
 	} );
 
+	it.each( [
+		[ 'Start', response(), '.plume-briefing__item a', 'seo' ],
+		[
+			'Write your first post',
+			response( { total: 0, seo: 0, image: 0 } ),
+			'.plume-briefing__start',
+			'generator',
+		],
+	] )( 'records a briefing click on %s', async ( _label, body, selector, step ) => {
+		apiFetch.mockResolvedValue( body );
+		await renderBriefing();
+		apiFetch.mockClear();
+		const stop = ( event ) => event.preventDefault();
+		document.addEventListener( 'click', stop );
+		act( () => {
+			container.querySelector( selector ).click();
+		} );
+		document.removeEventListener( 'click', stop );
+
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			event: 'next_step_click',
+			props: { surface: 'admin_dashboard', step, trigger: 'briefing' },
+		} );
+	} );
+
 	it( 'shows an error with a retry that recovers', async () => {
 		apiFetch.mockRejectedValueOnce( {
 			code: 'rest_forbidden',

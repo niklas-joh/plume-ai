@@ -8,5 +8,5 @@
 		'wp-element',
 		'wp-i18n'
 	),
-	'version' => '80254df5820da9c844cd'
+	'version' => '9efe73fb64efa5ebe903'
 );

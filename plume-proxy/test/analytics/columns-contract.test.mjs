@@ -67,7 +67,7 @@ describe( 'columns contract', () => {
 		expect( PROXY_REQUESTS.slots.at( -1 ) ).toEqual( { name: 'surface', slot: 'blob10', type: 'STRING' } );
 	} );
 
-	it( 'carries the PR A site_key slot as blob19', () => {
+	it( 'keeps the retired site_key slot as blob19', () => {
 		expect( EVENTS.slots.find( ( s ) => s.name === 'site_key' ) ).toEqual( { name: 'site_key', slot: 'blob19', type: 'STRING' } );
 	} );
 

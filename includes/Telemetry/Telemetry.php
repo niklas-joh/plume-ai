@@ -22,9 +22,8 @@ use Plume\Tiers\TierManager;
  *
  * A queue and a cron job are used instead of sending at the end of the request so that
  * a web request never makes an outbound HTTP call for telemetry: a slow or unreachable
- * Worker can never delay a page. Events carry their exact time and the daily heartbeat
- * carries the site address (SiteKey), so the statistics can be combined with the managed
- * service's records for the same site.
+ * Worker can never delay a page. Events carry their exact time and a random install ID,
+ * and no site address.
  *
  * Nothing is recorded, queued or sent unless the site owner opted in (Consent::YES) and
  * telemetry is available (see is_available()). The `active` flag is computed once per
@@ -310,10 +309,10 @@ final class Telemetry {
 	 * Properties for a heartbeat event.
 	 *
 	 * Provider types are listed only when a key or URL is set; keys are never read out.
-	 * The site key is left out when home_url() cannot be normalised, so the Worker never
-	 * stores a blank one.
+	 * The site address is never included.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Heartbeats no longer include site_key.
 	 * @param array<string, mixed> $state Telemetry state (for last_ai_at); may be empty.
 	 * @return array<string, string|int>
 	 */
@@ -339,7 +338,7 @@ final class Telemetry {
 		$activated_at = (int) get_option( self::OPTION_ACTIVATED_AT, 0 );
 		$last_ai_at   = (int) ( $state['last_ai_at'] ?? 0 );
 
-		$props = [
+		return [
 			'tier'                  => TierManager::get_user_tier(),
 			'providers'             => implode( ',', $types ),
 			'wp_version'            => $wp_version,
@@ -348,12 +347,6 @@ final class Telemetry {
 			'days_since_activation' => $activated_at > 0 ? intdiv( max( 0, $now - $activated_at ), DAY_IN_SECONDS ) : -1,
 			'days_since_last_ai'    => $last_ai_at > 0 ? intdiv( max( 0, $now - $last_ai_at ), DAY_IN_SECONDS ) : -1,
 		];
-
-		$site_key = SiteKey::current();
-		if ( '' !== $site_key ) {
-			$props['site_key'] = $site_key;
-		}
-		return $props;
 	}
 
 	/**
@@ -558,6 +551,8 @@ final class Telemetry {
 				'blocking'    => $blocking,
 				'timeout'     => $blocking ? 5 : 1,
 				'redirection' => 0,
+				// WordPress's default user agent contains the site URL, and the Worker's
+				// logs record request headers, so a neutral one is sent instead.
 				'user-agent'  => 'Plume/' . PLUME_VERSION,
 				'headers'     => [ 'Content-Type' => 'application/json' ],
 				'body'        => $body,

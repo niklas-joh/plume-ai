@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Modules\Images\ImageLook;
+use Plume\Modules\Images\ImagesModule;
 
 /**
  * The Look is a house style the server writes into every image prompt.
@@ -93,6 +94,31 @@ class ImageLookTest extends TestCase {
 
 	public function test_empty_palette_skips_the_colours_line(): void {
 		$this->assertStringNotContainsString( 'Colours:', ImageLook::compose( 'x', [ 'preset' => 'duotone', 'use_palette' => true ], [] ) );
+	}
+
+	public function test_compose_worst_case_stays_within_provider_limit(): void {
+		// Every preset with a max-length prompt and five full-length palette entries must
+		// fit within DALL-E 3's 4,000-char cap, which is what PROMPT_MAX_LENGTH targets.
+		$max_palette = [];
+		foreach ( range( 1, ImageLook::MAX_PALETTE_COLOURS ) as $i ) {
+			$max_palette[] = [
+				'name' => str_repeat( 'a', ImageLook::MAX_COLOUR_NAME_LENGTH ),
+				'hex'  => '#' . str_repeat( (string) $i, 6 ),
+			];
+		}
+
+		foreach ( ImageLook::slugs() as $slug ) {
+			$composed = ImageLook::compose(
+				str_repeat( 'a', ImagesModule::PROMPT_MAX_LENGTH ),
+				[ 'preset' => $slug, 'use_palette' => true ],
+				$max_palette
+			);
+			$this->assertLessThanOrEqual(
+				4000,
+				strlen( $composed ),
+				"Composed prompt for preset '{$slug}' exceeds the 4,000-char provider limit."
+			);
+		}
 	}
 
 	// ── palette ──────────────────────────────────────────────────────────────

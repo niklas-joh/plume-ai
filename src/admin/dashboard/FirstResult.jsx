@@ -4,6 +4,7 @@ import CreditActions from '../../shared/CreditActions';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { useContentGaps } from '../../shared/contentGaps';
 import { formatCreditsReset } from '../../shared/credits';
+import { NEXT_STEP } from '../../shared/telemetry';
 import { pickFirstResult } from './firstResultState';
 
 // Written in describeResult()'s chat action and on the render's secondary link.
@@ -14,13 +15,16 @@ const OPEN_CHAT_LABEL = __( 'Open Chat →', 'plume' );
  *
  * @param {Object} result pickFirstResult() output.
  * @param {Object} urls   `{ chat, generator }`.
- * @return {{heading: string, facts: Array<ReactNode>, action: ?{href: string, label: string}, chat: boolean}} Copy.
+ * @return {{heading: string, facts: Array<ReactNode>, action: ?{href: string, label: string, step: string}, chat: boolean}} Copy.
+ *         `action.step` is the NEXT_STEP value the link is recorded as.
  */
 function describeResult( result, urls ) {
 	const generator = urls.generator
-		? { href: urls.generator, label: '' }
+		? { href: urls.generator, label: '', step: NEXT_STEP.GENERATOR }
 		: null;
-	const chat = urls.chat ? { href: urls.chat, label: OPEN_CHAT_LABEL } : null;
+	const chat = urls.chat
+		? { href: urls.chat, label: OPEN_CHAT_LABEL, step: NEXT_STEP.CHAT }
+		: null;
 
 	switch ( result.kind ) {
 		case 'seo':
@@ -55,6 +59,7 @@ function describeResult( result, urls ) {
 				action: {
 					href: result.href,
 					label: __( 'Write SEO fields for this post →', 'plume' ),
+					step: NEXT_STEP.SEO,
 				},
 				chat: false,
 			};
@@ -147,7 +152,10 @@ function describeResult( result, urls ) {
  * @param {Object}   [props.flowUrls]      `{ seo, images }` from plumeDashboard.flowUrls.
  * @param {?Object}  [props.creditStatus]  Page-load credit status `{ percent_used, reset_at }`, or null.
  * @param {string}   [props.settingsUrl]   Settings URL; empty for users without `manage_options`.
- * @param {Function} [props.onPrimaryAction] Called (without arguments) when the main action link is clicked.
+ * @param {Function} [props.onStepClick]   Called as `( step, { primary } )` before any action is
+ *                                         followed: the main link passes its step and
+ *                                         `{ primary: true }`, "Open Chat" passes `'chat'` and
+ *                                         "Go to Dashboard" passes `'dashboard'` (NEXT_STEP values).
  * @param {Function} [props.onDashboard]   Called by "Go to Dashboard"; defaults to a page reload.
  * @return {ReactElement} The result step.
  */
@@ -159,7 +167,7 @@ export default function FirstResult( {
 	flowUrls = {},
 	creditStatus = null,
 	settingsUrl = '',
-	onPrimaryAction = () => {},
+	onStepClick = () => {},
 	onDashboard = () => window.location.reload(),
 } ) {
 	const gaps = useContentGaps();
@@ -234,13 +242,21 @@ export default function FirstResult( {
 										? ''
 										: ' plume-dash-btn--primary'
 								}` }
-								onClick={ () => onPrimaryAction() }
+								onClick={ () =>
+									onStepClick( copy.action.step, {
+										primary: true,
+									} )
+								}
 							>
 								{ copy.action.label }
 							</a>
 						) }
 						{ chatHref && (
-							<a href={ chatHref } className="plume-dash-btn">
+							<a
+								href={ chatHref }
+								className="plume-dash-btn"
+								onClick={ () => onStepClick( NEXT_STEP.CHAT ) }
+							>
 								{ OPEN_CHAT_LABEL }
 							</a>
 						) }
@@ -266,7 +282,13 @@ export default function FirstResult( {
 				<button
 					type="button"
 					className="plume-ob-skip"
-					onClick={ () => onDashboard() }
+					onClick={ () => {
+						// Reporting must never block leaving onboarding.
+						try {
+							onStepClick( NEXT_STEP.DASHBOARD );
+						} catch {}
+						onDashboard();
+					} }
 				>
 					{ __( 'Go to Dashboard', 'plume' ) }
 				</button>

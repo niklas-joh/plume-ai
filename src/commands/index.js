@@ -9,6 +9,8 @@
 import { store as commandsStore } from '@wordpress/commands';
 import { dispatch, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
+import { SURFACE_COMMAND_PALETTE } from '../shared/surfaces';
+import { NEXT_STEP_TRIGGER, recordNextStepClick } from '../shared/telemetry';
 import { buildPostCommands, buildStaticCommands } from './commands';
 
 const data = window.plumeCommands;
@@ -21,6 +23,19 @@ const data = window.plumeCommands;
 const navigate = ( url ) => {
 	window.location.assign( url );
 };
+
+/**
+ * Records a Plume command use as a `next_step_click`.
+ *
+ * @param {string} step One of NEXT_STEP.
+ * @return {void}
+ */
+const record = ( step ) =>
+	recordNextStepClick(
+		SURFACE_COMMAND_PALETTE,
+		step,
+		NEXT_STEP_TRIGGER.COMMAND
+	);
 
 const NO_COMMANDS = { commands: [], isLoading: false };
 
@@ -56,6 +71,7 @@ export function usePlumePostCommands() {
 				status,
 				urls: data?.urls ?? {},
 				navigate,
+				record,
 			} ),
 			isLoading: false,
 		};
@@ -68,6 +84,7 @@ if ( data && commandsStore ) {
 
 	buildStaticCommands( data, {
 		navigate,
+		record,
 		openSidebar: ( id ) =>
 			dispatch( 'core/edit-post' ).openGeneralSidebar( id ),
 	} ).forEach( ( command ) => registerCommand( command ) );

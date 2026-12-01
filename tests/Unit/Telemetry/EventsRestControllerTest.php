@@ -52,7 +52,7 @@ class EventsRestControllerTest extends TestCase {
 
 	public function test_only_client_events_are_accepted_by_the_enum(): void {
 		$route = $this->registered_route();
-		$this->assertSame( [ 'onboarding_step', 'upgrade_click' ], $route['args']['event']['enum'] );
+		$this->assertSame( [ 'onboarding_step', 'upgrade_click', 'next_step_click' ], $route['args']['event']['enum'] );
 		$this->assertTrue( $route['args']['event']['required'] );
 		$this->assertNotContains( 'ai_request', $route['args']['event']['enum'] );
 		$this->assertNotContains( 'heartbeat', $route['args']['event']['enum'] );
@@ -124,6 +124,35 @@ class EventsRestControllerTest extends TestCase {
 		$h        = TelemetryHarness::install();
 		$response = EventsRestController::handle(
 			$this->request( 'upgrade_click', [ 'placement' => 'low_credits', 'screen' => 'usage', 'plan' => 'pricing' ] )
+		);
+		$this->assertSame( 202, $response->get_status() );
+		Telemetry::persist();
+		$this->assertSame( [], $h->queue() );
+	}
+
+	public function test_contributor_may_send_next_step_click(): void {
+		Functions\when( 'current_user_can' )->alias( fn( $cap ) => 'edit_posts' === $cap );
+		$this->assertTrue( EventsRestController::check_permission( $this->request( 'next_step_click' ) ) );
+	}
+
+	public function test_next_step_click_is_queued_while_active(): void {
+		$h = TelemetryHarness::install();
+		$h->consent_yes();
+		EventsRestController::handle(
+			$this->request( 'next_step_click', [ 'surface' => 'admin_chat', 'step' => 'seo', 'trigger' => 'seo_applied', 'post_id' => 12 ] )
+		);
+		$queue = $h->flush();
+		$this->assertSame( 'next_step_click', $queue[0]['name'] );
+		$this->assertSame( 'admin_chat', $queue[0]['surface'] );
+		$this->assertSame( 'seo', $queue[0]['step'] );
+		$this->assertSame( 'seo_applied', $queue[0]['trigger'] );
+		$this->assertArrayNotHasKey( 'post_id', $queue[0] );
+	}
+
+	public function test_next_step_click_is_not_queued_without_consent(): void {
+		$h        = TelemetryHarness::install();
+		$response = EventsRestController::handle(
+			$this->request( 'next_step_click', [ 'surface' => 'command_palette', 'step' => 'chat', 'trigger' => 'command' ] )
 		);
 		$this->assertSame( 202, $response->get_status() );
 		Telemetry::persist();

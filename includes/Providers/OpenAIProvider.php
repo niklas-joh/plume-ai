@@ -304,6 +304,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * @throws ProviderException When the API returns no image data.
 	 */
 	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
+		// Style is composed by ImageLook before this call; see #1166 before adding provider-specific style code.
 		$size = (string) ( $options['size'] ?? '1024x1024' );
 		if ( ! in_array( $size, self::ALLOWED_IMAGE_SIZES, true ) ) {
 			$size = '1024x1024';

@@ -1,29 +1,33 @@
 import { __ } from '@wordpress/i18n';
-import Badge from '../shared/Badge';
 
 /**
- * Status badge showing whether a post has a featured image.
+ * Card thumbnail for a post: its featured image, or a dashed "No image" box.
  *
- * Reads the thumbnail URL from the embedded `wp:featuredmedia` data,
- * so the parent must request `_embed` in the REST query.
+ * Reads the thumbnail URL from the embedded `wp:featuredmedia` data, so the
+ * parent must request `_embed` in the REST query. The 72 × 44 box suits the
+ * medium size best, then the thumbnail, then the full image.
  *
  * @param {Object} props
- * @param {Object} props.post  WordPress post object with `featured_media` and `_embedded` set.
+ * @param {Object} props.post WordPress post object with `featured_media` and `_embedded` set.
  * @return {ReactElement}
  */
 export default function ImagesBadge( { post } ) {
 	const media = post._embedded?.[ 'wp:featuredmedia' ]?.[ 0 ];
+	const sizes = media?.media_details?.sizes;
 	const thumbUrl =
-		media?.media_details?.sizes?.thumbnail?.source_url ?? media?.source_url;
+		sizes?.medium?.source_url ??
+		sizes?.thumbnail?.source_url ??
+		media?.source_url;
 
 	if ( post.featured_media && thumbUrl ) {
 		return (
-			<span className="plume-image-badge-cell">
-				<img src={ thumbUrl } alt="" className="plume-list-thumb" />
-				<Badge variant="has">{ __( 'Has image', 'plume' ) }</Badge>
-			</span>
+			<img src={ thumbUrl } alt="" className="plume-post-card__thumb" />
 		);
 	}
 
-	return <Badge variant="none">{ __( 'No image', 'plume' ) }</Badge>;
+	return (
+		<span className="plume-post-card__thumb plume-post-card__thumb--empty">
+			{ __( 'No image', 'plume' ) }
+		</span>
+	);
 }

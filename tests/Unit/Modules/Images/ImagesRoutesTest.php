@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Modules\Images\ImageDrafts;
+use Plume\Modules\Images\ImageLook;
 use Plume\Modules\Images\ImagesModule;
 use Plume\Providers\ProviderException;
 use Plume\Tests\Helpers\TestImages;
@@ -156,6 +157,16 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertStringContainsString( 'Lakeside living', (string) json_encode( $sent() ) );
 	}
 
+	public function test_prompt_writer_leaves_style_out_only_with_a_look(): void {
+		$sent = $this->stub_claude( json_encode( [ 'prompt' => 'A cabin.', 'alt_text' => 'Cabin' ] ), [ 'preset' => 'duotone', 'use_palette' => true ] );
+		ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+		$this->assertStringContainsString( 'Do not name an art style', (string) json_encode( $sent() ) );
+
+		$sent = $this->stub_claude( json_encode( [ 'prompt' => 'A cabin.', 'alt_text' => 'Cabin' ] ) );
+		ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+		$this->assertStringNotContainsString( 'Do not name an art style', (string) json_encode( $sent() ) );
+	}
+
 	public function test_prompt_from_post_with_unusable_output_is_502(): void {
 		$this->stub_claude( 'sorry, no JSON today' );
 
@@ -254,6 +265,109 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertFalse( ImagesModule::get_has_alt_brief( [ 'id' => 12 ] ) );
 	}
 
+	// ── /images/look ─────────────────────────────────────────────────────────
+
+	public function test_look_route_needs_manage_options(): void {
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'upload_files' === $cap );
+
+		$this->assertFalse( ImagesModule::check_manage_permission() );
+
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$this->assertTrue( ImagesModule::check_manage_permission() );
+	}
+
+	public function test_look_route_saves_and_returns_the_look(): void {
+		$stored = null;
+		Functions\when( 'update_option' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored = [ $key, $value ];
+				return true;
+			}
+		);
+
+		$response = ImagesModule::handle_look(
+			$this->request(
+				'/images/look',
+				[
+					'preset'      => 'line-art',
+					'use_palette' => false,
+				]
+			)
+		);
+
+		$expected = [
+			'preset'      => 'line-art',
+			'use_palette' => false,
+		];
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $expected, $response->data );
+		$this->assertSame( [ 'plume_image_look', $expected ], $stored );
+	}
+
+	public function test_look_route_arg_rejects_unknown_presets(): void {
+		$routes = [];
+		Functions\when( 'register_rest_route' )->alias(
+			static function ( string $namespace, string $route, array $args ) use ( &$routes ): void {
+				$routes[ $route ] = $args;
+			}
+		);
+		Functions\when( 'register_rest_field' )->justReturn( true );
+		Functions\when( 'apply_filters' )->returnArg( 2 );
+
+		ImagesModule::register_routes();
+
+		$route = $routes['/images/look'];
+		$this->assertSame( array_merge( [ '' ], ImageLook::slugs() ), $route['args']['preset']['enum'] );
+		$this->assertTrue( $route['args']['preset']['required'] );
+		$this->assertTrue( $route['args']['use_palette']['required'] );
+		$this->assertSame( 'boolean', $route['args']['use_palette']['type'] );
+		$this->assertSame( [ ImagesModule::class, 'check_manage_permission' ], $route['permission_callback'] );
+	}
+
+	// ── theme crop sizes ─────────────────────────────────────────────────────
+
+	public function test_crop_sizes_pick_post_thumbnail_thumbnail_and_largest(): void {
+		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
+			[
+				'thumbnail'      => [ 'width' => 150, 'height' => 150, 'crop' => true ],
+				'medium'         => [ 'width' => 300, 'height' => 300, 'crop' => false ],
+				'post-thumbnail' => [ 'width' => 1200, 'height' => 675, 'crop' => true ],
+				'card'           => [ 'width' => 600, 'height' => 400, 'crop' => true ],
+				'hero'           => [ 'width' => 1600, 'height' => 900, 'crop' => [ 'left', 'top' ] ],
+				'zero'           => [ 'width' => 0, 'height' => 200, 'crop' => true ],
+			]
+		);
+
+		$sizes = ImagesModule::theme_crop_sizes();
+
+		$this->assertSame( [ 'post-thumbnail', 'thumbnail', 'hero' ], array_column( $sizes, 'name' ) );
+		$this->assertSame( [ 1200, 150, 1600 ], array_column( $sizes, 'width' ) );
+		$this->assertSame( [ 675, 150, 900 ], array_column( $sizes, 'height' ) );
+		$this->assertSame(
+			[ [ 'center', 'center' ], [ 'center', 'center' ], [ 'left', 'top' ] ],
+			array_column( $sizes, 'position' )
+		);
+	}
+
+	public function test_crop_positions_outside_the_allowed_words_become_centre(): void {
+		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
+			[ 'wide' => [ 'width' => 800, 'height' => 400, 'crop' => [ 'middle', 'bottom' ] ] ]
+		);
+
+		$this->assertSame( [ 'center', 'bottom' ], ImagesModule::theme_crop_sizes()[0]['position'] );
+	}
+
+	public function test_crop_sizes_are_empty_without_cropped_sizes(): void {
+		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
+			[
+				'medium' => [ 'width' => 300, 'height' => 300, 'crop' => false ],
+				'large'  => [ 'width' => 1024, 'height' => 1024, 'crop' => false ],
+			]
+		);
+
+		$this->assertSame( [], ImagesModule::theme_crop_sizes() );
+	}
+
 	// ── /images/discard ──────────────────────────────────────────────────────
 
 	public function test_discard_deletes_the_users_drafts(): void {
@@ -330,16 +444,18 @@ class ImagesRoutesTest extends TestCase {
 	/**
 	 * Route the default provider to Claude with its own key, answering with $text.
 	 *
-	 * @param string $text Model output.
+	 * @param string                                        $text Model output.
+	 * @param array{preset: string, use_palette: bool}|null $look Site Look stored for the test, if any.
 	 * @return callable Returns the last request body sent.
 	 */
-	private function stub_claude( string $text ): callable {
+	private function stub_claude( string $text, ?array $look = null ): callable {
 		global $wpdb;
 		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
 		Functions\when( 'wp_strip_all_tags' )->returnArg();
 		Functions\when( 'get_option' )->alias(
-			static function ( string $key, $default = null ) {
+			static function ( string $key, $default = null ) use ( $look ) {
 				return match ( $key ) {
+					'plume_image_look' => $look ?? $default,
 					'plume_default_provider' => 'claude',
 					'plume_provider_settings' => [],
 					'plume_site_tier' => 'pro_byok',

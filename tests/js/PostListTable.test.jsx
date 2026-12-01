@@ -217,6 +217,26 @@ describe( 'PostListTable', () => {
 		expect( active.textContent ).toBe( 'All Posts' );
 	} );
 
+	// Pins the table layout so the cards layout cannot change it.
+	it( 'keeps the table markup unchanged', async () => {
+		await act( async () => {
+			root.render( <PostListTable tabs={ STUB_TABS } WorkArea={ StubWorkArea } /> );
+		} );
+
+		expect( container.innerHTML ).toMatchSnapshot();
+	} );
+
+	it( 'keeps the table markup unchanged with the first row expanded', async () => {
+		await act( async () => {
+			root.render( <PostListTable tabs={ STUB_TABS } WorkArea={ StubWorkArea } /> );
+		} );
+		await act( async () => {
+			container.querySelector( 'tbody .button-small' ).click();
+		} );
+
+		expect( container.innerHTML ).toMatchSnapshot();
+	} );
+
 	it( 'renders the search input', async () => {
 		await act( async () => {
 			root.render( <PostListTable tabs={ STUB_TABS } WorkArea={ StubWorkArea } /> );

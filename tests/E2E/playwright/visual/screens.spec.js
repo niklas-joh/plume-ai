@@ -578,6 +578,9 @@ const CAPTURE = {
 					.locator( '.plume-status--active' )
 			).toContainText( 'Connected' );
 			await expect( table ).toContainText( '37 / 100' );
+			await expect( table ).toContainText(
+				'This month on this site: 4 drafts, 10 SEO suggestions, 3 chat messages.'
+			);
 		} );
 	},
 
@@ -594,6 +597,9 @@ const CAPTURE = {
 						.filter( { hasText: 'Credits remaining' } )
 						.locator( 'td' )
 				).toHaveText( '0' );
+				await expect( table ).toContainText(
+					'This month on this site: 10 drafts, 30 SEO suggestions, 10 chat messages.'
+				);
 			}
 		);
 	},

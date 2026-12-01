@@ -137,4 +137,73 @@ describe( 'NextSteps', () => {
 		} );
 		expect( container.querySelector( '[style]' ) ).toBeNull();
 	} );
+
+	it( 'reports a link click and a button click before the step runs', () => {
+		const order = [];
+		const onStepClick = jest.fn( ( step ) => order.push( `report:${ step.key }` ) );
+		const action = jest.fn( () => order.push( 'action' ) );
+		const steps = [
+			{ key: 'a', label: 'Link', href: '#a' },
+			{ key: 'b', label: 'Action', onClick: action },
+		];
+		render( { steps, onStepClick } );
+		act( () => {
+			container.querySelector( 'a' ).click();
+			container.querySelector( 'button' ).click();
+		} );
+		expect( onStepClick ).toHaveBeenCalledTimes( 2 );
+		expect( onStepClick.mock.calls[ 0 ][ 0 ] ).toBe( steps[ 0 ] );
+		expect( onStepClick.mock.calls[ 1 ][ 0 ] ).toBe( steps[ 1 ] );
+		expect( order ).toEqual( [ 'report:a', 'report:b', 'action' ] );
+	} );
+
+	it( 'still runs the step when reporting throws', () => {
+		const action = jest.fn();
+		render( {
+			steps: [ { key: 'b', label: 'Action', onClick: action } ],
+			onStepClick: () => {
+				throw new Error( 'telemetry down' );
+			},
+		} );
+		act( () => {
+			container.querySelector( 'button' ).click();
+		} );
+		expect( action ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'reports a middle-click on a link but not a right-click', () => {
+		const onStepClick = jest.fn();
+		render( {
+			steps: [ { key: 'a', label: 'Link', href: '#a', newTab: true } ],
+			onStepClick,
+		} );
+		const link = container.querySelector( 'a' );
+		act( () => {
+			link.dispatchEvent(
+				new MouseEvent( 'auxclick', { bubbles: true, button: 2 } )
+			);
+		} );
+		expect( onStepClick ).not.toHaveBeenCalled();
+		act( () => {
+			link.dispatchEvent(
+				new MouseEvent( 'auxclick', { bubbles: true, button: 1 } )
+			);
+		} );
+		expect( onStepClick ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'works unchanged without onStepClick', () => {
+		const action = jest.fn();
+		render( {
+			steps: [
+				{ key: 'a', label: 'Link', href: '#a' },
+				{ key: 'b', label: 'Action', onClick: action },
+			],
+		} );
+		act( () => {
+			container.querySelector( 'a' ).click();
+			container.querySelector( 'button' ).click();
+		} );
+		expect( action ).toHaveBeenCalledTimes( 1 );
+	} );
 } );

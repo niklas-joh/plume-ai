@@ -290,5 +290,40 @@ describe( 'GeneratorWizard — error handling', () => {
 				'Open in editor': DONE.edit_url,
 			} );
 		} );
+
+		it( 'records a next-step click on "Write SEO fields"', async () => {
+			global.window.plumeData.flowUrls = {
+				seo: 'https://example.test/wp-admin/admin.php?page=plume-seo',
+			};
+			apiFetch.mockResolvedValue( DONE );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+			apiFetch.mockClear();
+			const stop = ( event ) => event.preventDefault();
+			document.addEventListener( 'click', stop );
+			act( () => {
+				Array.from( container.querySelectorAll( '.plume-next-steps a' ) )
+					.find( ( a ) => a.textContent === 'Write SEO fields' )
+					.click();
+			} );
+			document.removeEventListener( 'click', stop );
+
+			const events = apiFetch.mock.calls
+				.map( ( [ request ] ) => request.data )
+				.filter( ( data ) => data?.event === 'next_step_click' );
+			expect( events ).toEqual( [
+				{
+					event: 'next_step_click',
+					props: {
+						surface: 'admin_generator',
+						step: 'seo',
+						trigger: 'post_created',
+					},
+				},
+			] );
+		} );
 	} );
 } );

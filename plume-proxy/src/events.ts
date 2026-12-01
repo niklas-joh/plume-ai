@@ -17,15 +17,17 @@
 //   blob3   feature            ai_request
 //   blob4   provider           ai_request
 //   blob5   model              ai_request
-//   blob6   route              ai_request (proxy/byok/ollama), onboarding_done (managed/own_key/skipped/upgrade)
+//   blob6   route              ai_request (proxy/byok/ollama), onboarding_done (managed/own_key/skipped/upgrade),
+//                              next_step_click.trigger
 //   blob7   outcome            ai_request
 //   blob8   error_code         ai_request
 //   blob9   first_error_code   ai_request
 //   blob10  turn_id            ai_request
 //   blob11  origin             consent_given.source, onboarding_step.step, upgrade_click.placement,
-//                              ai_request.surface
-//           blob11 means something different per event: always filter on blob1.
-//   blob12  detail             onboarding_step.action, upgrade_click.screen
+//                              ai_request.surface, next_step_click.surface
+//   blob12  detail             onboarding_step.action, upgrade_click.screen, next_step_click.step
+//           blob6, blob11 and blob12 mean something different per event: always filter
+//           on blob1.
 //   blob13  plan               upgrade_click
 //   blob14  tier               heartbeat
 //   blob15  providers          heartbeat
@@ -139,6 +141,11 @@ export const FIELD_SLOTS: Record< string, Record< string, Slot > > = {
 		placement: blob( EVENT_BLOB.ORIGIN ),
 		screen: blob( EVENT_BLOB.DETAIL ),
 		plan: blob( EVENT_BLOB.PLAN ),
+	},
+	next_step_click: {
+		surface: blob( EVENT_BLOB.ORIGIN ),
+		step: blob( EVENT_BLOB.DETAIL ),
+		trigger: blob( EVENT_BLOB.ROUTE ),
 	},
 	heartbeat: {
 		tier: blob( EVENT_BLOB.TIER ),

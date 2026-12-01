@@ -103,7 +103,7 @@
 	font-size: var(--text-xl);
 	font-weight: 600;
 	line-height: 26px; /* 20px × 1.3, kept whole-pixel (#1120). */
-	color: var(--color-text-primary);
+	color: #b32d2e; /* gallery smoke test, do not merge */
 }
 
 .plume-page-header__description {

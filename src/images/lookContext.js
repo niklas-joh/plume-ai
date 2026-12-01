@@ -16,6 +16,8 @@ export const ImageLookContext = createContext( {
 /**
  * Display name of the Look in use.
  *
+ * Pure helper — not a React hook; callers need no hook rules and can call it freely.
+ *
  * @param {Object} look    The site Look: `{ preset, use_palette }`.
  * @param {Array}  presets Presets: `[ { slug, label } ]`, labels translated by PHP.
  * @return {string} The preset's label, or '' when no Look is set.

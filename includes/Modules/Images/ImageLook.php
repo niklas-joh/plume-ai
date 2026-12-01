@@ -48,8 +48,8 @@ final class ImageLook {
 
 	/**
 	 * Maximum characters appended by compose() in the worst case (longest preset passage +
-	 * five full-length palette entries). Keeps ImagesModule::PROMPT_MAX_LENGTH in step with
-	 * the DALL-E 3 provider cap of 4,000 chars.
+	 * five full-length palette entries). ImagesModule::PROMPT_MAX_LENGTH leaves at least this
+	 * much room under 4,000 characters, a cautious ceiling for any image provider.
 	 *
 	 * @since NEXT_VERSION
 	 */

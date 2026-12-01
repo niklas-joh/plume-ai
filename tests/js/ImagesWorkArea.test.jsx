@@ -525,10 +525,10 @@ describe( 'ImagesWorkArea studio layout', () => {
 	} );
 
 	it( 'caps the prompt at plumeData.promptMaxLength', async () => {
-		window.plumeData.promptMaxLength = 4000;
+		window.plumeData.promptMaxLength = 3400;
 		await render();
 		expect( container.querySelector( '.plume-prompt-input' ).maxLength ).toBe(
-			4000
+			3400
 		);
 	} );
 

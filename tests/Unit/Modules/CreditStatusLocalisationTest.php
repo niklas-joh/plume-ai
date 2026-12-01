@@ -144,6 +144,6 @@ class CreditStatusLocalisationTest extends TestCase {
 		$this->assertSame( [], $look['palette'] );
 		$this->assertTrue( $look['canChange'] );
 		$this->assertSame( [], $this->localised['imageSizes'] );
-		$this->assertSame( 4000, $this->localised['promptMaxLength'] );
+		$this->assertSame( ImagesModule::PROMPT_MAX_LENGTH, $this->localised['promptMaxLength'] );
 	}
 }

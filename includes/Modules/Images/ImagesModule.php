@@ -59,9 +59,9 @@ class ImagesModule {
 	/**
 	 * Longest image prompt the REST route accepts, in characters.
 	 *
-	 * DALL-E 3 caps prompts at 4,000 chars. The site Look appends up to
-	 * ImageLook::MAX_LOOK_SUFFIX_LENGTH characters, so this limit leaves the full
-	 * composed prompt within the provider cap.
+	 * The site Look appends up to ImageLook::MAX_LOOK_SUFFIX_LENGTH characters, so with this
+	 * limit the composed prompt stays under 4,000 characters, well within what the current
+	 * image models accept.
 	 *
 	 * @since NEXT_VERSION
 	 */

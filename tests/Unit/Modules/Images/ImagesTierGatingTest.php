@@ -5,6 +5,7 @@ namespace Plume\Tests\Unit\Modules\Images;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Plume\Modules\Images\ImageLook;
 use Plume\Modules\Images\ImagesModule;
 use PHPUnit\Framework\TestCase;
 
@@ -83,10 +84,10 @@ class ImagesTierGatingTest extends TestCase {
 		$this->assertSame( [ '1:1', '16:9', '4:3', '9:16' ], $arg['enum'] );
 	}
 
-	public function test_prompt_arg_is_capped_at_4000_characters(): void {
+	public function test_prompt_arg_is_capped_at_the_prompt_limit(): void {
 		$arg = $this->captured_routes['/images/generate']['args']['prompt'];
 
-		$this->assertSame( 4000, $arg['maxLength'] );
-		$this->assertSame( 4000, ImagesModule::PROMPT_MAX_LENGTH );
+		$this->assertSame( ImagesModule::PROMPT_MAX_LENGTH, $arg['maxLength'] );
+		$this->assertLessThanOrEqual( 4000, ImagesModule::PROMPT_MAX_LENGTH + ImageLook::MAX_LOOK_SUFFIX_LENGTH );
 	}
 }

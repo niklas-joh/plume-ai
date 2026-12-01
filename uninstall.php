@@ -39,8 +39,10 @@ if ( empty( $plume_uploads['error'] ) ) {
 	}
 }
 
-// Content gap counts cache. The plume_% LIKE delete below does not match _transient_plume_*.
+// Content gap and usage breakdown caches. The plume_% LIKE delete below does not match _transient_plume_*.
 delete_transient( 'plume_content_gaps' );
+delete_transient( 'plume_usage_breakdown' );
+delete_transient( 'plume_usage_breakdown_last' );
 
 // Schema::RETRY_TRANSIENT (literal: the plugin autoloader is not loaded here), set while a
 // failed messages.meta upgrade waits to retry.

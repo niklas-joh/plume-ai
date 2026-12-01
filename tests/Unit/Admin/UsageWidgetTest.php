@@ -7,8 +7,11 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\UsageWidget;
+use Plume\Tiers\UsageBreakdown;
 
 class UsageWidgetTest extends TestCase {
+
+	use ProducedBreakdownFixture;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -246,5 +249,117 @@ class UsageWidgetTest extends TestCase {
 
 		$this->assertStringContainsString( 'No credit limit', $output );
 		$this->assertStringNotContainsString( 'plume-progress-track', $output );
+	}
+
+	// ── render() — what this month produced (#1134) ──────────────────────────
+
+	/**
+	 * Stub a registered site without touching the network.
+	 *
+	 * A non-empty token lets UsageTracker reach WorkerConfig on a credit-limit cache
+	 * miss, so the limit is cached here and any request fails the test.
+	 *
+	 * @param string     $tier      Site tier.
+	 * @param array|null $breakdown Value of UsageBreakdown::LAST_GOOD_TRANSIENT, or null for none.
+	 * @param int        $used      Credits used this month.
+	 */
+	private function stub_registered_site( string $tier, ?array $breakdown, int $used = 25 ): void {
+		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
+
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_user_meta' )->alias(
+			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
+		);
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $default = false ) => match ( $key ) {
+				'plume_site_token' => 'test-site-token',
+				'plume_site_tier'  => $tier,
+				default            => $default,
+			}
+		);
+		Functions\when( 'get_transient' )->alias(
+			fn( $key ) => match ( $key ) {
+				UsageBreakdown::LAST_GOOD_TRANSIENT => $breakdown ?? false,
+				'plume_credit_limit_' . $tier       => 100,
+				default                             => false,
+			}
+		);
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\expect( 'wp_remote_get' )->never();
+		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
+		Functions\when( '_n' )->alias( fn( $single, $plural, $n ) => 1 === $n ? $single : $plural );
+		Functions\when( '_x' )->returnArg();
+		Functions\when( 'esc_html' )->returnArg();
+		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'esc_html__' )->returnArg();
+	}
+
+	/**
+	 * @return string Widget HTML.
+	 */
+	private function render_widget(): string {
+		ob_start();
+		UsageWidget::render();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_what_this_month_produced_after_the_reset_date(): void {
+		$this->stub_registered_site( 'free', $this->breakdown(), 92 );
+
+		$output = $this->render_widget();
+		$line   = '<p class="plume-meta-text">This month on this site: 12 drafts, 30 SEO suggestions.</p>';
+
+		$this->assertStringContainsString( $line, $output );
+		$this->assertGreaterThan( strpos( $output, 'Credits reset on' ), strpos( $output, $line ) );
+		$this->assertLessThan( strpos( $output, 'notice-warning' ), strpos( $output, $line ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_produced_line_without_a_cached_breakdown(): void {
+		$this->stub_registered_site( 'free', null );
+
+		$this->assertStringNotContainsString( 'This month on this site', $this->render_widget() );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_produced_line_for_last_months_copy(): void {
+		$last_month = gmdate( 'Y-m', (int) strtotime( 'first day of last month' ) );
+		$this->stub_registered_site( 'free', $this->breakdown( $last_month ) );
+
+		$this->assertStringNotContainsString( 'This month on this site', $this->render_widget() );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_shows_no_produced_line_for_pro_byok(): void {
+		$this->stub_registered_site( 'pro_byok', $this->breakdown() );
+
+		$output = $this->render_widget();
+
+		$this->assertStringContainsString( 'No credit limit', $output );
+		$this->assertStringNotContainsString( 'This month on this site', $output );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_escapes_the_produced_line(): void {
+		$this->stub_registered_site( 'free', $this->breakdown() );
+		Functions\when( 'esc_html' )->alias( fn( $s ) => htmlspecialchars( (string) $s, ENT_QUOTES ) );
+		Functions\when( '__' )->alias( fn( $s ) => 'This month on this site: %s.' === $s ? '<b>%s</b>' : $s );
+
+		$output = $this->render_widget();
+
+		$this->assertStringContainsString( '&lt;b&gt;12 drafts, 30 SEO suggestions&lt;/b&gt;', $output );
+		$this->assertStringNotContainsString( '<b>', $output );
 	}
 }

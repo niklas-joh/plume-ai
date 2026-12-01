@@ -121,6 +121,15 @@ used by `.github/workflows/auto-fix-review-issue.yml` only needs to be
 
 ---
 
+## Writing PRs and messages
+
+- Refer to PRs by number (`#1234`), never by internal plan labels such as `S1` or `E2`. The
+  owner does not know those labels.
+- Never mention the owner's local test environments or staging sites in PR descriptions or
+  messages.
+
+---
+
 ## Release Process
 
 Releases are fully automated via `semantic-release`. Agents must never trigger a release
@@ -130,7 +139,7 @@ without explicit user instruction.
 
 1. All PRs target `main` directly and are merged as **squash merges**.
    The squash commit message = the PR title, which must be a valid Conventional Commit.
-2. `release.yml` runs `npx semantic-release` on a schedule (**Fridays 10:00 UTC**) or by manual dispatch. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the Worker to production on every push to `main` that touches `plume-proxy/`, which is why such PRs are T2.
+2. `release.yml` runs `npx semantic-release` on a schedule (**Fridays 10:00 UTC**) or by manual dispatch. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the **dev** Worker on every push to `main` that touches `plume-proxy/`, which is why such PRs are T2. The production Worker is deployed by `release.yml`.
 3. `semantic-release` reads commit messages since the last `vX.Y.Z` tag to determine
    whether a release is warranted and what version bump to apply:
    - `feat(scope):` → minor bump
@@ -152,6 +161,13 @@ without explicit user instruction.
 - **NEVER push `v*` tags directly.** Tags are created by `semantic-release` during the scheduled release.
 - **NEVER trigger `release.yml`** or any release workflow without explicit user instruction.
 - The `[skip ci]` commit that `semantic-release` pushes back must never be amended or force-pushed.
+
+### Worker deploys
+
+Worker deploys are part of the normal process (dev on merge to `main`, production in
+`release.yml`). Do not warn about them in PR descriptions or messages, and do not ask the
+owner to confirm them. Agents still never run a deploy command or dispatch a deploy workflow
+themselves.
 
 ### PR targets
 

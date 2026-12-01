@@ -14,6 +14,7 @@ import { speak } from '@wordpress/a11y';
 import { __ } from '@wordpress/i18n';
 import InlineDiff from '../../shared/diff/InlineDiff';
 import { htmlToText } from '../../shared/diff/htmlToText';
+import MarkdownContent from '../../shared/MarkdownContent';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import PlumeLogo from '../../shared/PlumeLogo';
 import { isOutOfCreditsError } from '../../shared/credits';
@@ -27,9 +28,21 @@ import {
 	FIXED_SLUGS,
 	MAX_PROMPT_LENGTH,
 	parseReply,
-	stripMarkers,
 } from './blockRequest';
 import './inline-rewrite.css';
+
+// Message replies are Markdown from the model: only this much is rendered.
+const MESSAGE_TAGS = [
+	'p',
+	'strong',
+	'em',
+	'ul',
+	'ol',
+	'li',
+	'code',
+	'a',
+	'br',
+];
 
 const MAX_INSTRUCTION_LENGTH = 500;
 const MAX_COMMENT_LENGTH = 300;
@@ -65,8 +78,6 @@ const INITIAL_STATE = {
 	// Refinements started in this open popover (failed and abandoned ones count).
 	round: 0,
 	comment: '',
-	// Untouched chat reply, kept only for "Use this text instead"; never rendered.
-	raw: '',
 	// The view to return to when a refinement is abandoned or fails.
 	resume: null,
 	// True when the preview shows a refined proposal (announced once).
@@ -87,7 +98,6 @@ const viewOf = ( state ) => ( {
 	status: state.status,
 	after: state.after,
 	message: state.message,
-	raw: state.raw,
 	updated: state.updated,
 } );
 
@@ -132,7 +142,6 @@ function reducer( state, action ) {
 				...state,
 				status: 'preview',
 				after: action.after,
-				raw: '',
 				resume: null,
 				updated: Boolean( action.updated ),
 				note: '',
@@ -146,7 +155,6 @@ function reducer( state, action ) {
 				...state.resume,
 				status: 'preview',
 				resume: null,
-				raw: '',
 				updated: false,
 				note: action.message,
 				announce: action.message,
@@ -157,7 +165,6 @@ function reducer( state, action ) {
 				...state,
 				status: 'message',
 				message: action.message,
-				raw: action.raw ?? '',
 			};
 		case 'error':
 			return { ...state, status: 'error', error: action.error };
@@ -256,9 +263,9 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 	/**
 	 * Turns text that may become the proposal into the next state.
 	 *
-	 * Only parsed rewrite text, or the raw reply the author explicitly chose to
-	 * use, ever gets here; it is sanitised, compared with the original and
-	 * validated before any preview exists. Nothing here touches the block.
+	 * Only parsed rewrite text (a complete marked pair) ever gets here; unmarked
+	 * reply text is never proposed. It is sanitised, compared with the original
+	 * and validated before any preview exists. Nothing here touches the block.
 	 *
 	 * @param {string}  text    Candidate replacement.
 	 * @param {string}  before  The original block content.
@@ -328,8 +335,6 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 									'plume'
 								)
 							: MESSAGE_FALLBACK ),
-					// A cut-off reply is never offered as text.
-					raw: parsed.reason === 'cutoff' ? '' : parsed.raw,
 				} );
 				return;
 			}
@@ -415,18 +420,6 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 			updated: true,
 			fromPreview: state.status === 'preview',
 		} );
-	};
-
-	// The author explicitly chose the unmarked reply: it still goes through
-	// sanitise, the no-change check and validation, then a full diff.
-	const useRawReply = () => {
-		try {
-			dispatch(
-				proposalAction( stripMarkers( state.raw ), state.before, false )
-			);
-		} catch ( e ) {
-			dispatch( { type: 'error', error: e } );
-		}
 	};
 
 	const accept = () => {
@@ -536,13 +529,15 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 								</span>
 							) }
 							{ state.status === 'message' && (
-								<span className="plume-inline-rewrite__message-text">
-									{ state.message }
-								</span>
+								<MarkdownContent
+									className="plume-inline-rewrite__message-text"
+									content={ state.message }
+									allowedTags={ MESSAGE_TAGS }
+								/>
 							) }
 							{ state.status === 'preview' && state.announce && (
 								<span className="screen-reader-text">
-									{ state.announce }
+									{ state.announce.replace( /[*_`#]/g, '' ) }
 								</span>
 							) }
 							{ state.status === 'preview' && state.updated && (
@@ -567,7 +562,6 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 								state={ state }
 								tooLong={ tooLongToRefine }
 								onRetry={ () => dispatch( { type: 'retry' } ) }
-								onUseRaw={ useRawReply }
 								onClose={ () => close( true ) }
 								dispatch={ dispatch }
 								onRefine={ refine }
@@ -749,10 +743,13 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
 		<div className="plume-inline-rewrite__preview">
 			<InlineDiff before={ state.before } after={ state.after } />
 			{ state.note && (
-				<p className="plume-inline-rewrite__response">
-					<strong>{ __( 'Plume replied:', 'plume' ) }</strong>{ ' ' }
-					{ state.note }
-				</p>
+				<div className="plume-inline-rewrite__response">
+					<strong>{ __( 'Plume replied:', 'plume' ) }</strong>
+					<MarkdownContent
+						content={ state.note }
+						allowedTags={ MESSAGE_TAGS }
+					/>
+				</div>
 			) }
 			{ hasInlineFormatting( state.after ) && (
 				<p className="plume-inline-rewrite__note">
@@ -784,9 +781,8 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
  * The buttons under a message reply: nothing was changed, so no Accept.
  *
  * The text itself is in the popover's polite status region. Focus moves to
- * "Try again" because the controls that had it have just unmounted. "Use this
- * text instead" is the author's explicit choice to treat an unmarked reply as
- * the new text; it opens the full diff, and Accept is a second action.
+ * "Try again" because the controls that had it have just unmounted. Unmarked
+ * reply text is never written, and there is no way to promote it to a proposal.
  *
  * @param {Object}   props
  * @param {Object}   props.state     Reducer state.
@@ -794,7 +790,6 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
  * @param {Function} props.dispatch  Reducer dispatch.
  * @param {Function} props.onRefine  Refine submit handler.
  * @param {Function} props.onRetry   Return to the compose step.
- * @param {Function} props.onUseRaw  Use the unmarked reply as a proposal.
  * @param {Function} props.onClose   Close the popover.
  * @return {ReactElement} The buttons and the Refine form.
  */
@@ -804,7 +799,6 @@ function MessageView( {
 	dispatch,
 	onRefine,
 	onRetry,
-	onUseRaw,
 	onClose,
 } ) {
 	const buttons = useRef( null );
@@ -818,11 +812,6 @@ function MessageView( {
 				<Button variant="secondary" onClick={ onRetry }>
 					{ __( 'Try again', 'plume' ) }
 				</Button>
-				{ state.raw !== '' && (
-					<Button variant="secondary" onClick={ onUseRaw }>
-						{ __( 'Use this text instead', 'plume' ) }
-					</Button>
-				) }
 				<Button variant="tertiary" onClick={ onClose }>
 					{ __( 'Close', 'plume' ) }
 				</Button>

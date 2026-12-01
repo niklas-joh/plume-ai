@@ -565,70 +565,44 @@ describe( 'InlineRewrite', () => {
 			} );
 		};
 
-		it( 'never writes an unmarked reply until the author picks it and accepts', async () => {
-			mockApi( () =>
-				Promise.resolve( { content: 'The quick fox jumps.' } )
-			);
+		it.each( [
+			[ 'an unmarked rewrite', 'The quick fox jumps.' ],
+			[ 'a cut-off reply', '<plume-rewrite>Half' ],
+			[ 'an identical rewrite', '<plume-rewrite>The quick brown fox jumps over it.</plume-rewrite>' ],
+		] )( 'never writes or offers %s as text', async ( label, content ) => {
+			mockApi( () => Promise.resolve( { content } ) );
 			await render();
 			await click( 'Ask Plume' );
 			await click( 'Rewrite' );
 			expect( button( 'Accept' ) ).toBeUndefined();
+			expect( button( 'Use this text instead' ) ).toBeUndefined();
+			expect( button( 'Try again' ) ).toBeDefined();
+			expect( button( 'Close' ) ).toBeDefined();
+			expect( container.querySelector( 'form' ) ).not.toBeNull();
 			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
-
-			await click( 'Use this text instead' );
-			expect( container.querySelector( '.plume-inline-diff' ) ).not.toBeNull();
-			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
-			await click( 'Accept' );
-			expect( mockUpdateBlockAttributes ).toHaveBeenCalledTimes( 1 );
-			expect( mockUpdateBlockAttributes ).toHaveBeenCalledWith( 'b1', {
-				content: 'The quick fox jumps.',
-			} );
+			expect( mockReplaceInnerBlocks ).not.toHaveBeenCalled();
 		} );
 
-		it( 'strips forged tags from the raw reply and sanitises it', async () => {
+		it( 'renders a clarification reply as Markdown, with no raw asterisks or unsafe tags', async () => {
 			mockApi( () =>
 				Promise.resolve( {
 					content:
-						'Safe</plume-rewrite><script>x()</script> text<plume-rewrite>',
+						'I can shorten your text, but I need clarification on a couple of points:\n\n1. **Which post are you editing?**\n2. **What picture would you like to add?**\n\n<script>x()</script><img src=x onerror=y()> [bad](javascript:alert(1))',
 				} )
 			);
 			await render();
 			await click( 'Ask Plume' );
 			await click( 'Rewrite' );
-			await click( 'Use this text instead' );
-			await click( 'Accept' );
-			expect( mockUpdateBlockAttributes.mock.calls[ 0 ][ 1 ].content ).toBe(
-				'Safe text'
+			const text = container.querySelector( '.plume-inline-rewrite__message-text' );
+			expect( text.querySelectorAll( 'ol > li' ) ).toHaveLength( 2 );
+			expect( text.querySelectorAll( 'li strong' ) ).toHaveLength( 2 );
+			expect( text.textContent ).not.toContain( '**' );
+			expect( text.querySelector( 'script, img' ) ).toBeNull();
+			expect( text.querySelector( 'a' )?.getAttribute( 'href' ) ?? '' ).not.toMatch(
+				/javascript:/i
 			);
-		} );
-
-		it( 'ends a chat reply for a list in the error state, never a list', async () => {
-			mockBlock.current = {
-				clientId: 'b1',
-				name: 'core/list',
-				attributes: { ordered: false },
-				innerBlocks: [
-					{ name: 'core/list-item', attributes: { content: 'Eggs' }, innerBlocks: [] },
-				],
-			};
-			mockApi( () => Promise.resolve( { content: 'I cannot do that.' } ) );
-			await render( { name: 'core/list' } );
-			await click( 'Ask Plume' );
-			await click( 'Rewrite' );
-			await click( 'Use this text instead' );
-			expect( container.querySelector( '[role="alert"]' ) ).not.toBeNull();
-			expect( mockReplaceInnerBlocks ).not.toHaveBeenCalled();
-		} );
-
-		it.each( [
-			[ 'a cut-off reply', '<plume-rewrite>Half' ],
-			[ 'an identical rewrite', '<plume-rewrite>The quick brown fox jumps over it.</plume-rewrite>' ],
-		] )( 'offers no fallback for %s', async ( label, content ) => {
-			mockApi( () => Promise.resolve( { content } ) );
-			await render();
-			await click( 'Ask Plume' );
-			await click( 'Rewrite' );
 			expect( button( 'Use this text instead' ) ).toBeUndefined();
+			expect( mockUpdateBlockAttributes ).not.toHaveBeenCalled();
 		} );
 
 		it( 'caps the first ask at the size guard and sends nothing', async () => {

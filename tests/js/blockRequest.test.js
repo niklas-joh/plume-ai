@@ -103,7 +103,7 @@ describe( 'buildPrompt', () => {
 		expect( prompt ).toContain(
 			'Example: <plume-rewrite>The new text.</plume-rewrite>'
 		);
-		expect( prompt.trim().endsWith( 'was built.' ) ).toBe( true );
+		expect( prompt.trim().endsWith( 'in one or two plain sentences.' ) ).toBe( true );
 	} );
 
 	it( 'strips marker and source tags from the content', () => {
@@ -152,6 +152,10 @@ describe( 'buildPrompt', () => {
 	] )( 'does not leak internal labels into the prompt %s', ( label, extra ) => {
 		const text = buildPrompt( { content: 'My own words', ...extra } );
 		expect( text ).not.toMatch( /author|original request|proposal|CONTENT/i );
+	} );
+
+	it( 'tells the model it is only editing text and has no images, IDs or tools', () => {
+		expect( prompt ).toContain( 'You are only editing this text' );
 	} );
 
 	it( 'asks for a plain refusal addressed to the user, without naming internals', () => {
@@ -247,15 +251,7 @@ describe( 'stripMarkers hardening', () => {
 	} );
 } );
 
-describe( 'parseReply raw', () => {
-	it( 'keeps the full unmarked reply as raw for the explicit fallback', () => {
-		const reply = 'A shortened paragraph without the tags, '.repeat( 30 );
-		const parsed = parseReply( reply );
-		expect( parsed.kind ).toBe( 'message' );
-		expect( parsed.raw ).toBe( reply );
-		expect( parsed.text.length ).toBeLessThanOrEqual( 600 );
-	} );
-
+describe( 'parseReply echoed example', () => {
 	it( 'treats the echoed worked example as an ordinary rewrite', () => {
 		expect(
 			parseReply( '<plume-rewrite>The new text.</plume-rewrite>' )

@@ -146,3 +146,21 @@
 		align-items: end;
 	}
 }
+
+/* Message replies are rendered Markdown: tidy paragraph and list spacing. */
+.plume-inline-rewrite__message-text > *,
+.plume-inline-rewrite__response > div > * {
+	margin: 0 0 var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__message-text > :last-child,
+.plume-inline-rewrite__response > div > :last-child {
+	margin-bottom: 0;
+}
+
+.plume-inline-rewrite__message-text ol,
+.plume-inline-rewrite__message-text ul,
+.plume-inline-rewrite__response ol,
+.plume-inline-rewrite__response ul {
+	padding-inline-start: var(--space-4, 20px);
+}

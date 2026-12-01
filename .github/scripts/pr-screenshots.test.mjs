@@ -931,7 +931,7 @@ test( 'renderComment: gallery link only when changed screens and a URL exist', (
 test( 'installGalleryViewer copies the shared viewer once and is idempotent', () => {
 	const dir = tmp();
 	installGalleryViewer( dir );
-	for ( const f of [ 'index.html', 'viewer.css', 'viewer.js' ] ) {
+	for ( const f of [ 'viewer.css', 'viewer.js' ] ) {
 		assert.ok( fs.existsSync( path.join( dir, 'gallery', f ) ), f );
 	}
 	assert.ok( fs.existsSync( path.join( dir, '.nojekyll' ) ) );

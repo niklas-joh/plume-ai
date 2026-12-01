@@ -372,6 +372,7 @@ class ChatRestController {
 	 * @since 2.3.0 Response includes credit_status.
 	 * @since 2.3.0 Response includes post_actions (see ChatPostActions::hydrate()), which
 	 *                      are also stored with the reply so they survive a reload.
+	 * @since NEXT_VERSION Split into prepare_turn(), run_turn() and finish_turn(); behaviour unchanged.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success, with credit_status (see CreditStatus::for_user(),
 	 *                           null when the site has no credit limit); 403 if the conversation is not owned by the caller;
@@ -381,12 +382,39 @@ class ChatRestController {
 	 *                           next month UTC) on provider rate-limit; 502 when the provider returns
 	 *                           401/403; 503 with code 'not_registered' while registration is still
 	 *                           completing; 500 on other provider errors or iteration-limit breach.
-	 * @throws ProviderException Re-thrown mid-loop when the Worker's quota is exhausted with no
-	 *                           prior successful iteration to gracefully finish with; caught by
-	 *                           the outer try/catch in this same method, which maps it to a
-	 *                           response rather than letting it escape.
+	 * @throws ProviderException Caught here and mapped to a response (see fail_turn()); it never escapes.
 	 */
 	public function send_message( \WP_REST_Request $request ): \WP_REST_Response {
+		$context = $this->prepare_turn( $request );
+		if ( $context instanceof \WP_REST_Response ) {
+			return $context; // 403 / 422 / 503 exactly as before; the observer is not opened.
+		}
+
+		$observer = $this->make_turn_observer( $request );
+		$observer->on_run_open( $context );
+
+		try {
+			$result  = $this->run_turn( $context, $observer );
+			$payload = $this->finish_turn( $context, $result );
+			$observer->on_done( $payload, $result->turn_status );
+			return rest_ensure_response( $payload );
+		} catch ( ProviderException $e ) {
+			return $this->fail_turn( $context, $e, $observer );
+		}
+	}
+
+	/**
+	 * Check the request and resolve everything the turn needs before the provider is called.
+	 *
+	 * Rejects with the same 403 / 422 / 503 responses as before. On success the user
+	 * message is already stored, so a caller that does not complete the turn must
+	 * delete it (see fail_turn()). Never calls the provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return TurnContext|\WP_REST_Response The resolved turn, or the rejection to return as is.
+	 */
+	private function prepare_turn( \WP_REST_Request $request ): TurnContext|\WP_REST_Response {
 		$conv_id        = (int) $request->get_param( 'id' );
 		$content        = $request->get_param( 'content' );
 		$provider_param = $request->get_param( 'provider' );
@@ -518,228 +546,326 @@ class ChatRestController {
 			}
 		}
 
-		try {
-			$tools_full = $provider->supports_tools()
-				? $this->tool_registry->get_for_provider( $provider_slug )
-				: [];
+		return new TurnContext(
+			conv_id:         $conv_id,
+			user_id:         $user_id,
+			user_message_id: $user_message_id,
+			store:           $store,
+			provider:        $provider,
+			provider_slug:   $provider_slug,
+			model:           $model,
+			surface:         $surface,
+			system:          $system,
+			messages:        $messages,
+		);
+	}
 
-			$max_iterations           = self::MAX_TOOL_ITERATIONS;
-			$iteration                = 0;
-			$final_response           = null;
-			$pending_plan             = null;
-			$pending_plan_message     = '';
-			$tools_called             = [];
-			$post_actions             = [];
-			$force_submit_content     = false;
-			$credits_accumulated      = 0;
-			$prompt_tokens_total      = 0;
-			$completion_tokens_total  = 0;
-			$last_successful_response = null;
-			// Groups every provider call of this turn in the opt-in usage events ('' while inactive).
-			$turn_id = Telemetry::new_turn_id();
+	/**
+	 * Run the provider and tool loop of a turn, up to MAX_TOOL_ITERATIONS calls.
+	 *
+	 * Reports each tool and each loop continuation to the observer. S3b replaces the
+	 * `$provider->complete()` call with `stream()`, which feeds on_text_delta(), and
+	 * adds `step.progress` and the should_stop() poll.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnContext  $context  What prepare_turn() resolved.
+	 * @param TurnObserver $observer Receives the steps of the turn.
+	 * @return TurnResult
+	 * @throws ProviderException Any provider failure except the graceful mid-loop
+	 *                           credit-limit exit; send_message() maps it to a response.
+	 */
+	private function run_turn( TurnContext $context, TurnObserver $observer ): TurnResult {
+		$provider      = $context->provider;
+		$provider_slug = $context->provider_slug;
+		$model         = $context->model;
+		$surface       = $context->surface;
+		$system        = $context->system;
+		$user_id       = $context->user_id;
+		// Extended per iteration; $context->messages is the original history.
+		$messages = $context->messages;
 
-			while ( $iteration < $max_iterations ) {
-				++$iteration;
+		$tools_full = $provider->supports_tools()
+			? $this->tool_registry->get_for_provider( $provider_slug )
+			: [];
 
-				// plan_update stages a draft awaiting its content on the previous iteration —
-				// restrict this iteration to submit_post_content only, so the model's full
-				// output-token budget goes to the post body instead of being shared with
-				// anything else. force_tool_use then guarantees it is what gets called.
-				$tools                = $force_submit_content
-					? $this->restrict_tools_to( $tools_full, $provider_slug, [ 'submit_post_content' ] )
-					: $this->strip_single_use_tools( $tools_full, $provider_slug, $tools_called );
-				$force_submit_content = false;
+		$max_iterations           = self::MAX_TOOL_ITERATIONS;
+		$iteration                = 0;
+		$final_response           = null;
+		$pending_plan             = null;
+		$pending_plan_message     = '';
+		$tools_called             = [];
+		$post_actions             = [];
+		$force_submit_content     = false;
+		$credits_accumulated      = 0;
+		$prompt_tokens_total      = 0;
+		$completion_tokens_total  = 0;
+		$last_successful_response = null;
+		$turn_status              = TurnResult::COMPLETE;
+		// Groups every provider call of this turn in the opt-in usage events ('' while inactive).
+		$turn_id = Telemetry::new_turn_id();
 
-				$req = new CompletionRequest(
-					messages:       $messages,
-					system:         $system,
-					model:          $model,
-					metadata:       [
-						'feature' => 'chat',
-						'post_id' => null,
-						'turn_id' => $turn_id,
-						'surface' => $surface,
-					],
-					tools:          $tools,
-					force_tool_use: ! empty( $tools ),
-					max_tokens:     8192,
-				);
+		while ( $iteration < $max_iterations ) {
+			++$iteration;
 
-				try {
-					$response = $provider->complete( $req );
-				} catch ( ProviderException $e ) {
-					// The Worker's monthly credit quota was exhausted mid-loop (surfaces as a
-					// ProviderException carrying ProxyClient's 'rate_limit_exceeded' WP_Error
-					// code — complete()'s return type is CompletionResponse only, so this can
-					// never come back as is_wp_error( $response ) instead). If at least one
-					// earlier iteration this turn already succeeded (and was billed), don't hard
-					// error — finish gracefully with what's already been done, the same way the
-					// MAX_TOOL_ITERATIONS-exhaustion fallback below handles running out of steps.
-					// The iteration cap already bounds worst-case cost per turn, so this is purely
-					// about how the loop exits, not a new spending allowance: no further (billed)
-					// call is made. On the very first iteration there's nothing to gracefully wrap
-					// up, or for any other exception, rethrow so the existing outer catch block
-					// (status mapping, Retry-After, etc.) handles it exactly as before.
-					if ( 'rate_limit_exceeded' === $e->get_error_code() && null !== $last_successful_response ) {
-						$limit_message  = __( "I've reached this turn's usage limit while working on your request. Here's what I was able to complete before stopping.", 'plume' );
-						$final_response = $last_successful_response->with_text( $limit_message );
-						break;
-					}
-					throw $e;
-				}
+			// plan_update stages a draft awaiting its content on the previous iteration —
+			// restrict this iteration to submit_post_content only, so the model's full
+			// output-token budget goes to the post body instead of being shared with
+			// anything else. force_tool_use then guarantees it is what gets called.
+			$tools                = $force_submit_content
+				? $this->restrict_tools_to( $tools_full, $provider_slug, [ 'submit_post_content' ] )
+				: $this->strip_single_use_tools( $tools_full, $provider_slug, $tools_called );
+			$force_submit_content = false;
 
-				// Every successful call this turn is billed by the Worker on its own usage
-				// (see plume-proxy/src/index.ts::handleChatProxy) — sum across all iterations
-				// so the totals logged and returned below match what was actually spent.
-				$credits_accumulated     += $response->credits_charged;
-				$prompt_tokens_total     += $response->prompt_tokens;
-				$completion_tokens_total += $response->completion_tokens;
-				$last_successful_response = $response;
-
-				// Bare text response — happens when tools are not supported by the provider.
-				if ( ! $response->is_tool_call() ) {
-					$final_response = $response;
-					break;
-				}
-
-				// Collect ALL tool calls from the raw response (providers may request multiple in one turn).
-				$all_tool_uses = $this->extract_tool_calls( $response, $provider_slug );
-
-				// Detect chat_response tool — the model's exit signal.
-				$chat_response_tu = null;
-				foreach ( $all_tool_uses as $tu ) {
-					if ( 'chat_response' === $tu['name'] ) {
-						$chat_response_tu = $tu;
-						break;
-					}
-				}
-
-				// Execute all non-chat_response tools and collect results.
-				$tool_results = [];
-				foreach ( $all_tool_uses as $tu ) {
-					if ( 'chat_response' === $tu['name'] ) {
-						continue;
-					}
-					$tool_name                 = $tu['name'];
-					$result                    = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
-					$tool_results[ $tu['id'] ] = $result;
-					$tools_called[]            = $tool_name;
-					$post_action               = ChatPostActions::from_tool_result( $tool_name, $result );
-					if ( null !== $post_action ) {
-						$post_actions[] = $post_action;
-					}
-
-					$status = $result['status'] ?? '';
-					if ( 'awaiting_content' === $status ) {
-						// plan_update staged a draft — force submit_post_content next iteration
-						// so the model's full budget goes to the post body, not shared reasoning.
-						$force_submit_content = true;
-					} elseif ( 'pending_approval' === $status ) {
-						$pending_plan = $result;
-					}
-
-					// submit_post_content's own input has no `analysis` field — the one captured
-					// on plan_update's earlier awaiting_content call is deliberately preserved.
-					if ( in_array( $status, [ 'awaiting_content', 'pending_approval' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
-						$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
-					}
-				}
-
-				// If the model included chat_response, use its message as the final text and exit.
-				if ( null !== $chat_response_tu ) {
-					$final_response = $response->with_text( $chat_response_tu['input']['message'] ?? '' );
-					break;
-				}
-
-				// Safety net for models that omit `analysis` on plan_update/plan_post, or for
-				// legacy tool-call fixtures/providers that don't send it.
-				if ( null !== $pending_plan ) {
-					$message        = '' !== $pending_plan_message
-						? $pending_plan_message
-						: __( "I've prepared the changes for your review.", 'plume' );
-					$final_response = $response->with_text( $message );
-					break;
-				}
-
-				$messages = $this->append_tool_exchange( $messages, $provider_slug, $response, $tool_results );
-			}
-
-			if ( null === $final_response ) {
-				// $last_successful_response is guaranteed set here: MAX_TOOL_ITERATIONS > 0
-				// means the loop body always runs at least once, and reaching this fallback
-				// (final_response still null) means no break fired, so every iteration up to
-				// and including the last one completed the try block and reached line ~475.
-				$limit_message  = \__( 'The assistant reached the maximum number of steps without finishing. Please try rephrasing your request or breaking it into smaller tasks.', 'plume' );
-				$final_response = $last_successful_response->with_text( $limit_message );
-			}
-
-			// Log the sum of the Worker's per-iteration charges exactly once per user message,
-			// after all tool-call iterations are complete. Every iteration was already billed
-			// individually by the Worker (see plume-proxy/src/index.ts::handleChatProxy); this
-			// keeps WordPress's local dashboard-mirror counter (UsageTracker — purely cosmetic,
-			// the Worker's KV ledger remains the sole authoritative source) in sync with the
-			// real total. ProxyClient::chat() skips logging for 'chat' so this is the only
-			// place that writes it.
-			UsageTracker::log_usage( $credits_accumulated, $user_id );
-
-			$post_actions = ChatPostActions::dedupe( $post_actions );
-			$message_id   = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, ChatPostActions::to_meta( $post_actions ) );
-
-			// Remember which plan this conversation is currently awaiting approval on
-			// so a page reload (or another device) can re-open the review drawer. The
-			// plan transient remains the source of truth; this pointer just records
-			// its id and self-heals in get_pending_plan when the plan is gone.
-			if ( null !== $pending_plan && ! empty( $pending_plan['id'] ) ) {
-				\set_transient(
-					self::conv_pending_plan_key( $user_id, $conv_id ),
-					$pending_plan['id'],
-					HOUR_IN_SECONDS
-				);
-				ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
-			}
-
-			return rest_ensure_response(
-				[
-					'content'           => $final_response->content,
-					'model'             => $final_response->model,
-					'model_label'       => ModelLabels::for_id( (string) $final_response->model ),
-					'credits'           => $credits_accumulated,
-					'prompt_tokens'     => $prompt_tokens_total,
-					'completion_tokens' => $completion_tokens_total,
-					'pending_plan'      => $pending_plan,
-					'tools_called'      => \array_values( \array_unique( $tools_called ) ),
-					// Same shape as a reloaded message's post_actions (see get_messages()).
-					'post_actions'      => ChatPostActions::hydrate( $post_actions, $user_id ),
-					// Read after log_usage() above, so it already counts this turn.
-					'credit_status'     => CreditStatus::for_user( $user_id ),
-				]
-			);
-		} catch ( ProviderException $e ) {
-			// The turn produced no answer, so drop the question it stored: the client
-			// offers Retry, which would otherwise store it twice, and a reload would
-			// show a question with no reply.
-			$store->delete_message( $conv_id, $user_message_id );
-
-			$provider_status = $e->get_http_status();
-			// Never forward a provider 401/403 as-is — it would look like a WP auth failure to the client.
-			// Map those (and anything outside 4xx/5xx) to 502.
-			if ( in_array( $provider_status, [ 401, 403 ], true ) || $provider_status < 400 || $provider_status >= 600 ) {
-				$status = 502;
-			} else {
-				$status = $provider_status;
-			}
-			$response = new \WP_REST_Response(
-				[
-					'message' => $e->getMessage(),
-					'code'    => '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error',
+			$req = new CompletionRequest(
+				messages:       $messages,
+				system:         $system,
+				model:          $model,
+				metadata:       [
+					'feature' => 'chat',
+					'post_id' => null,
+					'turn_id' => $turn_id,
+					'surface' => $surface,
 				],
-				$status
+				tools:          $tools,
+				force_tool_use: ! empty( $tools ),
+				max_tokens:     8192,
 			);
-			if ( 429 === $status ) {
-				$response->header( 'Retry-After', (string) max( 0, UsageTracker::get_reset_at()->getTimestamp() - time() ) );
+
+			try {
+				$response = $provider->complete( $req );
+			} catch ( ProviderException $e ) {
+				// The Worker's monthly credit quota was exhausted mid-loop (surfaces as a
+				// ProviderException carrying ProxyClient's 'rate_limit_exceeded' WP_Error
+				// code — complete()'s return type is CompletionResponse only, so this can
+				// never come back as is_wp_error( $response ) instead). If at least one
+				// earlier iteration this turn already succeeded (and was billed), don't hard
+				// error — finish gracefully with what's already been done, the same way the
+				// MAX_TOOL_ITERATIONS-exhaustion fallback below handles running out of steps.
+				// The iteration cap already bounds worst-case cost per turn, so this is purely
+				// about how the loop exits, not a new spending allowance: no further (billed)
+				// call is made. On the very first iteration there's nothing to gracefully wrap
+				// up, or for any other exception, rethrow so the existing outer catch block
+				// (status mapping, Retry-After, etc.) handles it exactly as before.
+				if ( 'rate_limit_exceeded' === $e->get_error_code() && null !== $last_successful_response ) {
+					$limit_message  = __( "I've reached this turn's usage limit while working on your request. Here's what I was able to complete before stopping.", 'plume' );
+					$final_response = $last_successful_response->with_text( $limit_message );
+					$turn_status    = TurnResult::CREDIT_LIMIT;
+					break;
+				}
+				throw $e;
 			}
-			return $response;
+
+			// Every successful call this turn is billed by the Worker on its own usage
+			// (see plume-proxy/src/index.ts::handleChatProxy) — sum across all iterations
+			// so the totals logged and returned below match what was actually spent.
+			$credits_accumulated     += $response->credits_charged;
+			$prompt_tokens_total     += $response->prompt_tokens;
+			$completion_tokens_total += $response->completion_tokens;
+			$last_successful_response = $response;
+
+			// Bare text response — happens when tools are not supported by the provider.
+			if ( ! $response->is_tool_call() ) {
+				$final_response = $response;
+				break;
+			}
+
+			// Collect ALL tool calls from the raw response (providers may request multiple in one turn).
+			$all_tool_uses = $this->extract_tool_calls( $response, $provider_slug );
+
+			// Detect chat_response tool — the model's exit signal.
+			$chat_response_tu = null;
+			foreach ( $all_tool_uses as $tu ) {
+				if ( 'chat_response' === $tu['name'] ) {
+					$chat_response_tu = $tu;
+					break;
+				}
+			}
+
+			// Execute all non-chat_response tools and collect results.
+			$tool_results = [];
+			foreach ( $all_tool_uses as $tu ) {
+				if ( 'chat_response' === $tu['name'] ) {
+					continue;
+				}
+				$tool_name = $tu['name'];
+				$observer->on_step_start( $iteration, $tool_name );
+				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
+				$observer->on_step_end( $iteration, $tool_name, ! isset( $result['error'] ) );
+				$tool_results[ $tu['id'] ] = $result;
+				$tools_called[]            = $tool_name;
+				$post_action               = ChatPostActions::from_tool_result( $tool_name, $result );
+				if ( null !== $post_action ) {
+					$post_actions[] = $post_action;
+				}
+
+				$status = $result['status'] ?? '';
+				if ( 'awaiting_content' === $status ) {
+					// plan_update staged a draft — force submit_post_content next iteration
+					// so the model's full budget goes to the post body, not shared reasoning.
+					$force_submit_content = true;
+				} elseif ( 'pending_approval' === $status ) {
+					$pending_plan = $result;
+				}
+
+				// submit_post_content's own input has no `analysis` field — the one captured
+				// on plan_update's earlier awaiting_content call is deliberately preserved.
+				if ( in_array( $status, [ 'awaiting_content', 'pending_approval' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
+					$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
+				}
+			}
+
+			// If the model included chat_response, use its message as the final text and exit.
+			if ( null !== $chat_response_tu ) {
+				$final_response = $response->with_text( $chat_response_tu['input']['message'] ?? '' );
+				break;
+			}
+
+			// Safety net for models that omit `analysis` on plan_update/plan_post, or for
+			// legacy tool-call fixtures/providers that don't send it.
+			if ( null !== $pending_plan ) {
+				$message        = '' !== $pending_plan_message
+					? $pending_plan_message
+					: __( "I've prepared the changes for your review.", 'plume' );
+				$final_response = $response->with_text( $message );
+				break;
+			}
+
+			$messages = $this->append_tool_exchange( $messages, $provider_slug, $response, $tool_results );
+			// The loop continues, so any text already shown was not the reply.
+			$observer->on_text_reset();
 		}
+
+		if ( null === $final_response ) {
+			// $last_successful_response is guaranteed set here: MAX_TOOL_ITERATIONS > 0
+			// means the loop body always runs at least once, and reaching this fallback
+			// (final_response still null) means no break fired, so every iteration up to
+			// and including the last one received a provider response.
+			$limit_message  = \__( 'The assistant reached the maximum number of steps without finishing. Please try rephrasing your request or breaking it into smaller tasks.', 'plume' );
+			$final_response = $last_successful_response->with_text( $limit_message );
+			$turn_status    = TurnResult::STEP_LIMIT;
+		}
+
+		return new TurnResult(
+			final_response:    $final_response,
+			pending_plan:      $pending_plan,
+			tools_called:      $tools_called,
+			post_actions:      $post_actions,
+			credits:           $credits_accumulated,
+			prompt_tokens:     $prompt_tokens_total,
+			completion_tokens: $completion_tokens_total,
+			turn_status:       $turn_status,
+		);
+	}
+
+	/**
+	 * Store the reply and log the turn's usage.
+	 *
+	 * The returned array is the JSON body of send_message() and, unchanged, the
+	 * `done` payload of the streaming mode (spec §4), `post_actions` included.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnContext $context What prepare_turn() resolved.
+	 * @param TurnResult  $result  What run_turn() produced.
+	 * @return array<string, mixed>
+	 */
+	private function finish_turn( TurnContext $context, TurnResult $result ): array {
+		$store                   = $context->store;
+		$conv_id                 = $context->conv_id;
+		$user_id                 = $context->user_id;
+		$final_response          = $result->final_response;
+		$pending_plan            = $result->pending_plan;
+		$tools_called            = $result->tools_called;
+		$post_actions            = $result->post_actions;
+		$credits_accumulated     = $result->credits;
+		$prompt_tokens_total     = $result->prompt_tokens;
+		$completion_tokens_total = $result->completion_tokens;
+
+		// Log the sum of the Worker's per-iteration charges exactly once per user message,
+		// after all tool-call iterations are complete. Every iteration was already billed
+		// individually by the Worker (see plume-proxy/src/index.ts::handleChatProxy); this
+		// keeps WordPress's local dashboard-mirror counter (UsageTracker — purely cosmetic,
+		// the Worker's KV ledger remains the sole authoritative source) in sync with the
+		// real total. ProxyClient::chat() skips logging for 'chat' so this is the only
+		// place that writes it.
+		UsageTracker::log_usage( $credits_accumulated, $user_id );
+
+		$post_actions = ChatPostActions::dedupe( $post_actions );
+		$message_id   = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, ChatPostActions::to_meta( $post_actions ) );
+
+		// Remember which plan this conversation is currently awaiting approval on
+		// so a page reload (or another device) can re-open the review drawer. The
+		// plan transient remains the source of truth; this pointer just records
+		// its id and self-heals in get_pending_plan when the plan is gone.
+		if ( null !== $pending_plan && ! empty( $pending_plan['id'] ) ) {
+			\set_transient(
+				self::conv_pending_plan_key( $user_id, $conv_id ),
+				$pending_plan['id'],
+				HOUR_IN_SECONDS
+			);
+			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
+		}
+
+		return [
+			'content'           => $final_response->content,
+			'model'             => $final_response->model,
+			'model_label'       => ModelLabels::for_id( (string) $final_response->model ),
+			'credits'           => $credits_accumulated,
+			'prompt_tokens'     => $prompt_tokens_total,
+			'completion_tokens' => $completion_tokens_total,
+			'pending_plan'      => $pending_plan,
+			'tools_called'      => \array_values( \array_unique( $tools_called ) ),
+			// Same shape as a reloaded message's post_actions (see get_messages()).
+			'post_actions'      => ChatPostActions::hydrate( $post_actions, $user_id ),
+			// Read after log_usage() above, so it already counts this turn.
+			'credit_status'     => CreditStatus::for_user( $user_id ),
+		];
+	}
+
+	/**
+	 * Turn a provider failure into the JSON error response and report it to the observer.
+	 *
+	 * Removes the user message prepare_turn() stored, so a failed turn leaves no
+	 * unanswered message behind.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnContext       $context  What prepare_turn() resolved.
+	 * @param ProviderException $e        The provider failure.
+	 * @param TurnObserver      $observer Receives the error.
+	 * @return \WP_REST_Response
+	 */
+	private function fail_turn( TurnContext $context, ProviderException $e, TurnObserver $observer ): \WP_REST_Response {
+		$store           = $context->store;
+		$conv_id         = $context->conv_id;
+		$user_message_id = $context->user_message_id;
+
+		// The turn produced no answer, so drop the question it stored: the client
+		// offers Retry, which would otherwise store it twice, and a reload would
+		// show a question with no reply.
+		$store->delete_message( $conv_id, $user_message_id );
+
+		$provider_status = $e->get_http_status();
+		// Never forward a provider 401/403 as-is — it would look like a WP auth failure to the client.
+		// Map those (and anything outside 4xx/5xx) to 502.
+		if ( in_array( $provider_status, [ 401, 403 ], true ) || $provider_status < 400 || $provider_status >= 600 ) {
+			$status = 502;
+		} else {
+			$status = $provider_status;
+		}
+		$code        = '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error';
+		$response    = new \WP_REST_Response(
+			[
+				'message' => $e->getMessage(),
+				'code'    => $code,
+			],
+			$status
+		);
+		$retry_after = null;
+		if ( 429 === $status ) {
+			$retry_after = max( 0, UsageTracker::get_reset_at()->getTimestamp() - time() );
+			$response->header( 'Retry-After', (string) $retry_after );
+		}
+		$observer->on_error( $code, $e->getMessage(), $status, $retry_after );
+		return $response;
 	}
 
 	/**
@@ -971,6 +1097,17 @@ class ChatRestController {
 	 */
 	protected function make_voice_injector(): VoiceInjector {
 		return new VoiceInjector();
+	}
+
+	/**
+	 * Observer of one turn — overridable in tests.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return TurnObserver
+	 */
+	protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- S3b negotiates the response mode on its Accept header.
+		return new NullTurnObserver();
 	}
 
 	// ── Private helpers ───────────────────────────────────────────────────────

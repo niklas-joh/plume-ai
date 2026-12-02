@@ -1,0 +1,166 @@
+/*
+ * Ask Plume popover in the block toolbar. The popover renders outside
+ * .plume-editor-sidebar, the only place editor tokens are declared, so every
+ * token carries a fallback. Mobile first: the default is the narrow layout.
+ */
+.plume-inline-rewrite .components-popover__content {
+	width: min(90vw, 360px);
+	max-height: 70vh;
+	overflow-y: auto;
+}
+
+.plume-inline-rewrite__content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3, 12px);
+	padding: var(--space-3, 12px);
+}
+
+.plume-inline-rewrite__compose,
+.plume-inline-rewrite__preview,
+.plume-inline-rewrite__error {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3, 12px);
+}
+
+.plume-inline-rewrite__actions,
+.plume-inline-rewrite__buttons,
+.plume-inline-rewrite__form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__loading {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__note {
+	margin: 0;
+	font-size: var(--text-xs, 12px);
+	color: var(--color-text-secondary, #50575e);
+}
+
+.plume-inline-rewrite .components-button {
+	justify-content: center;
+}
+
+.plume-inline-rewrite__toggle .plume-logo {
+	width: 24px;
+	height: 24px;
+}
+
+@media (pointer: coarse) {
+
+	.plume-inline-rewrite .components-button,
+	.plume-inline-rewrite .components-text-control__input {
+		min-height: var(--plume-tap-target, 44px);
+	}
+
+	.plume-inline-rewrite__toggle {
+		min-width: var(--plume-tap-target, 44px);
+		min-height: var(--plume-tap-target, 44px);
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-inline-rewrite__actions,
+	.plume-inline-rewrite__buttons,
+	.plume-inline-rewrite__form {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: flex-end;
+	}
+
+	.plume-inline-rewrite__form .components-base-control {
+		flex: 1;
+	}
+}
+
+.plume-inline-rewrite__live {
+	overflow-wrap: anywhere;
+	max-height: 40vh;
+	overflow-y: auto;
+}
+
+/* Polite live region: always rendered, so it takes no space until it has text. */
+.plume-inline-rewrite__live:empty {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.plume-inline-rewrite__working {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__message {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__response {
+	margin: 0;
+	overflow-wrap: anywhere;
+	max-height: 30vh;
+	overflow-y: auto;
+}
+
+/*
+ * Refine: a grid, not flex. Narrow: label, field and Send each fill the row and
+ * share the left edge of the buttons above. From 783px the field and Send sit
+ * on one row; the field takes the rest of the width.
+ */
+.plume-inline-rewrite__refine {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-2, 8px);
+	justify-items: stretch;
+}
+
+.plume-inline-rewrite__refine .components-base-control {
+	margin: 0;
+	width: 100%;
+	min-width: 0;
+}
+
+.plume-inline-rewrite__refine .components-text-control__input {
+	width: 100%;
+	box-sizing: border-box;
+}
+
+@media (min-width: 783px) {
+
+	.plume-inline-rewrite__refine {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: end;
+	}
+}
+
+/* Message replies are rendered Markdown: tidy paragraph and list spacing. */
+.plume-inline-rewrite__message-text > *,
+.plume-inline-rewrite__response > div > * {
+	margin: 0 0 var(--space-2, 8px);
+}
+
+.plume-inline-rewrite__message-text > :last-child,
+.plume-inline-rewrite__response > div > :last-child {
+	margin-bottom: 0;
+}
+
+.plume-inline-rewrite__message-text ol,
+.plume-inline-rewrite__message-text ul,
+.plume-inline-rewrite__response ol,
+.plume-inline-rewrite__response ul {
+	padding-inline-start: var(--space-4, 20px);
+}

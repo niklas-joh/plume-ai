@@ -11,6 +11,7 @@ use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\NullTurnObserver;
 use Plume\Modules\Chat\TurnContext;
 use Plume\Modules\Chat\TurnObserver;
+use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
@@ -340,5 +341,146 @@ class ChatRestControllerTurnTest extends TestCase {
 		$method     = new \ReflectionMethod( $controller, 'make_turn_observer' );
 
 		$this->assertInstanceOf( NullTurnObserver::class, $method->invoke( $controller, new \WP_REST_Request( 'POST' ) ) );
+	}
+
+	/**
+	 * Sends a message with a surface and context post, recording what reached the provider.
+	 *
+	 * @param string                $surface  Surface param ('' for none).
+	 * @param CompletionResponse[]  $script   Provider replies, in order.
+	 * @param array<int, array>     $tools    What the tool registry returns.
+	 * @return array{requests: CompletionRequest[], instructions: string[], response: \WP_REST_Response}
+	 */
+	private function send_recorded( string $surface, array $script, array $tools ): array {
+		$requests     = [];
+		$instructions = [];
+
+		$this->tool_registry = $this->createMock( ToolRegistry::class );
+		$this->tool_registry->method( 'get_for_provider' )->willReturn( $tools );
+
+		$provider = $this->createMock( ProviderInterface::class );
+		$provider->method( 'is_available' )->willReturn( true );
+		$provider->method( 'supports_tools' )->willReturn( true );
+		$provider->method( 'complete' )->willReturnCallback(
+			static function ( CompletionRequest $req ) use ( &$requests, &$script ) {
+				$requests[] = $req;
+				return array_shift( $script );
+			}
+		);
+
+		$factory = $this->createMock( ProviderFactory::class );
+		$factory->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+		$factory->method( 'make' )->willReturn( $provider );
+
+		// The instruction handed to the voice injector is the part that differs per surface.
+		$voice = $this->createMock( VoiceInjector::class );
+		$voice->method( 'build_system_prompt' )->willReturnCallback(
+			static function ( string $instruction ) use ( &$instructions ): string {
+				$instructions[] = $instruction;
+				return $instruction;
+			}
+		);
+
+		$controller = new class( $this->tool_registry, $this->tool_executor, $this->store(), $factory, $voice, $this->observer ) extends ChatRestController {
+			public function __construct(
+				ToolRegistry $tr,
+				ToolExecutor $te,
+				private ConversationStore $store_override,
+				private ProviderFactory $factory_override,
+				private VoiceInjector $voice_override,
+				private TurnObserver $observer_override,
+			) {
+				parent::__construct( $tr, $te );
+			}
+			protected function make_store(): ConversationStore {
+				return $this->store_override;
+			}
+			protected function make_provider_factory(): ProviderFactory {
+				return $this->factory_override;
+			}
+			protected function current_tier(): string {
+				return 'free';
+			}
+			protected function make_voice_injector(): VoiceInjector {
+				return $this->voice_override;
+			}
+			protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver {
+				return $this->observer_override;
+			}
+		};
+
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_url_params( [ 'id' => '10' ] );
+		$request->set_body_params(
+			[
+				'content'         => 'Shorten this',
+				'provider'        => 'claude',
+				'model'           => '',
+				'surface'         => $surface,
+				'context_post_id' => 55,
+			]
+		);
+
+		// Sent first: the closures fill $requests and $instructions while it runs.
+		$response = $controller->send_message( $request );
+
+		return [
+			'requests'     => $requests,
+			'instructions' => $instructions,
+			'response'     => $response,
+		];
+	}
+
+	public function test_editor_block_is_a_toolless_text_edit_in_one_call(): void {
+		Functions\expect( 'get_post' )->never();
+
+		$out = $this->send_recorded(
+			'editor_block',
+			[ $this->text( '[plume-rewrite]Shorter.[/plume-rewrite]' ) ],
+			[ [ 'name' => 'plan_update' ] ]
+		);
+
+		$this->assertCount( 1, $out['requests'], 'One provider call, no tool loop.' );
+		$req = $out['requests'][0];
+		$this->assertSame( [], $req->tools );
+		$this->assertFalse( $req->force_tool_use );
+		$this->assertSame( 'chat', $req->metadata['feature'] );
+		$this->assertSame( 'editor_block', $req->metadata['surface'] );
+		$this->assertStringContainsString( 'text editor', $req->system );
+		$this->assertStringNotContainsString( 'plan_update', $req->system );
+		// context_post_id is ignored: no get_post (expectation above) and no extra system text.
+		$this->assertStringNotContainsString( 'Current context', $req->system );
+		$this->assertStringNotContainsString( 'get_post_content', $req->system );
+		$this->assertSame( 200, $out['response']->get_status() );
+		$this->assertSame( '[plume-rewrite]Shorter.[/plume-rewrite]', $out['response']->data['content'] );
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function chat_surfaces(): array {
+		return [
+			'no surface'  => [ '' ],
+			'admin chat'  => [ 'admin_chat' ],
+			'editor chat' => [ 'editor_chat' ],
+		];
+	}
+
+	/**
+	 * @dataProvider chat_surfaces
+	 */
+	public function test_every_other_surface_keeps_its_tools_and_tool_rule( string $surface ): void {
+		Functions\when( 'get_post' )->justReturn( false );
+
+		$out = $this->send_recorded(
+			$surface,
+			[ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ],
+			[ [ 'name' => 'chat_response' ] ]
+		);
+
+		$req = $out['requests'][0];
+		$this->assertNotSame( [], $req->tools );
+		$this->assertTrue( $req->force_tool_use );
+		$this->assertStringContainsString( 'Tool rule:', $req->system );
+		$this->assertStringContainsString( 'plan_update', $req->system );
+		$this->assertStringNotContainsString( 'text editor', $req->system );
 	}
 }

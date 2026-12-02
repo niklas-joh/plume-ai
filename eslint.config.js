@@ -58,12 +58,17 @@ module.exports = [
 			// `@wordpress/*` import is not a declared dependency.
 			// `@wordpress/element` is declared, so it is deliberately absent.
 			'import/core-modules': [
+				'@wordpress/a11y',
 				'@wordpress/api-fetch',
+				'@wordpress/block-editor',
+				'@wordpress/blocks',
 				'@wordpress/commands',
 				'@wordpress/components',
+				'@wordpress/compose',
 				'@wordpress/data',
 				'@wordpress/date',
 				'@wordpress/edit-post',
+				'@wordpress/hooks',
 				'@wordpress/i18n',
 				'@wordpress/plugins',
 			],

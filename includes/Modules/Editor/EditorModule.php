@@ -50,6 +50,15 @@ class EditorModule {
 
 		wp_set_script_translations( 'plume-editor', 'plume', PLUME_DIR . 'languages' );
 
+		/**
+		 * Filters whether Ask Plume appears in the block toolbar.
+		 *
+		 * @since NEXT_VERSION
+		 *
+		 * @param bool $enabled Whether the toolbar button is shown. Default true.
+		 */
+		$inline_rewrite = (bool) apply_filters( 'plume_inline_rewrite', true );
+
 		wp_localize_script(
 			'plume-editor',
 			'plumeData',
@@ -63,6 +72,7 @@ class EditorModule {
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
+				'inlineRewrite' => $inline_rewrite,
 			]
 		);
 

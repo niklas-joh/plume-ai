@@ -5,6 +5,31 @@ import DOMPurify from 'dompurify';
 marked.setOptions( { breaks: true, gfm: true } );
 
 /**
+ * Sanitises HTML down to an allow-list of tags, for short model replies.
+ *
+ * @param {string}   html Parsed Markdown.
+ * @param {string[]} tags Allowed tag names.
+ * @return {string} Safe HTML.
+ */
+function sanitiseRestricted( html, tags ) {
+	const forceRel = ( node ) => {
+		if ( node.tagName === 'A' ) {
+			node.setAttribute( 'rel', 'noopener noreferrer' );
+		}
+	};
+	DOMPurify.addHook( 'afterSanitizeAttributes', forceRel );
+	try {
+		return DOMPurify.sanitize( html, {
+			ALLOWED_TAGS: tags,
+			ALLOWED_ATTR: [ 'href', 'rel' ],
+			FORBID_ATTR: [ 'style', 'class', 'src', 'srcset', 'target' ],
+		} );
+	} finally {
+		DOMPurify.removeHook( 'afterSanitizeAttributes', forceRel );
+	}
+}
+
+/**
  * Renders a Markdown string as sanitised HTML.
  *
  * Parsing is memoised on `content` to avoid re-running marked + DOMPurify
@@ -13,16 +38,22 @@ marked.setOptions( { breaks: true, gfm: true } );
  * @param {Object} props
  * @param {string} props.content   Raw Markdown string to render.
  * @param {string} [props.className] Optional CSS class applied to the wrapper div.
+ * @param {string[]} [props.allowedTags] Restricts the output to these tags (an
+ *        empty or absent list means no restriction, as in Chat). When set, links
+ *        keep only `href` and get `rel="noopener noreferrer"`; `style`, `class`,
+ *        `src`, `srcset` and `target` are always removed.
  * @return {ReactElement}
  *
  * @example
  * <MarkdownContent content={ message.content } className="plume-bubble__markdown" />
  */
-export default function MarkdownContent( { content, className } ) {
-	const html = useMemo(
-		() => DOMPurify.sanitize( marked.parse( content || '' ) ),
-		[ content ]
-	);
+export default function MarkdownContent( { content, className, allowedTags } ) {
+	const html = useMemo( () => {
+		const parsed = marked.parse( content || '' );
+		return allowedTags?.length
+			? sanitiseRestricted( parsed, allowedTags )
+			: DOMPurify.sanitize( parsed );
+	}, [ content, allowedTags ] );
 	return (
 		<div
 			className={ className }

@@ -35,6 +35,17 @@
 		{ "id": "editor-sidebar-resumed", "title": "Editor sidebar — resumed chat" },
 		{ "id": "editor-sidebar-chat-error", "title": "Editor sidebar — chat failed to load" },
 		{ "id": "editor-sidebar-chat-loading", "title": "Editor sidebar — chat loading" },
+		{ "id": "editor-ask-plume", "title": "Editor: Ask Plume" },
+		{ "id": "editor-ask-plume-loading", "title": "Editor: Ask Plume, working" },
+		{ "id": "editor-ask-plume-diff", "title": "Editor: Ask Plume, proposed change" },
+		{ "id": "editor-ask-plume-diff-list", "title": "Editor: Ask Plume, proposed change (list)" },
+		{ "id": "editor-ask-plume-error", "title": "Editor: Ask Plume, error" },
+		{ "id": "editor-ask-plume-out-of-credits", "title": "Editor: Ask Plume, out of credits" },
+		{ "id": "editor-ask-plume-message", "title": "Editor: Ask Plume, message instead of a change" },
+		{ "id": "editor-ask-plume-refine", "title": "Editor: Ask Plume, refine" },
+		{ "id": "editor-ask-plume-refine-loading", "title": "Editor: Ask Plume, refining" },
+		{ "id": "editor-ask-plume-refine-response", "title": "Editor: Ask Plume, response under the proposal" },
+		{ "id": "editor-ask-plume-message-clarification", "title": "Editor: Ask Plume, clarification reply" },
 		{ "id": "palette-admin", "title": "Command palette — admin" },
 		{ "id": "palette-editor", "title": "Command palette — editor" }
 	]

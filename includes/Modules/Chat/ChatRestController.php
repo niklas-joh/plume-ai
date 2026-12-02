@@ -123,7 +123,7 @@ class ChatRestController {
 						'content'         => [
 							'type'              => 'string',
 							'required'          => true,
-							'sanitize_callback' => 'sanitize_textarea_field',
+							'sanitize_callback' => [ self::class, 'sanitise_message_content' ],
 						],
 						'provider'        => [
 							'type'    => 'string',
@@ -404,6 +404,29 @@ class ChatRestController {
 	}
 
 	/**
+	 * Sanitise the `content` of a message, depending on where it comes from.
+	 *
+	 * Ask Plume (`editor_block`) sends a prompt that carries the block's own inline HTML
+	 * (links, bold) and `[plume-rewrite]` / `[plume-source]` markers. Tag-stripping
+	 * (`sanitize_textarea_field`) would remove the formatting from the text the model
+	 * rewrites, so that surface gets `wp_kses_post`, the same filter the conversation store
+	 * applies to every message anyway. Every other surface keeps `sanitize_textarea_field`
+	 * on the value exactly as it arrives.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed            $value   Raw `content` param.
+	 * @param \WP_REST_Request $request The request; its raw `surface` param selects the filter.
+	 * @return string Sanitised content.
+	 */
+	public static function sanitise_message_content( mixed $value, \WP_REST_Request $request ): string {
+		if ( Surface::EDITOR_BLOCK === $request->get_param( 'surface' ) ) {
+			return is_string( $value ) ? wp_kses_post( $value ) : '';
+		}
+
+		return sanitize_textarea_field( $value );
+	}
+
+	/**
 	 * Check the request and resolve everything the turn needs before the provider is called.
 	 *
 	 * Rejects with the same 403 / 422 / 503 responses as before. On success the user
@@ -531,12 +554,17 @@ class ChatRestController {
 		);
 
 		$injector = $this->make_voice_injector();
-		$system   = $injector->build_system_prompt(
-			'Tool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.',
+		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
+		// text-editor instruction instead of the tool rule, and no post context.
+		$is_text_edit = Surface::EDITOR_BLOCK === $surface;
+		$system       = $injector->build_system_prompt(
+			$is_text_edit
+				? 'You are a text editor inside the WordPress block editor. You only change the text the user gives you. You have no tools and no access to posts, images or settings: never ask which post it is, never mention post IDs, tools or images, and never act as a chat assistant.'
+				: 'Tool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.',
 			$user_id
 		);
 
-		$context_post_id = absint( $request->get_param( 'context_post_id' ) );
+		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
 		if ( $context_post_id > 0 ) {
 			$context_post = get_post( $context_post_id );
 			if ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) {
@@ -584,7 +612,9 @@ class ChatRestController {
 		// Extended per iteration; $context->messages is the original history.
 		$messages = $context->messages;
 
-		$tools_full = $provider->supports_tools()
+		// editor_block gets no tools: no forced tool call, so the provider's text comes
+		// back through the bare-text path below in a single call.
+		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
 			? $this->tool_registry->get_for_provider( $provider_slug )
 			: [];
 

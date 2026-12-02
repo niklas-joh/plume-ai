@@ -2,17 +2,14 @@ import { useState } from '@wordpress/element';
 import { useSelect, useDispatch } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { FilePenLine, Minimize2, Wand2, Loader2 } from 'lucide-react';
-import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
-import { SURFACE_EDITOR_BLOCK } from '../../shared/surfaces';
-
-// The reply replaces the block's text as-is, so the model must return the new
-// text and nothing else: an introduction ("Here is a rewritten version:") or
-// Markdown syntax would end up in the post.
-// These instructions are deliberately not translated: only the model reads them,
-// never the user, and one fixed English wording keeps the replies predictable.
-const OUTPUT_RULE =
-	'Return only the new text: no introduction, no explanation, no surrounding quotation marks and no Markdown.';
+import { sanitiseInline } from '../inline/sanitiseInline';
+import {
+	askAboutBlock,
+	buildPrompt,
+	FIXED_INSTRUCTIONS,
+	parseReply,
+} from '../inline/blockRequest';
 
 const ACTIONS = [
 	{
@@ -20,21 +17,21 @@ const ACTIONS = [
 		label: __( 'Rewrite block', 'plume' ),
 		done: __( 'Block rewritten.', 'plume' ),
 		icon: FilePenLine,
-		prompt: `Rewrite the following content to improve clarity and style. ${ OUTPUT_RULE }\n\n`,
+		instruction: FIXED_INSTRUCTIONS.rewrite,
 	},
 	{
 		slug: 'shorten',
 		label: __( 'Make it shorter', 'plume' ),
 		done: __( 'Block shortened.', 'plume' ),
 		icon: Minimize2,
-		prompt: `Shorten the following content while preserving the key message. ${ OUTPUT_RULE }\n\n`,
+		instruction: FIXED_INSTRUCTIONS.shorten,
 	},
 	{
 		slug: 'elaborate',
 		label: __( 'Elaborate', 'plume' ),
 		done: __( 'Block expanded.', 'plume' ),
 		icon: Wand2,
-		prompt: `Expand on the following content with more detail. ${ OUTPUT_RULE }\n\n`,
+		instruction: FIXED_INSTRUCTIONS.elaborate,
 	},
 ];
 
@@ -84,32 +81,40 @@ export default function BlockActions() {
 		// Captured now: the selection may move while the request is in flight.
 		const { clientId } = selectedBlock;
 		const previous = attributes[ attribute ];
-		let conversationId = null;
 
 		setBusySlug( action.slug );
 		try {
-			const conversation = await apiFetch( {
-				path: '/plume/v1/conversations',
-				method: 'POST',
-				data: { title: action.label },
+			const raw = await askAboutBlock( {
+				title: action.label,
+				prompt: buildPrompt( {
+					instruction: action.instruction,
+					content: blockText,
+				} ),
 			} );
-			conversationId = conversation.id;
-
-			const res = await apiFetch( {
-				path: `/plume/v1/conversations/${ conversationId }/messages`,
-				method: 'POST',
-				data: {
-					content: action.prompt + blockText,
-					surface: SURFACE_EDITOR_BLOCK,
-				},
-			} );
-			if ( ! res?.content ) {
+			const parsed = parseReply( raw );
+			if ( parsed.kind === 'message' ) {
+				// A refusal or question is shown, never written to the post.
+				throw new Error(
+					parsed.text ||
+						( parsed.reason === 'cutoff'
+							? __(
+									'Plume’s reply was cut off. Try again.',
+									'plume'
+								)
+							: __(
+									'Plume replied with a message instead of a change, so nothing was changed.',
+									'plume'
+								) )
+				);
+			}
+			const reply = sanitiseInline( parsed.text );
+			if ( reply.trim() === '' ) {
 				throw new Error(
 					__( 'The AI returned no text. Please try again.', 'plume' )
 				);
 			}
 
-			updateBlockAttributes( clientId, { [ attribute ]: res.content } );
+			updateBlockAttributes( clientId, { [ attribute ]: reply } );
 			createSuccessNotice( action.done, {
 				type: 'snackbar',
 				actions: [
@@ -131,13 +136,6 @@ export default function BlockActions() {
 			);
 		} finally {
 			setBusySlug( null );
-			if ( conversationId ) {
-				// Best effort: a failed clean-up only leaves a stray conversation.
-				apiFetch( {
-					path: `/plume/v1/conversations/${ conversationId }`,
-					method: 'DELETE',
-				} ).catch( () => {} );
-			}
 		}
 	}
 

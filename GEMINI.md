@@ -133,12 +133,12 @@ Stack- and repo-specific details (paths, frameworks, deploy targets, release cad
 
 ## 1. Classify every task first
 
-Put the tier in the plan, the PR body (`Risk: T0|T1|T2`) and a PR label (`risk:t0|t1|t2`). If you're unsure, pick the higher tier.
+Put the tier in the plan, the PR body (`Risk: T0|T1|T2`) and a PR label (`risk:t0|t1|t2`). If you're unsure, pick the higher tier. Repos and projects may add gates or move a task up a tier. They may never remove a gate, lower a tier, relax the Never list or weaken a persona's rubric or severity rules. If instructions conflict, the stricter one applies, and the owner decides if it is unclear. Changes to this rule are T2.
 
 | Tier | Typical changes | Approval gate | Merge |
 |---|---|---|---|
-| **T0** | Docs, tests, lint/format, dependency patch/minor bumps, refactors with no behaviour change, CI tweaks that don't touch secrets, permissions or deploy jobs | Standards validator (plan) + green checks | Auto-merge |
-| **T1** | Bug fixes, features (behind a flag or setting where practical), UI/copy, new non-critical endpoints | Validator + **engineering-manager** + **executive** personas. Add **security-reviewer** when the change touches authentication, authorisation, input/output handling, secrets, external calls or CI. Add **cfo** when it touches money or paid APIs | Auto-merge; listed in the weekly report |
+| **T0** | Docs, tests, lint/format, dependency patch/minor bumps, refactors with no behaviour change, CI tweaks that don't touch secrets, permissions or deploy jobs | Standards validator (plan) + **security-reviewer** + **engineering-manager** personas (diff only, one pass each) + green checks | Auto-merge |
+| **T1** | Bug fixes, features (behind a flag or setting where practical), UI/copy, new non-critical endpoints | The T0 gate, plus the **executive** persona. Add **cfo** when it touches money or paid APIs | Auto-merge; listed in the weekly report |
 | **T2** | Production releases or deploys, payments / licensing / credits / pricing / billing logic, schema or data migrations, deleting data, branches or tags, secrets, CI permissions, anything irreversible | All relevant gates, **then stop**: add the label `needs-owner` and put the reason in one line at the top of the PR | Owner only |
 | **Never** | Sending email or messages as the owner to anyone but the owner, making payments, entering credentials, force-pushing the default branch, weakening branch protection or gates, handling the owner's employer or client data | — | — |
 
@@ -158,7 +158,7 @@ Each persona is a rubric in `.claude/personas/` and follows the shared output co
 
 ## 4. Budget discipline
 
-- Use model aliases, never pinned versions. **Sonnet** for coding threads, T0/T1 review and auto-fix. **Haiku** for triage, labelling and classification. **Opus** for the coordinator, architecture plans and T2 reviews.
+- Use model aliases, never pinned versions. **Sonnet** for coding threads, all persona reviews (T2 included) and auto-fix. **Haiku** for triage, labelling and classification. **Opus** for the coordinator and architecture plans.
 - Don't revive large idle threads for small follow-ups; start a fresh one.
 - If the cfo persona reports weekly usage above about 70% before the last two days of the week, defer T1 work and keep T0 only.
 

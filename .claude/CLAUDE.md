@@ -53,26 +53,20 @@ on every re-sync and must not be edited here. Repo-specific rules go in this fil
 
 ---
 
-## Approval gates by tier (this repo)
+## Approval gates by tier
 
-The shared autonomy policy asks for the standards validator alone on T0 and adds the
-engineering-manager and executive personas from T1. **This repo asks for more.** Here the
-project instructions win, because the owner wants an independent read on every change, however
-small, and the cost of two short persona passes on a T0 diff is low:
-
-| Tier | Gate before the PR can be marked ready |
-|---|---|
-| T0 | Standards validator + **engineering-manager** + **executive**, each `VERDICT: APPROVE` |
-| T1 | The T0 gate, plus **security-reviewer** for auth, REST, secrets, HMAC, proxy or CI changes, and **cfo** for credits, tiers, licensing, payments, pricing or paid APIs |
-| T2 | All relevant personas, then stop: label `needs-owner`; the owner merges |
+The persona set for each tier, and the models that run them, come from the shared autonomy
+policy in `.claude/rules/autonomy-policy.md` (section 1 for the gates, section 4 for the models).
+This repo does not keep its own copy of them, because a copy drifts when the shared rules change.
+The policy also says a repo may add gates or move a task up a tier, but never remove a gate or
+lower a tier, and that the stricter instruction wins when two conflict.
 
 - Paste each persona's `VERDICT` line in the PR body.
-- Keep the T0 passes light: review the diff only, one pass each, Sonnet.
 - The Merge Gate does not read persona verdicts. It checks the risk label, sensitive paths, the
-  Claude review, a short list of CI checks and open blocking issues. The persona rule is
-  enforced by the agent that opens the PR, so never skip it on the grounds that the gate would pass.
-- The shared policy file still shows the shorter T0 gate. That is an upstream wording issue in
-  `niklas-joh/ai-instructions`; this section is the repo's override until it is fixed there.
+  Claude review, every check on the PR and open blocking issues. The persona gate is enforced
+  by the agent that opens the PR, so never skip it on the grounds that the gate would pass.
+- What this repo adds on top of the shared policy is in the Merge Gate: the sensitive paths below
+  make a change T2, every check must be green before a merge, and a wait times out.
 
 ---
 

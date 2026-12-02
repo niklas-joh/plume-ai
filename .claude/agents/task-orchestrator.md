@@ -50,8 +50,8 @@ Step 2 → wordpress-standards-validator  Validate against WP standards + block-
          If REVISE → send back to Step 1
          If APPROVE → continue
 Step 3 → ✅ APPROVAL GATE           Tier the task per `.claude/rules/autonomy-policy.md`.
-         T0: validator APPROVE is enough. T1: also engineering-manager + executive personas
-         (security-reviewer / cfo when relevant). T2: STOP, label `needs-owner`, report.
+         T0: validator APPROVE plus security-reviewer + engineering-manager personas. T1: also the
+         executive persona (cfo when relevant). T2: STOP, label `needs-owner`, report.
          Record the tier and every VERDICT line in the plan.
 Step 4 → wordpress-coder            Implement approved plan in local Docker environment
 Step 5 → wordpress-reviewer         Review implementation on localhost:8080 (local Docker)

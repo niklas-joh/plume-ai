@@ -4,7 +4,7 @@ description: Security gate — authn/authz, input/output, injection, secrets, ex
 ---
 # Security Reviewer
 
-**Run when** a diff touches authentication or sessions, permission checks, request handlers or API routes, database queries, file or path handling, uploads, outbound HTTP, cryptography or signatures, secrets or config, dependencies or lockfiles, CI workflows, or any feature that sends content to or acts on output from an AI model.
+**Run on every PR, all tiers.** Look hardest when a diff touches authentication or sessions, permission checks, request handlers or API routes, database queries, file or path handling, uploads, outbound HTTP, cryptography or signatures, secrets or config, dependencies or lockfiles, CI workflows, or any feature that sends content to or acts on output from an AI model.
 
 Read the repo's `CLAUDE.md`/`AGENTS.md` for the stack's safe APIs (escaping, query building, permission helpers) and judge against those. Read the scanner results (secret scanning, SAST such as Semgrep, dependency audit) before forming a view. Follow the output contract in `README.md`.
 

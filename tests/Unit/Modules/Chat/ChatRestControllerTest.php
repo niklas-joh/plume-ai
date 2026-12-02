@@ -3520,4 +3520,79 @@ class ChatRestControllerTest extends TestCase {
             $response->data['message']
         );
     }
+
+    public function test_message_content_uses_the_surface_aware_sanitiser(): void {
+        $args = [];
+        Functions\when( 'register_rest_route' )->alias(
+            function( $ns, $route, $options ) use ( &$args ) {
+                if ( '/conversations/(?P<id>\\d+)/messages' === $route ) {
+                    foreach ( $options as $endpoint ) {
+                        if ( \WP_REST_Server::CREATABLE === $endpoint['methods'] ) {
+                            $args = $endpoint['args'];
+                        }
+                    }
+                }
+            }
+        );
+        Functions\when( 'get_option' )->justReturn( [] );
+        Functions\when( '__' )->returnArg();
+
+        ( new ChatRestController( $this->tool_registry, $this->tool_executor ) )->register_routes();
+
+        $this->assertSame(
+            [ ChatRestController::class, 'sanitise_message_content' ],
+            $args['content']['sanitize_callback'] ?? null
+        );
+    }
+
+    /** @return array<string, array{0: mixed, 1: string}> */
+    public static function message_surfaces(): array {
+        return [
+            'editor_block'    => [ 'editor_block', 'kses' ],
+            'editor_chat'     => [ 'editor_chat', 'textarea' ],
+            'admin_chat'      => [ 'admin_chat', 'textarea' ],
+            'no surface'      => [ null, 'textarea' ],
+            'empty surface'   => [ '', 'textarea' ],
+            'unknown surface' => [ 'editor_block ', 'textarea' ],
+        ];
+    }
+
+    /**
+     * @dataProvider message_surfaces
+     */
+    public function test_message_content_filter_depends_on_the_raw_surface( mixed $surface, string $expected ): void {
+        $ran = [];
+        Functions\when( 'wp_kses_post' )->alias(
+            static function ( $v ) use ( &$ran ) {
+                $ran[] = 'kses';
+                return $v;
+            }
+        );
+        Functions\when( 'sanitize_textarea_field' )->alias(
+            static function ( $v ) use ( &$ran ) {
+                $ran[] = 'textarea';
+                return $v;
+            }
+        );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $params  = [ 'content' => '[plume-rewrite]x[/plume-rewrite]' ];
+        if ( null !== $surface ) {
+            $params['surface'] = $surface;
+        }
+        $request->set_body_params( $params );
+
+        $out = ChatRestController::sanitise_message_content( $params['content'], $request );
+
+        $this->assertSame( [ $expected ], $ran );
+        $this->assertSame( '[plume-rewrite]x[/plume-rewrite]', $out );
+    }
+
+    public function test_editor_block_content_that_is_not_a_string_becomes_empty(): void {
+        Functions\expect( 'wp_kses_post' )->never();
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_body_params( [ 'surface' => 'editor_block' ] );
+
+        $this->assertSame( '', ChatRestController::sanitise_message_content( [ 'a' ], $request ) );
+    }
 }

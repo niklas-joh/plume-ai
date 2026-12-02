@@ -123,7 +123,7 @@ class ChatRestController {
 						'content'         => [
 							'type'              => 'string',
 							'required'          => true,
-							'sanitize_callback' => 'sanitize_textarea_field',
+							'sanitize_callback' => [ self::class, 'sanitise_message_content' ],
 						],
 						'provider'        => [
 							'type'    => 'string',
@@ -401,6 +401,29 @@ class ChatRestController {
 		} catch ( ProviderException $e ) {
 			return $this->fail_turn( $context, $e, $observer );
 		}
+	}
+
+	/**
+	 * Sanitise the `content` of a message, depending on where it comes from.
+	 *
+	 * Ask Plume (`editor_block`) sends a prompt that carries the block's own inline HTML
+	 * (links, bold) and `[plume-rewrite]` / `[plume-source]` markers. Tag-stripping
+	 * (`sanitize_textarea_field`) would remove the formatting from the text the model
+	 * rewrites, so that surface gets `wp_kses_post`, the same filter the conversation store
+	 * applies to every message anyway. Every other surface keeps `sanitize_textarea_field`
+	 * on the value exactly as it arrives.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed            $value   Raw `content` param.
+	 * @param \WP_REST_Request $request The request; its raw `surface` param selects the filter.
+	 * @return string Sanitised content.
+	 */
+	public static function sanitise_message_content( mixed $value, \WP_REST_Request $request ): string {
+		if ( Surface::EDITOR_BLOCK === $request->get_param( 'surface' ) ) {
+			return is_string( $value ) ? wp_kses_post( $value ) : '';
+		}
+
+		return sanitize_textarea_field( $value );
 	}
 
 	/**

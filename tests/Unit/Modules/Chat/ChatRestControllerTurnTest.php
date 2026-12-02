@@ -436,7 +436,7 @@ class ChatRestControllerTurnTest extends TestCase {
 
 		$out = $this->send_recorded(
 			'editor_block',
-			[ $this->text( '<plume-rewrite>Shorter.</plume-rewrite>' ) ],
+			[ $this->text( '[plume-rewrite]Shorter.[/plume-rewrite]' ) ],
 			[ [ 'name' => 'plan_update' ] ]
 		);
 
@@ -452,7 +452,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertStringNotContainsString( 'Current context', $req->system );
 		$this->assertStringNotContainsString( 'get_post_content', $req->system );
 		$this->assertSame( 200, $out['response']->get_status() );
-		$this->assertSame( '<plume-rewrite>Shorter.</plume-rewrite>', $out['response']->data['content'] );
+		$this->assertSame( '[plume-rewrite]Shorter.[/plume-rewrite]', $out['response']->data['content'] );
 	}
 
 	/** @return array<string, array{0: string}> */

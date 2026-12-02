@@ -142,7 +142,7 @@ class ImagesModule {
 				'imageProvider'   => self::image_provider_status(),
 				// Nested arrays for the same reason; the Look carries booleans.
 				'imageLook'       => ImageLook::for_screen( \current_user_can( 'manage_options' ) ),
-				'imageSizes'      => self::theme_crop_sizes(),
+				'imageSizes'      => self::theme_registered_crops(),
 				'promptMaxLength' => self::PROMPT_MAX_LENGTH,
 			]
 		);
@@ -162,8 +162,8 @@ class ImagesModule {
 	 *
 	 * @since 1.0.0
 	 * @since NEXT_VERSION Adds /images/prompt, /images/apply, /images/discard and the
-	 *                     plume_has_alt_brief field; /images/generate takes post_id and turn_id.
-	 * @since NEXT_VERSION Adds /images/look.
+	 *                     plume_has_alt_brief field; /images/generate takes post_id and turn_id;
+	 *                     also adds /images/look.
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -356,7 +356,7 @@ class ImagesModule {
 	 * @since NEXT_VERSION
 	 * @return list<array{name: string, width: int, height: int, position: array{0: string, 1: string}}>
 	 */
-	public static function theme_crop_sizes(): array {
+	public static function theme_registered_crops(): array {
 		$cropped = [];
 		foreach ( (array) \wp_get_registered_image_subsizes() as $name => $size ) {
 			$width  = (int) ( $size['width'] ?? 0 );

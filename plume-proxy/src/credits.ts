@@ -150,3 +150,25 @@ export function chatCredits(
 		rawChatCreditUnits( inputTokens, outputTokens, weight, cache )
 	);
 }
+
+/**
+ * Delta-of-cumulative-ceiling: bills this call only what pushes the site's
+ * real running total over the next whole-credit boundary, so N calls within
+ * one agentic-loop turn summing to X tokens cost the same as one call for X
+ * tokens, never more, regardless of how many pieces the loop split the work
+ * into. (Deltas telescope: sum(ceil(Tn) - ceil(Tn-1)) === ceil(final) - ceil(start).)
+ *
+ * @since NEXT_VERSION
+ * @param {number} previousRawTotal Running total before this call.
+ * @param {number} rawContribution  Raw units added by this call.
+ * @return {number} Whole credits charged.
+ */
+export function chargedCredits(
+	previousRawTotal: number,
+	rawContribution: number
+): number {
+	return (
+		Math.ceil( previousRawTotal + rawContribution ) -
+		Math.ceil( previousRawTotal )
+	);
+}

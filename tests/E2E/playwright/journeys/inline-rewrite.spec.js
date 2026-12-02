@@ -112,7 +112,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	} ) => {
 		const seen = await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` },
+			body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		const before = await blockHtml( page );
@@ -157,7 +157,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	test( 'a heading is rewritten the same way', async ( { page } ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: '<plume-rewrite>Shorter heading</plume-rewrite>' },
+			body: { content: '[plume-rewrite]Shorter heading[/plume-rewrite]' },
 		} ) );
 		await insertBlock( page, 'core/heading', {
 			content: 'A much longer heading about foxes',
@@ -180,7 +180,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		await mockPlume( page, () => ( {
 			status: 200,
 			body: {
-				content: '<plume-rewrite><ul><li>Eggs</li><li>Milk</li></ul></plume-rewrite>',
+				content: '[plume-rewrite]<ul><li>Eggs</li><li>Milk</li></ul>[/plume-rewrite]',
 			},
 		} ) );
 		await insertBlock(
@@ -208,7 +208,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	test( 'works from the keyboard alone', async ( { page } ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` },
+			body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		// Real Tab presses from the block to the toolbar button.
@@ -277,7 +277,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	} ) => {
 		await mockPlume( page, () => ( {
 			status: 200,
-			body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` },
+			body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` },
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		const toggle = askButton( page );
@@ -362,9 +362,9 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		const seen = await mockPlume( page, () => ( {
 			status: 200,
 			body: {
-				content: `<plume-rewrite>${
+				content: `[plume-rewrite]${
 					calls++ === 0 ? SHORTER : 'The fox jumps.'
-				}</plume-rewrite>`,
+				}[/plume-rewrite]`,
 			},
 		} ) );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
@@ -413,7 +413,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		const seen = await mockPlume( page, () => {
 			const n = calls++;
 			if ( n === 0 ) {
-				return { status: 200, body: { content: `<plume-rewrite>${ SHORTER }</plume-rewrite>` } };
+				return { status: 200, body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` } };
 			}
 			if ( n === 1 ) {
 				return {
@@ -421,7 +421,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 					body: { content: "I can't add a picture, but I can suggest a caption." },
 				};
 			}
-			return { status: 200, body: { content: '<plume-rewrite>The fox jumps.</plume-rewrite>' } };
+			return { status: 200, body: { content: '[plume-rewrite]The fox jumps.[/plume-rewrite]' } };
 		} );
 		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
 		const before = await blockHtml( page );
@@ -456,5 +456,26 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		seen
 			.filter( ( r ) => r.method === 'POST' && r.body )
 			.forEach( ( r ) => expect( r.body ).not.toHaveProperty( 'post_id' ) );
+	} );
+
+	test( 'the prompt keeps the block links and uses bracket markers', async ( {
+		page,
+	} ) => {
+		const seen = await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` },
+		} ) );
+		await insertBlock( page, 'core/paragraph', {
+			content: 'The quick <a href="https://example.com/a">brown fox</a> jumps over the lazy dog.',
+		} );
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+
+		// The interception sees the client's body, before the server sanitises it.
+		const message = seen.find( ( r ) => r.url.includes( '/messages' ) );
+		expect( message?.body.content ).toContain( '[plume-source]' );
+		expect( message?.body.content ).toContain( '<a href="https://example.com/a">brown fox</a>' );
+		expect( message?.body.content ).toContain( 'Start your reply with [plume-rewrite]' );
 	} );
 } );

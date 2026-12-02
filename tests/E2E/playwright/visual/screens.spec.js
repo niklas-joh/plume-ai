@@ -535,7 +535,7 @@ const askPlumeCapture =
 
 const MARKED_SHORTER = json( 200, {
 	content:
-		'<plume-rewrite>We tested every recipe three times, in three kitchens, so the timings hold up.</plume-rewrite>',
+		'[plume-rewrite]We tested every recipe three times, in three kitchens, so the timings hold up.[/plume-rewrite]',
 } );
 
 const LIST_BLOCK = {
@@ -976,7 +976,7 @@ const CAPTURE = {
 		'editor-ask-plume-diff',
 		json( 200, {
 			content:
-				'<plume-rewrite>We tested every recipe three times, in three kitchens, so the timings hold up.</plume-rewrite>',
+				'[plume-rewrite]We tested every recipe three times, in three kitchens, so the timings hold up.[/plume-rewrite]',
 		} ),
 		( popover ) => popover.locator( '.plume-inline-diff' )
 	),
@@ -984,7 +984,7 @@ const CAPTURE = {
 		'editor-ask-plume-diff-list',
 		json( 200, {
 			content:
-				'<plume-rewrite><ul><li>Two eggs</li><li>A cup of oat milk</li></ul></plume-rewrite>',
+				'[plume-rewrite]<ul><li>Two eggs</li><li>A cup of oat milk</li></ul>[/plume-rewrite]',
 		} ),
 		( popover ) => popover.locator( '.plume-inline-diff' ),
 		LIST_BLOCK
@@ -994,7 +994,7 @@ const CAPTURE = {
 		'editor-ask-plume-error',
 		json( 200, {
 			content:
-				'<plume-rewrite>Sorry, I could not make a list from that.</plume-rewrite>',
+				'[plume-rewrite]Sorry, I could not make a list from that.[/plume-rewrite]',
 		} ),
 		( popover ) => popover.locator( '.plume-inline-rewrite__error' ),
 		LIST_BLOCK

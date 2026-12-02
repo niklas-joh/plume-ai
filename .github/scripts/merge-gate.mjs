@@ -88,7 +88,7 @@ export const EXPECTED_CHECKS = [
 		],
 	},
 	{ when: /^src\//, jobs: [ /^E2E /, /^WordPress\.org zip guard$/ ] },
-	{ when: /^plume-proxy\//, jobs: [ /^Vitest /, ] },
+	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
 	{
 		when: /^\.github\/scripts\/(autofix-status|merge-gate)/,
 		jobs: [ /^Auto-fix status script / ],
@@ -155,7 +155,9 @@ export function allChecksVerdict( files, checks ) {
 	const expected = [];
 	const docsOnly =
 		files.length > 0 &&
-		files.every( ( f ) => QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) ) );
+		files.every( ( f ) =>
+			QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) )
+		);
 	if ( ! docsOnly ) {
 		expected.push( ...QUALITY_CHECKS_ALWAYS );
 	}

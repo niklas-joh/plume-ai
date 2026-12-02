@@ -75,6 +75,17 @@ class ImageLookTest extends TestCase {
 		$this->assertSame( 'a lighthouse at dusk', ImageLook::compose( 'a lighthouse at dusk', [ 'preset' => 'bogus', 'use_palette' => true ], self::PALETTE ) );
 	}
 
+	public function test_look_missing_the_preset_key_sends_the_prompt_unchanged(): void {
+		$this->assertSame( 'a lighthouse at dusk', ImageLook::compose( 'a lighthouse at dusk', [], self::PALETTE ) );
+		$this->assertSame( 'a lighthouse at dusk', ImageLook::compose( 'a lighthouse at dusk', [ 'use_palette' => true ], self::PALETTE ) );
+	}
+
+	public function test_look_missing_the_use_palette_key_skips_the_colours_line(): void {
+		$out = ImageLook::compose( 'x', [ 'preset' => 'flat-vector' ], self::PALETTE );
+		$this->assertStringContainsString( 'Style: ' . ImageLook::passage( 'flat-vector' ), $out );
+		$this->assertStringNotContainsString( 'Colours:', $out );
+	}
+
 	public function test_look_without_palette(): void {
 		$this->assertSame(
 			"a lighthouse at dusk\n\nStyle: " . ImageLook::passage( 'watercolour' ) . "\nNo text, letters, logos or watermarks.",

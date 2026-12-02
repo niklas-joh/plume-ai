@@ -168,23 +168,26 @@ final class ImageLook {
 	/**
 	 * Write the Look into a prompt.
 	 *
-	 * With no preset (or an unknown one) the prompt is returned unchanged.
+	 * With no preset (or an unknown one) the prompt is returned unchanged. A Look
+	 * missing either key is treated as having no preset and not using the palette,
+	 * so a caller passing a partial array cannot cause a TypeError.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string                                   $prompt  The user's prompt.
-	 * @param array{preset: string, use_palette: bool} $look    The site Look.
-	 * @param list<array{name: string, hex: string}>   $palette Theme colours to name.
+	 * @param string                                     $prompt  The user's prompt.
+	 * @param array{preset?: string, use_palette?: bool} $look    The site Look.
+	 * @param list<array{name: string, hex: string}>     $palette Theme colours to name.
 	 * @return string
 	 */
 	public static function compose( string $prompt, array $look, array $palette ): string {
-		$passage = self::passage( $look['preset'] );
+		$preset  = (string) ( $look['preset'] ?? '' );
+		$passage = self::passage( $preset );
 		if ( '' === $passage ) {
 			return $prompt;
 		}
 
 		$out = $prompt . "\n\nStyle: " . $passage . "\n";
 
-		if ( $look['use_palette'] && ! empty( $palette ) ) {
+		if ( ! empty( $look['use_palette'] ) && ! empty( $palette ) ) {
 			$colours = implode(
 				', ',
 				array_map(
@@ -192,7 +195,7 @@ final class ImageLook {
 					$palette
 				)
 			);
-			$out    .= 'photo' === $look['preset']
+			$out    .= 'photo' === $preset
 				? 'Colours: Lean the colour grading towards ' . $colours . ".\n"
 				: 'Colours: Use a palette led by ' . $colours . ".\n";
 		}

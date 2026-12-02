@@ -8,19 +8,25 @@
  * held for the owner:
  *
  *   - every PR needs exactly one `risk:t0|t1|t2` label (Dependabot PRs default to t0)
- *   - sensitive paths force T2 (money, auth, data, CI, and the Worker, which
- *     deploys to production on merge)
+ *   - sensitive paths force T2 (money, auth, data, CI, the agent instructions
+ *     and gate rules, and the Worker, which deploys to production on merge)
  *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
- *   - the required CI checks on the head commit are green
+ *   - every check run on the head commit has finished and is green: nothing may
+ *     be queued or running, failed or cancelled, and a job that is skipped must
+ *     be one that was never expected to run for these files (see EXPECTED_CHECKS)
+ *   - a PR that has waited more than TIMEOUT_MINUTES on a check gets a failing
+ *     `gate/merge` that names the check; a push or a re-run restarts the clock
  *   - on success (T0/T1 only) the gate squash-merges the PR, guarded by the head SHA
  *
  * Zero dependencies (node built-ins + global fetch). TRUST: runs from the
  * default branch via pull_request_target / workflow_run / issues; it never
  * checks out or executes PR code.
  *
- * Usage: node merge-gate.mjs <pr-number>
+ * Usage: node merge-gate.mjs <pr-number> [--scheduled]
+ *        --scheduled: the cron pass; skips draft, held (risk:t2, needs-owner,
+ *        agent:blocked), stale (14 days) and already timed-out PRs
  * Env:   GITHUB_TOKEN (statuses:write, read PRs/issues/checks), GITHUB_REPOSITORY,
  *        AUTO_MERGE_TOKEN (optional; a PAT so the merge triggers downstream workflows
  *        such as deploy-proxy; merges made with GITHUB_TOKEN do not)
@@ -42,6 +48,77 @@ export const REQUIRED_CHECKS = [
 	'JS / CSS Lint',
 ];
 
+// Check runs the gate never waits for: its own job, the review (judged
+// separately by reviewOutcome) and the screenshot review aids.
+export const IGNORED_CHECKS = [
+	/^Merge gate$/,
+	/^claude-review$/,
+	/^Screenshots /,
+];
+
+// How long the gate waits on a PR before it reports a timeout. Observed times:
+// the slowest check (E2E) takes about 6 minutes and a whole PR Quality Checks run
+// about 6.5 minutes at most. The longest job limits in the workflows are 45
+// minutes (E2E) after a 5 minute change-detection job, so any check still not
+// done after 60 minutes has either hit its own limit or never started, and
+// waiting longer would not help. The clock restarts on a push or a re-run
+// (see waitingSince in main).
+export const TIMEOUT_MINUTES = 60;
+export const TIMED_OUT = 'Timed out';
+
+// The scheduled re-check leaves these PRs alone: a held PR cannot merge until
+// someone acts, a stale one has no one waiting on it, and either wakes the gate
+// by itself through a label, push or workflow event.
+export const SCHEDULE_SKIP_LABELS = [
+	'risk:t2',
+	'needs-owner',
+	'agent:blocked',
+];
+export const SCHEDULE_MAX_AGE_DAYS = 14;
+
+// pr-checks.yml (PR Quality Checks) does not start at all when every changed
+// file matches its paths-ignore list. Keep in sync with that workflow.
+const QUALITY_CHECKS_IGNORED = [
+	/\.md$/,
+	/^docs\//,
+	/^\.github\/ISSUE_TEMPLATE\//,
+];
+
+// Jobs of pr-checks.yml with no `if:`. They must have run, and passed, whenever
+// the workflow starts.
+const QUALITY_CHECKS_ALWAYS = [
+	/^Detect file changes$/,
+	/^Security . Dependency Audit$/,
+	/^Semgrep . Security Scan$/,
+	/^WP Plugin Check$/,
+	/^Lighthouse . Performance Budget$/,
+];
+
+// Jobs that pr-checks.yml skips unless some path filter matches. When a changed
+// file matches `when`, the job must have run and passed: a skip would be a
+// workflow bug and holds the PR instead of letting it through. Each `when` must
+// stay a SUBSET of the real filter in pr-checks.yml (a wider one would make the
+// gate wait for a job that never runs and deadlock). Jobs that may legitimately
+// skip (Real Integration skips on every push after the first) are not listed;
+// they still fail the gate if they fail or are still running.
+export const EXPECTED_CHECKS = [
+	{
+		when: /\.php$|^composer\.(json|lock)$/,
+		jobs: [
+			/^PHPStan /,
+			/^PHP Compat /,
+			/^PHP Integration Tests \(/,
+			/^WordPress\.org zip guard$/,
+		],
+	},
+	{ when: /^src\//, jobs: [ /^E2E /, /^WordPress\.org zip guard$/ ] },
+	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
+	{
+		when: /^\.github\/scripts\/(autofix-status|merge-gate)/,
+		jobs: [ /^Auto-fix status script / ],
+	},
+];
+
 // Paths that make a change T2 regardless of its label.
 export const SENSITIVE = [
 	{
@@ -60,6 +137,12 @@ export const SENSITIVE = [
 		re: /(^|\/)Licensing\/|freemius/i,
 		why: 'licensing / payment provider',
 	},
+	{
+		// These files decide who approves what, so a change to them must reach
+		// the owner. Embedded copies under agents/ and commands/ stay T0/T1.
+		re: /^CLAUDE\.md$|^\.claude\/(CLAUDE\.md|settings\.json|(rules|personas)\/.+)$/,
+		why: 'agent instructions and gate rules',
+	},
 	{ re: /^plume-pro\//, why: 'paid Pro add-on' },
 	{ re: /^uninstall\.php$/, why: 'deletes user data' },
 	{
@@ -73,6 +156,142 @@ const REVIEW_IGNORED =
 	/(^|\/)(package-lock\.json|composer\.lock|yarn\.lock)$|\.lock$/;
 
 /**
+ * Judges every check run on the head commit, not just REQUIRED_CHECKS.
+ * Returns null when all is well, or { state, description } for the first problem.
+ *
+ * @param {string[]} files   changed paths
+ * @param {Object<string,string>} checks  name → success | skipped | failure | pending
+ * @return {?{state: string, description: string}} Problem, or null.
+ */
+export function allChecksVerdict( files, checks ) {
+	const names = Object.keys( checks ).filter(
+		( n ) => ! IGNORED_CHECKS.some( ( re ) => re.test( n ) )
+	);
+	const failed = names.filter( ( n ) => checks[ n ] === 'failure' );
+	if ( failed.length ) {
+		return {
+			state: 'failure',
+			description: `Check failed or cancelled: ${ failed.join( ', ' ) }`,
+		};
+	}
+
+	// What must have run. Quality checks start unless every file is docs-only.
+	const expected = [];
+	const docsOnly =
+		files.length > 0 &&
+		files.every( ( f ) =>
+			QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) )
+		);
+	if ( ! docsOnly ) {
+		expected.push( ...QUALITY_CHECKS_ALWAYS );
+	}
+	for ( const group of EXPECTED_CHECKS ) {
+		if ( files.some( ( f ) => group.when.test( f ) ) ) {
+			expected.push( ...group.jobs );
+		}
+	}
+	const skipped = [];
+	const missing = [];
+	for ( const re of expected ) {
+		const runs = names.filter( ( n ) => re.test( n ) );
+		if ( ! runs.length ) {
+			missing.push( labelOf( re ) );
+		} else if ( runs.every( ( n ) => checks[ n ] === 'skipped' ) ) {
+			skipped.push( runs[ 0 ] );
+		}
+	}
+	if ( skipped.length ) {
+		return {
+			state: 'failure',
+			description: `Skipped but should have run: ${ skipped.join( ', ' ) }`,
+		};
+	}
+
+	const running = names.filter( ( n ) => checks[ n ] === 'pending' );
+	if ( running.length ) {
+		return {
+			state: 'pending',
+			description: `Waiting for checks to finish: ${ running.join( ', ' ) }`,
+			waitingOn: running,
+		};
+	}
+	if ( missing.length ) {
+		return {
+			state: 'pending',
+			description: `Waiting for checks to start: ${ missing.length } not seen yet`,
+			waitingOn: missing,
+		};
+	}
+	return null;
+}
+
+/**
+ * Readable name for an expected-check pattern, for the status text.
+ *
+ * @param {RegExp} re
+ * @return {string} For example `PHPStan` for /^PHPStan /.
+ */
+function labelOf( re ) {
+	return re.source
+		.replace( /^\^|\$$/g, '' )
+		.replace( /\\/g, '' )
+		.replace( / \($/, '' )
+		.replace( / \. /, ' / ' )
+		.trim();
+}
+
+/**
+ * Whether the PR has been waiting longer than TIMEOUT_MINUTES.
+ *
+ * @param {Object} pr
+ * @param {number} [pr.waitingSince] ms timestamp the wait began (last push or check start)
+ * @param {number} [pr.now]          ms timestamp now
+ * @return {boolean} True once the wait has run out.
+ */
+export function timedOut( pr ) {
+	return (
+		Number.isFinite( pr.waitingSince ) &&
+		Number.isFinite( pr.now ) &&
+		pr.now - pr.waitingSince > TIMEOUT_MINUTES * 60000
+	);
+}
+
+/**
+ * Whether the scheduled re-check should look at this PR at all.
+ *
+ * @param {Object} pr
+ * @param {boolean} pr.draft
+ * @param {string[]} pr.labels
+ * @param {string} pr.updatedAt        ISO time of the last PR update
+ * @param {string} [pr.gateDescription] current gate/merge status text on the head commit
+ * @param {number} now                 ms timestamp now
+ * @return {{poll: boolean, reason: string}} Decision and why.
+ */
+export function pollable( pr, now ) {
+	if ( pr.draft ) {
+		return { poll: false, reason: 'draft' };
+	}
+	const held = SCHEDULE_SKIP_LABELS.find( ( l ) => pr.labels.includes( l ) );
+	if ( held ) {
+		return { poll: false, reason: `labelled ${ held }` };
+	}
+	const age = now - Date.parse( pr.updatedAt );
+	if ( age > SCHEDULE_MAX_AGE_DAYS * 86400000 ) {
+		return {
+			poll: false,
+			reason: `not updated for ${ SCHEDULE_MAX_AGE_DAYS } days`,
+		};
+	}
+	if ( ( pr.gateDescription || '' ).startsWith( TIMED_OUT ) ) {
+		return {
+			poll: false,
+			reason: 'already timed out; waits for a push or re-run',
+		};
+	}
+	return { poll: true, reason: '' };
+}
+
+/**
  * Pure decision. Returns { state, description, tier, autoMerge }.
  * state is a commit-status state: success | failure | pending.
  *
@@ -84,6 +303,9 @@ const REVIEW_IGNORED =
  * @param {'success'|'failure'|'missing'} pr.review  outcome of the Claude review on any PR commit
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
+ * @param {Object<string,string>} [pr.checks]  every other check run name → success | skipped | failure | pending
+ * @param {number} [pr.waitingSince]  ms timestamp the wait began (last push, re-run or check start)
+ * @param {number} [pr.now]           ms timestamp now; with waitingSince it drives the timeout
  * @return {{state: string, description: string, tier: ?string, autoMerge: boolean}} Gate verdict.
  */
 export function evaluate( pr ) {
@@ -103,6 +325,21 @@ export function evaluate( pr ) {
 		tier,
 		autoMerge,
 	} );
+
+	// A wait that has run out becomes a named failure, never a pass: the gate
+	// stops waiting, and a push or re-run restarts the clock.
+	const wait = ( description, names ) => {
+		if ( ! timedOut( pr ) ) {
+			return res( 'pending', description );
+		}
+		const shown =
+			names.slice( 0, 3 ).join( ', ' ) +
+			( names.length > 3 ? ` +${ names.length - 3 } more` : '' );
+		return res(
+			'failure',
+			`${ TIMED_OUT } after ${ TIMEOUT_MINUTES } min waiting on ${ shown }. Push or re-run a check to retry`
+		);
+	};
 
 	if ( pr.draft ) {
 		return res(
@@ -147,7 +384,9 @@ export function evaluate( pr ) {
 
 	const reviewNeeded = pr.files.some( ( f ) => ! REVIEW_IGNORED.test( f ) );
 	if ( reviewNeeded && pr.review === 'missing' ) {
-		return res( 'pending', 'Waiting for the Claude review to complete' );
+		return wait( 'Waiting for the Claude review to complete', [
+			'Claude review',
+		] );
 	}
 	if ( reviewNeeded && pr.review === 'failure' ) {
 		return res(
@@ -162,7 +401,13 @@ export function evaluate( pr ) {
 	}
 	const ciWaiting = REQUIRED_CHECKS.filter( ( c ) => ci[ c ] !== 'success' );
 	if ( ciWaiting.length ) {
-		return res( 'pending', `Waiting for CI: ${ ciWaiting.join( ', ' ) }` );
+		return wait( `Waiting for CI: ${ ciWaiting.join( ', ' ) }`, ciWaiting );
+	}
+	const all = allChecksVerdict( pr.files, pr.checks || {} );
+	if ( all ) {
+		return all.state === 'pending'
+			? wait( all.description, all.waitingOn )
+			: res( all.state, all.description );
 	}
 	if ( pr.blocking.length ) {
 		const list = pr.blocking.map( ( n ) => `#${ n }` ).join( ', ' );
@@ -245,29 +490,68 @@ async function blockingIssues( repo, number ) {
 		.map( ( i ) => i.number );
 }
 
+const BAD_CONCLUSIONS = [
+	'failure',
+	'cancelled',
+	'timed_out',
+	'action_required',
+	'stale',
+	'startup_failure',
+];
+
+/**
+ *
+ * @param run
+ */
+/**
+ * Reduces a check run to success | skipped | failure | pending.
+ * GitHub can leave `status: in_progress` on a run that already has a
+ * conclusion (seen on #1242), so a conclusion means the run is finished.
+ *
+ * @param {Object} run
+ * @param {string} run.status      queued | in_progress | completed
+ * @param {?string} run.conclusion success, failure, cancelled, skipped and so on
+ * @return {string} The reduced state.
+ */
+export function stateOf( run ) {
+	if ( run.status !== 'completed' && ! run.conclusion ) {
+		return 'pending';
+	}
+	if ( run.conclusion === 'success' ) {
+		return 'success';
+	}
+	return BAD_CONCLUSIONS.includes( run.conclusion ) ? 'failure' : 'skipped';
+}
+
+// One pass over the head commit's check runs. `ci` covers REQUIRED_CHECKS (a
+// skip counts as a pass there, as before); `checks` covers every run by name.
 async function ciStatus( repo, sha ) {
 	const runs = await paged( `/repos/${ repo }/commits/${ sha }/check-runs` );
-	const out = {};
-	for ( const name of REQUIRED_CHECKS ) {
-		// Latest run per name wins (re-runs replace earlier attempts).
-		const latest = runs
-			.filter( ( r ) => r.name === name )
-			.sort( ( x, y ) =>
-				( y.started_at || '' ).localeCompare( x.started_at || '' )
-			)[ 0 ];
-		if ( ! latest ) {
-			out[ name ] = 'missing';
-		} else if ( latest.status !== 'completed' ) {
-			out[ name ] = 'pending';
-		} else {
-			out[ name ] = [ 'success', 'skipped', 'neutral' ].includes(
-				latest.conclusion
-			)
-				? 'success'
-				: 'failure';
+	// Latest run per name wins (re-runs replace earlier attempts; a run that
+	// has not started yet counts as the newest).
+	const latest = new Map();
+	for ( const r of runs ) {
+		const prev = latest.get( r.name );
+		const key = r.started_at || '9999';
+		if ( ! prev || key > ( prev.started_at || '9999' ) ) {
+			latest.set( r.name, r );
 		}
 	}
-	return out;
+	const checks = {};
+	for ( const [ name, run ] of latest ) {
+		checks[ name ] = stateOf( run );
+	}
+	const ci = {};
+	for ( const name of REQUIRED_CHECKS ) {
+		const st = checks[ name ];
+		ci[ name ] = st === 'skipped' ? 'success' : st || 'missing';
+	}
+	// Newest start of any run on this commit, so a re-run restarts the clock.
+	const latestStart = Math.max(
+		0,
+		...runs.map( ( r ) => Date.parse( r.started_at || r.created_at ) || 0 )
+	);
+	return { ci, checks, latestStart };
 }
 
 // Squash-merge with a SHA guard: if anything was pushed after the gate
@@ -290,12 +574,20 @@ async function mergePr( repo, pr ) {
 	}
 }
 
+// The gate's own latest commit status on a commit, if it has posted one.
+async function gateStatus( repo, sha ) {
+	const { statuses } = await gh(
+		`/repos/${ repo }/commits/${ sha }/status?per_page=100`
+	);
+	return statuses.find( ( st ) => st.context === CONTEXT );
+}
+
 async function main() {
 	const repo = process.env.GITHUB_REPOSITORY;
 	const number = Number( process.argv[ 2 ] );
 	if ( ! repo || ! number ) {
 		throw new Error(
-			'usage: merge-gate.mjs <pr-number> (GITHUB_REPOSITORY must be set)'
+			'usage: merge-gate.mjs <pr-number> [--scheduled] (GITHUB_REPOSITORY must be set)'
 		);
 	}
 	const pr = await gh( `/repos/${ repo }/pulls/${ number }` );
@@ -303,9 +595,35 @@ async function main() {
 		console.log( `PR #${ number } is ${ pr.state }; nothing to do.` );
 		return;
 	}
+	if ( process.argv.includes( '--scheduled' ) ) {
+		const posted = await gateStatus( repo, pr.head.sha );
+		const look = pollable(
+			{
+				draft: pr.draft,
+				labels: pr.labels.map( ( l ) => l.name ),
+				updatedAt: pr.updated_at,
+				gateDescription: posted && posted.description,
+			},
+			Date.now()
+		);
+		if ( ! look.poll ) {
+			console.log(
+				`PR #${ number }: scheduled re-check skipped (${ look.reason }).`
+			);
+			return;
+		}
+	}
 	const files = (
 		await paged( `/repos/${ repo }/pulls/${ number }/files` )
 	).map( ( f ) => f.filename );
+	const { ci, checks, latestStart } = await ciStatus( repo, pr.head.sha );
+	// The wait starts at the head commit or the newest check start, whichever is
+	// later, so a push or a re-run restarts the timeout clock.
+	const head = await gh( `/repos/${ repo }/commits/${ pr.head.sha }` );
+	const waitingSince = Math.max(
+		latestStart,
+		Date.parse( head.commit.committer.date ) || 0
+	);
 	const verdict = evaluate( {
 		draft: pr.draft,
 		author: pr.user.login,
@@ -313,7 +631,10 @@ async function main() {
 		files,
 		review: await reviewOutcome( repo, number ),
 		blocking: await blockingIssues( repo, number ),
-		ci: await ciStatus( repo, pr.head.sha ),
+		ci,
+		checks,
+		waitingSince,
+		now: Date.now(),
 	} );
 	console.log(
 		`PR #${ number } @ ${ pr.head.sha.slice( 0, 7 ) }: ${ verdict.state } — ${ verdict.description }`
@@ -321,11 +642,7 @@ async function main() {
 
 	// Skip if the latest gate status on this commit already says the same thing,
 	// so re-checks triggered by other PRs' workflows don't repost it.
-	const current = (
-		await gh(
-			`/repos/${ repo }/commits/${ pr.head.sha }/status?per_page=100`
-		)
-	).statuses.find( ( st ) => st.context === CONTEXT );
+	const current = await gateStatus( repo, pr.head.sha );
 	// Dedup on state+description only; target_url is intentionally not compared
 	// so stale run links don't trigger a repost on every unrelated re-check.
 	const unchanged =

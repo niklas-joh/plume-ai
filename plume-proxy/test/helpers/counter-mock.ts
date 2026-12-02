@@ -8,8 +8,9 @@ import type { Env } from '../../src/types';
  * object name.
  *
  * It models the two Durable Object behaviours the counter relies on:
- * `blockConcurrencyWhile()` holds back calls that arrive while it runs, and
- * calls otherwise overlap freely, so an `await` between a read and a write in
+ * `blockConcurrencyWhile()` holds back calls that arrive while it runs (and a
+ * throwing callback fails them, as an object reset does), and calls otherwise
+ * overlap freely, so an `await` between a read and a write in
  * the counter would lose increments here as it would in production. It cannot
  * prove the platform's own guarantees, only that the counter never awaits
  * between its read and its write.
@@ -22,7 +23,7 @@ export function makeCounterNamespace(
 	env: Env
 ): DurableObjectNamespace< UsageCounter > {
 	const objects = new Map< string, UsageCounter >();
-	const gates = new Map< string, Promise< void > >();
+	const gates = new Map< string, Promise< boolean > >();
 
 	const create = ( name: string ): UsageCounter => {
 		const db = new DatabaseSync( ':memory:' );
@@ -44,11 +45,13 @@ export function makeCounterNamespace(
 			},
 			async blockConcurrencyWhile< T >( callback: () => Promise< T > ) {
 				const run = callback();
+				// Resolves to true when the callback threw, which on the real
+				// platform resets the object and fails every call in flight.
 				gates.set(
 					name,
 					run.then(
-						() => undefined,
-						() => undefined
+						() => false,
+						() => true
 					)
 				);
 				return run;
@@ -74,7 +77,9 @@ export function makeCounterNamespace(
 						await Promise.resolve();
 						while ( gates.has( name ) ) {
 							const gate = gates.get( name );
-							await gate;
+							if ( await gate ) {
+								throw new Error( 'Durable Object reset' );
+							}
 							if ( gates.get( name ) === gate ) {
 								gates.delete( name );
 							}

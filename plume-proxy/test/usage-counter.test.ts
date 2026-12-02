@@ -123,6 +123,25 @@ describe( 'UsageCounter', () => {
 			expect( await stub.read( TOKEN, MONTH ) ).toBe( 99 );
 		} );
 
+		it( 'fails only the caller whose KV read failed, not calls queued behind it', async () => {
+			const { env, stub } = setup();
+			await env.USAGE_KV.put( usageKey( TOKEN, MONTH ), '99' );
+			vi.spyOn( env.USAGE_KV, 'getWithMetadata' ).mockRejectedValueOnce(
+				new Error( 'KV unavailable' )
+			);
+
+			const results = await Promise.allSettled( [
+				stub.read( TOKEN, MONTH ),
+				stub.read( TOKEN, MONTH ),
+			] );
+
+			expect( results.map( ( r ) => r.status ) ).toEqual( [
+				'rejected',
+				'fulfilled',
+			] );
+			expect( results[ 1 ] ).toMatchObject( { value: 99 } );
+		} );
+
 		it( 'refuses a KV value that is not a number', async () => {
 			const { env, stub } = setup();
 			await env.USAGE_KV.put( usageKey( TOKEN, MONTH ), 'abc' );

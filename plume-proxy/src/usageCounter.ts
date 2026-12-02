@@ -76,6 +76,11 @@ interface UsageRow extends Record< string, SqlStorageValue > {
 	breakdown: string | null;
 }
 
+/**
+ * One site's monthly credit counters. See the file header.
+ *
+ * @since NEXT_VERSION
+ */
 export class UsageCounter extends DurableObject< Env > {
 	constructor( ctx: DurableObjectState, env: Env ) {
 		super( ctx, env );
@@ -91,6 +96,7 @@ export class UsageCounter extends DurableObject< Env > {
 	/**
 	 * Running total for a month, for the pre-call limit check.
 	 *
+	 * @since NEXT_VERSION
 	 * @param {string} siteToken Authenticated site token.
 	 * @param {string} month     Month key in `YYYY-MM` form.
 	 * @return {Promise<number>} Raw running total.
@@ -103,6 +109,7 @@ export class UsageCounter extends DurableObject< Env > {
 	/**
 	 * Add one billed call to a month and return the totals either side of it.
 	 *
+	 * @since NEXT_VERSION
 	 * @param {string}        siteToken Authenticated site token.
 	 * @param {string}        month     Month key in `YYYY-MM` form.
 	 * @param {number}        raw       Raw credit units to add.
@@ -143,6 +150,7 @@ export class UsageCounter extends DurableObject< Env > {
 	/**
 	 * Totals and breakdowns for several months, in the order given.
 	 *
+	 * @since NEXT_VERSION
 	 * @param {string}   siteToken Authenticated site token.
 	 * @param {string[]} months    Month keys in `YYYY-MM` form.
 	 * @return {Promise<StoredMonth[]>} One entry per month.
@@ -167,6 +175,7 @@ export class UsageCounter extends DurableObject< Env > {
 	 * Set a month's total outright and clear its breakdown, which cannot match
 	 * an arbitrary total. Backs the dev-only `/dev/set-usage` and `/dev/reset-usage`.
 	 *
+	 * @since NEXT_VERSION
 	 * @param {string} month Month key in `YYYY-MM` form.
 	 * @param {number} total Raw running total.
 	 * @return {Promise<void>}
@@ -203,26 +212,38 @@ export class UsageCounter extends DurableObject< Env > {
 			return;
 		}
 		// Holds other requests back during the KV read, and the second check
-		// stops a request that queued behind this one from seeding again.
+		// stops a request that queued behind this one from seeding again. The
+		// callback must never throw: an exception inside blockConcurrencyWhile()
+		// resets the whole object and fails every call in flight for the site,
+		// so the failure is carried out and thrown for this caller alone.
+		let failure: unknown = null;
 		await this.ctx.blockConcurrencyWhile( async () => {
-			if ( this.row( month ) ) {
-				return;
+			try {
+				if ( this.row( month ) ) {
+					return;
+				}
+				const { value, metadata } =
+					await this.env.USAGE_KV.getWithMetadata(
+						usageKey( siteToken, month )
+					);
+				const total = parseFloat( value ?? '0' );
+				if ( ! Number.isFinite( total ) || total < 0 ) {
+					throw new Error( 'usage_seed_invalid' );
+				}
+				const breakdown = parseUsageMetadata( metadata );
+				this.ctx.storage.sql.exec(
+					'INSERT OR IGNORE INTO usage (month, total, breakdown) VALUES (?, ?, ?)',
+					month,
+					total,
+					breakdown ? JSON.stringify( breakdown ) : null
+				);
+			} catch ( error ) {
+				failure = error;
 			}
-			const { value, metadata } = await this.env.USAGE_KV.getWithMetadata(
-				usageKey( siteToken, month )
-			);
-			const total = parseFloat( value ?? '0' );
-			if ( ! Number.isFinite( total ) || total < 0 ) {
-				throw new Error( 'usage_seed_invalid' );
-			}
-			const breakdown = parseUsageMetadata( metadata );
-			this.ctx.storage.sql.exec(
-				'INSERT OR IGNORE INTO usage (month, total, breakdown) VALUES (?, ?, ?)',
-				month,
-				total,
-				breakdown ? JSON.stringify( breakdown ) : null
-			);
 		} );
+		if ( failure !== null ) {
+			throw failure;
+		}
 	}
 }
 

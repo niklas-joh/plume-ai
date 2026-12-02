@@ -294,7 +294,8 @@ How the Durable Object backend behaves:
   so going back to `kv` returns each site to its old, lower KV total and hands back credits
   for that month. Switching forward a second time also ignores usage counted in KV in the
   meantime, because the object's row already exists.
-- **Runbook for the production switch.** Flip it once, and preferably on the first days of a
+- **Runbook for the production switch.** Flip it once, only when no older Worker version is still serving (so usage is not split
+  across the two stores), and preferably on the first days of a
   month so little usage is at stake. Do not flip it in a Friday release week. Let the dev
   Worker run for a few days first with no rise in `usage_write_failed`; it is shared with
   staging.

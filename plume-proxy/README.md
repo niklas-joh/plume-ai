@@ -291,7 +291,13 @@ How the Durable Object backend behaves:
   never written by the counter. If that KV read fails, the call fails rather than counting
   from zero.
 - **Switching is one-way in practice.** Usage counted in the object is not written back to KV,
-  so going back to `kv` returns each site to its old KV total.
+  so going back to `kv` returns each site to its old, lower KV total and hands back credits
+  for that month. Switching forward a second time also ignores usage counted in KV in the
+  meantime, because the object's row already exists.
+- **Runbook for the production switch.** Flip it once, and preferably on the first days of a
+  month so little usage is at stake. Do not flip it in a Friday release week. Let the dev
+  Worker run for a few days first with no rise in `usage_write_failed`; it is shared with
+  staging.
 - **In-flight calls are still charged.** The limit is checked before the provider call and
   charged after it, so calls already running when a site reaches its limit finish and are
   charged. The total stays exact; a burst can overshoot the limit by what was already in

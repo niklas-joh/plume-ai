@@ -13,7 +13,9 @@
  *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
- *   - the required CI checks on the head commit are green
+ *   - every check run on the head commit has finished and is green: nothing may
+ *     be queued or running, failed or cancelled, and a job that is skipped must
+ *     be one that was never expected to run for these files (see EXPECTED_CHECKS)
  *   - on success (T0/T1 only) the gate squash-merges the PR, guarded by the head SHA
  *
  * Zero dependencies (node built-ins + global fetch). TRUST: runs from the
@@ -40,6 +42,57 @@ export const REQUIRED_CHECKS = [
 	'PHPCS',
 	'PHPUnit',
 	'JS / CSS Lint',
+];
+
+// Check runs the gate never waits for: its own job, the review (judged
+// separately by reviewOutcome) and the screenshot review aids.
+export const IGNORED_CHECKS = [
+	/^Merge gate$/,
+	/^claude-review$/,
+	/^Screenshots /,
+];
+
+// pr-checks.yml (PR Quality Checks) does not start at all when every changed
+// file matches its paths-ignore list. Keep in sync with that workflow.
+const QUALITY_CHECKS_IGNORED = [
+	/\.md$/,
+	/^docs\//,
+	/^\.github\/ISSUE_TEMPLATE\//,
+];
+
+// Jobs of pr-checks.yml with no `if:`. They must have run, and passed, whenever
+// the workflow starts.
+const QUALITY_CHECKS_ALWAYS = [
+	/^Detect file changes$/,
+	/^Security . Dependency Audit$/,
+	/^Semgrep . Security Scan$/,
+	/^WP Plugin Check$/,
+	/^Lighthouse . Performance Budget$/,
+];
+
+// Jobs that pr-checks.yml skips unless some path filter matches. When a changed
+// file matches `when`, the job must have run and passed: a skip would be a
+// workflow bug and holds the PR instead of letting it through. Each `when` must
+// stay a SUBSET of the real filter in pr-checks.yml (a wider one would make the
+// gate wait for a job that never runs and deadlock). Jobs that may legitimately
+// skip (Real Integration skips on every push after the first) are not listed;
+// they still fail the gate if they fail or are still running.
+export const EXPECTED_CHECKS = [
+	{
+		when: /\.php$|^composer\.(json|lock)$/,
+		jobs: [
+			/^PHPStan /,
+			/^PHP Compat /,
+			/^PHP Integration Tests \(/,
+			/^WordPress\.org zip guard$/,
+		],
+	},
+	{ when: /^src\//, jobs: [ /^E2E /, /^WordPress\.org zip guard$/ ] },
+	{ when: /^plume-proxy\//, jobs: [ /^Vitest /, ] },
+	{
+		when: /^\.github\/scripts\/(autofix-status|merge-gate)/,
+		jobs: [ /^Auto-fix status script / ],
+	},
 ];
 
 // Paths that make a change T2 regardless of its label.
@@ -79,6 +132,72 @@ const REVIEW_IGNORED =
 	/(^|\/)(package-lock\.json|composer\.lock|yarn\.lock)$|\.lock$/;
 
 /**
+ * Judges every check run on the head commit, not just REQUIRED_CHECKS.
+ * Returns null when all is well, or { state, description } for the first problem.
+ *
+ * @param {string[]} files   changed paths
+ * @param {Object<string,string>} checks  name → success | skipped | failure | pending
+ * @return {?{state: string, description: string}} Problem, or null.
+ */
+export function allChecksVerdict( files, checks ) {
+	const names = Object.keys( checks ).filter(
+		( n ) => ! IGNORED_CHECKS.some( ( re ) => re.test( n ) )
+	);
+	const failed = names.filter( ( n ) => checks[ n ] === 'failure' );
+	if ( failed.length ) {
+		return {
+			state: 'failure',
+			description: `Check failed or cancelled: ${ failed.join( ', ' ) }`,
+		};
+	}
+
+	// What must have run. Quality checks start unless every file is docs-only.
+	const expected = [];
+	const docsOnly =
+		files.length > 0 &&
+		files.every( ( f ) => QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) ) );
+	if ( ! docsOnly ) {
+		expected.push( ...QUALITY_CHECKS_ALWAYS );
+	}
+	for ( const group of EXPECTED_CHECKS ) {
+		if ( files.some( ( f ) => group.when.test( f ) ) ) {
+			expected.push( ...group.jobs );
+		}
+	}
+	const skipped = [];
+	const missing = [];
+	for ( const re of expected ) {
+		const runs = names.filter( ( n ) => re.test( n ) );
+		if ( ! runs.length ) {
+			missing.push( String( re.source ) );
+		} else if ( runs.every( ( n ) => checks[ n ] === 'skipped' ) ) {
+			skipped.push( runs[ 0 ] );
+		}
+	}
+	if ( skipped.length ) {
+		return {
+			state: 'failure',
+			description: `Skipped but should have run: ${ skipped.join( ', ' ) }`,
+		};
+	}
+
+	const running = names.filter( ( n ) => checks[ n ] === 'pending' );
+	if ( running.length ) {
+		return {
+			state: 'pending',
+			description: `Waiting for checks to finish: ${ running.join( ', ' ) }`,
+		};
+	}
+	if ( missing.length ) {
+		return {
+			state: 'pending',
+			description: `Waiting for checks to start: ${ missing.length } not seen yet`,
+		};
+	}
+	return null;
+}
+
+/**
  * Pure decision. Returns { state, description, tier, autoMerge }.
  * state is a commit-status state: success | failure | pending.
  *
@@ -90,6 +209,7 @@ const REVIEW_IGNORED =
  * @param {'success'|'failure'|'missing'} pr.review  outcome of the Claude review on any PR commit
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
+ * @param {Object<string,string>} [pr.checks]  every other check run name → success | skipped | failure | pending
  * @return {{state: string, description: string, tier: ?string, autoMerge: boolean}} Gate verdict.
  */
 export function evaluate( pr ) {
@@ -169,6 +289,10 @@ export function evaluate( pr ) {
 	const ciWaiting = REQUIRED_CHECKS.filter( ( c ) => ci[ c ] !== 'success' );
 	if ( ciWaiting.length ) {
 		return res( 'pending', `Waiting for CI: ${ ciWaiting.join( ', ' ) }` );
+	}
+	const all = allChecksVerdict( pr.files, pr.checks || {} );
+	if ( all ) {
+		return res( all.state, all.description );
 	}
 	if ( pr.blocking.length ) {
 		const list = pr.blocking.map( ( n ) => `#${ n }` ).join( ', ' );
@@ -251,29 +375,49 @@ async function blockingIssues( repo, number ) {
 		.map( ( i ) => i.number );
 }
 
+const BAD_CONCLUSIONS = [
+	'failure',
+	'cancelled',
+	'timed_out',
+	'action_required',
+	'stale',
+	'startup_failure',
+];
+
+function stateOf( run ) {
+	if ( run.status !== 'completed' ) {
+		return 'pending';
+	}
+	if ( run.conclusion === 'success' ) {
+		return 'success';
+	}
+	return BAD_CONCLUSIONS.includes( run.conclusion ) ? 'failure' : 'skipped';
+}
+
+// One pass over the head commit's check runs. `ci` covers REQUIRED_CHECKS (a
+// skip counts as a pass there, as before); `checks` covers every run by name.
 async function ciStatus( repo, sha ) {
 	const runs = await paged( `/repos/${ repo }/commits/${ sha }/check-runs` );
-	const out = {};
-	for ( const name of REQUIRED_CHECKS ) {
-		// Latest run per name wins (re-runs replace earlier attempts).
-		const latest = runs
-			.filter( ( r ) => r.name === name )
-			.sort( ( x, y ) =>
-				( y.started_at || '' ).localeCompare( x.started_at || '' )
-			)[ 0 ];
-		if ( ! latest ) {
-			out[ name ] = 'missing';
-		} else if ( latest.status !== 'completed' ) {
-			out[ name ] = 'pending';
-		} else {
-			out[ name ] = [ 'success', 'skipped', 'neutral' ].includes(
-				latest.conclusion
-			)
-				? 'success'
-				: 'failure';
+	// Latest run per name wins (re-runs replace earlier attempts; a run that
+	// has not started yet counts as the newest).
+	const latest = new Map();
+	for ( const r of runs ) {
+		const prev = latest.get( r.name );
+		const key = r.started_at || '9999';
+		if ( ! prev || key > ( prev.started_at || '9999' ) ) {
+			latest.set( r.name, r );
 		}
 	}
-	return out;
+	const checks = {};
+	for ( const [ name, run ] of latest ) {
+		checks[ name ] = stateOf( run );
+	}
+	const ci = {};
+	for ( const name of REQUIRED_CHECKS ) {
+		const st = checks[ name ];
+		ci[ name ] = st === 'skipped' ? 'success' : st || 'missing';
+	}
+	return { ci, checks };
 }
 
 // Squash-merge with a SHA guard: if anything was pushed after the gate
@@ -312,6 +456,7 @@ async function main() {
 	const files = (
 		await paged( `/repos/${ repo }/pulls/${ number }/files` )
 	).map( ( f ) => f.filename );
+	const { ci, checks } = await ciStatus( repo, pr.head.sha );
 	const verdict = evaluate( {
 		draft: pr.draft,
 		author: pr.user.login,
@@ -319,7 +464,8 @@ async function main() {
 		files,
 		review: await reviewOutcome( repo, number ),
 		blocking: await blockingIssues( repo, number ),
-		ci: await ciStatus( repo, pr.head.sha ),
+		ci,
+		checks,
 	} );
 	console.log(
 		`PR #${ number } @ ${ pr.head.sha.slice( 0, 7 ) }: ${ verdict.state } — ${ verdict.description }`

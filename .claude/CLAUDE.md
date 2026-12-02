@@ -114,7 +114,7 @@ small, and the cost of two short persona passes on a T0 diff is low:
   changelog in `readme.txt`; without one it falls back to the PR title.
 - Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
   - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline, and the agent instructions and gate rules: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `.claude/personas/`, `.claude/settings.json`) must be `risk:t2`. The list lives in `SENSITIVE` in `.github/scripts/merge-gate.mjs`.
-  - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once the required CI checks are green it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
+  - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once every check on the head commit has finished and is green (see "PR flow") it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
   - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
 
 ### PR flow: draft, checks, ready, checks, merge
@@ -147,13 +147,23 @@ same PR. Marking a PR ready while its draft run is still going therefore cancels
 starts another, so the draft pass never completes. That is what happened on #1235: the draft run
 was cancelled seconds after it began, and the PR was ready before any check had finished.
 
-What the Merge Gate does and does not wait for. It waits for the Claude review and for four checks
-from `ci.yml` only: `Commit convention (PR title)`, `PHPCS`, `PHPUnit` and `JS / CSS Lint`. It counts
-`skipped` as a pass. It does **not** wait for anything in `PR Quality Checks` (`pr-checks.yml`),
-which holds `PHPStan`, `PHP Compat`, `WP Plugin Check`, `Semgrep`, the integration matrix and the
-end-to-end tests, nor for the auto-fix bot. Those are your job to wait for in steps 2 and 5.
-`PR Quality Checks` does not run at all for a change that only touches Markdown or `docs/`, and
-`PHPStan` only runs when a PHP related file changed, so for such PRs their absence is expected.
+What the Merge Gate enforces. It is a hard block, so a PR cannot merge while any of this is true:
+- A check run on the head commit is queued or still running, or has failed, timed out or been
+  cancelled. This covers every check, including `PHPStan`, `WP Plugin Check`, `Semgrep`,
+  `Security`, `Lighthouse`, the integration and end-to-end tests and the CodeQL analyses.
+  Only the gate's own job, the Claude review (judged on its own) and the screenshot review aids
+  are left out.
+- A job that was expected to run was skipped, or has not started yet. Expected means: the four
+  `ci.yml` checks always, `PR Quality Checks` unless every changed file is Markdown, under
+  `docs/` or an issue template, and the PHP, end-to-end, proxy and script jobs when files they
+  cover changed (the lists are `EXPECTED_CHECKS` and `QUALITY_CHECKS_*` in `merge-gate.mjs`).
+- Jobs that legitimately skip never block. A Markdown-only PR skips the whole `PR Quality Checks`
+  workflow, a PR with no PHP skips `PHPStan`, and `Real Integration` skips on every push after the
+  first. Those skips are accepted, and the gate only holds a skip it can show was wrong.
+
+The gate cannot stop someone marking a PR ready early, and it does not wait for the auto-fix
+bot, so steps 2, 3 and 5 above still apply. The gate re-checks when a workflow finishes and
+every ten minutes, so a PR whose last check turns green is merged within about ten minutes.
 
 ### Commit Message Convention
 

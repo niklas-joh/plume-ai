@@ -2,6 +2,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluate, REQUIRED_CHECKS } from './merge-gate.mjs';
 
+// Every check run a full PR would have, all green. \u2014 is the dash in the job names.
+const D = '\u2014';
+const green = Object.fromEntries(
+	[
+		'Detect file changes',
+		`Security ${ D } Dependency Audit`,
+		`Semgrep ${ D } Security Scan`,
+		'WP Plugin Check',
+		`Lighthouse ${ D } Performance Budget`,
+		`PHPStan ${ D } Static Analysis`,
+		`PHP Compat ${ D } 8.1`,
+		'PHP Integration Tests (core)',
+		'WordPress.org zip guard',
+		`E2E ${ D } Playwright (wp-env on Ubuntu)`,
+		`Vitest ${ D } Proxy unit tests`,
+		`Auto-fix status script ${ D } unit tests`,
+		'CodeQL',
+		'Merge gate',
+		'claude-review',
+	].map( ( n ) => [ n, 'success' ] )
+);
+
 const base = {
 	draft: false,
 	author: 'niklas-joh',
@@ -10,6 +32,7 @@ const base = {
 	review: 'success',
 	blocking: [],
 	ci: Object.fromEntries( REQUIRED_CHECKS.map( ( c ) => [ c, 'success' ] ) ),
+	checks: green,
 };
 const run = ( over ) => evaluate( { ...base, ...over } );
 
@@ -137,4 +160,83 @@ test( 'CI failure fails, CI still running is pending', () => {
 		'pending'
 	);
 	assert.equal( run( { ci: {} } ).state, 'pending' );
+} );
+
+test( 'any check still running holds the PR, even one the gate never listed', () => {
+	const v = run( {
+		checks: { ...green, [ `PHPStan ${ D } Static Analysis` ]: 'pending' },
+	} );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /PHPStan/ );
+} );
+
+test( 'a failed or cancelled check holds the PR', () => {
+	const v = run( {
+		checks: { ...green, 'WP Plugin Check': 'failure' },
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /WP Plugin Check/ );
+} );
+
+test( 'the gate ignores its own job, the review and screenshot aids', () => {
+	const v = run( {
+		checks: {
+			...green,
+			'Merge gate': 'pending',
+			'claude-review': 'pending',
+			[ `Screenshots ${ D } publish to PR (review aid)` ]: 'failure',
+		},
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'a job skipped when its files say it should have run fails', () => {
+	const v = run( {
+		files: [ 'includes/Modules/Seo/SeoModule.php' ],
+		checks: { ...green, [ `PHPStan ${ D } Static Analysis` ]: 'skipped' },
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /Skipped but should have run/ );
+} );
+
+test( 'a Markdown-only PR does not wait for PR Quality Checks', () => {
+	const v = run( {
+		labels: [ 'risk:t0' ],
+		files: [ 'readme.txt.md', 'docs/guide.md' ],
+		checks: { CodeQL: 'success', 'Merge gate': 'pending' },
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'jobs that are skipped by design do not deadlock a PR that never touches them', () => {
+	// A translation file only: no PHP, JS or proxy jobs are expected, so their
+	// skips are fine. The always-on jobs must still have passed.
+	const v = run( {
+		files: [ 'languages/plume.pot' ],
+		checks: {
+			...green,
+			[ `PHPStan ${ D } Static Analysis` ]: 'skipped',
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped',
+			[ `Vitest ${ D } Proxy unit tests` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'a PR whose quality checks have not started yet waits', () => {
+	const v = run( { checks: { CodeQL: 'success' } } );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /not seen yet/ );
+} );
+
+test( 'src changes expect the end-to-end tests to have run', () => {
+	const v = run( {
+		files: [ 'src/admin/App.jsx' ],
+		checks: {
+			...green,
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /E2E/ );
 } );

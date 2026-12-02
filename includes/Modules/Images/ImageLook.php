@@ -179,7 +179,7 @@ final class ImageLook {
 	 * @return string
 	 */
 	public static function compose( string $prompt, array $look, array $palette ): string {
-		$preset  = (string) ( $look['preset'] ?? '' );
+		$preset  = $look['preset'] ?? '';
 		$passage = self::passage( $preset );
 		if ( '' === $passage ) {
 			return $prompt;

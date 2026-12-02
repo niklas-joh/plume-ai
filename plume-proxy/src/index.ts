@@ -1146,12 +1146,13 @@ async function settleCharge(
 	metric.toolCalls = normalized.tool_calls?.length ?? 0;
 
 	// The provider has already answered (and been paid), so a failed usage
-	// write must not turn the reply into a 500. Hitting the Workers Free plan's
-	// daily KV write limit is the expected cause: the call goes unrecorded and
-	// the site is under-counted, which is accepted on the KV path and does not
-	// arise on the Durable Object counter (#1121). Not retried, so the KV op
-	// budget is unchanged. Logs the error name only: a message can carry key or
-	// payload detail.
+	// write must not turn the reply into a 500. On the KV path the expected
+	// cause is hitting the Workers Free plan's daily KV write limit. On the
+	// Durable Object path a failed charge (DO unavailable, reset, etc.) also
+	// lands here: the call is left unrecorded and logged as usage_write_failed,
+	// though it does not stem from a KV write-limit (#1121). Not retried, so
+	// the KV op budget is unchanged. Logs the error name only: a message can
+	// carry key or payload detail.
 	let usageSaved = true;
 	try {
 		( { creditsCharged, total: totalAfter } = await recordUsage(
@@ -1498,6 +1499,7 @@ async function recordUsage(
 	charge: Omit< UsageCharge, 'creditsCharged' >
 ): Promise< { creditsCharged: number; total: number } > {
 	if ( usesCounter( env ) ) {
+		// previousTotal from charge() is not used — only the post-charge figures flow back.
 		const { creditsCharged, total } = await counterFor(
 			env,
 			siteToken

@@ -294,10 +294,10 @@ How the Durable Object backend behaves:
   so going back to `kv` returns each site to its old, lower KV total and hands back credits
   for that month. Switching forward a second time also ignores usage counted in KV in the
   meantime, because the object's row already exists.
-- **Runbook for the production switch.** Flip it once, only when no older Worker version is still serving (so usage is not split
-  across the two stores), and preferably on the first days of a
-  month so little usage is at stake. Do not flip it in a Friday release week. Let the dev
-  Worker run for a few days first with no rise in `usage_write_failed`; it is shared with
+- **Runbook for the production switch.** Flip it once, preferably in the first days of a month
+  so little usage is at stake, and only when no older Worker version is still serving, so
+  usage is not split across the two stores. Do not flip it in a Friday release week. Let the
+  dev Worker run for a few days first with no rise in `usage_write_failed`; it is shared with
   staging.
 - **In-flight calls are still charged.** The limit is checked before the provider call and
   charged after it, so calls already running when a site reaches its limit finish and are

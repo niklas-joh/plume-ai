@@ -57,10 +57,26 @@ test( 'sensitive paths require T2', () => {
 		'plume-pro/composer.json',
 		'includes/Licensing/LicenceCheck.php',
 		'plume-proxy/src/webhooks/freemius.ts',
+		'.claude/CLAUDE.md',
+		'CLAUDE.md',
+		'.claude/rules/autonomy-policy.md',
+		'.claude/personas/engineering-manager.md',
+		'.claude/settings.json',
 	] ) {
 		const v = run( { files: [ f ] } );
 		assert.equal( v.state, 'failure', f );
 		assert.match( v.description, /T2 required/, f );
+	}
+} );
+
+test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
+	for ( const f of [
+		'.claude/agents/wordpress-coder.md',
+		'.claude/commands/brainstorming.md',
+		'docs/CLAUDE.md',
+		'GEMINI.md',
+	] ) {
+		assert.equal( run( { files: [ f ] } ).state, 'success', f );
 	}
 } );
 

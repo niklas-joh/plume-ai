@@ -15,6 +15,65 @@ composer install
 The pre-commit hook (`scripts/pre-commit`) automatically runs `npm run build` and stages
 the compiled `assets/` whenever `src/` files are committed. No manual build step needed.
 
+### Cloud sessions: PHP tools and tests
+
+- **Do not run the full PHP suite when the diff has no PHP.** For a change that only touches
+  Markdown, YAML, JSON or other non-PHP files, `phpunit`, `phpcs` and `phpstan` add nothing.
+  Say so in the PR ("no PHP changed, so PHP checks are left to CI") and rely on CI.
+- **`composer install` may fail in a cloud session.** Dist downloads come from `api.github.com`,
+  which the session proxy can time out on, and the fall back to a source install is very slow.
+  If it fails and the diff does touch PHP, do not mock or skip the checks quietly. Let CI run
+  `PHPCS`, `PHPUnit` and `PHPStan` (see "PR flow" below for what must finish), and say in the PR
+  that they were not run locally and why.
+- One earlier thread did get the packages installed with `composer install --prefer-source`.
+  Treat that as a route worth one attempt when you really need a local run, not as something to
+  rely on. Do not spend long on it.
+- JS and script tests (`npm ci`, `npm run lint:js`, `npm run test:unit-js`, `npm run test:scripts`,
+  `node --test .github/scripts/*.test.mjs`) do work in cloud sessions. Run the ones that match
+  what you changed.
+
+---
+
+## Where the shared instructions live
+
+The shared rules and personas come from the `niklas-joh/ai-instructions` repository, which is
+the `.agents/` submodule. That submodule is **empty in cloud sessions**, so never read from it.
+The embedded copies in this repo are the ones to use:
+
+| What | Path in this repo |
+|---|---|
+| Autonomy policy (tiers and gates) | `.claude/rules/autonomy-policy.md` |
+| Personas (chief-of-staff, engineering-manager, executive, security-reviewer, cfo, retro) | `.claude/personas/<name>.md` |
+| Agent roles | `.claude/agents/` |
+| Skills as slash commands | `.claude/commands/` |
+
+Anything older that points at `.agents/_core/personas/...` or `.agents/_core/_shared/...` is
+out of date. The embedded files are listed in `.claude/.ai-instructions-manifest`, are replaced
+on every re-sync and must not be edited here. Repo-specific rules go in this file or in `CLAUDE.md`.
+
+---
+
+## Approval gates by tier (this repo)
+
+The shared autonomy policy asks for the standards validator alone on T0 and adds the
+engineering-manager and executive personas from T1. **This repo asks for more.** Here the
+project instructions win, because the owner wants an independent read on every change, however
+small, and the cost of two short persona passes on a T0 diff is low:
+
+| Tier | Gate before the PR can be marked ready |
+|---|---|
+| T0 | Standards validator + **engineering-manager** + **executive**, each `VERDICT: APPROVE` |
+| T1 | The T0 gate, plus **security-reviewer** for auth, REST, secrets, HMAC, proxy or CI changes, and **cfo** for credits, tiers, licensing, payments, pricing or paid APIs |
+| T2 | All relevant personas, then stop: label `needs-owner`; the owner merges |
+
+- Paste each persona's `VERDICT` line in the PR body.
+- Keep the T0 passes light: review the diff only, one pass each, Sonnet.
+- The Merge Gate does not read persona verdicts. It checks the risk label, sensitive paths, the
+  Claude review, a short list of CI checks and open blocking issues. The persona rule is
+  enforced by the agent that opens the PR, so never skip it on the grounds that the gate would pass.
+- The shared policy file still shows the shorter T0 gate. That is an upstream wording issue in
+  `niklas-joh/ai-instructions`; this section is the repo's override until it is fixed there.
+
 ---
 
 ## Git & GitHub Workflow
@@ -29,6 +88,13 @@ the compiled `assets/` whenever `src/` files are committed. No manual build step
   git checkout -b fix/short-description    # bug fix
   git checkout -b chore/short-description  # maintenance
   ```
+- **Branch name precedence.** If the session or the person starting it gives you a branch name
+  (for example `claude/project-thread-abc123`), use that exact name, even though it does not
+  match the patterns above. Cloud sessions are only allowed to push to the branch they were
+  given, and nothing in CI depends on the branch name. The rule above exists so that nobody
+  commits to `main`, and any other branch meets it. Only pick a `feat/`, `fix/` or `chore/`
+  name yourself when none was given. The PR title, not the branch name, carries the
+  Conventional Commit type.
 - Never run `git push origin main` directly.
 - Never use `git commit --amend` on commits that have already been pushed to a remote branch.
 
@@ -47,9 +113,47 @@ the compiled `assets/` whenever `src/` files are committed. No manual build step
   commit carries the PR description, and the release copies these lines to the WordPress.org
   changelog in `readme.txt`; without one it falls back to the PR title.
 - Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
-  - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline) must be `risk:t2`.
+  - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline, and the agent instructions and gate rules: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `.claude/personas/`, `.claude/settings.json`) must be `risk:t2`. The list lives in `SENSITIVE` in `.github/scripts/merge-gate.mjs`.
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once the required CI checks are green it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
   - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
+
+### PR flow: draft, checks, ready, checks, merge
+
+Follow these steps in order. **Nobody marks a PR ready, and nothing merges, while any check is
+still running.**
+
+1. **Open the PR as a draft.** CI, the Claude review and the Merge Gate all start on a draft.
+   The gate reports `pending` for a draft and will never merge one, so a draft cannot slip through.
+2. **Let every check finish.** Wait until no check on the head commit is `queued` or `in_progress`:
+   ```bash
+   gh api "repos/niklas-joh/plume-ai/commits/<head-sha>/check-runs?per_page=100" \
+     --jq '.check_runs[] | [.name, .status, .conclusion] | @tsv'
+   ```
+   Every line must be `completed`. Each must be `success`, apart from `skipped` where a path filter
+   explains it. `cancelled`, `failure` and `timed_out` are not passes. Fix failures and push, then
+   wait again from the start of this step.
+3. **Give the auto-fix bot time.** The Claude review runs once, when the PR is opened. If it
+   raises issues, `Batch Auto-fix Code Review Issues` pushes fixes to the branch (recent runs took
+   one to eight minutes). Wait for that run to finish and for its commit to land before going on.
+   The gate does not wait for it, so you have to.
+4. **Mark the PR ready for review.** Only now, with nothing running and the branch quiet.
+5. **Let every check run again.** Marking ready starts CI afresh, and it is the first time the gate
+   can pass. Repeat step 2, and step 3 if the bot pushed anything. Do not touch the
+   labels or push while this is running, because each push restarts CI.
+6. **The gate merges T0/T1 itself.** Never merge by hand. T2 stops at `needs-owner`.
+
+Why the order matters: `CI` cancels any run still in progress when a newer one starts on the
+same PR. Marking a PR ready while its draft run is still going therefore cancels that run and
+starts another, so the draft pass never completes. That is what happened on #1235: the draft run
+was cancelled seconds after it began, and the PR was ready before any check had finished.
+
+What the Merge Gate does and does not wait for. It waits for the Claude review and for four checks
+from `ci.yml` only: `Commit convention (PR title)`, `PHPCS`, `PHPUnit` and `JS / CSS Lint`. It counts
+`skipped` as a pass. It does **not** wait for anything in `PR Quality Checks` (`pr-checks.yml`),
+which holds `PHPStan`, `PHP Compat`, `WP Plugin Check`, `Semgrep`, the integration matrix and the
+end-to-end tests, nor for the auto-fix bot. Those are your job to wait for in steps 2 and 5.
+`PR Quality Checks` does not run at all for a change that only touches Markdown or `docs/`, and
+`PHPStan` only runs when a PHP related file changed, so for such PRs their absence is expected.
 
 ### Commit Message Convention
 

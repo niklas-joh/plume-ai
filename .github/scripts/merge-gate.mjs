@@ -8,8 +8,8 @@
  * held for the owner:
  *
  *   - every PR needs exactly one `risk:t0|t1|t2` label (Dependabot PRs default to t0)
- *   - sensitive paths force T2 (money, auth, data, CI, and the Worker, which
- *     deploys to production on merge)
+ *   - sensitive paths force T2 (money, auth, data, CI, the agent instructions
+ *     and gate rules, and the Worker, which deploys to production on merge)
  *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
@@ -59,6 +59,12 @@ export const SENSITIVE = [
 	{
 		re: /(^|\/)Licensing\/|freemius/i,
 		why: 'licensing / payment provider',
+	},
+	{
+		// These files decide who approves what, so a change to them must reach
+		// the owner. Embedded copies under agents/ and commands/ stay T0/T1.
+		re: /^CLAUDE\.md$|^\.claude\/(CLAUDE\.md|settings\.json|(rules|personas)\/.+)$/,
+		why: 'agent instructions and gate rules',
 	},
 	{ re: /^plume-pro\//, why: 'paid Pro add-on' },
 	{ re: /^uninstall\.php$/, why: 'deletes user data' },

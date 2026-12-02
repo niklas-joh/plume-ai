@@ -139,7 +139,7 @@ without explicit user instruction.
 
 1. All PRs target `main` directly and are merged as **squash merges**.
    The squash commit message = the PR title, which must be a valid Conventional Commit.
-2. `release.yml` runs `npx semantic-release` on a schedule (**Fridays 10:00 UTC**) or by manual dispatch. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the **dev** Worker on every push to `main` that touches `plume-proxy/`, which is why such PRs are T2. The production Worker is deployed by `release.yml`.
+2. `release.yml` runs `npx semantic-release` on a schedule (see `RELEASING.md` for the cadence) or by manual dispatch. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the **dev** Worker on every push to `main` that touches `plume-proxy/`, which is why such PRs are T2. The production Worker is deployed by `release.yml`.
 3. `semantic-release` reads commit messages since the last `vX.Y.Z` tag to determine
    whether a release is warranted and what version bump to apply:
    - `feat(scope):` → minor bump

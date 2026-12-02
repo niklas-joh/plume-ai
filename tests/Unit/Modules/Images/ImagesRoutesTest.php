@@ -324,9 +324,9 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertSame( [ ImagesModule::class, 'check_manage_permission' ], $route['permission_callback'] );
 	}
 
-	// ── theme crop sizes ─────────────────────────────────────────────────────
+	// ── theme registered crops ───────────────────────────────────────────────
 
-	public function test_crop_sizes_pick_post_thumbnail_thumbnail_and_largest(): void {
+	public function test_registered_crops_pick_post_thumbnail_thumbnail_and_largest(): void {
 		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
 			[
 				'thumbnail'      => [ 'width' => 150, 'height' => 150, 'crop' => true ],
@@ -357,7 +357,7 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertSame( [ 'center', 'bottom' ], ImagesModule::theme_registered_crops()[0]['position'] );
 	}
 
-	public function test_crop_sizes_are_empty_without_cropped_sizes(): void {
+	public function test_registered_crops_are_empty_without_cropped_sizes(): void {
 		Functions\when( 'wp_get_registered_image_subsizes' )->justReturn(
 			[
 				'medium' => [ 'width' => 300, 'height' => 300, 'crop' => false ],

@@ -386,8 +386,22 @@ const BAD_CONCLUSIONS = [
 	'startup_failure',
 ];
 
-function stateOf( run ) {
-	if ( run.status !== 'completed' ) {
+/**
+ *
+ * @param run
+ */
+/**
+ * Reduces a check run to success | skipped | failure | pending.
+ * GitHub can leave `status: in_progress` on a run that already has a
+ * conclusion (seen on #1242), so a conclusion means the run is finished.
+ *
+ * @param {Object} run
+ * @param {string} run.status      queued | in_progress | completed
+ * @param {?string} run.conclusion success, failure, cancelled, skipped and so on
+ * @return {string} The reduced state.
+ */
+export function stateOf( run ) {
+	if ( run.status !== 'completed' && ! run.conclusion ) {
 		return 'pending';
 	}
 	if ( run.conclusion === 'success' ) {

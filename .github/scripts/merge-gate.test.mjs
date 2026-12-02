@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, REQUIRED_CHECKS } from './merge-gate.mjs';
+import { evaluate, REQUIRED_CHECKS, stateOf } from './merge-gate.mjs';
 
 // Every check run a full PR would have, all green. \u2014 is the dash in the job names.
 const D = '\u2014';
@@ -239,4 +239,28 @@ test( 'src changes expect the end-to-end tests to have run', () => {
 	} );
 	assert.equal( v.state, 'failure' );
 	assert.match( v.description, /E2E/ );
+} );
+
+test( 'a check run state is read from its conclusion when the status lags', () => {
+	assert.equal(
+		stateOf( { status: 'queued', conclusion: null } ),
+		'pending'
+	);
+	assert.equal(
+		stateOf( { status: 'in_progress', conclusion: null } ),
+		'pending'
+	);
+	// GitHub sometimes leaves a finished run showing in_progress.
+	assert.equal(
+		stateOf( { status: 'in_progress', conclusion: 'success' } ),
+		'success'
+	);
+	assert.equal(
+		stateOf( { status: 'completed', conclusion: 'cancelled' } ),
+		'failure'
+	);
+	assert.equal(
+		stateOf( { status: 'completed', conclusion: 'skipped' } ),
+		'skipped'
+	);
 } );

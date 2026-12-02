@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, REQUIRED_CHECKS, stateOf } from './merge-gate.mjs';
+import {
+	evaluate,
+	pollable,
+	REQUIRED_CHECKS,
+	SCHEDULE_MAX_AGE_DAYS,
+	stateOf,
+	TIMEOUT_MINUTES,
+} from './merge-gate.mjs';
 
 // Every check run a full PR would have, all green. \u2014 is the dash in the job names.
 const D = '\u2014';
@@ -263,4 +270,125 @@ test( 'a check run state is read from its conclusion when the status lags', () =
 		stateOf( { status: 'completed', conclusion: 'skipped' } ),
 		'skipped'
 	);
+} );
+
+const NOW = Date.parse( '2026-12-02T12:00:00Z' );
+const minutesAgo = ( m ) => NOW - m * 60000;
+const timing = ( m ) => ( { now: NOW, waitingSince: minutesAgo( m ) } );
+const stuck = {
+	checks: {
+		...green,
+		[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'pending',
+	},
+	files: [ 'src/admin/App.jsx' ],
+};
+
+test( 'a wait inside the limit stays pending', () => {
+	const v = run( { ...stuck, ...timing( TIMEOUT_MINUTES - 1 ) } );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /E2E/ );
+} );
+
+test( 'a wait past the limit fails and names the check that is still running', () => {
+	const v = run( { ...stuck, ...timing( TIMEOUT_MINUTES + 1 ) } );
+	assert.equal( v.state, 'failure' );
+	assert.equal( v.autoMerge, false );
+	assert.match( v.description, /^Timed out after 60 min waiting on E2E/ );
+	assert.match( v.description, /re-run/ );
+} );
+
+test( 'a push or re-run restarts the clock', () => {
+	// The same stuck PR, but a check started a minute ago.
+	const v = run( { ...stuck, ...timing( 1 ) } );
+	assert.equal( v.state, 'pending' );
+} );
+
+test( 'a timeout also names a check that never started and the CI and review waits', () => {
+	const never = run( {
+		files: [ 'includes/Modules/Seo/SeoModule.php' ],
+		checks: { CodeQL: 'success' },
+		...timing( 90 ),
+	} );
+	assert.equal( never.state, 'failure' );
+	assert.match(
+		never.description,
+		/Timed out after 60 min waiting on Detect file changes/
+	);
+
+	const ci = run( { ci: { ...base.ci, PHPCS: 'pending' }, ...timing( 90 ) } );
+	assert.match( ci.description, /Timed out.*PHPCS/ );
+
+	const review = run( { review: 'missing', ...timing( 90 ) } );
+	assert.match( review.description, /Timed out.*Claude review/ );
+} );
+
+test( 'a timeout never turns a finished PR into anything but its normal verdict', () => {
+	assert.equal( run( timing( 600 ) ).state, 'success' );
+	const failed = run( {
+		checks: { ...green, 'WP Plugin Check': 'failure' },
+		...timing( 600 ),
+	} );
+	assert.match( failed.description, /Check failed or cancelled/ );
+	assert.equal( run( { draft: true, ...timing( 600 ) } ).state, 'pending' );
+} );
+
+test( 'a long timeout list names three checks and counts the rest', () => {
+	const v = run( {
+		files: [ 'src/admin/App.jsx' ],
+		checks: {
+			...green,
+			'WP Plugin Check': 'pending',
+			[ `Semgrep ${ D } Security Scan` ]: 'pending',
+			[ `PHPStan ${ D } Static Analysis` ]: 'pending',
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'pending',
+		},
+		...timing( 90 ),
+	} );
+	assert.match( v.description, /\+1 more/ );
+	assert.ok( v.description.length <= 140 );
+} );
+
+const open = {
+	draft: false,
+	labels: [ 'risk:t1' ],
+	updatedAt: new Date( minutesAgo( 60 ) ).toISOString(),
+	gateDescription: 'Waiting for CI: PHPUnit',
+};
+
+test( 'the scheduled re-check polls an ordinary open PR', () => {
+	assert.equal( pollable( open, NOW ).poll, true );
+} );
+
+test( 'the scheduled re-check skips drafts and held PRs', () => {
+	assert.equal( pollable( { ...open, draft: true }, NOW ).poll, false );
+	for ( const label of [ 'risk:t2', 'needs-owner', 'agent:blocked' ] ) {
+		const v = pollable( { ...open, labels: [ 'risk:t1', label ] }, NOW );
+		assert.equal( v.poll, false, label );
+		assert.match( v.reason, new RegExp( label ) );
+	}
+} );
+
+test( 'the scheduled re-check skips PRs not updated for 14 days', () => {
+	const day = 86400000;
+	const old = new Date(
+		NOW - ( SCHEDULE_MAX_AGE_DAYS + 1 ) * day
+	).toISOString();
+	const fresh = new Date(
+		NOW - ( SCHEDULE_MAX_AGE_DAYS - 1 ) * day
+	).toISOString();
+	assert.equal( pollable( { ...open, updatedAt: old }, NOW ).poll, false );
+	assert.equal( pollable( { ...open, updatedAt: fresh }, NOW ).poll, true );
+} );
+
+test( 'the scheduled re-check stops polling a PR that already timed out', () => {
+	const v = pollable(
+		{
+			...open,
+			gateDescription:
+				'Timed out after 60 min waiting on E2E. Push or re-run a check to retry',
+		},
+		NOW
+	);
+	assert.equal( v.poll, false );
+	assert.match( v.reason, /timed out/ );
 } );

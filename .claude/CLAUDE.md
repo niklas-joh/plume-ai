@@ -165,6 +165,17 @@ The gate cannot stop someone marking a PR ready early, and it does not wait for 
 bot, so steps 2, 3 and 5 above still apply. The gate re-checks when a workflow finishes and
 every ten minutes, so a PR whose last check turns green is merged within about ten minutes.
 
+Limits on waiting:
+- **Timeout.** If a PR has waited more than 60 minutes on a check (still running, or expected
+  but never started), `gate/merge` fails with `Timed out after 60 min waiting on <check>`.
+  It is a failure, never a pass, so nothing merges. The slowest check seen is about 6 minutes
+  and the longest job limit in the workflows is 45, so a check still not done after 60 minutes is
+  stuck. Push a commit or re-run the check and the clock starts again.
+- **Ten minute re-check.** It skips drafts, PRs labelled `risk:t2`, `needs-owner` or
+  `agent:blocked`, PRs not updated for 14 days and PRs that have already timed out. Any push,
+  label change or finished workflow still re-evaluates them straight away. The limits are
+  `TIMEOUT_MINUTES` and `SCHEDULE_*` in `.github/scripts/merge-gate.mjs`.
+
 ### Commit Message Convention
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):

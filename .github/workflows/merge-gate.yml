@@ -71,6 +71,7 @@ jobs:
           AUTO_MERGE_TOKEN: ${{ secrets.GH_PAT }}
           PR_FROM_EVENT: ${{ github.event.pull_request.number }}
           PR_FROM_INPUT: ${{ inputs.pr_number }}
+          EVENT_NAME: ${{ github.event_name }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -81,8 +82,12 @@ jobs:
             # workflow_run / issues / dispatch without a number: re-check every open PR.
             numbers=$(gh api "repos/${REPO}/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.draft | not) | .number')
           fi
+          # The cron pass leaves held, stale and timed-out PRs alone (see pollable
+          # in merge-gate.mjs). Every other trigger evaluates every PR it names.
+          flag=""
+          if [[ "$EVENT_NAME" == "schedule" ]]; then flag="--scheduled"; fi
           status=0
           for n in $numbers; do
-            node .github/scripts/merge-gate.mjs "$n" || status=1
+            node .github/scripts/merge-gate.mjs "$n" $flag || status=1
           done
           exit $status

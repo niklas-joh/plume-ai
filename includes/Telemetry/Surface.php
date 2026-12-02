@@ -30,6 +30,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Surface {
 
 	/**
+	 * The block-editor "Ask Plume" requests (toolbar and sidebar block actions).
+	 *
+	 * ChatRestController treats this surface as a plain text edit: no tools, no
+	 * post context.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const EDITOR_BLOCK = 'editor_block';
+
+	/**
 	 * Every screen an AI request may report.
 	 *
 	 * @since 2.3.0
@@ -41,7 +52,7 @@ final class Surface {
 		'admin_seo',
 		'admin_images',
 		'editor_chat',
-		'editor_block',
+		self::EDITOR_BLOCK,
 	];
 
 	/**

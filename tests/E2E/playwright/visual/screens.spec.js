@@ -371,6 +371,183 @@ const editorSidebarCapture =
 	};
 
 /**
+ * Mocks the throwaway conversation behind an Ask Plume request.
+ *
+ * @param {?Object|Array<?Object>} reply Reply for POST /conversations/7/messages
+ *        (null: never answers; an array is served one entry per request).
+ * @return {Array<Object>} prepare() handlers, with the sidebar chat's own.
+ */
+const askPlumeHandlers = ( reply ) => [
+	...editorChatHandlers( { list: json( 200, [] ) } ),
+	// The out-of-credits notice fetches its produced line (admin only).
+	usageHandler(),
+	{
+		method: 'POST',
+		route: /^\/conversations$/,
+		reply: json( 201, { id: 7, title: 'Make it shorter' } ),
+	},
+	{
+		method: 'POST',
+		route: /^\/conversations\/7\/messages$/,
+		...( Array.isArray( reply ) ? { replies: reply } : { reply } ),
+	},
+	{
+		method: 'DELETE',
+		route: /^\/conversations\/7$/,
+		reply: json( 200, { deleted: true } ),
+	},
+];
+
+/**
+ * Opens a new post with one fixed block selected and its Ask Plume popover open.
+ *
+ * Builds on openEditorSidebar()'s post-new setup, then inserts the block with
+ * fixed text so the diff is the same on every run.
+ *
+ * @param {import('@playwright/test').Page} page  Playwright page.
+ * @param {string}                          name  Block name.
+ * @param {Object}                          attrs Block attributes.
+ * @param {Array<Object>}                   inner Inner blocks as [ name, attributes ] pairs.
+ * @return {Promise<import('@playwright/test').Locator>} The popover.
+ */
+async function openInlineRewrite( page, name, attrs, inner = [] ) {
+	await openEditorSidebar( page );
+	// On a phone the open plugin sidebar fills the screen and hides the canvas
+	// and its block toolbar, so close it before selecting the block.
+	await page.evaluate( () => {
+		// @ts-ignore -- wp is the block editor's global.
+		const { dispatch } = window.wp.data;
+		const editPost = dispatch( 'core/edit-post' );
+		if ( editPost?.closeGeneralSidebar ) {
+			editPost.closeGeneralSidebar();
+		} else {
+			dispatch( 'core/interface' ).disableComplementaryArea( 'core' );
+		}
+	} );
+	await expect( page.locator( '.plume-editor-sidebar' ) ).toHaveCount( 0 );
+	await page.evaluate(
+		( [ blockName, blockAttrs, innerBlocks ] ) => {
+			// @ts-ignore -- wp is the block editor's global.
+			const { data, blocks } = window.wp;
+			const block = blocks.createBlock(
+				blockName,
+				blockAttrs,
+				innerBlocks.map( ( [ n, a ] ) => blocks.createBlock( n, a ) )
+			);
+			data.dispatch( 'core/block-editor' ).insertBlock( block );
+			data.dispatch( 'core/block-editor' ).selectBlock( block.clientId );
+		},
+		[ name, attrs, inner ]
+	);
+	await page
+		.getByRole( 'button', { name: 'Ask Plume', exact: true } )
+		.click();
+	const popover = page.locator( '.plume-inline-rewrite' );
+	await expect( popover ).toBeVisible( { timeout: READY_TIMEOUT } );
+	return popover;
+}
+
+const PARAGRAPH = {
+	content:
+		'We tested every recipe in this collection at least three times, in three different kitchens, so that the timings hold up for you.',
+};
+
+/**
+ * Builds an Ask Plume capture: asks "Make it shorter", then waits for one state.
+ *
+ * @param {string}         id     Screen id.
+ * @param {?Object}        reply  Reply for the message request (null: never answers).
+ * @param {Function}       ready  ( popover ) => Locator that must be visible.
+ * @param {Object}         [block] Block to insert: { name, attrs, inner }.
+ * @param {Function}       [after] ( popover, ready ) => Promise run once `ready` shows,
+ *                                 for steps such as typing in the Refine field.
+ * @return {Function} The capture.
+ */
+const askPlumeCapture =
+	(
+		id,
+		reply,
+		ready,
+		block = { name: 'core/paragraph', attrs: PARAGRAPH },
+		after = null
+	) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: askPlumeHandlers( reply ),
+		} );
+		const popover = await openInlineRewrite(
+			page,
+			block.name,
+			block.attrs,
+			block.inner
+		);
+		await popover
+			.getByRole( 'button', { name: 'Make it shorter' } )
+			.click();
+		await expect( ready( popover ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		if ( after ) {
+			await after( popover );
+		}
+		// The Refine form shares the left edge of the button row above it, on
+		// desktop and phone alike (the desktop grid once leaked a right-aligned column).
+		const field = popover.getByRole( 'textbox', { name: 'Refine' } );
+		if ( await field.count() ) {
+			const edge = async ( locator ) =>
+				( await locator.boundingBox() )?.x ?? Number.NaN;
+			const rowEdge = await edge(
+				popover.locator( '.plume-inline-rewrite__buttons button' ).first()
+			);
+			for ( const locator of [
+				popover.locator( '.plume-inline-rewrite__refine label' ).first(),
+				field,
+			] ) {
+				expect( Math.abs( ( await edge( locator ) ) - rowEdge ) ).toBeLessThanOrEqual( 1 );
+			}
+			if ( testInfo.project.name === 'phone' ) {
+				// Stacked: field and Send fill the same width.
+				const send = popover.getByRole( 'button', { name: 'Send refinement' } );
+				expect( Math.abs( ( await edge( send ) ) - rowEdge ) ).toBeLessThanOrEqual( 1 );
+				const widths = [ field, send ].map( async ( l ) => ( await l.boundingBox() )?.width ?? 0 );
+				const [ fieldWidth, sendWidth ] = await Promise.all( widths );
+				expect( Math.abs( fieldWidth - sendWidth ) ).toBeLessThanOrEqual( 1 );
+			}
+		}
+		// A screenshot cannot prove tap targets, so the phone run measures them.
+		if ( testInfo.project.name === 'phone' ) {
+			const controls = popover.locator(
+				'.components-button, .components-text-control__input'
+			);
+			const count = await controls.count();
+			for ( let i = 0; i < count; i++ ) {
+				const box = await controls.nth( i ).boundingBox();
+				expect( box?.height ?? 0 ).toBeGreaterThanOrEqual( 44 );
+			}
+		}
+		await shoot( page, testInfo, log, {
+			id,
+			fullPage: false,
+			networkIdle: false,
+		} );
+	};
+
+const MARKED_SHORTER = json( 200, {
+	content:
+		'[plume-rewrite]We tested every recipe three times, in three kitchens, so the timings hold up.[/plume-rewrite]',
+} );
+
+const LIST_BLOCK = {
+	name: 'core/list',
+	attrs: { ordered: false },
+	inner: [
+		[ 'core/list-item', { content: 'Two eggs, at room temperature' } ],
+		[ 'core/list-item', { content: 'A cup of oat milk' } ],
+	],
+};
+
+/**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
  *
@@ -767,6 +944,151 @@ const CAPTURE = {
 		{ list: null },
 		( sidebar ) =>
 			sidebar.locator( '.plume-editor-mini-chat [role="status"]' )
+	),
+
+	// Composing: the popover as it opens, before anything is asked.
+	async 'editor-ask-plume'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: askPlumeHandlers( null ),
+		} );
+		const popover = await openInlineRewrite(
+			page,
+			'core/paragraph',
+			PARAGRAPH
+		);
+		await expect(
+			popover.getByRole( 'button', { name: 'Elaborate' } )
+		).toBeVisible();
+		await shoot( page, testInfo, log, {
+			id: 'editor-ask-plume',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
+	// A message that never answers keeps the working state up.
+	'editor-ask-plume-loading': askPlumeCapture(
+		'editor-ask-plume-loading',
+		null,
+		( popover ) => popover.locator( '[role="status"]' )
+	),
+	'editor-ask-plume-diff': askPlumeCapture(
+		'editor-ask-plume-diff',
+		json( 200, {
+			content:
+				'[plume-rewrite]We tested every recipe three times, in three kitchens, so the timings hold up.[/plume-rewrite]',
+		} ),
+		( popover ) => popover.locator( '.plume-inline-diff' )
+	),
+	'editor-ask-plume-diff-list': askPlumeCapture(
+		'editor-ask-plume-diff-list',
+		json( 200, {
+			content:
+				'[plume-rewrite]<ul><li>Two eggs</li><li>A cup of oat milk</li></ul>[/plume-rewrite]',
+		} ),
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		LIST_BLOCK
+	),
+	// A list block whose reply has no <li> is refused rather than written (zero items).
+	'editor-ask-plume-error': askPlumeCapture(
+		'editor-ask-plume-error',
+		json( 200, {
+			content:
+				'[plume-rewrite]Sorry, I could not make a list from that.[/plume-rewrite]',
+		} ),
+		( popover ) => popover.locator( '.plume-inline-rewrite__error' ),
+		LIST_BLOCK
+	),
+	// A reply without the marker tags is shown as a message and never written;
+	// the author can try again, close or refine.
+	'editor-ask-plume-message': askPlumeCapture(
+		'editor-ask-plume-message',
+		json( 200, {
+			content:
+				'We tested every recipe three times, in three kitchens, so the timings hold up.',
+		} ),
+		( popover ) =>
+			popover.locator( '[role="status"]', {
+				hasText: 'We tested every recipe three times',
+			} )
+	),
+	// A clarification reply: Markdown is rendered (list, bold), nothing to accept.
+	'editor-ask-plume-message-clarification': askPlumeCapture(
+		'editor-ask-plume-message-clarification',
+		json( 200, {
+			content:
+				'I can shorten your text, but I need clarification on a couple of points:\n\n1. **Which post are you editing?** I do not have access to your posts.\n2. **What picture would you like to add?** I cannot add images.\n\nWhat I can do is shorten this paragraph.',
+		} ),
+		( popover ) =>
+			popover.locator(
+				'.plume-inline-rewrite__message-text li strong',
+				{ hasText: 'Which post are you editing?' }
+			)
+	),
+	// Preview with a refinement typed but not yet sent.
+	'editor-ask-plume-refine': askPlumeCapture(
+		'editor-ask-plume-refine',
+		MARKED_SHORTER,
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		undefined,
+		async ( popover ) => {
+			await popover
+				.getByRole( 'textbox', { name: 'Refine' } )
+				.fill( 'Make it more formal' );
+		}
+	),
+	// A refinement answered with a plain refusal: the reply goes under the
+	// proposal, and the diff and Accept stay.
+	'editor-ask-plume-refine-response': askPlumeCapture(
+		'editor-ask-plume-refine-response',
+		[
+			MARKED_SHORTER,
+			json( 200, {
+				content:
+					"I can't add a picture, but I can suggest a caption for one you add yourself.",
+			} ),
+		],
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		undefined,
+		async ( popover ) => {
+			await popover
+				.getByRole( 'textbox', { name: 'Refine' } )
+				.fill( 'Please add a picture.' );
+			await popover
+				.getByRole( 'button', { name: 'Send refinement' } )
+				.click();
+			await expect(
+				popover.locator( '.plume-inline-rewrite__response', {
+					hasText: "I can't add a picture",
+				} )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+			await expect(
+				popover.getByRole( 'button', { name: 'Accept' } )
+			).toBeVisible();
+		}
+	),
+	// Second request left pending: the refinement is working.
+	'editor-ask-plume-refine-loading': askPlumeCapture(
+		'editor-ask-plume-refine-loading',
+		[ MARKED_SHORTER, null ],
+		( popover ) => popover.locator( '.plume-inline-diff' ),
+		undefined,
+		async ( popover ) => {
+			await popover
+				.getByRole( 'textbox', { name: 'Refine' } )
+				.fill( 'Make it more formal' );
+			await popover
+				.getByRole( 'button', { name: 'Send refinement' } )
+				.click();
+			await expect(
+				popover.locator( '[role="status"]', { hasText: 'Working' } )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+		}
+	),
+	'editor-ask-plume-out-of-credits': askPlumeCapture(
+		'editor-ask-plume-out-of-credits',
+		json( 429, fx.OUT_OF_CREDITS ),
+		( popover ) => popover.locator( '.plume-out-of-credits-banner' )
 	),
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {

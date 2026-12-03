@@ -8,7 +8,7 @@ import {
 	getModelForTier,
 	resolveChatRoute,
 } from '../src/index';
-import type { Provider, ResolvedModelConfig } from '../src/types';
+import { makeCfg } from './helpers/model-config';
 
 // Parity pin for the "Plugin default" label in the chat UI. The plugin mirrors
 // these ids in includes/Providers/ManagedDefaults.php (tests/Unit/Providers/
@@ -124,13 +124,6 @@ describe( 'per-feature default model', () => {
 	const HAIKU = 'claude-haiku-4-5-20251001';
 	const SONNET = 'claude-sonnet-4-6';
 
-	function makeCfg(
-		tierModels: ResolvedModelConfig[ 'tierModels' ] = DEFAULT_TIER_MODELS,
-		enabledProviders: Provider[] = [ 'claude' ]
-	): ResolvedModelConfig {
-		return { tierModels, tokenWeights: {}, enabledProviders };
-	}
-
 	it( 'compiles seo to Claude Haiku and nothing else', () => {
 		expect( FEATURE_DEFAULT_MODELS ).toEqual( { seo: { claude: HAIKU } } );
 	} );
@@ -212,7 +205,7 @@ describe( 'per-feature default model', () => {
 	} );
 
 	it( 'falls to the tier default when the serving provider has no feature default', () => {
-		const cfg = makeCfg( DEFAULT_TIER_MODELS, [ 'claude', 'openai' ] );
+		const cfg = makeCfg( [ 'claude', 'openai' ], DEFAULT_TIER_MODELS );
 		expect(
 			resolveChatRoute( 'openai', 'free', cfg, undefined, 'seo' ).model
 		).toBe( 'gpt-6-luna' );

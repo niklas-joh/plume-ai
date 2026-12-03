@@ -13,13 +13,13 @@ export const FREE_CLAUDE_WEIGHT: number =
 	DEFAULT_MODEL_TOKEN_WEIGHT[ DEFAULT_MODEL_BY_TIER.claude.free ];
 
 /**
- * Credits charged for a free Claude chat reply of the given raw weighted-token
- * count, before any cache adjustment (2,000 weighted tokens per credit).
+ * Raw (unrounded) credit units for a free Claude chat reply of the given
+ * token count, before any cache adjustment (2,000 weighted tokens per credit).
  *
  * @param {number} tokens Input plus output tokens, unweighted.
- * @return {number} Unrounded credits at the free Claude weight.
+ * @return {number} Unrounded credit units at the free Claude weight.
  */
-export function freeClaudeCredits( tokens: number ): number {
+export function rawFreeClaudeUnits( tokens: number ): number {
 	return ( tokens * FREE_CLAUDE_WEIGHT ) / 2000;
 }
 
@@ -33,5 +33,6 @@ export function freeClaudeCredits( tokens: number ): number {
  * @return {number} Input tokens that produce those units.
  */
 export function freeClaudeTokensFor( units: number ): number {
+	// Exact only when units * 2000 is divisible by FREE_CLAUDE_WEIGHT (currently 1, 3, or 5).
 	return Math.round( ( units * 2000 ) / FREE_CLAUDE_WEIGHT );
 }

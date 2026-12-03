@@ -6,7 +6,7 @@ import { enableAllProviders, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import {
 	FREE_CLAUDE_WEIGHT,
-	freeClaudeCredits,
+	rawFreeClaudeUnits,
 	freeClaudeTokensFor,
 } from './helpers/free-claude-weight';
 import {
@@ -1129,8 +1129,8 @@ describe( 'handleChatProxy', () => {
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
 		expect( stored ).toBe( chatCredits( 1000, 1000, FREE_CLAUDE_WEIGHT ) );
-		expect( stored ).toBe( freeClaudeCredits( 2000 ) );
-		expect( json.credits_charged ).toBe( freeClaudeCredits( 2000 ) );
+		expect( stored ).toBe( rawFreeClaudeUnits( 2000 ) );
+		expect( json.credits_charged ).toBe( rawFreeClaudeUnits( 2000 ) );
 	} );
 
 	it( 'chat credits: Math.ceil rounding applies when (input+output)*weight is not a multiple of 2000', async () => {
@@ -1188,8 +1188,8 @@ describe( 'handleChatProxy', () => {
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
 		expect( stored ).toBe( chatCredits( 2000, 2000, FREE_CLAUDE_WEIGHT ) );
-		expect( stored ).toBe( freeClaudeCredits( 4000 ) );
-		expect( json.credits_charged ).toBe( freeClaudeCredits( 4000 ) );
+		expect( stored ).toBe( rawFreeClaudeUnits( 4000 ) );
+		expect( json.credits_charged ).toBe( rawFreeClaudeUnits( 4000 ) );
 	} );
 
 	it.each( [

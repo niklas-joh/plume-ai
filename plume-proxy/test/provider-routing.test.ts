@@ -3,7 +3,6 @@
 import { describe, it, expect } from 'vitest';
 import {
 	DEFAULT_ENABLED_PROVIDERS,
-	DEFAULT_MODEL_TOKEN_WEIGHT,
 	DEFAULT_TIER_MODELS,
 	FALLBACK_PROVIDER,
 	isProviderServed,
@@ -11,19 +10,9 @@ import {
 	sanitiseEnabledProviders,
 } from '../src/index';
 import type { Provider, ResolvedModelConfig } from '../src/types';
-
 // Explicit Claude-only list rather than DEFAULT_ENABLED_PROVIDERS, so these
 // tests keep passing when the compiled default changes.
-function makeCfg(
-	enabledProviders: Provider[] = [ 'claude' ],
-	tierModels: ResolvedModelConfig[ 'tierModels' ] = DEFAULT_TIER_MODELS
-): ResolvedModelConfig {
-	return {
-		tierModels,
-		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
-		enabledProviders,
-	};
-}
+import { makeCfg } from './helpers/model-config';
 
 const ALL: Provider[] = [ 'claude', 'openai', 'gemini' ];
 

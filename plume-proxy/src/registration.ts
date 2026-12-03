@@ -21,6 +21,16 @@ const TOO_MANY_CHALLENGE_REQUESTS = 'Too many challenge requests. Try again late
 const TOO_MANY_REGISTRATION_ATTEMPTS = 'Too many registration attempts. Try again later.';
 
 /**
+ * The client IP Cloudflare reports, or 'unknown' for header-less local callers.
+ *
+ * @param {Request} request Incoming Worker request.
+ * @return {string} The IP address, or 'unknown'.
+ */
+function connectingIp( request: Request ): string {
+	return request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
+}
+
+/**
  * Cloudflare rate limiting binding check for the registration endpoints, by IP
  * and then by network (ASN). A burst brake only: counts are per location and the
  * period is 10 or 60 seconds, so it is not an hourly quota and it does not
@@ -32,12 +42,9 @@ const TOO_MANY_REGISTRATION_ATTEMPTS = 'Too many registration attempts. Try agai
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
  * @param {string}  scope   Which endpoint is being limited.
+ * @param {string}  ip      Client IP from connectingIp().
  * @return {Promise<boolean>} False when the caller is over a limit.
  */
-function connectingIp( request: Request ): string {
-	return request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
-}
-
 async function registrationBurstAllowed(
 	request: Request,
 	env: Env,

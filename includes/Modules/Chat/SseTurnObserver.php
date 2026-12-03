@@ -93,7 +93,7 @@ final class SseTurnObserver implements TurnObserver {
 	 *
 	 * @var bool
 	 */
-	private bool $plain = false;
+	private bool $non_streaming = false;
 
 	/**
 	 * Time of the last step.progress; null before the first.
@@ -171,7 +171,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return bool
 	 */
 	public function wants_stream(): bool {
-		return ! $this->plain;
+		return ! $this->non_streaming;
 	}
 
 	/**
@@ -189,7 +189,7 @@ final class SseTurnObserver implements TurnObserver {
 		if ( ! $this->emitter->can_begin() ) {
 			// Headers are already out, so no stream is possible. Stay silent: the turn runs
 			// as on the JSON path and send_message() returns its normal response.
-			$this->plain = true;
+			$this->non_streaming = true;
 			return;
 		}
 		RunControl::open( $this->run_id, $context->user_id, 'chat' );
@@ -315,7 +315,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return bool
 	 */
 	public function should_stop(): bool {
-		if ( $this->plain ) {
+		if ( $this->non_streaming ) {
 			return false;
 		}
 		if ( $this->stopped ) {
@@ -349,7 +349,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return void
 	 */
 	public function on_done( array $payload, string $turn_status ): void {
-		if ( $this->plain ) {
+		if ( $this->non_streaming ) {
 			return;
 		}
 		$this->emitter->event( 'done', array_merge( [ 'status' => $turn_status ], $payload ) );
@@ -367,7 +367,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return void
 	 */
 	public function on_error( string $code, string $message, int $http_status, ?int $retry_after ): void {
-		if ( $this->plain ) {
+		if ( $this->non_streaming ) {
 			return;
 		}
 		$payload = [

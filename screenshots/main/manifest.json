@@ -1,8 +1,8 @@
 {
-  "sha": "3e3e8922bb46d44e4ef0fac20951f3352b889308",
-  "capturedAt": "2026-12-03T22:43:02.437Z",
+  "sha": "ec2c35276b93e60f466a8ba868aa887060372bc6",
+  "capturedAt": "2026-12-03T23:03:09.082Z",
   "env": {
-    "runnerImage": "ubuntu26-20261122.9.1",
+    "runnerImage": "ubuntu26-20261129.15.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0"
   },
@@ -53,11 +53,11 @@
     "phone/images.png": "c0e6a2ffd29b2532d6ad349bfc0296e45ab215a20d5c79f2defe1d2f10298537",
     "desktop/generator-done.png": "8bb6cbf29450f7ad856a9aaaf8b34680da144c98a043d1b114c130df47494bae",
     "phone/generator-done.png": "6110c28b4c68eb0839773aafe23e94c52a5632a81d24857fe807f39fc06098e6",
-    "desktop/seo-deep-link.png": "9e2e6457de31859ce1f3ae0afd37e72b74aa56b559e64110084714b1d297e441",
+    "desktop/seo-deep-link.png": "a04df1c3c4bd51ff1e6162b312946c88e2d6236db5b84c4dc85e69548cc2ffcd",
     "phone/seo-deep-link.png": "46bc4b4e34c7bb8b861a0aa1c241b98eafe45f43653aa96cfaf579bbb9c33318",
     "desktop/seo-before-after.png": "d62099fa2c900a4e0fbbc09dba9296e1928fa8f5fd744291dd76c783d3921fd7",
     "phone/seo-before-after.png": "98c3df432fc6d7ac54e1fb66f376432064d3b5832fd474dc45e325bfbf98c8c8",
-    "desktop/usage.png": "ac8f18026694ae305d61cd9f59149df9123cf2cfe668974c8e79c44880a5431c",
+    "desktop/usage.png": "73d886cd551ca5b2a3d8028636f9165f2c88d4e2e47e4bd519fe48f6bf881164",
     "phone/usage.png": "22d21b85dea38d1659de485fa3d6b0269044b6ebe4574b4a30c2c7673c879013",
     "desktop/usage-breakdown.png": "1fb50c543f0e991a7df0586b5c4b6827871518305404a1e71cc68ddcad3d847c",
     "phone/usage-breakdown.png": "93887aaf0461dbe8e32dd31554113c781c4f51109de34455d55e3d4af949f902",

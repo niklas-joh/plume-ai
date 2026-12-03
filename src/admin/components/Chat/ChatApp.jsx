@@ -1,4 +1,10 @@
-import { useState, useEffect, useRef, useMemo } from '@wordpress/element';
+import {
+	useState,
+	useEffect,
+	useRef,
+	useMemo,
+	useCallback,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	Plus,
@@ -31,8 +37,18 @@ import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import LowCreditsHint from '../../../shared/LowCreditsHint';
 import PageHeader from '../../../shared/PageHeader';
 import Screen from '../../../shared/Screen';
+import {
+	shouldStream,
+	useStreamingRun,
+} from '../../../shared/stream/useStreamingRun';
 
 const NEW_CONVERSATION_TITLE = __( 'New conversation', 'plume' );
+const REPLY_READY = __( 'Reply ready', 'plume' );
+const STOPPED_NOTE = __( 'Stopped', 'plume' );
+const LOST_NOTICE = __(
+	'Connection lost. The reply will appear here when it finishes.',
+	'plume'
+);
 
 export const STORAGE_KEY_PROVIDER = 'plume-selected-provider';
 export const STORAGE_KEY_MODEL = 'plume-selected-model';
@@ -55,6 +71,11 @@ const NOT_RETRYABLE_CODES = new Set( [
 	'rate_limit_exceeded',
 	'provider_key_missing',
 ] );
+
+// After a lost connection the run keeps going on the server (it is never
+// aborted by a drop), so the stored reply is fetched a few times.
+const LOST_POLLS = 3;
+const LOST_POLL_DELAY_MS = 5000;
 
 const LAUNCH_SUGGESTIONS = [
 	{
@@ -134,6 +155,17 @@ export default function ChatApp() {
 		updateFrom: updateCreditStatus,
 		clear: clearCreditStatus,
 	} = useCreditStatus();
+	const { run, start: startStream, stop: stopStream } = useStreamingRun();
+	// A note under the conversation after a streamed turn: `stopped` or `lost`.
+	// UI state only; it is not part of any message and is not stored.
+	const [ streamNote, setStreamNote ] = useState( null );
+	// Announced once in the status region when a streamed reply finishes.
+	const [ announcement, setAnnouncement ] = useState( null );
+	// Bumped on every send and on unmount; a lost-reply poll stops when it changes.
+	const pollTokenRef = useRef( 0 );
+	// A buffered site probes with one streamed request per page load.
+	const probeUsedRef = useRef( false );
+	useEffect( () => () => pollTokenRef.current++, [] );
 
 	useEffect( () => {
 		loadConversations();
@@ -368,34 +400,64 @@ export default function ChatApp() {
 	}
 
 	/**
+	 * Whether this send asks for a streamed reply.
+	 *
+	 * A buffered site sends no stream request, except one probe per page load
+	 * once its verdict is old (see StreamingCapability::for_client()).
+	 *
+	 * @return {boolean} True to stream.
+	 */
+	function wantsStream() {
+		const streaming = window.plumeData?.streaming;
+		if ( ! shouldStream( streaming ) ) {
+			return false;
+		}
+		if ( streaming.mode === 'buffered' ) {
+			if ( probeUsedRef.current ) {
+				return false;
+			}
+			probeUsedRef.current = true;
+		}
+		return true;
+	}
+
+	/**
 	 * Posts a chat message, silently retrying once if the site's registration
 	 * with the AI proxy is still completing in the background (see
 	 * REGISTRATION_RETRY_CODES) rather than surfacing a raw error immediately.
 	 *
-	 * @param {number} convId          Conversation ID to post the message to.
-	 * @param {string} content         Message text.
-	 * @param {?number} contextPostId  Post ID for context, if any.
-	 * @param {number} attempt         Internal retry counter; callers should omit this.
-	 * @return {Promise<Object>} The REST response body.
+	 * Streams the reply when the site allows it; both modes resolve to the same
+	 * outcome, and every check before the run starts fails the same way.
+	 *
+	 * @param {number}  convId        Conversation ID to post the message to.
+	 * @param {string}  content       Message text.
+	 * @param {?number} contextPostId Post ID for context, if any.
+	 * @param {boolean} stream        Whether to ask for a streamed reply.
+	 * @param {number}  attempt       Internal retry counter; callers should omit this.
+	 * @return {Promise<Object>} `{ status: 'done', body }`, or for a stream also
+	 *                           `{ status: 'lost', userMessageId }` or `{ status: 'aborted' }`.
 	 */
 	async function sendChatMessage(
 		convId,
 		content,
 		contextPostId,
+		stream,
 		attempt = 0
 	) {
+		const path = `/plume/v1/conversations/${ convId }/messages`;
+		const data = {
+			content,
+			provider: selectedProvider,
+			model: selectedModel,
+			context_post_id: contextPostId ?? attachedPost?.id ?? 0,
+			surface: SURFACE_ADMIN_CHAT,
+		};
 		try {
-			return await apiFetch( {
-				path: `/plume/v1/conversations/${ convId }/messages`,
-				method: 'POST',
-				data: {
-					content,
-					provider: selectedProvider,
-					model: selectedModel,
-					context_post_id: contextPostId ?? attachedPost?.id ?? 0,
-					surface: SURFACE_ADMIN_CHAT,
-				},
-			} );
+			if ( stream ) {
+				return await startStream( { path, data } );
+			}
+			const body = await apiFetch( { path, method: 'POST', data } );
+			return { status: 'done', body };
 		} catch ( err ) {
 			if ( 0 === attempt && REGISTRATION_RETRY_CODES.has( err?.code ) ) {
 				await new Promise( ( resolve ) =>
@@ -405,6 +467,7 @@ export default function ChatApp() {
 					convId,
 					content,
 					contextPostId,
+					stream,
 					attempt + 1
 				);
 			}
@@ -463,20 +526,41 @@ export default function ChatApp() {
 
 		setMessages( ( prev ) => [ ...prev, { role: 'user', content } ] );
 		setIsLoading( true );
+		setStreamNote( null );
+		setAnnouncement( null );
+		pollTokenRef.current++;
 		// Resolved now so a retry uses the post that was attached when the
 		// message was first sent, even if the attachment changed since.
 		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
+		const stream = wantsStream();
 
 		try {
-			const res = await sendChatMessage(
+			const outcome = await sendChatMessage(
 				convId,
 				content,
-				resolvedContextPostId
+				resolvedContextPostId,
+				stream
 			);
-			setMessages( ( prev ) => [ ...prev, toAssistantMessage( res ) ] );
-			updateCreditStatus( res );
-			if ( res.pending_plan?.plan_type === 'update' ) {
-				setDrawerPlan( res.pending_plan );
+			if ( outcome.status === 'lost' ) {
+				setStreamNote( {
+					kind: 'lost',
+					text: LOST_NOTICE,
+				} );
+				setAnnouncement( LOST_NOTICE );
+				recoverLostReply( convId, outcome.userMessageId );
+				return;
+			}
+			if ( outcome.status !== 'done' ) {
+				return;
+			}
+			const res = outcome.body;
+			finishTurn( res );
+			if ( stream ) {
+				const stopped = res.status === 'stopped';
+				setStreamNote(
+					stopped ? { kind: 'stopped', text: STOPPED_NOTE } : null
+				);
+				setAnnouncement( stopped ? STOPPED_NOTE : REPLY_READY );
 			}
 			if ( needsTitleUpdate ) {
 				const rawTitle = content.slice( 0, 60 );
@@ -528,6 +612,69 @@ export default function ChatApp() {
 			setIsLoading( false );
 		}
 	}
+
+	/**
+	 * Show a finished turn. The only place a reply body becomes a message, for
+	 * the JSON reply and the streamed `done` alike.
+	 *
+	 * @param {Object} body Reply body (the JSON response, or `done` without its stream fields).
+	 */
+	function finishTurn( body ) {
+		setMessages( ( prev ) => [ ...prev, toAssistantMessage( body ) ] );
+		updateCreditStatus( body );
+		if ( body.pending_plan?.plan_type === 'update' ) {
+			setDrawerPlan( body.pending_plan );
+		}
+	}
+
+	/**
+	 * After a lost connection, poll the stored messages for the reply.
+	 *
+	 * @param {number}  convId        Conversation the message was sent to.
+	 * @param {?number} userMessageId Stored user message, from `run.open`.
+	 */
+	async function recoverLostReply( convId, userMessageId ) {
+		const token = pollTokenRef.current;
+		for ( let attempt = 0; attempt < LOST_POLLS; attempt++ ) {
+			await new Promise( ( resolve ) =>
+				setTimeout( resolve, LOST_POLL_DELAY_MS )
+			);
+			if ( token !== pollTokenRef.current ) {
+				return;
+			}
+			let rows;
+			try {
+				rows = await apiFetch( {
+					path: `/plume/v1/conversations/${ convId }/messages`,
+				} );
+			} catch {
+				continue;
+			}
+			if ( token !== pollTokenRef.current || ! Array.isArray( rows ) ) {
+				return;
+			}
+			const asked = rows.findIndex(
+				( row ) => Number( row.id ) === Number( userMessageId )
+			);
+			const reply =
+				asked === -1
+					? null
+					: rows
+							.slice( asked + 1 )
+							.find( ( row ) => row.role === 'assistant' );
+			if ( reply ) {
+				finishTurn( reply );
+				setStreamNote( null );
+				setAnnouncement( REPLY_READY );
+				return;
+			}
+		}
+	}
+
+	const handleStop = useCallback( () => stopStream(), [ stopStream ] );
+	const isRunning = run.phase !== 'idle';
+	// Null until `run.open`: MessageList then keeps its timed waiting text.
+	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 
 	function handleAttach( post ) {
 		setAttachedPost( post );
@@ -756,6 +903,10 @@ export default function ChatApp() {
 									restoredPlan
 								) }
 								isLoading={ isLoading }
+								stepLabel={ isRunning ? stepLabel : null }
+								streamingText={ isRunning ? run.text : '' }
+								announcement={ announcement }
+								streamNote={ streamNote }
 								onRetry={ retryMessage }
 								// Forget a restored plan once dismissed, or it would
 								// re-attach to the next reply.
@@ -772,6 +923,8 @@ export default function ChatApp() {
 							<Composer
 								onSend={ sendMessage }
 								isLoading={ isLoading }
+								isRunning={ isRunning }
+								onStop={ handleStop }
 								attachedPost={ attachedPost }
 								onAttach={ handleAttach }
 								onDetach={ () => setAttachedPost( null ) }

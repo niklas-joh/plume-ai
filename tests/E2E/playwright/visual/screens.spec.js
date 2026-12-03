@@ -9,7 +9,7 @@
  * in the intended state before the shot. Run: npm run test:e2e:screens
  */
 const { test, expect } = require( '@playwright/test' );
-const { prepare, shoot, json } = require( './stabilise' );
+const { prepare, shoot, json, sseFrame } = require( './stabilise' );
 const fx = require( './fixtures' );
 const { screens } = require( './screens.json' );
 
@@ -144,6 +144,58 @@ async function sendPrompt( page ) {
 	await input.fill( fx.USER_PROMPT );
 	await input.press( 'Enter' );
 }
+
+/**
+ * Streamed chat capture: the message POST answers with server-sent events.
+ *
+ * The verdict POST is mocked too: whether a run counts as conclusive depends
+ * on timing, and an unmocked call would fail the shot.
+ *
+ * @param {string}  id      Screen id from screens.json.
+ * @param {string[]} chunks SSE frames for POST …/messages (see sseFrame()).
+ * @param {boolean} hold    Keep the stream open after the last frame.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {(args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>} Capture step.
+ */
+const streamedChatCapture =
+	( id, chunks, hold, ready ) =>
+	async ( { page, baseURL, testInfo } ) => {
+		const log = await prepare( page, {
+			baseURL,
+			plumeData: fx.STREAMING_ON,
+			handlers: [
+				...chatHandlers( null ),
+				{
+					method: 'POST',
+					route: /^\/streaming-capability$/,
+					reply: json( 200, fx.STREAMING_ON.streaming ),
+				},
+			],
+			streams: [
+				{
+					method: 'POST',
+					route: /^\/conversations\/\d+\/messages$/,
+					chunks,
+					hold,
+				},
+			],
+		} );
+		await sendPrompt( page );
+		await ready( page );
+		await shoot( page, testInfo, log, { id, fullPage: false } );
+	};
+
+/** `run.open` of the streamed chat screens (the new conversation, user message 501). */
+const RUN_OPEN = sseFrame( 'run.open', {
+	run_id: fx.RUN_ID,
+	feature: 'chat',
+	conversation_id: fx.NEW_CONVERSATION.id,
+	user_message_id: 501,
+	heartbeat_s: 10,
+} );
+
+/** Half of fx.REPLY, cut mid-list, as the bubble shows it while it streams. */
+const PARTIAL_REPLY = fx.REPLY.content.split( '\n' ).slice( 0, 6 ).join( '\n' );
 
 // ── Dashboard briefing ────────────────────────────────────────────────────────
 /**
@@ -732,6 +784,101 @@ const CAPTURE = {
 			fullPage: false,
 		} );
 	},
+
+	'chat-streaming': streamedChatCapture(
+		'chat-streaming',
+		[
+			RUN_OPEN,
+			sseFrame(
+				'text.delta',
+				{ delta: PARTIAL_REPLY, part: 'reply', run_id: fx.RUN_ID },
+				2
+			),
+		],
+		true,
+		async ( page ) => {
+			await expect(
+				page.locator( '.plume-bubble--streaming' )
+			).toContainText( 'Hook', { timeout: READY_TIMEOUT } );
+			await expect( page.locator( '.plume-composer__stop' ) ).toBeVisible();
+		}
+	),
+
+	'chat-streaming-step': streamedChatCapture(
+		'chat-streaming-step',
+		[
+			RUN_OPEN,
+			sseFrame(
+				'step.start',
+				{
+					step: 1,
+					tool: 'get_post_content',
+					label: 'Reading your post…',
+					run_id: fx.RUN_ID,
+				},
+				2
+			),
+		],
+		true,
+		async ( page ) => {
+			await expect( page.locator( '.plume-waiting__text' ) ).toHaveText(
+				'Reading your post…',
+				{ timeout: READY_TIMEOUT }
+			);
+			await expect( page.locator( '.plume-composer__stop' ) ).toBeVisible();
+		}
+	),
+
+	'chat-stopped': streamedChatCapture(
+		'chat-stopped',
+		[
+			RUN_OPEN,
+			sseFrame(
+				'done',
+				{
+					...fx.REPLY,
+					content: PARTIAL_REPLY,
+					status: 'stopped',
+					pending_plan: null,
+					tools_called: [],
+					post_actions: [],
+					run_id: fx.RUN_ID,
+				},
+				2
+			),
+		],
+		false,
+		async ( page ) => {
+			await expect( page.locator( '.plume-stream-note--stopped' ) ).toHaveText(
+				'Stopped',
+				{ timeout: READY_TIMEOUT }
+			);
+			await expect(
+				page.locator( '.plume-conv-item__title' ).first()
+			).toHaveText( fx.RENAMED_TITLE, { timeout: READY_TIMEOUT } );
+		}
+	),
+
+	// The stream ends without `done`. The stored-message polls start after 5 s
+	// and get the empty list from chatHandlers, so the notice stays.
+	'chat-connection-lost': streamedChatCapture(
+		'chat-connection-lost',
+		[
+			RUN_OPEN,
+			sseFrame(
+				'text.delta',
+				{ delta: PARTIAL_REPLY, part: 'reply', run_id: fx.RUN_ID },
+				2
+			),
+		],
+		false,
+		async ( page ) => {
+			await expect( page.locator( '.plume-stream-note--lost' ) ).toContainText(
+				'Connection lost',
+				{ timeout: READY_TIMEOUT }
+			);
+		}
+	),
 
 	async generator( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, { baseURL } );

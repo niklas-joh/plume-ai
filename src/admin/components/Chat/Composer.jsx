@@ -1,7 +1,14 @@
 import { useState, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import { CornerDownLeft, Loader2, Paperclip, FileText, X } from 'lucide-react';
+import {
+	CornerDownLeft,
+	Loader2,
+	Paperclip,
+	FileText,
+	Square,
+	X,
+} from 'lucide-react';
 import ContextPicker from './ContextPicker';
 
 /**
@@ -18,9 +25,14 @@ import ContextPicker from './ContextPicker';
  * composition (Japanese, Chinese, Korean), which would otherwise send a
  * half-typed message.
  *
+ * While a streamed reply runs, Send becomes Stop: it stays focusable, Enter
+ * does not send, and focus returns to the box when the run ends.
+ *
  * @param {Object}        props
  * @param {Function}      props.onSend           Called with the trimmed message string when submitted.
  * @param {boolean}       props.isLoading        Blocks sending and shows a spinner while true.
+ * @param {boolean}       [props.isRunning]      A streamed reply is running: shows Stop instead of Send.
+ * @param {Function}      [props.onStop]         Called when Stop is pressed.
  * @param {Object|null}   props.attachedPost     Currently attached post object (`{ id, title, edit_link }`) or null.
  * @param {Function}      props.onAttach         Called with the selected post object when context is chosen.
  * @param {Function}      props.onDetach         Called when the attachment pill dismiss button is clicked.
@@ -32,6 +44,8 @@ import ContextPicker from './ContextPicker';
 export default function Composer( {
 	onSend,
 	isLoading,
+	isRunning = false,
+	onStop,
 	attachedPost,
 	onAttach,
 	onDetach,
@@ -61,6 +75,16 @@ export default function Composer( {
 		el.style.height = `${ el.scrollHeight }px`;
 	}, [ value ] );
 
+	// Stop sits where Send was; when the run ends, focus goes back to the box
+	// so typing can continue without a click.
+	const wasRunningRef = useRef( isRunning );
+	useEffect( () => {
+		if ( wasRunningRef.current && ! isRunning ) {
+			inputRef.current?.focus();
+		}
+		wasRunningRef.current = isRunning;
+	}, [ isRunning ] );
+
 	// Allow a parent to imperatively open the picker (e.g. when a quick action
 	// fires but no post is yet attached).
 	useEffect( () => {
@@ -83,7 +107,7 @@ export default function Composer( {
 
 	function submit() {
 		const text = value.trim();
-		if ( ! text || isLoading ) {
+		if ( ! text || isLoading || isRunning ) {
 			return;
 		}
 		setValue( '' );
@@ -165,23 +189,34 @@ export default function Composer( {
 				>
 					<Paperclip size={ 14 } strokeWidth={ 1.5 } />
 				</button>
-				<Button
-					variant="primary"
-					className="plume-btn--icon"
-					onClick={ submit }
-					disabled={ ! value.trim() || isLoading }
-					label={ __( 'Send (Enter)', 'plume' ) }
-				>
-					{ isLoading ? (
-						<Loader2
-							size={ 14 }
-							strokeWidth={ 1.5 }
-							className="plume-spinner"
-						/>
-					) : (
-						<CornerDownLeft size={ 14 } strokeWidth={ 1.5 } />
-					) }
-				</Button>
+				{ isRunning ? (
+					<Button
+						variant="secondary"
+						className="plume-btn--icon plume-composer__stop"
+						onClick={ onStop }
+						label={ __( 'Stop generating', 'plume' ) }
+					>
+						<Square size={ 14 } strokeWidth={ 1.5 } />
+					</Button>
+				) : (
+					<Button
+						variant="primary"
+						className="plume-btn--icon"
+						onClick={ submit }
+						disabled={ ! value.trim() || isLoading }
+						label={ __( 'Send (Enter)', 'plume' ) }
+					>
+						{ isLoading ? (
+							<Loader2
+								size={ 14 }
+								strokeWidth={ 1.5 }
+								className="plume-spinner"
+							/>
+						) : (
+							<CornerDownLeft size={ 14 } strokeWidth={ 1.5 } />
+						) }
+					</Button>
+				) }
 			</div>
 		</div>
 	);

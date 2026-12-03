@@ -1,0 +1,549 @@
+<?php
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Unit\Modules\Chat;
+
+use Brain\Monkey;
+use Brain\Monkey\Filters;
+use Brain\Monkey\Functions;
+use Plume\DB\ConversationStore;
+use Plume\Modules\Chat\ChatRestController;
+use Plume\Modules\Chat\NullTurnObserver;
+use Plume\Modules\Chat\SseTurnObserver;
+use Plume\Modules\Chat\TurnObserver;
+use Plume\Providers\CompletionRequest;
+use Plume\Providers\CompletionResponse;
+use Plume\Providers\ProviderFactory;
+use Plume\Providers\ProviderInterface;
+use Plume\Providers\StreamControl;
+use Plume\Providers\StreamEvent;
+use Plume\Rest\SseEmitter;
+use Plume\Telemetry\Telemetry;
+use Plume\Tests\Helpers\RecordingTurnObserver;
+use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolRegistry;
+use Plume\Voice\VoiceInjector;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The streamed turn: negotiation, parity with the JSON path, Stop outcomes and
+ * a dropped connection (spec §3, §6, §11 Q2).
+ */
+class ChatRestControllerStreamTest extends TestCase {
+
+	private ToolRegistry $tool_registry;
+	private ToolExecutor $tool_executor;
+	private TurnObserver $observer;
+	/** @var array<int, array> add_message() calls. */
+	private array $saved = [];
+	/** @var int[] Credits passed to UsageTracker::log_usage(). */
+	private array $logged = [];
+	/** @var string[] Tools the executor ran. */
+	private array $executed = [];
+
+	protected function setUp(): void {
+		parent::setUp();
+		Monkey\setUp();
+		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+		Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_option' )->justReturn( 'claude' );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'get_transient' )->alias(
+			static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
+		);
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'wp_json_encode' )->alias( static fn( $data, $flags = 0 ) => json_encode( $data, $flags ) );
+		$this->tool_registry = $this->createMock( ToolRegistry::class );
+		$this->tool_registry->method( 'get_for_provider' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
+		$this->tool_executor = $this->createMock( ToolExecutor::class );
+		$this->observer      = new RecordingTurnObserver();
+		$this->observer->stream = true;
+
+		$logged = &$this->logged;
+		global $wpdb;
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wpdb = new class( $logged ) {
+			public string $usermeta      = 'wp_usermeta';
+			public string $prefix        = 'wp_';
+			public int $rows_affected    = 1;
+			private array $logged;
+			public function __construct( array &$logged ) {
+				$this->logged = &$logged;
+			}
+			public function prepare( string $sql, ...$args ): string {
+				if ( str_contains( $sql, 'meta_value = meta_value +' ) ) {
+					$this->logged[] = $args[0];
+				}
+				return $sql;
+			}
+			public function query( string $sql ): int {
+				return 1;
+			}
+			public function get_var( string $sql ): ?string {
+				return null;
+			}
+		};
+	}
+
+	protected function tearDown(): void {
+		global $wpdb;
+		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		Telemetry::reset();
+		ignore_user_abort( false );
+		Monkey\tearDown();
+		parent::tearDown();
+	}
+
+	private function controller( ProviderInterface $provider, ?ConversationStore $store = null ): ChatRestController {
+		$factory = $this->createMock( ProviderFactory::class );
+		$factory->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+		$factory->method( 'make' )->willReturn( $provider );
+		$voice = $this->createMock( VoiceInjector::class );
+		$voice->method( 'build_system_prompt' )->willReturn( '' );
+		$this->tool_executor->method( 'execute' )->willReturnCallback(
+			function ( string $name ) {
+				$this->executed[] = $name;
+				if ( 'plan_post' === $name ) {
+					return [
+						'status'    => 'pending_approval',
+						'id'        => 'plan-1',
+						'plan_type' => 'new',
+					];
+				}
+				return 'plan_update' === $name ? [ 'status' => 'awaiting_content' ] : [ 'ok' => true ];
+			}
+		);
+
+		return new class( $this->tool_registry, $this->tool_executor, $store ?? $this->store(), $factory, $voice, $this->observer ) extends ChatRestController {
+			public function __construct(
+				ToolRegistry $tr,
+				ToolExecutor $te,
+				private ConversationStore $s,
+				private ProviderFactory $f,
+				private VoiceInjector $v,
+				private TurnObserver $o,
+			) {
+				parent::__construct( $tr, $te );
+			}
+			protected function make_store(): ConversationStore {
+				return $this->s;
+			}
+			protected function make_provider_factory(): ProviderFactory {
+				return $this->f;
+			}
+			protected function current_tier(): string {
+				return 'free';
+			}
+			protected function make_voice_injector(): VoiceInjector {
+				return $this->v;
+			}
+			protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver {
+				return $this->o;
+			}
+		};
+	}
+
+	private function store(): ConversationStore {
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_messages' )->willReturn( [] );
+		$store->method( 'add_message' )->willReturnCallback(
+			function ( ...$args ) {
+				$this->saved[] = $args;
+				return count( $this->saved );
+			}
+		);
+		$store->expects( $this->never() )->method( 'delete_message' );
+		return $store;
+	}
+
+	private function response( string $name = '', array $args = [], int $credits = 2, string $content = '' ): CompletionResponse {
+		$call = '' === $name ? null : [ 'id' => 'tc_' . $name, 'name' => $name, 'arguments' => $args ];
+		return new CompletionResponse(
+			content:           $content,
+			model:             'claude-sonnet',
+			prompt_tokens:     3,
+			completion_tokens: 4,
+			credits_charged:   $credits,
+			raw:               [ 'content' => [] ],
+			tool_call:         $call,
+		);
+	}
+
+	/** Stream events of a tool call whose JSON arguments arrive in small pieces. */
+	private function tool_events( string $name, array $args ): array {
+		$events = [ StreamEvent::tool_start( 0, 'tc_' . $name, $name ) ];
+		foreach ( str_split( (string) json_encode( $args ), 4 ) as $piece ) {
+			$events[] = StreamEvent::tool_args_delta( 0, $piece );
+		}
+		return $events;
+	}
+
+	/**
+	 * A streaming provider: each script entry is [ events, response ]. When the control
+	 * asks to stop after an event, the response comes back partial, as the providers do.
+	 *
+	 * @param array<int, array{0: StreamEvent[], 1: CompletionResponse}> $script
+	 */
+	private function streaming_provider( array $script, bool $streams = true ): ProviderInterface {
+		$provider = $this->createMock( ProviderInterface::class );
+		$provider->method( 'is_available' )->willReturn( true );
+		$provider->method( 'supports_tools' )->willReturn( true );
+		$provider->method( 'supports_streaming' )->willReturn( $streams );
+		$provider->method( 'complete' )->willReturnCallback(
+			static function () use ( &$script ) {
+				return array_shift( $script )[1];
+			}
+		);
+		$provider->method( 'stream' )->willReturnCallback(
+			static function ( CompletionRequest $req, callable $on_event, ?StreamControl $control ) use ( &$script ) {
+				[ $events, $response ] = array_shift( $script );
+				foreach ( $events as $event ) {
+					$on_event( $event );
+					$control?->tick();
+					if ( null !== $control && $control->should_stop() ) {
+						return $response->with_partial();
+					}
+				}
+				return $response;
+			}
+		);
+		return $provider;
+	}
+
+	private function send( ChatRestController $controller, string $accept = '' ): \WP_REST_Response {
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_url_params( [ 'id' => '10' ] );
+		$request->set_body_params( [ 'content' => 'Hi', 'provider' => 'claude', 'model' => '' ] );
+		if ( '' !== $accept ) {
+			$request->set_header( 'Accept', $accept );
+		}
+		return $controller->send_message( $request );
+	}
+
+	// ── Negotiation ───────────────────────────────────────────────────────────
+
+	private function request( string $accept = '', string $surface = 'admin_chat' ): \WP_REST_Request {
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_body_params( [ 'surface' => $surface ] );
+		if ( '' !== $accept ) {
+			$request->set_header( 'Accept', $accept );
+		}
+		return $request;
+	}
+
+	public function test_only_an_explicit_event_stream_accept_streams(): void {
+		$this->assertFalse( ChatRestController::wants_event_stream( $this->request() ) );
+		$this->assertFalse( ChatRestController::wants_event_stream( $this->request( 'application/json, */*;q=0.1' ) ) );
+		$this->assertTrue( ChatRestController::wants_event_stream( $this->request( 'text/event-stream' ) ) );
+	}
+
+	public function test_ask_plume_stays_on_the_json_path(): void {
+		$this->assertFalse( ChatRestController::wants_event_stream( $this->request( 'text/event-stream', 'editor_block' ) ) );
+	}
+
+	public function test_the_filter_kill_switch_ignores_the_accept_header(): void {
+		Filters\expectApplied( 'plume_streaming_enabled' )->andReturn( false );
+		$this->assertFalse( ChatRestController::wants_event_stream( $this->request( 'text/event-stream' ) ) );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_the_constant_kill_switch_ignores_the_accept_header(): void {
+		define( 'PLUME_DISABLE_STREAMING', true );
+		$this->assertFalse( ChatRestController::wants_event_stream( $this->request( 'text/event-stream' ) ) );
+	}
+
+	public function test_the_observer_is_chosen_by_the_accept_header(): void {
+		Functions\when( 'wp_generate_uuid4' )->justReturn( '0b7e3c1a-1111-4222-8333-944455556666' );
+		$controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
+		$method     = new \ReflectionMethod( $controller, 'make_turn_observer' );
+
+		$this->assertInstanceOf( NullTurnObserver::class, $method->invoke( $controller, $this->request() ) );
+		$sse = $method->invoke( $controller, $this->request( 'text/event-stream' ) );
+		$this->assertInstanceOf( SseTurnObserver::class, $sse );
+		$this->assertSame( '0b7e3c1a-1111-4222-8333-944455556666', $sse->run_id() );
+	}
+
+	public function test_rejections_before_the_run_stay_json_with_the_accept_header(): void {
+		$denied = $this->createMock( ConversationStore::class );
+		$denied->method( 'get_conversation' )->willReturn( [ 'user_id' => 999 ] );
+		$this->assertSame( 403, $this->send( $this->controller( $this->streaming_provider( [] ), $denied ), 'text/event-stream' )->get_status() );
+
+		$offline = $this->createMock( ProviderInterface::class );
+		$offline->method( 'is_available' )->willReturn( false );
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_url_params( [ 'id' => '10' ] );
+		$request->set_body_params( [ 'content' => 'Hi', 'provider' => 'ollama', 'model' => '' ] );
+		$request->set_header( 'Accept', 'text/event-stream' );
+		$this->assertSame( 422, $this->controller( $offline )->send_message( $request )->get_status() );
+
+		$this->assertSame( [], $this->observer->events, 'run.open never fires for a rejected request.' );
+	}
+
+	// ── Parity and live events ────────────────────────────────────────────────
+
+	public function test_a_streamed_turn_returns_the_same_body_as_the_json_path(): void {
+		$script = fn() => [
+			[ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ], 2 ) ],
+			[ $this->tool_events( 'chat_response', [ 'message' => 'Here you go.' ] ), $this->response( 'chat_response', [ 'message' => 'Here you go.' ], 3 ) ],
+		];
+
+		$streamed = $this->send( $this->controller( $this->streaming_provider( $script() ) ) )->data;
+
+		$this->observer = new RecordingTurnObserver();
+		$this->executed = [];
+		$this->saved    = [];
+		$json           = $this->send( $this->controller( $this->streaming_provider( $script(), false ) ) )->data;
+
+		$this->assertSame( $json, $streamed );
+		$this->assertSame( 'Here you go.', $streamed['content'] );
+		$this->assertSame( 5, $streamed['credits'] );
+	}
+
+	public function test_live_events_reach_the_observer(): void {
+		$this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ] ) ],
+						[ $this->tool_events( 'chat_response', [ 'message' => 'Café 😀 ok' ] ), $this->response( 'chat_response', [ 'message' => 'Café 😀 ok' ] ) ],
+					]
+				)
+			)
+		);
+
+		$names = $this->observer->names();
+		$this->assertSame( [ 'on_tool_announced', 1, 'get_post_content' ], $this->observer->events[1] );
+		$this->assertContains( 'on_tick', $names );
+		$this->assertNotContains( [ 'on_tool_announced', 2, 'chat_response' ], $this->observer->events );
+		$deltas = array_column( array_filter( $this->observer->events, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 );
+		$this->assertSame( 'Café 😀 ok', implode( '', $deltas ) );
+		$this->assertSame( 'on_done', end( $names ) );
+	}
+
+	public function test_submit_post_content_reports_word_progress(): void {
+		$this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $this->tool_events( 'submit_post_content', [ 'post_id' => 4, 'content' => 'one two three four' ] ), $this->response( 'chat_response', [ 'message' => 'x' ] ) ],
+					]
+				)
+			)
+		);
+		$progress = array_values( array_filter( $this->observer->events, static fn( $e ) => 'on_step_progress' === $e[0] ) );
+		$this->assertNotEmpty( $progress );
+		$this->assertSame( 4, end( $progress )[3] );
+		$this->assertNotContains( 'on_text_delta', $this->observer->names(), 'The post body is never shown as reply text.' );
+	}
+
+	// ── Stop (spec §6) ────────────────────────────────────────────────────────
+
+	public function test_stop_during_reply_text_keeps_the_text_sent_so_far(): void {
+		$events = $this->tool_events( 'chat_response', [ 'message' => 'Hello world, this is long' ] );
+		$stop   = new StopAfterPolls( 6 );
+		$this->observer = $stop;
+
+		$response = $this->send(
+			$this->controller(
+				$this->streaming_provider( [ [ $events, $this->response( 'chat_response', [ 'message' => 'Hello world, this is long' ], 1 ) ] ] )
+			)
+		);
+
+		$sent = implode( '', array_column( array_filter( $stop->events, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 ) );
+		$this->assertNotSame( '', $sent );
+		$this->assertStringStartsWith( $sent, 'Hello world, this is long' );
+		$this->assertNotSame( 'Hello world, this is long', $sent, 'The stream was cut off.' );
+		$this->assertSame( $sent, $response->data['content'] );
+		$this->assertSame( 'stopped', end( $stop->events )[2] );
+		$this->assertSame( [ 1 ], $this->logged, 'The partial call\'s credits are logged.' );
+		$this->assertSame( 'user', $this->saved[0][1], 'The user message is kept.' );
+		$this->assertSame( $sent, $this->saved[1][2] );
+	}
+
+	public function test_stop_during_a_tool_step_stores_the_stopped_message(): void {
+		$this->observer = new StopAfterPolls( 1, false );
+		$provider       = $this->streaming_provider(
+			[
+				[ [], $this->response( 'get_post_content', [ 'post_id' => 4 ], 2 ) ],
+				[ [], $this->response( 'chat_response', [ 'message' => 'never' ], 9 ) ],
+			]
+		);
+
+		$response = $this->send( $this->controller( $provider ) );
+
+		$this->assertSame( 'Stopped before replying.', $response->data['content'] );
+		$this->assertSame( [ 'get_post_content' ], $this->executed );
+		$this->assertSame( 2, $response->data['credits'], 'The second call never ran.' );
+		$this->assertSame( 'stopped', end( $this->observer->events )[2] );
+	}
+
+	public function test_stop_after_plan_update_discards_the_draft_and_keeps_the_analysis(): void {
+		$this->observer = new StopAfterPolls( 1, false );
+		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
+		$provider = $this->streaming_provider(
+			[
+				[ [], $this->response( 'plan_update', [ 'post_id' => 4, 'analysis' => 'Tighten the intro.', 'changes' => [] ] ) ],
+				[ [], $this->response( 'submit_post_content', [ 'post_id' => 4, 'content' => 'never' ] ) ],
+			]
+		);
+
+		$response = $this->send( $this->controller( $provider ) );
+
+		$this->assertSame( 'Tighten the intro.', $response->data['content'] );
+		$this->assertNull( $response->data['pending_plan'] );
+		$this->assertSame( [ 'plan_update' ], $this->executed );
+	}
+
+	public function test_a_plan_from_a_finished_iteration_ends_the_turn_before_any_stop_poll(): void {
+		// Stop is already requested, but a plan ends the loop in its own iteration,
+		// so no later iteration (and no poll) can discard it.
+		$this->observer = new StopAfterPolls( 1, false );
+		Functions\when( 'get_userdata' )->justReturn( false );
+		$provider = $this->streaming_provider(
+			[
+				[ [], $this->response( 'plan_post', [ 'analysis' => 'A new post.', 'title' => 'T', 'content' => 'C' ] ) ],
+				[ [], $this->response( 'chat_response', [ 'message' => 'never' ] ) ],
+			]
+		);
+
+		$response = $this->send( $this->controller( $provider ) );
+
+		$this->assertSame( 'plan-1', $response->data['pending_plan']['id'] );
+		$this->assertSame( 'A new post.', $response->data['content'] );
+		$this->assertSame( 'complete', end( $this->observer->events )[2] );
+	}
+
+	public function test_a_partial_tool_call_is_never_executed(): void {
+		$this->observer = new StopAfterPolls( 1 );
+		$this->tool_executor->expects( $this->never() )->method( 'discard_staged_draft' );
+		$provider = $this->streaming_provider(
+			[ [ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ] ) ] ]
+		);
+
+		$response = $this->send( $this->controller( $provider ) );
+
+		$this->assertSame( [], $this->executed );
+		$this->assertSame( 'Stopped before replying.', $response->data['content'] );
+	}
+
+	// ── Dropped connection (Q2) ───────────────────────────────────────────────
+
+	public function test_a_dropped_connection_runs_to_completion_and_is_charged_in_full(): void {
+		$writes  = 0;
+		$emitter = new SseEmitter(
+			write: static function () use ( &$writes ): void {
+				if ( ++$writes > 1 ) {
+					throw new \RuntimeException( 'Broken pipe' );
+				}
+			},
+			flush: static function (): void {},
+			send_header: static function (): void {},
+			finish: static function (): void {},
+			clock: static fn(): float => 0.0,
+			clear_buffers: static function (): void {},
+		);
+		$stop_checks    = 0;
+		$this->observer = new SseTurnObserver(
+			$emitter,
+			'0b7e3c1a-1111-4222-8333-944455556666',
+			null,
+			static function () use ( &$stop_checks ): bool {
+				++$stop_checks;
+				return false; // The stop route is never called.
+			}
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ], 2 ) ],
+						[ $this->tool_events( 'chat_response', [ 'message' => 'All done.' ] ), $this->response( 'chat_response', [ 'message' => 'All done.' ], 3 ) ],
+					]
+				)
+			)
+		);
+
+		$this->assertGreaterThan( 1, $writes, 'Writes kept failing after the drop.' );
+		$this->assertSame( 1, ignore_user_abort() );
+		$this->assertSame( 'All done.', $response->data['content'] );
+		$this->assertSame( 'assistant', $this->saved[1][1], 'The reply is stored.' );
+		$this->assertSame( [ 5 ], $this->logged, 'log_usage() runs once, with the full credits.' );
+		$this->assertGreaterThan( 0, $stop_checks );
+		$this->assertFalse( $this->observer->should_stop() );
+	}
+}
+
+/**
+ * A streaming recording observer whose Stop flag turns on at the given should_stop() poll.
+ */
+final class StopAfterPolls implements TurnObserver {
+
+	/** @var array<int, array<int, mixed>> */
+	public array $events = [];
+	private int $polls   = 0;
+	private RecordingTurnObserver $inner;
+
+	public function __construct( private int $stop_at, private bool $stream = true ) {
+		$this->inner         = new RecordingTurnObserver();
+		$this->inner->stream = $stream;
+		$this->inner->events = &$this->events;
+	}
+
+	public function should_stop(): bool {
+		return ++$this->polls >= $this->stop_at;
+	}
+
+	public function wants_stream(): bool {
+		return $this->stream;
+	}
+
+	public function on_run_open( \Plume\Modules\Chat\TurnContext $context ): void {
+		$this->inner->on_run_open( $context );
+	}
+
+	public function on_tool_announced( int $step, string $tool ): void {
+		$this->inner->on_tool_announced( $step, $tool );
+	}
+
+	public function on_step_start( int $step, string $tool ): void {
+		$this->inner->on_step_start( $step, $tool );
+	}
+
+	public function on_step_progress( int $step, string $tool, int $words ): void {
+		$this->inner->on_step_progress( $step, $tool, $words );
+	}
+
+	public function on_step_end( int $step, string $tool, bool $ok ): void {
+		$this->inner->on_step_end( $step, $tool, $ok );
+	}
+
+	public function on_text_delta( string $delta ): void {
+		$this->inner->on_text_delta( $delta );
+	}
+
+	public function on_text_reset(): void {
+		$this->inner->on_text_reset();
+	}
+
+	public function on_tick(): void {
+		$this->inner->on_tick();
+	}
+
+	public function on_done( array $payload, string $turn_status ): void {
+		$this->inner->on_done( $payload, $turn_status );
+	}
+
+	public function on_error( string $code, string $message, int $http_status, ?int $retry_after ): void {
+		$this->inner->on_error( $code, $message, $http_status, $retry_after );
+	}
+}

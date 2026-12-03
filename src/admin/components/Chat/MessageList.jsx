@@ -5,6 +5,9 @@ import MessageBubble from './MessageBubble';
 import StreamingBubble from './StreamingBubble';
 import scrollToEnd from '../../../shared/scrollToEnd';
 
+/** Pixels from the bottom edge within which the view is considered "at bottom". */
+const BOTTOM_TOLERANCE_PX = 40;
+
 // A turn can take up to a minute (several tool steps, each a provider call),
 // so the waiting text changes as the wait grows. Times are from the start of
 // the wait, in milliseconds. Purely time-based: used while no streamed run has
@@ -109,7 +112,8 @@ export default function MessageList( {
 		const el = listRef.current;
 		if ( el ) {
 			atBottomRef.current =
-				el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+				el.scrollHeight - el.scrollTop - el.clientHeight <
+				BOTTOM_TOLERANCE_PX;
 		}
 	}
 

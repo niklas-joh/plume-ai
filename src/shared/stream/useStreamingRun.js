@@ -17,6 +17,13 @@ export const STOP_WAIT_MS = 5000;
 /** Streamed text reaches React at most this often. */
 export const TEXT_FLUSH_MS = 100;
 
+/** Maximum open delay (ms) to still count as streaming rather than buffered. */
+const OPEN_DELAY_MAX_MS = 1500;
+/** Minimum tail duration (ms) for a streaming classification. */
+const TAIL_MIN_MS = 250;
+/** Minimum total duration (ms) for a buffered classification. */
+const TOTAL_MIN_MS = 3000;
+
 const IDLE = {
 	phase: 'idle',
 	runId: null,
@@ -36,10 +43,14 @@ const IDLE = {
 export function streamingVerdict( { requestedAt, openAt, doneAt } ) {
 	const openDelay = openAt - requestedAt;
 	const tail = doneAt - openAt;
-	if ( openDelay > 1500 && tail < 250 && doneAt - requestedAt > 3000 ) {
+	if (
+		openDelay > OPEN_DELAY_MAX_MS &&
+		tail < TAIL_MIN_MS &&
+		doneAt - requestedAt > TOTAL_MIN_MS
+	) {
 		return 'buffered';
 	}
-	if ( openDelay <= 1500 && tail >= 250 ) {
+	if ( openDelay <= OPEN_DELAY_MAX_MS && tail >= TAIL_MIN_MS ) {
 		return 'streaming';
 	}
 	return null;

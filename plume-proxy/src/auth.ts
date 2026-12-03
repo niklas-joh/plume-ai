@@ -2,6 +2,7 @@
 
 import { Env, SiteRecord, SiteTier } from './types';
 import { isSiteBlocked } from './blocklist';
+import { toHex } from './challenge';
 
 export interface AuthResult {
 	authenticated: boolean;
@@ -73,7 +74,5 @@ export async function authenticateRequest(
 export function generateToken(): string {
 	const bytes = new Uint8Array( 32 );
 	crypto.getRandomValues( bytes );
-	return Array.from( bytes )
-		.map( ( b ) => b.toString( 16 ).padStart( 2, '0' ) )
-		.join( '' );
+	return toHex( bytes );
 }

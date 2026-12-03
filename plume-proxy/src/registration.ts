@@ -17,6 +17,7 @@ import {
 	challengeSigningSecret,
 	isValidSignedChallenge,
 	issueSignedChallenge,
+	toHex,
 } from './challenge';
 
 export const REGISTRATION_RATE_LIMIT = 5; // max new registrations per IP per hour
@@ -133,9 +134,7 @@ export async function handleActivationChallenge(
 
 	const bytes = new Uint8Array( 32 );
 	crypto.getRandomValues( bytes );
-	const challenge = Array.from( bytes )
-		.map( ( b ) => b.toString( 16 ).padStart( 2, '0' ) )
-		.join( '' );
+	const challenge = toHex( bytes );
 
 	await env.USAGE_KV.put( `challenge:${ challenge }`, '1', {
 		expirationTtl: CHALLENGE_TTL,
@@ -426,9 +425,7 @@ async function sha256( input: string ): Promise< string > {
 		'SHA-256',
 		new TextEncoder().encode( input )
 	);
-	return Array.from( new Uint8Array( bytes ) )
-		.map( ( b ) => b.toString( 16 ).padStart( 2, '0' ) )
-		.join( '' );
+	return toHex( new Uint8Array( bytes ) );
 }
 
 function isValidUrl( url: string ): boolean {

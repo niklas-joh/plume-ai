@@ -827,7 +827,7 @@ class ChatRestController {
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
 		// Summed over every provider call of the turn, the same basis as the tokens column.
-		$usage      = [
+		$usage = [
 			'prompt_tokens'      => $prompt_tokens_total,
 			'completion_tokens'  => $completion_tokens_total,
 			'cache_read_tokens'  => $result->cache_read_tokens,

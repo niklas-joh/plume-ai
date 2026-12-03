@@ -58,7 +58,10 @@ class ConversationStore {
 	 * @param int    $tokens          Token count for usage tracking; 0 if unknown.
 	 * @param array  $meta            Optional JSON-serialisable data stored with the message
 	 *                                (e.g. `post_actions`); nothing is stored when empty.
-	 * @param array{prompt_tokens?: int, completion_tokens?: int, cache_read_tokens?: int, cache_write_tokens?: int, credits_charged?: int} $usage Usage of the turn that produced this reply, summed over its provider calls (so prompt_tokens counts a growing history once per call); empty for user messages. Keys outside Schema::USAGE_COLUMNS are ignored.
+	 * @param array    $usage           Usage of the turn that produced this reply, summed over its provider
+	 *                                  calls (so prompt_tokens counts a growing history once per call); empty
+	 *                                  for user messages. Keys outside Schema::USAGE_COLUMNS are ignored.
+	 * @phpstan-param array{prompt_tokens?: int, completion_tokens?: int, cache_read_tokens?: int, cache_write_tokens?: int, credits_charged?: int} $usage
 	 * @return int Inserted message row ID, or 0 on failure.
 	 */
 	public function add_message( int $conversation_id, string $role, string $content, string $model = '', int $tokens = 0, array $meta = [], array $usage = [] ): int {
@@ -72,7 +75,7 @@ class ConversationStore {
 		];
 		// Only written when there is something to store, so a plain message never depends on the column.
 		if ( ! empty( $meta ) ) {
-			$row['meta'] = wp_json_encode( $meta );
+			$row['meta'] = (string) wp_json_encode( $meta );
 		}
 		// The recorded version is the primary guard: a site whose upgrade lags or failed
 		// saves a plain row instead of attempting an INSERT that is bound to fail.

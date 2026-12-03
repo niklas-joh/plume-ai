@@ -199,7 +199,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ hasGenerated, setHasGenerated ] = useState( false );
 	// True once Generate has returned a suggestion. Unlike hasGenerated it is not
 	// set by pre-populating saved values, so no Before row shows until then.
-	const [ hasSuggestion, setHasSuggestion ] = useState( false );
+	const [ generationReturned, setGenerationReturned ] = useState( false );
 	const [ confirmReplace, setConfirmReplace ] = useState( false );
 	const [ generating, setGenerating ] = useState( false );
 	const [ applying, setApplying ] = useState( false );
@@ -215,7 +215,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	// Depends on post.id so a different post's expand resets correctly.
 	useEffect( () => {
 		// A different post starts without a preview, even if this instance is reused.
-		setHasSuggestion( false );
+		setGenerationReturned( false );
 		const status = post?.plume_seo_status;
 		if ( ! status ) {
 			return;
@@ -253,7 +253,9 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	// same text, or "Apply all" saved it and the post prop was patched).
 	const beforeFor = ( key ) => {
 		const saved = post.plume_seo_status?.[ key ]?.value ?? '';
-		return hasSuggestion && saved && saved !== fields[ key ]
+		// `saved !== fields[ key ]` also hides the row when the user manually edits
+		// the After textarea back to the saved value — intentional, not a gap.
+		return generationReturned && saved && saved !== fields[ key ]
 			? saved
 			: undefined;
 	};
@@ -287,7 +289,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 			} );
 			setHasGenerated( true );
 			// After the request succeeded, so a failed one leaves the preview off.
-			setHasSuggestion( true );
+			setGenerationReturned( true );
 		} catch ( e ) {
 			if ( isOutOfCreditsError( e ) ) {
 				setOutOfCredits( true );

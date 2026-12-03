@@ -835,6 +835,18 @@ describe( 'SeoWorkArea: Before / After preview', () => {
 		);
 	} );
 
+	it( 'hides the Before row when the user edits After to match the saved value', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+
+		// Deliberate: matches the same condition as Apply saving — the Before / After
+		// comparison is against the saved value, not the original generation.
+		typeInto( container.querySelector( '#seo-meta-title' ), 'Old title' );
+
+		expect( before( 'seo-meta-title' ) ).toBeNull();
+	} );
+
 	it( 'shows a saved value that contains markup as plain text', async () => {
 		apiFetch.mockResolvedValue( GENERATED );
 		await render( {

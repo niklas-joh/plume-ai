@@ -132,7 +132,7 @@ textarea.plume-field-input {
 	margin: 0;
 	padding: var(--space-2);
 	background: var(--color-surface);
-	border-left: 2px solid var(--color-border);
+	border-left: 2px solid var(--color-border-subtle);
 	border-radius: var(--radius-sm);
 	color: var(--color-text-secondary);
 	font-size: 12px;

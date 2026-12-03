@@ -13,6 +13,7 @@ class EditorModuleTest extends TestCase {
     /**
      * Dependencies passed to wp_enqueue_script() for the plume-editor handle.
      *
+     * @since NEXT_VERSION
      * @var string[]
      */
     private array $editor_script_deps = [];
@@ -109,6 +110,11 @@ class EditorModuleTest extends TestCase {
         self::assertFalse( $data['inlineRewrite'] );
     }
 
+    /**
+     * Asserts the editor script depends on wp-editor and not wp-edit-post.
+     *
+     * @since NEXT_VERSION
+     */
     public function test_editor_script_depends_on_wp_editor_not_wp_edit_post(): void {
         $this->localised_data();
 

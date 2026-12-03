@@ -183,9 +183,9 @@ function SeoField( {
  * A re-generate guard (`confirmReplace`) prevents accidental overwrites of
  * already-generated fields. Once a generation has returned, each field that had
  * a saved value shows it read-only above the suggestion (Before / After), so the
- * change can be judged before applying. On apply, the parent table row is patched with
- * updated `plume_seo_status` values and the parent shows next steps (or closes
- * the row when it offers none).
+ * change can be judged before applying. On apply, the parent table row is
+ * patched with updated `plume_seo_status` values and the parent shows next steps
+ * (or closes the row when it offers none).
  *
  * @param {Object}   props
  * @param {Object}   props.post     WordPress post object; must include `plume_seo_status`.
@@ -214,6 +214,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	// Pre-populate fields from existing meta values when the row is expanded.
 	// Depends on post.id so a different post's expand resets correctly.
 	useEffect( () => {
+		// A different post starts without a preview, even if this instance is reused.
+		setHasSuggestion( false );
 		const status = post?.plume_seo_status;
 		if ( ! status ) {
 			return;

@@ -747,7 +747,8 @@ describe( 'SeoWorkArea: Before / After preview', () => {
 			row.compareDocumentPosition( textarea ) &
 				Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy();
-		expect( afterTag( 'seo-meta-title' ) ).not.toBeNull();
+		expect( row.textContent ).toContain( 'Before' );
+		expect( afterTag( 'seo-meta-title' ).textContent ).toBe( 'After' );
 		expect( before( 'seo-excerpt' ).textContent ).toContain( 'Old excerpt' );
 	} );
 
@@ -892,6 +893,17 @@ describe( 'SeoWorkArea: Before / After preview', () => {
 		const label = container.querySelector( 'label[for="seo-meta-title"]' );
 		expect( label.textContent ).not.toContain( 'Before' );
 		expect( label.textContent ).not.toContain( 'After' );
+	} );
+
+	it( 'starts a different post without a preview', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+		expect( before( 'seo-meta-title' ) ).not.toBeNull();
+
+		await render( { ...SEEDED, id: 8 } );
+
+		expect( container.querySelector( '.plume-field-before' ) ).toBeNull();
 	} );
 
 	it( 'drops the Before row for a saved field while the work area stays open', async () => {

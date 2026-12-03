@@ -12,11 +12,16 @@ import {
 import { jsonResponse } from './http';
 import { allowed } from './rateLimit';
 import { isSiteBlocked, SITE_BLOCKED_REASON } from './blocklist';
+import {
+	CHALLENGE_TTL,
+	challengeSigningSecret,
+	isValidSignedChallenge,
+	issueSignedChallenge,
+} from './challenge';
 
 export const REGISTRATION_RATE_LIMIT = 5; // max new registrations per IP per hour
-export const CHALLENGE_RATE_LIMIT = 20; // max challenge requests per IP per hour
+export const CHALLENGE_RATE_LIMIT = 20; // max KV-stored challenge requests per IP per hour (fallback mode only)
 const REGISTRATION_WINDOW_TTL = 3600; // seconds
-const CHALLENGE_TTL = 300; // seconds
 const TOO_MANY_CHALLENGE_REQUESTS = 'Too many challenge requests. Try again later.';
 const TOO_MANY_REGISTRATION_ATTEMPTS = 'Too many registration attempts. Try again later.';
 
@@ -67,9 +72,14 @@ async function registrationBurstAllowed(
 }
 
 /**
- * Generate a single-use registration challenge token and store it in KV.
- * The PHP plugin fetches this first, stores it as a transient, then sends it
- * back during /register so the worker can verify the site is live.
+ * Issue a registration challenge. The PHP plugin fetches this first, stores it
+ * as a transient, then sends it back during /register so the worker can verify
+ * the site is live.
+ *
+ * With CHALLENGE_SIGNING_SECRET set the token is signed and stateless: it costs
+ * no KV reads or writes, and there is no hourly per-IP counter because nothing
+ * is stored to protect. The burst limiters still apply. Without the secret the
+ * single-use token and its hourly counter live in KV, as before.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -93,7 +103,15 @@ export async function handleActivationChallenge(
 		);
 	}
 
-	// Rate-limit challenge issuance by IP to prevent KV exhaustion.
+	const signingSecret = challengeSigningSecret( env );
+	if ( signingSecret ) {
+		return jsonResponse( {
+			challenge: await issueSignedChallenge( signingSecret ),
+		} );
+	}
+
+	// Fallback mode (no signing secret): rate-limit challenge issuance by IP to
+	// prevent KV exhaustion.
 	const challengeRateLimitKey = `challenge_ip:${ ip }:${ getCurrentHour() }`;
 	const challengeAttempts = parseInt(
 		( await env.USAGE_KV.get( challengeRateLimitKey ) ) ?? '0',
@@ -208,11 +226,16 @@ export async function handleRegistration(
 		return jsonResponse( { error: 'challenge_token required' }, 403 );
 	}
 
-	// Validate challenge: must exist in KV (single-use, deleted after successful callback).
-	const storedChallenge = await env.USAGE_KV.get(
-		`challenge:${ challengeToken }`
-	);
-	if ( ! storedChallenge ) {
+	// Validate the challenge. Signed mode checks the signature and expiry with no
+	// KV access. Fallback mode needs the token in KV (single-use, deleted after a
+	// successful callback).
+	const signingSecret = challengeSigningSecret( env );
+	const challengeValid = signingSecret
+		? await isValidSignedChallenge( signingSecret, challengeToken )
+		: Boolean(
+				await env.USAGE_KV.get( `challenge:${ challengeToken }` )
+		  );
+	if ( ! challengeValid ) {
 		track( { outcome: 'bad_challenge', status: 403, siteKey: '' } );
 		return jsonResponse( { error: 'Invalid or expired challenge' }, 403 );
 	}
@@ -246,9 +269,12 @@ export async function handleRegistration(
 			403
 		);
 	}
-	// Consume the challenge only after a successful callback so a transient
-	// network failure does not permanently invalidate the token.
-	await env.USAGE_KV.delete( `challenge:${ challengeToken }` );
+	// Fallback mode: consume the challenge only after a successful callback so a
+	// transient network failure does not permanently invalidate the token. A
+	// signed challenge stores nothing, so there is nothing to delete.
+	if ( ! signingSecret ) {
+		await env.USAGE_KV.delete( `challenge:${ challengeToken }` );
+	}
 
 	// Idempotent — return the existing token if already registered.
 	const existingToken = await env.USAGE_KV.get( `site_url:${ urlHash }` );

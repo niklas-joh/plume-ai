@@ -44,19 +44,32 @@ class SchemaTest extends TestCase {
     }
 
     /**
-     * A $wpdb stub whose SHOW COLUMNS answers as if `meta` does (or does not) exist.
+     * A $wpdb stub whose SHOW COLUMNS answers as if the messages columns do (or do not) exist.
+     *
+     * @param bool     $exists  Whether every column exists.
+     * @param string[] $missing Columns that are missing even when $exists is true.
      */
-    private function wpdb_with_meta_column( bool $exists ): object {
-        return new class( $exists ) {
+    private function wpdb_with_meta_column( bool $exists, array $missing = [] ): object {
+        return new class( $exists, $missing ) {
             public string $prefix = 'wp_';
-            /** SHOW COLUMNS checks: one per create_tables() run, i.e. per dbDelta attempt. */
+            /** Runs of create_tables(), i.e. dbDelta attempts: `meta` is always the first column checked. */
             public int $column_checks = 0;
-            public function __construct( public bool $exists ) {}
-            public function prepare( string $sql, ...$args ): string { return $sql; }
+            /** @var string[] Every column looked up, in order. */
+            public array $looked_up = [];
+            private string $column = '';
+            public function __construct( public bool $exists, public array $missing = [] ) {}
+            public function prepare( string $sql, ...$args ): string {
+                // SHOW COLUMNS FROM %i LIKE %s: the column is the second argument.
+                $this->column = (string) ( $args[1] ?? '' );
+                return $sql;
+            }
             public function get_charset_collate(): string { return ''; }
             public function get_var( string $sql ): ?string {
-                ++$this->column_checks;
-                return $this->exists ? 'meta' : null;
+                $this->looked_up[] = $this->column;
+                if ( 'meta' === $this->column ) {
+                    ++$this->column_checks;
+                }
+                return $this->exists && ! in_array( $this->column, $this->missing, true ) ? $this->column : null;
             }
         };
     }
@@ -204,6 +217,70 @@ class SchemaTest extends TestCase {
         Schema::maybe_upgrade();
         $this->assertSame( 2, $wpdb->column_checks, 'It retries after the wait expires.' );
         $this->assertArrayNotHasKey( Schema::RETRY_TRANSIENT, $store, 'Success clears the wait.' );
+    }
+
+    /**
+     * The usage column list is the single source of truth: five names, credits last, and
+     * no cost_usd (nothing can fill it, and dbDelta cannot drop a column later).
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_the_usage_columns_are_defined_once_and_the_version_is_three(): void {
+        $this->assertSame( 3, Schema::DB_VERSION );
+        $this->assertSame( 3, Schema::USAGE_COLUMNS_VERSION );
+        $this->assertSame(
+            [ 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ],
+            Schema::USAGE_COLUMNS
+        );
+    }
+
+    /**
+     * A site at version 2 is upgraded and the version recorded once every column is present.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_maybe_upgrade_from_version_two_checks_every_usage_column(): void {
+        global $wpdb;
+        $wpdb = $this->wpdb_with_meta_column( true );
+        $this->in_context();
+        Functions\when( 'get_option' )->justReturn( 2 );
+        Functions\when( 'get_transient' )->justReturn( false );
+        Functions\when( 'delete_transient' )->justReturn( true );
+        Functions\expect( 'update_option' )->once()->with( Schema::VERSION_OPTION, 3 );
+
+        Schema::maybe_upgrade();
+
+        $this->assertSame(
+            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ],
+            $wpdb->looked_up
+        );
+    }
+
+    /**
+     * If any one usage column is missing after dbDelta, the version is not recorded and
+     * the hourly retry is set, so the version guard in ConversationStore keeps holding.
+     *
+     * @since NEXT_VERSION
+     * @dataProvider usage_columns
+     */
+    public function test_the_version_is_not_recorded_when_one_usage_column_is_missing( string $missing ): void {
+        global $wpdb;
+        $wpdb = $this->wpdb_with_meta_column( true, [ $missing ] );
+        $this->in_context();
+        Functions\when( 'get_option' )->justReturn( 2 );
+        Functions\when( 'get_transient' )->justReturn( false );
+        Functions\expect( 'update_option' )->never();
+        Functions\expect( 'set_transient' )->once()->with( Schema::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+
+        Schema::maybe_upgrade();
+        $this->assertContains( $missing, $wpdb->looked_up );
+    }
+
+    public static function usage_columns(): array {
+        return array_combine(
+            Schema::USAGE_COLUMNS,
+            array_map( static fn( string $column ): array => [ $column ], Schema::USAGE_COLUMNS )
+        );
     }
 
     public static function upgrade_contexts(): array {

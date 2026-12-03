@@ -98,23 +98,16 @@ class StreamingRestController {
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_REST_Request $request Request with the `run_id` route parameter.
-	 * @return \WP_REST_Response 200 `{ stopped: true }`; 403 for another user's run;
-	 *                           404 for an unknown, expired or finished run.
+	 * @return \WP_REST_Response 200 `{ stopped: true }`; 404 for an unknown, expired, finished
+	 *                           or someone else's run (the same answer for all four).
 	 */
 	public function stop_run( \WP_REST_Request $request ): \WP_REST_Response {
 		$run_id = (string) $request->get_param( 'run_id' );
 		$result = RunControl::request_stop( $run_id, \get_current_user_id() );
 
-		if ( RunControl::FORBIDDEN === $result ) {
-			return new \WP_REST_Response(
-				[
-					'code'    => 'rest_forbidden',
-					'message' => __( 'Forbidden.', 'plume' ),
-				],
-				403
-			);
-		}
-		if ( RunControl::NOT_FOUND === $result ) {
+		// Another user's run answers exactly like an unknown one, so Stop never confirms
+		// that a run ID exists.
+		if ( RunControl::NOT_FOUND === $result || RunControl::FORBIDDEN === $result ) {
 			return new \WP_REST_Response(
 				[
 					'code'    => 'run_not_found',

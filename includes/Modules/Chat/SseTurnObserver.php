@@ -89,6 +89,13 @@ final class SseTurnObserver implements TurnObserver {
 	private bool $stopped = false;
 
 	/**
+	 * Whether the response could not become a stream, so nothing is sent as events.
+	 *
+	 * @var bool
+	 */
+	private bool $plain = false;
+
+	/**
 	 * Time of the last step.progress; null before the first.
 	 *
 	 * @var float|null
@@ -158,25 +165,33 @@ final class SseTurnObserver implements TurnObserver {
 	}
 
 	/**
-	 * Always true: this observer presents the turn live.
+	 * True unless the response could not become an event stream (see on_run_open()).
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
 	 */
 	public function wants_stream(): bool {
-		return true;
+		return ! $this->plain;
 	}
 
 	/**
 	 * Record the run's owner, then switch the response to an event stream (run.open).
 	 *
 	 * The owner is recorded first, so a Stop sent as soon as `run.open` arrives finds it.
+	 * When the response can no longer become a stream, the observer goes quiet instead and
+	 * the turn is answered in JSON (the client reads either kind of reply).
 	 *
 	 * @since NEXT_VERSION
 	 * @param TurnContext $context What the turn resolved.
 	 * @return void
 	 */
 	public function on_run_open( TurnContext $context ): void {
+		if ( ! $this->emitter->can_begin() ) {
+			// Headers are already out, so no stream is possible. Stay silent: the turn runs
+			// as on the JSON path and send_message() returns its normal response.
+			$this->plain = true;
+			return;
+		}
 		RunControl::open( $this->run_id, $context->user_id, 'chat' );
 		$this->emitter->begin(
 			$this->run_id,
@@ -300,6 +315,9 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return bool
 	 */
 	public function should_stop(): bool {
+		if ( $this->plain ) {
+			return false;
+		}
 		if ( $this->stopped ) {
 			return true;
 		}
@@ -331,6 +349,9 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return void
 	 */
 	public function on_done( array $payload, string $turn_status ): void {
+		if ( $this->plain ) {
+			return;
+		}
 		$this->emitter->event( 'done', array_merge( [ 'status' => $turn_status ], $payload ) );
 		$this->finish();
 	}
@@ -346,6 +367,9 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return void
 	 */
 	public function on_error( string $code, string $message, int $http_status, ?int $retry_after ): void {
+		if ( $this->plain ) {
+			return;
+		}
 		$payload = [
 			'code'        => $code,
 			'message'     => $message,

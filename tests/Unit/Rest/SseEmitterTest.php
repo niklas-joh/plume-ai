@@ -18,6 +18,7 @@ class SseEmitterTest extends TestCase {
 	private array $headers = [];
 	private int $finished = 0;
 	private float $now = 1000.0;
+	private bool $headers_already_sent = false;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -45,6 +46,7 @@ class SseEmitterTest extends TestCase {
 			},
 			clock: fn(): float => $this->now,
 			clear_buffers: static function (): void {},
+			headers_sent: fn(): bool => $this->headers_already_sent,
 		);
 	}
 
@@ -63,6 +65,12 @@ class SseEmitterTest extends TestCase {
 			$frames[] = $frame;
 		}
 		return $frames;
+	}
+
+	public function test_it_can_begin_only_while_headers_are_unsent(): void {
+		$this->assertTrue( $this->emitter()->can_begin() );
+		$this->headers_already_sent = true;
+		$this->assertFalse( $this->emitter()->can_begin() );
 	}
 
 	public function test_begin_keeps_php_running_when_the_browser_leaves(): void {

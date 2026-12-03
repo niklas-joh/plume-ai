@@ -54,6 +54,8 @@ class SseTurnObserverTest extends TestCase {
 		parent::tearDown();
 	}
 
+	private bool $headers_sent = false;
+
 	private function observer(): SseTurnObserver {
 		$emitter = new SseEmitter(
 			write: function ( string $b ): void {
@@ -66,6 +68,7 @@ class SseTurnObserverTest extends TestCase {
 			},
 			clock: fn(): float => $this->now,
 			clear_buffers: static function (): void {},
+			headers_sent: fn(): bool => $this->headers_sent,
 		);
 		return new SseTurnObserver(
 			$emitter,
@@ -262,5 +265,24 @@ class SseTurnObserverTest extends TestCase {
 
 	public function test_it_wants_a_stream(): void {
 		$this->assertTrue( $this->observer()->wants_stream() );
+	}
+
+	// ── Headers already sent: no stream is possible ───────────────────────────
+
+	public function test_it_goes_quiet_when_headers_are_already_sent(): void {
+		$this->headers_sent = true;
+		$observer           = $this->observer();
+		$this->open( $observer );
+		$observer->on_text_delta( 'Hello' );
+		$observer->on_tick();
+		$observer->on_done( [ 'content' => 'Hello' ], TurnResult::COMPLETE );
+		$observer->on_error( 'x', 'y', 500, null );
+
+		$this->assertFalse( $observer->wants_stream() );
+		$this->assertFalse( $observer->should_stop() );
+		$this->assertSame( '', $this->out, 'Nothing is written.' );
+		$this->assertSame( 0, $this->finished, 'The response is not ended, so the JSON reply goes out.' );
+		$this->assertSame( [], $this->transients, 'No run is recorded.' );
+		$this->assertSame( 0, $this->polls );
 	}
 }

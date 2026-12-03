@@ -96,10 +96,17 @@ class StreamingRestControllerTest extends TestCase {
 		$this->assertSame( 1, $this->transients[ 'plume_run_stop_' . self::RUN ] );
 	}
 
-	public function test_stop_answers_403_for_another_user(): void {
+	public function test_stop_answers_404_for_another_users_run_exactly_like_an_unknown_run(): void {
 		$this->transients[ 'plume_run_' . self::RUN ] = [ 'user_id' => 3, 'feature' => 'chat' ];
-		$this->assertSame( 403, $this->stop( 4 )->get_status() );
+		$other   = $this->stop( 4 );
 		$this->assertArrayNotHasKey( 'plume_run_stop_' . self::RUN, $this->transients );
+
+		$this->transients = [];
+		$unknown          = $this->stop( 4 );
+
+		$this->assertSame( 404, $other->get_status() );
+		$this->assertSame( $unknown->get_status(), $other->get_status() );
+		$this->assertSame( $unknown->data, $other->data );
 	}
 
 	public function test_stop_answers_404_for_an_unknown_run(): void {

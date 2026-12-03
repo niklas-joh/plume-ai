@@ -100,6 +100,13 @@ final class SseEmitter {
 	private $clear_buffers;
 
 	/**
+	 * Reports whether PHP has already sent response headers.
+	 *
+	 * @var callable
+	 */
+	private $headers_sent;
+
+	/**
 	 * Run ID added to every payload.
 	 *
 	 * @var string
@@ -144,6 +151,7 @@ final class SseEmitter {
 	 * @param callable|null $finish        Ends the request (exit in production).
 	 * @param callable|null $clock         Returns the current time in seconds (float).
 	 * @param callable|null $clear_buffers Discards open output buffers.
+	 * @param callable|null $headers_sent  Returns whether response headers have already been sent.
 	 */
 	public function __construct(
 		?callable $write = null,
@@ -151,8 +159,10 @@ final class SseEmitter {
 		?callable $send_header = null,
 		?callable $finish = null,
 		?callable $clock = null,
-		?callable $clear_buffers = null
+		?callable $clear_buffers = null,
+		?callable $headers_sent = null
 	) {
+		$this->headers_sent  = $headers_sent ?? static fn(): bool => headers_sent();
 		$this->write         = $write ?? static function ( string $bytes ): void {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SSE frames: fixed event names and wp_json_encode() output.
 			echo $bytes;
@@ -178,7 +188,23 @@ final class SseEmitter {
 	}
 
 	/**
+	 * Whether the response can still become an event stream.
+	 *
+	 * False once PHP has sent headers (a plugin or theme printed output earlier): the
+	 * event-stream content type can no longer be set, so the caller answers in JSON.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function can_begin(): bool {
+		return ! ( $this->headers_sent )();
+	}
+
+	/**
 	 * Switch the response to an event stream and send `run.open`.
+	 *
+	 * Call can_begin() first; without it a response whose headers are already out would
+	 * carry event frames under the wrong content type.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string               $run_id       Run ID, added to every payload.

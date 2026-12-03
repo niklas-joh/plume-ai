@@ -29,7 +29,7 @@ Chat, the Post generator and AI SEO work out of the box with no API key. Or conn
 
 Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. AI images always use your own OpenAI or Gemini key, on any plan.
 
-* **Free**: a monthly allowance of credits on fast, efficient models.
+* **Free**: a monthly allowance of credits on Claude Sonnet.
 * **Pro Managed**: a larger monthly allowance of credits plus access to larger, more capable models.
 * **Your own API key** (free, any plan): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 

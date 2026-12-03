@@ -10,11 +10,11 @@
 		'wp-compose',
 		'wp-data',
 		'wp-date',
-		'wp-edit-post',
+		'wp-editor',
 		'wp-element',
 		'wp-hooks',
 		'wp-i18n',
 		'wp-plugins'
 	),
-	'version' => 'b91314069e9505675f9d'
+	'version' => '10fab1d7a93732f20c3d'
 );

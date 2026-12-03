@@ -336,6 +336,176 @@ class ChatRestControllerTurnTest extends TestCase {
 		);
 	}
 
+	/**
+	 * A ConversationStore mock that records every add_message() call's arguments.
+	 *
+	 * @param array<int, array> $saved Filled by reference: [0] is the user message, [1] the reply.
+	 */
+	private function recording_store( array &$saved ): ConversationStore {
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_messages' )->willReturn( [] );
+		$store->method( 'add_message' )->willReturnCallback(
+			static function ( ...$args ) use ( &$saved ) {
+				$saved[] = $args;
+				return count( $saved );
+			}
+		);
+		return $store;
+	}
+
+	/**
+	 * A provider response with every usage figure set, as a tool call or as bare text.
+	 *
+	 * @param string|null $tool Tool name, or null for a bare text reply.
+	 * @param int[]       $u    Prompt, completion, cache read, cache write, credits charged.
+	 */
+	private function counted( ?string $tool, array $u ): CompletionResponse {
+		return new CompletionResponse(
+			content:            null === $tool ? 'Plain reply' : '',
+			model:              'claude-3-5-sonnet',
+			prompt_tokens:      $u[0],
+			completion_tokens:  $u[1],
+			cache_read_tokens:  $u[2],
+			cache_write_tokens: $u[3],
+			credits_charged:    $u[4],
+			raw:                [ 'content' => [] ],
+			tool_call:          null === $tool ? null : [ 'id' => 'tc_' . $tool, 'name' => $tool, 'arguments' => 'chat_response' === $tool ? [ 'message' => 'Done' ] : [] ],
+		);
+	}
+
+	/**
+	 * The reply is stored with the usage summed over every provider call of the turn, while
+	 * tokens keeps its old meaning. This also guards a later extra provider call (a retry)
+	 * from being left out of the accumulators.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_reply_is_stored_with_the_usage_summed_across_the_turn(): void {
+		$saved = [];
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Site' ] );
+		$provider = $this->provider(
+			[
+				$this->counted( 'get_site_info', [ 100, 10, 1000, 100, 3 ] ),
+				$this->counted( 'get_recent_posts', [ 200, 20, 2000, 0, 3 ] ),
+				$this->counted( 'chat_response', [ 300, 30, 3000, 5, 4 ] ),
+			]
+		);
+
+		$this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
+
+		$this->assertCount( 2, $saved );
+		$reply = $saved[1];
+		$this->assertSame( 'assistant', $reply[1] );
+		$this->assertSame( 660, $reply[4], 'tokens is still prompt + completion, cache excluded.' );
+		$this->assertSame(
+			[
+				'prompt_tokens'      => 600,
+				'completion_tokens'  => 60,
+				'cache_read_tokens'  => 6000,
+				'cache_write_tokens' => 105,
+				'credits_charged'    => 10,
+			],
+			$reply[6]
+		);
+	}
+
+	/**
+	 * Running out of steps stores everything accumulated up to the stop.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_step_limit_turn_stores_the_sums_so_far(): void {
+		$saved = [];
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Site' ] );
+		$provider = $this->provider( array_fill( 0, 5, $this->counted( 'get_site_info', [ 2, 1, 3, 4, 1 ] ) ) );
+
+		$this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
+
+		$this->assertSame(
+			[
+				'prompt_tokens'      => 10,
+				'completion_tokens'  => 5,
+				'cache_read_tokens'  => 15,
+				'cache_write_tokens' => 20,
+				'credits_charged'    => 5,
+			],
+			$saved[1][6]
+		);
+	}
+
+	/**
+	 * A mid-turn credit-limit exit stores what the earlier, billed calls added up to.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_credit_limit_turn_stores_the_sums_so_far(): void {
+		$saved = [];
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'posts' => [] ] );
+		$provider = $this->provider(
+			[
+				$this->counted( 'get_recent_posts', [ 40, 4, 7, 8, 3 ] ),
+				new ProviderException( 'Monthly usage limit reached.', 'claude', 0, [], null, 'rate_limit_exceeded' ),
+			]
+		);
+
+		$this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
+
+		$this->assertSame(
+			[
+				'prompt_tokens'      => 40,
+				'completion_tokens'  => 4,
+				'cache_read_tokens'  => 7,
+				'cache_write_tokens' => 8,
+				'credits_charged'    => 3,
+			],
+			$saved[1][6]
+		);
+	}
+
+	/**
+	 * A single bare-text call on BYOK reports no credits and no cache: zeros are stored, never NULL.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_bare_text_byok_reply_stores_zeros(): void {
+		$saved    = [];
+		$provider = $this->provider( [ $this->counted( null, [ 12, 6, 0, 0, 0 ] ) ] );
+
+		$this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
+
+		$this->assertSame(
+			[
+				'prompt_tokens'      => 12,
+				'completion_tokens'  => 6,
+				'cache_read_tokens'  => 0,
+				'cache_write_tokens' => 0,
+				'credits_charged'    => 0,
+			],
+			$saved[1][6]
+		);
+	}
+
+	/**
+	 * User rows stay NULL in the usage columns: the user message is saved without usage.
+	 * The client contract is untouched, so the response keys do not change either.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_user_row_has_no_usage_and_the_response_keys_are_unchanged(): void {
+		$saved    = [];
+		$provider = $this->provider( [ $this->counted( 'chat_response', [ 1, 1, 1, 1, 1 ] ) ] );
+
+		$response = $this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
+
+		$this->assertSame( 'user', $saved[0][1] );
+		$this->assertCount( 3, $saved[0], 'The user message carries no meta and no usage argument.' );
+		$this->assertSame(
+			[ 'content', 'model', 'model_label', 'credits', 'prompt_tokens', 'completion_tokens', 'pending_plan', 'tools_called', 'post_actions', 'credit_status' ],
+			array_keys( $response->data )
+		);
+	}
+
 	public function test_the_default_observer_is_the_null_observer(): void {
 		$controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
 		$method     = new \ReflectionMethod( $controller, 'make_turn_observer' );

@@ -50,6 +50,7 @@ class ConversationStore {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$meta`; retries without it when that insert fails.
+	 * @since NEXT_VERSION Accepts `$usage`, written only once the usage columns exist.
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
 	 * @param string $content         Message text; HTML-sanitised via wp_kses_post before storage.
@@ -57,32 +58,100 @@ class ConversationStore {
 	 * @param int    $tokens          Token count for usage tracking; 0 if unknown.
 	 * @param array  $meta            Optional JSON-serialisable data stored with the message
 	 *                                (e.g. `post_actions`); nothing is stored when empty.
+	 * @param array{prompt_tokens?: int, completion_tokens?: int, cache_read_tokens?: int, cache_write_tokens?: int, credits_charged?: int} $usage Usage of the turn that produced this reply, summed over its provider calls (so prompt_tokens counts a growing history once per call); empty for user messages. Keys outside Schema::USAGE_COLUMNS are ignored.
 	 * @return int Inserted message row ID, or 0 on failure.
 	 */
-	public function add_message( int $conversation_id, string $role, string $content, string $model = '', int $tokens = 0, array $meta = [] ): int {
+	public function add_message( int $conversation_id, string $role, string $content, string $model = '', int $tokens = 0, array $meta = [], array $usage = [] ): int {
 		global $wpdb;
-		$data   = [
+		$row = [
 			'conversation_id' => $conversation_id,
 			'role'            => $role,
 			'content'         => wp_kses_post( $content ),
 			'model'           => sanitize_text_field( $model ),
 			'tokens'          => $tokens,
 		];
-		$format = [ '%d', '%s', '%s', '%s', '%d' ];
 		// Only written when there is something to store, so a plain message never depends on the column.
 		if ( ! empty( $meta ) ) {
-			$data['meta'] = wp_json_encode( $meta );
-			$format[]     = '%s';
+			$row['meta'] = wp_json_encode( $meta );
+		}
+		// The recorded version is the primary guard: a site whose upgrade lags or failed
+		// saves a plain row instead of attempting an INSERT that is bound to fail.
+		if ( ! empty( $usage ) && (int) get_option( Schema::VERSION_OPTION, 0 ) >= Schema::USAGE_COLUMNS_VERSION ) {
+			foreach ( Schema::USAGE_COLUMNS as $column ) {
+				if ( isset( $usage[ $column ] ) ) {
+					$row[ $column ] = absint( $usage[ $column ] );
+				}
+			}
+		}
+
+		$inserted = $this->insert_message_row( $row );
+		// Backstop only: the option can run ahead of the table (e.g. an old database restored
+		// over a newer plugin). Each pass drops the column group the error names, so the reply
+		// is kept and only its usage or its meta is lost. Any other failure is not retried.
+		while ( false === $inserted ) {
+			$error = (string) $wpdb->last_error;
+			if ( false === strpos( $error, 'Unknown column' ) ) {
+				return 0;
+			}
+			$has_usage   = [] !== array_intersect_key( $row, array_flip( Schema::USAGE_COLUMNS ) );
+			$names_usage = $has_usage && $this->error_names_column( $error, Schema::USAGE_COLUMNS );
+			$names_meta  = isset( $row['meta'] ) && $this->error_names_column( $error, [ 'meta' ] );
+
+			if ( $names_usage || ( $has_usage && ! $names_meta ) ) {
+				$row = array_diff_key( $row, array_flip( Schema::USAGE_COLUMNS ) );
+				if ( $names_usage ) {
+					// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					\error_log( '[Plume] Saved a reply without its usage columns: the messages table is out of date.' );
+				}
+			} elseif ( isset( $row['meta'] ) ) {
+				// The meta column may be missing too: keep the message (and its usage), lose only the meta.
+				unset( $row['meta'] );
+			} else {
+				return 0;
+			}
+			$inserted = $this->insert_message_row( $row );
+		}
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Insert one row into the messages table.
+	 *
+	 * The format of each column comes from its name, so the row and its formats cannot drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, int|string> $row Column => value.
+	 * @return int|false Rows inserted, or false on failure.
+	 */
+	private function insert_message_row( array $row ): int|false {
+		global $wpdb;
+		$text_columns = [ 'role', 'content', 'model', 'meta' ];
+		$format       = [];
+		foreach ( array_keys( $row ) as $column ) {
+			$format[] = in_array( $column, $text_columns, true ) ? '%s' : '%d';
 		}
 		// $wpdb->insert handles its own preparation via format specifiers; no direct SQL involved.
-		$inserted = $wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		if ( false === $inserted && isset( $data['meta'] ) ) {
-			// The meta column may be missing (schema upgrade not applied yet): keep the message, lose only its meta.
-			unset( $data['meta'] );
-			array_pop( $format );
-			$inserted = $wpdb->insert( Schema::table( 'messages' ), $data, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $wpdb->insert( Schema::table( 'messages' ), $row, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	}
+
+	/**
+	 * Whether a database error is an unknown-column error for one of the given columns.
+	 *
+	 * Assumes the English MySQL/MariaDB message; on another error language the backstop does
+	 * not fire, and the version guard in add_message() is the protection that matters.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $error   Value of $wpdb->last_error.
+	 * @param string[] $columns Column names to look for.
+	 * @return bool
+	 */
+	private function error_names_column( string $error, array $columns ): bool {
+		foreach ( $columns as $column ) {
+			if ( 1 === preg_match( "/Unknown column '(?:[^']*\.)?" . preg_quote( $column, '/' ) . "'/", $error ) ) {
+				return true;
+			}
 		}
-		return false === $inserted ? 0 : (int) $wpdb->insert_id;
+		return false;
 	}
 
 	/**

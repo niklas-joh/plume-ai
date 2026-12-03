@@ -67,7 +67,7 @@ module.exports = [
 				'@wordpress/compose',
 				'@wordpress/data',
 				'@wordpress/date',
-				'@wordpress/edit-post',
+				'@wordpress/editor',
 				'@wordpress/hooks',
 				'@wordpress/i18n',
 				'@wordpress/plugins',

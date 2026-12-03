@@ -50,6 +50,7 @@ import {
 	SEO_CREDITS,
 	IMAGE_CREDITS,
 	MONTHLY_CREDIT_LIMITS,
+	chargedCredits,
 } from './credits';
 // TEMPORARY(#1020): Claude substitution of disabled providers.
 // On removal: delete this import together with src/substitution.ts.
@@ -65,6 +66,10 @@ import {
 	usageKey,
 	type UsageCharge,
 } from './usageBreakdown';
+import { counterFor, usesCounter } from './usageStore';
+
+// The Durable Object class must be exported from the entry module (#1121).
+export { UsageCounter } from './usageCounter';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
@@ -748,10 +753,7 @@ async function handleDevResetUsage(
 		return jsonResponse( { error: auth.error }, auth.status );
 	}
 
-	const month = getCurrentMonth();
-	await env.USAGE_KV.put( usageKey( auth.site_token, month ), '0', {
-		expiration: usageExpiration( month ),
-	} );
+	await setUsageTotal( env, auth.site_token, 0 );
 
 	return jsonResponse( { ok: true, usage: 0 } );
 }
@@ -792,12 +794,7 @@ async function handleDevSetUsage(
 		);
 	}
 
-	const month = getCurrentMonth();
-	await env.USAGE_KV.put(
-		usageKey( auth.site_token, month ),
-		String( body.usage ),
-		{ expiration: usageExpiration( month ) }
-	);
+	await setUsageTotal( env, auth.site_token, body.usage );
 
 	return jsonResponse( { ok: true, usage: body.usage } );
 }
@@ -1129,33 +1126,15 @@ function rawContributionFor(
 }
 
 /**
- * Delta-of-cumulative-ceiling: bills this call only what pushes the site's
- * real running total over the next whole-credit boundary, so N calls within
- * one agentic-loop turn summing to X tokens cost the same as one call for X
- * tokens — never more, regardless of how many pieces the loop split the work
- * into. (Deltas telescope: sum(ceil(Tn) - ceil(Tn-1)) === ceil(final) - ceil(start).)
- *
- * @param {number} previousRawTotal Running total read by the rate-limit check.
- * @param {number} rawContribution  Raw units added by this call.
- * @return {number} Whole credits charged.
- */
-function chargedCredits(
-	previousRawTotal: number,
-	rawContribution: number
-): number {
-	return (
-		Math.ceil( previousRawTotal + rawContribution ) -
-		Math.ceil( previousRawTotal )
-	);
-}
-
-/**
  * Bill a finished (or cancelled) upstream call and build the response body.
  * The single billing path for both JSON and streamed replies, so a completed
  * stream is charged exactly what the same JSON request would be.
  *
- * The rate-limit read happened before the call and the write happens here, so
- * a long stream widens the known KV read-modify-write race (#312, #1121).
+ * The rate-limit read happened before the call and the write happens here. On
+ * the Durable Object counter the write is atomic and the charge is worked out
+ * from the stored total, so concurrent calls neither lose an increment nor
+ * share a stale starting total. Calls already in flight when the limit is
+ * reached still finish and are charged (#665).
  *
  * @since NEXT_VERSION
  * @param {PreparedChat}          prep            Prepared call.
@@ -1184,11 +1163,12 @@ async function settleCharge(
 		opts.cancelled === true
 	);
 
-	const previousRawTotal = rateLimitCheck.used; // already read by the rate-limit check
-	const creditsCharged = chargedCredits( previousRawTotal, rawContribution );
+	// Starting point from the rate-limit check. Final on the KV path; the
+	// Durable Object path replaces both figures with its own atomic ones.
+	const previousRawTotal = rateLimitCheck.used;
+	let creditsCharged = chargedCredits( previousRawTotal, rawContribution );
+	let totalAfter = previousRawTotal + rawContribution;
 
-	metric.creditsCharged = creditsCharged;
-	metric.creditsUsedAfter = Math.ceil( previousRawTotal + rawContribution );
 	metric.inputTokens = normalized.usage.input_tokens;
 	metric.outputTokens = normalized.usage.output_tokens;
 	metric.cacheReadTokens = normalized.usage.cache_read_input_tokens ?? 0;
@@ -1196,19 +1176,22 @@ async function settleCharge(
 	metric.toolCalls = normalized.tool_calls?.length ?? 0;
 
 	// The provider has already answered (and been paid), so a failed usage
-	// write must not turn the reply into a 500. Hitting the Workers Free plan's
-	// daily KV write limit is the expected cause: the call goes unrecorded and
-	// the site is under-counted, which is accepted until the Durable Object
-	// counter (#1121, see #665) replaces this read-modify-write. Not retried,
-	// so the KV op budget is unchanged. Logs the error name only: a message
-	// can carry key or payload detail.
+	// write must not turn the reply into a 500. On the KV path the expected
+	// cause is hitting the Workers Free plan's daily KV write limit. On the
+	// Durable Object path a failed charge (DO unavailable, reset, etc.) also
+	// lands here: the call is left unrecorded and logged as usage_write_failed,
+	// though it does not stem from a KV write-limit (#1121). Not retried, so
+	// the KV op budget is unchanged. Logs the error name only: a message can
+	// carry key or payload detail.
 	let usageSaved = true;
 	try {
-		await updateUsage( siteToken, rawContribution, env, {
-			feature,
-			creditsCharged,
-			isAction: countsAsAction( feature, body.messages ),
-		} );
+		( { creditsCharged, total: totalAfter } = await recordUsage(
+			siteToken,
+			rawContribution,
+			previousRawTotal,
+			env,
+			{ feature, isAction: countsAsAction( feature, body.messages ) }
+		) );
 	} catch ( error ) {
 		usageSaved = false;
 		metric.errorCode = 'usage_write_failed';
@@ -1217,6 +1200,9 @@ async function settleCharge(
 			name: ( error as { name?: unknown } )?.name,
 		} );
 	}
+
+	metric.creditsCharged = creditsCharged;
+	metric.creditsUsedAfter = Math.ceil( totalAfter );
 
 	const responseData: Record< string, unknown > = {
 		content: normalized.content,
@@ -1489,12 +1475,70 @@ async function checkRateLimit(
 ): Promise< RateLimitCheck > {
 	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
 	const month = getCurrentMonth();
-	const key = `usage:${ siteToken }:${ month }`;
 	// Stored (and read here) as a float, not a rounded integer — see updateUsage()'s
 	// comment. `used` is the precise raw running total, reused by handleChatProxy()'s
 	// delta-of-cumulative-ceiling billing so it doesn't need a second KV read.
-	const used = parseFloat( ( await env.USAGE_KV.get( key ) ) ?? '0' );
+	const used = usesCounter( env )
+		? await counterFor( env, siteToken ).read( siteToken, month )
+		: parseFloat(
+				( await env.USAGE_KV.get( usageKey( siteToken, month ) ) ) ?? '0'
+		  );
 	return { allowed: used < limit, used, limit, month };
+}
+
+/**
+ * Set this month's total for a site on the active backend, clearing the breakdown.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}    env       Worker environment.
+ * @param {string} siteToken Authenticated site token.
+ * @param {number} total     Raw running total.
+ * @return {Promise<void>}
+ */
+async function setUsageTotal(
+	env: Env,
+	siteToken: string,
+	total: number
+): Promise< void > {
+	const month = getCurrentMonth();
+	if ( usesCounter( env ) ) {
+		await counterFor( env, siteToken ).setTotal( month, total );
+		return;
+	}
+	await env.USAGE_KV.put( usageKey( siteToken, month ), String( total ), {
+		expiration: usageExpiration( month ),
+	} );
+}
+
+/**
+ * Record one billed call on whichever backend is active and say what it cost.
+ *
+ * @since NEXT_VERSION
+ * @param {string} siteToken        Authenticated site token.
+ * @param {number} raw              Raw credit units to add.
+ * @param {number} previousRawTotal Running total read by the rate-limit check (KV path only).
+ * @param {Env}    env              Worker environment.
+ * @param {Omit<UsageCharge, 'creditsCharged'>} charge Feature and action flag.
+ * @return {Promise<{creditsCharged: number, total: number}>} Whole credits charged and the raw total after.
+ */
+async function recordUsage(
+	siteToken: string,
+	raw: number,
+	previousRawTotal: number,
+	env: Env,
+	charge: Omit< UsageCharge, 'creditsCharged' >
+): Promise< { creditsCharged: number; total: number } > {
+	if ( usesCounter( env ) ) {
+		// previousTotal from charge() is not used — only the post-charge figures flow back.
+		const { creditsCharged, total } = await counterFor(
+			env,
+			siteToken
+		).charge( siteToken, getCurrentMonth(), raw, charge );
+		return { creditsCharged, total };
+	}
+	const creditsCharged = chargedCredits( previousRawTotal, raw );
+	await updateUsage( siteToken, raw, env, { ...charge, creditsCharged } );
+	return { creditsCharged, total: previousRawTotal + raw };
 }
 
 async function updateUsage(
@@ -1514,11 +1558,9 @@ async function updateUsage(
 	// call instead of carrying forward to the next one.
 	//
 	// KV does not support atomic increments, so concurrent requests perform a
-	// non-atomic read-modify-write. Under burst load this can under-count credits.
-	// Replace with a Durable Object counter (tracked in issue #1121) to make
-	// enforcement fully atomic. NOT fixed by this migration — and this migration bills
-	// every agentic-loop iteration instead of just the turn's final call, so this path
-	// now runs more often per turn, marginally raising the race's likelihood.
+	// non-atomic read-modify-write and can lose an increment under burst load.
+	// This is the fallback path: with the USAGE_COUNTER binding on, recordUsage()
+	// uses the Durable Object counter instead (#665, #1121).
 	// The #860 breakdown rides in this key's metadata and shares the same race;
 	// it is display-only.
 	//

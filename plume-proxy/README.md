@@ -232,8 +232,9 @@ Billing:
   Gemini `finishReason`): it gets an `error` event and never `done`.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
-- The rate-limit read happens before the stream and the usage write after it, so a
-  long stream widens the known KV race (#312, #1121).
+- The rate-limit read happens before the stream and the usage write after it. On the
+  KV backend a long stream widens the read-modify-write race (#665); on the Durable
+  Object backend the write is atomic (see "Usage counter backend").
 
 ## `GET /v1/usage-breakdown`
 
@@ -288,6 +289,44 @@ The breakdown is **display-only**. It shares the total's existing non-atomic rea
 can only under-count. A write by an older Worker version keeps the total and drops the
 metadata, so that month then reads `recorded: false`. Keys written before the deploy keep no
 breakdown, so the deploy month is partial: its breakdown covers only calls made after it.
+
+#### Usage counter backend
+
+Monthly credit totals live in one of two places, chosen by the `USAGE_BACKEND` var in
+`wrangler.toml` (#665, #1121):
+
+| `USAGE_BACKEND` | Where totals live | Notes |
+|---|---|---|
+| `kv` (production today) | The `usage:{siteToken}:{YYYY-MM}` KV key, as described below. | KV has no atomic increment, so calls that finish together can lose increments. |
+| `durable_object` (dev Worker) | `UsageCounter`, a SQLite-backed Durable Object, one per site, one row per month. | Each charge is one atomic step that also works out the whole credits charged, so concurrent calls never lose an increment or share a stale starting total. No usage writes to KV. |
+
+How the Durable Object backend behaves:
+
+- **Switching on resets nobody.** The first time a site's month is touched, the object copies
+  that month's KV total and breakdown in. KV is read for this once per site and month and is
+  never written by the counter. If that KV read fails, the call fails rather than counting
+  from zero.
+- **Switching is one-way in practice.** Usage counted in the object is not written back to KV,
+  so going back to `kv` returns each site to its old, lower KV total and hands back credits
+  for that month. Switching forward a second time also ignores usage counted in KV in the
+  meantime, because the object's row already exists.
+- **Runbook for the production switch.** Flip it once, preferably in the first days of a month
+  so little usage is at stake, and only when no older Worker version is still serving, so
+  usage is not split across the two stores. Do not flip it in a Friday release week. Let the
+  dev Worker run for a few days first with no rise in `usage_write_failed`; it is shared with
+  staging.
+- **In-flight calls are still charged.** The limit is checked before the provider call and
+  charged after it, so calls already running when a site reaches its limit finish and are
+  charged. The total stays exact; a burst can overshoot the limit by what was already in
+  flight. Holding credits back before the call is a possible follow-up.
+- **Free plan limits.** Each billed chat call makes two Durable Object requests (the
+  pre-call read and the charge), so the Workers Free daily Durable Object request limit
+  allows roughly half that many chat calls a day. Check Cloudflare's current limits and
+  pricing before switching production.
+- **Rows expire on write.** Months older than the breakdown window are deleted when the site
+  is next charged, so each object holds a few rows.
+- `/v1/usage-breakdown`, `/dev/set-usage` and `/dev/reset-usage` use the same backend.
+- A new migration tag is needed to change the class later; `v1` creates `UsageCounter`.
 
 #### KV operations (Workers Free plan)
 

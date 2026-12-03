@@ -21,6 +21,7 @@
 import type { Env, ProxyRequest } from './types';
 import { authenticateRequest } from './auth';
 import { jsonResponse } from './http';
+import { counterFor, usesCounter } from './usageStore';
 
 /**
  * A billable feature, as sent in the `/v1/chat` body.
@@ -323,7 +324,49 @@ export async function handleUsageBreakdown(
 	const siteToken = auth.site_token;
 
 	const monthKeys = recentMonthKeys( new Date() );
-	const stored = await Promise.all(
+	const stored = await readStoredMonths( siteToken, monthKeys, env );
+
+	const months: BreakdownMonth[] = monthKeys.map( ( month, i ) => {
+		const entry = toMonthEntry( month, stored[ i ].breakdown );
+		// Index 0 is the current month: the only one the plugin compares against.
+		const used = stored[ i ].used;
+		return i === 0 && used !== null ? { ...entry, used } : entry;
+	} );
+	return jsonResponse( { months }, 200 );
+}
+
+/**
+ * Read each month's total and breakdown from the active backend. A failed read
+ * reports the month as unrecorded; on the Durable Object backend one call
+ * serves every month, so a failure there covers all of them.
+ *
+ * @param {string}   siteToken Authenticated site token.
+ * @param {string[]} monthKeys Month keys, newest first.
+ * @param {Env}      env       Worker environment.
+ * @return {Promise<Array<{breakdown: UsageMetadata|null, used: number|null}>>} One entry per month.
+ */
+async function readStoredMonths(
+	siteToken: string,
+	monthKeys: string[],
+	env: Env
+): Promise< Array< { breakdown: UsageMetadata | null; used: number | null } > > {
+	if ( usesCounter( env ) ) {
+		try {
+			const rows = await counterFor( env, siteToken ).months(
+				siteToken,
+				monthKeys
+			);
+			return rows.map( ( row ) => ( {
+				breakdown: row.breakdown,
+				used: toUsed( String( row.total ) ),
+			} ) );
+		} catch {
+			// eslint-disable-next-line no-console
+			console.warn( 'usage_breakdown: counter read failed' );
+			return monthKeys.map( () => ( { breakdown: null, used: null } ) );
+		}
+	}
+	return Promise.all(
 		monthKeys.map( async ( month ) => {
 			try {
 				const { value, metadata } = await env.USAGE_KV.getWithMetadata(
@@ -340,14 +383,6 @@ export async function handleUsageBreakdown(
 			}
 		} )
 	);
-
-	const months: BreakdownMonth[] = monthKeys.map( ( month, i ) => {
-		const entry = toMonthEntry( month, stored[ i ].breakdown );
-		// Index 0 is the current month: the only one the plugin compares against.
-		const used = stored[ i ].used;
-		return i === 0 && used !== null ? { ...entry, used } : entry;
-	} );
-	return jsonResponse( { months }, 200 );
 }
 
 /**

@@ -629,6 +629,8 @@ class ChatRestController {
 		$credits_accumulated      = 0;
 		$prompt_tokens_total      = 0;
 		$completion_tokens_total  = 0;
+		$cache_read_total         = 0;
+		$cache_write_total        = 0;
 		$last_successful_response = null;
 		$turn_status              = TurnResult::COMPLETE;
 		// Groups every provider call of this turn in the opt-in usage events ('' while inactive).
@@ -691,6 +693,8 @@ class ChatRestController {
 			$credits_accumulated     += $response->credits_charged;
 			$prompt_tokens_total     += $response->prompt_tokens;
 			$completion_tokens_total += $response->completion_tokens;
+			$cache_read_total        += $response->cache_read_tokens;
+			$cache_write_total       += $response->cache_write_tokens;
 			$last_successful_response = $response;
 
 			// Bare text response — happens when tools are not supported by the provider.
@@ -776,14 +780,16 @@ class ChatRestController {
 		}
 
 		return new TurnResult(
-			final_response:    $final_response,
-			pending_plan:      $pending_plan,
-			tools_called:      $tools_called,
-			post_actions:      $post_actions,
-			credits:           $credits_accumulated,
-			prompt_tokens:     $prompt_tokens_total,
-			completion_tokens: $completion_tokens_total,
-			turn_status:       $turn_status,
+			final_response:     $final_response,
+			pending_plan:       $pending_plan,
+			tools_called:       $tools_called,
+			post_actions:       $post_actions,
+			credits:            $credits_accumulated,
+			prompt_tokens:      $prompt_tokens_total,
+			completion_tokens:  $completion_tokens_total,
+			turn_status:        $turn_status,
+			cache_read_tokens:  $cache_read_total,
+			cache_write_tokens: $cache_write_total,
 		);
 	}
 
@@ -820,7 +826,15 @@ class ChatRestController {
 		UsageTracker::log_usage( $credits_accumulated, $user_id );
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
-		$message_id   = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, ChatPostActions::to_meta( $post_actions ) );
+		// Summed over every provider call of the turn, the same basis as the tokens column.
+		$usage = [
+			'prompt_tokens'      => $prompt_tokens_total,
+			'completion_tokens'  => $completion_tokens_total,
+			'cache_read_tokens'  => $result->cache_read_tokens,
+			'cache_write_tokens' => $result->cache_write_tokens,
+			'credits_charged'    => $credits_accumulated,
+		];
+		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, ChatPostActions::to_meta( $post_actions ), $usage );
 
 		// Remember which plan this conversation is currently awaiting approval on
 		// so a page reload (or another device) can re-open the review drawer. The

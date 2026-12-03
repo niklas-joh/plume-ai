@@ -52,8 +52,9 @@ export function normaliseEntry( input: string ): string | null {
 	if ( ! /^[a-z][a-z0-9+.-]*:\/\//i.test( value ) ) {
 		value = `https://${ value }`;
 	}
-	const host = normaliseHost( value );
-	if ( host === null || ! host.includes( '.' ) ) {
+	// `https://*.bad.example` parses (the `*` survives), so strip it here too.
+	const host = normaliseHost( value )?.replace( /^\*\./, '' ) ?? null;
+	if ( host === null || ! host.includes( '.' ) || host.includes( '*' ) ) {
 		return null;
 	}
 	return host;

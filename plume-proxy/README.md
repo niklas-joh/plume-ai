@@ -166,7 +166,7 @@ npx wrangler kv key delete "config:blocklist" --binding USAGE_KV --remote
 ```
 
 > **`put` replaces the whole value.** Read the current list first and repeat every entry you want
-> to keep. Never paste a site record or a site token into the list.
+> to keep. Never paste a site record or a site token into the list. Keep the list short: it is parsed on every authenticated request.
 
 **Smoke test after every edit**, in each environment you changed. It needs no real challenge,
 because the blocklist check comes first:

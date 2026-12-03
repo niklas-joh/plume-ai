@@ -76,6 +76,11 @@ describe( 'normaliseEntry', () => {
 		expect( normaliseEntry( '  bad.ru  ' ) ).toBe( 'bad.ru' );
 	} );
 
+	it( 'strips a wildcard written after a scheme, and rejects any other asterisk', () => {
+		expect( normaliseEntry( 'https://*.bad.ru' ) ).toBe( 'bad.ru' );
+		expect( normaliseEntry( 'bad*.ru' ) ).toBeNull();
+	} );
+
 	it( 'turns a Unicode entry into punycode', () => {
 		expect( normaliseEntry( 'bücher.example' ) ).toBe(
 			'xn--bcher-kva.example'

@@ -120,6 +120,25 @@ final class StreamingCapability {
 	}
 
 	/**
+	 * Note that a buffered site was just probed, whatever the probe's outcome.
+	 *
+	 * A probe whose reply is too short to judge posts no verdict, so without this
+	 * a buffered site would probe on every page load. Recording `checked_at` here
+	 * means the next probe comes only after PROBE_AFTER (spec §7).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function note_probe(): void {
+		$state = self::read();
+		if ( 'buffered' !== $state['mode'] ) {
+			return;
+		}
+		$state['checked_at'] = time();
+		\update_option( self::OPTION, $state, false );
+	}
+
+	/**
 	 * What the browser needs to decide whether to ask for a stream.
 	 *
 	 * While the site is buffered the client sends no stream request, except one probe

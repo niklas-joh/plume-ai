@@ -76,6 +76,24 @@ class StreamingCapabilityTest extends TestCase {
 		$this->assertTrue( StreamingCapability::for_client()['probe'] );
 	}
 
+	public function test_any_probe_postpones_the_next_one_by_seven_days(): void {
+		$this->option = [
+			'mode'       => 'buffered',
+			'streak'     => 2,
+			'checked_at' => time() - StreamingCapability::PROBE_AFTER - 60,
+		];
+		$this->assertTrue( StreamingCapability::for_client()['probe'] );
+		StreamingCapability::note_probe();
+		$this->assertFalse( StreamingCapability::for_client()['probe'] );
+		$this->assertSame( 'buffered', $this->option['mode'] );
+		$this->assertSame( 2, $this->option['streak'] );
+	}
+
+	public function test_a_probe_note_leaves_a_streaming_site_alone(): void {
+		StreamingCapability::note_probe();
+		$this->assertFalse( $this->option );
+	}
+
 	public function test_the_filter_switches_streaming_off(): void {
 		Filters\expectApplied( 'plume_streaming_enabled' )->andReturn( false );
 		$this->assertFalse( StreamingCapability::enabled() );

@@ -108,6 +108,13 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->tool_executor->method( 'execute' )->willReturnCallback(
 			function ( string $name ) {
 				$this->executed[] = $name;
+				if ( 'plan_post' === $name ) {
+					return [
+						'status'    => 'pending_approval',
+						'id'        => 'plan-1',
+						'plan_type' => 'new',
+					];
+				}
 				return 'plan_update' === $name ? [ 'status' => 'awaiting_content' ] : [ 'ok' => true ];
 			}
 		);
@@ -394,6 +401,25 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 'Tighten the intro.', $response->data['content'] );
 		$this->assertNull( $response->data['pending_plan'] );
 		$this->assertSame( [ 'plan_update' ], $this->executed );
+	}
+
+	public function test_a_plan_from_a_finished_iteration_ends_the_turn_before_any_stop_poll(): void {
+		// Stop is already requested, but a plan ends the loop in its own iteration,
+		// so no later iteration (and no poll) can discard it.
+		$this->observer = new StopAfterPolls( 1, false );
+		Functions\when( 'get_userdata' )->justReturn( false );
+		$provider = $this->streaming_provider(
+			[
+				[ [], $this->response( 'plan_post', [ 'analysis' => 'A new post.', 'title' => 'T', 'content' => 'C' ] ) ],
+				[ [], $this->response( 'chat_response', [ 'message' => 'never' ] ) ],
+			]
+		);
+
+		$response = $this->send( $this->controller( $provider ) );
+
+		$this->assertSame( 'plan-1', $response->data['pending_plan']['id'] );
+		$this->assertSame( 'A new post.', $response->data['content'] );
+		$this->assertSame( 'complete', end( $this->observer->events )[2] );
 	}
 
 	public function test_a_partial_tool_call_is_never_executed(): void {

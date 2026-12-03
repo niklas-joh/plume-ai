@@ -817,9 +817,10 @@ class ChatRestController {
 				$reply = __( 'Stopped before replying.', 'plume' );
 			}
 			// Set: a poll only stops after a first call, and a partial response is kept.
-			$base           = $stopped_response ?? $last_successful_response;
+			$base = $stopped_response ?? $last_successful_response;
+			// $pending_plan is still null: a plan from a finished iteration ends the
+			// loop in that same iteration, so Stop can only cut off a plan in progress.
 			$final_response = $base->with_text( $reply );
-			$pending_plan   = null;
 			$turn_status    = TurnResult::STOPPED;
 		}
 
@@ -1273,6 +1274,8 @@ class ChatRestController {
 		if ( ! self::wants_event_stream( $request ) ) {
 			return new NullTurnObserver();
 		}
+		// A buffered site only asks for a stream as its weekly probe.
+		StreamingCapability::note_probe();
 		return new SseTurnObserver( new SseEmitter(), \wp_generate_uuid4() );
 	}
 

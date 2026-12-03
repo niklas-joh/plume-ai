@@ -49,6 +49,10 @@ const LOST_NOTICE = __(
 	'Connection lost. The reply will appear here when it finishes.',
 	'plume'
 );
+const LOST_GAVE_UP = __(
+	'The reply is not ready yet. Open this conversation again later to see it.',
+	'plume'
+);
 
 export const STORAGE_KEY_PROVIDER = 'plume-selected-provider';
 export const STORAGE_KEY_MODEL = 'plume-selected-model';
@@ -524,6 +528,9 @@ export default function ChatApp() {
 				conversations.find( ( c ) => c.id === convId )?.title ===
 					NEW_CONVERSATION_TITLE );
 
+		// Stored rows before this send, for finding the reply after a lost
+		// connection when the run id never arrived. Error bubbles are not stored.
+		const storedBefore = messages.filter( ( m ) => ! m.isError ).length;
 		setMessages( ( prev ) => [ ...prev, { role: 'user', content } ] );
 		setIsLoading( true );
 		setStreamNote( null );
@@ -547,7 +554,7 @@ export default function ChatApp() {
 					text: LOST_NOTICE,
 				} );
 				setAnnouncement( LOST_NOTICE );
-				recoverLostReply( convId, outcome.userMessageId );
+				recoverLostReply( convId, outcome.userMessageId, storedBefore );
 				return;
 			}
 			if ( outcome.status !== 'done' ) {
@@ -628,12 +635,42 @@ export default function ChatApp() {
 	}
 
 	/**
+	 * Find the stored reply to this send in a list of stored rows.
+	 *
+	 * With the user message id from `run.open`, the reply is the first assistant
+	 * row after it. Without it (Stop gave up before `run.open`), the list must
+	 * have grown by the question and an answer, and end with the answer.
+	 *
+	 * @param {Array}   rows          Rows from GET …/messages.
+	 * @param {?number} userMessageId Stored user message, or null.
+	 * @param {number}  storedBefore  Stored rows before the send.
+	 * @return {?Object} The reply row, or null.
+	 */
+	function findStoredReply( rows, userMessageId, storedBefore ) {
+		if ( userMessageId ) {
+			const asked = rows.findIndex(
+				( row ) => Number( row.id ) === Number( userMessageId )
+			);
+			return asked === -1
+				? null
+				: ( rows
+						.slice( asked + 1 )
+						.find( ( row ) => row.role === 'assistant' ) ?? null );
+		}
+		const last = rows[ rows.length - 1 ];
+		return rows.length >= storedBefore + 2 && last?.role === 'assistant'
+			? last
+			: null;
+	}
+
+	/**
 	 * After a lost connection, poll the stored messages for the reply.
 	 *
 	 * @param {number}  convId        Conversation the message was sent to.
-	 * @param {?number} userMessageId Stored user message, from `run.open`.
+	 * @param {?number} userMessageId Stored user message, from `run.open`; null when it never arrived.
+	 * @param {number}  storedBefore  Stored rows before the send.
 	 */
-	async function recoverLostReply( convId, userMessageId ) {
+	async function recoverLostReply( convId, userMessageId, storedBefore ) {
 		const token = pollTokenRef.current;
 		for ( let attempt = 0; attempt < LOST_POLLS; attempt++ ) {
 			await new Promise( ( resolve ) =>
@@ -653,21 +690,17 @@ export default function ChatApp() {
 			if ( token !== pollTokenRef.current || ! Array.isArray( rows ) ) {
 				return;
 			}
-			const asked = rows.findIndex(
-				( row ) => Number( row.id ) === Number( userMessageId )
-			);
-			const reply =
-				asked === -1
-					? null
-					: rows
-							.slice( asked + 1 )
-							.find( ( row ) => row.role === 'assistant' );
+			const reply = findStoredReply( rows, userMessageId, storedBefore );
 			if ( reply ) {
 				finishTurn( reply );
 				setStreamNote( null );
 				setAnnouncement( REPLY_READY );
 				return;
 			}
+		}
+		if ( token === pollTokenRef.current ) {
+			setStreamNote( { kind: 'lost', text: LOST_GAVE_UP } );
+			setAnnouncement( LOST_GAVE_UP );
 		}
 	}
 

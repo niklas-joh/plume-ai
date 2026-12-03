@@ -320,6 +320,42 @@ describe( 'ChatApp streaming', () => {
 		expect( container.querySelector( '.plume-stream-note--lost' ) ).toBeNull();
 	} );
 
+	it( 'without a run id, finds the reply by the grown message count', async () => {
+		// The stream ends before run.open: no user message id is known.
+		messageHandler = streamOf( [] );
+		let polls = 0;
+		pollHandler = () => {
+			polls++;
+			return Promise.resolve(
+				polls < 2
+					? [ { id: '41', role: 'user', content: 'Hi there' } ]
+					: [
+							{ id: '41', role: 'user', content: 'Hi there' },
+							{
+								id: '42',
+								role: 'assistant',
+								content: 'Stored reply',
+								post_actions: [],
+							},
+					  ]
+			);
+		};
+		await send();
+		expect(
+			container.querySelector( '.plume-stream-note--lost' )
+		).not.toBeNull();
+		for ( let i = 0; i < 2; i++ ) {
+			await act( async () => {
+				jest.advanceTimersByTime( 5000 );
+				await flush();
+			} );
+		}
+		expect( polls ).toBe( 2 );
+		expect( spy ).toHaveBeenCalledTimes( 1 );
+		expect( container.textContent ).toContain( 'Stored reply' );
+		expect( container.querySelector( '.plume-stream-note--lost' ) ).toBeNull();
+	} );
+
 	it( 'gives up after three polls', async () => {
 		messageHandler = streamOf( [
 			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),
@@ -337,6 +373,12 @@ describe( 'ChatApp streaming', () => {
 			} );
 		}
 		expect( polls ).toBe( 3 );
+		expect(
+			container.querySelector( '.plume-stream-note--lost' ).textContent
+		).toContain( 'not ready yet' );
+		expect(
+			container.querySelector( '.plume-waiting__text' ).textContent
+		).toContain( 'not ready yet' );
 	} );
 
 	it( 'retries a streamed not_registered once, as the JSON path does', async () => {

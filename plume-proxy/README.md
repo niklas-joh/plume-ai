@@ -57,7 +57,7 @@ curl -s http://localhost:8787/v1/chat | jq .
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Haiku 4.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
+| free | 100 | Claude Sonnet 4.6, GPT-6 Luna, Gemini 3.1 Flash-Lite |
 | pro_managed | 500 | Claude Haiku 4.5 / Sonnet 4.6 / Opus 4.6, GPT-6 Sol, Gemini 3.6 Flash |
 | pro_byok | — | bypasses proxy entirely |
 
@@ -69,6 +69,22 @@ Only the providers in `enabled_providers` are served natively. The compiled
 default is Claude only (#1020): a managed chat for OpenAI or Gemini is answered
 by Claude with the tier's default Claude model. See
 [Managed providers](#managed-providers-enabled_providers).
+
+### Per-feature default model
+
+`FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
+default model. Today it holds one entry: SEO uses Claude Haiku 4.5 on both
+managed plans, so free chat can be Sonnet only while SEO stays on the cheaper
+model. SEO is billed a flat credit whatever model answers, so no credit amount
+changes.
+
+A request picks its model in this order: a requested model that is on the
+tier allow-list, then the feature default for the provider that serves the
+request, then the tier default. The feature default bypasses the chat
+allow-list on purpose, and `GET /v1/config` is resolved without a feature, so
+`default_models` and `models` keep describing chat. The table is compiled and
+not overridable through the `config:models` KV key, so changing it needs a
+deploy.
 
 ## KV hotfix procedure (model weights)
 
@@ -149,12 +165,12 @@ Bearer-authenticated and read-only. Response for the metered tiers:
   "credit_limit": 100,
   "tier": "free",
   "default_models": {
-    "claude": "claude-haiku-4-5-20251001",
-    "openai": "claude-haiku-4-5-20251001",
-    "gemini": "claude-haiku-4-5-20251001"
+    "claude": "claude-sonnet-4-6",
+    "openai": "claude-sonnet-4-6",
+    "gemini": "claude-sonnet-4-6"
   },
   "enabled_providers": [ "claude" ],
-  "models": { "claude": [ "claude-haiku-4-5-20251001" ] },
+  "models": { "claude": [ "claude-sonnet-4-6" ] },
   "streaming": true
 }
 ```

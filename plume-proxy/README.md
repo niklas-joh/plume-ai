@@ -113,6 +113,104 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --remote
 > "config:models" --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
 
+## Blocking a site (`config:blocklist`)
+
+The owner can refuse a site without a deploy. The list is one KV key, `config:blocklist`, in
+the same `USAGE_KV` namespace as `config:models`:
+
+```json
+{ "domains": [ "secret-archive.ru", "another-bad.example" ] }
+```
+
+How it works:
+
+- **At registration** (`POST /register`) a listed site is refused with HTTP **403**
+  `{ "error": "Registration refused", "reason": "site_blocked" }`. The check runs before the
+  challenge lookup, before the Worker fetches the site, before the "already registered" shortcut
+  and before any KV write. The plugin relies on the 403 status and the `site_blocked` reason.
+- **On every authenticated request** a listed site gets the normal `401 Unauthorised`, so the
+  plugin drops its token and tries to register again, which is then refused as above.
+- **Nothing is deleted.** The site record, its `site_url:` key and its usage stay. Remove the
+  entry (or the key) and the site works again within about a minute.
+- **Matching.** An entry blocks the host and **every subdomain** (`bad.ru` covers `www.bad.ru`
+  and `shop.bad.ru`, but not `notbad.ru`). Scheme, port, path, case and trailing dots are
+  ignored, and a Unicode name matches its punycode form. An IPv4 entry matches that address
+  only. Blocking a host blocks every path-based site on it.
+- **Entries with no dot are ignored** (`ru`, `com`, `localhost`), so a typo cannot become a
+  country or TLD block.
+- **Fails open.** A missing key is normal. A read error, invalid JSON, a value that is not
+  `{ "domains": [ ... ] }` or an ignored entry lets the request through and logs one warning with
+  no content: `blocklist: read failed`, `blocklist: parse failed`, `blocklist: unexpected shape`
+  or `blocklist: N entries ignored`. A wrong shape does **not** fail the `put`, so check it.
+- **Privacy.** The Worker logs `site_blocked` with `{ via: 'register' | 'auth' }` only: never the
+  host, URL, token, IP or the matched entry. A refused registration records one metric,
+  `site_blocked`, with only the short hashed `site_ref` (the first 12 characters of the SHA-256
+  of the site URL), and none when the site sent `X-Plume-No-Stats: 1`.
+
+Run these from `plume-proxy/`. `--remote` is needed because Wrangler 4 defaults to local
+storage. The dev Worker has its own KV namespace, so repeat each command with `--env dev`.
+
+```bash
+# 1. Read the current list (empty on first use).
+npx wrangler kv key get "config:blocklist" --binding USAGE_KV --remote > /tmp/blocklist.json
+
+# 2a. Start a list.
+npx wrangler kv key put "config:blocklist" '{"domains":["secret-archive.ru"]}' --binding USAGE_KV --remote
+
+# 2b. Edit an existing list: change /tmp/blocklist.json, validate it, then put the whole file.
+jq -e '.domains | type == "array" and all(type == "string")' /tmp/blocklist.json   # must print true
+npx wrangler kv key put "config:blocklist" --path /tmp/blocklist.json --binding USAGE_KV --remote
+
+# 3. Unblock everything (to unblock one domain, put the list without it).
+npx wrangler kv key delete "config:blocklist" --binding USAGE_KV --remote
+```
+
+> **`put` replaces the whole value.** Read the current list first and repeat every entry you want
+> to keep. Never paste a site record or a site token into the list.
+
+**Smoke test after every edit**, in each environment you changed. It needs no real challenge,
+because the blocklist check comes first:
+
+```bash
+curl -s -i -X POST https://plume-proxy-dev.plumewp.workers.dev/register \
+  -H 'Content-Type: application/json' \
+  -d '{"site_url":"https://secret-archive.ru","challenge_token":"x"}'
+# expect HTTP 403 {"error":"Registration refused","reason":"site_blocked"}
+```
+
+Takes effect in about 60 seconds (the KV edge cache), and the key is harmless until a Worker with
+this code is deployed. Watch for `site_blocked` and `blocklist:` lines with
+`npx wrangler tail --env dev`.
+
+**Block, do not delete.** Deleting a site record frees the host to register again with a fresh
+free allowance. Add it to the list instead.
+
+**Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
+it treats the refusal as a failed registration and retries about every 5 minutes while someone
+keeps using an AI feature. Each attempt costs 2 KV writes (the challenge counter and the
+challenge itself), up to roughly 288 attempts and 576 writes a day against the account's 1,000.
+Only the plugin release that understands `site_blocked` stops that, so watch the daily write
+count after adding the first entries.
+
+## Registration limits
+
+Site registration has two layers of limits:
+
+- **Burst limits** (Cloudflare rate limiting bindings, in memory at the edge, no KV writes) on
+  `GET /activation-challenge` and `POST /register`, checked before anything is read or fetched.
+  `REGISTRATION_IP_LIMITER` allows 10 requests per client IP and `REGISTRATION_ASN_LIMITER` allows
+  30 per network (ASN), each per 60 seconds and counted separately for the two endpoints. Over
+  the limit the Worker answers **429** and the plugin tries again after its normal 5 minute
+  backoff. A missing or failing binding, or a request with no network data (local runs),
+  lets the request through.
+- **Hourly caps in KV**, unchanged: 20 challenge requests and 5 new registrations per IP an hour.
+
+These are burst brakes, not quotas. Cloudflare only offers 10 or 60 second periods, counts are
+kept per location and are eventually consistent, and they do **not** protect the KV write budget
+or stop a slow, spread-out caller. The starting values are an assumption: change `limit` in
+`wrangler.toml` (production and `[[env.dev.ratelimits]]`) and deploy. Namespace IDs (1103, 1104
+for production, 1203, 1204 for dev) must be unique across the Cloudflare account.
+
 ## Managed providers (`enabled_providers`)
 
 `config:models` may carry `enabled_providers`, the managed providers the Worker
@@ -332,16 +430,19 @@ How the Durable Object backend behaves:
 
 Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day for the
 whole account (deletes and lists have their own separate limits of 1,000 a day each). The
-breakdown adds **no** KV writes and **no** reads to the request path:
+breakdown adds **no** KV writes and **no** reads to the request path. Every authenticated
+request also reads `config:blocklist` once (see "Blocking a site"), which is one extra read,
+edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read:
 
 | Path | KV operations |
 |---|---|
-| Billed `/v1/chat` call (including a zero-credit tool continuation) | 4 reads, 1 write, the same as before: `site:`, `usage:` (rate check), `config:models`, then `updateUsage()`'s re-read (now `getWithMetadata()`, still one read) and its one `put`. |
-| Rejected `/v1/chat` (429) | 2 reads, 0 writes |
-| 401 / 400 / 403 / 413 | 1 read, 0 writes |
-| `GET /v1/usage-breakdown` | 4 reads (`site:` plus one `getWithMetadata()` per month), 0 writes |
-| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 4 reads; when the daily `/v1/config` credit-limit transient also misses, up to **6 reads** (2 + 4). Never a write. |
-| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 1 read, 1 write each. No delete and no `list()`. |
+| Billed `/v1/chat` call (including a zero-credit tool continuation) | 5 reads, 1 write: `site:`, `config:blocklist`, `usage:` (rate check), `config:models`, then `updateUsage()`'s re-read (now `getWithMetadata()`, still one read) and its one `put`. |
+| Rejected `/v1/chat` (429) | 3 reads, 0 writes |
+| 401 for an unknown token | 1 read, 0 writes |
+| 400 / 403 / 413 after authentication | 2 reads, 0 writes |
+| `GET /v1/usage-breakdown` | 5 reads (`site:`, `config:blocklist` plus one `getWithMetadata()` per month), 0 writes |
+| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 5 reads; when the daily `/v1/config` credit-limit transient also misses, up to **8 reads** (3 + 5). Never a write. |
+| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 1 write each. No delete and no `list()`. |
 
 `/dev/reset-usage` and `/dev/set-usage` both clear the current month's breakdown in their
 single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary

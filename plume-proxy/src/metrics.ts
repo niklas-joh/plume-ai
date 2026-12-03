@@ -116,7 +116,8 @@ export type RegisterOutcome =
 	| 'existing'
 	| 'verify_failed'
 	| 'reg_rate_limited'
-	| 'bad_challenge';
+	| 'bad_challenge'
+	| 'site_blocked';
 
 /**
  * Allowlisted fields for a chat datapoint. Deliberately NOT a SiteRecord or

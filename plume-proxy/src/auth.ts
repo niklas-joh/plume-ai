@@ -1,6 +1,7 @@
 // src/auth.ts
 
 import { Env, SiteRecord, SiteTier } from './types';
+import { isSiteBlocked } from './blocklist';
 
 export interface AuthResult {
 	authenticated: boolean;
@@ -12,6 +13,8 @@ export interface AuthResult {
 
 /**
  * Verify the Bearer token in the request against the USAGE_KV store.
+ * A site on the blocklist is reported as unauthenticated, so every endpoint
+ * answers its existing 401. The record is kept: nothing is deleted.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -37,6 +40,20 @@ export async function authenticateRequest(
 	);
 	if ( ! record ) {
 		return { authenticated: false };
+	}
+
+	// Unknown tokens never reach this read. Never fail a valid token because of
+	// the blocklist: a missing site_url or any error means "not blocked".
+	try {
+		if (
+			typeof record.site_url === 'string' &&
+			( await isSiteBlocked( env, record.site_url ) )
+		) {
+			console.log( 'site_blocked', { via: 'auth' } );
+			return { authenticated: false };
+		}
+	} catch {
+		// Deliberately ignored.
 	}
 
 	return {

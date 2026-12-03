@@ -10,11 +10,48 @@ import {
 	type RegisterMetric,
 } from './metrics';
 import { jsonResponse } from './http';
+import { allowed } from './rateLimit';
+import { isSiteBlocked, SITE_BLOCKED_REASON } from './blocklist';
 
 export const REGISTRATION_RATE_LIMIT = 5; // max new registrations per IP per hour
 export const CHALLENGE_RATE_LIMIT = 20; // max challenge requests per IP per hour
 const REGISTRATION_WINDOW_TTL = 3600; // seconds
 const CHALLENGE_TTL = 300; // seconds
+
+/**
+ * Cloudflare rate limiting binding check for the registration endpoints, by IP
+ * and then by network (ASN). A burst brake only: counts are per location and the
+ * period is 10 or 60 seconds, so it is not an hourly quota and it does not
+ * protect the KV write budget. A missing or failing binding, or a request with
+ * no `cf` data (local runs, tests), lets the request through.
+ *
+ * The keys hold only the scope and the IP or ASN. They are never stored or logged.
+ *
+ * @param {Request} request Incoming Worker request.
+ * @param {Env}     env     Worker environment bindings.
+ * @param {string}  scope   Which endpoint is being limited.
+ * @return {Promise<boolean>} False when the caller is over a limit.
+ */
+async function registrationBurstAllowed(
+	request: Request,
+	env: Env,
+	scope: 'register' | 'challenge'
+): Promise< boolean > {
+	const ip = request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
+	if ( ! ( await allowed( env.REGISTRATION_IP_LIMITER, `${ scope }:${ ip }` ) ) ) {
+		console.log( 'registration_rate_limited', { scope, by: 'ip' } );
+		return false;
+	}
+	const asn = ( request as { cf?: { asn?: unknown } } ).cf?.asn;
+	if (
+		typeof asn === 'number' &&
+		! ( await allowed( env.REGISTRATION_ASN_LIMITER, `${ scope }:${ asn }` ) )
+	) {
+		console.log( 'registration_rate_limited', { scope, by: 'asn' } );
+		return false;
+	}
+	return true;
+}
 
 /**
  * Generate a single-use registration challenge token and store it in KV.
@@ -31,6 +68,14 @@ export async function handleActivationChallenge(
 ): Promise< Response > {
 	if ( request.method !== 'GET' ) {
 		return jsonResponse( { error: 'Method not allowed' }, 405 );
+	}
+
+	// Burst brake first, so a fast flood never reaches the KV writes below.
+	if ( ! ( await registrationBurstAllowed( request, env, 'challenge' ) ) ) {
+		return jsonResponse(
+			{ error: 'Too many challenge requests. Try again later.' },
+			429
+		);
 	}
 
 	// Rate-limit challenge issuance by IP to prevent KV exhaustion.
@@ -82,6 +127,15 @@ export async function handleRegistration(
 		return jsonResponse( { error: 'Method not allowed' }, 405 );
 	}
 
+	// Burst brake before the body is read, so a flood never reaches JSON parsing,
+	// KV or the outbound verification fetch. Not recorded as a metric (#1013).
+	if ( ! ( await registrationBurstAllowed( request, env, 'register' ) ) ) {
+		return jsonResponse(
+			{ error: 'Too many registration attempts. Try again later.' },
+			429
+		);
+	}
+
 	const startedAt = Date.now();
 	const optedOut = statsOptedOut( request );
 	// Never records a URL here: callers pass siteKey only for verified sites.
@@ -112,6 +166,24 @@ export async function handleRegistration(
 	const siteUrl = ( body.site_url ?? '' ).trim();
 	if ( ! siteUrl || ! isValidUrl( siteUrl ) ) {
 		return jsonResponse( { error: 'Invalid site_url' }, 400 );
+	}
+
+	// Blocklist: checked before the challenge, the verification fetch, the
+	// idempotent return and every KV write, so a listed site costs nothing and an
+	// existing record cannot bypass the list. The response and logs carry no
+	// host, entry or list content; the metric carries only a short hashed reference.
+	if ( await isSiteBlocked( env, siteUrl ) ) {
+		track( {
+			outcome: 'site_blocked',
+			status: 403,
+			siteKey: '',
+			siteRef: ( await sha256( siteUrl ) ).slice( 0, 12 ),
+		} );
+		console.log( 'site_blocked', { via: 'register' } );
+		return jsonResponse(
+			{ error: 'Registration refused', reason: SITE_BLOCKED_REASON },
+			403
+		);
 	}
 
 	// Challenge is mandatory — no token means an unverified registration attempt.

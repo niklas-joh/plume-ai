@@ -10,9 +10,18 @@ use PHPUnit\Framework\TestCase;
 
 class EditorModuleTest extends TestCase {
 
+    /**
+     * Dependencies passed to wp_enqueue_script() for the plume-editor handle.
+     *
+     * @since NEXT_VERSION
+     * @var string[]
+     */
+    private array $editor_script_deps = [];
+
     protected function setUp(): void {
         parent::setUp();
         Monkey\setUp();
+        $this->editor_script_deps = [];
     }
 
     protected function tearDown(): void {
@@ -46,7 +55,6 @@ class EditorModuleTest extends TestCase {
 
         Functions\stubs(
             [
-                'wp_enqueue_script'          => null,
                 'wp_enqueue_style'           => null,
                 'wp_set_script_translations' => true,
                 'wp_create_nonce'            => 'nonce',
@@ -59,6 +67,13 @@ class EditorModuleTest extends TestCase {
                 'get_transient'              => false,
                 'set_transient'              => true,
             ]
+        );
+        Functions\when( 'wp_enqueue_script' )->alias(
+            function ( string $handle, string $src = '', array $deps = [] ): void {
+                if ( 'plume-editor' === $handle ) {
+                    $this->editor_script_deps = $deps;
+                }
+            }
         );
         Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
         Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );
@@ -93,5 +108,17 @@ class EditorModuleTest extends TestCase {
         $data = $this->localised_data();
 
         self::assertFalse( $data['inlineRewrite'] );
+    }
+
+    /**
+     * Asserts the editor script depends on wp-editor and not wp-edit-post.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_editor_script_depends_on_wp_editor_not_wp_edit_post(): void {
+        $this->localised_data();
+
+        self::assertContains( 'wp-editor', $this->editor_script_deps );
+        self::assertNotContains( 'wp-edit-post', $this->editor_script_deps );
     }
 }

@@ -395,9 +395,32 @@ final class ToolArgumentTextExtractor {
 			}
 			$full                 = 0x10000 + ( ( $this->high_surrogate - 0xD800 ) << 10 ) + ( $code - 0xDC00 );
 			$this->high_surrogate = null;
-			return $this->text( (string) mb_chr( $full, 'UTF-8' ) );
+			return $this->text( self::utf8( $full ) );
 		}
-		return $this->lone_surrogate() . $this->text( (string) mb_chr( $code, 'UTF-8' ) );
+		return $this->lone_surrogate() . $this->text( self::utf8( $code ) );
+	}
+
+	/**
+	 * Encode a Unicode code point as UTF-8.
+	 *
+	 * Done by hand because `mb_chr()` needs the mbstring extension, which
+	 * WordPress only polyfills from 7.1.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $cp Code point (0 to 0x10FFFF, not a surrogate).
+	 * @return string UTF-8 bytes.
+	 */
+	private static function utf8( int $cp ): string {
+		if ( $cp < 0x80 ) {
+			return chr( $cp );
+		}
+		if ( $cp < 0x800 ) {
+			return chr( 0xC0 | ( $cp >> 6 ) ) . chr( 0x80 | ( $cp & 0x3F ) );
+		}
+		if ( $cp < 0x10000 ) {
+			return chr( 0xE0 | ( $cp >> 12 ) ) . chr( 0x80 | ( ( $cp >> 6 ) & 0x3F ) ) . chr( 0x80 | ( $cp & 0x3F ) );
+		}
+		return chr( 0xF0 | ( $cp >> 18 ) ) . chr( 0x80 | ( ( $cp >> 12 ) & 0x3F ) ) . chr( 0x80 | ( ( $cp >> 6 ) & 0x3F ) ) . chr( 0x80 | ( $cp & 0x3F ) );
 	}
 
 	/**

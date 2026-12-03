@@ -499,7 +499,9 @@ class ChatRestControllerTurnTest extends TestCase {
 		$response = $this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
 
 		$this->assertSame( 'user', $saved[0][1] );
-		$this->assertCount( 3, $saved[0], 'The user message carries no meta and no usage argument.' );
+		// The mock reports defaults too, so an unset meta and usage arrive as empty arrays.
+		$this->assertSame( [], $saved[0][5], 'The user message carries no meta.' );
+		$this->assertSame( [], $saved[0][6], 'The user message carries no usage.' );
 		$this->assertSame(
 			[ 'content', 'model', 'model_label', 'credits', 'prompt_tokens', 'completion_tokens', 'pending_plan', 'tools_called', 'post_actions', 'credit_status' ],
 			array_keys( $response->data )

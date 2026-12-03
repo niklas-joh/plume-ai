@@ -53,10 +53,11 @@ function buildCliScript( user, pass ) {
 		// which the browser clock cannot fake. The seeded posts take the install
 		// time, so every run differed. A fixed past date renders as a stable
 		// "Jan 12th, 9:30 am" instead of "Today".
+		'fixed_date="2026-01-12 09:30:00"',
 		'ids=$(wp post list --post_type=any --post_status=any --format=ids)',
-		'[ -z "$ids" ] || wp post update $ids --post_date="2026-01-12 09:30:00" --post_date_gmt="2026-01-12 09:30:00" --quiet',
+		'[ -z "$ids" ] || wp post update $ids --post_date="$fixed_date" --post_date_gmt="$fixed_date" --quiet',
 		'cids=$(wp comment list --format=ids)',
-		'for c in $cids; do wp comment update "$c" --comment_date="2026-01-12 09:30:00" --comment_date_gmt="2026-01-12 09:30:00" --quiet; done',
+		'[ -z "$cids" ] || for c in $cids; do wp comment update "$c" --comment_date="$fixed_date" --comment_date_gmt="$fixed_date" --quiet; done',
 		// Gravatar is cross-origin (aborted) and would leave a broken avatar.
 		'wp option update show_avatars 0',
 		`wp user meta update ${ user } admin_color fresh`,

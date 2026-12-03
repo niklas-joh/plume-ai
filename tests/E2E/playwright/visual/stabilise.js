@@ -4,7 +4,8 @@
  * `prepare()` installs, before the first navigation:
  *  - a fixed clock (Date only; timers keep running so React and apiFetch work),
  *  - `plumeData` / `plumeDashboard` overrides (see SERVER_STATE in fixtures.js),
- *  - a freeze stylesheet (no motion, no environment-driven notices),
+ *  - a freeze stylesheet (no motion, no environment-driven notices, no dashboard
+ *    widget content),
  *  - a default-deny network router.
  *
  * `shoot()` waits for fonts and images, removes focus rings, fails with a
@@ -39,6 +40,14 @@ const FREEZE_CSS = `
 #wpbody-content > .error,
 #wp-admin-bar-updates,
 #adminmenu .update-plugins {
+	display: none !important;
+}
+/* Dashboard widget bodies (core and Plume Usage) change between runs (Events
+   and News feeds, Activity post times, At a Glance counts, Quick Draft's recent
+   drafts). Only the command-palette screen sits over the dashboard. Collapsing
+   them to their title bars keeps the layout fixed whatever they held, and
+   nothing is drawn over the palette itself. */
+#dashboard-widgets .postbox .inside {
 	display: none !important;
 }
 `;

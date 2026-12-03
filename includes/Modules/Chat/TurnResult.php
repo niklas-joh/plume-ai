@@ -26,6 +26,13 @@ final class TurnResult {
 	public const CREDIT_LIMIT = 'credit_limit';
 
 	/**
+	 * The user pressed Stop during a streamed turn.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const STOPPED = 'stopped';
+
+	/**
 	 * Carry the outcome of the provider loop.
 	 *
 	 * @since NEXT_VERSION

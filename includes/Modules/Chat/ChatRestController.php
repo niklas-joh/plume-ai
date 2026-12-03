@@ -20,6 +20,11 @@ use Plume\Providers\ProviderFactory;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderInterface;
+use Plume\Providers\StreamControl;
+use Plume\Providers\StreamEvent;
+use Plume\Rest\SseEmitter;
+use Plume\Rest\StreamingCapability;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
@@ -373,6 +378,10 @@ class ChatRestController {
 	 * @since 2.3.0 Response includes post_actions (see ChatPostActions::hydrate()), which
 	 *                      are also stored with the reply so they survive a reload.
 	 * @since NEXT_VERSION Split into prepare_turn(), run_turn() and finish_turn(); behaviour unchanged.
+	 * @since NEXT_VERSION With `Accept: text/event-stream` (see wants_event_stream()) the reply is
+	 *                     streamed as server-sent events once the user message is stored; every
+	 *                     rejection before that point keeps its JSON status. Without the header
+	 *                     the response is unchanged.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success, with credit_status (see CreditStatus::for_user(),
 	 *                           null when the site has no credit limit); 403 if the conversation is not owned by the caller;
@@ -591,9 +600,12 @@ class ChatRestController {
 	/**
 	 * Run the provider and tool loop of a turn, up to MAX_TOOL_ITERATIONS calls.
 	 *
-	 * Reports each tool and each loop continuation to the observer. S3b replaces the
-	 * `$provider->complete()` call with `stream()`, which feeds on_text_delta(), and
-	 * adds `step.progress` and the should_stop() poll.
+	 * Reports each tool and each loop continuation to the observer. When the observer
+	 * wants a stream and the provider can stream, each call goes through `stream()`
+	 * (see stream_call()); otherwise through `complete()`, exactly as on the JSON path.
+	 * should_stop() is polled before every call after the first, and during a streamed
+	 * call. A stopped turn ends with TurnResult::STOPPED (spec §6): the reply is the text
+	 * the browser was sent, never a tool call from the cut-off response.
 	 *
 	 * @since NEXT_VERSION
 	 * @param TurnContext  $context  What prepare_turn() resolved.
@@ -633,9 +645,23 @@ class ChatRestController {
 		$turn_status              = TurnResult::COMPLETE;
 		// Groups every provider call of this turn in the opt-in usage events ('' while inactive).
 		$turn_id = Telemetry::new_turn_id();
+		// Stream only when someone watches live and the provider delivers events as they
+		// arrive; otherwise the call is today's complete(), so the JSON path is unchanged.
+		$streaming = $observer->wants_stream() && $provider->supports_streaming();
+		// Reply text sent to the browser since the last text.reset: what a Stop keeps.
+		$streamed_reply   = '';
+		$stopped          = false;
+		$stopped_response = null;
+		// plan_update staged a draft that submit_post_content has not consumed yet.
+		$draft_staged = false;
 
 		while ( $iteration < $max_iterations ) {
 			++$iteration;
+
+			if ( $iteration > 1 && $observer->should_stop() ) {
+				$stopped = true;
+				break;
+			}
 
 			// plan_update stages a draft awaiting its content on the previous iteration —
 			// restrict this iteration to submit_post_content only, so the model's full
@@ -662,7 +688,9 @@ class ChatRestController {
 			);
 
 			try {
-				$response = $provider->complete( $req );
+				$response = $streaming
+					? $this->stream_call( $provider, $req, $observer, $iteration, $streamed_reply )
+					: $provider->complete( $req );
 			} catch ( ProviderException $e ) {
 				// The Worker's monthly credit quota was exhausted mid-loop (surfaces as a
 				// ProviderException carrying ProxyClient's 'rate_limit_exceeded' WP_Error
@@ -691,6 +719,13 @@ class ChatRestController {
 			$credits_accumulated     += $response->credits_charged;
 			$prompt_tokens_total     += $response->prompt_tokens;
 			$completion_tokens_total += $response->completion_tokens;
+
+			// A partial response was cut off by Stop: its tool calls are never run.
+			if ( $response->partial ) {
+				$stopped          = true;
+				$stopped_response = $response;
+				break;
+			}
 			$last_successful_response = $response;
 
 			// Bare text response — happens when tools are not supported by the provider.
@@ -733,8 +768,10 @@ class ChatRestController {
 					// plan_update staged a draft — force submit_post_content next iteration
 					// so the model's full budget goes to the post body, not shared reasoning.
 					$force_submit_content = true;
+					$draft_staged         = true;
 				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
+					$draft_staged = false;
 				}
 
 				// submit_post_content's own input has no `analysis` field — the one captured
@@ -763,6 +800,27 @@ class ChatRestController {
 			$messages = $this->append_tool_exchange( $messages, $provider_slug, $response, $tool_results );
 			// The loop continues, so any text already shown was not the reply.
 			$observer->on_text_reset();
+			$streamed_reply = '';
+		}
+
+		if ( $stopped ) {
+			// Stopped before replying, or during plan_update / submit_post_content: no plan
+			// is created, and a staged draft would otherwise wait for the next turn.
+			if ( $draft_staged ) {
+				$this->tool_executor->discard_staged_draft( $user_id );
+			}
+			$reply = $streamed_reply;
+			if ( $draft_staged && '' !== $pending_plan_message ) {
+				$reply = $pending_plan_message;
+			}
+			if ( '' === trim( $reply ) ) {
+				$reply = __( 'Stopped before replying.', 'plume' );
+			}
+			// Set: a poll only stops after a first call, and a partial response is kept.
+			$base           = $stopped_response ?? $last_successful_response;
+			$final_response = $base->with_text( $reply );
+			$pending_plan   = null;
+			$turn_status    = TurnResult::STOPPED;
 		}
 
 		if ( null === $final_response ) {
@@ -784,6 +842,76 @@ class ChatRestController {
 			prompt_tokens:     $prompt_tokens_total,
 			completion_tokens: $completion_tokens_total,
 			turn_status:       $turn_status,
+		);
+	}
+
+	/**
+	 * Make one streamed provider call, reporting its events to the observer.
+	 *
+	 * Reply text, and the text field of chat_response / plan_post / plan_update while its
+	 * arguments stream, go to on_text_delta() and are appended to $streamed_reply.
+	 * submit_post_content reports its word count through on_step_progress(). The returned
+	 * response, never the streamed events, decides what the turn does next: for Gemini and
+	 * OpenAI a reply with text next to a tool call streams text that the response does not hold.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderInterface $provider       The provider.
+	 * @param CompletionRequest $req            The request.
+	 * @param TurnObserver      $observer       Receives the events.
+	 * @param int               $step           Loop iteration.
+	 * @param string            $streamed_reply Text sent since the last text.reset; appended to.
+	 * @return CompletionResponse Marked partial when Stop cut the call off.
+	 * @throws ProviderException As stream() does.
+	 */
+	private function stream_call( ProviderInterface $provider, CompletionRequest $req, TurnObserver $observer, int $step, string &$streamed_reply ): CompletionResponse {
+		$tools      = [];
+		$extractors = [];
+		$on_event   = static function ( StreamEvent $event ) use ( $observer, $step, &$streamed_reply, &$tools, &$extractors ): void {
+			switch ( $event->kind ) {
+				case StreamEvent::TEXT_DELTA:
+					$streamed_reply .= $event->text;
+					$observer->on_text_delta( $event->text );
+					break;
+				case StreamEvent::TOOL_START:
+					$tools[ $event->index ] = $event->name;
+					$field                  = ToolArgumentTextExtractor::field_for( $event->name );
+					if ( null !== $field ) {
+						$extractors[ $event->index ] = new ToolArgumentTextExtractor( $field );
+					}
+					if ( 'chat_response' !== $event->name ) {
+						$observer->on_tool_announced( $step, $event->name );
+					}
+					break;
+				case StreamEvent::TOOL_ARGS_DELTA:
+					$extractor = $extractors[ $event->index ] ?? null;
+					if ( null === $extractor ) {
+						break;
+					}
+					$text = $extractor->feed( $event->text );
+					$tool = $tools[ $event->index ] ?? '';
+					if ( ToolArgumentTextExtractor::is_display_tool( $tool ) ) {
+						if ( '' !== $text ) {
+							$streamed_reply .= $text;
+							$observer->on_text_delta( $text );
+						}
+					} else {
+						$observer->on_step_progress( $step, $tool, $extractor->words() );
+					}
+					break;
+				default:
+					break;
+			}
+		};
+
+		return $provider->stream(
+			$req,
+			$on_event,
+			new StreamControl(
+				static fn(): bool => $observer->should_stop(),
+				static function () use ( $observer ): void {
+					$observer->on_tick();
+				}
+			)
 		);
 	}
 
@@ -1132,12 +1260,41 @@ class ChatRestController {
 	/**
 	 * Observer of one turn — overridable in tests.
 	 *
+	 * Streams (SseTurnObserver) only when the request sends `Accept: text/event-stream`,
+	 * streaming is enabled on this site (StreamingCapability::enabled()), and the request
+	 * is not Ask Plume (`editor_block`), which stays on the JSON path. Everything else gets
+	 * NullTurnObserver, so its response is byte-identical to before.
+	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return TurnObserver
 	 */
-	protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- S3b negotiates the response mode on its Accept header.
-		return new NullTurnObserver();
+	protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver {
+		if ( ! self::wants_event_stream( $request ) ) {
+			return new NullTurnObserver();
+		}
+		return new SseTurnObserver( new SseEmitter(), \wp_generate_uuid4() );
+	}
+
+	/**
+	 * Whether a message request asks for, and may get, a streamed response.
+	 *
+	 * The client decides whether to ask (it knows the site's remembered verdict); the
+	 * server honours any explicit ask unless streaming is switched off.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return bool
+	 */
+	public static function wants_event_stream( \WP_REST_Request $request ): bool {
+		$accept = (string) $request->get_header( 'accept' );
+		if ( false === stripos( $accept, 'text/event-stream' ) ) {
+			return false;
+		}
+		if ( Surface::EDITOR_BLOCK === $request->get_param( 'surface' ) ) {
+			return false;
+		}
+		return StreamingCapability::enabled();
 	}
 
 	// ── Private helpers ───────────────────────────────────────────────────────

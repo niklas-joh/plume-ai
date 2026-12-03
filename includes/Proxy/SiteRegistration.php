@@ -78,6 +78,7 @@ class SiteRegistration {
 	 * 'site_blocked', the Worker's refusal in plume-proxy/src/blocklist.ts.
 	 *
 	 * @since 1.13.3
+	 * @since NEXT_VERSION Added site_blocked.
 	 * @var string[]
 	 */
 	public const PERMANENT_VERIFICATION_REASONS = [

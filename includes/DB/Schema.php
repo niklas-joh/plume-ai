@@ -58,6 +58,16 @@ class Schema {
 	public const USAGE_COLUMNS = [ 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ];
 
 	/**
+	 * Text (string) columns on the messages table; all others are integers.
+	 *
+	 * Used by ConversationStore to derive $wpdb format specifiers so the list
+	 * cannot drift from the schema definition above.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MESSAGE_TEXT_COLUMNS = [ 'role', 'content', 'model', 'meta' ];
+
+	/**
 	 * Option holding the DB_VERSION the tables were last created or upgraded with.
 	 *
 	 * @since 2.3.0

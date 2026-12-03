@@ -128,10 +128,9 @@ class ConversationStore {
 	 */
 	private function insert_message_row( array $row ): int|false {
 		global $wpdb;
-		$text_columns = [ 'role', 'content', 'model', 'meta' ];
-		$format       = [];
+		$format = [];
 		foreach ( array_keys( $row ) as $column ) {
-			$format[] = in_array( $column, $text_columns, true ) ? '%s' : '%d';
+			$format[] = in_array( $column, Schema::MESSAGE_TEXT_COLUMNS, true ) ? '%s' : '%d';
 		}
 		// $wpdb->insert handles its own preparation via format specifiers; no direct SQL involved.
 		return $wpdb->insert( Schema::table( 'messages' ), $row, $format ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

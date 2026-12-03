@@ -25,6 +25,18 @@ binding = "USAGE_KV"
 id = "71612d363b07408bb70eec49d5739b1c"
 preview_id = "38975852f1bc4c838da456ea9a21e789"
 
+# Per-site monthly credit counters (#665, #1121). SQLite-backed, which is the only
+# kind the Workers Free plan allows. Takes over from the KV counters once the
+# USAGE_BACKEND var below is changed from "kv".
+[[durable_objects.bindings]]
+name = "USAGE_COUNTER"
+class_name = "UsageCounter"
+
+# Migrations are not inherited by environments, so [env.dev] repeats this.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["UsageCounter"]
+
 [[analytics_engine_datasets]]
 binding = "PLUME_METRICS"
 dataset = "plume_metrics"
@@ -70,6 +82,12 @@ namespace_id = "1102"
 # Setup steps: README.md, "Freemius webhooks (shadow mode)".
 
 [vars]
+# Which store counts monthly credits. "kv" is the old KV read-modify-write, which can
+# lose increments under bursts. Remove this line (or set "durable_object") to use the
+# USAGE_COUNTER Durable Object. Totals already in KV are copied in on first use, so
+# switching forwards resets nobody. Treat it as one-way: usage counted in the Durable
+# Object is not written back to KV, so switching back to "kv" restores the old total.
+USAGE_BACKEND = "kv"
 # Only "shadow" is supported: log events, call the Freemius API once, write nothing.
 FREEMIUS_MODE = "shadow"
 # Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
@@ -100,6 +118,7 @@ name = "plume-proxy-dev"
 
 [env.dev.vars]
 DEV_ENDPOINTS_ENABLED = "1"
+USAGE_BACKEND = "durable_object"
 # Vars are not inherited by environments, so the Freemius ones are repeated here.
 FREEMIUS_MODE = "shadow"
 # Sandbox events are accepted on the dev Worker only.
@@ -109,6 +128,14 @@ FREEMIUS_ACCEPT_SANDBOX = "1"
 [[env.dev.kv_namespaces]]
 binding = "USAGE_KV"
 id = "46d46fc066354b3a946fd734bca7eb1a"
+
+[[env.dev.durable_objects.bindings]]
+name = "USAGE_COUNTER"
+class_name = "UsageCounter"
+
+[[env.dev.migrations]]
+tag = "v1"
+new_sqlite_classes = ["UsageCounter"]
 
 [[env.dev.analytics_engine_datasets]]
 binding = "PLUME_METRICS"

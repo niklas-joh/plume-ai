@@ -333,7 +333,10 @@ const POSTS = [
 		status: 'draft',
 		modified: '2026-01-08T09:00:00',
 		seo: {
-			meta_title: filled,
+			meta_title: {
+				status: 'filled',
+				value: 'How we test every recipe',
+			},
 			meta_description: empty,
 			excerpt: empty,
 			alt_text: empty,
@@ -362,6 +365,20 @@ const PAGES = [
 		image: true,
 	} ),
 ];
+
+// POST /plume/v1/seo/generate success for post 12: the saved meta title becomes
+// the Before row, and the empty fields get no Before row.
+const SEO_GENERATED = {
+	meta_title: 'How we test every recipe, three times over',
+	og_description:
+		'Every recipe is cooked three times before it reaches the site. Here is how we do it.',
+	excerpt:
+		'Every recipe is cooked three times before it is published. Here is what we check each time.',
+	alt_text: '',
+	alt_text_source: 'post',
+	has_featured_image: false,
+	credits_used: 2,
+};
 
 // POST /plume/v1/generate success: the Generator's done step (next steps).
 const GENERATED = {
@@ -436,6 +453,7 @@ module.exports = {
 	ONBOARDING_OUT_OF_CREDITS,
 	onboardingGaps,
 	GENERATED,
+	SEO_GENERATED,
 	UPDATED,
 	USAGE,
 	USAGE_BREAKDOWN,

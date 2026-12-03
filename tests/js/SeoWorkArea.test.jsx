@@ -643,3 +643,316 @@ describe( 'SeoWorkArea — fields readable on a phone', () => {
 		expect( counts[ 1 ].classList.contains( 'is-over' ) ).toBe( false );
 	} );
 } );
+
+describe( 'SeoWorkArea: Before / After preview', () => {
+	let container;
+	let root;
+
+	// Saved on the site before any generation. og_description and alt_text are
+	// empty on purpose: an empty original gets no Before row.
+	const SAVED = {
+		meta_title: { status: 'filled', value: 'Old title' },
+		og_description: { status: 'missing', value: '' },
+		excerpt: { status: 'filled', value: 'Old excerpt' },
+		alt_text: { status: 'missing', value: '' },
+	};
+	const SEEDED = { ...POST, plume_seo_status: SAVED };
+
+	const GENERATED = {
+		meta_title: 'New title',
+		og_description: 'New description',
+		excerpt: 'New excerpt',
+		alt_text: 'New alt text',
+		alt_text_source: 'image',
+		has_featured_image: true,
+	};
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const findButton = ( text ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( text )
+		);
+
+	// React tracks a field's value, so a plain assignment would be ignored.
+	const typeInto = ( el, value ) => {
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		act( () => {
+			setter.call( el, value );
+			el.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	};
+
+	const render = async ( post = SEEDED, props = {} ) => {
+		await act( async () => {
+			root.render(
+				<SeoWorkArea
+					post={ post }
+					onClose={ jest.fn() }
+					onUpdate={ jest.fn() }
+					{ ...props }
+				/>
+			);
+		} );
+	};
+
+	// A seeded post already has values, so Generate asks to replace them first.
+	const generate = async () => {
+		await act( async () => {
+			findButton( 'Generate SEO' ).click();
+		} );
+		const yes = findButton( 'Yes, replace' );
+		if ( yes ) {
+			await act( async () => {
+				yes.click();
+			} );
+		}
+	};
+
+	const before = ( id ) =>
+		container.querySelector( `#${ id }` )
+			.closest( '.plume-field' )
+			.querySelector( '.plume-field-before' );
+	const afterTag = ( id ) =>
+		container.querySelector( `#${ id }` )
+			.closest( '.plume-field' )
+			.querySelector( '.plume-field-tag--after' );
+
+	it( 'shows the saved value as Before above the new suggestion', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+
+		const row = before( 'seo-meta-title' );
+		const textarea = container.querySelector( '#seo-meta-title' );
+		expect( row.textContent ).toContain( 'Old title' );
+		expect( textarea.value ).toBe( 'New title' );
+		// eslint-disable-next-line no-bitwise
+		expect(
+			row.compareDocumentPosition( textarea ) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
+		expect( row.textContent ).toContain( 'Before' );
+		expect( afterTag( 'seo-meta-title' ).textContent ).toBe( 'After' );
+		expect( before( 'seo-excerpt' ).textContent ).toContain( 'Old excerpt' );
+	} );
+
+	it( 'shows no Before row or After tag for a field that was empty', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+
+		for ( const id of [ 'seo-og-desc', 'seo-alt-text' ] ) {
+			expect( before( id ) ).toBeNull();
+			expect( afterTag( id ) ).toBeNull();
+		}
+	} );
+
+	it( 'shows no Before row before anything is generated', async () => {
+		await render();
+
+		expect( container.querySelector( '.plume-field-before' ) ).toBeNull();
+		expect( container.querySelector( '.plume-field-tag' ) ).toBeNull();
+		expect( container.querySelector( '#seo-meta-title' ).value ).toBe(
+			'Old title'
+		);
+	} );
+
+	it( 'shows no Before row after a failed generation', async () => {
+		apiFetch.mockRejectedValue( { message: 'Network error.' } );
+		await render();
+		await generate();
+
+		expect( container.querySelector( '.plume-work-error' ) ).not.toBeNull();
+		expect( container.querySelector( '.plume-field-before' ) ).toBeNull();
+	} );
+
+	it( 'hides the Before row when the suggestion matches the saved value', async () => {
+		apiFetch.mockResolvedValue( { ...GENERATED, meta_title: 'Old title' } );
+		await render();
+		await generate();
+
+		expect( before( 'seo-meta-title' ) ).toBeNull();
+		expect( afterTag( 'seo-meta-title' ) ).toBeNull();
+		expect( before( 'seo-excerpt' ) ).not.toBeNull();
+	} );
+
+	it( 'keeps the saved value as Before when the user edited the field first', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		typeInto( container.querySelector( '#seo-meta-title' ), 'My own edit' );
+		await generate();
+
+		expect( before( 'seo-meta-title' ).textContent ).toContain( 'Old title' );
+		expect( before( 'seo-meta-title' ).textContent ).not.toContain(
+			'My own edit'
+		);
+	} );
+
+	it( 'keeps the saved value as Before when generating twice', async () => {
+		apiFetch.mockResolvedValueOnce( GENERATED );
+		apiFetch.mockResolvedValueOnce( {
+			...GENERATED,
+			meta_title: 'Second title',
+		} );
+		await render();
+		await generate();
+		await generate();
+
+		expect( container.querySelector( '#seo-meta-title' ).value ).toBe(
+			'Second title'
+		);
+		expect( before( 'seo-meta-title' ).textContent ).toContain( 'Old title' );
+		expect( before( 'seo-meta-title' ).textContent ).not.toContain(
+			'New title'
+		);
+	} );
+
+	it( 'does not change the Before text when the After text is edited', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+		typeInto( container.querySelector( '#seo-meta-title' ), 'Edited after' );
+
+		expect( before( 'seo-meta-title' ).textContent ).toContain( 'Old title' );
+		expect( before( 'seo-meta-title' ).textContent ).not.toContain(
+			'Edited after'
+		);
+	} );
+
+	it( 'hides the Before row when the user edits After to match the saved value', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+
+		// Deliberate: matches the same condition as Apply saving — the Before / After
+		// comparison is against the saved value, not the original generation.
+		typeInto( container.querySelector( '#seo-meta-title' ), 'Old title' );
+
+		expect( before( 'seo-meta-title' ) ).toBeNull();
+	} );
+
+	it( 'shows a saved value that contains markup as plain text', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render( {
+			...POST,
+			plume_seo_status: {
+				...SAVED,
+				meta_title: { status: 'filled', value: '<b>x</b> & more' },
+			},
+		} );
+		await generate();
+
+		const row = before( 'seo-meta-title' );
+		expect( row.querySelector( 'b' ) ).toBeNull();
+		expect( row.textContent ).toContain( '<b>x</b> & more' );
+	} );
+
+	it( 'adds the Before text to the description of the field, ahead of the alt text note', async () => {
+		apiFetch.mockResolvedValue( {
+			...GENERATED,
+			alt_text_source: 'post',
+		} );
+		await render( {
+			...POST,
+			plume_seo_status: {
+				...SAVED,
+				alt_text: { status: 'filled', value: 'Old alt text' },
+			},
+		} );
+		await generate();
+
+		const title = container.querySelector( '#seo-meta-title' );
+		expect( title.getAttribute( 'aria-describedby' ) ).toBe(
+			'seo-meta-title-before'
+		);
+		expect(
+			container.querySelector( '#seo-meta-title-before' ).textContent
+		).toContain( 'Old title' );
+		expect(
+			container
+				.querySelector( '#seo-alt-text' )
+				.getAttribute( 'aria-describedby' )
+		).toBe( 'seo-alt-text-before seo-alt-text-hint' );
+		// A field with no Before row and no hint has no description at all.
+		expect(
+			container
+				.querySelector( '#seo-og-desc' )
+				.hasAttribute( 'aria-describedby' )
+		).toBe( false );
+	} );
+
+	it( 'keeps the field label as its name, without the Before text', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+
+		const label = container.querySelector( 'label[for="seo-meta-title"]' );
+		expect( label.textContent ).not.toContain( 'Before' );
+		expect( label.textContent ).not.toContain( 'After' );
+	} );
+
+	it( 'starts a different post without a preview', async () => {
+		apiFetch.mockResolvedValue( GENERATED );
+		await render();
+		await generate();
+		expect( before( 'seo-meta-title' ) ).not.toBeNull();
+
+		await render( { ...SEEDED, id: 8 } );
+
+		expect( container.querySelector( '.plume-field-before' ) ).toBeNull();
+	} );
+
+	it( 'drops the Before row for a saved field while the work area stays open', async () => {
+		apiFetch.mockResolvedValueOnce( GENERATED );
+		apiFetch.mockResolvedValueOnce( {
+			updated: [ 'meta_title' ],
+			skipped: { alt_text: 'cannot_edit_image' },
+		} );
+		const onClose = jest.fn();
+
+		// Merges patches into the post like PostListTable's handlePostUpdate.
+		const Host = () => {
+			const [ post, setPost ] = React.useState( SEEDED );
+			return (
+				<SeoWorkArea
+					post={ post }
+					onClose={ onClose }
+					onUpdate={ ( patch ) =>
+						setPost( ( p ) => ( { ...p, ...patch } ) )
+					}
+				/>
+			);
+		};
+		await act( async () => {
+			root.render( <Host /> );
+		} );
+		await generate();
+		expect( before( 'seo-meta-title' ) ).not.toBeNull();
+
+		await act( async () => {
+			findButton( 'Apply all' ).click();
+		} );
+
+		expect( before( 'seo-meta-title' ) ).toBeNull();
+		// The excerpt was not reported as saved, so it keeps its Before row.
+		expect( before( 'seo-excerpt' ) ).not.toBeNull();
+		expect( container.querySelector( '.plume-work-area' ) ).not.toBeNull();
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+} );

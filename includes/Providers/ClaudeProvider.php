@@ -193,14 +193,13 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Send the completion request through the NJ proxy client.
+	 * The options both the complete and the stream route send to the proxy, so they cannot differ.
 	 *
-	 * @since 1.0.0
+	 * @since NEXT_VERSION
 	 * @param CompletionRequest $request The completion request.
-	 * @return CompletionResponse
-	 * @throws ProviderException When the proxy returns a WP_Error.
+	 * @return array<string, mixed>
 	 */
-	private function complete_via_proxy( CompletionRequest $request ): CompletionResponse {
+	private function proxy_options( CompletionRequest $request ): array {
 		$raw_options = [
 			'model'      => ! empty( $request->model ) ? $request->model : null,
 			'max_tokens' => $request->max_tokens,
@@ -220,6 +219,19 @@ class ClaudeProvider extends AbstractProvider {
 				$request->tools
 			);
 		}
+		return $options;
+	}
+
+	/**
+	 * Send the completion request through the NJ proxy client.
+	 *
+	 * @since 1.0.0
+	 * @param CompletionRequest $request The completion request.
+	 * @return CompletionResponse
+	 * @throws ProviderException When the proxy returns a WP_Error.
+	 */
+	private function complete_via_proxy( CompletionRequest $request ): CompletionResponse {
+		$options = $this->proxy_options( $request );
 		$feature = $request->metadata['feature'] ?? 'chat';
 		$result  = ProxyClient::chat( $request->messages, $feature, $options, 'claude' );
 
@@ -249,11 +261,13 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * Stream a Messages API call (SSE).
 	 *
-	 * Keyless sites go through the managed proxy, which does not stream yet: the
-	 * completion's events are then delivered in one burst at the end.
+	 * Keyless sites go through the managed proxy: it streams when the Worker reports it
+	 * (see managed_streams()); otherwise the completion's events are delivered in one burst
+	 * at the end.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion.
+	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion,
+	 *                     and streams the managed route when the Worker supports it.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -262,7 +276,12 @@ class ClaudeProvider extends AbstractProvider {
 	 */
 	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
 		if ( '' === $this->api_key ) {
-			return $this->stream_via_complete( $request, $on_event );
+			if ( ! $this->managed_streams() ) {
+				return $this->stream_via_complete( $request, $on_event );
+			}
+			$response           = $this->stream_via_proxy( $request, $this->proxy_options( $request ), ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL, $on_event, $control );
+			$this->proxy_logged = true; // ProxyClient records the credits; AbstractProvider must not log again.
+			return $response;
 		}
 		$this->proxy_logged = false;
 		$body               = $this->build_body( $request, true );
@@ -281,13 +300,14 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Own-key calls stream when the cURL transport is available; the proxy route does not yet.
+	 * Own-key calls stream when the cURL transport is available; keyless calls also need the
+	 * managed Worker to report that it streams.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
 	 */
 	public function supports_streaming(): bool {
-		return '' !== $this->api_key && StreamingHttp::is_supported();
+		return StreamingHttp::is_supported() && ( '' !== $this->api_key || $this->managed_streams() );
 	}
 
 	/**

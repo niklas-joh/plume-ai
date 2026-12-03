@@ -1,0 +1,15 @@
+event: start
+data: {"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":1200,"output_tokens":1}}
+
+event: text
+data: {"delta":"Let me check "}
+
+event: credits
+data: {"so_far":2}
+
+event: tool_start
+data: {"index":0,"id":"toolu_01","name":"get_post_content"}
+
+event: tool_delta
+data: {"index":0,"partial_json":"{\"post_id\":4"}
+

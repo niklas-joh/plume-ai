@@ -43,7 +43,7 @@ class EditorModule {
 		wp_enqueue_script(
 			'plume-editor',
 			PLUME_URL . 'assets/editor/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-plugins', 'wp-edit-post', 'wp-i18n', 'wp-api-fetch', 'wp-data', 'wp-block-editor' ] ),
+			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-plugins', 'wp-editor', 'wp-i18n', 'wp-api-fetch', 'wp-data', 'wp-block-editor' ] ),
 			$asset['version'],
 			true
 		);

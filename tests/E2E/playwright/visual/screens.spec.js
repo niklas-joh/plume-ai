@@ -810,6 +810,33 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'seo-deep-link' } );
 	},
 
+	// Post 12 has a saved meta title, so Generate asks before replacing it. The
+	// empty fields get no Before row. generate is mocked: no model call.
+	async 'seo-before-after'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			postLists: { posts: fx.POSTS, pages: fx.PAGES },
+			handlers: [
+				{
+					method: 'POST',
+					route: /^\/seo\/generate$/,
+					reply: json( 200, fx.SEO_GENERATED ),
+				},
+			],
+		} );
+		await page.goto( `${ ADMIN }plume-seo&post=12` );
+		await expect( page.locator( '.plume-work-area' ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		await page.getByRole( 'button', { name: 'Generate SEO' } ).click();
+		await page.getByRole( 'button', { name: 'Yes, replace' } ).click();
+		await expect( page.locator( '.plume-field-before' ) ).toContainText(
+			'How we test every recipe',
+			{ timeout: READY_TIMEOUT }
+		);
+		await shoot( page, testInfo, log, { id: 'seo-before-after' } );
+	},
+
 	async usage( args ) {
 		await captureUsage(
 			args,

@@ -1,0 +1,25 @@
+{
+  "content": "",
+  "usage": {
+    "input_tokens": 900,
+    "output_tokens": 55
+  },
+  "credits_charged": 1,
+  "model": "gemini-3.1-flash-lite",
+  "credits_used": 2,
+  "credits_month": "2026-12",
+  "tool_calls": [
+    {
+      "id": "gemini_160df22f-f27f-408d-8737-c9371c779ab9",
+      "name": "get_post_content",
+      "arguments": {
+        "post_id": 42,
+        "fields": [
+          "title",
+          "body"
+        ]
+      },
+      "thoughtSignature": "sig_abc"
+    }
+  ]
+}

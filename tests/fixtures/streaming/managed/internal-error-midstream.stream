@@ -1,0 +1,9 @@
+event: start
+data: {"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":1200,"output_tokens":1}}
+
+event: text
+data: {"delta":"Hello th"}
+
+event: error
+data: {"code":"internal_error","error":"Internal proxy error"}
+

@@ -10,6 +10,7 @@ import { currentMonthKey } from './helpers/month';
 import { makeCtx, readSse, sseResponse } from './helpers/stream';
 import {
 	FIXTURES,
+	TEXT_AND_TOOL,
 	nativeJson,
 	nativeSse,
 	type FixtureProvider,
@@ -229,6 +230,52 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 			await readSse( res );
 			await flushWaitUntil();
 			expect( Number( ( await storedUsage( env ) ).value ) ).toBeCloseTo( raw, 10 );
+		}
+	);
+} );
+
+// The `done` event is authoritative: for OpenAI and Gemini a reply with text and a tool
+// call streams the text as a preview, yet the final body (and so the JSON reply) has no
+// content. Claude keeps its first text block. The PHP client builds its result from `done`.
+describe( 'text next to a tool call', () => {
+	it.each( [
+		[ 'claude', TEXT_AND_TOOL.texts[ 0 ] ],
+		[ 'openai', '' ],
+		[ 'gemini', '' ],
+	] as const )(
+		'%s: done carries content %j, equal to the JSON reply',
+		async ( provider, content ) => {
+			vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+			stubUpstream( provider, TEXT_AND_TOOL );
+			const payload = {
+				messages: [ { role: 'user', content: 'Hello' } ],
+				provider,
+				feature: 'chat',
+			};
+
+			const resA = await worker.fetch( request( payload ), await makeSiteEnv( provider ) );
+			const a = ( await resA.json() ) as Body;
+
+			const { ctx, flushWaitUntil } = makeCtx();
+			const resB = await worker.fetch(
+				request( { ...payload, stream: true } ),
+				await makeSiteEnv( provider ),
+				ctx
+			);
+			const events = await readSse( resB );
+			await flushWaitUntil();
+			const b = events.find( ( e ) => e.event === 'done' )?.data as Body;
+
+			expect( a.content ).toBe( content );
+			expect( b.content ).toBe( content );
+			expect( b.tool_calls ).toHaveLength( 1 );
+
+			// The text preview was streamed in full, whatever done says.
+			const preview = events
+				.filter( ( e ) => e.event === 'text' )
+				.map( ( e ) => e.data.delta )
+				.join( '' );
+			expect( preview ).toBe( TEXT_AND_TOOL.texts[ 0 ] );
 		}
 	);
 } );

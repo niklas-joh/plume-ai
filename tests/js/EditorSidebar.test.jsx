@@ -29,7 +29,7 @@ jest.mock(
 );
 
 jest.mock(
-	'@wordpress/edit-post',
+	'@wordpress/editor',
 	() => ( {
 		PluginSidebar: ( { icon, title, children } ) => (
 			<section data-testid="sidebar" aria-label={ title }>

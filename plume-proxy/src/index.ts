@@ -111,18 +111,20 @@ export const DEFAULT_ENABLED_PROVIDERS: readonly Provider[] = [ 'claude' ];
  */
 export const FALLBACK_PROVIDER: Provider = 'claude';
 
+const CLAUDE_HAIKU = 'claude-haiku-4-5-20251001';
+const CLAUDE_SONNET = 'claude-sonnet-4-6';
+const CLAUDE_OPUS = 'claude-opus-4-6';
+
 // Fallback model lists used when no config:models entry exists in USAGE_KV.
+// Free chat is Sonnet only. Haiku stays on the pro_managed chat list and is the
+// SEO default for both managed plans through FEATURE_DEFAULT_MODELS below.
 export const DEFAULT_TIER_MODELS: Record<
 	Provider,
 	Record< ProxyTier, string[] >
 > = {
 	claude: {
-		free: [ 'claude-haiku-4-5-20251001' ],
-		pro_managed: [
-			'claude-haiku-4-5-20251001',
-			'claude-sonnet-4-6',
-			'claude-opus-4-6',
-		],
+		free: [ CLAUDE_SONNET ],
+		pro_managed: [ CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS ],
 	},
 	openai: {
 		free: [ 'gpt-6-luna' ],
@@ -143,13 +145,15 @@ export const DEFAULT_TIER_MODELS: Record<
 // chat UI label; the PHP constants only serve unregistered or unreachable sites.
 // If a KV `config:models` override drops the default from the
 // tier's allow-list, getModelForTier falls back to the list's first entry.
+// This table describes chat. A feature can have its own default on top of it
+// (FEATURE_DEFAULT_MODELS), which GET /v1/config deliberately does not report.
 export const DEFAULT_MODEL_BY_TIER: Record<
 	Provider,
 	Record< ProxyTier, string >
 > = {
 	claude: {
-		free: 'claude-haiku-4-5-20251001',
-		pro_managed: 'claude-sonnet-4-6',
+		free: CLAUDE_SONNET,
+		pro_managed: CLAUDE_SONNET,
 	},
 	openai: {
 		free: 'gpt-6-luna',
@@ -161,14 +165,26 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 	},
 };
 
+// Model used when a request names no model, for features that should not follow
+// the chat default. SEO is billed a flat credit whatever model answers, so the
+// cheaper model costs the same to the customer and less to run. Compiled only
+// (not overridable through KV). It is looked up by the provider that serves the
+// request and deliberately bypasses the chat allow-list, so Haiku stays out of
+// the free chat dropdown. If a model here is retired, SEO needs a deploy.
+export const FEATURE_DEFAULT_MODELS: Partial<
+	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
+> = {
+	seo: { claude: CLAUDE_HAIKU },
+};
+
 // Fallback token weights — relative cost multipliers applied to raw token counts
 // before computing credits, so quota enforcement is provider/model-agnostic.
 // Weights track list input price relative to Claude Haiku 4.5 ($1/MTok), so a
 // sub-Haiku model gets a fractional weight (gpt-6-luna: $0.10/MTok → 0.1).
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
-	'claude-haiku-4-5-20251001': 1,
-	'claude-sonnet-4-6': 3,
-	'claude-opus-4-6': 5,
+	[ CLAUDE_HAIKU ]: 1,
+	[ CLAUDE_SONNET ]: 3,
+	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,
 	'gpt-6-sol': 2,
 	'gemini-3.1-flash-lite': 1,
@@ -291,13 +307,15 @@ function hasServableModels(
  * @param {ProxyTier}           tier              Resolved proxy tier.
  * @param {ResolvedModelConfig} cfg               Resolved model config.
  * @param {string}              [requestedModel]  Model the client asked for, if any.
+ * @param {string}              [feature]         Request feature, for its default model.
  * @return {ChatRoute} Provider and model that serve the request.
  */
 export function resolveChatRoute(
 	requestedProvider: Provider,
 	tier: ProxyTier,
 	cfg: ResolvedModelConfig,
-	requestedModel?: string
+	requestedModel?: string,
+	feature?: ProxyRequest[ 'feature' ]
 ): ChatRoute {
 	// Resolve the tier allow-list once and thread it through both the served
 	// check and the native model pick, rather than recomputing it in each (#1022).
@@ -309,7 +327,13 @@ export function resolveChatRoute(
 		return {
 			requestedProvider,
 			provider: requestedProvider,
-			model: pickModel( requestedProvider, tier, allowed, requestedModel ),
+			model: pickModel(
+				requestedProvider,
+				tier,
+				allowed,
+				requestedModel,
+				feature
+			),
 			// TEMPORARY(#1020): on removal, delete this line with ChatRoute.substituted.
 			substituted: false,
 		};
@@ -321,7 +345,13 @@ export function resolveChatRoute(
 	return substituteRoute(
 		requestedProvider,
 		FALLBACK_PROVIDER,
-		getModelForTier( FALLBACK_PROVIDER, tier, cfg.tierModels, requestedModel )
+		getModelForTier(
+			FALLBACK_PROVIDER,
+			tier,
+			cfg.tierModels,
+			requestedModel,
+			feature
+		)
 	);
 }
 
@@ -1021,7 +1051,7 @@ async function prepareChat(
 	}
 
 	const cfg = await getModelConfig( env );
-	const route = resolveChatRoute( provider, effectiveTier, cfg, model );
+	const route = resolveChatRoute( provider, effectiveTier, cfg, model, feature );
 	// Record what was actually served (the provider can be substituted, #1020).
 	metric.provider = route.provider;
 	metric.requestedProvider = route.requestedProvider;
@@ -1549,13 +1579,15 @@ export function getModelForTier(
 	provider: Provider,
 	tier: ProxyTier,
 	tierModels: Record< string, Record< string, string[] > >,
-	requestedModel?: string
+	requestedModel?: string,
+	feature?: ProxyRequest[ 'feature' ]
 ): string {
 	return pickModel(
 		provider,
 		tier,
 		getAllowedModels( provider, tier, tierModels ),
-		requestedModel
+		requestedModel,
+		feature
 	);
 }
 
@@ -1563,17 +1595,22 @@ export function getModelForTier(
  * Pick the served model from a pre-resolved allow-list, so callers that already
  * hold the list (resolveChatRoute) do not recompute it (#1022).
  *
- * @param {Provider}  provider       Provider slug.
- * @param {ProxyTier} tier           Resolved proxy tier.
- * @param {string[]}  allowed        Pre-resolved tier allow-list.
+ * Order: a requested model on the tier allow-list, then the feature default for
+ * the provider that serves the request, then the tier default.
+ *
+ * @param {Provider}  provider         Provider slug that serves the request.
+ * @param {ProxyTier} tier             Resolved proxy tier.
+ * @param {string[]}  allowed          Pre-resolved tier allow-list.
  * @param {string}    [requestedModel] Model the client asked for, if any.
+ * @param {string}    [feature]        Request feature, for its default model.
  * @return {string} The model id serving the request.
  */
 function pickModel(
 	provider: Provider,
 	tier: ProxyTier,
 	allowed: string[],
-	requestedModel?: string
+	requestedModel?: string,
+	feature?: ProxyRequest[ 'feature' ]
 ): string {
 	if ( allowed.length === 0 ) {
 		// Tagged with isValidationError so the handleChatProxy catch block can
@@ -1586,6 +1623,12 @@ function pickModel(
 	}
 	if ( requestedModel && allowed.includes( requestedModel ) ) {
 		return requestedModel;
+	}
+	const featureDefault = feature
+		? FEATURE_DEFAULT_MODELS[ feature ]?.[ provider ]
+		: undefined;
+	if ( featureDefault ) {
+		return featureDefault;
 	}
 	return resolveDefaultModel( provider, tier, allowed );
 }

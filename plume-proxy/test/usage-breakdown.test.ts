@@ -16,6 +16,7 @@ import {
 } from '../src/usageBreakdown';
 import { KV_METADATA_MAX_BYTES, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
 import {
 	GENERATOR_CREDITS,
 	IMAGE_CREDITS,
@@ -260,7 +261,7 @@ describe( 'usageBreakdown helpers', () => {
 				( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status
 			).toBe( 200 );
 			expect( ( await stored( env, TOKEN_A, '2026-11' ) ).value ).toBe(
-				String( rawChatCreditUnits( 1500, 700, 1 ) )
+				String( rawChatCreditUnits( 1500, 700, FREE_CLAUDE_WEIGHT ) )
 			);
 			expect( ( await stored( env, TOKEN_A, '2026-12' ) ).value ).toBe(
 				'100'
@@ -579,7 +580,7 @@ describe( 'usage value stays a bare float', () => {
 		};
 
 		const month = currentMonthKey();
-		const raw = rawChatCreditUnits( 1500, 700, 1 );
+		const raw = rawChatCreditUnits( 1500, 700, FREE_CLAUDE_WEIGHT );
 		expect( put ).toHaveBeenCalledTimes( 1 );
 		expect( put ).toHaveBeenCalledWith( usageKey( TOKEN_A, month ), String( raw ), {
 			expiration: usageExpiration( month ),
@@ -636,7 +637,7 @@ describe( 'usage value stays a bare float', () => {
 		const value = ( await env.USAGE_KV.get(
 			usageKey( TOKEN_A, currentMonthKey() )
 		) ) as string;
-		const raw = rawChatCreditUnits( 333, 0, 1 );
+		const raw = rawChatCreditUnits( 333, 0, FREE_CLAUDE_WEIGHT );
 		expect( value ).toMatch( FLOAT_STRING );
 		expect( value ).toBe( String( seed + raw ) );
 		expect( parseFloat( value ) ).toBe( seed + raw );
@@ -653,7 +654,7 @@ describe( 'usage value stays a bare float', () => {
 			credits_charged: number;
 		};
 
-		const raw = rawChatCreditUnits( 1500, 700, 1 );
+		const raw = rawChatCreditUnits( 1500, 700, FREE_CLAUDE_WEIGHT );
 		expect( await stored( env ) ).toEqual( {
 			value: String( 0.5 + raw ),
 			metadata: { v: 1, features: { chat: { credits: charged, actions: 1 } } },
@@ -689,7 +690,7 @@ describe( 'usage value stays a bare float', () => {
 		expect( ( await stored( env ) ).value ).toBe(
 			String(
 				parseFloat( before.value as string ) +
-					rawChatCreditUnits( 1500, 700, 1 )
+					rawChatCreditUnits( 1500, 700, FREE_CLAUDE_WEIGHT )
 			)
 		);
 	} );

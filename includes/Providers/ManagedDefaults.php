@@ -62,7 +62,7 @@ final class ManagedDefaults {
 	 * @var array<string, string>
 	 */
 	private const FREE = [
-		'claude' => 'claude-haiku-4-5-20251001',
+		'claude' => 'claude-sonnet-4-6',
 		'openai' => 'gpt-6-luna',
 		'gemini' => 'gemini-3.1-flash-lite',
 	];

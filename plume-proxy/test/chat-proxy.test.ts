@@ -5,6 +5,11 @@ import worker from '../src/index';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import {
+	FREE_CLAUDE_WEIGHT,
+	rawFreeClaudeUnits,
+	freeClaudeTokensFor,
+} from './helpers/free-claude-weight';
+import {
 	chatCredits,
 	rawChatCreditUnits,
 	GENERATOR_CREDITS,
@@ -267,13 +272,22 @@ describe( 'handleChatProxy', () => {
 		// A tool-carrying response is billed like any other successful call, on its
 		// own real usage — there is no more "intermediate step" free pass (#927).
 		// First call from a fresh balance: delta === ceil(raw) === chatCredits().
-		expect( json.credits_charged ).toBe( chatCredits( 20, 10, 1 ) );
-		expect( await getStoredUsage( env ) ).toBe( rawChatCreditUnits( 20, 10, 1 ) );
+		expect( json.credits_charged ).toBe(
+			chatCredits( 20, 10, FREE_CLAUDE_WEIGHT )
+		);
+		expect( await getStoredUsage( env ) ).toBe(
+			rawChatCreditUnits( 20, 10, FREE_CLAUDE_WEIGHT )
+		);
 	} );
 
 	it( 'regression #927: two small agentic-loop calls bill their combined real usage, not double the naive per-call rounding', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
-		const smallUsage = { input_tokens: 150, output_tokens: 50 }; // raw = 200/2000 = 0.1 each
+		const smallUsage = { input_tokens: 150, output_tokens: 50 };
+		const eachRaw = rawChatCreditUnits( 150, 50, FREE_CLAUDE_WEIGHT );
+		// The regression only exists while each call is a small fraction of a
+		// credit and the pair still fits inside one whole credit.
+		expect( eachRaw ).toBeGreaterThan( 0 );
+		expect( eachRaw * 2 ).toBeLessThanOrEqual( 1 );
 
 		vi.stubGlobal(
 			'fetch',
@@ -301,28 +315,25 @@ describe( 'handleChatProxy', () => {
 			feature: 'chat',
 		} );
 
-		// Naively rounding each 0.1-raw-credit call up independently (the bug caught
-		// in review) would bill ceil(0.1)=1 twice, i.e. 2 credits for 400 combined
-		// tokens — the same as a single 2000-token call. The fair delta-of-cumulative-
-		// ceiling accounting must instead bill this pair the same as one equivalent
-		// combined-size call: ceil(0.1 + 0.1) = 1, not 2.
+		// Naively rounding each small call up independently (the bug caught in
+		// review) would bill ceil(raw)=1 twice, i.e. 2 credits for 400 combined
+		// tokens. The fair delta-of-cumulative-ceiling accounting must instead
+		// bill this pair the same as one equivalent combined-size call:
+		// ceil(raw + raw) = 1, not 2.
 		const first = await worker.fetch( makeChatRequest( body ), env );
 		const firstJson = ( await first.json() ) as { credits_charged: number };
-		expect( firstJson.credits_charged ).toBe( 1 ); // ceil(0.1) - ceil(0)
+		expect( firstJson.credits_charged ).toBe( 1 ); // ceil(raw) - ceil(0)
 
 		const second = await worker.fetch( makeChatRequest( body ), env );
 		const secondJson = ( await second.json() ) as { credits_charged: number };
-		expect( secondJson.credits_charged ).toBe( 0 ); // ceil(0.2) - ceil(0.1) = 1 - 1
+		expect( secondJson.credits_charged ).toBe( 0 ); // ceil(2 * raw) - ceil(raw) = 1 - 1
 
 		const combined = firstJson.credits_charged + secondJson.credits_charged;
 		expect( combined ).toBe( 1 );
 		expect( combined ).toBe(
-			Math.ceil( rawChatCreditUnits( 300, 100, 1 ) ) // one equivalent 400-token call
+			Math.ceil( rawChatCreditUnits( 300, 100, FREE_CLAUDE_WEIGHT ) ) // one equivalent 400-token call
 		);
-		expect( await getStoredUsage( env ) ).toBeCloseTo(
-			rawChatCreditUnits( 150, 50, 1 ) * 2,
-			10
-		);
+		expect( await getStoredUsage( env ) ).toBeCloseTo( eachRaw * 2, 10 );
 	} );
 
 	it( 'regression #927: a call that crosses a whole-credit boundary bills the crossing, calls that stay within a window bill 0', async () => {
@@ -337,7 +348,11 @@ describe( 'handleChatProxy', () => {
 				return new Response(
 					JSON.stringify( {
 						content: [ { type: 'text', text: 'ok' } ],
-						usage: { input_tokens: 600, output_tokens: 0 }, // raw = 600/2000 = 0.3
+						// raw = 0.3 credits whatever the free weight is.
+						usage: {
+							input_tokens: freeClaudeTokensFor( 0.3 ),
+							output_tokens: 0,
+						},
 					} ),
 					{ status: 200 }
 				);
@@ -1107,15 +1122,15 @@ describe( 'handleChatProxy', () => {
 			} )
 		);
 
-		// claude-haiku-4-5-20251001 has weight 1.
+		// The free tier's Claude default decides the weight.
 		const response = await worker.fetch( makeChatRequest(), env );
 		expect( response.status ).toBe( 200 );
 
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
-		expect( stored ).toBe( chatCredits( 1000, 1000, 1 ) );
-		expect( stored ).toBe( 1 );
-		expect( json.credits_charged ).toBe( 1 );
+		expect( stored ).toBe( chatCredits( 1000, 1000, FREE_CLAUDE_WEIGHT ) );
+		expect( stored ).toBe( rawFreeClaudeUnits( 2000 ) );
+		expect( json.credits_charged ).toBe( rawFreeClaudeUnits( 2000 ) );
 	} );
 
 	it( 'chat credits: Math.ceil rounding applies when (input+output)*weight is not a multiple of 2000', async () => {
@@ -1134,7 +1149,7 @@ describe( 'handleChatProxy', () => {
 			} )
 		);
 
-		// weight=1, raw=101/2000=0.0505 → ceil(0.0505) = 1, not a clean division.
+		// raw = 101 × weight / 2000, never a whole number, so it rounds up to 1.
 		const response = await worker.fetch( makeChatRequest(), env );
 		expect( response.status ).toBe( 200 );
 
@@ -1143,8 +1158,10 @@ describe( 'handleChatProxy', () => {
 		// credits_charged is what's actually billed and still equals chatCredits()
 		// for this first call from a fresh balance.
 		const stored = await getStoredUsage( env );
-		expect( stored ).toBe( rawChatCreditUnits( 100, 1, 1 ) );
-		expect( json.credits_charged ).toBe( chatCredits( 100, 1, 1 ) );
+		expect( stored ).toBe( rawChatCreditUnits( 100, 1, FREE_CLAUDE_WEIGHT ) );
+		expect( json.credits_charged ).toBe(
+			chatCredits( 100, 1, FREE_CLAUDE_WEIGHT )
+		);
 		expect( json.credits_charged ).toBe( 1 );
 	} );
 
@@ -1164,15 +1181,15 @@ describe( 'handleChatProxy', () => {
 			} )
 		);
 
-		// weight=1, raw=4000 → 4000/2000 = 2 exactly.
+		// raw = 4000 × weight / 2000, a whole number of credits.
 		const response = await worker.fetch( makeChatRequest(), env );
 		expect( response.status ).toBe( 200 );
 
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
-		expect( stored ).toBe( chatCredits( 2000, 2000, 1 ) );
-		expect( stored ).toBe( 2 );
-		expect( json.credits_charged ).toBe( 2 );
+		expect( stored ).toBe( chatCredits( 2000, 2000, FREE_CLAUDE_WEIGHT ) );
+		expect( stored ).toBe( rawFreeClaudeUnits( 4000 ) );
+		expect( json.credits_charged ).toBe( rawFreeClaudeUnits( 4000 ) );
 	} );
 
 	it.each( [
@@ -1351,8 +1368,12 @@ describe( 'handleChatProxy', () => {
 
 		// First call from a fresh balance: delta === ceil(raw) === chatCredits().
 		const json = ( await response.json() ) as { credits_charged: number };
-		expect( json.credits_charged ).toBe( chatCredits( 200, 50, 1 ) );
-		expect( await getStoredUsage( env ) ).toBe( rawChatCreditUnits( 200, 50, 1 ) );
+		expect( json.credits_charged ).toBe(
+			chatCredits( 200, 50, FREE_CLAUDE_WEIGHT )
+		);
+		expect( await getStoredUsage( env ) ).toBe(
+			rawChatCreditUnits( 200, 50, FREE_CLAUDE_WEIGHT )
+		);
 	} );
 
 	it( 'final chat response: credits_charged in response body matches chatCredits(); KV holds the raw total', async () => {
@@ -1374,11 +1395,15 @@ describe( 'handleChatProxy', () => {
 		const response = await worker.fetch( makeChatRequest(), env );
 		expect( response.status ).toBe( 200 );
 
-		// weight=1, raw=1000/2000=0.5 → ceil(0.5) = 1 credit billed.
+		// The billed amount is the rounded-up raw figure.
 		const json = ( await response.json() ) as { credits_charged: number };
-		expect( json.credits_charged ).toBe( chatCredits( 500, 500, 1 ) );
+		expect( json.credits_charged ).toBe(
+			chatCredits( 500, 500, FREE_CLAUDE_WEIGHT )
+		);
 		// KV stores the raw (unrounded) total, not the rounded billed amount.
-		expect( await getStoredUsage( env ) ).toBe( rawChatCreditUnits( 500, 500, 1 ) );
+		expect( await getStoredUsage( env ) ).toBe(
+			rawChatCreditUnits( 500, 500, FREE_CLAUDE_WEIGHT )
+		);
 	} );
 
 	it( 'allows a request at used = limit-1, then blocks the next one at used = limit', async () => {
@@ -1392,8 +1417,7 @@ describe( 'handleChatProxy', () => {
 				return new Response(
 					JSON.stringify( {
 						content: [ { type: 'text', text: 'ok' } ],
-						// weight=1, raw = 2000/2000 = 1.0 exactly, so the running total
-						// lands precisely on the limit after this call.
+						// Any call from 99 takes the running total to the limit or past it.
 						usage: { input_tokens: 2000, output_tokens: 0 },
 					} ),
 					{ status: 200 }
@@ -1401,12 +1425,16 @@ describe( 'handleChatProxy', () => {
 			} )
 		);
 
-		// used=99 < limit=100 — allowed, bills ceil(100)-ceil(99)=1 credit, raw total becomes 100.
+		// used=99 < limit=100: allowed and billed in full, even though it crosses the limit.
 		const first = await worker.fetch( makeChatRequest(), env );
 		expect( first.status ).toBe( 200 );
-		expect( Number( await env.USAGE_KV.get( usageKey ) ) ).toBe( 100 );
+		const afterFirst = Number( await env.USAGE_KV.get( usageKey ) );
+		expect( afterFirst ).toBe(
+			99 + rawChatCreditUnits( 2000, 0, FREE_CLAUDE_WEIGHT )
+		);
+		expect( afterFirst ).toBeGreaterThanOrEqual( 100 );
 
-		// used=100 is no longer < limit=100 — blocked.
+		// used is no longer < limit=100: blocked.
 		const second = await worker.fetch( makeChatRequest(), env );
 		expect( second.status ).toBe( 429 );
 	} );
@@ -1441,7 +1469,10 @@ describe( 'handleChatProxy', () => {
 		};
 		// The post-charge running total, rounded up like every other displayed figure.
 		expect( json.credits_used ).toBe(
-			Math.ceil( fractionalSeed + rawChatCreditUnits( 500, 500, 1 ) )
+			Math.ceil(
+				fractionalSeed +
+					rawChatCreditUnits( 500, 500, FREE_CLAUDE_WEIGHT )
+			)
 		);
 		expect( json.credits_used ).toBe(
 			Math.ceil( await getStoredUsage( env ) )
@@ -1528,11 +1559,14 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		expect( response.status ).toBe( 200 );
 		const json = ( await response.json() ) as CacheJson;
 
-		// Haiku weight 1: (1000 + 1.25 × 1000) / 2000 = 1.125, vs 0.5 uncached.
+		// (1000 + 1.25 × 1000) × weight / 2000, against 1000 × weight / 2000 uncached.
+		const expectedRaw = ( 2250 * FREE_CLAUDE_WEIGHT ) / 2000;
 		const stored = await getStoredUsage( env );
-		expect( stored ).toBe( 1.125 );
-		expect( stored ).toBeGreaterThan( rawChatCreditUnits( 1000, 0, 1 ) );
-		expect( json.credits_charged ).toBe( 2 );
+		expect( stored ).toBe( expectedRaw );
+		expect( stored ).toBeGreaterThan(
+			rawChatCreditUnits( 1000, 0, FREE_CLAUDE_WEIGHT )
+		);
+		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
 		// Zero cache reads are omitted from the normalised usage.
 		expect( json.usage ).toEqual( {
 			input_tokens: 1000,
@@ -1555,9 +1589,10 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		const response = await worker.fetch( makeChatRequest( chatBody( 'claude' ) ), env );
 		const json = ( await response.json() ) as CacheJson;
 
-		// 0.1 × 4000 / 2000 = 0.2
-		expect( await getStoredUsage( env ) ).toBeCloseTo( 0.2, 10 );
-		expect( json.credits_charged ).toBe( 1 );
+		// 0.1 × 4000 × weight / 2000
+		const expectedRaw = ( 0.1 * 4000 * FREE_CLAUDE_WEIGHT ) / 2000;
+		expect( await getStoredUsage( env ) ).toBeCloseTo( expectedRaw, 10 );
+		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
 		expect( json.usage.cache_read_input_tokens ).toBe( 4000 );
 	} );
 
@@ -2108,7 +2143,7 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 		return vi.spyOn( console, 'log' ).mockImplementation( () => {} );
 	}
 
-	it( 'serves a free OpenAI request with Claude Haiku and reports the real model', async () => {
+	it( 'serves a free OpenAI request with Claude Sonnet and reports the real model', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 		silenceLog();
 		const captured: Captured[] = [];
@@ -2134,7 +2169,7 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 		expect( captured ).toHaveLength( 1 );
 		expect( captured[ 0 ].url ).toBe( 'https://api.anthropic.com/v1/messages' );
 		expect( JSON.parse( captured[ 0 ].body ).model ).toBe(
-			'claude-haiku-4-5-20251001'
+			'claude-sonnet-4-6'
 		);
 
 		const json = ( await response.json() ) as Record< string, unknown >;
@@ -2146,14 +2181,15 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 			'model',
 			'usage',
 		] );
-		expect( json.model ).toBe( 'claude-haiku-4-5-20251001' );
+		expect( json.model ).toBe( 'claude-sonnet-4-6' );
 		expect( json.content ).toBe( 'Claude reply' );
 
-		// Haiku weight 1 with Claude's 1.25× cache-write multiplier:
-		// (1000 + 1.25 × 1000) / 2000 = 1.125. OpenAI multipliers (write 0) at
+		// The free Claude weight with Claude's 1.25× cache-write multiplier:
+		// (1000 + 1.25 × 1000) × weight / 2000. OpenAI multipliers (write 0) at
 		// the gpt-6-luna weight would have given 0.05.
-		expect( await getStoredUsage( env ) ).toBe( 1.125 );
-		expect( json.credits_charged ).toBe( 2 );
+		const expectedRaw = ( 2250 * FREE_CLAUDE_WEIGHT ) / 2000;
+		expect( await getStoredUsage( env ) ).toBe( expectedRaw );
+		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
 	} );
 
 	it( 'serves a pro_managed Gemini request with Claude Sonnet (the tier default)', async () => {
@@ -2406,7 +2442,7 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 		expect( log ).toHaveBeenCalledWith( 'provider_substituted', {
 			requested: 'openai',
 			served: 'claude',
-			model: 'claude-haiku-4-5-20251001',
+			model: 'claude-sonnet-4-6',
 			feature: 'chat',
 		} );
 		expect( JSON.stringify( log.mock.calls ) ).not.toMatch( /SECRET|deadbeef/ );
@@ -2527,5 +2563,99 @@ describe( 'native provider routing (permanent, #1020)', () => {
 			} )
 		);
 		expect( log ).not.toHaveBeenCalled();
+	} );
+} );
+
+// Free plan chat is answered by Sonnet; Haiku stays the SEO default on both
+// managed plans. Literal model ids here are deliberate: they pin the routing
+// outcome, while the weight helper keeps the pure billing tests model-agnostic.
+describe( 'free plan model routing end to end', () => {
+	const HAIKU = 'claude-haiku-4-5-20251001';
+	const SONNET = 'claude-sonnet-4-6';
+
+	/**
+	 * Run one request through the Worker with a stubbed upstream.
+	 *
+	 * @param {SiteRecord['tier']} tier     Site tier.
+	 * @param {string}             feature  Request feature.
+	 * @param {string}             [model]  Model named by the caller, if any.
+	 * @param {number}             tokens   Input tokens reported upstream (output is 0).
+	 * @return {Promise<object>} The upstream model, the charged credits and the stored usage.
+	 */
+	async function run(
+		tier: SiteRecord[ 'tier' ],
+		feature: string,
+		model: string | undefined,
+		tokens = 2000
+	) {
+		const env = await makeEnvWithSiteToken( tier );
+		let upstreamModel: unknown;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation( async ( _url: string, init: RequestInit ) => {
+				upstreamModel = JSON.parse( init.body as string ).model;
+				return new Response(
+					JSON.stringify( {
+						content: [ { type: 'text', text: 'response' } ],
+						usage: { input_tokens: tokens, output_tokens: 0 },
+					} ),
+					{ status: 200 }
+				);
+			} )
+		);
+		const body = JSON.stringify( {
+			messages: [ { role: 'user', content: 'Hello' } ],
+			provider: 'claude',
+			feature,
+			...( model ? { model } : {} ),
+		} );
+		const response = await worker.fetch( makeChatRequest( body ), env );
+		expect( response.status ).toBe( 200 );
+		const json = ( await response.json() ) as {
+			credits_charged: number;
+			model?: string;
+		};
+		return {
+			upstreamModel,
+			charged: json.credits_charged,
+			stored: await getStoredUsage( env ),
+		};
+	}
+
+	it.each( [ 'free', 'pro_managed' ] as const )(
+		'%s: seo with no model is answered by Haiku and charged exactly the flat credit',
+		async ( tier ) => {
+			const result = await run( tier, 'seo', undefined );
+			expect( result.upstreamModel ).toBe( HAIKU );
+			expect( result.charged ).toBe( SEO_CREDITS );
+			expect( result.charged ).toBe( 1 );
+			expect( result.stored ).toBe( SEO_CREDITS );
+		}
+	);
+
+	it( 'free: generator naming Sonnet is answered by Sonnet and charged the flat generator credits', async () => {
+		const result = await run( 'free', 'generator', SONNET );
+		expect( result.upstreamModel ).toBe( SONNET );
+		expect( result.charged ).toBe( GENERATOR_CREDITS );
+		expect( result.charged ).toBe( 10 );
+	} );
+
+	it( 'free: chat with no model is answered by Sonnet', async () => {
+		const result = await run( 'free', 'chat', undefined );
+		expect( result.upstreamModel ).toBe( SONNET );
+	} );
+
+	it( 'free: chat naming Haiku is served Sonnet at Sonnet weight (2,000 tokens charges 3)', async () => {
+		const result = await run( 'free', 'chat', HAIKU );
+		expect( result.upstreamModel ).toBe( SONNET );
+		expect( FREE_CLAUDE_WEIGHT ).toBe( 3 );
+		expect( result.charged ).toBe( 3 );
+		expect( result.stored ).toBe( rawChatCreditUnits( 2000, 0, 3 ) );
+	} );
+
+	it( 'pro_managed: chat naming Haiku is served Haiku at weight 1 (2,000 tokens charges 1)', async () => {
+		const result = await run( 'pro_managed', 'chat', HAIKU );
+		expect( result.upstreamModel ).toBe( HAIKU );
+		expect( result.charged ).toBe( 1 );
 	} );
 } );

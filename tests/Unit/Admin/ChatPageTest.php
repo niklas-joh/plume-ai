@@ -126,8 +126,8 @@ class ChatPageTest extends TestCase {
 	/**
 	 * @since NEXT_VERSION
 	 */
-	public function test_free_without_key_shows_haiku(): void {
-		$this->assertSame( 'Claude Haiku 4.5', $this->label_for( 'free' ) );
+	public function test_free_without_key_shows_sonnet(): void {
+		$this->assertSame( 'Claude Sonnet 4.6', $this->label_for( 'free' ) );
 	}
 
 	/**
@@ -148,7 +148,7 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_unknown_tier_is_treated_as_free(): void {
-		$this->assertSame( 'Claude Haiku 4.5', $this->label_for( 'bogus' ) );
+		$this->assertSame( 'Claude Sonnet 4.6', $this->label_for( 'bogus' ) );
 	}
 
 	/**
@@ -215,7 +215,7 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_temporary_1020_stored_openai_on_a_keyless_free_site_shows_claude(): void {
-		$this->assertSame( 'Claude Haiku 4.5', $this->label_for( 'free', 'openai' ) );
+		$this->assertSame( 'Claude Sonnet 4.6', $this->label_for( 'free', 'openai' ) );
 		$this->assertSame( 'claude', $this->localised['defaultProvider'] );
 	}
 

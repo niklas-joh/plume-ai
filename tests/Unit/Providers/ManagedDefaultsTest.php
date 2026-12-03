@@ -92,14 +92,14 @@ class ManagedDefaultsTest extends TestCase {
 	 */
 	public static function default_provider(): array {
 		return [
-			'claude free'        => [ 'claude', 'free', 'claude-haiku-4-5-20251001', 'Claude Haiku 4.5' ],
+			'claude free'        => [ 'claude', 'free', 'claude-sonnet-4-6', 'Claude Sonnet 4.6' ],
 			'claude pro_managed' => [ 'claude', 'pro_managed', 'claude-sonnet-4-6', 'Claude Sonnet 4.6' ],
 			'claude pro_byok'    => [ 'claude', 'pro_byok', 'claude-sonnet-4-6', 'Claude Sonnet 4.6' ],
 			'openai free'        => [ 'openai', 'free', 'gpt-6-luna', 'GPT-6 Luna' ],
 			'openai pro_managed' => [ 'openai', 'pro_managed', 'gpt-6-sol', 'GPT-6 Sol' ],
 			'gemini free'        => [ 'gemini', 'free', 'gemini-3.1-flash-lite', 'Gemini 3.1 Flash Lite' ],
 			'gemini pro_managed' => [ 'gemini', 'pro_managed', 'gemini-3.6-flash', 'Gemini 3.6 Flash' ],
-			'claude unknown tier' => [ 'claude', 'bogus', 'claude-haiku-4-5-20251001', 'Claude Haiku 4.5' ],
+			'claude unknown tier' => [ 'claude', 'bogus', 'claude-sonnet-4-6', 'Claude Sonnet 4.6' ],
 		];
 	}
 
@@ -247,7 +247,7 @@ class ManagedDefaultsTest extends TestCase {
 			->with( 'plume_managed_catalogue_free', self::failure_entry(), ManagedDefaults::FAILURE_TTL )
 			->andReturn( true );
 
-		$this->assertSame( 'claude-haiku-4-5-20251001', ManagedDefaults::model_id( 'claude', 'free' ) );
+		$this->assertSame( 'claude-sonnet-4-6', ManagedDefaults::model_id( 'claude', 'free' ) );
 	}
 
 	/**
@@ -269,7 +269,7 @@ class ManagedDefaultsTest extends TestCase {
 			->with( 'plume_managed_catalogue_free', self::failure_entry(), ManagedDefaults::FAILURE_TTL )
 			->andReturn( true );
 
-		$this->assertSame( 'claude-haiku-4-5-20251001', ManagedDefaults::model_id( 'claude', 'free' ) );
+		$this->assertSame( 'claude-sonnet-4-6', ManagedDefaults::model_id( 'claude', 'free' ) );
 	}
 
 	/**
@@ -311,7 +311,7 @@ class ManagedDefaultsTest extends TestCase {
 		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
 		$this->stub_worker_body( $body );
 
-		$this->assertSame( 'claude-haiku-4-5-20251001', ManagedDefaults::model_id( 'claude', 'free' ) );
+		$this->assertSame( 'claude-sonnet-4-6', ManagedDefaults::model_id( 'claude', 'free' ) );
 	}
 
 	/**

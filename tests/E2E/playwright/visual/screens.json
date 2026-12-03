@@ -25,6 +25,7 @@
 		{ "id": "images", "title": "Images" },
 		{ "id": "generator-done", "title": "Generator — next steps" },
 		{ "id": "seo-deep-link", "title": "SEO — deep link" },
+		{ "id": "seo-before-after", "title": "SEO — before and after" },
 		{ "id": "usage", "title": "Usage — breakdown unavailable" },
 		{ "id": "usage-breakdown", "title": "Usage — breakdown by feature" },
 		{ "id": "usage-byok", "title": "Usage — own API key" },

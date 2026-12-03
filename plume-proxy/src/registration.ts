@@ -17,6 +17,8 @@ export const REGISTRATION_RATE_LIMIT = 5; // max new registrations per IP per ho
 export const CHALLENGE_RATE_LIMIT = 20; // max challenge requests per IP per hour
 const REGISTRATION_WINDOW_TTL = 3600; // seconds
 const CHALLENGE_TTL = 300; // seconds
+const TOO_MANY_CHALLENGE_REQUESTS = 'Too many challenge requests. Try again later.';
+const TOO_MANY_REGISTRATION_ATTEMPTS = 'Too many registration attempts. Try again later.';
 
 /**
  * Cloudflare rate limiting binding check for the registration endpoints, by IP
@@ -32,12 +34,16 @@ const CHALLENGE_TTL = 300; // seconds
  * @param {string}  scope   Which endpoint is being limited.
  * @return {Promise<boolean>} False when the caller is over a limit.
  */
+function connectingIp( request: Request ): string {
+	return request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
+}
+
 async function registrationBurstAllowed(
 	request: Request,
 	env: Env,
-	scope: 'register' | 'challenge'
+	scope: 'register' | 'challenge',
+	ip: string
 ): Promise< boolean > {
-	const ip = request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
 	if ( ! ( await allowed( env.REGISTRATION_IP_LIMITER, `${ scope }:${ ip }` ) ) ) {
 		console.log( 'registration_rate_limited', { scope, by: 'ip' } );
 		return false;
@@ -70,16 +76,17 @@ export async function handleActivationChallenge(
 		return jsonResponse( { error: 'Method not allowed' }, 405 );
 	}
 
+	const ip = connectingIp( request );
+
 	// Burst brake first, so a fast flood never reaches the KV writes below.
-	if ( ! ( await registrationBurstAllowed( request, env, 'challenge' ) ) ) {
+	if ( ! ( await registrationBurstAllowed( request, env, 'challenge', ip ) ) ) {
 		return jsonResponse(
-			{ error: 'Too many challenge requests. Try again later.' },
+			{ error: TOO_MANY_CHALLENGE_REQUESTS },
 			429
 		);
 	}
 
 	// Rate-limit challenge issuance by IP to prevent KV exhaustion.
-	const ip = request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
 	const challengeRateLimitKey = `challenge_ip:${ ip }:${ getCurrentHour() }`;
 	const challengeAttempts = parseInt(
 		( await env.USAGE_KV.get( challengeRateLimitKey ) ) ?? '0',
@@ -87,7 +94,7 @@ export async function handleActivationChallenge(
 	);
 	if ( challengeAttempts >= CHALLENGE_RATE_LIMIT ) {
 		return jsonResponse(
-			{ error: 'Too many challenge requests. Try again later.' },
+			{ error: TOO_MANY_CHALLENGE_REQUESTS },
 			429
 		);
 	}
@@ -127,11 +134,13 @@ export async function handleRegistration(
 		return jsonResponse( { error: 'Method not allowed' }, 405 );
 	}
 
+	const ip = connectingIp( request );
+
 	// Burst brake before the body is read, so a flood never reaches JSON parsing,
 	// KV or the outbound verification fetch. Not recorded as a metric (#1013).
-	if ( ! ( await registrationBurstAllowed( request, env, 'register' ) ) ) {
+	if ( ! ( await registrationBurstAllowed( request, env, 'register', ip ) ) ) {
 		return jsonResponse(
-			{ error: 'Too many registration attempts. Try again later.' },
+			{ error: TOO_MANY_REGISTRATION_ATTEMPTS },
 			429
 		);
 	}
@@ -258,7 +267,6 @@ export async function handleRegistration(
 	// allowing up to REGISTRATION_RATE_LIMIT concurrent bursts instead of exactly
 	// REGISTRATION_RATE_LIMIT. Acceptable for registration (low-frequency); tracked
 	// in issue #309 alongside the usage-tracking race in index.ts.
-	const ip = request.headers.get( 'CF-Connecting-IP' ) ?? 'unknown';
 	const rateLimitKey = `reg_ip:${ ip }:${ getCurrentHour() }`;
 	const attempts = parseInt(
 		( await env.USAGE_KV.get( rateLimitKey ) ) ?? '0',
@@ -267,7 +275,7 @@ export async function handleRegistration(
 	if ( attempts >= REGISTRATION_RATE_LIMIT ) {
 		track( { outcome: 'reg_rate_limited', status: 429, siteKey: '' } );
 		return jsonResponse(
-			{ error: 'Too many registration attempts. Try again later.' },
+			{ error: TOO_MANY_REGISTRATION_ATTEMPTS },
 			429
 		);
 	}

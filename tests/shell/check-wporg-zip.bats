@@ -221,7 +221,7 @@ build_tree() {
   command -v rsync > /dev/null || skip "rsync is not installed"
   BUILD="$WORK/build"
   mkdir -p "$BUILD/bin" "$BUILD/includes" "$BUILD/vendor/freemius" "$BUILD/assets"
-  cp "$ROOT/bin/build-wporg.sh" "$BUILD/bin/"
+  cp "$ROOT/bin/build-wporg.sh" "$ROOT/bin/apply-free-freemius-flavour.sh" "$BUILD/bin/"
   cp "$ROOT/plume.php" "$BUILD/plume.php"
   printf '<?php\n' > "$BUILD/vendor/autoload.php"
   printf '<?php\n' > "$BUILD/vendor/freemius/start.php"
@@ -266,6 +266,73 @@ build_tree() {
   run bash "$BUILD/bin/build-wporg.sh" --skip-build
   [ "$status" -eq 1 ]
   [[ "$output" == *"changed shape"* ]]
+}
+
+# bin/apply-free-freemius-flavour.sh on its own: it edits the given plume.php in place.
+APPLY="$ROOT/bin/apply-free-freemius-flavour.sh"
+
+@test "apply-free-freemius-flavour turns the repo plume.php into the free flavour, twice over" {
+  cp "$ROOT/plume.php" "$WORK/plume.php"
+  run "$APPLY" "$WORK/plume.php"
+  [ "$status" -eq 0 ]
+  run grep -c "wp_org_gatekeeper" "$WORK/plume.php"
+  [ "$output" = "0" ]
+  grep -qE "'is_premium'[[:space:]]+=> false" "$WORK/plume.php"
+  grep -qE "'is_premium_only'[[:space:]]+=> false" "$WORK/plume.php"
+  grep -q "set_basename( false" "$WORK/plume.php"
+  [ ! -e "$WORK/plume.php.bak" ]
+  cp "$WORK/plume.php" "$WORK/plume.once.php"
+  run "$APPLY" "$WORK/plume.php"
+  [ "$status" -eq 0 ]
+  cmp "$WORK/plume.php" "$WORK/plume.once.php"
+}
+
+@test "apply-free-freemius-flavour leaves the rest of plume.php alone" {
+  cp "$ROOT/plume.php" "$WORK/plume.php"
+  run "$APPLY" "$WORK/plume.php"
+  [ "$status" -eq 0 ]
+  # Only the three flag lines, the three gatekeeper lines and the set_basename call may differ.
+  run bash -c "diff '$ROOT/plume.php' '$WORK/plume.php' | grep -c '^[<>]'"
+  [ "$output" = "9" ]
+}
+
+@test "apply-free-freemius-flavour accepts double quoted flags" {
+  cp "$ROOT/plume.php" "$WORK/plume.php"
+  sed -i "s/'is_premium'/\"is_premium\"/; s/'is_premium_only'/\"is_premium_only\"/" "$WORK/plume.php"
+  run "$APPLY" "$WORK/plume.php"
+  [ "$status" -eq 0 ]
+  grep -qE '"is_premium"[[:space:]]+=> false' "$WORK/plume.php"
+  grep -qE '"is_premium_only"[[:space:]]+=> false' "$WORK/plume.php"
+}
+
+@test "apply-free-freemius-flavour fails closed on a split flag, a double quoted gatekeeper and a missing snippet" {
+  cp "$ROOT/plume.php" "$WORK/split.php"
+  perl -0pi -e "s/'is_premium'\s*=>\s*true/'is_premium'\n=>\ntrue/" "$WORK/split.php"
+  run "$APPLY" "$WORK/split.php"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not have the free Freemius settings"* ]]
+
+  cp "$ROOT/plume.php" "$WORK/quoted.php"
+  sed -i "s/'wp_org_gatekeeper'/\"wp_org_gatekeeper\"/" "$WORK/quoted.php"
+  run "$APPLY" "$WORK/quoted.php"
+  [ "$status" -eq 1 ]
+
+  printf '<?php\n// No Freemius snippet here.\n' > "$WORK/none.php"
+  run "$APPLY" "$WORK/none.php"
+  [ "$status" -eq 1 ]
+}
+
+@test "apply-free-freemius-flavour fails when the lines above the gatekeeper are not comments" {
+  cp "$ROOT/plume.php" "$WORK/plume.php"
+  sed -i '/Automatically removed in the free/d; /auto-generated free version/d' "$WORK/plume.php"
+  run "$APPLY" "$WORK/plume.php"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"changed shape"* ]]
+}
+
+@test "apply-free-freemius-flavour fails with a usage error when the file is missing" {
+  run "$APPLY" "$WORK/missing.php"
+  [ "$status" -eq 2 ]
 }
 
 @test "fails with a usage error when the zip is missing" {

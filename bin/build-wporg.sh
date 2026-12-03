@@ -57,38 +57,9 @@ rsync -a \
     --exclude='*' \
     "${PLUGIN_DIR}/" "${BUILD_DIR}/"
 
-# The repo's plume.php is the premium flavoured variant (it carries the owner's Freemius snippet with
-# the premium flags). The WordPress.org zip is the free build, so rewrite the shipped copy only: drop
-# the wp_org_gatekeeper line and the two comment lines above it, and turn the premium flags off.
-# Line based on purpose, so a change in the snippet's shape fails the checks below instead of passing.
-MAIN_FILE="${BUILD_DIR}/plume.php"
-GATEKEEPER_LINE=$(grep -n "'wp_org_gatekeeper'" "${MAIN_FILE}" | head -1 | cut -d: -f1 || true)
-if [[ -n "${GATEKEEPER_LINE}" ]]; then
-    if [[ "${GATEKEEPER_LINE}" -lt 3 ]] || [[ "$(sed -n "$((GATEKEEPER_LINE - 2)),$((GATEKEEPER_LINE - 1))p" "${MAIN_FILE}" | grep -cE '^[[:space:]]*//')" -ne 2 ]]; then
-        echo "build-wporg: the two lines above wp_org_gatekeeper are not comments; the Freemius snippet changed shape." >&2
-        exit 1
-    fi
-    sed -i.bak "$((GATEKEEPER_LINE - 2)),${GATEKEEPER_LINE}d" "${MAIN_FILE}"
-fi
-sed -i.bak -E \
-    -e "s/(['\"]is_premium['\"][[:space:]]*=>[[:space:]]*)[Tt][Rr][Uu][Ee]/\1false/" \
-    -e "s/(['\"]is_premium_only['\"][[:space:]]*=>[[:space:]]*)[Tt][Rr][Uu][Ee]/\1false/" \
-    -e "s/(set_basename\([[:space:]]*)[Tt][Rr][Uu][Ee]/\1false/" \
-    "${MAIN_FILE}"
-rm -f "${MAIN_FILE}.bak"
-
-# Fail closed: check the whitespace-collapsed text, so a snippet reformatted over several lines that the
-# line based rewrite could not change is refused too. The free settings must be present, not just the
-# premium ones absent (bin/check-wporg-zip.sh repeats these checks on the zip).
-MAIN_FLAT="$(tr -s '[:space:]' ' ' < "${MAIN_FILE}")"
-if grep -qiE "wp_org_gatekeeper|['\"]is_premium(_only)?['\"][[:space:]]*=>[[:space:]]*true|set_basename\([[:space:]]*true" <<<"${MAIN_FLAT}" \
-    || ! grep -qiE "['\"]is_premium['\"][[:space:]]*=>[[:space:]]*false" <<<"${MAIN_FLAT}" \
-    || ! grep -qiE "['\"]is_premium_only['\"][[:space:]]*=>[[:space:]]*false" <<<"${MAIN_FLAT}" \
-    || ! grep -qiE "set_basename\([[:space:]]*false" <<<"${MAIN_FLAT}"; then
-    echo "build-wporg: the shipped plume.php does not have the free Freemius settings (flags false, set_basename false, no gatekeeper)." >&2
-    exit 1
-fi
-php -l "${MAIN_FILE}" >/dev/null
+# The repo's plume.php is the premium flavoured variant. The WordPress.org zip is the free build, so
+# rewrite the shipped copy only. The script fails if the free settings are not in place afterwards.
+bash "${PLUGIN_DIR}/bin/apply-free-freemius-flavour.sh" "${BUILD_DIR}/plume.php"
 
 # Create zip
 cd "${DIST_DIR}"

@@ -1425,7 +1425,7 @@ describe( 'handleChatProxy', () => {
 			} )
 		);
 
-		// used=99 < limit=100 — allowed and billed in full, even though it crosses the limit.
+		// used=99 < limit=100: allowed and billed in full, even though it crosses the limit.
 		const first = await worker.fetch( makeChatRequest(), env );
 		expect( first.status ).toBe( 200 );
 		const afterFirst = Number( await env.USAGE_KV.get( usageKey ) );
@@ -1434,7 +1434,7 @@ describe( 'handleChatProxy', () => {
 		);
 		expect( afterFirst ).toBeGreaterThanOrEqual( 100 );
 
-		// used is no longer < limit=100 — blocked.
+		// used is no longer < limit=100: blocked.
 		const second = await worker.fetch( makeChatRequest(), env );
 		expect( second.status ).toBe( 429 );
 	} );

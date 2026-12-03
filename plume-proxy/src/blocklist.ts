@@ -8,7 +8,8 @@ export const BLOCKLIST_KEY = 'config:blocklist';
 /** The one reason string sent to the plugin when a site is refused. */
 export const SITE_BLOCKED_REASON = 'site_blocked';
 
-const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)$/;
+/** A dotted-quad IPv4 address. Shared with the registration URL and quota checks. */
+export const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)$/;
 
 /**
  * Reduce a URL to the host the Worker would actually fetch.

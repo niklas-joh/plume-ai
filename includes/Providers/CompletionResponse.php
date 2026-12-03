@@ -40,6 +40,9 @@ final class CompletionResponse {
 	 * @param int        $cache_write_tokens  Tokens written to the prompt cache (Anthropic cache_creation_input_tokens).
 	 * @param int        $credits_charged     Credits charged by the Worker for this call; 0 on the BYOK path (no Worker).
 	 * @param bool       $partial             True when a stream was stopped before the provider finished (since NEXT_VERSION).
+	 *                                        On the managed route no final figures exist for a stopped reply, so when this is
+	 *                                        true the token counts and `credits_charged` are estimates (the last figures the
+	 *                                        Worker reported while streaming), not what was billed.
 	 */
 	public function __construct(
 		public readonly string $content,

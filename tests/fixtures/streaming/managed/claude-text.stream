@@ -1,0 +1,39 @@
+event: start
+data: {"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":1200,"output_tokens":1}}
+
+event: text
+data: {"delta":"Hello"}
+
+event: text
+data: {"delta":" ther"}
+
+event: text
+data: {"delta":"e, th"}
+
+event: text
+data: {"delta":"is is"}
+
+event: text
+data: {"delta":" a st"}
+
+event: text
+data: {"delta":"reame"}
+
+event: text
+data: {"delta":"d rep"}
+
+event: text
+data: {"delta":"ly — "}
+
+event: text
+data: {"delta":"with "}
+
+event: text
+data: {"delta":"ünïcö"}
+
+event: text
+data: {"delta":"dé."}
+
+event: done
+data: {"content":"Hello there, this is a streamed reply — with ünïcödé.","usage":{"input_tokens":1200,"output_tokens":340},"credits_charged":1,"model":"claude-haiku-4-5-20251001","credits_used":2,"credits_month":"2026-12"}
+

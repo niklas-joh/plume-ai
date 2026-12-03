@@ -1,0 +1,36 @@
+event: start
+data: {"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":800,"output_tokens":1}}
+
+event: text
+data: {"delta":"Let m"}
+
+event: text
+data: {"delta":"e loo"}
+
+event: text
+data: {"delta":"k tha"}
+
+event: text
+data: {"delta":"t pos"}
+
+event: text
+data: {"delta":"t up."}
+
+event: tool_start
+data: {"index":0,"id":"toolu_02","name":"get_post_content"}
+
+event: tool_delta
+data: {"index":0,"partial_json":"{\"po"}
+
+event: tool_delta
+data: {"index":0,"partial_json":"st_i"}
+
+event: tool_delta
+data: {"index":0,"partial_json":"d\":7"}
+
+event: tool_delta
+data: {"index":0,"partial_json":"}"}
+
+event: done
+data: {"content":"Let me look that post up.","usage":{"input_tokens":800,"output_tokens":60},"credits_charged":1,"model":"claude-haiku-4-5-20251001","credits_used":2,"credits_month":"2026-12","tool_calls":[{"id":"toolu_02","name":"get_post_content","arguments":{"post_id":7}}]}
+

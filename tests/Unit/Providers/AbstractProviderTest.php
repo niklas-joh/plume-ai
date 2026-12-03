@@ -70,6 +70,36 @@ class AbstractProviderTest extends TestCase {
 		$this->assertSame( 'You are a helpful assistant.', $result );
 	}
 
+	/**
+	 * The Worker's top-level credits_charged and its normalised cache counts reach the
+	 * response through the proxy path, which is what the stored usage columns are read from.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_proxy_response_carries_credits_charged_and_the_cache_counts(): void {
+		$provider = $this->make_provider( 0 );
+		$response = ( new \ReflectionMethod( $provider, 'build_proxy_response' ) )->invoke(
+			$provider,
+			[
+				'content'         => 'Hello',
+				'credits_charged' => 3,
+				'usage'           => [
+					'input_tokens'                => 120,
+					'output_tokens'               => 30,
+					'cache_read_input_tokens'     => 400,
+					'cache_creation_input_tokens' => 50,
+				],
+			],
+			'test-model'
+		);
+
+		$this->assertSame( 3, $response->credits_charged );
+		$this->assertSame( 400, $response->cache_read_tokens );
+		$this->assertSame( 50, $response->cache_write_tokens );
+		$this->assertSame( 120, $response->prompt_tokens );
+		$this->assertSame( 30, $response->completion_tokens );
+	}
+
 	private function make_provider( int $failures_before_success ): AbstractProvider {
 		return new class( $failures_before_success ) extends AbstractProvider {
 			private int $calls = 0;

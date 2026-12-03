@@ -169,10 +169,11 @@ function opCounts( spies: ReturnType< typeof spyKv > ): Record< string, number >
 	);
 }
 
-// The same counts as origin/main: site:, usage: (rate check), config:models,
-// then the usage: re-read and one put in updateUsage().
+// The origin/main counts plus one read: site:, config:blocklist (authenticateRequest,
+// read-only and edge-cached, #1034), usage: (rate check), config:models, then the
+// usage: re-read and one put in updateUsage(). No new writes.
 const BILLED_CALL_OPS = {
-	get: 3,
+	get: 4,
 	getWithMetadata: 1,
 	put: 1,
 	delete: 0,
@@ -441,7 +442,7 @@ describe( 'KV operation budget', () => {
 		}
 	);
 
-	it( 'a 429 costs 2 reads and no writes', async () => {
+	it( 'a 429 costs 3 reads and no writes', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		await env.USAGE_KV.put( usageKey( TOKEN_A, currentMonthKey() ), '100' );
@@ -450,7 +451,7 @@ describe( 'KV operation budget', () => {
 
 		expect( ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status ).toBe( 429 );
 		expect( opCounts( spies ) ).toEqual( {
-			get: 2,
+			get: 3,
 			getWithMetadata: 0,
 			put: 0,
 			delete: 0,
@@ -458,14 +459,14 @@ describe( 'KV operation budget', () => {
 		} );
 	} );
 
-	it( 'GET /v1/usage-breakdown costs 1 get and 3 getWithMetadata, no writes', async () => {
+	it( 'GET /v1/usage-breakdown costs 2 gets and 3 getWithMetadata, no writes', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		const spies = spyKv( env );
 
 		expect( ( await send( env, breakdownRequest() ) ).status ).toBe( 200 );
 		expect( opCounts( spies ) ).toEqual( {
-			get: 1,
+			get: 2,
 			getWithMetadata: 3,
 			put: 0,
 			delete: 0,

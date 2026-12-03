@@ -51,6 +51,7 @@
 
 import schema from './event-schema.json';
 import type { Env } from './types';
+import { allowed } from './rateLimit';
 
 /** Version 4 UUID, any letter case. @since NEXT_VERSION */
 export const UUID_V4 =
@@ -447,28 +448,6 @@ export function recordEvent(
 	} catch {
 		// eslint-disable-next-line no-console
 		console.warn( 'events: write failed' );
-	}
-}
-
-/**
- * Ask a rate limiter; a missing or failing limiter lets the request through.
- *
- * @param {RateLimit|undefined} limiter Binding.
- * @param {string}              key     Limiter key.
- * @return {Promise<boolean>} False only when the limiter says the key is over its limit.
- */
-async function allowed(
-	limiter: RateLimit | undefined,
-	key: string
-): Promise< boolean > {
-	if ( ! limiter ) {
-		return true;
-	}
-	try {
-		const { success } = await limiter.limit( { key } );
-		return success !== false;
-	} catch {
-		return true;
 	}
 }
 

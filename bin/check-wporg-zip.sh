@@ -101,7 +101,7 @@ check_signature 'set_basename\([[:space:]]*[Tt][Rr][Uu][Ee]'
 
 # plume.php fails closed: collapse all whitespace and newlines so a key and its value on separate
 # lines still match, refuse any premium setting, and require the free settings to be present.
-if [[ -f "$MAIN_FILE" ]] && grep -q 'fs_dynamic_init' "$MAIN_FILE"; then
+if [[ -f "$MAIN_FILE" ]] && grep -qi 'fs_dynamic_init' "$MAIN_FILE"; then
     MAIN_FLAT="$(tr -s '[:space:]' ' ' < "$MAIN_FILE")"
     for flag in is_premium is_premium_only; do
         if grep -qiE "['\"]${flag}['\"][[:space:]]*=>[[:space:]]*true" <<<"$MAIN_FLAT"; then

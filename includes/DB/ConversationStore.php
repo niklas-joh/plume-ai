@@ -58,9 +58,9 @@ class ConversationStore {
 	 * @param int    $tokens          Token count for usage tracking; 0 if unknown.
 	 * @param array  $meta            Optional JSON-serialisable data stored with the message
 	 *                                (e.g. `post_actions`); nothing is stored when empty.
-	 * @param array    $usage           Usage of the turn that produced this reply, summed over its provider
-	 *                                  calls (so prompt_tokens counts a growing history once per call); empty
-	 *                                  for user messages. Keys outside Schema::USAGE_COLUMNS are ignored.
+	 * @param array  $usage           Usage of the turn that produced this reply, summed over its provider
+	 *                                calls (so prompt_tokens counts a growing history once per call); empty
+	 *                                for user messages. Keys outside Schema::USAGE_COLUMNS are ignored.
 	 * @phpstan-param array{prompt_tokens?: int, completion_tokens?: int, cache_read_tokens?: int, cache_write_tokens?: int, credits_charged?: int} $usage
 	 * @return int Inserted message row ID, or 0 on failure.
 	 */

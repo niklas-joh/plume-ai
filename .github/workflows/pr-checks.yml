@@ -137,7 +137,9 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: vendor
+          path: |
+            vendor
+            !vendor/freemius
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -174,7 +176,9 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: vendor
+          path: |
+            vendor
+            !vendor/freemius
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -561,7 +565,9 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: vendor
+          path: |
+            vendor
+            !vendor/freemius
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -591,6 +597,11 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 5
         run: npx playwright install --with-deps chromium
+
+      # The repo plume.php carries the premium Freemius settings, so the SDK would show its licence
+      # screen instead of the Plume admin pages. Test the free flavour that ships to WordPress.org.
+      - name: Apply the free Freemius flavour to plume.php
+        run: bash bin/apply-free-freemius-flavour.sh plume.php
 
       - name: Start wp-env
         run: npx wp-env start
@@ -802,7 +813,9 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: vendor
+          path: |
+            vendor
+            !vendor/freemius
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -811,6 +824,11 @@ jobs:
 
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+
+      # The repo plume.php carries the premium Freemius settings, so the SDK would show its licence
+      # screen instead of the Plume admin pages. Test the free flavour that ships to WordPress.org.
+      - name: Apply the free Freemius flavour to plume.php
+        run: bash bin/apply-free-freemius-flavour.sh plume.php
 
       - name: Start wp-env
         run: npx wp-env start
@@ -887,7 +905,9 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: vendor
+          path: |
+            vendor
+            !vendor/freemius
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -919,6 +939,11 @@ jobs:
           }
           EOF
           cat .wp-env.override.json
+
+      # The repo plume.php carries the premium Freemius settings, so the SDK would show its licence
+      # screen instead of the Plume admin pages. Test the free flavour that ships to WordPress.org.
+      - name: Apply the free Freemius flavour to plume.php
+        run: bash bin/apply-free-freemius-flavour.sh plume.php
 
       - name: Start wp-env
         run: npx wp-env start
@@ -985,7 +1010,7 @@ jobs:
         if: always()
         run: npx wp-env stop || true
 
-  # The WordPress.org zip must never contain Plume Pro or the Freemius SDK.
+  # The WordPress.org zip must never contain Plume Pro code or a Freemius secret, and Freemius only in vendor/freemius.
   wporg-zip-guard:
     name: WordPress.org zip guard
     runs-on: ubuntu-latest

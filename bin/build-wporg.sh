@@ -57,6 +57,10 @@ rsync -a \
     --exclude='*' \
     "${PLUGIN_DIR}/" "${BUILD_DIR}/"
 
+# The repo's plume.php is the premium flavoured variant. The WordPress.org zip is the free build, so
+# rewrite the shipped copy only. The script fails if the free settings are not in place afterwards.
+bash "${PLUGIN_DIR}/bin/apply-free-freemius-flavour.sh" "${BUILD_DIR}/plume.php"
+
 # Create zip
 cd "${DIST_DIR}"
 zip -r "${ZIP_NAME}" "${PLUGIN_SLUG}/"

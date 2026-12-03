@@ -116,7 +116,18 @@ const PLUME_DATA = {
 	defaultProvider: 'claude',
 	defaultModelLabel: 'Claude Sonnet',
 	creditStatus: CREDIT_STATUS,
+	// Off by default, so the JSON chat screens keep their exact requests;
+	// the streaming screens turn it on (STREAMING_ON).
+	streaming: { enabled: false, mode: 'auto', probe: false },
 };
+
+/** `plumeData` override for the streamed chat screens. */
+const STREAMING_ON = {
+	streaming: { enabled: true, mode: 'auto', probe: false },
+};
+
+/** Run id of the streamed chat screens. */
+const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 
 /** Extra `plumeData` for the Images screen: the "no key yet" notice. */
 const IMAGES_DATA = {
@@ -462,6 +473,8 @@ module.exports = {
 	USAGE_UNAVAILABLE,
 	USAGE_BYOK,
 	PLUME_DATA,
+	STREAMING_ON,
+	RUN_ID,
 	IMAGES_DATA,
 	DASHBOARD,
 	CONVERSATIONS,

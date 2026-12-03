@@ -23,6 +23,45 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class NullTurnObserver implements TurnObserver {
 
 	/**
+	 * The JSON path presents nothing live, so the provider is never asked to stream.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function wants_stream(): bool {
+		return false;
+	}
+
+	/**
+	 * No-op.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $step Loop iteration.
+	 * @param string $tool Tool name.
+	 * @return void
+	 */
+	public function on_tool_announced( int $step, string $tool ): void {} // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
+
+	/**
+	 * No-op.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $step  Loop iteration.
+	 * @param string $tool  Tool name.
+	 * @param int    $words Words so far.
+	 * @return void
+	 */
+	public function on_step_progress( int $step, string $tool, int $words ): void {} // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
+
+	/**
+	 * No-op.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function on_tick(): void {}
+
+	/**
 	 * Ignore the run opening.
 	 *
 	 * @since NEXT_VERSION

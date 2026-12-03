@@ -152,16 +152,6 @@ export default function ChatApp() {
 		);
 	}, [ activeConvId ] );
 
-	// Persist the selected provider/model so a reload restores the user's choice
-	// instead of loadProviders() silently resetting it to the plugin default.
-	useEffect( () => {
-		storageSet( 'plume-selected-provider', selectedProvider );
-	}, [ selectedProvider ] );
-
-	useEffect( () => {
-		storageSet( 'plume-selected-model', selectedModel );
-	}, [ selectedModel ] );
-
 	useEffect( () => {
 		return () => clearTimeout( savedFlashTimeoutRef.current );
 	}, [] );
@@ -587,13 +577,19 @@ export default function ChatApp() {
 		);
 	}
 
+	// The choice is stored here, in the handlers, and not from an effect on the
+	// state. An effect would run on mount with the empty initial state and wipe a
+	// saved choice before loadProviders() reads it, and would also erase a saved
+	// model the provider does not offer for now. Only the user changes what is stored.
 	function handleProviderChange( provider ) {
 		setSelectedProvider( provider );
+		storageSet( 'plume-selected-provider', provider );
 		flashModelSaved();
 	}
 
 	function handleModelChange( model ) {
 		setSelectedModel( model );
+		storageSet( 'plume-selected-model', model );
 		flashModelSaved();
 	}
 

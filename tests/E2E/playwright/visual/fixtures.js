@@ -23,6 +23,7 @@
  * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, ActivationNotice, core nags | hidden by stabilise.js CSS |
  * | TierSyncBackfill / SiteUnreachable notices on the Upgrade shots | may render under the faked token | hidden by stabilise.js CSS |
  * | WordPress version in the footer         | #footer-upgrade                     | masked by stabilise.js |
+ * | Dashboard widget bodies (core + Plume Usage) | #dashboard-widgets .postbox .inside | hidden by stabilise.js CSS |
  * | /settings, /providers, /usage, posts…   | REST                                | fixtures below (router) |
  */
 

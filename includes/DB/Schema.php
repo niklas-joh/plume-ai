@@ -27,10 +27,45 @@ class Schema {
 	 * so maybe_upgrade() re-runs dbDelta on sites that updated without re-activating.
 	 *
 	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
+	 * 3: messages usage columns (prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, credits_charged).
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Version 3 adds the messages usage columns.
 	 */
-	public const DB_VERSION = 2;
+	public const DB_VERSION = 3;
+
+	/**
+	 * First DB_VERSION whose messages table has the usage columns.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const USAGE_COLUMNS_VERSION = 3;
+
+	/**
+	 * Usage columns on the messages table, in definition order.
+	 *
+	 * Counts only, never content. NULL on user rows and on rows saved before DB_VERSION 3.
+	 * Each value is summed over every provider call of a turn. On the managed route the Worker
+	 * normalises every provider, so prompt_tokens is uncached input for all of them and
+	 * cache_read_tokens can be non-zero for OpenAI and Gemini as well as Claude. On BYOK,
+	 * Claude behaves the same; OpenAI, Gemini and Ollama store the provider's raw prompt figure
+	 * and 0 for both cache columns. credits_charged is the Worker's charge and 0 on BYOK.
+	 * A reply stopped mid-stream stores estimated figures, so these columns are a record for
+	 * diagnosis and never a billing ledger.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const USAGE_COLUMNS = [ 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ];
+
+	/**
+	 * Text (string) columns on the messages table; all others are integers.
+	 *
+	 * Used by ConversationStore to derive $wpdb format specifiers so the list
+	 * cannot drift from the schema definition above.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MESSAGE_TEXT_COLUMNS = [ 'role', 'content', 'model', 'meta' ];
 
 	/**
 	 * Option holding the DB_VERSION the tables were last created or upgraded with.
@@ -72,6 +107,7 @@ class Schema {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Adds messages.meta and records DB_VERSION; returns whether the tables are current.
+	 * @since NEXT_VERSION Adds the messages usage columns.
 	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
 	public static function create_tables(): bool {
@@ -104,15 +140,22 @@ class Schema {
             model           VARCHAR(100)             DEFAULT NULL,
             tokens          INT UNSIGNED             DEFAULT NULL,
             meta            LONGTEXT                 NULL,
+            prompt_tokens      INT UNSIGNED             DEFAULT NULL,
+            completion_tokens  INT UNSIGNED             DEFAULT NULL,
+            cache_read_tokens  INT UNSIGNED             DEFAULT NULL,
+            cache_write_tokens INT UNSIGNED             DEFAULT NULL,
+            credits_charged    INT UNSIGNED             DEFAULT NULL,
             PRIMARY KEY (id),
             KEY conversation_id (conversation_id)
         ) {$charset};"
 		);
 
 		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without
-		// the column would stop every retry, so maybe_upgrade() tries again next time.
-		if ( ! self::has_column( 'messages', 'meta' ) ) {
-			return false;
+		// the columns would stop every retry, so maybe_upgrade() tries again next time.
+		foreach ( [ 'meta', ...self::USAGE_COLUMNS ] as $column ) {
+			if ( ! self::has_column( 'messages', $column ) ) {
+				return false;
+			}
 		}
 		update_option( self::VERSION_OPTION, self::DB_VERSION );
 		return true;

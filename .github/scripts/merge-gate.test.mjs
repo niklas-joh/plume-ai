@@ -1,6 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, REQUIRED_CHECKS } from './merge-gate.mjs';
+import {
+	evaluate,
+	pollable,
+	REQUIRED_CHECKS,
+	SCHEDULE_MAX_AGE_DAYS,
+	stateOf,
+	TIMEOUT_MINUTES,
+} from './merge-gate.mjs';
+
+// Every check run a full PR would have, all green. \u2014 is the dash in the job names.
+const D = '\u2014';
+const green = Object.fromEntries(
+	[
+		'Detect file changes',
+		`Security ${ D } Dependency Audit`,
+		`Semgrep ${ D } Security Scan`,
+		'WP Plugin Check',
+		`Lighthouse ${ D } Performance Budget`,
+		`PHPStan ${ D } Static Analysis`,
+		`PHP Compat ${ D } 8.1`,
+		'PHP Integration Tests (core)',
+		'WordPress.org zip guard',
+		`E2E ${ D } Playwright (wp-env on Ubuntu)`,
+		`Vitest ${ D } Proxy unit tests`,
+		`Auto-fix status script ${ D } unit tests`,
+		'CodeQL',
+		'Merge gate',
+		'claude-review',
+	].map( ( n ) => [ n, 'success' ] )
+);
 
 const base = {
 	draft: false,
@@ -10,6 +39,7 @@ const base = {
 	review: 'success',
 	blocking: [],
 	ci: Object.fromEntries( REQUIRED_CHECKS.map( ( c ) => [ c, 'success' ] ) ),
+	checks: green,
 };
 const run = ( over ) => evaluate( { ...base, ...over } );
 
@@ -57,10 +87,26 @@ test( 'sensitive paths require T2', () => {
 		'plume-pro/composer.json',
 		'includes/Licensing/LicenceCheck.php',
 		'plume-proxy/src/webhooks/freemius.ts',
+		'.claude/CLAUDE.md',
+		'CLAUDE.md',
+		'.claude/rules/autonomy-policy.md',
+		'.claude/personas/engineering-manager.md',
+		'.claude/settings.json',
 	] ) {
 		const v = run( { files: [ f ] } );
 		assert.equal( v.state, 'failure', f );
 		assert.match( v.description, /T2 required/, f );
+	}
+} );
+
+test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
+	for ( const f of [
+		'.claude/agents/wordpress-coder.md',
+		'.claude/commands/brainstorming.md',
+		'docs/CLAUDE.md',
+		'GEMINI.md',
+	] ) {
+		assert.equal( run( { files: [ f ] } ).state, 'success', f );
 	}
 } );
 
@@ -121,4 +167,228 @@ test( 'CI failure fails, CI still running is pending', () => {
 		'pending'
 	);
 	assert.equal( run( { ci: {} } ).state, 'pending' );
+} );
+
+test( 'any check still running holds the PR, even one the gate never listed', () => {
+	const v = run( {
+		checks: { ...green, [ `PHPStan ${ D } Static Analysis` ]: 'pending' },
+	} );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /PHPStan/ );
+} );
+
+test( 'a failed or cancelled check holds the PR', () => {
+	const v = run( {
+		checks: { ...green, 'WP Plugin Check': 'failure' },
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /WP Plugin Check/ );
+} );
+
+test( 'the gate ignores its own job, the review and screenshot aids', () => {
+	const v = run( {
+		checks: {
+			...green,
+			'Merge gate': 'pending',
+			'claude-review': 'pending',
+			[ `Screenshots ${ D } publish to PR (review aid)` ]: 'failure',
+		},
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'a job skipped when its files say it should have run fails', () => {
+	const v = run( {
+		files: [ 'includes/Modules/Seo/SeoModule.php' ],
+		checks: { ...green, [ `PHPStan ${ D } Static Analysis` ]: 'skipped' },
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /Skipped but should have run/ );
+} );
+
+test( 'a Markdown-only PR does not wait for PR Quality Checks', () => {
+	const v = run( {
+		labels: [ 'risk:t0' ],
+		files: [ 'readme.txt.md', 'docs/guide.md' ],
+		checks: { CodeQL: 'success', 'Merge gate': 'pending' },
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'jobs that are skipped by design do not deadlock a PR that never touches them', () => {
+	// A translation file only: no PHP, JS or proxy jobs are expected, so their
+	// skips are fine. The always-on jobs must still have passed.
+	const v = run( {
+		files: [ 'languages/plume.pot' ],
+		checks: {
+			...green,
+			[ `PHPStan ${ D } Static Analysis` ]: 'skipped',
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped',
+			[ `Vitest ${ D } Proxy unit tests` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'a PR whose quality checks have not started yet waits', () => {
+	const v = run( { checks: { CodeQL: 'success' } } );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /not seen yet/ );
+} );
+
+test( 'src changes expect the end-to-end tests to have run', () => {
+	const v = run( {
+		files: [ 'src/admin/App.jsx' ],
+		checks: {
+			...green,
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /E2E/ );
+} );
+
+test( 'a check run state is read from its conclusion when the status lags', () => {
+	assert.equal(
+		stateOf( { status: 'queued', conclusion: null } ),
+		'pending'
+	);
+	assert.equal(
+		stateOf( { status: 'in_progress', conclusion: null } ),
+		'pending'
+	);
+	// GitHub sometimes leaves a finished run showing in_progress.
+	assert.equal(
+		stateOf( { status: 'in_progress', conclusion: 'success' } ),
+		'success'
+	);
+	assert.equal(
+		stateOf( { status: 'completed', conclusion: 'cancelled' } ),
+		'failure'
+	);
+	assert.equal(
+		stateOf( { status: 'completed', conclusion: 'skipped' } ),
+		'skipped'
+	);
+} );
+
+const NOW = Date.parse( '2026-12-02T12:00:00Z' );
+const minutesAgo = ( m ) => NOW - m * 60000;
+const timing = ( m ) => ( { now: NOW, waitingSince: minutesAgo( m ) } );
+const stuck = {
+	checks: {
+		...green,
+		[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'pending',
+	},
+	files: [ 'src/admin/App.jsx' ],
+};
+
+test( 'a wait inside the limit stays pending', () => {
+	const v = run( { ...stuck, ...timing( TIMEOUT_MINUTES - 1 ) } );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /E2E/ );
+} );
+
+test( 'a wait past the limit fails and names the check that is still running', () => {
+	const v = run( { ...stuck, ...timing( TIMEOUT_MINUTES + 1 ) } );
+	assert.equal( v.state, 'failure' );
+	assert.equal( v.autoMerge, false );
+	assert.match( v.description, /^Timed out after 60 min waiting on E2E/ );
+	assert.match( v.description, /re-run/ );
+} );
+
+test( 'a push or re-run restarts the clock', () => {
+	// The same stuck PR, but a check started a minute ago.
+	const v = run( { ...stuck, ...timing( 1 ) } );
+	assert.equal( v.state, 'pending' );
+} );
+
+test( 'a timeout also names a check that never started and the CI and review waits', () => {
+	const never = run( {
+		files: [ 'includes/Modules/Seo/SeoModule.php' ],
+		checks: { CodeQL: 'success' },
+		...timing( 90 ),
+	} );
+	assert.equal( never.state, 'failure' );
+	assert.match(
+		never.description,
+		/Timed out after 60 min waiting on Detect file changes/
+	);
+
+	const ci = run( { ci: { ...base.ci, PHPCS: 'pending' }, ...timing( 90 ) } );
+	assert.match( ci.description, /Timed out.*PHPCS/ );
+
+	const review = run( { review: 'missing', ...timing( 90 ) } );
+	assert.match( review.description, /Timed out.*Claude review/ );
+} );
+
+test( 'a timeout never turns a finished PR into anything but its normal verdict', () => {
+	assert.equal( run( timing( 600 ) ).state, 'success' );
+	const failed = run( {
+		checks: { ...green, 'WP Plugin Check': 'failure' },
+		...timing( 600 ),
+	} );
+	assert.match( failed.description, /Check failed or cancelled/ );
+	assert.equal( run( { draft: true, ...timing( 600 ) } ).state, 'pending' );
+} );
+
+test( 'a long timeout list names three checks and counts the rest', () => {
+	const v = run( {
+		files: [ 'src/admin/App.jsx' ],
+		checks: {
+			...green,
+			'WP Plugin Check': 'pending',
+			[ `Semgrep ${ D } Security Scan` ]: 'pending',
+			[ `PHPStan ${ D } Static Analysis` ]: 'pending',
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'pending',
+		},
+		...timing( 90 ),
+	} );
+	assert.match( v.description, /\+1 more/ );
+	assert.ok( v.description.length <= 140 );
+} );
+
+const open = {
+	draft: false,
+	labels: [ 'risk:t1' ],
+	updatedAt: new Date( minutesAgo( 60 ) ).toISOString(),
+	gateDescription: 'Waiting for CI: PHPUnit',
+};
+
+test( 'the scheduled re-check polls an ordinary open PR', () => {
+	assert.equal( pollable( open, NOW ).poll, true );
+} );
+
+test( 'the scheduled re-check skips drafts and held PRs', () => {
+	assert.equal( pollable( { ...open, draft: true }, NOW ).poll, false );
+	for ( const label of [ 'risk:t2', 'needs-owner', 'agent:blocked' ] ) {
+		const v = pollable( { ...open, labels: [ 'risk:t1', label ] }, NOW );
+		assert.equal( v.poll, false, label );
+		assert.match( v.reason, new RegExp( label ) );
+	}
+} );
+
+test( 'the scheduled re-check skips PRs not updated for 14 days', () => {
+	const day = 86400000;
+	const old = new Date(
+		NOW - ( SCHEDULE_MAX_AGE_DAYS + 1 ) * day
+	).toISOString();
+	const fresh = new Date(
+		NOW - ( SCHEDULE_MAX_AGE_DAYS - 1 ) * day
+	).toISOString();
+	assert.equal( pollable( { ...open, updatedAt: old }, NOW ).poll, false );
+	assert.equal( pollable( { ...open, updatedAt: fresh }, NOW ).poll, true );
+} );
+
+test( 'the scheduled re-check stops polling a PR that already timed out', () => {
+	const v = pollable(
+		{
+			...open,
+			gateDescription:
+				'Timed out after 60 min waiting on E2E. Push or re-run a check to retry',
+		},
+		NOW
+	);
+	assert.equal( v.poll, false );
+	assert.match( v.reason, /timed out/ );
 } );

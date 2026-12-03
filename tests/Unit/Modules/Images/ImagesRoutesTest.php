@@ -338,7 +338,7 @@ class ImagesRoutesTest extends TestCase {
 			]
 		);
 
-		$sizes = ImagesModule::theme_crop_sizes();
+		$sizes = ImagesModule::theme_registered_crops();
 
 		$this->assertSame( [ 'post-thumbnail', 'thumbnail', 'hero' ], array_column( $sizes, 'name' ) );
 		$this->assertSame( [ 1200, 150, 1600 ], array_column( $sizes, 'width' ) );
@@ -354,7 +354,7 @@ class ImagesRoutesTest extends TestCase {
 			[ 'wide' => [ 'width' => 800, 'height' => 400, 'crop' => [ 'middle', 'bottom' ] ] ]
 		);
 
-		$this->assertSame( [ 'center', 'bottom' ], ImagesModule::theme_crop_sizes()[0]['position'] );
+		$this->assertSame( [ 'center', 'bottom' ], ImagesModule::theme_registered_crops()[0]['position'] );
 	}
 
 	public function test_crop_sizes_are_empty_without_cropped_sizes(): void {
@@ -365,7 +365,7 @@ class ImagesRoutesTest extends TestCase {
 			]
 		);
 
-		$this->assertSame( [], ImagesModule::theme_crop_sizes() );
+		$this->assertSame( [], ImagesModule::theme_registered_crops() );
 	}
 
 	// ── /images/discard ──────────────────────────────────────────────────────

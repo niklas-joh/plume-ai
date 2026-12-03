@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
@@ -76,6 +76,7 @@ function skippedMessage( field, code ) {
  * @param {boolean}  [props.singleLine] Keep the value on one line.
  * @param {boolean}  [props.full]       Span both columns of the grid.
  * @param {string}   [props.hint]       Short help text shown under the field and read by screen readers.
+ * @param {string}   [props.before]     Original value, shown read-only above the field and read by screen readers; omit for no Before row.
  * @return {ReactElement}
  */
 function SeoField( {
@@ -88,6 +89,7 @@ function SeoField( {
 	singleLine = false,
 	full = false,
 	hint,
+	before,
 } ) {
 	const ref = useRef( null );
 
@@ -103,6 +105,9 @@ function SeoField( {
 
 	const isOver = limit && value.length > limit;
 	const hintId = hint ? `${ id }-hint` : undefined;
+	const beforeId = before ? `${ id }-before` : undefined;
+	// Before first, so a screen reader reads the original, then any note.
+	const describedBy = [ beforeId, hintId ].filter( Boolean ).join( ' ' );
 
 	return (
 		<div className={ `plume-field${ full ? ' plume-field--full' : '' }` }>
@@ -118,12 +123,35 @@ function SeoField( {
 					</span>
 				) }
 			</label>
+			{ before && (
+				<>
+					<p id={ beforeId } className="plume-field-before">
+						<span className="plume-field-tag">
+							{ _x(
+								'Before',
+								'original value shown above a suggestion',
+								'plume'
+							) }
+						</span>{ ' ' }
+						<span className="plume-field-before__value">
+							{ before }
+						</span>
+					</p>
+					<span className="plume-field-tag plume-field-tag--after">
+						{ _x(
+							'After',
+							'suggested value shown in the field below',
+							'plume'
+						) }
+					</span>
+				</>
+			) }
 			<textarea
 				id={ id }
 				ref={ ref }
 				rows={ singleLine ? 1 : 3 }
 				className={ className }
-				aria-describedby={ hintId }
+				aria-describedby={ describedBy || undefined }
 				value={ value }
 				onChange={ ( e ) =>
 					onChange(
@@ -153,9 +181,11 @@ function SeoField( {
  *
  * Generates meta title, OG description, excerpt, and alt text in one request.
  * A re-generate guard (`confirmReplace`) prevents accidental overwrites of
- * already-generated fields. On apply, the parent table row is patched with
- * updated `plume_seo_status` values and the parent shows next steps (or closes
- * the row when it offers none).
+ * already-generated fields. Once a generation has returned, each field that had
+ * a saved value shows it read-only above the suggestion (Before / After), so the
+ * change can be judged before applying. On apply, the parent table row is
+ * patched with updated `plume_seo_status` values and the parent shows next steps
+ * (or closes the row when it offers none).
  *
  * @param {Object}   props
  * @param {Object}   props.post     WordPress post object; must include `plume_seo_status`.
@@ -167,6 +197,9 @@ function SeoField( {
 export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ fields, setFields ] = useState( EMPTY_FIELDS );
 	const [ hasGenerated, setHasGenerated ] = useState( false );
+	// True once Generate has returned a suggestion. Unlike hasGenerated it is not
+	// set by pre-populating saved values, so no Before row shows until then.
+	const [ generationReturned, setGenerationReturned ] = useState( false );
 	const [ confirmReplace, setConfirmReplace ] = useState( false );
 	const [ generating, setGenerating ] = useState( false );
 	const [ applying, setApplying ] = useState( false );
@@ -181,6 +214,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	// Pre-populate fields from existing meta values when the row is expanded.
 	// Depends on post.id so a different post's expand resets correctly.
 	useEffect( () => {
+		// A different post starts without a preview, even if this instance is reused.
+		setGenerationReturned( false );
 		const status = post?.plume_seo_status;
 		if ( ! status ) {
 			return;
@@ -212,6 +247,19 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const setField = ( key ) => ( value ) =>
 		setFields( ( f ) => ( { ...f, [ key ]: value } ) );
 
+	// The value saved on the site is "Before", not the field's earlier text, so an
+	// unsaved edit made before Generate is never shown as the original. Hidden when
+	// there is no saved value, and once the field matches it (the AI returned the
+	// same text, or "Apply all" saved it and the post prop was patched).
+	const beforeFor = ( key ) => {
+		const saved = post.plume_seo_status?.[ key ]?.value ?? '';
+		// `saved !== fields[ key ]` also hides the row when the user manually edits
+		// the After textarea back to the saved value — intentional, not a gap.
+		return generationReturned && saved && saved !== fields[ key ]
+			? saved
+			: undefined;
+	};
+
 	const handleGenerate = async () => {
 		if ( hasGenerated && ! confirmReplace ) {
 			setConfirmReplace( true );
@@ -240,6 +288,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 				suggestion: data.alt_text ?? '',
 			} );
 			setHasGenerated( true );
+			// After the request succeeded, so a failed one leaves the preview off.
+			setGenerationReturned( true );
 		} catch ( e ) {
 			if ( isOutOfCreditsError( e ) ) {
 				setOutOfCredits( true );
@@ -365,6 +415,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 					className={ inputClass() }
 					value={ fields.meta_title }
 					onChange={ setField( 'meta_title' ) }
+					before={ beforeFor( 'meta_title' ) }
 				/>
 				<SeoField
 					id="seo-og-desc"
@@ -374,6 +425,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 					className={ inputClass() }
 					value={ fields.og_description }
 					onChange={ setField( 'og_description' ) }
+					before={ beforeFor( 'og_description' ) }
 				/>
 				<SeoField
 					id="seo-excerpt"
@@ -382,6 +434,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 					className={ inputClass() }
 					value={ fields.excerpt }
 					onChange={ setField( 'excerpt' ) }
+					before={ beforeFor( 'excerpt' ) }
 				/>
 				<SeoField
 					id="seo-alt-text"
@@ -391,6 +444,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 					className={ inputClass() }
 					value={ fields.alt_text }
 					onChange={ setField( 'alt_text' ) }
+					before={ beforeFor( 'alt_text' ) }
 					hint={
 						showAltNote
 							? __(

@@ -1,0 +1,9 @@
+event: start
+data: {"model":"claude-haiku-4-5-20251001","usage":{"input_tokens":2000,"output_tokens":1,"cache_read_input_tokens":2000}}
+
+event: text
+data: {"delta":"ok"}
+
+event: done
+data: {"content":"ok","usage":{"input_tokens":2000,"output_tokens":0,"cache_read_input_tokens":2000},"credits_charged":1,"model":"claude-haiku-4-5-20251001","credits_used":2,"credits_month":"2026-12"}
+

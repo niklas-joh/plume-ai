@@ -34,6 +34,9 @@ import Screen from '../../../shared/Screen';
 
 const NEW_CONVERSATION_TITLE = __( 'New conversation', 'plume' );
 
+export const STORAGE_KEY_PROVIDER = 'plume-selected-provider';
+export const STORAGE_KEY_MODEL = 'plume-selected-model';
+
 // Site registration completing async (scheduled on the failed request's `shutdown`) usually
 // finishes within a couple of seconds — one silent retry avoids surfacing a raw error for it.
 // Keep in sync with the WP_Error codes raised in includes/Proxy/ProxyClient.php.
@@ -151,16 +154,6 @@ export default function ChatApp() {
 			activeConvId ? String( activeConvId ) : ''
 		);
 	}, [ activeConvId ] );
-
-	// Persist the selected provider/model so a reload restores the user's choice
-	// instead of loadProviders() silently resetting it to the plugin default.
-	useEffect( () => {
-		storageSet( 'plume-selected-provider', selectedProvider );
-	}, [ selectedProvider ] );
-
-	useEffect( () => {
-		storageSet( 'plume-selected-model', selectedModel );
-	}, [ selectedModel ] );
 
 	useEffect( () => {
 		return () => clearTimeout( savedFlashTimeoutRef.current );
@@ -288,11 +281,11 @@ export default function ChatApp() {
 			// plugin's configured default, but only if that provider still exists and
 			// (for the model) is still offered by it — a stale/removed id falls back
 			// to the provider's own default rather than being sent as-is.
-			const storedProvider = storageGet( 'plume-selected-provider' );
+			const storedProvider = storageGet( STORAGE_KEY_PROVIDER );
 			const storedMatch = data.find( ( p ) => p.slug === storedProvider );
 			if ( storedMatch ) {
 				setSelectedProvider( storedMatch.slug );
-				const storedModel = storageGet( 'plume-selected-model' );
+				const storedModel = storageGet( STORAGE_KEY_MODEL );
 				if ( storedModel && storedMatch.models?.[ storedModel ] ) {
 					setSelectedModel( storedModel );
 				}
@@ -587,13 +580,19 @@ export default function ChatApp() {
 		);
 	}
 
+	// The choice is stored here, in the handlers, and not from an effect on the
+	// state. An effect would run on mount with the empty initial state and wipe a
+	// saved choice before loadProviders() reads it, and would also erase a saved
+	// model the provider does not offer for now. Only the user changes what is stored.
 	function handleProviderChange( provider ) {
 		setSelectedProvider( provider );
+		storageSet( STORAGE_KEY_PROVIDER, provider );
 		flashModelSaved();
 	}
 
 	function handleModelChange( model ) {
 		setSelectedModel( model );
+		storageSet( STORAGE_KEY_MODEL, model );
 		flashModelSaved();
 	}
 

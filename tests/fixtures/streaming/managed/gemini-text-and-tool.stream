@@ -1,0 +1,27 @@
+event: start
+data: {"model":"gemini-3.1-flash-lite"}
+
+event: text
+data: {"delta":"Let m"}
+
+event: text
+data: {"delta":"e loo"}
+
+event: text
+data: {"delta":"k tha"}
+
+event: text
+data: {"delta":"t pos"}
+
+event: text
+data: {"delta":"t up."}
+
+event: tool_start
+data: {"index":0,"id":"gemini_872ddb30-21e1-43d3-8538-662948bd923d","name":"get_post_content"}
+
+event: tool_delta
+data: {"index":0,"partial_json":"{\"post_id\":7}"}
+
+event: done
+data: {"content":"","usage":{"input_tokens":800,"output_tokens":60},"credits_charged":1,"model":"gemini-3.1-flash-lite","credits_used":2,"credits_month":"2026-12","tool_calls":[{"id":"gemini_872ddb30-21e1-43d3-8538-662948bd923d","name":"get_post_content","arguments":{"post_id":7}}]}
+

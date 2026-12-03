@@ -26,8 +26,8 @@ The weekly **retro** persona edits these rubrics by PR when a gate keeps missing
 | Persona | Used for | Default model (alias) |
 |---|---|---|
 | `chief-of-staff.md` | Project coordinator: triage, tiering, routing, reporting | opus (low effort) |
-| `engineering-manager.md` | T1+ plan and diff quality gate | sonnet |
-| `security-reviewer.md` | Auth, input/output, secrets, external calls, dependencies, CI, AI features | sonnet; opus for T2 |
+| `engineering-manager.md` | Every PR, all tiers: plan and diff quality gate | sonnet |
+| `security-reviewer.md` | Every PR, all tiers: auth, input/output, secrets, external calls, dependencies, CI, AI features | sonnet |
 | `cfo.md` | Payments, pricing, credits, licensing, paid APIs, agent spend | sonnet |
 | `executive.md` | Does this T1 change serve the goal now? | sonnet |
 | `retro.md` | Weekly self-improvement of these instructions | sonnet |

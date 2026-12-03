@@ -35,6 +35,7 @@
 
 Role definitions: `.claude/agents/{task-orchestrator,wordpress-planner,wordpress-standards-validator,wordpress-coder,wordpress-reviewer}.md`.
 Approval tiers: `.claude/rules/autonomy-policy.md`. Gate personas: `.claude/personas/` (engineering-manager, security-reviewer, cfo, executive).
+Which personas run at each tier, and on which models, is set by that policy; this repo keeps no copy of it. PRs follow the draft, checks, ready, checks flow in `.claude/CLAUDE.md` ("PR flow"). Do not read from `.agents/`: it is an empty submodule in cloud sessions, so use the embedded copies in `.claude/`.
 Stack-specific review rules for the personas: "Coding Conventions" below, plus `phpcs`, `phpstan` and Plugin Check results as evidence.
 
 **Shortcuts are not permitted:**

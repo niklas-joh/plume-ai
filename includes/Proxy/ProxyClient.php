@@ -11,6 +11,9 @@ namespace Plume\Proxy;
 
 use WP_Error;
 use Plume\Providers\HttpTimeout;
+use Plume\Providers\StreamControl;
+use Plume\Providers\Streaming\SseParser;
+use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\UsageTracker;
@@ -85,6 +88,178 @@ class ProxyClient {
 	 * @return array<string, mixed>|WP_Error
 	 */
 	public static function chat( array $messages, string $feature, array $options = [], string $provider = 'claude' ): array|WP_Error {
+		$request = self::build_request( $messages, $feature, $options, $provider, false );
+		if ( $request instanceof WP_Error ) {
+			return $request;
+		}
+
+		$response = wp_remote_post(
+			TierConfig::get_proxy_url() . '/v1/chat',
+			[
+				'headers' => self::request_headers( $request['token'] ),
+				'body'    => $request['body'],
+				'timeout' => $request['timeout'],
+			]
+		);
+
+		if ( is_wp_error( $response ) ) {
+			if ( HttpTimeout::is_timeout( $response ) ) {
+				return new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message() );
+			}
+			return $response;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$body = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
+
+		$failure = self::map_failure( $code, $body );
+		if ( null !== $failure ) {
+			return $failure;
+		}
+
+		self::record_success( $body, $feature, $request['user_id'] );
+
+		return $body;
+	}
+
+	/**
+	 * Stream a chat request through the Cloudflare proxy.
+	 *
+	 * Sends `stream: true`, so call it only when ManagedCatalogue::streaming() is true for the
+	 * tier: that is the one place the field is added, and a Worker that does not know it must
+	 * never receive it. Worker events reach `$on_event` as they arrive, for display only. The
+	 * result is the Worker's `done` body, exactly what chat() returns for the same reply: for
+	 * Gemini and OpenAI a reply with text and a tool call streams the text, yet `done.content`
+	 * is empty, so the streamed text is never used to build the result.
+	 *
+	 * Errors map as in chat(): the Worker answers a failure before it starts streaming with the
+	 * same JSON and status as always (the transport buffers that body), and an `error` event
+	 * after it started maps to the same codes and messages as the matching status. A 200 JSON
+	 * reply (a Worker that ignored `stream`, for instance after a rollback) is taken as the
+	 * `done` body.
+	 *
+	 * When `$control` stops the transfer, no `done` ever arrives. The result is then a partial
+	 * body built from the streamed events with `partial` true; its tokens and `credits_charged`
+	 * are estimates, and nothing is recorded locally (the Worker bills the real figure).
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<array{role: string, content: string}> $messages  Chat message history.
+	 * @param string                                      $feature   Feature tag: 'chat' or 'generator' (the Worker answers other features as JSON).
+	 * @param array<string, mixed>                        $options   As for chat(); 'timeout' is the seconds without data before the call times out.
+	 * @param string                                      $provider  Provider slug: 'claude', 'openai' or 'gemini'.
+	 * @param callable                                    $on_event  Receives each StreamEvent.
+	 * @param StreamControl|null                          $control   Stop signal and tick hook.
+	 * @param callable|null                               $on_commit Called once, when the first Worker event is accepted (a retry is unsafe from then on).
+	 * @return array<string, mixed>|WP_Error The `done` body, or a partial body after a stop.
+	 */
+	public static function chat_stream( array $messages, string $feature, array $options, string $provider, callable $on_event, ?StreamControl $control = null, ?callable $on_commit = null ): array|WP_Error {
+		$request = self::build_request( $messages, $feature, $options, $provider, true );
+		if ( $request instanceof WP_Error ) {
+			return $request;
+		}
+
+		$reader = new ProxyStreamReader( $on_event, $on_commit );
+		$parser = new SseParser();
+		$feed   = static function ( array $frames ) use ( $reader ): void {
+			foreach ( $frames as $frame ) {
+				$reader->consume( $frame );
+			}
+		};
+		$http   = new StreamingHttp(
+			static function ( string $bytes ) use ( $parser, $feed ): void {
+				$feed( $parser->feed( $bytes ) );
+			},
+			$control,
+			$request['timeout']
+		);
+
+		$response = $http->post(
+			TierConfig::get_proxy_url() . '/v1/chat',
+			[
+				'headers' => array_merge( self::request_headers( $request['token'] ), [ 'Accept' => 'text/event-stream' ] ),
+				'body'    => $request['body'],
+			]
+		);
+		if ( '' === $http->abort_reason() ) {
+			$feed( $parser->finish() );
+		}
+
+		if ( $http->idle_timed_out() ) {
+			return new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message() );
+		}
+
+		$done = $reader->done();
+		if ( null === $done && $http->stopped() ) {
+			return $reader->partial_body();
+		}
+
+		if ( is_wp_error( $response ) ) {
+			if ( null !== $done ) {
+				return self::finish_stream( $done, $feature, $request['user_id'] );
+			}
+			if ( HttpTimeout::is_timeout( $response ) ) {
+				return new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message() );
+			}
+			return $response;
+		}
+
+		$code      = (int) wp_remote_retrieve_response_code( $response );
+		$raw_body  = (string) wp_remote_retrieve_body( $response );
+		$non_2xx   = $code < 200 || $code >= 300;
+		$json_body = json_decode( $raw_body, true );
+
+		// The transport buffers the body while it streams it, so a failure the Worker answered
+		// before it started streaming is still readable here and maps exactly as in chat().
+		if ( $non_2xx ) {
+			return self::map_failure( $code, is_array( $json_body ) ? $json_body : [] )
+				?? new WP_Error( 'service_error', __( 'Something went wrong on our side. Please try again in a moment.', 'plume' ) );
+		}
+
+		if ( null !== $done ) {
+			return self::finish_stream( $done, $feature, $request['user_id'] );
+		}
+
+		$error = $reader->error();
+		if ( null !== $error ) {
+			// Unbilled by the Worker. The Worker's own text is never shown.
+			return self::map_failure( 'provider_unavailable' === $error['code'] ? 503 : 500, [ 'code' => 'provider_unavailable' === $error['code'] ? 'provider_unavailable' : 'internal_error' ] );
+		}
+
+		// An old Worker, or a stale capability flag after a rollback, answers a stream request
+		// with its normal JSON reply: that is the result.
+		if ( ! $reader->has_events() && is_array( $json_body ) && array_key_exists( 'content', $json_body ) ) {
+			return self::finish_stream( $json_body, $feature, $request['user_id'] );
+		}
+
+		// The connection ended without a terminal event. The Worker may still have billed a
+		// completed upstream call, but there is no result to return, and none is invented.
+		return new WP_Error( 'service_error', __( 'Something went wrong on our side. Please try again in a moment.', 'plume' ) );
+	}
+
+	/**
+	 * Record a finished stream and return its body.
+	 *
+	 * @param array<string, mixed> $body    The `done` body.
+	 * @param string               $feature Feature tag.
+	 * @param int                  $user_id User the call is for.
+	 * @return array<string, mixed>
+	 */
+	private static function finish_stream( array $body, string $feature, int $user_id ): array {
+		self::record_success( $body, $feature, $user_id );
+		return $body;
+	}
+
+	/**
+	 * Build the request: token guard, JSON body and timeout.
+	 *
+	 * @param array<array{role: string, content: string}> $messages Chat message history.
+	 * @param string                                      $feature  Feature tag.
+	 * @param array<string, mixed>                        $options  See chat().
+	 * @param string                                      $provider Provider slug.
+	 * @param bool                                        $stream   Whether to add the `stream` field. Only chat_stream() passes true.
+	 * @return array{token: string, user_id: int, body: string, timeout: int}|WP_Error
+	 */
+	private static function build_request( array $messages, string $feature, array $options, string $provider, bool $stream ): array|WP_Error {
 		$token = SiteRegistration::get_site_token();
 		if ( empty( $token ) ) {
 			// Inline registration risks a loopback deadlock on single-worker setups because
@@ -101,8 +276,6 @@ class ProxyClient {
 			// NOT in that set, so it surfaces immediately instead of being retried.
 			return SiteRegistration::get_unavailable_error();
 		}
-
-		$user_id = get_current_user_id();
 
 		$payload = [
 			'messages' => $messages,
@@ -127,40 +300,50 @@ class ProxyClient {
 		if ( '' !== $surface && self::shares_usage_stats() ) {
 			$payload['surface'] = $surface;
 		}
+		if ( $stream ) {
+			$payload['stream'] = true;
+		}
 
 		$body_json = wp_json_encode( $payload );
 		if ( false === $body_json ) {
 			return new WP_Error( 'json_encode_failed', __( 'Failed to encode request payload.', 'plume' ) );
 		}
 
-		// A client-side setting: deliberately not part of the payload sent to the Worker.
-		$timeout = HttpTimeout::resolve( (int) ( $options['timeout'] ?? 0 ), PLUME_HTTP_TIMEOUT );
+		return [
+			'token'   => (string) $token,
+			'user_id' => get_current_user_id(),
+			'body'    => $body_json,
+			// A client-side setting: deliberately not part of the payload sent to the Worker.
+			'timeout' => HttpTimeout::resolve( (int) ( $options['timeout'] ?? 0 ), PLUME_HTTP_TIMEOUT ),
+		];
+	}
 
-		$response = wp_remote_post(
-			TierConfig::get_proxy_url() . '/v1/chat',
+	/**
+	 * Request headers for /v1/chat.
+	 *
+	 * @param string $token Site token.
+	 * @return array<string, string>
+	 */
+	private static function request_headers( string $token ): array {
+		return array_merge(
 			[
-				'headers' => array_merge(
-					[
-						'Content-Type'  => 'application/json',
-						'Authorization' => 'Bearer ' . $token,
-					],
-					self::stats_headers()
-				),
-				'body'    => $body_json,
-				'timeout' => $timeout,
-			]
+				'Content-Type'  => 'application/json',
+				'Authorization' => 'Bearer ' . $token,
+			],
+			self::stats_headers()
 		);
+	}
 
-		if ( is_wp_error( $response ) ) {
-			if ( HttpTimeout::is_timeout( $response ) ) {
-				return new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message() );
-			}
-			return $response;
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		$body = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
-
+	/**
+	 * Map a Worker failure status to the error the caller sees.
+	 *
+	 * Shared by chat() and chat_stream() so the two cannot drift.
+	 *
+	 * @param int                  $code HTTP status code.
+	 * @param array<string, mixed> $body Decoded JSON body ([] when it was not JSON).
+	 * @return WP_Error|null Null for a 2xx status.
+	 */
+	private static function map_failure( int $code, array $body ): ?WP_Error {
 		if ( 429 === $code ) {
 			// The Worker's site-wide total (#1107): a limit reached by another author shows here too.
 			UsageTracker::record_site_used( $body['used'] ?? null, $body['credits_month'] ?? null );
@@ -203,6 +386,18 @@ class ProxyClient {
 			return new WP_Error( 'service_error', $body['error'] ?? sprintf( __( 'Plume AI - Write and Design returned HTTP %d', 'plume' ), $code ) );
 		}
 
+		return null;
+	}
+
+	/**
+	 * Record what a successful reply cost.
+	 *
+	 * @param array<string, mixed> $body    The reply body (JSON, or a stream's `done`).
+	 * @param string               $feature Feature tag.
+	 * @param int                  $user_id User the call is for.
+	 * @return void
+	 */
+	private static function record_success( array $body, string $feature, int $user_id ): void {
 		// Chat credits are logged once, as an accumulated sum across all agentic-loop
 		// iterations, by ChatRestController::send_message() after the loop completes
 		// (each iteration is billed individually by the Worker; PHP sums what it reports).
@@ -217,7 +412,5 @@ class ProxyClient {
 		if ( isset( $body['credits_used'] ) ) {
 			UsageTracker::record_site_used( $body['credits_used'], $body['credits_month'] ?? null );
 		}
-
-		return $body;
 	}
 }

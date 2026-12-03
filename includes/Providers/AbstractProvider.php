@@ -17,6 +17,7 @@ use Plume\Providers\Streaming\SseParser;
 use Plume\Providers\Streaming\StreamAssembler;
 use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
+use Plume\Tiers\TierManager;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
@@ -129,8 +130,8 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Stream by running a normal completion and emitting its events in one burst.
 	 *
-	 * Used on the managed (proxy) route until that route streams. Emits usage, then
-	 * each tool call's start and arguments, then the text.
+	 * Used on the managed (proxy) route when the Worker does not stream (see managed_streams()).
+	 * Emits usage, then each tool call's start and arguments, then the text.
 	 *
 	 * @since NEXT_VERSION
 	 * @param CompletionRequest $request  The completion request.
@@ -159,6 +160,64 @@ abstract class AbstractProvider implements ProviderInterface {
 			$on_event( StreamEvent::text_delta( $response->content ) );
 		}
 		return $response;
+	}
+
+	/**
+	 * Whether the managed Worker streams `/v1/chat` for this site's tier.
+	 *
+	 * The single gate for the managed streaming route, read by supports_streaming() and
+	 * do_stream() alike. It fails closed: a Worker that does not report `streaming: true` on
+	 * `/v1/config` (an old Worker, a failed fetch, an unregistered site) never gets a stream
+	 * request, so it never sees the `stream` field.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	protected function managed_streams(): bool {
+		return ManagedCatalogue::streaming( TierManager::get_user_tier() );
+	}
+
+	/**
+	 * Stream a request through the managed proxy and build the response from the Worker's `done` body.
+	 *
+	 * Events reach `$on_event` for display only. The response comes from the `done` body, never
+	 * from the streamed events: for Gemini and OpenAI a reply with text and a tool call streams
+	 * text that `done` does not contain, so `done.content` is empty. The attempt is marked
+	 * committed when the first Worker event arrives, so nothing is retried (and billed twice)
+	 * once the stream has started. After a stop there is no `done`; the response is then partial,
+	 * and its tokens and `credits_charged` are estimates.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest  $request        The completion request.
+	 * @param array              $options         Proxy options, as for complete (see ProxyClient::chat()).
+	 * @param string             $fallback_model  Model used when the Worker reports none.
+	 * @param callable           $on_event        Receives each StreamEvent.
+	 * @param StreamControl|null $control         Stop signal and tick hook.
+	 * @return CompletionResponse
+	 * @throws ProviderException When the proxy returns a WP_Error.
+	 */
+	protected function stream_via_proxy( CompletionRequest $request, array $options, string $fallback_model, callable $on_event, ?StreamControl $control ): CompletionResponse {
+		$feature = $request->metadata['feature'] ?? 'chat';
+		$result  = ProxyClient::chat_stream(
+			$request->messages,
+			$feature,
+			$options,
+			$this->get_slug(),
+			$on_event,
+			$control,
+			function (): void {
+				$this->mark_stream_committed();
+			}
+		);
+
+		if ( is_wp_error( $result ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new ProviderException( $result->get_error_message(), $this->get_slug(), 0, [], null, $result->get_error_code() );
+		}
+
+		$worker_model = \sanitize_text_field( $result['model'] ?? '' );
+		$response     = $this->build_proxy_response( $result, '' !== $worker_model ? $worker_model : $fallback_model );
+		return true === ( $result['partial'] ?? false ) ? $response->with_partial() : $response;
 	}
 
 	/**

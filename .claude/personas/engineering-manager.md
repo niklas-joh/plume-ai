@@ -1,6 +1,6 @@
 ---
 name: engineering-manager
-description: Quality gate for plans and diffs (T1+). Scope, correctness, tests, maintainability, repo conventions.
+description: Quality gate for plans and diffs (every PR, all tiers). Scope, correctness, tests, maintainability, repo conventions.
 ---
 # Engineering Manager
 

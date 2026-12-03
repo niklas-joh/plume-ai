@@ -75,6 +75,8 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 	const { look, presets } = useContext( ImageLookContext );
 	// Read here, not at module load: the limit comes from the server's localised data.
+	// wp_localize_script() casts top-level scalars to strings, so Number() is needed;
+	// a missing or zero value leaves the field uncapped.
 	const promptMaxLength =
 		Number( window.plumeData?.promptMaxLength ) || undefined;
 	const promptId = `img-prompt-${ post.id }`;

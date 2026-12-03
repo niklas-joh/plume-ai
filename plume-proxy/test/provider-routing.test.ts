@@ -115,7 +115,7 @@ describe( 'resolveChatRoute (native)', () => {
 		expect( resolveChatRoute( 'claude', 'free', makeCfg() ) ).toMatchObject( {
 			requestedProvider: 'claude',
 			provider: 'claude',
-			model: 'claude-haiku-4-5-20251001',
+			model: 'claude-sonnet-4-6',
 		} );
 	} );
 
@@ -123,7 +123,7 @@ describe( 'resolveChatRoute (native)', () => {
 		expect(
 			resolveChatRoute( 'claude', 'free', makeCfg(), 'claude-opus-4-6' )
 				.model
-		).toBe( 'claude-haiku-4-5-20251001' );
+		).toBe( 'claude-sonnet-4-6' );
 		expect(
 			resolveChatRoute(
 				'claude',
@@ -159,11 +159,11 @@ describe( 'resolveChatRoute (native)', () => {
 // TEMPORARY(#1020): substitution cases. On removal: delete this block and
 // assert a tagged 400 provider_unavailable for a disabled provider instead.
 describe( 'TEMPORARY(#1020) substitution', () => {
-	it( 'substitutes a disabled provider on free with Claude Haiku', () => {
+	it( 'substitutes a disabled provider on free with Claude Sonnet (the tier default)', () => {
 		expect( resolveChatRoute( 'openai', 'free', makeCfg() ) ).toEqual( {
 			requestedProvider: 'openai',
 			provider: 'claude',
-			model: 'claude-haiku-4-5-20251001',
+			model: 'claude-sonnet-4-6',
 			substituted: true,
 		} );
 	} );
@@ -182,7 +182,7 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 	it( 'ignores a non-Claude requested model (OpenAIProvider always sends gpt-6-sol)', () => {
 		expect(
 			resolveChatRoute( 'openai', 'free', makeCfg(), 'gpt-6-sol' ).model
-		).toBe( 'claude-haiku-4-5-20251001' );
+		).toBe( 'claude-sonnet-4-6' );
 		expect(
 			resolveChatRoute( 'openai', 'pro_managed', makeCfg(), 'gpt-6-sol' )
 				.model

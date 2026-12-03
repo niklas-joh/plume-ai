@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
 import { makeCtx, readSse, sseResponse } from './helpers/stream';
 import {
 	FIXTURES,
@@ -205,9 +206,10 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 	);
 
 	// Absolute values already proven for the JSON path in chat-proxy.test.ts.
+	// The Claude rows are the weight-1 figure times the free Claude weight.
 	it.each( [
-		[ 'claude', 'cache_write', 1.125 ],
-		[ 'claude', 'cache_read', 1.1 ],
+		[ 'claude', 'cache_write', 1.125 * FREE_CLAUDE_WEIGHT ],
+		[ 'claude', 'cache_read', 1.1 * FREE_CLAUDE_WEIGHT ],
 		[ 'openai', 'cache_read', 0.11 ],
 		[ 'gemini', 'cache_read', 1.1 ],
 	] as const )(

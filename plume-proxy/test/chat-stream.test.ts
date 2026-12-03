@@ -9,6 +9,7 @@ import { ClaudeAccumulator } from '../src/streaming';
 import { GENERATOR_CREDITS, generatorCancelCreditUnits, rawChatCreditUnits } from '../src/credits';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
 import {
 	makeCtx,
 	readSse,
@@ -484,19 +485,22 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 
 		expect( events.map( ( e ) => e.event ) ).toEqual( [ 'start', 'text', 'text', 'text' ] );
 		expect( calls[ 0 ].signal.aborted ).toBe( true );
-		// (1000 + max(20, 400/4) + 0.1 × 4000) / 2000 = 0.75
-		const expected = rawChatCreditUnits( 1000, 100, 1, {
+		// (1000 + max(20, 400/4) + 0.1 × 4000) × weight / 2000
+		const expected = rawChatCreditUnits( 1000, 100, FREE_CLAUDE_WEIGHT, {
 			provider: 'claude',
 			cacheReadTokens: 4000,
 		} );
-		expect( expected ).toBeCloseTo( 0.75, 10 );
+		expect( expected ).toBeCloseTo(
+			( 1500 * FREE_CLAUDE_WEIGHT ) / 2000,
+			10
+		);
 		expect( await stored( env ) ).toBeCloseTo( expected, 10 );
 		expect( put ).toHaveBeenCalledTimes( 1 );
 		expect( points ).toHaveLength( 1 );
 		expect( points[ 0 ].blobs?.[ 5 ] ).toBe( 'ok' );
 		expect( points[ 0 ].blobs?.[ 6 ] ).toBe( 'cancelled' );
 		expect( points[ 0 ].doubles?.[ 0 ] ).toBe( 200 );
-		expect( points[ 0 ].doubles?.[ 3 ] ).toBe( 1 );
+		expect( points[ 0 ].doubles?.[ 3 ] ).toBe( Math.ceil( expected ) );
 		expect( points[ 0 ].doubles?.[ 7 ] ).toBe( 100 );
 		expect( logs ).toHaveBeenCalledWith( 'stream: cancel settled', expect.objectContaining( { provider: 'claude' } ) );
 	} );
@@ -516,7 +520,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		);
 		await readThenCancel( res, 2 );
 		await flushWaitUntil();
-		expect( await stored( env ) ).toBeCloseTo( rawChatCreditUnits( 10, 50, 1 ), 10 );
+		expect( await stored( env ) ).toBeCloseTo( rawChatCreditUnits( 10, 50, FREE_CLAUDE_WEIGHT ), 10 );
 	} );
 
 	it( 'Gemini: aborts upstream and bills the last cumulative usageMetadata', async () => {

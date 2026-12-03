@@ -166,7 +166,7 @@ describe( '/v1/config default_models', () => {
 
 		const data = await getConfig( env );
 		expect( data.default_models ).toEqual( {
-			claude: 'claude-haiku-4-5-20251001',
+			claude: 'claude-sonnet-4-6',
 			openai: 'gpt-6-luna',
 			gemini: 'gemini-3.1-flash-lite',
 		} );
@@ -321,7 +321,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-haiku-4-5-20251001' ],
+			claude: [ 'claude-sonnet-4-6' ],
 		} );
 	} );
 
@@ -344,6 +344,30 @@ describe( '/v1/config enabled_providers and models', () => {
 		} );
 	} );
 
+	// The SEO feature default (Haiku) lives in the Worker only. /v1/config is
+	// resolved without a feature, so it keeps describing chat.
+	it.each( [
+		[ 'free', [ 'claude-sonnet-4-6' ] ],
+		[
+			'pro_managed',
+			[
+				'claude-haiku-4-5-20251001',
+				'claude-sonnet-4-6',
+				'claude-opus-4-6',
+			],
+		],
+	] as const )(
+		'describes chat for a %s site, not the SEO feature default',
+		async ( tier, claudeModels ) => {
+			const env = makeEnv();
+			await seedSite( env, { tier } );
+
+			const data = await getConfig( env );
+			expect( data.default_models?.claude ).toBe( 'claude-sonnet-4-6' );
+			expect( data.models?.claude ).toEqual( claudeModels );
+		}
+	);
+
 	it( 'lists a provider and its native default once KV enables it', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier: 'free' } );
@@ -355,7 +379,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude', 'gemini' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-haiku-4-5-20251001' ],
+			claude: [ 'claude-sonnet-4-6' ],
 			gemini: [ 'gemini-3.1-flash-lite' ],
 		} );
 		expect( data.default_models?.gemini ).toBe( 'gemini-3.1-flash-lite' );
@@ -378,9 +402,9 @@ describe( '/v1/config enabled_providers and models', () => {
 
 			const data = await getConfig( env );
 			expect( data.default_models ).toEqual( {
-				claude: 'claude-haiku-4-5-20251001',
-				openai: 'claude-haiku-4-5-20251001',
-				gemini: 'claude-haiku-4-5-20251001',
+				claude: 'claude-sonnet-4-6',
+				openai: 'claude-sonnet-4-6',
+				gemini: 'claude-sonnet-4-6',
 			} );
 		} );
 
@@ -415,7 +439,7 @@ describe( '/v1/config enabled_providers and models', () => {
 
 				const data = await getConfig( env );
 				expect( data.default_models?.openai ).toBe(
-					'claude-haiku-4-5-20251001'
+					'claude-sonnet-4-6'
 				);
 			}
 		);

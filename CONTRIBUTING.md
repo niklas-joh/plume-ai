@@ -62,7 +62,7 @@ The trade-off is that your local wp-env (`localhost:8888`) shows **no Add New / 
 
 ### Plume Pro (`plume-pro/`)
 
-The repository holds two plugins: the free plugin at the root (slug `plume`, on WordPress.org) and the Plume Pro add-on in `plume-pro/` (slug `plume-pro`, sold and updated through Freemius). Pro has the header `Requires Plugins: plume`, which WordPress matches against folder names, so locally the free plugin must sit in `plugins/plume`, not `plugins/plume-ai`. Map both with `.wp-env.override.json` (CI writes the same file):
+The repository holds two plugins: the free plugin at the root (slug `plume`, on WordPress.org) and the Plume Pro add-on in `plume-pro/` (slug `plume-pro`, sold and updated through Freemius). The free plugin also carries the Freemius SDK for its own Freemius product (see "Freemius SDK in the free plugin" below). Pro has the header `Requires Plugins: plume`, which WordPress matches against folder names, so locally the free plugin must sit in `plugins/plume`, not `plugins/plume-ai`. Map both with `.wp-env.override.json` (CI writes the same file):
 
 ```json
 {
@@ -89,7 +89,7 @@ Rules for Pro code:
 - Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
 - Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; removing or changing anything needs a new `Api::VERSION_MAJOR`. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
 - Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
-- Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code.
+- The free plugin ships the Freemius SDK only at `vendor/freemius/` (committed by hand, not through Composer) and the Freemius snippet in `plume.php`. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Plume Pro code or a Freemius secret, or Freemius code anywhere else.
 
 Freemius settings are read from `wp-config.php` until the live product exists. Use the sandbox product while developing, and never commit these values:
 
@@ -100,6 +100,24 @@ define( 'PLUME_PRO_FS_SECRET_KEY', 'sk_...' ); // Development only; turns on san
 ```
 
 Without them, Plume Pro still boots next to Plume AI but does not start the Freemius SDK. With them, the licence activation screen opens at `wp-admin/admin.php?page=plume-pro` (a page without a menu item), and after activation the Account page appears under the Plume AI menu.
+
+### Freemius SDK in the free plugin
+
+The free plugin starts the Freemius SDK from `plume.php`, using the snippet Freemius generated for the product. The SDK itself is committed at `vendor/freemius/`:
+
+- Provenance: Freemius SDK 2.13.5, tag `2.13.5`, commit `0875c4e`, with `README.md` removed (it contains a sample secret key, which the zip guard and secret scanners would flag). No SDK file is edited.
+- It is not a Composer dependency, so `composer audit` and Dependabot cannot see it. The root `.gitignore` ignores the children of `vendor/` and re-includes `vendor/freemius`, so `git status` shows every file of an upgrade. The SDK also exists in `plume-pro/composer.json` (the same pin) because Plume Pro installs its own copy; the free plugin needs the committed one because the snippet requires `vendor/freemius/start.php`.
+- CI caches of `vendor` exclude `vendor/freemius` (`!vendor/freemius`), so a restored cache never puts an old SDK over the checkout. Keep that line in every `actions/cache` step that caches `vendor`.
+- The repo copy of `plume.php` is the premium flavoured variant (`is_premium` and `is_premium_only` are true, plus the `wp_org_gatekeeper` line), so the premium flow can be tested from this branch. The WordPress.org zip is built from it: `bin/build-wporg.sh` rewrites only the shipped copy (it removes the gatekeeper line, turns both flags off and passes `false` to `set_basename`), and `bin/check-wporg-zip.sh` fails the zip if any of those reach it.
+
+To upgrade the SDK:
+
+1. Clone the new tag of `https://github.com/Freemius/wordpress-sdk`, then run `git archive HEAD | tar -x -C vendor/freemius` into an emptied `vendor/freemius`.
+2. Delete `vendor/freemius/README.md`.
+3. Bump the SDK pin in `plume-pro/composer.json` and its lock file to the same version, update the provenance line above, and run `bats tests/shell/check-wporg-zip.bats`, `bash bin/build-wporg.sh --skip-build`, `bash bin/check-wporg-zip.sh dist/plume-*.zip` and PHPStan.
+4. Bump nothing else by hand.
+
+The Freemius secret key and the developer constants used for local testing live only in a developer's own `wp-config.php`. Never put them in a committed file, an issue, a pull request or a commit message.
 
 ## Running Checks Locally
 
@@ -218,7 +236,7 @@ When you open a PR against `main`, two workflows run:
 - E2E Playwright tests (runs on `ubuntu-latest` via wp-env)
 - PR screenshots: desktop and phone screenshots of changed screens, posted as a PR comment (review aid, never fails the PR; see "PR screenshots (review aid)" above)
 - PHP integration tests in two cells: `free` and `free+pro` (wp-env with the mappings above). The `free+pro` cell also checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
-- WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code
+- WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro code or a Freemius secret, or Freemius code outside `vendor/freemius`
 
 `ci.yml` also runs Plume Pro's PHPCS, its unit and contract tests, and the same tests against the latest released Plume AI.
 

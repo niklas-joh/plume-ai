@@ -6,6 +6,10 @@ import worker from '../src/index';
 import { makeCounterNamespace } from './helpers/counter-mock';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import {
+	freeClaudeTokensFor,
+	rawFreeClaudeUnits,
+} from './helpers/free-claude-weight';
 import { MONTHLY_CREDIT_LIMITS } from '../src/credits';
 import { usageKey } from '../src/usageBreakdown';
 import type { Env, SiteRecord } from '../src/types';
@@ -113,7 +117,7 @@ function counterOf( env: Env ) {
 describe( 'chat with the Durable Object counter', () => {
 	it( 'charges the counter and leaves the KV usage key alone', async () => {
 		const env = await makeCounterEnv();
-		stubClaude( 2400 ); // 1.2 credits
+		stubClaude( freeClaudeTokensFor( 1.2 ) ); // 1.2 credits at the free Claude weight
 		const put = vi.spyOn( env.USAGE_KV, 'put' );
 
 		const response = await worker.fetch( chat(), env, makeCtx() );
@@ -130,7 +134,8 @@ describe( 'chat with the Durable Object counter', () => {
 
 	it( 'charges every call in a burst, so the credits add up exactly', async () => {
 		const env = await makeCounterEnv();
-		stubClaude( 500 ); // 0.25 credits each, exact in binary
+		stubClaude( 500 ); // 500 x the free weight / 2,000 credits each, exact in binary
+		const expectedTotal = 40 * rawFreeClaudeUnits( 500 );
 
 		const responses = await Promise.all(
 			Array.from( { length: 40 }, () => worker.fetch( chat(), env, makeCtx() ) )
@@ -140,16 +145,16 @@ describe( 'chat with the Durable Object counter', () => {
 		) ) as Array< { credits_charged: number } >;
 
 		const total = await counterOf( env ).read( TOKEN, MONTH );
-		expect( total ).toBe( 10 ); // 40 x 0.25
+		expect( total ).toBe( expectedTotal );
 		expect(
 			bodies.reduce( ( sum, b ) => sum + b.credits_charged, 0 )
-		).toBe( 10 );
+		).toBe( expectedTotal );
 	} );
 
 	it( 'carries on from the total KV already held before the switch', async () => {
 		const env = await makeCounterEnv();
 		await env.USAGE_KV.put( usageKey( TOKEN, MONTH ), '41.5' );
-		stubClaude( 1200 ); // 0.6 credits
+		stubClaude( freeClaudeTokensFor( 0.6 ) ); // 0.6 credits
 
 		const response = await worker.fetch( chat(), env, makeCtx() );
 
@@ -216,7 +221,7 @@ describe( 'chat with the Durable Object counter', () => {
 
 	it( 'uses KV when USAGE_BACKEND is kv, even with the binding present', async () => {
 		const env = await makeCounterEnv( { USAGE_BACKEND: 'kv' } );
-		stubClaude( 2400 );
+		stubClaude( freeClaudeTokensFor( 1.2 ) );
 		const get = vi.spyOn( env.USAGE_COUNTER!, 'get' );
 
 		const response = await worker.fetch( chat(), env, makeCtx() );
@@ -232,7 +237,7 @@ describe( 'chat with the Durable Object counter', () => {
 describe( 'other readers and writers with the Durable Object counter', () => {
 	it( 'serves /v1/usage-breakdown from the counter', async () => {
 		const env = await makeCounterEnv();
-		stubClaude( 2400 );
+		stubClaude( freeClaudeTokensFor( 1.2 ) );
 		await worker.fetch( chat(), env, makeCtx() );
 
 		const response = await worker.fetch(

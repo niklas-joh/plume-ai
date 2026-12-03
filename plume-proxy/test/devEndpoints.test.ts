@@ -382,8 +382,9 @@ describe( '/dev/set-usage', () => {
 			makeCtx()
 		);
 		expect( res.status ).toBe( 200 );
-		// Only the dev auth read of `site:`; no read of the usage key.
-		expect( get ).toHaveBeenCalledTimes( 1 );
+		// Only the dev auth reads (`site:` and `config:blocklist`); no read of the usage key.
+		expect( get ).toHaveBeenCalledTimes( 2 );
+		expect( get ).not.toHaveBeenCalledWith( key );
 		expect( getWithMetadata ).not.toHaveBeenCalled();
 		expect( put ).toHaveBeenCalledTimes( 1 );
 		expect( put ).toHaveBeenCalledWith( key, '80', {

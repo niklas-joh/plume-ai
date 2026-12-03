@@ -39,6 +39,14 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	EVENTS_INSTALL_LIMITER?: RateLimit;
+	/**
+	 * Burst limiter for site registration, keyed on scope and client IP. Optional: absent or failing means allow.
+	 */
+	REGISTRATION_IP_LIMITER?: RateLimit;
+	/**
+	 * Burst limiter for site registration, keyed on scope and network (ASN). Optional: absent or failing means allow.
+	 */
+	REGISTRATION_ASN_LIMITER?: RateLimit;
 	ANTHROPIC_API_KEY: string;
 	OPENAI_API_KEY: string;
 	GEMINI_API_KEY: string;

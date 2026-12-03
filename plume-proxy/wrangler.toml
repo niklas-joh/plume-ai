@@ -66,6 +66,26 @@ namespace_id = "1102"
   limit = 30
   period = 60
 
+# Burst brakes for site registration (GET /activation-challenge and POST /register):
+# in memory at the edge, no KV writes. Cloudflare only allows a 10 or 60 second period, and
+# counts are per location, so these slow a fast burst; they are not hourly quotas. The hourly
+# KV caps in registration.ts still apply. Namespace IDs must be unique per account.
+[[ratelimits]]
+name = "REGISTRATION_IP_LIMITER"
+namespace_id = "1103"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[ratelimits]]
+name = "REGISTRATION_ASN_LIMITER"
+namespace_id = "1104"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
 # Secrets (set via CLI — never commit values):
 # wrangler secret put ANTHROPIC_API_KEY
 # wrangler secret put OPENAI_API_KEY
@@ -157,6 +177,22 @@ namespace_id = "1201"
 [[env.dev.ratelimits]]
 name = "EVENTS_INSTALL_LIMITER"
 namespace_id = "1202"
+
+  [env.dev.ratelimits.simple]
+  limit = 30
+  period = 60
+
+[[env.dev.ratelimits]]
+name = "REGISTRATION_IP_LIMITER"
+namespace_id = "1203"
+
+  [env.dev.ratelimits.simple]
+  limit = 10
+  period = 60
+
+[[env.dev.ratelimits]]
+name = "REGISTRATION_ASN_LIMITER"
+namespace_id = "1204"
 
   [env.dev.ratelimits.simple]
   limit = 30

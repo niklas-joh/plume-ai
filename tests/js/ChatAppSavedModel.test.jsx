@@ -10,7 +10,10 @@
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import ChatApp from '../../src/admin/components/Chat/ChatApp';
+import ChatApp, {
+	STORAGE_KEY_PROVIDER,
+	STORAGE_KEY_MODEL,
+} from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
 
 jest.mock( '@wordpress/element', () => ( {
@@ -21,9 +24,6 @@ jest.mock(
 	'lucide-react',
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
-
-const PROVIDER_KEY = 'plume-selected-provider';
-const MODEL_KEY = 'plume-selected-model';
 
 const PROVIDERS = [
 	{
@@ -136,8 +136,8 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 	} );
 
 	it( 'restores a saved provider and model after a reload and keeps them stored', async () => {
-		window.localStorage.setItem( PROVIDER_KEY, 'gemini' );
-		window.localStorage.setItem( MODEL_KEY, 'gemini-3.6-flash' );
+		window.localStorage.setItem( STORAGE_KEY_PROVIDER, 'gemini' );
+		window.localStorage.setItem( STORAGE_KEY_MODEL, 'gemini-3.6-flash' );
 		mockApi( PROVIDERS );
 
 		await mount();
@@ -149,8 +149,8 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 		expect(
 			container.querySelector( 'select[aria-label="Model"]' ).value
 		).toBe( 'gemini-3.6-flash' );
-		expect( window.localStorage.getItem( PROVIDER_KEY ) ).toBe( 'gemini' );
-		expect( window.localStorage.getItem( MODEL_KEY ) ).toBe(
+		expect( window.localStorage.getItem( STORAGE_KEY_PROVIDER ) ).toBe( 'gemini' );
+		expect( window.localStorage.getItem( STORAGE_KEY_MODEL ) ).toBe(
 			'gemini-3.6-flash'
 		);
 
@@ -161,8 +161,8 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 	} );
 
 	it( 'keeps a saved model that is not offered, uses the default and sends no model', async () => {
-		window.localStorage.setItem( PROVIDER_KEY, 'claude' );
-		window.localStorage.setItem( MODEL_KEY, 'claude-haiku-4-5' );
+		window.localStorage.setItem( STORAGE_KEY_PROVIDER, 'claude' );
+		window.localStorage.setItem( STORAGE_KEY_MODEL, 'claude-haiku-4-5' );
 		mockApi( PROVIDERS );
 
 		await mount();
@@ -174,8 +174,8 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 		expect(
 			container.querySelector( 'select[aria-label="Model"]' ).value
 		).toBe( '' );
-		expect( window.localStorage.getItem( PROVIDER_KEY ) ).toBe( 'claude' );
-		expect( window.localStorage.getItem( MODEL_KEY ) ).toBe(
+		expect( window.localStorage.getItem( STORAGE_KEY_PROVIDER ) ).toBe( 'claude' );
+		expect( window.localStorage.getItem( STORAGE_KEY_MODEL ) ).toBe(
 			'claude-haiku-4-5'
 		);
 
@@ -185,14 +185,14 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 	} );
 
 	it( 'keeps a saved provider that is not offered and uses the plugin default', async () => {
-		window.localStorage.setItem( PROVIDER_KEY, 'openai' );
-		window.localStorage.setItem( MODEL_KEY, 'gpt-5' );
+		window.localStorage.setItem( STORAGE_KEY_PROVIDER, 'openai' );
+		window.localStorage.setItem( STORAGE_KEY_MODEL, 'gpt-5' );
 		mockApi( PROVIDERS );
 
 		await mount();
 
-		expect( window.localStorage.getItem( PROVIDER_KEY ) ).toBe( 'openai' );
-		expect( window.localStorage.getItem( MODEL_KEY ) ).toBe( 'gpt-5' );
+		expect( window.localStorage.getItem( STORAGE_KEY_PROVIDER ) ).toBe( 'openai' );
+		expect( window.localStorage.getItem( STORAGE_KEY_MODEL ) ).toBe( 'gpt-5' );
 
 		await send( 'Hi there' );
 		expect( posted[ 0 ].provider ).toBe( 'claude' );
@@ -200,8 +200,8 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 	} );
 
 	it( 'restores a saved model once it is offered again', async () => {
-		window.localStorage.setItem( PROVIDER_KEY, 'claude' );
-		window.localStorage.setItem( MODEL_KEY, 'claude-haiku-4-5' );
+		window.localStorage.setItem( STORAGE_KEY_PROVIDER, 'claude' );
+		window.localStorage.setItem( STORAGE_KEY_MODEL, 'claude-haiku-4-5' );
 		mockApi( PROVIDERS );
 		await mount();
 		act( () => {
@@ -241,8 +241,8 @@ describe( 'ChatApp saved model choice (real localStorage)', () => {
 			'gemini-3.6-flash'
 		);
 
-		expect( window.localStorage.getItem( PROVIDER_KEY ) ).toBe( 'gemini' );
-		expect( window.localStorage.getItem( MODEL_KEY ) ).toBe(
+		expect( window.localStorage.getItem( STORAGE_KEY_PROVIDER ) ).toBe( 'gemini' );
+		expect( window.localStorage.getItem( STORAGE_KEY_MODEL ) ).toBe(
 			'gemini-3.6-flash'
 		);
 	} );

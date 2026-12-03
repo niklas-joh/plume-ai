@@ -74,7 +74,8 @@ class SiteRegistration {
 	 * Worker-reported verification-failure reasons treated as permanent —
 	 * retrying will never succeed until the admin fixes the underlying
 	 * condition. Mirrors plume-proxy/src/types.ts::VerificationFailureReason
-	 * minus 'timeout' and 'http_error', which stay transient.
+	 * minus 'timeout' and 'http_error', which stay transient, plus
+	 * 'site_blocked', the Worker's refusal in plume-proxy/src/blocklist.ts.
 	 *
 	 * @since 1.13.3
 	 * @var string[]
@@ -84,6 +85,7 @@ class SiteRegistration {
 		'tls_error',
 		'http_unauthorized',
 		'http_forbidden',
+		'site_blocked',
 	];
 
 	private const TRANSIENT_BACKOFF = 'plume_reg_backoff';
@@ -286,6 +288,8 @@ class SiteRegistration {
 				return __( 'Plume AI - Write and Design could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall.', 'plume' );
 			case 'http_forbidden':
 				return __( 'Plume AI - Write and Design could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint.', 'plume' );
+			case 'site_blocked':
+				return __( 'Plume AI - Write and Design is not available for this site. If you think this is a mistake, please contact Plume support.', 'plume' );
 			default:
 				return __( 'Plume AI - Write and Design could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own.', 'plume' );
 		}

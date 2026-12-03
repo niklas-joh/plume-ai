@@ -51,7 +51,7 @@ class PrivacyPolicyTest extends TestCase {
 		$this->assertStringContainsString( '<a href="https://wpaimind.com/privacy-policy">', $captured[1] );
 		$this->assertStringContainsString( 'Share usage statistics with Plume', $captured[1] );
 		$this->assertStringContainsString( 'Share managed-service request statistics', $captured[1] );
-		$this->assertStringContainsString( "The site's IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but it is not recorded in the usage statistics.", $captured[1] );
+		$this->assertStringContainsString( "The site's IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics.", $captured[1] );
 		$this->assertSame( 4, substr_count( $captured[1], '<p>' ) );
 	}
 

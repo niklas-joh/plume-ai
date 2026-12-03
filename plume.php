@@ -25,6 +25,12 @@ if ( function_exists( 'plume_fs' ) ) {
 	// A second copy of the plugin (free and paid) is loading: let Freemius deactivate the free one.
 	plume_fs()->set_basename( true, __FILE__ );
 } else {
+	// Verify TLS for every Freemius request: the SDK defaults to not verifying it and can fall back to plain HTTP.
+	if ( ! defined( 'FS_SDK__SSLVERIFY' ) ) {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- The constant name is fixed by the Freemius SDK.
+		define( 'FS_SDK__SSLVERIFY', true );
+	}
+
 	/**
 	 * DO NOT REMOVE THIS IF, IT IS ESSENTIAL FOR THE
 	 * `function_exists` CALL ABOVE TO PROPERLY WORK.

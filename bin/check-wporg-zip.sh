@@ -92,10 +92,34 @@ check_signature "'plume-pro'"
 check_signature "(^|[^A-Za-z0-9_])sk_[^'\"[:space:]]{20,}"
 check_signature "['\"]secret_key['\"][[:space:]]*=>[[:space:]]*['\"][^'\"]+['\"]"
 
-# Premium flavoured settings: the repo plume.php carries them, the free zip must not.
+# Premium flavoured settings: the repo plume.php carries them, the free zip must not. Line based
+# over the whole zip, with either quote style and any case of true; plume.php is checked again below
+# on its whitespace-collapsed text, so a reformatted snippet cannot slip through.
 check_signature 'wp_org_gatekeeper'
-check_signature "'is_premium(_only)?'[[:space:]]*=>[[:space:]]*true"
-check_signature 'set_basename\([[:space:]]*true'
+check_signature "['\"]is_premium(_only)?['\"][[:space:]]*=>[[:space:]]*[Tt][Rr][Uu][Ee]"
+check_signature 'set_basename\([[:space:]]*[Tt][Rr][Uu][Ee]'
+
+# plume.php fails closed: collapse all whitespace and newlines so a key and its value on separate
+# lines still match, refuse any premium setting, and require the free settings to be present.
+if [[ -f "$MAIN_FILE" ]] && grep -q 'fs_dynamic_init' "$MAIN_FILE"; then
+    MAIN_FLAT="$(tr -s '[:space:]' ' ' < "$MAIN_FILE")"
+    for flag in is_premium is_premium_only; do
+        if grep -qiE "['\"]${flag}['\"][[:space:]]*=>[[:space:]]*true" <<<"$MAIN_FLAT"; then
+            echo "check-wporg-zip: premium flag '${flag}' is true in plume.php." >&2
+            FAILED=1
+        elif ! grep -qiE "['\"]${flag}['\"][[:space:]]*=>[[:space:]]*false" <<<"$MAIN_FLAT"; then
+            echo "check-wporg-zip: premium flag '${flag}' is not set to false in plume.php." >&2
+            FAILED=1
+        fi
+    done
+    if grep -qiE 'set_basename\([[:space:]]*true' <<<"$MAIN_FLAT"; then
+        echo "check-wporg-zip: plume.php still calls set_basename with true." >&2
+        FAILED=1
+    elif ! grep -qiE 'set_basename\([[:space:]]*false' <<<"$MAIN_FLAT"; then
+        echo "check-wporg-zip: plume.php does not call set_basename with false." >&2
+        FAILED=1
+    fi
+fi
 
 if [[ "$FAILED" -ne 0 ]]; then
     echo "check-wporg-zip: FAILED, $ZIP contains Plume Pro code, a Freemius secret, premium settings or Freemius code outside vendor/freemius." >&2

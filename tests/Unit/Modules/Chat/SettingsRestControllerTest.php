@@ -42,6 +42,53 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertContains( 'plume/v1/settings', $registered );
     }
 
+    /**
+     * T38: the POST entry restricts image_provider to the native provider slugs.
+     *
+     * The enum is asserted against ProviderFactory::NATIVE_PROVIDERS rather than a
+     * literal list, so the constant stays the single source of truth. Widening this
+     * one assertion is the only change a later phase is permitted to make to this
+     * test: it is not an assertion written here and inverted there.
+     *
+     * The absence of a `default` key is asserted too. save_settings() guards on
+     * null !== $image_provider, so a default would make the parameter always present
+     * and overwrite plume_image_provider on every unrelated save.
+     */
+    public function test_settings_post_route_restricts_image_provider_to_native_slugs(): void {
+        $args = null;
+        Functions\when( 'register_rest_route' )->alias(
+            function( $ns, $route, $options ) use ( &$args ) {
+                if ( '/settings' === $route ) {
+                    foreach ( $options as $endpoint ) {
+                        if ( \WP_REST_Server::CREATABLE === $endpoint['methods'] ) {
+                            $args = $endpoint['args'] ?? [];
+                        }
+                    }
+                }
+            }
+        );
+        Functions\when( 'get_option' )->justReturn( [] );
+
+        ( new SettingsRestController() )->register_routes();
+
+        $this->assertIsArray( $args, 'The POST /settings entry must declare args.' );
+        $this->assertSame( 'string', $args['image_provider']['type'] ?? null );
+        $this->assertSame(
+            \Plume\Providers\ProviderFactory::NATIVE_PROVIDERS,
+            $args['image_provider']['enum'] ?? null
+        );
+        $this->assertArrayNotHasKey(
+            'default',
+            $args['image_provider'],
+            'A default would overwrite plume_image_provider on every unrelated save.'
+        );
+        $this->assertArrayNotHasKey(
+            'sanitize_callback',
+            $args['image_provider'],
+            'A sanitize_callback would silently disable the enum: core injects rest_parse_request_arg only when one is absent.'
+        );
+    }
+
     // ── GET /settings — masked keys ───────────────────────────────────────────
 
     public function test_get_settings_returns_masked_keys_when_set(): void {

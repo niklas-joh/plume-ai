@@ -15,6 +15,7 @@ test-results/
 .claude/worktrees/
 .artifacts/
 plume-proxy/.wrangler/
+plume-proxy/.dev.vars*
 
 # wp-env
 .wp-env/

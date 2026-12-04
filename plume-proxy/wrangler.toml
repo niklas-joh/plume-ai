@@ -32,10 +32,21 @@ preview_id = "38975852f1bc4c838da456ea9a21e789"
 name = "USAGE_COUNTER"
 class_name = "UsageCounter"
 
+# New-site caps for registration: per client IP an hour and overall per UTC day.
+# One global object; it fails closed (new sites get 503) if unavailable.
+[[durable_objects.bindings]]
+name = "REGISTRATION_QUOTA"
+class_name = "RegistrationQuota"
+
 # Migrations are not inherited by environments, so [env.dev] repeats this.
+# Append new tags only: never edit, reorder or remove an applied tag.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["UsageCounter"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["RegistrationQuota"]
 
 [[analytics_engine_datasets]]
 binding = "PLUME_METRICS"
@@ -68,10 +79,9 @@ namespace_id = "1102"
 
 # Burst brakes for site registration (GET /activation-challenge and POST /register):
 # in memory at the edge, no KV writes. Cloudflare only allows a 10 or 60 second period, and
-# counts are per location, so these slow a fast burst; they are not hourly quotas. The hourly
-# KV cap on new registrations in registration.ts still applies (and the KV challenge counter when no signing secret is set). Namespace IDs must be unique per account.
-# The network (ASN) limit is 150 because one web host can legitimately send many sites' first
-# registrations at once; the per-IP limit stays at 10.
+# counts are per location, so these slow a fast burst; they are not hourly quotas. The exact
+# new-site caps live in the REGISTRATION_QUOTA Durable Object. Namespace IDs must be unique
+# per account.
 [[ratelimits]]
 name = "REGISTRATION_IP_LIMITER"
 namespace_id = "1103"
@@ -85,7 +95,16 @@ name = "REGISTRATION_ASN_LIMITER"
 namespace_id = "1104"
 
   [ratelimits.simple]
-  limit = 150
+  limit = 300
+  period = 60
+
+# New sites per client IP, checked only after a new site has verified.
+[[ratelimits]]
+name = "REGISTRATION_NEW_SITE_LIMITER"
+namespace_id = "1105"
+
+  [ratelimits.simple]
+  limit = 2
   period = 60
 
 # Secrets (set via CLI — never commit values):
@@ -95,12 +114,10 @@ namespace_id = "1104"
 # wrangler secret put LS_WEBHOOK_SECRET            ← must match LemonSqueezy webhook signing secret
 # wrangler secret put LS_PRO_MONTHLY_VARIANT_ID    ← LemonSqueezy: Products → Plume Pro → Variants
 # wrangler secret put LS_PRO_ANNUAL_VARIANT_ID     ← LemonSqueezy: Products → Plume Pro → Variants
+# wrangler secret put REGISTRATION_CHALLENGE_SECRET ← openssl rand -hex 32; signs registration
+#                                                    challenges. Missing: registration answers 503
 # PROXY_SIGNATURE_SECRET is no longer used — can be deleted:
 # wrangler secret delete PROXY_SIGNATURE_SECRET
-#
-# Registration challenges are signed, not stored (no KV writes). Without this secret the Worker
-# falls back to the old KV challenges and logs challenge_signing_secret_missing once per isolate.
-# wrangler secret put REGISTRATION_CHALLENGE_SECRET    (random, at least 32 characters, e.g. openssl rand -hex 32; use a different value per environment)
 #
 # Freemius (Plume Pro). Secrets, set per environment, never committed:
 # wrangler secret put FREEMIUS_SECRET_KEY    (Plume Pro product secret key; signs webhooks)
@@ -118,6 +135,9 @@ USAGE_BACKEND = "kv"
 FREEMIUS_MODE = "shadow"
 # Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
 # FREEMIUS_PRODUCT_ID = ""
+# New sites allowed per UTC day across all callers (RegistrationQuota). Raise it without a
+# code change. REGISTRATION_ALLOW_PRIVATE_HOSTS belongs in .dev.vars only, never here.
+REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 
 # ── Dev environment ───────────────────────────────────────────────────────────
 # Deployed separately as "plume-proxy-dev" — exposes /dev/* endpoints.
@@ -151,6 +171,7 @@ FREEMIUS_MODE = "shadow"
 # Sandbox events are accepted on the dev Worker only.
 FREEMIUS_ACCEPT_SANDBOX = "1"
 # FREEMIUS_PRODUCT_ID = ""
+REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 
 [[env.dev.kv_namespaces]]
 binding = "USAGE_KV"
@@ -160,9 +181,17 @@ id = "46d46fc066354b3a946fd734bca7eb1a"
 name = "USAGE_COUNTER"
 class_name = "UsageCounter"
 
+[[env.dev.durable_objects.bindings]]
+name = "REGISTRATION_QUOTA"
+class_name = "RegistrationQuota"
+
 [[env.dev.migrations]]
 tag = "v1"
 new_sqlite_classes = ["UsageCounter"]
+
+[[env.dev.migrations]]
+tag = "v2"
+new_sqlite_classes = ["RegistrationQuota"]
 
 [[env.dev.analytics_engine_datasets]]
 binding = "PLUME_METRICS"
@@ -202,5 +231,13 @@ name = "REGISTRATION_ASN_LIMITER"
 namespace_id = "1204"
 
   [env.dev.ratelimits.simple]
-  limit = 150
+  limit = 300
+  period = 60
+
+[[env.dev.ratelimits]]
+name = "REGISTRATION_NEW_SITE_LIMITER"
+namespace_id = "1205"
+
+  [env.dev.ratelimits.simple]
+  limit = 2
   period = 60

@@ -7,6 +7,7 @@ import {
 } from '../src/registration';
 import { BLOCKLIST_KEY } from '../src/blocklist';
 import { makeEnv } from './helpers/kv-mock';
+import { stubVerifyFetch, testChallenge } from './helpers/verify-fetch';
 import type { Env, SiteRecord } from '../src/types';
 
 afterEach( () => {
@@ -14,7 +15,8 @@ afterEach( () => {
 	vi.unstubAllGlobals();
 } );
 
-const CHALLENGE = 'a'.repeat( 64 );
+// Valid for five minutes, far longer than this file runs.
+const CHALLENGE = await testChallenge();
 
 function registerRequest(
 	siteUrl: string,
@@ -50,17 +52,10 @@ function challengeRequest( cf?: Record< string, unknown > ): Request {
 async function envWithBlocklist( domains: string[] ): Promise< Env > {
 	const env = makeEnv();
 	await env.USAGE_KV.put( BLOCKLIST_KEY, JSON.stringify( { domains } ) );
-	await env.USAGE_KV.put( `challenge:${ CHALLENGE }`, '1' );
 	return env;
 }
 
-function stubFetchOk() {
-	const fetchMock = vi
-		.fn()
-		.mockResolvedValue( new Response( '{}', { status: 200 } ) );
-	vi.stubGlobal( 'fetch', fetchMock );
-	return fetchMock;
-}
+const stubFetchOk = () => stubVerifyFetch();
 
 function withMetrics( env: Env ) {
 	const points: AnalyticsEngineDataPoint[] = [];
@@ -113,10 +108,6 @@ describe( '/register blocklist', () => {
 		expect( fetchMock ).not.toHaveBeenCalled();
 		expect( put ).not.toHaveBeenCalled();
 		expect( del ).not.toHaveBeenCalled();
-		// The challenge is not consumed.
-		expect( await env.USAGE_KV.get( `challenge:${ CHALLENGE }` ) ).toBe(
-			'1'
-		);
 	} );
 
 	it( 'refuses a subdomain of a listed host', async () => {
@@ -132,9 +123,10 @@ describe( '/register blocklist', () => {
 		} );
 	} );
 
-	it( 'checks the list before the challenge, so a probe needs no valid challenge', async () => {
+	it( 'checks the challenge before the list, so a junk probe costs no KV read and no fetch', async () => {
 		const env = await envWithBlocklist( [ 'secret-archive.ru' ] );
-		stubFetchOk();
+		const fetchMock = stubFetchOk();
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
 		const req = new Request( 'https://worker.example.com/register', {
 			method: 'POST',
 			body: JSON.stringify( {
@@ -144,9 +136,12 @@ describe( '/register blocklist', () => {
 			headers: { 'CF-Connecting-IP': '203.0.113.7' },
 		} );
 		const res = await handleRegistration( req, env );
-		expect( ( await res.json() ) as { reason: string } ).toMatchObject( {
-			reason: 'site_blocked',
+		expect( res.status ).toBe( 403 );
+		expect( await res.json() ).toEqual( {
+			error: 'Invalid or expired challenge',
 		} );
+		expect( get ).not.toHaveBeenCalled();
+		expect( fetchMock ).not.toHaveBeenCalled();
 	} );
 
 	it( 'does not return an existing token for a listed host (no idempotent bypass)', async () => {
@@ -166,10 +161,10 @@ describe( '/register blocklist', () => {
 		expect( await res.text() ).not.toContain( 'oldtoken' );
 	} );
 
-	it( 'still registers localhost and a public staging URL against an unrelated list', async () => {
+	it( 'still registers two unrelated public hosts against the list', async () => {
 		for ( const url of [
-			'http://localhost:8080',
-			'https://staging4.blog.example.eu',
+			'https://blog.example.eu',
+			'https://shop.example.org/wp',
 		] ) {
 			const env = await envWithBlocklist( [ 'secret-archive.ru' ] );
 			stubFetchOk();
@@ -178,9 +173,24 @@ describe( '/register blocklist', () => {
 		}
 	} );
 
+	it( 'answers localhost with network_error before the list is read', async () => {
+		const env = await envWithBlocklist( [ 'secret-archive.ru' ] );
+		const fetchMock = stubFetchOk();
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
+		const res = await handleRegistration(
+			registerRequest( 'http://localhost:8080' ),
+			env
+		);
+		expect( res.status ).toBe( 403 );
+		expect( ( await res.json() ) as { reason: string } ).toMatchObject( {
+			reason: 'network_error',
+		} );
+		expect( get ).not.toHaveBeenCalled();
+		expect( fetchMock ).not.toHaveBeenCalled();
+	} );
+
 	it( 'works as before when no list exists', async () => {
 		const env = makeEnv();
-		await env.USAGE_KV.put( `challenge:${ CHALLENGE }`, '1' );
 		stubFetchOk();
 		const res = await handleRegistration(
 			registerRequest( 'https://good.example.com' ),

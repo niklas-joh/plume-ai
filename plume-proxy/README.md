@@ -26,13 +26,19 @@ npx wrangler kv namespace create USAGE_KV --preview
 
 # 4. Set secrets (never commit these values)
 npx wrangler secret put ANTHROPIC_API_KEY
+# Signs registration challenges; see "Registration limits" below.
+openssl rand -hex 32   # paste the output at the prompt
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET
 # Note: no PLUME_PROXY_SECRET wrangler secret is needed — HMAC signing uses a
 # per-site rotating secret that is generated on first registration and stored in KV.
 
 # 5. Type-check
 npm run typecheck
 
-# 6. Local development
+# 6. Local development. Wrangler reads secrets and vars from plume-proxy/.dev.vars
+#    (gitignored), for example:
+#      REGISTRATION_CHALLENGE_SECRET=<64 hex characters>
+#      REGISTRATION_ALLOW_PRIVATE_HOSTS=1
 npm run dev
 
 # 7. Deploy
@@ -125,9 +131,11 @@ the same `USAGE_KV` namespace as `config:models`:
 How it works:
 
 - **At registration** (`POST /register`) a listed site is refused with HTTP **403**
-  `{ "error": "Registration refused", "reason": "site_blocked" }`. The check runs before the
-  challenge lookup, before the Worker fetches the site, before the "already registered" shortcut
-  and before any KV write. The plugin relies on the 403 status and the `site_blocked` reason.
+  `{ "error": "Registration refused", "reason": "site_blocked" }`. The check runs right after
+  the signed challenge is checked (which needs no KV), and before the Worker fetches the site,
+  before the "already registered" shortcut and before any KV write. A request with a junk
+  challenge is refused first, with `Invalid or expired challenge` and no KV read. The plugin
+  relies on the 403 status and the `site_blocked` reason.
 - **On every authenticated request** a listed site gets the normal `401 Unauthorised`, so the
   plugin drops its token and tries to register again, which is then refused as above.
 - **Nothing is deleted.** The site record, its `site_url:` key and its usage stay. Remove the
@@ -168,13 +176,15 @@ npx wrangler kv key delete "config:blocklist" --binding USAGE_KV --remote
 > **`put` replaces the whole value.** Read the current list first and repeat every entry you want
 > to keep. Never paste a site record or a site token into the list. Keep the list short: it is parsed on every authenticated request.
 
-**Smoke test after every edit**, in each environment you changed. It needs no real challenge,
-because the blocklist check comes first:
+**Smoke test after every edit**, in each environment you changed. It needs a real challenge,
+because the challenge is checked before the list (fetching one costs no KV):
 
 ```bash
-curl -s -i -X POST https://plume-proxy-dev.plumewp.workers.dev/register \
+WORKER=https://plume-proxy-dev.plumewp.workers.dev
+TOKEN=$(curl -s "$WORKER/activation-challenge" | jq -r .challenge)
+curl -s -i -X POST "$WORKER/register" \
   -H 'Content-Type: application/json' \
-  -d '{"site_url":"https://secret-archive.ru","challenge_token":"x"}'
+  -d "{\"site_url\":\"https://secret-archive.ru\",\"challenge_token\":\"$TOKEN\"}"
 # expect HTTP 403 {"error":"Registration refused","reason":"site_blocked"}
 ```
 
@@ -187,53 +197,96 @@ free allowance. Add it to the list instead.
 
 **Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
 it treats the refusal as a failed registration and retries about every 5 minutes while someone
-keeps using an AI feature, up to roughly 288 attempts a day. With `REGISTRATION_CHALLENGE_SECRET` set
-(see "Registration limits") an attempt costs **no KV writes**, because the challenge is signed
-rather than stored and the blocklist answers before any write. Without the secret each attempt
-costs 2 KV writes (the challenge counter and the challenge itself), about 576 writes a day
-against the account's 1,000, so set the secret before adding the first entries.
+keeps using an AI feature. Each attempt costs **0 KV writes and 1 read** (the list itself):
+challenges are signed, not stored. That is up to roughly 288 reads a day per blocked site, against
+100,000.
 
 ## Registration limits
 
-Site registration has three layers of limits:
+Registering a site is anonymous, so every step that costs KV comes after a check that costs
+nothing. A challenge is **signed, not stored**: `GET /activation-challenge` returns a 64-hex token
+(version byte, issue time, random nonce, HMAC tag) signed with `REGISTRATION_CHALLENGE_SECRET`,
+and `POST /register` checks the signature and the 5-minute expiry without touching KV. A token
+can be reused within its 5 minutes; that buys outbound callback fetches only, which the limits
+below bound.
 
-- **Burst limits** (Cloudflare rate limiting bindings, in memory at the edge, no KV writes) on
-  `GET /activation-challenge` and `POST /register`, checked before anything is read or fetched.
-  `REGISTRATION_IP_LIMITER` allows 10 requests per client IP and `REGISTRATION_ASN_LIMITER` allows
-  150 per network (ASN), each per 60 seconds and counted separately for the two endpoints. Over
-  the limit the Worker answers **429** and the plugin tries again after its normal 5 minute
-  backoff. A missing or failing binding, or a request with no network data (local runs),
-  lets the request through. The network limit is higher than the IP limit because one web host
-  can legitimately send many sites' first registrations together.
-- **Signed challenges, no KV.** `GET /activation-challenge` returns 64 hex characters: an expiry
-  (5 minutes), a random nonce and a truncated HMAC-SHA256 of both, keyed with the Worker secret
-  `REGISTRATION_CHALLENGE_SECRET`. `POST /register` checks the signature and expiry without reading
-  or writing KV. Nothing is stored, so there is no hourly challenge counter and no delete
-  after a successful registration. A token is not single-use: for 5 minutes it can be sent
-  with several site addresses, but each one still has to answer the verification callback and
-  count against the 5 new registrations per IP an hour below.
-- **Hourly cap in KV**, unchanged: 5 new registrations per IP an hour.
+| Limit | Value | Where |
+|---|---|---|
+| Challenges per client IP | 10 per 60 s | `REGISTRATION_IP_LIMITER` (binding) |
+| Register attempts per client IP | 10 per 60 s | `REGISTRATION_IP_LIMITER` (binding) |
+| Per network (ASN), each endpoint | 300 per 60 s | `REGISTRATION_ASN_LIMITER` (binding) |
+| New sites per client IP | 2 per 60 s **and** 5 per UTC hour | `REGISTRATION_NEW_SITE_LIMITER` (binding) and the `RegistrationQuota` Durable Object |
+| New sites overall | 200 per UTC day | `RegistrationQuota`, set by `REGISTRATION_DAILY_NEW_SITE_LIMIT` |
 
-Set the secret on each Worker (a different random value for each, at least 32 characters):
+- **Bindings are burst brakes, not quotas.** Cloudflare only offers 10 or 60 second periods,
+  counts are per location and eventually consistent, and a missing or failing binding (or a
+  request with no network data, such as a local run) lets the request through. Change `limit` in
+  `wrangler.toml` (production and `[[env.dev.ratelimits]]`) and deploy. Namespace IDs (1103-1105
+  for production, 1203-1205 for dev) must be unique across the Cloudflare account.
+- **The new-site caps are exact.** `RegistrationQuota` is one global SQLite Durable Object
+  (migration `v2`). It is asked only after a **new** site has verified, increments the hourly and
+  daily counts together, and prunes old rows on write. The hourly count is keyed by an HMAC of
+  the client IP (an IPv6 address counts by its /64), so no raw IP is stored or logged. Raise the
+  daily cap by editing `REGISTRATION_DAILY_NEW_SITE_LIMIT` (both var blocks) and deploying; a
+  value that is not a positive integer means 200.
+- **Over a limit:** HTTP **429** `Too many registration attempts. Try again later.` (or `Too
+  many challenge requests.` on the challenge endpoint). The plugin retries after its normal
+  5 minute backoff. Existing sites always get their token back; the caps only apply to new ones.
+  The Worker logs `registration_new_site_refused` with `{ reason }` (`new_site_burst`,
+  `ip_hourly`, `daily_cap` or `quota_unavailable`) and records the same reason as the
+  `reg_rate_limited` metric's error code. A sustained `daily_cap` means someone is filling the
+  day; real sites register the next day.
+- **Fails closed.** A missing or failing `RegistrationQuota` refuses new sites with **503**
+  `Registration temporarily unavailable`; existing sites are unaffected. A missing
+  `REGISTRATION_CHALLENGE_SECRET`, or one shorter than 32 characters, makes both endpoints answer
+  503 and log `registration_secret_missing` (never the value). Chat and other authenticated
+  requests do not use the secret.
+- **Site URLs.** Malformed input (not http or https, userinfo, a query or a fragment) gets
+  **400** `Invalid site_url`. A well-formed URL whose host can never be reached from the edge
+  (an IP address, `localhost` or `*.localhost`, `*.local`, `*.internal`, or a non-default port)
+  gets **403** `{ "error": "Site verification failed", "reason": "network_error" }` without a
+  fetch or any KV operation: the permanent "not reachable" diagnostic, which plugins from 1.13.3
+  show and back off from for 6 hours. Paths (subdirectory installs) are fine.
+- **Verification callback.** Redirects are not followed, except one same-host upgrade from
+  `http:` to `https:` with the same path and query; anything else fails with `redirect_refused`.
+  The callback must answer 2xx with a body saying `"verified": true` (read up to 8 KB; a BOM,
+  whitespace or PHP notices in front are tolerated, as are `text/html` and `text/plain`), or it
+  fails with `bad_response`. Both reasons are transient for the plugin.
+- **Local development.** `REGISTRATION_ALLOW_PRIVATE_HOSTS=1` in `.dev.vars` lets localhost, IP
+  and custom-port sites register against a local `wrangler dev`. It is honoured only when the
+  request itself is addressed to `localhost`, `127.0.0.1` or `[::1]`; on any other host it is
+  ignored and `private_hosts_flag_ignored` is logged once per isolate. Never put it in
+  `wrangler.toml`.
+
+### Secret setup and rotation
+
+Generate a separate value for each Worker with `openssl rand -hex 32` and set it before deploying
+code that needs it (older code ignores it). Run from `plume-proxy/`:
 
 ```bash
-openssl rand -hex 32   # copy the output
-npx wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev
-npx wrangler secret put REGISTRATION_CHALLENGE_SECRET          # production
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev   # dev Worker
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET             # production Worker
 ```
 
-Without a secret (or one shorter than 32 characters) the Worker falls back to the old behaviour:
-single-use challenges stored in KV, 2 KV writes per challenge request and a hard cap of 20
-challenge requests per IP an hour. It logs `challenge_signing_secret_missing` once per Worker
-instance. Changing the secret makes challenges issued in the last 5 minutes fail once with
-"Invalid or expired challenge"; the plugin asks for a new one on its next attempt. Once both
-Workers have the secret, the KV branch can be removed.
+Then watch `npx wrangler tail --env dev` for `registration_secret_missing` and
+`registration_new_site_refused` lines after the deploy. Rotating the value invalidates challenges
+issued in the last 5 minutes (the plugin retries after 5 minutes) and resets the hourly per-IP
+counts. Nothing else depends on it.
 
-The burst limits are brakes, not quotas. Cloudflare only offers 10 or 60 second periods, counts
-are kept per location and are eventually consistent, so they do not stop a slow, spread-out
-caller. The starting values are an assumption: change `limit` in `wrangler.toml` (production and
-`[[env.dev.ratelimits]]`) and deploy. Namespace IDs (1103, 1104 for production, 1203, 1204 for
-dev) must be unique across the Cloudflare account.
+### KV operations for registration
+
+| Path | KV operations |
+|---|---|
+| `GET /activation-challenge` | 0 reads, 0 writes |
+| `POST /register`: invalid input, bad or expired challenge, private host, missing secret, or IP/ASN limiter | 0 reads, 0 writes |
+| `POST /register`: blocked site, or verification failed | 1 read, 0 writes |
+| `POST /register`: already registered | 3 reads, 0 writes |
+| `POST /register`: new site refused by the new-site limiter or quota (429/503) | 2 reads, 0 writes |
+| `POST /register`: new site | 2 reads, 2 writes (plus one Durable Object request, not KV) |
+| `POST /register`: stale `site_url:` record whose `site:` record is gone | 3 reads, 2 writes (the stale key is overwritten) |
+
+No path deletes a key. Keys written by the previous code (`challenge:*`, `challenge_ip:*`,
+`reg_ip:*`) expire on their own within an hour.
 
 ## Managed providers (`enabled_providers`)
 
@@ -456,7 +509,8 @@ Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day
 whole account (deletes and lists have their own separate limits of 1,000 a day each). The
 breakdown adds **no** KV writes and **no** reads to the request path. Every authenticated
 request also reads `config:blocklist` once (see "Blocking a site"), which is one extra read,
-edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read:
+edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read.
+Registration has its own table under "Registration limits". The other paths:
 
 | Path | KV operations |
 |---|---|

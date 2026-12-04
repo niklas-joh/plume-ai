@@ -134,9 +134,13 @@ class ProviderFactory {
 	 * resolver from image generation because the two jobs shared one method until
 	 * now, and they do not share the same routing rules.
 	 *
-	 * The return value is always one of `NATIVE_PROVIDERS`, or an unrecognised
-	 * stored value passed through unchanged so that `make()` keeps throwing for it
-	 * exactly as it does today.
+	 * The return value is one of `NATIVE_PROVIDERS`, or an unrecognised stored
+	 * value passed through unchanged so that `make()` keeps throwing for it exactly
+	 * as it does today. `'auto'` is deliberately not special-cased here. Nothing in
+	 * the plugin writes it yet, but neither write path for the option has an
+	 * allowlist, so it is storable over the REST API, and mapping it to a provider
+	 * would start a paid vision call on a path that is inert today. That mapping
+	 * belongs in the slice that introduces the route.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string Slug to build the vision provider from.
@@ -150,9 +154,7 @@ class ProviderFactory {
 		// PHP, so a strict comparison here would send '0' to make() and throw where
 		// it used to resolve to Gemini. fallback_image_provider() swallows the
 		// throw, so the difference would be alt text silently switching off.
-		// 'auto' resolves to the same historic default: see make_vision_provider()
-		// for why reading an image must stay on a native provider.
-		if ( empty( $stored ) || 'auto' === $stored ) {
+		if ( empty( $stored ) ) {
 			return 'gemini';
 		}
 

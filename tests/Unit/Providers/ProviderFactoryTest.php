@@ -248,15 +248,21 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
-     * T18: 'auto' reads images through Gemini.
+     * T18: 'auto' is not special-cased, so it still throws exactly as it does today.
      *
-     * Reading an image stays native: the adapter route cannot describe an image yet,
-     * and SeoModule::fallback_image_provider() swallows the failure into null, so the
-     * wrong answer here turns alt text off with nothing surfaced to the site owner.
+     * Neither write path for plume_image_provider has an allowlist
+     * (SettingsRestController.php:148 and OnboardingRestController.php:136 both just
+     * sanitize_text_field whatever they are sent), so 'auto' is storable over the
+     * REST API right now. Mapping it to a provider here would start a paid vision
+     * call on a path that is inert today, so that mapping belongs in the slice that
+     * introduces the route. This test pins the inertness until then.
      */
-    public function test_resolve_vision_slug_maps_auto_to_gemini(): void {
+    public function test_resolve_vision_slug_does_not_special_case_auto(): void {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'auto' );
-        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+        $this->assertSame( 'auto', $factory->resolve_vision_slug() );
+
+        $this->expectException( \InvalidArgumentException::class );
+        $factory->make_vision_provider();
     }
 
     /** T20: a stored native slug is honoured unchanged. */
@@ -273,12 +279,12 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
-     * T23: every value the settings route accepts, plus 'auto', resolves to a
-     * native provider. The loop rather than a single case is the point: the
-     * guarantee is "never the adapter, for any stored value", not "not this one".
+     * T23: every native slug resolves to a native provider. The loop rather than a
+     * single case is the point: the guarantee is "never the adapter, for any stored
+     * value we recognise", not "not this one".
      */
     public function test_resolve_vision_slug_always_returns_a_native_provider(): void {
-        foreach ( array_merge( ProviderFactory::NATIVE_PROVIDERS, [ 'auto' ] ) as $stored ) {
+        foreach ( ProviderFactory::NATIVE_PROVIDERS as $stored ) {
             $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
             $this->assertContains(
                 $factory->resolve_vision_slug(),

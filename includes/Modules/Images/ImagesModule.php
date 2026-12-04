@@ -1057,9 +1057,16 @@ class ImagesModule {
 		 * Filters how many images one user may generate per hour through the
 		 * WordPress AI Client. A numeric value below 1 switches the ceiling off.
 		 *
+		 * Typed `mixed` rather than `int` because that is what a filter can really
+		 * answer with, and the guard below depends on it: `phpstan-wordpress` reads
+		 * this tag to type the `apply_filters()` return, so declaring `int` here
+		 * would make the numeric check look redundant to static analysis while
+		 * doing real work at runtime.
+		 *
 		 * @since NEXT_VERSION
-		 * @param int $limit   Images per hour.
-		 * @param int $user_id User the ceiling applies to.
+		 * @param mixed $limit   Images per hour. An integer is expected; anything
+		 *                       else is ignored in favour of the default.
+		 * @param int   $user_id User the ceiling applies to.
 		 */
 		$filtered = \apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id );
 

@@ -33,6 +33,20 @@ class ProviderFactory {
 	public const PROXY_CAPABLE = [ 'claude', 'openai', 'gemini' ];
 
 	/**
+	 * Runtime-only slug for the provider backed by the WordPress AI Client.
+	 *
+	 * Resolved at request time and **never written to an option**, the same rule
+	 * `resolve_text_slug()` already follows, so a site keeps its stored choice when
+	 * availability changes under it. It is deliberately absent from
+	 * `NATIVE_PROVIDERS`, which is the set `make()` accepts, so `make()` stays closed
+	 * against it without a line of extra code: `make( 'wp_ai' )` throws.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const AI_CLIENT_SLUG = 'wp_ai';
+
+	/**
 	 * Provider slugs this factory can build natively, and the intended source of
 	 * truth for the REST argument schemas that accept a provider slug, which are
 	 * added in a follow-up PR rather than here.
@@ -139,7 +153,8 @@ class ProviderFactory {
 	 * Resolve the provider slug used to *generate* an image.
 	 *
 	 * Public so that it is directly testable and so a caller can read the slug without
-	 * building a provider. A pure function of the stored option.
+	 * building a provider. A pure function of two inputs: the stored option and
+	 * `ai_client_available( 'image' )`.
 	 *
 	 * Tier and key source are deliberately **not** inputs, which is the one place image
 	 * routing and text routing differ. Images never go through the managed proxy
@@ -147,8 +162,8 @@ class ProviderFactory {
 	 * "Automatic" is itself the site owner's consent, so there is no managed-route check
 	 * and no own-key check here. `resolve_text_slug()` is unchanged.
 	 *
-	 * Returns a member of `NATIVE_PROVIDERS`, or an unrecognised stored value passed
-	 * through unchanged so that `make()` keeps throwing for it.
+	 * Returns a member of `NATIVE_PROVIDERS`, `AI_CLIENT_SLUG`, or an unrecognised
+	 * stored value passed through unchanged so that `make()` keeps throwing for it.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string Slug to build the image provider from.
@@ -161,16 +176,23 @@ class ProviderFactory {
 		// comparison would fall through and send '0' to make(), which throws. This
 		// method is called outside any try in ImagesModule, so that throw is a 500 on a
 		// value that resolves to Gemini today.
-		//
-		// 'auto' resolves here too. It means "let Plume choose", and for now the only
-		// thing to choose is the historic default, so Automatic and unset agree. The
-		// phase that teaches the factory to reach the WordPress AI Client splits them.
-		if ( empty( $stored ) || 'auto' === $stored ) {
+		if ( empty( $stored ) ) {
 			return 'gemini';
 		}
 
-		// A stored native slug is honoured unchanged, as it is today. Anything else is
-		// returned unchanged too, so it still fails closed in make().
+		// A stored native slug is honoured unchanged, as it is today.
+		if ( in_array( $stored, self::NATIVE_PROVIDERS, true ) ) {
+			return $stored;
+		}
+
+		// "Automatic" takes the AI Client only when it can actually serve an image.
+		// While ai_client_available() returns false, which is every site in this phase,
+		// this is Gemini and nothing anywhere resolves to wp_ai.
+		if ( 'auto' === $stored ) {
+			return $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
+		}
+
+		// Anything else is returned unchanged, so it still fails closed in make().
 		return $stored;
 	}
 
@@ -181,9 +203,72 @@ class ProviderFactory {
 	 * @since NEXT_VERSION Resolution moved to resolve_image_slug(), so the slug can be
 	 *                     read without building a provider.
 	 * @return ProviderInterface
+	 * @throws ProviderException With code 'ai_client_unavailable' when the route
+	 *                           resolves to the AI Client, which cannot be built yet.
 	 */
 	public function make_image_provider(): ProviderInterface {
-		return $this->make( $this->resolve_image_slug() );
+		$slug = $this->resolve_image_slug();
+
+		return self::AI_CLIENT_SLUG === $slug
+			? $this->make_ai_client_provider()
+			: $this->make( $slug );
+	}
+
+	/**
+	 * Whether the WordPress AI Client can serve a given capability on this site.
+	 *
+	 * Returns `false` unconditionally in this phase, and performs no
+	 * `function_exists()` test, which is what keeps this change free of any dependency
+	 * on the AI Client. While it returns `false`, **nothing on any site resolves to
+	 * `wp_ai`**, which is this phase's acceptance criterion.
+	 *
+	 * `protected` so the test suite can subclass it and return `true` to exercise the
+	 * routing rows that need it. That avoids a constructor change, which would ripple
+	 * through every call site, and avoids injecting a dependency for a method whose
+	 * body is one `return` today.
+	 *
+	 * The phase that adds the adapter replaces this body with the AI Client's own
+	 * capability check and keeps the signature, so those test subclasses keep working.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $capability Capability to test: 'image' or 'text'. Unused until the
+	 *                           adapter exists, and kept so that phase replaces a body
+	 *                           rather than a signature.
+	 * @return bool
+	 */
+	protected function ai_client_available( string $capability ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Kept so the next phase replaces a body, not a signature.
+		return false;
+	}
+
+	/**
+	 * Build the provider backed by the WordPress AI Client.
+	 *
+	 * Called only from `make_image_provider()`, never from `make()`, so the factory
+	 * stays closed against the slug. Unreachable while `ai_client_available()` returns
+	 * `false`; the test that asserts this throw exists so the seam is documented rather
+	 * than silent, and the phase that adds the adapter replaces the body wholesale.
+	 *
+	 * Deliberately **not** a quiet fallback to Gemini. Routing failure surfaces instead
+	 * of re-routing, because a fallback would mask a regression in that phase, and
+	 * generating an image on a provider the site did not choose is a billing surprise
+	 * rather than a convenience.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ProviderInterface
+	 * @throws ProviderException Always, with code 'ai_client_unavailable'.
+	 */
+	protected function make_ai_client_provider(): ProviderInterface {
+		// The message is plain translated text, surfaced through JSON REST responses, not HTML.
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new ProviderException(
+			__( 'The WordPress AI Client is not available on this site.', 'plume' ),
+			self::AI_CLIENT_SLUG,
+			422,
+			[],
+			null,
+			'ai_client_unavailable'
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
 
 	/**
@@ -203,7 +288,8 @@ class ProviderFactory {
 	 * `SeoModule::fallback_image_provider()` swallows every `\Throwable` into `null`,
 	 * so alt text would switch off **silently** with nothing surfaced to the site
 	 * owner. That is the whole reason this resolver is separate from
-	 * `resolve_image_slug()`.
+	 * `resolve_image_slug()`, and `make_vision_provider()` is built so the guarantee
+	 * holds by construction rather than by rule.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string Slug to build the vision provider from.
@@ -295,6 +381,10 @@ class ProviderFactory {
 			'claude' => 'Claude',
 			'openai' => 'OpenAI',
 			'gemini' => 'Gemini',
+			// Without this arm ucfirst( 'wp_ai' ) puts "Wp_ai" into the user-facing
+			// "add an API key" message in ImagesModule. Brand names are not translated,
+			// consistent with the arms above.
+			self::AI_CLIENT_SLUG => 'WordPress AI',
 			default  => ucfirst( $slug ),
 		};
 	}

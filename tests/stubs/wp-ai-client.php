@@ -7,11 +7,15 @@
  * `bootstrapFiles` are executed, and executing this file would make
  * `function_exists( 'wp_ai_client_prompt' )` true inside PHPStan's own run.
  *
- * Only the symbols Plume will call are declared, with the signatures as verified
- * against WordPress 7.0. Every other builder method is proxied through `__call()`
- * on the real class, so declaring explicit signatures for them here would encode
- * contracts that no consumer, and therefore no CI check, can verify yet. They are
- * added where a consumer exists.
+ * Only the symbols Plume will call are declared. The signatures were read from
+ * WordPress 7.1's shipped source, which is the version that was available to read;
+ * the plugin's AI Client floor is 7.0, and the two are not the same claim, so do
+ * not restate this as "verified against 7.0". A 7.0 install bundles an earlier SDK
+ * release, so a signature difference between the two is possible and is a thing to
+ * check when the first real consumer lands. Every other builder method is proxied
+ * through `__call()` on the real class, so declaring explicit signatures for them
+ * here would encode contracts that no consumer, and therefore no CI check, can
+ * verify yet. They are added where a consumer exists.
  *
  * There is deliberately no ABSPATH guard. The file is never loaded: `tests/` is kept
  * out of the built plugin by `.distignore` and by the rsync allowlist in

@@ -64,29 +64,15 @@ final class ResultMapper {
 	 */
 	public static function first_image( object $result ): GeneratedImage {
 		if ( ! method_exists( $result, 'toFiles' ) ) {
-			throw new ProviderException(
-				// Not translated: no site owner can act on it, and it means Plume is
-				// calling an SDK whose shape it does not recognise.
-				'The WordPress AI Client returned a result Plume does not recognise',
-				self::SLUG,
-				0,
-				[],
-				null,
-				'invalid_response'
-			);
+			// Not translated: no site owner can act on it, and it means Plume is
+			// calling an SDK whose shape it does not recognise.
+			throw self::invalid_response( 'The WordPress AI Client returned a result Plume does not recognise' );
 		}
 
 		$files = $result->toFiles();
 
 		if ( ! is_array( $files ) || [] === $files ) {
-			throw new ProviderException(
-				__( 'The AI did not return an image. Please try again.', 'plume' ),
-				self::SLUG,
-				0,
-				[],
-				null,
-				'invalid_response'
-			);
+			throw self::invalid_response( __( 'The AI did not return an image. Please try again.', 'plume' ) );
 		}
 
 		return self::to_generated_image( reset( $files ) );
@@ -102,14 +88,7 @@ final class ResultMapper {
 	 */
 	public static function to_generated_image( $file ): GeneratedImage {
 		if ( ! is_object( $file ) || ! method_exists( $file, 'getBase64Data' ) ) {
-			throw new ProviderException(
-				'The WordPress AI Client returned a file Plume does not recognise',
-				self::SLUG,
-				0,
-				[],
-				null,
-				'invalid_response'
-			);
+			throw self::invalid_response( 'The WordPress AI Client returned a file Plume does not recognise' );
 		}
 
 		$b64 = $file->getBase64Data();
@@ -121,31 +100,28 @@ final class ResultMapper {
 		// answers with a URL is therefore refused rather than half-supported, and the
 		// message says what the owner can do about it.
 		if ( ! is_string( $b64 ) || '' === $b64 ) {
-			throw new ProviderException(
-				__( 'The AI returned a link to an image rather than the image itself, which Plume cannot yet save. Choose a different image provider in Plume AI → Settings.', 'plume' ),
-				self::SLUG,
-				0,
-				[],
-				null,
-				'invalid_response'
-			);
+			throw self::invalid_response( __( 'The AI returned a link to an image rather than the image itself, which Plume cannot yet save. Choose a different image provider in Plume AI → Settings.', 'plume' ) );
 		}
 
 		if ( strlen( $b64 ) > self::MAX_ENCODED_BYTES ) {
-			throw new ProviderException(
-				__( 'The image the AI returned is too large to save. Please try again.', 'plume' ),
-				self::SLUG,
-				0,
-				[],
-				null,
-				'invalid_response'
-			);
+			throw self::invalid_response( __( 'The image the AI returned is too large to save. Please try again.', 'plume' ) );
 		}
 
 		// The MIME type is read from the decoded bytes by GeneratedImage, not taken
 		// from the file's own getMimeType(), which is the provider's claim about data
 		// Plume is about to write into the media library.
 		return GeneratedImage::from_base64( $b64, self::SLUG );
+	}
+
+	/**
+	 * Build a non-retryable ProviderException for a structural response failure.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message Human-readable description of the failure.
+	 * @return ProviderException
+	 */
+	private static function invalid_response( string $message ): ProviderException {
+		return new ProviderException( $message, self::SLUG, 0, [], null, 'invalid_response' );
 	}
 
 	// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped

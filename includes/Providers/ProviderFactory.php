@@ -33,6 +33,26 @@ class ProviderFactory {
 	public const PROXY_CAPABLE = [ 'claude', 'openai', 'gemini' ];
 
 	/**
+	 * Provider slugs this factory can build natively, and the intended source of
+	 * truth for the REST argument schemas that accept a provider slug, which are
+	 * added in a follow-up PR rather than here.
+	 *
+	 * The declaration order is load-bearing and must stay
+	 * `[ 'claude', 'openai', 'gemini', 'ollama' ]`. `get_all()` maps over this list
+	 * to answer `GET /plume/v1/providers`, and the chat screen falls back to
+	 * `( match ?? data[ 0 ] ).slug` when neither the stored choice nor
+	 * `window.plumeData.defaultProvider` matches (`ChatApp.jsx`). So the first
+	 * element is the provider a fresh browser selects on those sites, and
+	 * reordering this constant is a silent behaviour change rather than a tidy-up.
+	 *
+	 * Mirrors `PROVIDER_OPTIONS` in `src/admin/settings/ProvidersTab.jsx`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	public const NATIVE_PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
+
+	/**
 	 * Inject the provider settings to supply decrypted API keys.
 	 *
 	 * @since 1.0.0
@@ -108,6 +128,66 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Resolve the provider slug used to *read* an image for SEO alt text.
+	 *
+	 * A pure function of the stored `plume_image_provider` option. It is a separate
+	 * resolver from image generation because the two jobs shared one method until
+	 * now, and they do not share the same routing rules.
+	 *
+	 * The return value is one of `NATIVE_PROVIDERS`, or an unrecognised stored
+	 * value passed through unchanged so that `make()` keeps throwing for it exactly
+	 * as it does today. `'auto'` is deliberately not special-cased here. Nothing in
+	 * the plugin writes it yet, but neither write path for the option has an
+	 * allowlist, so it is storable over the REST API, and mapping it to a provider
+	 * would start a paid vision call on a path that is inert today. That mapping
+	 * belongs in the slice that introduces the route.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Slug to build the vision provider from.
+	 */
+	public function resolve_vision_slug(): string {
+		$stored = (string) get_option( 'plume_image_provider', '' );
+
+		// An unset, empty or otherwise falsy option keeps today's fallback at
+		// make_image_provider(). `empty()` rather than `'' === $stored` on purpose:
+		// that method guards with `! empty( $slug )`, and a stored '0' is falsy in
+		// PHP, so a strict comparison here would send '0' to make() and throw where
+		// it used to resolve to Gemini. fallback_image_provider() swallows the
+		// throw, so the difference would be alt text silently switching off.
+		if ( empty( $stored ) ) {
+			return 'gemini';
+		}
+
+		// One of NATIVE_PROVIDERS is honoured unchanged, and so is anything else,
+		// so an unrecognised value still fails closed in make().
+		return $stored;
+	}
+
+	/**
+	 * Return the provider that reads an image to describe it, for SEO alt text.
+	 *
+	 * Distinct from `make_image_provider()`, which resolves the provider that
+	 * *generates* an image. The body is a single `make()` call over
+	 * `resolve_vision_slug()`, and nothing else, so this method cannot return
+	 * anything but a native provider by construction.
+	 *
+	 * That construction is the point. `SeoModule::fallback_image_provider()`
+	 * swallows every `\Throwable` into `null`, so a provider here that cannot read
+	 * an image turns alt text off silently rather than loudly: the Generate call
+	 * still succeeds, just without alt text, and nothing surfaces to the site
+	 * owner. A guarantee the reader can check in one line is worth more than a
+	 * guarantee spread over a routing table.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ProviderInterface
+	 * @throws \InvalidArgumentException When the stored option is not a known slug,
+	 *                                   which is what happens today.
+	 */
+	public function make_vision_provider(): ProviderInterface {
+		return $this->make( $this->resolve_vision_slug() );
+	}
+
+	/**
 	 * Return all providers that have a valid API key configured.
 	 *
 	 * @since 1.0.0
@@ -116,7 +196,7 @@ class ProviderFactory {
 	public function get_available(): array {
 		return array_values(
 			array_filter(
-				array_map( fn( $s ) => $this->make( $s ), [ 'claude', 'openai', 'gemini', 'ollama' ] ),
+				array_map( fn( $s ) => $this->make( $s ), self::NATIVE_PROVIDERS ),
 				fn( $p ) => $p->is_available()
 			)
 		);
@@ -129,7 +209,7 @@ class ProviderFactory {
 	 * @return ProviderInterface[]
 	 */
 	public function get_all(): array {
-		return array_map( fn( $s ) => $this->make( $s ), [ 'claude', 'openai', 'gemini', 'ollama' ] );
+		return array_map( fn( $s ) => $this->make( $s ), self::NATIVE_PROVIDERS );
 	}
 
 	/**

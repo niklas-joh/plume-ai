@@ -187,29 +187,53 @@ free allowance. Add it to the list instead.
 
 **Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
 it treats the refusal as a failed registration and retries about every 5 minutes while someone
-keeps using an AI feature. Each attempt costs 2 KV writes (the challenge counter and the
-challenge itself), up to roughly 288 attempts and 576 writes a day against the account's 1,000.
-Only the plugin release that understands `site_blocked` stops that, so watch the daily write
-count after adding the first entries.
+keeps using an AI feature, up to roughly 288 attempts a day. With `CHALLENGE_SIGNING_SECRET` set
+(see "Registration limits") an attempt costs **no KV writes**, because the challenge is signed
+rather than stored and the blocklist answers before any write. Without the secret each attempt
+costs 2 KV writes (the challenge counter and the challenge itself), about 576 writes a day
+against the account's 1,000, so set the secret before adding the first entries.
 
 ## Registration limits
 
-Site registration has two layers of limits:
+Site registration has three layers of limits:
 
 - **Burst limits** (Cloudflare rate limiting bindings, in memory at the edge, no KV writes) on
   `GET /activation-challenge` and `POST /register`, checked before anything is read or fetched.
   `REGISTRATION_IP_LIMITER` allows 10 requests per client IP and `REGISTRATION_ASN_LIMITER` allows
-  30 per network (ASN), each per 60 seconds and counted separately for the two endpoints. Over
+  150 per network (ASN), each per 60 seconds and counted separately for the two endpoints. Over
   the limit the Worker answers **429** and the plugin tries again after its normal 5 minute
   backoff. A missing or failing binding, or a request with no network data (local runs),
-  lets the request through.
-- **Hourly caps in KV**, unchanged: 20 challenge requests and 5 new registrations per IP an hour.
+  lets the request through. The network limit is higher than the IP limit because one web host
+  can legitimately send many sites' first registrations together.
+- **Signed challenges, no KV.** `GET /activation-challenge` returns 64 hex characters: an expiry
+  (5 minutes), a random nonce and a truncated HMAC-SHA256 of both, keyed with the Worker secret
+  `CHALLENGE_SIGNING_SECRET`. `POST /register` checks the signature and expiry without reading
+  or writing KV. Nothing is stored, so there is no hourly challenge counter and no delete
+  after a successful registration. A token is not single-use: for 5 minutes it can be sent
+  with several site addresses, but each one still has to answer the verification callback and
+  count against the 5 new registrations per IP an hour below.
+- **Hourly cap in KV**, unchanged: 5 new registrations per IP an hour.
 
-These are burst brakes, not quotas. Cloudflare only offers 10 or 60 second periods, counts are
-kept per location and are eventually consistent, and they do **not** protect the KV write budget
-or stop a slow, spread-out caller. The starting values are an assumption: change `limit` in
-`wrangler.toml` (production and `[[env.dev.ratelimits]]`) and deploy. Namespace IDs (1103, 1104
-for production, 1203, 1204 for dev) must be unique across the Cloudflare account.
+Set the secret on each Worker (a different random value for each, at least 32 characters):
+
+```bash
+openssl rand -hex 32   # copy the output
+npx wrangler secret put CHALLENGE_SIGNING_SECRET --env dev
+npx wrangler secret put CHALLENGE_SIGNING_SECRET          # production
+```
+
+Without a secret (or one shorter than 32 characters) the Worker falls back to the old behaviour:
+single-use challenges stored in KV, 2 KV writes per challenge request and a hard cap of 20
+challenge requests per IP an hour. It logs `challenge_signing_secret_missing` once per Worker
+instance. Changing the secret makes challenges issued in the last 5 minutes fail once with
+"Invalid or expired challenge"; the plugin asks for a new one on its next attempt. Once both
+Workers have the secret, the KV branch can be removed.
+
+The burst limits are brakes, not quotas. Cloudflare only offers 10 or 60 second periods, counts
+are kept per location and are eventually consistent, so they do not stop a slow, spread-out
+caller. The starting values are an assumption: change `limit` in `wrangler.toml` (production and
+`[[env.dev.ratelimits]]`) and deploy. Namespace IDs (1103, 1104 for production, 1203, 1204 for
+dev) must be unique across the Cloudflare account.
 
 ## Managed providers (`enabled_providers`)
 

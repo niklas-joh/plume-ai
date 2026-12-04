@@ -3,6 +3,7 @@
 // Mirrors the verification logic in includes/Payments/TierUpdateWebhookController.php.
 
 import type { SiteTier } from './types';
+import { toHex } from './challenge';
 
 const TIER_UPDATE_PATH = '/wp-json/plume/v1/tier-update';
 const BACKOFF_MS = [ 1000, 3000, 9000 ];
@@ -37,9 +38,7 @@ async function signTierPayload(
 		key,
 		new TextEncoder().encode( `${ timestamp }.${ body }` )
 	);
-	return Array.from( new Uint8Array( sigBytes ) )
-		.map( ( b ) => b.toString( 16 ).padStart( 2, '0' ) )
-		.join( '' );
+	return toHex( new Uint8Array( sigBytes ) );
 }
 
 /**

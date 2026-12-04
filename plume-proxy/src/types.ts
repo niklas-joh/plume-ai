@@ -47,6 +47,13 @@ export interface Env {
 	 * Burst limiter for site registration, keyed on scope and network (ASN). Optional: absent or failing means allow.
 	 */
 	REGISTRATION_ASN_LIMITER?: RateLimit;
+	/**
+	 * Secret that signs registration challenges (at least 32 characters). Optional: when it
+	 * is absent or shorter, challenges are stored in KV as before.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	CHALLENGE_SIGNING_SECRET?: string;
 	ANTHROPIC_API_KEY: string;
 	OPENAI_API_KEY: string;
 	GEMINI_API_KEY: string;

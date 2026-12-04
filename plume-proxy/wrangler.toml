@@ -69,7 +69,9 @@ namespace_id = "1102"
 # Burst brakes for site registration (GET /activation-challenge and POST /register):
 # in memory at the edge, no KV writes. Cloudflare only allows a 10 or 60 second period, and
 # counts are per location, so these slow a fast burst; they are not hourly quotas. The hourly
-# KV caps in registration.ts still apply. Namespace IDs must be unique per account.
+# KV cap on new registrations in registration.ts still applies (and the KV challenge counter when no signing secret is set). Namespace IDs must be unique per account.
+# The network (ASN) limit is 150 because one web host can legitimately send many sites' first
+# registrations at once; the per-IP limit stays at 10.
 [[ratelimits]]
 name = "REGISTRATION_IP_LIMITER"
 namespace_id = "1103"
@@ -83,7 +85,7 @@ name = "REGISTRATION_ASN_LIMITER"
 namespace_id = "1104"
 
   [ratelimits.simple]
-  limit = 30
+  limit = 150
   period = 60
 
 # Secrets (set via CLI — never commit values):
@@ -95,6 +97,10 @@ namespace_id = "1104"
 # wrangler secret put LS_PRO_ANNUAL_VARIANT_ID     ← LemonSqueezy: Products → Plume Pro → Variants
 # PROXY_SIGNATURE_SECRET is no longer used — can be deleted:
 # wrangler secret delete PROXY_SIGNATURE_SECRET
+#
+# Registration challenges are signed, not stored (no KV writes). Without this secret the Worker
+# falls back to the old KV challenges and logs challenge_signing_secret_missing once per isolate.
+# wrangler secret put CHALLENGE_SIGNING_SECRET    (random, at least 32 characters, e.g. openssl rand -hex 32; use a different value per environment)
 #
 # Freemius (Plume Pro). Secrets, set per environment, never committed:
 # wrangler secret put FREEMIUS_SECRET_KEY    (Plume Pro product secret key; signs webhooks)
@@ -130,6 +136,7 @@ FREEMIUS_MODE = "shadow"
 #      wrangler secret put LS_PRO_ANNUAL_VARIANT_ID --env dev
 #      wrangler secret put FREEMIUS_SECRET_KEY --env dev
 #      wrangler secret put FREEMIUS_API_TOKEN --env dev
+#      wrangler secret put CHALLENGE_SIGNING_SECRET --env dev
 #   3. npm run deploy:dev
 #      → Cloudflare will print the dev Worker URL (e.g. plume-proxy-dev.<account>.workers.dev)
 #   4. Set that URL as the proxy endpoint in your localhost + staging WP installs
@@ -195,5 +202,5 @@ name = "REGISTRATION_ASN_LIMITER"
 namespace_id = "1204"
 
   [env.dev.ratelimits.simple]
-  limit = 30
+  limit = 150
   period = 60

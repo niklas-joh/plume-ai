@@ -27,7 +27,7 @@ let warnedMissingSecret = false;
  * @return {string|null} The secret, or null when absent or shorter than the minimum.
  */
 export function challengeSigningSecret( env: Env ): string | null {
-	const secret = env.CHALLENGE_SIGNING_SECRET;
+	const secret = env.REGISTRATION_CHALLENGE_SECRET;
 	if ( typeof secret === 'string' && secret.length >= CHALLENGE_MIN_SECRET_LENGTH ) {
 		return secret;
 	}

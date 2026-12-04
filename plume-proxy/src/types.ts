@@ -53,7 +53,7 @@ export interface Env {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	CHALLENGE_SIGNING_SECRET?: string;
+	REGISTRATION_CHALLENGE_SECRET?: string;
 	ANTHROPIC_API_KEY: string;
 	OPENAI_API_KEY: string;
 	GEMINI_API_KEY: string;

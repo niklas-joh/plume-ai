@@ -100,7 +100,7 @@ namespace_id = "1104"
 #
 # Registration challenges are signed, not stored (no KV writes). Without this secret the Worker
 # falls back to the old KV challenges and logs challenge_signing_secret_missing once per isolate.
-# wrangler secret put CHALLENGE_SIGNING_SECRET    (random, at least 32 characters, e.g. openssl rand -hex 32; use a different value per environment)
+# wrangler secret put REGISTRATION_CHALLENGE_SECRET    (random, at least 32 characters, e.g. openssl rand -hex 32; use a different value per environment)
 #
 # Freemius (Plume Pro). Secrets, set per environment, never committed:
 # wrangler secret put FREEMIUS_SECRET_KEY    (Plume Pro product secret key; signs webhooks)
@@ -136,7 +136,7 @@ FREEMIUS_MODE = "shadow"
 #      wrangler secret put LS_PRO_ANNUAL_VARIANT_ID --env dev
 #      wrangler secret put FREEMIUS_SECRET_KEY --env dev
 #      wrangler secret put FREEMIUS_API_TOKEN --env dev
-#      wrangler secret put CHALLENGE_SIGNING_SECRET --env dev
+#      wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev
 #   3. npm run deploy:dev
 #      → Cloudflare will print the dev Worker URL (e.g. plume-proxy-dev.<account>.workers.dev)
 #   4. Set that URL as the proxy endpoint in your localhost + staging WP installs

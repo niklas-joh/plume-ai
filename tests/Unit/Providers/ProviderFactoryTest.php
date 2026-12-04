@@ -50,7 +50,22 @@ class ProviderFactoryTest extends TestCase {
                 'default_models'    => [],
             ]
         );
-        $settings = new class( $keys ) extends ProviderSettings {
+        return new ProviderFactory( $this->make_settings_double( $keys ) );
+    }
+
+    /**
+     * The ProviderSettings double the factory helpers share.
+     *
+     * Extracted from make_factory() so make_ai_factory() can hand the same double to a
+     * subclass, rather than wrapping a built factory and delegating methods one by one.
+     * A wrapper would leave the parent's readonly $settings uninitialised, and the
+     * first method that reads it, such as is_managed_route(), would fail on a detail
+     * that has nothing to do with the test.
+     *
+     * @param string[] $keys Providers the site has its own key for.
+     */
+    private function make_settings_double( array $keys ): ProviderSettings {
+        return new class( $keys ) extends ProviderSettings {
             /** @param string[] $keys */
             public function __construct( private array $keys ) {}
             public function has_key( string $provider ): bool {
@@ -63,7 +78,34 @@ class ProviderFactoryTest extends TestCase {
                 return $this->has_key( $provider ) ? 'key' : '';
             }
         };
-        return new ProviderFactory( $settings );
+    }
+
+    /**
+     * The same factory, but with the WordPress AI Client reported as available.
+     *
+     * A subclass rather than an injected dependency because ai_client_available() is
+     * protected for exactly this purpose: the production body is one `return false`,
+     * and the phase that adds the adapter replaces that body and not the signature, so
+     * this subclass keeps working without being rewritten.
+     *
+     * It declares no constructor, so it inherits the real one and the parent's readonly
+     * $settings is properly initialised. Every other method therefore behaves exactly
+     * as in production.
+     *
+     * @param string[]    $keys  Providers the site has its own key for.
+     * @param string      $tier  Site tier.
+     * @param string|bool $image Stored plume_image_provider.
+     */
+    private function make_ai_factory( array $keys, string $tier, $image ): ProviderFactory {
+        // Reuse make_factory() purely for its option and transient stubbing, then build
+        // the subclass over the same settings double.
+        $this->make_factory( $keys, $tier, [ 'claude' ], 'claude', $image );
+
+        return new class( $this->make_settings_double( $keys ) ) extends ProviderFactory {
+            protected function ai_client_available( string $capability ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+                return true;
+            }
+        };
     }
 
     public function test_make_returns_claude_provider(): void {
@@ -317,6 +359,30 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
+     * IA-extra: a manually stored AI_CLIENT_SLUG throws ProviderException, not InvalidArgumentException.
+     *
+     * This is accepted behaviour: the slug is never written by Plume (REST enum rejects it),
+     * and a 422 ProviderException is a better surface than a 500 InvalidArgumentException.
+     *
+     * @return void
+     */
+    public function test_stored_ai_client_slug_throws_provider_exception(): void {
+        // make_ai_client_provider() calls __(), which Brain Monkey does not define by default.
+        Functions\when( '__' )->returnArg();
+
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', ProviderFactory::AI_CLIENT_SLUG );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+
+        try {
+            $factory->make_image_provider();
+            $this->fail( 'Expected ProviderException for a stored AI_CLIENT_SLUG.' );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
+            $this->assertSame( 422, $e->get_http_status() );
+        }
+    }
+
+    /**
      * IA6: the routing is unchanged from the expression it replaced, value by value.
      *
      * The old body was `make( ! empty( $slug ) ? $slug : 'gemini' )` over
@@ -354,6 +420,121 @@ class ProviderFactoryTest extends TestCase {
             [ 'claude', 'openai', 'gemini', 'ollama', 'auto' ],
             ProviderFactory::image_provider_choices()
         );
+    }
+
+    // ── the AI Client route ───────────────────────────────────────────────────
+
+    /** IB1: 'auto' takes the AI Client once it can serve an image. */
+    public function test_resolve_image_slug_takes_the_ai_client_when_available(): void {
+        $factory = $this->make_ai_factory( [], 'free', 'auto' );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    }
+
+    /**
+     * IB2: a site with its own key still takes the AI Client on Automatic.
+     *
+     * Images have no own-key check by design, unlike text. The site chose Automatic,
+     * and that choice is the consent; substituting its stored key would make the
+     * setting mean something different on a site that happens to have one.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_an_own_key_does_not_override_the_auto_image_route(): void {
+        $factory = $this->make_ai_factory( [ 'gemini' ], 'pro_byok', 'auto' );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    }
+
+    /**
+     * IB3: a managed, keyless site still takes the AI Client on Automatic.
+     *
+     * is_managed_route( 'gemini', 'free' ) is true here, and it is deliberately not an
+     * input to image routing: images never go through the managed proxy, so there is no
+     * billed path to divert away from. This is the one rule where image routing and
+     * text routing differ, so it gets its own case rather than a comment.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_the_managed_route_does_not_override_the_auto_image_route(): void {
+        $factory = $this->make_ai_factory( [], 'free', 'auto' );
+        $this->assertTrue( $factory->is_managed_route( 'gemini', 'free' ) );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    }
+
+    /**
+     * IB4: tier does not gate the image route.
+     *
+     * The loop is the assertion: a per-tier rule added later would have to break this
+     * test to get in, which is the point. Text routing is tier-sensitive and is not
+     * touched here.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_tier_does_not_gate_the_auto_image_route(): void {
+        foreach ( [ 'free', 'pro', 'pro_byok', 'business' ] as $tier ) {
+            $factory = $this->make_ai_factory( [], $tier, 'auto' );
+            $this->assertSame(
+                ProviderFactory::AI_CLIENT_SLUG,
+                $factory->resolve_image_slug(),
+                "Tier '{$tier}' must not change the image route."
+            );
+        }
+    }
+
+    /**
+     * IB5: the adapter seam surfaces a structured error rather than re-routing.
+     *
+     * This is the only way to reach make_ai_client_provider() in this phase, and the
+     * assertion is deliberately on the error code and status rather than just the
+     * exception class: the phase that adds the adapter replaces this body, and a quiet
+     * fallback to Gemini slipped in there would mask its own regression.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_the_ai_client_route_throws_until_the_adapter_exists(): void {
+        // The seam's message goes through __(), which Brain Monkey does not define.
+        Functions\when( '__' )->returnArg();
+
+        $factory = $this->make_ai_factory( [], 'free', 'auto' );
+
+        try {
+            $factory->make_image_provider();
+            $this->fail( 'make_image_provider() must not build an AI Client provider yet.' );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
+            $this->assertSame( 422, $e->get_http_status() );
+            $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $e->get_provider() );
+        }
+    }
+
+    /**
+     * IB6: reading an image never takes the AI Client, even when it is available.
+     *
+     * The counterpart to IB1 and the reason the two resolvers exist separately. If this
+     * ever fails, alt text switches off silently rather than loudly, because
+     * SeoModule::fallback_image_provider() swallows every Throwable into null.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_vision_never_takes_the_ai_client_even_when_available(): void {
+        foreach ( ProviderFactory::image_provider_choices() as $stored ) {
+            $factory = $this->make_ai_factory( [], 'free', $stored );
+            $this->assertContains(
+                $factory->resolve_vision_slug(),
+                ProviderFactory::NATIVE_PROVIDERS,
+                "Stored '{$stored}' must still read images through a native provider."
+            );
+        }
+    }
+
+    /** IB7: the AI Client gets a brand name, not ucfirst( 'wp_ai' ). */
+    public function test_label_names_the_ai_client(): void {
+        $factory = new ProviderFactory( $this->make_settings() );
+        $this->assertSame( 'WordPress AI', $factory->label( ProviderFactory::AI_CLIENT_SLUG ) );
     }
 
     // ── resolve_vision_slug / make_vision_provider ────────────────────────────

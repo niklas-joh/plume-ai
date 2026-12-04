@@ -68,7 +68,6 @@ class ChatProviderArgTest extends IntegrationTestCase {
 	 */
 	private function send( array $params ): int {
 		$conv_id = $this->make_conversation();
-		$this->mock_provider_call();
 
 		return $this->rest_do(
 			'POST',
@@ -107,6 +106,7 @@ class ChatProviderArgTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_empty_provider_is_accepted(): void {
+		$this->mock_provider_call();
 		$this->assertNotSame( 400, $this->send( [ 'provider' => '' ] ) );
 	}
 
@@ -117,6 +117,7 @@ class ChatProviderArgTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_native_provider_is_accepted(): void {
+		$this->mock_provider_call();
 		$this->assertNotSame( 400, $this->send( [ 'provider' => 'claude' ] ) );
 	}
 
@@ -131,6 +132,7 @@ class ChatProviderArgTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_an_omitted_provider_is_accepted(): void {
+		$this->mock_provider_call();
 		$this->assertNotSame( 400, $this->send( [] ) );
 	}
 }

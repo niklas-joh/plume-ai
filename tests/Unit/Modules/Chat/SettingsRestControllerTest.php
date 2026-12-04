@@ -53,6 +53,9 @@ class SettingsRestControllerTest extends TestCase {
      * The absence of a `default` key is asserted too. save_settings() guards on
      * null !== $image_provider, so a default would make the parameter always present
      * and overwrite plume_image_provider on every unrelated save.
+     *
+     * @since NEXT_VERSION
+     * @return void
      */
     public function test_settings_post_route_restricts_image_provider_to_native_slugs(): void {
         $args = null;

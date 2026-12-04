@@ -121,8 +121,9 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	/**
 	 * T43: an editor is refused by the permission callback.
 	 *
-	 * The posted value is deliberately valid. Validation runs before the permission
-	 * callback, so an invalid value would return 400 and never prove the 403.
+	 * The posted value is deliberately valid. The permission callback runs before
+	 * validation, so we post a valid value as a belt-and-suspenders measure; the editor
+	 * gets 403 either way.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void

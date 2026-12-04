@@ -359,6 +359,30 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
+     * IA-extra: a manually stored AI_CLIENT_SLUG throws ProviderException, not InvalidArgumentException.
+     *
+     * This is accepted behaviour: the slug is never written by Plume (REST enum rejects it),
+     * and a 422 ProviderException is a better surface than a 500 InvalidArgumentException.
+     *
+     * @return void
+     */
+    public function test_stored_ai_client_slug_throws_provider_exception(): void {
+        // make_ai_client_provider() calls __(), which Brain Monkey does not define by default.
+        Functions\when( '__' )->returnArg();
+
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', ProviderFactory::AI_CLIENT_SLUG );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+
+        try {
+            $factory->make_image_provider();
+            $this->fail( 'Expected ProviderException for a stored AI_CLIENT_SLUG.' );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
+            $this->assertSame( 422, $e->get_http_status() );
+        }
+    }
+
+    /**
      * IA6: the routing is unchanged from the expression it replaced, value by value.
      *
      * The old body was `make( ! empty( $slug ) ? $slug : 'gemini' )` over

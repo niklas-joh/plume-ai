@@ -69,7 +69,7 @@ final class ResultMapper {
 				// calling an SDK whose shape it does not recognise.
 				'The WordPress AI Client returned a result Plume does not recognise',
 				self::SLUG,
-				502,
+				0,
 				[],
 				null,
 				'invalid_response'
@@ -82,7 +82,7 @@ final class ResultMapper {
 			throw new ProviderException(
 				__( 'The AI did not return an image. Please try again.', 'plume' ),
 				self::SLUG,
-				502,
+				0,
 				[],
 				null,
 				'invalid_response'
@@ -105,7 +105,7 @@ final class ResultMapper {
 			throw new ProviderException(
 				'The WordPress AI Client returned a file Plume does not recognise',
 				self::SLUG,
-				502,
+				0,
 				[],
 				null,
 				'invalid_response'
@@ -124,7 +124,7 @@ final class ResultMapper {
 			throw new ProviderException(
 				__( 'The AI returned a link to an image rather than the image itself, which Plume cannot yet save. Choose a different image provider in Plume AI → Settings.', 'plume' ),
 				self::SLUG,
-				502,
+				0,
 				[],
 				null,
 				'invalid_response'
@@ -135,7 +135,7 @@ final class ResultMapper {
 			throw new ProviderException(
 				__( 'The image the AI returned is too large to save. Please try again.', 'plume' ),
 				self::SLUG,
-				502,
+				0,
 				[],
 				null,
 				'invalid_response'

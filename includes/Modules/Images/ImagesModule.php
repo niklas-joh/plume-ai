@@ -90,6 +90,10 @@ class ImagesModule {
 	 * that wraps an upstream API's words cannot pass them to a REST caller by default.
 	 * Adding a code is therefore a deliberate, reviewable step.
 	 *
+	 * The list keys on the code, not on who wrote the message, so **reusing a listed
+	 * code for a message that wraps an upstream API's text is the one way back to the
+	 * problem this prevents.** Raise a new code for such a message instead.
+	 *
 	 * @since NEXT_VERSION
 	 * @var string[]
 	 */

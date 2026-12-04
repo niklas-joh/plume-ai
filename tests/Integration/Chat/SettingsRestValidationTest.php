@@ -48,6 +48,21 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Remove the options these tests write, so none can reach a later test class.
+	 *
+	 * A stored image provider changes which API key the images route asks for, so
+	 * a leftover value would turn another class's request into a missing key error.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function tearDown(): void {
+		delete_option( 'plume_image_provider' );
+		delete_option( 'plume_site_voice' );
+		parent::tearDown();
+	}
+
+	/**
 	 * T39: an unrecognised provider is refused and the stored option is untouched.
 	 *
 	 * @since NEXT_VERSION

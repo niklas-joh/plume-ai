@@ -118,21 +118,24 @@ class ResultMapperTest extends TestCase {
 	/**
 	 * What the ProviderException a callable raises actually carries.
 	 *
-	 * Returns the status and provider as well as the code, so a refusal that
-	 * reaches the REST layer with the wrong status cannot pass unnoticed.
+	 * Returns whether it is retryable as well as the code, because that is the
+	 * thing about these refusals most easily got wrong: none of them can resolve
+	 * by calling the same thing again, so every one has to be non-retryable or the
+	 * adapter's retry loop will burn seconds of back-off before giving up.
 	 *
 	 * @param callable $fn Callable expected to throw.
-	 * @return array{code: string, message: string, status: int, provider: string}
+	 * @return array{code: string, message: string, status: int, provider: string, retryable: bool}
 	 */
 	private function refusal( callable $fn ): array {
 		try {
 			$fn();
 		} catch ( ProviderException $e ) {
 			return [
-				'code'     => $e->get_error_code(),
-				'message'  => $e->getMessage(),
-				'status'   => $e->get_http_status(),
-				'provider' => $e->get_provider(),
+				'code'      => $e->get_error_code(),
+				'message'   => $e->getMessage(),
+				'status'    => $e->get_http_status(),
+				'provider'  => $e->get_provider(),
+				'retryable' => $e->is_retryable(),
 			];
 		}
 
@@ -140,22 +143,20 @@ class ResultMapperTest extends TestCase {
 	}
 
 	/**
-	 * Assert a refusal's code, status and provider in one place.
+	 * Assert what every refusal from this class has in common.
 	 *
-	 * The status is passed in rather than assumed, because the two layers that
-	 * raise `invalid_response` here disagree about it: this class raises 502, and
-	 * `GeneratedImage::from_base64()` raises 0, which `ImagesModule` turns into a
-	 * 422. Pinning it per case keeps that difference visible instead of letting a
-	 * loose assertion hide it. Reconciling the two belongs to the slice that wires
-	 * this in, not here, because `GeneratedImage` is shared with every other
-	 * provider and changing its status would change their behaviour too.
+	 * Status 0 on all of them, whether raised here or delegated to
+	 * `GeneratedImage::from_base64()`, which is what makes them non-retryable:
+	 * `ProviderException::is_retryable()` counts 429, 500, 502, 503 and 504 as
+	 * worth another go, and none of these failures is. `ImagesModule` turns a 0
+	 * into a 422 for the REST caller.
 	 *
-	 * @param array{code: string, message: string, status: int, provider: string} $refusal Refusal.
-	 * @param int                                                                 $status  Expected HTTP status.
+	 * @param array{code: string, message: string, status: int, provider: string, retryable: bool} $refusal Refusal.
 	 */
-	private function assertRefusal( array $refusal, int $status = 502 ): void {
+	private function assertRefusal( array $refusal ): void {
 		$this->assertSame( 'invalid_response', $refusal['code'] );
-		$this->assertSame( $status, $refusal['status'] );
+		$this->assertSame( 0, $refusal['status'] );
+		$this->assertFalse( $refusal['retryable'], 'a refusal that cannot resolve must not be retried' );
 		// The literal, not ResultMapper::SLUG, which is private. This is also what a
 		// REST caller sees, so a change to the value should fail here.
 		$this->assertSame( 'wp_ai', $refusal['provider'] );
@@ -259,13 +260,14 @@ class ResultMapperTest extends TestCase {
 		// '!!!!' is outside the base64 alphabet, so strict decoding refuses it before
 		// anything looks at image bytes. A string with spaces would be stripped and
 		// decoded instead, which pins a different branch than the name suggests.
-		// Status 0: both of these are raised by GeneratedImage, not by the mapper.
-		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( '!!!!' ) ) ), 0 );
+		// These two are raised by GeneratedImage, not by the mapper, and carry the
+		// same status, so a caller cannot tell the layers apart. That is the point.
+		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( '!!!!' ) ) ) );
 
 		// Copied out because the closure is static and so has no $this.
 		$gif = $this->gif_b64;
 
-		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( $gif ) ) ), 0 );
+		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( $gif ) ) ) );
 	}
 
 	/**

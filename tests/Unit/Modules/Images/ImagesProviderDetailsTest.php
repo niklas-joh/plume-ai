@@ -1,6 +1,6 @@
 <?php
 /**
- * The key gate that decides whether image generation may proceed.
+ * Tests for `ImagesModule::image_provider_details()` key-gate logic.
  *
  * @package Plume
  */
@@ -52,11 +52,10 @@ class ImagesProviderDetailsTest extends TestCase {
 	 * @param string $slug Provider slug to describe.
 	 * @return array{slug: string, label: string, hasKey: bool}
 	 */
-	private function details( string $slug ): array {
+	private function call_image_provider_details( string $slug ): array {
 		$settings = new ProviderSettings();
 
 		$method = new \ReflectionMethod( ImagesModule::class, 'image_provider_details' );
-		$method->setAccessible( true );
 
 		return $method->invoke( null, $settings, new ProviderFactory( $settings ), $slug );
 	}
@@ -68,10 +67,11 @@ class ImagesProviderDetailsTest extends TestCase {
 	 * @return void
 	 */
 	public function test_the_ai_client_needs_no_plume_key(): void {
-		$details = $this->details( ProviderFactory::AI_CLIENT_SLUG );
+		$details = $this->call_image_provider_details( ProviderFactory::AI_CLIENT_SLUG );
 
 		$this->assertTrue( $details['hasKey'], 'The AI Client authenticates through core Connectors.' );
 		$this->assertSame( 'WordPress AI', $details['label'] );
+		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $details['slug'] );
 	}
 
 	/**
@@ -83,7 +83,7 @@ class ImagesProviderDetailsTest extends TestCase {
 	public function test_a_native_provider_with_a_key_passes(): void {
 		putenv( 'GEMINI_API_KEY=test-key' );
 
-		$details = $this->details( 'gemini' );
+		$details = $this->call_image_provider_details( 'gemini' );
 
 		$this->assertTrue( $details['hasKey'] );
 		$this->assertSame( 'Gemini', $details['label'] );
@@ -96,7 +96,7 @@ class ImagesProviderDetailsTest extends TestCase {
 	 * @return void
 	 */
 	public function test_a_native_provider_without_a_key_fails(): void {
-		$this->assertFalse( $this->details( 'gemini' )['hasKey'] );
+		$this->assertFalse( $this->call_image_provider_details( 'gemini' )['hasKey'] );
 	}
 
 	/**
@@ -112,7 +112,7 @@ class ImagesProviderDetailsTest extends TestCase {
 	 */
 	public function test_ollama_cannot_pass_the_key_gate_today(): void {
 		$this->assertFalse(
-			$this->details( 'ollama' )['hasKey'],
+			$this->call_image_provider_details( 'ollama' )['hasKey'],
 			'Pre-existing: see issue #1273. Change this only with that fix.'
 		);
 	}

@@ -53,6 +53,25 @@ class ProviderFactory {
 	public const NATIVE_PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
 
 	/**
+	 * Every value `plume_image_provider` may legitimately hold.
+	 *
+	 * The source of truth for the `image_provider` REST argument's `enum`, which is why
+	 * it is wider than `NATIVE_PROVIDERS`: it admits `'auto'`. A method rather than a
+	 * constant because array unpacking in a constant expression is a PHP 8.1 edge this
+	 * repository uses nowhere else, and the REST controller builds its `args` at
+	 * runtime anyway.
+	 *
+	 * `'auto'` is a stored *route*, not a provider. `make()` rejects it like any other
+	 * unknown slug, and only the two resolvers below know what to do with it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	public static function image_provider_choices(): array {
+		return array_merge( self::NATIVE_PROVIDERS, [ 'auto' ] );
+	}
+
+	/**
 	 * Inject the provider settings to supply decrypted API keys.
 	 *
 	 * @since 1.0.0
@@ -117,14 +136,54 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Resolve the provider slug used to *generate* an image.
+	 *
+	 * Public so that it is directly testable and so a caller can read the slug without
+	 * building a provider. A pure function of the stored option.
+	 *
+	 * Tier and key source are deliberately **not** inputs, which is the one place image
+	 * routing and text routing differ. Images never go through the managed proxy
+	 * (`ImagesModule` says so, and `generate_image()` has no proxy route), and choosing
+	 * "Automatic" is itself the site owner's consent, so there is no managed-route check
+	 * and no own-key check here. `resolve_text_slug()` is unchanged.
+	 *
+	 * Returns a member of `NATIVE_PROVIDERS`, or an unrecognised stored value passed
+	 * through unchanged so that `make()` keeps throwing for it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Slug to build the image provider from.
+	 */
+	public function resolve_image_slug(): string {
+		$stored = (string) get_option( 'plume_image_provider', '' );
+
+		// `empty()` rather than `'' === $stored`, to preserve the `! empty( $slug )`
+		// guard this method had before. A stored '0' is falsy in PHP, so a strict
+		// comparison would fall through and send '0' to make(), which throws. This
+		// method is called outside any try in ImagesModule, so that throw is a 500 on a
+		// value that resolves to Gemini today.
+		//
+		// 'auto' resolves here too. It means "let Plume choose", and for now the only
+		// thing to choose is the historic default, so Automatic and unset agree. The
+		// phase that teaches the factory to reach the WordPress AI Client splits them.
+		if ( empty( $stored ) || 'auto' === $stored ) {
+			return 'gemini';
+		}
+
+		// A stored native slug is honoured unchanged, as it is today. Anything else is
+		// returned unchanged too, so it still fails closed in make().
+		return $stored;
+	}
+
+	/**
 	 * Return the active provider for image generation (resolved from plugin settings).
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Resolution moved to resolve_image_slug(), so the slug can be
+	 *                     read without building a provider.
 	 * @return ProviderInterface
 	 */
 	public function make_image_provider(): ProviderInterface {
-		$slug = get_option( 'plume_image_provider', 'gemini' );
-		return $this->make( ! empty( $slug ) ? $slug : 'gemini' );
+		return $this->make( $this->resolve_image_slug() );
 	}
 
 	/**
@@ -136,11 +195,15 @@ class ProviderFactory {
 	 *
 	 * The return value is one of `NATIVE_PROVIDERS`, or an unrecognised stored
 	 * value passed through unchanged so that `make()` keeps throwing for it exactly
-	 * as it does today. `'auto'` is deliberately not special-cased here. Nothing in
-	 * the plugin writes it yet, but neither write path for the option has an
-	 * allowlist, so it is storable over the REST API, and mapping it to a provider
-	 * would start a paid vision call on a path that is inert today. That mapping
-	 * belongs in the slice that introduces the route.
+	 * as it does today.
+	 *
+	 * `'auto'` reads images through Gemini, and will keep doing so after the WordPress
+	 * AI Client becomes reachable for *generating* one. Until the adapter can describe
+	 * an image, routing vision to it would make `image_message()` return `null`, and
+	 * `SeoModule::fallback_image_provider()` swallows every `\Throwable` into `null`,
+	 * so alt text would switch off **silently** with nothing surfaced to the site
+	 * owner. That is the whole reason this resolver is separate from
+	 * `resolve_image_slug()`.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string Slug to build the vision provider from.
@@ -154,7 +217,13 @@ class ProviderFactory {
 		// PHP, so a strict comparison here would send '0' to make() and throw where
 		// it used to resolve to Gemini. fallback_image_provider() swallows the
 		// throw, so the difference would be alt text silently switching off.
-		if ( empty( $stored ) ) {
+		//
+		// This row and the widened `image_provider` enum must land together. The enum is
+		// what makes 'auto' selectable, and without this row a site that selects
+		// Automatic would lose alt text silently. Equally the row must not land before
+		// the enum, because while 'auto' is unselectable it only converts an
+		// unreachable throw into a billed call.
+		if ( empty( $stored ) || 'auto' === $stored ) {
 			return 'gemini';
 		}
 

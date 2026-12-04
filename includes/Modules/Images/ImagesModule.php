@@ -82,6 +82,20 @@ class ImagesModule {
 	private const PROMPT_MAX_TOKENS = 400;
 
 	/**
+	 * ProviderException codes from the provider seam whose message is shown to the owner.
+	 *
+	 * An allow-list rather than "surface whatever the seam raised". Every message
+	 * listed here is translated text written for a site owner to read and act on. A
+	 * code that is not listed gets the generic sentence instead, so a future provider
+	 * that wraps an upstream API's words cannot pass them to a REST caller by default.
+	 * Adding a code is therefore a deliberate, reviewable step.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable' ];
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -447,34 +461,20 @@ class ImagesModule {
 		// make_image_provider() can refuse to build a provider, and this call sits
 		// above the key gate below and outside the try that wraps the provider calls,
 		// so an uncaught refusal here is a 500 on a route whose honest answer is
-		// "that provider is not usable on this site". Two cases reach it: a stored
-		// slug make() does not recognise, which is possible today because both write
-		// paths only sanitise the value, and the WordPress AI Client on a site where
-		// it is not available, which the image adapter makes reachable.
+		// "that provider is not usable on this site". Two cases reach it. First, a
+		// stored slug make() does not recognise: the settings route validates against
+		// image_provider_choices(), but OnboardingRestController's own argument pairs
+		// an `enum` with a `sanitize_callback`, which disables it (issue #1272), so any
+		// string reaches update_option() there. Second, the WordPress AI Client on a
+		// site where it is not available, which a later slice makes reachable.
 		try {
 			$provider = $factory->make_image_provider();
 		} catch ( ProviderException $e ) {
-			// A ProviderException from this seam is raised for the site owner to read,
-			// so its own message, code and status are surfaced. The status is clamped
-			// because the constructor defaults it to 0, which is not a valid response
-			// code, and 422 matches the key gate just below.
-			$status = $e->get_http_status();
-
-			return self::error_response(
-				'' !== $e->getMessage()
-					? $e->getMessage()
-					: __( 'The image provider set for this site is not available. Choose another in Plume AI → Settings.', 'plume' ),
-				'' !== $e->get_error_code() ? $e->get_error_code() : 'image_provider_unavailable',
-				$status >= 400 && $status <= 599 ? $status : 422
-			);
+			return self::provider_seam_error( $e );
 		} catch ( \InvalidArgumentException $e ) {
 			// make()'s own throw for an unrecognised slug. Its message is a developer
-			// string naming the slug, so the owner gets the same sentence as above.
-			return self::error_response(
-				__( 'The image provider set for this site is not available. Choose another in Plume AI → Settings.', 'plume' ),
-				'image_provider_unknown',
-				422
-			);
+			// string naming the slug, so the owner gets the generic sentence instead.
+			return self::error_response( self::provider_unavailable_message(), 'image_provider_unknown', 422 );
 		} catch ( \Throwable $e ) {
 			// Mirrors the catch around the completion call below: a clean JSON 500
 			// rather than a PHP fatal in a REST response.
@@ -922,6 +922,49 @@ class ImagesModule {
 			'label'  => $details['label'],
 			'hasKey' => $details['hasKey'],
 		];
+	}
+
+	/**
+	 * The sentence shown when the configured image provider cannot be built.
+	 *
+	 * One place for it, because three paths end here and they must not drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private static function provider_unavailable_message(): string {
+		return __( 'The image provider set for this site is not available. Choose another in Plume AI → Settings.', 'plume' );
+	}
+
+	/**
+	 * Turn a ProviderException from the provider seam into a REST error.
+	 *
+	 * Extracted from handle_generate() so the allow-list can be tested directly. The
+	 * codes it does not list are unreachable today, because the seam has one throw;
+	 * the slice that adds the adapter is where a second one arrives, and this is the
+	 * line it has to come past.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderException $e Exception raised while building the image provider.
+	 * @return \WP_REST_Response
+	 */
+	private static function provider_seam_error( ProviderException $e ): \WP_REST_Response {
+		$code   = $e->get_error_code();
+		$status = $e->get_http_status();
+
+		// Only a message this seam is known to write for the owner is surfaced, so a
+		// future provider that wraps an upstream API's words cannot pass them to a REST
+		// caller by default. The status is clamped because ProviderException's
+		// constructor defaults it to 0, which is not a valid response code, and 422
+		// matches the key gate in handle_generate().
+		$owner_readable = '' !== $e->getMessage()
+			&& in_array( $code, self::OWNER_READABLE_PROVIDER_ERRORS, true );
+
+		return self::error_response(
+			$owner_readable ? $e->getMessage() : self::provider_unavailable_message(),
+			'' !== $code ? $code : 'image_provider_unavailable',
+			$status >= 400 && $status <= 599 ? $status : 422
+		);
 	}
 
 	/**

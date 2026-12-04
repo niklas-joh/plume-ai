@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Modules\Images\ImagesModule;
+use Plume\Providers\ProviderException;
 
 /**
  * `make_image_provider()` is called in two places that cannot take a throw:
@@ -20,12 +21,13 @@ use Plume\Modules\Images\ImagesModule;
  * `image_provider_status()` calls it while the Images screen's assets are enqueued,
  * where a throw is a fatal rather than a REST error.
  *
- * Both cases are reachable without the WordPress AI Client: a stored slug the factory
- * does not recognise gets there today, because both write paths for
- * `plume_image_provider` only sanitise the value, and a stored `wp_ai` reaches the
- * adapter seam's own refusal. The adapter turns the second case into the normal
- * answer for a site with no AI provider configured, so these tests pin the behaviour
- * the adapter depends on.
+ * Both cases are reachable without the WordPress AI Client. A stored slug the factory
+ * does not recognise gets there today through `OnboardingRestController`, whose
+ * `image_provider` argument pairs an `enum` with a `sanitize_callback` and so does not
+ * validate at all (issue #1272); the settings route does validate. A stored `wp_ai`
+ * reaches the adapter seam's own refusal. Once the adapter lands, the second case
+ * becomes the normal answer for a site with no AI provider configured, so these tests
+ * pin the behaviour it depends on.
  *
  * @since NEXT_VERSION
  */
@@ -78,6 +80,18 @@ class ImagesProviderSeamTest extends TestCase {
 	}
 
 	/**
+	 * Map a seam exception through the private helper under test.
+	 *
+	 * @param ProviderException $e Exception to map.
+	 * @return \WP_REST_Response
+	 */
+	private function map_seam_error( ProviderException $e ): \WP_REST_Response {
+		$method = new \ReflectionMethod( ImagesModule::class, 'provider_seam_error' );
+
+		return $method->invoke( null, $e );
+	}
+
+	/**
 	 * A stored slug the factory does not recognise answers 422, not a 500.
 	 *
 	 * `make()` throws \InvalidArgumentException for it, whose message names the slug
@@ -91,8 +105,8 @@ class ImagesProviderSeamTest extends TestCase {
 		$response = ImagesModule::handle_generate( $this->request() );
 
 		$this->assertSame( 422, $response->get_status() );
-		$this->assertSame( 'image_provider_unknown', $response->get_data()['code'] );
-		$this->assertStringNotContainsString( 'not-a-provider', (string) $response->get_data()['message'] );
+		$this->assertSame( 'image_provider_unknown', $response->data['code'] );
+		$this->assertStringNotContainsString( 'not-a-provider', (string) $response->data['message'] );
 	}
 
 	/**
@@ -110,8 +124,8 @@ class ImagesProviderSeamTest extends TestCase {
 		$response = ImagesModule::handle_generate( $this->request() );
 
 		$this->assertSame( 422, $response->get_status() );
-		$this->assertSame( 'ai_client_unavailable', $response->get_data()['code'] );
-		$this->assertNotSame( '', (string) $response->get_data()['message'] );
+		$this->assertSame( 'ai_client_unavailable', $response->data['code'] );
+		$this->assertNotSame( '', (string) $response->data['message'] );
 	}
 
 	/**
@@ -129,7 +143,72 @@ class ImagesProviderSeamTest extends TestCase {
 		$response = ImagesModule::handle_generate( $this->request() );
 
 		$this->assertSame( 422, $response->get_status() );
-		$this->assertSame( 'image_key_missing', $response->get_data()['code'] );
+		$this->assertSame( 'image_key_missing', $response->data['code'] );
+	}
+
+	/**
+	 * A seam error whose code is on the allow-list keeps its own message.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_allowed_code_keeps_its_message(): void {
+		$response = $this->map_seam_error(
+			new ProviderException( 'The WordPress AI Client is not available on this site.', 'wp_ai', 422, [], null, 'ai_client_unavailable' )
+		);
+
+		$this->assertSame( 422, $response->get_status() );
+		$this->assertSame( 'ai_client_unavailable', $response->data['code'] );
+		$this->assertSame( 'The WordPress AI Client is not available on this site.', $response->data['message'] );
+	}
+
+	/**
+	 * A seam error whose code is not on the allow-list loses its message.
+	 *
+	 * This is what stops a future provider passing an upstream API's words to a REST
+	 * caller. The code is still returned, because the screen switches on it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_unlisted_code_gets_the_generic_message(): void {
+		$response = $this->map_seam_error(
+			new ProviderException( 'Upstream said: invalid organisation 12345', 'wp_ai', 500, [], null, 'some_future_code' )
+		);
+
+		$this->assertSame( 'some_future_code', $response->data['code'] );
+		$this->assertStringNotContainsString( 'Upstream', $response->data['message'] );
+		$this->assertStringContainsString( 'Plume AI', $response->data['message'] );
+	}
+
+	/**
+	 * A status the constructor never set is clamped to 422, not returned as 0.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_invalid_status_is_clamped(): void {
+		$this->assertSame(
+			422,
+			$this->map_seam_error( new ProviderException( 'x', 'wp_ai', 0, [], null, 'ai_client_unavailable' ) )->get_status()
+		);
+		$this->assertSame(
+			422,
+			$this->map_seam_error( new ProviderException( 'x', 'wp_ai', 302, [], null, 'ai_client_unavailable' ) )->get_status()
+		);
+		$this->assertSame(
+			503,
+			$this->map_seam_error( new ProviderException( 'x', 'wp_ai', 503, [], null, 'ai_client_unavailable' ) )->get_status()
+		);
+	}
+
+	/**
+	 * An exception with no code at all still gets a code the screen can switch on.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_missing_code_falls_back(): void {
+		$this->assertSame(
+			'image_provider_unavailable',
+			$this->map_seam_error( new ProviderException( 'x', 'wp_ai', 422 ) )->data['code']
+		);
 	}
 
 	/**

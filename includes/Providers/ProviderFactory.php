@@ -213,6 +213,10 @@ class ProviderFactory {
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' when the route
 	 *                           resolves to the AI Client, which cannot be built yet.
+	 * @throws \InvalidArgumentException For a stored slug make() does not recognise.
+	 *                                   Declared here as well as on make(), because a
+	 *                                   caller's catch is dead code to PHPStan unless
+	 *                                   the method it calls says the throw escapes.
 	 */
 	public function make_image_provider(): ProviderInterface {
 		$slug = $this->resolve_image_slug();

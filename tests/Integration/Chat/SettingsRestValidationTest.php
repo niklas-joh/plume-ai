@@ -129,6 +129,26 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * T44: GET /settings returns the stored 'auto' verbatim, not the resolved provider.
+	 *
+	 * Pins the contract that resolution happens per request in the resolvers, not in
+	 * get_settings(). A future change that calls resolve_image_slug() inside
+	 * get_settings() instead of reading the raw option would break this.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_get_settings_returns_auto_image_provider_verbatim(): void {
+		wp_set_current_user( self::$administrator_user_id );
+		update_option( 'plume_image_provider', 'auto' );
+
+		$response = $this->rest_do( 'GET', '/plume/v1/settings' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'auto', $response->get_data()['image_provider'] );
+	}
+
+	/**
 	 * T42: a save that does not mention image_provider leaves the option alone.
 	 *
 	 * This pins the absence of a `default` on the argument. With one, the parameter

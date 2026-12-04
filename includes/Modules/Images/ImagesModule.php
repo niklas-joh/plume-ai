@@ -898,7 +898,13 @@ class ImagesModule {
 		return [
 			'slug'   => $slug,
 			'label'  => $factory->label( $slug ),
-			'hasKey' => $settings->has_key( $slug ),
+			// The WordPress AI Client authenticates through core's own Connectors, so
+			// Plume never holds a key for it and has_key() is permanently false. Without
+			// this arm the gate below would tell a site to "add a WordPress AI API key",
+			// which does not exist, and would block the one route that needs no key.
+			'hasKey' => ProviderFactory::AI_CLIENT_SLUG === $slug
+				? true
+				: $settings->has_key( $slug ),
 		];
 	}
 }

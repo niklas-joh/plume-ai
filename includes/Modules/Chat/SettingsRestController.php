@@ -65,9 +65,18 @@ class SettingsRestController {
 						// must be paired with 'validate_callback' => 'rest_validate_request_arg'.
 						// No `default` either: save_settings() guards on null, so a default
 						// would rewrite the option on every unrelated save.
+						//
+						// The set is image_provider_choices(), not NATIVE_PROVIDERS, so it
+						// admits 'auto'. The previous slice recorded this as the one
+						// assertion it was permitted to change, rather than a test written
+						// and then inverted. It is paired with the 'auto' rows in
+						// resolve_image_slug() and resolve_vision_slug(): widening the enum
+						// without them would lose alt text on a site that selects Automatic,
+						// and adding them without the enum would only convert an
+						// unreachable throw into a billed call.
 						'image_provider' => [
 							'type' => 'string',
-							'enum' => ProviderFactory::NATIVE_PROVIDERS,
+							'enum' => ProviderFactory::image_provider_choices(),
 						],
 					],
 				],

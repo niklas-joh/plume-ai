@@ -192,7 +192,8 @@ class ProviderFactory {
 			return $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
 		}
 
-		// Anything else is returned unchanged, so it still fails closed in make().
+		// Anything else is returned unchanged, so it still fails closed in make()
+		// (or, for the AI Client slug, in make_ai_client_provider()).
 		return $stored;
 	}
 

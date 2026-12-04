@@ -471,6 +471,9 @@ class ProviderFactoryTest extends TestCase {
      * @return void
      */
     public function test_the_ai_client_route_throws_until_the_adapter_exists(): void {
+        // The seam's message goes through __(), which Brain Monkey does not define.
+        Functions\when( '__' )->returnArg();
+
         $factory = $this->make_ai_factory( [], 'free', 'auto' );
 
         try {

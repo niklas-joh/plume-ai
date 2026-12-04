@@ -95,12 +95,14 @@ class ImagesAiClientThrottleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_a_first_request_fits(): void {
+		$before = time();
 		$this->assertNull( $this->reserve( 3 ) );
+		$after = time();
 
 		$stored = $this->stored();
 		$this->assertSame( 3, $stored['value']['used'] );
 		$this->assertLessThanOrEqual( HOUR_IN_SECONDS, $stored['ttl'] );
-		$this->assertGreaterThan( HOUR_IN_SECONDS - 5, $stored['ttl'] );
+		$this->assertGreaterThanOrEqual( HOUR_IN_SECONDS - ( $after - $before ), $stored['ttl'] );
 	}
 
 	/**
@@ -290,5 +292,21 @@ class ImagesAiClientThrottleTest extends TestCase {
 			'non-numeric text' => [ 'lots' ],
 			'array'            => [ [ 0 ] ],
 		];
+	}
+
+	/**
+	 * Unauthenticated requests (user ID 0) share one counter.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_unauthenticated_requests_share_one_counter(): void {
+		$this->assertNull( $this->reserve( 1, 0 ) );
+
+		$stored = $this->stored( 0 );
+		$this->assertNotNull( $stored );
+		$this->assertSame( 1, $stored['value']['used'] );
+
+		$this->assertNull( $this->reserve( 1, 0 ) );
+		$this->assertSame( 2, $this->stored( 0 )['value']['used'] );
 	}
 }

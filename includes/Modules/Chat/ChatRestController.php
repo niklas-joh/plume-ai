@@ -133,6 +133,19 @@ class ChatRestController {
 						'provider'        => [
 							'type'    => 'string',
 							'default' => '',
+							// `type` and `enum` only, and no callbacks on purpose. Core
+							// enforces an `enum` through the `rest_parse_request_arg` default
+							// that sanitize_params() injects only when `sanitize_callback` is
+							// absent, and has_valid_params() runs a `validate_callback` only
+							// when one is non-empty, with no fallback. So adding a
+							// `sanitize_callback` here would silently disable the enum; if one
+							// is ever genuinely needed it must be paired with
+							// 'validate_callback' => 'rest_validate_request_arg'.
+							// '' is in the set on purpose: the chat screen sends provider: ''
+							// until one is picked, send_message() falls back to
+							// plume_default_provider for it, and a `default` is validated too,
+							// so without '' an omitted parameter would be refused.
+							'enum'    => array_merge( [ '' ], ProviderFactory::NATIVE_PROVIDERS ),
 						],
 						'model'           => [
 							'type'    => 'string',

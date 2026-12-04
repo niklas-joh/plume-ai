@@ -55,6 +55,21 @@ class SettingsRestController {
 					'methods'             => \WP_REST_Server::CREATABLE,
 					'callback'            => [ $this, 'save_settings' ],
 					'permission_callback' => [ $this, 'check_permission' ],
+					'args'                => [
+						// `type` and `enum` only, and no callbacks on purpose. Core enforces
+						// an `enum` through the `rest_parse_request_arg` default that
+						// sanitize_params() injects only when `sanitize_callback` is absent,
+						// and has_valid_params() runs a `validate_callback` only when one is
+						// non-empty, with no fallback. So adding a `sanitize_callback` here
+						// would silently disable the enum; if one is ever genuinely needed it
+						// must be paired with 'validate_callback' => 'rest_validate_request_arg'.
+						// No `default` either: save_settings() guards on null, so a default
+						// would rewrite the option on every unrelated save.
+						'image_provider' => [
+							'type' => 'string',
+							'enum' => ProviderFactory::NATIVE_PROVIDERS,
+						],
+					],
 				],
 			]
 		);

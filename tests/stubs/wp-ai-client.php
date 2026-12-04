@@ -8,7 +8,7 @@
  * `function_exists( 'wp_ai_client_prompt' )` true inside PHPStan's own run.
  *
  * Only the symbols Plume will call are declared, with the signatures as verified
- * against WordPress 7.1. Every other builder method is proxied through `__call()`
+ * against WordPress 7.0. Every other builder method is proxied through `__call()`
  * on the real class, so declaring explicit signatures for them here would encode
  * contracts that no consumer, and therefore no CI check, can verify yet. They are
  * added where a consumer exists.

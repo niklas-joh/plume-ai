@@ -52,7 +52,7 @@ final class ResultMapper {
 	 * @since NEXT_VERSION
 	 * @var string
 	 */
-	private const SLUG = 'wp_ai';
+	private const SLUG = Client::SLUG;
 
 	/**
 	 * Map the first image in a result to a GeneratedImage.

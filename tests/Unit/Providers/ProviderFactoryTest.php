@@ -7,6 +7,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\OpenAIProvider;
 use Plume\Providers\GeminiProvider;
+use Plume\Providers\OllamaProvider;
 use Plume\Providers\ProviderException;
 use Plume\Settings\ProviderSettings;
 use PHPUnit\Framework\TestCase;
@@ -276,6 +277,7 @@ class ProviderFactoryTest extends TestCase {
     public function test_resolve_vision_slug_honours_stored_ollama(): void {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'ollama' );
         $this->assertSame( 'ollama', $factory->resolve_vision_slug() );
+        $this->assertInstanceOf( OllamaProvider::class, $factory->make_vision_provider() );
     }
 
     /**

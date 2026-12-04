@@ -104,6 +104,31 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * T40: 'auto' is accepted and stored verbatim.
+	 *
+	 * The previous slice could not assert this, because its enum rejected 'auto' and a
+	 * test that posted it would have asserted a 400 and then been inverted here. This
+	 * is the first end-to-end evidence that choosing Automatic survives a save, which
+	 * matters because the option is read back by both resolvers and by GET /settings.
+	 *
+	 * Note the option is stored as the literal route value, not resolved to a provider.
+	 * Resolution happens per request, so a site keeps its choice when a later phase
+	 * teaches the factory to reach the WordPress AI Client.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_auto_image_provider_is_accepted_and_stored(): void {
+		wp_set_current_user( self::$administrator_user_id );
+		update_option( 'plume_image_provider', 'openai' );
+
+		$response = $this->rest_do( 'POST', '/plume/v1/settings', [ 'image_provider' => 'auto' ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'auto', get_option( 'plume_image_provider' ) );
+	}
+
+	/**
 	 * T42: a save that does not mention image_provider leaves the option alone.
 	 *
 	 * This pins the absence of a `default` on the argument. With one, the parameter

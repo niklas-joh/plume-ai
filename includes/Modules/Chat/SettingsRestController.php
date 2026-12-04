@@ -67,9 +67,7 @@ class SettingsRestController {
 						// would rewrite the option on every unrelated save.
 						//
 						// The set is image_provider_choices(), not NATIVE_PROVIDERS, so it
-						// admits 'auto'. The previous slice recorded this as the one
-						// assertion it was permitted to change, rather than a test written
-						// and then inverted. It is paired with the 'auto' rows in
+						// admits 'auto'. It is paired with the 'auto' rows in
 						// resolve_image_slug() and resolve_vision_slug(): widening the enum
 						// without them would lose alt text on a site that selects Automatic,
 						// and adding them without the enum would only convert an

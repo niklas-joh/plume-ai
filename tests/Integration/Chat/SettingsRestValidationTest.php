@@ -106,10 +106,8 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	/**
 	 * T40: 'auto' is accepted and stored verbatim.
 	 *
-	 * The previous slice could not assert this, because its enum rejected 'auto' and a
-	 * test that posted it would have asserted a 400 and then been inverted here. This
-	 * is the first end-to-end evidence that choosing Automatic survives a save, which
-	 * matters because the option is read back by both resolvers and by GET /settings.
+	 * End-to-end evidence that choosing Automatic survives a save, which matters
+	 * because the option is read back by both resolvers and by GET /settings.
 	 *
 	 * Note the option is stored as the literal route value, not resolved to a provider.
 	 * Resolution happens per request, so a site keeps its choice when a later phase

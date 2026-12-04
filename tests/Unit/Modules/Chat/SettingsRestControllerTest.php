@@ -46,10 +46,7 @@ class SettingsRestControllerTest extends TestCase {
      * T38: the POST entry restricts image_provider to the values it can actually route.
      *
      * The enum is asserted against ProviderFactory::image_provider_choices() rather
-     * than a literal list, so that method stays the single source of truth. This is the
-     * widening the previous slice recorded as permitted: it asserted
-     * NATIVE_PROVIDERS while 'auto' was unroutable, and admits 'auto' now that both
-     * resolvers handle it.
+     * than a literal list, so that method stays the single source of truth.
      *
      * The absence of a `default` key is asserted too. save_settings() guards on
      * null !== $image_provider, so a default would make the parameter always present

@@ -393,13 +393,11 @@ class ProviderFactoryTest extends TestCase {
     /**
      * T18: 'auto' reads images through Gemini.
      *
-     * This inverts the assertion the previous slice made, and deliberately so. There,
-     * 'auto' was not yet selectable, and mapping it would have converted a throw that
-     * nothing could reach into a billed Gemini call. Here the `image_provider` enum
-     * admits 'auto' in the same change, so the mapping is the intended behaviour and
-     * its absence would be the defect: a site that chooses Automatic and then has
-     * 'auto' fall through to make() would lose alt text with nothing surfaced to it,
-     * because SeoModule::fallback_image_provider() swallows the throw into null.
+     * The `image_provider` enum admits 'auto', so the mapping is the intended
+     * behaviour and its absence would be the defect: a site that chooses Automatic
+     * and then has 'auto' fall through to make() would lose alt text with nothing
+     * surfaced to it, because SeoModule::fallback_image_provider() swallows the
+     * throw into null.
      *
      * @since NEXT_VERSION
      * @return void

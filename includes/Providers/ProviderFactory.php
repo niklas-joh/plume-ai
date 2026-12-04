@@ -33,6 +33,18 @@ class ProviderFactory {
 	public const PROXY_CAPABLE = [ 'claude', 'openai', 'gemini' ];
 
 	/**
+	 * The route value that means "let Plume choose the image provider".
+	 *
+	 * Stored verbatim in `plume_image_provider`; resolved to a native provider
+	 * per request by resolve_image_slug() and resolve_vision_slug(). `make()` rejects
+	 * it like any other unknown slug.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const AUTO_IMAGE_ROUTE = 'auto';
+
+	/**
 	 * Provider slugs this factory can build natively, and the intended source of
 	 * truth for the REST argument schemas that accept a provider slug, which are
 	 * added in a follow-up PR rather than here.
@@ -68,7 +80,7 @@ class ProviderFactory {
 	 * @return string[]
 	 */
 	public static function image_provider_choices(): array {
-		return array_merge( self::NATIVE_PROVIDERS, [ 'auto' ] );
+		return array_merge( self::NATIVE_PROVIDERS, [ self::AUTO_IMAGE_ROUTE ] );
 	}
 
 	/**
@@ -165,7 +177,7 @@ class ProviderFactory {
 		// 'auto' resolves here too. It means "let Plume choose", and for now the only
 		// thing to choose is the historic default, so Automatic and unset agree. The
 		// phase that teaches the factory to reach the WordPress AI Client splits them.
-		if ( empty( $stored ) || 'auto' === $stored ) {
+		if ( empty( $stored ) || self::AUTO_IMAGE_ROUTE === $stored ) {
 			return 'gemini';
 		}
 
@@ -231,12 +243,11 @@ class ProviderFactory {
 		// it used to resolve to Gemini. fallback_image_provider() swallows the
 		// throw, so the difference would be alt text silently switching off.
 		//
-		// This row and the widened `image_provider` enum must land together. The enum is
-		// what makes 'auto' selectable, and without this row a site that selects
-		// Automatic would lose alt text silently. Equally the row must not land before
-		// the enum, because while 'auto' is unselectable it only converts an
-		// unreachable throw into a billed call.
-		if ( empty( $stored ) || 'auto' === $stored ) {
+		// 'auto' must map to Gemini here because the WordPress AI Client adapter cannot
+		// yet describe an image; removing this row would silence alt text for Automatic
+		// sites, because SeoModule::fallback_image_provider() swallows the resulting
+		// throw from make() into null.
+		if ( empty( $stored ) || self::AUTO_IMAGE_ROUTE === $stored ) {
 			return 'gemini';
 		}
 

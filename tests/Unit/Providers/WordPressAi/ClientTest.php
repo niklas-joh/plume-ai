@@ -289,7 +289,7 @@ class ClientTest extends TestCase {
 	 * trees, which are identical in this method.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array<string, array{0: string, 1: string, 2: array<mixed>, 3: string, 4: string, 5: int}>
+	 * @return array<string, array{0: string, 1: string, 2: array<mixed>, 3: string, 4: string, 5: int, 6: bool}>
 	 */
 	public static function provide_core_errors(): array {
 		// Columns: core's code, core's message, the WP_Error data, the fragment of that

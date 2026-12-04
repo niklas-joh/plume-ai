@@ -77,7 +77,7 @@ async function registrationBurstAllowed(
  * as a transient, then sends it back during /register so the worker can verify
  * the site is live.
  *
- * With CHALLENGE_SIGNING_SECRET set the token is signed and stateless: it costs
+ * With REGISTRATION_CHALLENGE_SECRET set the token is signed and stateless: it costs
  * no KV reads or writes, and there is no hourly per-IP counter because nothing
  * is stored to protect. The burst limiters still apply. Without the secret the
  * single-use token and its hourly counter live in KV, as before.

@@ -187,7 +187,7 @@ free allowance. Add it to the list instead.
 
 **Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
 it treats the refusal as a failed registration and retries about every 5 minutes while someone
-keeps using an AI feature, up to roughly 288 attempts a day. With `CHALLENGE_SIGNING_SECRET` set
+keeps using an AI feature, up to roughly 288 attempts a day. With `REGISTRATION_CHALLENGE_SECRET` set
 (see "Registration limits") an attempt costs **no KV writes**, because the challenge is signed
 rather than stored and the blocklist answers before any write. Without the secret each attempt
 costs 2 KV writes (the challenge counter and the challenge itself), about 576 writes a day
@@ -207,7 +207,7 @@ Site registration has three layers of limits:
   can legitimately send many sites' first registrations together.
 - **Signed challenges, no KV.** `GET /activation-challenge` returns 64 hex characters: an expiry
   (5 minutes), a random nonce and a truncated HMAC-SHA256 of both, keyed with the Worker secret
-  `CHALLENGE_SIGNING_SECRET`. `POST /register` checks the signature and expiry without reading
+  `REGISTRATION_CHALLENGE_SECRET`. `POST /register` checks the signature and expiry without reading
   or writing KV. Nothing is stored, so there is no hourly challenge counter and no delete
   after a successful registration. A token is not single-use: for 5 minutes it can be sent
   with several site addresses, but each one still has to answer the verification callback and
@@ -218,8 +218,8 @@ Set the secret on each Worker (a different random value for each, at least 32 ch
 
 ```bash
 openssl rand -hex 32   # copy the output
-npx wrangler secret put CHALLENGE_SIGNING_SECRET --env dev
-npx wrangler secret put CHALLENGE_SIGNING_SECRET          # production
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET          # production
 ```
 
 Without a secret (or one shorter than 32 characters) the Worker falls back to the old behaviour:

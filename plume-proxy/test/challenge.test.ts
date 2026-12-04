@@ -41,7 +41,7 @@ function registerRequest( siteUrl: string, token: string ): Request {
 
 function signedEnv(): Env {
 	const env = makeEnv();
-	env.CHALLENGE_SIGNING_SECRET = SECRET;
+	env.REGISTRATION_CHALLENGE_SECRET = SECRET;
 	return env;
 }
 
@@ -252,7 +252,7 @@ describe( 'without a usable signing secret', () => {
 		'falls back to the KV challenge for %s',
 		async ( secret ) => {
 			const env = makeEnv();
-			env.CHALLENGE_SIGNING_SECRET = secret;
+			env.REGISTRATION_CHALLENGE_SECRET = secret;
 			const put = vi.spyOn( env.USAGE_KV, 'put' );
 			vi.spyOn( console, 'log' ).mockImplementation( () => {} );
 

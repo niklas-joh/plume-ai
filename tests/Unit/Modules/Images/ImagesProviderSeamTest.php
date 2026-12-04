@@ -147,6 +147,30 @@ class ImagesProviderSeamTest extends TestCase {
 	}
 
 	/**
+	 * An unexpected factory error answers 500, not a PHP fatal.
+	 *
+	 * The \Throwable arm is a defensive safety net — exercised here by making
+	 * get_option() throw from resolve_image_slug() with an unexpected exception.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_unexpected_factory_error_answers_500(): void {
+		Functions\when( 'get_option' )->alias(
+			static function ( string $name, $default = false ) {
+				if ( 'plume_image_provider' === $name ) {
+					throw new \RuntimeException( 'DB connection lost' );
+				}
+				return $default;
+			}
+		);
+
+		$response = ImagesModule::handle_generate( $this->request() );
+
+		$this->assertSame( 500, $response->get_status() );
+		$this->assertSame( 'unexpected_error', $response->data['code'] );
+	}
+
+	/**
 	 * A seam error whose code is on the allow-list keeps its own message.
 	 *
 	 * @since NEXT_VERSION

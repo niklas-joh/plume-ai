@@ -1,0 +1,251 @@
+<?php
+/**
+ * Tests for the WordPress AI Client's per-user hourly image ceiling.
+ *
+ * @package Plume\Tests\Unit\Modules\Images
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Unit\Modules\Images;
+
+use Brain\Monkey;
+use Brain\Monkey\Filters;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+use Plume\Modules\Images\ImagesModule;
+
+if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
+	define( 'HOUR_IN_SECONDS', 3600 );
+}
+
+/**
+ * `reserve_ai_client_images()` is the only thing standing between a loop in the
+ * browser and the site owner's AI allowance, because images write no usage record
+ * and the AI Client route spends credentials Plume neither holds nor meters.
+ *
+ * Tested directly rather than through `handle_generate()`: the route is unreachable
+ * until the adapter lands, so a test through the handler would assert nothing until
+ * then, which is exactly the wrong time to find out the counter is wrong.
+ *
+ * @since NEXT_VERSION
+ */
+class ImagesAiClientThrottleTest extends TestCase {
+
+	/** @var array<string, array{value: mixed, ttl: int}> Transient store for one test. */
+	private array $transients = [];
+
+	protected function setUp(): void {
+		parent::setUp();
+		Monkey\setUp();
+
+		$this->transients = [];
+		$store             = &$this->transients;
+
+		Functions\when( 'get_transient' )->alias(
+			static fn( string $key ) => $store[ $key ]['value'] ?? false
+		);
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value, int $ttl ) use ( &$store ): bool {
+				$store[ $key ] = [
+					'value' => $value,
+					'ttl'   => $ttl,
+				];
+				return true;
+			}
+		);
+	}
+
+	protected function tearDown(): void {
+		Monkey\tearDown();
+		parent::tearDown();
+	}
+
+	/**
+	 * Reserve $count images for $user_id.
+	 *
+	 * @param int $count   Images requested.
+	 * @param int $user_id User to charge.
+	 * @return int|null Seconds to wait, or null when the request fits.
+	 */
+	private function reserve( int $count, int $user_id = 7 ): ?int {
+		$method = new \ReflectionMethod( ImagesModule::class, 'reserve_ai_client_images' );
+
+		return $method->invoke( null, $user_id, $count );
+	}
+
+	/**
+	 * The stored counter for a user, or null when nothing is stored.
+	 *
+	 * @param int $user_id User to read.
+	 * @return array{value: mixed, ttl: int}|null
+	 */
+	private function stored( int $user_id = 7 ): ?array {
+		return $this->transients[ 'plume_wp_ai_images_' . $user_id ] ?? null;
+	}
+
+	/**
+	 * A first request fits and opens a window.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_first_request_fits(): void {
+		$this->assertNull( $this->reserve( 3 ) );
+
+		$stored = $this->stored();
+		$this->assertSame( 3, $stored['value']['used'] );
+		$this->assertLessThanOrEqual( HOUR_IN_SECONDS, $stored['ttl'] );
+		$this->assertGreaterThan( HOUR_IN_SECONDS - 5, $stored['ttl'] );
+	}
+
+	/**
+	 * Requests accumulate within one window.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_requests_accumulate(): void {
+		for ( $i = 0; $i < 10; $i++ ) {
+			$this->assertNull( $this->reserve( 3 ), "request {$i} should fit" );
+		}
+
+		$this->assertSame( 30, $this->stored()['value']['used'] );
+	}
+
+	/**
+	 * The request that would cross the ceiling is refused whole.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_request_that_crosses_the_ceiling_is_refused(): void {
+		for ( $i = 0; $i < 10; $i++ ) {
+			$this->reserve( 3 );
+		}
+
+		$retry_after = $this->reserve( 1 );
+
+		$this->assertNotNull( $retry_after );
+		$this->assertGreaterThan( 0, $retry_after );
+		$this->assertLessThanOrEqual( HOUR_IN_SECONDS, $retry_after );
+		// The refused request is not counted, so the owner is not charged for it.
+		$this->assertSame( 30, $this->stored()['value']['used'] );
+	}
+
+	/**
+	 * A batch is refused whole rather than part-filled.
+	 *
+	 * Counting only what fits would hand back fewer images than asked for with no way
+	 * to say so, and the handler has no partial answer above the provider call.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_batch_that_does_not_fit_is_refused_whole(): void {
+		for ( $i = 0; $i < 9; $i++ ) {
+			$this->reserve( 3 );
+		}
+
+		// 27 used, 3 left, so 3 fits and 4 would not. MAX_IMAGE_COUNT is 3, so this
+		// asserts the boundary rather than a reachable request size.
+		$this->assertNotNull( $this->reserve( 4 ) );
+		$this->assertSame( 27, $this->stored()['value']['used'] );
+		$this->assertNull( $this->reserve( 3 ) );
+	}
+
+	/**
+	 * Each user has their own counter.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_users_are_counted_separately(): void {
+		for ( $i = 0; $i < 10; $i++ ) {
+			$this->reserve( 3, 7 );
+		}
+
+		$this->assertNotNull( $this->reserve( 1, 7 ) );
+		$this->assertNull( $this->reserve( 1, 8 ) );
+	}
+
+	/**
+	 * An expired window starts a fresh one rather than staying refused.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_expired_window_starts_again(): void {
+		$this->transients['plume_wp_ai_images_7'] = [
+			'value' => [
+				'used'  => 30,
+				'reset' => time() - 1,
+			],
+			'ttl'   => 1,
+		];
+
+		$this->assertNull( $this->reserve( 3 ) );
+		$this->assertSame( 3, $this->stored()['value']['used'] );
+	}
+
+	/**
+	 * A stored value of the wrong shape is treated as absent, not trusted.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_malformed_counter_is_ignored(): void {
+		$this->transients['plume_wp_ai_images_7'] = [
+			'value' => 'not an array',
+			'ttl'   => 60,
+		];
+
+		$this->assertNull( $this->reserve( 1 ) );
+		$this->assertSame( 1, $this->stored()['value']['used'] );
+	}
+
+	/**
+	 * The second request in a window does not extend that window's end.
+	 *
+	 * Without this a steady trickle would keep one window alive indefinitely and the
+	 * counter would never reset.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_later_request_does_not_extend_the_window(): void {
+		$reset = time() + 120;
+
+		$this->transients['plume_wp_ai_images_7'] = [
+			'value' => [
+				'used'  => 1,
+				'reset' => $reset,
+			],
+			'ttl'   => 120,
+		];
+
+		$this->reserve( 1 );
+
+		$this->assertSame( $reset, $this->stored()['value']['reset'] );
+		$this->assertLessThanOrEqual( 120, $this->stored()['ttl'] );
+	}
+
+	/**
+	 * The filter can raise the ceiling.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_filter_can_raise_the_ceiling(): void {
+		Filters\expectApplied( 'plume_ai_client_hourly_image_limit' )->zeroOrMoreTimes()->andReturn( 60 );
+
+		for ( $i = 0; $i < 20; $i++ ) {
+			$this->assertNull( $this->reserve( 3 ), "request {$i} should fit" );
+		}
+
+		$this->assertSame( 60, $this->stored()['value']['used'] );
+	}
+
+	/**
+	 * A ceiling below 1 switches the limit off and stores nothing.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_ceiling_below_one_switches_the_limit_off(): void {
+		Filters\expectApplied( 'plume_ai_client_hourly_image_limit' )->zeroOrMoreTimes()->andReturn( 0 );
+
+		$this->assertNull( $this->reserve( 3 ) );
+		$this->assertNull( $this->stored() );
+	}
+}

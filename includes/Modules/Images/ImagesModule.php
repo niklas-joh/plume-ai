@@ -100,6 +100,25 @@ class ImagesModule {
 	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable' ];
 
 	/**
+	 * Images one user may generate per hour through the WordPress AI Client.
+	 *
+	 * Deliberately generous: it is a backstop against a loop, not a quota. Filterable
+	 * through `plume_ai_client_hourly_image_limit`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_HOURLY_IMAGES = 30;
+
+	/**
+	 * Transient prefix for the AI Client hourly image counter, one per user.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const AI_CLIENT_RATE_PREFIX = 'plume_wp_ai_images_';
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -499,6 +518,30 @@ class ImagesModule {
 				'image_key_missing',
 				422
 			);
+		}
+
+		// On the AI Client route the credentials are core's, shared with every other
+		// plugin on the site, and this module writes no usage record of its own, so
+		// nothing here meters what the route spends. A per-user hourly ceiling stops a
+		// loop in the browser quietly spending the owner's allowance. Only this route:
+		// the native providers run on a key the owner pasted into Plume for this
+		// purpose, and enforce their own limits against it.
+		if ( ProviderFactory::AI_CLIENT_SLUG === $details['slug'] ) {
+			$retry_after = self::reserve_ai_client_images( $user_id, $count );
+
+			if ( null !== $retry_after ) {
+				$throttled = self::error_response(
+					__( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
+					// Deliberately not 'rate_limit_exceeded': the Images screen reads that
+					// code as credit exhaustion and shows the out-of-credits notice, which
+					// would send the owner to buy credits that have nothing to do with this.
+					'ai_client_images_throttled',
+					429
+				);
+				$throttled->header( 'Retry-After', (string) $retry_after );
+
+				return $throttled;
+			}
 		}
 
 		// Composed once: the provider gets the Look, the draft keeps the user's own words.
@@ -969,6 +1012,81 @@ class ImagesModule {
 			'' !== $code ? $code : 'image_provider_unavailable',
 			$status >= 400 && $status <= 599 ? $status : 422
 		);
+	}
+
+	/**
+	 * Count images against the AI Client's per-user hourly ceiling.
+	 *
+	 * Reserves up front, before the images are generated, rather than recording
+	 * afterwards. A batch that fails part-way therefore still counts, which is the
+	 * safe direction for a spend control: recording afterwards would leave a provider
+	 * error costing nothing here when it may well have cost the owner.
+	 *
+	 * **Not atomic, by design.** This reads a transient and writes it back, so two
+	 * requests that overlap can both read the same count and the second's write can
+	 * lose the first's. The Images screen sends one request per image, so a batch of
+	 * three can slip a couple of images past the ceiling. That is acceptable for a
+	 * backstop against a runaway loop, which is what this is: the loop still stops
+	 * within one window. An exact quota would need `wp_cache_incr()` or a row lock,
+	 * and neither is worth the complexity for a limit of 30 an hour.
+	 *
+	 * Local to this module on purpose. The managed-credit meter in Tiers is monthly,
+	 * database-backed and tied to the proxy, and the AI Client route never reaches the
+	 * proxy, so a counter there would mean two unrelated meanings for one number.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id Current user. 0 shares one counter between every
+	 *                     unauthenticated caller, which is the stricter reading.
+	 * @param int $count   Images this request would generate.
+	 * @return int|null Seconds until the window resets, or null when the request fits.
+	 */
+	private static function reserve_ai_client_images( int $user_id, int $count ): ?int {
+		/**
+		 * Filters how many images one user may generate per hour through the
+		 * WordPress AI Client. A value below 1 switches the ceiling off.
+		 *
+		 * @since NEXT_VERSION
+		 * @param int $limit   Images per hour.
+		 * @param int $user_id User the ceiling applies to.
+		 */
+		$limit = (int) \apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id );
+
+		if ( $limit < 1 ) {
+			return null;
+		}
+
+		$key   = self::AI_CLIENT_RATE_PREFIX . $user_id;
+		$now   = time();
+		$state = \get_transient( $key );
+		$used  = 0;
+		$reset = $now + HOUR_IN_SECONDS;
+
+		// get_transient() returns false both for an absent key and for a stored false,
+		// and a window whose end has passed is treated as absent, so all three start a
+		// fresh window here rather than being told apart.
+		if ( is_array( $state ) && isset( $state['used'], $state['reset'] ) && (int) $state['reset'] > $now ) {
+			$used  = (int) $state['used'];
+			$reset = (int) $state['reset'];
+		}
+
+		if ( $used + $count > $limit ) {
+			// At least a second, so a client honouring Retry-After never retries at once.
+			return max( 1, $reset - $now );
+		}
+
+		\set_transient(
+			$key,
+			[
+				'used'  => $used + $count,
+				'reset' => $reset,
+			],
+			// What is left of this window, not a fresh hour: expiring with the window
+			// keeps the stored 'reset' and the transient's own lifetime in step, so a
+			// steady trickle of requests cannot keep one window alive indefinitely.
+			max( 1, $reset - $now )
+		);
+
+		return null;
 	}
 
 	/**

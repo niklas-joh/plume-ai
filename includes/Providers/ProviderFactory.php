@@ -240,6 +240,8 @@ class ProviderFactory {
 		return false;
 	}
 
+	// Returns ProviderInterface by contract, but this body only throws until the adapter exists.
+	// phpcs:disable Squiz.Commenting.FunctionComment.InvalidNoReturn
 	/**
 	 * Build the provider backed by the WordPress AI Client.
 	 *
@@ -270,6 +272,7 @@ class ProviderFactory {
 		);
 		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
+	// phpcs:enable Squiz.Commenting.FunctionComment.InvalidNoReturn
 
 	/**
 	 * Resolve the provider slug used to *read* an image for SEO alt text.

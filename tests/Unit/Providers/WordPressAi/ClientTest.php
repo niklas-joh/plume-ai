@@ -50,12 +50,6 @@ final class BuilderDouble {
  * The Client decides whether Plume talks to core's AI Client at all, so what makes
  * it say yes, and what must never make it raise, are pinned here.
  *
- * One branch is not covered, deliberately: the `function_exists()` guard that every
- * pre-7.0 site takes. Brain Monkey defines `wp_ai_client_prompt()` as a real global
- * function for the rest of the PHPUnit process, so once any test in the run has
- * stubbed it, `function_exists()` cannot be made false again without a separate
- * process. The guard is one line with no branching inside it.
- *
  * @since NEXT_VERSION
  */
 class ClientTest extends TestCase {
@@ -65,8 +59,6 @@ class ClientTest extends TestCase {
 		Monkey\setUp();
 
 		BuilderDouble::reset();
-
-		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new BuilderDouble() );
 	}
 
 	protected function tearDown(): void {
@@ -75,11 +67,28 @@ class ClientTest extends TestCase {
 	}
 
 	/**
+	 * Returns false on a pre-7.0 install where the core wrapper function does not exist.
+	 *
+	 * Run in a separate process so that `function_exists( 'wp_ai_client_prompt' )`
+	 * genuinely returns false: Brain Monkey cannot un-define a global function once
+	 * it has been defined in the same PHP process.
+	 *
+	 * @since NEXT_VERSION
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_returns_false_when_core_function_absent(): void {
+		$this->assertFalse( Client::is_available() );
+	}
+
+	/**
 	 * Availability follows the builder's own support check.
 	 *
 	 * @since NEXT_VERSION
 	 */
 	public function test_availability_follows_the_support_check(): void {
+		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new BuilderDouble() );
+
 		$this->assertTrue( Client::is_available() );
 
 		BuilderDouble::$supported = false;
@@ -102,6 +111,8 @@ class ClientTest extends TestCase {
 	 * @param \Throwable $raised What the support check raises.
 	 */
 	public function test_a_raising_support_check_is_not_available( \Throwable $raised ): void {
+		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new BuilderDouble() );
+
 		BuilderDouble::$supported = $raised;
 
 		$this->assertFalse( Client::is_available() );

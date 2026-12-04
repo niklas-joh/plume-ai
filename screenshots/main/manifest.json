@@ -1,8 +1,8 @@
 {
-  "sha": "4e039274fadafadb8352f72e9919385fee0f0d73",
-  "capturedAt": "2026-12-04T09:07:03.852Z",
+  "sha": "ce53c6880728c5a1100406595c955703e1281647",
+  "capturedAt": "2026-12-04T09:36:41.076Z",
   "env": {
-    "runnerImage": "ubuntu26-20261122.9.1",
+    "runnerImage": "ubuntu26-20261129.15.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0"
   },
@@ -61,7 +61,7 @@
     "phone/usage.png": "22d21b85dea38d1659de485fa3d6b0269044b6ebe4574b4a30c2c7673c879013",
     "desktop/usage-breakdown.png": "1fb50c543f0e991a7df0586b5c4b6827871518305404a1e71cc68ddcad3d847c",
     "phone/usage-breakdown.png": "93887aaf0461dbe8e32dd31554113c781c4f51109de34455d55e3d4af949f902",
-    "desktop/usage-byok.png": "1af15f3e118458e98992091c654f2954501d3b81bb92c886adac556ac68825af",
+    "desktop/usage-byok.png": "263b76321cc9c4f2210eb0666113f96aed0bc823d10dcb1ef163c83ba3be6ceb",
     "phone/usage-byok.png": "a28bb4e85a3a0d48bfd76d7f81e0a833c6f7058f05d43a5a304dffe76a46f2fd",
     "desktop/upgrade.png": "e94a990dff64a5ff53d769f79157096b0df8c39b2bd0eb1f9493ba08eb54cc58",
     "phone/upgrade.png": "8bc1c2fb14980ff8422bb18ff7bd244fc07fc8871c97f8d693e6facb5a4a0440",

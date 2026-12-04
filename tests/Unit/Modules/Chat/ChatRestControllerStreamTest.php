@@ -435,6 +435,42 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 'Stopped before replying.', $response->data['content'] );
 	}
 
+	// ── Headers already sent ──────────────────────────────────────────────────
+
+	public function test_a_response_that_cannot_stream_is_answered_in_json(): void {
+		$writes   = 0;
+		$finished = 0;
+		$emitter  = new SseEmitter(
+			write: static function () use ( &$writes ): void {
+				++$writes;
+			},
+			flush: static function (): void {},
+			send_header: static function (): void {},
+			finish: static function () use ( &$finished ): void {
+				++$finished;
+			},
+			clock: static fn(): float => 0.0,
+			clear_buffers: static function (): void {},
+			headers_sent: static fn(): bool => true,
+		);
+		$this->observer = new SseTurnObserver( $emitter, '0b7e3c1a-1111-4222-8333-944455556666' );
+
+		$provider = $this->streaming_provider(
+			[
+				[ $this->tool_events( 'chat_response', [ 'message' => 'Still here.' ] ), $this->response( 'chat_response', [ 'message' => 'Still here.' ], 3 ) ],
+			]
+		);
+
+		$response = $this->send( $this->controller( $provider ) );
+
+		$this->assertSame( 'Still here.', $response->data['content'] );
+		$this->assertSame( 3, $response->data['credits'] );
+		$this->assertSame( 0, $writes, 'No event frame is written.' );
+		$this->assertSame( 0, $finished, 'The response is not ended early, so the JSON reply goes out.' );
+		$this->assertSame( 'assistant', $this->saved[1][1], 'The reply is stored.' );
+		$this->assertSame( [ 3 ], $this->logged, 'The reply is charged once.' );
+	}
+
 	// ── Dropped connection (Q2) ───────────────────────────────────────────────
 
 	public function test_a_dropped_connection_runs_to_completion_and_is_charged_in_full(): void {
@@ -450,6 +486,7 @@ class ChatRestControllerStreamTest extends TestCase {
 			finish: static function (): void {},
 			clock: static fn(): float => 0.0,
 			clear_buffers: static function (): void {},
+			headers_sent: static fn(): bool => false,
 		);
 		$stop_checks    = 0;
 		$this->observer = new SseTurnObserver(

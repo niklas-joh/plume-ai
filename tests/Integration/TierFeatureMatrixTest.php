@@ -144,7 +144,7 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 		$this->assertLessThan(
 			400,
 			$status,
-			"Expected tier '{$tier}' to reach feature '{$feature}' with a 2xx, got {$status}."
+			"Expected tier '{$tier}' to reach feature '{$feature}' with a 2xx, got {$status}. DEBUG " . wp_json_encode( [ $response->get_data(), get_option( 'plume_image_provider', 'UNSET' ), getenv( 'GEMINI_API_KEY' ) ] )
 		);
 	}
 

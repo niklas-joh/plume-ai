@@ -1,6 +1,6 @@
 {
-  "sha": "95cb2ae5ab4542039e8350bb3d298ac8cd63271c",
-  "capturedAt": "2026-12-04T19:23:51.305Z",
+  "sha": "ecd26d0153f9560c9468d7276c20cb5b97fb316f",
+  "capturedAt": "2026-12-04T19:53:42.732Z",
   "env": {
     "runnerImage": "ubuntu26-20261129.15.1",
     "fonts": "c69d8910b3d007b4",
@@ -19,11 +19,11 @@
     "phone/dashboard-briefing-loading.png": "6732e04b4a8d8ad3f8e3e754c8092b2ecb449fa9372d9b35827201157f0404f0",
     "desktop/onboarding-welcome.png": "078a685b13ef555b88c084799e02ab5f9df88b49348e16c39675681799445c4f",
     "phone/onboarding-welcome.png": "a24e436d64196995ce4d832a67d91de91f980ccb917db1d62541f68b72559f6d",
-    "desktop/onboarding-result-seo.png": "68d663693fb3f9729cb75fadbaf3a3e4de78d25d2a6a32f3dbc672397d7b890e",
+    "desktop/onboarding-result-seo.png": "597072761070c98ae9c9c98e597a5e6da183be9d4c843886c89decbd569296e2",
     "phone/onboarding-result-seo.png": "b01168c2e4a50c523f3e561db9decdcaac3387876a379abee1b2e78b743a28a5",
     "desktop/onboarding-result-out-of-credits.png": "77822dd807e1582dbc3a501af332731fd1e1c94778abeee8ef5c6a983c842b9a",
     "phone/onboarding-result-out-of-credits.png": "ec358506d3e5046bb9179fde729b00c2fb95ef5de53a0fb2492d25565a6e0f95",
-    "desktop/onboarding-result-no-posts.png": "80193ecfa77d3a80ede1e6f3998c54a952be5a20a00b3590dc7486eead9e9d54",
+    "desktop/onboarding-result-no-posts.png": "190f3d01b18e5cff49ec2aca59fa9188bf1b6b234ca50d397c111cfb00c4f1d4",
     "phone/onboarding-result-no-posts.png": "e3d81680795db55c00275cf485f6ca4fd4b687efebf557bee8f15748143e312e",
     "desktop/onboarding-result-unavailable.png": "13fb218a1547a17a85ba4eee2613aba188dd11959a9e1ddddf84e28005a446a3",
     "phone/onboarding-result-unavailable.png": "0599272c3dc5f2458a527da34283154e67a3af45b79402898a5f2e74b9cb08aa",
@@ -47,7 +47,7 @@
     "phone/chat-connection-lost.png": "43c784917cf569da4ecd448d0067ada2f32947d0f6d6a978dc31e62df6e63dbd",
     "desktop/generator.png": "df2b1712d4fa6071ae60f8d1fac07cdc10478c7fa6da78739ed64cf7f67cc08c",
     "phone/generator.png": "a401037a252358be79e9989a15fb4ed191b85e265c37b69d7fcc4e369f9a1214",
-    "desktop/seo.png": "4f18dc8ad4e117436a28ee296bcbc2c6b7f62b1276f3077da3fc743e89f93da7",
+    "desktop/seo.png": "5c277dde5da5272fccbf347afb9ed21f163cc19d5f01cf737d30378c621e6ea6",
     "phone/seo.png": "b8a54d30e1c2230ad571dfdaa31ec4397f55f3f43188ecfca5af8cf83dd45d3c",
     "desktop/images.png": "3d2c178f8e1a172d6feab48933a645e7e3647e1d9267d67b871b637965cb9677",
     "phone/images.png": "c0e6a2ffd29b2532d6ad349bfc0296e45ab215a20d5c79f2defe1d2f10298537",
@@ -61,7 +61,7 @@
     "phone/usage.png": "22d21b85dea38d1659de485fa3d6b0269044b6ebe4574b4a30c2c7673c879013",
     "desktop/usage-breakdown.png": "b133854b3fda12ebd841813a8f15a67f8ee889988ab7e8c820fa5ea3c906f7cc",
     "phone/usage-breakdown.png": "93887aaf0461dbe8e32dd31554113c781c4f51109de34455d55e3d4af949f902",
-    "desktop/usage-byok.png": "263b76321cc9c4f2210eb0666113f96aed0bc823d10dcb1ef163c83ba3be6ceb",
+    "desktop/usage-byok.png": "1af15f3e118458e98992091c654f2954501d3b81bb92c886adac556ac68825af",
     "phone/usage-byok.png": "a28bb4e85a3a0d48bfd76d7f81e0a833c6f7058f05d43a5a304dffe76a46f2fd",
     "desktop/upgrade.png": "e94a990dff64a5ff53d769f79157096b0df8c39b2bd0eb1f9493ba08eb54cc58",
     "phone/upgrade.png": "8bc1c2fb14980ff8422bb18ff7bd244fc07fc8871c97f8d693e6facb5a4a0440",
@@ -101,7 +101,7 @@
     "phone/editor-ask-plume-message-clarification.png": "a37f93763a74395090a291dd0ebb36ebaab5248b434f98533789750f41885413",
     "desktop/palette-admin.png": "ae793be8764d21aeab35275395301680b2df5df694a4ff8a7c77b9e09058b6a2",
     "phone/palette-admin.png": "5c262ce965ee5723038df4238ee187404ad9604302a2a74b188cda6f3f2f7a3b",
-    "desktop/palette-editor.png": "4355a264344cc59417632015c51b5a8824ec001f11e701e7246f68cffddf0ab5",
+    "desktop/palette-editor.png": "c625bcd91608e5e31c277bb7b10cf0c726b5e577c7ab3e307d98ad2e8107ec10",
     "phone/palette-editor.png": "373fc09a61a373e0b0b037531a90a5460e7f17e5a50bd8d87e01ed581cafb206"
   }
 }

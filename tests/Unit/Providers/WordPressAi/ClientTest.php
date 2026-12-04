@@ -50,6 +50,12 @@ final class BuilderDouble {
  * The Client decides whether Plume talks to core's AI Client at all, so what makes
  * it say yes, and what must never make it raise, are pinned here.
  *
+ * One branch is not covered, deliberately: the `function_exists()` guard that every
+ * pre-7.0 site takes. Brain Monkey defines `wp_ai_client_prompt()` as a real global
+ * function for the rest of the PHPUnit process, so once any test in the run has
+ * stubbed it, `function_exists()` cannot be made false again without a separate
+ * process. The guard is one line with no branching inside it.
+ *
  * @since NEXT_VERSION
  */
 class ClientTest extends TestCase {
@@ -60,7 +66,6 @@ class ClientTest extends TestCase {
 
 		BuilderDouble::reset();
 
-		Functions\when( '__' )->returnArg();
 		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new BuilderDouble() );
 	}
 
@@ -88,12 +93,31 @@ class ClientTest extends TestCase {
 	 * The SDK's own check catches only InvalidArgumentException, so anything else
 	 * escapes it. An availability check that can throw is not an availability check.
 	 *
+	 * Both an Exception and an Error are covered on purpose. Narrowing the catch to
+	 * `\Exception` would still pass the first case, so only the second pins the
+	 * `\Throwable` the production code is written against.
+	 *
 	 * @since NEXT_VERSION
+	 * @dataProvider provide_throwables
+	 * @param \Throwable $raised What the support check raises.
 	 */
-	public function test_a_raising_support_check_is_not_available(): void {
-		BuilderDouble::$supported = new \RuntimeException( 'boom' );
+	public function test_a_raising_support_check_is_not_available( \Throwable $raised ): void {
+		BuilderDouble::$supported = $raised;
 
 		$this->assertFalse( Client::is_available() );
+	}
+
+	/**
+	 * Throwables the support check might raise.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{0: \Throwable}>
+	 */
+	public static function provide_throwables(): array {
+		return [
+			'an exception' => [ new \RuntimeException( 'boom' ) ],
+			'an error'     => [ new \TypeError( 'boom' ) ],
+		];
 	}
 
 }

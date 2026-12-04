@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Availability of core's AI Client, and in the next slice the image call itself.
+ * Asks core's AI Client whether this site can generate an image through it.
  *
  * **Everything goes through core's wrapper, never the bundled SDK directly.** The
  * wrapper (`wp_ai_client_prompt()` → `WP_AI_Client_Prompt_Builder`) proxies every
@@ -24,23 +24,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * SDK classes that do not exist on WordPress 6.9, where sites stay on Plume's own
  * providers.
  *
- * Plume therefore names no SDK class anywhere. The result object that comes back is
+ * Plume therefore names no SDK class anywhere. A result object that comes back is
  * read duck-typed, by `ResultMapper`.
  *
  * @since NEXT_VERSION
  */
 final class Client {
-
-	/**
-	 * Provider slug for the exceptions raised here.
-	 *
-	 * Public, unlike `ResultMapper`'s, because the provider and factory in a later
-	 * slice need it and a second copy of the literal is how the two drift apart.
-	 *
-	 * @since NEXT_VERSION
-	 * @var string
-	 */
-	public const SLUG = 'wp_ai';
 
 	/**
 	 * Whether this site can generate an image through the AI Client right now.
@@ -69,6 +58,9 @@ final class Client {
 		}
 
 		try {
+			// Cast because the real method is reached through the wrapper's `__call()`,
+			// which is typed to return `mixed`. The stub declares `bool`, matching the
+			// `@method` tag core documents it with, so the cast is belt and braces.
 			return (bool) wp_ai_client_prompt()->is_supported_for_image_generation();
 		} catch ( \Throwable $e ) {
 			// The SDK's own check catches only InvalidArgumentException, so anything
@@ -77,5 +69,4 @@ final class Client {
 			return false;
 		}
 	}
-
 }

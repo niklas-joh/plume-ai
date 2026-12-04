@@ -61,6 +61,24 @@ class WP_AI_Client_Prompt_Builder {
 	public function is_supported_for_image_generation(): bool {}
 
 	/**
+	 * Restrict the prompt to one model id.
+	 *
+	 * @param string $model Model id.
+	 */
+	public function using_model( string $model ): self {}
+
+	/**
+	 * Run the prompt as an image generation request.
+	 *
+	 * Typed `mixed`, as the real class is: this is reached through the wrapper's
+	 * `__call()`, which declares no return type. A narrower type would contradict the
+	 * guards in `Client` and name a class absent on WordPress 6.9.
+	 *
+	 * @return mixed
+	 */
+	public function generate_image_result() {}
+
+	/**
 	 * Proxy any other builder method through to the underlying SDK builder.
 	 *
 	 * Declared with no return type, matching core.

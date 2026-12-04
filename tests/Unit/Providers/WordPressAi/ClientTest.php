@@ -12,6 +12,7 @@ namespace Plume\Tests\Unit\Providers\WordPressAi;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Providers\ProviderException;
 use Plume\Providers\WordPressAi\Client;
 
 /**
@@ -30,8 +31,20 @@ final class BuilderDouble {
 	/** @var mixed True, false, or a Throwable the support check should raise. */
 	public static $supported = true;
 
+	/** @var mixed What generate_image_result() answers with, or a Throwable it raises. */
+	public static $answer = null;
+
+	/** @var string[] Every model id asked for. */
+	public static array $models = [];
+
+	/** @var array<int, mixed> Every prompt a builder was asked for. */
+	public static array $prompts = [];
+
 	public static function reset(): void {
 		self::$supported = true;
+		self::$answer    = null;
+		self::$models    = [];
+		self::$prompts   = [];
 	}
 
 	public function is_supported_for_image_generation(): bool {
@@ -41,14 +54,26 @@ final class BuilderDouble {
 		return (bool) self::$supported;
 	}
 
+	public function using_model( string $model ): self {
+		self::$models[] = $model;
+		return $this;
+	}
+
+	public function generate_image_result() {
+		if ( self::$answer instanceof \Throwable ) {
+			throw self::$answer;
+		}
+		return self::$answer;
+	}
+
 }
 
 // phpcs:enable WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
 /**
- * The Client decides whether Plume talks to core's AI Client at all, so what makes
- * it say yes, and what must never make it raise, are pinned here.
+ * The Client decides whether Plume talks to core's AI Client at all, and is the only
+ * place core's own error text could reach a site owner, so both are pinned here.
  *
  * @since NEXT_VERSION
  */
@@ -59,11 +84,62 @@ class ClientTest extends TestCase {
 		Monkey\setUp();
 
 		BuilderDouble::reset();
+
+		Functions\when( '__' )->returnArg();
+		// What core's own is_wp_error() does. Stubbed once here rather than per test,
+		// so no test can accidentally assert against a stub that always says no.
+		Functions\when( 'is_wp_error' )->alias( static fn( $thing ) => $thing instanceof \WP_Error );
 	}
 
 	protected function tearDown(): void {
 		Monkey\tearDown();
 		parent::tearDown();
+	}
+
+	/**
+	 * Put core's AI Client in place for this test.
+	 *
+	 * Per test rather than in `setUp()`, so the pre-7.0 test runs in a process where
+	 * nothing has defined the function. Brain Monkey cannot un-define one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	private function given_core_ai_client(): void {
+		Functions\when( 'wp_ai_client_prompt' )->alias(
+			static function ( $prompt = null ) {
+				BuilderDouble::$prompts[] = $prompt;
+				return new BuilderDouble();
+			}
+		);
+	}
+
+	/**
+	 * What the ProviderException a callable raises carries.
+	 *
+	 * @since NEXT_VERSION
+	 * @param callable $fn Callable expected to throw.
+	 * @return array{code: string, message: string, status: int, provider: string, retryable: bool}
+	 */
+	private function refusal( callable $fn ): array {
+		try {
+			$fn();
+		} catch ( ProviderException $e ) {
+			// The message is not the only way core's text could escape. Asserted here
+			// rather than per test, so no case can quietly start carrying one.
+			$this->assertNull( $e->getPrevious() );
+			$this->assertSame( [], $e->get_raw_response() );
+
+			return [
+				'code'      => $e->get_error_code(),
+				'message'   => $e->getMessage(),
+				'status'    => $e->get_http_status(),
+				'provider'  => $e->get_provider(),
+				'retryable' => $e->is_retryable(),
+			];
+		}
+
+		$this->fail( 'Expected a ProviderException' );
 	}
 
 	/**
@@ -87,7 +163,7 @@ class ClientTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_availability_follows_the_support_check(): void {
-		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new BuilderDouble() );
+		$this->given_core_ai_client();
 
 		$this->assertTrue( Client::is_available() );
 
@@ -101,17 +177,15 @@ class ClientTest extends TestCase {
 	 *
 	 * The SDK's own check catches only InvalidArgumentException, so anything else
 	 * escapes it. An availability check that can throw is not an availability check.
-	 *
-	 * Both an Exception and an Error are covered on purpose. Narrowing the catch to
-	 * `\Exception` would still pass the first case, so only the second pins the
-	 * `\Throwable` the production code is written against.
+	 * Both an Exception and an Error are covered, because narrowing the catch to
+	 * `\Exception` would still pass the first.
 	 *
 	 * @since NEXT_VERSION
 	 * @dataProvider provide_throwables
 	 * @param \Throwable $raised What the support check raises.
 	 */
 	public function test_a_raising_support_check_is_not_available( \Throwable $raised ): void {
-		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new BuilderDouble() );
+		$this->given_core_ai_client();
 
 		BuilderDouble::$supported = $raised;
 
@@ -129,6 +203,148 @@ class ClientTest extends TestCase {
 			'an exception' => [ new \RuntimeException( 'boom' ) ],
 			'an error'     => [ new \TypeError( 'boom' ) ],
 		];
+	}
+
+	/**
+	 * A successful call hands back the result object untouched.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_successful_call_returns_the_result(): void {
+		$this->given_core_ai_client();
+
+		$result                = new \stdClass();
+		BuilderDouble::$answer = $result;
+
+		$this->assertSame( $result, Client::generate_image( 'a cat', 'gemini-x' ) );
+		$this->assertSame( [ 'gemini-x' ], BuilderDouble::$models );
+		// Two builders, not one: is_available() takes a bare one for the support
+		// check, then the generate call takes one carrying the prompt.
+		$this->assertSame( [ null, 'a cat' ], BuilderDouble::$prompts );
+	}
+
+	/**
+	 * An unavailable site is refused before any prompt is built.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_unavailable_site_is_refused(): void {
+		$this->given_core_ai_client();
+
+		BuilderDouble::$supported = false;
+
+		$refusal = $this->refusal( static fn() => Client::generate_image( 'a cat', 'gemini-x' ) );
+
+		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
+		$this->assertSame( 422, $refusal['status'] );
+		$this->assertFalse( $refusal['retryable'] );
+		$this->assertSame( 'wp_ai', $refusal['provider'] );
+		// Only the support check's bare builder, so no prompt was built to be sent.
+		$this->assertSame( [ null ], BuilderDouble::$prompts );
+	}
+
+	/**
+	 * Core's prompt errors become Plume's, and core's words are left behind.
+	 *
+	 * Core's message is a developer string that can carry a model id, a URL or prompt
+	 * text, so each case asserts the leaked fragment is absent, not merely that some
+	 * message exists. Retryability is asserted on every case too: it comes from the
+	 * status alone, and the owner's kill switch arrives from core as a 503.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider provide_core_errors
+	 * @param string       $core_code      Code core raised.
+	 * @param string       $core_message   Core's message, which must not be passed on.
+	 * @param array<mixed> $data           The WP_Error data.
+	 * @param string       $leak           Fragment of core's message that must not appear.
+	 * @param string       $want_code      Code Plume should raise.
+	 * @param int          $want_status    Status Plume should carry.
+	 * @param bool         $want_retryable Whether re-sending the prompt is allowed.
+	 */
+	public function test_core_errors_are_mapped_without_their_text(
+		string $core_code,
+		string $core_message,
+		array $data,
+		string $leak,
+		string $want_code,
+		int $want_status,
+		bool $want_retryable
+	): void {
+		$this->given_core_ai_client();
+
+		BuilderDouble::$answer = new \WP_Error( $core_code, $core_message, $data );
+
+		$refusal = $this->refusal( static fn() => Client::generate_image( 'a cat', 'gemini-x' ) );
+
+		$this->assertSame( $want_code, $refusal['code'] );
+		$this->assertSame( $want_status, $refusal['status'] );
+		$this->assertSame( $want_retryable, $refusal['retryable'] );
+		$this->assertStringNotContainsString( $leak, $refusal['message'] );
+	}
+
+	/**
+	 * Every code core's exception_to_wp_error() can raise, plus the kill switch.
+	 *
+	 * Read from `class-wp-ai-client-prompt-builder.php` in the WordPress 7.0 and 7.1
+	 * trees, which are identical in this method.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{0: string, 1: string, 2: array<mixed>, 3: string, 4: string, 5: int, 6: bool}>
+	 */
+	public static function provide_core_errors(): array {
+		// Columns: core's code, core's message, the WP_Error data, the fragment of that
+		// message which must not survive, Plume's code, Plume's status, retryable.
+		return [
+			'the kill switch'               => [ 'prompt_prevented', 'Prompt execution was prevented by a filter.', [ 'status' => 503 ], 'prevented by a filter', 'provider_unavailable', 403, false ],
+			'a network failure'             => [ 'prompt_network_error', 'Connection to api.example.com refused', [ 'status' => 503 ], 'api.example.com', 'http_request_failed', 503, true ],
+			'an upstream 4xx'               => [ 'prompt_client_error', 'model gpt-whatever is not available to your key', [ 'status' => 404 ], 'gpt-whatever', 'prompt_client_error', 404, false ],
+			'an upstream 5xx'               => [ 'prompt_upstream_server_error', 'provider returned 502 from https://api.example.com/v1/images', [ 'status' => 502 ], 'api.example.com', 'prompt_upstream_server_error', 502, true ],
+			'a token limit'                 => [ 'prompt_token_limit_reached', 'prompt of 9000 tokens exceeds the limit', [ 'status' => 400 ], '9000 tokens', 'prompt_token_limit_reached', 400, false ],
+			'a bad argument'                => [ 'prompt_invalid_argument', 'aspect ratio 21:9 is not one of 1:1, 16:9', [ 'status' => 400 ], '21:9', 'prompt_invalid_argument', 400, false ],
+			'anything else'                 => [ 'prompt_builder_error', 'unexpected', [ 'status' => 500 ], 'unexpected', 'prompt_builder_error', 500, true ],
+			'no status in the data'         => [ 'prompt_builder_error', 'unexpected', [], 'unexpected', 'prompt_builder_error', 0, false ],
+			'a status outside 4xx-5xx'      => [ 'prompt_builder_error', 'unexpected', [ 'status' => 200 ], 'unexpected', 'prompt_builder_error', 0, false ],
+			'a status that is not a number' => [ 'prompt_builder_error', 'unexpected', [ 'status' => 'nonsense' ], 'unexpected', 'prompt_builder_error', 0, false ],
+			'a code that is not core\'s'     => [ 'something_from_a_filter', 'unexpected', [ 'status' => 500 ], 'unexpected', 'prompt_builder_error', 500, true ],
+		];
+	}
+
+	/**
+	 * A raw throwable from the SDK is caught, final, and its message dropped.
+	 *
+	 * Core's wrapper catches `Exception` to build its WP_Error, so what reaches here is
+	 * an `Error`: a broken integration, and its message is not Plume's to show.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_raw_throwable_does_not_reach_the_caller(): void {
+		$this->given_core_ai_client();
+
+		BuilderDouble::$answer = new \RuntimeException( 'SDK internals: key sk-abc123' );
+
+		$refusal = $this->refusal( static fn() => Client::generate_image( 'a cat', 'gemini-x' ) );
+
+		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertStringNotContainsString( 'sk-abc123', $refusal['message'] );
+		// The provider may already have answered and charged, so a retry would be
+		// billed again for a fault no retry can fix.
+		$this->assertFalse( $refusal['retryable'] );
+	}
+
+	/**
+	 * An answer that is not an object is refused rather than handed on.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_non_object_answer_is_refused(): void {
+		$this->given_core_ai_client();
+
+		BuilderDouble::$answer = 'not an object';
+
+		$refusal = $this->refusal( static fn() => Client::generate_image( 'a cat', 'gemini-x' ) );
+
+		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertFalse( $refusal['retryable'] );
 	}
 
 }

@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Providers\GeneratedImage;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderFactory;
 
 /**
  * The one place that reads the AI Client's own types.
@@ -49,10 +50,14 @@ final class ResultMapper {
 	/**
 	 * Provider slug used in the exceptions raised here.
 	 *
+	 * Taken from the factory rather than written out again, because the factory is
+	 * what resolves the slug a request is routed by. A second copy of the literal is
+	 * how a renamed provider ends up reported under its old name.
+	 *
 	 * @since NEXT_VERSION
 	 * @var string
 	 */
-	private const SLUG = 'wp_ai';
+	private const SLUG = ProviderFactory::AI_CLIENT_SLUG;
 
 	/**
 	 * Map the first image in a result to a GeneratedImage.

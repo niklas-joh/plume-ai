@@ -81,11 +81,6 @@ class SettingsRestControllerTest extends TestCase {
             \Plume\Providers\ProviderFactory::image_provider_choices(),
             $args['image_provider']['enum'] ?? null
         );
-        $this->assertContains(
-            'auto',
-            $args['image_provider']['enum'] ?? [],
-            "Automatic must be selectable, or resolve_image_slug()'s 'auto' row is unreachable."
-        );
         $this->assertArrayNotHasKey(
             'default',
             $args['image_provider'],

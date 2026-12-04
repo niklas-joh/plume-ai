@@ -154,7 +154,7 @@ class ProviderFactory {
 	 * @return string Slug to build the image provider from.
 	 */
 	public function resolve_image_slug(): string {
-		$stored = (string) get_option( 'plume_image_provider', '' );
+		$stored = $this->get_stored_image_provider();
 
 		// `empty()` rather than `'' === $stored`, to preserve the `! empty( $slug )`
 		// guard this method had before. A stored '0' is falsy in PHP, so a strict
@@ -172,6 +172,19 @@ class ProviderFactory {
 		// A stored native slug is honoured unchanged, as it is today. Anything else is
 		// returned unchanged too, so it still fails closed in make().
 		return $stored;
+	}
+
+	/**
+	 * Read and cast the raw stored image-provider option.
+	 *
+	 * Both resolvers read the same option with the same cast; this helper removes
+	 * the duplication without affecting the intentional divergence between them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private function get_stored_image_provider(): string {
+		return (string) get_option( 'plume_image_provider', '' );
 	}
 
 	/**
@@ -209,7 +222,7 @@ class ProviderFactory {
 	 * @return string Slug to build the vision provider from.
 	 */
 	public function resolve_vision_slug(): string {
-		$stored = (string) get_option( 'plume_image_provider', '' );
+		$stored = $this->get_stored_image_provider();
 
 		// An unset, empty or otherwise falsy option keeps today's fallback at
 		// make_image_provider(). `empty()` rather than `'' === $stored` on purpose:

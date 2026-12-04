@@ -138,8 +138,8 @@ class ProviderFactory {
 	/**
 	 * Resolve the provider slug used to *generate* an image.
 	 *
-	 * Public so that it is directly testable and so `ImagesModule` can resolve a slug
-	 * without building a provider. A pure function of the stored option.
+	 * Public so that it is directly testable and so a caller can read the slug without
+	 * building a provider. A pure function of the stored option.
 	 *
 	 * Tier and key source are deliberately **not** inputs, which is the one place image
 	 * routing and text routing differ. Images never go through the managed proxy

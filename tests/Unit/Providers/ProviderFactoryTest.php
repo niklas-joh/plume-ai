@@ -216,7 +216,13 @@ class ProviderFactoryTest extends TestCase {
 
     // ── resolve_image_slug / make_image_provider ──────────────────────────────
 
-    /** IA1: an unset option keeps the historic Gemini default. */
+    /**
+     * IA1: a falsy stored value keeps the historic Gemini default.
+     *
+     * The get_option() stub in this suite ignores its default argument, so this models
+     * "unset" as `false`, which is what the stub returns. The real unset path is covered
+     * by reasoning: the default is '', which is empty, so it resolves as `false` does.
+     */
     public function test_resolve_image_slug_defaults_to_gemini_when_option_unset(): void {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', false );
         $this->assertSame( 'gemini', $factory->resolve_image_slug() );
@@ -337,8 +343,8 @@ class ProviderFactoryTest extends TestCase {
      * IA7: image_provider_choices() is the native list plus 'auto', in order.
      *
      * The order is asserted because the constant it builds on is load-bearing: see the
-     * PHPDoc on NATIVE_PROVIDERS. 'auto' goes last so the REST enum's order, which the
-     * Settings screen does not read, still matches the list a reader expects.
+     * PHPDoc on NATIVE_PROVIDERS. 'auto' goes last so the native slugs keep their
+     * existing positions.
      *
      * @since NEXT_VERSION
      * @return void

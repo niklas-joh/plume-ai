@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Unit\Providers\WordPressAi;
 
 use Brain\Monkey;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Providers\ProviderException;
 use Plume\Providers\WordPressAi\ResultMapper;
@@ -100,6 +101,12 @@ class ResultMapperTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+
+		// Three of the five refusals build their sentence with __(). Without this,
+		// Brain Monkey raises MissingFunctionExpectations and the test never reaches
+		// the assertion it was written for, so the refusal goes unverified.
+		Functions\when( '__' )->returnArg();
+
 		$this->png_b64 = TestImages::PNG_B64;
 	}
 
@@ -109,22 +116,49 @@ class ResultMapperTest extends TestCase {
 	}
 
 	/**
-	 * The error code of the ProviderException a callable raises.
+	 * What the ProviderException a callable raises actually carries.
+	 *
+	 * Returns the status and provider as well as the code, so a refusal that
+	 * reaches the REST layer with the wrong status cannot pass unnoticed.
 	 *
 	 * @param callable $fn Callable expected to throw.
-	 * @return array{code: string, message: string}
+	 * @return array{code: string, message: string, status: int, provider: string}
 	 */
 	private function refusal( callable $fn ): array {
 		try {
 			$fn();
 		} catch ( ProviderException $e ) {
 			return [
-				'code'    => $e->get_error_code(),
-				'message' => $e->getMessage(),
+				'code'     => $e->get_error_code(),
+				'message'  => $e->getMessage(),
+				'status'   => $e->get_http_status(),
+				'provider' => $e->get_provider(),
 			];
 		}
 
 		$this->fail( 'Expected a ProviderException' );
+	}
+
+	/**
+	 * Assert a refusal's code, status and provider in one place.
+	 *
+	 * The status is passed in rather than assumed, because the two layers that
+	 * raise `invalid_response` here disagree about it: this class raises 502, and
+	 * `GeneratedImage::from_base64()` raises 0, which `ImagesModule` turns into a
+	 * 422. Pinning it per case keeps that difference visible instead of letting a
+	 * loose assertion hide it. Reconciling the two belongs to the slice that wires
+	 * this in, not here, because `GeneratedImage` is shared with every other
+	 * provider and changing its status would change their behaviour too.
+	 *
+	 * @param array{code: string, message: string, status: int, provider: string} $refusal Refusal.
+	 * @param int                                                                 $status  Expected HTTP status.
+	 */
+	private function assertRefusal( array $refusal, int $status = 502 ): void {
+		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertSame( $status, $refusal['status'] );
+		// The literal, not ResultMapper::SLUG, which is private. This is also what a
+		// REST caller sees, so a change to the value should fail here.
+		$this->assertSame( 'wp_ai', $refusal['provider'] );
 	}
 
 	/**
@@ -174,7 +208,7 @@ class ResultMapperTest extends TestCase {
 	public function test_a_result_with_no_files_is_refused(): void {
 		$refusal = $this->refusal( static fn() => ResultMapper::first_image( new ResultDouble( [] ) ) );
 
-		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertRefusal( $refusal );
 		$this->assertStringContainsString( 'did not return an image', $refusal['message'] );
 	}
 
@@ -184,10 +218,7 @@ class ResultMapperTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_an_unrecognised_result_is_refused(): void {
-		$this->assertSame(
-			'invalid_response',
-			$this->refusal( static fn() => ResultMapper::first_image( new StrangeResult() ) )['code']
-		);
+		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::first_image( new StrangeResult() ) ) );
 	}
 
 	/**
@@ -201,7 +232,7 @@ class ResultMapperTest extends TestCase {
 	public function test_a_remote_file_is_refused(): void {
 		$refusal = $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( null ) ) );
 
-		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertRefusal( $refusal );
 		$this->assertStringContainsString( 'Settings', $refusal['message'] );
 	}
 
@@ -215,7 +246,7 @@ class ResultMapperTest extends TestCase {
 
 		$refusal = $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( $oversized ) ) );
 
-		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertRefusal( $refusal );
 		$this->assertStringContainsString( 'too large', $refusal['message'] );
 	}
 
@@ -225,14 +256,16 @@ class ResultMapperTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_a_payload_that_is_not_an_accepted_image_is_refused(): void {
-		$this->assertSame(
-			'invalid_response',
-			$this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( 'not base64 at all' ) ) )['code']
-		);
-		$this->assertSame(
-			'invalid_response',
-			$this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( $this->gif_b64 ) ) )['code']
-		);
+		// '!!!!' is outside the base64 alphabet, so strict decoding refuses it before
+		// anything looks at image bytes. A string with spaces would be stripped and
+		// decoded instead, which pins a different branch than the name suggests.
+		// Status 0: both of these are raised by GeneratedImage, not by the mapper.
+		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( '!!!!' ) ) ), 0 );
+
+		// Copied out because the closure is static and so has no $this.
+		$gif = $this->gif_b64;
+
+		$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( new FileDouble( $gif ) ) ), 0 );
 	}
 
 	/**
@@ -242,10 +275,7 @@ class ResultMapperTest extends TestCase {
 	 */
 	public function test_an_unrecognised_file_is_refused(): void {
 		foreach ( [ new \stdClass(), 'not a file', null ] as $not_a_file ) {
-			$this->assertSame(
-				'invalid_response',
-				$this->refusal( static fn() => ResultMapper::to_generated_image( $not_a_file ) )['code']
-			);
+			$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( $not_a_file ) ) );
 		}
 	}
 }

@@ -153,8 +153,8 @@ class ProviderFactory {
 	 * Resolve the provider slug used to *generate* an image.
 	 *
 	 * Public so that it is directly testable and so a caller can read the slug without
-	 * building a provider. A pure function of two inputs: the stored option and
-	 * `ai_client_available( 'image' )`.
+	 * building a provider. A pure function of three inputs: the force-local constant,
+	 * the stored option and `ai_client_available( 'image' )`.
 	 *
 	 * Tier and key source are deliberately **not** inputs, which is the one place image
 	 * routing and text routing differ. Images never go through the managed proxy
@@ -177,6 +177,22 @@ class ProviderFactory {
 		// method is called outside any try in ImagesModule, so that throw is a 500 on a
 		// value that resolves to Gemini today.
 		if ( empty( $stored ) ) {
+			return 'gemini';
+		}
+
+		// PLUME_FORCE_LOCAL_KEY_STORAGE is a site-owner constant that Plume only ever
+		// reads and never defines. Tested with defined() alone, so
+		// define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', false ) still forces local, matching
+		// how this repository treats PLUME_PROXY_URL.
+		//
+		// Narrowed to 'auto' on purpose. The approved routing table words this row as
+		// "native", which taken literally would also swallow the pass-through at the end
+		// and stop an unrecognised value throwing, so the sites that asked for the
+		// strictest behaviour would be the only ones failing open. For every other
+		// stored value the narrowed row is provably the same function: a falsy value
+		// already returns gemini above, and a native slug already returns itself just
+		// below, so 'auto' is the only value this row can change.
+		if ( 'auto' === $stored && defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) ) {
 			return 'gemini';
 		}
 
@@ -294,6 +310,10 @@ class ProviderFactory {
 	 * owner. That is the whole reason this resolver is separate from
 	 * `resolve_image_slug()`, and `make_vision_provider()` is built so the guarantee
 	 * holds by construction rather than by rule.
+	 *
+	 * `PLUME_FORCE_LOCAL_KEY_STORAGE` has no effect here, and that is not an oversight:
+	 * vision is unconditionally native already, and the constant can only make a route
+	 * more native than it is.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string Slug to build the vision provider from.

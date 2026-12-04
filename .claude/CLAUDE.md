@@ -51,6 +51,11 @@ Anything older that points at `.agents/_core/personas/...` or `.agents/_core/_sh
 out of date. The embedded files are listed in `.claude/.ai-instructions-manifest`, are replaced
 on every re-sync and must not be edited here. Repo-specific rules go in this file or in `CLAUDE.md`.
 
+**Tier for a re-sync PR.** If the re-sync changes anything under `.claude/rules/` or
+`.claude/personas/`, treat it as T2. A pointer-only re-sync (one that changes only the
+`.agents/` submodule pointer) is T0 only if the upstream commit it points to was already
+reviewed. If it was not, do not treat it as T0.
+
 ---
 
 ## Approval gates by tier
@@ -61,7 +66,8 @@ This repo does not keep its own copy of them, because a copy drifts when the sha
 The policy also says a repo may add gates or move a task up a tier, but never remove a gate or
 lower a tier, and that the stricter instruction wins when two conflict.
 
-- Paste each persona's `VERDICT` line in the PR body.
+- Record each persona's `VERDICT` line in the working thread, not in the PR description. The PR
+  description covers what changed, the risk tier and assumptions.
 - The Merge Gate does not read persona verdicts. It checks the risk label, sensitive paths, the
   Claude review, every check on the PR and open blocking issues. The persona gate is enforced
   by the agent that opens the PR, so never skip it on the grounds that the gate would pass.

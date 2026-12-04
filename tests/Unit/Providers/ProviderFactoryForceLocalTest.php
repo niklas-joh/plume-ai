@@ -2,11 +2,12 @@
 /**
  * Image routing under PLUME_FORCE_LOCAL_KEY_STORAGE.
  *
- * A separate file, not a separate method, on purpose. A PHP constant cannot be
- * undefined once it is defined, and this repository's suites run in one process, so
- * defining it inside ProviderFactoryTest would leak into every test that ran after it
- * and quietly change their routing. PHPUnit gives each test file its own run here,
- * which is the cheapest isolation that actually holds.
+ * A separate file, run in separate processes, on purpose. A PHP constant cannot be
+ * undefined once it is defined, and `phpunit tests/Unit/` runs every unit test in one
+ * process, so a define() that leaked out of this file would quietly send 'auto' to
+ * Gemini in every test that ran after it, including the AI Client routing cases in
+ * ProviderFactoryTest. `@runTestsInSeparateProcesses` gives each test here its own
+ * process, the same mechanism StreamingCapabilityTest uses for PLUME_DISABLE_STREAMING.
  *
  * @package Plume
  */
@@ -25,6 +26,8 @@ use PHPUnit\Framework\TestCase;
  * The constant is read with defined() alone, so its value is irrelevant.
  *
  * @since NEXT_VERSION
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 class ProviderFactoryForceLocalTest extends TestCase {
 
@@ -32,7 +35,8 @@ class ProviderFactoryForceLocalTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 
-		// Deliberately false, to pin that defined() and not truthiness is the test.
+		// Deliberately false, to pin that defined() and not truthiness is the test:
+		// FL1 would fail if the code tested the value, because availability is forced on.
 		// A site owner who writes `define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', false )`
 		// has still asked for local-only routing, which is how this repository already
 		// treats PLUME_PROXY_URL.

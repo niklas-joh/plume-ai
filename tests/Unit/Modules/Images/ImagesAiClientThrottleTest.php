@@ -32,6 +32,9 @@ if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
  */
 class ImagesAiClientThrottleTest extends TestCase {
 
+	/** Mirrors the private production constant; keeps pre-seeded transient keys in sync. */
+	private const RATE_KEY_PREFIX = 'plume_wp_ai_images_';
+
 	/** @var array<string, array{value: mixed, ttl: int}> Transient store for one test. */
 	private array $transients = [];
 
@@ -81,7 +84,7 @@ class ImagesAiClientThrottleTest extends TestCase {
 	 * @return array{value: mixed, ttl: int}|null
 	 */
 	private function stored( int $user_id = 7 ): ?array {
-		return $this->transients[ 'plume_wp_ai_images_' . $user_id ] ?? null;
+		return $this->transients[ self::RATE_KEY_PREFIX . $user_id ] ?? null;
 	}
 
 	/**
@@ -170,7 +173,7 @@ class ImagesAiClientThrottleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_an_expired_window_starts_again(): void {
-		$this->transients['plume_wp_ai_images_7'] = [
+		$this->transients[ self::RATE_KEY_PREFIX . 7 ] = [
 			'value' => [
 				'used'  => 30,
 				'reset' => time() - 1,
@@ -188,7 +191,7 @@ class ImagesAiClientThrottleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_a_malformed_counter_is_ignored(): void {
-		$this->transients['plume_wp_ai_images_7'] = [
+		$this->transients[ self::RATE_KEY_PREFIX . 7 ] = [
 			'value' => 'not an array',
 			'ttl'   => 60,
 		];
@@ -208,7 +211,7 @@ class ImagesAiClientThrottleTest extends TestCase {
 	public function test_a_later_request_does_not_extend_the_window(): void {
 		$reset = time() + 120;
 
-		$this->transients['plume_wp_ai_images_7'] = [
+		$this->transients[ self::RATE_KEY_PREFIX . 7 ] = [
 			'value' => [
 				'used'  => 1,
 				'reset' => $reset,

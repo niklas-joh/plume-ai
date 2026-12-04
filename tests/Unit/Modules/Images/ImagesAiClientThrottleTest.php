@@ -15,10 +15,6 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Modules\Images\ImagesModule;
 
-if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
-	define( 'HOUR_IN_SECONDS', 3600 );
-}
-
 /**
  * `reserve_ai_client_images()` is the only thing standing between a loop in the
  * browser and the site owner's AI allowance, because images write no usage record
@@ -40,10 +36,16 @@ class ImagesAiClientThrottleTest extends TestCase {
 		Monkey\setUp();
 
 		$this->transients = [];
-		$store             = &$this->transients;
+		$store            = &$this->transients;
 
+		// Both stubs take $store by reference. An arrow function would capture it by
+		// value instead, which is the bug this replaces: every read returned false
+		// while the writes landed, so the accumulation tests passed against a store
+		// they could not see.
 		Functions\when( 'get_transient' )->alias(
-			static fn( string $key ) => $store[ $key ]['value'] ?? false
+			static function ( string $key ) use ( &$store ) {
+				return $store[ $key ]['value'] ?? false;
+			}
 		);
 		Functions\when( 'set_transient' )->alias(
 			static function ( string $key, $value, int $ttl ) use ( &$store ): bool {
@@ -247,5 +249,43 @@ class ImagesAiClientThrottleTest extends TestCase {
 
 		$this->assertNull( $this->reserve( 3 ) );
 		$this->assertNull( $this->stored() );
+	}
+
+	/**
+	 * A filter that answers with something other than a number keeps the default.
+	 *
+	 * The failure this guards against is the quiet one: `null` and `''` both cast to
+	 * 0, so without the numeric check a buggy callback would read as "switch the
+	 * ceiling off" and remove a spend control with no signal anywhere.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider provide_non_numeric_ceilings
+	 * @param mixed $filtered What the filter answers with.
+	 */
+	public function test_a_non_numeric_ceiling_keeps_the_default( $filtered ): void {
+		Filters\expectApplied( 'plume_ai_client_hourly_image_limit' )->zeroOrMoreTimes()->andReturn( $filtered );
+
+		for ( $i = 0; $i < 10; $i++ ) {
+			$this->assertNull( $this->reserve( 3 ), "request {$i} should fit" );
+		}
+
+		$this->assertSame( 30, $this->stored()['value']['used'] );
+		$this->assertNotNull( $this->reserve( 1 ), 'the default ceiling should still bite' );
+	}
+
+	/**
+	 * Filter answers that are not numbers.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{0: mixed}>
+	 */
+	public static function provide_non_numeric_ceilings(): array {
+		return [
+			'null'             => [ null ],
+			'empty string'     => [ '' ],
+			'false'            => [ false ],
+			'non-numeric text' => [ 'lots' ],
+			'array'            => [ [ 0 ] ],
+		];
 	}
 }

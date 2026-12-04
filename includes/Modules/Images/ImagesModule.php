@@ -532,9 +532,15 @@ class ImagesModule {
 			if ( null !== $retry_after ) {
 				$throttled = self::error_response(
 					__( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
-					// Deliberately not 'rate_limit_exceeded': the Images screen reads that
-					// code as credit exhaustion and shows the out-of-credits notice, which
-					// would send the owner to buy credits that have nothing to do with this.
+					// Deliberately not 'rate_limit_exceeded': `isOutOfCreditsError()` in
+					// src/shared/credits.js reads that code as credit exhaustion and the
+					// Images screen then shows the out-of-credits notice, which would send
+					// the owner to buy credits that have nothing to do with this. That
+					// helper also treats a top-level `error.status` of 429 as exhaustion,
+					// which apiFetch does not set (it rejects with the REST body, where the
+					// status sits under `data`), so this code alone decides. The slice that
+					// makes this route reachable owns giving the code its own notice, with
+					// the minutes left read from Retry-After.
 					'ai_client_images_throttled',
 					429
 				);
@@ -1024,11 +1030,17 @@ class ImagesModule {
 	 *
 	 * **Not atomic, by design.** This reads a transient and writes it back, so two
 	 * requests that overlap can both read the same count and the second's write can
-	 * lose the first's. The Images screen sends one request per image, so a batch of
-	 * three can slip a couple of images past the ceiling. That is acceptable for a
-	 * backstop against a runaway loop, which is what this is: the loop still stops
-	 * within one window. An exact quota would need `wp_cache_incr()` or a row lock,
-	 * and neither is worth the complexity for a limit of 30 an hour.
+	 * lose the first's. The overshoot per window is therefore bounded by how many
+	 * requests a caller has in flight at once, times `MAX_IMAGE_COUNT` each, not by
+	 * two or three images. That is acceptable for a backstop against a runaway loop,
+	 * which is what this is: the loop still stops within one window, and the spender
+	 * is an authenticated `upload_files` user. An exact quota would need
+	 * `wp_cache_incr()` or a row lock, and neither is worth that for a limit of 30 an
+	 * hour. Revisit if this limit is ever sold or relied on as a quota.
+	 *
+	 * **A transient, so not durable.** On a site with a persistent object cache an
+	 * eviction or a flush resets the counter silently. Fine for a backstop; the
+	 * reason this must not be read as a quota.
 	 *
 	 * Local to this module on purpose. The managed-credit meter in Tiers is monthly,
 	 * database-backed and tied to the proxy, and the AI Client route never reaches the
@@ -1043,13 +1055,19 @@ class ImagesModule {
 	private static function reserve_ai_client_images( int $user_id, int $count ): ?int {
 		/**
 		 * Filters how many images one user may generate per hour through the
-		 * WordPress AI Client. A value below 1 switches the ceiling off.
+		 * WordPress AI Client. A numeric value below 1 switches the ceiling off.
 		 *
 		 * @since NEXT_VERSION
 		 * @param int $limit   Images per hour.
 		 * @param int $user_id User the ceiling applies to.
 		 */
-		$limit = (int) \apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id );
+		$filtered = \apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id );
+
+		// Only a numeric answer is honoured. `null`, `''`, `false` and a non-numeric
+		// string all cast to 0, which would read as "switch the ceiling off" and leave
+		// a buggy callback silently removing a spend control. A deliberate 0 or less is
+		// still an opt-out, because the owner's own code chose it and the spend is theirs.
+		$limit = is_numeric( $filtered ) ? (int) $filtered : self::AI_CLIENT_HOURLY_IMAGES;
 
 		if ( $limit < 1 ) {
 			return null;

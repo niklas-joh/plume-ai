@@ -62,7 +62,7 @@ final class Client {
 			// which is typed to return `mixed`. The stub declares `bool`, matching the
 			// `@method` tag core documents it with, so the cast is belt and braces.
 			return (bool) wp_ai_client_prompt()->is_supported_for_image_generation();
-		} catch ( \Throwable $e ) {
+		} catch ( \Throwable ) {
 			// The SDK's own check catches only InvalidArgumentException, so anything
 			// else escapes. Core does the same try/catch around the same call in
 			// connectors.php. An availability check must answer, never raise.

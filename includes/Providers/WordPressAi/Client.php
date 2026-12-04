@@ -77,5 +77,4 @@ final class Client {
 			return false;
 		}
 	}
-
 }

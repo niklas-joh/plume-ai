@@ -180,18 +180,9 @@ class ProviderFactory {
 			return 'gemini';
 		}
 
-		// PLUME_FORCE_LOCAL_KEY_STORAGE is a site-owner constant that Plume only ever
-		// reads and never defines. Tested with defined() alone, so
-		// define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', false ) still forces local, matching
-		// how this repository treats PLUME_PROXY_URL.
-		//
-		// Narrowed to 'auto' on purpose. The approved routing table words this row as
-		// "native", which taken literally would also swallow the pass-through at the end
-		// and stop an unrecognised value throwing, so the sites that asked for the
-		// strictest behaviour would be the only ones failing open. For every other
-		// stored value the narrowed row is provably the same function: a falsy value
-		// already returns gemini above, and a native slug already returns itself just
-		// below, so 'auto' is the only value this row can change.
+		// PLUME_FORCE_LOCAL_KEY_STORAGE is a site-owner constant; tested with defined() alone, so
+		// define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', false ) still forces local (mirrors PLUME_PROXY_URL).
+		// Narrowed to 'auto': falsy values return gemini above, native slugs return themselves below.
 		if ( 'auto' === $stored && defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) ) {
 			return 'gemini';
 		}

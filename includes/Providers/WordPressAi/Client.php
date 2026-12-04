@@ -94,7 +94,7 @@ final class Client {
 		// caller having asked the question first.
 		if ( ! self::is_available() ) {
 			throw self::failure(
-				__( 'The WordPress AI Client is not available on this site.', 'plume' ),
+				esc_html__( 'The WordPress AI Client is not available on this site.', 'plume' ),
 				'ai_client_unavailable',
 				422
 			);
@@ -109,19 +109,20 @@ final class Client {
 			// means something else broke. Its message is not Plume's and could carry
 			// anything the SDK was holding, so it is dropped rather than surfaced.
 			throw self::failure(
-				__( 'The AI image service could not be reached. Please try again.', 'plume' ),
+				esc_html__( 'The AI image service could not be reached. Please try again.', 'plume' ),
 				'http_request_failed',
 				503
 			);
 		}
 
 		if ( \is_wp_error( $result ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- $result is a WP_Error object, not output; from_wp_error() builds the exception message internally.
 			throw self::from_wp_error( $result );
 		}
 
 		if ( ! is_object( $result ) ) {
 			throw self::failure(
-				__( 'The AI did not return an image. Please try again.', 'plume' ),
+				esc_html__( 'The AI did not return an image. Please try again.', 'plume' ),
 				'invalid_response',
 				0
 			);

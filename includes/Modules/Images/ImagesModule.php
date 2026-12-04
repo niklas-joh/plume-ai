@@ -443,8 +443,45 @@ class ImagesModule {
 
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
-		$provider = $factory->make_image_provider();
-		$details  = self::image_provider_details( $settings, $factory, $provider->get_slug() );
+
+		// make_image_provider() can refuse to build a provider, and this call sits
+		// above the key gate below and outside the try that wraps the provider calls,
+		// so an uncaught refusal here is a 500 on a route whose honest answer is
+		// "that provider is not usable on this site". Two cases reach it: a stored
+		// slug make() does not recognise, which is possible today because both write
+		// paths only sanitise the value, and the WordPress AI Client on a site where
+		// it is not available, which the image adapter makes reachable.
+		try {
+			$provider = $factory->make_image_provider();
+		} catch ( ProviderException $e ) {
+			// A ProviderException from this seam is raised for the site owner to read,
+			// so its own message, code and status are surfaced. The status is clamped
+			// because the constructor defaults it to 0, which is not a valid response
+			// code, and 422 matches the key gate just below.
+			$status = $e->get_http_status();
+
+			return self::error_response(
+				'' !== $e->getMessage()
+					? $e->getMessage()
+					: __( 'The image provider set for this site is not available. Choose another in Plume AI → Settings.', 'plume' ),
+				'' !== $e->get_error_code() ? $e->get_error_code() : 'image_provider_unavailable',
+				$status >= 400 && $status <= 599 ? $status : 422
+			);
+		} catch ( \InvalidArgumentException $e ) {
+			// make()'s own throw for an unrecognised slug. Its message is a developer
+			// string naming the slug, so the owner gets the same sentence as above.
+			return self::error_response(
+				__( 'The image provider set for this site is not available. Choose another in Plume AI → Settings.', 'plume' ),
+				'image_provider_unknown',
+				422
+			);
+		} catch ( \Throwable $e ) {
+			// Mirrors the catch around the completion call below: a clean JSON 500
+			// rather than a PHP fatal in a REST response.
+			return self::error_response( __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 );
+		}
+
+		$details = self::image_provider_details( $settings, $factory, $provider->get_slug() );
 
 		// Images never go through the managed service, so without the site's own key
 		// the provider call can only fail. Say what is missing instead.
@@ -873,7 +910,12 @@ class ImagesModule {
 	private static function image_provider_status(): array {
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
-		$slug     = $factory->make_image_provider()->get_slug();
+		// resolve_image_slug() rather than make_image_provider()->get_slug(): this runs
+		// at enqueue time, where a refusal to build the provider is a fatal on the
+		// Images screen rather than a REST error. The slug is all this method needs,
+		// and every provider's get_slug() returns the slug make() was given, so the
+		// value is unchanged for every configuration that builds today.
+		$slug     = $factory->resolve_image_slug();
 		$details  = self::image_provider_details( $settings, $factory, $slug );
 
 		return [

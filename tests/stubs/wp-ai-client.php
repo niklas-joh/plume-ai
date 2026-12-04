@@ -61,6 +61,24 @@ class WP_AI_Client_Prompt_Builder {
 	public function is_supported_for_image_generation(): bool {}
 
 	/**
+	 * Restrict the prompt to one model id.
+	 *
+	 * @param string $model Model id.
+	 */
+	public function using_model( string $model ): self {}
+
+	/**
+	 * Run the prompt as an image generation request.
+	 *
+	 * Core types this `GenerativeAiResult|WP_Error`. The SDK class is deliberately not
+	 * named here: Plume reads the result duck-typed, so that nothing in the plugin
+	 * refers to a class that is absent on WordPress 6.9.
+	 *
+	 * @return object|\WP_Error
+	 */
+	public function generate_image_result() {}
+
+	/**
 	 * Proxy any other builder method through to the underlying SDK builder.
 	 *
 	 * Declared with no return type, matching core.

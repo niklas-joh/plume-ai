@@ -300,6 +300,39 @@ class TelemetryTest extends TestCase {
 		$this->assertSame( -1, $props['days_since_last_ai'] );
 	}
 
+	public function test_heartbeat_lists_wp_ai_when_core_can_generate_an_image(): void {
+		TelemetryHarness::install();
+		HeartbeatBuilderDouble::$supported = true;
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( new HeartbeatBuilderDouble() );
+
+		$props = Telemetry::heartbeat_props( [] );
+
+		$this->assertSame( 'wp_ai', $props['providers'] );
+	}
+
+	public function test_heartbeat_omits_wp_ai_when_core_cannot_generate_an_image(): void {
+		TelemetryHarness::install();
+		HeartbeatBuilderDouble::$supported = false;
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( new HeartbeatBuilderDouble() );
+
+		$props = Telemetry::heartbeat_props( [] );
+
+		$this->assertSame( '', $props['providers'] );
+	}
+
+	public function test_heartbeat_survives_a_broken_ai_client(): void {
+		TelemetryHarness::install();
+		Functions\when( 'wp_ai_client_prompt' )->alias(
+			static function (): object {
+				throw new \RuntimeException( 'core is broken' );
+			}
+		);
+
+		$props = Telemetry::heartbeat_props( [] );
+
+		$this->assertSame( '', $props['providers'] );
+	}
+
 	public function test_sent_heartbeat_never_carries_a_site_address(): void {
 		$h = TelemetryHarness::install();
 		$h->consent_yes();
@@ -416,5 +449,24 @@ class TelemetryTest extends TestCase {
 		Telemetry::maybe_reschedule();
 		Telemetry::refresh();
 		$this->assertSame( [], $h->posts );
+	}
+}
+
+/**
+ * Stands in for WP_AI_Client_Prompt_Builder when the heartbeat asks whether core can
+ * generate an image. Only the one support check the heartbeat reaches is implemented.
+ */
+final class HeartbeatBuilderDouble {
+
+	/** @var bool Answer for the image-generation support check. */
+	public static bool $supported = false;
+
+	/**
+	 * Whether core reports image generation is supported.
+	 *
+	 * @return bool The staged answer.
+	 */
+	public function is_supported_for_image_generation(): bool {
+		return self::$supported;
 	}
 }

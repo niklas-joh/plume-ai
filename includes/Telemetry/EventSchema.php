@@ -81,16 +81,18 @@ final class EventSchema {
 			],
 			'provider'         => [
 				'type'   => 'enum',
-				'values' => [ 'claude', 'openai', 'gemini', 'ollama' ],
+				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ],
 			],
 			'model'            => [
 				'type'      => 'pattern',
 				'regex'     => '^[A-Za-z0-9._:/-]{1,64}$',
 				'max_bytes' => 64,
 			],
+			// Ollama and wp_ai are each both a provider and a route: when neither the
+			// proxy nor a Plume-held key is involved, the backend is the path to it.
 			'route'            => [
 				'type'   => 'enum',
-				'values' => [ 'proxy', 'byok', 'ollama' ],
+				'values' => [ 'proxy', 'byok', 'ollama', 'wp_ai' ],
 			],
 			'outcome'          => [
 				'type'   => 'enum',
@@ -221,10 +223,14 @@ final class EventSchema {
 	/**
 	 * Provider types the `providers` field type accepts.
 	 *
+	 * `wp_ai` is the WordPress AI Client. Plume holds no key for it, so a heartbeat
+	 * lists it when core reports the site can generate an image, not when a key is set.
+	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Added wp_ai.
 	 * @var string[]
 	 */
-	public const PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
+	public const PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ];
 
 	/**
 	 * Clean an event's properties against the allowlist.

@@ -434,6 +434,36 @@ describe( 'validateBatch', () => {
 		expect( result.events[ 0 ].fields.providers ).toBe( 'claude,openai' );
 	} );
 
+	it( 'keeps the AI Client in the providers list', () => {
+		const result = validateBatch(
+			batch( [ { name: 'heartbeat', ts: NOW, providers: 'wp_ai,claude' } ] ),
+			NOW
+		);
+		if ( ! result.ok ) {
+			throw new Error( 'expected ok' );
+		}
+		expect( result.events[ 0 ].fields.providers ).toBe( 'claude,wp_ai' );
+	} );
+
+	it( 'keeps the AI Client as an ai_request provider and route', () => {
+		const result = validateBatch(
+			batch( [
+				{
+					name: 'ai_request',
+					ts: NOW,
+					provider: 'wp_ai',
+					route: 'wp_ai',
+				},
+			] ),
+			NOW
+		);
+		if ( ! result.ok ) {
+			throw new Error( 'expected ok' );
+		}
+		expect( result.events[ 0 ].fields.provider ).toBe( 'wp_ai' );
+		expect( result.events[ 0 ].fields.route ).toBe( 'wp_ai' );
+	} );
+
 	it( 'checks patterns and uuid fields', () => {
 		const result = validateBatch(
 			batch( [

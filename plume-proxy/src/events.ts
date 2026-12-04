@@ -60,7 +60,7 @@ export const UUID_V4 =
 const PLUGIN_VERSION =
 	/^\d{1,3}\.\d{1,3}\.\d{1,3}([-+][0-9A-Za-z.-]{1,20})?$/;
 const MAX_PLUGIN_VERSION_BYTES = 32;
-const PROVIDER_TYPES = [ 'claude', 'openai', 'gemini', 'ollama' ];
+const PROVIDER_TYPES = [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ];
 
 /** Zero-based positions inside `blobs`. @since NEXT_VERSION */
 export const EVENT_BLOB = {

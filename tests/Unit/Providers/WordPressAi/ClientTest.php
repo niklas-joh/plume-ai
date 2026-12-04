@@ -99,9 +99,8 @@ class ClientTest extends TestCase {
 	/**
 	 * Put core's AI Client in place for this test.
 	 *
-	 * Called per test rather than from `setUp()`, so that the pre-7.0 test below runs
-	 * in a process where nothing has defined the function. Brain Monkey cannot
-	 * un-define a global function once it exists.
+	 * Per test rather than in `setUp()`, so the pre-7.0 test runs in a process where
+	 * nothing has defined the function. Brain Monkey cannot un-define one.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -126,6 +125,11 @@ class ClientTest extends TestCase {
 		try {
 			$fn();
 		} catch ( ProviderException $e ) {
+			// The message is not the only way core's text could escape. Asserted here
+			// rather than per test, so no case can quietly start carrying one.
+			$this->assertNull( $e->getPrevious() );
+			$this->assertSame( [], $e->get_raw_response() );
+
 			return [
 				'code'      => $e->get_error_code(),
 				'message'   => $e->getMessage(),
@@ -173,10 +177,8 @@ class ClientTest extends TestCase {
 	 *
 	 * The SDK's own check catches only InvalidArgumentException, so anything else
 	 * escapes it. An availability check that can throw is not an availability check.
-	 *
-	 * Both an Exception and an Error are covered on purpose. Narrowing the catch to
-	 * `\Exception` would still pass the first case, so only the second pins the
-	 * `\Throwable` the production code is written against.
+	 * Both an Exception and an Error are covered, because narrowing the catch to
+	 * `\Exception` would still pass the first.
 	 *
 	 * @since NEXT_VERSION
 	 * @dataProvider provide_throwables
@@ -237,23 +239,27 @@ class ClientTest extends TestCase {
 		$this->assertSame( 422, $refusal['status'] );
 		$this->assertFalse( $refusal['retryable'] );
 		$this->assertSame( 'wp_ai', $refusal['provider'] );
+		// Only the support check's bare builder, so no prompt was built to be sent.
+		$this->assertSame( [ null ], BuilderDouble::$prompts );
 	}
 
 	/**
 	 * Core's prompt errors become Plume's, and core's words are left behind.
 	 *
-	 * The message core puts in the WP_Error is `$e->getMessage()` from the SDK: a
-	 * developer string that can carry a model id, a URL or prompt text. Each case
-	 * here asserts the leaked fragment is absent, not merely that a message exists.
+	 * Core's message is a developer string that can carry a model id, a URL or prompt
+	 * text, so each case asserts the leaked fragment is absent, not merely that some
+	 * message exists. Retryability is asserted on every case too: it comes from the
+	 * status alone, and the owner's kill switch arrives from core as a 503.
 	 *
 	 * @since NEXT_VERSION
 	 * @dataProvider provide_core_errors
-	 * @param string       $core_code    Code core raised.
-	 * @param string       $core_message Core's message, which must not be passed on.
-	 * @param array<mixed> $data         The WP_Error data.
-	 * @param string       $leak         Fragment of core's message that must not appear.
-	 * @param string       $want_code    Code Plume should raise.
-	 * @param int          $want_status  Status Plume should carry.
+	 * @param string       $core_code      Code core raised.
+	 * @param string       $core_message   Core's message, which must not be passed on.
+	 * @param array<mixed> $data           The WP_Error data.
+	 * @param string       $leak           Fragment of core's message that must not appear.
+	 * @param string       $want_code      Code Plume should raise.
+	 * @param int          $want_status    Status Plume should carry.
+	 * @param bool         $want_retryable Whether re-sending the prompt is allowed.
 	 */
 	public function test_core_errors_are_mapped_without_their_text(
 		string $core_code,
@@ -261,7 +267,8 @@ class ClientTest extends TestCase {
 		array $data,
 		string $leak,
 		string $want_code,
-		int $want_status
+		int $want_status,
+		bool $want_retryable
 	): void {
 		$this->given_core_ai_client();
 
@@ -271,6 +278,7 @@ class ClientTest extends TestCase {
 
 		$this->assertSame( $want_code, $refusal['code'] );
 		$this->assertSame( $want_status, $refusal['status'] );
+		$this->assertSame( $want_retryable, $refusal['retryable'] );
 		$this->assertStringNotContainsString( $leak, $refusal['message'] );
 	}
 
@@ -284,49 +292,28 @@ class ClientTest extends TestCase {
 	 * @return array<string, array{0: string, 1: string, 2: array<mixed>, 3: string, 4: string, 5: int}>
 	 */
 	public static function provide_core_errors(): array {
-		// Columns, in order: core's code, core's message, the WP_Error data, the
-		// fragment of that message which must not survive, Plume's code, Plume's status.
+		// Columns: core's code, core's message, the WP_Error data, the fragment of that
+		// message which must not survive, Plume's code, Plume's status, retryable.
 		return [
-			'the kill switch'       => [
-				'prompt_prevented', 'Prompt execution was prevented by a filter.',
-				[ 'status' => 503 ], 'prevented by a filter', 'provider_unavailable', 503,
-			],
-			'a network failure'     => [
-				'prompt_network_error', 'Connection to api.example.com refused',
-				[ 'status' => 503 ], 'api.example.com', 'http_request_failed', 503,
-			],
-			'an upstream 4xx'       => [
-				'prompt_client_error', 'model gpt-whatever is not available to your key',
-				[ 'status' => 404 ], 'gpt-whatever', 'prompt_client_error', 404,
-			],
-			'an upstream 5xx'       => [
-				'prompt_upstream_server_error', 'provider returned 502 from https://api.example.com/v1/images',
-				[ 'status' => 502 ], 'api.example.com', 'prompt_upstream_server_error', 502,
-			],
-			'a token limit'         => [
-				'prompt_token_limit_reached', 'prompt of 9000 tokens exceeds the limit',
-				[ 'status' => 400 ], '9000 tokens', 'prompt_token_limit_reached', 400,
-			],
-			'a bad argument'        => [
-				'prompt_invalid_argument', 'aspect ratio 21:9 is not one of 1:1, 16:9',
-				[ 'status' => 400 ], '21:9', 'prompt_invalid_argument', 400,
-			],
-			'anything else'         => [
-				'prompt_builder_error', 'unexpected',
-				[ 'status' => 500 ], 'unexpected', 'prompt_builder_error', 500,
-			],
-			'no status in the data' => [
-				'prompt_builder_error', 'unexpected',
-				[], 'unexpected', 'prompt_builder_error', 500,
-			],
+			'the kill switch'               => [ 'prompt_prevented', 'Prompt execution was prevented by a filter.', [ 'status' => 503 ], 'prevented by a filter', 'provider_unavailable', 403, false ],
+			'a network failure'             => [ 'prompt_network_error', 'Connection to api.example.com refused', [ 'status' => 503 ], 'api.example.com', 'http_request_failed', 503, true ],
+			'an upstream 4xx'               => [ 'prompt_client_error', 'model gpt-whatever is not available to your key', [ 'status' => 404 ], 'gpt-whatever', 'prompt_client_error', 404, false ],
+			'an upstream 5xx'               => [ 'prompt_upstream_server_error', 'provider returned 502 from https://api.example.com/v1/images', [ 'status' => 502 ], 'api.example.com', 'prompt_upstream_server_error', 502, true ],
+			'a token limit'                 => [ 'prompt_token_limit_reached', 'prompt of 9000 tokens exceeds the limit', [ 'status' => 400 ], '9000 tokens', 'prompt_token_limit_reached', 400, false ],
+			'a bad argument'                => [ 'prompt_invalid_argument', 'aspect ratio 21:9 is not one of 1:1, 16:9', [ 'status' => 400 ], '21:9', 'prompt_invalid_argument', 400, false ],
+			'anything else'                 => [ 'prompt_builder_error', 'unexpected', [ 'status' => 500 ], 'unexpected', 'prompt_builder_error', 500, true ],
+			'no status in the data'         => [ 'prompt_builder_error', 'unexpected', [], 'unexpected', 'prompt_builder_error', 0, false ],
+			'a status outside 4xx-5xx'      => [ 'prompt_builder_error', 'unexpected', [ 'status' => 200 ], 'unexpected', 'prompt_builder_error', 0, false ],
+			'a status that is not a number' => [ 'prompt_builder_error', 'unexpected', [ 'status' => 'nonsense' ], 'unexpected', 'prompt_builder_error', 0, false ],
+			'a code that is not core\'s'     => [ 'something_from_a_filter', 'unexpected', [ 'status' => 500 ], 'unexpected', 'prompt_builder_error', 500, true ],
 		];
 	}
 
 	/**
-	 * A raw throwable from the SDK is caught and its message dropped.
+	 * A raw throwable from the SDK is caught, final, and its message dropped.
 	 *
-	 * The wrapper converts the SDK's exceptions to WP_Error, so one reaching here
-	 * means something else broke, and its message is not Plume's to show.
+	 * Core's wrapper catches `Exception` to build its WP_Error, so what reaches here is
+	 * an `Error`: a broken integration, and its message is not Plume's to show.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -337,8 +324,11 @@ class ClientTest extends TestCase {
 
 		$refusal = $this->refusal( static fn() => Client::generate_image( 'a cat', 'gemini-x' ) );
 
-		$this->assertSame( 'http_request_failed', $refusal['code'] );
+		$this->assertSame( 'invalid_response', $refusal['code'] );
 		$this->assertStringNotContainsString( 'sk-abc123', $refusal['message'] );
+		// The provider may already have answered and charged, so a retry would be
+		// billed again for a fault no retry can fix.
+		$this->assertFalse( $refusal['retryable'] );
 	}
 
 	/**

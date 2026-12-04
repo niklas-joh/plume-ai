@@ -73,6 +73,11 @@ final class Client {
 		}
 	}
 
+	// Every message thrown below is Plume's own translated sentence, going out as JSON
+	// rather than HTML, so there is nothing to escape. A block, because the sniff fires
+	// on the `throw`, not on the `new` inside `failure()`.
+	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
 	/**
 	 * Generate an image and hand back the AI Client's own result object.
 	 *
@@ -87,11 +92,9 @@ final class Client {
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
 	public static function generate_image( string $prompt, string $model ): object {
-		// Checked here as well as by the factory that routes to this provider. It is
-		// a second registry lookup in the same request, which is in-process and cheap,
-		// and it buys a clear 422 instead of whatever a prompt against an unconfigured
-		// site happens to produce. A public static method should not depend on its
-		// caller having asked the question first.
+		// Checked here as well as by the factory that routes here: an in-process
+		// registry lookup, and it buys a clear 422 rather than whatever a prompt
+		// against an unconfigured site happens to produce.
 		if ( ! self::is_available() ) {
 			throw self::failure(
 				__( 'The WordPress AI Client is not available on this site.', 'plume' ),
@@ -104,18 +107,18 @@ final class Client {
 			$result = wp_ai_client_prompt( $prompt )
 				->using_model( $model )
 				->generate_image_result();
-		} catch ( \Throwable $e ) {
-			// The wrapper converts the SDK's exceptions to WP_Error, so reaching here
-			// means something else broke. Its message is not Plume's and could carry
-			// anything the SDK was holding, so it is dropped rather than surfaced.
+		} catch ( \Throwable ) {
+			// Core's wrapper catches `Exception` to build its WP_Error, so what reaches
+			// here is an `Error`: a broken integration, possibly after the provider
+			// answered and charged. Status 0 keeps it out of `is_retryable()`.
 			throw self::failure(
-				__( 'The AI image service could not be reached. Please try again.', 'plume' ),
-				'http_request_failed',
-				503
+				__( 'Plume could not read the answer from the AI image service. Please try again.', 'plume' ),
+				'invalid_response',
+				0
 			);
 		}
 
-		if ( \is_wp_error( $result ) ) {
+		if ( is_wp_error( $result ) ) {
 			throw self::from_wp_error( $result );
 		}
 
@@ -130,19 +133,19 @@ final class Client {
 		return $result;
 	}
 
+	// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
 	/**
 	 * Turn one of core's prompt errors into a Plume one.
 	 *
 	 * Core raises a closed set of codes from `exception_to_wp_error()`, plus
-	 * `prompt_prevented` from the kill switch. Two of them are given a Plume code so
-	 * telemetry files them correctly: `ErrorCodes::CODE_MAP` keys on the code first
-	 * and falls back to the HTTP status, and on status alone a prevented prompt and a
-	 * network failure would both read as a generic server error. The rest keep core's
-	 * code and status, which the status rules already categorise properly.
+	 * `prompt_prevented` from the kill switch. Two get a Plume code, because
+	 * `ErrorCodes` keys on the code before the status and on status alone a prevented
+	 * prompt and a network failure both read as a generic server error. The rest keep
+	 * core's code and status, which the status rules already categorise.
 	 *
-	 * **Core's message is never passed on.** It is `$e->getMessage()` from the SDK,
-	 * written for a developer and able to carry a model id, a URL or prompt text. The
-	 * owner gets Plume's sentence for the category instead.
+	 * **Core's message is never passed on.** It is the SDK's `$e->getMessage()`,
+	 * written for a developer and able to carry a model id, a URL or prompt text.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_Error $error The error core returned.
@@ -150,14 +153,16 @@ final class Client {
 	 */
 	private static function from_wp_error( \WP_Error $error ): ProviderException {
 		$code   = $error->get_error_code();
-		$data   = $error->get_error_data();
-		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 500;
+		$status = self::status_from( $error->get_error_data() );
 
 		if ( 'prompt_prevented' === $code ) {
+			// Core sends 503, which `is_retryable()` counts as transient. It is the
+			// opposite: the owner switched AI off, and a filter can refuse per request,
+			// so a retry loop would hammer a deliberate no. 403 says refused.
 			return self::failure(
 				__( 'AI features are switched off on this site.', 'plume' ),
 				'provider_unavailable',
-				$status
+				403
 			);
 		}
 
@@ -171,9 +176,46 @@ final class Client {
 
 		return self::failure(
 			__( 'The AI could not generate this image. Please try again.', 'plume' ),
-			is_string( $code ) && '' !== $code ? $code : 'prompt_builder_error',
+			self::is_core_code( $code ) ? $code : 'prompt_builder_error',
 			$status
 		);
+	}
+
+	/**
+	 * Read an HTTP status off core's error data, failing closed.
+	 *
+	 * Anything that is not a plain HTTP error status becomes 0, which
+	 * `ProviderException::is_retryable()` treats as final. It keys on the status alone,
+	 * so an absent or malformed one defaulting to 500 would have the prompt re-sent
+	 * three times for a fault no retry can fix.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $data Whatever core put in the WP_Error.
+	 * @return int An HTTP status in 400 to 599, or 0.
+	 */
+	private static function status_from( $data ): int {
+		if ( ! is_array( $data ) || ! isset( $data['status'] ) || ! is_numeric( $data['status'] ) ) {
+			return 0;
+		}
+
+		$status = (int) $data['status'];
+
+		return $status >= 400 && $status <= 599 ? $status : 0;
+	}
+
+	/**
+	 * Whether a code looks like one of core's own, rather than arbitrary text.
+	 *
+	 * The code reaches telemetry and the REST body, and `get_error_code()` returns
+	 * whatever built the WP_Error, which need not be core's. Anything else is reported
+	 * under Plume's own generic code.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $code The code core reported.
+	 * @return bool
+	 */
+	private static function is_core_code( $code ): bool {
+		return is_string( $code ) && 1 === preg_match( '/^prompt_[a-z_]+$/', $code );
 	}
 
 	/**
@@ -186,8 +228,6 @@ final class Client {
 	 * @return ProviderException
 	 */
 	private static function failure( string $message, string $code, int $status ): ProviderException {
-		// The message is plain translated text, surfaced through JSON REST responses, not HTML.
-		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		return new ProviderException( $message, ProviderFactory::AI_CLIENT_SLUG, $status, [], null, $code );
 	}
 }

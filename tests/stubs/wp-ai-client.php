@@ -70,11 +70,11 @@ class WP_AI_Client_Prompt_Builder {
 	/**
 	 * Run the prompt as an image generation request.
 	 *
-	 * Core types this `GenerativeAiResult|WP_Error`. The SDK class is deliberately not
-	 * named here: Plume reads the result duck-typed, so that nothing in the plugin
-	 * refers to a class that is absent on WordPress 6.9.
+	 * Typed `mixed`, as the real class is: this is reached through the wrapper's
+	 * `__call()`, which declares no return type. A narrower type would contradict the
+	 * guards in `Client` and name a class absent on WordPress 6.9.
 	 *
-	 * @return object|\WP_Error
+	 * @return mixed
 	 */
 	public function generate_image_result() {}
 

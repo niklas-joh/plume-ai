@@ -52,6 +52,9 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	 *
 	 * A stored image provider changes which API key the images route asks for, so
 	 * a leftover value would turn another class's request into a missing key error.
+	 * The deletes are committed on purpose. A request handled mid-test can end the
+	 * test case's open transaction early, which makes the writes before it permanent,
+	 * and the deletes would then be rolled back along with the rest of tearDown().
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -59,6 +62,7 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	public function tearDown(): void {
 		delete_option( 'plume_image_provider' );
 		delete_option( 'plume_site_voice' );
+		self::commit_transaction();
 		parent::tearDown();
 	}
 

@@ -194,7 +194,9 @@ class ProviderFactory {
 
 		// "Automatic" takes the AI Client only when it can actually serve an image.
 		// While ai_client_available() returns false, which is every site in this phase,
-		// this is Gemini and nothing anywhere resolves to wp_ai.
+		// this is Gemini. Note that this is the only row that can *produce* wp_ai; a
+		// literal wp_ai that is already stored falls through to the return below and is
+		// passed back unchanged, so make_ai_client_provider() is what stops it.
 		if ( 'auto' === $stored ) {
 			return $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
 		}
@@ -213,6 +215,10 @@ class ProviderFactory {
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' when the route
 	 *                           resolves to the AI Client, which cannot be built yet.
+	 * @throws \InvalidArgumentException For a stored slug make() does not recognise.
+	 *                                   Declared here as well as on make(), because a
+	 *                                   caller's catch is dead code to PHPStan unless
+	 *                                   the method it calls says the throw escapes.
 	 */
 	public function make_image_provider(): ProviderInterface {
 		$slug = $this->resolve_image_slug();
@@ -227,8 +233,16 @@ class ProviderFactory {
 	 *
 	 * Returns `false` unconditionally in this phase, and performs no
 	 * `function_exists()` test, which is what keeps this change free of any dependency
-	 * on the AI Client. While it returns `false`, **nothing on any site resolves to
-	 * `wp_ai`**, which is this phase's acceptance criterion.
+	 * on the AI Client. While it returns `false`, **no site routes to `wp_ai` through
+	 * "Automatic"**.
+	 *
+	 * That is not the same as "no site can reach the AI Client slug". A literal `wp_ai`
+	 * stored in `plume_image_provider` is returned by `resolve_image_slug()` unchanged,
+	 * and it can be stored, because `OnboardingRestController`'s `image_provider`
+	 * argument pairs an `enum` with a `sanitize_callback`, which disables the enum
+	 * (issue #1272). `make_ai_client_provider()` is therefore the thing that has to
+	 * stop such a site, and the slice that gives it a real provider to return must
+	 * guard it with this method rather than assume this method is the only gate.
 	 *
 	 * `protected` so the test suite can subclass it and return `true` to exercise the
 	 * routing rows that need it. That avoids a constructor change, which would ripple

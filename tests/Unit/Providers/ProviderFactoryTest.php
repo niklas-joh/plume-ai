@@ -235,6 +235,18 @@ class ProviderFactoryTest extends TestCase {
         $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
     }
 
+    /** T17c: an explicitly empty stored value keeps the historic Gemini default. */
+    public function test_resolve_vision_slug_treats_empty_string_as_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', '' );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+    }
+
+    /** T17d: integer zero is cast to '0' which is falsy; keeps the historic Gemini default. */
+    public function test_resolve_vision_slug_treats_integer_zero_as_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 0 );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+    }
+
     /**
      * T18: 'auto' reads images through Gemini.
      *

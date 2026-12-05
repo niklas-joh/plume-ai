@@ -40,6 +40,26 @@ export const OWNER_LABEL = 'needs-owner';
 export const BLOCKED_LABEL = 'agent:blocked';
 export const TIERS = [ 't0', 't1', 't2' ];
 
+// While a release summary PR (release-summary.yml) waits for the owner, PRs that
+// would change the release notes are held, so the summary cannot go stale. The
+// hold continues after he merges it, for as long as readme.txt on main still has
+// the `= NEXT_VERSION =` heading, which the release renames. Remove the label
+// from the PR, or close it, to lift the first part; run the release to lift the second.
+export const RELEASE_HOLD_LABEL = 'release-pending';
+
+/**
+ * Whether a PR title is a commit type that ships in a release (feat, fix, perf
+ * or a breaking change), which is what the release summary describes.
+ *
+ * @param {string} title PR title, which becomes the squash commit subject.
+ * @return {boolean} True when merging it would change the release notes.
+ */
+export function shipsInRelease( title ) {
+	return /^(?:(?:feat|fix|perf)(?:\([^)]*\))?!?|\w+(?:\([^)]*\))?!):/i.test(
+		title
+	);
+}
+
 // CI checks (ci.yml, runs on every PR) that must be green before merging.
 export const REQUIRED_CHECKS = [
 	'Commit convention (PR title)',
@@ -130,8 +150,8 @@ export const SENSITIVE = [
 		why: 'payments, tiers, proxy client or database',
 	},
 	{
-		re: /^\.github\/(workflows|actions|scripts)\//,
-		why: 'CI and its permissions',
+		re: /^\.github\/(workflows|actions|scripts)\/|^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
+		why: 'CI and its permissions, and the release summary prompt and checker',
 	},
 	{
 		re: /(^|\/)Licensing\/|freemius/i,
@@ -244,6 +264,8 @@ function labelOf( re ) {
  * Whether the PR has been waiting longer than TIMEOUT_MINUTES.
  *
  * @param {Object} pr
+ * @param {string} [pr.title]         PR title
+ * @param {?string} [pr.releaseHold]   why merges are held for a release summary (see releaseHold), if they are
  * @param {number} [pr.waitingSince] ms timestamp the wait began (last push or check start)
  * @param {number} [pr.now]          ms timestamp now
  * @return {boolean} True once the wait has run out.
@@ -379,6 +401,13 @@ export function evaluate( pr ) {
 		return res(
 			'failure',
 			'Held for the owner (T2 / needs-owner): owner reviews and merges'
+		);
+	}
+
+	if ( pr.releaseHold && shipsInRelease( pr.title || '' ) ) {
+		return res(
+			'pending',
+			`Held: release summary ${ pr.releaseHold }; this PR merges after the release`
 		);
 	}
 
@@ -574,6 +603,24 @@ async function mergePr( repo, pr ) {
 	}
 }
 
+// Why merges that ship in a release are held, or null when they are not: another
+// open PR carries RELEASE_HOLD_LABEL, or the approved summary is on main and the
+// release has not used it yet.
+async function releaseHold( repo, number ) {
+	const items = await gh(
+		`/repos/${ repo }/issues?labels=${ RELEASE_HOLD_LABEL }&state=open&per_page=20`
+	);
+	const held = items.find( ( i ) => i.pull_request && i.number !== number );
+	if ( held ) {
+		return `#${ held.number } awaits the owner`;
+	}
+	const file = await gh( `/repos/${ repo }/contents/readme.txt?ref=main` );
+	const readme = Buffer.from( file.content, 'base64' ).toString( 'utf8' );
+	return /^= NEXT_VERSION =\s*$/m.test( readme )
+		? 'approved, waiting for the release'
+		: null;
+}
+
 // The gate's own latest commit status on a commit, if it has posted one.
 async function gateStatus( repo, sha ) {
 	const { statuses } = await gh(
@@ -626,6 +673,8 @@ async function main() {
 	);
 	const verdict = evaluate( {
 		draft: pr.draft,
+		title: pr.title,
+		releaseHold: await releaseHold( repo, number ),
 		author: pr.user.login,
 		labels: pr.labels.map( ( l ) => l.name ),
 		files,

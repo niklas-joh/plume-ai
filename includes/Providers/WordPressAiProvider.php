@@ -126,7 +126,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * @return CompletionResponse
 	 * @throws ProviderException Always, through do_complete().
 	 */
-	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Signature required by abstract parent; complete() throws before control is relevant.
 		return $this->stream_via_complete( $request, $on_event );
 	}
 
@@ -144,7 +144,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * @return GeneratedImage
 	 * @throws ProviderException When the call is refused, fails, or answers with something unusable.
 	 */
-	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
+	protected function do_generate_image( string $prompt, array $options ): GeneratedImage { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Aspect ratio not passed to core yet; kept so the next phase replaces a body, not a signature.
 		// Cleared first so a reused instance cannot report an earlier model.
 		$this->image_model = '';
 

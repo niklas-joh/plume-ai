@@ -84,6 +84,39 @@ final class ResultMapper {
 	}
 
 	/**
+	 * Read the id of the model that actually produced a result.
+	 *
+	 * `using_model_preference()` substitutes another model silently when the one asked
+	 * for is not served, so the id requested says nothing about what ran or what was
+	 * billed. Read duck-typed, like everything here, and answers '' rather than raising
+	 * when the result does not carry one, because a missing model id must never fail an
+	 * image that was generated and paid for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return string The model id, or '' when it cannot be read.
+	 */
+	public static function model_id( object $result ): string {
+		try {
+			if ( ! method_exists( $result, 'getModelMetadata' ) ) {
+				return '';
+			}
+
+			$metadata = $result->getModelMetadata();
+
+			if ( ! is_object( $metadata ) || ! method_exists( $metadata, 'getId' ) ) {
+				return '';
+			}
+
+			$id = $metadata->getId();
+
+			return is_string( $id ) ? $id : '';
+		} catch ( \Throwable ) {
+			return '';
+		}
+	}
+
+	/**
 	 * Map one AI Client file to a GeneratedImage.
 	 *
 	 * @since NEXT_VERSION

@@ -55,10 +55,11 @@ final class BuilderDouble {
 	}
 
 	/**
-	 * Deliberately no `using_model()`. The SDK's `usingModel()` takes a model object,
-	 * so a string passed to it is a TypeError, and a double that accepted one would
-	 * let the production code call a method that cannot work.
+	 * Capture preferred model ids so tests can assert which were requested.
 	 */
+	// Deliberately no `using_model()`. The SDK's `usingModel()` takes a model object,
+	// so a string passed to it is a TypeError, and a double that accepted one would
+	// let the production code call a method that cannot work.
 	public function using_model_preference( ...$preferred_models ): self {
 		foreach ( $preferred_models as $model ) {
 			self::$models[] = $model;

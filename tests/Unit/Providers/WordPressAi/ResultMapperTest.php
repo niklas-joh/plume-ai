@@ -69,8 +69,6 @@ final class ResultDouble {
 
 /**
  * Shaped like the model metadata a result carries, answering getId().
- *
- * @since NEXT_VERSION
  */
 final class ModelMetadataDouble {
 
@@ -88,8 +86,6 @@ final class ModelMetadataDouble {
 
 /**
  * Shaped like a result that knows which model produced it.
- *
- * @since NEXT_VERSION
  */
 final class ModelledResultDouble {
 

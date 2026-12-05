@@ -28,6 +28,13 @@ use Plume\Providers\WordPressAi\ResultMapper;
 final class WordPressAiProvider extends AbstractProvider {
 
 	/**
+	 * Pattern that the event schema accepts for a model id (mirrors EventSchema MODEL field).
+	 *
+	 * @var string
+	 */
+	private const MODEL_ID_PATTERN = '/^[A-Za-z0-9._:\/-]{1,64}$/';
+
+	/**
 	 * The model core reported for the last image, for `telemetry_image_model()`, which
 	 * the parent calls after `do_generate_image()` has returned or thrown.
 	 *
@@ -196,7 +203,7 @@ final class WordPressAiProvider extends AbstractProvider {
 			return '';
 		}
 
-		return 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/', $this->image_model )
+		return 1 === preg_match( self::MODEL_ID_PATTERN, $this->image_model )
 			? $this->image_model
 			: 'custom';
 	}

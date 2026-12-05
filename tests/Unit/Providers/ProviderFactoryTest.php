@@ -9,6 +9,7 @@ use Plume\Providers\OpenAIProvider;
 use Plume\Providers\GeminiProvider;
 use Plume\Providers\OllamaProvider;
 use Plume\Providers\ProviderException;
+use Plume\Providers\WordPressAiProvider;
 use Plume\Settings\ProviderSettings;
 use PHPUnit\Framework\TestCase;
 
@@ -85,7 +86,7 @@ class ProviderFactoryTest extends TestCase {
      *
      * A subclass rather than an injected dependency because ai_client_available() is
      * protected for exactly this purpose: the production body is one `return false`,
-     * and the phase that adds the adapter replaces that body and not the signature, so
+     * and the phase that makes the AI Client available replaces that body and not the signature, so
      * this subclass keeps working without being rewritten.
      *
      * It declares no constructor, so it inherits the real one and the parent's readonly
@@ -359,10 +360,15 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
-     * IA-extra: a manually stored AI_CLIENT_SLUG throws ProviderException, not InvalidArgumentException.
+     * IA-extra: a stored AI_CLIENT_SLUG throws ProviderException, not InvalidArgumentException,
+     * while the AI Client cannot serve an image.
      *
-     * This is accepted behaviour: the slug is never written by Plume (REST enum rejects it),
-     * and a 422 ProviderException is a better surface than a 500 InvalidArgumentException.
+     * Plume never writes the slug, but it can be stored: the onboarding route's `enum` is
+     * disabled by its `sanitize_callback` (issue #1272). This is what stops such a site
+     * making a live, billed call through the provider the factory can now build, because
+     * make_ai_client_provider() asks ai_client_available() itself. The factory here is
+     * the real one, whose ai_client_available() is `return false` in this phase. A 422
+     * ProviderException is also a better surface than a 500 InvalidArgumentException.
      *
      * @return void
      */
@@ -379,6 +385,8 @@ class ProviderFactoryTest extends TestCase {
         } catch ( ProviderException $e ) {
             $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
             $this->assertSame( 422, $e->get_http_status() );
+            $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $e->get_provider() );
+            $this->assertFalse( $e->is_retryable() );
         }
     }
 
@@ -484,30 +492,18 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
-     * IB5: the adapter seam surfaces a structured error rather than re-routing.
-     *
-     * This is the only way to reach make_ai_client_provider() in this phase, and the
-     * assertion is deliberately on the error code and status rather than just the
-     * exception class: the phase that adds the adapter replaces this body, and a quiet
-     * fallback to Gemini slipped in there would mask its own regression.
+     * IB5: with the AI Client reported as available, the seam builds its provider.
      *
      * @since NEXT_VERSION
      * @return void
      */
-    public function test_the_ai_client_route_throws_until_the_adapter_exists(): void {
-        // The seam's message goes through __(), which Brain Monkey does not define.
-        Functions\when( '__' )->returnArg();
-
+    public function test_the_ai_client_route_builds_the_provider_when_available(): void {
         $factory = $this->make_ai_factory( [], 'free', 'auto' );
 
-        try {
-            $factory->make_image_provider();
-            $this->fail( 'make_image_provider() must not build an AI Client provider yet.' );
-        } catch ( ProviderException $e ) {
-            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
-            $this->assertSame( 422, $e->get_http_status() );
-            $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $e->get_provider() );
-        }
+        $provider = $factory->make_image_provider();
+
+        $this->assertInstanceOf( WordPressAiProvider::class, $provider );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $provider->get_slug() );
     }
 
     /**

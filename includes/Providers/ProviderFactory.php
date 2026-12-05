@@ -214,7 +214,7 @@ class ProviderFactory {
 	 *                     read without building a provider.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' when the route
-	 *                           resolves to the AI Client, which cannot be built yet.
+	 *                           resolves to the AI Client and it cannot serve an image.
 	 * @throws \InvalidArgumentException For a stored slug make() does not recognise.
 	 *                                   Declared here as well as on make(), because a
 	 *                                   caller's catch is dead code to PHPStan unless
@@ -262,26 +262,34 @@ class ProviderFactory {
 		return false;
 	}
 
-	// Returns ProviderInterface by contract, but this body only throws until the adapter exists.
-	// phpcs:disable Squiz.Commenting.FunctionComment.InvalidNoReturn
 	/**
 	 * Build the provider backed by the WordPress AI Client.
 	 *
 	 * Called only from `make_image_provider()`, never from `make()`, so the factory
-	 * stays closed against the slug. Unreachable while `ai_client_available()` returns
-	 * `false`; the test that asserts this throw exists so the seam is documented rather
-	 * than silent, and the phase that adds the adapter replaces the body wholesale.
+	 * stays closed against the slug.
+	 *
+	 * **It asks `ai_client_available( 'image' )` itself and keeps refusing while that is
+	 * false.** `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be
+	 * stored today (issue #1272), so without this guard a site with a provider plugin
+	 * installed would make live, billed calls through here as soon as the class existed.
+	 * Asking `ai_client_available()` rather than `Client::is_available()` is deliberate:
+	 * the routing and this seam then share one switch.
 	 *
 	 * Deliberately **not** a quiet fallback to Gemini. Routing failure surfaces instead
-	 * of re-routing, because a fallback would mask a regression in that phase, and
-	 * generating an image on a provider the site did not choose is a billing surprise
-	 * rather than a convenience.
+	 * of re-routing, because a fallback would mask a regression, and generating an image
+	 * on a provider the site did not choose is a billing surprise rather than a
+	 * convenience.
 	 *
 	 * @since NEXT_VERSION
 	 * @return ProviderInterface
-	 * @throws ProviderException Always, with code 'ai_client_unavailable'.
+	 * @throws ProviderException With code 'ai_client_unavailable' while the AI Client
+	 *                           cannot serve an image.
 	 */
 	protected function make_ai_client_provider(): ProviderInterface {
+		if ( $this->ai_client_available( 'image' ) ) {
+			return new WordPressAiProvider();
+		}
+
 		// The message is plain translated text, surfaced through JSON REST responses, not HTML.
 		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		throw new ProviderException(
@@ -294,7 +302,6 @@ class ProviderFactory {
 		);
 		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 	}
-	// phpcs:enable Squiz.Commenting.FunctionComment.InvalidNoReturn
 
 	/**
 	 * Resolve the provider slug used to *read* an image for SEO alt text.

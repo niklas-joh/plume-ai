@@ -16,7 +16,7 @@
 //   blob3   feature            ai_request
 //   blob4   provider           ai_request
 //   blob5   model              ai_request
-//   blob6   route              ai_request (proxy/byok/ollama), onboarding_done (managed/own_key/skipped/upgrade),
+//   blob6   route              ai_request (proxy/byok/ollama/wp_ai), onboarding_done (managed/own_key/skipped/upgrade),
 //                              next_step_click.trigger
 //   blob7   outcome            ai_request
 //   blob8   error_code         ai_request

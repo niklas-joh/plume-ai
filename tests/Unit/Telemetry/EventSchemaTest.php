@@ -110,6 +110,32 @@ class EventSchemaTest extends TestCase {
 		$clean = EventSchema::sanitise( 'heartbeat', [ 'providers' => 'openai, claude,openai,acme' ] );
 		$this->assertSame( 'claude,openai', $clean['providers'] );
 		$this->assertSame( '', EventSchema::sanitise( 'heartbeat', [ 'providers' => [ 'claude' ] ] )['providers'] );
+		// The AI Client is not a heartbeat provider type: see EventSchema::PROVIDERS.
+		$this->assertSame( '', EventSchema::sanitise( 'heartbeat', [ 'providers' => 'wp_ai' ] )['providers'] );
+	}
+
+	public function test_the_ai_client_is_a_provider_and_a_route(): void {
+		$clean = EventSchema::sanitise(
+			'ai_request',
+			[
+				'provider' => 'wp_ai',
+				'route'    => 'wp_ai',
+			]
+		);
+		$this->assertSame(
+			[
+				'provider' => 'wp_ai',
+				'route'    => 'wp_ai',
+			],
+			$clean
+		);
+	}
+
+	public function test_the_ai_client_is_not_an_onboarding_route(): void {
+		// onboarding_done.route names what the site owner chose in the wizard, which
+		// offers no AI Client path, so the value must not leak across from ai_request.
+		$clean = EventSchema::sanitise( 'onboarding_done', [ 'route' => 'wp_ai' ] );
+		$this->assertSame( [ 'route' => '' ], $clean );
 	}
 
 	public function test_is_uuid4(): void {

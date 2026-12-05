@@ -339,3 +339,62 @@ test( 'parseChangelogLines encodes ampersands so entities cannot be smuggled in'
 		[ 'Q&amp;A page and &amp;lt;b&amp;gt; text' ]
 	);
 } );
+
+test( 'a Changelog note wrapped onto the next line is read whole', () => {
+	const msg = [
+		'## Changelog',
+		'Changelog: Chat on the free plan now uses Claude Sonnet, which writes',
+		'better replies but < 10 credits stay <b>.',
+		'',
+		'Changelog: Second note.',
+		'Changelog: none',
+		'Not part of the note',
+	].join( '\n' );
+	assert.deepEqual( parseChangelogLines( msg ), [
+		'Chat on the free plan now uses Claude Sonnet, which writes better replies but &lt; 10 credits stay &lt;b&gt;.',
+		'Second note.',
+	] );
+	assert.deepEqual(
+		parseChangelogLines( 'Changelog: none\nSome other text' ),
+		[]
+	);
+} );
+
+test( 'a wrapped Changelog note stops at a trailer line', () => {
+	assert.deepEqual(
+		parseChangelogLines(
+			'Changelog: Keep going after an outage\nRisk: T1\n'
+		),
+		[ 'Keep going after an outage' ]
+	);
+} );
+
+test( 'a wrapped Changelog note has no line breaks, stops at rules and links, and is capped', () => {
+	assert.deepEqual(
+		parseChangelogLines(
+			'Changelog: A\nfoo\r== Description ==\rbar\u0085baz'
+		),
+		[ 'A foo == Description == bar baz' ]
+	);
+	for ( const stop of [
+		'---',
+		'> quote',
+		'1. step',
+		'```',
+		'https://claude.ai/x',
+		'Changelog:',
+		'Risk:T1',
+	] ) {
+		const out = parseChangelogLines( `Changelog: A\n${ stop }\nafter` );
+		assert.ok(
+			! /after|---|quote|step|claude\.ai|Risk/.test(
+				out ? out[ 0 ] : ''
+			),
+			stop
+		);
+	}
+	const long = parseChangelogLines(
+		`Changelog: A\n${ 'x'.repeat( 100000 ) }`
+	);
+	assert.ok( long[ 0 ].length <= 400 );
+} );

@@ -38,7 +38,7 @@ const SECTIONS = {
  * `telemetry` are the managed service's back end and internal statistics;
  * anything a site owner sees there ships under a UI scope as well.
  */
-const INTERNAL_SCOPES = new Set( [
+export const INTERNAL_SCOPES = new Set( [
 	'analytics',
 	'build',
 	'ci',
@@ -94,6 +94,16 @@ export function cleanBullet( line ) {
 }
 
 /**
+ * A line that ends a wrapped note: a heading, bullet, rule, quote, numbered
+ * step, code fence, link, or a `Word:` trailer (including a bare `Changelog:`).
+ */
+const CONTINUATION_STOP =
+	/^\s*(#|[-*]\s|-{3,}|>|\d+\.\s|```|https?:|[A-Za-z][\w-]*:)/;
+
+/** A wrapped note never grows past this many characters. */
+const MAX_NOTE = 400;
+
+/**
  * Reads the `Changelog:` lines from a commit message (the squashed PR description).
  *
  * @param {string} message Full commit message.
@@ -101,6 +111,11 @@ export function cleanBullet( line ) {
  *                         message has no filled-in Changelog line.
  */
 export function parseChangelogLines( message ) {
+	const encode = ( t ) =>
+		t
+			.replace( /&/g, '&amp;' )
+			.replace( /</g, '&lt;' )
+			.replace( />/g, '&gt;' );
 	const notes = [];
 	// HTML comments hold the PR template's instructions, never notes. Lines
 	// inside or touching a comment are skipped whole rather than cut out of
@@ -108,6 +123,7 @@ export function parseChangelogLines( message ) {
 	// Note: a Changelog: note on the same line as a comment delimiter is also
 	// skipped whole; the PR template keeps notes on their own lines.
 	let inComment = false;
+	let open = false; // The last line was a note that may continue.
 	for ( const line of message.split( '\n' ) ) {
 		const opens = line.lastIndexOf( '<!--' );
 		const closes = line.lastIndexOf( '-->' );
@@ -116,8 +132,30 @@ export function parseChangelogLines( message ) {
 			inComment = opens > closes;
 		}
 		if ( touchesComment ) {
+			open = false;
 			continue;
 		}
+		// A note wrapped onto the next line (editors and tools wrap long PR
+		// text) continues until a blank line, heading, bullet or new note.
+		if (
+			open &&
+			/^\s*\S/.test( line ) &&
+			! CONTINUATION_STOP.test( line ) &&
+			notes[ notes.length - 1 ].length < MAX_NOTE
+		) {
+			// Control, invisible and line separator characters (a lone CR, NEL,
+			// U+2028) become spaces, so a note can never carry a line break.
+			const text = encode( line.trim() ).replace(
+				/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu,
+				' '
+			);
+			notes[ notes.length - 1 ] =
+				`${ notes[ notes.length - 1 ] } ${ text }`
+					.slice( 0, MAX_NOTE )
+					.trim();
+			continue;
+		}
+		open = false;
 		const match = line.match(
 			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
 		);
@@ -125,13 +163,11 @@ export function parseChangelogLines( message ) {
 			// Notes are plain text: encode < and > rather than trying to strip
 			// tags, which a crafted note can always slip past. "Credits < 10"
 			// still reads correctly on the plugin page, and no markup survives.
-			const note = match[ 1 ]
-				.replace( /&/g, '&amp;' )
-				.replace( /</g, '&lt;' )
-				.replace( />/g, '&gt;' )
-				.trim();
+			const note = encode( match[ 1 ] ).trim();
 			if ( note ) {
 				notes.push( note );
+				// "none" never continues, so text after it cannot hide it.
+				open = ! /^(none|n\/a|-)\.?$/i.test( note );
 			}
 		}
 	}

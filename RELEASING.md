@@ -150,7 +150,7 @@ section of its description (see `.github/pull_request_template.md`):
 
 ```
 Changelog: See when your monthly credits reset, and get a warning before you run out.
-Changelog: Switch SEO and Images features off and they stay off on every screen.
+Changelog: Choose which SEO and Images features you use, and see your choice on every screen.
 ```
 
 The writing rules (what the person can now do, a verb first, no internal terms, never

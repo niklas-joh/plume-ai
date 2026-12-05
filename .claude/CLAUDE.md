@@ -127,15 +127,16 @@ a site owner would notice.
 - **Marketing-leaning but descriptive.** Warm and specific, not hype. No superlatives, no exclamation marks.
 - **Describe what works, never what was broken.** Do not imply the plugin was poor before: avoid "fixed",
   "finally", "no longer fails", "now works properly" and similar. State the good outcome plainly.
-- British English, one sentence, no dashes (use a comma or a full stop), no issue numbers.
+- British English, one sentence, no en or em dashes (use a comma), no issue numbers.
+- A security fix may say plainly that updating keeps the site safe. Do not hide it to keep the tone upbeat.
 
 Examples (before, then after):
 
 | Before | After |
 |---|---|
 | `Changelog: Show credit reset date and add low credit warning.` | `Changelog: See when your monthly credits reset, and get a warning before you run out.` |
-| `Changelog: Fix SEO and Images toggles being ignored on the Upgrade screen.` | `Changelog: Switch SEO and Images features off and they stay off on every screen.` |
-| `Changelog: Replace retired OpenAI models.` | `Changelog: Keep writing with OpenAI, with the current models ready to choose from.` |
+| `Changelog: Fix SEO and Images toggles being ignored on the Upgrade screen.` | `Changelog: Choose which SEO and Images features you use, and see your choice on every screen.` |
+| `Changelog: Replace retired OpenAI models.` | `Changelog: Keep writing with OpenAI and choose from the current models.` |
 
 Changes site owners will not notice (refactors, tests, internal tooling) get `Changelog: none`.
 

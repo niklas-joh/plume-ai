@@ -123,7 +123,8 @@ a site owner would notice.
 - **Say what the person can now do, and the benefit.** Describe the result they get, not the work you did.
 - **Start with a verb** in the imperative: "See", "Choose", "Keep", "Generate", "Turn off".
 - **Never name a class, file, hook, endpoint, setting key or internal idea** (provider, adapter, route,
-  Worker, REST, cache, schema). If a site owner would not recognise the word, leave it out.
+  Worker, REST, cache, schema). If a site owner would not recognise the word, leave it out. Names they
+  do know, such as OpenAI, SEO or Images, are fine.
 - **Marketing-leaning but descriptive.** Warm and specific, not hype. No superlatives, no exclamation marks.
 - **Describe what works, never what was broken.** Do not imply the plugin was poor before: avoid "fixed",
   "finally", "no longer fails", "now works properly" and similar. State the good outcome plainly.

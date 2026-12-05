@@ -34,7 +34,7 @@ final class BuilderDouble {
 	/** @var mixed What generate_image_result() answers with, or a Throwable it raises. */
 	public static $answer = null;
 
-	/** @var string[] Every model id asked for. */
+	/** @var string[] Every model id passed to using_model_preference(). */
 	public static array $models = [];
 
 	/** @var array<int, mixed> Every prompt a builder was asked for. */
@@ -54,8 +54,15 @@ final class BuilderDouble {
 		return (bool) self::$supported;
 	}
 
-	public function using_model( string $model ): self {
-		self::$models[] = $model;
+	/**
+	 * Deliberately no `using_model()`. The SDK's `usingModel()` takes a model object,
+	 * so a string passed to it is a TypeError, and a double that accepted one would
+	 * let the production code call a method that cannot work.
+	 */
+	public function using_model_preference( ...$preferred_models ): self {
+		foreach ( $preferred_models as $model ) {
+			self::$models[] = $model;
+		}
 		return $this;
 	}
 
@@ -221,6 +228,21 @@ class ClientTest extends TestCase {
 		// Two builders, not one: is_available() takes a bare one for the support
 		// check, then the generate call takes one carrying the prompt.
 		$this->assertSame( [ null, 'a cat' ], BuilderDouble::$prompts );
+	}
+
+	/**
+	 * Without a model id the choice is left to core, and no preference is sent.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_no_model_id_leaves_the_choice_to_core(): void {
+		$this->given_core_ai_client();
+
+		$result                = new \stdClass();
+		BuilderDouble::$answer = $result;
+
+		$this->assertSame( $result, Client::generate_image( 'a cat' ) );
+		$this->assertSame( [], BuilderDouble::$models );
 	}
 
 	/**

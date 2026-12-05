@@ -85,13 +85,22 @@ final class Client {
 	 * other is `ResultMapper`'s job and this class should not have two. The caller
 	 * passes the result straight to `ResultMapper::first_image()`.
 	 *
+	 * **The model is a preference, not a pin.** The SDK's `usingModel()` takes a model
+	 * *object*, which Plume cannot build without naming SDK classes, so a string passed
+	 * to it is a `TypeError` that this method would then report as an unreadable answer
+	 * on every call. `using_model_preference()` takes an id, and the SDK may substitute
+	 * another model without saying so, which is why the caller reads the model that
+	 * actually ran off the result (`ResultMapper::model_id()`) and never trusts the one
+	 * it asked for. An empty `$model` leaves the choice to core, which is what the
+	 * provider does today.
+	 *
 	 * @since NEXT_VERSION
 	 * @param string $prompt The image prompt.
-	 * @param string $model  Model id to ask for.
+	 * @param string $model  Preferred model id, or '' to let core choose.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	public static function generate_image( string $prompt, string $model ): object {
+	public static function generate_image( string $prompt, string $model = '' ): object {
 		// Checked here as well as by the factory that routes here: an in-process
 		// registry lookup, and it buys a clear 422 rather than whatever a prompt
 		// against an unconfigured site happens to produce.
@@ -104,9 +113,13 @@ final class Client {
 		}
 
 		try {
-			$result = wp_ai_client_prompt( $prompt )
-				->using_model( $model )
-				->generate_image_result();
+			$builder = wp_ai_client_prompt( $prompt );
+
+			if ( '' !== $model ) {
+				$builder = $builder->using_model_preference( $model );
+			}
+
+			$result = $builder->generate_image_result();
 		} catch ( \Throwable ) {
 			// Core's wrapper catches `Exception` to build its WP_Error, so what reaches
 			// here is an `Error`: a broken integration, possibly after the provider

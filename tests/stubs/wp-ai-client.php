@@ -61,11 +61,15 @@ class WP_AI_Client_Prompt_Builder {
 	public function is_supported_for_image_generation(): bool {}
 
 	/**
-	 * Restrict the prompt to one model id.
+	 * Prefer one or more models, by id.
 	 *
-	 * @param string $model Model id.
+	 * Not `using_model()`: the SDK's `usingModel()` takes a model object, and a string
+	 * is a TypeError. The preference list takes ids and may substitute silently, so the
+	 * model that ran is read off the result.
+	 *
+	 * @param mixed ...$preferred_models Model ids, model objects or [provider, model] pairs.
 	 */
-	public function using_model( string $model ): self {}
+	public function using_model_preference( ...$preferred_models ): self {}
 
 	/**
 	 * Run the prompt as an image generation request.

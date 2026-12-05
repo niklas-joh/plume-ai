@@ -68,6 +68,47 @@ final class ResultDouble {
 }
 
 /**
+ * Shaped like the model metadata a result carries, answering getId().
+ *
+ * @since NEXT_VERSION
+ */
+final class ModelMetadataDouble {
+
+	/**
+	 * Constructor.
+	 *
+	 * @param mixed $id What getId() returns.
+	 */
+	public function __construct( private $id ) {}
+
+	public function getId() {
+		return $this->id;
+	}
+}
+
+/**
+ * Shaped like a result that knows which model produced it.
+ *
+ * @since NEXT_VERSION
+ */
+final class ModelledResultDouble {
+
+	/**
+	 * Constructor.
+	 *
+	 * @param mixed $metadata What getModelMetadata() returns, or a Throwable to raise.
+	 */
+	public function __construct( private $metadata ) {}
+
+	public function getModelMetadata() {
+		if ( $this->metadata instanceof \Throwable ) {
+			throw $this->metadata;
+		}
+		return $this->metadata;
+	}
+}
+
+/**
  * A result that does not answer toFiles(), i.e. an SDK shape Plume does not know.
  *
  * @since NEXT_VERSION
@@ -278,6 +319,39 @@ class ResultMapperTest extends TestCase {
 	public function test_an_unrecognised_file_is_refused(): void {
 		foreach ( [ new \stdClass(), 'not a file', null ] as $not_a_file ) {
 			$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( $not_a_file ) ) );
+		}
+	}
+	/**
+	 * The model that ran is read off the result, not taken from what was asked for.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_model_that_ran_is_read_off_the_result(): void {
+		$this->assertSame(
+			'gemini-image-x',
+			ResultMapper::model_id( new ModelledResultDouble( new ModelMetadataDouble( 'gemini-image-x' ) ) )
+		);
+	}
+
+	/**
+	 * A model id that cannot be read is '', and never raises.
+	 *
+	 * An image that was generated and paid for must not fail because its model id could
+	 * not be read, so every unreadable shape answers an empty string.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_unreadable_model_id_is_empty_and_never_raises(): void {
+		$unreadable = [
+			'a result with no model metadata' => new \stdClass(),
+			'metadata that is not an object'  => new ModelledResultDouble( 'gpt' ),
+			'metadata with no getId()'        => new ModelledResultDouble( new \stdClass() ),
+			'an id that is not a string'      => new ModelledResultDouble( new ModelMetadataDouble( 42 ) ),
+			'an accessor that throws'         => new ModelledResultDouble( new \RuntimeException( 'boom' ) ),
+		];
+
+		foreach ( $unreadable as $label => $result ) {
+			$this->assertSame( '', ResultMapper::model_id( $result ), $label );
 		}
 	}
 }

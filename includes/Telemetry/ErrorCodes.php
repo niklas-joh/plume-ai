@@ -64,6 +64,9 @@ final class ErrorCodes {
 		'not_registered'            => 'not_registered',
 		'site_unreachable'          => 'site_unreachable',
 		'provider_unavailable'      => 'provider_unavailable',
+		// The WordPress AI Client cannot serve the request. Without this line its 422 reads as
+		// 'bad_request', which says the prompt was wrong.
+		'ai_client_unavailable'     => 'provider_unavailable',
 		'service_error'             => 'server_error',
 		'json_encode_failed'        => 'bad_request',
 		'http_request_failed'       => 'network',

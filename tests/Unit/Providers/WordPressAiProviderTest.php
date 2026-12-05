@@ -228,3 +228,4 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 'gemini-image-x', $this->reported( $provider, 'telemetry_image_model' ) );
 	}
 }
+

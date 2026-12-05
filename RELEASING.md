@@ -149,9 +149,12 @@ Each PR can say what site owners should read, Yoast style, in the `## Changelog`
 section of its description (see `.github/pull_request_template.md`):
 
 ```
-Changelog: You can now see when your monthly credits reset.
-Changelog: A warning appears before you reach your monthly limit.
+Changelog: See when your monthly credits reset, and get a warning before you run out.
+Changelog: Switch SEO and Images features off and they stay off on every screen.
 ```
+
+The writing rules (what the person can now do, a verb first, no internal terms, never
+implying the plugin was poor before) are in `.claude/CLAUDE.md`, "Writing the Changelog line".
 
 Squash merges keep the PR description as the commit body, so at release time the
 script reads each item's commit and uses these lines instead of the PR title,

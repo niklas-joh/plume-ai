@@ -21,6 +21,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+	capitalise,
 	INTERNAL_SCOPES,
 	insertEntry,
 	parseChangelogLines,
@@ -66,11 +67,13 @@ export function collectItems( commits ) {
 		let notes = own;
 		if ( ! notes && ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
 			notes = [
-				`${ parsed.title.charAt( 0 ).toUpperCase() }${ parsed.title.slice( 1 ) } [from the PR title, so reword it for site owners]`,
+				`${ capitalise( parsed.title ) } [from the PR title, so reword it for site owners]`,
 			];
 		}
 		if ( notes && notes.length ) {
-			( groups[ heading ] ||= [] ).push( ...notes );
+			const group = ( groups[ heading ] ||= [] );
+			// Two commits can carry the same line; list it once.
+			group.push( ...notes.filter( ( n ) => ! group.includes( n ) ) );
 		}
 	}
 	return groups;
@@ -103,6 +106,9 @@ const LINKISH =
 /** Most bullets a release page entry may carry; a runaway draft is rejected. */
 const MAX_BULLETS = 40;
 
+/** Longest bullet line, in characters, a draft may carry. */
+const MAX_BULLET_LENGTH = 220;
+
 /**
  * Wording the owner's brief rules out: exclamation marks, emoji, and phrases
  * that imply the plugin was poor before. The prompt asks for the same; this
@@ -112,8 +118,8 @@ const BANNED =
 	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s-]+longer|properly)\b/iu;
 
 /**
- * Checks the model's draft and returns the readme entry body.
- * Throws when the draft is not in the fixed layout.
+ * Checks the model's draft and returns the cleaned readme entry body (dashes
+ * folded to commas, `&<>` encoded). Throws when the draft is not in the fixed layout.
  *
  * Plain text only: no links, images, code, line breaks other than "\n", or
  * anything that could pass for a readme heading.
@@ -121,7 +127,7 @@ const BANNED =
  * @param {string} draft Text the model wrote.
  * @return {string} Clean entry body, without the version heading.
  */
-export function checkDraft( draft ) {
+export function checkAndCleanDraft( draft ) {
 	// A lone CR must be seen before CRLF is folded; then compatibility forms
 	// (fullwidth letters and the like) are folded so the checks below see them.
 	const raw = draft.replace( /\r\n/g, '\n' );
@@ -141,10 +147,10 @@ export function checkDraft( draft ) {
 	const seen = new Set();
 	const out = [];
 	let heading = null;
-	let inHeading = 0;
+	let bulletsInHeading = 0;
 	let bullets = 0;
 	const closeHeading = () => {
-		if ( heading && ! inHeading ) {
+		if ( heading && ! bulletsInHeading ) {
 			throw new Error( `Heading with no bullets: ${ heading }` );
 		}
 	};
@@ -168,16 +174,21 @@ export function checkDraft( draft ) {
 			closeHeading();
 			heading = h[ 1 ];
 			seen.add( heading );
-			inHeading = 0;
+			bulletsInHeading = 0;
 			out.push( line );
-		} else if ( heading && /^\* \S/.test( line ) && line.length <= 220 ) {
+		} else if ( heading && /^\* \S/.test( line ) ) {
+			if ( line.length > MAX_BULLET_LENGTH ) {
+				throw new Error(
+					`Bullet is longer than ${ MAX_BULLET_LENGTH } characters, shorten it: ${ line.slice( 0, 80 ) }`
+				);
+			}
 			if ( LINKISH.test( line ) || BANNED.test( line ) ) {
 				throw new Error(
 					`Bullet breaks the writing rules: ${ line.slice( 0, 80 ) }`
 				);
 			}
 			bullets++;
-			inHeading++;
+			bulletsInHeading++;
 			out.push( line );
 		} else {
 			throw new Error(
@@ -235,7 +246,7 @@ function main( [ cmd, a, b ] ) {
 	if ( cmd === 'apply' && a ) {
 		const readmePath = b || 'readme.txt';
 		const readme = readFileSync( readmePath, 'utf8' );
-		const entry = `= NEXT_VERSION =\n\n${ checkDraft( readFileSync( a, 'utf8' ) ) }`;
+		const entry = `= NEXT_VERSION =\n\n${ checkAndCleanDraft( readFileSync( a, 'utf8' ) ) }`;
 		const updated = insertEntry( readme, entry, 'NEXT_VERSION' );
 		if ( updated === readme ) {
 			console.error( 'readme.txt already has an entry for this release' );

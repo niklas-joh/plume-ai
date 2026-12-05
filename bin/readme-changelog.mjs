@@ -65,6 +65,16 @@ export const MAX_ENTRIES = 10;
 const escapeRegExp = ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
 
 /**
+ * Upper-cases the first character, so every note starts with a capital.
+ *
+ * @param {string} text Note text.
+ * @return {string} The text with its first character in upper case.
+ */
+export function capitalise( text ) {
+	return text.charAt( 0 ).toUpperCase() + text.slice( 1 );
+}
+
+/**
  * Turns one CHANGELOG.md bullet into plain readme text, or null to skip it.
  *
  * @param {string} line Bullet line, e.g. "* **chat:** add x ([#1](...)) ([abc](...))".
@@ -90,7 +100,7 @@ export function cleanBullet( line ) {
 	if ( ! text ) {
 		return null;
 	}
-	return text.charAt( 0 ).toUpperCase() + text.slice( 1 );
+	return capitalise( text );
 }
 
 /**
@@ -179,7 +189,7 @@ export function parseChangelogLines( message ) {
 	}
 	return notes
 		.filter( ( n ) => ! /^(none|n\/a|-)\.?$/i.test( n ) )
-		.map( ( n ) => n.charAt( 0 ).toUpperCase() + n.slice( 1 ) );
+		.map( capitalise );
 }
 
 /**

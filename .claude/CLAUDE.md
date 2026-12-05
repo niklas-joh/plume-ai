@@ -106,16 +106,40 @@ lower a tier, and that the stricter instruction wins when two conflict.
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
 - Include a short summary and a test plan in the PR body.
-- Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR:
-  one `Changelog: <sentence>` line per change a site owner would notice, in plain British English
-  without jargon, file names or issue numbers (e.g. `Changelog: You can now see when your monthly
-  credits reset.`). Write `Changelog: none` when site owners will not notice the change. The squash
-  commit carries the PR description, and the release copies these lines to the WordPress.org
-  changelog in `readme.txt`; without one it falls back to the PR title.
+- Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR,
+  using the rules in "Writing the Changelog line" below. Write `Changelog: none` when site owners will not
+  notice the change. The squash commit carries the PR description, and the release copies these lines to
+  the WordPress.org changelog in `readme.txt`; without one it falls back to the PR title.
 - Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
   - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline, and the agent instructions and gate rules: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `.claude/personas/`, `.claude/settings.json`) must be `risk:t2`. The list lives in `SENSITIVE` in `.github/scripts/merge-gate.mjs`.
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once every check on the head commit has finished and is green (see "PR flow") it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
   - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
+
+### Writing the Changelog line
+
+A `Changelog:` line is read by site owners on the plugin page, so write it for them. One line per change
+a site owner would notice.
+
+- **Say what the person can now do, and the benefit.** Describe the result they get, not the work you did.
+- **Start with a verb** in the imperative: "See", "Choose", "Keep", "Generate", "Turn off".
+- **Never name a class, file, hook, endpoint, setting key or internal idea** (provider, adapter, route,
+  Worker, REST, cache, schema). If a site owner would not recognise the word, leave it out. Names they
+  do know, such as OpenAI, SEO or Images, are fine.
+- **Marketing-leaning but descriptive.** Warm and specific, not hype. No superlatives, no exclamation marks.
+- **Describe what works, never what was broken.** Do not imply the plugin was poor before: avoid "fixed",
+  "finally", "no longer fails", "now works properly" and similar. State the good outcome plainly.
+- British English, one sentence, no en or em dashes (use a comma), no issue numbers.
+- A security fix may say plainly that updating keeps the site safe. Do not hide it to keep the tone upbeat.
+
+Examples (before, then after):
+
+| Before | After |
+|---|---|
+| `Changelog: Show credit reset date and add low credit warning.` | `Changelog: See when your monthly credits reset, and get a warning before you run out.` |
+| `Changelog: Fix SEO and Images toggles being ignored on the Upgrade screen.` | `Changelog: Choose which SEO and Images features you use, and see your choice on every screen.` |
+| `Changelog: Replace retired OpenAI models.` | `Changelog: Keep writing with OpenAI and choose from the current models.` |
+
+Changes site owners will not notice (refactors, tests, internal tooling) get `Changelog: none`.
 
 ### PR flow: draft, checks, ready, checks, merge
 

@@ -13,7 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Providers\WordPressAi\Client;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
@@ -309,12 +308,11 @@ final class Telemetry {
 	/**
 	 * Properties for a heartbeat event.
 	 *
-	 * Provider types are listed only when the site has them set up, and keys are never
-	 * read out. The site address is never included.
+	 * Provider types are listed only when a key or URL is set; keys are never read out.
+	 * The site address is never included.
 	 *
 	 * @since 2.3.0
 	 * @since NEXT_VERSION Heartbeats no longer include site_key.
-	 * @since NEXT_VERSION Lists wp_ai when core's AI Client can generate an image.
 	 * @param array<string, mixed> $state Telemetry state (for last_ai_at); may be empty.
 	 * @return array<string, string|int>
 	 */
@@ -323,16 +321,10 @@ final class Telemetry {
 		$settings = new ProviderSettings();
 		$types    = [];
 		foreach ( EventSchema::PROVIDERS as $type ) {
-			if ( 'wp_ai' === $type ) {
-				// Core holds the AI Client's credentials, so Plume has no key to look for.
-				// Whether core can actually serve an image is the only thing to ask.
-				$is_set = Client::is_available();
-			} elseif ( 'ollama' === $type ) {
-				// Ollama has no key; a configured server URL counts as set up.
-				$is_set = '' !== (string) get_option( 'plume_ollama_url', '' );
-			} else {
-				$is_set = $settings->has_key( $type );
-			}
+			// Ollama has no key; a configured server URL counts as set up.
+			$is_set = 'ollama' === $type
+				? '' !== (string) get_option( 'plume_ollama_url', '' )
+				: $settings->has_key( $type );
 			if ( $is_set ) {
 				$types[] = $type;
 			}

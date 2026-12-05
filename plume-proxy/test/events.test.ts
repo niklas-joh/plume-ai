@@ -434,7 +434,7 @@ describe( 'validateBatch', () => {
 		expect( result.events[ 0 ].fields.providers ).toBe( 'claude,openai' );
 	} );
 
-	it( 'keeps the AI Client in the providers list', () => {
+	it( 'does not treat the AI Client as a heartbeat provider type', () => {
 		const result = validateBatch(
 			batch( [ { name: 'heartbeat', ts: NOW, providers: 'wp_ai,claude' } ] ),
 			NOW
@@ -442,7 +442,7 @@ describe( 'validateBatch', () => {
 		if ( ! result.ok ) {
 			throw new Error( 'expected ok' );
 		}
-		expect( result.events[ 0 ].fields.providers ).toBe( 'claude,wp_ai' );
+		expect( result.events[ 0 ].fields.providers ).toBe( 'claude' );
 	} );
 
 	it( 'keeps the AI Client as an ai_request provider and route', () => {

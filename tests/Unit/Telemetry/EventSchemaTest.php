@@ -110,10 +110,8 @@ class EventSchemaTest extends TestCase {
 		$clean = EventSchema::sanitise( 'heartbeat', [ 'providers' => 'openai, claude,openai,acme' ] );
 		$this->assertSame( 'claude,openai', $clean['providers'] );
 		$this->assertSame( '', EventSchema::sanitise( 'heartbeat', [ 'providers' => [ 'claude' ] ] )['providers'] );
-		$this->assertSame(
-			'claude,wp_ai',
-			EventSchema::sanitise( 'heartbeat', [ 'providers' => 'wp_ai,claude' ] )['providers']
-		);
+		// The AI Client is not a heartbeat provider type: see EventSchema::PROVIDERS.
+		$this->assertSame( '', EventSchema::sanitise( 'heartbeat', [ 'providers' => 'wp_ai' ] )['providers'] );
 	}
 
 	public function test_the_ai_client_is_a_provider_and_a_route(): void {

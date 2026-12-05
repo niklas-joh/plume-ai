@@ -223,14 +223,16 @@ final class EventSchema {
 	/**
 	 * Provider types the `providers` field type accepts.
 	 *
-	 * `wp_ai` is the WordPress AI Client. Plume holds no key for it, so a heartbeat
-	 * lists it when core reports the site can generate an image, not when a key is set.
+	 * The WordPress AI Client is deliberately absent. A heartbeat reports a type when
+	 * the site has it set up, and for the AI Client that question is answerable only by
+	 * asking core, which may call the configured provider to list its models. A daily
+	 * cron is not the place to spend a site owner's provider quota on a statistic, so
+	 * adoption is read from `ai_request.provider` instead.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Added wp_ai.
 	 * @var string[]
 	 */
-	public const PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ];
+	public const PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
 
 	/**
 	 * Clean an event's properties against the allowlist.

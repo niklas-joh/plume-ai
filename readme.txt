@@ -52,7 +52,7 @@ Plume AI connects to the following services. Nothing is sent until you use an AI
 The plugin then sends, about once an hour in the background, statistics with a random install ID and without your site address:
 
 * plugin, WordPress and PHP versions, site language and plan;
-* which AI provider types are set up (never keys), counting WordPress's own AI Client as set up when WordPress reports it can generate an image;
+* which AI provider types are set up (never keys);
 * which setup steps were viewed or completed;
 * clicks on upgrade links (where in the plugin);
 * clicks on suggested next steps, the dashboard content summary and Plume commands (which step, and where in the plugin);

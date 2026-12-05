@@ -16,7 +16,7 @@
 //   blob3   feature            ai_request
 //   blob4   provider           ai_request
 //   blob5   model              ai_request
-//   blob6   route              ai_request (proxy/byok/ollama), onboarding_done (managed/own_key/skipped/upgrade),
+//   blob6   route              ai_request (proxy/byok/ollama/wp_ai), onboarding_done (managed/own_key/skipped/upgrade),
 //                              next_step_click.trigger
 //   blob7   outcome            ai_request
 //   blob8   error_code         ai_request
@@ -60,7 +60,7 @@ export const UUID_V4 =
 const PLUGIN_VERSION =
 	/^\d{1,3}\.\d{1,3}\.\d{1,3}([-+][0-9A-Za-z.-]{1,20})?$/;
 const MAX_PLUGIN_VERSION_BYTES = 32;
-const PROVIDER_TYPES = [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ];
+const PROVIDER_TYPES = [ 'claude', 'openai', 'gemini', 'ollama' ];
 
 /** Zero-based positions inside `blobs`. @since NEXT_VERSION */
 export const EVENT_BLOB = {

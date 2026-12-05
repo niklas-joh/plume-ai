@@ -204,22 +204,27 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ new \RuntimeException( 'key sk-abc123' ), new \TypeError( 'key sk-abc123' ) ] as $raised ) {
 			$this->answer( 'gemini-image-x', TestImages::PNG_B64, $raised );
 
-			$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->generate_image( 'a cat' ) );
+			$provider = new WordPressAiProvider();
+			$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
 
 			$this->assertSame( 'invalid_response', $refusal['code'] );
 			$this->assertSame( 0, $refusal['status'] );
 			$this->assertFalse( $refusal['retryable'] );
 			$this->assertStringNotContainsString( 'sk-abc123', $refusal['message'] );
+			// Read before the mapping, so an unreadable result still reports what ran.
+			$this->assertSame( 'gemini-image-x', $this->reported( $provider, 'telemetry_image_model' ) );
 		}
 	}
 
 	public function test_a_mapper_refusal_keeps_its_code(): void {
 		$this->answer( 'gemini-image-x', '!!!!' );
 
-		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->generate_image( 'a cat' ) );
+		$provider = new WordPressAiProvider();
+		$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
 
 		$this->assertSame( 'invalid_response', $refusal['code'] );
 		$this->assertSame( 0, $refusal['status'] );
 		$this->assertFalse( $refusal['retryable'] );
+		$this->assertSame( 'gemini-image-x', $this->reported( $provider, 'telemetry_image_model' ) );
 	}
 }

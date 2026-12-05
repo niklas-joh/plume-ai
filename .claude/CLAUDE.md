@@ -334,6 +334,17 @@ while open review issues remain.
 - The review queues every issue by default. It may exclude one only for (a) an external
   value or business decision, or (b) a genuinely large change (advisory). "Needs CI" and
   "needs human review" are not valid reasons.
+- **A risk tier or sensitive path is not a reason to skip a fix**, for the review or the batch
+  auto-fix. The tiers decide who may merge to `main`, and the Merge Gate enforces that. A bot
+  commit on the head branch of a T2 PR does not reach `main` and is still reviewed by the
+  owner before the merge, so auto-fix works on `risk:t2` and `needs-owner` branches as on any
+  other. The one exception is the files that make up the gates themselves:
+  `.github/workflows/`, `.github/actions/`, `.github/scripts/`, `.claude/settings.json`,
+  `.claude/rules/` and `.claude/personas/`. Auto-fix never edits those, because a pushed
+  workflow runs with repository secrets before the owner reads it. It leaves such an issue
+  open with the reason "gate or CI file, owner applies it". The bot also never changes a
+  PR's risk or `needs-owner` labels, approves, or merges. The prompt in
+  `.github/workflows/batch-auto-fix.yml` repeats this list, so change both together.
 - An exclusion is recorded on the issue when it is created: label `needs-manual-fix` plus a
   body line `**Not auto-fixed:** <reason>`. The batch auto-fix also applies the label to
   issues it could not fix, so a re-run does not re-queue them.

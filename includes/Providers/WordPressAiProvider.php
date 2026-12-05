@@ -1,0 +1,200 @@
+<?php
+/**
+ * Provider backed by the WordPress AI Client.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Providers;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+use Plume\Providers\WordPressAi\Client;
+use Plume\Providers\WordPressAi\ResultMapper;
+
+/**
+ * Generates images through core's AI Client, with credentials that belong to core.
+ *
+ * Images only: text is a later phase. `ProviderFactory::make_ai_client_provider()` is the
+ * only way in, and it refuses unless the AI Client can serve an image. Images are never
+ * retried, as for every provider.
+ *
+ * @since NEXT_VERSION
+ */
+final class WordPressAiProvider extends AbstractProvider {
+
+	/**
+	 * The model core reported for the last image, for `telemetry_image_model()`, which
+	 * the parent calls after `do_generate_image()` has returned or thrown.
+	 *
+	 * @var string
+	 */
+	private string $image_model = '';
+
+	/**
+	 * Provider slug.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public function get_slug(): string {
+		return ProviderFactory::AI_CLIENT_SLUG;
+	}
+
+	/**
+	 * No model list: which model serves a request is core's decision.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string>
+	 */
+	public function get_models(): array {
+		return [];
+	}
+
+	/**
+	 * No default model, for the same reason.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public function get_default_model(): string {
+		return '';
+	}
+
+	/**
+	 * Whether core's AI Client is present at all.
+	 *
+	 * Deliberately **not** `Client::is_available()`, which may cost a request to the
+	 * site's provider (cached only in the object cache) and so must stay off any path a
+	 * page load can reach. The factory checks it before building this class, and
+	 * `Client::generate_image()` checks it again.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function is_available(): bool {
+		return function_exists( 'wp_ai_client_prompt' );
+	}
+
+	/**
+	 * No tool calling: text is not routed here.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function supports_tools(): bool {
+		return false;
+	}
+
+	// Plume's own translated sentences, going out as JSON, so nothing to escape.
+	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+	/**
+	 * Text is not served here yet. Unreachable in practice, and final: 422 is not a
+	 * status `ProviderException::is_retryable()` accepts.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request The completion request.
+	 * @return CompletionResponse
+	 * @throws ProviderException Always.
+	 */
+	protected function do_complete( CompletionRequest $request ): CompletionResponse {
+		throw new ProviderException(
+			__( 'The WordPress AI Client cannot write text in this version of Plume.', 'plume' ),
+			$this->get_slug(),
+			422,
+			[],
+			null,
+			'ai_client_unavailable'
+		);
+	}
+
+	/**
+	 * Falls back to a normal completion, which refuses.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest  $request  The completion request.
+	 * @param callable           $on_event Receives each StreamEvent.
+	 * @param StreamControl|null $control  Stop signal and tick hook.
+	 * @return CompletionResponse
+	 * @throws ProviderException Always, through do_complete().
+	 */
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse {
+		return $this->stream_via_complete( $request, $on_event );
+	}
+
+	/**
+	 * Generate one image through the AI Client.
+	 *
+	 * Reading core's result can still throw, and the caller prints a provider's message
+	 * into a REST response, so anything that is not already a `ProviderException` is
+	 * replaced with a sentence Plume wrote. The aspect ratio is not passed on yet: telling
+	 * the owner a ratio was changed needs the model's declared ratios, which is go-live work.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $prompt  The image prompt.
+	 * @param array  $options Image generation options, unused here.
+	 * @return GeneratedImage
+	 * @throws ProviderException When the call is refused, fails, or answers with something unusable.
+	 */
+	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
+		// Cleared first so a reused instance cannot report an earlier model.
+		$this->image_model = '';
+
+		$result = Client::generate_image( $prompt );
+
+		// Before the mapping, so an unmappable result still reports the model that ran.
+		$this->image_model = ResultMapper::model_id( $result );
+
+		try {
+			return ResultMapper::first_image( $result );
+		} catch ( ProviderException $e ) {
+			throw $e;
+		} catch ( \Throwable ) {
+			// Status 0: the provider may already have charged, so never re-sent.
+			throw new ProviderException(
+				__( 'Plume could not read the answer from the AI image service. Please try again.', 'plume' ),
+				$this->get_slug(),
+				0,
+				[],
+				null,
+				'invalid_response'
+			);
+		}
+	}
+
+	// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+
+	/**
+	 * Route for usage events. The parent's `'byok'` would label every image as made with
+	 * a key the owner pasted into Plume. The event schema accepts `wp_ai`; nothing is
+	 * recorded until the route is switched on.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	protected function telemetry_route(): string {
+		return ProviderFactory::AI_CLIENT_SLUG;
+	}
+
+	/**
+	 * The model that produced the last image, or `custom` when it does not have the shape
+	 * of a model id (the event schema's own rule), or '' when none could be read.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	protected function telemetry_image_model(): string {
+		if ( '' === $this->image_model ) {
+			return '';
+		}
+
+		return 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/', $this->image_model )
+			? $this->image_model
+			: 'custom';
+	}
+}

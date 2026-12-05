@@ -321,6 +321,7 @@ class ResultMapperTest extends TestCase {
 			$this->assertRefusal( $this->refusal( static fn() => ResultMapper::to_generated_image( $not_a_file ) ) );
 		}
 	}
+
 	/**
 	 * The model that ran is read off the result, not taken from what was asked for.
 	 *

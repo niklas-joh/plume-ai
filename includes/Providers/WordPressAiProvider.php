@@ -93,6 +93,8 @@ final class WordPressAiProvider extends AbstractProvider {
 	// Plume's own translated sentences, going out as JSON, so nothing to escape.
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
+	// Returns CompletionResponse by contract, but this body only throws.
+	// phpcs:disable Squiz.Commenting.FunctionComment.InvalidNoReturn
 	/**
 	 * Text is not served here yet. Unreachable in practice, and final: 422 is not a
 	 * status `ProviderException::is_retryable()` accepts.
@@ -112,6 +114,7 @@ final class WordPressAiProvider extends AbstractProvider {
 			'ai_client_unavailable'
 		);
 	}
+	// phpcs:enable Squiz.Commenting.FunctionComment.InvalidNoReturn
 
 	/**
 	 * Falls back to a normal completion, which refuses.

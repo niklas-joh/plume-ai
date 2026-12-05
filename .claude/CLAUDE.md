@@ -319,7 +319,8 @@ while open review issues remain.
   `.claude/rules/` and `.claude/personas/`. Auto-fix never edits those, because a pushed
   workflow runs with repository secrets before the owner reads it. It leaves such an issue
   open with the reason "gate or CI file, owner applies it". The bot also never changes a
-  PR's risk or `needs-owner` labels, approves, or merges.
+  PR's risk or `needs-owner` labels, approves, or merges. The prompt in
+  `.github/workflows/batch-auto-fix.yml` repeats this list, so change both together.
 - An exclusion is recorded on the issue when it is created: label `needs-manual-fix` plus a
   body line `**Not auto-fixed:** <reason>`. The batch auto-fix also applies the label to
   issues it could not fix, so a re-run does not re-queue them.

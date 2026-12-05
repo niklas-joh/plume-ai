@@ -31,8 +31,9 @@ jobs:
         with:
           # Open PRs only need the latest commit — full history is not required.
           fetch-depth: 1
-          # GH_PAT (with workflow scope) is required to push commits that touch
-          # .github/workflows/ files. GITHUB_TOKEN cannot push workflow file changes.
+          # GH_PAT (with workflow scope) is kept so a push is not refused when a branch
+          # already carries workflow changes. The prompt below forbids the bot from
+          # editing those files itself. GITHUB_TOKEN cannot push workflow file changes.
           token: ${{ secrets.GH_PAT }}
 
       - name: Stage trusted status script
@@ -120,6 +121,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
+          # The never-edit list in this prompt mirrors the Review / Auto-fix Contract in
+          # .claude/CLAUDE.md. Change both together.
           prompt: |
             You are fixing a batch of code-review issues found in PR #${{ steps.payload.outputs.pr_number }}.
 

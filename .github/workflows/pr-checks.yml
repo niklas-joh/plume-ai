@@ -1008,7 +1008,7 @@ jobs:
       - name: Test the guard script
         run: |
           sudo apt-get update -q > /dev/null && sudo apt-get install -y -q bats > /dev/null
-          bats tests/shell/check-wporg-zip.bats
+          bats tests/shell/check-wporg-zip.bats tests/shell/build-pro.bats
 
       # Built assets are committed, so the zip is built from them as release.yml does.
       - name: Build the WordPress.org zip

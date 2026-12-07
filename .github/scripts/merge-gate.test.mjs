@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
 	evaluate,
 	pollable,
+	hasPendingReleaseNotes,
 	shipsInRelease,
 	REQUIRED_CHECKS,
 	SCHEDULE_MAX_AGE_DAYS,
@@ -419,18 +420,21 @@ test( 'only titles that ship in a release count', () => {
 test( 'a pending release summary holds releasing PRs, not other PRs', () => {
 	const held = run( {
 		title: 'fix(seo): trim titles',
-		releaseHold: '#1400 awaits the owner',
+		releaseHoldReason: '#1400 awaits the owner',
 	} );
 	assert.equal( held.state, 'pending' );
 	assert.equal( held.autoMerge, false );
 	assert.match( held.description, /release summary #1400 awaits the owner/ );
 	assert.equal(
-		run( { title: 'docs(x): y', releaseHold: '#1400 awaits the owner' } )
-			.autoMerge,
+		run( {
+			title: 'docs(x): y',
+			releaseHoldReason: '#1400 awaits the owner',
+		} ).autoMerge,
 		true
 	);
 	assert.equal(
-		run( { title: 'fix(seo): trim titles', releaseHold: null } ).autoMerge,
+		run( { title: 'fix(seo): trim titles', releaseHoldReason: null } )
+			.autoMerge,
 		true
 	);
 } );
@@ -439,14 +443,37 @@ test( 'the hold never turns a T2 or blocked PR into a pass', () => {
 	const v = run( {
 		labels: [ 'risk:t2', 'needs-owner' ],
 		title: 'docs(release): notes',
-		releaseHold: '#1400 awaits the owner',
+		releaseHoldReason: '#1400 awaits the owner',
 	} );
 	assert.equal( v.autoMerge, false );
 	assert.match( v.description, /Held for the owner/ );
 } );
 
 test( 'the release summary prompt is a sensitive path', () => {
-	const v = run( { files: [ '.github/release-summary-prompt.md' ] } );
-	assert.equal( v.state, 'failure' );
-	assert.match( v.description, /T2 required/ );
+	for ( const f of [
+		'.github/release-summary-prompt.md',
+		'bin/readme-changelog-draft.mjs',
+	] ) {
+		const v = run( { files: [ f ] } );
+		assert.equal( v.state, 'failure', f );
+		assert.match( v.description, /T2 required/, f );
+	}
+} );
+
+test( 'an approved release summary is spotted by its NEXT_VERSION heading', () => {
+	assert.equal(
+		hasPendingReleaseNotes(
+			'== Changelog ==\n\n= NEXT_VERSION =\n\n* x\n'
+		),
+		true
+	);
+	assert.equal( hasPendingReleaseNotes( '= NEXT_VERSION = \r\n' ), true );
+	assert.equal(
+		hasPendingReleaseNotes( '== Changelog ==\n\n= 2.3.0 =\n' ),
+		false
+	);
+	assert.equal(
+		hasPendingReleaseNotes( 'Notes mention = NEXT_VERSION = inline' ),
+		false
+	);
 } );

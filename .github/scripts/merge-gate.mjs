@@ -150,8 +150,12 @@ export const SENSITIVE = [
 		why: 'payments, tiers, proxy client or database',
 	},
 	{
-		re: /^\.github\/(workflows|actions|scripts)\/|^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
-		why: 'CI and its permissions, and the release summary prompt and checker',
+		re: /^\.github\/(workflows|actions|scripts)\//,
+		why: 'CI and its permissions',
+	},
+	{
+		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
+		why: 'release summary prompt and checker',
 	},
 	{
 		re: /(^|\/)Licensing\/|freemius/i,
@@ -264,8 +268,6 @@ function labelOf( re ) {
  * Whether the PR has been waiting longer than TIMEOUT_MINUTES.
  *
  * @param {Object} pr
- * @param {string} [pr.title]         PR title
- * @param {?string} [pr.releaseHold]   why merges are held for a release summary (see releaseHold), if they are
  * @param {number} [pr.waitingSince] ms timestamp the wait began (last push or check start)
  * @param {number} [pr.now]          ms timestamp now
  * @return {boolean} True once the wait has run out.
@@ -326,6 +328,8 @@ export function pollable( pr, now ) {
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
  * @param {Object<string,string>} [pr.checks]  every other check run name → success | skipped | failure | pending
+ * @param {string} [pr.title]         PR title
+ * @param {?string} [pr.releaseHoldReason] why merges that ship in a release are held for a release summary, if they are
  * @param {number} [pr.waitingSince]  ms timestamp the wait began (last push, re-run or check start)
  * @param {number} [pr.now]           ms timestamp now; with waitingSince it drives the timeout
  * @return {{state: string, description: string, tier: ?string, autoMerge: boolean}} Gate verdict.
@@ -404,10 +408,10 @@ export function evaluate( pr ) {
 		);
 	}
 
-	if ( pr.releaseHold && shipsInRelease( pr.title || '' ) ) {
+	if ( pr.releaseHoldReason && shipsInRelease( pr.title || '' ) ) {
 		return res(
 			'pending',
-			`Held: release summary ${ pr.releaseHold }; this PR merges after the release`
+			`Held: release summary ${ pr.releaseHoldReason }; this PR merges after the release`
 		);
 	}
 
@@ -603,6 +607,17 @@ async function mergePr( repo, pr ) {
 	}
 }
 
+/**
+ * Whether readme.txt carries an approved release summary the release has not
+ * used yet: the release renames the `= NEXT_VERSION =` heading.
+ *
+ * @param {string} readme readme.txt contents.
+ * @return {boolean} True while the heading is still there.
+ */
+export function hasPendingReleaseNotes( readme ) {
+	return /^= NEXT_VERSION =\s*$/m.test( readme );
+}
+
 // Why merges that ship in a release are held, or null when they are not: another
 // open PR carries RELEASE_HOLD_LABEL, or the approved summary is on main and the
 // release has not used it yet.
@@ -616,7 +631,7 @@ async function releaseHold( repo, number ) {
 	}
 	const file = await gh( `/repos/${ repo }/contents/readme.txt?ref=main` );
 	const readme = Buffer.from( file.content, 'base64' ).toString( 'utf8' );
-	return /^= NEXT_VERSION =\s*$/m.test( readme )
+	return hasPendingReleaseNotes( readme )
 		? 'approved, waiting for the release'
 		: null;
 }
@@ -674,7 +689,9 @@ async function main() {
 	const verdict = evaluate( {
 		draft: pr.draft,
 		title: pr.title,
-		releaseHold: await releaseHold( repo, number ),
+		releaseHoldReason: shipsInRelease( pr.title )
+			? await releaseHold( repo, number )
+			: null,
 		author: pr.user.login,
 		labels: pr.labels.map( ( l ) => l.name ),
 		files,

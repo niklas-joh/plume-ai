@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Providers\ManagedDefaults;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
+use Plume\Rest\StreamingCapability;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
@@ -46,6 +47,7 @@ class ChatPage {
 	 * Resolves the default model label via default_model_label().
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Localises `streaming` (see StreamingCapability::for_client()).
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -94,6 +96,7 @@ class ChatPage {
 				'settingsUrl'       => AdminMenu::settings_url(),
 				'creditStatus'      => CreditStatus::for_user(),
 				'flowUrls'          => AdminMenu::flow_urls(),
+				'streaming'         => StreamingCapability::for_client(),
 			]
 		);
 

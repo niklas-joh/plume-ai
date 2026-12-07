@@ -70,6 +70,7 @@ import { counterFor, usesCounter } from './usageStore';
 
 // The Durable Object class must be exported from the entry module (#1121).
 export { UsageCounter } from './usageCounter';
+export { RegistrationQuota } from './registrationQuota';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 

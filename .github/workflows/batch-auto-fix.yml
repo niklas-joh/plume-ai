@@ -31,8 +31,9 @@ jobs:
         with:
           # Open PRs only need the latest commit — full history is not required.
           fetch-depth: 1
-          # GH_PAT (with workflow scope) is required to push commits that touch
-          # .github/workflows/ files. GITHUB_TOKEN cannot push workflow file changes.
+          # GH_PAT (with workflow scope) is kept so a push is not refused when a branch
+          # already carries workflow changes. The prompt below forbids the bot from
+          # editing those files itself. GITHUB_TOKEN cannot push workflow file changes.
           token: ${{ secrets.GH_PAT }}
 
       - name: Stage trusted status script
@@ -120,6 +121,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
+          # The never-edit list in this prompt mirrors the Review / Auto-fix Contract in
+          # .claude/CLAUDE.md. Change both together.
           prompt: |
             You are fixing a batch of code-review issues found in PR #${{ steps.payload.outputs.pr_number }}.
 
@@ -221,8 +224,17 @@ jobs:
             - Do NOT bump version numbers, modify `composer.lock`, or change `package-lock.json`.
             - Do NOT open new PRs — push all fixes directly to the head branch.
             - Do NOT open more than one PR per issue.
+            - A risk tier (`risk:t2`, `needs-owner`) or a sensitive path such as `.claude/CLAUDE.md`
+              or `includes/Proxy/` is NOT a reason to leave an issue unfixed. Tiers only govern
+              who may merge to `main`, which the Merge Gate enforces; a fix pushed to the head
+              branch is reviewed by the owner before any merge. Apply the fix as for any other file.
+            - EXCEPTION: never edit `.github/workflows/`, `.github/actions/`, `.github/scripts/`,
+              `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. For an issue that
+              needs one of those, leave it OPEN, and make the first line of your comment
+              "gate or CI file, owner applies it".
+            - Never change a PR's labels, approve a PR or merge a PR.
 
-          claude_args: "--model sonnet --allowedTools Bash(git:*),Bash(gh:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+          claude_args: "--model sonnet --allowedTools Bash(git:*),Bash(gh issue close:*),Bash(gh issue comment:*),Bash(gh issue view:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
 
       - name: Report outcome (deterministic)
         # No LLM. Fixed = issue closed AND a commit in START_SHA..HEAD references it

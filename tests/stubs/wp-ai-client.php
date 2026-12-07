@@ -1,0 +1,94 @@
+<?php
+/**
+ * Signature-only stubs for the WordPress AI Client, for static analysis only.
+ *
+ * Listed under `scanFiles` in phpstan.neon and never under `bootstrapFiles`:
+ * `scanFiles` only parses a file for the symbols it declares, whereas
+ * `bootstrapFiles` are executed, and executing this file would make
+ * `function_exists( 'wp_ai_client_prompt' )` true inside PHPStan's own run.
+ *
+ * Only the symbols Plume will call are declared, and these signatures are the same
+ * on WordPress 7.0 as on 7.1. Both releases were compared method by method on
+ * 4 December 2026, which the plugin's minimum of 7.0 for this path depends on; the
+ * comparison is written up on the pull request that added the first consumer.
+ *
+ * Every other builder method is still proxied through `__call()` on the real class,
+ * so declaring signatures for them here would encode contracts no consumer, and
+ * therefore no CI check, can verify. They are added where a consumer exists.
+ *
+ * There is deliberately no ABSPATH guard. The file is never loaded: `tests/` is kept
+ * out of the built plugin by `.distignore` and by the rsync allowlist in
+ * `bin/build-wporg.sh`, and `phpunit.xml`'s only suite is `tests/Unit`. If the file
+ * were ever mis-listed under `bootstrapFiles`, an `exit` here would fire before any
+ * symbol was declared and PHPStan would fail obscurely instead of reporting the
+ * mistake.
+ *
+ * @package Plume
+ */
+
+/** Whether this site supports AI through the WordPress AI Client. */
+function wp_supports_ai(): bool {}
+
+/**
+ * Begin building an AI Client prompt.
+ *
+ * @param mixed $prompt Optional initial prompt text or message.
+ */
+function wp_ai_client_prompt( $prompt = null ): WP_AI_Client_Prompt_Builder {}
+
+/**
+ * The AI connectors registered on this site.
+ *
+ * @return array<mixed>
+ */
+function wp_get_connectors(): array {}
+
+/** Fluent builder for an AI Client prompt. */
+class WP_AI_Client_Prompt_Builder {
+
+	/**
+	 * Restrict the prompt to the given abilities.
+	 *
+	 * @param mixed ...$abilities Ability names or ability instances.
+	 */
+	public function using_abilities( ...$abilities ): self {}
+
+	/**
+	 * Whether this prompt can be served as an image generation request.
+	 *
+	 * Returns false, rather than raising, when a filter prevents the prompt.
+	 */
+	public function is_supported_for_image_generation(): bool {}
+
+	/**
+	 * Prefer one or more models, by id.
+	 *
+	 * Not `using_model()`: the SDK's `usingModel()` takes a model object, and a string
+	 * is a TypeError. The preference list takes ids and may substitute silently, so the
+	 * model that ran is read off the result.
+	 *
+	 * @param mixed ...$preferred_models Model ids, model objects or [provider, model] pairs.
+	 */
+	public function using_model_preference( ...$preferred_models ): self {}
+
+	/**
+	 * Run the prompt as an image generation request.
+	 *
+	 * Typed `mixed`, as the real class is: this is reached through the wrapper's
+	 * `__call()`, which declares no return type. A narrower type would contradict the
+	 * guards in `Client` and name a class absent on WordPress 6.9.
+	 *
+	 * @return mixed
+	 */
+	public function generate_image_result() {}
+
+	/**
+	 * Proxy any other builder method through to the underlying SDK builder.
+	 *
+	 * Declared with no return type, matching core.
+	 *
+	 * @param string       $name      Method name, in snake_case.
+	 * @param array<mixed> $arguments Method arguments.
+	 */
+	public function __call( string $name, array $arguments ) {}
+}

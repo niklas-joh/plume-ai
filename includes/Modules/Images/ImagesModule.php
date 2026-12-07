@@ -82,6 +82,43 @@ class ImagesModule {
 	private const PROMPT_MAX_TOKENS = 400;
 
 	/**
+	 * ProviderException codes from the provider seam whose message is shown to the owner.
+	 *
+	 * An allow-list rather than "surface whatever the seam raised". Every message
+	 * listed here is translated text written for a site owner to read and act on. A
+	 * code that is not listed gets the generic sentence instead, so a future provider
+	 * that wraps an upstream API's words cannot pass them to a REST caller by default.
+	 * Adding a code is therefore a deliberate, reviewable step.
+	 *
+	 * The list keys on the code, not on who wrote the message, so **reusing a listed
+	 * code for a message that wraps an upstream API's text is the one way back to the
+	 * problem this prevents.** Raise a new code for such a message instead.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable' ];
+
+	/**
+	 * Images one user may generate per hour through the WordPress AI Client.
+	 *
+	 * Deliberately generous: it is a backstop against a loop, not a quota. Filterable
+	 * through `plume_ai_client_hourly_image_limit`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_HOURLY_IMAGES = 30;
+
+	/**
+	 * Transient prefix for the AI Client hourly image counter, one per user.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const AI_CLIENT_RATE_PREFIX = 'plume_wp_ai_images_';
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -443,8 +480,31 @@ class ImagesModule {
 
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
-		$provider = $factory->make_image_provider();
-		$details  = self::image_provider_details( $settings, $factory, $provider->get_slug() );
+
+		// make_image_provider() can refuse to build a provider, and this call sits
+		// above the key gate below and outside the try that wraps the provider calls,
+		// so an uncaught refusal here is a 500 on a route whose honest answer is
+		// "that provider is not usable on this site". Two cases reach it. First, a
+		// stored slug make() does not recognise: the settings route validates against
+		// image_provider_choices(), but OnboardingRestController's own argument pairs
+		// an `enum` with a `sanitize_callback`, which disables it (issue #1272), so any
+		// string reaches update_option() there. Second, the WordPress AI Client on a
+		// site where it is not available, which a later slice makes reachable.
+		try {
+			$provider = $factory->make_image_provider();
+		} catch ( ProviderException $e ) {
+			return self::provider_seam_error( $e );
+		} catch ( \InvalidArgumentException $e ) {
+			// make()'s own throw for an unrecognised slug. Its message is a developer
+			// string naming the slug, so the owner gets the generic sentence instead.
+			return self::error_response( self::provider_unavailable_message(), 'image_provider_unknown', 422 );
+		} catch ( \Throwable $e ) {
+			// Mirrors the catch around the completion call below: a clean JSON 500
+			// rather than a PHP fatal in a REST response.
+			return self::error_response( __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 );
+		}
+
+		$details = self::image_provider_details( $settings, $factory, $provider->get_slug() );
 
 		// Images never go through the managed service, so without the site's own key
 		// the provider call can only fail. Say what is missing instead.
@@ -458,6 +518,36 @@ class ImagesModule {
 				'image_key_missing',
 				422
 			);
+		}
+
+		// On the AI Client route the credentials are core's, shared with every other
+		// plugin on the site, and this module writes no usage record of its own, so
+		// nothing here meters what the route spends. A per-user hourly ceiling stops a
+		// loop in the browser quietly spending the owner's allowance. Only this route:
+		// the native providers run on a key the owner pasted into Plume for this
+		// purpose, and enforce their own limits against it.
+		if ( ProviderFactory::AI_CLIENT_SLUG === $details['slug'] ) {
+			$retry_after = self::reserve_ai_client_images( $user_id, $count );
+
+			if ( null !== $retry_after ) {
+				$throttled = self::error_response(
+					__( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
+					// Deliberately not 'rate_limit_exceeded': `isOutOfCreditsError()` in
+					// src/shared/credits.js reads that code as credit exhaustion and the
+					// Images screen then shows the out-of-credits notice, which would send
+					// the owner to buy credits that have nothing to do with this. That
+					// helper also treats a top-level `error.status` of 429 as exhaustion,
+					// which apiFetch does not set (it rejects with the REST body, where the
+					// status sits under `data`), so this code alone decides. The slice that
+					// makes this route reachable owns giving the code its own notice, with
+					// the minutes left read from Retry-After.
+					'ai_client_images_throttled',
+					429
+				);
+				$throttled->header( 'Retry-After', (string) $retry_after );
+
+				return $throttled;
+			}
 		}
 
 		// Composed once: the provider gets the Look, the draft keeps the user's own words.
@@ -873,13 +963,155 @@ class ImagesModule {
 	private static function image_provider_status(): array {
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
-		$slug     = $factory->make_image_provider()->get_slug();
+		// resolve_image_slug() rather than make_image_provider()->get_slug(): this runs
+		// at enqueue time, where a refusal to build the provider is a fatal on the
+		// Images screen rather than a REST error. The slug is all this method needs,
+		// and every provider's get_slug() returns the slug make() was given, so the
+		// value is unchanged for every configuration that builds today.
+		$slug     = $factory->resolve_image_slug();
 		$details  = self::image_provider_details( $settings, $factory, $slug );
 
 		return [
 			'label'  => $details['label'],
 			'hasKey' => $details['hasKey'],
 		];
+	}
+
+	/**
+	 * The sentence shown when the configured image provider cannot be built.
+	 *
+	 * One place for it, because three paths end here and they must not drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private static function provider_unavailable_message(): string {
+		return __( 'The image provider set for this site is not available. Choose another in Plume AI → Settings.', 'plume' );
+	}
+
+	/**
+	 * Turn a ProviderException from the provider seam into a REST error.
+	 *
+	 * Extracted from handle_generate() so the allow-list can be tested directly. The
+	 * codes it does not list are unreachable today, because the seam has one throw;
+	 * the slice that adds the adapter is where a second one arrives, and this is the
+	 * line it has to come past.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderException $e Exception raised while building the image provider.
+	 * @return \WP_REST_Response
+	 */
+	private static function provider_seam_error( ProviderException $e ): \WP_REST_Response {
+		$code   = $e->get_error_code();
+		$status = $e->get_http_status();
+
+		// Only a message this seam is known to write for the owner is surfaced, so a
+		// future provider that wraps an upstream API's words cannot pass them to a REST
+		// caller by default. The status is clamped because ProviderException's
+		// constructor defaults it to 0, which is not a valid response code, and 422
+		// matches the key gate in handle_generate().
+		$owner_readable = '' !== $e->getMessage()
+			&& in_array( $code, self::OWNER_READABLE_PROVIDER_ERRORS, true );
+
+		return self::error_response(
+			$owner_readable ? $e->getMessage() : self::provider_unavailable_message(),
+			'' !== $code ? $code : 'image_provider_unavailable',
+			$status >= 400 && $status <= 599 ? $status : 422
+		);
+	}
+
+	/**
+	 * Count images against the AI Client's per-user hourly ceiling.
+	 *
+	 * Reserves up front, before the images are generated, rather than recording
+	 * afterwards. A batch that fails part-way therefore still counts, which is the
+	 * safe direction for a spend control: recording afterwards would leave a provider
+	 * error costing nothing here when it may well have cost the owner.
+	 *
+	 * **Not atomic, by design.** This reads a transient and writes it back, so two
+	 * requests that overlap can both read the same count and the second's write can
+	 * lose the first's. The overshoot per window is therefore bounded by how many
+	 * requests a caller has in flight at once, times `MAX_IMAGE_COUNT` each, not by
+	 * two or three images. That is acceptable for a backstop against a runaway loop,
+	 * which is what this is: the loop still stops within one window, and the spender
+	 * is an authenticated `upload_files` user. An exact quota would need
+	 * `wp_cache_incr()` or a row lock, and neither is worth that for a limit of 30 an
+	 * hour. Revisit if this limit is ever sold or relied on as a quota.
+	 *
+	 * **A transient, so not durable.** On a site with a persistent object cache an
+	 * eviction or a flush resets the counter silently. Fine for a backstop; the
+	 * reason this must not be read as a quota.
+	 *
+	 * Local to this module on purpose. The managed-credit meter in Tiers is monthly,
+	 * database-backed and tied to the proxy, and the AI Client route never reaches the
+	 * proxy, so a counter there would mean two unrelated meanings for one number.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id Current user. 0 shares one counter between every
+	 *                     unauthenticated caller, which is the stricter reading.
+	 * @param int $count   Images this request would generate.
+	 * @return int|null Seconds until the window resets, or null when the request fits.
+	 */
+	private static function reserve_ai_client_images( int $user_id, int $count ): ?int {
+		/**
+		 * Filters how many images one user may generate per hour through the
+		 * WordPress AI Client. A numeric value below 1 switches the ceiling off.
+		 *
+		 * Typed `mixed` rather than `int` because that is what a filter can really
+		 * answer with, and the guard below depends on it: `phpstan-wordpress` reads
+		 * this tag to type the `apply_filters()` return, so declaring `int` here
+		 * would make the numeric check look redundant to static analysis while
+		 * doing real work at runtime.
+		 *
+		 * @since NEXT_VERSION
+		 * @param mixed $limit   Images per hour. An integer is expected; anything
+		 *                       else is ignored in favour of the default.
+		 * @param int   $user_id User the ceiling applies to.
+		 */
+		$filtered = \apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id );
+
+		// Only a numeric answer is honoured. `null`, `''`, `false` and a non-numeric
+		// string all cast to 0, which would read as "switch the ceiling off" and leave
+		// a buggy callback silently removing a spend control. A deliberate 0 or less is
+		// still an opt-out, because the owner's own code chose it and the spend is theirs.
+		$limit = is_numeric( $filtered ) ? (int) $filtered : self::AI_CLIENT_HOURLY_IMAGES;
+
+		if ( $limit < 1 ) {
+			return null;
+		}
+
+		$key   = self::AI_CLIENT_RATE_PREFIX . $user_id;
+		$now   = time();
+		$state = \get_transient( $key );
+		$used  = 0;
+		$reset = $now + HOUR_IN_SECONDS;
+
+		// get_transient() returns false both for an absent key and for a stored false,
+		// and a window whose end has passed is treated as absent, so all three start a
+		// fresh window here rather than being told apart.
+		if ( is_array( $state ) && isset( $state['used'], $state['reset'] ) && (int) $state['reset'] > $now ) {
+			$used  = (int) $state['used'];
+			$reset = (int) $state['reset'];
+		}
+
+		if ( $used + $count > $limit ) {
+			// At least a second, so a client honouring Retry-After never retries at once.
+			return max( 1, $reset - $now );
+		}
+
+		\set_transient(
+			$key,
+			[
+				'used'  => $used + $count,
+				'reset' => $reset,
+			],
+			// What is left of this window, not a fresh hour: expiring with the window
+			// keeps the stored 'reset' and the transient's own lifetime in step, so a
+			// steady trickle of requests cannot keep one window alive indefinitely.
+			max( 1, $reset - $now )
+		);
+
+		return null;
 	}
 
 	/**
@@ -898,7 +1130,13 @@ class ImagesModule {
 		return [
 			'slug'   => $slug,
 			'label'  => $factory->label( $slug ),
-			'hasKey' => $settings->has_key( $slug ),
+			// The WordPress AI Client authenticates through core's own Connectors, so
+			// Plume never holds a key for it and has_key() is permanently false. Without
+			// this arm the gate below would tell a site to "add a WordPress AI API key",
+			// which does not exist, and would block the one route that needs no key.
+			'hasKey' => ProviderFactory::AI_CLIENT_SLUG === $slug
+				? true
+				: $settings->has_key( $slug ),
 		];
 	}
 }

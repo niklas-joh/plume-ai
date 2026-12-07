@@ -1,4 +1,8 @@
 import type { Env } from '../../src/types';
+import { makeQuotaNamespace } from './quota-mock';
+
+/** A 64-character test value for REGISTRATION_CHALLENGE_SECRET. */
+export const TEST_CHALLENGE_SECRET = 'c0ffee'.repeat( 10 ) + 'beef';
 
 /** Cloudflare KV's limit on a key's serialised metadata. */
 export const KV_METADATA_MAX_BYTES = 1024;
@@ -88,7 +92,8 @@ export function makeKV(): KVNamespace {
 }
 
 /**
- * Build a test Env object with default stub values.
+ * Build a test Env object with default stub values, including a registration
+ * challenge secret and an in-memory RegistrationQuota namespace.
  *
  * @param {Partial<Env>} overrides Optional overrides for specific bindings.
  * @return {Env} Complete Env fixture.
@@ -102,6 +107,8 @@ export function makeEnv( overrides: Partial< Env > = {} ): Env {
 		LS_WEBHOOK_SECRET: 'test-secret',
 		LS_PRO_MONTHLY_VARIANT_ID: '1550505',
 		LS_PRO_ANNUAL_VARIANT_ID: '1550477',
+		REGISTRATION_CHALLENGE_SECRET: TEST_CHALLENGE_SECRET,
+		REGISTRATION_QUOTA: makeQuotaNamespace(),
 		...overrides,
 	} as Env;
 }

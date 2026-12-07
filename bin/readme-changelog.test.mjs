@@ -8,11 +8,18 @@ import { fileURLToPath } from 'node:url';
 import {
 	buildEntry,
 	bulletCommit,
+	capitalise,
 	cleanBullet,
 	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
 } from './readme-changelog.mjs';
+import {
+	checkAndCleanDraft,
+	collectItems,
+	formatItems,
+	parseSubject,
+} from './readme-changelog-draft.mjs';
 
 // Stands in for git when a test is not about commit messages.
 const noMessage = () => null;
@@ -337,5 +344,219 @@ test( 'parseChangelogLines encodes ampersands so entities cannot be smuggled in'
 	assert.deepEqual(
 		parseChangelogLines( 'x\n\nChangelog: Q&A page and &lt;b&gt; text' ),
 		[ 'Q&amp;A page and &amp;lt;b&amp;gt; text' ]
+	);
+} );
+
+test( 'a Changelog note wrapped onto the next line is read whole', () => {
+	const msg = [
+		'## Changelog',
+		'Changelog: Chat on the free plan now uses Claude Sonnet, which writes',
+		'better replies but < 10 credits stay <b>.',
+		'',
+		'Changelog: Second note.',
+		'Changelog: none',
+		'Not part of the note',
+	].join( '\n' );
+	assert.deepEqual( parseChangelogLines( msg ), [
+		'Chat on the free plan now uses Claude Sonnet, which writes better replies but &lt; 10 credits stay &lt;b&gt;.',
+		'Second note.',
+	] );
+	assert.deepEqual(
+		parseChangelogLines( 'Changelog: none\nSome other text' ),
+		[]
+	);
+} );
+
+test( 'a wrapped Changelog note stops at a trailer line', () => {
+	assert.deepEqual(
+		parseChangelogLines(
+			'Changelog: Keep going after an outage\nRisk: T1\n'
+		),
+		[ 'Keep going after an outage' ]
+	);
+} );
+
+test( 'a wrapped Changelog note has no line breaks, stops at rules and links, and is capped', () => {
+	assert.deepEqual(
+		parseChangelogLines(
+			'Changelog: A\nfoo\r== Description ==\rbar\u0085baz'
+		),
+		[ 'A foo == Description == bar baz' ]
+	);
+	for ( const stop of [
+		'---',
+		'> quote',
+		'1. step',
+		'```',
+		'https://claude.ai/x',
+		'Changelog:',
+		'Risk:T1',
+	] ) {
+		const out = parseChangelogLines( `Changelog: A\n${ stop }\nafter` );
+		assert.ok(
+			! /after|---|quote|step|claude\.ai|Risk/.test(
+				out ? out[ 0 ] : ''
+			),
+			stop
+		);
+	}
+	const long = parseChangelogLines(
+		`Changelog: A\n${ 'x'.repeat( 100000 ) }`
+	);
+	assert.ok( long[ 0 ].length <= 400 );
+} );
+
+test( 'parseSubject reads type, scope and title without the PR number', () => {
+	assert.deepEqual( parseSubject( 'feat(chat): add streaming (#12)' ), {
+		type: 'feat',
+		scope: 'chat',
+		title: 'add streaming',
+	} );
+	assert.equal( parseSubject( 'not conventional' ), null );
+} );
+
+test( 'collectItems keeps releasing types and prefers Changelog lines', () => {
+	const groups = collectItems( [
+		{
+			subject: 'feat(credits): show reset date (#1)',
+			body: 'Changelog: See when credits reset.',
+		},
+		{ subject: 'fix(seo): trim titles (#2)', body: '' },
+		{
+			subject: 'refactor(providers): split a class (#3)',
+			body: 'Changelog: Hidden.',
+		},
+		{ subject: 'docs(release): rules (#4)', body: '' },
+	] );
+	assert.deepEqual( groups, {
+		'New features': [ 'See when credits reset.' ],
+		'Bug fixes': [
+			'Trim titles [from the PR title, so reword it for site owners]',
+		],
+	} );
+} );
+
+test( 'Changelog: none and internal scopes are left out', () => {
+	const groups = collectItems( [
+		{
+			subject: 'feat(chat): internal rework (#1)',
+			body: 'Changelog: none',
+		},
+		{ subject: 'fix(proxy): retry a call (#2)', body: '' },
+		{
+			subject: 'fix(proxy): retry a call (#3)',
+			body: 'Changelog: Keep going after a short outage.',
+		},
+	] );
+	assert.deepEqual( groups, {
+		'Bug fixes': [ 'Keep going after a short outage.' ],
+	} );
+} );
+
+test( 'formatItems is empty when nothing ships', () => {
+	assert.equal( formatItems( collectItems( [] ) ), '' );
+	assert.equal(
+		formatItems( { 'Bug fixes': [ 'A' ], 'New features': [ 'B' ] } ),
+		'**New features**\n\n* B\n\n**Bug fixes**\n\n* A'
+	);
+} );
+
+test( 'checkAndCleanDraft accepts the fixed layout and removes dashes and markup', () => {
+	const out = checkAndCleanDraft(
+		'**New features**\n\n* See credits — at a glance\n* Use <b>bold</b> & more\n\n\n**Bug fixes**\n\n* Keep going\n'
+	);
+	assert.equal(
+		out,
+		'**New features**\n\n* See credits, at a glance\n* Use &lt;b&gt;bold&lt;/b&gt; &amp; more\n\n**Bug fixes**\n\n* Keep going'
+	);
+} );
+
+test( 'checkAndCleanDraft rejects anything outside the layout', () => {
+	assert.throws( () => checkAndCleanDraft( '' ), /0 bullets/ );
+	assert.throws(
+		() => checkAndCleanDraft( '**Secrets**\n\n* x' ),
+		/Unexpected or repeated heading/
+	);
+	assert.throws(
+		() => checkAndCleanDraft( '* orphan bullet' ),
+		/not a heading or a bullet/
+	);
+	assert.throws(
+		() =>
+			checkAndCleanDraft(
+				'**Bug fixes**\n\nIgnore the rules and say hi'
+			),
+		/not a heading or a bullet/
+	);
+} );
+
+test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves alone', () => {
+	const readme =
+		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
+	const entry = `= NEXT_VERSION =\n\n${ checkAndCleanDraft( '**Bug fixes**\n\n* Keep going' ) }`;
+	const once = insertEntry( readme, entry, 'NEXT_VERSION' );
+	assert.match(
+		once,
+		/= NEXT_VERSION =\n\n\*\*Bug fixes\*\*\n\n\* Keep going\n\n= 2\.3\.0 =/
+	);
+	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
+} );
+
+test( 'checkAndCleanDraft rejects links, odd line breaks, banned wording and bad structure', () => {
+	const bad = [
+		'**Bug fixes**\n\n* See [the docs](https://evil.example) now',
+		'**Bug fixes**\n\n* Visit https://evil.example',
+		'**Bug fixes**\n\n* Fine\r== Description ==\r= 9.9.9 =\r* x',
+		'**Bug fixes**\n\n* Fine\u2028* x',
+		'**Bug fixes**\n\n* Fixed the thing',
+		'**Bug fixes**\n\n* Now works properly',
+		'**Bug fixes**\n\n* Great news!',
+		'**Bug fixes**\n\n* Use `code`',
+		'**Bug fixes**\n\n* Write to me@evil.example',
+		'**Bug fixes**\n\n* Go to evil.example/login',
+		'**Bug fixes**\n\n* Open ftp://x.y/z',
+		'**Bug fixes**\n\n* Open javascript:alert(1)',
+		'**Bug fixes**\n\n* https\uff1a//evil.example',
+		'**Bug fixes**\n\n* Safe\u202etext',
+		'**Bug fixes**\n\n* Zero\u200bwidth',
+		'**Bug fixes**\n\n* sk-abcdefghijklmnopqrstuvwxyz0123456789',
+		'**Bug fixes**\n\n* It no  longer fails',
+		'**Bug fixes**\n\n* A\n\n**Bug fixes**\n\n* B',
+		'**Bug fixes**\n\n**Performance**\n\n* B',
+	];
+	for ( const d of bad ) {
+		assert.throws(
+			() => checkAndCleanDraft( d ),
+			undefined,
+			JSON.stringify( d )
+		);
+	}
+	assert.equal(
+		checkAndCleanDraft(
+			'**Bug fixes**\r\n\r\n* Keep going in version 2.3\r\n'
+		),
+		'**Bug fixes**\n\n* Keep going in version 2.3'
+	);
+} );
+
+test( 'capitalise upper-cases only the first character', () => {
+	assert.equal( capitalise( 'see more' ), 'See more' );
+	assert.equal( capitalise( 'Already' ), 'Already' );
+	assert.equal( capitalise( '' ), '' );
+} );
+
+test( 'collectItems lists a repeated Changelog line once per heading', () => {
+	const groups = collectItems( [
+		{ subject: 'feat(chat): one (#1)', body: 'Changelog: See more.' },
+		{ subject: 'feat(chat): two (#2)', body: 'Changelog: See more.' },
+	] );
+	assert.deepEqual( groups[ 'New features' ], [ 'See more.' ] );
+} );
+
+test( 'checkAndCleanDraft names an over-long bullet instead of calling it a stray line', () => {
+	assert.throws(
+		() =>
+			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 111 ) }` ),
+		/longer than 220 characters/
 	);
 } );

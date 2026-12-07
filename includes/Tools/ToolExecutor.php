@@ -491,6 +491,20 @@ class ToolExecutor {
 	}
 
 	/**
+	 * Delete a user's staged plan_update draft, if any.
+	 *
+	 * Used when the user stops a Chat turn between plan_update and submit_post_content:
+	 * no plan is created, so the draft must not linger for the next turn.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id WordPress user ID who owns the draft.
+	 * @return void
+	 */
+	public function discard_staged_draft( int $user_id ): void {
+		\delete_transient( self::draft_transient_key( $user_id ) );
+	}
+
+	/**
 	 * Returns the WordPress transient key for a user's in-flight plan_update draft.
 	 *
 	 * Single-slot per user — only one agentic loop runs per user request, so a

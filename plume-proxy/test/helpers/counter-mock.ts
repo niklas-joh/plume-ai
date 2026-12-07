@@ -1,6 +1,6 @@
-import { DatabaseSync } from 'node:sqlite';
 import { UsageCounter } from '../../src/usageCounter';
 import type { Env } from '../../src/types';
+import { makeSqlStorage } from './sql-storage';
 
 /**
  * In-process stand-in for a Durable Object namespace that runs the real
@@ -26,23 +26,8 @@ export function makeCounterNamespace(
 	const gates = new Map< string, Promise< boolean > >();
 
 	const create = ( name: string ): UsageCounter => {
-		const db = new DatabaseSync( ':memory:' );
 		const ctx = {
-			storage: {
-				sql: {
-					exec( query: string, ...bindings: unknown[] ) {
-						const statement = db.prepare( query );
-						if ( /^\s*SELECT/i.test( query ) ) {
-							const rows = statement.all(
-								...( bindings as never[] )
-							);
-							return { toArray: () => rows };
-						}
-						statement.run( ...( bindings as never[] ) );
-						return { toArray: () => [] };
-					},
-				},
-			},
+			storage: { sql: makeSqlStorage() },
 			async blockConcurrencyWhile< T >( callback: () => Promise< T > ) {
 				const run = callback();
 				// Resolves to true when the callback threw, which on the real

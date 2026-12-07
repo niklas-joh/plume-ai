@@ -419,6 +419,26 @@ describe( 'POST /v1/licence/link: tiers it must not touch, and lowering', () => 
 		expect( await env.USAGE_KV.get( 'freemius:install:777' ) ).toBe( OTHER_TOKEN );
 	} );
 
+	it( 'transfers the install when the recorded holder no longer names this install (stale claim)', async () => {
+		vi.useFakeTimers( { now: NOW } );
+		const env = linkEnv();
+		await seedSite( env, TOKEN, { site_url: 'https://example.org' } );
+		// Holder's site record names a different install — the claim is stale.
+		await seedSite( env, OTHER_TOKEN, {
+			tier: 'pro_managed',
+			freemius: { install_id: '999', license_id: '888', linked: true, raised: true, checked_at: NOW },
+		} );
+		await env.USAGE_KV.put( 'freemius:install:777', OTHER_TOKEN );
+		stubFreemius( { url: 'https://example.org' }, { expiration: null } );
+
+		const { json } = await call( env, link( { install_id: '777' }, TOKEN ) );
+
+		expect( json.tier ).toBe( 'pro_managed' );
+		expect( await env.USAGE_KV.get( 'freemius:install:777' ) ).toBe( TOKEN );
+		// The stale holder is not lowered because its install_id did not match.
+		expect( ( await readSite( env, OTHER_TOKEN ) ).tier ).toBe( 'pro_managed' );
+	} );
+
 	it( 'moves the install at once when the site that held it is no longer at its address', async () => {
 		vi.useFakeTimers( { now: NOW } );
 		const env = linkEnv();

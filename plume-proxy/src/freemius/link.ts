@@ -92,6 +92,7 @@ export function licenceRefusal( licence: Json, productId: string, env: Env, now:
 	if ( licence.expiration !== null && licence.expiration !== undefined ) {
 		const expires = typeof licence.expiration === 'string' ? parseFreemiusDate( licence.expiration ) : null;
 		if ( expires === null ) {
+			// Not a refusal reason code: the caller turns this into a 502 rather than 200 { reason }.
 			return 'licence_expiry_unreadable';
 		}
 		if ( expires <= now ) {
@@ -151,10 +152,7 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 	// spend the shared Freemius API token by trying one install id after another. The limiter is
 	// in memory at the edge (the account has few KV writes a day) and per location.
 	if ( ! ( await allowed( env.LICENCE_LINK_LIMITER, auth.site_token ) ) ) {
-		return new Response( JSON.stringify( { error: 'too_soon' } ), {
-			status: 429,
-			headers: { 'Content-Type': 'application/json', 'Retry-After': String( RETRY_AFTER_SECONDS ) },
-		} );
+		return jsonResponse( { error: 'too_soon' }, 429, { 'Retry-After': String( RETRY_AFTER_SECONDS ) } );
 	}
 
 	const now = Date.now();

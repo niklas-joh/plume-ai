@@ -14,13 +14,14 @@
  * Build a JSON `Response` with the standard `Content-Type` header.
  *
  * @since NEXT_VERSION
- * @param {unknown} data   Value serialised as the response body.
- * @param {number}  status HTTP status code.
+ * @param {unknown}                  data         Value serialised as the response body.
+ * @param {number}                   status       HTTP status code.
+ * @param {Record<string, string>}   extraHeaders Additional headers merged after `Content-Type`.
  * @return {Response} JSON response.
  */
-export function jsonResponse( data: unknown, status = 200 ): Response {
+export function jsonResponse( data: unknown, status = 200, extraHeaders: Record< string, string > = {} ): Response {
 	return new Response( JSON.stringify( data ), {
 		status,
-		headers: { 'Content-Type': 'application/json' },
+		headers: { 'Content-Type': 'application/json', ...extraHeaders },
 	} );
 }

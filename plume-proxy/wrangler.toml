@@ -107,6 +107,17 @@ namespace_id = "1105"
   limit = 2
   period = 60
 
+# Licence link checks (POST /v1/licence/link): one a minute per site, in memory at the
+# edge with no KV writes, because each check costs Freemius API reads. Counts are per
+# location, so this slows a burst; it is not an exact cap.
+[[ratelimits]]
+name = "LICENCE_LINK_LIMITER"
+namespace_id = "1106"
+
+  [ratelimits.simple]
+  limit = 1
+  period = 60
+
 # Secrets (set via CLI — never commit values):
 # wrangler secret put ANTHROPIC_API_KEY
 # wrangler secret put OPENAI_API_KEY
@@ -135,6 +146,9 @@ USAGE_BACKEND = "kv"
 FREEMIUS_MODE = "shadow"
 # Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
 # FREEMIUS_PRODUCT_ID = ""
+# "1" lets a site with a valid Freemius licence hold the Pro tier (POST /v1/licence/link,
+# README.md "Pro licence to managed credits"). Off until set; needs the product id above.
+# FREEMIUS_LINK_ENABLED = "1"
 # New sites allowed per UTC day across all callers (RegistrationQuota). Raise it without a
 # code change. REGISTRATION_ALLOW_PRIVATE_HOSTS belongs in .dev.vars only, never here.
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
@@ -171,6 +185,7 @@ FREEMIUS_MODE = "shadow"
 # Sandbox events are accepted on the dev Worker only.
 FREEMIUS_ACCEPT_SANDBOX = "1"
 # FREEMIUS_PRODUCT_ID = ""
+# FREEMIUS_LINK_ENABLED = "1"
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 
 [[env.dev.kv_namespaces]]
@@ -240,4 +255,12 @@ namespace_id = "1205"
 
   [env.dev.ratelimits.simple]
   limit = 2
+  period = 60
+
+[[env.dev.ratelimits]]
+name = "LICENCE_LINK_LIMITER"
+namespace_id = "1206"
+
+  [env.dev.ratelimits.simple]
+  limit = 1
   period = 60

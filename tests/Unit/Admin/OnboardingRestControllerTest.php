@@ -45,6 +45,27 @@ class OnboardingRestControllerTest extends TestCase {
 		$this->assertSame( '/onboarding', $registered_route );
 	}
 
+	/**
+	 * An explicit sanitize_callback stops core injecting its own validator, so the
+	 * enum on these arguments is only enforced when a validate_callback is set.
+	 */
+	public function test_enum_arguments_declare_a_validate_callback(): void {
+		$args = [];
+
+		Functions\when( 'register_rest_route' )->alias(
+			function ( $ns, $route, $config ) use ( &$args ) {
+				$args = $config['args'];
+			}
+		);
+
+		OnboardingRestController::register_routes();
+
+		foreach ( [ 'provider', 'image_provider', 'route' ] as $name ) {
+			$this->assertArrayHasKey( 'enum', $args[ $name ], $name );
+			$this->assertSame( 'rest_validate_request_arg', $args[ $name ]['validate_callback'] ?? null, $name );
+		}
+	}
+
 	// ── Permission check ─────────────────────────────────────────────────────
 
 	public function test_check_permission_returns_true_for_manage_options(): void {

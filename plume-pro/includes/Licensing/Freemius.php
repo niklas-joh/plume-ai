@@ -19,8 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Starts and configures the Freemius SDK.
  *
  * Plume Pro is its own premium-only Freemius product (not a Freemius add-on, which
- * would need the SDK in the free plugin). The free plugin also loads its own copy of the SDK
- * for its own Freemius product; see CONTRIBUTING.md.
+ * would need the SDK in the free plugin). The free plugin starts its own SDK copy for its own
+ * product, separate from this one.
  *
  * Product settings come from wp-config.php constants until the live product exists:
  *

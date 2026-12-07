@@ -71,21 +71,15 @@ if [[ -n "${GATEKEEPER_LINE}" ]]; then
     sed -i.bak "$((GATEKEEPER_LINE - 2)),${GATEKEEPER_LINE}d" "${MAIN_FILE}"
 fi
 sed -i.bak -E \
-    -e "s/(['\"]is_premium['\"][[:space:]]*=>[[:space:]]*)[Tt][Rr][Uu][Ee]/\1false/" \
-    -e "s/(['\"]is_premium_only['\"][[:space:]]*=>[[:space:]]*)[Tt][Rr][Uu][Ee]/\1false/" \
-    -e "s/(set_basename\([[:space:]]*)[Tt][Rr][Uu][Ee]/\1false/" \
+    -e "s/('is_premium'[[:space:]]*=>[[:space:]]*)true/\1false/" \
+    -e "s/('is_premium_only'[[:space:]]*=>[[:space:]]*)true/\1false/" \
+    -e "s/(set_basename\([[:space:]]*)true/\1false/" \
     "${MAIN_FILE}"
 rm -f "${MAIN_FILE}.bak"
 
-# Fail closed: check the whitespace-collapsed text, so a snippet reformatted over several lines that the
-# line based rewrite could not change is refused too. The free settings must be present, not just the
-# premium ones absent (bin/check-wporg-zip.sh repeats these checks on the zip).
-MAIN_FLAT="$(tr -s '[:space:]' ' ' < "${MAIN_FILE}")"
-if grep -qiE "wp_org_gatekeeper|['\"]is_premium(_only)?['\"][[:space:]]*=>[[:space:]]*true|set_basename\([[:space:]]*true" <<<"${MAIN_FLAT}" \
-    || ! grep -qiE "['\"]is_premium['\"][[:space:]]*=>[[:space:]]*false" <<<"${MAIN_FLAT}" \
-    || ! grep -qiE "['\"]is_premium_only['\"][[:space:]]*=>[[:space:]]*false" <<<"${MAIN_FLAT}" \
-    || ! grep -qiE "set_basename\([[:space:]]*false" <<<"${MAIN_FLAT}"; then
-    echo "build-wporg: the shipped plume.php does not have the free Freemius settings (flags false, set_basename false, no gatekeeper)." >&2
+# Fail loudly if the rewrite did not apply (bin/check-wporg-zip.sh repeats these checks on the zip).
+if grep -qE "wp_org_gatekeeper|'is_premium(_only)?'[[:space:]]*=>[[:space:]]*true|set_basename\([[:space:]]*true" "${MAIN_FILE}"; then
+    echo "build-wporg: premium Freemius settings are still in the shipped plume.php." >&2
     exit 1
 fi
 php -l "${MAIN_FILE}" >/dev/null

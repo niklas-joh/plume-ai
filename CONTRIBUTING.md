@@ -108,8 +108,7 @@ The free plugin starts the Freemius SDK from `plume.php`, using the snippet Free
 - Provenance: Freemius SDK 2.13.5, tag `2.13.5`, commit `0875c4e`, with `README.md` removed (it contains a sample secret key, which the zip guard and secret scanners would flag). No SDK file is edited.
 - It is not a Composer dependency, so `composer audit` and Dependabot cannot see it. The root `.gitignore` ignores the children of `vendor/` and re-includes `vendor/freemius`, so `git status` shows every file of an upgrade. The SDK also exists in `plume-pro/composer.json` (the same pin) because Plume Pro installs its own copy; the free plugin needs the committed one because the snippet requires `vendor/freemius/start.php`.
 - CI caches of `vendor` exclude `vendor/freemius` (`!vendor/freemius`), so a restored cache never puts an old SDK over the checkout. Keep that line in every `actions/cache` step that caches `vendor`.
-- The repo copy of `plume.php` is the premium flavoured variant (`is_premium` and `is_premium_only` are true, plus the `wp_org_gatekeeper` line), so the premium flow can be tested from this branch. The WordPress.org zip is built from it: `bin/build-wporg.sh` rewrites only the shipped copy (it removes the gatekeeper line, turns both flags off and passes `false` to `set_basename`), and `bin/check-wporg-zip.sh` fails the zip if any of those reach it, or if the free settings are missing from it, whatever the quote style or line breaks. The premium zip for `plume-ai-pro` is not built by anything in this repository yet (owner decision pending).
-- `plume.php` defines `FS_SDK__SSLVERIFY` as true before the SDK loads, because the SDK defaults to not verifying TLS. A `wp-config.php` definition still wins.
+- The repo copy of `plume.php` is the premium flavoured variant (`is_premium` and `is_premium_only` are true, plus the `wp_org_gatekeeper` line), so the premium flow can be tested from this branch. The WordPress.org zip is built from it: `bin/build-wporg.sh` rewrites only the shipped copy (it removes the gatekeeper line, turns both flags off and passes `false` to `set_basename`), and `bin/check-wporg-zip.sh` fails the zip if any of those reach it.
 
 To upgrade the SDK:
 
@@ -117,7 +116,6 @@ To upgrade the SDK:
 2. Delete `vendor/freemius/README.md`.
 3. Bump the SDK pin in `plume-pro/composer.json` and its lock file to the same version, update the provenance line above, and run `bats tests/shell/check-wporg-zip.bats`, `bash bin/build-wporg.sh --skip-build`, `bash bin/check-wporg-zip.sh dist/plume-*.zip` and PHPStan.
 4. Bump nothing else by hand.
-5. Put the upstream tag, its commit and the SHA-256 of `git archive` of that tag (before README.md is removed) in the PR description, so a reviewer can reproduce the drop-in. `claude-code-review.yml` ignores `vendor/freemius/**`, so an SDK bump gets no automated code review and relies on the owner's review.
 
 The Freemius secret key and the developer constants used for local testing live only in a developer's own `wp-config.php`. Never put them in a committed file, an issue, a pull request or a commit message.
 

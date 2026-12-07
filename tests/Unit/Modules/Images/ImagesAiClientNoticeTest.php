@@ -26,7 +26,13 @@ use Plume\Tests\Helpers\TestImages;
  * already unit-tested. This test covers the two-line join between them so the wiring
  * cannot be dropped in a refactor without a test failure.
  *
+ * Runs in separate processes because stubbing `wp_ai_client_prompt` makes it a real global
+ * for the rest of the PHPUnit process, which would make `function_exists()` true for every
+ * later test that expects the AI Client to be absent.
+ *
  * @since NEXT_VERSION
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 class ImagesAiClientNoticeTest extends TestCase {
 

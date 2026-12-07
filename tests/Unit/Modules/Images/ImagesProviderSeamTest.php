@@ -120,6 +120,8 @@ class ImagesProviderSeamTest extends TestCase {
 	 */
 	public function test_ai_client_refusal_is_surfaced(): void {
 		$this->store_image_provider( 'wp_ai' );
+		// The factory keeps core's answer in a transient; '0' is a kept "cannot serve an image".
+		Functions\when( 'get_transient' )->justReturn( '0' );
 
 		$response = ImagesModule::handle_generate( $this->request() );
 

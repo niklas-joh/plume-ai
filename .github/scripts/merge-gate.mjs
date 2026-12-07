@@ -618,6 +618,17 @@ export function hasPendingReleaseNotes( readme ) {
 	return /^= NEXT_VERSION =\s*$/m.test( readme );
 }
 
+/**
+ * The open release summary PR that holds merges, ignoring the PR being judged.
+ *
+ * @param {Array<{number: number, pull_request?: Object}>} items Open issues carrying RELEASE_HOLD_LABEL.
+ * @param {number} number The PR being judged.
+ * @return {?Object} The other release summary PR, or undefined when there is none.
+ */
+export function otherHoldingPr( items, number ) {
+	return items.find( ( i ) => i.pull_request && i.number !== number );
+}
+
 // Why merges that ship in a release are held, or null when they are not: another
 // open PR carries RELEASE_HOLD_LABEL, or the approved summary is on main and the
 // release has not used it yet.
@@ -625,7 +636,7 @@ async function releaseHold( repo, number ) {
 	const items = await gh(
 		`/repos/${ repo }/issues?labels=${ RELEASE_HOLD_LABEL }&state=open&per_page=20`
 	);
-	const held = items.find( ( i ) => i.pull_request && i.number !== number );
+	const held = otherHoldingPr( items, number );
 	if ( held ) {
 		return `#${ held.number } awaits the owner`;
 	}

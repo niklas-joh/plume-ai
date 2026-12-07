@@ -4,6 +4,7 @@ import {
 	evaluate,
 	pollable,
 	hasPendingReleaseNotes,
+	otherHoldingPr,
 	shipsInRelease,
 	REQUIRED_CHECKS,
 	SCHEDULE_MAX_AGE_DAYS,
@@ -476,4 +477,16 @@ test( 'an approved release summary is spotted by its NEXT_VERSION heading', () =
 		hasPendingReleaseNotes( 'Notes mention = NEXT_VERSION = inline' ),
 		false
 	);
+} );
+
+test( 'another open release summary PR holds merges, the PR itself does not', () => {
+	const items = [
+		{ number: 1400, pull_request: {} },
+		{ number: 1401, pull_request: {} },
+		{ number: 1402 },
+	];
+	assert.equal( otherHoldingPr( items, 1400 ).number, 1401 );
+	assert.equal( otherHoldingPr( items, 1500 ).number, 1400 );
+	assert.equal( otherHoldingPr( [ items[ 0 ] ], 1400 ), undefined );
+	assert.equal( otherHoldingPr( [ items[ 2 ] ], 1500 ), undefined );
 } );

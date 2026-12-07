@@ -39,6 +39,12 @@ if ( empty( $plume_uploads['error'] ) ) {
 	}
 }
 
+// WordPress AI Client route (literal prefixes: the plugin autoloader is not loaded here): the
+// availability answer and the per-user hourly image counters. The plume_% LIKE delete below does
+// not match _transient_plume_* rows.
+delete_transient( 'plume_wp_ai_image_available' );
+$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_wp_ai_images_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_wp_ai_images_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
 // Content gap and usage breakdown caches. The plume_% LIKE delete below does not match _transient_plume_*.
 delete_transient( 'plume_content_gaps' );
 delete_transient( 'plume_usage_breakdown' );

@@ -109,6 +109,51 @@ class ProviderFactoryTest extends TestCase {
         };
     }
 
+    /**
+     * The real factory, with only the uncached question to core answered by the test.
+     *
+     * Everything above that question runs as in production, including the transient the
+     * answer is kept in, which is stubbed as a store the test can read back. Core is
+     * answered by overriding the probe rather than defining `wp_ai_client_prompt`,
+     * because Brain Monkey makes that a real global for the rest of the PHPUnit process.
+     *
+     * @param bool                                          $answer What core says about an image.
+     * @param string|bool                                   $image  Stored plume_image_provider.
+     * @param array<string, array{value: mixed, ttl: int}> &$store  Transients written during the test.
+     * @return ProviderFactory&object{probes: int}
+     */
+    private function make_probe_factory( bool $answer, $image, array &$store = [] ): ProviderFactory {
+        $this->make_factory( [], 'free', [ 'claude' ], 'claude', $image );
+        Functions\when( 'get_transient' )->alias(
+            static function ( string $key ) use ( &$store ) {
+                return $store[ $key ]['value'] ?? false;
+            }
+        );
+        Functions\when( 'set_transient' )->alias(
+            static function ( string $key, $value, int $ttl ) use ( &$store ): bool {
+                $store[ $key ] = [
+                    'value' => $value,
+                    'ttl'   => $ttl,
+                ];
+                return true;
+            }
+        );
+
+        return new class( $this->make_settings_double( [] ), $answer ) extends ProviderFactory {
+            public int $probes = 0;
+            public function __construct( ProviderSettings $settings, private bool $answer ) {
+                parent::__construct( $settings );
+            }
+            protected function probe_ai_client_image(): bool {
+                ++$this->probes;
+                return $this->answer;
+            }
+            public function ask( string $capability ): bool {
+                return $this->ai_client_available( $capability );
+            }
+        };
+    }
+
     public function test_make_returns_claude_provider(): void {
         $factory = new ProviderFactory( $this->make_settings() );
         $this->assertInstanceOf( ClaudeProvider::class, $factory->make( 'claude' ) );
@@ -326,17 +371,15 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
-     * IA4: 'auto' generates images through Gemini for now.
+     * IA4: 'auto' generates images through Gemini when the AI Client cannot serve one.
      *
-     * Automatic and unset agree while there is only one thing to choose. The phase
-     * that teaches the factory to reach the WordPress AI Client splits them, and this
-     * assertion is the one it is expected to change.
+     * That is most sites, because core ships no provider of its own.
      *
      * @since NEXT_VERSION
      * @return void
      */
-    public function test_resolve_image_slug_maps_auto_to_gemini(): void {
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'auto' );
+    public function test_resolve_image_slug_maps_auto_to_gemini_when_the_ai_client_cannot_serve(): void {
+        $factory = $this->make_probe_factory( false, 'auto' );
         $this->assertSame( 'gemini', $factory->resolve_image_slug() );
         $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
     }
@@ -367,7 +410,7 @@ class ProviderFactoryTest extends TestCase {
      * disabled by its `sanitize_callback` (issue #1272). This is what stops such a site
      * making a live, billed call through the provider the factory can now build, because
      * make_ai_client_provider() asks ai_client_available() itself. The factory here is
-     * the real one, whose ai_client_available() is `return false` in this phase. A 422
+     * the real one, with core answering that it cannot serve an image. A 422
      * ProviderException is also a better surface than a 500 InvalidArgumentException.
      *
      * @return void
@@ -376,7 +419,7 @@ class ProviderFactoryTest extends TestCase {
         // make_ai_client_provider() calls __(), which Brain Monkey does not define by default.
         Functions\when( '__' )->returnArg();
 
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', ProviderFactory::AI_CLIENT_SLUG );
+        $factory = $this->make_probe_factory( false, ProviderFactory::AI_CLIENT_SLUG );
         $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
 
         try {
@@ -525,6 +568,66 @@ class ProviderFactoryTest extends TestCase {
                 "Stored '{$stored}' must still read images through a native provider."
             );
         }
+    }
+
+    /**
+     * IB8: the answer is asked of core once, then kept, so an admin screen never pays for it twice.
+     *
+     * Core's own cache is the object cache, which a site without a persistent one loses
+     * between requests, and a cold check may be a model-list request to the provider.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_the_availability_answer_is_kept_for_five_minutes(): void {
+        $store   = [];
+        $factory = $this->make_probe_factory( true, 'auto', $store );
+
+        $this->assertTrue( $factory->ask( 'image' ) );
+        $this->assertTrue( $factory->ask( 'image' ) );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+
+        $this->assertSame( 1, $factory->probes );
+        $this->assertSame( '1', $store['plume_wp_ai_image_available']['value'] );
+        $this->assertSame( 300, $store['plume_wp_ai_image_available']['ttl'] );
+    }
+
+    /** IB9: a no is kept too, because most sites answer no and each would otherwise pay on every screen. */
+    public function test_a_no_is_kept_as_well(): void {
+        $store   = [];
+        $factory = $this->make_probe_factory( false, 'auto', $store );
+
+        $this->assertFalse( $factory->ask( 'image' ) );
+        $this->assertFalse( $factory->ask( 'image' ) );
+
+        $this->assertSame( 1, $factory->probes );
+        $this->assertSame( '0', $store['plume_wp_ai_image_available']['value'] );
+    }
+
+    /** IB10: something else stored under the key, such as a transient from another plugin's bug, is not believed. */
+    public function test_a_stored_value_that_is_not_one_or_zero_is_asked_again(): void {
+        $store   = [ 'plume_wp_ai_image_available' => [ 'value' => 'maybe', 'ttl' => 300 ] ];
+        $factory = $this->make_probe_factory( true, 'auto', $store );
+
+        $this->assertTrue( $factory->ask( 'image' ) );
+        $this->assertSame( 1, $factory->probes );
+    }
+
+    /** IB11: only images are served, so anything else is a no and never asks core. */
+    public function test_a_capability_other_than_image_is_never_available(): void {
+        $store   = [];
+        $factory = $this->make_probe_factory( true, 'auto', $store );
+
+        $this->assertFalse( $factory->ask( 'text' ) );
+        $this->assertSame( 0, $factory->probes );
+        $this->assertSame( [], $store );
+    }
+
+    /** IB12: a stored wp_ai builds the provider once core says yes, through the same switch as the routing. */
+    public function test_a_stored_ai_client_slug_builds_the_provider_when_core_says_yes(): void {
+        $factory = $this->make_probe_factory( true, ProviderFactory::AI_CLIENT_SLUG );
+
+        $this->assertInstanceOf( WordPressAiProvider::class, $factory->make_image_provider() );
     }
 
     /** IB7: the AI Client gets a brand name, not ucfirst( 'wp_ai' ). */

@@ -183,6 +183,29 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( '', $this->reported( new WordPressAiProvider(), 'telemetry_image_model' ) );
 	}
 
+	/** A well-formed id outside the first-party families could be an operator's own name, so it is not sent. */
+	public function test_a_model_id_outside_the_known_families_is_reported_as_custom(): void {
+		foreach ( [ 'acme-corp-finetune', 'stable-diffusion-xl', 'ft:gpt-image-1:acme', 'GEMINI-x' ] as $id ) {
+			$this->answer( $id );
+
+			$provider = new WordPressAiProvider();
+			$provider->generate_image( 'a cat' );
+
+			$this->assertSame( 'custom', $this->reported( $provider, 'telemetry_image_model' ), $id );
+		}
+	}
+
+	public function test_the_first_party_image_families_are_reported_by_name(): void {
+		foreach ( [ 'gemini-2.5-flash-image', 'imagen-4.0-generate-001', 'gpt-image-1', 'dall-e-3' ] as $id ) {
+			$this->answer( $id );
+
+			$provider = new WordPressAiProvider();
+			$provider->generate_image( 'a cat' );
+
+			$this->assertSame( $id, $this->reported( $provider, 'telemetry_image_model' ) );
+		}
+	}
+
 	/** The second call is refused before core answers, so only the reset can clear the first id. */
 	public function test_a_failed_image_does_not_report_an_earlier_model(): void {
 		$this->answer( 'gemini-image-x' );

@@ -52,6 +52,7 @@ class PrivacyPolicyTest extends TestCase {
 		$this->assertStringContainsString( 'Share usage statistics with Plume', $captured[1] );
 		$this->assertStringContainsString( 'Share managed-service request statistics', $captured[1] );
 		$this->assertStringContainsString( "The site's IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but it is not recorded in the usage statistics.", $captured[1] );
+		$this->assertStringContainsString( 'the image description is sent to that provider with the credentials WordPress holds, and not through Plume', $captured[1] );
 		$this->assertSame( 4, substr_count( $captured[1], '<p>' ) );
 	}
 

@@ -35,6 +35,19 @@ final class WordPressAiProvider extends AbstractProvider {
 	private const MODEL_ID_PATTERN = '/^[A-Za-z0-9._:\/-]{1,64}$/';
 
 	/**
+	 * Model id prefixes of the first-party image families that are reported by name.
+	 *
+	 * Plume's own providers only ever report ids from a compiled list, because a free-text
+	 * model name can identify a site. Core's AI Client can be pointed at a custom endpoint
+	 * by a provider plugin, whose model id is then the operator's choice, so the shape of
+	 * an id is not enough here: anything outside these families is reported as `custom`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const REPORTED_MODEL_FAMILIES = [ 'gemini-', 'imagen-', 'gpt-image-', 'dall-e-' ];
+
+	/**
 	 * The model core reported for the last image, for `telemetry_image_model()`, which
 	 * the parent calls after `do_generate_image()` has returned or thrown.
 	 *
@@ -181,8 +194,7 @@ final class WordPressAiProvider extends AbstractProvider {
 
 	/**
 	 * Route for usage events. The parent's `'byok'` would label every image as made with
-	 * a key the owner pasted into Plume. The event schema accepts `wp_ai`; nothing is
-	 * recorded until the route is switched on.
+	 * a key the owner pasted into Plume. The event schema accepts `wp_ai`.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
@@ -192,8 +204,9 @@ final class WordPressAiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * The model that produced the last image, or `custom` when it does not have the shape
-	 * of a model id (the event schema's own rule), or '' when none could be read.
+	 * The model that produced the last image when it is in a known family and has the
+	 * shape of a model id (the event schema's own rule), `custom` when it is not, or ''
+	 * when none could be read.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
@@ -203,8 +216,16 @@ final class WordPressAiProvider extends AbstractProvider {
 			return '';
 		}
 
-		return 1 === preg_match( self::MODEL_ID_PATTERN, $this->image_model )
-			? $this->image_model
-			: 'custom';
+		if ( 1 !== preg_match( self::MODEL_ID_PATTERN, $this->image_model ) ) {
+			return 'custom';
+		}
+
+		foreach ( self::REPORTED_MODEL_FAMILIES as $family ) {
+			if ( str_starts_with( $this->image_model, $family ) ) {
+				return $this->image_model;
+			}
+		}
+
+		return 'custom';
 	}
 }

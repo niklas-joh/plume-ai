@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { isOutOfCreditsError } from '../shared/credits';
+import { getThrottleMessage } from './throttleMessage';
 import { getErrorMessage } from '../shared/errors';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
@@ -72,6 +73,8 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ error, setError ] = useState( null );
 	const [ outOfCredits, setOutOfCredits ] = useState( false );
 	const [ warning, setWarning ] = useState( null );
+	// A note from the server about the images that did come back, such as the shape not being applied.
+	const [ notice, setNotice ] = useState( null );
 
 	const { look, presets } = useContext( ImageLookContext );
 	// Read here, not at module load: the limit comes from the server's localised data.
@@ -103,7 +106,10 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	};
 
 	const showFailure = ( e, fallback ) => {
-		if ( isOutOfCreditsError( e ) ) {
+		const throttled = getThrottleMessage( e );
+		if ( throttled ) {
+			setError( throttled );
+		} else if ( isOutOfCreditsError( e ) ) {
 			setOutOfCredits( true );
 		} else {
 			setError( getErrorMessage( e, fallback ) );
@@ -136,6 +142,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		setError( null );
 		setOutOfCredits( false );
 		setWarning( null );
+		setNotice( null );
 		discardDrafts( images.map( ( img ) => img.draft_id ) );
 		setImages( [] );
 		setSelectedId( null );
@@ -155,6 +162,9 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					.then( ( data ) => {
 						const drafts = data.images ?? [];
 						setImages( ( prev ) => [ ...prev, ...drafts ] );
+						if ( data.notice ) {
+							setNotice( data.notice );
+						}
 						return drafts;
 					} )
 					.finally( () => setPending( ( n ) => n - 1 ) )
@@ -395,6 +405,8 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					</button>
 				</p>
 			) }
+
+			{ notice && <p className="plume-images-note">{ notice }</p> }
 
 			{ ( images.length > 0 || generating ) && (
 				<div className="plume-image-grid" aria-busy={ generating }>

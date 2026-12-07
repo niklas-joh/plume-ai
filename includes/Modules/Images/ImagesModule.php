@@ -530,23 +530,7 @@ class ImagesModule {
 			$retry_after = self::reserve_ai_client_images( $user_id, $count );
 
 			if ( null !== $retry_after ) {
-				$throttled = self::error_response(
-					__( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
-					// Deliberately not 'rate_limit_exceeded': `isOutOfCreditsError()` in
-					// src/shared/credits.js reads that code as credit exhaustion and the
-					// Images screen then shows the out-of-credits notice, which would send
-					// the owner to buy credits that have nothing to do with this. That
-					// helper also treats a top-level `error.status` of 429 as exhaustion,
-					// which apiFetch does not set (it rejects with the REST body, where the
-					// status sits under `data`), so this code alone decides. The slice that
-					// makes this route reachable owns giving the code its own notice, with
-					// the minutes left read from Retry-After.
-					'ai_client_images_throttled',
-					429
-				);
-				$throttled->header( 'Retry-After', (string) $retry_after );
-
-				return $throttled;
+				return self::throttled_response( $retry_after );
 			}
 		}
 
@@ -606,15 +590,72 @@ class ImagesModule {
 		// route is added, take the charge from the Worker's credits_charged, as chat does.
 		$status = empty( $errors ) ? 201 : 207;
 
-		return new \WP_REST_Response(
-			[
-				'images'   => $images,
-				'errors'   => $errors,
-				'provider' => $provider->get_slug(),
-				'count'    => count( $images ),
-			],
-			$status
+		$body = [
+			'images'   => $images,
+			'errors'   => $errors,
+			'provider' => $provider->get_slug(),
+			'count'    => count( $images ),
+		];
+
+		$notice = self::aspect_ratio_notice( $details['slug'], (string) $aspect_ratio );
+		if ( null !== $notice ) {
+			$body['notice'] = $notice;
+		}
+
+		return new \WP_REST_Response( $body, $status );
+	}
+
+	/**
+	 * A note for the owner when the AI Client route cannot honour the shape they asked for.
+	 *
+	 * The route is not given the ratio yet: passing it makes it a required option, and a
+	 * site whose connected provider lacks that ratio would then get no image at all. So a
+	 * wide request may come back square, and this says so rather than leave it unsaid.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug         Image provider slug in use.
+	 * @param string $aspect_ratio Ratio the request asked for, for example "16:9".
+	 * @return string|null The note, or null when there is nothing to say.
+	 */
+	private static function aspect_ratio_notice( string $slug, string $aspect_ratio ): ?string {
+		if ( ProviderFactory::AI_CLIENT_SLUG !== $slug || '1:1' === $aspect_ratio ) {
+			return null;
+		}
+
+		return sprintf(
+			/* translators: %s: the image shape the owner asked for, for example "16:9". */
+			__( 'The AI provider connected in WordPress chooses its own image shape, so this image may not be %s.', 'plume' ),
+			$aspect_ratio
 		);
+	}
+
+	/**
+	 * The answer for a request over the AI Client hourly ceiling.
+	 *
+	 * The code is deliberately not 'rate_limit_exceeded': `isOutOfCreditsError()` in
+	 * src/shared/credits.js reads that code as credit exhaustion and the Images screen
+	 * would then send the owner to buy credits that have nothing to do with this. That
+	 * helper also treats a top-level `error.status` of 429 as exhaustion, which apiFetch
+	 * does not set (it rejects with the REST body only), so this code alone decides, and
+	 * a test pins it.
+	 *
+	 * `retry_after` is in the body as well as the `Retry-After` header because apiFetch
+	 * cannot read headers on a rejection, and the screen needs the minutes left.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $retry_after Seconds until the window resets.
+	 * @return \WP_REST_Response
+	 */
+	private static function throttled_response( int $retry_after ): \WP_REST_Response {
+		$response = self::error_response(
+			__( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
+			'ai_client_images_throttled',
+			429
+		);
+		$response->set_data( $response->get_data() + [ 'retry_after' => $retry_after ] );
+		$response->header( 'Retry-After', (string) $retry_after );
+
+		return $response;
 	}
 
 	/**

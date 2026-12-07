@@ -1,13 +1,10 @@
-# Composer packages. The Freemius SDK in the root vendor/ is committed by hand (see CONTRIBUTING.md).
-**/vendor/*
+vendor/
 node_modules/
 dist/
 dist-pro/
 freemius/
 # The Worker's own Freemius webhook code is source, not the vendored SDK.
 !plume-proxy/src/freemius/
-# The free plugin's own copy of the SDK: plume.php requires vendor/freemius/start.php.
-!/vendor/freemius/
 *.log
 composer.phar
 test-results/

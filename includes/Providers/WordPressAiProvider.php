@@ -35,17 +35,19 @@ final class WordPressAiProvider extends AbstractProvider {
 	private const MODEL_ID_PATTERN = '/^[A-Za-z0-9._:\/-]{1,64}$/';
 
 	/**
-	 * Model id prefixes of the first-party image families that are reported by name.
+	 * The shapes of first-party image model ids that are reported by name.
 	 *
 	 * Plume's own providers only ever report ids from a compiled list, because a free-text
 	 * model name can identify a site. Core's AI Client can be pointed at a custom endpoint
-	 * by a provider plugin, whose model id is then the operator's choice, so the shape of
-	 * an id is not enough here: anything outside these families is reported as `custom`.
+	 * by a provider plugin, whose model id is then the operator's choice, so a family prefix
+	 * is not enough (`gpt-image-acme-prod` has one). Each shape is a family, a version and
+	 * only the descriptive words the vendors use, so an id with anything else in it, and any
+	 * newer model not yet listed here, is reported as `custom`.
 	 *
 	 * @since NEXT_VERSION
-	 * @var string[]
+	 * @var string
 	 */
-	private const REPORTED_MODEL_FAMILIES = [ 'gemini-', 'imagen-', 'gpt-image-', 'dall-e-' ];
+	private const REPORTED_MODEL_PATTERN = '/^(?:gemini-\d+(?:\.\d+)*-(?:flash|pro)(?:-(?:lite|preview|image|generation|exp|\d{2,3}))*|imagen-\d+(?:\.\d+)*-(?:fast-|ultra-)?generate-\d{3}|gpt-image-\d+(?:\.\d+)*(?:-mini)?|dall-e-[23])$/';
 
 	/**
 	 * The model core reported for the last image, for `telemetry_image_model()`, which
@@ -204,9 +206,9 @@ final class WordPressAiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * The model that produced the last image when it is in a known family and has the
-	 * shape of a model id (the event schema's own rule), `custom` when it is not, or ''
-	 * when none could be read.
+	 * The model that produced the last image when it has a first-party shape and the shape
+	 * of a model id (the event schema's own rule), `custom` when it does not, or '' when
+	 * none could be read.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
@@ -220,12 +222,8 @@ final class WordPressAiProvider extends AbstractProvider {
 			return 'custom';
 		}
 
-		foreach ( self::REPORTED_MODEL_FAMILIES as $family ) {
-			if ( str_starts_with( $this->image_model, $family ) ) {
-				return $this->image_model;
-			}
-		}
-
-		return 'custom';
+		return 1 === preg_match( self::REPORTED_MODEL_PATTERN, $this->image_model )
+			? $this->image_model
+			: 'custom';
 	}
 }

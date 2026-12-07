@@ -1,0 +1,182 @@
+name: Release summary
+
+# Drafts the plugin page changelog for the next release and opens a PR for the owner
+# to review. While that PR is open (label release-pending) the Merge Gate holds PRs
+# that would change the notes, and release.yml does nothing. Merge the PR to approve
+# it; comment `@claude` on it to ask for changes. Policy: RELEASING.md, "Release summary".
+#
+# This workflow never starts a release. It runs the day before the Friday release.
+#
+# Two jobs on purpose. The first lets a model read untrusted commit text and has
+# no token that can write; the second holds the write token and never runs
+# anything the model could have changed.
+
+on:
+  schedule:
+    - cron: '0 15 * * 4'   # Thursday 15:00 UTC
+  workflow_dispatch:
+    inputs:
+      redraft:
+        description: 'Replace the open summary PR with a fresh draft (discards edits made on it)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-summary
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    name: Draft release summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      # Required by anthropics/claude-code-action when using claude_code_oauth_token.
+      id-token: write
+    outputs:
+      run: ${{ steps.input.outputs.run }}
+      open: ${{ steps.input.outputs.open }}
+      draft: ${{ steps.encode.outputs.draft }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          fetch-depth: 0          # full history and tags, to find what changed since the last release
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+
+      - name: Find what would ship
+        id: input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REDRAFT: ${{ inputs.redraft }}
+        run: |
+          set -euo pipefail
+          open=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:release-summary/next" --jq '.[0].number // empty')
+          if [[ -n "$open" && "$REDRAFT" != "true" ]]; then
+            echo "::notice::#${open} is already waiting for the owner; leaving it as it is."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -qE '^= NEXT_VERSION =[[:space:]]*$' readme.txt; then
+            echo "::notice::The approved summary is on main and waiting for the release to run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node bin/readme-changelog-draft.mjs input > release-summary-input.md
+          if [[ ! -s release-summary-input.md ]]; then
+            echo "::notice::Nothing user-facing since the last release; no summary needed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "open=${open}" >> "$GITHUB_OUTPUT"
+
+      - name: Write the summary
+        if: steps.input.outputs.run == 'true'
+        uses: anthropics/claude-code-action@d44caa1f5268e7643c11e317db4c2ad1e5ea3211 # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Follow the instructions in .github/release-summary-prompt.md.
+          # Read and write files only: no shell, no network.
+          claude_args: "--model sonnet --allowedTools Read,Write,Glob,Grep"
+
+      - name: Pass the draft on as text only
+        id: encode
+        if: steps.input.outputs.run == 'true'
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -s release-summary-draft.md   # the model must have written its draft
+          test "$(wc -c < release-summary-draft.md)" -le 65536   # keeps the hand-over small
+          # The model shared a process with this token and with untrusted text, so
+          # refuse a draft that carries it.
+          if grep -qF -- "$TOKEN" release-summary-draft.md; then
+            echo "::error::The draft contains a secret; refusing it."
+            exit 1
+          fi
+          echo "draft=$(base64 -w0 release-summary-draft.md)" >> "$GITHUB_OUTPUT"
+
+  open-pr:
+    name: Open or update the review PR
+    needs: draft
+    if: needs.draft.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BRANCH: release-summary/next
+    steps:
+      # A fresh checkout of main: nothing from the job above is reused, only the
+      # draft text, which apply checks before it goes anywhere near readme.txt.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+
+      - name: Check the draft and add it to readme.txt
+        env:
+          DRAFT: ${{ needs.draft.outputs.draft }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$DRAFT" | base64 -d > "$RUNNER_TEMP/draft.md"
+          node bin/readme-changelog-draft.mjs apply "$RUNNER_TEMP/draft.md" readme.txt
+
+      - name: Push the branch and open the PR
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}   # A PAT, so CI starts on the PR this job opens.
+          OPEN_PR: ${{ needs.draft.outputs.open }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add readme.txt
+          git commit -m "docs(release): draft the release summary"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
+
+          if [[ -n "$OPEN_PR" ]]; then
+            echo "Updated #${OPEN_PR} with a fresh draft."
+            exit 0
+          fi
+          gh label create release-pending --color FBCA04 --description "Release summary waiting for the owner; holds releasing PRs" 2>/dev/null || true
+          body=$(cat <<'EOF'
+          ⚠️ Held for the owner: approve the release summary.
+
+          This is the text for the next release on the plugin page, drafted by AI from the merged `Changelog:` lines.
+          Only `readme.txt` changes. The release renames `= NEXT_VERSION =` to the real version.
+
+          - **Approve:** merge this PR, then run the Release workflow (or wait for the Friday run).
+          - **Ask for changes:** edit `readme.txt` on this branch, or comment `@claude` with what to change.
+          - **Start again:** run the Release summary workflow with "redraft" ticked.
+          - While this PR is open, PRs that ship in a release wait in the Merge Gate and the Release workflow does nothing.
+            Close this PR or remove the `release-pending` label to lift the hold.
+
+          Risk: T2
+
+          ## Changelog
+
+          Changelog: none
+          EOF
+          )
+          gh pr create --base main --head "$BRANCH" \
+            --title "docs(release): review the release summary" \
+            --body "$body" \
+            --label release-pending --label risk:t2 --label needs-owner

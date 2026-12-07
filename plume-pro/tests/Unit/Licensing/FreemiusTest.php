@@ -29,6 +29,7 @@ class FreemiusTest extends TestCase {
 		$config = Freemius::config();
 
 		$this->assertSame( 'plume-pro', $config['slug'] );
+		$this->assertSame( 'plume-pro', $config['premium_slug'] );
 		$this->assertSame( 'plugin', $config['type'] );
 		$this->assertTrue( $config['is_premium'] );
 		$this->assertTrue( $config['is_premium_only'] );
@@ -57,6 +58,39 @@ class FreemiusTest extends TestCase {
 		$source = (string) file_get_contents( PLUME_PRO_DIR . 'includes/Licensing/Freemius.php' );
 
 		$this->assertDoesNotMatchRegularExpression( "/'sk_[A-Za-z0-9]{8,}/", $source );
+	}
+
+	/**
+	 * The release build stamps these two lines in the zip copy (bin/build-pro.sh).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_source_keeps_the_product_id_and_public_key_empty_for_the_build_to_stamp(): void {
+		$source = (string) file_get_contents( PLUME_PRO_DIR . 'includes/Licensing/Freemius.php' );
+
+		// Anchored to whole lines, so comments that mention the constants do not count.
+		$this->assertSame( 1, preg_match_all( "/^[ \t]*public const PRODUCT_ID = '';[ \t]*$/m", $source ) );
+		$this->assertSame( 1, preg_match_all( "/^[ \t]*public const PUBLIC_KEY = '';[ \t]*$/m", $source ) );
+		// Stamped by bin/build-pro.sh, never committed.
+		$this->assertDoesNotMatchRegularExpression( '/pk_[A-Za-z0-9]{10,}/', $source );
+		$this->assertDoesNotMatchRegularExpression( '/sk_[A-Za-z0-9]{10,}/', $source );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_defined_constants_configure_the_sdk_without_a_secret_key(): void {
+		define( 'PLUME_PRO_FS_ID', '98765' );
+		define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_unit_test_value' );
+
+		$config = Freemius::config();
+
+		$this->assertTrue( Freemius::is_configured() );
+		$this->assertSame( '98765', $config['id'] );
+		$this->assertSame( 'pk_unit_test_value', $config['public_key'] );
+		$this->assertArrayNotHasKey( 'secret_key', $config );
 	}
 
 	public function test_privacy_defaults_and_uninstall_are_applied_to_the_sdk(): void {

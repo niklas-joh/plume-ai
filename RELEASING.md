@@ -91,6 +91,19 @@ The squash-merge produces one clean commit on main.
 
 ---
 
+## Plume Pro zip
+
+Each release also builds the Plume Pro zip with `bin/build-pro.sh`, as part of the
+semantic-release prepare step. The script stamps the Freemius product id and public key
+into the zip and fails the release if the stamp points moved, the Freemius SDK is missing
+from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as the
+30 day `plume-pro-zip` workflow artifact, and never attached to the GitHub release.
+
+Until an upload workflow exists, you upload the zip to Freemius by hand. Do not upload it
+until Plume Pro links a purchased licence to the managed service.
+
+---
+
 ## Hotfixes
 
 Branch off `main` directly as `fix/short-description`. PR to `main` with a `fix(scope):` title.

@@ -145,7 +145,7 @@ USAGE_BACKEND = "kv"
 # Only "shadow" is supported: log events, call the Freemius API once, write nothing.
 FREEMIUS_MODE = "shadow"
 # Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
-# FREEMIUS_PRODUCT_ID = ""
+FREEMIUS_PRODUCT_ID = "47394"
 # "1" lets a site with a valid Freemius licence hold the Pro tier (POST /v1/licence/link,
 # README.md "Pro licence to managed credits"). Off until set; needs the product id above.
 # FREEMIUS_LINK_ENABLED = "1"
@@ -184,7 +184,7 @@ USAGE_BACKEND = "durable_object"
 FREEMIUS_MODE = "shadow"
 # Sandbox events are accepted on the dev Worker only.
 FREEMIUS_ACCEPT_SANDBOX = "1"
-# FREEMIUS_PRODUCT_ID = ""
+FREEMIUS_PRODUCT_ID = "47394"
 # FREEMIUS_LINK_ENABLED = "1"
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 

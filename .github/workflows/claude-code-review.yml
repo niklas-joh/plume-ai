@@ -10,7 +10,6 @@ on:
       - "composer.lock"
       - "yarn.lock"
       - "*.lock"
-      - "vendor/freemius/**"
   workflow_dispatch:
     inputs:
       pr_number:

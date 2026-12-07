@@ -137,9 +137,7 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor
-            !vendor/freemius
+          path: vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -176,9 +174,7 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor
-            !vendor/freemius
+          path: vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -565,9 +561,7 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor
-            !vendor/freemius
+          path: vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -808,9 +802,7 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor
-            !vendor/freemius
+          path: vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -895,9 +887,7 @@ jobs:
       - name: Cache Composer deps
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            vendor
-            !vendor/freemius
+          path: vendor
           key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
           restore-keys: ${{ runner.os }}-composer-
 
@@ -995,7 +985,7 @@ jobs:
         if: always()
         run: npx wp-env stop || true
 
-  # The WordPress.org zip must never contain Plume Pro code or a Freemius secret, and Freemius only in vendor/freemius.
+  # The WordPress.org zip must never contain Plume Pro or the Freemius SDK.
   wporg-zip-guard:
     name: WordPress.org zip guard
     runs-on: ubuntu-latest

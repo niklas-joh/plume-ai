@@ -57,33 +57,6 @@ rsync -a \
     --exclude='*' \
     "${PLUGIN_DIR}/" "${BUILD_DIR}/"
 
-# The repo's plume.php is the premium flavoured variant (it carries the owner's Freemius snippet with
-# the premium flags). The WordPress.org zip is the free build, so rewrite the shipped copy only: drop
-# the wp_org_gatekeeper line and the two comment lines above it, and turn the premium flags off.
-# Line based on purpose, so a change in the snippet's shape fails the checks below instead of passing.
-MAIN_FILE="${BUILD_DIR}/plume.php"
-GATEKEEPER_LINE=$(grep -n "'wp_org_gatekeeper'" "${MAIN_FILE}" | head -1 | cut -d: -f1 || true)
-if [[ -n "${GATEKEEPER_LINE}" ]]; then
-    if [[ "${GATEKEEPER_LINE}" -lt 3 ]] || [[ "$(sed -n "$((GATEKEEPER_LINE - 2)),$((GATEKEEPER_LINE - 1))p" "${MAIN_FILE}" | grep -cE '^[[:space:]]*//')" -ne 2 ]]; then
-        echo "build-wporg: the two lines above wp_org_gatekeeper are not comments; the Freemius snippet changed shape." >&2
-        exit 1
-    fi
-    sed -i.bak "$((GATEKEEPER_LINE - 2)),${GATEKEEPER_LINE}d" "${MAIN_FILE}"
-fi
-sed -i.bak -E \
-    -e "s/('is_premium'[[:space:]]*=>[[:space:]]*)true/\1false/" \
-    -e "s/('is_premium_only'[[:space:]]*=>[[:space:]]*)true/\1false/" \
-    -e "s/(set_basename\([[:space:]]*)true/\1false/" \
-    "${MAIN_FILE}"
-rm -f "${MAIN_FILE}.bak"
-
-# Fail loudly if the rewrite did not apply (bin/check-wporg-zip.sh repeats these checks on the zip).
-if grep -qE "wp_org_gatekeeper|'is_premium(_only)?'[[:space:]]*=>[[:space:]]*true|set_basename\([[:space:]]*true" "${MAIN_FILE}"; then
-    echo "build-wporg: premium Freemius settings are still in the shipped plume.php." >&2
-    exit 1
-fi
-php -l "${MAIN_FILE}" >/dev/null
-
 # Create zip
 cd "${DIST_DIR}"
 zip -r "${ZIP_NAME}" "${PLUGIN_SLUG}/"

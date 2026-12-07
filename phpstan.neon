@@ -12,14 +12,13 @@ parameters:
         - uninstall.php
         - plume-pro/includes
         - plume-pro/plume-pro.php
-    # Plume and Plume Pro call the Freemius SDK: read its symbols from the committed copy, never analyse it.
-    # The analyse-only exclusion below keeps vendor/freemius scannable; a flat excludePaths list would hide it.
+    # Plume Pro calls the Freemius SDK: read its symbols, but never analyse it.
+    # Needs `composer install --working-dir=plume-pro` first.
     scanDirectories:
-        - vendor/freemius
+        - plume-pro/vendor/freemius/wordpress-sdk
     excludePaths:
-        analyse:
-            - vendor
-            - node_modules
+        - vendor
+        - node_modules
     bootstrapFiles:
         - tests/phpstan-bootstrap.php
     phpVersion: 80100

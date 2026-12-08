@@ -534,7 +534,11 @@ export async function reconcileInstall(
 	}
 	// The Freemius reads took a while. If the install has since moved to another registration, this
 	// record is no longer its holder and must not be raised again (two sites would share one install).
-	if ( ( await env.USAGE_KV.get( `freemius:install:${ installId }` ) ) !== holder ) {
+	// Also guard against the same site relinking to a different install between the two reads.
+	if (
+		( await env.USAGE_KV.get( `freemius:install:${ installId }` ) ) !== holder ||
+		current.freemius?.install_id !== installId
+	) {
 		return { status: 'no_site' };
 	}
 	const updated: SiteRecord = {

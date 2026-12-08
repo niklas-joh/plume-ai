@@ -309,4 +309,45 @@ class ImagesAiClientThrottleTest extends TestCase {
 		$this->assertNull( $this->reserve( 1, 0 ) );
 		$this->assertSame( 2, $this->stored( 0 )['value']['used'] );
 	}
+
+	/**
+	 * The refusal carries the seconds left in its body, because apiFetch cannot read headers.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_refusal_carries_the_time_left_in_body_and_header(): void {
+		Functions\when( '__' )->returnArg();
+
+		$method   = new \ReflectionMethod( ImagesModule::class, 'throttled_response' );
+		$response = $method->invoke( null, 1380 );
+		$data     = $response->get_data();
+
+		$this->assertSame( 429, $response->get_status() );
+		$this->assertSame( 1380, $data['retry_after'] );
+		$this->assertSame( '1380', $response->get_headers()['Retry-After'] );
+		// Not the credit code: the Images screen reads that one as "buy credits".
+		$this->assertSame( 'ai_client_images_throttled', $data['code'] );
+		$this->assertNotSame( 'rate_limit_exceeded', $data['code'] );
+		// The envelope has no `status`, so a client reading the body cannot mistake it for credit exhaustion.
+		$this->assertArrayNotHasKey( 'status', $data );
+		$this->assertSame( $data['message'], $data['error'] );
+	}
+
+	/**
+	 * The shape note appears only on the AI Client route and only for a shape other than square.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_shape_note_is_for_the_ai_client_route_and_non_square_requests(): void {
+		Functions\when( '__' )->returnArg();
+
+		$method = new \ReflectionMethod( ImagesModule::class, 'aspect_ratio_notice' );
+
+		$this->assertNull( $method->invoke( null, 'wp_ai', '1:1' ) );
+		$this->assertNull( $method->invoke( null, 'gemini', '16:9' ) );
+		$this->assertNull( $method->invoke( null, 'openai', '9:16' ) );
+		foreach ( [ '16:9', '4:3', '9:16' ] as $ratio ) {
+			$this->assertStringContainsString( $ratio, (string) $method->invoke( null, 'wp_ai', $ratio ) );
+		}
+	}
 }

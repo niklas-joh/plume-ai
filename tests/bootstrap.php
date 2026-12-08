@@ -127,6 +127,7 @@ if ( ! class_exists( 'WP_REST_Response' ) ) {
 		public function __construct( public mixed $data = null, public int $status = 200 ) {}
 		public function get_status(): int { return $this->status; }
 		public function get_data(): mixed { return $this->data; }
+		public function set_data( mixed $data ): void { $this->data = $data; }
 		public function header( string $key, string $value, bool $replace = true ): void {
 			if ( $replace || ! isset( $this->headers[ $key ] ) ) {
 				$this->headers[ $key ] = $value;

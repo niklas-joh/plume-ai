@@ -35,6 +35,21 @@ final class WordPressAiProvider extends AbstractProvider {
 	private const MODEL_ID_PATTERN = '/^[A-Za-z0-9._:\/-]{1,64}$/';
 
 	/**
+	 * The shapes of first-party image model ids that are reported by name.
+	 *
+	 * Plume's own providers only ever report ids from a compiled list, because a free-text
+	 * model name can identify a site. Core's AI Client can be pointed at a custom endpoint
+	 * by a provider plugin, whose model id is then the operator's choice, so a family prefix
+	 * is not enough (`gpt-image-acme-prod` has one). Each shape is a family, a version and
+	 * only the descriptive words the vendors use, so an id with anything else in it, and any
+	 * newer model not yet listed here, is reported as `custom`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const REPORTED_MODEL_PATTERN = '/^(?:gemini-\d+(?:\.\d+)*-(?:flash|pro)(?:-(?:lite|preview|image|generation|exp|\d{2,3}))*|imagen-\d+(?:\.\d+)*-(?:fast-|ultra-)?generate-\d{3}|gpt-image-\d+(?:\.\d+)*(?:-mini)?|dall-e-[23])$/';
+
+	/**
 	 * The model core reported for the last image, for `telemetry_image_model()`, which
 	 * the parent calls after `do_generate_image()` has returned or thrown.
 	 *
@@ -181,8 +196,7 @@ final class WordPressAiProvider extends AbstractProvider {
 
 	/**
 	 * Route for usage events. The parent's `'byok'` would label every image as made with
-	 * a key the owner pasted into Plume. The event schema accepts `wp_ai`; nothing is
-	 * recorded until the route is switched on.
+	 * a key the owner pasted into Plume. The event schema accepts `wp_ai`.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
@@ -192,8 +206,9 @@ final class WordPressAiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * The model that produced the last image, or `custom` when it does not have the shape
-	 * of a model id (the event schema's own rule), or '' when none could be read.
+	 * The model that produced the last image when it has a first-party shape and the shape
+	 * of a model id (the event schema's own rule), `custom` when it does not, or '' when
+	 * none could be read.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
@@ -203,7 +218,11 @@ final class WordPressAiProvider extends AbstractProvider {
 			return '';
 		}
 
-		return 1 === preg_match( self::MODEL_ID_PATTERN, $this->image_model )
+		if ( 1 !== preg_match( self::MODEL_ID_PATTERN, $this->image_model ) ) {
+			return 'custom';
+		}
+
+		return 1 === preg_match( self::REPORTED_MODEL_PATTERN, $this->image_model )
 			? $this->image_model
 			: 'custom';
 	}

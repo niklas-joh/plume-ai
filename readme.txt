@@ -69,6 +69,8 @@ The statistics are used to find where setup or AI requests fail, which features 
 
 **Google Gemini**: receives your prompts and content when you use a Gemini model, and your image prompts when Gemini is your image provider (sent directly with your own key). When Gemini is the default AI provider or the image provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture, directly with your own key or through the managed service. [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
 
+**The AI provider connected in WordPress**: when you choose Automatic for the image provider and WordPress 7.0 or later has an AI provider set up under Settings → Connectors, Plume asks WordPress to generate images and WordPress sends your image prompt to that provider, using the credentials WordPress holds. Plume never sees or stores those credentials, and the request does not go through the Plume managed service. To decide whether this is possible, Plume asks WordPress whether a provider can make images, and WordPress may then ask that provider for its list of models; no content of yours is part of that request, and Plume keeps the answer for five minutes. The provider's own terms and privacy policy apply, and they depend on which provider you connected.
+
 **Lemon Squeezy**: handles Pro checkout and payments. You only reach it by clicking an upgrade link, and payment details are never stored by the plugin. [Terms](https://www.lemonsqueezy.com/terms), [Privacy policy](https://www.lemonsqueezy.com/privacy).
 
 **Ollama** runs on infrastructure you control (default `http://localhost:11434`). No data leaves your network unless you point it at a remote server.
@@ -102,7 +104,7 @@ Yes. Keys are encrypted (AES-256-CBC) in your WordPress database and only sent t
 
 = Is Plume AI GDPR-compliant? =
 
-Content you submit is sent to the AI provider you choose, and, if you have no API key, through the Plume managed service (see External services). You are responsible for making sure this suits your data protection obligations. Consider listing the Plume privacy policy and your provider's data processing terms in your own privacy documentation. Ollama keeps everything on your own server. Usage sharing is optional, off until you say yes, does not include your site address or content, and can be turned off at any time with "Share usage statistics with Plume" under Settings → Features; Plume adds suggested text to Settings → Privacy for your privacy policy.
+Content you submit is sent to the AI provider you choose, and, if you have no API key, through the Plume managed service (see External services). If you choose Automatic for images and WordPress has an AI provider connected, your image prompts go to that provider through WordPress instead. You are responsible for making sure this suits your data protection obligations. Consider listing the Plume privacy policy and your provider's data processing terms in your own privacy documentation. Ollama keeps everything on your own server. Usage sharing is optional, off until you say yes, does not include your site address or content, and can be turned off at any time with "Share usage statistics with Plume" under Settings → Features; Plume adds suggested text to Settings → Privacy for your privacy policy.
 
 = Who can use the AI features? =
 

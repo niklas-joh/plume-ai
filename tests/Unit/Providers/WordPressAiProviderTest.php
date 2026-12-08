@@ -165,12 +165,12 @@ class WordPressAiProviderTest extends TestCase {
 	}
 
 	public function test_an_image_is_generated_and_the_model_that_ran_is_reported(): void {
-		$this->answer( 'gemini-image-x' );
+		$this->answer( 'gemini-2.5-flash-image' );
 
 		$provider = new WordPressAiProvider();
 
 		$this->assertSame( 'image/png', $provider->generate_image( 'a cat' )->mime );
-		$this->assertSame( 'gemini-image-x', $this->reported( $provider, 'telemetry_image_model' ) );
+		$this->assertSame( 'gemini-2.5-flash-image', $this->reported( $provider, 'telemetry_image_model' ) );
 	}
 
 	public function test_a_model_id_without_the_shape_of_one_is_reported_as_custom(): void {
@@ -183,9 +183,32 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( '', $this->reported( new WordPressAiProvider(), 'telemetry_image_model' ) );
 	}
 
+	/** A well-formed id outside the first-party families could be an operator's own name, so it is not sent. */
+	public function test_a_model_id_outside_the_known_families_is_reported_as_custom(): void {
+		foreach ( [ 'acme-corp-finetune', 'stable-diffusion-xl', 'ft:gpt-image-1:acme', 'GEMINI-x', 'gpt-image-acme-prod', 'gemini-2.5-flash-acme', 'dall-e-3-acme', 'gemini-acme' ] as $id ) {
+			$this->answer( $id );
+
+			$provider = new WordPressAiProvider();
+			$provider->generate_image( 'a cat' );
+
+			$this->assertSame( 'custom', $this->reported( $provider, 'telemetry_image_model' ), $id );
+		}
+	}
+
+	public function test_the_first_party_image_families_are_reported_by_name(): void {
+		foreach ( [ 'gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation', 'gemini-3-pro-image-preview', 'imagen-4.0-generate-001', 'imagen-4.0-fast-generate-001', 'gpt-image-1', 'gpt-image-1-mini', 'gpt-image-1.5', 'dall-e-3' ] as $id ) {
+			$this->answer( $id );
+
+			$provider = new WordPressAiProvider();
+			$provider->generate_image( 'a cat' );
+
+			$this->assertSame( $id, $this->reported( $provider, 'telemetry_image_model' ) );
+		}
+	}
+
 	/** The second call is refused before core answers, so only the reset can clear the first id. */
 	public function test_a_failed_image_does_not_report_an_earlier_model(): void {
-		$this->answer( 'gemini-image-x' );
+		$this->answer( 'gemini-2.5-flash-image' );
 
 		$provider = new WordPressAiProvider();
 		$provider->generate_image( 'a cat' );
@@ -202,7 +225,7 @@ class WordPressAiProviderTest extends TestCase {
 	/** The caller prints a provider's message into a REST response, and the provider may already have charged. */
 	public function test_a_throwable_raised_while_reading_the_result_is_replaced_and_final(): void {
 		foreach ( [ new \RuntimeException( 'key sk-abc123' ), new \TypeError( 'key sk-abc123' ) ] as $raised ) {
-			$this->answer( 'gemini-image-x', TestImages::PNG_B64, $raised );
+			$this->answer( 'gemini-2.5-flash-image', TestImages::PNG_B64, $raised );
 
 			$provider = new WordPressAiProvider();
 			$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
@@ -212,12 +235,12 @@ class WordPressAiProviderTest extends TestCase {
 			$this->assertFalse( $refusal['retryable'] );
 			$this->assertStringNotContainsString( 'sk-abc123', $refusal['message'] );
 			// Read before the mapping, so an unreadable result still reports what ran.
-			$this->assertSame( 'gemini-image-x', $this->reported( $provider, 'telemetry_image_model' ) );
+			$this->assertSame( 'gemini-2.5-flash-image', $this->reported( $provider, 'telemetry_image_model' ) );
 		}
 	}
 
 	public function test_a_mapper_refusal_keeps_its_code(): void {
-		$this->answer( 'gemini-image-x', '!!!!' );
+		$this->answer( 'gemini-2.5-flash-image', '!!!!' );
 
 		$provider = new WordPressAiProvider();
 		$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
@@ -225,7 +248,7 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 'invalid_response', $refusal['code'] );
 		$this->assertSame( 0, $refusal['status'] );
 		$this->assertFalse( $refusal['retryable'] );
-		$this->assertSame( 'gemini-image-x', $this->reported( $provider, 'telemetry_image_model' ) );
+		$this->assertSame( 'gemini-2.5-flash-image', $this->reported( $provider, 'telemetry_image_model' ) );
 	}
 }
 

@@ -28,6 +28,7 @@ class ProviderPromptTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		Functions\when( 'get_option' )->justReturn( [] );
 		Functions\when( 'admin_url' )->alias(
 			static fn( string $path = '' ) => 'https://example.test/wp-admin/' . $path
 		);

@@ -30,6 +30,7 @@ class ProviderPromptForceLocalTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		Functions\when( 'get_option' )->justReturn( [] );
 		define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', true );
 	}
 

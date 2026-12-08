@@ -261,7 +261,7 @@ class SettingsRestControllerTest extends TestCase {
         $route = $controller->get_settings( new \WP_REST_Request() )->data['image_route'];
 
         $this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $route ) );
-        $this->assertSame( function_exists( 'wp_ai_client_prompt' ), $route['automatic'] );
+        $this->assertFalse( $route['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
         $this->assertFalse( $route['show'] );
         $this->assertSame( '', $route['url'] );
     }

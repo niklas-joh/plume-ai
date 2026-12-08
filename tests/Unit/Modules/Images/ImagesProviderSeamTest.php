@@ -290,6 +290,6 @@ class ImagesProviderSeamTest extends TestCase {
 
 		$this->assertArrayHasKey( 'providerPrompt', $status );
 		$this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $status['providerPrompt'] ) );
-		$this->assertSame( function_exists( 'wp_ai_client_prompt' ), $status['providerPrompt']['automatic'] );
+		$this->assertFalse( $status['providerPrompt']['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
 	}
 }

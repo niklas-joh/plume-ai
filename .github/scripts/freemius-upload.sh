@@ -55,7 +55,8 @@ grep -qxF "${SLUG}/${SLUG}.php" <<< "$LISTING" || fail "${SLUG}/${SLUG}.php is m
 grep -qxF "${SLUG}/includes/Licensing/Freemius.php" <<< "$LISTING" || fail "the Freemius class is missing from the zip."
 grep -qF "${SLUG}/vendor/freemius/wordpress-sdk/start.php" <<< "$LISTING" || fail "the Freemius SDK is missing from the zip."
 
-HEADER_VERSION="$(unzip -p "$ZIP" "${SLUG}/${SLUG}.php" | grep -m1 -E '^[[:space:]*]*Version:' | sed -E 's/.*Version:[[:space:]]*//' | tr -d '[:space:]')"
+# grep exits 1 when the header is missing; the check below gives the friendly message.
+HEADER_VERSION="$(unzip -p "$ZIP" "${SLUG}/${SLUG}.php" | grep -m1 -E '^[[:space:]*]*Version:' | sed -E 's/.*Version:[[:space:]]*//' | tr -d '[:space:]' || true)"
 [[ "$HEADER_VERSION" == "$VERSION" ]] || fail "the plugin header says ${HEADER_VERSION:-nothing} but the file name says ${VERSION}."
 
 FS_CLASS="$(unzip -p "$ZIP" "${SLUG}/includes/Licensing/Freemius.php")"

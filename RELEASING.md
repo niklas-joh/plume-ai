@@ -113,7 +113,11 @@ run, or from the run you name, checks the zip, and uploads it to Freemius produc
 - To release it to buyers, open the Freemius dashboard, Plume Pro, Deployment, and set the
   version to Released. Do not do that until Plume Pro links a purchased licence to the
   managed service.
-- The artifact lasts 30 days. If it has expired, re-run the release workflow's Pro build first.
+- The `freemius` environment must allow deployments from `main` only (Settings, Environments,
+  freemius, Deployment branches and tags). That rule is what keeps the token away from other
+  branches.
+- The artifact lasts 30 days, and a release only makes a zip when it publishes a version. If
+  the artifact has expired, that version's zip is gone: the next release makes a fresh one.
 
 ---
 

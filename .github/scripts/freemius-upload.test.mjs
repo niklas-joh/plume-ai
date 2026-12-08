@@ -38,12 +38,15 @@ function makeZip( dir, { version = '2.3.0', header = version, id = '47394', extr
  * Puts a pretend curl first on PATH. It logs the arguments and the auth file it was given,
  * then answers from a script: GET returns `list`, POST returns `post`.
  */
-function setup( { list = { tags: [] }, listCode = 200, post = { id: 99, version: '2.3.0', release_mode: 'pending' }, postCode = 200 } = {} ) {
+function setup( { list = { tags: [] }, pages = {}, listCode = 200, post = { id: 99, version: '2.3.0', release_mode: 'pending' }, postCode = 200 } = {} ) {
 	const dir = mkdtempSync( join( tmpdir(), 'fsup-' ) );
 	const bin = join( dir, 'bin' );
 	mkdirSync( bin );
 	writeFileSync( join( dir, 'list.json' ), JSON.stringify( list ) );
 	writeFileSync( join( dir, 'post.json' ), JSON.stringify( post ) );
+	for ( const [ offset, body ] of Object.entries( pages ) ) {
+		writeFileSync( join( dir, `list-${ offset }.json` ), JSON.stringify( body ) );
+	}
 	writeFileSync(
 		join( bin, 'curl' ),
 		`#!/usr/bin/env bash
@@ -55,7 +58,7 @@ while [[ $# -gt 0 ]]; do
     -w|--max-time) shift 2 ;;
     -H) auth="\${2#@}"; shift 2 ;;
     -X) method="$2"; shift 2 ;;
-    -F) shift 2 ;;
+    -F) echo "FORM $2" >> "${ dir }/calls.log"; shift 2 ;;
     -sS) shift ;;
     *) url="$1"; shift ;;
   esac
@@ -63,7 +66,11 @@ done
 echo "$method $url" >> "${ dir }/calls.log"
 cat "$auth" > "${ dir }/auth.seen"
 if [[ "$method" == POST ]]; then cp "${ dir }/post.json" "$out"; printf '${ postCode }'
-else cp "${ dir }/list.json" "$out"; printf '${ listCode }'; fi
+else
+  off="\${url##*offset=}"
+  if [[ -f "${ dir }/list-$off.json" ]]; then cp "${ dir }/list-$off.json" "$out"; else cp "${ dir }/list.json" "$out"; fi
+  printf '${ listCode }'
+fi
 `
 	);
 	chmodSync( join( bin, 'curl' ), 0o755 );
@@ -87,9 +94,10 @@ test( 'uploads a good zip and reports it as pending', () => {
 	const dir = setup();
 	const r = run( dir, makeZip( dir ) );
 	assert.equal( r.status, 0, r.all );
-	assert.equal( r.calls.length, 2 );
+	assert.equal( r.calls.length, 3 );
 	assert.match( r.calls[ 0 ], /^GET https:\/\/api\.freemius\.com\/v1\/products\/47394\/tags\.json\?count=50&offset=0$/ );
-	assert.equal( r.calls[ 1 ], 'POST https://api.freemius.com/v1/products/47394/tags.json' );
+	assert.match( r.calls[ 1 ], /^FORM file=@.*plume-pro-2\.3\.0\.zip;type=application\/zip$/ );
+	assert.equal( r.calls[ 2 ], 'POST https://api.freemius.com/v1/products/47394/tags.json' );
 	assert.match( r.summary, /pending/ );
 	assert.match( r.summary, /no buyer can see it/ );
 } );
@@ -149,6 +157,7 @@ test( 'fails if the token is missing', () => {
 test( 'refuses a zip that is not what the build makes, before any call', () => {
 	const cases = [
 		[ { header: '9.9.9' }, /plugin header says 9\.9\.9/ ],
+		[ { header: '' }, /plugin header says nothing/ ],
 		[ { id: '12345' }, /product id 47394/ ],
 		[ { sdk: false }, /SDK is missing/ ],
 		[ { extra: { 'leak.php': "<?php $k = 'sk_abcdefghijklmnopqrstuvwxyz123';" } }, /secret key/ ],
@@ -171,4 +180,31 @@ test( 'refuses a file with the wrong name', () => {
 	const r = run( dir, bad );
 	assert.notEqual( r.status, 0 );
 	assert.match( r.all, /must be named plume-pro-X\.Y\.Z\.zip/ );
+} );
+
+const fullPage = ( start = 0 ) => ( { tags: Array.from( { length: 50 }, ( _, i ) => ( { id: start + i, version: `0.0.${ start + i }`, release_mode: 'released' } ) ) } );
+
+test( 'finds the version on a later page and does not upload', () => {
+	const dir = setup( {
+		pages: { 0: fullPage( 0 ), 50: { tags: [ { id: 77, version: '2.3.0', release_mode: 'pending' } ] } },
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.deepEqual( r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ), [ 'GET', 'GET' ] );
+	assert.match( r.all, /already on Freemius \(release mode: pending\)/ );
+} );
+
+test( 'fails closed when the list never ends, and does not upload', () => {
+	const dir = setup( { list: fullPage( 0 ) } );
+	const r = run( dir, makeZip( dir ) );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /more than 1000 versions/ );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'POST' ) ) );
+} );
+
+test( 'fails with the Freemius message when the upload itself is refused', () => {
+	const dir = setup( { postCode: 402, post: { error: { type: 'PaymentRequired', message: 'Plan limit', code: 'payment_required' } } } );
+	const r = run( dir, makeZip( dir ) );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /upload failed with HTTP 402: PaymentRequired: Plan limit \(payment_required\)/ );
 } );

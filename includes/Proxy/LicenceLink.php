@@ -52,7 +52,7 @@ final class LicenceLink {
 
 		$token = SiteRegistration::get_site_token();
 		if ( '' === $token ) {
-			return new WP_Error( 'not_registered', __( 'This site is not connected to the Plume managed service yet.', 'plume' ) );
+			return SiteRegistration::not_registered_error();
 		}
 
 		$payload = [ 'install_id' => $install_id ];

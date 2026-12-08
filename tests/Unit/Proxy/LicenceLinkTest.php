@@ -63,6 +63,7 @@ class LicenceLinkTest extends TestCase {
 				\Mockery::on(
 					static function ( array $args ): bool {
 						return 'Bearer tok_123' === $args['headers']['Authorization']
+							&& 'application/json' === $args['headers']['Content-Type']
 							&& [
 								'install_id' => '777',
 								'license_id' => '888',

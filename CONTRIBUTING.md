@@ -89,17 +89,18 @@ Rules for Pro code:
 - Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
 - Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; removing or changing anything needs a new `Api::VERSION_MAJOR`. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
 - Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
-- Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code.
+- Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code. The free plugin may only link to `checkout.freemius.com`, and the guard allows that link.
 
-Freemius settings are read from `wp-config.php` until the live product exists. Use the sandbox product while developing, and never commit these values:
+The Pro build stamps the Freemius product id and public key into the release zip (`bin/build-pro.sh`). Both values are public by design. `plume-pro/includes/Licensing/Freemius.php` keeps them empty on purpose, so that no CI job or development site starts the SDK. To try the licence flow from source, put the product id and public key in your own `wp-config.php` and never commit them:
 
 ```php
 define( 'PLUME_PRO_FS_ID', '12345' );
-define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_...' );
-define( 'PLUME_PRO_FS_SECRET_KEY', 'sk_...' ); // Development only; turns on sandbox mode.
+define( 'PLUME_PRO_FS_PUBLIC_KEY', 'your public key' );
 ```
 
-Without them, Plume Pro still boots next to Plume AI but does not start the Freemius SDK. With them, the licence activation screen opens at `wp-admin/admin.php?page=plume-pro` (a page without a menu item), and after activation the Account page appears under the Plume AI menu.
+Freemius sandbox mode needs developer settings from the Freemius dashboard. They live only in your own `wp-config.php`. Never commit them, and never put them in an issue, a pull request or a commit message.
+
+Without these settings, Plume Pro still boots next to Plume AI but does not start the Freemius SDK. With them, the licence activation screen opens at `wp-admin/admin.php?page=plume-pro` (a page without a menu item), and after activation the Account page appears under the Plume AI menu.
 
 ## Running Checks Locally
 
@@ -154,7 +155,11 @@ bash bin/build-wporg.sh && bash bin/check-wporg-zip.sh dist/plume-*.zip
 bash bin/build-pro.sh
 ```
 
-`build-pro.sh` writes only to `dist-pro/`, so the Pro zip can never be attached to a GitHub release (whose asset glob is `dist/plume-*.zip`), and it fails if the zip contains anything that looks like a Freemius secret key.
+`build-pro.sh` writes only to `dist-pro/`, so the Pro zip can never be attached to a GitHub release (whose asset glob is `dist/plume-*.zip`). It stamps the Freemius product id and public key into the copy of `Freemius.php` that goes into the zip, and it fails if the stamp points moved, the SDK is missing from the zip, or a secret is present (anything that looks like a Freemius secret key). `tests/shell/build-pro.bats` covers this with a fake `composer`, so it needs no network:
+
+```bash
+bats tests/shell/build-pro.bats
+```
 
 ### E2E tests (Playwright)
 ```bash
@@ -218,7 +223,7 @@ When you open a PR against `main`, two workflows run:
 - E2E Playwright tests (runs on `ubuntu-latest` via wp-env)
 - PR screenshots: desktop and phone screenshots of changed screens, posted as a PR comment (review aid, never fails the PR; see "PR screenshots (review aid)" above)
 - PHP integration tests in two cells: `free` and `free+pro` (wp-env with the mappings above). The `free+pro` cell also checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
-- WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code
+- WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code, runs the shell tests for both zip scripts, and builds the stamped Plume Pro zip
 
 `ci.yml` also runs Plume Pro's PHPCS, its unit and contract tests, and the same tests against the latest released Plume AI.
 

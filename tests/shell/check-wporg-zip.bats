@@ -28,6 +28,14 @@ make_zip() {
   [[ "$output" == *"OK"* ]]
 }
 
+@test "passes a checkout.freemius.com link in code (the Upgrade page may link out)" {
+  printf '<?php\n$url = "https://checkout.freemius.com/product/47394/plan/1/?billing_cycle=monthly";\n' > "$WORK/plume/includes/link.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"OK"* ]]
+}
+
 @test "fails when the zip contains a plume-pro folder" {
   mkdir -p "$WORK/plume/plume-pro"
   printf 'x' > "$WORK/plume/plume-pro/readme.txt"

@@ -478,6 +478,10 @@ msgstr ""
 msgid "Plume AI - Write and Design could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint."
 msgstr ""
 
+#: includes/Proxy/SiteRegistration.php:290
+msgid "Plume AI - Write and Design is not available for this site. If you think this is a mistake, please contact Plume support."
+msgstr ""
+
 #: includes/Proxy/SiteRegistration.php:257
 msgid "Plume AI - Write and Design could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own."
 msgstr ""
@@ -2112,7 +2116,7 @@ msgid "If the site owner has turned on \"Share usage statistics with Plume\", th
 msgstr ""
 
 #: includes/Telemetry/PrivacyPolicy.php:70
-msgid "The site's IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but it is not recorded in the usage statistics."
+msgid "The site's IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics."
 msgstr ""
 
 #. translators: %s: link to the Plume privacy policy.

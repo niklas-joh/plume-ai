@@ -609,6 +609,77 @@ Do this on the dev Worker first, then on production.
    `test/fixtures/` for the reconciliation PR. Never commit a real email, name, IP address
    or site URL.
 
+## `POST /v1/licence/link` (Pro licence to managed credits)
+
+Lets a site that holds a valid Plume Pro licence on Freemius use the Pro credit
+allowance (`pro_managed`). **Off by default:** the route answers `503 not_enabled` until
+`FREEMIUS_LINK_ENABLED = "1"` and both `FREEMIUS_PRODUCT_ID` and `FREEMIUS_API_TOKEN` are
+set. Nothing in the plugin calls it yet.
+
+The site sends its Bearer token and `{ "install_id": "...", "license_id": "..." }` (the
+second is optional). The Worker trusts neither id:
+
+1. It reads the install from Freemius, asking for named fields only so the install's
+   secret key never reaches the Worker, and requires the product to be ours.
+2. The install's URL must be the site's registered URL, comparing host and path and
+   ignoring scheme, `www.`, port, case and a trailing slash. Registration proved the site
+   controls that URL. Without this, any registered site could name another buyer's
+   install id. The path counts because subdirectory sites on one host can have different
+   owners. An install Freemius does not have gets the same `403` as one on another site,
+   so install ids cannot be probed.
+3. It reads the install's licence and requires it to be ours, not cancelled, not past its
+   expiry (`expiration` null is lifetime) and marked production (`environment` 0). A
+   licence that does not say so is refused, and a sandbox licence counts only when
+   `FREEMIUS_ACCEPT_SANDBOX = "1"` (dev Worker). An expiry the Worker cannot read is a
+   `502`, never a downgrade, so a change in Freemius's date format cannot lower paying sites.
+4. A free site then becomes `pro_managed`. A `pro_byok` site, and a site with a
+   LemonSqueezy licence, keep their tier.
+
+Answers: `200 { linked, tier, reason? }` (`reason` says why a site was not linked:
+`install_inactive`, `no_licence`, `licence_expired`, `licence_cancelled`, `licence_sandbox`,
+`licence_environment_unknown`, `licence_not_found`, `licence_other_product`),
+`400 invalid_install_id`, `401`, `403 site_mismatch`, `409 licence_mismatch` (the plugin's
+licence id differs from Freemius's), `409 install_held`, `429 too_soon`, `502
+freemius_unavailable` or `licence_unreadable`, `503 not_enabled`.
+
+**Throttle.** About one check a minute per site, however it ends and whatever install id
+it names (`429` with `Retry-After`). It is the `LICENCE_LINK_LIMITER` rate limit binding,
+in memory at the edge with no KV writes (the account has few KV writes a day), so it is per
+location and slows a burst rather than capping it exactly. Unbound or failing means allow.
+
+**One install, one registration.** Credits are counted per site token, so an install
+should fund one registration. `freemius:install:{id}` holds the token. A second
+registration at the same address (http and https, with and without `www`) is refused with
+`409 install_held` while the first has checked in the current UTC month. A registration at
+a different address (the site moved domain), or one whose holder has not checked this
+month, takes the install over and the old holder falls back to free. Known limit: in the
+worst case two registrations at one address can each hold the install in alternate
+months, so an install can use up to two allowances a month. To release an install by hand,
+delete `freemius:install:{id}` and lower the old `site:` record. Two requests in the same
+instant can both pass. Only a free site, or one this route raised, takes an install.
+
+**Lowering.** A later check that finds the licence no longer valid lowers a site this
+check raised from free (`freemius.raised`), never a site that was already Pro, has a
+LemonSqueezy licence or is `pro_byok`. The site record is read again after the Freemius
+calls, but KV has no compare-and-set and a read can come from the edge cache for up to a
+minute, so a LemonSqueezy upgrade written from another location at the same moment can
+still be overwritten. Not lowered yet: a licence that expires, is cancelled or refunded
+while nobody checks; an install Freemius has deleted or moved to another address (the
+site gets `403 site_mismatch` and stays as it is); and a lifetime licence is never
+lowered. All three need the Freemius webhook handling or a regular check from the plugin.
+**Turning the flag off stops new links and checks; it does not lower sites that are
+already Pro.** Tiers freeze where they are.
+
+**Before turning the flag on** in an environment: `FREEMIUS_PRODUCT_ID` is 47394 on that
+Worker, the plugin checks regularly or the webhook lowers sites (the plugin does not call
+this route yet), a deliberate decision on whether lifetime licences get managed credits,
+and a plan for an `install_held` answer (the plugin should show it as "pending, contact
+support", not as an error).
+
+KV: a successful link is one site-record read, up to two reads and writes in
+`claimInstall`, a re-read and one write. A check that changes nothing is written at most
+once a month. Up to two Freemius API reads per check.
+
 ## `POST /v1/events`
 
 Opt-in product usage events from the plugin. A site only sends them after its owner

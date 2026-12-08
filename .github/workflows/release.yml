@@ -11,12 +11,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The owner reviews the release summary (a PR labelled release-pending, drafted by
+  # release-summary.yml) before a release. While one is open, this run does nothing,
+  # and the Worker deploy below is skipped with it. Merge or close that PR, then
+  # run this workflow again (or wait for the next schedule).
+  hold:
+    name: Release summary review
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+      pull-requests: read
+    outputs:
+      held: ${{ steps.check.outputs.held }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh api "repos/${GITHUB_REPOSITORY}/issues?labels=release-pending&state=open&per_page=20" \
+            --jq '[.[] | select(.pull_request)][0].number // empty')
+          if [[ -n "$pr" ]]; then
+            echo "::warning::Release held: the release summary in #${pr} is waiting for the owner."
+            echo "held=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "held=false" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
     name: Semantic release
     runs-on: ubuntu-latest
+    needs: hold
     # Skip the version-bump commit that semantic-release itself pushes back.
     # Without this guard the workflow would trigger itself in an infinite loop.
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    if: "needs.hold.outputs.held != 'true' && !contains(github.event.head_commit.message, '[skip ci]')"
     
     permissions:
       contents: write     # push tags + version-bump commit"

@@ -998,8 +998,11 @@ class ImagesModule {
 	 * Describe the configured image provider for the Images screen.
 	 *
 	 * @since 2.2.0
-	 * @return array{label: string, hasKey: bool} Brand name of the image provider and
-	 *                                            whether the site has its own key for it.
+	 * @since NEXT_VERSION Adds `providerPrompt`, what the screen needs to offer a link to
+	 *                     WordPress's Connectors screen.
+	 * @return array{label: string, hasKey: bool, providerPrompt: array{automatic: bool, show: bool, url: string}}
+	 *         Brand name of the image provider, whether the site has its own key for it, and
+	 *         whether to offer setting up an AI provider in WordPress.
 	 */
 	private static function image_provider_status(): array {
 		$settings = new ProviderSettings();
@@ -1013,8 +1016,9 @@ class ImagesModule {
 		$details  = self::image_provider_details( $settings, $factory, $slug );
 
 		return [
-			'label'  => $details['label'],
-			'hasKey' => $details['hasKey'],
+			'label'          => $details['label'],
+			'hasKey'         => $details['hasKey'],
+			'providerPrompt' => ProviderPrompt::data( $factory ),
 		];
 	}
 

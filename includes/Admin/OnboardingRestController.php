@@ -51,6 +51,7 @@ class OnboardingRestController {
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
+						'validate_callback' => 'rest_validate_request_arg',
 						'enum'              => [ 'openai', 'claude', 'gemini' ],
 					],
 					'api_keys'       => [
@@ -70,12 +71,14 @@ class OnboardingRestController {
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
+						'validate_callback' => 'rest_validate_request_arg',
 						'enum'              => [ 'openai', 'gemini' ],
 					],
 					'route'          => [
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_key',
+						'validate_callback' => 'rest_validate_request_arg',
 						'enum'              => [ 'managed', 'own_key', 'skipped', 'upgrade' ],
 					],
 				],

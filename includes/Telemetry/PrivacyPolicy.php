@@ -58,7 +58,7 @@ final class PrivacyPolicy {
 	 * server rather than "your" IP address, because this text is read by the site's visitors.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Usage statistics no longer include the site address.
+	 * @since NEXT_VERSION Usage statistics no longer include the site address. The IP sentence also mentions the network.
 	 * @since NEXT_VERSION Names the image route through the AI provider connected in WordPress.
 	 * @return string Paragraphs separated by blank lines.
 	 */
@@ -68,7 +68,7 @@ final class PrivacyPolicy {
 		$paragraphs = [
 			__( 'This site uses the Plume AI plugin. Content you submit to its AI features is sent to the AI provider chosen by the site owner and, when the site has no own API key, through the Plume managed service, which records usage statistics including this site\'s address unless the site owner turns off "Share managed-service request statistics". When the site owner has chosen to generate images through the AI provider connected in WordPress, the image description is sent to that provider with the credentials WordPress holds, and not through Plume.', 'plume' ),
 			__( 'If the site owner has turned on "Share usage statistics with Plume", the plugin also sends Plume usage statistics with a random install ID and without this site\'s address: versions, language and plan, which AI features and providers are used, and from which plugin screens, which suggested next steps and upgrade links are clicked, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume\'s Google Cloud project in the EU, where they are kept for up to 2 years.', 'plume' ),
-			__( 'The site\'s IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare\'s short-lived request logs, but it is not recorded in the usage statistics.', 'plume' ),
+			__( 'The site\'s IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare\'s short-lived request logs, but neither is recorded in the usage statistics.', 'plume' ),
 			sprintf(
 				/* translators: %s: link to the Plume privacy policy. */
 				__( 'More information: %s', 'plume' ),

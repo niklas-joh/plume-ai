@@ -36,12 +36,12 @@ final class ProCheckout {
 	/**
 	 * Whether the link is shown, unless PLUME_PRO_CHECKOUT says otherwise.
 	 *
-	 * Off until a Plume Pro licence raises the managed allowance, so nobody is sold an
-	 * add-on that adds nothing yet. A release turns it on by changing this one value.
+	 * On, since the owner chose to sell Plume Pro now. It stays a switch so that the link can
+	 * be taken down quickly, by a release or by a site, without touching the Upgrade screen.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const ENABLED = false;
+	public const ENABLED = true;
 
 	/**
 	 * Plume Pro's Freemius product id and the id of its plan, as they appear in a
@@ -59,9 +59,9 @@ final class ProCheckout {
 	/**
 	 * Whether the Plume Pro link should be shown and followed.
 	 *
-	 * A site can turn it on early, for example to try the sandbox, by defining
-	 * PLUME_PRO_CHECKOUT as true in wp-config.php, or with the `plume_pro_checkout_enabled`
-	 * filter. The constant is read first so that the filter still has the last word.
+	 * A site can turn it off by defining PLUME_PRO_CHECKOUT as false in wp-config.php, or with
+	 * the `plume_pro_checkout_enabled` filter. The constant is read first so that the filter
+	 * still has the last word.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool

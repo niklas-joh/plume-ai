@@ -134,7 +134,8 @@ class UpgradeRedirectTest extends TestCase {
 		);
 	}
 
-	public function test_pro_is_refused_while_the_link_is_off(): void {
+	public function test_pro_is_refused_when_the_link_is_switched_off(): void {
+		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( false );
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$_GET['plan'] = 'pro';
 		$this->expectExceptionMessage( 'wp_die:400' );
@@ -144,7 +145,6 @@ class UpgradeRedirectTest extends TestCase {
 	public function test_pro_redirects_to_the_freemius_checkout_with_nothing_about_the_site(): void {
 		$h = TelemetryHarness::install( [ 'plume_site_token' => 'tok' ] );
 		$h->consent_yes();
-		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( true );
 		Functions\when( 'get_locale' )->justReturn( 'en_US' );
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$_GET['plan'] = 'pro';

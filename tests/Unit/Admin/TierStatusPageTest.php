@@ -151,7 +151,7 @@ class TierStatusPageTest extends TestCase {
 
 	// ── Upgrade section — checkout URLs ──────────────────────────────────────
 
-	public function test_render_links_monthly_checkout_through_the_upgrade_redirect_for_free_tier(): void {
+	public function test_render_replaces_the_pro_managed_buttons_with_plume_pro_for_free_tier(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 1000 );
 
@@ -159,58 +159,52 @@ class TierStatusPageTest extends TestCase {
 		TierStatusPage::render();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'admin-post.php?action=plume_upgrade&plan=monthly&_wpnonce=nonce-plume_upgrade', $output );
-	}
-
-	public function test_render_links_annual_checkout_through_the_upgrade_redirect_for_free_tier(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'free', true, 1000 );
-
-		ob_start();
-		TierStatusPage::render();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'admin-post.php?action=plume_upgrade&plan=annual&_wpnonce=nonce-plume_upgrade', $output );
-	}
-
-	public function test_render_hides_the_plume_pro_card_while_the_link_is_off(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'free', true, 1000 );
-
-		ob_start();
-		TierStatusPage::render();
-		$output = ob_get_clean();
-
-		$this->assertStringNotContainsString( 'Plume Pro add-on', $output );
-		$this->assertStringNotContainsString( 'plan=pro', $output );
-	}
-
-	public function test_render_offers_plume_pro_through_the_upgrade_redirect_once_the_link_is_on(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'free', true, 1000 );
-		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( true );
-
-		ob_start();
-		TierStatusPage::render();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'Plume Pro add-on', $output );
+		$this->assertStringContainsString( 'Get Plume Pro', $output );
 		$this->assertStringContainsString( 'admin-post.php?action=plume_upgrade&plan=pro&_wpnonce=nonce-plume_upgrade', $output );
+		$this->assertStringNotContainsString( 'plan=monthly', $output );
+		$this->assertStringNotContainsString( 'plan=annual', $output );
+		$this->assertStringNotContainsString( 'Pro Managed', $output );
+		// The link goes through the redirect, so the checkout address is not in the page.
 		$this->assertStringNotContainsString( 'checkout.freemius.com', $output );
-		// Says what the add-on is, and makes no promise about credits.
+	}
+
+	public function test_render_hides_the_plume_pro_button_when_the_link_is_switched_off(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 1000 );
+		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( false );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Get Plume Pro', $output );
+		$this->assertStringNotContainsString( 'plan=pro', $output );
+		// The own-key route stays, so the card never ends up with no way forward.
+		$this->assertStringContainsString( 'Use your own API key', $output );
+	}
+
+	public function test_render_makes_no_promise_about_credits_for_plume_pro(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 1000 );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
 		$this->assertStringNotContainsString( 'managed credits', $output );
+		$this->assertStringNotContainsString( '500 credits', $output );
 	}
 
 	public function test_render_does_not_offer_plume_pro_to_a_pro_managed_site(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'pro_managed', true, 100000 );
-		Filters\add( 'plume_pro_checkout_enabled', '__return_true' );
 
 		ob_start();
 		TierStatusPage::render();
 		$output = ob_get_clean();
 
-		$this->assertStringNotContainsString( 'Plume Pro add-on', $output );
+		$this->assertStringNotContainsString( 'Get Plume Pro', $output );
+		$this->assertStringNotContainsString( 'plan=pro', $output );
 	}
 
 	public function test_render_offers_own_api_key_settings_link_instead_of_byok_checkout(): void {
@@ -284,7 +278,7 @@ class TierStatusPageTest extends TestCase {
 		$this->assertStringContainsString( 'No credit limit', $output );
 	}
 
-	public function test_render_upgrade_card_uses_credits_copy(): void {
+	public function test_render_upgrade_card_points_to_the_own_key_route_without_a_credit_limit(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 50 );
 
@@ -292,7 +286,6 @@ class TierStatusPageTest extends TestCase {
 		TierStatusPage::render();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( '500 credits/month', $output );
 		$this->assertStringContainsString( 'no credit limit', $output );
 	}
 

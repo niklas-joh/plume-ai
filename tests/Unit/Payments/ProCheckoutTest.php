@@ -23,13 +23,13 @@ class ProCheckoutTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_the_link_is_off_by_default(): void {
-		$this->assertFalse( ProCheckout::is_enabled() );
+	public function test_the_link_is_on_by_default(): void {
+		$this->assertTrue( ProCheckout::is_enabled() );
 	}
 
-	public function test_the_filter_can_turn_the_link_on(): void {
-		Filters\expectApplied( 'plume_pro_checkout_enabled' )->with( false )->andReturn( true );
-		$this->assertTrue( ProCheckout::is_enabled() );
+	public function test_the_filter_can_switch_the_link_off(): void {
+		Filters\expectApplied( 'plume_pro_checkout_enabled' )->with( true )->andReturn( false );
+		$this->assertFalse( ProCheckout::is_enabled() );
 	}
 
 	public function test_an_english_us_site_gets_the_dollar_checkout_verbatim(): void {

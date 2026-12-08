@@ -84,7 +84,7 @@ class TierStatusPage {
 	 * @since 1.2.0
 	 * @since 2.3.0 Uses the shared page header and screen layout, and adds a "Credits reset" row.
 	 * @since NEXT_VERSION Shows what this month produced on this site under the credits meter.
-	 * @since NEXT_VERSION Offers the Plume Pro add-on once its checkout link is on.
+	 * @since NEXT_VERSION Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -165,30 +165,18 @@ class TierStatusPage {
 					<?php if ( 'free' === $tier ) : ?>
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Pro Managed gives you 500 credits/month on the managed service and access to more models. Alternatively, enter your own API key in Settings — free on every plan — for no credit limit, billed directly by your provider.', 'plume' ); ?></p>
+						<p><?php esc_html_e( 'Plume Pro is a separate plugin that you install next to Plume AI. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider.', 'plume' ); ?></p>
 						<div class="plume-upgrade-actions">
-							<a href="<?php echo esc_url( UpgradeRedirect::url( 'monthly' ) ); ?>" class="button button-primary">
-								<?php esc_html_e( 'Pro Managed — Monthly', 'plume' ); ?>
+							<?php if ( ProCheckout::is_enabled() ) : ?>
+							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button button-primary">
+								<?php esc_html_e( 'Get Plume Pro', 'plume' ); ?>
 							</a>
-							<a href="<?php echo esc_url( UpgradeRedirect::url( 'annual' ) ); ?>" class="button button-primary">
-								<?php esc_html_e( 'Pro Managed — Annual', 'plume' ); ?>
-							</a>
+							<?php endif; ?>
 							<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>" class="button">
 								<?php esc_html_e( 'Use your own API key', 'plume' ); ?>
 							</a>
 						</div>
 					</div>
-					<?php if ( ProCheckout::is_enabled() ) : ?>
-					<div class="card plume-upgrade-card plume-upgrade-card--pro">
-						<h2><?php esc_html_e( 'Plume Pro add-on', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Plume Pro is a separate plugin that you install next to Plume AI. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Everything in Plume AI stays free and keeps working either way.', 'plume' ); ?></p>
-						<div class="plume-upgrade-actions">
-							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button">
-								<?php esc_html_e( 'Get Plume Pro', 'plume' ); ?>
-							</a>
-						</div>
-					</div>
-					<?php endif; ?>
 					<?php endif; ?>
 					<?php if ( 'free' !== $tier ) : ?>
 					<p>

@@ -31,6 +31,7 @@ Every feature works on every plan. Nothing is locked. Plans differ only in month
 
 * **Free**: a monthly allowance of credits on Claude Sonnet.
 * **Pro Managed**: a larger monthly allowance of credits plus access to larger, more capable models.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from the Upgrade screen in Plume AI. Everything above keeps working without it.
 * **Your own API key** (free, any plan): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 
 Current prices, credit amounts and available models are listed at [wpaimind.com](https://wpaimind.com/).
@@ -71,7 +72,7 @@ The statistics are used to find where setup or AI requests fail, which features 
 
 **The AI provider connected in WordPress**: when you choose Automatic for the image provider and WordPress 7.0 or later has an AI provider set up under Settings → Connectors, Plume asks WordPress to generate images and WordPress sends your image prompt to that provider, using the credentials WordPress holds. Plume never sees or stores those credentials, and the request does not go through the Plume managed service. To decide whether this is possible, Plume asks WordPress whether a provider can make images, and WordPress may then ask that provider for its list of models; no content of yours is part of that request, and Plume keeps the answer for five minutes. The provider's own terms and privacy policy apply, and they depend on which provider you connected. Plume installs no plugin and adds no provider. If you want to set one up, Plume's Images and Settings screens link to the Connectors screen, which offers providers from WordPress.org and installs one only when you ask.
 
-**Lemon Squeezy**: handles Pro checkout and payments. You only reach it by clicking an upgrade link, and payment details are never stored by the plugin. [Terms](https://www.lemonsqueezy.com/terms), [Privacy policy](https://www.lemonsqueezy.com/privacy).
+**Lemon Squeezy**: handles payments for existing Pro Managed subscriptions. The plugin no longer links to it, and payment details are never stored by the plugin. [Terms](https://www.lemonsqueezy.com/terms), [Privacy policy](https://www.lemonsqueezy.com/privacy).
 
 **Freemius** (`checkout.freemius.com`): handles the checkout for the separate Plume Pro add-on. You only reach it by following the Get Plume Pro link on the Upgrade screen, and Plume sends nothing about your site or your account with that link. Payment is handled by Freemius, and the plugin never stores payment details. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 

@@ -43,6 +43,7 @@ final class LicenceLink {
 	 * @param string $license_id Freemius licence id (digits only), or '' when the install has none.
 	 * @return array{linked: bool, tier: string, reason: string}|WP_Error The Worker's answer. `linked` is
 	 *         false, with a `reason`, when the licence does not currently grant the Pro allowance.
+	 *         `reason` is a machine code, not text to show an administrator.
 	 */
 	public static function link( string $install_id, string $license_id = '' ): array|WP_Error {
 		if ( 1 !== preg_match( '/^[1-9]\d{0,19}$/', $install_id ) || ( '' !== $license_id && 1 !== preg_match( '/^[1-9]\d{0,19}$/', $license_id ) ) ) {

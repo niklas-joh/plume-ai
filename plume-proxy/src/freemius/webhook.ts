@@ -361,7 +361,7 @@ export async function handleFreemiusWebhook(
  * Answers 502 when Freemius (or storage) failed for some install, after checking the rest, so
  * Freemius retries the event (it is safe to repeat). A licence date that cannot be read is
  * counted and answered 200, because a retry would fail the same way. Nothing is logged but
- * ids, the outcome and counts.
+ * ids, safe key names, the outcome and counts.
  *
  * @param {Env}                   env       Worker env.
  * @param {ExecutionContext|undefined} ctx  Execution context for the tier push.
@@ -419,9 +419,8 @@ async function reconcileEvent(
 		}
 		counts[ result.status ]++;
 		if ( result.status !== 'failed' && result.status !== 'no_site' && result.push ) {
-			const push = pushTierUpdate( result.push.site_url, result.push.secret, result.push.tier );
 			if ( ctx ) {
-				ctx.waitUntil( push );
+				ctx.waitUntil( pushTierUpdate( result.push.site_url, result.push.secret, result.push.tier ) );
 			}
 		}
 	}

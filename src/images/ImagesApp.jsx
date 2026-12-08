@@ -4,6 +4,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../shared/PageHeader';
 import Badge from '../shared/Badge';
 import Screen from '../shared/Screen';
+import ProviderPluginPrompt from '../shared/ProviderPluginPrompt';
 import PostListTable from '../shared/PostListTable';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import ImagesBadge from './ImagesBadge';
@@ -61,10 +62,11 @@ const IMAGES_AFTER_APPLY = {
  * ImagesWorkArea via OutOfCreditsNotice when a generation request fails,
  * not by gating the whole screen up front.
  *
- * Images are always generated with the site's own OpenAI or Gemini key, never
- * through the managed service. When that key is missing the screen says so up
- * front, because a first-time user would otherwise only find out from a failed
- * request.
+ * Images are generated with the site's own OpenAI or Gemini key, or with the AI
+ * provider connected in WordPress, never through the managed service. When the
+ * key is missing the screen says so up front, because a first-time user would
+ * otherwise only find out from a failed request. On WordPress 7.0 and later it
+ * also points at the Connectors screen, where a provider can be set up instead.
  *
  * The site Look is held here and shared through ImageLookContext, so an open
  * work area names the current Look without being remounted when it changes.
@@ -119,6 +121,20 @@ export default function ImagesApp() {
 							'Ask a site administrator to add one in Plume AI → Settings.',
 							'plume'
 						)
+					) }
+					{ imageProvider?.providerPrompt?.show && (
+						<>
+							<br />
+							<ProviderPluginPrompt
+								connectorsUrl={
+									imageProvider.providerPrompt.url
+								}
+								followUp={ __(
+									'Once it is connected, make sure Automatic is chosen as the Image Provider in Settings.',
+									'plume'
+								) }
+							/>
+						</>
 					) }
 				</Notice>
 			) }

@@ -41,6 +41,11 @@ class ImagesProviderSeamTest extends TestCase {
 				'get_current_user_id' => 7,
 				'__'                  => null,
 				'esc_html__'          => null,
+				// image_provider_status() also asks whether to offer the Connectors link.
+				// Not reached on a site without the AI Client, but a test run in a process
+				// that defines `wp_ai_client_prompt` would reach it.
+				'current_user_can'    => false,
+				'admin_url'           => static fn( string $path = '' ) => 'https://example.test/wp-admin/' . $path,
 			]
 		);
 	}
@@ -120,6 +125,8 @@ class ImagesProviderSeamTest extends TestCase {
 	 */
 	public function test_ai_client_refusal_is_surfaced(): void {
 		$this->store_image_provider( 'wp_ai' );
+		// The factory keeps core's answer in a transient; '0' is a kept "cannot serve an image".
+		Functions\when( 'get_transient' )->justReturn( '0' );
 
 		$response = ImagesModule::handle_generate( $this->request() );
 
@@ -267,5 +274,22 @@ class ImagesProviderSeamTest extends TestCase {
 
 		$this->assertSame( 'OpenAI', $status['label'] );
 		$this->assertTrue( $status['hasKey'] );
+	}
+
+	/**
+	 * The status carries what the Images screen needs to offer the Connectors link, and
+	 * says nothing is on offer on a site without the AI Client.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_status_carries_the_provider_prompt(): void {
+		$this->store_image_provider( 'gemini' );
+
+		$method = new \ReflectionMethod( ImagesModule::class, 'image_provider_status' );
+		$status = $method->invoke( null );
+
+		$this->assertArrayHasKey( 'providerPrompt', $status );
+		$this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $status['providerPrompt'] ) );
+		$this->assertFalse( $status['providerPrompt']['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
 	}
 }

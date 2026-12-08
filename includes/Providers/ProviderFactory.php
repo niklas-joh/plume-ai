@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\WordPressAi\Client;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 
@@ -45,6 +46,25 @@ class ProviderFactory {
 	 * @var string
 	 */
 	public const AI_CLIENT_SLUG = 'wp_ai';
+
+	/**
+	 * Transient holding whether the AI Client can serve an image: '1', '0', or absent.
+	 *
+	 * Removed by `uninstall.php`, which cannot load this class, so keep the literal there
+	 * in step.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const AI_CLIENT_IMAGE_TRANSIENT = 'plume_wp_ai_image_available';
+
+	/**
+	 * How long the availability answer is kept, in seconds.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_IMAGE_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
 	 * Provider slugs this factory can build natively, and the intended source of
@@ -192,11 +212,11 @@ class ProviderFactory {
 			return $stored;
 		}
 
-		// "Automatic" takes the AI Client only when it can actually serve an image.
-		// While ai_client_available() returns false, which is every site in this phase,
-		// this is Gemini. Note that this is the only row that can *produce* wp_ai; a
-		// literal wp_ai that is already stored falls through to the return below and is
-		// passed back unchanged, so make_ai_client_provider() is what stops it.
+		// "Automatic" takes the AI Client only when it can actually serve an image, and is
+		// Gemini otherwise, which is what most sites get because core ships no provider.
+		// Note that this is the only row that can *produce* wp_ai; a literal wp_ai that is
+		// already stored falls through to the return below and is passed back unchanged, so
+		// make_ai_client_provider() is what stops it when the AI Client cannot serve one.
 		if ( 'auto' === $stored ) {
 			return $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
 		}
@@ -231,35 +251,73 @@ class ProviderFactory {
 	/**
 	 * Whether the WordPress AI Client can serve a given capability on this site.
 	 *
-	 * Returns `false` unconditionally in this phase, and performs no
-	 * `function_exists()` test, which is what keeps this change free of any dependency
-	 * on the AI Client. While it returns `false`, **no site routes to `wp_ai` through
-	 * "Automatic"**.
+	 * Only `'image'` can be served: the AI Client provider is images only, so any other
+	 * capability answers `false`. This is the one switch for the route. `resolve_image_slug()`
+	 * asks it to decide what "Automatic" means, and `make_ai_client_provider()` asks it
+	 * again before building the provider, so a stored `wp_ai` cannot bypass it.
 	 *
-	 * That is not the same as "no site can reach the AI Client slug". A literal `wp_ai`
-	 * stored in `plume_image_provider` is returned by `resolve_image_slug()` unchanged,
-	 * and it can be stored, because `OnboardingRestController`'s `image_provider`
-	 * argument pairs an `enum` with a `sanitize_callback`, which disables the enum
-	 * (issue #1272). `make_ai_client_provider()` is therefore the thing that has to
-	 * stop such a site, and the slice that gives it a real provider to return must
-	 * guard it with this method rather than assume this method is the only gate.
+	 * **The answer is kept in a transient for five minutes, and that is the point of it.**
+	 * `Client::is_available()` ends in core's model directory, which for an API based
+	 * provider sends a model-list request to the provider the site connected, cached
+	 * only in the object cache. Without a persistent object cache that cache lives for
+	 * one request, so an uncached check can cost a provider round trip (a few seconds)
+	 * on every admin screen that resolves the image route. Both answers are kept, so an
+	 * owner who has just connected a provider can wait up to five minutes for "Automatic"
+	 * to start using it, and meanwhile keeps the Gemini route it had before.
+	 * `Client::generate_image()` still asks the uncached question itself, so a stale yes
+	 * can never reach a paid call.
 	 *
 	 * `protected` so the test suite can subclass it and return `true` to exercise the
-	 * routing rows that need it. That avoids a constructor change, which would ripple
-	 * through every call site, and avoids injecting a dependency for a method whose
-	 * body is one `return` today.
-	 *
-	 * The phase that adds the adapter replaces this body with the AI Client's own
-	 * capability check and keeps the signature, so those test subclasses keep working.
+	 * routing rows that need it, without a constructor change.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $capability Capability to test: 'image' or 'text'. Unused until the
-	 *                           adapter exists, and kept so that phase replaces a body
-	 *                           rather than a signature.
+	 * @param string $capability Capability to test: 'image' or 'text'.
 	 * @return bool
 	 */
-	protected function ai_client_available( string $capability ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Kept so the next phase replaces a body, not a signature.
-		return false;
+	protected function ai_client_available( string $capability ): bool {
+		if ( 'image' !== $capability ) {
+			return false;
+		}
+
+		$cached = get_transient( self::AI_CLIENT_IMAGE_TRANSIENT );
+
+		if ( '1' === $cached || '0' === $cached ) {
+			return '1' === $cached;
+		}
+
+		$available = $this->probe_ai_client_image();
+
+		set_transient( self::AI_CLIENT_IMAGE_TRANSIENT, $available ? '1' : '0', self::AI_CLIENT_IMAGE_TTL );
+
+		return $available;
+	}
+
+	/**
+	 * Whether this site has core's AI Client at all, which means WordPress 7.0 or later.
+	 *
+	 * Says nothing about a provider being set up, so it never asks one anything and is
+	 * free to call. Public and not `final`, so the tests can subclass it rather than
+	 * define the global function, which would outlive the test.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function ai_client_present(): bool {
+		return function_exists( 'wp_ai_client_prompt' );
+	}
+
+	/**
+	 * Ask core, uncached, whether the AI Client can generate an image.
+	 *
+	 * Its own method so the tests can answer for core without defining a global function
+	 * that would outlive the test. Only `ai_client_available()` should call it, because the
+	 * answer can cost a request to the site's provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	protected function probe_ai_client_image(): bool {
+		return Client::is_available();
 	}
 
 	/**

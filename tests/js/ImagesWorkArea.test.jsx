@@ -189,6 +189,67 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			'All image generation requests failed.'
 		);
 	} );
+
+	/** Types a prompt and presses Generate, as the person would. */
+	const generate = async () => {
+		await act( async () => {
+			root.render(
+				<ImagesWorkArea
+					post={ POST }
+					onClose={ jest.fn() }
+					onUpdate={ jest.fn() }
+				/>
+			);
+		} );
+		const textarea = container.querySelector( '.plume-prompt-input' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( textarea, 'A sunset over mountains' );
+			textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+		const button = Array.from( container.querySelectorAll( 'button' ) ).find(
+			( b ) => b.textContent.includes( 'Generate' )
+		);
+		await act( async () => {
+			button.click();
+		} );
+	};
+
+	it( 'shows the minutes left for the hourly image limit, not the out-of-credits notice', async () => {
+		// Exactly the body the server sends: apiFetch rejects with the body only, so
+		// there is no top-level `status` for isOutOfCreditsError() to read.
+		apiFetch.mockRejectedValue( {
+			error: 'You have reached your hourly limit for AI images. Please try again later.',
+			message: 'You have reached your hourly limit for AI images. Please try again later.',
+			code: 'ai_client_images_throttled',
+			retry_after: 1380,
+		} );
+
+		await generate();
+
+		expect(
+			container.querySelector( '.plume-out-of-credits-banner' )
+		).toBeNull();
+		expect( container.querySelector( '.plume-work-error' ).textContent ).toBe(
+			'You have reached the hourly limit for AI images. This does not use your Plume credits. You can make more images in about 23 minutes.'
+		);
+	} );
+
+	it( 'shows the server note about the image shape beside the images', async () => {
+		apiFetch.mockResolvedValue( {
+			images: [ { draft_id: 'a'.repeat( 32 ), url: 'http://example.test/a.png' } ],
+			notice: 'The AI provider connected in WordPress chooses its own image shape, so this image may not be 16:9.',
+		} );
+
+		await generate();
+
+		expect( container.querySelector( '.plume-images-note' ).textContent ).toBe(
+			'The AI provider connected in WordPress chooses its own image shape, so this image may not be 16:9.'
+		);
+	} );
 } );
 
 const DRAFT_A = 'a'.repeat( 32 );

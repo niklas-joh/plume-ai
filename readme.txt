@@ -14,7 +14,7 @@ AI-powered writing, image generation, and content design tools for WordPress.
 
 Plume AI brings an AI writing and design assistant into your WordPress dashboard and block editor. Draft posts, polish copy, write SEO metadata and create featured images without leaving WordPress or copying text between tabs.
 
-Chat, the Post generator and AI SEO work out of the box with no API key. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key.
+Chat, the Post generator and AI SEO work out of the box with no API key. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
 
 = What you can do =
 
@@ -22,12 +22,12 @@ Chat, the Post generator and AI SEO work out of the box with no API key. Or conn
 * **Post generator**: describe a post, pick a tone and length, and get a full draft ready to edit.
 * **Editor sidebar**: chat about the post you are editing, rewrite, shorten or expand a block, and check a quick SEO checklist without leaving the block editor.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
-* **AI images**: create a featured image from a text prompt and set it in one click (needs your own OpenAI or Gemini API key).
+* **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).
 * **Usage dashboard**: see how many credits you have used this month.
 
 = Plans =
 
-Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. AI images always use your own OpenAI or Gemini key, on any plan.
+Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, on any plan. Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet.
 * **Pro Managed**: a larger monthly allowance of credits plus access to larger, more capable models.
@@ -45,7 +45,7 @@ Current prices, credit amounts and available models are listed at [wpaimind.com]
 
 Plume AI connects to the following services. Nothing is sent until you use an AI feature, finish the setup wizard or turn on usage sharing.
 
-**Plume managed service** (`plume-proxy.plumewp.workers.dev`). Used for Chat, the Post generator and AI SEO when no API key of your own is set. The first time you use one of these (or finish the setup wizard with the managed option), it receives your site URL to register the site and assign its plan. With each request, it receives your prompt and the content you send (including a small copy of the post's featured image when AI SEO writes its alt text), forwards it to the AI provider for the model you chose and returns the response. Message content is not stored beyond the request. For each request and registration attempt, the service also records usage statistics: your site's domain (including any path in the site URL, recorded only for successful registrations and for requests from registered sites), your plan, the feature used and the plugin screen it was used from (for example the editor sidebar or the Chat screen), the AI provider and model, token counts, credits used, response time, and whether the request succeeded or failed. Registration attempts that fail (an invalid challenge, too many attempts, or a failed verification) record no domain. A failed verification records only a short hashed reference derived from the site URL (the first 12 characters of its SHA-256 hash, called `site_ref`) and the failure reason. Prompts, responses, API keys and user details are never part of these statistics. Your IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but it is not recorded in the usage statistics. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and understand usage to improve the product. They are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. You can turn these statistics off with "Share managed-service request statistics" in Plume AI → Settings → Features. The setting applies to requests and registrations from the moment you turn it off; statistics already recorded (for example from the site's first registration) are kept as described above. Credit counting continues, because the service still needs it to apply your plan's limits. Site records needed to run the service are kept while the site stays registered. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
+**Plume managed service** (`plume-proxy.plumewp.workers.dev`). Used for Chat, the Post generator and AI SEO when no API key of your own is set. The first time you use one of these (or finish the setup wizard with the managed option), it receives your site URL to register the site and assign its plan. With each request, it receives your prompt and the content you send (including a small copy of the post's featured image when AI SEO writes its alt text), forwards it to the AI provider for the model you chose and returns the response. Message content is not stored beyond the request. For each request and registration attempt, the service also records usage statistics: your site's domain (including any path in the site URL, recorded only for successful registrations and for requests from registered sites), your plan, the feature used and the plugin screen it was used from (for example the editor sidebar or the Chat screen), the AI provider and model, token counts, credits used, response time, and whether the request succeeded or failed. Registration attempts that fail (an invalid challenge, too many attempts, a failed verification or a site the service declines) record no domain. A failed verification, or a registration from a site the service declines, records only a short hashed reference derived from the site URL (the first 12 characters of its SHA-256 hash, called `site_ref`) and the failure reason or the outcome. Prompts, responses, API keys and user details are never part of these statistics. Your IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and understand usage to improve the product. They are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. You can turn these statistics off with "Share managed-service request statistics" in Plume AI → Settings → Features. The setting applies to requests and registrations from the moment you turn it off; statistics already recorded (for example from the site's first registration) are kept as described above. Credit counting continues, because the service still needs it to apply your plan's limits. Site records needed to run the service are kept while the site stays registered. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
 
 **Plume usage statistics (optional)** (`plume-proxy.plumewp.workers.dev/v1/events`). Only when you choose "Share statistics" during setup or on the Plume dashboard, or turn on "Share usage statistics with Plume" in Plume AI → Settings → Features.
 
@@ -59,7 +59,7 @@ The plugin then sends, about once an hour in the background, statistics with a r
 * a daily check-in, and deactivation;
 * for each AI request: the time, feature and the plugin screen it was used from, provider, a known model name (custom and Ollama models are sent as "custom"), whether it used the managed service, your own key or Ollama, success or a fixed error category, HTTP status, response time, retry count, token or image counts, and a random ID per request group. Token counts for managed-service requests are left out while "Share managed-service request statistics" is off.
 
-Prompts, content, post titles, API keys, user names, email addresses and error messages are never sent. **The statistics do not include your site address, and Plume does not combine them with the managed service's records for your site.** The managed service itself still receives your site address to register the site and provide the service (see above). Your IP address is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but it is not recorded in the usage statistics.
+Prompts, content, post titles, API keys, user names, email addresses and error messages are never sent. **The statistics do not include your site address, and Plume does not combine them with the managed service's records for your site.** The managed service itself still receives your site address to register the site and provide the service (see above). Your IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics.
 
 The statistics are used to find where setup or AI requests fail, which features are used and how installs use Plume over time. They are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Turning sharing off stops sending immediately and deletes the install ID and any statistics not yet sent; statistics already sent are kept. [Privacy policy](https://wpaimind.com/privacy-policy).
 
@@ -68,6 +68,8 @@ The statistics are used to find where setup or AI requests fail, which features 
 **OpenAI**: receives your prompts and content when you use an OpenAI model, and your image prompts when OpenAI is your image provider (sent directly with your own key). When OpenAI is the default AI provider or the image provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture, directly with your own key or through the managed service. [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
 
 **Google Gemini**: receives your prompts and content when you use a Gemini model, and your image prompts when Gemini is your image provider (sent directly with your own key). When Gemini is the default AI provider or the image provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture, directly with your own key or through the managed service. [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
+
+**The AI provider connected in WordPress**: when you choose Automatic for the image provider and WordPress 7.0 or later has an AI provider set up under Settings → Connectors, Plume asks WordPress to generate images and WordPress sends your image prompt to that provider, using the credentials WordPress holds. Plume never sees or stores those credentials, and the request does not go through the Plume managed service. To decide whether this is possible, Plume asks WordPress whether a provider can make images, and WordPress may then ask that provider for its list of models; no content of yours is part of that request, and Plume keeps the answer for five minutes. The provider's own terms and privacy policy apply, and they depend on which provider you connected. Plume installs no plugin and adds no provider. If you want to set one up, Plume's Images and Settings screens link to the Connectors screen, which offers providers from WordPress.org and installs one only when you ask.
 
 **Lemon Squeezy**: handles Pro checkout and payments. You only reach it by clicking an upgrade link, and payment details are never stored by the plugin. [Terms](https://www.lemonsqueezy.com/terms), [Privacy policy](https://www.lemonsqueezy.com/privacy).
 
@@ -78,7 +80,7 @@ The statistics are used to find where setup or AI requests fail, which features 
 1. In your WordPress admin, go to **Plugins → Add New Plugin** and search for **Plume AI**.
 2. Click **Install Now**, then **Activate**.
 3. Open **Plume AI** in the admin menu and start with Chat, the Post generator or SEO. No API key needed.
-4. Optional: under **Plume AI → Settings**, add your own Anthropic, OpenAI or Gemini API key, or your Ollama server URL. AI images need an OpenAI or Gemini key.
+4. Optional: under **Plume AI → Settings**, add your own Anthropic, OpenAI or Gemini API key, or your Ollama server URL. AI images need an OpenAI or Gemini key, or on WordPress 7.0 and later an AI provider set up under Settings → Connectors, with Automatic chosen as the Image Provider.
 
 To install manually, upload the `plume` folder to `/wp-content/plugins/` and activate it from the **Plugins** screen.
 
@@ -86,7 +88,7 @@ To install manually, upload the `plume` folder to `/wp-content/plugins/` and act
 
 = Do I need an API key? =
 
-Not for Chat, the Post generator or AI SEO. Without a key, those requests go through the Plume managed service using your plan's monthly credits. AI images need your own OpenAI or Gemini key. Adding your own key is free on any plan and removes the credit limit.
+Not for Chat, the Post generator or AI SEO. Without a key, those requests go through the Plume managed service using your plan's monthly credits. AI images need your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later. Adding your own key is free on any plan and removes the credit limit.
 
 = What is a credit? =
 
@@ -102,7 +104,7 @@ Yes. Keys are encrypted (AES-256-CBC) in your WordPress database and only sent t
 
 = Is Plume AI GDPR-compliant? =
 
-Content you submit is sent to the AI provider you choose, and, if you have no API key, through the Plume managed service (see External services). You are responsible for making sure this suits your data protection obligations. Consider listing the Plume privacy policy and your provider's data processing terms in your own privacy documentation. Ollama keeps everything on your own server. Usage sharing is optional, off until you say yes, does not include your site address or content, and can be turned off at any time with "Share usage statistics with Plume" under Settings → Features; Plume adds suggested text to Settings → Privacy for your privacy policy.
+Content you submit is sent to the AI provider you choose, and, if you have no API key, through the Plume managed service (see External services). If you choose Automatic for images and WordPress has an AI provider connected, your image prompts go to that provider through WordPress instead. You are responsible for making sure this suits your data protection obligations. Consider listing the Plume privacy policy and your provider's data processing terms in your own privacy documentation. Ollama keeps everything on your own server. Usage sharing is optional, off until you say yes, does not include your site address or content, and can be turned off at any time with "Share usage statistics with Plume" under Settings → Features; Plume adds suggested text to Settings → Privacy for your privacy policy.
 
 = Who can use the AI features? =
 
@@ -118,7 +120,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 2. The chat assistant with quick actions and model selection.
 3. The post generator: describe your post, choose tone and length, get a full draft.
 4. AI SEO: see which posts are missing metadata and generate it in one click.
-5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key.
+5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key, or an AI provider connected in WordPress.
 6. Settings: choose your default AI and image providers, or add your own API keys.
 
 == Changelog ==

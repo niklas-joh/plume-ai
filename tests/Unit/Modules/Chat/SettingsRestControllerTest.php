@@ -22,6 +22,10 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'get_transient' )->justReturn( false );
         // get_settings() reports Telemetry::is_available(), which reads the environment type.
         Functions\when( 'wp_get_environment_type' )->justReturn( 'production' );
+        // get_settings() also reports `image_route`, which asks whether the person can open
+        // the Connectors screen. Only reached on a site with the AI Client.
+        Functions\when( 'current_user_can' )->justReturn( false );
+        Functions\when( 'admin_url' )->alias( static fn( $path = '' ) => 'https://example.test/wp-admin/' . $path );
     }
     protected function tearDown(): void { Telemetry::reset(); Monkey\tearDown(); parent::tearDown(); }
 
@@ -241,6 +245,30 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertNotContains( 'chat', $enabled );
         $this->assertContains( 'images', $enabled );
         $this->assertContains( 'generator', $enabled );
+    }
+
+    // ── GET /settings — image_route field ─────────────────────────────────────
+
+    /**
+     * The Settings screen decides on Automatic and the Connectors link from `image_route`.
+     * Without the AI Client nothing is on offer, and the stored choice is not asked about.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_get_settings_reports_image_route(): void {
+        Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_post_types' )->justReturn( [] );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
+        $controller = $this->make_controller_with_tier( 'free' );
+
+        $route = $controller->get_settings( new \WP_REST_Request() )->data['image_route'];
+
+        $this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $route ) );
+        $this->assertFalse( $route['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
+        $this->assertFalse( $route['show'] );
+        $this->assertSame( '', $route['url'] );
     }
 
     // ── GET /settings — is_paid field ─────────────────────────────────────────

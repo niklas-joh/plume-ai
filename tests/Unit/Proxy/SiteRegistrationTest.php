@@ -183,6 +183,7 @@ class SiteRegistrationTest extends TestCase {
 			'tls_error'          => [ 'tls_error', 'certificate' ],
 			'http_unauthorized'  => [ 'http_unauthorized', 'login wall' ],
 			'http_forbidden'     => [ 'http_forbidden', 'firewall' ],
+			'site_blocked'       => [ 'site_blocked', 'not available for this site' ],
 		];
 	}
 
@@ -230,6 +231,50 @@ class SiteRegistrationTest extends TestCase {
 		$this->assertTrue( $data['permanent'] );
 		$this->assertSame( $reason, $data['reason'] );
 		$this->assertStringContainsString( $expected_substring, $result->get_error_message() );
+	}
+
+	/**
+	 * A refused site sees the plugin's own copy, never the Worker's error text,
+	 * and the reason literal matches the one the Worker sends.
+	 */
+	public function test_register_never_shows_worker_text_for_a_refused_site(): void {
+		$challenge = str_repeat( 'c', 64 );
+
+		Functions\when( 'wp_remote_get' )->justReturn( [] );
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'wp_remote_post' )->justReturn( [] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'wp_remote_retrieve_body' )->alias(
+			( function () use ( $challenge ) {
+				$calls = 0;
+				return function () use ( $challenge, &$calls ): string {
+					++$calls;
+					return 1 === $calls
+						? '{"challenge":"' . $challenge . '"}'
+						: '{"error":"Registration refused","reason":"site_blocked"}';
+				};
+			} )()
+		);
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'home_url' )->justReturn( 'https://mysite.example.com' );
+		Functions\when( 'wp_json_encode' )->alias( fn( $d ) => json_encode( $d ) );
+		Functions\when( '__' )->returnArg();
+
+		$callNum = 0;
+		Functions\when( 'wp_remote_retrieve_response_code' )->alias(
+			function () use ( &$callNum ): int {
+				++$callNum;
+				return 1 === $callNum ? 200 : 403;
+			}
+		);
+
+		$result = SiteRegistration::register();
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'site_unreachable', $result->get_error_code() );
+		$this->assertStringNotContainsString( 'Registration refused', $result->get_error_message() );
+		$this->assertSame( 'site_blocked', $result->get_error_data()['reason'] );
 	}
 
 	/**

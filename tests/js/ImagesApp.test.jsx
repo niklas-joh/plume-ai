@@ -123,6 +123,68 @@ describe( 'ImagesApp', () => {
 			expect( notice.textContent ).toContain( 'Ask a site administrator' );
 		} );
 
+		it( 'offers to set up a provider in Connectors when the server says to', async () => {
+			global.window.plumeData = {
+				imageProvider: {
+					label: 'Gemini',
+					hasKey: false,
+					providerPrompt: {
+						automatic: true,
+						show: true,
+						url: 'https://example.test/wp-admin/options-connectors.php',
+					},
+				},
+				settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
+			};
+
+			await act( async () => {
+				root.render( <ImagesApp /> );
+			} );
+
+			const prompt = container.querySelector( '.plume-provider-prompt' );
+			expect( prompt ).not.toBeNull();
+			expect( prompt.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+				'https://example.test/wp-admin/options-connectors.php'
+			);
+			expect( prompt.textContent ).toContain( 'Automatic' );
+			// Images are free on every plan, so the prompt never talks about Plume's.
+			expect( prompt.textContent ).not.toMatch( /credit|plan|upgrade|subscribe/i );
+		} );
+
+		it( 'shows no provider prompt when the server does not ask for one', async () => {
+			global.window.plumeData = {
+				imageProvider: {
+					label: 'Gemini',
+					hasKey: false,
+					providerPrompt: { automatic: false, show: false, url: '' },
+				},
+				settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
+			};
+
+			await act( async () => {
+				root.render( <ImagesApp /> );
+			} );
+
+			expect( container.querySelector( '[role="alert"]' ) ).not.toBeNull();
+			expect( container.querySelector( '.plume-provider-prompt' ) ).toBeNull();
+		} );
+
+		it( 'shows no provider prompt when there is no key problem to solve', async () => {
+			global.window.plumeData = {
+				imageProvider: {
+					label: 'Gemini',
+					hasKey: true,
+					providerPrompt: { automatic: true, show: true, url: 'https://example.test/c' },
+				},
+			};
+
+			await act( async () => {
+				root.render( <ImagesApp /> );
+			} );
+
+			expect( container.querySelector( '.plume-provider-prompt' ) ).toBeNull();
+		} );
+
 		it( 'shows no notice when the key is configured', async () => {
 			global.window.plumeData = {
 				imageProvider: { label: 'Gemini', hasKey: true },

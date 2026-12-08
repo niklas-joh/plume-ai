@@ -9,6 +9,7 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
+import ProviderPluginPrompt from '../../shared/ProviderPluginPrompt';
 
 // `envVar` mirrors ProviderSettings::ENV_VARS.
 const API_KEY_PROVIDERS = [
@@ -31,6 +32,17 @@ const IMAGE_PROVIDER_OPTIONS = [
 	{ value: 'openai', label: 'OpenAI (GPT Image)' },
 	{ value: 'gemini', label: 'Google Gemini' },
 ];
+
+const IMAGE_PROVIDER_AUTO = 'auto';
+
+// "Automatic" uses the AI provider connected in WordPress 7.0 and later, and Gemini with
+// your own key otherwise. Offered only where the site has the AI Client (the server says so
+// in `image_route.automatic`), or when it is already the saved choice, so a stored
+// `auto` never disappears from the select on a reload.
+const automaticImageOption = () => ( {
+	value: IMAGE_PROVIDER_AUTO,
+	label: __( 'Automatic (AI provider connected in WordPress)', 'plume' ),
+} );
 
 /**
  * Settings tab for configuring AI providers, API keys, and the Ollama endpoint.
@@ -61,6 +73,13 @@ const IMAGE_PROVIDER_OPTIONS = [
 export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const apiKeys = settings?.api_keys ?? {};
 	const keySources = settings?.api_key_sources ?? {};
+	const imageRoute = settings?.image_route ?? {};
+	const imageProviderValue = settings?.image_provider ?? '';
+	const automaticImages = imageProviderValue === IMAGE_PROVIDER_AUTO;
+	const imageProviderOptions =
+		imageRoute.automatic || automaticImages
+			? [ ...IMAGE_PROVIDER_OPTIONS, automaticImageOption() ]
+			: IMAGE_PROVIDER_OPTIONS;
 	const [ dirty, setDirty ] = useState( {} ); // { [provider]: string }
 	// Local mask overrides: after a save, store '••••••' here so the plaintext
 	// never lingers in shared settings state between re-renders.
@@ -303,15 +322,38 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 
 					<SelectControl
 						label={ __( 'Image Provider', 'plume' ) }
-						options={ IMAGE_PROVIDER_OPTIONS }
-						value={ settings?.image_provider ?? '' }
+						options={ imageProviderOptions }
+						value={ imageProviderValue }
 						onChange={ ( val ) =>
 							saveSettings( { image_provider: val } )
 						}
-						help={ __(
-							'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your API key for this provider, or the Plume service, and counts as an SEO request.',
-							'plume'
-						) }
+						help={
+							automaticImages ? (
+								<>
+									{ __(
+										'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is still described with Gemini, using your API key or the Plume service, and counts as an SEO request.',
+										'plume'
+									) }
+									{ imageRoute.show && (
+										<>
+											<br />
+											<ProviderPluginPrompt
+												connectorsUrl={ imageRoute.url }
+												lead={ __(
+													'Not set up yet? WordPress can connect an AI provider such as OpenAI or Google for you.',
+													'plume'
+												) }
+											/>
+										</>
+									) }
+								</>
+							) : (
+								__(
+									'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your API key for this provider, or the Plume service, and counts as an SEO request.',
+									'plume'
+								)
+							)
+						}
 						__nextHasNoMarginBottom
 					/>
 				</fieldset>

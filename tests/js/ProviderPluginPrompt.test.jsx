@@ -74,4 +74,15 @@ describe( 'ProviderPluginPrompt', () => {
 		expect( container.textContent ).toContain( 'Not set up yet?' );
 		expect( container.textContent ).not.toContain( 'No key to hand?' );
 	} );
+
+	it( 'renders both a custom lead and a followUp', async () => {
+		await mount( {
+			connectorsUrl: 'https://example.test/c',
+			lead: 'Not set up yet?',
+			followUp: 'Choose Automatic.',
+		} );
+
+		expect( container.textContent ).toContain( 'Not set up yet?' );
+		expect( container.textContent ).toContain( 'Choose Automatic.' );
+	} );
 } );

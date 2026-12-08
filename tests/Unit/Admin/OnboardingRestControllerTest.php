@@ -63,6 +63,7 @@ class OnboardingRestControllerTest extends TestCase {
 		foreach ( [ 'provider', 'image_provider', 'route' ] as $name ) {
 			$this->assertArrayHasKey( 'enum', $args[ $name ], $name );
 			$this->assertSame( 'rest_validate_request_arg', $args[ $name ]['validate_callback'] ?? null, $name );
+			$this->assertArrayHasKey( 'sanitize_callback', $args[ $name ], $name );
 		}
 	}
 

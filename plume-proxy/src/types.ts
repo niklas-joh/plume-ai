@@ -45,6 +45,13 @@ export interface Env {
 	 */
 	REGISTRATION_IP_LIMITER?: RateLimit;
 	/**
+	 * Limiter for `POST /v1/licence/link`, keyed on the site token: one check a minute.
+	 * Optional: absent or failing means allow.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	LICENCE_LINK_LIMITER?: RateLimit;
+	/**
 	 * Burst limiter for site registration, keyed on scope and network (ASN). Optional: absent or failing means allow.
 	 */
 	REGISTRATION_ASN_LIMITER?: RateLimit;
@@ -126,6 +133,14 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	FREEMIUS_ACCEPT_SANDBOX?: string;
+	/**
+	 * `'1'` turns on `POST /v1/licence/link`, which lets a site with a valid Freemius
+	 * licence hold the Pro tier. Absent or anything else: the route answers 503 and
+	 * nothing changes.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_LINK_ENABLED?: string;
 }
 
 /** Tiers handled by this proxy (rate-limited and counted). */
@@ -145,6 +160,23 @@ export interface SiteRecord {
 	 * existed) still decode; the Worker treats absent secrets as "no push".
 	 */
 	tier_sync_secret?: string;
+	/**
+	 * Last check of this site's Freemius install by `POST /v1/licence/link`. Absent for
+	 * a site that never asked.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	freemius?: {
+		install_id: string;
+		/** Licence the install held when last checked; null when it held none. */
+		license_id: string | null;
+		/** True when that check found a valid licence. */
+		linked: boolean;
+		/** True when that check raised the site from free, so a later check may lower it again. */
+		raised: boolean;
+		/** Milliseconds since the epoch of the last write, which happens when something changed or once a month. */
+		checked_at: number;
+	};
 }
 
 export interface LicenceRecord {

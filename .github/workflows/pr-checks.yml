@@ -74,6 +74,7 @@ jobs:
             autofix:
               - '.github/scripts/autofix-status*'
               - '.github/scripts/merge-gate*'
+              - '.github/scripts/freemius-upload*'
             readme_changelog:
               - 'bin/readme-changelog*'
               - '.releaserc.json'
@@ -98,6 +99,9 @@ jobs:
 
       - name: Run merge-gate tests
         run: node --test .github/scripts/merge-gate.test.mjs
+
+      - name: Run Freemius upload script tests
+        run: node --test .github/scripts/freemius-upload.test.mjs
 
   # ── readme.txt changelog script unit tests (dependency-free, seconds) ────
   readme-changelog-tests:

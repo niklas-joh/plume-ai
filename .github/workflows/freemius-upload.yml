@@ -1,0 +1,91 @@
+name: Upload Pro zip to Freemius
+
+# Uploads the Plume Pro zip from a release to Freemius as an UNRELEASED version.
+# Nobody can download it until the owner sets it to Released in the Freemius dashboard.
+#
+# Manual only. It never runs by itself and never starts a release: it reads the zip that
+# release.yml already built (the 30 day `plume-pro-zip` artifact). The job waits for the
+# owner's approval on the `freemius` environment before it can read FREEMIUS_DEPLOY_TOKEN.
+# Policy: RELEASING.md, "Plume Pro zip".
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'release.yml run to take the zip from (leave empty for the latest one that made a Pro zip)'
+        required: false
+        type: string
+
+concurrency:
+  group: freemius-upload
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload to Freemius (unreleased)
+    # The approval is the environment's required reviewer. Only main may start this, so a
+    # branch cannot swap in a different script.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: freemius
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Find the release run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RUN_ID" && ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::run_id must be a number."
+            exit 1
+          fi
+          if [[ -n "$RUN_ID" ]]; then
+            candidates="$RUN_ID"
+          else
+            candidates=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[].id')
+          fi
+          for id in $candidates; do
+            run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}")
+            # Only a successful release.yml run on main may supply the zip.
+            ok=$(jq -r '(.path == ".github/workflows/release.yml") and (.head_branch == "main") and (.conclusion == "success")' <<< "$run")
+            [[ "$ok" == "true" ]] || { echo "Skipping run ${id}: not a successful release.yml run on main."; continue; }
+            has=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts?name=plume-pro-zip" --jq '[.artifacts[] | select(.expired == false)] | length')
+            if [[ "$has" -ge 1 ]]; then
+              echo "Using release run ${id}."
+              echo "id=${id}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Run ${id} has no live plume-pro-zip artifact."
+          done
+          echo "::error::No release run with a Pro zip was found. Artifacts expire after 30 days, and a release only makes a zip when it publishes a version."
+          exit 1
+
+      - name: Download the Pro zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN: ${{ steps.run.outputs.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pro"
+          gh run download "$RELEASE_RUN" --repo "$GITHUB_REPOSITORY" --name plume-pro-zip --dir "$RUNNER_TEMP/pro"
+          ls -l "$RUNNER_TEMP/pro"
+          test "$(find "$RUNNER_TEMP/pro" -type f | wc -l)" -eq 1
+
+      - name: Upload (stays unreleased)
+        env:
+          FREEMIUS_DEPLOY_TOKEN: ${{ secrets.FREEMIUS_DEPLOY_TOKEN }}
+          ZIP_DIR: ${{ runner.temp }}/pro
+        run: bash .github/scripts/freemius-upload.sh "$(find "$ZIP_DIR" -type f -name 'plume-pro-*.zip')"

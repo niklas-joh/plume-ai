@@ -99,8 +99,21 @@ into the zip and fails the release if the stamp points moved, the Freemius SDK i
 from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as the
 30 day `plume-pro-zip` workflow artifact, and never attached to the GitHub release.
 
-Until an upload workflow exists, you upload the zip to Freemius by hand. Do not upload it
-until Plume Pro links a purchased licence to the managed service.
+### Uploading it to Freemius
+
+Run the **Upload Pro zip to Freemius** workflow (`freemius-upload.yml`) from `main` after a
+release has published a version. It takes the `plume-pro-zip` artifact from the latest release
+run, or from the run you name, checks the zip, and uploads it to Freemius product 47394.
+
+- The job waits for the owner's approval on the `freemius` GitHub environment, and only then
+  can read the `FREEMIUS_DEPLOY_TOKEN` secret (the product's API Bearer Authorization Token).
+- Freemius keeps a new upload as **pending**, so no buyer can see it. The workflow never sets
+  it to released or beta, and fails if Freemius reports anything but pending.
+- Running it twice for the same version is harmless: it finds the version and stops.
+- To release it to buyers, open the Freemius dashboard, Plume Pro, Deployment, and set the
+  version to Released. Do not do that until Plume Pro links a purchased licence to the
+  managed service.
+- The artifact lasts 30 days. If it has expired, re-run the release workflow's Pro build first.
 
 ---
 

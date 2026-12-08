@@ -87,4 +87,23 @@ class ProCheckoutTest extends TestCase {
 		$this->assertStringNotContainsString( 'site_token', $url );
 		$this->assertSame( 'checkout.freemius.com', parse_url( $url, PHP_URL_HOST ) );
 	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_constant_can_disable_the_link(): void {
+		define( 'PLUME_PRO_CHECKOUT', false );
+		$this->assertFalse( ProCheckout::is_enabled() );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_sandbox_constant_enables_the_test_checkout(): void {
+		define( 'PLUME_PRO_CHECKOUT_SANDBOX', true );
+		Functions\when( 'get_locale' )->justReturn( 'en_US' );
+		$this->assertSame( self::USD . '?sandbox=true', ProCheckout::url() );
+	}
 }

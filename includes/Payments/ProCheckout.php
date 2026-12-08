@@ -50,6 +50,15 @@ final class ProCheckout {
 	private const PRODUCT_ID = 47394;
 	private const PLAN_ID    = 83414;
 
+	/** URL path segment after the plan ID. */
+	private const PATH_LICENSES = '/licenses/1/';
+
+	/** URL path segment appended when the site locale is in the euro area. */
+	private const PATH_CURRENCY_EUR = 'currency/eur/';
+
+	/** Query string appended when the sandbox mode is active. */
+	private const QUERY_SANDBOX = '?sandbox=true';
+
 	/**
 	 * Countries that pay in euro, for picking the euro checkout. The prices are the same in
 	 * euro and US dollars; this only decides which currency the page opens in.
@@ -83,13 +92,13 @@ final class ProCheckout {
 	 * @return string Unescaped URL; escape with esc_url() when printing.
 	 */
 	public static function url(): string {
-		$url = 'https://' . self::HOST . '/plugin/' . self::PRODUCT_ID . '/plan/' . self::PLAN_ID . '/licenses/1/';
+		$url = 'https://' . self::HOST . '/plugin/' . self::PRODUCT_ID . '/plan/' . self::PLAN_ID . self::PATH_LICENSES;
 		if ( self::prefers_euro( (string) get_locale() ) ) {
-			$url .= 'currency/eur/';
+			$url .= self::PATH_CURRENCY_EUR;
 		}
 		$sandbox = defined( 'PLUME_PRO_CHECKOUT_SANDBOX' ) && PLUME_PRO_CHECKOUT_SANDBOX;
 		if ( (bool) apply_filters( 'plume_checkout_pro_sandbox', $sandbox ) ) {
-			$url .= '?sandbox=true';
+			$url .= self::QUERY_SANDBOX;
 		}
 		return $url;
 	}

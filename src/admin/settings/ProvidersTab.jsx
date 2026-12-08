@@ -33,12 +33,14 @@ const IMAGE_PROVIDER_OPTIONS = [
 	{ value: 'gemini', label: 'Google Gemini' },
 ];
 
+const IMAGE_PROVIDER_AUTO = 'auto';
+
 // "Automatic" uses the AI provider connected in WordPress 7.0 and later, and Gemini with
 // your own key otherwise. Offered only where the site has the AI Client (the server says so
 // in `image_route.automatic`), or when it is already the saved choice, so a stored
 // `auto` never disappears from the select on a reload.
 const automaticImageOption = () => ( {
-	value: 'auto',
+	value: IMAGE_PROVIDER_AUTO,
 	label: __( 'Automatic (AI provider connected in WordPress)', 'plume' ),
 } );
 
@@ -73,7 +75,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const keySources = settings?.api_key_sources ?? {};
 	const imageRoute = settings?.image_route ?? {};
 	const imageProviderValue = settings?.image_provider ?? '';
-	const automaticImages = imageProviderValue === 'auto';
+	const automaticImages = imageProviderValue === IMAGE_PROVIDER_AUTO;
 	const imageProviderOptions =
 		imageRoute.automatic || automaticImages
 			? [ ...IMAGE_PROVIDER_OPTIONS, automaticImageOption() ]

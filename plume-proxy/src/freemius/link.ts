@@ -4,7 +4,7 @@ import type { Env, SiteRecord } from '../types';
 import { authenticateRequest } from '../auth';
 import { jsonResponse } from '../http';
 import { allowed } from '../rateLimit';
-import { getInstall, getLicense, normaliseFreemiusId } from './api';
+import { getInstall, getLicense, normaliseFreemiusId, type FreemiusApiResult } from './api';
 
 /** Install fields the link check needs. Asking for only these keeps the install's secret key out of the Worker. */
 const INSTALL_FIELDS = [ 'id', 'plugin_id', 'url', 'license_id', 'is_active', 'is_uninstalled' ] as const;
@@ -102,6 +102,74 @@ export function licenceRefusal( licence: Json, productId: string, env: Env, now:
 	return null;
 }
 
+/** What reading an install's licence concluded: why it grants nothing (null when it does), or a failure to read. */
+export type InstallVerdict = { reason: string | null } | { failure: 'freemius_unavailable' | 'licence_unreadable' };
+
+/**
+ * Decide whether an install, as Freemius describes it, currently grants the Pro allowance.
+ * The route and the webhook both use this, so they cannot disagree about a licence.
+ *
+ * The caller has already matched the install to the product and to the registered site.
+ *
+ * @since NEXT_VERSION
+ * @param {Json}        install     Install object from Freemius.
+ * @param {string}      productId   Plume Pro's Freemius product id.
+ * @param {Env}         env         Worker env.
+ * @param {number}      now         Current time in milliseconds.
+ * @param {Function}    readLicence Reads a licence by id. Defaults to one Freemius call; a webhook
+ *                                  passes a memoised reader so one event reads each licence once.
+ * @return {Promise<InstallVerdict>} A reason code (null for a valid licence) or a read failure.
+ */
+export async function installVerdict(
+	install: Json,
+	productId: string,
+	env: Env,
+	now: number,
+	readLicence: ( id: string ) => Promise< FreemiusApiResult > = ( id ) => getLicense( id, env )
+): Promise< InstallVerdict > {
+	if ( install.is_uninstalled === true || install.is_active === false ) {
+		return { reason: 'install_inactive' };
+	}
+	const licenceId = normaliseFreemiusId( install.license_id );
+	if ( licenceId === null ) {
+		return { reason: 'no_licence' };
+	}
+	const licenceResult = await readLicence( licenceId );
+	if ( ! licenceResult.ok && licenceResult.status !== 404 ) {
+		console.warn( 'freemius_link', { outcome: 'freemius_unavailable', status: licenceResult.status } );
+		return { failure: 'freemius_unavailable' };
+	}
+	const reason = licenceResult.ok ? licenceRefusal( licenceResult.data, productId, env, now ) : 'licence_not_found';
+	if ( reason === 'licence_expiry_unreadable' ) {
+		console.warn( 'freemius_link', { outcome: reason } );
+		return { failure: 'licence_unreadable' };
+	}
+	return { reason };
+}
+
+/**
+ * The tier a site holds after a check, and whether this check is what raised it.
+ * Only a free site is raised, and only a site this code raised is lowered, never one that
+ * came by another route (a LemonSqueezy licence, or `pro_byok`).
+ *
+ * @since NEXT_VERSION
+ * @param {SiteRecord} current Site record as it is now.
+ * @param {boolean}    linked  Whether the licence grants the Pro allowance.
+ * @return {{ tier: SiteRecord['tier'], raised: boolean }} The tier to hold, and whether it was raised by Freemius.
+ */
+function decideTier( current: SiteRecord, linked: boolean ): { tier: SiteRecord[ 'tier' ]; raised: boolean } {
+	let raised = current.freemius?.raised === true && current.tier === 'pro_managed';
+	let tier = current.tier;
+	if ( linked && tier === 'free' ) {
+		tier = 'pro_managed';
+		raised = true;
+	} else if ( ! linked && raised && ! current.ls_licence_key ) {
+		tier = 'free';
+		raised = false;
+	}
+	return { tier, raised };
+}
+
 /**
  * Handle `POST /v1/licence/link`: a site says which Freemius install it is, and the
  * Worker confirms it with Freemius before the site holds the Pro tier.
@@ -114,8 +182,8 @@ export function licenceRefusal( licence: Json, productId: string, env: Env, now:
  *
  * Off unless `FREEMIUS_LINK_ENABLED` is `1`. Raises a free site to `pro_managed` and, on a
  * later check that finds the licence invalid, lowers a site this check raised. It never
- * touches `pro_byok` or a site with a LemonSqueezy licence. Lowering on a Freemius webhook
- * is a later change.
+ * touches `pro_byok` or a site with a LemonSqueezy licence. A Freemius webhook (`reconcileInstall`)
+ * lowers and raises it between checks.
  *
  * @since NEXT_VERSION
  * @param {Request} request Incoming Worker request.
@@ -183,25 +251,11 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 		return jsonResponse( { error: 'licence_mismatch' }, 409 );
 	}
 
-	let reason: string | null = null;
-	if ( install.is_uninstalled === true || install.is_active === false ) {
-		reason = 'install_inactive';
-	} else if ( licenceId === null ) {
-		reason = 'no_licence';
-	} else {
-		const licenceResult = await getLicense( licenceId, env );
-		if ( ! licenceResult.ok && licenceResult.status !== 404 ) {
-			console.warn( 'freemius_link', { outcome: 'freemius_unavailable', status: licenceResult.status } );
-			return jsonResponse( { error: 'freemius_unavailable' }, 502 );
-		}
-		reason = licenceResult.ok
-			? licenceRefusal( licenceResult.data, productId, env, now )
-			: 'licence_not_found';
+	const verdict = await installVerdict( install, productId, env, now );
+	if ( 'failure' in verdict ) {
+		return jsonResponse( { error: verdict.failure }, 502 );
 	}
-	if ( reason === 'licence_expiry_unreadable' ) {
-		console.warn( 'freemius_link', { outcome: reason } );
-		return jsonResponse( { error: 'licence_unreadable' }, 502 );
-	}
+	const reason = verdict.reason;
 	const linked = reason === null;
 
 	const key = `site:${ auth.site_token }`;
@@ -213,6 +267,10 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 			console.warn( 'freemius_link', { outcome: 'install_held' } );
 			return jsonResponse( { error: 'install_held' }, 409 );
 		}
+		if ( wantsInstall && licenceId !== null ) {
+			// A licence webhook names a licence, not its installs, so remember which installs it has.
+			await indexLicence( env, licenceId, installId );
+		}
 	}
 
 	// The Freemius reads and the claim took a while. Decide from the record as it is now, not as it
@@ -220,16 +278,7 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 	// compare-and-set and a read can come from the edge cache for up to a minute, so an upgrade
 	// from another location can still be missed: the route is a second writer of this record.
 	current = ( await env.USAGE_KV.get< SiteRecord >( key, 'json' ) ) ?? current;
-	let raised = current.freemius?.raised === true && current.tier === 'pro_managed';
-	let tier = current.tier;
-	if ( linked && tier === 'free' ) {
-		tier = 'pro_managed';
-		raised = true;
-	} else if ( ! linked && raised && ! current.ls_licence_key ) {
-		// Only a site this check raised is lowered, never one that came by another route.
-		tier = 'free';
-		raised = false;
-	}
+	const { tier, raised } = decideTier( current, linked );
 	// The account has few KV writes a day, so an unchanged answer is written once a month (which
 	// keeps `checked_at` fresh for claimInstall) rather than on every check.
 	const before = current.freemius;
@@ -277,9 +326,6 @@ function monthStart( now: number ): number {
  * been replaced; both are lowered and the install moves. The claim is written before the
  * tier is granted, and two requests in the same instant can still both pass.
  *
- * Later changes need the licence's installs listed (a Freemius webhook names a licence).
- * That index is added with the webhook handling, which will know what it reads.
- *
  * @since NEXT_VERSION
  * @param {Env}    env       Worker env.
  * @param {string} token     Site token asking for the install.
@@ -317,4 +363,162 @@ async function claimInstall(
 	}
 	await env.USAGE_KV.put( installKey, token );
 	return 'ok';
+}
+
+/** Most installs one licence is remembered with. Plume Pro sells 1, 3 and 5 sites, so this is generous. */
+const MAX_INDEXED_INSTALLS = 20;
+
+/**
+ * Most installs a single webhook event re-checks. Each costs about six subrequests (KV reads and
+ * writes count) and a Workers Free request may make 50. Plume Pro sells 1, 3 and 5 sites, so
+ * this is a ceiling buyers do not meet.
+ */
+export const MAX_INSTALLS_PER_EVENT = 6;
+
+/**
+ * Remember that an install belongs to a licence: `freemius:license:{id}` holds a JSON list of
+ * install ids. A webhook for a licence reads it to find the sites to re-check. Written only
+ * when the install is new to the list, so the daily checks cost no writes.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}    env       Worker env.
+ * @param {string} licenceId Freemius licence id.
+ * @param {string} installId Freemius install id.
+ * @return {Promise<void>}
+ */
+async function indexLicence( env: Env, licenceId: string, installId: string ): Promise< void > {
+	const known = await readLicenceIndex( env, licenceId );
+	if ( known.includes( installId ) ) {
+		return;
+	}
+	await env.USAGE_KV.put(
+		`freemius:license:${ licenceId }`,
+		JSON.stringify( [ ...known, installId ].slice( -MAX_INDEXED_INSTALLS ) )
+	);
+}
+
+/**
+ * Install ids remembered for a licence. An unreadable list counts as empty: the daily check
+ * from the plugin still reaches every site, so a bad entry costs speed, not correctness.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}    env       Worker env.
+ * @param {string} licenceId Freemius licence id.
+ * @return {Promise<string[]>} Install ids.
+ */
+export async function readLicenceIndex( env: Env, licenceId: string ): Promise< string[] > {
+	try {
+		const raw: unknown = await env.USAGE_KV.get( `freemius:license:${ licenceId }`, 'json' );
+		return Array.isArray( raw )
+			? raw.map( ( id ) => normaliseFreemiusId( id ) ).filter( ( id ): id is string => id !== null )
+			: [];
+	} catch {
+		return [];
+	}
+}
+
+/** What re-checking one install concluded. */
+export type ReconcileResult =
+	| { status: 'no_site' }
+	| { status: 'failed'; error: 'freemius_unavailable' | 'licence_unreadable' }
+	| {
+			status: 'unchanged' | 'raised' | 'lowered';
+			reason: string | null;
+			/** Set when the tier changed and the site should be told. */
+			push: { site_url: string; secret: string; tier: SiteRecord[ 'tier' ] } | null;
+	  };
+
+/**
+ * Re-check one linked install from fresh Freemius reads, for a webhook. Nothing in the event is
+ * trusted: the site, install and licence are all read again, and the same rules as the link
+ * route decide, so the two cannot disagree.
+ *
+ * Only an install that a site has already claimed through the route is touched. A webhook
+ * can lower such a site (licence expired, cancelled, refunded, install gone or moved) or
+ * raise one again (a renewal) without waiting for the plugin's daily check, but it can never
+ * give the allowance to a site that has not asked for it.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}      env         Worker env.
+ * @param {string}   installId   Freemius install id.
+ * @param {number}   now         Current time in milliseconds.
+ * @param {Function} readLicence Licence reader, memoised per event by the caller.
+ * @return {Promise<ReconcileResult>} The outcome.
+ */
+export async function reconcileInstall(
+	env: Env,
+	installId: string,
+	now: number,
+	readLicence: ( id: string ) => Promise< FreemiusApiResult >
+): Promise< ReconcileResult > {
+	const productId = normaliseFreemiusId( env.FREEMIUS_PRODUCT_ID );
+	const holder = await env.USAGE_KV.get( `freemius:install:${ installId }` );
+	if ( ! productId || ! holder ) {
+		return { status: 'no_site' };
+	}
+	const key = `site:${ holder }`;
+	const record = await env.USAGE_KV.get< SiteRecord >( key, 'json' );
+	if ( ! record || record.freemius?.install_id !== installId ) {
+		return { status: 'no_site' };
+	}
+
+	const installResult = await getInstall( installId, env, INSTALL_FIELDS );
+	if ( ! installResult.ok && installResult.status !== 404 ) {
+		console.warn( 'freemius_reconcile', { outcome: 'freemius_unavailable', status: installResult.status } );
+		return { status: 'failed', error: 'freemius_unavailable' };
+	}
+	const install = installResult.ok ? installResult.data : null;
+
+	let reason: string | null;
+	let licenceId = record.freemius.license_id;
+	const siteKey = comparableSite( record.site_url );
+	if ( install === null ) {
+		reason = 'install_not_found';
+	} else if (
+		normaliseFreemiusId( install.plugin_id ) !== productId ||
+		siteKey === null ||
+		siteKey !== comparableSite( install.url )
+	) {
+		// The install now belongs to another product or address, so it is no longer this site's.
+		reason = 'site_mismatch';
+	} else {
+		licenceId = normaliseFreemiusId( install.license_id );
+		const verdict = await installVerdict( install, productId, env, now, readLicence );
+		if ( 'failure' in verdict ) {
+			return { status: 'failed', error: verdict.failure };
+		}
+		reason = verdict.reason;
+	}
+	const linked = reason === null;
+
+	// Decide from the record as it is now: the Freemius reads took a while.
+	const current = ( await env.USAGE_KV.get< SiteRecord >( key, 'json' ) ) ?? record;
+	const { tier, raised } = decideTier( current, linked );
+	const before = current.freemius;
+	if (
+		before !== undefined &&
+		before.install_id === installId &&
+		before.license_id === licenceId &&
+		before.linked === linked &&
+		before.raised === raised &&
+		current.tier === tier
+	) {
+		return { status: 'unchanged', reason, push: null };
+	}
+	const updated: SiteRecord = {
+		...current,
+		tier,
+		freemius: { install_id: installId, license_id: licenceId, linked, raised, checked_at: now },
+	};
+	await env.USAGE_KV.put( key, JSON.stringify( updated ) );
+
+	const changed = tier !== current.tier;
+	return {
+		status: ! changed ? 'unchanged' : linked ? 'raised' : 'lowered',
+		reason,
+		push:
+			changed && current.site_url && current.tier_sync_secret
+				? { site_url: current.site_url, secret: current.tier_sync_secret, tier }
+				: null,
+	};
 }

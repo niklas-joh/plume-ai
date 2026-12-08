@@ -9,6 +9,8 @@ import {
 	normaliseFreemiusId,
 	type FreemiusApiResult,
 } from './api';
+import { MAX_INSTALLS_PER_EVENT, readLicenceIndex, reconcileInstall, type ReconcileResult } from './link';
+import { pushTierUpdate } from '../tierSync';
 
 /** Largest webhook body accepted, in bytes. Freemius events are a few KB. */
 export const MAX_FREEMIUS_WEBHOOK_BYTES = 524_288;
@@ -221,18 +223,25 @@ function reject( reason: string, status: number ): Response {
  *
  * Order matters: method, configuration and size first, then the signature over
  * the raw bytes, and only then is the body parsed. A verified event for another
- * product is refused. In shadow mode (the only mode so far) a handled event is
- * logged as type, ids and key names, one licence read and one install read prove
- * the API token works, and nothing is written to KV, so no site tier can change.
+ * product is refused. In shadow mode a handled event is logged as type, ids and key
+ * names, one licence read and one install read prove the API token works, and nothing
+ * is written to KV, so no site tier can change.
+ *
+ * In `link` mode (and only with `FREEMIUS_LINK_ENABLED` and the API token set) a handled
+ * event makes the Worker re-check the sites that have linked the install or licence it
+ * names, from fresh Freemius reads, and lower or raise them. The event only says where to
+ * look; none of its contents decide anything.
  *
  * @since NEXT_VERSION
- * @param {Request} request Incoming Worker request.
- * @param {Env}     env     Worker environment bindings.
+ * @param {Request}          request Incoming Worker request.
+ * @param {Env}              env     Worker environment bindings.
+ * @param {ExecutionContext} [ctx]   Runs the tell-the-site push after the response.
  * @return {Promise<Response>} JSON response.
  */
 export async function handleFreemiusWebhook(
 	request: Request,
-	env: Env
+	env: Env,
+	ctx?: ExecutionContext
 ): Promise< Response > {
 	if ( request.method !== 'POST' ) {
 		return jsonResponse( { error: 'Method not allowed' }, 405 );
@@ -240,7 +249,7 @@ export async function handleFreemiusWebhook(
 
 	// 503, not 4xx, so Freemius retries once the Worker is configured.
 	const mode = env.FREEMIUS_MODE?.trim() || 'shadow';
-	if ( mode !== 'shadow' ) {
+	if ( mode !== 'shadow' && mode !== 'link' ) {
 		console.warn( 'freemius_webhook_rejected', { reason: 'mode_unsupported', status: 503 } );
 		return jsonResponse( { error: 'mode_unsupported' }, 503 );
 	}
@@ -319,6 +328,15 @@ export async function handleFreemiusWebhook(
 		return jsonResponse( { ok: true, ignored: 'unknown_type' } );
 	}
 
+	if ( mode === 'link' ) {
+		if ( env.FREEMIUS_LINK_ENABLED === '1' && env.FREEMIUS_API_TOKEN ) {
+			return reconcileEvent( env, ctx, summary, installId, license.id );
+		}
+		// Link mode without the switch must not lower or raise anything. Fall back to shadow
+		// and say so, so a half-set-up Worker is not mistaken for a working one.
+		console.warn( 'freemius_webhook', { ...summary, outcome: 'link_not_enabled' } );
+	}
+
 	// One read of each object proves the Bearer token and records the real
 	// response shape for the reconciliation PR. Failures are logged, not
 	// retried by Freemius, because shadow mode decides nothing.
@@ -335,4 +353,87 @@ export async function handleFreemiusWebhook(
 		},
 	} );
 	return jsonResponse( { ok: true, mode } );
+}
+
+/**
+ * Link mode: re-check every site that linked the install or licence an event names.
+ *
+ * Answers 502 when Freemius (or storage) failed for some install, after checking the rest, so
+ * Freemius retries the event (it is safe to repeat). A licence date that cannot be read is
+ * counted and answered 200, because a retry would fail the same way. Nothing is logged but
+ * ids, the outcome and counts.
+ *
+ * @param {Env}                   env       Worker env.
+ * @param {ExecutionContext|undefined} ctx  Execution context for the tier push.
+ * @param {Json}                  summary   Redacted event summary, for the log line.
+ * @param {string|null}           installId Install named by the event.
+ * @param {string|null}           licenceId Licence named by the event.
+ * @return {Promise<Response>} JSON response.
+ */
+async function reconcileEvent(
+	env: Env,
+	ctx: ExecutionContext | undefined,
+	summary: Json,
+	installId: string | null,
+	licenceId: string | null
+): Promise< Response > {
+	const targets = new Set< string >();
+	if ( installId ) {
+		targets.add( installId );
+	}
+	if ( licenceId ) {
+		// Newest first: the index only grows, so the oldest ids are the likeliest to be dead,
+		// and a cut must never drop a live site in favour of an old one.
+		for ( const id of ( await readLicenceIndex( env, licenceId ) ).reverse() ) {
+			targets.add( id );
+		}
+	}
+	const ids = [ ...targets ].slice( 0, MAX_INSTALLS_PER_EVENT );
+
+	// One licence is read once per event, however many of its installs are re-checked.
+	const licences = new Map< string, Promise< FreemiusApiResult > >();
+	const readLicence = ( id: string ): Promise< FreemiusApiResult > => {
+		let read = licences.get( id );
+		if ( ! read ) {
+			read = getLicense( id, env );
+			licences.set( id, read );
+		}
+		return read;
+	};
+
+	const counts = { raised: 0, lowered: 0, unchanged: 0, no_site: 0, failed: 0, unreadable: 0 };
+	for ( const id of ids ) {
+		let result: ReconcileResult;
+		try {
+			result = await reconcileInstall( env, id, Date.now(), readLicence );
+		} catch ( error ) {
+			// A KV failure (including its daily write limit) must not abandon the other sites.
+			console.error( 'freemius_reconcile', { outcome: 'exception', install_id: id, error: error instanceof Error ? error.name : 'unknown' } );
+			result = { status: 'failed', error: 'freemius_unavailable' };
+		}
+		if ( result.status === 'failed' && result.error === 'licence_unreadable' ) {
+			// A licence date this code cannot read would fail the same way on every retry, so
+			// Freemius is told 200. Nothing is lowered; the plugin's daily check is the same.
+			counts.unreadable++;
+			continue;
+		}
+		counts[ result.status ]++;
+		if ( result.status !== 'failed' && result.status !== 'no_site' && result.push ) {
+			const push = pushTierUpdate( result.push.site_url, result.push.secret, result.push.tier );
+			if ( ctx ) {
+				ctx.waitUntil( push );
+			}
+		}
+	}
+	console.log( 'freemius_webhook', {
+		...summary,
+		outcome: 'link_reconciled',
+		installs: ids.length,
+		truncated: targets.size > ids.length,
+		...counts,
+	} );
+	if ( counts.failed > 0 ) {
+		return jsonResponse( { error: 'freemius_unavailable' }, 502 );
+	}
+	return jsonResponse( { ok: true, mode: 'link', ...counts } );
 }

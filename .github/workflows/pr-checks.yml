@@ -75,6 +75,7 @@ jobs:
               - '.github/scripts/autofix-status*'
               - '.github/scripts/merge-gate*'
               - '.github/scripts/freemius-upload*'
+              - '.github/workflows/freemius-upload.yml'
             readme_changelog:
               - 'bin/readme-changelog*'
               - '.releaserc.json'

@@ -25,7 +25,7 @@ set -euo pipefail
 API="https://api.freemius.com/v1"
 PRODUCT_ID="47394"
 SLUG="plume-pro"
-PAGE=50
+PAGE_SIZE=50
 MAX_PAGES=20
 
 fail() {
@@ -86,11 +86,12 @@ explain() {
 # ── 2. Is this version already there? ──────────────────────────────────────
 offset=0
 for (( page = 0; page < MAX_PAGES; page++ )); do
-    code="$(api "${API}/products/${PRODUCT_ID}/tags.json?count=${PAGE}&offset=${offset}")" || fail "could not reach Freemius."
+    code="$(api "${API}/products/${PRODUCT_ID}/tags.json?count=${PAGE_SIZE}&offset=${offset}")" || fail "could not reach Freemius."
     [[ "$code" == "200" ]] || fail "listing versions failed with HTTP ${code}: $(explain)"
     jq -e '.tags | type == "array"' "$WORK/body.json" > /dev/null || fail "Freemius sent a version list in a shape this script does not know."
 
-    mode="$(jq -r --arg v "$VERSION" '[.tags[] | select(.version == $v)][0].release_mode // empty' "$WORK/body.json")"
+    # A tag counts as found even if Freemius left its release mode out.
+    mode="$(jq -r --arg v "$VERSION" '[.tags[] | select(.version == $v)] | if length == 0 then empty else (.[0].release_mode // "unknown") end' "$WORK/body.json")"
     if [[ -n "$mode" ]]; then
         echo "::notice::Version ${VERSION} is already on Freemius (release mode: ${mode}). Nothing uploaded."
         {
@@ -101,12 +102,12 @@ for (( page = 0; page < MAX_PAGES; page++ )); do
     fi
 
     count="$(jq '.tags | length' "$WORK/body.json")"
-    (( count == PAGE )) || break
-    offset=$(( offset + PAGE ))
+    (( count == PAGE_SIZE )) || break
+    offset=$(( offset + PAGE_SIZE ))
 done
 # Fail closed: if the list kept filling every page, we could not prove the version is absent.
 if (( page == MAX_PAGES )); then
-    fail "more than $(( MAX_PAGES * PAGE )) versions listed; cannot tell whether ${VERSION} exists."
+    fail "more than $(( MAX_PAGES * PAGE_SIZE )) versions listed; cannot tell whether ${VERSION} exists."
 fi
 
 # ── 3. Upload ──────────────────────────────────────────────────────────────

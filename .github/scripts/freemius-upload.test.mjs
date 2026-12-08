@@ -326,3 +326,11 @@ test( 'fails with the Freemius message when the upload itself is refused', () =>
 		/upload failed with HTTP 402: PaymentRequired: Plan limit \(payment_required\)/
 	);
 } );
+
+test( 'treats a matching version with no release mode as already uploaded', () => {
+	const dir = setup( { list: { tags: [ { id: 5, version: '2.3.0' } ] } } );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'POST' ) ) );
+	assert.match( r.all, /already on Freemius \(release mode: unknown\)/ );
+} );

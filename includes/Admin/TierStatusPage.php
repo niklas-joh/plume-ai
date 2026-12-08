@@ -8,6 +8,7 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Payments\ProCheckout;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\UpgradeRedirect;
 use Plume\Tiers\TierConfig;
@@ -83,6 +84,7 @@ class TierStatusPage {
 	 * @since 1.2.0
 	 * @since 2.3.0 Uses the shared page header and screen layout, and adds a "Credits reset" row.
 	 * @since NEXT_VERSION Shows what this month produced on this site under the credits meter.
+	 * @since NEXT_VERSION Offers the Plume Pro add-on once its checkout link is on.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -176,6 +178,17 @@ class TierStatusPage {
 							</a>
 						</div>
 					</div>
+					<?php if ( ProCheckout::is_enabled() ) : ?>
+					<div class="card plume-upgrade-card plume-upgrade-card--pro">
+						<h2><?php esc_html_e( 'Plume Pro add-on', 'plume' ); ?></h2>
+						<p><?php esc_html_e( 'Plume Pro is a separate plugin that you install next to Plume AI. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Everything in Plume AI stays free and keeps working either way.', 'plume' ); ?></p>
+						<div class="plume-upgrade-actions">
+							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button">
+								<?php esc_html_e( 'Get Plume Pro', 'plume' ); ?>
+							</a>
+						</div>
+					</div>
+					<?php endif; ?>
 					<?php endif; ?>
 					<?php if ( 'free' !== $tier ) : ?>
 					<p>

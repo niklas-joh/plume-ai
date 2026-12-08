@@ -4,6 +4,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Unit\Admin;
 
 use Brain\Monkey;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\TierStatusPage;
@@ -170,6 +171,46 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'admin-post.php?action=plume_upgrade&plan=annual&_wpnonce=nonce-plume_upgrade', $output );
+	}
+
+	public function test_render_hides_the_plume_pro_card_while_the_link_is_off(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 1000 );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Plume Pro add-on', $output );
+		$this->assertStringNotContainsString( 'plan=pro', $output );
+	}
+
+	public function test_render_offers_plume_pro_through_the_upgrade_redirect_once_the_link_is_on(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 1000 );
+		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( true );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Plume Pro add-on', $output );
+		$this->assertStringContainsString( 'admin-post.php?action=plume_upgrade&plan=pro&_wpnonce=nonce-plume_upgrade', $output );
+		$this->assertStringNotContainsString( 'checkout.freemius.com', $output );
+		// Says what the add-on is, and makes no promise about credits.
+		$this->assertStringNotContainsString( 'managed credits', $output );
+	}
+
+	public function test_render_does_not_offer_plume_pro_to_a_pro_managed_site(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'pro_managed', true, 100000 );
+		Filters\add( 'plume_pro_checkout_enabled', '__return_true' );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringNotContainsString( 'Plume Pro add-on', $output );
 	}
 
 	public function test_render_offers_own_api_key_settings_link_instead_of_byok_checkout(): void {

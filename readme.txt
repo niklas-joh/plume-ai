@@ -73,6 +73,8 @@ The statistics are used to find where setup or AI requests fail, which features 
 
 **Lemon Squeezy**: handles Pro checkout and payments. You only reach it by clicking an upgrade link, and payment details are never stored by the plugin. [Terms](https://www.lemonsqueezy.com/terms), [Privacy policy](https://www.lemonsqueezy.com/privacy).
 
+**Freemius** (`checkout.freemius.com`): handles the checkout for the separate Plume Pro add-on. You only reach it by following the Get Plume Pro link on the Upgrade screen, and Plume sends nothing about your site or your account with that link. Payment is handled by Freemius, and the plugin never stores payment details. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
+
 **Ollama** runs on infrastructure you control (default `http://localhost:11434`). No data leaves your network unless you point it at a remote server.
 
 == Installation ==

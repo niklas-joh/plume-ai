@@ -4,6 +4,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Unit\Telemetry;
 
 use Brain\Monkey;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use Plume\Telemetry\Telemetry;
 use Plume\Telemetry\UpgradeRedirect;
@@ -126,8 +127,36 @@ class UpgradeRedirectTest extends TestCase {
 		];
 	}
 
-	public function test_allowed_hosts_include_lemon_squeezy(): void {
-		$this->assertSame( [ 'example.com', 'plume.lemonsqueezy.com' ], UpgradeRedirect::allow_checkout_host( [ 'example.com' ] ) );
+	public function test_allowed_hosts_include_both_checkouts(): void {
+		$this->assertSame(
+			[ 'example.com', 'plume.lemonsqueezy.com', 'checkout.freemius.com' ],
+			UpgradeRedirect::allow_checkout_host( [ 'example.com' ] )
+		);
+	}
+
+	public function test_pro_is_refused_while_the_link_is_off(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$_GET['plan'] = 'pro';
+		$this->expectExceptionMessage( 'wp_die:400' );
+		UpgradeRedirect::handle();
+	}
+
+	public function test_pro_redirects_to_the_freemius_checkout_with_nothing_about_the_site(): void {
+		$h = TelemetryHarness::install( [ 'plume_site_token' => 'tok' ] );
+		$h->consent_yes();
+		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( true );
+		Functions\when( 'get_locale' )->justReturn( 'en_US' );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$_GET['plan'] = 'pro';
+
+		$target = $this->run_handle();
+
+		$this->assertSame( 'https://checkout.freemius.com/plugin/47394/plan/83414/licenses/1/', $target );
+		$this->assertStringNotContainsString( 'tok', $target );
+		$queue = $h->flush();
+		$this->assertSame( 'upgrade_click', $queue[0]['name'] );
+		$this->assertSame( 'upgrade_page', $queue[0]['placement'] );
+		$this->assertSame( 'pricing', $queue[0]['plan'] );
 	}
 
 	public function test_register_hooks_admin_post(): void {

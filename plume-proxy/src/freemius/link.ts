@@ -417,6 +417,24 @@ export async function readLicenceIndex( env: Env, licenceId: string ): Promise< 
 	}
 }
 
+/**
+ * Read a site record for a webhook. A record that cannot be parsed is treated as absent, with the
+ * error name logged: retrying the event would fail the same way, and a 502 for every later event
+ * could make Freemius back off from the whole endpoint.
+ *
+ * @param {Env}    env Worker env.
+ * @param {string} key KV key of the site record.
+ * @return {Promise<SiteRecord|null>} The record, or null when absent or unreadable.
+ */
+async function readSiteRecord( env: Env, key: string ): Promise< SiteRecord | null > {
+	try {
+		return await env.USAGE_KV.get< SiteRecord >( key, 'json' );
+	} catch ( error ) {
+		console.warn( 'freemius_reconcile', { outcome: 'site_record_unreadable', error: error instanceof Error ? error.name : 'unknown' } );
+		return null;
+	}
+}
+
 /** What re-checking one install concluded. */
 export type ReconcileResult =
 	| { status: 'no_site' }
@@ -457,7 +475,7 @@ export async function reconcileInstall(
 		return { status: 'no_site' };
 	}
 	const key = `site:${ holder }`;
-	const record = await env.USAGE_KV.get< SiteRecord >( key, 'json' );
+	const record = await readSiteRecord( env, key );
 	if ( ! record || record.freemius?.install_id !== installId ) {
 		return { status: 'no_site' };
 	}
@@ -492,7 +510,7 @@ export async function reconcileInstall(
 	const linked = reason === null;
 
 	// Decide from the record as it is now: the Freemius reads took a while.
-	const current = ( await env.USAGE_KV.get< SiteRecord >( key, 'json' ) ) ?? record;
+	const current = ( await readSiteRecord( env, key ) ) ?? record;
 	const { tier, raised } = decideTier( current, linked );
 	const before = current.freemius;
 	if (
@@ -504,6 +522,11 @@ export async function reconcileInstall(
 		current.tier === tier
 	) {
 		return { status: 'unchanged', reason, push: null };
+	}
+	// The Freemius reads took a while. If the install has since moved to another registration, this
+	// record is no longer its holder and must not be raised again (two sites would share one install).
+	if ( ( await env.USAGE_KV.get( `freemius:install:${ installId }` ) ) !== holder ) {
+		return { status: 'no_site' };
 	}
 	const updated: SiteRecord = {
 		...current,

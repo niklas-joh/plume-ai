@@ -437,6 +437,42 @@ describe( 'webhook in link mode: failures', () => {
 		expect( asked ).not.toContain( 'freemius:install:900' );
 	} );
 
+	it( 'skips a site record it cannot parse, answers 200 and logs the error name only', async () => {
+		const state: FreemiusState = { installs: {}, licences: {} };
+		const env = await linkedSite( state );
+		await env.USAGE_KV.put( `site:${ TOKEN_A }`, '{not json' );
+		state.licences[ '888' ] = licence( '888', { is_cancelled: true } );
+		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
+
+		const { status, json } = await send( env, event( 'license.cancelled' ) );
+
+		// 200, not 502: a retry would fail the same way for as long as the record stays bad.
+		expect( status ).toBe( 200 );
+		expect( json ).toMatchObject( { no_site: 1, failed: 0 } );
+		expect( JSON.stringify( warn.mock.calls ) ).toContain( 'site_record_unreadable' );
+		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( 'not json' );
+	} );
+
+	it( 'does not raise a site again when its install moved to another registration during the check', async () => {
+		const state: FreemiusState = { installs: {}, licences: {} };
+		const env = await linkedSite( state );
+		const site = await readSite( env, TOKEN_A );
+		const lowered = { ...site, tier: 'free' as const, freemius: { ...site.freemius!, linked: false, raised: false } };
+		await env.USAGE_KV.put( `site:${ TOKEN_A }`, JSON.stringify( lowered ) );
+		const inner = fetch;
+		// The claim moves while the Worker is still reading from Freemius.
+		vi.stubGlobal( 'fetch', async ( ...args: Parameters< typeof fetch > ) => {
+			await env.USAGE_KV.put( 'freemius:install:777', TOKEN_B );
+			return inner( ...args );
+		} );
+
+		const { json, pushes } = await send( env, event( 'license.updated' ) );
+
+		expect( json ).toMatchObject( { raised: 0, no_site: 1 } );
+		expect( pushes ).toBe( 0 );
+		expect( await readSite( env, TOKEN_A ) ).toEqual( lowered );
+	} );
+
 	it( 'rechecks at most a fixed number of installs per event', async () => {
 		const state: FreemiusState = { installs: {}, licences: { '888': licence( '888' ) } };
 		const env = workerEnv();
@@ -444,6 +480,7 @@ describe( 'webhook in link mode: failures', () => {
 		await env.USAGE_KV.put( 'freemius:license:888', JSON.stringify( ids ) );
 		const net = stubNetwork( state );
 		const log = vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
 
 		const body = event( 'license.updated', { install_id: undefined, objects: { license: { id: '888' } } } );
 		await send( env, body );
@@ -452,6 +489,7 @@ describe( 'webhook in link mode: failures', () => {
 		expect( net.fetchMock ).not.toHaveBeenCalled();
 		expect( JSON.stringify( log.mock.calls ) ).toContain( `"installs":${ MAX_INSTALLS_PER_EVENT }` );
 		expect( JSON.stringify( log.mock.calls ) ).toContain( '"truncated":true' );
+		expect( JSON.stringify( warn.mock.calls ) ).toContain( 'installs_truncated' );
 	} );
 
 	it( 'logs no personal data', async () => {

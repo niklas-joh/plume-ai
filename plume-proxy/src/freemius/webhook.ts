@@ -425,6 +425,10 @@ async function reconcileEvent(
 			}
 		}
 	}
+	if ( targets.size > ids.length ) {
+		// A live site may sit past the cut behind dead installs; the warning makes that visible.
+		console.warn( 'freemius_webhook', { ...summary, outcome: 'installs_truncated', installs: targets.size, checked: ids.length } );
+	}
 	console.log( 'freemius_webhook', {
 		...summary,
 		outcome: 'link_reconciled',

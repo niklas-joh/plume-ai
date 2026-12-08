@@ -36,6 +36,11 @@ final class ProviderPrompt {
 	private const CONNECTORS_PAGE = 'options-connectors.php';
 
 	/**
+	 * Capability required to access the Connectors screen (matches how core registers the page).
+	 */
+	private const CONNECTORS_CAP = 'manage_options';
+
+	/**
 	 * What the two screens may show.
 	 *
 	 * `automatic` says whether "Automatic" is worth offering as the Image Provider: the
@@ -59,7 +64,7 @@ final class ProviderPrompt {
 		$automatic = $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' );
 
 		$show = $automatic
-			&& current_user_can( 'manage_options' )
+			&& current_user_can( self::CONNECTORS_CAP )
 			&& ProviderFactory::AI_CLIENT_SLUG !== $factory->resolve_image_slug();
 
 		return [

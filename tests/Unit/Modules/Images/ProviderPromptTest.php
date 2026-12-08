@@ -44,6 +44,7 @@ class ProviderPromptTest extends TestCase {
 	 *
 	 * @param bool   $present Whether the site has the AI Client.
 	 * @param string $slug    Slug the image route resolves to.
+	 * @return ProviderFactory
 	 */
 	private function factory( bool $present, string $slug ): ProviderFactory {
 		return new class( new ProviderSettings(), $present, $slug ) extends ProviderFactory {

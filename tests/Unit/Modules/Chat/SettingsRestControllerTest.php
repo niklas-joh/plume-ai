@@ -256,6 +256,11 @@ class SettingsRestControllerTest extends TestCase {
      * @since NEXT_VERSION
      */
     public function test_get_settings_reports_image_route(): void {
+        Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_post_types' )->justReturn( [] );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
         $controller = $this->make_controller_with_tier( 'free' );
 
         $route = $controller->get_settings( new \WP_REST_Request() )->data['image_route'];

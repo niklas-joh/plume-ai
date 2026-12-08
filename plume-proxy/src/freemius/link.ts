@@ -398,8 +398,10 @@ async function indexLicence( env: Env, licenceId: string, installId: string ): P
 }
 
 /**
- * Install ids remembered for a licence. An unreadable list counts as empty: the daily check
- * from the plugin still reaches every site, so a bad entry costs speed, not correctness.
+ * Install ids remembered for a licence. A list that cannot be parsed counts as empty, so a bad
+ * entry costs speed, not correctness: the licence's sites are still reached through an install
+ * event, and through the link route when a site next checks. A storage failure is not hidden: it
+ * throws, so the webhook answers 502 and Freemius retries.
  *
  * @since NEXT_VERSION
  * @param {Env}    env       Worker env.
@@ -412,15 +414,19 @@ export async function readLicenceIndex( env: Env, licenceId: string ): Promise< 
 		return Array.isArray( raw )
 			? raw.map( ( id ) => normaliseFreemiusId( id ) ).filter( ( id ): id is string => id !== null )
 			: [];
-	} catch {
-		return [];
+	} catch ( error ) {
+		if ( error instanceof SyntaxError ) {
+			return [];
+		}
+		throw error;
 	}
 }
 
 /**
  * Read a site record for a webhook. A record that cannot be parsed is treated as absent, with the
  * error name logged: retrying the event would fail the same way, and a 502 for every later event
- * could make Freemius back off from the whole endpoint.
+ * could make Freemius back off from the whole endpoint. Any other failure (a storage error or
+ * limit) is rethrown, so the event is answered 502 and retried.
  *
  * @param {Env}    env Worker env.
  * @param {string} key KV key of the site record.
@@ -430,7 +436,10 @@ async function readSiteRecord( env: Env, key: string ): Promise< SiteRecord | nu
 	try {
 		return await env.USAGE_KV.get< SiteRecord >( key, 'json' );
 	} catch ( error ) {
-		console.warn( 'freemius_reconcile', { outcome: 'site_record_unreadable', error: error instanceof Error ? error.name : 'unknown' } );
+		if ( ! ( error instanceof SyntaxError ) ) {
+			throw error;
+		}
+		console.warn( 'freemius_reconcile', { outcome: 'site_record_unreadable', error: error.name } );
 		return null;
 	}
 }
@@ -453,7 +462,7 @@ export type ReconcileResult =
  *
  * Only an install that a site has already claimed through the route is touched. A webhook
  * can lower such a site (licence expired, cancelled, refunded, install gone or moved) or
- * raise one again (a renewal) without waiting for the plugin's daily check, but it can never
+ * raise one again (a renewal) without waiting for a later check from the plugin, but it can never
  * give the allowance to a site that has not asked for it.
  *
  * @since NEXT_VERSION

@@ -413,7 +413,7 @@ async function reconcileEvent(
 		}
 		if ( result.status === 'failed' && result.error === 'licence_unreadable' ) {
 			// A licence date this code cannot read would fail the same way on every retry, so
-			// Freemius is told 200. Nothing is lowered; the plugin's daily check is the same.
+			// Freemius is told 200. Nothing is lowered.
 			counts.unreadable++;
 			continue;
 		}

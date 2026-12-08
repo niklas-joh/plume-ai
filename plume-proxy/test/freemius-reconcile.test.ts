@@ -453,6 +453,25 @@ describe( 'webhook in link mode: failures', () => {
 		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( 'not json' );
 	} );
 
+	it( 'answers 502 so Freemius retries when storage fails reading a site record', async () => {
+		const state: FreemiusState = { installs: {}, licences: {} };
+		const env = await linkedSite( state );
+		state.licences[ '888' ] = licence( '888', { is_cancelled: true } );
+		const realGet = env.USAGE_KV.get.bind( env.USAGE_KV ) as ( ...a: unknown[] ) => Promise< unknown >;
+		vi.spyOn( env.USAGE_KV, 'get' ).mockImplementation( ( async ( ...args: unknown[] ) => {
+			if ( String( args[ 0 ] ) === `site:${ TOKEN_A }` ) {
+				throw new Error( 'KV GET failed: 429' );
+			}
+			return realGet( ...args );
+		} ) as never );
+		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
+
+		const { status, json } = await send( env, event( 'license.cancelled' ) );
+
+		expect( status ).toBe( 502 );
+		expect( json ).toEqual( { error: 'freemius_unavailable' } );
+	} );
+
 	it( 'does not raise a site again when its install moved to another registration during the check', async () => {
 		const state: FreemiusState = { installs: {}, licences: {} };
 		const env = await linkedSite( state );

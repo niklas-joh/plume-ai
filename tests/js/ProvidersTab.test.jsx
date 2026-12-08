@@ -210,6 +210,129 @@ describe( 'ProvidersTab', () => {
 		expect( gemini.textContent ).toBe( 'Google Gemini' );
 	} );
 
+	describe( 'Automatic image provider', () => {
+		const ROUTE = {
+			automatic: true,
+			show: true,
+			url: 'https://example.test/wp-admin/options-connectors.php',
+		};
+
+		it( 'offers Automatic when the server says the AI Client is there', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: NO_KEYS,
+				image_route: ROUTE,
+			} );
+
+			expect( option( 'Image Provider', 'auto' ) ).not.toBeNull();
+			expect( option( 'Image Provider', 'auto' ).textContent ).toContain(
+				'Automatic'
+			);
+		} );
+
+		it( 'saves Automatic when it is chosen', async () => {
+			const saveSettings = jest.fn();
+			await act( async () => {
+				root.render(
+					<ProvidersTab
+						settings={ {
+							default_provider: 'claude',
+							image_provider: 'gemini',
+							api_keys: NO_KEYS,
+							image_route: ROUTE,
+						} }
+						saveSettings={ saveSettings }
+						isSaving={ false }
+					/>
+				);
+			} );
+
+			const select = container.querySelector(
+				'select[aria-label="Image Provider"]'
+			);
+			await act( async () => {
+				select.value = 'auto';
+				select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+			} );
+
+			expect( saveSettings ).toHaveBeenCalledWith( {
+				image_provider: 'auto',
+			} );
+		} );
+
+		it( 'does not offer Automatic without the AI Client', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: NO_KEYS,
+				image_route: { automatic: false, show: false, url: '' },
+			} );
+
+			expect( option( 'Image Provider', 'auto' ) ).toBeNull();
+		} );
+
+		it( 'keeps a saved Automatic choice in the list even where it is not offered', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'auto',
+				api_keys: NO_KEYS,
+				image_route: { automatic: false, show: false, url: '' },
+			} );
+
+			const select = container.querySelector(
+				'select[aria-label="Image Provider"]'
+			);
+			expect( option( 'Image Provider', 'auto' ) ).not.toBeNull();
+			expect( select.value ).toBe( 'auto' );
+		} );
+
+		it( 'links to Connectors while Automatic is chosen and the server asks for it', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'auto',
+				api_keys: NO_KEYS,
+				image_route: ROUTE,
+			} );
+
+			const help = container.querySelector(
+				'[data-help-for="Image Provider"]'
+			);
+			expect( help.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+				ROUTE.url
+			);
+			expect( help.textContent ).not.toMatch( /credit|upgrade|subscribe/i );
+			// Alt text is still read through Gemini, and the help says so.
+			expect( help.textContent ).toContain( 'Gemini' );
+		} );
+
+		it( 'shows no link while another provider is chosen', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'gemini',
+				api_keys: NO_KEYS,
+				image_route: ROUTE,
+			} );
+
+			const help = container.querySelector(
+				'[data-help-for="Image Provider"]'
+			);
+			expect( help.querySelector( 'a' ) ).toBeNull();
+		} );
+
+		it( 'shows no link when the server does not ask for one', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'auto',
+				api_keys: NO_KEYS,
+				image_route: { automatic: true, show: false, url: '' },
+			} );
+
+			const help = container.querySelector(
+				'[data-help-for="Image Provider"]'
+			);
+			expect( help.querySelector( 'a' ) ).toBeNull();
+		} );
+	} );
+
 	it( 'says the image provider key may also be used for SEO alt text', async () => {
 		await renderTab( {
 			default_provider: 'claude',

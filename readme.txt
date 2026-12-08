@@ -14,7 +14,7 @@ AI-powered writing, image generation, and content design tools for WordPress.
 
 Plume AI brings an AI writing and design assistant into your WordPress dashboard and block editor. Draft posts, polish copy, write SEO metadata and create featured images without leaving WordPress or copying text between tabs.
 
-Chat, the Post generator and AI SEO work out of the box with no API key. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key.
+Chat, the Post generator and AI SEO work out of the box with no API key. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
 
 = What you can do =
 
@@ -22,12 +22,12 @@ Chat, the Post generator and AI SEO work out of the box with no API key. Or conn
 * **Post generator**: describe a post, pick a tone and length, and get a full draft ready to edit.
 * **Editor sidebar**: chat about the post you are editing, rewrite, shorten or expand a block, and check a quick SEO checklist without leaving the block editor.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
-* **AI images**: create a featured image from a text prompt and set it in one click (needs your own OpenAI or Gemini API key).
+* **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).
 * **Usage dashboard**: see how many credits you have used this month.
 
 = Plans =
 
-Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. AI images always use your own OpenAI or Gemini key, on any plan.
+Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, on any plan. Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet.
 * **Pro Managed**: a larger monthly allowance of credits plus access to larger, more capable models.
@@ -69,7 +69,7 @@ The statistics are used to find where setup or AI requests fail, which features 
 
 **Google Gemini**: receives your prompts and content when you use a Gemini model, and your image prompts when Gemini is your image provider (sent directly with your own key). When Gemini is the default AI provider or the image provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture, directly with your own key or through the managed service. [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
 
-**The AI provider connected in WordPress**: when you choose Automatic for the image provider and WordPress 7.0 or later has an AI provider set up under Settings → Connectors, Plume asks WordPress to generate images and WordPress sends your image prompt to that provider, using the credentials WordPress holds. Plume never sees or stores those credentials, and the request does not go through the Plume managed service. To decide whether this is possible, Plume asks WordPress whether a provider can make images, and WordPress may then ask that provider for its list of models; no content of yours is part of that request, and Plume keeps the answer for five minutes. The provider's own terms and privacy policy apply, and they depend on which provider you connected.
+**The AI provider connected in WordPress**: when you choose Automatic for the image provider and WordPress 7.0 or later has an AI provider set up under Settings → Connectors, Plume asks WordPress to generate images and WordPress sends your image prompt to that provider, using the credentials WordPress holds. Plume never sees or stores those credentials, and the request does not go through the Plume managed service. To decide whether this is possible, Plume asks WordPress whether a provider can make images, and WordPress may then ask that provider for its list of models; no content of yours is part of that request, and Plume keeps the answer for five minutes. The provider's own terms and privacy policy apply, and they depend on which provider you connected. Plume installs no plugin and adds no provider. If you want to set one up, Plume's Images and Settings screens link to the Connectors screen, which offers providers from WordPress.org and installs one only when you ask.
 
 **Lemon Squeezy**: handles Pro checkout and payments. You only reach it by clicking an upgrade link, and payment details are never stored by the plugin. [Terms](https://www.lemonsqueezy.com/terms), [Privacy policy](https://www.lemonsqueezy.com/privacy).
 
@@ -80,7 +80,7 @@ The statistics are used to find where setup or AI requests fail, which features 
 1. In your WordPress admin, go to **Plugins → Add New Plugin** and search for **Plume AI**.
 2. Click **Install Now**, then **Activate**.
 3. Open **Plume AI** in the admin menu and start with Chat, the Post generator or SEO. No API key needed.
-4. Optional: under **Plume AI → Settings**, add your own Anthropic, OpenAI or Gemini API key, or your Ollama server URL. AI images need an OpenAI or Gemini key.
+4. Optional: under **Plume AI → Settings**, add your own Anthropic, OpenAI or Gemini API key, or your Ollama server URL. AI images need an OpenAI or Gemini key, or on WordPress 7.0 and later an AI provider set up under Settings → Connectors, with Automatic chosen as the Image Provider.
 
 To install manually, upload the `plume` folder to `/wp-content/plugins/` and activate it from the **Plugins** screen.
 
@@ -88,7 +88,7 @@ To install manually, upload the `plume` folder to `/wp-content/plugins/` and act
 
 = Do I need an API key? =
 
-Not for Chat, the Post generator or AI SEO. Without a key, those requests go through the Plume managed service using your plan's monthly credits. AI images need your own OpenAI or Gemini key. Adding your own key is free on any plan and removes the credit limit.
+Not for Chat, the Post generator or AI SEO. Without a key, those requests go through the Plume managed service using your plan's monthly credits. AI images need your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later. Adding your own key is free on any plan and removes the credit limit.
 
 = What is a credit? =
 
@@ -120,7 +120,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 2. The chat assistant with quick actions and model selection.
 3. The post generator: describe your post, choose tone and length, get a full draft.
 4. AI SEO: see which posts are missing metadata and generate it in one click.
-5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key.
+5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key, or an AI provider connected in WordPress.
 6. Settings: choose your default AI and image providers, or add your own API keys.
 
 == Changelog ==

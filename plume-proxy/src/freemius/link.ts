@@ -171,6 +171,38 @@ function decideTier( current: SiteRecord, linked: boolean ): { tier: SiteRecord[
 }
 
 /**
+ * Whether a site's stored Freemius state already matches what a fresh check found.
+ * The route additionally requires `before.checked_at >= monthStart( now )`.
+ *
+ * @since NEXT_VERSION
+ * @param {SiteRecord}         current    Site record as it is now.
+ * @param {string}             installId  Computed install id.
+ * @param {string|null}        licenceId  Computed licence id.
+ * @param {boolean}            linked     Whether the licence grants Pro.
+ * @param {boolean}            raised     Whether the site was raised by Freemius.
+ * @param {SiteRecord['tier']} tier       Computed tier.
+ * @return {boolean} True when the five core fields are unchanged and no write is needed.
+ */
+function freemiusUnchanged(
+	current: SiteRecord,
+	installId: string,
+	licenceId: string | null,
+	linked: boolean,
+	raised: boolean,
+	tier: SiteRecord[ 'tier' ]
+): boolean {
+	const before = current.freemius;
+	return (
+		before !== undefined &&
+		before.install_id === installId &&
+		before.license_id === licenceId &&
+		before.linked === linked &&
+		before.raised === raised &&
+		current.tier === tier
+	);
+}
+
+/**
  * Handle `POST /v1/licence/link`: a site says which Freemius install it is, and the
  * Worker confirms it with Freemius before the site holds the Pro tier.
  *
@@ -281,15 +313,9 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 	const { tier, raised } = decideTier( current, linked );
 	// The account has few KV writes a day, so an unchanged answer is written once a month (which
 	// keeps `checked_at` fresh for claimInstall) rather than on every check.
-	const before = current.freemius;
 	const unchanged =
-		before !== undefined &&
-		before.install_id === installId &&
-		before.license_id === licenceId &&
-		before.linked === linked &&
-		before.raised === raised &&
-		current.tier === tier &&
-		before.checked_at >= monthStart( now );
+		freemiusUnchanged( current, installId, licenceId, linked, raised, tier ) &&
+		( current.freemius?.checked_at ?? 0 ) >= monthStart( now );
 	if ( ! unchanged ) {
 		const updated: SiteRecord = {
 			...current,
@@ -521,15 +547,7 @@ export async function reconcileInstall(
 	// Decide from the record as it is now: the Freemius reads took a while.
 	const current = ( await readSiteRecord( env, key ) ) ?? record;
 	const { tier, raised } = decideTier( current, linked );
-	const before = current.freemius;
-	if (
-		before !== undefined &&
-		before.install_id === installId &&
-		before.license_id === licenceId &&
-		before.linked === linked &&
-		before.raised === raised &&
-		current.tier === tier
-	) {
+	if ( freemiusUnchanged( current, installId, licenceId, linked, raised, tier ) ) {
 		return { status: 'unchanged', reason, push: null };
 	}
 	// The Freemius reads took a while. If the install has since moved to another registration, this

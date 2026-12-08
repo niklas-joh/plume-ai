@@ -28,7 +28,7 @@ class ProCheckoutTest extends TestCase {
 	}
 
 	public function test_the_filter_can_switch_the_link_off(): void {
-		Filters\expectApplied( 'plume_pro_checkout_enabled' )->with( true )->andReturn( false );
+		Filters\expectApplied( 'plume_checkout_pro_enabled' )->with( true )->andReturn( false );
 		$this->assertFalse( ProCheckout::is_enabled() );
 	}
 
@@ -77,7 +77,7 @@ class ProCheckoutTest extends TestCase {
 
 	public function test_the_sandbox_filter_adds_the_test_flag_after_the_currency(): void {
 		Functions\when( 'get_locale' )->justReturn( 'fr_FR' );
-		Filters\expectApplied( 'plume_pro_checkout_sandbox' )->with( false )->andReturn( true );
+		Filters\expectApplied( 'plume_checkout_pro_sandbox' )->with( false )->andReturn( true );
 		$this->assertSame( self::USD . 'currency/eur/?sandbox=true', ProCheckout::url() );
 	}
 

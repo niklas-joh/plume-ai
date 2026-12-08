@@ -135,7 +135,7 @@ class UpgradeRedirectTest extends TestCase {
 	}
 
 	public function test_pro_is_refused_when_the_link_is_switched_off(): void {
-		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( false );
+		Filters\expectApplied( 'plume_checkout_pro_enabled' )->andReturn( false );
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$_GET['plan'] = 'pro';
 		$this->expectExceptionMessage( 'wp_die:400' );

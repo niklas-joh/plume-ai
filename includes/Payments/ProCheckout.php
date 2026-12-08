@@ -60,7 +60,7 @@ final class ProCheckout {
 	 * Whether the Plume Pro link should be shown and followed.
 	 *
 	 * A site can turn it off by defining PLUME_PRO_CHECKOUT as false in wp-config.php, or with
-	 * the `plume_pro_checkout_enabled` filter. The constant is read first so that the filter
+	 * the `plume_checkout_pro_enabled` filter. The constant is read first so that the filter
 	 * still has the last word.
 	 *
 	 * @since NEXT_VERSION
@@ -68,7 +68,7 @@ final class ProCheckout {
 	 */
 	public static function is_enabled(): bool {
 		$default = defined( 'PLUME_PRO_CHECKOUT' ) ? (bool) PLUME_PRO_CHECKOUT : self::ENABLED;
-		return (bool) apply_filters( 'plume_pro_checkout_enabled', $default );
+		return (bool) apply_filters( 'plume_checkout_pro_enabled', $default );
 	}
 
 	/**
@@ -76,7 +76,7 @@ final class ProCheckout {
 	 *
 	 * Opens in euro for sites in the euro area and in US dollars elsewhere. Defining
 	 * PLUME_PRO_CHECKOUT_SANDBOX as true in wp-config.php (or returning true from the
-	 * `plume_pro_checkout_sandbox` filter) opens Freemius's test checkout, which takes no
+	 * `plume_checkout_pro_sandbox` filter) opens Freemius's test checkout, which takes no
 	 * real payment.
 	 *
 	 * @since NEXT_VERSION
@@ -88,7 +88,7 @@ final class ProCheckout {
 			$url .= 'currency/eur/';
 		}
 		$sandbox = defined( 'PLUME_PRO_CHECKOUT_SANDBOX' ) && PLUME_PRO_CHECKOUT_SANDBOX;
-		if ( (bool) apply_filters( 'plume_pro_checkout_sandbox', $sandbox ) ) {
+		if ( (bool) apply_filters( 'plume_checkout_pro_sandbox', $sandbox ) ) {
 			$url .= '?sandbox=true';
 		}
 		return $url;

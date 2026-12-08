@@ -171,7 +171,7 @@ class TierStatusPageTest extends TestCase {
 	public function test_render_hides_the_plume_pro_button_when_the_link_is_switched_off(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 1000 );
-		Filters\expectApplied( 'plume_pro_checkout_enabled' )->andReturn( false );
+		Filters\expectApplied( 'plume_checkout_pro_enabled' )->andReturn( false );
 
 		ob_start();
 		TierStatusPage::render();

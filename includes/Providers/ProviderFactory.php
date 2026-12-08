@@ -293,6 +293,20 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Whether this site has core's AI Client at all, which means WordPress 7.0 or later.
+	 *
+	 * Says nothing about a provider being set up, so it never asks one anything and is
+	 * free to call. Public and not `final`, so the tests can subclass it rather than
+	 * define the global function, which would outlive the test.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function ai_client_present(): bool {
+		return function_exists( 'wp_ai_client_prompt' );
+	}
+
+	/**
 	 * Ask core, uncached, whether the AI Client can generate an image.
 	 *
 	 * Its own method so the tests can answer for core without defining a global function

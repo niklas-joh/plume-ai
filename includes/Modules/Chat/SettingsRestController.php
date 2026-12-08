@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Proxy\ProxyClient;
@@ -96,6 +97,9 @@ class SettingsRestController {
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
 	 * @since NEXT_VERSION Adds `api_key_sources` ('env', 'stored' or '' per provider).
+	 * @since NEXT_VERSION Adds `image_route` (`automatic`, `show`, `url`), which says whether
+	 *                     to offer Automatic as the image provider and a link to WordPress's
+	 *                     Connectors screen.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -119,6 +123,7 @@ class SettingsRestController {
 			// that, so the Settings select shows the provider that is really used instead
 			// of falling back to its first entry.
 			'image_provider'       => '' !== $image_provider ? $image_provider : 'gemini',
+			'image_route'          => ProviderPrompt::data( new ProviderFactory( $provider_settings ) ),
 			'site_voice'           => sanitize_textarea_field( SiteVoice::get_free_text() ),
 			// From the registry, so modules never saved report their default state.
 			'enabled_modules'      => array_keys( array_filter( ( new \Plume\Core\ModuleRegistry() )->get_all() ) ),

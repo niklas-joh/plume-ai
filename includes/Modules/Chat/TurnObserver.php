@@ -25,13 +25,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - on_done() fires only after everything the turn stores has been stored.
  * - on_text_reset() fires on every loop continuation.
  *
- * Internal to Plume. S3b replaces run_turn()'s `$provider->complete()` call with
- * `stream()`, which feeds on_text_delta(), and adds `step.progress` and the
- * should_stop() poll. It may extend this interface (for example with a progress hook).
+ * Internal to Plume. When wants_stream() is true and the provider streams, run_turn()
+ * calls `stream()` instead of `complete()`, which feeds on_tool_announced(),
+ * on_text_delta(), on_step_progress() and on_tick(), and polls should_stop().
  *
  * @since NEXT_VERSION
  */
 interface TurnObserver {
+
+	/**
+	 * Whether this observer presents the turn live, so the provider should stream.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function wants_stream(): bool;
 
 	/**
 	 * The turn is accepted and about to call the provider (run.open).
@@ -53,6 +61,38 @@ interface TurnObserver {
 	 * @return void
 	 */
 	public function on_step_start( int $step, string $tool ): void;
+
+	/**
+	 * A tool call of loop iteration $step has started streaming; its arguments are still arriving.
+	 *
+	 * Fires before on_step_start() for the same call, and only on the streaming path.
+	 * Never fires for chat_response.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $step Loop iteration, starting at 1.
+	 * @param string $tool Tool name.
+	 * @return void
+	 */
+	public function on_tool_announced( int $step, string $tool ): void;
+
+	/**
+	 * Long tool arguments are still arriving (step.progress); the observer throttles.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $step  Loop iteration, starting at 1.
+	 * @param string $tool  Tool name.
+	 * @param int    $words Words of the tool's main text received so far.
+	 * @return void
+	 */
+	public function on_step_progress( int $step, string $tool, int $words ): void;
+
+	/**
+	 * Called while the provider call waits or streams (about once a second), for heartbeats.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function on_tick(): void;
 
 	/**
 	 * That tool has run (step.end).
@@ -85,9 +125,8 @@ interface TurnObserver {
 	public function on_text_reset(): void;
 
 	/**
-	 * Polled before each provider call after the first; true ends the turn early.
-	 *
-	 * Declared for S3b; S3a does not poll it.
+	 * Polled before each provider call after the first, and during a streamed call;
+	 * true ends the turn early. The observer throttles its own check.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool

@@ -26,13 +26,19 @@ npx wrangler kv namespace create USAGE_KV --preview
 
 # 4. Set secrets (never commit these values)
 npx wrangler secret put ANTHROPIC_API_KEY
+# Signs registration challenges; see "Registration limits" below.
+openssl rand -hex 32   # paste the output at the prompt
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET
 # Note: no PLUME_PROXY_SECRET wrangler secret is needed — HMAC signing uses a
 # per-site rotating secret that is generated on first registration and stored in KV.
 
 # 5. Type-check
 npm run typecheck
 
-# 6. Local development
+# 6. Local development. Wrangler reads secrets and vars from plume-proxy/.dev.vars
+#    (gitignored), for example:
+#      REGISTRATION_CHALLENGE_SECRET=<64 hex characters>
+#      REGISTRATION_ALLOW_PRIVATE_HOSTS=1
 npm run dev
 
 # 7. Deploy
@@ -112,6 +118,175 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --remote
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
+
+## Blocking a site (`config:blocklist`)
+
+The owner can refuse a site without a deploy. The list is one KV key, `config:blocklist`, in
+the same `USAGE_KV` namespace as `config:models`:
+
+```json
+{ "domains": [ "secret-archive.ru", "another-bad.example" ] }
+```
+
+How it works:
+
+- **At registration** (`POST /register`) a listed site is refused with HTTP **403**
+  `{ "error": "Registration refused", "reason": "site_blocked" }`. The check runs right after
+  the signed challenge is checked (which needs no KV), and before the Worker fetches the site,
+  before the "already registered" shortcut and before any KV write. A request with a junk
+  challenge is refused first, with `Invalid or expired challenge` and no KV read. The plugin
+  relies on the 403 status and the `site_blocked` reason.
+- **On every authenticated request** a listed site gets the normal `401 Unauthorised`, so the
+  plugin drops its token and tries to register again, which is then refused as above.
+- **Nothing is deleted.** The site record, its `site_url:` key and its usage stay. Remove the
+  entry (or the key) and the site works again within about a minute.
+- **Matching.** An entry blocks the host and **every subdomain** (`bad.ru` covers `www.bad.ru`
+  and `shop.bad.ru`, but not `notbad.ru`). Scheme, port, path, case and trailing dots are
+  ignored, and a Unicode name matches its punycode form. An IPv4 entry matches that address
+  only. Blocking a host blocks every path-based site on it.
+- **Entries with no dot are ignored** (`ru`, `com`, `localhost`), so a typo cannot become a
+  country or TLD block.
+- **Fails open.** A missing key is normal. A read error, invalid JSON, a value that is not
+  `{ "domains": [ ... ] }` or an ignored entry lets the request through and logs one warning with
+  no content: `blocklist: read failed`, `blocklist: parse failed`, `blocklist: unexpected shape`
+  or `blocklist: N entries ignored`. A wrong shape does **not** fail the `put`, so check it.
+- **Privacy.** The Worker logs `site_blocked` with `{ via: 'register' | 'auth' }` only: never the
+  host, URL, token, IP or the matched entry. A refused registration records one metric,
+  `site_blocked`, with only the short hashed `site_ref` (the first 12 characters of the SHA-256
+  of the site URL), and none when the site sent `X-Plume-No-Stats: 1`.
+
+Run these from `plume-proxy/`. `--remote` is needed because Wrangler 4 defaults to local
+storage. The dev Worker has its own KV namespace, so repeat each command with `--env dev`.
+
+```bash
+# 1. Read the current list (empty on first use).
+npx wrangler kv key get "config:blocklist" --binding USAGE_KV --remote > /tmp/blocklist.json
+
+# 2a. Start a list.
+npx wrangler kv key put "config:blocklist" '{"domains":["secret-archive.ru"]}' --binding USAGE_KV --remote
+
+# 2b. Edit an existing list: change /tmp/blocklist.json, validate it, then put the whole file.
+jq -e '.domains | type == "array" and all(type == "string")' /tmp/blocklist.json   # must print true
+npx wrangler kv key put "config:blocklist" --path /tmp/blocklist.json --binding USAGE_KV --remote
+
+# 3. Unblock everything (to unblock one domain, put the list without it).
+npx wrangler kv key delete "config:blocklist" --binding USAGE_KV --remote
+```
+
+> **`put` replaces the whole value.** Read the current list first and repeat every entry you want
+> to keep. Never paste a site record or a site token into the list. Keep the list short: it is parsed on every authenticated request.
+
+**Smoke test after every edit**, in each environment you changed. It needs a real challenge,
+because the challenge is checked before the list (fetching one costs no KV):
+
+```bash
+WORKER=https://plume-proxy-dev.plumewp.workers.dev
+TOKEN=$(curl -s "$WORKER/activation-challenge" | jq -r .challenge)
+curl -s -i -X POST "$WORKER/register" \
+  -H 'Content-Type: application/json' \
+  -d "{\"site_url\":\"https://secret-archive.ru\",\"challenge_token\":\"$TOKEN\"}"
+# expect HTTP 403 {"error":"Registration refused","reason":"site_blocked"}
+```
+
+Takes effect in about 60 seconds (the KV edge cache), and the key is harmless until a Worker with
+this code is deployed. Watch for `site_blocked` and `blocklist:` lines with
+`npx wrangler tail --env dev`.
+
+**Block, do not delete.** Deleting a site record frees the host to register again with a fresh
+free allowance. Add it to the list instead.
+
+**Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
+it treats the refusal as a failed registration and retries about every 5 minutes while someone
+keeps using an AI feature. Each attempt costs **0 KV writes and 1 read** (the list itself):
+challenges are signed, not stored. That is up to roughly 288 reads a day per blocked site, against
+100,000.
+
+## Registration limits
+
+Registering a site is anonymous, so every step that costs KV comes after a check that costs
+nothing. A challenge is **signed, not stored**: `GET /activation-challenge` returns a 64-hex token
+(version byte, issue time, random nonce, HMAC tag) signed with `REGISTRATION_CHALLENGE_SECRET`,
+and `POST /register` checks the signature and the 5-minute expiry without touching KV. A token
+can be reused within its 5 minutes; that buys outbound callback fetches only, which the limits
+below bound.
+
+| Limit | Value | Where |
+|---|---|---|
+| Challenges per client IP | 10 per 60 s | `REGISTRATION_IP_LIMITER` (binding) |
+| Register attempts per client IP | 10 per 60 s | `REGISTRATION_IP_LIMITER` (binding) |
+| Per network (ASN), each endpoint | 300 per 60 s | `REGISTRATION_ASN_LIMITER` (binding) |
+| New sites per client IP | 2 per 60 s **and** 5 per UTC hour | `REGISTRATION_NEW_SITE_LIMITER` (binding) and the `RegistrationQuota` Durable Object |
+| New sites overall | 200 per UTC day | `RegistrationQuota`, set by `REGISTRATION_DAILY_NEW_SITE_LIMIT` |
+
+- **Bindings are burst brakes, not quotas.** Cloudflare only offers 10 or 60 second periods,
+  counts are per location and eventually consistent, and a missing or failing binding (or a
+  request with no network data, such as a local run) lets the request through. Change `limit` in
+  `wrangler.toml` (production and `[[env.dev.ratelimits]]`) and deploy. Namespace IDs (1103-1105
+  for production, 1203-1205 for dev) must be unique across the Cloudflare account.
+- **The new-site caps are exact.** `RegistrationQuota` is one global SQLite Durable Object
+  (migration `v2`). It is asked only after a **new** site has verified, increments the hourly and
+  daily counts together, and prunes old rows on write. The hourly count is keyed by an HMAC of
+  the client IP (an IPv6 address counts by its /64), so no raw IP is stored or logged. Raise the
+  daily cap by editing `REGISTRATION_DAILY_NEW_SITE_LIMIT` (both var blocks) and deploying; a
+  value that is not a positive integer means 200.
+- **Over a limit:** HTTP **429** `Too many registration attempts. Try again later.` (or `Too
+  many challenge requests.` on the challenge endpoint). The plugin retries after its normal
+  5 minute backoff. Existing sites always get their token back; the caps only apply to new ones.
+  The Worker logs `registration_new_site_refused` with `{ reason }` (`new_site_burst`,
+  `ip_hourly`, `daily_cap` or `quota_unavailable`) and records the same reason as the
+  `reg_rate_limited` metric's error code. A sustained `daily_cap` means someone is filling the
+  day; real sites register the next day.
+- **Fails closed.** A missing or failing `RegistrationQuota` refuses new sites with **503**
+  `Registration temporarily unavailable`; existing sites are unaffected. A missing
+  `REGISTRATION_CHALLENGE_SECRET`, or one shorter than 32 characters, makes both endpoints answer
+  503 and log `registration_secret_missing` (never the value). Chat and other authenticated
+  requests do not use the secret.
+- **Site URLs.** Malformed input (not http or https, userinfo, a query or a fragment) gets
+  **400** `Invalid site_url`. A well-formed URL whose host can never be reached from the edge
+  (an IP address, `localhost` or `*.localhost`, `*.local`, `*.internal`, or a non-default port)
+  gets **403** `{ "error": "Site verification failed", "reason": "network_error" }` without a
+  fetch or any KV operation: the permanent "not reachable" diagnostic, which plugins from 1.13.3
+  show and back off from for 6 hours. Paths (subdirectory installs) are fine.
+- **Verification callback.** Redirects are not followed, except one same-host upgrade from
+  `http:` to `https:` with the same path and query; anything else fails with `redirect_refused`.
+  The callback must answer 2xx with a body saying `"verified": true` (read up to 8 KB; a BOM,
+  whitespace or PHP notices in front are tolerated, as are `text/html` and `text/plain`), or it
+  fails with `bad_response`. Both reasons are transient for the plugin.
+- **Local development.** `REGISTRATION_ALLOW_PRIVATE_HOSTS=1` in `.dev.vars` lets localhost, IP
+  and custom-port sites register against a local `wrangler dev`. It is honoured only when the
+  request itself is addressed to `localhost`, `127.0.0.1` or `[::1]`; on any other host it is
+  ignored and `private_hosts_flag_ignored` is logged once per isolate. Never put it in
+  `wrangler.toml`.
+
+### Secret setup and rotation
+
+Generate a separate value for each Worker with `openssl rand -hex 32` and set it before deploying
+code that needs it (older code ignores it). Run from `plume-proxy/`:
+
+```bash
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev   # dev Worker
+npx wrangler secret put REGISTRATION_CHALLENGE_SECRET             # production Worker
+```
+
+Then watch `npx wrangler tail --env dev` for `registration_secret_missing` and
+`registration_new_site_refused` lines after the deploy. Rotating the value invalidates challenges
+issued in the last 5 minutes (the plugin retries after 5 minutes) and resets the hourly per-IP
+counts. Nothing else depends on it.
+
+### KV operations for registration
+
+| Path | KV operations |
+|---|---|
+| `GET /activation-challenge` | 0 reads, 0 writes |
+| `POST /register`: invalid input, bad or expired challenge, private host, missing secret, or IP/ASN limiter | 0 reads, 0 writes |
+| `POST /register`: blocked site, or verification failed | 1 read, 0 writes |
+| `POST /register`: already registered | 3 reads, 0 writes |
+| `POST /register`: new site refused by the new-site limiter or quota (429/503) | 2 reads, 0 writes |
+| `POST /register`: new site | 2 reads, 2 writes (plus one Durable Object request, not KV) |
+| `POST /register`: stale `site_url:` record whose `site:` record is gone | 3 reads, 2 writes (the stale key is overwritten) |
+
+No path deletes a key. Keys written by the previous code (`challenge:*`, `challenge_ip:*`,
+`reg_ip:*`) expire on their own within an hour.
 
 ## Managed providers (`enabled_providers`)
 
@@ -332,16 +507,20 @@ How the Durable Object backend behaves:
 
 Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day for the
 whole account (deletes and lists have their own separate limits of 1,000 a day each). The
-breakdown adds **no** KV writes and **no** reads to the request path:
+breakdown adds **no** KV writes and **no** reads to the request path. Every authenticated
+request also reads `config:blocklist` once (see "Blocking a site"), which is one extra read,
+edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read.
+Registration has its own table under "Registration limits". The other paths:
 
 | Path | KV operations |
 |---|---|
-| Billed `/v1/chat` call (including a zero-credit tool continuation) | 4 reads, 1 write, the same as before: `site:`, `usage:` (rate check), `config:models`, then `updateUsage()`'s re-read (now `getWithMetadata()`, still one read) and its one `put`. |
-| Rejected `/v1/chat` (429) | 2 reads, 0 writes |
-| 401 / 400 / 403 / 413 | 1 read, 0 writes |
-| `GET /v1/usage-breakdown` | 4 reads (`site:` plus one `getWithMetadata()` per month), 0 writes |
-| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 4 reads; when the daily `/v1/config` credit-limit transient also misses, up to **6 reads** (2 + 4). Never a write. |
-| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 1 read, 1 write each. No delete and no `list()`. |
+| Billed `/v1/chat` call (including a zero-credit tool continuation) | 5 reads, 1 write: `site:`, `config:blocklist`, `usage:` (rate check), `config:models`, then `updateUsage()`'s re-read (now `getWithMetadata()`, still one read) and its one `put`. |
+| Rejected `/v1/chat` (429) | 3 reads, 0 writes |
+| 401 for an unknown token | 1 read, 0 writes |
+| 400 / 403 / 413 after authentication | 2 reads, 0 writes |
+| `GET /v1/usage-breakdown` | 5 reads (`site:`, `config:blocklist` plus one `getWithMetadata()` per month), 0 writes |
+| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 5 reads; when the daily `/v1/config` credit-limit transient also misses, up to **8 reads** (3 + 5). Never a write. |
+| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 1 write each. No delete and no `list()`. |
 
 `/dev/reset-usage` and `/dev/set-usage` both clear the current month's breakdown in their
 single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary
@@ -429,6 +608,77 @@ Do this on the dev Worker first, then on production.
    event log. Copy one payload per event type, with every personal value replaced, into
    `test/fixtures/` for the reconciliation PR. Never commit a real email, name, IP address
    or site URL.
+
+## `POST /v1/licence/link` (Pro licence to managed credits)
+
+Lets a site that holds a valid Plume Pro licence on Freemius use the Pro credit
+allowance (`pro_managed`). **Off by default:** the route answers `503 not_enabled` until
+`FREEMIUS_LINK_ENABLED = "1"` and both `FREEMIUS_PRODUCT_ID` and `FREEMIUS_API_TOKEN` are
+set. Nothing in the plugin calls it yet.
+
+The site sends its Bearer token and `{ "install_id": "...", "license_id": "..." }` (the
+second is optional). The Worker trusts neither id:
+
+1. It reads the install from Freemius, asking for named fields only so the install's
+   secret key never reaches the Worker, and requires the product to be ours.
+2. The install's URL must be the site's registered URL, comparing host and path and
+   ignoring scheme, `www.`, port, case and a trailing slash. Registration proved the site
+   controls that URL. Without this, any registered site could name another buyer's
+   install id. The path counts because subdirectory sites on one host can have different
+   owners. An install Freemius does not have gets the same `403` as one on another site,
+   so install ids cannot be probed.
+3. It reads the install's licence and requires it to be ours, not cancelled, not past its
+   expiry (`expiration` null is lifetime) and marked production (`environment` 0). A
+   licence that does not say so is refused, and a sandbox licence counts only when
+   `FREEMIUS_ACCEPT_SANDBOX = "1"` (dev Worker). An expiry the Worker cannot read is a
+   `502`, never a downgrade, so a change in Freemius's date format cannot lower paying sites.
+4. A free site then becomes `pro_managed`. A `pro_byok` site, and a site with a
+   LemonSqueezy licence, keep their tier.
+
+Answers: `200 { linked, tier, reason? }` (`reason` says why a site was not linked:
+`install_inactive`, `no_licence`, `licence_expired`, `licence_cancelled`, `licence_sandbox`,
+`licence_environment_unknown`, `licence_not_found`, `licence_other_product`),
+`400 invalid_install_id`, `401`, `403 site_mismatch`, `409 licence_mismatch` (the plugin's
+licence id differs from Freemius's), `409 install_held`, `429 too_soon`, `502
+freemius_unavailable` or `licence_unreadable`, `503 not_enabled`.
+
+**Throttle.** About one check a minute per site, however it ends and whatever install id
+it names (`429` with `Retry-After`). It is the `LICENCE_LINK_LIMITER` rate limit binding,
+in memory at the edge with no KV writes (the account has few KV writes a day), so it is per
+location and slows a burst rather than capping it exactly. Unbound or failing means allow.
+
+**One install, one registration.** Credits are counted per site token, so an install
+should fund one registration. `freemius:install:{id}` holds the token. A second
+registration at the same address (http and https, with and without `www`) is refused with
+`409 install_held` while the first has checked in the current UTC month. A registration at
+a different address (the site moved domain), or one whose holder has not checked this
+month, takes the install over and the old holder falls back to free. Known limit: in the
+worst case two registrations at one address can each hold the install in alternate
+months, so an install can use up to two allowances a month. To release an install by hand,
+delete `freemius:install:{id}` and lower the old `site:` record. Two requests in the same
+instant can both pass. Only a free site, or one this route raised, takes an install.
+
+**Lowering.** A later check that finds the licence no longer valid lowers a site this
+check raised from free (`freemius.raised`), never a site that was already Pro, has a
+LemonSqueezy licence or is `pro_byok`. The site record is read again after the Freemius
+calls, but KV has no compare-and-set and a read can come from the edge cache for up to a
+minute, so a LemonSqueezy upgrade written from another location at the same moment can
+still be overwritten. Not lowered yet: a licence that expires, is cancelled or refunded
+while nobody checks; an install Freemius has deleted or moved to another address (the
+site gets `403 site_mismatch` and stays as it is); and a lifetime licence is never
+lowered. All three need the Freemius webhook handling or a regular check from the plugin.
+**Turning the flag off stops new links and checks; it does not lower sites that are
+already Pro.** Tiers freeze where they are.
+
+**Before turning the flag on** in an environment: `FREEMIUS_PRODUCT_ID` is 47394 on that
+Worker, the plugin checks regularly or the webhook lowers sites (the plugin does not call
+this route yet), a deliberate decision on whether lifetime licences get managed credits,
+and a plan for an `install_held` answer (the plugin should show it as "pending, contact
+support", not as an error).
+
+KV: a successful link is one site-record read, up to two reads and writes in
+`claimInstall`, a re-read and one write. A check that changes nothing is written at most
+once a month. Up to two Freemius API reads per check.
 
 ## `POST /v1/events`
 

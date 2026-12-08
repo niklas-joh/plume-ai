@@ -1,5 +1,6 @@
 // src/types.ts
 
+import type { RegistrationQuota } from './registrationQuota';
 import type { UsageCounter } from './usageCounter';
 
 export interface Env {
@@ -39,6 +40,57 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	EVENTS_INSTALL_LIMITER?: RateLimit;
+	/**
+	 * Burst limiter for site registration, keyed on scope and client IP. Optional: absent or failing means allow.
+	 */
+	REGISTRATION_IP_LIMITER?: RateLimit;
+	/**
+	 * Limiter for `POST /v1/licence/link`, keyed on the site token: one check a minute.
+	 * Optional: absent or failing means allow.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	LICENCE_LINK_LIMITER?: RateLimit;
+	/**
+	 * Burst limiter for site registration, keyed on scope and network (ASN). Optional: absent or failing means allow.
+	 */
+	REGISTRATION_ASN_LIMITER?: RateLimit;
+	/**
+	 * Burst limiter for new sites, keyed on the client IP (IPv6: its /64), checked
+	 * only after a new site has verified. Optional: absent or failing means allow.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	REGISTRATION_NEW_SITE_LIMITER?: RateLimit;
+	/**
+	 * Durable Object namespace holding the new-site caps (per IP an hour, overall a
+	 * day). Absent or failing means new sites are refused with 503 (fail closed);
+	 * existing sites are unaffected.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	REGISTRATION_QUOTA?: DurableObjectNamespace< RegistrationQuota >;
+	/**
+	 * Secret that signs registration challenges and keys the quota's IP hashes.
+	 * Missing or shorter than 32 characters: both registration endpoints answer 503.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	REGISTRATION_CHALLENGE_SECRET?: string;
+	/**
+	 * New sites allowed per UTC day across all callers. Not a positive integer: 200.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	REGISTRATION_DAILY_NEW_SITE_LIMIT?: string;
+	/**
+	 * `'1'` lets localhost, IP-literal, `.local`, `.internal` and custom-port site
+	 * URLs register. Honoured only when the request itself is addressed to
+	 * localhost (local `wrangler dev`); set it in `.dev.vars`, never in `wrangler.toml`.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	REGISTRATION_ALLOW_PRIVATE_HOSTS?: string;
 	ANTHROPIC_API_KEY: string;
 	OPENAI_API_KEY: string;
 	GEMINI_API_KEY: string;
@@ -81,6 +133,14 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	FREEMIUS_ACCEPT_SANDBOX?: string;
+	/**
+	 * `'1'` turns on `POST /v1/licence/link`, which lets a site with a valid Freemius
+	 * licence hold the Pro tier. Absent or anything else: the route answers 503 and
+	 * nothing changes.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	FREEMIUS_LINK_ENABLED?: string;
 }
 
 /** Tiers handled by this proxy (rate-limited and counted). */
@@ -100,6 +160,23 @@ export interface SiteRecord {
 	 * existed) still decode; the Worker treats absent secrets as "no push".
 	 */
 	tier_sync_secret?: string;
+	/**
+	 * Last check of this site's Freemius install by `POST /v1/licence/link`. Absent for
+	 * a site that never asked.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	freemius?: {
+		install_id: string;
+		/** Licence the install held when last checked; null when it held none. */
+		license_id: string | null;
+		/** True when that check found a valid licence. */
+		linked: boolean;
+		/** True when that check raised the site from free, so a later check may lower it again. */
+		raised: boolean;
+		/** Milliseconds since the epoch of the last write, which happens when something changed or once a month. */
+		checked_at: number;
+	};
 }
 
 export interface LicenceRecord {
@@ -289,7 +366,9 @@ export interface ChatRoute {
  * Classification of why the /register activation-verify callback to the
  * site's `/wp-json/plume/v1/activation-verify` endpoint failed.
  *
- * `timeout` and `http_error` are treated as **transient** by the plugin
+ * `timeout`, `http_error`, `bad_response` (the callback did not answer
+ * `{"verified":true}`) and `redirect_refused` (a redirect other than one
+ * same-host http-to-https upgrade) are treated as **transient** by the plugin
  * (SiteRegistration::PERMANENT_VERIFICATION_REASONS excludes them) — the
  * plugin's existing 5-minute backoff-and-retry behaviour is unchanged for
  * these. The other four reasons are treated as **permanent**: retrying will
@@ -303,4 +382,6 @@ export type VerificationFailureReason =
 	| 'network_error'
 	| 'http_unauthorized'
 	| 'http_forbidden'
-	| 'http_error';
+	| 'http_error'
+	| 'bad_response'
+	| 'redirect_refused';

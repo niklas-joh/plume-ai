@@ -616,6 +616,50 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( [ [ 'content' => 'Hi' ] ], $response->data );
     }
 
+    /**
+     * The usage columns reach the conversation owner untouched, as numeric strings (or null on a
+     * user row), exactly like `tokens` does. This is deliberate and unstable until the totals
+     * follow-up defines the surface: a later change to cast or strip them should be a decision,
+     * and fail here first.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_get_messages_passes_the_usage_columns_through_untouched(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
+        $user_row  = [
+            'role'               => 'user',
+            'content'            => 'Hi',
+            'tokens'             => '0',
+            'prompt_tokens'      => null,
+            'completion_tokens'  => null,
+            'cache_read_tokens'  => null,
+            'cache_write_tokens' => null,
+            'credits_charged'    => null,
+        ];
+        $reply_row = [
+            'role'               => 'assistant',
+            'content'            => 'Hello',
+            'tokens'             => '150',
+            'prompt_tokens'      => '120',
+            'completion_tokens'  => '30',
+            'cache_read_tokens'  => '400',
+            'cache_write_tokens' => '0',
+            'credits_charged'    => '10',
+        ];
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [ $user_row, $reply_row ] );
+
+        $request = new \WP_REST_Request( 'GET' );
+        $request->set_url_params( [ 'id' => '42' ] );
+
+        $rows = $this->make_controller_with_store( $store_mock )->get_messages( $request )->data;
+
+        $this->assertSame( [ $user_row, $reply_row ], $rows );
+    }
+
     public function test_get_messages_adds_model_label_to_assistant_rows(): void {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
 

@@ -17,6 +17,24 @@ final class RecordingTurnObserver implements TurnObserver {
 
 	public bool $stop = false;
 
+	public bool $stream = false;
+
+	public function wants_stream(): bool {
+		return $this->stream;
+	}
+
+	public function on_tool_announced( int $step, string $tool ): void {
+		$this->events[] = [ 'on_tool_announced', $step, $tool ];
+	}
+
+	public function on_step_progress( int $step, string $tool, int $words ): void {
+		$this->events[] = [ 'on_step_progress', $step, $tool, $words ];
+	}
+
+	public function on_tick(): void {
+		$this->events[] = [ 'on_tick' ];
+	}
+
 	public function on_run_open( TurnContext $context ): void {
 		$this->events[] = [ 'on_run_open', $context ];
 	}

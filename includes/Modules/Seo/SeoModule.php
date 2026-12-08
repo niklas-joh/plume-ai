@@ -496,8 +496,11 @@ class SeoModule {
 	/**
 	 * The image provider, when it can describe images for this site.
 	 *
-	 * The make_image_provider() result does not go through resolve_text_slug(), so a provider the
-	 * managed service no longer serves is checked here: the Worker would hand the request
+	 * Resolved through make_vision_provider(), the route for *reading* an image, which is
+	 * always native; make_image_provider() resolves the route for *generating* one.
+	 *
+	 * The make_vision_provider() result does not go through resolve_text_slug(), so a provider
+	 * the managed service no longer serves is checked here: the Worker would hand the request
 	 * to another provider whose format does not match the image part.
 	 *
 	 * The tier is the current user's, as in ProviderFactory::make_default(), so this
@@ -512,7 +515,7 @@ class SeoModule {
 	 */
 	private static function fallback_image_provider( ProviderFactory $factory ): ?ProviderInterface {
 		try {
-			$provider = $factory->make_image_provider();
+			$provider = $factory->make_vision_provider();
 			if ( ! $provider->is_available() || null === $provider->image_message( '', 'image/jpeg', '' ) ) {
 				return null;
 			}

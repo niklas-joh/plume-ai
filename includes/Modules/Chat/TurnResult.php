@@ -26,6 +26,13 @@ final class TurnResult {
 	public const CREDIT_LIMIT = 'credit_limit';
 
 	/**
+	 * The user pressed Stop during a streamed turn.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const STOPPED = 'stopped';
+
+	/**
 	 * Carry the outcome of the provider loop.
 	 *
 	 * @since NEXT_VERSION
@@ -37,6 +44,8 @@ final class TurnResult {
 	 * @param int                              $prompt_tokens     Prompt tokens across the turn.
 	 * @param int                              $completion_tokens Completion tokens across the turn.
 	 * @param string                           $turn_status       One of the status constants; internal only.
+	 * @param int                              $cache_read_tokens Prompt-cache tokens read across the turn.
+	 * @param int                              $cache_write_tokens Prompt-cache tokens written across the turn.
 	 */
 	public function __construct(
 		public readonly CompletionResponse $final_response,
@@ -47,5 +56,7 @@ final class TurnResult {
 		public readonly int $prompt_tokens,
 		public readonly int $completion_tokens,
 		public readonly string $turn_status,
+		public readonly int $cache_read_tokens = 0,
+		public readonly int $cache_write_tokens = 0,
 	) {}
 }

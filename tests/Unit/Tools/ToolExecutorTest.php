@@ -763,4 +763,10 @@ class ToolExecutorTest extends TestCase {
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertStringContainsString( 'permissions', strtolower( $result['error'] ) );
 	}
+
+	public function test_discard_staged_draft_deletes_the_users_draft(): void {
+		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_draft_7' );
+		$this->make_executor()->discard_staged_draft( 7 );
+		$this->addToAssertionCount( 1 );
+	}
 }

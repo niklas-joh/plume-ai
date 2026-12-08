@@ -7,7 +7,9 @@ use Plume\Providers\ProviderFactory;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\OpenAIProvider;
 use Plume\Providers\GeminiProvider;
+use Plume\Providers\OllamaProvider;
 use Plume\Providers\ProviderException;
+use Plume\Providers\WordPressAiProvider;
 use Plume\Settings\ProviderSettings;
 use PHPUnit\Framework\TestCase;
 
@@ -49,7 +51,22 @@ class ProviderFactoryTest extends TestCase {
                 'default_models'    => [],
             ]
         );
-        $settings = new class( $keys ) extends ProviderSettings {
+        return new ProviderFactory( $this->make_settings_double( $keys ) );
+    }
+
+    /**
+     * The ProviderSettings double the factory helpers share.
+     *
+     * Extracted from make_factory() so make_ai_factory() can hand the same double to a
+     * subclass, rather than wrapping a built factory and delegating methods one by one.
+     * A wrapper would leave the parent's readonly $settings uninitialised, and the
+     * first method that reads it, such as is_managed_route(), would fail on a detail
+     * that has nothing to do with the test.
+     *
+     * @param string[] $keys Providers the site has its own key for.
+     */
+    private function make_settings_double( array $keys ): ProviderSettings {
+        return new class( $keys ) extends ProviderSettings {
             /** @param string[] $keys */
             public function __construct( private array $keys ) {}
             public function has_key( string $provider ): bool {
@@ -62,7 +79,34 @@ class ProviderFactoryTest extends TestCase {
                 return $this->has_key( $provider ) ? 'key' : '';
             }
         };
-        return new ProviderFactory( $settings );
+    }
+
+    /**
+     * The same factory, but with the WordPress AI Client reported as available.
+     *
+     * A subclass rather than an injected dependency because ai_client_available() is
+     * protected for exactly this purpose: the production body is one `return false`,
+     * and the phase that makes the AI Client available replaces that body and not the signature, so
+     * this subclass keeps working without being rewritten.
+     *
+     * It declares no constructor, so it inherits the real one and the parent's readonly
+     * $settings is properly initialised. Every other method therefore behaves exactly
+     * as in production.
+     *
+     * @param string[]    $keys  Providers the site has its own key for.
+     * @param string      $tier  Site tier.
+     * @param string|bool $image Stored plume_image_provider.
+     */
+    private function make_ai_factory( array $keys, string $tier, $image ): ProviderFactory {
+        // Reuse make_factory() purely for its option and transient stubbing, then build
+        // the subclass over the same settings double.
+        $this->make_factory( $keys, $tier, [ 'claude' ], 'claude', $image );
+
+        return new class( $this->make_settings_double( $keys ) ) extends ProviderFactory {
+            protected function ai_client_available( string $capability ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+                return true;
+            }
+        };
     }
 
     public function test_make_returns_claude_provider(): void {
@@ -211,5 +255,421 @@ class ProviderFactoryTest extends TestCase {
 
         $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'openai' );
         $this->assertInstanceOf( OpenAIProvider::class, $factory->make_image_provider() );
+    }
+
+    // ── resolve_image_slug / make_image_provider ──────────────────────────────
+
+    /**
+     * IA1: a falsy stored value keeps the historic Gemini default.
+     *
+     * The get_option() stub in this suite ignores its default argument, so this models
+     * "unset" as `false`, which is what the stub returns. The real unset path is covered
+     * by reasoning: the default is '', which is empty, so it resolves as `false` does.
+     */
+    public function test_resolve_image_slug_defaults_to_gemini_when_option_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', false );
+        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
+        $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
+    }
+
+    /**
+     * IA2: a falsy stored value keeps the historic Gemini default.
+     *
+     * The data provider covers '' and the two values a strict `'' === $stored`
+     * comparison would have missed. The method this replaced guarded with
+     * `! empty( $slug )`, and ImagesModule calls make_image_provider() outside any
+     * try, so sending a falsy value to make() would be a 500 rather than a quiet
+     * fallback. That is why the guard is `empty()` and why this is a data provider
+     * rather than one case.
+     *
+     * @dataProvider falsy_stored_values
+     * @param mixed $stored Stored plume_image_provider value.
+     * @return void
+     */
+    public function test_resolve_image_slug_treats_falsy_as_unset( $stored ): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
+        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
+    }
+
+    /** @return array<string, array{0: mixed}> */
+    public static function falsy_stored_values(): array {
+        return [
+            'empty string'  => [ '' ],
+            'string zero'   => [ '0' ],
+            'integer zero'  => [ 0 ],
+            'boolean false' => [ false ],
+        ];
+    }
+
+    /**
+     * IA3: a stored native slug is honoured unchanged.
+     *
+     * @dataProvider native_image_slugs
+     * @param string $stored Stored slug.
+     * @param string $class  Provider class it must build.
+     * @return void
+     */
+    public function test_resolve_image_slug_honours_native_slugs( string $stored, string $class ): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
+        $this->assertSame( $stored, $factory->resolve_image_slug() );
+        $this->assertInstanceOf( $class, $factory->make_image_provider() );
+    }
+
+    /** @return array<string, array{0: string, 1: class-string}> */
+    public static function native_image_slugs(): array {
+        return [
+            'claude' => [ 'claude', ClaudeProvider::class ],
+            'openai' => [ 'openai', OpenAIProvider::class ],
+            'gemini' => [ 'gemini', GeminiProvider::class ],
+            'ollama' => [ 'ollama', OllamaProvider::class ],
+        ];
+    }
+
+    /**
+     * IA4: 'auto' generates images through Gemini for now.
+     *
+     * Automatic and unset agree while there is only one thing to choose. The phase
+     * that teaches the factory to reach the WordPress AI Client splits them, and this
+     * assertion is the one it is expected to change.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_resolve_image_slug_maps_auto_to_gemini(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'auto' );
+        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
+        $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
+    }
+
+    /**
+     * IA5: an unrecognised stored value still fails closed in make().
+     *
+     * Pins the pre-existing behaviour recorded in issue #1274 rather than fixing it.
+     * resolve_image_slug() passes the value through, and make() throws, which is what
+     * happens today.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_resolve_image_slug_passes_an_unknown_value_through(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'banana' );
+        $this->assertSame( 'banana', $factory->resolve_image_slug() );
+
+        $this->expectException( \InvalidArgumentException::class );
+        $factory->make_image_provider();
+    }
+
+    /**
+     * IA-extra: a stored AI_CLIENT_SLUG throws ProviderException, not InvalidArgumentException,
+     * while the AI Client cannot serve an image.
+     *
+     * Plume never writes the slug, but it can be stored: the onboarding route's `enum` is
+     * disabled by its `sanitize_callback` (issue #1272). This is what stops such a site
+     * making a live, billed call through the provider the factory can now build, because
+     * make_ai_client_provider() asks ai_client_available() itself. The factory here is
+     * the real one, whose ai_client_available() is `return false` in this phase. A 422
+     * ProviderException is also a better surface than a 500 InvalidArgumentException.
+     *
+     * @return void
+     */
+    public function test_stored_ai_client_slug_throws_provider_exception(): void {
+        // make_ai_client_provider() calls __(), which Brain Monkey does not define by default.
+        Functions\when( '__' )->returnArg();
+
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', ProviderFactory::AI_CLIENT_SLUG );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+
+        try {
+            $factory->make_image_provider();
+            $this->fail( 'Expected ProviderException for a stored AI_CLIENT_SLUG.' );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
+            $this->assertSame( 422, $e->get_http_status() );
+            $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $e->get_provider() );
+            $this->assertFalse( $e->is_retryable() );
+        }
+    }
+
+    /**
+     * IA6: the routing is unchanged from the expression it replaced, value by value.
+     *
+     * The old body was `make( ! empty( $slug ) ? $slug : 'gemini' )` over
+     * `get_option( 'plume_image_provider', 'gemini' )`. Every value except 'auto' must
+     * resolve identically, and 'auto' is the single intended difference, so the loop
+     * asserts the parity directly rather than trusting the comment above the guard.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_resolve_image_slug_matches_the_expression_it_replaced(): void {
+        foreach ( [ false, '', '0', 0, 'claude', 'openai', 'gemini', 'ollama', 'banana' ] as $stored ) {
+            $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
+            $expected = ! empty( $stored ) ? (string) $stored : 'gemini';
+            $this->assertSame(
+                $expected,
+                $factory->resolve_image_slug(),
+                sprintf( 'Stored %s must resolve as it did before.', var_export( $stored, true ) )
+            );
+        }
+    }
+
+    /**
+     * IA7: image_provider_choices() is the native list plus 'auto', in order.
+     *
+     * The order is asserted because the constant it builds on is load-bearing: see the
+     * PHPDoc on NATIVE_PROVIDERS. 'auto' goes last so the native slugs keep their
+     * existing positions.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_image_provider_choices_is_the_native_list_plus_auto(): void {
+        $this->assertSame(
+            [ 'claude', 'openai', 'gemini', 'ollama', 'auto' ],
+            ProviderFactory::image_provider_choices()
+        );
+    }
+
+    // ── the AI Client route ───────────────────────────────────────────────────
+
+    /** IB1: 'auto' takes the AI Client once it can serve an image. */
+    public function test_resolve_image_slug_takes_the_ai_client_when_available(): void {
+        $factory = $this->make_ai_factory( [], 'free', 'auto' );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    }
+
+    /**
+     * IB2: a site with its own key still takes the AI Client on Automatic.
+     *
+     * Images have no own-key check by design, unlike text. The site chose Automatic,
+     * and that choice is the consent; substituting its stored key would make the
+     * setting mean something different on a site that happens to have one.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_an_own_key_does_not_override_the_auto_image_route(): void {
+        $factory = $this->make_ai_factory( [ 'gemini' ], 'pro_byok', 'auto' );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    }
+
+    /**
+     * IB3: a managed, keyless site still takes the AI Client on Automatic.
+     *
+     * is_managed_route( 'gemini', 'free' ) is true here, and it is deliberately not an
+     * input to image routing: images never go through the managed proxy, so there is no
+     * billed path to divert away from. This is the one rule where image routing and
+     * text routing differ, so it gets its own case rather than a comment.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_the_managed_route_does_not_override_the_auto_image_route(): void {
+        $factory = $this->make_ai_factory( [], 'free', 'auto' );
+        $this->assertTrue( $factory->is_managed_route( 'gemini', 'free' ) );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    }
+
+    /**
+     * IB4: tier does not gate the image route.
+     *
+     * The loop is the assertion: a per-tier rule added later would have to break this
+     * test to get in, which is the point. Text routing is tier-sensitive and is not
+     * touched here.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_tier_does_not_gate_the_auto_image_route(): void {
+        foreach ( [ 'free', 'pro', 'pro_byok', 'business' ] as $tier ) {
+            $factory = $this->make_ai_factory( [], $tier, 'auto' );
+            $this->assertSame(
+                ProviderFactory::AI_CLIENT_SLUG,
+                $factory->resolve_image_slug(),
+                "Tier '{$tier}' must not change the image route."
+            );
+        }
+    }
+
+    /**
+     * IB5: with the AI Client reported as available, the seam builds its provider.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_the_ai_client_route_builds_the_provider_when_available(): void {
+        $factory = $this->make_ai_factory( [], 'free', 'auto' );
+
+        $provider = $factory->make_image_provider();
+
+        $this->assertInstanceOf( WordPressAiProvider::class, $provider );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $provider->get_slug() );
+    }
+
+    /**
+     * IB6: reading an image never takes the AI Client, even when it is available.
+     *
+     * The counterpart to IB1 and the reason the two resolvers exist separately. If this
+     * ever fails, alt text switches off silently rather than loudly, because
+     * SeoModule::fallback_image_provider() swallows every Throwable into null.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_vision_never_takes_the_ai_client_even_when_available(): void {
+        foreach ( ProviderFactory::image_provider_choices() as $stored ) {
+            $factory = $this->make_ai_factory( [], 'free', $stored );
+            $this->assertContains(
+                $factory->resolve_vision_slug(),
+                ProviderFactory::NATIVE_PROVIDERS,
+                "Stored '{$stored}' must still read images through a native provider."
+            );
+        }
+    }
+
+    /** IB7: the AI Client gets a brand name, not ucfirst( 'wp_ai' ). */
+    public function test_label_names_the_ai_client(): void {
+        $factory = new ProviderFactory( $this->make_settings() );
+        $this->assertSame( 'WordPress AI', $factory->label( ProviderFactory::AI_CLIENT_SLUG ) );
+    }
+
+    // ── resolve_vision_slug / make_vision_provider ────────────────────────────
+
+    /** T17: an unset plume_image_provider keeps the historic Gemini default. */
+    public function test_resolve_vision_slug_defaults_to_gemini_when_option_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', false );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+    }
+
+    /**
+     * T17b: a falsy stored value keeps the historic Gemini default.
+     *
+     * make_image_provider() guards with `! empty( $slug )`, and '0' is falsy in PHP,
+     * so it has always resolved to Gemini. resolve_vision_slug() must match, or a
+     * site with '0' stored would start throwing in make(), which
+     * SeoModule::fallback_image_provider() swallows into null: alt text would
+     * silently switch off. This pins the parity rather than trusting the comment.
+     */
+    public function test_resolve_vision_slug_treats_a_falsy_stored_value_as_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', '0' );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+    }
+
+    /** T17c: an explicitly empty stored value keeps the historic Gemini default. */
+    public function test_resolve_vision_slug_treats_empty_string_as_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', '' );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+    }
+
+    /** T17d: integer zero is cast to '0' which is falsy; keeps the historic Gemini default. */
+    public function test_resolve_vision_slug_treats_integer_zero_as_unset(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 0 );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+    }
+
+    /**
+     * T18: 'auto' reads images through Gemini.
+     *
+     * This inverts the assertion the previous slice made, and deliberately so. There,
+     * 'auto' was not yet selectable, and mapping it would have converted a throw that
+     * nothing could reach into a billed Gemini call. Here the `image_provider` enum
+     * admits 'auto' in the same change, so the mapping is the intended behaviour and
+     * its absence would be the defect: a site that chooses Automatic and then has
+     * 'auto' fall through to make() would lose alt text with nothing surfaced to it,
+     * because SeoModule::fallback_image_provider() swallows the throw into null.
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_resolve_vision_slug_maps_auto_to_gemini(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'auto' );
+        $this->assertSame( 'gemini', $factory->resolve_vision_slug() );
+        $this->assertInstanceOf( GeminiProvider::class, $factory->make_vision_provider() );
+    }
+
+    /** T20: a stored native slug is honoured unchanged. */
+    public function test_resolve_vision_slug_honours_stored_openai(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'openai' );
+        $this->assertSame( 'openai', $factory->resolve_vision_slug() );
+        $this->assertInstanceOf( OpenAIProvider::class, $factory->make_vision_provider() );
+    }
+
+    /** T21: Ollama is a native slug like any other on the vision route. */
+    public function test_resolve_vision_slug_honours_stored_ollama(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'ollama' );
+        $this->assertSame( 'ollama', $factory->resolve_vision_slug() );
+        $this->assertInstanceOf( OllamaProvider::class, $factory->make_vision_provider() );
+    }
+
+    /**
+     * T23: every selectable value resolves to a native provider, 'auto' included.
+     *
+     * The loop rather than a single case is the point: the guarantee is "never the
+     * adapter, for any value the settings route accepts", not "not this one". It reads
+     * the choice list from image_provider_choices(), so widening that list in a later
+     * phase extends this guarantee automatically instead of silently escaping it.
+     */
+    public function test_resolve_vision_slug_always_returns_a_native_provider(): void {
+        foreach ( ProviderFactory::image_provider_choices() as $stored ) {
+            $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
+            $this->assertContains(
+                $factory->resolve_vision_slug(),
+                ProviderFactory::NATIVE_PROVIDERS,
+                "Stored value '{$stored}' must resolve to a native provider."
+            );
+        }
+    }
+
+    /**
+     * T24: an unrecognised stored value still fails closed in make().
+     *
+     * SeoModule catches this and returns null, exactly as it does today.
+     */
+    public function test_make_vision_provider_throws_for_an_unknown_stored_value(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'banana' );
+        $this->expectException( \InvalidArgumentException::class );
+        $factory->make_vision_provider();
+    }
+
+    // ── Factory closure ──────────────────────────────────────────────────────
+
+    /** T25: the AI Client slug is never buildable through the public factory. */
+    public function test_make_throws_for_the_ai_client_slug(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ] );
+        $this->expectException( \InvalidArgumentException::class );
+        $factory->make( 'wp_ai' );
+    }
+
+    /** T26: 'auto' is a stored route value and must never reach make(). */
+    public function test_make_throws_for_auto(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ] );
+        $this->expectException( \InvalidArgumentException::class );
+        $factory->make( 'auto' );
+    }
+
+    /**
+     * T28: get_all() returns exactly the four native providers, in order.
+     *
+     * The order is asserted, not just the membership: get_all() answers
+     * GET /plume/v1/providers and ChatApp.jsx falls back to data[ 0 ].slug, so the
+     * first element is the provider a fresh browser selects on some sites.
+     */
+    public function test_get_all_returns_the_native_providers_in_order(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ] );
+        $this->assertSame(
+            [ 'claude', 'openai', 'gemini', 'ollama' ],
+            array_map( fn( $p ) => $p->get_slug(), $factory->get_all() )
+        );
+    }
+
+    /** T29: get_available() can only ever report native providers. */
+    public function test_get_available_reports_only_native_providers(): void {
+        $factory = $this->make_factory( [ 'claude', 'openai', 'gemini' ], 'free', [ 'claude' ] );
+        $slugs   = array_map( fn( $p ) => $p->get_slug(), $factory->get_available() );
+
+        $this->assertNotContains( 'wp_ai', $slugs );
+        foreach ( $slugs as $slug ) {
+            $this->assertContains( $slug, ProviderFactory::NATIVE_PROVIDERS );
+        }
     }
 }

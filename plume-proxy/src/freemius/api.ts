@@ -85,7 +85,8 @@ async function fetchOnce(
 async function getProductResource(
 	resource: 'licenses' | 'installs',
 	id: unknown,
-	env: Env
+	env: Env,
+	fields?: readonly string[]
 ): Promise< FreemiusApiResult > {
 	const productId = normaliseFreemiusId( env.FREEMIUS_PRODUCT_ID );
 	const token = env.FREEMIUS_API_TOKEN ?? '';
@@ -96,7 +97,8 @@ async function getProductResource(
 	if ( ! objectId ) {
 		return { ok: false, status: 0, error: 'invalid_id' };
 	}
-	const url = `${ FREEMIUS_API_BASE }/products/${ productId }/${ resource }/${ objectId }.json`;
+	const query = fields && fields.length > 0 ? `?fields=${ fields.join( ',' ) }` : '';
+	const url = `${ FREEMIUS_API_BASE }/products/${ productId }/${ resource }/${ objectId }.json${ query }`;
 	const first = await fetchOnce( url, token );
 	if ( first.ok || ( first.status > 0 && first.status < 500 ) ) {
 		return first;
@@ -120,10 +122,16 @@ export function getLicense( licenseId: unknown, env: Env ): Promise< FreemiusApi
  * Read a Plume Pro install (one site) from the Freemius API.
  *
  * @since NEXT_VERSION
- * @param {unknown} installId Freemius install id.
- * @param {Env}     env       Worker env bindings.
+ * @param {unknown}            installId Freemius install id.
+ * @param {Env}                env       Worker env bindings.
+ * @param {readonly string[]=} fields    Fields to return. Ask for only what is needed: an
+ *                                       install carries its secret key unless limited.
  * @return {Promise<FreemiusApiResult>} Install object or a body-free failure.
  */
-export function getInstall( installId: unknown, env: Env ): Promise< FreemiusApiResult > {
-	return getProductResource( 'installs', installId, env );
+export function getInstall(
+	installId: unknown,
+	env: Env,
+	fields?: readonly string[]
+): Promise< FreemiusApiResult > {
+	return getProductResource( 'installs', installId, env, fields );
 }

@@ -105,9 +105,17 @@ export type ChatOutcome =
 
 /**
  * Outcomes recorded for a /register attempt. Requests rejected before the
- * challenge check (invalid JSON, invalid site_url, missing challenge_token)
- * are deliberately not recorded: see handleRegistration. Adding a label here
- * is an append-only schema change.
+ * challenge check (invalid JSON, invalid site_url, missing challenge_token,
+ * missing secret) are deliberately not recorded: see handleRegistration.
+ * Adding a label here is an append-only schema change.
+ *
+ * `error_code` values per outcome:
+ * - `bad_challenge`: malformed, unsupported_version, bad_signature, expired,
+ *   not_yet_valid.
+ * - `verify_failed`: a VerificationFailureReason, or private_host when the
+ *   site URL can never be reached from the edge (no fetch is made).
+ * - `reg_rate_limited`: new_site_burst, ip_hourly, daily_cap or
+ *   quota_unavailable (the last answered with 503).
  *
  * @since NEXT_VERSION
  */
@@ -116,7 +124,8 @@ export type RegisterOutcome =
 	| 'existing'
 	| 'verify_failed'
 	| 'reg_rate_limited'
-	| 'bad_challenge';
+	| 'bad_challenge'
+	| 'site_blocked';
 
 /**
  * Allowlisted fields for a chat datapoint. Deliberately NOT a SiteRecord or

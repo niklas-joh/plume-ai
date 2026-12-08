@@ -81,16 +81,18 @@ final class EventSchema {
 			],
 			'provider'         => [
 				'type'   => 'enum',
-				'values' => [ 'claude', 'openai', 'gemini', 'ollama' ],
+				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ],
 			],
 			'model'            => [
 				'type'      => 'pattern',
 				'regex'     => '^[A-Za-z0-9._:/-]{1,64}$',
 				'max_bytes' => 64,
 			],
+			// Ollama and wp_ai are each both a provider and a route: when neither the
+			// proxy nor a Plume-held key is involved, the backend is the path to it.
 			'route'            => [
 				'type'   => 'enum',
-				'values' => [ 'proxy', 'byok', 'ollama' ],
+				'values' => [ 'proxy', 'byok', 'ollama', 'wp_ai' ],
 			],
 			'outcome'          => [
 				'type'   => 'enum',
@@ -220,6 +222,14 @@ final class EventSchema {
 
 	/**
 	 * Provider types the `providers` field type accepts.
+	 *
+	 * The WordPress AI Client is deliberately absent. A heartbeat reports a type when
+	 * the site has it set up, and for the AI Client that question means asking
+	 * `WordPressAi\Client::is_available()`, which may call the configured provider to
+	 * list its models. A daily cron is not the place to spend a site owner's provider
+	 * quota on a statistic, so adoption is read from `ai_request.provider` instead,
+	 * which also says the route was used rather than merely offered. Add `wp_ai` here
+	 * only once that check is shown to be local, with no request to the provider.
 	 *
 	 * @since 2.3.0
 	 * @var string[]

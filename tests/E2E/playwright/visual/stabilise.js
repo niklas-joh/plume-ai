@@ -4,7 +4,8 @@
  * `prepare()` installs, before the first navigation:
  *  - a fixed clock (Date only; timers keep running so React and apiFetch work),
  *  - `plumeData` / `plumeDashboard` overrides (see SERVER_STATE in fixtures.js),
- *  - a freeze stylesheet (no motion, no environment-driven notices),
+ *  - a freeze stylesheet (no motion, no environment-driven notices, no dashboard
+ *    widget content),
  *  - a default-deny network router.
  *
  * `shoot()` waits for fonts and images, removes focus rings, fails with a
@@ -39,6 +40,14 @@ const FREEZE_CSS = `
 #wpbody-content > .error,
 #wp-admin-bar-updates,
 #adminmenu .update-plugins {
+	display: none !important;
+}
+/* Dashboard widget bodies (core and Plume Usage) change between runs (Events
+   and News feeds, Activity post times, At a Glance counts, Quick Draft's recent
+   drafts). Only the command-palette screen sits over the dashboard. Collapsing
+   them to their title bars keeps the layout fixed whatever they held, and
+   nothing is drawn over the palette itself. */
+#dashboard-widgets .postbox .inside {
 	display: none !important;
 }
 `;
@@ -80,6 +89,20 @@ function json( status, body, headers = {} ) {
 }
 
 /**
+ * One server-sent event frame, as the plugin writes it.
+ *
+ * @param {string} event Event name, e.g. `run.open`.
+ * @param {Object} data  Payload.
+ * @param {number} [id]  Frame id.
+ * @return {string} Frame text.
+ */
+function sseFrame( event, data, id = 1 ) {
+	return `id: ${ id }\nevent: ${ event }\ndata: ${ JSON.stringify(
+		data
+	) }\n\n`;
+}
+
+/**
  * Prepares a fresh page for a deterministic, offline-safe capture.
  *
  * Default-deny is the safety guarantee: any cross-origin request is aborted,
@@ -106,6 +129,13 @@ function json( status, body, headers = {} ) {
  *        this browser context only).
  * @param {Array<function(URL): boolean>} [opts.block] Same-origin requests to abort,
  *        for core screens whose widgets fetch from wordpress.org server-side.
+ * @param {Array<{method: string, route: RegExp, chunks: string[], hold?: boolean}>} [opts.streams]
+ *        Streamed `plume/v1` replies (server-sent events). `route.fulfill()` can only
+ *        deliver a whole body, so a mid-stream state needs a `window.fetch` override
+ *        installed before the page loads: a matching request gets a `text/event-stream`
+ *        Response whose body yields `chunks` (see `sseFrame()`) and, with `hold`, never
+ *        ends. Matched requests are recorded in `log.seen`; every other request still
+ *        goes through the default-deny router below.
  * @return {Promise<{seen: string[], violations: string[], aborted: string[], pending: Map<string, number>}>}
  *         Live request log used by `shoot()` and by screen-specific waits.
  */
@@ -119,6 +149,7 @@ async function prepare(
 		postLists = null,
 		block = [],
 		serverState = null,
+		streams = [],
 	}
 ) {
 	const log = { seen: [], violations: [], aborted: [], pending: new Map() };
@@ -151,6 +182,79 @@ async function prepare(
 	}
 
 	await page.clock.setFixedTime( new Date( FIXED_NOW ) );
+
+	if ( streams.length > 0 ) {
+		await page.exposeFunction( '__plumeStreamSeen', ( key ) =>
+			log.seen.push( key )
+		);
+		await page.addInitScript(
+			( specs ) => {
+				const original = window.fetch.bind( window );
+				const routeOf = ( url ) => {
+					const at = url.pathname.indexOf( '/wp-json/' );
+					if ( at !== -1 ) {
+						return url.pathname
+							.slice( at + '/wp-json'.length )
+							.replace( /\/$/, '' );
+					}
+					const param = url.searchParams.get( 'rest_route' );
+					return param ? param.replace( /\/$/, '' ) : null;
+				};
+				window.fetch = ( input, init = {} ) => {
+					const url = new URL(
+						typeof input === 'string' ? input : input.url,
+						window.location.href
+					);
+					const rest = routeOf( url );
+					const method = (
+						init.headers?.[ 'X-HTTP-Method-Override' ] ||
+						init.method ||
+						'GET'
+					).toUpperCase();
+					const spec =
+						rest && rest.startsWith( '/plume/v1/' )
+							? specs.find(
+									( s ) =>
+										s.method === method &&
+										new RegExp( s.route ).test(
+											rest.slice( '/plume/v1'.length )
+										)
+							  )
+							: null;
+					if ( ! spec ) {
+						return original( input, init );
+					}
+					window.__plumeStreamSeen( `${ method } ${ rest }` );
+					const encoder = new TextEncoder();
+					const body = new ReadableStream( {
+						start( controller ) {
+							for ( const chunk of spec.chunks ) {
+								controller.enqueue( encoder.encode( chunk ) );
+							}
+							if ( ! spec.hold ) {
+								controller.close();
+							}
+						},
+					} );
+					return Promise.resolve(
+						new Response( body, {
+							status: 200,
+							headers: {
+								'content-type':
+									'text/event-stream; charset=utf-8',
+							},
+						} )
+					);
+				};
+			},
+			streams.map( ( s ) => ( {
+				method: s.method,
+				route: s.route.source,
+				chunks: s.chunks,
+				hold: !! s.hold,
+			} ) )
+		);
+	}
 
 	await page.addInitScript(
 		( { data, dashboard, css } ) => {
@@ -397,6 +501,7 @@ module.exports = {
 	prepare,
 	shoot,
 	json,
+	sseFrame,
 	restRoute,
 	assertWholePixelLayout,
 	OUT,

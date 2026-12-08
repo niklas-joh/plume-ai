@@ -27,6 +27,7 @@ class ErrorCodesTest extends TestCase {
 			'not_registered'           => [ $code( 'not_registered' ), 'not_registered' ],
 			'site_unreachable'         => [ $code( 'site_unreachable' ), 'site_unreachable' ],
 			'provider_unavailable'     => [ $code( 'provider_unavailable' ), 'provider_unavailable' ],
+			'ai_client_unavailable'    => [ new ProviderException( 'x', 'wp_ai', 422, [], null, 'ai_client_unavailable' ), 'provider_unavailable' ],
 			'service_error'            => [ $code( 'service_error' ), 'server_error' ],
 			'json_encode_failed'       => [ $code( 'json_encode_failed' ), 'bad_request' ],
 			'http_request_failed'      => [ $code( 'http_request_failed' ), 'network' ],

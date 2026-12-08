@@ -17,9 +17,9 @@
 		},
 		"ai_request": {
 			"feature": { "type": "enum", "values": [ "chat", "generator", "seo", "images", "other" ] },
-			"provider": { "type": "enum", "values": [ "claude", "openai", "gemini", "ollama" ] },
+			"provider": { "type": "enum", "values": [ "claude", "openai", "gemini", "ollama", "wp_ai" ] },
 			"model": { "type": "pattern", "regex": "^[A-Za-z0-9._:/-]{1,64}$", "max_bytes": 64 },
-			"route": { "type": "enum", "values": [ "proxy", "byok", "ollama" ] },
+			"route": { "type": "enum", "values": [ "proxy", "byok", "ollama", "wp_ai" ] },
 			"outcome": { "type": "enum", "values": [ "ok", "error" ] },
 			"error_code": { "type": "enum", "values": [ "auth_invalid", "rate_limited", "quota_exceeded", "model_not_found", "timeout", "network", "server_error", "provider_unavailable", "bad_request", "content_policy", "not_registered", "site_unreachable", "invalid_response", "media_error", "unsupported", "other" ] },
 			"first_error_code": { "type": "enum", "values": [ "auth_invalid", "rate_limited", "quota_exceeded", "model_not_found", "timeout", "network", "server_error", "provider_unavailable", "bad_request", "content_policy", "not_registered", "site_unreachable", "invalid_response", "media_error", "unsupported", "other" ] },

@@ -19,22 +19,26 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Starts and configures the Freemius SDK.
  *
  * Plume Pro is its own premium-only Freemius product (not a Freemius add-on, which
- * would need the SDK in the free plugin). The free plugin never loads Freemius.
+ * would need the SDK in the free plugin). The free plugin never loads Freemius; it
+ * only links to the hosted checkout.
  *
- * Product settings come from wp-config.php constants until the live product exists:
+ * The product id and public key are empty in the repository on purpose, so that no
+ * test or development site starts the SDK. bin/build-pro.sh fills them in the copy
+ * that goes into the release zip and never in this file. Both values are public by
+ * design. To try the licence flow from source, define them in your own wp-config.php:
  *
  *     define( 'PLUME_PRO_FS_ID', '12345' );
- *     define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_...' );
- *     define( 'PLUME_PRO_FS_SECRET_KEY', 'sk_...' ); // Development only: turns on sandbox.
+ *     define( 'PLUME_PRO_FS_PUBLIC_KEY', 'your public key' );
  *
- * The secret key never goes into the repository or a release zip.
+ * Secrets never go into the repository, a test or a release zip.
  *
  * @since NEXT_VERSION
  */
 final class Freemius {
 
 	/**
-	 * Live Freemius product id. Empty until the owner creates the live product.
+	 * Live Freemius product id. Empty here on purpose: bin/build-pro.sh stamps it into
+	 * the release zip only.
 	 *
 	 * A PLUME_PRO_FS_ID constant overrides it, so a development site can point at a
 	 * sandbox product without changing code.
@@ -44,7 +48,8 @@ final class Freemius {
 	public const PRODUCT_ID = '';
 
 	/**
-	 * Live Freemius public key (public by design; it ships in the SDK snippet).
+	 * Live Freemius public key (public by design). Empty here on purpose: bin/build-pro.sh
+	 * stamps it into the release zip only.
 	 *
 	 * @since NEXT_VERSION
 	 */

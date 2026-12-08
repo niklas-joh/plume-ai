@@ -91,6 +91,19 @@ The squash-merge produces one clean commit on main.
 
 ---
 
+## Plume Pro zip
+
+Each release also builds the Plume Pro zip with `bin/build-pro.sh`, as part of the
+semantic-release prepare step. The script stamps the Freemius product id and public key
+into the zip and fails the release if the stamp points moved, the Freemius SDK is missing
+from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as the
+30 day `plume-pro-zip` workflow artifact, and never attached to the GitHub release.
+
+Until an upload workflow exists, you upload the zip to Freemius by hand. Do not upload it
+until Plume Pro links a purchased licence to the managed service.
+
+---
+
 ## Hotfixes
 
 Branch off `main` directly as `fix/short-description`. PR to `main` with a `fix(scope):` title.
@@ -149,9 +162,12 @@ Each PR can say what site owners should read, Yoast style, in the `## Changelog`
 section of its description (see `.github/pull_request_template.md`):
 
 ```
-Changelog: You can now see when your monthly credits reset.
-Changelog: A warning appears before you reach your monthly limit.
+Changelog: See when your monthly credits reset, and get a warning before you run out.
+Changelog: Choose which SEO and Images features you use, and see your choice on every screen.
 ```
+
+The writing rules (what the person can now do, a verb first, no internal terms, never
+implying the plugin was poor before) are in `.claude/CLAUDE.md`, "Writing the Changelog line".
 
 Squash merges keep the PR description as the commit body, so at release time the
 script reads each item's commit and uses these lines instead of the PR title,
@@ -174,12 +190,54 @@ select **WordPress.org Deploy** → **Run workflow** → supply the release tag 
 
 ---
 
+## Release summary
+
+Before each Friday release an AI drafts the plugin page changelog and you review it. The review
+happens in a pull request, because the release itself runs start to finish in one go (it picks
+the version, tags and publishes in a single step) and cannot stop half way to ask for edits.
+So the review comes first and the release follows it:
+
+1. **Thursday 15:00 UTC** (or run **Actions → Release summary** by hand), `release-summary.yml`
+   reads every `Changelog:` line merged since the last tag (`bin/readme-changelog-draft.mjs`),
+   asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
+   that adds a `= NEXT_VERSION =` entry to `readme.txt`. It is labelled `release-pending`,
+   `risk:t2` and `needs-owner`. Nothing is drafted when nothing user-facing has merged.
+2. **While that PR is open, and after you merge it until the release runs**, the Merge Gate holds PRs
+   whose title is `feat`, `fix`, `perf` or a breaking change (`shipsInRelease` in `merge-gate.mjs`), so
+   the summary cannot go stale. Other PRs (docs, tests, CI, refactors) merge as usual. Held PRs show
+   `Held: release summary ...` and merge within about ten minutes of the hold lifting. `release.yml`
+   does nothing, and skips the Worker deploy, while the PR is open (it only leaves a warning in the run).
+3. **You approve** by merging the PR, or **ask for changes** by editing `readme.txt` on its
+   branch or commenting `@claude` on it. To start over, run the workflow with "redraft" ticked.
+   To drop the summary and release with the generated notes, close the PR.
+4. **Finish the release** with **Run workflow** on Release straight after you merge, or wait for the
+   next Friday run. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames it
+   to the version, which lifts the hold. If you must release without it, delete that entry from
+   `readme.txt` on `main`. This is also the way out if the release finds nothing to release after you
+   merged the summary.
+
+Good to know:
+
+- The hold covers PRs the Merge Gate merges. PRs you merge by hand (T2) are not held, so check
+  the summary still covers them. A `BREAKING CHANGE:` footer under a title that does not end in
+  `!` is not detected either.
+- The Merge Gate stops re-checking a PR after 14 days without an update; a held PR then waits
+  for a push or a label change.
+- The draft is checked before it reaches `readme.txt`: plain text only, no links, and none of the
+  wording the writing rules rule out. A draft that fails the check fails the workflow run, and
+  nothing is opened. Run the workflow again to try once more.
+
+The summary changes the WordPress.org changelog only. `CHANGELOG.md` and the GitHub Release page
+are still generated from the commits. The version is not known until the release runs, which is why
+the entry uses the `NEXT_VERSION` heading rather than a file named after the version.
+
 ## Workflows in use
 
 | File | Trigger | Purpose |
 |---|---|---|
 | `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint, commitlint |
-| `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline |
+| `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
+| `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline; waits while a release summary PR is open |
 | `wporg-deploy.yml` | Stable release published | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `claude-code-review.yml` | PR opened/updated | Automated code review |
 | `auto-fix-ci.yml` | CI failure | Auto-fix lint issues |

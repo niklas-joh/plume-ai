@@ -1,0 +1,142 @@
+/**
+ * @see src/shared/stream/readEventStream.js
+ */
+import apiFetch from '@wordpress/api-fetch';
+import {
+	createSseParser,
+	readEventStream,
+} from '../../src/shared/stream/readEventStream';
+import {
+	frame,
+	sseResponse,
+	jsonResponse,
+	TextEncoder,
+} from './helpers/sseResponse';
+
+async function collect( options = {} ) {
+	const events = [];
+	for await ( const event of readEventStream( {
+		path: '/plume/v1/conversations/3/messages',
+		data: { content: 'Hi' },
+		...options,
+	} ) ) {
+		events.push( event );
+	}
+	return events;
+}
+
+describe( 'createSseParser', () => {
+	it( 'handles frame boundaries anywhere, CRLF, multi-line data and comments', () => {
+		const parser = createSseParser();
+		const text =
+			': padding\r\n\r\nid: 1\r\nevent: a\r\ndata: {"x":\r\ndata: 1}\r\n\r\n: ping\n\nevent: b\ndata: 2\n\n';
+		const frames = [];
+		for ( const ch of text ) {
+			frames.push( ...parser.push( ch ) );
+		}
+		expect( frames ).toEqual( [
+			{ event: 'a', data: '{"x":\n1}', id: '1' },
+			{ event: 'b', data: '2', id: null },
+		] );
+	} );
+} );
+
+describe( 'readEventStream', () => {
+	beforeEach( () => apiFetch.mockReset() );
+
+	it( 'sends the stream Accept header through apiFetch without parsing', async () => {
+		apiFetch.mockResolvedValue(
+			sseResponse( [ frame( 'done', { content: 'ok' } ) ] )
+		);
+		await collect();
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				method: 'POST',
+				parse: false,
+				headers: { Accept: 'text/event-stream' },
+				data: { content: 'Hi' },
+			} )
+		);
+	} );
+
+	it( 'yields events up to done, across split chunks and split UTF-8', async () => {
+		const bytes = new TextEncoder().encode(
+			frame( 'text.delta', { delta: 'Café 😀' }, 2 )
+		);
+		apiFetch.mockResolvedValue(
+			sseResponse( [
+				': ' + ' '.repeat( 2048 ) + '\n\n',
+				frame( 'run.open', { run_id: 'r1' } ).slice( 0, 10 ),
+				frame( 'run.open', { run_id: 'r1' } ).slice( 10 ),
+				bytes.slice( 0, 40 ),
+				bytes.slice( 40 ),
+				'garbage line\n\n',
+				frame( 'done', { content: 'Café 😀', status: 'complete' }, 3 ),
+				frame( 'text.delta', { delta: 'after done' }, 4 ),
+			] )
+		);
+		const events = await collect();
+		expect( events.map( ( e ) => e.type ) ).toEqual( [
+			'run.open',
+			'text.delta',
+			'done',
+		] );
+		expect( events[ 1 ].data.delta ).toBe( 'Café 😀' );
+	} );
+
+	it( 'turns a JSON 2xx reply into one done', async () => {
+		apiFetch.mockResolvedValue(
+			jsonResponse( 201, { content: 'Plain JSON' } )
+		);
+		expect( await collect() ).toEqual( [
+			{ type: 'done', data: { content: 'Plain JSON' }, id: null },
+		] );
+	} );
+
+	it( 'throws a non-2xx reply in the shape apiFetch throws', async () => {
+		const body = { code: 'not_registered', message: 'Connecting…' };
+		apiFetch.mockRejectedValue( jsonResponse( 503, body ) );
+		await expect( collect() ).rejects.toEqual( body );
+	} );
+
+	it( 'passes other failures through', async () => {
+		const abort = new Error( 'Aborted' );
+		abort.name = 'AbortError';
+		apiFetch.mockRejectedValue( abort );
+		await expect( collect() ).rejects.toBe( abort );
+	} );
+
+	it( 'throws a mid-stream error event in the REST error shape', async () => {
+		apiFetch.mockResolvedValue(
+			sseResponse( [
+				frame( 'run.open', { run_id: 'r1' } ),
+				frame( 'error', {
+					code: 'rate_limit_exceeded',
+					message: 'Out of credits.',
+					http_status: 429,
+					retry_after: 60,
+				} ),
+			] )
+		);
+		await expect( collect() ).rejects.toEqual( {
+			code: 'rate_limit_exceeded',
+			message: 'Out of credits.',
+			data: { status: 429, retry_after: 60 },
+		} );
+	} );
+
+	it( 'yields lost, never done, when the stream ends without a terminal event', async () => {
+		apiFetch.mockResolvedValue(
+			sseResponse( [
+				frame( 'run.open', { run_id: 'r1' } ),
+				frame( 'text.delta', { delta: 'Half' } ),
+			] )
+		);
+		const events = await collect();
+		expect( events.map( ( e ) => e.type ) ).toEqual( [
+			'run.open',
+			'text.delta',
+			'lost',
+		] );
+	} );
+} );

@@ -1,6 +1,7 @@
 {
 	"api_major": 1,
 	"capabilities": [
+		"licence.link",
 		"registration.ensure",
 		"tier.sync"
 	],
@@ -12,6 +13,7 @@
 		],
 		"methods": {
 			"ensure_registered": "ensure_registered(): ?WP_Error",
+			"link_licence": "link_licence(string $install_id, string $license_id = ''): WP_Error|array",
 			"site_token": "site_token(): string",
 			"supports": "supports(string $capability): bool",
 			"sync_tier": "sync_tier(): WP_Error|string"

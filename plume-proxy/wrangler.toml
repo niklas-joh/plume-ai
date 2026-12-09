@@ -142,7 +142,8 @@ namespace_id = "1106"
 # switching forwards resets nobody. Treat it as one-way: usage counted in the Durable
 # Object is not written back to KV, so switching back to "kv" restores the old total.
 USAGE_BACKEND = "kv"
-# Only "shadow" is supported: log events, call the Freemius API once, write nothing.
+# "shadow" logs events, calls the Freemius API once and writes nothing. "link" also lowers and
+# raises sites that linked a licence, but only while FREEMIUS_LINK_ENABLED is set (README.md).
 FREEMIUS_MODE = "shadow"
 # Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
 FREEMIUS_PRODUCT_ID = "47394"

@@ -526,16 +526,17 @@ Registration has its own table under "Registration limits". The other paths:
 single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary
 total.
 
-## Freemius webhooks (shadow mode)
+## Freemius webhooks
 
-`POST /webhooks/freemius` receives Freemius events for the Plume Pro product. For now it
-runs in **shadow mode** only: it proves that signatures, payloads and the Freemius API
-work, and changes nothing. It writes nothing to KV, so no site tier changes.
+`POST /webhooks/freemius` receives Freemius events for the Plume Pro product. In
+**shadow mode** (the default) it proves that signatures, payloads and the Freemius API
+work, and changes nothing: it writes nothing to KV, so no site tier changes. In `link` mode
+it also lowers and raises sites that linked a licence, see "Webhook in `link` mode" below.
 
 What the route does, in order:
 
 1. `405` unless `POST`.
-2. `503` when `FREEMIUS_MODE` is set to anything but `shadow` (absent means `shadow`), or
+2. `503` when `FREEMIUS_MODE` is set to anything but `shadow` or `link` (absent means `shadow`), or
    when `FREEMIUS_PRODUCT_ID` or `FREEMIUS_SECRET_KEY` is missing. A `503` makes Freemius
    retry, so nothing is lost while the Worker is being configured.
 3. `413` above 512 KB.
@@ -663,22 +664,66 @@ check raised from free (`freemius.raised`), never a site that was already Pro, h
 LemonSqueezy licence or is `pro_byok`. The site record is read again after the Freemius
 calls, but KV has no compare-and-set and a read can come from the edge cache for up to a
 minute, so a LemonSqueezy upgrade written from another location at the same moment can
-still be overwritten. Not lowered yet: a licence that expires, is cancelled or refunded
-while nobody checks; an install Freemius has deleted or moved to another address (the
-site gets `403 site_mismatch` and stays as it is); and a lifetime licence is never
-lowered. All three need the Freemius webhook handling or a regular check from the plugin.
+still be overwritten. A lifetime licence (no expiry) is never lowered by the passing of time, though a cancel or refund
+still lowers it; owner decision, 7 Dec: lifetime licences are not on the immediate roadmap, so a
+no-expiry licence keeps a site raised until it is cancelled or refunded. Between checks the
+Freemius webhook lowers and raises sites, see below.
 **Turning the flag off stops new links and checks; it does not lower sites that are
 already Pro.** Tiers freeze where they are.
 
 **Before turning the flag on** in an environment: `FREEMIUS_PRODUCT_ID` is 47394 on that
-Worker, the plugin checks regularly or the webhook lowers sites (the plugin does not call
-this route yet), a deliberate decision on whether lifetime licences get managed credits,
+Worker, `FREEMIUS_MODE = "link"` so the webhook lowers sites, a deliberate decision on whether lifetime licences get managed credits,
 and a plan for an `install_held` answer (the plugin should show it as "pending, contact
 support", not as an error).
 
 KV: a successful link is one site-record read, up to two reads and writes in
 `claimInstall`, a re-read and one write. A check that changes nothing is written at most
 once a month. Up to two Freemius API reads per check.
+
+### Webhook in `link` mode (lowering and raising between checks)
+
+Set `FREEMIUS_MODE = "link"` as well as `FREEMIUS_LINK_ENABLED = "1"` and the Freemius webhook stops
+being a log and starts reconciling. It still verifies the signature, the product and the sandbox rule
+first. Then, for each handled event, it works out which sites to look at and re-checks each one:
+
+- An install event names an install. A licence event names a licence, and the Worker finds that
+  licence's installs in `freemius:license:{id}`, a JSON list of install ids written when a site
+  links (a new install is one extra KV write; daily checks write nothing). Up to 6 installs per
+  event are re-checked, newest first.
+- Nothing in the event decides anything. Each install and licence is read again from Freemius (one
+  licence read per event) and judged by the same code as the link route, so the two cannot disagree.
+- Only an install a site has already linked through the route is touched
+  (`freemius:install:{id}` holds a site whose record names that install). A webhook can lower such a
+  site (licence expired, cancelled, refunded, install uninstalled, deleted or moved to another
+  address) and raise it again (a renewal), but never gives the allowance to a site that has not
+  asked for it. The same limits apply: only a free site is raised, only a site Freemius raised is
+  lowered, never one with a LemonSqueezy licence or `pro_byok`.
+- A change is written once, and the site is told at once with the usual signed tier push. An answer
+  that has not changed writes nothing.
+- A Freemius read or a storage write that fails answers `502` after the other installs are checked,
+  so Freemius retries the event; nothing is lowered on a failed read. A licence expiry the Worker
+  cannot read is counted (`unreadable`) and answered `200`, since a retry would fail the same way;
+  nothing is lowered. (No plugin calls the link route yet, so there is no daily check behind this; a
+  later check from the plugin will be the backstop once it ships.)
+- Known limits: the licence list is a read-modify-write, so two sites of one licence linking in the
+  same instant can lose an entry (a later check from the plugin would still reach that site), and a site record write
+  can overwrite a LemonSqueezy upgrade landing in the same minute, as the route can. Refunds lower a
+  site only if Freemius marks the licence cancelled or the install inactive: prove that with a
+  sandbox refund on the dev Worker before production.
+- Link mode without `FREEMIUS_LINK_ENABLED` and the API token behaves as shadow and logs
+  `link_not_enabled`. Sites linked before the webhook was switched on are not in the licence list,
+  so a licence event does not reach them. Installs that have gone (reinstalls, moves) stay in the list
+  until it holds 20, so a live site of a 5-site licence can sit past the 6-install cut behind dead
+  ones; a warning (`installs_truncated`) is logged when that happens. An unparseable site record is
+  skipped and logged, not retried, so one bad record cannot make Freemius back off.
+- Install 404 and address changes lower a site here, where the route only refuses (403). The dev
+  Worker run must confirm that a deleted install answers 404 and a healthy one never does.
+
+**Before switching on in production:** `FREEMIUS_SECRET_KEY` and `FREEMIUS_API_TOKEN` set with
+`wrangler secret put`, the webhook URL registered in Freemius, and a sandbox run on the dev Worker
+(purchase, link, cancel, refund and reactivation, see the site fall back to free and come back). This
+is a hard precondition: until a sandbox refund has been seen to lower a site, the switch is safe for
+expiry and cancellation but not proven for refunds.
 
 ## `POST /v1/events`
 

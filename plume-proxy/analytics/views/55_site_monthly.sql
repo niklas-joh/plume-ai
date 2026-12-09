@@ -39,7 +39,7 @@ SELECT
   managed_tokens,
   FALSE AS has_plugin_statistics,
   TRUE AS has_managed_statistics,
-  -- Phase 3: replace with a LEFT JOIN on plume_product.revenue (Lemon Squeezy webhook, keyed by site_key).
+  -- Phase 3: replace with a LEFT JOIN on plume_product.revenue (Freemius webhook, keyed by site_key).
   CAST(NULL AS NUMERIC) AS revenue,
   CAST(NULL AS STRING) AS revenue_currency,
   CAST(NULL AS INT64) AS orders

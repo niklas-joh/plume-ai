@@ -150,7 +150,7 @@ export async function installVerdict(
 /**
  * The tier a site holds after a check, and whether this check is what raised it.
  * Only a free site is raised, and only a site this code raised is lowered, never one that
- * came by another route (a LemonSqueezy licence, or `pro_byok`).
+ * came by another route (such as `pro_byok`).
  *
  * @since NEXT_VERSION
  * @param {SiteRecord} current Site record as it is now.
@@ -163,7 +163,7 @@ function decideTier( current: SiteRecord, linked: boolean ): { tier: SiteRecord[
 	if ( linked && tier === 'free' ) {
 		tier = 'pro_managed';
 		raised = true;
-	} else if ( ! linked && raised && ! current.ls_licence_key ) {
+	} else if ( ! linked && raised ) {
 		tier = 'free';
 		raised = false;
 	}
@@ -214,7 +214,7 @@ function freemiusUnchanged(
  *
  * Off unless `FREEMIUS_LINK_ENABLED` is `1`. Raises a free site to `pro_managed` and, on a
  * later check that finds the licence invalid, lowers a site this check raised. It never
- * touches `pro_byok` or a site with a LemonSqueezy licence. A Freemius webhook (`reconcileInstall`)
+ * touches a `pro_byok` site. A Freemius webhook (`reconcileInstall`)
  * lowers and raises it between checks.
  *
  * @since NEXT_VERSION
@@ -306,7 +306,7 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 	}
 
 	// The Freemius reads and the claim took a while. Decide from the record as it is now, not as it
-	// was at auth, so a LemonSqueezy upgrade that landed meanwhile is not undone. KV has no
+	// was at auth, so a tier change that landed meanwhile is not undone. KV has no
 	// compare-and-set and a read can come from the edge cache for up to a minute, so an upgrade
 	// from another location can still be missed: the route is a second writer of this record.
 	current = ( await env.USAGE_KV.get< SiteRecord >( key, 'json' ) ) ?? current;
@@ -382,7 +382,7 @@ async function claimInstall(
 			`site:${ holder }`,
 			JSON.stringify( {
 				...previous,
-				tier: previous.tier === 'pro_managed' && ! previous.ls_licence_key ? 'free' : previous.tier,
+				tier: previous.tier === 'pro_managed' ? 'free' : previous.tier,
 				freemius: { ...previous.freemius, linked: false, raised: false },
 			} )
 		);

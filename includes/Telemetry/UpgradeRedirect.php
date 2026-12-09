@@ -14,14 +14,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Payments\ProCheckout;
-use Plume\Proxy\SiteRegistration;
 
 /**
- * Handles admin-post.php?action=plume_upgrade&plan=monthly|annual|pro.
+ * Handles admin-post.php?action=plume_upgrade&plan=pro.
  *
  * PHP-rendered checkout links go through this handler so the click can be recorded
- * (only queued, never sent here). The Pro Managed checkout URL carries the site token, so the
- * handler requires manage_options, and the plan must be one of PLANS. The `pro` plan opens the
+ * (only queued, never sent here). The handler requires manage_options, and the plan must be
+ * one of PLANS. The `pro` plan opens the
  * Plume Pro checkout, which carries nothing about the site, and only while that link is on.
  *
  * @since 2.3.0
@@ -39,10 +38,10 @@ final class UpgradeRedirect {
 	 * Plans with a checkout URL.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Adds 'pro', the Plume Pro add-on.
+	 * @since NEXT_VERSION Only 'pro', the Plume Pro add-on, is left.
 	 * @var string[]
 	 */
-	public const PLANS = [ 'monthly', 'annual', 'pro' ];
+	public const PLANS = [ 'pro' ];
 
 	/**
 	 * Hook the admin-post handler.
@@ -89,32 +88,26 @@ final class UpgradeRedirect {
 			[
 				'placement' => 'upgrade_page',
 				'screen'    => 'upgrade',
-				// The shared event list has 'pricing' for a link that is not one of the two
-				// managed plans, which keeps the Worker's copy of the list unchanged.
-				'plan'      => 'pro' === $plan ? 'pricing' : $plan,
+				// The shared event list has 'pricing' for a link that is not a managed plan,
+				// which keeps the Worker's copy of the list unchanged.
+				'plan'      => 'pricing',
 			]
 		);
 
 		add_filter( 'allowed_redirect_hosts', [ self::class, 'allow_checkout_host' ] );
-		$target = match ( $plan ) {
-			'pro'     => ProCheckout::url(),
-			'monthly' => SiteRegistration::checkout_url_pro_managed_monthly(),
-			default   => SiteRegistration::checkout_url_pro_managed_annual(),
-		};
-		wp_safe_redirect( $target );
+		wp_safe_redirect( ProCheckout::url() );
 		// exit still runs the shutdown hooks, so Telemetry::persist() queues the click.
 		exit;
 	}
 
 	/**
-	 * Add the checkout hosts to the hosts wp_safe_redirect() accepts.
+	 * Add the checkout host to the hosts wp_safe_redirect() accepts.
 	 *
 	 * @since 2.3.0
 	 * @param string[] $hosts Allowed hosts.
 	 * @return string[]
 	 */
 	public static function allow_checkout_host( array $hosts ): array {
-		$hosts[] = SiteRegistration::CHECKOUT_HOST;
 		$hosts[] = ProCheckout::HOST;
 		return $hosts;
 	}

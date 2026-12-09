@@ -73,15 +73,22 @@ class UpgradeRedirectTest extends TestCase {
 		Functions\when( 'admin_url' )->alias( fn( $path ) => 'https://example.com/wp-admin/' . $path );
 		Functions\when( 'wp_nonce_url' )->alias( fn( $url, $action ) => $url . '&_wpnonce=' . $action );
 		$this->assertSame(
-			'https://example.com/wp-admin/admin-post.php?action=plume_upgrade&plan=monthly&_wpnonce=plume_upgrade',
-			UpgradeRedirect::url( 'monthly' )
+			'https://example.com/wp-admin/admin-post.php?action=plume_upgrade&plan=pro&_wpnonce=plume_upgrade',
+			UpgradeRedirect::url( 'pro' )
 		);
 	}
 
 	public function test_contributor_gets_403(): void {
 		Functions\when( 'current_user_can' )->alias( fn( $cap ) => 'edit_posts' === $cap );
-		$_GET['plan'] = 'monthly';
+		$_GET['plan'] = 'pro';
 		$this->expectExceptionMessage( 'wp_die:403' );
+		UpgradeRedirect::handle();
+	}
+
+	public function test_a_plan_that_is_no_longer_sold_gets_400(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$_GET['plan'] = 'monthly';
+		$this->expectExceptionMessage( 'wp_die:400' );
 		UpgradeRedirect::handle();
 	}
 
@@ -95,41 +102,15 @@ class UpgradeRedirectTest extends TestCase {
 	public function test_plan_is_read_with_sanitize_key_after_the_nonce_check(): void {
 		TelemetryHarness::install();
 		Functions\when( 'current_user_can' )->justReturn( true );
-		$_GET['plan'] = 'monthly';
+		Functions\when( 'get_locale' )->justReturn( 'en_US' );
+		$_GET['plan'] = 'pro';
 		$this->run_handle();
 		$this->assertSame( [ 'nonce:plume_upgrade', 'sanitize_key' ], $this->calls );
 	}
 
-	/**
-	 * @dataProvider plans
-	 */
-	public function test_plans_redirect_to_their_checkout_and_record_the_click( string $plan, string $variant ): void {
-		$h = TelemetryHarness::install( [ 'plume_site_token' => 'tok' ] );
-		$h->consent_yes();
-		Functions\when( 'current_user_can' )->justReturn( true );
-		$_GET['plan'] = $plan;
-
-		$target = $this->run_handle();
-
-		$this->assertStringStartsWith( 'https://plume.lemonsqueezy.com/checkout/buy/' . $variant, $target );
-		$queue = $h->flush();
-		$this->assertSame( 'upgrade_click', $queue[0]['name'] );
-		$this->assertSame( 'upgrade_page', $queue[0]['placement'] );
-		$this->assertSame( 'upgrade', $queue[0]['screen'] );
-		$this->assertSame( $plan, $queue[0]['plan'] );
-		$this->assertSame( [], $h->posts );
-	}
-
-	public static function plans(): array {
-		return [
-			'monthly' => [ 'monthly', '1550505' ],
-			'annual'  => [ 'annual', '1550477' ],
-		];
-	}
-
-	public function test_allowed_hosts_include_both_checkouts(): void {
+	public function test_allowed_hosts_include_the_checkout(): void {
 		$this->assertSame(
-			[ 'example.com', 'plume.lemonsqueezy.com', 'checkout.freemius.com' ],
+			[ 'example.com', 'checkout.freemius.com' ],
 			UpgradeRedirect::allow_checkout_host( [ 'example.com' ] )
 		);
 	}

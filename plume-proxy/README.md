@@ -633,8 +633,7 @@ second is optional). The Worker trusts neither id:
    licence that does not say so is refused, and a sandbox licence counts only when
    `FREEMIUS_ACCEPT_SANDBOX = "1"` (dev Worker). An expiry the Worker cannot read is a
    `502`, never a downgrade, so a change in Freemius's date format cannot lower paying sites.
-4. A free site then becomes `pro_managed`. A `pro_byok` site, and a site with a
-   LemonSqueezy licence, keep their tier.
+4. A free site then becomes `pro_managed`. A `pro_byok` site keeps its tier.
 
 Answers: `200 { linked, tier, reason? }` (`reason` says why a site was not linked:
 `install_inactive`, `no_licence`, `licence_expired`, `licence_cancelled`, `licence_sandbox`,
@@ -660,10 +659,9 @@ delete `freemius:install:{id}` and lower the old `site:` record. Two requests in
 instant can both pass. Only a free site, or one this route raised, takes an install.
 
 **Lowering.** A later check that finds the licence no longer valid lowers a site this
-check raised from free (`freemius.raised`), never a site that was already Pro, has a
-LemonSqueezy licence or is `pro_byok`. The site record is read again after the Freemius
+check raised from free (`freemius.raised`), never a site that was already Pro or is `pro_byok`. The site record is read again after the Freemius
 calls, but KV has no compare-and-set and a read can come from the edge cache for up to a
-minute, so a LemonSqueezy upgrade written from another location at the same moment can
+minute, so a tier change written from another location at the same moment can
 still be overwritten. A lifetime licence (no expiry) is never lowered by the passing of time, though a cancel or refund
 still lowers it; owner decision, 7 Dec: lifetime licences are not on the immediate roadmap, so a
 no-expiry licence keeps a site raised until it is cancelled or refunded. Between checks the
@@ -697,7 +695,7 @@ first. Then, for each handled event, it works out which sites to look at and re-
   site (licence expired, cancelled, refunded, install uninstalled, deleted or moved to another
   address) and raise it again (a renewal), but never gives the allowance to a site that has not
   asked for it. The same limits apply: only a free site is raised, only a site Freemius raised is
-  lowered, never one with a LemonSqueezy licence or `pro_byok`.
+  lowered, never one that was already Pro or is `pro_byok`.
 - A change is written once, and the site is told at once with the usual signed tier push. An answer
   that has not changed writes nothing.
 - A Freemius read or a storage write that fails answers `502` after the other installs are checked,
@@ -707,7 +705,7 @@ first. Then, for each handled event, it works out which sites to look at and re-
   later check from the plugin will be the backstop once it ships.)
 - Known limits: the licence list is a read-modify-write, so two sites of one licence linking in the
   same instant can lose an entry (a later check from the plugin would still reach that site), and a site record write
-  can overwrite a LemonSqueezy upgrade landing in the same minute, as the route can. Refunds lower a
+  can overwrite a tier change landing in the same minute, as the route can. Refunds lower a
   site only if Freemius marks the licence cancelled or the install inactive: prove that with a
   sandbox refund on the dev Worker before production.
 - Link mode without `FREEMIUS_LINK_ENABLED` and the API token behaves as shadow and logs

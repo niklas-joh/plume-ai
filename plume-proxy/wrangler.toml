@@ -122,9 +122,6 @@ namespace_id = "1106"
 # wrangler secret put ANTHROPIC_API_KEY
 # wrangler secret put OPENAI_API_KEY
 # wrangler secret put GEMINI_API_KEY
-# wrangler secret put LS_WEBHOOK_SECRET            ← must match LemonSqueezy webhook signing secret
-# wrangler secret put LS_PRO_MONTHLY_VARIANT_ID    ← LemonSqueezy: Products → Plume Pro → Variants
-# wrangler secret put LS_PRO_ANNUAL_VARIANT_ID     ← LemonSqueezy: Products → Plume Pro → Variants
 # wrangler secret put REGISTRATION_CHALLENGE_SECRET ← openssl rand -hex 32; signs registration
 #                                                    challenges. Missing: registration answers 503
 # PROXY_SIGNATURE_SECRET is no longer used — can be deleted:
@@ -166,9 +163,6 @@ REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 #   2. wrangler secret put ANTHROPIC_API_KEY --env dev
 #      wrangler secret put OPENAI_API_KEY --env dev
 #      wrangler secret put GEMINI_API_KEY --env dev
-#      wrangler secret put LS_WEBHOOK_SECRET --env dev
-#      wrangler secret put LS_PRO_MONTHLY_VARIANT_ID --env dev
-#      wrangler secret put LS_PRO_ANNUAL_VARIANT_ID --env dev
 #      wrangler secret put FREEMIUS_SECRET_KEY --env dev
 #      wrangler secret put FREEMIUS_API_TOKEN --env dev
 #      wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev

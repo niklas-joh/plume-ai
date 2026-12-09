@@ -22,8 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * REST controller for POST /plume/v1/tier-update.
  *
- * Called by the Cloudflare Worker after it processes a LemonSqueezy webhook
- * (subscription_created / cancelled / expired / paused). The Worker signs each
+ * Called by the Cloudflare Worker after a site's tier changes (a Pro licence
+ * linked, or lowered when it ends). The Worker signs each
  * push with the per-site HMAC secret issued at registration so WordPress can
  * trust the payload without exposing any state to the public network.
  *

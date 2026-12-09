@@ -94,9 +94,6 @@ export interface Env {
 	ANTHROPIC_API_KEY: string;
 	OPENAI_API_KEY: string;
 	GEMINI_API_KEY: string;
-	LS_WEBHOOK_SECRET: string;
-	LS_PRO_MONTHLY_VARIANT_ID: string;
-	LS_PRO_ANNUAL_VARIANT_ID: string;
 	// PROXY_SIGNATURE_SECRET intentionally removed — replaced by site token Bearer auth.
 	/** Present only in non-production environments; gates /dev/* endpoints to return 404 in production. */
 	DEV_ENDPOINTS_ENABLED?: string;
@@ -155,7 +152,6 @@ export interface SiteRecord {
 	site_url: string;
 	tier: SiteTier;
 	created_at: number;
-	ls_licence_key?: string;
 	/**
 	 * Shared HMAC secret used to sign tier-update pushes from the Worker to the
 	 * WordPress site. Optional so legacy KV records (issued before this field
@@ -179,12 +175,6 @@ export interface SiteRecord {
 		/** Milliseconds since the epoch of the last write, which happens when something changed or once a month. */
 		checked_at: number;
 	};
-}
-
-export interface LicenceRecord {
-	tier: ProxyTier;
-	site_token: string;
-	activated_at: number;
 }
 
 export interface ToolParam {

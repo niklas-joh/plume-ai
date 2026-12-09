@@ -320,7 +320,6 @@ describe( 'POST /v1/licence/link: linking', () => {
 describe( 'POST /v1/licence/link: tiers it must not touch, and lowering', () => {
 	it.each( [
 		[ 'pro_byok', {} ],
-		[ 'pro_managed', { ls_licence_key: 'LS-KEY' } ],
 	] )( 'leaves a %s site as it is', async ( tier, extra ) => {
 		const env = linkEnv();
 		await seedSite( env, TOKEN, { tier: tier as SiteRecord[ 'tier' ], ...extra } );
@@ -343,10 +342,10 @@ describe( 'POST /v1/licence/link: tiers it must not touch, and lowering', () => 
 		expect( ( await readSite( env ) ).tier ).toBe( 'free' );
 	} );
 
-	it( 'never lowers a site with a LemonSqueezy licence, or one this check did not raise', async () => {
+	it( 'never lowers a site this check did not raise', async () => {
 		vi.useFakeTimers( { now: NOW } );
 		const flagged = { install_id: '777', license_id: '888', linked: true, raised: true, checked_at: 1 };
-		for ( const extra of [ { ls_licence_key: 'LS-KEY', freemius: flagged }, {} ] ) {
+		for ( const extra of [ { freemius: { ...flagged, raised: false } }, {} ] ) {
 			const env = linkEnv();
 			await seedSite( env, TOKEN, { tier: 'pro_managed', ...extra } );
 			stubFreemius( {}, { is_cancelled: true } );
@@ -367,13 +366,13 @@ describe( 'POST /v1/licence/link: tiers it must not touch, and lowering', () => 
 		expect( ( await readSite( env ) ).tier ).toBe( 'pro_managed' );
 	} );
 
-	it( 'keeps a LemonSqueezy upgrade that lands while Freemius is being read', async () => {
+	it( 'keeps a tier change that lands while Freemius is being read', async () => {
 		const env = linkEnv();
 		await seedSite( env );
 		const original = stubFreemius();
 		vi.stubGlobal( 'fetch', vi.fn().mockImplementation( async ( ...args: unknown[] ) => {
 			if ( String( args[ 0 ] ).includes( '/installs/' ) ) {
-				await seedSite( env, TOKEN, { tier: 'pro_byok', ls_licence_key: 'LS-KEY' } );
+				await seedSite( env, TOKEN, { tier: 'pro_byok' } );
 			}
 			return original( ...args );
 		} ) );
@@ -382,7 +381,6 @@ describe( 'POST /v1/licence/link: tiers it must not touch, and lowering', () => 
 
 		const site = await readSite( env );
 		expect( site.tier ).toBe( 'pro_byok' );
-		expect( site.ls_licence_key ).toBe( 'LS-KEY' );
 	} );
 
 	it( 'refuses a second live registration of the same site, so credits are not issued twice', async () => {

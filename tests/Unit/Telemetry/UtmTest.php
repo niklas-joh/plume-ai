@@ -42,7 +42,7 @@ class UtmTest extends TestCase {
 	}
 
 	public function test_other_hosts_are_unchanged(): void {
-		$url = 'https://plume.lemonsqueezy.com/checkout/buy/1?checkout[custom][site_token]=t';
+		$url = 'https://checkout.example.test/buy/1?site=t';
 		$this->assertSame( $url, Utm::tag( $url, 'dashboard' ) );
 		$this->assertSame( 'https://wpaimind.com.evil.test/', Utm::tag( 'https://wpaimind.com.evil.test/', 'dashboard' ) );
 		$this->assertSame( 'not a url', Utm::tag( 'not a url', 'dashboard' ) );

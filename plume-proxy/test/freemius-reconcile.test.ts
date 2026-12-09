@@ -282,13 +282,12 @@ describe( 'webhook in link mode: raising', () => {
 
 describe( 'webhook in link mode: what it leaves alone', () => {
 	it.each( [
-		[ 'a LemonSqueezy licence', { ls_licence_key: 'LS-1' } ],
 		[ 'a bring-your-own-key plan', { tier: 'pro_byok' as const } ],
 	] )( 'never lowers a site with %s', async ( _name, extra ) => {
 		const state: FreemiusState = { installs: {}, licences: {} };
 		const env = await linkedSite( state );
 		const site = await readSite( env, TOKEN_A );
-		// `raised` stays true: only the tier and licence key must stop the lowering.
+		// `raised` stays true: only the tier must stop the lowering.
 		await env.USAGE_KV.put( `site:${ TOKEN_A }`, JSON.stringify( { ...site, ...extra } ) );
 		state.licences[ '888' ] = licence( '888', { is_cancelled: true } );
 

@@ -13,7 +13,7 @@ const REQUEST_TIMEOUT_MS = 5_000;
  * Compute a hex HMAC-SHA256 digest over `${timestamp}.${body}` using the shared secret.
  *
  * Co-located here (rather than reused from signature.ts) because that helper is shaped
- * for raw-bytes verification of LemonSqueezy signatures, not for our timestamp-prefixed
+ * for raw-bytes verification of webhook signatures, not for our timestamp-prefixed
  * push format.
  *
  * @param {number} timestamp Unix timestamp in seconds.

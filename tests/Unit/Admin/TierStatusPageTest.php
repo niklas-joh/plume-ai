@@ -209,7 +209,7 @@ class TierStatusPageTest extends TestCase {
 
 	public function test_render_offers_own_api_key_settings_link_instead_of_byok_checkout(): void {
 		// BYOK is free on every plan (WP.org Guideline 5), so the upgrade card
-		// links to Settings rather than a LemonSqueezy checkout.
+		// links to Settings rather than a checkout.
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 1000 );
 
@@ -219,7 +219,6 @@ class TierStatusPageTest extends TestCase {
 
 		$this->assertStringContainsString( 'Use your own API key', $output );
 		$this->assertStringContainsString( 'page=plume-settings', $output );
-		$this->assertStringNotContainsString( '1550517', $output );
 	}
 
 	public function test_render_omits_upgrade_section_for_pro_managed_tier(): void {
@@ -231,15 +230,11 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'plume_upgrade', $output );
-		$this->assertStringNotContainsString( '1550505', $output );
-		$this->assertStringNotContainsString( '1550477', $output );
-		$this->assertStringNotContainsString( '1550517', $output );
 	}
 
 	public function test_site_token_is_not_printed_in_the_page(): void {
-		// The checkout URL (which embeds the site token) is built server-side by
-		// UpgradeRedirect::handle() after its manage_options check, so the token no
-		// longer appears in the page markup.
+		// The checkout redirect is built server-side by UpgradeRedirect::handle() after
+		// its manage_options check, so the token never appears in the page markup.
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 0 );
 
@@ -248,7 +243,6 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'test-site-token', $output );
-		$this->assertStringNotContainsString( 'lemonsqueezy', $output );
 	}
 
 	// ── Credits copy (renamed from tokens) ────────────────────────────────────

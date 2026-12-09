@@ -110,15 +110,23 @@ zip, and the workflow says so and stops.
 - **Where the token lives.** The job runs in the `freemius` GitHub environment, which holds
   `FREEMIUS_DEPLOY_TOKEN` (the product's API Bearer Authorization Token). For an unattended
   run the environment must have **no required reviewers**, and its "Deployment branches and
-  tags" rule must allow `main` only. That rule is what keeps the token away from other branches.
+  tags" rule must allow `main` only. That rule is what keeps the token away from other branches,
+  because a branch can carry its own copy of a workflow. Set the branch rule first, check it
+  (`gh api repos/niklas-joh/plume-ai/environments/freemius --jq .deployment_branch_policy`),
+  and only then remove the reviewer.
 - **Holding a version back.** Set the repository variable `FREEMIUS_AUTO_RELEASE` to `false`
   (Settings, Secrets and variables, Actions, Variables). The zip is still uploaded but stays
   pending, which no buyer can see, until you set it to Released in the Freemius dashboard.
-  Remove the variable, or set it to `true`, to go back to releasing automatically.
+  Remove the variable, or set it to `true`, to go back to releasing automatically. Turning it
+  back on and re-running releases the version that was held, so clear a hold you want to keep
+  in the dashboard instead.
 - **Safe to repeat.** If the version is already on Freemius the workflow finds it and stops. A
   version left pending by an earlier failed run is released. A version that is already released
   or beta is never touched.
-- **If a run fails.** Open it from the Actions tab, fix the cause, then use **Run workflow** on
+- **When it starts.** Only after the whole Release run succeeds, including the Worker deploy. If
+  that run fails after publishing, use "Re-run failed jobs" on it: the upload then starts when
+  it finishes. Nothing sends an alert, so look at the Actions tab after a Friday release.
+- **If an upload run fails.** Open it from the Actions tab, fix the cause, then use **Run workflow** on
   "Upload Pro zip to Freemius" (it takes the latest release that made a zip, or a run id).
   A failed release step leaves the version pending, which is the safe side.
 - **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.

@@ -55,17 +55,6 @@ class SiteRegistrationTest extends TestCase {
 		$this->assertFalse( SiteRegistration::is_registered() );
 	}
 
-	public function test_checkout_url_embeds_site_token(): void {
-		Functions\expect( 'get_option' )
-			->with( SiteRegistration::OPTION_TOKEN, '' )
-			->andReturn( 'mytoken' );
-
-		$url = SiteRegistration::checkout_url_pro_managed_monthly();
-
-		$this->assertStringContainsString( 'lemonsqueezy.com', $url );
-		$this->assertStringContainsString( 'mytoken', $url );
-	}
-
 	// ── register() — challenge fetch failure ────────────────────────────────────
 
 	public function test_register_returns_wp_error_when_challenge_request_fails(): void {

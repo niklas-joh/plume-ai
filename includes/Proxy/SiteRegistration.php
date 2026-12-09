@@ -33,14 +33,6 @@ class SiteRegistration {
 	public const OPTION_TOKEN = 'plume_site_token';
 
 	/**
-	 * Host of the LemonSqueezy checkout. Shared with UpgradeRedirect, which must
-	 * allow exactly this host for wp_safe_redirect().
-	 *
-	 * @since 2.3.0
-	 */
-	public const CHECKOUT_HOST = 'plume.lemonsqueezy.com';
-
-	/**
 	 * Option key for the per-site HMAC secret used to authenticate Worker → WP
 	 * tier-update pushes. Canonical definition lives in TierUpdateWebhookController;
 	 * referenced here for symmetry with OPTION_TOKEN.
@@ -90,26 +82,6 @@ class SiteRegistration {
 	];
 
 	private const TRANSIENT_BACKOFF = 'plume_reg_backoff';
-
-	/**
-	 * Return the checkout URL for the Pro Managed Monthly plan.
-	 *
-	 * @since 1.2.0
-	 * @return string Fully-formed checkout URL.
-	 */
-	public static function checkout_url_pro_managed_monthly(): string {
-		return self::checkout_url( self::plan_id( 'monthly' ) );
-	}
-
-	/**
-	 * Return the checkout URL for the Pro Managed Annual plan.
-	 *
-	 * @since 1.2.0
-	 * @return string Fully-formed checkout URL.
-	 */
-	public static function checkout_url_pro_managed_annual(): string {
-		return self::checkout_url( self::plan_id( 'annual' ) );
-	}
 
 	/**
 	 * Return the stored site token, or an empty string if not yet registered.
@@ -474,50 +446,5 @@ class SiteRegistration {
 		if ( isset( $body['tier'] ) && is_string( $body['tier'] ) ) {
 			TierManager::set_site_tier( sanitize_text_field( $body['tier'] ) );
 		}
-	}
-
-	/**
-	 * Build a LemonSqueezy checkout URL for the given variant ID.
-	 *
-	 * Embeds the site token as a custom checkout field so the Worker can
-	 * associate the purchase with this installation automatically.
-	 *
-	 * @since 1.2.0
-	 * @param string $variant_id The LemonSqueezy product variant ID.
-	 * @return string The fully-formed checkout URL.
-	 */
-	public static function checkout_url( string $variant_id ): string {
-		$token = self::get_site_token();
-		$url   = 'https://' . self::CHECKOUT_HOST . '/checkout/buy/' . rawurlencode( $variant_id );
-		if ( $token ) {
-			$url .= '?checkout[custom][site_token]=' . rawurlencode( $token );
-		}
-		return $url;
-	}
-
-	/**
-	 * Return the LemonSqueezy variant ID for a plan, with wp-config.php override support.
-	 *
-	 * Defaults match the live store. Override via PLUME_LS_MONTHLY_ID or
-	 * PLUME_LS_ANNUAL_ID in wp-config.php to change variant IDs without a
-	 * plugin release (e.g. after a store migration).
-	 *
-	 * @since 1.2.0
-	 * @since 1.12.0 Dropped the 'byok' plan — bringing your own key is
-	 *                      free on every tier, so it has no checkout.
-	 * @param string $plan One of 'monthly', 'annual'.
-	 * @return string LemonSqueezy variant ID.
-	 * @throws \InvalidArgumentException When an unrecognised plan key is passed.
-	 */
-	private static function plan_id( string $plan ): string {
-		$map = [
-			'monthly' => defined( 'PLUME_LS_MONTHLY_ID' ) ? PLUME_LS_MONTHLY_ID : '1550505',
-			'annual'  => defined( 'PLUME_LS_ANNUAL_ID' ) ? PLUME_LS_ANNUAL_ID : '1550477',
-		];
-		if ( ! array_key_exists( $plan, $map ) ) {
-			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- internal developer error, not user-facing output.
-			throw new \InvalidArgumentException( "Unknown plan key: '{$plan}'" );
-		}
-		return $map[ $plan ];
 	}
 }

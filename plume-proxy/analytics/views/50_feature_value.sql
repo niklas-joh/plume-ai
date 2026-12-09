@@ -21,7 +21,7 @@ SELECT
   COUNT(DISTINCT turn_id) AS turns,
   SUM((IFNULL(input_tokens, 0) + IFNULL(output_tokens, 0)) * _sample_interval) AS tokens,
   CAST(NULL AS FLOAT64) AS credits_charged,
-  CAST(NULL AS NUMERIC) AS revenue  -- phase 3 (Lemon Squeezy)
+  CAST(NULL AS NUMERIC) AS revenue  -- phase 3 (Freemius)
 FROM `{{PROJECT}}.plume_product.events_unique`
 WHERE event = 'ai_request'
 GROUP BY 1, 2, 3

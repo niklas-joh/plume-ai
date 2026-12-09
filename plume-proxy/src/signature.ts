@@ -1,9 +1,7 @@
 // src/signature.ts
-// Verifies HMAC-SHA-256 signatures. Used for LemonSqueezy and Freemius webhook
+// Verifies HMAC-SHA-256 signatures. Used for Freemius webhook
 // signatures (X-Signature header) and dev endpoint auth (X-Dev-Signature).
 // Uses constant-time comparison to prevent timing attacks.
-
-import { Env } from './types';
 
 /**
  * Verify a hex-encoded HMAC-SHA-256 signature over a body using secret.
@@ -51,20 +49,4 @@ export async function verifyHmac(
 	} catch {
 		return false;
 	}
-}
-
-/**
- * Verify a LemonSqueezy webhook signature from the X-Signature header.
- *
- * @param {string} bodyText  Raw request body string.
- * @param {string} signature Hex HMAC from the X-Signature header.
- * @param {Env}    env       Worker env bindings (reads LS_WEBHOOK_SECRET).
- * @return {Promise<boolean>} True if the signature is valid.
- */
-export async function verifyLsSignature(
-	bodyText: string,
-	signature: string,
-	env: Env
-): Promise< boolean > {
-	return verifyHmac( bodyText, signature, env.LS_WEBHOOK_SECRET );
 }

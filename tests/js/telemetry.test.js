@@ -48,7 +48,7 @@ describe( 'withUtm', () => {
 
 	it( 'leaves other hosts and invalid URLs unchanged', () => {
 		const checkout =
-			'https://plume.lemonsqueezy.com/checkout/buy/1?checkout[custom][site_token]=t';
+			'https://checkout.example.test/buy/1?site=t';
 		expect( withUtm( checkout, 'dashboard' ) ).toBe( checkout );
 		expect( withUtm( 'https://example.test/pricing', 'chat' ) ).toBe(
 			'https://example.test/pricing'

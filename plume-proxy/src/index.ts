@@ -27,7 +27,6 @@ import {
 } from './streaming';
 import { authenticateRequest, generateToken } from './auth';
 import { handleActivationChallenge, handleRegistration } from './registration';
-import { handleWebhook } from './webhook';
 import { handleFreemiusWebhook } from './freemius/webhook';
 import { handleLicenceLink } from './freemius/link';
 import { handleEvents } from './events';
@@ -374,12 +373,6 @@ export default {
 			}
 			return handleRegistration( request, env );
 		}
-		if ( pathname === '/webhook' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleWebhook( request, env, ctx );
-		}
 		if ( pathname === '/webhooks/freemius' ) {
 			return handleFreemiusWebhook( request, env, ctx );
 		}
@@ -706,7 +699,7 @@ async function authenticateDevRequest(
 
 /**
  * Override the tier stored in the site's KV record.
- * Mirrors what a real LemonSqueezy webhook would do, but without payment.
+ * Mirrors what a real purchase would do, but without payment.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.

@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Manages site-wide tier assignment.
  *
  * Paid entitlements (Pro Managed, Pro BYOK) live on a site-wide option because a
- * LemonSqueezy subscription is purchased per site, not per user.
+ * Pro licence is bought per site, not per user.
  *
  * @since 1.2.0
  */
@@ -57,7 +57,7 @@ class TierManager {
 	/**
 	 * Returns the current site-wide tier slug.
 	 *
-	 * Paid status is a site-level fact (a LemonSqueezy subscription is purchased
+	 * Paid status is a site-level fact (a Pro licence is bought
 	 * per site, not per user), so there is no per-user resolution branch — every
 	 * caller, logged in or not, resolves to the same value from the site option.
 	 *
@@ -79,7 +79,7 @@ class TierManager {
 	}
 
 	/**
-	 * Sets the site-wide tier (used by the LemonSqueezy webhook receiver).
+	 * Sets the site-wide tier (used by the tier-update receiver).
 	 *
 	 * Fires `plume_tier_changed` on success so other modules can react
 	 * (cache invalidation, audit logs, etc.).

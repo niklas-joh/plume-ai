@@ -1682,7 +1682,8 @@ describe( 'handleChatProxy usage metrics', () => {
 				tier,
 				created_at: Date.now(),
 				tier_sync_secret: SECRET_SYNC,
-				ls_licence_key: SECRET_LICENCE,
+				// Not a SiteRecord field: a canary that nothing stored on the record is echoed.
+				licence_key: SECRET_LICENCE,
 			} )
 		);
 	}

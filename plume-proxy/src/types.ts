@@ -120,8 +120,10 @@ export interface Env {
 	 */
 	FREEMIUS_API_TOKEN?: string;
 	/**
-	 * How Freemius webhooks are handled. Only `shadow` (log, write nothing) exists so
-	 * far; absent means `shadow`, and any other value makes the route answer 503.
+	 * How Freemius webhooks are handled. `shadow` logs and writes nothing. `link` also
+	 * re-checks the sites that linked the install or licence an event names and lowers or
+	 * raises them, and does so only while `FREEMIUS_LINK_ENABLED` is `1` and the API token
+	 * is set. Absent means `shadow`, and any other value makes the route answer 503.
 	 *
 	 * @since NEXT_VERSION
 	 */

@@ -381,7 +381,7 @@ export default {
 			return handleWebhook( request, env, ctx );
 		}
 		if ( pathname === '/webhooks/freemius' ) {
-			return handleFreemiusWebhook( request, env );
+			return handleFreemiusWebhook( request, env, ctx );
 		}
 		if ( pathname === '/v1/licence/link' ) {
 			if ( request.method !== 'POST' ) {

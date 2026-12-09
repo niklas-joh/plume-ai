@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Extension;
 
+use Plume\Proxy\LicenceLink;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\TierSync;
 use WP_Error;
@@ -45,6 +46,7 @@ final class Api {
 	 * @var string[]
 	 */
 	public const CAPABILITIES = [
+		'licence.link',
 		'registration.ensure',
 		'tier.sync',
 	];
@@ -95,5 +97,24 @@ final class Api {
 	 */
 	public static function sync_tier(): string|WP_Error {
 		return TierSync::sync();
+	}
+
+	/**
+	 * Tell the Plume managed service which Freemius install this site is, so a valid
+	 * licence gives the site the Pro allowance.
+	 *
+	 * Capability: 'licence.link'. The site must be registered first (see ensure_registered()).
+	 * The service checks the install and licence with Freemius itself. Afterwards call
+	 * sync_tier() to adopt the plan the service now holds.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $install_id Freemius install id, digits only.
+	 * @param string $license_id Freemius licence id, digits only, or '' when the install has none.
+	 * @return array{linked: bool, tier: string, reason: string}|WP_Error The service's answer: `linked` is
+	 *         false, with a `reason`, when the licence does not currently grant the Pro allowance.
+	 *         `reason` is a machine code, not text to show an administrator.
+	 */
+	public static function link_licence( string $install_id, string $license_id = '' ): array|WP_Error {
+		return LicenceLink::link( $install_id, $license_id );
 	}
 }

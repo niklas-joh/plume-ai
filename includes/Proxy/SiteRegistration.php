@@ -132,6 +132,18 @@ class SiteRegistration {
 	}
 
 	/**
+	 * Return the standard WP_Error for callers that require the site to be registered.
+	 *
+	 * Shared by LicenceLink and TierSync so the error code and message cannot drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error
+	 */
+	public static function not_registered_error(): WP_Error {
+		return new WP_Error( 'not_registered', __( 'This site is not connected to the Plume managed service yet.', 'plume' ) );
+	}
+
+	/**
 	 * Register with the proxy Worker if not already registered.
 	 *
 	 * Idempotent — skips silently if a token is already stored.

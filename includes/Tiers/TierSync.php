@@ -107,7 +107,7 @@ final class TierSync {
 	 */
 	public static function sync(): string|WP_Error {
 		if ( ! SiteRegistration::is_registered() ) {
-			return new WP_Error( 'not_registered', __( 'This site is not connected to the Plume managed service yet.', 'plume' ) );
+			return SiteRegistration::not_registered_error();
 		}
 
 		$body = WorkerConfig::fetch_current();

@@ -38,6 +38,7 @@ class ApiTest extends TestCase {
 	}
 
 	public function test_supports_only_listed_capabilities(): void {
+		$this->assertTrue( Api::supports( 'licence.link' ) );
 		$this->assertTrue( Api::supports( 'registration.ensure' ) );
 		$this->assertTrue( Api::supports( 'tier.sync' ) );
 		$this->assertFalse( Api::supports( 'seo.snapshot' ) );
@@ -68,6 +69,17 @@ class ApiTest extends TestCase {
 		Functions\expect( 'wp_remote_get' )->never();
 
 		$result = Api::sync_tier();
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'not_registered', $result->get_error_code() );
+	}
+
+	public function test_link_licence_reports_an_unregistered_site_without_a_request(): void {
+		Functions\when( 'get_option' )->justReturn( '' );
+		Functions\when( '__' )->returnArg();
+		Functions\expect( 'wp_remote_post' )->never();
+
+		$result = Api::link_licence( '777', '888' );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'not_registered', $result->get_error_code() );

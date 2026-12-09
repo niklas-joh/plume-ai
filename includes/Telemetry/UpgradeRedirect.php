@@ -13,14 +13,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Payments\ProCheckout;
 use Plume\Proxy\SiteRegistration;
 
 /**
- * Handles admin-post.php?action=plume_upgrade&plan=monthly|annual.
+ * Handles admin-post.php?action=plume_upgrade&plan=monthly|annual|pro.
  *
  * PHP-rendered checkout links go through this handler so the click can be recorded
- * (only queued, never sent here). The checkout URL carries the site token, so the
- * handler requires manage_options, and the plan must be one of PLANS.
+ * (only queued, never sent here). The Pro Managed checkout URL carries the site token, so the
+ * handler requires manage_options, and the plan must be one of PLANS. The `pro` plan opens the
+ * Plume Pro checkout, which carries nothing about the site, and only while that link is on.
  *
  * @since 2.3.0
  */
@@ -37,9 +39,10 @@ final class UpgradeRedirect {
 	 * Plans with a checkout URL.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Adds 'pro', the Plume Pro add-on.
 	 * @var string[]
 	 */
-	public const PLANS = [ 'monthly', 'annual' ];
+	public const PLANS = [ 'monthly', 'annual', 'pro' ];
 
 	/**
 	 * Hook the admin-post handler.
@@ -77,7 +80,7 @@ final class UpgradeRedirect {
 
 		// Nonce verified above by check_admin_referer().
 		$plan = isset( $_GET['plan'] ) ? sanitize_key( wp_unslash( $_GET['plan'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! in_array( $plan, self::PLANS, true ) ) {
+		if ( ! in_array( $plan, self::PLANS, true ) || ( 'pro' === $plan && ! ProCheckout::is_enabled() ) ) {
 			wp_die( esc_html__( 'Unknown plan.', 'plume' ), '', [ 'response' => 400 ] );
 		}
 
@@ -86,21 +89,25 @@ final class UpgradeRedirect {
 			[
 				'placement' => 'upgrade_page',
 				'screen'    => 'upgrade',
-				'plan'      => $plan,
+				// The shared event list has 'pricing' for a link that is not one of the two
+				// managed plans, which keeps the Worker's copy of the list unchanged.
+				'plan'      => 'pro' === $plan ? 'pricing' : $plan,
 			]
 		);
 
 		add_filter( 'allowed_redirect_hosts', [ self::class, 'allow_checkout_host' ] );
-		$target = 'monthly' === $plan
-			? SiteRegistration::checkout_url_pro_managed_monthly()
-			: SiteRegistration::checkout_url_pro_managed_annual();
+		$target = match ( $plan ) {
+			'pro'     => ProCheckout::url(),
+			'monthly' => SiteRegistration::checkout_url_pro_managed_monthly(),
+			default   => SiteRegistration::checkout_url_pro_managed_annual(),
+		};
 		wp_safe_redirect( $target );
 		// exit still runs the shutdown hooks, so Telemetry::persist() queues the click.
 		exit;
 	}
 
 	/**
-	 * Add the checkout host to the hosts wp_safe_redirect() accepts.
+	 * Add the checkout hosts to the hosts wp_safe_redirect() accepts.
 	 *
 	 * @since 2.3.0
 	 * @param string[] $hosts Allowed hosts.
@@ -108,6 +115,7 @@ final class UpgradeRedirect {
 	 */
 	public static function allow_checkout_host( array $hosts ): array {
 		$hosts[] = SiteRegistration::CHECKOUT_HOST;
+		$hosts[] = ProCheckout::HOST;
 		return $hosts;
 	}
 }

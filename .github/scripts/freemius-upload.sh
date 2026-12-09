@@ -1,21 +1,26 @@
 #!/usr/bin/env bash
-# Uploads the Plume Pro zip to Freemius as a NEW, UNRELEASED version.
+# Uploads the Plume Pro zip to Freemius and, unless held, releases it to buyers.
 #
-# Usage: FREEMIUS_DEPLOY_TOKEN=... .github/scripts/freemius-upload.sh path/to/plume-pro-X.Y.Z.zip
+# Usage: FREEMIUS_DEPLOY_TOKEN=... [FREEMIUS_AUTO_RELEASE=false] \
+#          .github/scripts/freemius-upload.sh path/to/plume-pro-X.Y.Z.zip
 #
 # What it does, in order:
 #   1. Checks the zip is what bin/build-pro.sh makes: right name, one root folder, version
 #      header matching the file name, the Freemius product id stamped, no secret key.
 #   2. Asks Freemius whether that version is already there (so a re-run is harmless).
-#   3. Uploads it. Freemius keeps a new upload as "pending", which no buyer can see.
+#   3. Uploads it. Freemius keeps a new upload as "pending", which no buyer can see, and
+#      the script fails loudly if it is anything else at that point.
+#   4. Sets it to "released" so licence holders get the update. Set FREEMIUS_AUTO_RELEASE to
+#      "false" to stop after step 3 and leave the version pending for a dashboard release.
+#      A pending version found from an earlier run is released the same way.
 #
-# What it never does: set the release mode to "released" or "beta". The owner does that in
-# the Freemius dashboard. If Freemius ever answers with anything other than "pending", the
-# script fails loudly so nobody assumes buyers are safe.
+# It never sets "beta", never touches a version that is already released or beta, and never
+# deletes anything. If step 4 fails the version stays pending, which is the safe side.
 #
 # API (checked against https://api.freemius.com/v1/openapi.json on 8 Dec 2026):
-#   GET  /v1/products/{id}/tags.json   list versions (paged with count and offset)
-#   POST /v1/products/{id}/tags.json   multipart/form-data, field "file" (zip), no "data" for plugins
+#   GET  /v1/products/{id}/tags.json            list versions (paged with count and offset)
+#   POST /v1/products/{id}/tags.json            multipart/form-data, field "file" (zip), no "data" for plugins
+#   PUT  /v1/products/{id}/tags/{tag_id}.json   application/json, {"release_mode": "released"}
 # Auth: "Authorization: Bearer <API Bearer Authorization Token>" from the product's Settings.
 #
 # The token is read from the environment only. It goes to curl through a header file in a
@@ -27,6 +32,11 @@ PRODUCT_ID="47394"
 SLUG="plume-pro"
 PAGE_SIZE=50
 MAX_PAGES=20
+AUTO_RELEASE="${FREEMIUS_AUTO_RELEASE:-true}"
+[[ "$AUTO_RELEASE" == "true" || "$AUTO_RELEASE" == "false" ]] || {
+    echo "::error::freemius-upload: FREEMIUS_AUTO_RELEASE must be true or false." >&2
+    exit 1
+}
 
 fail() {
     echo "::error::freemius-upload: $1" >&2
@@ -83,6 +93,24 @@ explain() {
     jq -r '(.error // .) | "\(.type // "error"): \(.message // "no message") (\(.code // "no code"))"' "$WORK/body.json" 2> /dev/null || echo "no readable error body"
 }
 
+summary() {
+    {
+        echo "### Freemius upload"
+        printf '%s\n' "$@"
+    } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+}
+
+# Sets a deployment to "released". On any problem the version simply stays pending.
+release() {
+    local tag_id="$1"
+    [[ "$tag_id" =~ ^[0-9]+$ ]] || fail "Freemius gave no usable deployment id, so ${VERSION} stays pending. Release it in the dashboard."
+    local code
+    code="$(api -X PUT -H 'Content-Type: application/json' --data '{"release_mode":"released"}' "${API}/products/${PRODUCT_ID}/tags/${tag_id}.json")" || fail "could not reach Freemius; ${VERSION} stays pending."
+    [[ "$code" == "200" ]] || fail "releasing ${VERSION} failed with HTTP ${code}: $(explain). It stays pending."
+    [[ "$(jq -r '.release_mode // empty' "$WORK/body.json")" == "released" ]] || fail "Freemius did not confirm the release of ${VERSION}. Check the dashboard."
+    echo "::notice::Released ${SLUG} ${VERSION} on Freemius (deployment ${tag_id})."
+}
+
 # ── 2. Is this version already there? ──────────────────────────────────────
 offset=0
 for (( page = 0; page < MAX_PAGES; page++ )); do
@@ -91,13 +119,18 @@ for (( page = 0; page < MAX_PAGES; page++ )); do
     jq -e '.tags | type == "array"' "$WORK/body.json" > /dev/null || fail "Freemius sent a version list in a shape this script does not know."
 
     # A tag counts as found even if Freemius left its release mode out.
-    mode="$(jq -r --arg v "$VERSION" '[.tags[] | select(.version == $v)] | if length == 0 then empty else (.[0].release_mode // "unknown") end' "$WORK/body.json")"
-    if [[ -n "$mode" ]]; then
+    found="$(jq -c --arg v "$VERSION" '[.tags[] | select(.version == $v)] | if length == 0 then empty else {id: .[0].id, mode: (.[0].release_mode // "unknown")} end' "$WORK/body.json")"
+    if [[ -n "$found" ]]; then
+        mode="$(jq -r '.mode' <<< "$found")"
+        found_id="$(jq -r '.id // empty' <<< "$found")"
+        if [[ "$mode" == "pending" && "$AUTO_RELEASE" == "true" ]]; then
+            echo "Version ${VERSION} is on Freemius but still pending (an earlier run stopped before releasing it). Releasing it."
+            release "$found_id"
+            summary "Version **${VERSION}** was already uploaded and pending. It is now **released**."
+            exit 0
+        fi
         echo "::notice::Version ${VERSION} is already on Freemius (release mode: ${mode}). Nothing uploaded."
-        {
-            echo "### Freemius upload"
-            echo "Version **${VERSION}** is already on Freemius with release mode **${mode}**. Nothing was uploaded."
-        } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        summary "Version **${VERSION}** is already on Freemius with release mode **${mode}**. Nothing was changed."
         exit 0
     fi
 
@@ -120,13 +153,16 @@ got_mode="$(jq -r '.release_mode // empty' "$WORK/body.json")"
 got_id="$(jq -r '.id // empty' "$WORK/body.json")"
 [[ "$got_version" == "$VERSION" ]] || fail "Freemius accepted a file but reports version '${got_version}', not ${VERSION}. Check the dashboard."
 if [[ "$got_mode" != "pending" ]]; then
-    fail "Freemius reports release mode '${got_mode}', not 'pending'. Check the dashboard now: buyers may be able to see version ${VERSION}."
+    fail "Freemius reports release mode '${got_mode}', not 'pending'. Check the dashboard now: version ${VERSION} may already be visible to buyers."
 fi
 
-echo "::notice::Uploaded ${SLUG} ${VERSION} to Freemius (deployment ${got_id}), release mode pending. Nobody can download it until it is released in the dashboard."
-{
-    echo "### Freemius upload"
-    echo "Uploaded **${SLUG} ${VERSION}** (deployment ${got_id}). Release mode is **pending**, so no buyer can see it."
-    echo
-    echo "To release it: Freemius dashboard, Plume Pro, Deployment, then set version ${VERSION} to Released."
-} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "Uploaded ${SLUG} ${VERSION} (deployment ${got_id}), release mode pending."
+
+# ── 4. Release, unless held ────────────────────────────────────────────────
+if [[ "$AUTO_RELEASE" == "true" ]]; then
+    release "$got_id"
+    summary "Uploaded **${SLUG} ${VERSION}** (deployment ${got_id}) and set it to **released**." "" "To hold future versions back, set the repository variable FREEMIUS_AUTO_RELEASE to false."
+else
+    echo "::notice::FREEMIUS_AUTO_RELEASE is false, so ${VERSION} stays pending."
+    summary "Uploaded **${SLUG} ${VERSION}** (deployment ${got_id}). Release mode is **pending**, so no buyer can see it." "" "To release it: Freemius dashboard, Plume Pro, Deployment, then set version ${VERSION} to Released."
+fi

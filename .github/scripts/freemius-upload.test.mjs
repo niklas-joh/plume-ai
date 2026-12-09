@@ -66,18 +66,22 @@ function makeZip(
 }
 
 // Puts a pretend curl first on PATH. It logs the arguments and the auth file it was given,
-// then answers from a script: GET returns `list` (or `pages[offset]`), POST returns `post`.
+// then answers from a script: GET returns `list` (or `pages[offset]`), POST returns `post`,
+// PUT returns `put`.
 function setup( {
 	list = { tags: [] },
 	pages = {},
 	listCode = 200,
 	post = { id: 99, version: '2.3.0', release_mode: 'pending' },
 	postCode = 200,
+	put = { id: 99, version: '2.3.0', release_mode: 'released' },
+	putCode = 200,
 } = {} ) {
 	const dir = mkdtempSync( join( tmpdir(), 'fsup-' ) );
 	const bin = join( dir, 'bin' );
 	mkdirSync( bin );
 	writeFileSync( join( dir, 'list.json' ), JSON.stringify( list ) );
+	writeFileSync( join( dir, 'put.json' ), JSON.stringify( put ) );
 	writeFileSync( join( dir, 'post.json' ), JSON.stringify( post ) );
 	for ( const [ offset, body ] of Object.entries( pages ) ) {
 		writeFileSync(
@@ -94,7 +98,8 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
     -w|--max-time) shift 2 ;;
-    -H) auth="\${2#@}"; shift 2 ;;
+    -H) case "$2" in @*) auth="\${2#@}" ;; *) echo "HEADER $2" >> "${ dir }/calls.log" ;; esac; shift 2 ;;
+    --data) echo "DATA $2" >> "${ dir }/calls.log"; shift 2 ;;
     -X) method="$2"; shift 2 ;;
     -F) echo "FORM $2" >> "${ dir }/calls.log"; shift 2 ;;
     -sS) shift ;;
@@ -104,6 +109,7 @@ done
 echo "$method $url" >> "${ dir }/calls.log"
 cat "$auth" > "${ dir }/auth.seen"
 if [[ "$method" == POST ]]; then cp "${ dir }/post.json" "$out"; printf '${ postCode }'
+elif [[ "$method" == PUT ]]; then cp "${ dir }/put.json" "$out"; printf '${ putCode }'
 else
   off="\${url##*offset=}"
   if [[ -f "${ dir }/list-$off.json" ]]; then cp "${ dir }/list-$off.json" "$out"; else cp "${ dir }/list.json" "$out"; fi
@@ -115,13 +121,17 @@ fi
 	return dir;
 }
 
-function run( dir, zip, { token = TOKEN } = {} ) {
+function run( dir, zip, { token = TOKEN, release } = {} ) {
 	const summary = join( dir, 'summary.md' );
 	const env = {
 		...process.env,
 		PATH: `${ join( dir, 'bin' ) }:${ process.env.PATH }`,
 		GITHUB_STEP_SUMMARY: summary,
 	};
+	delete env.FREEMIUS_AUTO_RELEASE;
+	if ( release !== undefined ) {
+		env.FREEMIUS_AUTO_RELEASE = release;
+	}
 	if ( token === null ) {
 		delete env.FREEMIUS_DEPLOY_TOKEN;
 	} else {
@@ -139,11 +149,11 @@ function run( dir, zip, { token = TOKEN } = {} ) {
 	};
 }
 
-test( 'uploads a good zip and reports it as pending', () => {
+test( 'uploads a good zip and then releases it', () => {
 	const dir = setup();
 	const r = run( dir, makeZip( dir ) );
 	assert.equal( r.status, 0, r.all );
-	assert.equal( r.calls.length, 3 );
+	assert.equal( r.calls.length, 6 );
 	assert.match(
 		r.calls[ 0 ],
 		/^GET https:\/\/api\.freemius\.com\/v1\/products\/47394\/tags\.json\?count=50&offset=0$/
@@ -156,8 +166,100 @@ test( 'uploads a good zip and reports it as pending', () => {
 		r.calls[ 2 ],
 		'POST https://api.freemius.com/v1/products/47394/tags.json'
 	);
+	assert.equal( r.calls[ 3 ], 'HEADER Content-Type: application/json' );
+	assert.equal( r.calls[ 4 ], 'DATA {"release_mode":"released"}' );
+	assert.equal(
+		r.calls[ 5 ],
+		'PUT https://api.freemius.com/v1/products/47394/tags/99.json'
+	);
+	assert.match( r.summary, /set it to \*\*released\*\*/ );
+} );
+
+test( 'leaves the version pending when FREEMIUS_AUTO_RELEASE is false', () => {
+	const dir = setup();
+	const r = run( dir, makeZip( dir ), { release: 'false' } );
+	assert.equal( r.status, 0, r.all );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'PUT' ) ) );
+	assert.ok( r.calls.some( ( c ) => c.startsWith( 'POST' ) ) );
 	assert.match( r.summary, /pending/ );
 	assert.match( r.summary, /no buyer can see it/ );
+} );
+
+test( 'refuses a FREEMIUS_AUTO_RELEASE value that is not true or false', () => {
+	const dir = setup();
+	const r = run( dir, makeZip( dir ), { release: 'maybe' } );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /FREEMIUS_AUTO_RELEASE must be true or false/ );
+	assert.equal( r.calls.length, 0 );
+} );
+
+test( 'releases a pending version left by an earlier run, without uploading again', () => {
+	const dir = setup( {
+		list: {
+			tags: [ { id: 77, version: '2.3.0', release_mode: 'pending' } ],
+		},
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'POST' ) ) );
+	assert.ok(
+		r.calls.includes(
+			'PUT https://api.freemius.com/v1/products/47394/tags/77.json'
+		)
+	);
+	assert.match( r.summary, /now \*\*released\*\*/ );
+} );
+
+test( 'leaves an earlier pending version alone when released is switched off', () => {
+	const dir = setup( {
+		list: {
+			tags: [ { id: 77, version: '2.3.0', release_mode: 'pending' } ],
+		},
+	} );
+	const r = run( dir, makeZip( dir ), { release: 'false' } );
+	assert.equal( r.status, 0, r.all );
+	assert.deepEqual(
+		r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ),
+		[ 'GET' ]
+	);
+} );
+
+test( 'never touches a beta version', () => {
+	const dir = setup( {
+		list: { tags: [ { id: 8, version: '2.3.0', release_mode: 'beta' } ] },
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.deepEqual(
+		r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ),
+		[ 'GET' ]
+	);
+} );
+
+test( 'fails, and says the version stays pending, when the release call is refused', () => {
+	const dir = setup( {
+		putCode: 402,
+		put: {
+			error: {
+				type: 'PaymentRequired',
+				message: 'No',
+				code: 'payment_required',
+			},
+		},
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /releasing 2\.3\.0 failed with HTTP 402/ );
+	assert.match( r.all, /stays pending/ );
+} );
+
+test( 'fails if Freemius does not confirm the release', () => {
+	const dir = setup( {
+		put: { id: 99, version: '2.3.0', release_mode: 'pending' },
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /did not confirm the release/ );
 } );
 
 test( 'sends the token as a Bearer header and never prints it', () => {
@@ -287,7 +389,9 @@ test( 'finds the version on a later page and does not upload', () => {
 		pages: {
 			0: fullPage( 0 ),
 			50: {
-				tags: [ { id: 77, version: '2.3.0', release_mode: 'pending' } ],
+				tags: [
+					{ id: 77, version: '2.3.0', release_mode: 'released' },
+				],
 			},
 		},
 	} );
@@ -297,7 +401,7 @@ test( 'finds the version on a later page and does not upload', () => {
 		r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ),
 		[ 'GET', 'GET' ]
 	);
-	assert.match( r.all, /already on Freemius \(release mode: pending\)/ );
+	assert.match( r.all, /already on Freemius \(release mode: released\)/ );
 } );
 
 test( 'fails closed when the list never ends, and does not upload', () => {

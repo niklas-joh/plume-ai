@@ -101,23 +101,27 @@ from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as
 
 ### Uploading it to Freemius
 
-Run the **Upload Pro zip to Freemius** workflow (`freemius-upload.yml`) from `main` after a
-release has published a version. It takes the `plume-pro-zip` artifact from the latest release
-run, or from the run you name, checks the zip, and uploads it to Freemius product 47394.
+This happens by itself. When a **Release** run finishes successfully on `main`, the
+`freemius-upload.yml` workflow starts, takes the `plume-pro-zip` artifact from that run,
+checks the zip, uploads it to Freemius product 47394, and sets the new version to
+**Released** so licence holders get the update. A Friday with nothing to publish makes no
+zip, and the workflow says so and stops.
 
-- The job waits for the owner's approval on the `freemius` GitHub environment, and only then
-  can read the `FREEMIUS_DEPLOY_TOKEN` secret (the product's API Bearer Authorization Token).
-- Freemius keeps a new upload as **pending**, so no buyer can see it. The workflow never sets
-  it to released or beta, and fails if Freemius reports anything but pending.
-- Running it twice for the same version is harmless: it finds the version and stops.
-- To release it to buyers, open the Freemius dashboard, Plume Pro, Deployment, and set the
-  version to Released. Do not do that until Plume Pro links a purchased licence to the
-  managed service.
-- The `freemius` environment must allow deployments from `main` only (Settings, Environments,
-  freemius, Deployment branches and tags). That rule is what keeps the token away from other
-  branches.
-- The artifact lasts 30 days, and a release only makes a zip when it publishes a version. If
-  the artifact has expired, that version's zip is gone: the next release makes a fresh one.
+- **Where the token lives.** The job runs in the `freemius` GitHub environment, which holds
+  `FREEMIUS_DEPLOY_TOKEN` (the product's API Bearer Authorization Token). For an unattended
+  run the environment must have **no required reviewers**, and its "Deployment branches and
+  tags" rule must allow `main` only. That rule is what keeps the token away from other branches.
+- **Holding a version back.** Set the repository variable `FREEMIUS_AUTO_RELEASE` to `false`
+  (Settings, Secrets and variables, Actions, Variables). The zip is still uploaded but stays
+  pending, which no buyer can see, until you set it to Released in the Freemius dashboard.
+  Remove the variable, or set it to `true`, to go back to releasing automatically.
+- **Safe to repeat.** If the version is already on Freemius the workflow finds it and stops. A
+  version left pending by an earlier failed run is released. A version that is already released
+  or beta is never touched.
+- **If a run fails.** Open it from the Actions tab, fix the cause, then use **Run workflow** on
+  "Upload Pro zip to Freemius" (it takes the latest release that made a zip, or a run id).
+  A failed release step leaves the version pending, which is the safe side.
+- **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.
 
 ---
 

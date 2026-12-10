@@ -176,11 +176,13 @@ name = "plume-proxy-dev"
 DEV_ENDPOINTS_ENABLED = "1"
 USAGE_BACKEND = "durable_object"
 # Vars are not inherited by environments, so the Freemius ones are repeated here.
-FREEMIUS_MODE = "shadow"
+# Dev runs the full licence link (route and webhook) so a sandbox purchase, cancel, refund and
+# renewal can be proven here before production switches it on. Production stays on shadow.
+FREEMIUS_MODE = "link"
 # Sandbox events are accepted on the dev Worker only.
 FREEMIUS_ACCEPT_SANDBOX = "1"
 FREEMIUS_PRODUCT_ID = "47394"
-# FREEMIUS_LINK_ENABLED = "1"
+FREEMIUS_LINK_ENABLED = "1"
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 
 [[env.dev.kv_namespaces]]

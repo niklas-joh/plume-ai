@@ -130,7 +130,7 @@ namespace_id = "1106"
 # Freemius (Plume Pro). Secrets, set per environment, never committed:
 # wrangler secret put FREEMIUS_SECRET_KEY    (Plume Pro product secret key; signs webhooks)
 # wrangler secret put FREEMIUS_API_TOKEN     (product-scoped API Bearer token)
-# Setup steps: README.md, "Freemius webhooks (shadow mode)".
+# Setup steps: README.md, "Freemius webhooks".
 
 [vars]
 # Which store counts monthly credits. "kv" is the old KV read-modify-write, which can
@@ -141,12 +141,13 @@ namespace_id = "1106"
 USAGE_BACKEND = "kv"
 # "shadow" logs events, calls the Freemius API once and writes nothing. "link" also lowers and
 # raises sites that linked a licence, but only while FREEMIUS_LINK_ENABLED is set (README.md).
-FREEMIUS_MODE = "shadow"
+FREEMIUS_MODE = "link"
 # Plume Pro's Freemius product id. Until it is set, /webhooks/freemius answers 503.
 FREEMIUS_PRODUCT_ID = "47394"
 # "1" lets a site with a valid Freemius licence hold the Pro tier (POST /v1/licence/link,
-# README.md "Pro licence to managed credits"). Off until set; needs the product id above.
-# FREEMIUS_LINK_ENABLED = "1"
+# README.md "Pro licence to managed credits"). Needs the product id above and both Freemius
+# secrets. Production accepts live licences only: FREEMIUS_ACCEPT_SANDBOX is dev-only.
+FREEMIUS_LINK_ENABLED = "1"
 # New sites allowed per UTC day across all callers (RegistrationQuota). Raise it without a
 # code change. REGISTRATION_ALLOW_PRIVATE_HOSTS belongs in .dev.vars only, never here.
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
@@ -177,7 +178,7 @@ DEV_ENDPOINTS_ENABLED = "1"
 USAGE_BACKEND = "durable_object"
 # Vars are not inherited by environments, so the Freemius ones are repeated here.
 # Dev runs the full licence link (route and webhook) so a sandbox purchase, cancel, refund and
-# renewal can be proven here before production switches it on. Production stays on shadow.
+# renewal can be proven here first. Production runs it too, for live licences only.
 FREEMIUS_MODE = "link"
 # Sandbox events are accepted on the dev Worker only.
 FREEMIUS_ACCEPT_SANDBOX = "1"

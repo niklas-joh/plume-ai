@@ -68,7 +68,14 @@ class ToolGate {
 	public function check( string $tool_name, array $args, int $user_id ): array {
 		$tool = $this->registry->find( $tool_name );
 		if ( null === $tool ) {
-			return $this->refuse( 'unknown_tool', 'Unknown tool: ' . $tool_name );
+			return $this->refuse(
+				'unknown_tool',
+				\sprintf(
+					/* translators: %s: AI tool name, for example "delete_everything". */
+					\__( 'Unknown tool: %s', 'plume' ),
+					$tool_name
+				)
+			);
 		}
 
 		$unavailable = $this->registry->unavailable_reason( $tool );

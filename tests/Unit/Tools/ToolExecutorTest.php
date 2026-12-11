@@ -94,7 +94,7 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'user_can' )->justReturn( false );
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 
-		// The caller sent 7; the gate cleaned it to 0. The tool must see 0 and so reject it.
+		// The caller sent 7; the gate stub returned 0. The tool must see 0 and so reject it.
 		$executor = $this->make_executor( [ 'post', 'page' ], [ 'args' => [ 'post_id' => 0 ] ] );
 		$result   = $executor->execute( 'get_post_content', [ 'post_id' => 7 ], 1 );
 

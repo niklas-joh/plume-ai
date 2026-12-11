@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Tools;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolGate;
 use Plume\Tools\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -48,10 +49,24 @@ class ToolExecutorTest extends TestCase {
 	// Helpers
 	// -------------------------------------------------------------------------
 
-	private function make_executor( array $allowed_post_types = [ 'post', 'page' ] ): ToolExecutor {
+	private function make_executor( array $allowed_post_types = [ 'post', 'page' ], ?array $gate_answer = null ): ToolExecutor {
 		$registry = $this->createMock( ToolRegistry::class );
 		$registry->method( 'allowed_post_types' )->willReturn( $allowed_post_types );
-		return new ToolExecutor( $registry );
+
+		// These tests exercise what each tool does once it runs. The real gate needs core's
+		// schema validator, so it has its own tests on a real WordPress (tests/Integration/Tools).
+		// Without an answer the stand-in lets every call through unchanged.
+		$gate = new class( $registry, $gate_answer ) extends ToolGate {
+			public function __construct( ToolRegistry $registry, private ?array $answer ) {
+				parent::__construct( $registry );
+			}
+
+			public function check( string $tool_name, array $args, int $user_id ): array {
+				return $this->answer ?? [ 'args' => $args ];
+			}
+		};
+
+		return new ToolExecutor( $registry, $gate );
 	}
 
 	// -------------------------------------------------------------------------
@@ -65,6 +80,25 @@ class ToolExecutorTest extends TestCase {
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertStringContainsString( 'Unknown tool', $result['error'] );
 		$this->assertStringContainsString( 'nonexistent_tool', $result['error'] );
+	}
+
+	public function test_execute_returns_only_the_gate_error_when_the_gate_refuses(): void {
+		// A refused call must never reach the tool: no user_can or query is stubbed here,
+		// so reaching the tool method would fail the test.
+		$executor = $this->make_executor( [ 'post', 'page' ], [ 'error' => 'No.', 'code' => 'forbidden' ] );
+
+		$this->assertSame( [ 'error' => 'No.' ], $executor->execute( 'get_site_info', [], 1 ) );
+	}
+
+	public function test_execute_runs_the_tool_with_the_arguments_the_gate_cleaned(): void {
+		Functions\when( 'user_can' )->justReturn( false );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+
+		// The caller sent 7; the gate cleaned it to 0. The tool must see 0 and so reject it.
+		$executor = $this->make_executor( [ 'post', 'page' ], [ 'args' => [ 'post_id' => 0 ] ] );
+		$result   = $executor->execute( 'get_post_content', [ 'post_id' => 7 ], 1 );
+
+		$this->assertSame( 'A valid post_id is required.', $result['error'] );
 	}
 
 	// -------------------------------------------------------------------------

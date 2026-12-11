@@ -31,6 +31,22 @@ class ToolRegistry {
 	public const SINGLE_USE_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
+	 * Reason code: the tool writes and the site has switched writing off.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const UNAVAILABLE_WRITE_TOOLS_OFF = 'write_tools_off';
+
+	/**
+	 * Reason code: the tool belongs to a module the site has switched off.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const UNAVAILABLE_MODULE_OFF = 'module_off';
+
+	/**
 	 * Shared lead sentence steering content tools away from unrequested hyperlinks.
 	 *
 	 * Kept as one constant so the plan_post and submit_post_content schemas stay
@@ -83,14 +99,13 @@ class ToolRegistry {
 	 * @return array
 	 */
 	public function get_for_provider( string $provider_slug ): array {
-		$write_enabled = (bool) \get_option( 'plume_enable_write_tools', true );
 		// Read per call, not on construction, so a settings change applies to the next turn.
-		$modules = new \Plume\Core\ModuleRegistry();
+		$write_enabled = $this->write_tools_enabled();
+		$modules       = new \Plume\Core\ModuleRegistry();
 
 		$tools = array_filter(
 			$this->tools,
-			static fn( ToolDefinition $tool ): bool => ( ! $tool->requires_write_tools || $write_enabled )
-				&& ( ! isset( self::TOOL_MODULES[ $tool->name ] ) || $modules->is_enabled( self::TOOL_MODULES[ $tool->name ] ) )
+			fn( ToolDefinition $tool ): bool => null === $this->unavailable_reason( $tool, $write_enabled, $modules )
 		);
 
 		return match ( $provider_slug ) {
@@ -100,6 +115,62 @@ class ToolRegistry {
 			'proxy'  => $this->format_proxy( array_values( $tools ) ),
 			default  => [],  // ollama and unknown providers.
 		};
+	}
+
+	/**
+	 * Find a registered tool by name.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name Tool name as sent by the AI provider.
+	 * @return ToolDefinition|null Null when no such tool is registered.
+	 */
+	public function find( string $name ): ?ToolDefinition {
+		foreach ( $this->tools as $tool ) {
+			if ( $tool->name === $name ) {
+				return $tool;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the site allows Plume's tools to write.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function write_tools_enabled(): bool {
+		return (bool) \get_option( 'plume_enable_write_tools', true );
+	}
+
+	/**
+	 * Why a tool cannot be used on this site right now, or null when it can.
+	 *
+	 * The single rule behind both halves of the same question: which tools the
+	 * model is offered (get_for_provider) and which a call may run (ToolGate). A
+	 * model can name a tool it was never offered, for example from an earlier
+	 * turn, so running must apply the same rule as offering.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ToolDefinition                    $tool          Tool to check.
+	 * @param bool|null                         $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
+	 * @param \Plume\Core\ModuleRegistry|null  $modules       Module registry, created when null. Passed for the same reason.
+	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_MODULE_OFF, or null when available.
+	 */
+	public function unavailable_reason( ToolDefinition $tool, ?bool $write_enabled = null, ?\Plume\Core\ModuleRegistry $modules = null ): ?string {
+		$write_enabled ??= $this->write_tools_enabled();
+		if ( $tool->requires_write_tools && ! $write_enabled ) {
+			return self::UNAVAILABLE_WRITE_TOOLS_OFF;
+		}
+
+		if ( isset( self::TOOL_MODULES[ $tool->name ] ) ) {
+			$modules ??= new \Plume\Core\ModuleRegistry();
+			if ( ! $modules->is_enabled( self::TOOL_MODULES[ $tool->name ] ) ) {
+				return self::UNAVAILABLE_MODULE_OFF;
+			}
+		}
+
+		return null;
 	}
 
 	/**

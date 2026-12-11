@@ -308,19 +308,25 @@ class PlansRestController {
 	 * @since 2.3.0
 	 * @return ConversationStore
 	 */
+	protected function make_store(): ConversationStore {
+		return new ConversationStore();
+	}
+
 	/**
 	 * Refuse an update plan whose post has changed since the plan was made.
 	 *
 	 * The rewrite replaces the whole body, so approving a plan built on an old version
-	 * would silently overwrite whatever was saved in between. Plans staged before this
-	 * check existed carry no marker and are let through.
+	 * would silently overwrite whatever was saved in between. The version is a hash of
+	 * the title and body, so a change to anything else (an SEO field the assistant just
+	 * wrote, for example) does not count. Plans staged before this check existed carry
+	 * no marker and are let through.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $plan Stored plan.
 	 * @return \WP_Error|null Null when the plan may be applied.
 	 */
 	private function stale_plan_error( array $plan ): ?\WP_Error {
-		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['base_modified'] ) ) {
+		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['base_hash'] ) ) {
 			return null;
 		}
 
@@ -333,7 +339,7 @@ class PlansRestController {
 			);
 		}
 
-		if ( (string) $post->post_modified_gmt !== (string) $plan['base_modified'] ) {
+		if ( ToolExecutor::post_version( $post ) !== (string) $plan['base_hash'] ) {
 			return new \WP_Error(
 				'plan_stale',
 				\__( 'This post changed after the plan was made. Ask again to rebuild it on the latest version.', 'plume' ),
@@ -344,9 +350,6 @@ class PlansRestController {
 		return null;
 	}
 
-	protected function make_store(): ConversationStore {
-		return new ConversationStore();
-	}
 
 	// -------------------------------------------------------------------------
 	// Private helpers

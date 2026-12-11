@@ -596,9 +596,10 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
 		Functions\when( 'get_post' )->alias(
 			static fn( int $id ): object => (object) [
-				'ID'               => $id,
-				'post_type'        => 'post',
-				'post_modified_gmt' => '2026-12-11 09:30:00',
+				'ID'           => $id,
+				'post_type'    => 'post',
+				'post_title'   => 'Title',
+				'post_content' => 'Body',
 			]
 		);
 		Functions\expect( 'set_transient' )
@@ -606,11 +607,11 @@ class ToolExecutorTest extends TestCase {
 			->with(
 				'plume_plan_draft_1',
 				[
-					'plan_type'     => 'update',
-					'post_id'       => 5,
-					'post_type'     => 'post',
+					'plan_type'   => 'update',
+					'post_id'     => 5,
+					'post_type'   => 'post',
 					// The version of the post the plan was built on, checked again on approval.
-					'base_modified' => '2026-12-11 09:30:00',
+					'base_hash'   => md5( "Title\0Body" ),
 					'changes'     => 'Made the intro punchier',
 					'post_status' => '',
 					'new_title'   => 'Improved Title',

@@ -212,12 +212,12 @@ class PlansRestControllerTest extends TestCase {
 	/**
 	 * Run execute_plan on an update plan built on the given version, with the post now in the given state.
 	 *
-	 * @param string|null $base_modified Version stored on the plan, or null for a plan staged before the marker existed.
-	 * @param object|null $current_post  The post as it is now, or null when it no longer exists.
-	 * @param bool        $expect_write  Whether the writer is expected to run.
+	 * @param string|null $base_hash    Version stored on the plan, or null for a plan staged before the marker existed.
+	 * @param object|null $current_post The post as it is now, or null when it no longer exists.
+	 * @param bool        $expect_write Whether the writer is expected to run.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	private function run_update_plan( ?string $base_modified, ?object $current_post, bool $expect_write ) {
+	private function run_update_plan( ?string $base_hash, ?object $current_post, bool $expect_write ) {
 		Functions\when( '__' )->alias( fn( $s ) => $s );
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
@@ -228,8 +228,8 @@ class PlansRestControllerTest extends TestCase {
 			'changes'     => 'Tighten the intro',
 			'new_content' => 'The updated post body.',
 		];
-		if ( null !== $base_modified ) {
-			$plan['base_modified'] = $base_modified;
+		if ( null !== $base_hash ) {
+			$plan['base_hash'] = $base_hash;
 		}
 		Functions\when( 'get_transient' )->justReturn( $plan );
 		Functions\when( 'get_post' )->justReturn( $current_post );
@@ -245,16 +245,28 @@ class PlansRestControllerTest extends TestCase {
 		return ( new PlansRestController( $this->post_writer ) )->execute_plan( $this->make_request( 'def67890' ) );
 	}
 
+	/**
+	 * The post as it is when the owner approves.
+	 *
+	 * @param string $content Body now stored.
+	 * @param string $status  Post status now.
+	 */
+	private function post_as_it_is_now( string $content, string $status = 'publish' ): object {
+		return (object) [
+			'post_status'  => $status,
+			'post_title'   => 'Title',
+			'post_content' => $content,
+		];
+	}
+
 	public function test_execute_plan_applies_an_update_when_the_post_is_unchanged(): void {
-		$post   = (object) [ 'post_status' => 'publish', 'post_modified_gmt' => '2026-12-11 09:30:00' ];
-		$result = $this->run_update_plan( '2026-12-11 09:30:00', $post, true );
+		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'Original body.' ), true );
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $result );
 	}
 
 	public function test_execute_plan_refuses_an_update_when_the_post_changed_since_the_plan(): void {
-		$post   = (object) [ 'post_status' => 'publish', 'post_modified_gmt' => '2026-12-11 10:15:00' ];
-		$result = $this->run_update_plan( '2026-12-11 09:30:00', $post, false );
+		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'A newer human edit.' ), false );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plan_stale', $result->get_error_code() );
@@ -262,23 +274,28 @@ class PlansRestControllerTest extends TestCase {
 	}
 
 	public function test_execute_plan_refuses_an_update_when_the_post_was_trashed(): void {
-		$post   = (object) [ 'post_status' => 'trash', 'post_modified_gmt' => '2026-12-11 09:30:00' ];
-		$result = $this->run_update_plan( '2026-12-11 09:30:00', $post, false );
+		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'Original body.', 'trash' ), false );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plan_post_gone', $result->get_error_code() );
 	}
 
 	public function test_execute_plan_refuses_an_update_when_the_post_no_longer_exists(): void {
-		$result = $this->run_update_plan( '2026-12-11 09:30:00', null, false );
+		$result = $this->run_update_plan( md5( "Title\0Original body." ), null, false );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plan_post_gone', $result->get_error_code() );
 	}
 
+	public function test_execute_plan_ignores_changes_that_do_not_touch_the_title_or_body(): void {
+		// Same title and body as when the plan was made, so only other fields (an SEO field) changed.
+		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'Original body.' ), true );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+	}
+
 	public function test_execute_plan_applies_an_update_staged_before_the_marker_existed(): void {
-		$post   = (object) [ 'post_status' => 'publish', 'post_modified_gmt' => '2026-12-11 10:15:00' ];
-		$result = $this->run_update_plan( null, $post, true );
+		$result = $this->run_update_plan( null, $this->post_as_it_is_now( 'A newer human edit.' ), true );
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $result );
 	}

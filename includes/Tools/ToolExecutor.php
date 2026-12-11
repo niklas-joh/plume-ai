@@ -393,13 +393,13 @@ class ToolExecutor {
 		}
 
 		$plan_data = [
-			'plan_type'     => 'update',
-			'post_id'       => $post_id,
-			'post_type'     => $post->post_type,
+			'plan_type'   => 'update',
+			'post_id'     => $post_id,
+			'post_type'   => $post->post_type,
 			// The version of the post the rewrite is built on. Approval refuses the plan if the post has changed since.
-			'base_modified' => (string) $post->post_modified_gmt,
-			'changes'       => $changes,
-			'post_status'   => $this->clamp_plan_status(
+			'base_hash'   => self::post_version( $post ),
+			'changes'     => $changes,
+			'post_status' => $this->clamp_plan_status(
 				\in_array( $args['status'] ?? '', [ 'draft', 'publish', 'pending' ], true )
 					? $args['status']
 					: '',
@@ -512,6 +512,17 @@ class ToolExecutor {
 		}
 
 		return true;
+	}
+
+	/**
+	 * A fingerprint of what an update plan would overwrite: the post's title and body.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $post The post (a WP_Post): needs post_title and post_content.
+	 * @return string
+	 */
+	public static function post_version( object $post ): string {
+		return \md5( $post->post_title . "\0" . $post->post_content );
 	}
 
 	/**

@@ -46,19 +46,6 @@ class StalePlanTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Move a post's modified time, as a later edit would.
-	 *
-	 * @since NEXT_VERSION
-	 * @param int $post_id Post to touch.
-	 * @return void
-	 */
-	private function touch_post( int $post_id ): void {
-		global $wpdb;
-		$wpdb->update( $wpdb->posts, [ 'post_modified_gmt' => '2030-01-01 00:00:00' ], [ 'ID' => $post_id ] );
-		clean_post_cache( $post_id );
-	}
-
-	/**
 	 * An unchanged post takes the rewrite.
 	 *
 	 * @since NEXT_VERSION
@@ -83,13 +70,29 @@ class StalePlanTest extends IntegrationTestCase {
 		$post_id = self::factory()->post->create( [ 'post_content' => 'Original.' ] );
 		$plan    = $this->stage_update_plan( $post_id );
 		wp_update_post( [ 'ID' => $post_id, 'post_content' => 'Newer human edit.' ] );
-		$this->touch_post( $post_id );
 
 		$response = $this->approve( $plan );
 
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( 'plan_stale', $response->get_data()['code'] );
 		$this->assertSame( 'Newer human edit.', get_post( $post_id )->post_content );
+	}
+
+	/**
+	 * Something else changing on the post, such as the excerpt the assistant writes for SEO, does not make the plan stale.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_change_to_the_excerpt_does_not_make_the_plan_stale(): void {
+		$post_id = self::factory()->post->create( [ 'post_content' => 'Original.' ] );
+		$plan    = $this->stage_update_plan( $post_id );
+		wp_update_post( [ 'ID' => $post_id, 'post_excerpt' => 'Written for SEO.' ] );
+		update_post_meta( $post_id, 'rank_math_title', 'An SEO title' );
+
+		$response = $this->approve( $plan );
+
+		$this->assertSame( 200, $response->get_status() );
 	}
 
 	/**

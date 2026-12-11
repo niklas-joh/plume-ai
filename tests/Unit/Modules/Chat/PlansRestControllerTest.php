@@ -207,6 +207,82 @@ class PlansRestControllerTest extends TestCase {
 		$this->assertSame( 42, $response->data['post_id'] );
 	}
 
+	// ── execute_plan: a post that changed since the plan was made ────────────
+
+	/**
+	 * Run execute_plan on an update plan built on the given version, with the post now in the given state.
+	 *
+	 * @param string|null $base_modified Version stored on the plan, or null for a plan staged before the marker existed.
+	 * @param object|null $current_post  The post as it is now, or null when it no longer exists.
+	 * @param bool        $expect_write  Whether the writer is expected to run.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function run_update_plan( ?string $base_modified, ?object $current_post, bool $expect_write ) {
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'get_current_user_id' )->justReturn( 4 );
+		$plan = [
+			'id'          => 'def67890',
+			'plan_type'   => 'update',
+			'post_id'     => 42,
+			'changes'     => 'Tighten the intro',
+			'new_content' => 'The updated post body.',
+		];
+		if ( null !== $base_modified ) {
+			$plan['base_modified'] = $base_modified;
+		}
+		Functions\when( 'get_transient' )->justReturn( $plan );
+		Functions\when( 'get_post' )->justReturn( $current_post );
+		Functions\when( 'get_edit_post_link' )->justReturn( 'http://example.com/wp-admin/post.php?post=42' );
+		Functions\when( 'delete_transient' )->justReturn( true );
+
+		if ( $expect_write ) {
+			$this->post_writer->expects( $this->once() )->method( 'update' )->willReturn( [ 'post_id' => 42 ] );
+		} else {
+			$this->post_writer->expects( $this->never() )->method( 'update' );
+		}
+
+		return ( new PlansRestController( $this->post_writer ) )->execute_plan( $this->make_request( 'def67890' ) );
+	}
+
+	public function test_execute_plan_applies_an_update_when_the_post_is_unchanged(): void {
+		$post   = (object) [ 'post_status' => 'publish', 'post_modified_gmt' => '2026-12-11 09:30:00' ];
+		$result = $this->run_update_plan( '2026-12-11 09:30:00', $post, true );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+	}
+
+	public function test_execute_plan_refuses_an_update_when_the_post_changed_since_the_plan(): void {
+		$post   = (object) [ 'post_status' => 'publish', 'post_modified_gmt' => '2026-12-11 10:15:00' ];
+		$result = $this->run_update_plan( '2026-12-11 09:30:00', $post, false );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'plan_stale', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+	}
+
+	public function test_execute_plan_refuses_an_update_when_the_post_was_trashed(): void {
+		$post   = (object) [ 'post_status' => 'trash', 'post_modified_gmt' => '2026-12-11 09:30:00' ];
+		$result = $this->run_update_plan( '2026-12-11 09:30:00', $post, false );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'plan_post_gone', $result->get_error_code() );
+	}
+
+	public function test_execute_plan_refuses_an_update_when_the_post_no_longer_exists(): void {
+		$result = $this->run_update_plan( '2026-12-11 09:30:00', null, false );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'plan_post_gone', $result->get_error_code() );
+	}
+
+	public function test_execute_plan_applies_an_update_staged_before_the_marker_existed(): void {
+		$post   = (object) [ 'post_status' => 'publish', 'post_modified_gmt' => '2026-12-11 10:15:00' ];
+		$result = $this->run_update_plan( null, $post, true );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $result );
+	}
+
 	// ── execute_plan: stored full content becomes the post body ──────────────
 
 	public function test_execute_plan_uses_stored_content_over_outline(): void {

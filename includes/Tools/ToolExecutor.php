@@ -393,11 +393,13 @@ class ToolExecutor {
 		}
 
 		$plan_data = [
-			'plan_type'   => 'update',
-			'post_id'     => $post_id,
-			'post_type'   => $post->post_type,
-			'changes'     => $changes,
-			'post_status' => $this->clamp_plan_status(
+			'plan_type'     => 'update',
+			'post_id'       => $post_id,
+			'post_type'     => $post->post_type,
+			// The version of the post the rewrite is built on. Approval refuses the plan if the post has changed since.
+			'base_modified' => (string) $post->post_modified_gmt,
+			'changes'       => $changes,
+			'post_status'   => $this->clamp_plan_status(
 				\in_array( $args['status'] ?? '', [ 'draft', 'publish', 'pending' ], true )
 					? $args['status']
 					: '',

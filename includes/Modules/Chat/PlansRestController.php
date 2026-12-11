@@ -137,6 +137,11 @@ class PlansRestController {
 			);
 		}
 
+		$stale = $this->stale_plan_error( $plan );
+		if ( null !== $stale ) {
+			return $stale;
+		}
+
 		// Merge request-body overrides so users can edit the plan before confirming.
 		// 'outline'/'content' are only meaningful for create plans; they are harmlessly ignored by plan_to_tool_args for update plans.
 		foreach ( [ 'title', 'outline', 'content', 'changes', 'new_content', 'new_title' ] as $field ) {
@@ -303,6 +308,42 @@ class PlansRestController {
 	 * @since 2.3.0
 	 * @return ConversationStore
 	 */
+	/**
+	 * Refuse an update plan whose post has changed since the plan was made.
+	 *
+	 * The rewrite replaces the whole body, so approving a plan built on an old version
+	 * would silently overwrite whatever was saved in between. Plans staged before this
+	 * check existed carry no marker and are let through.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return \WP_Error|null Null when the plan may be applied.
+	 */
+	private function stale_plan_error( array $plan ): ?\WP_Error {
+		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['base_modified'] ) ) {
+			return null;
+		}
+
+		$post = \get_post( \absint( $plan['post_id'] ?? 0 ) );
+		if ( null === $post || 'trash' === $post->post_status ) {
+			return new \WP_Error(
+				'plan_post_gone',
+				\__( 'This post has been deleted since the plan was made. Ask the assistant again.', 'plume' ),
+				[ 'status' => 409 ]
+			);
+		}
+
+		if ( (string) $post->post_modified_gmt !== (string) $plan['base_modified'] ) {
+			return new \WP_Error(
+				'plan_stale',
+				\__( 'This post changed after the plan was made. Ask again to rebuild it on the latest version.', 'plume' ),
+				[ 'status' => 409 ]
+			);
+		}
+
+		return null;
+	}
+
 	protected function make_store(): ConversationStore {
 		return new ConversationStore();
 	}

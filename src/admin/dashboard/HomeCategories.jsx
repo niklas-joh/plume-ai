@@ -48,7 +48,7 @@ function isSafeHref( url ) {
  * description; a name from content would include the description.
  *
  * @param {Object} props
- * @param {Object} props.action Action record from the server — caller must ensure action.url passed isSafeHref.
+ * @param {Object} props.action Action record from the server. The caller must have checked its `url` with isSafeHref.
  * @return {ReactElement} The row.
  */
 function HomeAction( { action } ) {

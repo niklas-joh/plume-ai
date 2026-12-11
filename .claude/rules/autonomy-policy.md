@@ -19,7 +19,7 @@ Put the tier in the plan, the PR body (`Risk: T0|T1|T2`) and a PR label (`risk:t
 
 ## 2. Personas = review lenses, not chat participants
 
-Each persona is a rubric in `.claude/personas/` and follows the shared output contract in its `README.md`. Run it as a subagent (or as a CI gate) against the plan or diff.
+Each persona is a rubric in `_core/personas/` (project repos embed it as `.claude/personas/`, and cloud sessions cannot read `.agents/`) and follows the shared output contract in its `README.md`. Run it as a subagent (or as a CI gate) against the plan or diff.
 
 - **APPROVE** → continue.
 - **REVISE** → fix and re-run the same persona, at most 2 loops. Then escalate the task to T2.

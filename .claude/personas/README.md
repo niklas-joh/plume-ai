@@ -17,7 +17,7 @@ FINDINGS:
 Rules that stop a persona from rubber-stamping:
 1. **Evidence or it didn't happen.** Every `ok` names what was looked at (file, function, test, scanner result). A bare "looks fine" is not a check.
 2. **Use the deterministic tools first.** Read the CI results (tests, linters, static analysis, secret and dependency scanners) before judging. Never APPROVE while a required check is red or missing.
-3. **Fail closed.** If the diff is too large to review properly (over ~400 changed lines excluding lockfiles and generated code), context is missing, or CONFIDENCE is low, the verdict is REVISE or BLOCK, never APPROVE.
+3. **Fail closed.** If you cannot review the diff properly (it mixes unrelated changes, or is too tangled to follow), context is missing, or CONFIDENCE is low, the verdict is REVISE or BLOCK, never APPROVE. Line count alone is never the reason. List any file you did not read in full under CHECKED, and never APPROVE while a file relevant to your rubric is on that list. A large diff with no such list counts as a failed check.
 4. **Stay in your lane.** Judge only your rubric. Nits never block.
 5. **At most 5 findings, most important first.** Anything else goes to the auto-fix flow as nits.
 

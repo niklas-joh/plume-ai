@@ -295,4 +295,118 @@ class GeneratorModuleTest extends TestCase {
         self::assertSame( 120, $timeout );
         self::assertSame( 'request_timeout', $response->data['code'] );
     }
+
+    // ── scheduling (schedule_at) ──────────────────────────────────────────────
+
+    /**
+     * Stub the post type and the current user's publish capability.
+     *
+     * @param bool $can_publish Whether the user may publish posts.
+     * @return void
+     */
+    private function stub_publish_capability( bool $can_publish ): void {
+        Functions\when( 'get_post_type_object' )->justReturn(
+            (object) [
+                'cap' => (object) [
+                    'create_posts'  => 'edit_posts',
+                    'publish_posts' => 'publish_posts',
+                ],
+            ]
+        );
+        Functions\when( 'current_user_can' )->alias(
+            static fn( string $capability ): bool => $can_publish && 'publish_posts' === $capability
+        );
+    }
+
+    /**
+     * A user who may not publish cannot schedule, and no credits are spent finding out.
+     *
+     * @return void
+     */
+    public function test_handle_generate_refuses_a_schedule_without_the_publish_capability_before_calling_the_provider(): void {
+        $this->stub_managed_proxy( 200, [] );
+        $this->stub_publish_capability( false );
+        Functions\expect( 'wp_remote_post' )->never();
+
+        $request = $this->make_request();
+        $request->set_param( 'schedule_at', '2030-01-01T09:00' );
+        $response = GeneratorModule::handle_generate( $request );
+
+        self::assertSame( 403, $response->get_status() );
+        self::assertSame( 'rest_cannot_publish', $response->data['code'] );
+    }
+
+    /**
+     * A time that is in the past or not a date is refused before the provider is called.
+     *
+     * @return void
+     */
+    public function test_handle_generate_refuses_a_bad_schedule_before_calling_the_provider(): void {
+        $this->stub_managed_proxy( 200, [] );
+        $this->stub_publish_capability( true );
+        Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
+        Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
+        Functions\expect( 'wp_remote_post' )->never();
+
+        foreach ( [ '2020-01-01T09:00', 'next tuesday' ] as $bad ) {
+            $request = $this->make_request();
+            $request->set_param( 'schedule_at', $bad );
+            $response = GeneratorModule::handle_generate( $request );
+
+            self::assertSame( 400, $response->get_status(), $bad );
+            self::assertSame( 'rest_invalid_param', $response->data['code'], $bad );
+        }
+    }
+
+    /**
+     * A time still ahead is saved as a scheduled post with both date fields.
+     *
+     * @return void
+     */
+    public function test_status_for_schedule_saves_a_future_time_as_scheduled(): void {
+        Functions\when( '__' )->alias( fn( $s ) => $s );
+        Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
+        Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
+
+        $now    = 1796904000; // 2026-12-10 12:00 UTC.
+        $result = GeneratorModule::status_for_schedule( '2026-12-24T09:30', $now );
+
+        self::assertSame( 'future', $result['status'] );
+        self::assertSame( '2026-12-24 09:30:00', $result['post_dates']['post_date'] );
+        self::assertSame( '2026-12-24 09:30:00', $result['post_dates']['post_date_gmt'] );
+        self::assertFalse( $result['missed'] );
+        self::assertSame( gmmktime( 9, 30, 0, 12, 24, 2026 ), $result['timestamp'] );
+    }
+
+    /**
+     * A time that passed while the post was written becomes a draft, never an immediate publish.
+     *
+     * @return void
+     */
+    public function test_status_for_schedule_falls_back_to_a_draft_when_the_time_has_passed(): void {
+        Functions\when( '__' )->alias( fn( $s ) => $s );
+        Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
+        Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
+
+        // Chosen 10 minutes ahead, but the post took 11 minutes to write.
+        $chosen = '2026-12-10T12:10';
+        $later  = gmmktime( 12, 11, 0, 12, 10, 2026 );
+        $result = GeneratorModule::status_for_schedule( $chosen, $later );
+
+        self::assertSame( 'draft', $result['status'] );
+        self::assertSame( [], $result['post_dates'] );
+        self::assertTrue( $result['missed'] );
+    }
+
+    /**
+     * No schedule requested means a plain draft and no notice.
+     *
+     * @return void
+     */
+    public function test_status_for_schedule_without_a_request_is_a_plain_draft(): void {
+        $result = GeneratorModule::status_for_schedule( '' );
+
+        self::assertSame( 'draft', $result['status'] );
+        self::assertFalse( $result['missed'] );
+    }
 }

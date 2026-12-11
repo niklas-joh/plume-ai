@@ -15,15 +15,20 @@ module.exports = {
 				React.createElement( 'option', { key: o.value, value: o.value }, o.label )
 			)
 		),
-	TextControl: ( { label, value, onChange, type, placeholder, disabled } ) =>
-		React.createElement( 'input', {
+	TextControl: ( { label, value, onChange, type, placeholder, disabled, help } ) => {
+		const input = React.createElement( 'input', {
 			'aria-label': label,
 			value,
 			onChange: ( e ) => onChange( e.target.value ),
 			type: type ?? 'text',
 			placeholder,
 			disabled,
-		} ),
+		} );
+		// Plain-string help only, so tests can assert it; nothing extra renders without it.
+		return typeof help === 'string'
+			? React.createElement( React.Fragment, null, input, React.createElement( 'p', null, help ) )
+			: input;
+	},
 	TabPanel: ( { children, tabs, className } ) =>
 		React.createElement(
 			'div',

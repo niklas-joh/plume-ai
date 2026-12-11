@@ -69,6 +69,15 @@ class CreditStatusLocalisationTest extends TestCase {
 				'set_transient'              => true,
 				'wp_get_global_settings'     => [],
 				'wp_get_registered_image_subsizes' => [],
+				'wp_timezone_string'         => 'UTC',
+			]
+		);
+		Functions\when( 'get_post_type_object' )->justReturn(
+			(object) [
+				'cap' => (object) [
+					'create_posts'  => 'edit_posts',
+					'publish_posts' => 'publish_posts',
+				],
 			]
 		);
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );
@@ -123,6 +132,23 @@ class CreditStatusLocalisationTest extends TestCase {
 		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $this->localised['creditStatus'] ) );
 		$this->assertSame( 85, $this->localised['creditStatus']['percent_used'] );
 		$this->assertTrue( $this->localised['creditStatus']['is_low'] );
+	}
+
+	/**
+	 * Both Generator localisations carry the schedule flag, because the admin page's
+	 * is printed last and wins: leaving it out there would hide the schedule choice.
+	 */
+	public function test_generator_screens_localise_whether_the_user_may_schedule(): void {
+		$_GET['page'] = 'plume-generator';
+
+		GeneratorModule::enqueue_assets( 'hook' );
+		$this->assertTrue( $this->localised['canSchedule'] );
+		$this->assertSame( 'UTC', $this->localised['siteTimezone'] );
+
+		$this->localised = null;
+		GeneratorPage::enqueue_assets( 'hook' );
+		$this->assertTrue( $this->localised['canSchedule'] );
+		$this->assertSame( 'UTC', $this->localised['siteTimezone'] );
 	}
 
 	public function test_images_screen_localises_the_look_and_sizes(): void {

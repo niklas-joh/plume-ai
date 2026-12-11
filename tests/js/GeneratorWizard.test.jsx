@@ -326,4 +326,116 @@ describe( 'GeneratorWizard — error handling', () => {
 			] );
 		} );
 	} );
+	describe( 'scheduling', () => {
+		const SCHEDULED = {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			content: '<p>Hello</p>',
+			credits_used: 10,
+			status: 'future',
+			scheduled_for: '24 December 2026 9:30 am',
+		};
+
+		async function setInput( input, value ) {
+			const setter = Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				'value'
+			).set;
+			await act( async () => {
+				setter.call( input, value );
+				input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+			} );
+		}
+
+		const whenSelect = ( el ) =>
+			el.querySelector( 'select[aria-label="When should it go out?"]' );
+
+		async function chooseSchedule() {
+			await act( async () => {
+				const select = whenSelect( container );
+				const setter = Object.getOwnPropertyDescriptor(
+					window.HTMLSelectElement.prototype,
+					'value'
+				).set;
+				setter.call( select, 'schedule' );
+				select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+			} );
+		}
+
+		it( 'shows no schedule choice to a user who may not publish', async () => {
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			expect( whenSelect( container ) ).toBeNull();
+		} );
+
+		it( 'sends schedule_at, and only once a date is chosen', async () => {
+			global.window.plumeData.canSchedule = true;
+			global.window.plumeData.siteTimezone = 'Europe/Luxembourg';
+			apiFetch.mockResolvedValue( SCHEDULED );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await setInput(
+				container.querySelector( 'input' ),
+				'Ten tips for better sleep'
+			);
+			await chooseSchedule();
+
+			const generate = Array.from(
+				container.querySelectorAll( 'button' )
+			).find( ( b ) => b.textContent.includes( 'Generate Post' ) );
+			expect( generate.disabled ).toBe( true );
+			expect( container.textContent ).toContain( 'Europe/Luxembourg' );
+
+			await setInput(
+				container.querySelector( 'input[type="datetime-local"]' ),
+				'2026-12-24T09:30'
+			);
+			expect( generate.disabled ).toBe( false );
+			await act( async () => {
+				generate.click();
+			} );
+
+			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+				expect.objectContaining( { schedule_at: '2026-12-24T09:30' } )
+			);
+			expect( container.textContent ).toContain( 'Post scheduled!' );
+			expect( container.textContent ).toContain(
+				'24 December 2026 9:30 am'
+			);
+		} );
+
+		it( 'sends no schedule_at when saving as a draft', async () => {
+			global.window.plumeData.canSchedule = true;
+			apiFetch.mockResolvedValue( { ...SCHEDULED, status: 'draft' } );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+
+			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).not.toHaveProperty(
+				'schedule_at'
+			);
+			expect( container.textContent ).toContain( 'Post Generated!' );
+		} );
+
+		it( 'tells the user when the chosen time passed and a draft was saved', async () => {
+			global.window.plumeData.canSchedule = true;
+			apiFetch.mockResolvedValue( {
+				...SCHEDULED,
+				status: 'draft',
+				schedule_missed: true,
+			} );
+
+			await act( async () => {
+				root.render( <GeneratorWizard /> );
+			} );
+			await submitBrief( container );
+
+			expect( container.textContent ).toContain( 'saved as a draft' );
+		} );
+	} );
 } );

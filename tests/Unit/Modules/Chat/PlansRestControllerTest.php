@@ -510,4 +510,94 @@ class PlansRestControllerTest extends TestCase {
 		$request->set_url_params( [ 'id' => $plan_id ] );
 		return $request;
 	}
+
+	// ── scheduling (status future) ────────────────────────────────────────────
+
+	public function test_check_execute_permission_refuses_a_schedule_without_publish_capability(): void {
+		$this->stub_post_types();
+		$this->grant_capabilities( [ 'edit_posts' ] );
+		Functions\when( 'get_transient' )->justReturn( [
+			'plan_type'   => 'create',
+			'post_type'   => 'post',
+			'post_status' => 'draft',
+		] );
+
+		$request = $this->make_request( 'abc12345' );
+		$request->set_body_params( [ 'status' => 'future', 'post_date' => '2030-01-01T09:00' ] );
+
+		$result = ( new PlansRestController( $this->post_writer ) )->check_execute_permission( $request );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rest_cannot_publish', $result->get_error_code() );
+	}
+
+	public function test_check_execute_permission_allows_a_schedule_with_publish_capability(): void {
+		$this->stub_post_types();
+		$this->grant_capabilities( [ 'edit_posts', 'publish_posts' ] );
+		Functions\when( 'get_transient' )->justReturn( [
+			'plan_type'   => 'create',
+			'post_type'   => 'post',
+			'post_status' => 'draft',
+		] );
+
+		$request = $this->make_request( 'abc12345' );
+		$request->set_body_params( [ 'status' => 'future', 'post_date' => '2030-01-01T09:00' ] );
+
+		$this->assertTrue( ( new PlansRestController( $this->post_writer ) )->check_execute_permission( $request ) );
+	}
+
+	public function test_execute_plan_passes_the_requested_status_and_date_to_the_writer(): void {
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'get_transient' )->justReturn( [
+			'plan_type'   => 'create',
+			'title'       => 'Later',
+			'content'     => 'Body',
+			'post_status' => 'draft',
+			'post_type'   => 'post',
+		] );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_edit_post_link' )->justReturn( '' );
+
+		$this->post_writer
+			->expects( $this->once() )
+			->method( 'create' )
+			->with(
+				$this->callback(
+					fn( $args ) => 'future' === $args['status'] && '2030-01-01T09:00' === $args['post_date']
+				),
+				5
+			)
+			->willReturn( [ 'post_id' => 1 ] );
+
+		$request = $this->make_request( 'aaa11111' );
+		$request->set_body_params( [ 'status' => 'future', 'post_date' => '2030-01-01T09:00' ] );
+
+		$response = ( new PlansRestController( $this->post_writer ) )->execute_plan( $request );
+
+		$this->assertSame( 'future', $response->data['status'] );
+	}
+
+	public function test_execute_plan_never_trusts_a_date_stored_on_the_plan(): void {
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'get_transient' )->justReturn( [
+			'plan_type'   => 'create',
+			'title'       => 'Sneaky',
+			'content'     => 'Body',
+			'post_status' => 'draft',
+			'post_type'   => 'post',
+			'post_date'   => '2030-01-01T09:00',
+		] );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_edit_post_link' )->justReturn( '' );
+
+		$this->post_writer
+			->expects( $this->once() )
+			->method( 'create' )
+			->with( $this->callback( fn( $args ) => ! array_key_exists( 'post_date', $args ) ), 5 )
+			->willReturn( [ 'post_id' => 1 ] );
+
+		( new PlansRestController( $this->post_writer ) )->execute_plan( $this->make_request( 'aaa11111' ) );
+	}
 }

@@ -21,6 +21,8 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tools\PostTypeCaps;
+use Plume\Tools\ScheduleDate;
 
 /**
  * Registers the post-generator admin assets and REST route.
@@ -54,6 +56,18 @@ class GeneratorModule {
 	 * @var int
 	 */
 	private const REQUEST_TIMEOUT = 120;
+
+	/**
+	 * Seconds of grace time kept for content generation before re-validating the schedule.
+	 *
+	 * Writing a post can take up to two minutes. This shorter lead is used when
+	 * re-checking after the provider responds, so a time only just missed does not
+	 * silently become an immediate publish.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const SCHEDULE_GENERATION_GRACE_PERIOD = 60;
 
 	/**
 	 * Register WordPress hooks for this module.
@@ -110,8 +124,65 @@ class GeneratorModule {
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
 				'flowUrls'      => AdminMenu::flow_urls(),
+				// Hides the schedule choice for a user who may not publish; plan and credits play no part.
+				'canSchedule'   => self::can_schedule(),
+				'siteTimezone'  => \wp_timezone_string(),
 			]
 		);
+	}
+
+	/**
+	 * Whether the current user may publish posts, and so may schedule one.
+	 *
+	 * Used by both screens that localise the Generator's data. It depends only on
+	 * the user's capability, never on plan or credits.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function can_schedule(): bool {
+		$caps = PostTypeCaps::resolve( 'post' );
+		return null !== $caps && \current_user_can( $caps['publish'] );
+	}
+
+	/**
+	 * Decide the status a generated post is saved with, once the provider has answered.
+	 *
+	 * The schedule was checked before the provider was called, but writing can take
+	 * two minutes. If the time is by now too close, the post is saved as a draft and
+	 * the caller says so, because core would publish a past `future` post at once.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $wanted Requested local date and time, or '' when none was asked for.
+	 * @param int|null $now    Unix time to measure from; defaults to the current time.
+	 * @return array{status: string, post_dates: array<string, string>, missed: bool, timestamp: int}
+	 */
+	public static function status_for_schedule( string $wanted, ?int $now = null ): array {
+		$draft = [
+			'status'     => 'draft',
+			'post_dates' => [],
+			'missed'     => false,
+			'timestamp'  => 0,
+		];
+
+		if ( '' === $wanted ) {
+			return $draft;
+		}
+
+		$again = ScheduleDate::parse( $wanted, $now, self::SCHEDULE_GENERATION_GRACE_PERIOD );
+		if ( isset( $again['error'] ) ) {
+			return [ 'missed' => true ] + $draft;
+		}
+
+		return [
+			'status'     => 'future',
+			'post_dates' => [
+				'post_date'     => $again['post_date'],
+				'post_date_gmt' => $again['post_date_gmt'],
+			],
+			'missed'     => false,
+			'timestamp'  => $again['timestamp'],
+		];
 	}
 
 	/**
@@ -131,31 +202,38 @@ class GeneratorModule {
 					return \current_user_can( 'edit_posts' );
 				},
 				'args'                => [
-					'title'    => [
+					'title'       => [
 						'type'              => 'string',
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_text_field',
 					],
-					'keywords' => [
+					'keywords'    => [
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
 						'default'           => '',
 					],
-					'tone'     => [
+					'tone'        => [
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
 						'default'           => 'professional',
 					],
-					'length'   => [
+					'length'      => [
 						'type'              => 'string',
 						'required'          => false,
 						'sanitize_callback' => 'sanitize_text_field',
 						'default'           => 'medium',
 						'enum'              => [ 'short', 'medium', 'long' ],
 					],
-					'surface'  => Surface::rest_arg(),
+					'surface'     => Surface::rest_arg(),
+					// Local date and time in the site's time zone, such as 2026-12-24T09:30.
+					'schedule_at' => [
+						'type'              => 'string',
+						'required'          => false,
+						'sanitize_callback' => 'sanitize_text_field',
+						'default'           => '',
+					],
 				],
 			]
 		);
@@ -171,6 +249,9 @@ class GeneratorModule {
 	 *                      times out is 502 'request_timeout'.
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since 2.3.0 Response includes credit_status.
+	 * @since NEXT_VERSION Accepts `schedule_at` to schedule the post instead of saving a draft;
+	 *                     the response then carries `status` and `scheduled_for`, and `schedule_missed`
+	 *                     when the time passed while the post was being written.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
 	 *                           credit_status (see CreditStatus::for_user());
@@ -185,6 +266,21 @@ class GeneratorModule {
 		$tone     = $request->get_param( 'tone' );
 		$length   = $request->get_param( 'length' );
 		$surface  = $request->get_param( 'surface' );
+
+		// Checked before the provider is called, so a request that cannot be
+		// scheduled never spends credits.
+		$schedule = null;
+		$wanted   = trim( (string) $request->get_param( 'schedule_at' ) );
+		if ( '' !== $wanted ) {
+			if ( ! self::can_schedule() ) {
+				return self::error_response( __( 'You are not allowed to publish this content.', 'plume' ), 'rest_cannot_publish', 403 );
+			}
+
+			$schedule = ScheduleDate::parse( $wanted );
+			if ( isset( $schedule['error'] ) ) {
+				return self::error_response( $schedule['error'], 'rest_invalid_param', 400 );
+			}
+		}
 
 		$length_map = [
 			'short'  => '300–500',
@@ -230,33 +326,53 @@ class GeneratorModule {
 			// Usage logged by the provider layer: proxy for pro_managed, AbstractProvider::maybe_log() for pro_byok.
 			$content = ( new \Plume\Content\ContentNormaliser() )->normalise( $response->content );
 
-			// Create a draft post.
-			$post_id = \wp_insert_post(
-				[
-					'post_title'   => \sanitize_text_field( $title ),
-					'post_content' => \wp_kses_post( $content ),
-					'post_status'  => 'draft',
-					'post_author'  => \get_current_user_id(),
-					'post_type'    => 'post',
-				],
-				true
-			);
+			// Writing can take two minutes, so check the time again: a post whose
+			// time has passed would be published at once, which nobody asked for.
+			$outcome      = self::status_for_schedule( $wanted );
+			$status       = $outcome['status'];
+			$missed       = $outcome['missed'];
+			$scheduled_at = $outcome['timestamp'];
+
+			// Create the post, as a draft unless it is scheduled.
+			$post_data = [
+				'post_title'   => \sanitize_text_field( $title ),
+				'post_content' => \wp_kses_post( $content ),
+				'post_status'  => $status,
+				'post_author'  => \get_current_user_id(),
+				'post_type'    => 'post',
+			];
+			if ( 'future' === $status ) {
+				$post_data['post_date']     = $outcome['post_dates']['post_date'];
+				$post_data['post_date_gmt'] = $outcome['post_dates']['post_date_gmt'];
+			}
+
+			$post_id = \wp_insert_post( $post_data, true );
 
 			if ( \is_wp_error( $post_id ) ) {
 				return self::error_response( $post_id->get_error_message(), 'post_insert_failed', 500 );
 			}
 
-			return new \WP_REST_Response(
-				[
-					'post_id'       => $post_id,
-					'edit_url'      => \get_edit_post_link( $post_id, 'raw' ),
-					'content'       => $content,
-					'credits_used'  => $response->credits_charged,
-					// The provider layer has already logged this request's credits.
-					'credit_status' => CreditStatus::for_user(),
-				],
-				201
-			);
+			$body = [
+				'post_id'       => $post_id,
+				'edit_url'      => \get_edit_post_link( $post_id, 'raw' ),
+				'content'       => $content,
+				'credits_used'  => $response->credits_charged,
+				// The provider layer has already logged this request's credits.
+				'credit_status' => CreditStatus::for_user(),
+				'status'        => $status,
+			];
+			if ( 'future' === $status ) {
+				$body['scheduled_for'] = \wp_date(
+					\get_option( 'date_format' ) . ' ' . \get_option( 'time_format' ),
+					$scheduled_at
+				);
+			}
+			if ( $missed ) {
+				// The chosen time passed while the post was written; it is saved as a draft.
+				$body['schedule_missed'] = true;
+			}
+
+			return new \WP_REST_Response( $body, 201 );
 
 		} catch ( ProviderException $e ) {
 			// Provider messages are written for the user (out of credits, missing key,

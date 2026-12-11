@@ -23,6 +23,9 @@
 2. wordpress-standards-validator → validate plan against WP standards + block-first rules
        ↓ REVISE if rejected (back to step 1)
        ↓ APPROVED
+2b. monetisation-strategist     → free or Pro line for any new user-visible `feat`
+                                    (see .claude/CLAUDE.md, "Product strategy personas")
+       ↓ REVISE if the line is missing or unclear (back to step 1)
 3. ✅ APPROVAL GATE              → tier the task (T0/T1/T2) per .claude/rules/autonomy-policy.md;
                                     T0/T1 continue once the gate personas APPROVE, T2 waits for the owner
 4. wordpress-coder               → implement approved plan locally
@@ -41,6 +44,7 @@ Stack-specific review rules for the personas: "Coding Conventions" below, plus `
 **Shortcuts are not permitted:**
 - Never skip the planner because a task "seems small"
 - Never skip the validator because a plan "looks fine"
+- Never skip step 2b for a new user-visible `feat`
 - Never write a single line of production code before the approval gate for the task's tier has passed
 - Never merge without a reviewer sign-off (the gate personas' `VERDICT: APPROVE` lines for T0/T1)
 

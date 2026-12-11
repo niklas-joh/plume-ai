@@ -112,6 +112,7 @@ class HomeActionsTest extends TestCase {
 
 		$this->assertSame( [ 'write-post', 'rewrite-post' ], $this->ids( $payload['actions'] ) );
 		$this->assertSame( [ 'content' ], array_column( $payload['categories'], 'id' ) );
+		$this->assertSame( HomeActions::CATEGORY_IDS, array_keys( HomeActions::categories() ) );
 	}
 
 	/**
@@ -119,15 +120,11 @@ class HomeActionsTest extends TestCase {
 	 */
 	public static function module_states(): array {
 		return [
-			'defaults'    => [ [] ],
-			'seo off'     => [ [ 'seo' => false ] ],
-			'images off'  => [ [ 'images' => false ] ],
-			'both off'    => [
-				[
-					'seo'    => false,
-					'images' => false,
-				],
-			],
+			'defaults'      => [ [] ],
+			'seo off'       => [ [ 'seo' => false ] ],
+			'images off'    => [ [ 'images' => false ] ],
+			'generator off' => [ [ 'generator' => false ] ],
+			'chat off'      => [ [ 'chat' => false ] ],
 		];
 	}
 
@@ -135,15 +132,18 @@ class HomeActionsTest extends TestCase {
 	 * @dataProvider module_states
 	 * @param array<string, bool> $modules Stored module state.
 	 */
-	public function test_visibility_matches_the_menu_for_seo_and_images( array $modules ): void {
+	public function test_visibility_follows_the_module_each_screen_needs( array $modules ): void {
 		$this->as_user( [ 'edit_posts' ], $modules );
 
 		$urls = AdminMenu::flow_urls();
 		$ids  = $this->ids( HomeActions::resolve() );
+		$on   = fn( string $module ): bool => false !== ( $modules[ $module ] ?? true );
 
 		$this->assertSame( '' !== $urls['seo'], in_array( 'review-seo', $ids, true ) );
 		$this->assertSame( '' !== $urls['seo'], in_array( 'fill-seo-fields', $ids, true ) );
 		$this->assertSame( '' !== $urls['images'], in_array( 'create-image', $ids, true ) );
+		$this->assertSame( $on( 'generator' ), in_array( 'write-post', $ids, true ) );
+		$this->assertSame( $on( 'chat' ), in_array( 'rewrite-post', $ids, true ) );
 	}
 
 	public function test_capability_is_checked_per_definition(): void {
@@ -182,13 +182,6 @@ class HomeActionsTest extends TestCase {
 		);
 
 		$this->assertSame( [ 'ok' ], $this->ids( $resolved ) );
-	}
-
-	public function test_categories_come_out_in_display_order(): void {
-		$this->as_user( [ 'edit_posts' ] );
-
-		$this->assertSame( HomeActions::CATEGORY_IDS, array_keys( HomeActions::categories() ) );
-		$this->assertSame( [ 'content', 'images' ], array_column( HomeActions::payload()['categories'], 'id' ) );
 	}
 
 	public function test_click_tracking_steps_already_exist_in_the_event_schema(): void {

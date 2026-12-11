@@ -22,6 +22,8 @@ use Plume\Core\ModuleRegistry;
  * catalogue can feed the same records later. An action the user could never
  * use is left out, as the admin menu leaves out a screen the user cannot open.
  * Hiding is not authorisation: each target screen still checks its own capability.
+ * The visibility rule is repeated in AdminMenu::register(), AdminMenu::flow_urls()
+ * and CommandPalette::data(); HomeActionsTest keeps this copy in step with the menu.
  *
  * @since NEXT_VERSION
  */
@@ -82,6 +84,7 @@ final class HomeActions {
 				'title'       => __( 'Write a new post', 'plume' ),
 				'description' => __( 'Describe it and get a full draft to review.', 'plume' ),
 				'path'        => 'admin.php?page=plume-generator',
+				'module'      => 'generator',
 				'icon'        => 'pen-line',
 				'step'        => 'generator',
 			],
@@ -91,6 +94,8 @@ final class HomeActions {
 				'title'       => __( 'Rewrite an existing post', 'plume' ),
 				'description' => __( 'Open a post in the editor and improve it with the AI sidebar.', 'plume' ),
 				'path'        => 'edit.php',
+				// The editor sidebar this opens loads only with the chat module.
+				'module'      => 'chat',
 				'icon'        => 'refresh-cw',
 				'step'        => 'open_editor',
 			],

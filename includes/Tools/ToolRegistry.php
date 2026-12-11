@@ -152,8 +152,8 @@ class ToolRegistry {
 	 * turn, so running must apply the same rule as offering.
 	 *
 	 * @since NEXT_VERSION
-	 * @param ToolDefinition                   $tool          Tool to check.
-	 * @param bool|null                        $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
+	 * @param ToolDefinition                  $tool          Tool to check.
+	 * @param bool|null                       $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
 	 * @param \Plume\Core\ModuleRegistry|null $modules       Module registry, created when null. Passed for the same reason.
 	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_MODULE_OFF, or null when available.
 	 */

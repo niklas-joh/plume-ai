@@ -59,6 +59,25 @@ Stack-specific review rules for the personas: "Coding Conventions" below, plus `
 
 See `CONTRIBUTING.md` → "Local WordPress Environment (wp-env)" for full `wp-env` setup steps.
 
+### Test set-up for reviewers and agents
+
+Use these values for local checks of this repo. They come from `.wp-env.json` and `CONTRIBUTING.md`, so
+check those files if a value ever looks wrong.
+
+| Item | Value |
+|---|---|
+| Start and stop | `npm run env:start`, `npm run env:stop` |
+| Site URL | `http://localhost:8888` (the tests site is `http://localhost:8889`) |
+| WP-CLI | `npx wp-env run cli wp <command>`, for example `npx wp-env run cli wp plugin list` |
+| Test user | `admin`, password `password` (the wp-env default, for local use only) |
+| Table prefix | `wp_` (wp-env default, not overridden in `.wp-env.json`) |
+| Plugin | `plume` is active. `plume-pro` needs the mapping described in `CONTRIBUTING.md` first |
+
+There is no `.env` file, agent user or application password in this repo, so do not look for one or create
+one. The shared files in `.claude/standards/` use examples from another site (the `nj_` prefix, `wxx_` tables
+and docker container names). In this repo the `Plume\` namespace, the `plume` text domain, the `wp_` prefix and
+the values above win.
+
 ### Gotchas (discovered debugging PR #943's billing)
 
 - **`wrangler dev --remote` (or a real deploy) can never pass WP site-registration

@@ -109,6 +109,7 @@ class DashboardPage {
 	 *                      low-credits banner from CreditStatus (state low_credits, any limited tier);
 	 *                      adds creditStatus and settingsUrl; omits the seo/images URLs of disabled modules;
 	 *                      adds flowUrls.
+	 * @since NEXT_VERSION Adds homeActions, the visible actions and their categories.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {
@@ -168,6 +169,8 @@ class DashboardPage {
 			'settingsUrl'        => AdminMenu::settings_url(),
 			// Deep links for the content briefing; the dashboard localises no plumeData.
 			'flowUrls'           => AdminMenu::flow_urls(),
+			// Actions grouped by category for the "Browse everything" directory.
+			'homeActions'        => HomeActions::payload(),
 		];
 	}
 }

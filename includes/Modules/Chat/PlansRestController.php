@@ -182,7 +182,7 @@ class PlansRestController {
 			[
 				'post_id'  => $result['post_id'],
 				'edit_url' => \get_edit_post_link( $result['post_id'], 'raw' ),
-				'status'   => $result['status'] ?? 'draft',
+				'status'   => $result['status'] ?? $plan['post_status'] ?? 'draft',
 			],
 			200
 		);

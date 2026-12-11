@@ -354,7 +354,7 @@ class GeneratorModuleTest extends TestCase {
             $response = GeneratorModule::handle_generate( $request );
 
             self::assertSame( 400, $response->get_status(), $bad );
-            self::assertSame( 'invalid_schedule', $response->data['code'], $bad );
+            self::assertSame( 'rest_invalid_param', $response->data['code'], $bad );
         }
     }
 

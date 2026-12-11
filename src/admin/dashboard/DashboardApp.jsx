@@ -4,7 +4,7 @@ import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 import StatusBanner from './StatusBanner';
 import ContentBriefing from './ContentBriefing';
-import StartTiles from './StartTiles';
+import HomeCategories from './HomeCategories';
 import UsageWidget from './UsageWidget';
 import ResourceList from './ResourceList';
 import PageFooter from './PageFooter';
@@ -43,6 +43,7 @@ export default function DashboardApp() {
 		creditStatus = null,
 		settingsUrl = '',
 		flowUrls = {},
+		homeActions = {},
 	} = data;
 
 	// Hooks run before the onboarding early return (rules of hooks).
@@ -105,7 +106,10 @@ export default function DashboardApp() {
 			<ContentBriefing flowUrls={ flowUrls } urls={ urls } />
 
 			<div className="plume-dash-body">
-				<StartTiles urls={ urls } />
+				<HomeCategories
+					categories={ homeActions.categories }
+					actions={ homeActions.actions }
+				/>
 				<UsageWidget
 					usage={ usage }
 					resetAt={ creditStatus?.reset_at ?? '' }

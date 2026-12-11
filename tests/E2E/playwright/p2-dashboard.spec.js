@@ -12,12 +12,15 @@ test.describe('P2 — Dashboard landing page', () => {
         await page.waitForURL('**/wp-admin/**');
     });
 
-    test('dashboard page renders with title and Start section', async ({ page }) => {
+    test('dashboard page renders with title and Browse everything section', async ({ page }) => {
         await page.goto('/wp-admin/admin.php?page=plume');
         // Wait for React to hydrate
         await page.waitForSelector('.plume-page-header__title', { timeout: 10000 });
         await expect(page.locator('.plume-page-header__title')).toContainText('Dashboard');
-        await expect(page.locator('.plume-dash-tiles')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Browse everything' })).toBeVisible();
+        await expect(page.locator('.plume-home-categories')).toBeVisible();
+        // Content and Images for an administrator with every module on.
+        await expect(page.locator('.plume-home-cat').nth(1)).toBeVisible();
         await expect(page.locator('.plume-dash-resources')).toBeVisible();
         await expect(page.locator('.plume-dash-footer')).toBeVisible();
     });

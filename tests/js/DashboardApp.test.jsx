@@ -133,16 +133,50 @@ describe( 'DashboardApp', () => {
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 	} );
 
-	it( 'labels the tiles as shortcuts', async () => {
+	it( 'shows the Browse everything directory in place of the shortcut tiles', async () => {
+		window.plumeDashboard.urls = {
+			chat: 'https://example.test/wp-admin/admin.php?page=plume-chat',
+		};
+		window.plumeDashboard.homeActions = {
+			categories: [
+				{ id: 'content', title: 'Content', description: 'Write.' },
+			],
+			actions: [
+				{
+					id: 'write-post',
+					category: 'content',
+					title: 'Write a new post',
+					description: 'Describe it.',
+					url: 'https://example.test/wp-admin/admin.php?page=plume-generator',
+					icon: 'pen-line',
+					step: 'generator',
+				},
+			],
+		};
 		await act( async () => {
 			root.render( <DashboardApp /> );
 		} );
+		const body = container.querySelector( '.plume-dash-body' );
 		const titles = Array.from(
 			container.querySelectorAll( '.plume-dash-section-title' ),
 			( el ) => el.textContent
 		);
-		expect( titles ).toContain( 'Shortcuts' );
-		expect( titles ).not.toContain( 'Start' );
+		expect( titles ).toContain( 'Browse everything' );
+		expect( titles ).not.toContain( 'Shortcuts' );
+		expect(
+			body.querySelector( '.plume-home-browse a' ).textContent
+		).toContain( 'Write a new post' );
+		expect( container.querySelector( '.plume-dash-tiles' ) ).toBeNull();
+		// The Chat shortcut left the body on purpose; Chat stays in the admin menu.
+		expect( body.querySelector( 'a[href*="plume-chat"]' ) ).toBeNull();
+	} );
+
+	it( 'renders no directory when the page sends no home actions', async () => {
+		await act( async () => {
+			root.render( <DashboardApp /> );
+		} );
+		expect( container.querySelector( '.plume-home-browse' ) ).toBeNull();
+		expect( container.querySelector( '.plume-dash-body' ) ).not.toBeNull();
 	} );
 
 	it( 'passes flowUrls, creditStatus and settingsUrl through to onboarding', async () => {

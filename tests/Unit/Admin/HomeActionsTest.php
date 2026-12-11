@@ -72,8 +72,9 @@ class HomeActionsTest extends TestCase {
 
 	public function test_every_record_has_the_agreed_shape_and_a_full_admin_url(): void {
 		$this->as_user( [ 'edit_posts' ] );
+		$actions = HomeActions::resolve();
 
-		foreach ( HomeActions::resolve() as $action ) {
+		foreach ( $actions as $action ) {
 			$this->assertSame( self::RECORD_KEYS, array_keys( $action ) );
 			foreach ( $action as $value ) {
 				$this->assertNotSame( '', $value );
@@ -82,7 +83,7 @@ class HomeActionsTest extends TestCase {
 		}
 		$this->assertSame(
 			'http://example.test/wp-admin/admin.php?page=plume-seo&filter=missing',
-			HomeActions::resolve()[2]['url']
+			$actions[2]['url']
 		);
 	}
 

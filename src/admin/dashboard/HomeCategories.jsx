@@ -26,6 +26,8 @@ const ICONS = new Map( [
 	[ 'image-plus', ImagePlus ],
 ] );
 
+const VALID_STEPS = new Set( Object.values( NEXT_STEP ) );
+
 /**
  * Whether a link may be rendered. Server data is trusted today; this guards a
  * later feed of actions. Script and data URLs and scheme relative forms (`//host`,
@@ -46,14 +48,14 @@ function isSafeHref( url ) {
  * description; a name from content would include the description.
  *
  * @param {Object} props
- * @param {Object} props.action Action record from the server.
+ * @param {Object} props.action Action record from the server — caller must ensure action.url passed isSafeHref.
  * @return {ReactElement} The row.
  */
 function HomeAction( { action } ) {
 	const titleId = useId();
 	const descId = useId();
 	const Icon = ICONS.get( action.icon ) ?? Sparkles;
-	const step = Object.values( NEXT_STEP ).includes( action.step )
+	const step = VALID_STEPS.has( action.step )
 		? action.step
 		: NEXT_STEP.GENERIC;
 

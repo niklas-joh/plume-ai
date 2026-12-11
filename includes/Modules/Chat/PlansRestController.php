@@ -87,7 +87,12 @@ class PlansRestController {
 					],
 					'status'      => [
 						'type' => 'string',
-						'enum' => [ 'draft', 'publish', 'pending' ],
+						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
+					],
+					// Local date and time in the site's time zone; read only with status 'future'.
+					'post_date'   => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
 					],
 				],
 			]
@@ -115,6 +120,7 @@ class PlansRestController {
 	 *
 	 * @since 1.8.0
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
+	 * @since NEXT_VERSION The request may choose status 'future' with a `post_date` to schedule the post.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -144,6 +150,15 @@ class PlansRestController {
 			$plan['post_status'] = $status_override;
 		}
 
+		// A schedule only ever comes from this request, made by the signed-in user.
+		// A date on the stored plan is never trusted, so nothing the model proposed
+		// can choose when a post goes live.
+		unset( $plan['post_date'] );
+		$date_override = $request->get_param( 'post_date' );
+		if ( null !== $date_override ) {
+			$plan['post_date'] = $date_override;
+		}
+
 		$args   = $this->plan_to_tool_args( $plan );
 		$result = 'update' === ( $plan['plan_type'] ?? 'create' )
 			? $this->post_writer->update( $args, $user_id )
@@ -167,6 +182,7 @@ class PlansRestController {
 			[
 				'post_id'  => $result['post_id'],
 				'edit_url' => \get_edit_post_link( $result['post_id'], 'raw' ),
+				'status'   => $plan['post_status'] ?? 'draft',
 			],
 			200
 		);
@@ -269,7 +285,8 @@ class PlansRestController {
 			}
 		}
 
-		if ( 'publish' === $status ) {
+		// Scheduling makes the post public later, so it needs the publish capability too.
+		if ( \in_array( $status, [ 'publish', 'future' ], true ) ) {
 			// Reuse the create branch's lookup; only the update branch still needs to resolve.
 			$caps ??= PostTypeCaps::resolve( $post_type );
 			if ( null === $caps || ! \current_user_can( $caps['publish'] ) ) {
@@ -325,6 +342,9 @@ class PlansRestController {
 			if ( ! empty( $plan['post_status'] ) ) {
 				$args['status'] = $plan['post_status'];
 			}
+			if ( isset( $plan['post_date'] ) ) {
+				$args['post_date'] = $plan['post_date'];
+			}
 			if ( ! empty( $plan['meta_fields'] ) ) {
 				$args['meta_fields'] = $plan['meta_fields'];
 			}
@@ -338,6 +358,9 @@ class PlansRestController {
 			'status'    => $plan['post_status'] ?? 'draft',
 			'post_type' => $plan['post_type'] ?? 'post',
 		];
+		if ( isset( $plan['post_date'] ) ) {
+			$args['post_date'] = $plan['post_date'];
+		}
 		if ( ! empty( $plan['meta_fields'] ) ) {
 			$args['meta_fields'] = $plan['meta_fields'];
 		}

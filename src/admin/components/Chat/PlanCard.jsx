@@ -1,5 +1,5 @@
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { FileText, Pencil, X, Loader2 } from 'lucide-react';
 import NextSteps from '../../../shared/NextSteps';
@@ -11,6 +11,7 @@ const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
 	publish: __( 'Published', 'plume' ),
 	pending: __( 'Pending review', 'plume' ),
+	future: __( 'Scheduled', 'plume' ),
 };
 
 /**
@@ -32,7 +33,7 @@ const STATUS_LABELS = {
  * @param {string}   [props.plan.changes]     Human-readable change summary shown on the card (update plans).
  * @param {string}   [props.plan.new_content] Full updated post content to apply (update plans).
  * @param {string}   [props.plan.new_title]   Updated post title, if changing (update plans).
- * @param {string}   [props.plan.post_status] Publication status.
+ * @param {string}   [props.plan.post_status] Publication status. The user may also pick `future` (scheduled) on the card; the model never proposes it.
  * @param {string}   [props.plan.post_type]   Post type.
  * @param {Function} props.onDismiss     Called when the user dismisses the card; the parent discards the plan on the server.
  * @return {ReactElement}
@@ -48,6 +49,10 @@ export default function PlanCard( { plan, onDismiss } ) {
 	const canPublish =
 		window.plumeData?.publishCaps?.[ plan.post_type ?? 'post' ] !== false;
 
+	// Scheduling is for new posts. An update usually targets a live post, which
+	// the server will not take offline until a later date.
+	const canSchedule = canPublish && ! isUpdate;
+
 	const [ isEditing, setIsEditing ] = useState( false );
 	const [ editTitle, setEditTitle ] = useState(
 		isUpdate ? ( plan.new_title ?? '' ) : ( plan.title ?? '' )
@@ -61,9 +66,15 @@ export default function PlanCard( { plan, onDismiss } ) {
 		plan.post_status || 'draft'
 	);
 
+	// A schedule is only ever chosen here, by the signed-in user, in the site's
+	// time zone (2026-12-24T09:30). The server checks the time and the permission.
+	const [ scheduleAt, setScheduleAt ] = useState( '' );
+	const scheduling = editStatus === 'future';
+
 	const [ isExecuting, setIsExecuting ] = useState( false );
 	const [ editUrl, setEditUrl ] = useState( null );
 	const [ postId, setPostId ] = useState( null );
+	const [ doneStatus, setDoneStatus ] = useState( null );
 	const [ error, setError ] = useState( null );
 
 	async function handleConfirm() {
@@ -75,11 +86,13 @@ export default function PlanCard( { plan, onDismiss } ) {
 						new_content: editContent,
 						new_title: editTitle !== '' ? editTitle : undefined,
 						status: editStatus,
+						post_date: scheduling ? scheduleAt : undefined,
 					}
 				: {
 						title: editTitle,
 						content: editContent,
 						status: editStatus,
+						post_date: scheduling ? scheduleAt : undefined,
 					};
 
 			const result = await apiFetch( {
@@ -89,6 +102,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 			} );
 			setEditUrl( result.edit_url );
 			setPostId( result.post_id );
+			setDoneStatus( result.status ?? null );
 		} catch ( err ) {
 			setError(
 				err?.message ??
@@ -119,7 +133,13 @@ export default function PlanCard( { plan, onDismiss } ) {
 		return (
 			<div className="plume-plan-card plume-plan-card--done">
 				<span className="plume-plan-card__done-text">
-					{ done.message }
+					{ doneStatus === 'future'
+						? sprintf(
+								/* translators: %s: the date and time the post will be published, in the site's time zone. */
+								__( 'Post scheduled for %s.', 'plume' ),
+								scheduleAt.replace( 'T', ' ' )
+							)
+						: done.message }
 				</span>
 				{ /* A direct child with --inline, for the done-state layout in
 				next-steps.css. The status line is the span above, so no message. */ }
@@ -221,11 +241,33 @@ export default function PlanCard( { plan, onDismiss } ) {
 										{ __( 'Published', 'plume' ) }
 									</option>
 								) }
+								{ canSchedule && (
+									<option value="future">
+										{ __( 'Scheduled', 'plume' ) }
+									</option>
+								) }
 								<option value="pending">
 									{ __( 'Pending review', 'plume' ) }
 								</option>
 							</select>
 						</label>
+						{ scheduling && (
+							<label
+								htmlFor="plume-plan-edit-schedule"
+								className="plume-plan-card__field plume-plan-card__field--inline"
+							>
+								<span>{ __( 'Publish on', 'plume' ) }</span>
+								<input
+									id="plume-plan-edit-schedule"
+									type="datetime-local"
+									value={ scheduleAt }
+									onChange={ ( e ) =>
+										setScheduleAt( e.target.value )
+									}
+									className="plume-input"
+								/>
+							</label>
+						) }
 					</>
 				) : (
 					<>
@@ -260,7 +302,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 				<button
 					className="plume-btn plume-btn--primary plume-btn--sm"
 					onClick={ handleConfirm }
-					disabled={ isExecuting }
+					disabled={ isExecuting || ( scheduling && ! scheduleAt ) }
 					type="button"
 				>
 					{ isExecuting ? (
@@ -273,9 +315,27 @@ export default function PlanCard( { plan, onDismiss } ) {
 						confirmLabel
 					) }
 				</button>
+				{ canSchedule && ! scheduling && (
+					<button
+						className="plume-btn plume-btn--ghost plume-btn--sm"
+						onClick={ () => {
+							setEditStatus( 'future' );
+							setIsEditing( true );
+						} }
+						type="button"
+					>
+						{ __( 'Schedule', 'plume' ) }
+					</button>
+				) }
 				<button
 					className="plume-btn plume-btn--ghost plume-btn--sm"
-					onClick={ () => setIsEditing( ( v ) => ! v ) }
+					onClick={ () => {
+						if ( isEditing && scheduling ) {
+							// Closing the editor drops an unfinished schedule.
+							setEditStatus( plan.post_status || 'draft' );
+						}
+						setIsEditing( ( v ) => ! v );
+					} }
 					type="button"
 				>
 					<Pencil size={ 12 } strokeWidth={ 1.5 } />

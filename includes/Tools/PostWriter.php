@@ -45,7 +45,10 @@ class PostWriter {
 	 * @since 1.13.2 Capabilities are resolved from the target post type
 	 *                     (create_posts/publish_posts) instead of a flat edit_posts
 	 *                     check, and protected meta keys are rejected by default.
-	 * @param array $args    Keyed: title (string), content (string), status (string), post_type (string), meta_fields (array).
+	 * @since NEXT_VERSION Status `future` schedules the post for `post_date`, a local
+	 *                     date and time in the site's time zone; it needs the post type's
+	 *                     publish capability, like `publish`.
+	 * @param array $args    Keyed: title (string), content (string), status (string), post_date (string, with status future), post_type (string), meta_fields (array).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array Post data on success; ['error' => string] on failure.
 	 */
@@ -76,14 +79,27 @@ class PostWriter {
 		}
 
 		$content = \wp_kses_post( $this->normaliser->normalise( (string) ( $args['content'] ?? '' ) ) );
-		$status  = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending' ], true )
+		$status  = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending', 'future' ], true )
 			? ( $args['status'] ?? 'draft' )
 			: 'draft';
 
 		// Checked against the resolved status, not the raw argument, so an unknown
 		// status that falls back to 'draft' is never treated as a publish attempt.
-		if ( 'publish' === $status && ! \user_can( $user_id, $caps['publish'] ) ) {
+		// Scheduling makes the post public later, so it needs the same capability.
+		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! \user_can( $user_id, $caps['publish'] ) ) {
 			return [ 'error' => 'You are not allowed to publish this content.' ];
+		}
+
+		$schedule = [];
+		if ( 'future' === $status ) {
+			$parsed = ScheduleDate::parse( $args['post_date'] ?? null );
+			if ( isset( $parsed['error'] ) ) {
+				return [ 'error' => $parsed['error'] ];
+			}
+			$schedule = [
+				'post_date'     => $parsed['post_date'],
+				'post_date_gmt' => $parsed['post_date_gmt'],
+			];
 		}
 
 		$post_id = \wp_insert_post(
@@ -93,7 +109,7 @@ class PostWriter {
 				'post_status'  => $status,
 				'post_type'    => $post_type,
 				'post_author'  => $user_id,
-			],
+			] + $schedule,
 			true
 		);
 
@@ -124,7 +140,9 @@ class PostWriter {
 	 * @since 1.13.2 Status transitions to publish/private require the post type's
 	 *                     publish_posts capability, trashing requires delete_post, and
 	 *                     protected meta keys are rejected by default.
-	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), meta_fields (array?).
+	 * @since NEXT_VERSION Status `future` schedules the post for `post_date`; it needs the
+	 *                     publish capability and is refused for a post that is already live.
+	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true] on success; ['error' => string] on failure.
 	 */
@@ -163,14 +181,30 @@ class PostWriter {
 		}
 
 		if ( isset( $args['status'] ) ) {
-			$status = \in_array( $args['status'], [ 'draft', 'publish', 'pending', 'private', 'trash' ], true )
+			$status = \in_array( $args['status'], [ 'draft', 'publish', 'pending', 'private', 'trash', 'future' ], true )
 				? $args['status']
 				: 'draft';
 
 			// 'edit_post' authorises editing the post, not making it publicly visible.
-			if ( \in_array( $status, [ 'publish', 'private' ], true )
+			if ( \in_array( $status, [ 'publish', 'private', 'future' ], true )
 				&& ! \user_can( $user_id, $caps['publish'] ) ) {
 				return [ 'error' => 'You are not allowed to publish this content.' ];
+			}
+
+			if ( 'future' === $status ) {
+				// Moving a live post to 'future' would take it offline until then.
+				if ( 'publish' === $post->post_status ) {
+					return [ 'error' => 'This post is already published, so it cannot be scheduled.' ];
+				}
+
+				$parsed = ScheduleDate::parse( $args['post_date'] ?? null );
+				if ( isset( $parsed['error'] ) ) {
+					return [ 'error' => $parsed['error'] ];
+				}
+
+				$update_data['post_date']     = $parsed['post_date'];
+				$update_data['post_date_gmt'] = $parsed['post_date_gmt'];
+				$update_data['edit_date']     = true;
 			}
 
 			if ( 'trash' === $status && ! \user_can( $user_id, 'delete_post', $post_id ) ) {

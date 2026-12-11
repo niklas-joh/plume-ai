@@ -124,3 +124,8 @@
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 	}
 }
+
+.plume-generator__when {
+	display: grid;
+	gap: var(--space-4);
+}

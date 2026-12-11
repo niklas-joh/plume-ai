@@ -554,4 +554,149 @@ class PostWriterTest extends TestCase {
 		$this->assertStringContainsString( '<!-- wp:paragraph -->', $captured['post_content'] );
 		$this->assertStringContainsString( '<em>emphasis</em>', $captured['post_content'] );
 	}
+
+	// -------------------------------------------------------------------------
+	// Scheduling (status future)
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Stub everything create() and update() need, with a clock and zone for dates.
+	 *
+	 * @param string[] $capabilities Capabilities the test user holds.
+	 */
+	private function stub_scheduling( array $capabilities ): void {
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) =>
+			'plume_enable_write_tools' === $key ? true : $default
+		);
+		$this->grant_capabilities( $capabilities );
+		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => $v );
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => $v );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'get_edit_post_link' )->justReturn( 'http://example.com/edit/42' );
+		Functions\when( '__' )->alias( static fn( string $text ) => $text );
+		Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
+	}
+
+	private static function in_two_days(): string {
+		return ( new \DateTimeImmutable( '+2 days', new \DateTimeZone( 'UTC' ) ) )->format( 'Y-m-d\TH:i' );
+	}
+
+	public function test_create_schedules_a_post_with_the_chosen_date(): void {
+		$this->stub_scheduling( [ 'edit_posts', 'publish_posts' ] );
+		$when     = self::in_two_days();
+		$inserted = null;
+		Functions\when( 'wp_insert_post' )->alias(
+			static function ( array $data ) use ( &$inserted ) {
+				$inserted = $data;
+				return 42;
+			}
+		);
+
+		$result = $this->make_writer()->create(
+			[ 'title' => 'Later', 'status' => 'future', 'post_date' => $when ],
+			1
+		);
+
+		$this->assertSame( 'future', $result['status'] );
+		$this->assertSame( 'future', $inserted['post_status'] );
+		$this->assertSame( str_replace( 'T', ' ', $when ) . ':00', $inserted['post_date'] );
+		$this->assertSame( $inserted['post_date'], $inserted['post_date_gmt'] );
+	}
+
+	public function test_create_refuses_to_schedule_without_the_publish_capability(): void {
+		$this->stub_scheduling( [ 'edit_posts' ] );
+		Functions\expect( 'wp_insert_post' )->never();
+
+		$result = $this->make_writer()->create(
+			[ 'title' => 'Later', 'status' => 'future', 'post_date' => self::in_two_days() ],
+			1
+		);
+
+		$this->assertStringContainsString( 'not allowed to publish', $result['error'] );
+	}
+
+	public function test_create_refuses_a_schedule_with_no_or_a_past_date_instead_of_publishing(): void {
+		$this->stub_scheduling( [ 'edit_posts', 'publish_posts' ] );
+		Functions\expect( 'wp_insert_post' )->never();
+
+		$missing = $this->make_writer()->create( [ 'title' => 'Later', 'status' => 'future' ], 1 );
+		$past    = $this->make_writer()->create(
+			[ 'title' => 'Later', 'status' => 'future', 'post_date' => '2020-01-01T09:00' ],
+			1
+		);
+
+		$this->assertArrayHasKey( 'error', $missing );
+		$this->assertArrayHasKey( 'error', $past );
+	}
+
+	public function test_create_ignores_a_date_on_a_draft(): void {
+		$this->stub_scheduling( [ 'edit_posts', 'publish_posts' ] );
+		$inserted = null;
+		Functions\when( 'wp_insert_post' )->alias(
+			static function ( array $data ) use ( &$inserted ) {
+				$inserted = $data;
+				return 42;
+			}
+		);
+
+		$this->make_writer()->create( [ 'title' => 'Now', 'post_date' => self::in_two_days() ], 1 );
+
+		$this->assertSame( 'draft', $inserted['post_status'] );
+		$this->assertArrayNotHasKey( 'post_date', $inserted );
+	}
+
+	public function test_update_schedules_a_draft_and_keeps_the_date(): void {
+		$this->stub_scheduling( [ 'edit_post', 'publish_posts' ] );
+		Functions\when( 'get_post' )->alias(
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_status' => 'draft' ]
+		);
+		$updated = null;
+		Functions\when( 'wp_update_post' )->alias(
+			static function ( array $data ) use ( &$updated ) {
+				$updated = $data;
+				return 7;
+			}
+		);
+
+		$result = $this->make_writer()->update(
+			[ 'post_id' => 7, 'status' => 'future', 'post_date' => self::in_two_days() ],
+			1
+		);
+
+		$this->assertTrue( $result['updated'] );
+		$this->assertSame( 'future', $updated['post_status'] );
+		$this->assertTrue( $updated['edit_date'] );
+		$this->assertArrayHasKey( 'post_date_gmt', $updated );
+	}
+
+	public function test_update_refuses_to_schedule_a_post_that_is_already_live(): void {
+		$this->stub_scheduling( [ 'edit_post', 'publish_posts' ] );
+		Functions\when( 'get_post' )->alias(
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_status' => 'publish' ]
+		);
+		Functions\expect( 'wp_update_post' )->never();
+
+		$result = $this->make_writer()->update(
+			[ 'post_id' => 7, 'status' => 'future', 'post_date' => self::in_two_days() ],
+			1
+		);
+
+		$this->assertStringContainsString( 'already published', $result['error'] );
+	}
+
+	public function test_update_refuses_to_schedule_without_the_publish_capability(): void {
+		$this->stub_scheduling( [ 'edit_post' ] );
+		Functions\when( 'get_post' )->alias(
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_status' => 'draft' ]
+		);
+		Functions\expect( 'wp_update_post' )->never();
+
+		$result = $this->make_writer()->update(
+			[ 'post_id' => 7, 'status' => 'future', 'post_date' => self::in_two_days() ],
+			1
+		);
+
+		$this->assertStringContainsString( 'not allowed to publish', $result['error'] );
+	}
 }

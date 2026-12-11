@@ -73,7 +73,12 @@ describe( 'PlanCard status options', () => {
 	it( 'offers every status when the user may publish', () => {
 		window.plumeData = { publishCaps: { post: true, page: true } };
 
-		expect( statusOptions() ).toEqual( [ 'draft', 'publish', 'pending' ] );
+		expect( statusOptions() ).toEqual( [
+			'draft',
+			'publish',
+			'future',
+			'pending',
+		] );
 	} );
 
 	it( 'hides publish when the user may not publish that post type', () => {
@@ -92,7 +97,152 @@ describe( 'PlanCard status options', () => {
 	} );
 
 	it( 'offers publish when no capability data is localised', () => {
-		expect( statusOptions() ).toEqual( [ 'draft', 'publish', 'pending' ] );
+		expect( statusOptions() ).toEqual( [
+			'draft',
+			'publish',
+			'future',
+			'pending',
+		] );
+	} );
+} );
+
+describe( 'PlanCard scheduling', () => {
+	const apiFetch = require( '@wordpress/api-fetch' );
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			status: 'future',
+		} );
+		window.plumeData = { publishCaps: { post: true } };
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		delete window.plumeData;
+	} );
+
+	const button = ( label ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( label )
+		);
+
+	async function setDate( value ) {
+		const input = container.querySelector( '#plume-plan-edit-schedule' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLInputElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( input, value );
+			input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	}
+
+	it( 'opens a date field from the Schedule button and blocks Create until it is filled', async () => {
+		await act( async () => {
+			root.render( <PlanCard plan={ plan } onDismiss={ () => {} } /> );
+		} );
+		expect(
+			container.querySelector( '#plume-plan-edit-schedule' )
+		).toBeNull();
+
+		await act( async () => {
+			button( 'Schedule' ).click();
+		} );
+
+		expect(
+			container.querySelector( '#plume-plan-edit-schedule' )
+		).not.toBeNull();
+		expect( button( 'Create post' ).disabled ).toBe( true );
+
+		await setDate( '2026-12-24T09:30' );
+		expect( button( 'Create post' ).disabled ).toBe( false );
+	} );
+
+	it( 'sends status future with the chosen date and says the post is scheduled', async () => {
+		await act( async () => {
+			root.render( <PlanCard plan={ plan } onDismiss={ () => {} } /> );
+		} );
+		await act( async () => {
+			button( 'Schedule' ).click();
+		} );
+		await setDate( '2026-12-24T09:30' );
+		await act( async () => {
+			button( 'Create post' ).click();
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/plume/v1/plans/abc12345/execute',
+				data: expect.objectContaining( {
+					status: 'future',
+					post_date: '2026-12-24T09:30',
+				} ),
+			} )
+		);
+		expect( container.textContent ).toContain(
+			'Post scheduled for 2026-12-24 09:30.'
+		);
+	} );
+
+	it( 'drops an unfinished schedule when the editor is closed', async () => {
+		await act( async () => {
+			root.render( <PlanCard plan={ plan } onDismiss={ () => {} } /> );
+		} );
+		await act( async () => {
+			button( 'Schedule' ).click();
+		} );
+		await act( async () => {
+			button( 'Cancel edit' ).click();
+		} );
+
+		expect( button( 'Create post' ).disabled ).toBe( false );
+		await act( async () => {
+			button( 'Create post' ).click();
+		} );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.status ).toBe( 'draft' );
+	} );
+
+	it( 'offers no way to schedule an update to an existing post', async () => {
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ {
+						...plan,
+						plan_type: 'update',
+						post_id: 5,
+						new_content: 'Body',
+					} }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		expect( button( 'Schedule' ) ).toBeUndefined();
+		await act( async () => {
+			button( 'Edit' ).click();
+		} );
+		expect(
+			container.querySelector( '#plume-plan-edit-status option[value="future"]' )
+		).toBeNull();
+	} );
+
+	it( 'offers no Schedule button to a user who may not publish', async () => {
+		window.plumeData = { publishCaps: { post: false } };
+		await act( async () => {
+			root.render( <PlanCard plan={ plan } onDismiss={ () => {} } /> );
+		} );
+		expect( button( 'Schedule' ) ).toBeUndefined();
 	} );
 } );
 

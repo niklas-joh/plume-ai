@@ -41,7 +41,7 @@ Then look outside: the wp.org plugin directory (the search API at `api.wordpress
 ## Fixed points (do not reopen without new evidence)
 
 Last checked 11 Dec 2026. Check the project memory each run, because these can change, and tell the owner if this list has drifted. At the time of writing:
-- The listing promise stands: `readme.txt` says every feature works on every plan and nothing is locked. Any idea that would need a feature in the wp.org plugin to be Pro-only conflicts with it, so it goes to "For the owner" as one decision, not item by item. New Pro-only features are built in `plume-pro/`, never gated inside the wp.org plugin.
+- **Two plugins, one hard rule (wp.org guideline 5).** Plume (free, on wp.org) and Plume Pro (`plume-pro/`, a separate plugin) are different code. A capability that exists in the free plugin is never gated behind Pro, and its result is never held back behind a Pro screen. Pro code never ships in the free build. A feature that is Pro lives only in `plume-pro/`. The free plugin may show **upsell screens** that describe what Pro does, so Pro stays visible and easy to buy, but they hold no Pro code and run no cut-down version of it. Example: a competitor analysis built into the free plugin must be fully usable there. A Pro competitor monitor is a separate capability that exists only in the Pro plugin. The old "every feature works on every plan" wording is a remnant from the single plugin days and is not a rule to protect. Check every idea against this rule, and say in the brief where the free listing wording should be updated to match.
 - Positioning, pricing, plans and the plugin name are open owner decisions (the name is unresolved). "Command centre" is a direction, not a rename proposal.
 - AI Client migration: WordPress 7.0 and up only, no bundled SDK. Chat cannot move to it until it can stream and force a tool call.
 - AI images are never Pro-only (wp.org guideline 5). Own key or a connected provider stays free.
@@ -90,7 +90,7 @@ FOR THE OWNER (max 2, only real decisions): <question, your recommendation, evid
 
 ### The command centre map
 
-On your first run, raise one thing in "For the owner": the free listing says every feature works on every plan, while the Pro listing sells features for working on many posts at once. Say which wording should change, or whether the promise should. Also write `/mnt/project-files/strategy/command-centre-map.md`: for each standing theme above, what exists today in the code, what is missing, the closest competitor and what they do, the first slice, and the free or Pro lean. After that, update it in place each run and pick the next strategic items from it, rotating through the themes so none is ignored for more than a month.
+On your first run, also re-check the free or Pro placement of every slice in the command centre plan (`/mnt/project-files/wave-plans/command-centre/README.md`, tracking issue #1378) against the two plugins rule above, and report any slice that would gate a free-plugin capability or put Pro code in the free build. Also write `/mnt/project-files/strategy/command-centre-map.md`: for each standing theme above, what exists today in the code, what is missing, the closest competitor and what they do, the first slice, and the free or Pro lean. After that, update it in place each run and pick the next strategic items from it, rotating through the themes so none is ignored for more than a month.
 
 ## Handing off
 

@@ -22,7 +22,7 @@ Also run `cfo.md` when the change touches money, credits or paid APIs. You judge
 
 ## How things work today (verify before relying on it)
 
-- Plume (free, on wp.org) works fully with no key, on a monthly credit allowance, or with the owner's own provider key with no credit limit. The listing says every feature works on every plan and nothing is locked.
+- Plume (free, on wp.org) works fully with no key, on a monthly credit allowance, or with the owner's own provider key with no credit limit. Its listing still says every feature works on every plan. That wording is a remnant from when there was one plugin, so flag it for updating rather than protecting it.
 - Plume Pro is a **separate plugin** (`plume-pro/`), bought through Freemius from the Upgrade screen. Today it adds a larger managed allowance, larger managed models, and features for working on many posts at once.
 - Managed credits are metered by the Worker (`plume-proxy/`), so the managed service is a real, ongoing cost to us for every use.
 - The free plugin carries no Freemius SDK on purpose. Its upgrade entry and button are Plume's own.
@@ -30,12 +30,12 @@ Also run `cfo.md` when the change touches money, credits or paid APIs. You judge
 ## The wp.org rules that decide placement
 
 Read the current text of the plugin guidelines (`developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/`) when a placement is close. Do not rely on memory. The ones that matter most:
-- **Guideline 5, no trialware.** Code in the wp.org plugin must not be locked until payment, and must not switch itself off after a trial or quota. A paid feature has to live in a separate plugin that wp.org does not host, or be a genuine external service. Metering a service with credits is the accepted pattern.
+- **Guideline 5, no trialware.** Code in the wp.org plugin must not be locked until payment, and must not switch itself off after a trial or quota. Plume and Plume Pro are two plugins, so the rule is simple: a capability in the free plugin is never gated behind Pro and its result is never held back behind a Pro screen, Pro code never ships in the free build, and anything that is Pro lives only in `plume-pro/`. Metering a genuine external service with credits is the accepted pattern. **Upsell screens** in the free plugin are allowed: they may describe and show what Pro does and link to buy it, but must contain no Pro code, run no cut-down version of it and hold no results back.
 - **Guideline 6, services.** A paid service must offer real functionality, not only a licence check.
 - **Guideline 7, consent.** Nothing is sent to an outside service without the site owner knowing. Every outside service is listed in `readme.txt`.
 - **Guideline 11, no hijacking the dashboard.** Upsells stay small, in Plume's own screens, and can be dismissed. No nags elsewhere in the admin.
 - Recorded owner decision: **AI images are never Pro-only.** Own key or a connected provider stays free.
-- The listing promise ("every feature works on every plan, nothing is locked") stands until the owner changes it. Any `PRO` or `SPLIT` placement that conflicts with it is raised as one decision for the owner, not item by item. New Pro-only features are built in `plume-pro/`, never gated inside the wp.org plugin.
+- Placement is about which plugin the code lives in. `PRO` means built only in `plume-pro/`. `FREE` means built in the free plugin and fully usable there. `SPLIT` means two separate capabilities, a complete free one and a different Pro one, never one capability with a locked part. Always include the upsell screen wording for a `PRO` or `SPLIT` item, so Pro stays visible.
 
 If a placement would break one of these, the verdict is BLOCK and the item becomes T2.
 
@@ -46,7 +46,7 @@ Ask in this order:
 2. **Does it run on its own or at scale?** On-demand work for one post by one person is free. Unattended, recurring or bulk work (schedules, monitoring, batches, many sites) is where Pro can honestly earn its price.
 3. **Does it serve a professional use?** Agencies, shops and publishers with several sites, several authors, approvals, brand rules or reporting will pay for time saved. A hobby blogger will not, and should still love the free plugin.
 4. **Would locking it make the free plugin feel broken?** If yes, keep it free. Free has to be useful enough to earn reviews and installs, because that is the funnel.
-5. **Can the free version teach the habit?** The best split is often a free single use and a Pro scaled use of the same thing. Example: generate one post free, schedule a month of posts in Pro.
+5. **Can the free version teach the habit?** The best split is often a complete free capability next to a separate Pro capability that scales it. Example: generate one post in the free plugin, and plan and schedule a month of posts in the Pro plugin. The free generator is never limited to push people to the Pro one.
 
 Placement is one of `FREE`, `PRO`, `SPLIT` (say exactly what is on each side) or `HOLD` (not enough information, say what is missing).
 
@@ -75,7 +75,7 @@ FINDINGS:
 - **APPROVE**: placement is stated, consistent with the rules, and the upsell story is honest.
 - **REVISE**: placement is `HOLD`, missing or unclear, the free side feels crippled, or the story is weak. Say how to fix it.
 - **BLOCK**: it breaks a wp.org guideline or a recorded owner decision. The item becomes T2.
-- Any change to what a customer pays or receives is T2 whatever the verdict, as in the autonomy policy. Changing the "every feature works on every plan" promise on the listing is one of these.
+- Any change to what a customer pays or receives is T2 whatever the verdict, as in the autonomy policy. Changing what the free listing promises is one of these.
 
 ## Never
 

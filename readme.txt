@@ -143,10 +143,10 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 * See your original SEO title and description alongside the generated suggestions when comparing options.
 * Buy Plume Pro from the Upgrade screen and receive your licence and download by email.
 * See a summary of what Plume has produced for you this month on the dashboard widget and Upgrade page.
-* Generate alt text for your featured image, and get a clear message when any change could not be saved.
+* Generate alt text from your featured image, and see a clear message for any SEO field that could not be saved.
 * Remove a saved API key from Settings at any time.
-* Choose whether to share anonymous usage statistics from a prompt on your dashboard. They never include your site address or your content.
-* Write your image prompt without leaving the post editor, and keep generated drafts out of the media library until you are ready.
+* Choose whether to share usage statistics from a prompt on your dashboard, without your site address or your content.
+* Write an image prompt from your post with one click, and keep generated drafts out of the media library until you choose one.
 
 **Bug fixes**
 

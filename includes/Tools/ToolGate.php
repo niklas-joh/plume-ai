@@ -96,6 +96,7 @@ class ToolGate {
 	 * @return array{args: array<string,mixed>}|array{error: string, code: string}
 	 *         Cleaned arguments to run the tool with, or an error the model can read and correct.
 	 *         The error codes are: unknown_tool, tool_unavailable, forbidden, invalid_arguments.
+	 * @throws \UnexpectedValueException When unavailable_reason() returns a code not covered by a match arm.
 	 */
 	public function check( string $tool_name, array $args, int $user_id ): array {
 		$tool = $this->registry->find( $tool_name );
@@ -114,9 +115,11 @@ class ToolGate {
 		if ( null !== $unavailable ) {
 			return $this->refuse(
 				self::CODE_TOOL_UNAVAILABLE,
-				ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF === $unavailable
-					? \__( 'Writing is switched off on this site, so this tool is not available.', 'plume' )
-					: \__( 'This tool is switched off on this site.', 'plume' )
+				match ( $unavailable ) {
+					ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF => \__( 'Writing is switched off on this site, so this tool is not available.', 'plume' ),
+					ToolRegistry::UNAVAILABLE_MODULE_OFF      => \__( 'This tool is switched off on this site.', 'plume' ),
+					default                                   => throw new \UnexpectedValueException( 'Unknown unavailable reason: ' . \esc_html( $unavailable ) ),
+				}
 			);
 		}
 

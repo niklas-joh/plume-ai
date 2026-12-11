@@ -126,6 +126,36 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+**New features**
+
+* Ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, see the changes marked up, refine them with a comment, and accept or reject them without leaving the editor.
+* Choose a style for your site's images, such as watercolour or line art, and every new image follows it in your theme's colours.
+* Preview how an image will look when shared on social media and how your theme crops it, before you add it to a post.
+* Browse your posts as cards on the Images screen, with posts that still need an image shown first.
+* Generate images in WordPress once you connect an image service, and set one up from the Images or Settings screen.
+* See Chat replies appear word by word as they are written, and stop them at any point.
+* Pick up your Chat conversation where you left off for each post.
+* See Chat offer to write an SEO title or meta description as a starter suggestion when a post still needs one.
+* Get sharper Chat replies on the free plan with Claude Sonnet, which uses more of your monthly credits per message.
+* See your original SEO title and description alongside the generated suggestions when comparing options.
+* Purchase Plume Pro directly from the Upgrade screen.
+* See a summary of what Plume has produced for you this month on the dashboard widget and Upgrade page.
+* Generate alt text for your featured image, and get a clear message when any change could not be saved.
+* See how many credits each Chat reply uses, so you always know where your monthly allowance goes.
+* Remove a saved API key from Settings at any time.
+* Write your image prompt without leaving the post editor, and keep generated drafts out of the media library until you are ready.
+
+**Bug fixes**
+
+* Complete the setup process with clear feedback when an option is not recognised.
+* See a clear message when the managed service cannot connect to your site.
+* Get a clear message when an image service becomes unavailable.
+* Keep your chosen AI model in Chat when you reload the page.
+* See the admin dashboard finish loading reliably.
+* Create images using the latest OpenAI and Gemini models.
+
 = 2.3.0 =
 
 **New features**

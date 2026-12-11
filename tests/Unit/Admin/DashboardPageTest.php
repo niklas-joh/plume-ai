@@ -118,6 +118,13 @@ class DashboardPageTest extends TestCase {
 		return $captured;
 	}
 
+	public function test_dashboard_data_lists_home_actions_by_category(): void {
+		$data = $this->render_and_capture_payload( 'free' );
+
+		$this->assertSame( [ 'content', 'images' ], array_column( $data['homeActions']['categories'], 'id' ) );
+		$this->assertCount( 5, $data['homeActions']['actions'] );
+	}
+
 	public function test_dashboard_data_includes_is_paid_field(): void {
 		$data = $this->render_and_capture_payload( 'free' );
 		$this->assertArrayHasKey( 'isPaid', $data );

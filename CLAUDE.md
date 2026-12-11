@@ -70,13 +70,14 @@ check those files if a value ever looks wrong.
 | Site URL | `http://localhost:8888` (the tests site is `http://localhost:8889`) |
 | WP-CLI | `npx wp-env run cli wp <command>`, for example `npx wp-env run cli wp plugin list` |
 | Test user | `admin`, password `password` (the wp-env default, for local use only) |
-| Table prefix | `wp_` (wp-env default, not overridden in `.wp-env.json`) |
-| Plugin | `plume` is active. `plume-pro` needs the mapping described in `CONTRIBUTING.md` first |
+| Table prefix | `wp_` (the wp-env default, which `.wp-env.json` does not override) |
+| Plugin | The free plugin loads under the checkout folder name. It only appears as `plume`, with `plume-pro` beside it, after the `.wp-env.override.json` mapping in `CONTRIBUTING.md` is applied |
 
-There is no `.env` file, agent user or application password in this repo, so do not look for one or create
-one. The shared files in `.claude/standards/` use examples from another site (the `nj_` prefix, `wxx_` tables
-and docker container names). In this repo the `Plume\` namespace, the `plume` text domain, the `wp_` prefix and
-the values above win.
+This repo has no agent user or application password (ignore the `nj_agent` entry in `.env.example`), so do not
+look for one or create one. Some shared files use examples from another site (the `nj_` prefix, `wxx_` tables
+and docker container names): `.claude/agents/`, `.claude/commands/` and, once the shared-rules re-sync lands,
+`.claude/standards/`. In this repo the `Plume\` namespace, the `plume` text domain, the `wp_` prefix and the
+values above win.
 
 ### Gotchas (discovered debugging PR #943's billing)
 

@@ -10,9 +10,10 @@
  * sections are kept, links and commit hashes are removed, and internal scopes
  * are skipped.
  *
- * Each CHANGELOG.md item links to its squash commit, whose body is the PR
- * description. `Changelog:` lines there (see .github/pull_request_template.md)
- * replace the PR title with plain notes for site owners, one item per line;
+ * Each CHANGELOG.md item links to its squash commit. The commit holds only the
+ * PR title, so the PR description is read from GitHub (see bin/pr-changelog.mjs).
+ * `Changelog:` lines there (see .github/pull_request_template.md) replace the
+ * PR title with plain notes for site owners, one item per line;
  * `Changelog: none` leaves the PR out. Without such a line the cleaned-up
  * title is used.
  *
@@ -25,6 +26,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 
 /** CHANGELOG.md section headings to publish, and their readme labels. */
 const SECTIONS = {
@@ -110,15 +112,23 @@ export function cleanBullet( line ) {
 const CONTINUATION_STOP =
 	/^\s*(#|[-*]\s|-{3,}|>|\d+\.\s|```|https?:|[A-Za-z][\w-]*:)/;
 
+/**
+ * Anything that could render as a link, an address or a token: brackets, code
+ * ticks, a scheme, "@", something that looks like a domain, or a 30 character
+ * run with no spaces. Plain notes never need them; version numbers like "2.3" pass.
+ */
+export const LINKISH =
+	/[[\]`@]|:\/\/|\b(?:mailto|javascript|data|ftp|https?):|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\S{30,}/iu;
+
 /** A wrapped note never grows past this many characters. */
 const MAX_NOTE = 400;
 
 /**
- * Reads the `Changelog:` lines from a commit message (the squashed PR description).
+ * Reads the `Changelog:` lines from a PR description.
  *
- * @param {string} message Full commit message.
+ * @param {string} message PR description.
  * @return {string[]|null} Notes to publish ([] for "none"), or null when the
- *                         message has no filled-in Changelog line.
+ *                         description has no filled-in Changelog line.
  */
 export function parseChangelogLines( message ) {
 	const encode = ( t ) =>
@@ -173,7 +183,13 @@ export function parseChangelogLines( message ) {
 			// Notes are plain text: encode < and > rather than trying to strip
 			// tags, which a crafted note can always slip past. "Credits < 10"
 			// still reads correctly on the plugin page, and no markup survives.
-			const note = encode( match[ 1 ] ).trim();
+			// Invisible and line break characters become spaces and the length is
+			// capped, as for a wrapped line: a PR description can be edited by its
+			// author after it has merged, so it is untrusted text.
+			const note = encode( match[ 1 ] )
+				.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' )
+				.slice( 0, MAX_NOTE )
+				.trim();
 			if ( note ) {
 				notes.push( note );
 				// "none" never continues, so text after it cannot hide it.
@@ -204,20 +220,59 @@ export function bulletCommit( line ) {
 }
 
 /**
- * Reads a commit message from git, or null if git cannot find the commit.
+ * Reads a commit's full hash and subject from git, or null if git cannot find it.
  *
- * @param {string} hash Commit hash.
- * @return {string|null} Commit message.
+ * @param {string} hash Commit hash, short or full.
+ * @return {?{sha: string, subject: string}} Commit.
  */
-export function gitCommitMessage( hash ) {
+export function gitCommit( hash ) {
 	try {
-		return execFileSync( 'git', [ 'log', '-1', '--format=%B', hash ], {
-			encoding: 'utf8',
-			stdio: [ 'ignore', 'pipe', 'ignore' ],
-		} );
+		const [ sha, subject ] = execFileSync(
+			'git',
+			[ 'log', '-1', '--format=%H%x1f%s', hash ],
+			{ encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] }
+		)
+			.trim()
+			.split( '\x1f' );
+		return sha ? { sha, subject: subject || '' } : null;
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * Returns a reader that gives the PR description behind a commit, or null.
+ *
+ * A release must never fail because GitHub could not be reached, so a failed
+ * lookup logs a warning and returns null (the PR title is used instead). After
+ * one failure it stops asking, so a broken connection cannot stall the release.
+ *
+ * @param {Function} [lookup] `( {sha, subject} ) => ?{body}`; defaults to GitHub through `gh`.
+ * @return {(hash: string) => string|null} Reads a PR description from a commit hash.
+ */
+export function prDescriptionReader( lookup ) {
+	let find = lookup;
+	let broken = false;
+	return ( hash ) => {
+		if ( broken ) {
+			return null;
+		}
+		const commit = gitCommit( hash );
+		if ( ! commit ) {
+			return null;
+		}
+		try {
+			find ||= createPrLookup( { repo: repoFromEnv() } );
+			const pr = find( commit );
+			return pr ? pr.body : null;
+		} catch ( e ) {
+			broken = true;
+			console.warn(
+				`readme-changelog: could not read pull requests (${ e.message }); using PR titles instead`
+			);
+			return null;
+		}
+	};
 }
 
 /**
@@ -225,13 +280,13 @@ export function gitCommitMessage( hash ) {
  *
  * @param {string}                         changelog     Full CHANGELOG.md contents.
  * @param {string}                         version       Release version, e.g. "2.3.0".
- * @param {(hash: string) => string|null} [readMessage] Returns a commit message; defaults to git.
+ * @param {(hash: string) => string|null} [readMessage] Returns the PR description for a commit; defaults to GitHub.
  * @return {string|null} Entry text (starting "= x.y.z ="), or null if nothing user-facing.
  */
 export function buildEntry(
 	changelog,
 	version,
-	readMessage = gitCommitMessage
+	readMessage = prDescriptionReader()
 ) {
 	const heading = new RegExp(
 		`^##+ \\[?${ escapeRegExp( version ) }\\]?[ (].*$`,
@@ -269,7 +324,16 @@ export function buildEntry(
 		if ( label && line.startsWith( '* ' ) ) {
 			const hash = bulletCommit( line );
 			const message = hash ? readMessage( hash ) : null;
-			const notes = message ? parseChangelogLines( message ) : null;
+			let notes = message ? parseChangelogLines( message ) : null;
+			// Nothing in a PR description is checked once the PR has merged, and
+			// the author can still edit it. A note that could render as a link or
+			// address is not published as written; the PR title is used instead.
+			if ( notes && notes.some( ( n ) => LINKISH.test( n ) ) ) {
+				console.warn(
+					`readme-changelog: a Changelog line in ${ hash.slice( 0, 7 ) } looks like a link or address; using the PR title instead`
+				);
+				notes = null;
+			}
 			if ( notes ) {
 				// The author's own notes win, even under an internal scope.
 				bullets.push( ...notes.map( ( n ) => `* ${ n }` ) );

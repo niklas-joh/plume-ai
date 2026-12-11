@@ -76,6 +76,11 @@ describe( 'HomeCategories', () => {
 				( h ) => h.textContent
 			)
 		).toEqual( [ 'Content', 'Images' ] );
+		expect(
+			[ ...container.querySelectorAll( '.plume-home-cat__desc' ) ].map(
+				( p ) => p.textContent
+			)
+		).toEqual( [ 'Write and improve.', 'Create pictures.' ] );
 		expect( container.querySelectorAll( 'ul > li > a' ) ).toHaveLength( 3 );
 	} );
 
@@ -117,6 +122,7 @@ describe( 'HomeCategories', () => {
 		[ 'a script URL', 'javascript:alert(1)', false ],
 		[ 'a data URL', 'data:text/html,x', false ],
 		[ 'a bare path', 'admin.php?page=x', false ],
+		[ 'an empty string URL', '', false ],
 		[ 'a missing URL', undefined, false ],
 	] )( 'handles %s', ( _label, url, kept ) => {
 		render( only( { url } ) );
@@ -160,6 +166,10 @@ describe( 'HomeCategories', () => {
 		[ 'seo', 'seo' ],
 		[ 'seo_list', 'seo_list' ],
 		[ 'images', 'images' ],
+		[ 'chat', 'chat' ],
+		[ 'settings', 'settings' ],
+		[ 'dashboard', 'dashboard' ],
+		[ 'generic', 'generic' ],
 		[ 'made_up', 'generic' ],
 	] )( 'records a click with step %s as %s', ( step, expected ) => {
 		render( only( { step } ) );

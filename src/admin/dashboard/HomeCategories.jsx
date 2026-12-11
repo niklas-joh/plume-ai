@@ -15,6 +15,7 @@ import {
 	recordNextStepClick,
 } from '../../shared/telemetry';
 import { SURFACE_ADMIN_DASHBOARD } from '../../shared/surfaces';
+import './home-categories.css';
 
 // Icon key (as sent by the server) to icon. A Map, so a key such as "constructor"
 // cannot resolve to something that is not a component.

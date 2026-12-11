@@ -1,0 +1,111 @@
+/* "Browse everything" directory. Mobile first. Headings are reset because wp-admin
+   gives h2 and h3 their own size and margin. */
+
+.plume-home-browse__title {
+	margin: 0 0 var(--space-2);
+	font-size: 0.625rem;
+	font-weight: 600;
+}
+
+.plume-home-categories {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+}
+
+.plume-home-cat {
+	padding: var(--space-4);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+}
+
+.plume-home-cat__title {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: 700;
+	color: var(--color-text-primary);
+}
+
+.plume-home-cat__desc {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+.plume-home-cat__list {
+	display: grid;
+	gap: var(--space-1);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Core gives list items a bottom margin. */
+.plume-home-cat__item {
+	margin: 0;
+}
+
+.plume-home-action {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: var(--plume-tap-target);
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-sm);
+	color: inherit;
+	text-decoration: none;
+	transition: background var(--plume-duration);
+}
+
+.plume-home-action:hover {
+	background: var(--color-surface-2);
+}
+
+/* Core draws its own ring too, so the box shadow is cleared. */
+.plume-home-action:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+.plume-home-action__icon {
+	display: flex;
+	flex: none;
+	color: var(--color-text-secondary);
+}
+
+.plume-home-action__body {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.plume-home-action__title {
+	font-size: var(--text-base);
+	font-weight: 600;
+	color: var(--color-text-primary);
+}
+
+.plume-home-action__desc {
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--color-text-secondary);
+}
+
+.plume-home-action__go {
+	flex: none;
+	margin-left: auto;
+	color: var(--color-text-muted);
+}
+
+@media (min-width: 783px) {
+
+	.plume-home-categories {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.plume-home-action {
+		min-height: auto;
+	}
+}

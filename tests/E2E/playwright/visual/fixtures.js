@@ -19,6 +19,7 @@
  * | plumeData.siteTitle                     | get_bloginfo( 'name' )              | PLUME_DATA override |
  * | plumeData.imageProvider (Images)        | ImagesModule.php, own key present?  | PLUME_DATA override (hasKey: false) |
  * | plumeDashboard.usage / bannerState / isPaid / version | DashboardPage.php        | DASHBOARD override |
+ * | plumeDashboard.homeActions              | HomeActions.php (capability, modules) | not overridden: real registry output |
  * | plumeData/plumeDashboard.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / DASHBOARD / USAGE override |
  * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, ActivationNotice, core nags | hidden by stabilise.js CSS |
  * | TierSyncBackfill / SiteUnreachable notices on the Upgrade shots | may render under the faked token | hidden by stabilise.js CSS |

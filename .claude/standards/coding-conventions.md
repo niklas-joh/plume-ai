@@ -1,0 +1,50 @@
+# Coding Conventions and Best Practices
+
+All coders MUST adhere to the following when writing implementations:
+
+## Prefixing
+- Function prefix: `nj_`
+- All custom functions, global variables, and options must use this prefix to prevent collisions.
+
+## Language and i18n
+- Use British English in content.
+- All user-facing strings MUST be translatable using standard WP functions (`__()`, `_e()`, `esc_html__()`, etc).
+- Use `nj-` text domain prefix where appropriate (e.g. `nj-theme`, `nj-example-plugin`).
+
+## PHP Standards (Brief)
+- Prevent direct file access in plugins:
+  ```php
+  if ( ! defined( 'ABSPATH' ) ) {
+      exit;
+  }
+  ```
+- Use descriptive hook names with prefixes.
+- Follow WordPress Coding Standards (sniffs available via `composer lint`).
+
+## CSS Standards (Block Theme)
+
+This project is a block theme. CSS must follow the block-theme styling hierarchy:
+
+1. `theme.json` first — colors, spacing, typography, per-block styles
+2. `wp_enqueue_block_style()` — per-block CSS, loaded on-demand
+3. `wp_enqueue_style()` — only for global styles with no per-block equivalent
+4. **Never** use `add_action('wp_head', ...)` to output inline styles
+
+**Specificity:** Always wrap selectors in `:root :where()`:
+```css
+:root :where(.wp-block-cover) { min-height: 400px; }
+```
+
+**Preset variables:** Never hardcode values that exist as theme.json presets:
+```css
+/* Correct */   color: var(--wp--preset--color--primary);
+/* Wrong */     color: #06b6d4;
+```
+
+**Naming:** Prefix custom classes with `nj-`. Use BEM: `nj-block__element--modifier`.
+Use WordPress admin color variables in wp-admin UI.
+
+## JavaScript Standards
+- Write modular ES6+ compliant code.
+- Prefix globals if necessary.
+- Follow Block Editor `@wordpress/blocks` standards for custom Gutenberg blocks.

@@ -5,7 +5,7 @@ description: Superpowers 7-Phase Software Development Methodology
 
 This workflow orchestrates the comprehensive 7-phase software development methodology provided by the `obra/superpowers` framework, ensuring strict TDD, YAGNI, and DRY principles.
 
-When instructed to use `/superpowers`, execute the following steps strictly in order, utilizing the corresponding skills from `.agents/skills/` for each step:
+When instructed to use `/superpowers`, execute the following steps strictly in order, utilizing the matching slash command in `.claude/commands/` for each step (for example `.claude/commands/brainstorming.md`):
 
 1. **Brainstorming (`brainstorming` skill)**
    - Do not write code yet. Ask questions to refine the rough ideas, explore alternatives, and present the design in chunks for validation. Save the design document.
@@ -28,4 +28,4 @@ When instructed to use `/superpowers`, execute the following steps strictly in o
 7. **Completion (`finishing-a-development-branch` skill)**
    - When all tasks are complete, verify test success. Present options to the user (merge/PR/keep/discard) and clean up the worktree.
 
-**Note:** Always consult the individual `SKILL.md` files in `.agents/skills/<skill-name>/` for deep context and rules on each phase.
+**Note:** Always read the matching file in `.claude/commands/<skill-name>.md` for deep context and rules on each phase.

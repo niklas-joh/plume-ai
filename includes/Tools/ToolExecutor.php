@@ -23,12 +23,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 class ToolExecutor {
 
 	/**
+	 * Gate every call passes through before it runs.
+	 *
+	 * @since NEXT_VERSION
+	 * @var ToolGate
+	 */
+	private ToolGate $gate;
+
+	/**
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
-	 * @param ToolRegistry $registry The tool registry instance.
+	 * @since NEXT_VERSION Accepts the gate every call passes through; one is built from the registry when omitted.
+	 * @param ToolRegistry  $registry The tool registry instance.
+	 * @param ToolGate|null $gate     Gate that decides whether a call may run.
 	 */
-	public function __construct( private ToolRegistry $registry ) {}
+	public function __construct( private ToolRegistry $registry, ?ToolGate $gate = null ) {
+		$this->gate = $gate ?? new ToolGate( $registry );
+	}
 
 	// -------------------------------------------------------------------------
 	// Dispatch
@@ -37,7 +49,12 @@ class ToolExecutor {
 	/**
 	 * Dispatch a tool call by name.
 	 *
+	 * Every call passes through ToolGate first, whatever the model asked for: the
+	 * tool must exist and be available, the user must hold its capability, and the
+	 * arguments must fit its schema. The tool then runs with the cleaned arguments.
+	 *
 	 * @since 2.3.0 Accepts `$surface`.
+	 * @since NEXT_VERSION Calls are checked by ToolGate before they run.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
@@ -63,7 +80,12 @@ class ToolExecutor {
 			return [ 'error' => 'Unknown tool: ' . $tool_name ];
 		}
 
-		return ( $dispatch[ $tool_name ] )( $args, $user_id );
+		$checked = $this->gate->check( $tool_name, $args, $user_id );
+		if ( isset( $checked['error'] ) ) {
+			return [ 'error' => $checked['error'] ];
+		}
+
+		return ( $dispatch[ $tool_name ] )( $checked['args'], $user_id );
 	}
 
 	// -------------------------------------------------------------------------

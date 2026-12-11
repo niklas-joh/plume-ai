@@ -126,6 +126,37 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+**New features**
+
+* Choose when your AI-written posts go live by scheduling them from the Post Generator or the chat.
+* Ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar.
+* See the proposed changes marked up, refine them with a comment, and accept or reject them without leaving the editor.
+* Choose a style for your site's images, such as watercolour or line art, and every new image follows it in your theme's colours.
+* Preview how an image will look when shared on social media and how your theme crops it, before you add it to a post.
+* Browse your posts as cards on the Images screen, with posts that still need an image shown first.
+* Create images with the AI service connected in WordPress 7.0 or later, and set one up from the Images or Settings screen.
+* See Chat replies appear word by word as they are written, and stop them at any point.
+* Pick up your conversation in the editor sidebar where you left off for each post.
+* See Chat offer to write an SEO title or meta description as a starter suggestion when a post still needs one.
+* Get sharper Chat replies on the free plan with Claude Sonnet, which uses more of your monthly credits per message.
+* See your original SEO title and description alongside the generated suggestions when comparing options.
+* Buy Plume Pro from the Upgrade screen and receive your licence and download by email.
+* See a summary of what Plume has produced for you this month on the dashboard widget and Upgrade page.
+* Generate alt text from your featured image, and see a clear message for any SEO field that could not be saved.
+* Remove a saved API key from Settings at any time.
+* Choose whether to share usage statistics from a prompt on your dashboard, without your site address or your content.
+* Write an image prompt from your post with one click, and keep generated drafts out of the media library until you choose one.
+
+**Bug fixes**
+
+* Keep your site safe when Plume turns AI text into posts, with recent security updates included.
+* See a clear message when the managed service cannot serve your site.
+* Get a clear message when an image service becomes unavailable.
+* Keep your chosen AI model in Chat when you reload the page.
+* Create images using the latest OpenAI and Gemini models.
+
 = 2.3.0 =
 
 **New features**

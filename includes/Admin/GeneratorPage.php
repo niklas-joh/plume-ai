@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Modules\Generator\GeneratorModule;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -74,6 +75,9 @@ class GeneratorPage {
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
 				'flowUrls'      => AdminMenu::flow_urls(),
+				// Same as GeneratorModule::enqueue_assets(), which this localisation overrides.
+				'canSchedule'   => GeneratorModule::can_schedule(),
+				'siteTimezone'  => \wp_timezone_string(),
 			]
 		);
 

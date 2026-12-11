@@ -113,7 +113,7 @@ class GeneratorModule {
 				'creditStatus'  => CreditStatus::for_user(),
 				'flowUrls'      => AdminMenu::flow_urls(),
 				// Hides the schedule choice for a user who may not publish; plan and credits play no part.
-				'canSchedule'   => self::user_can_publish_posts(),
+				'canSchedule'   => self::can_schedule(),
 				'siteTimezone'  => \wp_timezone_string(),
 			]
 		);
@@ -122,10 +122,13 @@ class GeneratorModule {
 	/**
 	 * Whether the current user may publish posts, and so may schedule one.
 	 *
+	 * Used by both screens that localise the Generator's data. It depends only on
+	 * the user's capability, never on plan or credits.
+	 *
 	 * @since NEXT_VERSION
 	 * @return bool
 	 */
-	private static function user_can_publish_posts(): bool {
+	public static function can_schedule(): bool {
 		$caps = PostTypeCaps::resolve( 'post' );
 		return null !== $caps && \current_user_can( $caps['publish'] );
 	}
@@ -257,7 +260,7 @@ class GeneratorModule {
 		$schedule = null;
 		$wanted   = trim( (string) $request->get_param( 'schedule_at' ) );
 		if ( '' !== $wanted ) {
-			if ( ! self::user_can_publish_posts() ) {
+			if ( ! self::can_schedule() ) {
 				return self::error_response( __( 'You are not allowed to publish this content.', 'plume' ), 'rest_cannot_publish', 403 );
 			}
 
@@ -315,21 +318,23 @@ class GeneratorModule {
 			// time has passed would be published at once, which nobody asked for.
 			$outcome      = self::status_for_schedule( $wanted );
 			$status       = $outcome['status'];
-			$post_dates   = $outcome['post_dates'];
 			$missed       = $outcome['missed'];
 			$scheduled_at = $outcome['timestamp'];
 
 			// Create the post, as a draft unless it is scheduled.
-			$post_id = \wp_insert_post(
-				[
-					'post_title'   => \sanitize_text_field( $title ),
-					'post_content' => \wp_kses_post( $content ),
-					'post_status'  => $status,
-					'post_author'  => \get_current_user_id(),
-					'post_type'    => 'post',
-				] + $post_dates,
-				true
-			);
+			$post_data = [
+				'post_title'   => \sanitize_text_field( $title ),
+				'post_content' => \wp_kses_post( $content ),
+				'post_status'  => $status,
+				'post_author'  => \get_current_user_id(),
+				'post_type'    => 'post',
+			];
+			if ( 'future' === $status ) {
+				$post_data['post_date']     = $outcome['post_dates']['post_date'];
+				$post_data['post_date_gmt'] = $outcome['post_dates']['post_date_gmt'];
+			}
+
+			$post_id = \wp_insert_post( $post_data, true );
 
 			if ( \is_wp_error( $post_id ) ) {
 				return self::error_response( $post_id->get_error_message(), 'post_insert_failed', 500 );

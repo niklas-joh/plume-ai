@@ -90,28 +90,24 @@ class PostWriter {
 			return [ 'error' => 'You are not allowed to publish this content.' ];
 		}
 
-		$schedule = [];
+		$post_data = [
+			'post_title'   => $title,
+			'post_content' => $content,
+			'post_status'  => $status,
+			'post_type'    => $post_type,
+			'post_author'  => $user_id,
+		];
+
 		if ( 'future' === $status ) {
 			$parsed = ScheduleDate::parse( $args['post_date'] ?? null );
 			if ( isset( $parsed['error'] ) ) {
 				return [ 'error' => $parsed['error'] ];
 			}
-			$schedule = [
-				'post_date'     => $parsed['post_date'],
-				'post_date_gmt' => $parsed['post_date_gmt'],
-			];
+			$post_data['post_date']     = $parsed['post_date'];
+			$post_data['post_date_gmt'] = $parsed['post_date_gmt'];
 		}
 
-		$post_id = \wp_insert_post(
-			[
-				'post_title'   => $title,
-				'post_content' => $content,
-				'post_status'  => $status,
-				'post_type'    => $post_type,
-				'post_author'  => $user_id,
-			] + $schedule,
-			true
-		);
+		$post_id = \wp_insert_post( $post_data, true );
 
 		if ( \is_wp_error( $post_id ) ) {
 			return [ 'error' => $post_id->get_error_message() ];

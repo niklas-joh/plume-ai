@@ -90,7 +90,7 @@ class ToolGateTest extends IntegrationTestCase {
 	public function test_unknown_tool_is_refused(): void {
 		$result = $this->gate->check( 'delete_everything', [], self::$editor_user_id );
 
-		$this->assertSame( 'unknown_tool', $result['code'] );
+		$this->assertSame( ToolGate::CODE_UNKNOWN_TOOL, $result['code'] );
 		$this->assertStringContainsString( 'delete_everything', $result['error'] );
 	}
 
@@ -103,7 +103,7 @@ class ToolGateTest extends IntegrationTestCase {
 	public function test_user_without_the_capability_is_refused(): void {
 		$result = $this->gate->check( 'get_recent_posts', [], self::$subscriber_user_id );
 
-		$this->assertSame( 'forbidden', $result['code'] );
+		$this->assertSame( ToolGate::CODE_FORBIDDEN, $result['code'] );
 	}
 
 	/**
@@ -129,7 +129,7 @@ class ToolGateTest extends IntegrationTestCase {
 
 		foreach ( [ 'plan_post', 'plan_update', 'submit_post_content', 'generate_seo_meta' ] as $tool ) {
 			$result = $this->gate->check( $tool, [ 'post_id' => 1 ], self::$editor_user_id );
-			$this->assertSame( 'tool_unavailable', $result['code'], $tool );
+			$this->assertSame( ToolGate::CODE_TOOL_UNAVAILABLE, $result['code'], $tool );
 		}
 	}
 
@@ -153,7 +153,7 @@ class ToolGateTest extends IntegrationTestCase {
 				'changes' => 'c',
 			];
 			$result  = $this->gate->check( $name, $args, self::$editor_user_id );
-			$allowed = ! isset( $result['error'] ) || 'tool_unavailable' !== $result['code'];
+			$allowed = ! isset( $result['error'] ) || ToolGate::CODE_TOOL_UNAVAILABLE !== $result['code'];
 			$this->assertSame( in_array( $name, $offered, true ), $allowed, $name );
 		}
 	}
@@ -187,7 +187,7 @@ class ToolGateTest extends IntegrationTestCase {
 
 		$result = $this->gate->check( 'generate_seo_meta', [ 'post_id' => 1 ], self::$editor_user_id );
 
-		$this->assertSame( 'tool_unavailable', $result['code'] );
+		$this->assertSame( ToolGate::CODE_TOOL_UNAVAILABLE, $result['code'] );
 	}
 
 	/**
@@ -199,7 +199,7 @@ class ToolGateTest extends IntegrationTestCase {
 	public function test_missing_required_argument_is_refused(): void {
 		$result = $this->gate->check( 'get_post_content', [], self::$editor_user_id );
 
-		$this->assertSame( 'invalid_arguments', $result['code'] );
+		$this->assertSame( ToolGate::CODE_INVALID_ARGUMENTS, $result['code'] );
 		$this->assertStringContainsString( 'post_id', $result['error'] );
 	}
 
@@ -212,7 +212,7 @@ class ToolGateTest extends IntegrationTestCase {
 	public function test_wrong_type_is_refused(): void {
 		$result = $this->gate->check( 'get_post_content', [ 'post_id' => 'the first one' ], self::$editor_user_id );
 
-		$this->assertSame( 'invalid_arguments', $result['code'] );
+		$this->assertSame( ToolGate::CODE_INVALID_ARGUMENTS, $result['code'] );
 	}
 
 	/**
@@ -232,7 +232,7 @@ class ToolGateTest extends IntegrationTestCase {
 			self::$editor_user_id
 		);
 
-		$this->assertSame( 'invalid_arguments', $result['code'] );
+		$this->assertSame( ToolGate::CODE_INVALID_ARGUMENTS, $result['code'] );
 		$this->assertStringContainsString( 'status', $result['error'] );
 	}
 

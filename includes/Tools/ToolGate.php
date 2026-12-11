@@ -47,6 +47,38 @@ class ToolGate {
 	private const ADVISORY_ARGUMENTS = [ 'analysis' ];
 
 	/**
+	 * Error code returned when the named tool is not in the registry.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const CODE_UNKNOWN_TOOL = 'unknown_tool';
+
+	/**
+	 * Error code returned when the tool exists but is currently unavailable on this site.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const CODE_TOOL_UNAVAILABLE = 'tool_unavailable';
+
+	/**
+	 * Error code returned when the user lacks the required capability.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const CODE_FORBIDDEN = 'forbidden';
+
+	/**
+	 * Error code returned when the arguments do not pass schema validation.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const CODE_INVALID_ARGUMENTS = 'invalid_arguments';
+
+	/**
 	 * Inject the registry that holds the tool definitions and the availability rule.
 	 *
 	 * @since NEXT_VERSION
@@ -69,7 +101,7 @@ class ToolGate {
 		$tool = $this->registry->find( $tool_name );
 		if ( null === $tool ) {
 			return $this->refuse(
-				'unknown_tool',
+				self::CODE_UNKNOWN_TOOL,
 				\sprintf(
 					/* translators: %s: AI tool name, for example "delete_everything". */
 					\__( 'Unknown tool: %s', 'plume' ),
@@ -81,7 +113,7 @@ class ToolGate {
 		$unavailable = $this->registry->unavailable_reason( $tool );
 		if ( null !== $unavailable ) {
 			return $this->refuse(
-				'tool_unavailable',
+				self::CODE_TOOL_UNAVAILABLE,
 				ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF === $unavailable
 					? \__( 'Writing is switched off on this site, so this tool is not available.', 'plume' )
 					: \__( 'This tool is switched off on this site.', 'plume' )
@@ -89,7 +121,7 @@ class ToolGate {
 		}
 
 		if ( ! \user_can( $user_id, $tool->capability ) ) {
-			return $this->refuse( 'forbidden', \__( 'Insufficient permissions.', 'plume' ) );
+			return $this->refuse( self::CODE_FORBIDDEN, \__( 'Insufficient permissions.', 'plume' ) );
 		}
 
 		return $this->validate_arguments( $tool, $args );
@@ -110,7 +142,7 @@ class ToolGate {
 		$valid = \rest_validate_value_from_schema( $args, $schema, 'arguments' );
 		if ( \is_wp_error( $valid ) ) {
 			return $this->refuse(
-				'invalid_arguments',
+				self::CODE_INVALID_ARGUMENTS,
 				\sprintf(
 					/* translators: %s: what is wrong with the tool call, for example "arguments[post_id] is a required property." */
 					\__( 'The tool call was not valid: %s Correct it and call the tool again.', 'plume' ),

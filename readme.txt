@@ -131,7 +131,8 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 **New features**
 
 * Choose when your AI-written posts go live by scheduling them from the Post Generator or the chat.
-* Ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, see the changes marked up, refine them with a comment, and accept or reject them without leaving the editor.
+* Ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar.
+* See the proposed changes marked up, refine them with a comment, and accept or reject them without leaving the editor.
 * Choose a style for your site's images, such as watercolour or line art, and every new image follows it in your theme's colours.
 * Preview how an image will look when shared on social media and how your theme crops it, before you add it to a post.
 * Browse your posts as cards on the Images screen, with posts that still need an image shown first.

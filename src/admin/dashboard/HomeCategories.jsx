@@ -65,7 +65,8 @@ function HomeAction( { action } ) {
 			aria-describedby={ action.description ? descId : undefined }
 			onClick={ () =>
 				// Same trigger as the briefing: a new value would be a Worker schema change.
-				// Clicks with step "seo" or "generator" cannot be told from briefing clicks.
+				// Clicks with step "seo" or "generator" cannot be told from briefing clicks;
+				// a "directory" trigger is a follow up for the next Worker schema change.
 				recordNextStepClick(
 					SURFACE_ADMIN_DASHBOARD,
 					step,
@@ -111,12 +112,12 @@ function HomeAction( { action } ) {
  *     actions={ window.plumeDashboard.homeActions.actions }
  * />
  */
-export default function HomeCategories( { categories = [], actions = [] } ) {
+export default function HomeCategories( { categories, actions } ) {
 	const headingId = useId();
-	const groups = categories
+	const groups = ( categories ?? [] )
 		.map( ( category ) => ( {
 			...category,
-			items: actions.filter(
+			items: ( actions ?? [] ).filter(
 				( action ) =>
 					action.category === category.id && isSafeHref( action.url )
 			),

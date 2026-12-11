@@ -113,7 +113,9 @@ describe( 'HomeCategories', () => {
 		[ 'a protocol relative URL', '//evil.example', false ],
 		[ 'a backslash form', '/\\evil.example', false ],
 		[ 'a tab form', '/\t/evil.example', false ],
+		[ 'a newline form', '/\n/evil.example', false ],
 		[ 'a script URL', 'javascript:alert(1)', false ],
+		[ 'a data URL', 'data:text/html,x', false ],
 		[ 'a bare path', 'admin.php?page=x', false ],
 		[ 'a missing URL', undefined, false ],
 	] )( 'handles %s', ( _label, url, kept ) => {
@@ -123,6 +125,22 @@ describe( 'HomeCategories', () => {
 		expect( container.querySelectorAll( 'h3' ) ).toHaveLength(
 			kept ? 1 : 0
 		);
+	} );
+
+	it.each( [
+		[ 'pen-line', 'pen-line' ],
+		[ 'refresh-cw', 'refresh-cw' ],
+		[ 'search', 'search' ],
+		[ 'list-checks', 'list-checks' ],
+		[ 'image-plus', 'image-plus' ],
+		[ 'constructor', 'sparkles' ],
+	] )( 'draws the %s icon as %s', ( icon, drawn ) => {
+		render( only( { icon } ) );
+		expect(
+			links()[ 0 ]
+				.querySelector( '.plume-home-action__icon svg' )
+				.getAttribute( 'class' )
+		).toContain( `lucide-${ drawn }` );
 	} );
 
 	it( 'draws an icon and a chevron, with a fallback for an unknown icon key', () => {
@@ -137,7 +155,11 @@ describe( 'HomeCategories', () => {
 	} );
 
 	it.each( [
+		[ 'generator', 'generator' ],
+		[ 'open_editor', 'open_editor' ],
+		[ 'seo', 'seo' ],
 		[ 'seo_list', 'seo_list' ],
+		[ 'images', 'images' ],
 		[ 'made_up', 'generic' ],
 	] )( 'records a click with step %s as %s', ( step, expected ) => {
 		render( only( { step } ) );

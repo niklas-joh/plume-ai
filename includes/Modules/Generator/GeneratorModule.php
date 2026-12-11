@@ -278,7 +278,7 @@ class GeneratorModule {
 
 			$schedule = ScheduleDate::parse( $wanted );
 			if ( isset( $schedule['error'] ) ) {
-				return self::error_response( $schedule['error'], 'invalid_schedule', 400 );
+				return self::error_response( $schedule['error'], 'rest_invalid_param', 400 );
 			}
 		}
 

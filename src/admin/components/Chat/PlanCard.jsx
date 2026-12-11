@@ -74,7 +74,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 	const [ isExecuting, setIsExecuting ] = useState( false );
 	const [ editUrl, setEditUrl ] = useState( null );
 	const [ postId, setPostId ] = useState( null );
-	const [ doneStatus, setDoneStatus ] = useState( null );
+	const [ resultStatus, setResultStatus ] = useState( null );
 	const [ error, setError ] = useState( null );
 
 	async function handleConfirm() {
@@ -102,7 +102,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 			} );
 			setEditUrl( result.edit_url );
 			setPostId( result.post_id );
-			setDoneStatus( result.status ?? null );
+			setResultStatus( result.status ?? null );
 		} catch ( err ) {
 			setError(
 				err?.message ??
@@ -133,7 +133,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 		return (
 			<div className="plume-plan-card plume-plan-card--done">
 				<span className="plume-plan-card__done-text">
-					{ doneStatus === 'future'
+					{ resultStatus === 'future'
 						? sprintf(
 								/* translators: %s: the date and time the post will be published, in the site's time zone. */
 								__( 'Post scheduled for %s.', 'plume' ),

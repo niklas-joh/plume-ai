@@ -58,6 +58,18 @@ class GeneratorModule {
 	private const REQUEST_TIMEOUT = 120;
 
 	/**
+	 * Seconds of grace time kept for content generation before re-validating the schedule.
+	 *
+	 * Writing a post can take up to two minutes. This shorter lead is used when
+	 * re-checking after the provider responds, so a time only just missed does not
+	 * silently become an immediate publish.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const SCHEDULE_GENERATION_GRACE_PERIOD = 60;
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -157,7 +169,7 @@ class GeneratorModule {
 			return $draft;
 		}
 
-		$again = ScheduleDate::parse( $wanted, $now, 60 );
+		$again = ScheduleDate::parse( $wanted, $now, self::SCHEDULE_GENERATION_GRACE_PERIOD );
 		if ( isset( $again['error'] ) ) {
 			return [ 'missed' => true ] + $draft;
 		}

@@ -118,6 +118,16 @@ class ToolRegistry {
 	}
 
 	/**
+	 * Return all registered tool definitions.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ToolDefinition[]
+	 */
+	public function get_all(): array {
+		return $this->tools;
+	}
+
+	/**
 	 * Find a registered tool by name.
 	 *
 	 * @since NEXT_VERSION

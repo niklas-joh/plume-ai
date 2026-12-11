@@ -144,13 +144,14 @@ class ToolGateTest extends IntegrationTestCase {
 
 		$offered = array_column( $this->registry->get_for_provider( 'claude' ), 'name' );
 
-		foreach ( [ 'chat_response', 'get_recent_posts', 'get_post_content', 'search_posts', 'get_pages', 'get_site_info', 'plan_post', 'plan_update', 'submit_post_content', 'generate_seo_meta' ] as $name ) {
+		foreach ( array_map( fn( $t ) => $t->name, $this->registry->get_all() ) as $name ) {
 			$args    = [
 				'post_id' => 1,
 				'query'   => 'x',
 				'title'   => 't',
 				'content' => 'c',
 				'changes' => 'c',
+				'message' => 'm',
 			];
 			$result  = $this->gate->check( $name, $args, self::$editor_user_id );
 			$allowed = ! isset( $result['error'] ) || ToolGate::CODE_TOOL_UNAVAILABLE !== $result['code'];

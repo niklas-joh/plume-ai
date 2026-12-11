@@ -575,6 +575,7 @@ class PostWriterTest extends TestCase {
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'get_edit_post_link' )->justReturn( 'http://example.com/edit/42' );
 		Functions\when( '__' )->alias( static fn( string $text ) => $text );
+		Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
 		Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
 	}
 

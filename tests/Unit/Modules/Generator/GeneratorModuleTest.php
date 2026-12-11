@@ -344,6 +344,7 @@ class GeneratorModuleTest extends TestCase {
     public function test_handle_generate_refuses_a_bad_schedule_before_calling_the_provider(): void {
         $this->stub_managed_proxy( 200, [] );
         $this->stub_publish_capability( true );
+        Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
         Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
         Functions\expect( 'wp_remote_post' )->never();
 
@@ -364,6 +365,7 @@ class GeneratorModuleTest extends TestCase {
      */
     public function test_status_for_schedule_saves_a_future_time_as_scheduled(): void {
         Functions\when( '__' )->alias( fn( $s ) => $s );
+        Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
         Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
 
         $now    = 1796904000; // 2026-12-10 12:00 UTC.
@@ -383,6 +385,7 @@ class GeneratorModuleTest extends TestCase {
      */
     public function test_status_for_schedule_falls_back_to_a_draft_when_the_time_has_passed(): void {
         Functions\when( '__' )->alias( fn( $s ) => $s );
+        Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
         Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'UTC' ) );
 
         // Chosen 10 minutes ahead, but the post took 11 minutes to write.

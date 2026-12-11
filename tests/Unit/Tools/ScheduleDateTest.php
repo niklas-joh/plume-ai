@@ -17,6 +17,7 @@ class ScheduleDateTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( '__' )->alias( static fn( string $text ) => $text );
+		Functions\when( '_n' )->alias( static fn( string $single, string $plural, int $number ) => 1 === $number ? $single : $plural );
 		// Luxembourg is UTC+1 in winter and UTC+2 in summer.
 		Functions\when( 'wp_timezone' )->alias( static fn(): \DateTimeZone => new \DateTimeZone( 'Europe/Luxembourg' ) );
 	}

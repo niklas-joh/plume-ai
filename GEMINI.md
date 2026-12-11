@@ -52,7 +52,7 @@ To wipe everything manually (user only): `bin/clean-artifacts.sh` — never call
 ### What is NOT a transient artifact
 
 - Agent role files (`.agents/roles/`) — version controlled
-- Shared standards (`.agents/_shared/`) — version controlled
+- Shared standards (`.claude/standards/`) — version controlled
 - State files (`/state/current-task.yml`) — gitignored, dedicated path
 - Plans (`plans/`) — gitignored, dedicated path
 - Production code — always in `wp-content/`
@@ -384,7 +384,7 @@ Before writing any custom PHP or CSS for UI needs, always check:
 3. Is there a block variation or pattern? → Use it
 4. Only then: write custom code
 
-See `.agents/profiles/wordpress/_shared/block-reference.md` for the full decision tree.
+See `.claude/standards/block-reference.md` for the full decision tree.
 
 ---
 
@@ -393,10 +393,10 @@ See `.agents/profiles/wordpress/_shared/block-reference.md` for the full decisio
 | Purpose                            | Location                                        |
 |------------------------------------|-------------------------------------------------|
 | Agent role definitions             | `.agents/profiles/wordpress/roles/`             |
-| WordPress shared standards         | `.agents/profiles/wordpress/_shared/`           |
+| WordPress shared standards         | `.claude/standards/`           |
 | WordPress workflow guides          | `.agents/profiles/wordpress/workflows/`         |
 | Core skills (brainstorming, TDD…)  | `.agents/_core/skills/`                         |
-| Core shared standards              | `.agents/_core/_shared/`                        |
+| Core shared standards              | `.claude/standards/`                        |
 | Implementation plans               | `plans/`                                        |
 | Screenshots & visual artifacts     | `.artifacts/screenshots/`                       |
 | Reports & comparison files         | `.artifacts/reports/`                           |

@@ -35,3 +35,12 @@
 .claude/personas/retro.md
 .claude/personas/security-reviewer.md
 .claude/rules/autonomy-policy.md
+.claude/standards/accessibility-checklist.md
+.claude/standards/block-reference.md
+.claude/standards/coding-conventions.md
+.claude/standards/database-access.md
+.claude/standards/file-hygiene.md
+.claude/standards/lessons-learned.md
+.claude/standards/performance-checklist.md
+.claude/standards/security-checklist.md
+.claude/standards/wordpress-standards.md

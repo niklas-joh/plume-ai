@@ -66,7 +66,19 @@ final class ScheduleDate {
 		}
 
 		if ( $local->getTimestamp() < $now + $lead ) {
-			return [ 'error' => \__( 'Choose a date and time at least five minutes in the future.', 'plume' ) ];
+			$minutes = (int) ceil( $lead / 60 );
+			return [
+				'error' => \sprintf(
+					/* translators: %d: minimum number of minutes in the future */
+					\_n(
+						'Choose a date and time at least %d minute in the future.',
+						'Choose a date and time at least %d minutes in the future.',
+						$minutes,
+						'plume'
+					),
+					$minutes
+				),
+			];
 		}
 
 		return [

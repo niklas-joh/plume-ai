@@ -46,10 +46,21 @@ permissions:
   contents: read
 
 jobs:
+  # The one place that keeps this workflow on main. Both jobs below wait for it, so a run from
+  # another branch fails here, loudly, before any tag code runs or any secret is read.
+  guard:
+    name: Only from main
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::The Pro upload only runs from main (this run is on ${GITHUB_REF})."; exit 1; }
+
   # Only for a manual run with a tag: build the zip from that tag. It holds no secrets and
   # no environment. The zip is checked again by freemius-upload.sh before anything is sent.
   build:
     name: Rebuild the Pro zip from a release tag
+    needs: guard
     if: ${{ inputs.tag != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -68,7 +79,6 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::The Pro upload only runs from main (this run is on ${GITHUB_REF})."; exit 1; }
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v2.4.0."; exit 1; }
           git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null || { echo "::error::Tag ${TAG} does not exist."; exit 1; }
           # Compare with main as it is NOW, not with the commit this run started from: when
@@ -108,7 +118,7 @@ jobs:
 
   upload:
     name: Upload to Freemius and release
-    needs: build
+    needs: [guard, build]
     # A convenience guard: a workflow file on another branch could leave it out. What really
     # keeps the token on main is the `freemius` environment's "Deployment branches and
     # tags" rule, which must allow main only (RELEASING.md, "Plume Pro zip").
@@ -119,6 +129,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: freemius
+    env:
+      # A zip built from a tag has its own artifact name, so it never clashes with the
+      # `plume-pro-zip` that release.yml may hold in the same run.
+      ARTIFACT: ${{ inputs.tag != '' && 'plume-pro-zip-from-tag' || 'plume-pro-zip' }}
     permissions:
       contents: read
       actions: read
@@ -129,10 +143,6 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Only from main
-        run: |
-          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::The Pro upload only runs from main (this run is on ${GITHUB_REF})."; exit 1; }
-
       - name: Find the release run
         id: run
         env:
@@ -141,7 +151,6 @@ jobs:
           # The zip is in this very run: made by release.yml's own job, or by the build job above.
           USE_THIS_RUN: ${{ inputs.tag != '' }}
           THIS_RUN: ${{ github.run_id }}
-          ARTIFACT: ${{ inputs.tag != '' && 'plume-pro-zip-from-tag' || 'plume-pro-zip' }}
         run: |
           set -euo pipefail
           if [[ -n "$RUN_ID" && ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
@@ -181,7 +190,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN: ${{ steps.run.outputs.id }}
-          ARTIFACT: ${{ inputs.tag != '' && 'plume-pro-zip-from-tag' || 'plume-pro-zip' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pro"
@@ -199,14 +207,16 @@ jobs:
           zip=$(find "$ZIP_DIR" -type f -name 'plume-pro-*.zip')
           # The script is safe to repeat (it finds a version that is already there), so a
           # flaky network or API answer gets two more tries before this fails the run.
-          for attempt in 1 2 3; do
+          ATTEMPTS=3
+          RETRY_DELAY=60
+          for attempt in $(seq 1 "$ATTEMPTS"); do
             if bash .github/scripts/freemius-upload.sh "$zip"; then
               exit 0
             fi
-            if [[ "$attempt" -lt 3 ]]; then
-              echo "::warning::Freemius upload attempt ${attempt} of 3 failed. Trying again in 60 seconds."
-              sleep 60
+            if [[ "$attempt" -lt "$ATTEMPTS" ]]; then
+              echo "::warning::Freemius upload attempt ${attempt} of ${ATTEMPTS} failed. Trying again in ${RETRY_DELAY} seconds."
+              sleep "$RETRY_DELAY"
             fi
           done
-          echo "::error::The Freemius upload failed 3 times."
+          echo "::error::The Freemius upload failed ${ATTEMPTS} times."
           exit 1

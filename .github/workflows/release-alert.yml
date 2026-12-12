@@ -37,6 +37,8 @@ jobs:
       RUN_URL: ${{ github.event.workflow_run.html_url }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      # Assumes the repository belongs to a person. If it moves to an organisation, this would
+      # mention and assign the organisation instead, so change it to a person's login then.
       OWNER: ${{ github.repository_owner }}
       SLACK_WEBHOOK: ${{ secrets.RELEASE_ALERT_SLACK_WEBHOOK }}
     steps:

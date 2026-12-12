@@ -115,6 +115,10 @@ class ToolGateTest extends IntegrationTestCase {
 	 * is caught only if it declares more than `read`; a tool declaring `read` is open to
 	 * every logged-in user by design.
 	 *
+	 * Empty args (`[]`) are intentional: the gate checks the capability before it validates
+	 * arguments, so a subscriber is refused for insufficient permissions before missing
+	 * required arguments are ever evaluated.
+	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */

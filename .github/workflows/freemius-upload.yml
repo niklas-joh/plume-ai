@@ -1,25 +1,38 @@
 name: Upload Pro zip to Freemius
 
-# Starts by itself when a Release run finishes (release.yml, Friday schedule or manual run).
-# If that release published a version, it uploads the Plume Pro zip to Freemius and sets
-# it to Released, so licence holders get it. No release, no zip, nothing to do.
+# Called by release.yml as a job of the same run, after semantic-release has made a new
+# version. It uploads the Plume Pro zip to Freemius and sets it to Released, so licence
+# holders get it. Because it is part of the Release run, a failure here turns that run red
+# and holds back the WordPress.org publish (release.yml, "publish-release"), so the two
+# stores cannot drift apart without the run, and the alert issue, saying so.
 #
 # To hold a version back, set the repository variable FREEMIUS_AUTO_RELEASE to false: the
 # zip is still uploaded but stays pending until released in the Freemius dashboard.
-# A manual run is still possible (Actions, Run workflow) if a scheduled one failed.
+# A manual run is still possible (Actions, Run workflow):
+#   - tag: rebuild the Pro zip from a release tag (for example v2.4.0) and upload that.
+#     Use it when a release run failed before it kept the zip.
+#   - run_id: take the zip from an earlier release.yml run.
+#   - neither: take the zip from the latest successful release.yml run that made one.
 #
-# It reads the zip that release.yml already built (the 30 day `plume-pro-zip` artifact)
-# and never starts a release itself. The job runs in the `freemius` environment because
+# It reads the zip that release.yml already built (the 30 day `plume-pro-zip` artifact),
+# or builds one from the tag, and never starts a release itself. The job runs in the `freemius` environment because
 # that is where FREEMIUS_DEPLOY_TOKEN lives. For an unattended run the environment must
 # have no required reviewer, and should allow deployments from main only.
 # Policy: RELEASING.md, "Plume Pro zip".
 
 on:
-  workflow_run:
-    workflows: ['Release']
-    types: [completed]
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag to build the Pro zip from and upload (the normal case)'
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
+      tag:
+        description: 'Rebuild the Pro zip from this release tag (for example v2.4.0) and upload it'
+        required: false
+        type: string
       run_id:
         description: 'release.yml run to take the zip from (leave empty for the latest one that made a Pro zip)'
         required: false
@@ -33,22 +46,93 @@ permissions:
   contents: read
 
 jobs:
+  # The one place that keeps this workflow on main. Both jobs below wait for it, so a run from
+  # another branch fails here, loudly, before any tag code runs or any secret is read.
+  guard:
+    name: Only from main
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::The Pro upload only runs from main (this run is on ${GITHUB_REF})."; exit 1; }
+
+  # Only for a manual run with a tag: build the zip from that tag. It holds no secrets and
+  # no environment. The zip is checked again by freemius-upload.sh before anything is sent.
+  build:
+    name: Rebuild the Pro zip from a release tag
+    needs: guard
+    if: ${{ inputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Check the tag and switch to it
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v2.4.0."; exit 1; }
+          git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null || { echo "::error::Tag ${TAG} does not exist."; exit 1; }
+          # Compare with main as it is NOW, not with the commit this run started from: when
+          # release.yml calls this, the tag was made during the run, on a commit after it.
+          git fetch --no-tags --quiet origin main
+          git merge-base --is-ancestor "refs/tags/${TAG}" FETCH_HEAD || { echo "::error::Tag ${TAG} is not on main."; exit 1; }
+          git checkout --detach "refs/tags/${TAG}"
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+
+      - name: Build the Pro zip
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          ./bin/build-pro.sh --version "${TAG#v}" --skip-build
+          ls -l dist-pro
+
+      - name: Keep the Pro zip as a workflow artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          # A different name from release.yml's own `plume-pro-zip`, which the same run may hold.
+          name: plume-pro-zip-from-tag
+          path: dist-pro/plume-pro-*.zip
+          retention-days: 30
+          if-no-files-found: error
+
   upload:
     name: Upload to Freemius and release
+    needs: [guard, build]
     # A convenience guard: a workflow file on another branch could leave it out. What really
     # keeps the token on main is the `freemius` environment's "Deployment branches and
     # tags" rule, which must allow main only (RELEASING.md, "Plume Pro zip").
-    if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run'
-        && github.event.workflow_run.conclusion == 'success'
-        && github.event.workflow_run.head_branch == 'main'
-        && github.event.workflow_run.head_repository.full_name == github.repository
-        && contains(fromJSON('["schedule","workflow_dispatch"]'), github.event.workflow_run.event)
-        && github.event.workflow_run.path == '.github/workflows/release.yml')
+    # The build job is skipped unless a tag was given, which is fine; a failed build is not.
+    # Never skipped because of the branch: a run off main fails in its first step instead, so a
+    # caller can never read a skipped upload as a finished one.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: freemius
+    env:
+      # A zip built from a tag has its own artifact name, so it never clashes with the
+      # `plume-pro-zip` that release.yml may hold in the same run.
+      ARTIFACT: ${{ inputs.tag != '' && 'plume-pro-zip-from-tag' || 'plume-pro-zip' }}
     permissions:
       contents: read
       actions: read
@@ -64,15 +148,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
-          TRIGGERING_RUN: ${{ github.event.workflow_run.id }}
+          # The zip is in this very run: made by release.yml's own job, or by the build job above.
+          USE_THIS_RUN: ${{ inputs.tag != '' }}
+          THIS_RUN: ${{ github.run_id }}
         run: |
           set -euo pipefail
           if [[ -n "$RUN_ID" && ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
             echo "::error::run_id must be a number."
             exit 1
           fi
-          if [[ -n "$TRIGGERING_RUN" ]]; then
-            candidates="$TRIGGERING_RUN"
+          if [[ "$USE_THIS_RUN" == "true" ]]; then
+            candidates="$THIS_RUN"
           elif [[ -n "$RUN_ID" ]]; then
             candidates="$RUN_ID"
           else
@@ -80,10 +166,16 @@ jobs:
           fi
           for id in $candidates; do
             run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}")
-            # Only a successful release.yml run on main may supply the zip.
-            ok=$(jq -r --arg repo "$GITHUB_REPOSITORY" '(.path == ".github/workflows/release.yml") and (.head_branch == "main") and (.head_repository.full_name == $repo) and (.conclusion == "success")' <<< "$run")
-            [[ "$ok" == "true" ]] || { echo "Skipping run ${id}: not a successful release.yml run on main."; continue; }
-            has=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts?name=plume-pro-zip" --jq '[.artifacts[] | select(.expired == false)] | length')
+            # Only a successful release.yml run on main may supply the zip, or this very run
+            # while it is still going (release.yml calling this workflow, or the build job).
+            ok=$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg this "$THIS_RUN" --arg id "$id" '
+              (.head_branch == "main") and (.head_repository.full_name == $repo) and (
+                ((.path == ".github/workflows/release.yml") and (.conclusion == "success"))
+                or (($id == $this) and (.status == "in_progress")
+                    and (.path == ".github/workflows/release.yml" or .path == ".github/workflows/freemius-upload.yml"))
+              )' <<< "$run")
+            [[ "$ok" == "true" ]] || { echo "Skipping run ${id}: not a usable release.yml run on main."; continue; }
+            has=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts?name=${ARTIFACT}" --jq '[.artifacts[] | select(.expired == false)] | length')
             if [[ "$has" -ge 1 ]]; then
               echo "Using release run ${id}."
               echo "id=${id}" >> "$GITHUB_OUTPUT"
@@ -91,30 +183,40 @@ jobs:
             fi
             echo "Run ${id} has no live plume-pro-zip artifact."
           done
-          if [[ -n "$TRIGGERING_RUN" ]]; then
-            # The normal case on most Fridays: the release found nothing to publish.
-            echo "::notice::Release run ${TRIGGERING_RUN} made no Pro zip (no new version was published). Nothing to upload."
-            exit 0
-          fi
-          echo "::error::No release run with a Pro zip was found. Artifacts expire after 30 days, and a release only makes a zip when it publishes a version."
+          echo "::error::No run with a Pro zip was found. Artifacts expire after 30 days. To make one, run this workflow with a tag, for example v2.4.0."
           exit 1
 
       - name: Download the Pro zip
-        if: steps.run.outputs.id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN: ${{ steps.run.outputs.id }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pro"
-          gh run download "$RELEASE_RUN" --repo "$GITHUB_REPOSITORY" --name plume-pro-zip --dir "$RUNNER_TEMP/pro"
+          gh run download "$RELEASE_RUN" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$RUNNER_TEMP/pro"
           ls -l "$RUNNER_TEMP/pro"
           test "$(find "$RUNNER_TEMP/pro" -type f | wc -l)" -eq 1
 
       - name: Upload and release
-        if: steps.run.outputs.id != ''
         env:
           FREEMIUS_DEPLOY_TOKEN: ${{ secrets.FREEMIUS_DEPLOY_TOKEN }}
           FREEMIUS_AUTO_RELEASE: ${{ vars.FREEMIUS_AUTO_RELEASE }}
           ZIP_DIR: ${{ runner.temp }}/pro
-        run: bash .github/scripts/freemius-upload.sh "$(find "$ZIP_DIR" -type f -name 'plume-pro-*.zip')"
+        run: |
+          set -uo pipefail
+          zip=$(find "$ZIP_DIR" -type f -name 'plume-pro-*.zip')
+          # The script is safe to repeat (it finds a version that is already there), so a
+          # flaky network or API answer gets two more tries before this fails the run.
+          ATTEMPTS=3
+          RETRY_DELAY=60
+          for attempt in $(seq 1 "$ATTEMPTS"); do
+            if bash .github/scripts/freemius-upload.sh "$zip"; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt "$ATTEMPTS" ]]; then
+              echo "::warning::Freemius upload attempt ${attempt} of ${ATTEMPTS} failed. Trying again in ${RETRY_DELAY} seconds."
+              sleep "$RETRY_DELAY"
+            fi
+          done
+          echo "::error::The Freemius upload failed ${ATTEMPTS} times."
+          exit 1

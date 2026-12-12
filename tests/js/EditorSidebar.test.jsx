@@ -65,9 +65,6 @@ jest.mock( '../../src/editor/components/MiniChat', () => {
 		return <div className="stub-mini-chat" />;
 	};
 } );
-jest.mock( '../../src/editor/components/BlockActions', () => () => (
-	<div className="stub-block-actions" />
-) );
 jest.mock( '../../src/editor/components/SeoPanel', () => () => (
 	<div className="stub-seo-panel" />
 ) );
@@ -133,7 +130,7 @@ describe( 'EditorSidebar', () => {
 			'[data-testid="sidebar"] > .plume-editor-sidebar'
 		);
 		expect( wrapper ).not.toBeNull();
-		[ 'stub-mini-chat', 'stub-block-actions', 'stub-seo-panel' ].forEach(
+		[ 'stub-mini-chat', 'stub-seo-panel' ].forEach(
 			( cls ) => {
 				expect( wrapper.querySelector( `.${ cls }` ) ).not.toBeNull();
 			}

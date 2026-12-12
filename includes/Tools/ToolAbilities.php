@@ -171,6 +171,8 @@ final class ToolAbilities {
 		$tool       = (string) $definition['name'];
 		$capability = (string) $definition['capability'];
 		$parameters = $definition['parameters'];
+		$writes     = (bool) $definition['writes'];
+		$module     = isset( $definition['module'] ) ? (string) $definition['module'] : null;
 
 		return [
 			'label'               => $definition['label'],
@@ -186,7 +188,7 @@ final class ToolAbilities {
 				'properties' => $definition['output'],
 			],
 			'execute_callback'    => static fn( $input = null ) => ToolCall::executor()->run( $tool, (array) $input, ToolCall::user_id(), ToolCall::surface() ),
-			'permission_callback' => static fn(): bool => self::permitted( $tool, $capability ),
+			'permission_callback' => static fn(): bool => self::permitted( $capability, $writes, $module ),
 			'meta'                => [
 				'annotations'  => [
 					'readonly'    => ! $definition['writes'],
@@ -209,16 +211,26 @@ final class ToolAbilities {
 	 * The permission rule of every Plume ability.
 	 *
 	 * The user the call runs as holds the tool's capability, and the site has not switched the
-	 * tool off (write tools off, module off). Both halves live here so any caller of the
-	 * ability is held to them, not only the chat.
+	 * tool off (write tools off, module off). Flags are passed in from the definition so this
+	 * check never rebuilds the registry.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $tool       Tool name.
-	 * @param string $capability Capability the tool needs.
+	 * @param string      $capability Capability the tool needs.
+	 * @param bool        $writes     Whether the tool requires write-tools to be enabled.
+	 * @param string|null $module     Module slug the tool belongs to, or null for no module check.
 	 * @return bool
 	 */
-	private static function permitted( string $tool, string $capability ): bool {
-		return \user_can( ToolCall::user_id(), $capability ) && ( new ToolRegistry() )->is_available( $tool );
+	private static function permitted( string $capability, bool $writes, ?string $module ): bool {
+		if ( ! \user_can( ToolCall::user_id(), $capability ) ) {
+			return false;
+		}
+		if ( $writes && ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+			return false;
+		}
+		if ( null !== $module && ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( $module ) ) {
+			return false;
+		}
+		return true;
 	}
 
 	/**
@@ -562,6 +574,7 @@ final class ToolAbilities {
 				'reversible'      => false,
 				'personal_data'   => true,
 				'untrusted_input' => true,
+				'module'          => 'seo',
 				'output'          => [
 					'post_id' => [ 'type' => 'integer' ],
 					'error'   => [ 'type' => 'string' ],

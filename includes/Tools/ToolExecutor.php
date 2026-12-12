@@ -70,8 +70,19 @@ class ToolExecutor {
 			return [ 'error' => $checked['error'] ];
 		}
 
+		// The gate has refused an unknown tool already; this keeps a gate that lets one through from reaching null.
 		$ability = $this->registry->ability( $tool_name );
-		$result  = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		if ( null === $ability ) {
+			return [
+				'error' => \sprintf(
+					/* translators: %s: AI tool name, for example "delete_everything". */
+					\__( 'Unknown tool: %s', 'plume' ),
+					$tool_name
+				),
+			];
+		}
+
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}

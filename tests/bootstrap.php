@@ -22,6 +22,7 @@ require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 // has instrumented, so load it first and Functions\expect() still works on them.
 require_once dirname( __DIR__ ) . '/vendor/antecedent/patchwork/Patchwork.php';
 require_once __DIR__ . '/Helpers/wp-function-stubs.php';
+require_once __DIR__ . '/Helpers/wp-abilities-stubs.php';
 
 // Public website, as in plume.php (PrivacyPolicy::POLICY_URL and Utm need it).
 if ( ! defined( 'PLUME_WEBSITE_URL' ) ) {

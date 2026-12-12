@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  1. The tool exists.
  *  2. The tool is available on this site now (write tools on, module on). This is the
  *     same rule that decides which tools are offered, see ToolRegistry::unavailable_reason().
- *  3. The user holds the capability the tool declares.
+ *  3. The user holds the capability the tool declares, checked by the tool's ability.
  *  4. The arguments fit the tool's own schema. Core's REST validator checks types, enums
  *     and required fields; numbers outside a declared minimum or maximum are brought back
  *     into range, which is what the tools always did.
@@ -33,18 +33,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @since 2.4.0
  */
 class ToolGate {
-
-	/**
-	 * Arguments that are asked of the model but never required of it.
-	 *
-	 * `analysis` is the sentence shown in the chat bubble. The chat loop already covers
-	 * a call that leaves it out with a standard message, so refusing the call would
-	 * discard a plan that is otherwise complete.
-	 *
-	 * @since 2.4.0
-	 * @var string[]
-	 */
-	private const ADVISORY_ARGUMENTS = [ 'analysis' ];
 
 	/**
 	 * Error code returned when the named tool is not in the registry.
@@ -123,7 +111,9 @@ class ToolGate {
 			);
 		}
 
-		if ( ! \user_can( $user_id, $tool->capability ) ) {
+		// The ability owns the permission rule, so the chat and any other caller are held to the same one.
+		$ability = $this->registry->ability( $tool_name );
+		if ( null === $ability || true !== ToolCall::as_user( $user_id, static fn() => $ability->check_permissions( $args ) ) ) {
 			return $this->refuse( self::CODE_FORBIDDEN, \__( 'Insufficient permissions.', 'plume' ) );
 		}
 
@@ -176,7 +166,7 @@ class ToolGate {
 	private function normalise_schema( array $schema ): array {
 		$schema['type']       = 'object';
 		$schema['properties'] = (array) ( $schema['properties'] ?? [] );
-		$schema['required']   = \array_values( \array_diff( (array) ( $schema['required'] ?? [] ), self::ADVISORY_ARGUMENTS ) );
+		$schema['required']   = \array_values( \array_diff( (array) ( $schema['required'] ?? [] ), ToolRegistry::ADVISORY_ARGUMENTS ) );
 		return $schema;
 	}
 

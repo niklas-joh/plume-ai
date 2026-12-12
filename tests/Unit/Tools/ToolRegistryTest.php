@@ -68,6 +68,64 @@ class ToolRegistryTest extends TestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// Read from abilities
+	// -------------------------------------------------------------------------
+
+	public function test_every_tool_is_found_with_its_ability(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$registry = new ToolRegistry();
+
+		$this->assertCount( 10, $registry->get_all() );
+		foreach ( $registry->get_all() as $tool ) {
+			$this->assertInstanceOf( \WP_Ability::class, $registry->ability( $tool->name ), $tool->name );
+		}
+		$this->assertNull( $registry->ability( 'delete_everything' ) );
+	}
+
+	public function test_capability_and_write_flag_come_from_the_ability(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$registry = new ToolRegistry();
+
+		$this->assertSame( 'read', $registry->find( 'get_site_info' )->capability );
+		$this->assertFalse( $registry->find( 'get_site_info' )->requires_write_tools );
+		$this->assertTrue( $registry->find( 'plan_post' )->requires_write_tools );
+	}
+
+	public function test_is_available_follows_the_write_setting(): void {
+		$this->stub_write_tools( false );
+		$this->stub_apply_filters_passthrough();
+
+		$registry = new ToolRegistry();
+
+		$this->assertTrue( $registry->is_available( 'get_site_info' ) );
+		$this->assertFalse( $registry->is_available( 'plan_post' ) );
+		$this->assertFalse( $registry->is_available( 'delete_everything' ) );
+	}
+
+	public function test_the_model_still_sees_analysis_as_required_first(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
+
+		$this->assertSame( [ 'analysis', 'title', 'content' ], $tools['plan_post']['parameters']['required'] );
+		$this->assertSame( [ 'analysis', 'post_id', 'changes' ], $tools['plan_update']['parameters']['required'] );
+	}
+
+	public function test_get_site_info_has_no_properties_and_encodes_as_an_object(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
+
+		$this->assertStringContainsString( '"properties":{}', (string) json_encode( $tools['get_site_info']['parameters'] ) );
+	}
+
+	// -------------------------------------------------------------------------
 	// Write-tools filtering
 	// -------------------------------------------------------------------------
 

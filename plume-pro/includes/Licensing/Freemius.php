@@ -77,7 +77,41 @@ final class Freemius {
 	 */
 	public static function instance(): ?\Freemius {
 		if ( null === self::$instance && self::is_configured() && function_exists( 'fs_dynamic_init' ) ) {
-			self::$instance = fs_dynamic_init( self::config() );
+			self::expose_secret_key();
+			// The settings are written directly in this call, never passed in as a variable:
+			// Freemius reads the call when the zip is deployed and rejects anything else
+			// ("fs_dynamic_init must be used with associative array with SDK params").
+			// Only the Account page is shown (no Contact, Support, Pricing or Add-ons pages),
+			// and the SDK's own menu items sit under the Plume AI menu.
+			self::$instance = fs_dynamic_init(
+				[
+					'id'               => self::product_id(),
+					'slug'             => 'plume-pro',
+					'premium_slug'     => 'plume-pro',
+					'type'             => 'plugin',
+					'public_key'       => self::public_key(),
+					'is_premium'       => true,
+					'is_premium_only'  => true,
+					'has_addons'       => false,
+					'has_paid_plans'   => true,
+					'is_org_compliant' => false,
+					'has_affiliation'  => false,
+					// No 'slug': Plume Pro has no settings page of its own. Before activation the SDK
+					// then adds a hidden page (admin.php?page=plume-pro) for the licence screen;
+					// afterwards its Account page sits under the Plume AI menu ('parent').
+					'menu'             => [
+						'account'     => true,
+						'contact'     => false,
+						'support'     => false,
+						'pricing'     => false,
+						'addons'      => false,
+						'affiliation' => false,
+						'parent'      => [
+							'slug' => self::PARENT_MENU,
+						],
+					],
+				]
+			);
 			self::configure( self::$instance );
 		}
 		return self::$instance;
@@ -114,49 +148,19 @@ final class Freemius {
 	}
 
 	/**
-	 * SDK settings passed to fs_dynamic_init().
+	 * Pass the optional sandbox secret key to the SDK through its own constant.
 	 *
-	 * Only the Account page is shown (no Contact, Support, Pricing or Add-ons pages),
-	 * and the SDK's own menu items sit under the Plume AI menu.
+	 * The SDK reads WP_FS__{slug}_SECRET_KEY when the settings carry no secret_key, so a
+	 * developer's PLUME_PRO_FS_SECRET_KEY still works without the settings array holding it.
 	 *
-	 * @since 2.4.0
-	 * @return array<string, mixed>
+	 * @since NEXT_VERSION
+	 * @return void
 	 */
-	public static function config(): array {
-		$config = [
-			'id'               => self::product_id(),
-			'slug'             => 'plume-pro',
-			'premium_slug'     => 'plume-pro',
-			'type'             => 'plugin',
-			'public_key'       => self::public_key(),
-			'is_premium'       => true,
-			'is_premium_only'  => true,
-			'has_addons'       => false,
-			'has_paid_plans'   => true,
-			'is_org_compliant' => false,
-			'has_affiliation'  => false,
-			// No 'slug': Plume Pro has no settings page of its own. Before activation the SDK
-			// then adds a hidden page (admin.php?page=plume-pro) for the licence screen;
-			// afterwards its Account page sits under the Plume AI menu ('parent').
-			'menu'             => [
-				'account'     => true,
-				'contact'     => false,
-				'support'     => false,
-				'pricing'     => false,
-				'addons'      => false,
-				'affiliation' => false,
-				'parent'      => [
-					'slug' => self::PARENT_MENU,
-				],
-			],
-		];
-
+	private static function expose_secret_key(): void {
 		$secret = self::setting( 'PLUME_PRO_FS_SECRET_KEY', '' );
-		if ( '' !== $secret ) {
-			$config['secret_key'] = $secret;
+		if ( '' !== $secret && ! defined( 'WP_FS__plume-pro_SECRET_KEY' ) ) {
+			define( 'WP_FS__plume-pro_SECRET_KEY', $secret ); // phpcs:ignore Generic.NamingConventions.UpperCaseConstantName.ConstantNotUpperCase,WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the SDK reads exactly this name.
 		}
-
-		return $config;
 	}
 
 	/**

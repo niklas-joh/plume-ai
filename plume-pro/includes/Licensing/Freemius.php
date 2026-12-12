@@ -96,10 +96,10 @@ final class Freemius {
 					'has_paid_plans'   => true,
 					'is_org_compliant' => false,
 					'has_affiliation'  => false,
-					// No 'slug': Plume Pro has no settings page of its own. Before activation the SDK
-					// then adds a hidden page (admin.php?page=plume-pro) for the licence screen;
-					// afterwards its Account page sits under the Plume AI menu ('parent').
 					'menu'             => [
+						// No 'slug' in this sub-array: Plume Pro has no settings page of its own. Before
+						// activation the SDK adds a hidden page (admin.php?page=plume-pro) for the licence
+						// screen; afterwards its Account page sits under the Plume AI menu ('parent').
 						'account'     => true,
 						'contact'     => false,
 						'support'     => false,

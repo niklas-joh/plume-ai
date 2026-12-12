@@ -43,6 +43,7 @@ jobs:
     needs: hold
     outputs:
       published: ${{ steps.outcome.outputs.published }}
+      tag: ${{ steps.outcome.outputs.tag }}
     # Skip the version-bump commit that semantic-release itself pushes back.
     # Without this guard the workflow would trigger itself in an infinite loop.
     if: "needs.hold.outputs.held != 'true' && !contains(github.event.head_commit.message, '[skip ci]')"
@@ -117,14 +118,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Newest release first, drafts included: semantic-release creates the GitHub release as a
+          # draft (see .releaserc.json) and publish-release below publishes it, so releases/latest
+          # would never see it.
           latest_release() {
             local out
-            if out=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>&1); then
+            if out=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].tag_name // "none"' 2>&1); then
               echo "$out"
-            elif grep -q "HTTP 404" <<<"$out"; then
-              echo none
             else
-              echo "::error::Could not read the latest release: $out" >&2
+              echo "::error::Could not read the releases: $out" >&2
               return 1
             fi
           }
@@ -153,23 +155,25 @@ jobs:
           BEFORE: ${{ steps.before.outputs.tag }}
           RELEASE_OUTCOME: ${{ steps.semrel.outcome }}
         run: |
+          # Newest release first, drafts included: semantic-release creates the GitHub release as a
+          # draft (see .releaserc.json) and publish-release below publishes it, so releases/latest
+          # would never see it.
           latest_release() {
             local out
-            if out=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>&1); then
+            if out=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=1" --jq '.[0].tag_name // "none"' 2>&1); then
               echo "$out"
-            elif grep -q "HTTP 404" <<<"$out"; then
-              echo none
             else
-              echo "::error::Could not read the latest release: $out" >&2
+              echo "::error::Could not read the releases: $out" >&2
               return 1
             fi
           }
           after=$(latest_release)
           if [[ "$after" != "$BEFORE" ]]; then
             echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${after}" >> "$GITHUB_OUTPUT"
             echo "A new release was published: ${after} (previous: ${BEFORE})."
             if [[ "$RELEASE_OUTCOME" != "success" ]]; then
-              echo "::warning::semantic-release failed after publishing ${after}. The release is out, so the run goes on to deploy the Worker. Check the Release step log."
+              echo "::warning::semantic-release failed after publishing ${after}. The release exists as a draft, so the run goes on to deploy the Worker and upload Pro. Check the Release step log."
             fi
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
@@ -231,18 +235,57 @@ jobs:
           workingDirectory: plume-proxy
           command: deploy --env="" # explicit empty string targets top-level env; omitting it triggers a warning when named envs exist
 
-  # Loud safety net: a release that is out must never be left without its Worker. The plugin
-  # starts calling the production Worker as soon as it is installed, so if a version was
-  # published and the deploy did not succeed, this job fails the run (GitHub then emails the
-  # owner) and says exactly what to do.
-  release-guard:
-    name: Worker deployed for the release
+  # Upload the Plume Pro zip to Freemius. Runs in this run, so a failure here is a failure of the
+  # whole Release run and holds back the WordPress.org publish below. The upload is safe to
+  # repeat (see .github/scripts/freemius-upload.sh), and the called workflow retries it.
+  upload-pro:
+    name: Upload Pro to Freemius
+    needs: release
+    if: ${{ needs.release.outputs.published == 'true' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/freemius-upload.yml
+    with:
+      use_this_run: true
+
+  # The last step, on purpose. semantic-release leaves the GitHub release as a DRAFT, and
+  # wporg-deploy.yml only starts when a release is published. So WordPress.org gets the new
+  # version only after the Worker is deployed AND Pro is on Freemius. If either fails, the
+  # draft stays unpublished, the run is red, release-alert.yml opens an issue, and "Re-run
+  # failed jobs" on this run finishes the job. GH_PAT is needed because an event caused by
+  # the default token would not start wporg-deploy.yml.
+  publish-release:
+    name: Publish the release (starts WordPress.org)
     runs-on: ubuntu-latest
-    needs: [release, deploy-worker]
+    needs: [release, deploy-worker, upload-pro]
+    if: ${{ needs.release.outputs.published == 'true' }}
     permissions: {}
-    if: ${{ always() && needs.release.outputs.published == 'true' && needs.deploy-worker.result != 'success' }}
+    steps:
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected release tag '${TAG}'."; exit 1; }
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          [[ "$draft" == "false" ]] || { echo "::error::${TAG} is still a draft."; exit 1; }
+          echo "Published ${TAG}. wporg-deploy.yml starts now."
+
+  # Loud safety net: if a release was created and it did not get published, this job turns the
+  # run red whatever the cause (a failed or skipped job upstream), and says what to do.
+  release-guard:
+    name: Release published everywhere
+    runs-on: ubuntu-latest
+    needs: [release, publish-release]
+    permissions: {}
+    if: ${{ always() && needs.release.outputs.published == 'true' && needs.publish-release.result != 'success' }}
     steps:
       - name: Fail loudly
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
         run: |
-          echo "::error::A release was published but the production Worker was not deployed (deploy-worker: ${{ needs.deploy-worker.result }}). Run 'Re-run failed jobs' on this run, or run deploy-proxy.yml, now."
+          echo "::error::${TAG} was created but NOT published (publish-release: ${{ needs.publish-release.result }}). WordPress.org has not received it. Fix the failed job (Worker deploy or Freemius upload), then use 'Re-run failed jobs' on this run."
           exit 1

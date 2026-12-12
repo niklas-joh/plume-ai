@@ -157,9 +157,9 @@ class StreamParityTest extends TestCase {
 
 	public function test_claude_streaming_body_adds_stream_and_eager_tools_only(): void {
 		$tools = [
-			[ 'name' => 'chat_response', 'description' => '', 'input_schema' => [] ],
-			[ 'name' => 'search_posts', 'description' => '', 'input_schema' => [] ],
-			[ 'name' => 'plan_post', 'description' => '', 'input_schema' => [] ],
+			[ 'name' => 'chat_response', 'description' => '', 'parameters' => [] ],
+			[ 'name' => 'search_posts', 'description' => '', 'parameters' => [] ],
+			[ 'name' => 'plan_post', 'description' => '', 'parameters' => [] ],
 		];
 		$req   = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'x' ] ], '', '', 0.7, 100, [], $tools, true );
 

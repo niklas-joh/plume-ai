@@ -41,6 +41,8 @@ jobs:
     name: Semantic release
     runs-on: ubuntu-latest
     needs: hold
+    outputs:
+      published: ${{ steps.outcome.outputs.published }}
     # Skip the version-bump commit that semantic-release itself pushes back.
     # Without this guard the workflow would trigger itself in an infinite loop.
     if: "needs.hold.outputs.held != 'true' && !contains(github.event.head_commit.message, '[skip ci]')"
@@ -110,7 +112,18 @@ jobs:
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
 
+      - name: Note the latest published release
+        id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || echo none)" >> "$GITHUB_OUTPUT"
+
       - name: Release
+        id: semrel
+        # semantic-release can crash AFTER it has published (its closing "success" step comments
+        # on issues and PRs and calls the GitHub API again). That must not hide a release that
+        # is already out, so the next step decides pass or fail from what was published.
+        continue-on-error: true
         run: npx semantic-release
         env:
           # GH_PAT required — GITHUB_TOKEN cannot push the version-bump commit to main
@@ -120,13 +133,35 @@ jobs:
           # semantic-release would then prefer it over GH_PAT and fail to push.
           PR_READ_TOKEN: ${{ github.token }}
 
+      - name: Check what the release published
+        id: outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.before.outputs.tag }}
+          RELEASE_OUTCOME: ${{ steps.semrel.outcome }}
+        run: |
+          after=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name 2>/dev/null || echo none)
+          if [[ "$after" != "$BEFORE" ]]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "A new release was published: ${after} (previous: ${BEFORE})."
+            if [[ "$RELEASE_OUTCOME" != "success" ]]; then
+              echo "::warning::semantic-release failed after publishing ${after}. The release is out, so the run goes on to deploy the Worker. Check the Release step log."
+            fi
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            if [[ "$RELEASE_OUTCOME" != "success" ]]; then
+              echo "::error::semantic-release failed and nothing was published (latest release is still ${after})."
+              exit 1
+            fi
+          fi
+
       # semantic-release's prepare step builds dist-pro/plume-pro-X.Y.Z.zip only when it
       # publishes a release. It is kept as a 30-day workflow artifact for the owner to
       # upload to Freemius, never as a GitHub release asset. On this public repository
       # any signed-in GitHub user can download artifacts; the zip adds only the Freemius
       # SDK to the Pro source that is already public here.
       - name: Keep the Plume Pro zip as a workflow artifact
-        if: hashFiles('dist-pro/plume-pro-*.zip') != ''
+        if: ${{ !cancelled() && hashFiles('dist-pro/plume-pro-*.zip') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: plume-pro-zip
@@ -171,3 +206,18 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           workingDirectory: plume-proxy
           command: deploy --env="" # explicit empty string targets top-level env; omitting it triggers a warning when named envs exist
+
+  # Loud safety net: a release that is out must never be left without its Worker. The plugin
+  # starts calling the production Worker as soon as it is installed, so if a version was
+  # published and the deploy did not succeed, this job fails the run (GitHub then emails the
+  # owner) and says exactly what to do.
+  release-guard:
+    name: Worker deployed for the release
+    runs-on: ubuntu-latest
+    needs: [release, deploy-worker]
+    if: ${{ always() && needs.release.outputs.published == 'true' && needs.deploy-worker.result != 'success' }}
+    steps:
+      - name: Fail loudly
+        run: |
+          echo "::error::A release was published but the production Worker was not deployed (deploy-worker: ${{ needs.deploy-worker.result }}). Run 'Re-run failed jobs' on this run, or run deploy-proxy.yml, now."
+          exit 1

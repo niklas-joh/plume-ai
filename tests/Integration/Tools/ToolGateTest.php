@@ -125,6 +125,7 @@ class ToolGateTest extends IntegrationTestCase {
 		foreach ( $this->registry->get_all() as $tool ) {
 			$this->assertNotSame( '', $tool->capability, $tool->name . ' declares no capability.' );
 
+			// chat_response declares 'read' capability; the first condition already skips it, and the name guard is defensive.
 			if ( 'read' === $tool->capability || 'chat_response' === $tool->name ) {
 				continue;
 			}

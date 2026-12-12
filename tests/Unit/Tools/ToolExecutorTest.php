@@ -594,6 +594,14 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => $v );
 		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+		Functions\when( 'get_post' )->alias(
+			static fn( int $id ): object => (object) [
+				'ID'           => $id,
+				'post_type'    => 'post',
+				'post_title'   => 'Title',
+				'post_content' => 'Body',
+			]
+		);
 		Functions\expect( 'set_transient' )
 			->once()
 			->with(
@@ -602,6 +610,8 @@ class ToolExecutorTest extends TestCase {
 					'plan_type'   => 'update',
 					'post_id'     => 5,
 					'post_type'   => 'post',
+					// The version of the post the plan was built on, checked again on approval.
+					'base_hash'   => md5( "Title\0Body" ),
 					'changes'     => 'Made the intro punchier',
 					'post_status' => '',
 					'new_title'   => 'Improved Title',

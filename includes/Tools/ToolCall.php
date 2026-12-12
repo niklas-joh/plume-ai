@@ -85,4 +85,16 @@ final class ToolCall {
 	public static function executor(): ToolExecutor {
 		return self::$current['executor'] ?? new ToolExecutor( new ToolRegistry() );
 	}
+
+	/**
+	 * The active call context, or null when no call is in progress.
+	 *
+	 * Used by ToolExecutor::run() to guard against direct calls that bypass the execute() flow.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{user_id: int, surface: string, executor: ToolExecutor|null}|null
+	 */
+	public static function current_context(): ?array {
+		return self::$current;
+	}
 }

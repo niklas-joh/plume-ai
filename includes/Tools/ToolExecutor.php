@@ -94,6 +94,10 @@ class ToolExecutor {
 	 * @return array<string,mixed>
 	 */
 	public function run( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+		if ( null === ToolCall::current_context() ) {
+			return [ 'error' => \__( 'Internal error.', 'plume' ) ];
+		}
+
 		$bodies = [
 			'chat_response'       => static fn( array $args ): array => [ 'message' => (string) ( $args['message'] ?? '' ) ],
 			'get_recent_posts'    => [ $this, 'get_recent_posts' ],

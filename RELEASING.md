@@ -125,7 +125,9 @@ zip, and the workflow says so and stops.
   or beta is never touched.
 - **When it starts.** Only after the whole Release run succeeds, including the Worker deploy. If
   that run fails after publishing, use "Re-run failed jobs" on it: the upload then starts when
-  it finishes. Nothing sends an alert, so look at the Actions tab after a Friday release.
+  it finishes. A release that is out but whose Worker deploy did not succeed turns the run red
+  (the "Worker deployed for the release" job), so GitHub's failure email is the alert. If
+  semantic-release itself crashes after publishing, the run only warns and carries on to the deploy.
 - **If an upload run fails.** Open it from the Actions tab, fix the cause, then use **Run workflow** on
   "Upload Pro zip to Freemius" (it takes the latest release that made a zip, or a run id).
   A failed release step leaves the version pending, which is the safe side.

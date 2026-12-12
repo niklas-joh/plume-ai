@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Checks that depend on the object (may this user edit this post) stay in the tool,
  * because only the tool knows which post it will touch.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 class ToolGate {
 
@@ -41,7 +41,7 @@ class ToolGate {
 	 * a call that leaves it out with a standard message, so refusing the call would
 	 * discard a plan that is otherwise complete.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	private const ADVISORY_ARGUMENTS = [ 'analysis' ];
@@ -49,7 +49,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the named tool is not in the registry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_UNKNOWN_TOOL = 'unknown_tool';
@@ -57,7 +57,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the tool exists but is currently unavailable on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_TOOL_UNAVAILABLE = 'tool_unavailable';
@@ -65,7 +65,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the user lacks the required capability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_FORBIDDEN = 'forbidden';
@@ -73,7 +73,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the arguments do not pass schema validation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_INVALID_ARGUMENTS = 'invalid_arguments';
@@ -81,7 +81,7 @@ class ToolGate {
 	/**
 	 * Inject the registry that holds the tool definitions and the availability rule.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ToolRegistry $registry The tool registry.
 	 */
 	public function __construct( private ToolRegistry $registry ) {}
@@ -89,7 +89,7 @@ class ToolGate {
 	/**
 	 * Check a tool call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string              $tool_name Tool name as sent by the AI provider.
 	 * @param array<string,mixed> $args      Arguments as sent by the AI provider.
 	 * @param int                 $user_id   WordPress user the call runs as.
@@ -133,7 +133,7 @@ class ToolGate {
 	/**
 	 * Validate and clean arguments against the tool's declared schema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ToolDefinition      $tool Tool being called.
 	 * @param array<string,mixed> $args Arguments as sent by the AI provider.
 	 * @return array{args: array<string,mixed>}|array{error: string, code: string}
@@ -169,7 +169,7 @@ class ToolGate {
 	 * one uses an empty stdClass for `properties` (core reads `properties` as an array
 	 * and would fail on the object).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string,mixed> $schema The tool's `parameters`.
 	 * @return array<string,mixed>
 	 */
@@ -189,7 +189,7 @@ class ToolGate {
 	 * - A number outside its declared minimum or maximum is brought into range, so a
 	 *   request for 50 posts still returns 20 instead of failing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string,mixed> $schema Normalised parameter schema.
 	 * @param array<string,mixed> $args   Arguments as sent by the AI provider.
 	 * @return array<string,mixed>
@@ -229,7 +229,7 @@ class ToolGate {
 	/**
 	 * Build a refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $code    Stable code for tests and logs.
 	 * @param string $message Message the model reads.
 	 * @return array{error: string, code: string}

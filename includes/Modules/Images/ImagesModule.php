@@ -38,21 +38,21 @@ class ImagesModule {
 	/**
 	 * Post meta holding the alt text SEO wrote for a post that has no featured image yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const ALT_BRIEF_META = '_plume_image_alt_brief';
 
 	/**
 	 * Maximum number of draft images a single generate request may produce.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MAX_IMAGE_COUNT = 3;
 
 	/**
 	 * Maximum alt-text length accepted by the REST route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const ALT_TEXT_MAX_LENGTH = 250;
 
@@ -63,21 +63,21 @@ class ImagesModule {
 	 * limit the composed prompt stays under 4,000 characters, well within what the current
 	 * image models accept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PROMPT_MAX_LENGTH = 3400;
 
 	/**
 	 * Characters of post content sent to the prompt writer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const PROMPT_CONTENT_LIMIT = 2000;
 
 	/**
 	 * Token cap for the prompt-writing completion.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const PROMPT_MAX_TOKENS = 400;
 
@@ -94,7 +94,7 @@ class ImagesModule {
 	 * code for a message that wraps an upstream API's text is the one way back to the
 	 * problem this prevents.** Raise a new code for such a message instead.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable' ];
@@ -105,7 +105,7 @@ class ImagesModule {
 	 * Deliberately generous: it is a backstop against a loop, not a quota. Filterable
 	 * through `plume_ai_client_hourly_image_limit`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var int
 	 */
 	private const AI_CLIENT_HOURLY_IMAGES = 30;
@@ -113,7 +113,7 @@ class ImagesModule {
 	/**
 	 * Transient prefix for the AI Client hourly image counter, one per user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	private const AI_CLIENT_RATE_PREFIX = 'plume_wp_ai_images_';
@@ -198,7 +198,7 @@ class ImagesModule {
 	 * Register the Images REST routes and the post list's alt-brief field.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Adds /images/prompt, /images/apply, /images/discard and the
+	 * @since 2.4.0 Adds /images/prompt, /images/apply, /images/discard and the
 	 *                     plume_has_alt_brief field; /images/generate takes post_id and turn_id;
 	 *                     also adds /images/look.
 	 * @return void
@@ -348,7 +348,7 @@ class ImagesModule {
 	 * Uploading is required for every route; a request naming a post also needs
 	 * edit rights on that post, because apply changes its featured image.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return bool
 	 */
@@ -363,7 +363,7 @@ class ImagesModule {
 	/**
 	 * Permission check for changing the site Look, which affects every author.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function check_manage_permission(): bool {
@@ -373,7 +373,7 @@ class ImagesModule {
 	/**
 	 * Save the site Look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response The saved Look: {preset, use_palette}.
 	 */
@@ -390,7 +390,7 @@ class ImagesModule {
 	 * Picks `post-thumbnail`, then `thumbnail`, then the largest remaining cropped size,
 	 * at most three.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return list<array{name: string, width: int, height: int, position: array{0: string, 1: string}}>
 	 */
 	public static function theme_registered_crops(): array {
@@ -433,7 +433,7 @@ class ImagesModule {
 	/**
 	 * Whether the post has an alt text brief waiting for an image (REST field).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $post Post data from the REST controller.
 	 * @return bool
 	 */
@@ -453,8 +453,8 @@ class ImagesModule {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
-	 * @since NEXT_VERSION Returns drafts ({draft_id, url}); accepts post_id and turn_id.
-	 * @since NEXT_VERSION Applies the site Look (ImageLook) to the prompt sent.
+	 * @since 2.4.0 Returns drafts ({draft_id, url}); accepts post_id and turn_id.
+	 * @since 2.4.0 Applies the site Look (ImageLook) to the prompt sent.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -612,7 +612,7 @@ class ImagesModule {
 	 * site whose connected provider lacks that ratio would then get no image at all. So a
 	 * wide request may come back square, and this says so rather than leave it unsaid.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $slug         Image provider slug in use.
 	 * @param string $aspect_ratio Ratio the request asked for, for example "16:9".
 	 * @return string|null The note, or null when there is nothing to say.
@@ -642,7 +642,7 @@ class ImagesModule {
 	 * `retry_after` is in the body as well as the `Retry-After` header because apiFetch
 	 * cannot read headers on a rejection, and the screen needs the minutes left.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $retry_after Seconds until the window resets.
 	 * @return \WP_REST_Response
 	 */
@@ -665,7 +665,7 @@ class ImagesModule {
 	 * provider (managed credits on the free tier, as SEO does) that returns a visual
 	 * prompt plus alt text for the image.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {prompt, alt_text}, or an error body.
 	 */
@@ -758,7 +758,7 @@ class ImagesModule {
 	 * text itself and the prompt as its description. The post's alt text brief is
 	 * used up, and the other drafts named in `discard` are deleted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {attachment_id, url, thumbnail_url, alt_text}, or an error body.
 	 */
@@ -816,7 +816,7 @@ class ImagesModule {
 	/**
 	 * Delete the current user's drafts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {deleted}
 	 */
@@ -832,7 +832,7 @@ class ImagesModule {
 	 * URLs that mean nothing to a site editor. Safety, quota and key rejections get
 	 * a sentence that names the provider; anything else is returned as ''.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \Throwable $e              Error thrown while generating an image.
 	 * @param string     $provider_label Brand name of the image provider, e.g. "OpenAI".
 	 * @return string The message, or '' when the raw message should be shown.
@@ -900,7 +900,7 @@ class ImagesModule {
 	/**
 	 * Drop the sentences of a provider message that carry links or request IDs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $message Raw provider message.
 	 * @return string
 	 */
@@ -917,7 +917,7 @@ class ImagesModule {
 	/**
 	 * The alt text brief SEO stored for a post that has no featured image yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $post_id Post ID.
 	 * @return string '' when there is none.
 	 */
@@ -928,7 +928,7 @@ class ImagesModule {
 	/**
 	 * Attachment title from alt text: at most 60 characters, cut on a word boundary.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $alt_text Alt text.
 	 * @return string
 	 */
@@ -942,7 +942,7 @@ class ImagesModule {
 	/**
 	 * Horizontal and vertical crop position of an image size.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $crop The size's `crop` value: true, or [ x, y ].
 	 * @return array{0: string, 1: string}
 	 */
@@ -958,7 +958,7 @@ class ImagesModule {
 	/**
 	 * REST arg definition for post_id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param bool $required Whether the route needs a post.
 	 * @return array<string, mixed>
 	 */
@@ -978,7 +978,7 @@ class ImagesModule {
 	/**
 	 * REST arg definition for a list of draft IDs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, mixed>
 	 */
 	private static function draft_ids_arg(): array {
@@ -998,7 +998,7 @@ class ImagesModule {
 	 * Describe the configured image provider for the Images screen.
 	 *
 	 * @since 2.2.0
-	 * @since NEXT_VERSION Adds `providerPrompt`, what the screen needs to offer a link to
+	 * @since 2.4.0 Adds `providerPrompt`, what the screen needs to offer a link to
 	 *                     WordPress's Connectors screen.
 	 * @return array{label: string, hasKey: bool, providerPrompt: array{automatic: bool, show: bool, url: string}}
 	 *         Brand name of the image provider, whether the site has its own key for it, and
@@ -1027,7 +1027,7 @@ class ImagesModule {
 	 *
 	 * One place for it, because three paths end here and they must not drift apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	private static function provider_unavailable_message(): string {
@@ -1042,7 +1042,7 @@ class ImagesModule {
 	 * the slice that adds the adapter is where a second one arrives, and this is the
 	 * line it has to come past.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderException $e Exception raised while building the image provider.
 	 * @return \WP_REST_Response
 	 */
@@ -1091,7 +1091,7 @@ class ImagesModule {
 	 * database-backed and tied to the proxy, and the AI Client route never reaches the
 	 * proxy, so a counter there would mean two unrelated meanings for one number.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $user_id Current user. 0 shares one counter between every
 	 *                     unauthenticated caller, which is the stricter reading.
 	 * @param int $count   Images this request would generate.
@@ -1108,7 +1108,7 @@ class ImagesModule {
 		 * would make the numeric check look redundant to static analysis while
 		 * doing real work at runtime.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.4.0
 		 * @param mixed $limit   Images per hour. An integer is expected; anything
 		 *                       else is ignored in favour of the default.
 		 * @param int   $user_id User the ceiling applies to.

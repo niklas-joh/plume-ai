@@ -19,7 +19,7 @@ use Plume\Providers\StreamEvent;
 /**
  * Assembles Claude `message_*` / `content_block_*` events into the non-streaming Message body.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ClaudeStreamAssembler implements StreamAssembler {
 
@@ -79,7 +79,7 @@ final class ClaudeStreamAssembler implements StreamAssembler {
 	/**
 	 * Apply one SSE event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array    $frame SSE event (`event`, `data`, `id`).
 	 * @param callable $emit  Receives each StreamEvent.
 	 * @return void
@@ -140,7 +140,7 @@ final class ClaudeStreamAssembler implements StreamAssembler {
 	 *
 	 * On a stopped stream an open tool_use block is kept only when its JSON so far decodes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array
 	 */
 	public function final_body(): array {
@@ -164,7 +164,7 @@ final class ClaudeStreamAssembler implements StreamAssembler {
 	/**
 	 * The `error` event, if one arrived.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{message: string, status: int, raw: array}|null
 	 */
 	public function has_error(): ?array {
@@ -182,7 +182,7 @@ final class ClaudeStreamAssembler implements StreamAssembler {
 	/**
 	 * Whether a typed event has been accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function committed(): bool {

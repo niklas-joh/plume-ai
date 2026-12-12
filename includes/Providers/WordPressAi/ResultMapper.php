@@ -27,7 +27,7 @@ use Plume\Providers\ProviderFactory;
  * naming one would turn a mapping bug into a fatal the moment the method is called
  * on the wrong object.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ResultMapper {
 
@@ -42,7 +42,7 @@ final class ResultMapper {
 	 * so an oversized response would be a fatal rather than an error the owner can
 	 * read. 16 MB encoded is about 12 MB of image, well above what a model returns.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var int
 	 */
 	public const MAX_ENCODED_BYTES = 16 * 1024 * 1024;
@@ -54,7 +54,7 @@ final class ResultMapper {
 	 * what resolves the slug a request is routed by. A second copy of the literal is
 	 * how a renamed provider ends up reported under its old name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	private const SLUG = ProviderFactory::AI_CLIENT_SLUG;
@@ -62,7 +62,7 @@ final class ResultMapper {
 	/**
 	 * Map the first image in a result to a GeneratedImage.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return GeneratedImage
 	 * @throws ProviderException When the result carries no usable inline image.
@@ -92,7 +92,7 @@ final class ResultMapper {
 	 * when the result does not carry one, because a missing model id must never fail an
 	 * image that was generated and paid for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return string The model id, or '' when it cannot be read.
 	 */
@@ -119,7 +119,7 @@ final class ResultMapper {
 	/**
 	 * Map one AI Client file to a GeneratedImage.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $file A File from the AI Client.
 	 * @return GeneratedImage
 	 * @throws ProviderException When the file is not an inline image Plume can read.
@@ -154,7 +154,7 @@ final class ResultMapper {
 	/**
 	 * Build a non-retryable ProviderException for a structural response failure.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $message Human-readable description of the failure.
 	 * @return ProviderException
 	 */

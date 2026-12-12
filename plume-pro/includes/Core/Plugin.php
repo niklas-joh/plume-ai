@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Wires Plume Pro into WordPress and into Plume AI.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Plugin {
 
@@ -36,7 +36,7 @@ final class Plugin {
 	 * it listens for Plume AI's loaded action. If Plume AI somehow loaded first, the
 	 * action has already fired and Pro starts straight away.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function boot(): void {
@@ -51,7 +51,7 @@ final class Plugin {
 	/**
 	 * Load Plume Pro's translations.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function load_textdomain(): void {
@@ -64,7 +64,7 @@ final class Plugin {
 	 * The Freemius licence pages are not affected by a failed check, so a customer can
 	 * always reach their account and update Plume Pro.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function on_plume_loaded(): void {
@@ -84,7 +84,7 @@ final class Plugin {
 	/**
 	 * Whether Plume Pro's features started in this request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function is_loaded(): bool {
@@ -96,7 +96,7 @@ final class Plugin {
 	 *
 	 * Touches only `plume_pro_*` data, never Plume AI's.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function uninstall(): void {
@@ -141,7 +141,7 @@ final class Plugin {
 	 * Reset per-request state. For tests only.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function reset(): void {

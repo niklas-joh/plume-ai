@@ -76,7 +76,7 @@ class ProviderSettings {
 	 * entry rather than storing an encrypted empty string.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION An empty key deletes the stored entry.
+	 * @since 2.4.0 An empty key deletes the stored entry.
 	 * @param string $provider Provider slug.
 	 * @param string $key      Plaintext API key to store.
 	 * @return void
@@ -100,7 +100,7 @@ class ProviderSettings {
 	 * nothing is stored for the provider. An environment-variable key is not
 	 * affected: it lives outside WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $provider Provider slug.
 	 * @return void
 	 */
@@ -123,7 +123,7 @@ class ProviderSettings {
 	 * option; it cannot be removed from the settings screen until the server
 	 * variable is gone. Providers without an API key (Ollama) always report ''.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $provider Provider slug.
 	 * @return string 'env' for an environment-variable key, 'stored' for a
 	 *                database key, or '' when no key is set.
@@ -181,7 +181,7 @@ class ProviderSettings {
 	/**
 	 * Return the API key set by the provider's environment variable.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $provider Provider slug.
 	 * @return string The environment value, or empty string if unset or the
 	 *                provider has no environment variable.

@@ -34,14 +34,14 @@ use Plume\Providers\StreamControl;
  *
  * Use one instance per call.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class StreamingHttp {
 
 	/**
 	 * Upper bound in seconds for the whole transfer (the HTTP API timeout).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const HARD_CEILING_S = 300;
 
@@ -113,7 +113,7 @@ final class StreamingHttp {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param callable           $on_bytes       Receives each chunk of (decoded) body bytes.
 	 * @param StreamControl|null $control        Stop signal and tick hook.
 	 * @param int                $idle_timeout_s Seconds without body data before the transfer is ended.
@@ -130,7 +130,7 @@ final class StreamingHttp {
 	/**
 	 * Whether this site can stream at all (the cURL transport is available).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function is_supported(): bool {
@@ -144,7 +144,7 @@ final class StreamingHttp {
 	 * 2xx response is passed to the callback once at the end, so the result is
 	 * still correct, only not incremental.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $url  Request URL.
 	 * @param array  $args wp_remote_post() args; `timeout` is replaced by the hard ceiling.
 	 * @return array|\WP_Error The wp_remote_post() result. A stop or idle abort gives core's
@@ -184,7 +184,7 @@ final class StreamingHttp {
 	/**
 	 * Why the transfer was ended early: '' while running, or one of the ABORT_* constants.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public function abort_reason(): string {
@@ -194,7 +194,7 @@ final class StreamingHttp {
 	/**
 	 * Whether the caller stopped the transfer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function stopped(): bool {
@@ -204,7 +204,7 @@ final class StreamingHttp {
 	/**
 	 * Whether the transfer was ended for lack of data.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function idle_timed_out(): bool {
@@ -214,7 +214,7 @@ final class StreamingHttp {
 	/**
 	 * Whether chunks were delivered as they arrived (the cURL transport was used).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function incremental(): bool {
@@ -224,7 +224,7 @@ final class StreamingHttp {
 	/**
 	 * Internal: `http_api_curl` listener. Arms this call and enables the XFERINFO callback.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $handle      cURL handle.
 	 * @param mixed $parsed_args Parsed request args.
 	 * @param mixed $url         Request URL.
@@ -248,7 +248,7 @@ final class StreamingHttp {
 	 *
 	 * Never aborts by itself: a failure is stored and the next XFERINFO tick ends the transfer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $data Body chunk.
 	 * @return void
 	 */
@@ -263,7 +263,7 @@ final class StreamingHttp {
 	/**
 	 * Internal: libcurl XFERINFO callback. Returns 1 to abort the transfer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $handle  cURL handle.
 	 * @param mixed $dltotal Bytes expected.
 	 * @param mixed $dlnow   Bytes received.

@@ -19,35 +19,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * body back), so the verdict is per site. A buffered response still arrives whole and
  * works, so a wrong verdict only costs the live display, never the reply.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class StreamingCapability {
 
 	/**
 	 * Option holding `{ mode, streak, checked_at }`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const OPTION = 'plume_streaming_capability';
 
 	/**
 	 * Buffered verdicts in a row that switch the site to buffered mode.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const BUFFERED_STREAK = 2;
 
 	/**
 	 * Seconds after which a buffered site is probed again (7 days).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PROBE_AFTER = 604800;
 
 	/**
 	 * Verdicts the client may report.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const VERDICTS = [ 'streaming', 'buffered' ];
 
@@ -58,7 +58,7 @@ final class StreamingCapability {
 	 * `plume_streaming_enabled` filter returns false. The server ignores a stream
 	 * request then, so both are real kill switches.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
@@ -68,7 +68,7 @@ final class StreamingCapability {
 		/**
 		 * Filters whether Chat replies may be streamed.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.4.0
 		 * @param bool $enabled Default true.
 		 */
 		return (bool) \apply_filters( 'plume_streaming_enabled', true );
@@ -77,7 +77,7 @@ final class StreamingCapability {
 	/**
 	 * The stored state, with defaults.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{mode: string, streak: int, checked_at: int}
 	 */
 	public static function read(): array {
@@ -96,7 +96,7 @@ final class StreamingCapability {
 	 * Two buffered verdicts in a row switch the site to buffered; any streaming
 	 * verdict switches it back and resets the count.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $verdict 'streaming' or 'buffered'; anything else is ignored.
 	 * @return array{mode: string, streak: int, checked_at: int} The new state.
 	 */
@@ -126,7 +126,7 @@ final class StreamingCapability {
 	 * a buffered site would probe on every page load. Recording `checked_at` here
 	 * means the next probe comes only after PROBE_AFTER (spec §7).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function note_probe(): void {
@@ -144,7 +144,7 @@ final class StreamingCapability {
 	 * While the site is buffered the client sends no stream request, except one probe
 	 * once the last verdict is older than PROBE_AFTER.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{enabled: bool, mode: string, probe: bool}
 	 */
 	public static function for_client(): array {

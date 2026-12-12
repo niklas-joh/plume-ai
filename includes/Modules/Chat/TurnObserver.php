@@ -29,14 +29,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * calls `stream()` instead of `complete()`, which feeds on_tool_announced(),
  * on_text_delta(), on_step_progress() and on_tick(), and polls should_stop().
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 interface TurnObserver {
 
 	/**
 	 * Whether this observer presents the turn live, so the provider should stream.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function wants_stream(): bool;
@@ -44,7 +44,7 @@ interface TurnObserver {
 	/**
 	 * The turn is accepted and about to call the provider (run.open).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext $context What the turn resolved.
 	 * @return void
 	 */
@@ -55,7 +55,7 @@ interface TurnObserver {
 	 *
 	 * The tool chat_response is never a step. The label shown for a tool is the observer's concern.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration, starting at 1.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -68,7 +68,7 @@ interface TurnObserver {
 	 * Fires before on_step_start() for the same call, and only on the streaming path.
 	 * Never fires for chat_response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration, starting at 1.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -78,7 +78,7 @@ interface TurnObserver {
 	/**
 	 * Long tool arguments are still arriving (step.progress); the observer throttles.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step  Loop iteration, starting at 1.
 	 * @param string $tool  Tool name.
 	 * @param int    $words Words of the tool's main text received so far.
@@ -89,7 +89,7 @@ interface TurnObserver {
 	/**
 	 * Called while the provider call waits or streams (about once a second), for heartbeats.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function on_tick(): void;
@@ -97,7 +97,7 @@ interface TurnObserver {
 	/**
 	 * That tool has run (step.end).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration, starting at 1.
 	 * @param string $tool Tool name.
 	 * @param bool   $ok   False when the tool result carries an 'error'.
@@ -108,7 +108,7 @@ interface TurnObserver {
 	/**
 	 * Reply text as it is produced (text.delta). The complete() path never calls this.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $delta New reply text.
 	 * @return void
 	 */
@@ -119,7 +119,7 @@ interface TurnObserver {
 	 *
 	 * Called on every continuation; observers that sent nothing ignore it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function on_text_reset(): void;
@@ -128,7 +128,7 @@ interface TurnObserver {
 	 * Polled before each provider call after the first, and during a streamed call;
 	 * true ends the turn early. The observer throttles its own check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function should_stop(): bool;
@@ -136,7 +136,7 @@ interface TurnObserver {
 	/**
 	 * Terminal: the turn finished (done).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string, mixed> $payload     Exactly the JSON body send_message() returns.
 	 * @param string               $turn_status One of the TurnResult status constants.
 	 * @return void
@@ -148,7 +148,7 @@ interface TurnObserver {
 	 *
 	 * Same code, message and status as the JSON error.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string   $code        Error code.
 	 * @param string   $message     Error message.
 	 * @param int      $http_status HTTP status of the JSON error.

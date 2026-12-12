@@ -32,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Secrets never go into the repository, a test or a release zip.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Freemius {
 
@@ -43,7 +43,7 @@ final class Freemius {
 	 * A PLUME_PRO_FS_ID constant overrides it, so a development site can point at a
 	 * sandbox product without changing code.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PRODUCT_ID = '';
 
@@ -51,14 +51,14 @@ final class Freemius {
 	 * Live Freemius public key (public by design). Empty here on purpose: bin/build-pro.sh
 	 * stamps it into the release zip only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PUBLIC_KEY = '';
 
 	/**
 	 * Slug of the Plume AI top-level menu that holds the Account page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PARENT_MENU = 'plume';
 
@@ -72,7 +72,7 @@ final class Freemius {
 	/**
 	 * Start the SDK on first call and return it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return \Freemius|null Null while the product id or public key is missing.
 	 */
 	public static function instance(): ?\Freemius {
@@ -86,7 +86,7 @@ final class Freemius {
 	/**
 	 * Whether this site has the Freemius product id and public key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function is_configured(): bool {
@@ -96,7 +96,7 @@ final class Freemius {
 	/**
 	 * Freemius product id, from PLUME_PRO_FS_ID or the built-in live id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function product_id(): string {
@@ -106,7 +106,7 @@ final class Freemius {
 	/**
 	 * Freemius public key, from PLUME_PRO_FS_PUBLIC_KEY or the built-in live key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function public_key(): string {
@@ -119,7 +119,7 @@ final class Freemius {
 	 * Only the Account page is shown (no Contact, Support, Pricing or Add-ons pages),
 	 * and the SDK's own menu items sit under the Plume AI menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, mixed>
 	 */
 	public static function config(): array {
@@ -166,7 +166,7 @@ final class Freemius {
 	 * off unless the person activating the licence turns them on. The deactivation
 	 * survey is not shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \Freemius $fs The SDK instance.
 	 * @return void
 	 */
@@ -184,7 +184,7 @@ final class Freemius {
 	/**
 	 * Local path of the icon shown on the SDK's licence screens.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function icon_path(): string {
@@ -197,7 +197,7 @@ final class Freemius {
 	 * WordPress leaves `$title` empty for pages without a menu item, and the admin
 	 * header then passes null to strip_tags(), which PHP 8.1 reports as deprecated.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function set_activation_page_title(): void {

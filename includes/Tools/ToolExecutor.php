@@ -25,7 +25,7 @@ class ToolExecutor {
 	/**
 	 * Gate every call passes through before it runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var ToolGate
 	 */
 	private ToolGate $gate;
@@ -34,7 +34,7 @@ class ToolExecutor {
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts the gate every call passes through; one is built from the registry when omitted.
+	 * @since 2.4.0 Accepts the gate every call passes through; one is built from the registry when omitted.
 	 * @param ToolRegistry  $registry The tool registry instance.
 	 * @param ToolGate|null $gate     Gate that decides whether a call may run.
 	 */
@@ -54,7 +54,7 @@ class ToolExecutor {
 	 * arguments must fit its schema. The tool then runs with the cleaned arguments.
 	 *
 	 * @since 2.3.0 Accepts `$surface`.
-	 * @since NEXT_VERSION Calls are checked by ToolGate before they run.
+	 * @since 2.4.0 Calls are checked by ToolGate before they run.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
@@ -517,7 +517,7 @@ class ToolExecutor {
 	/**
 	 * A fingerprint of what an update plan would overwrite: the post's title and body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param object $post The post (a WP_Post): needs post_title and post_content.
 	 * @return string
 	 */
@@ -531,7 +531,7 @@ class ToolExecutor {
 	 * Used when the user stops a Chat turn between plan_update and submit_post_content:
 	 * no plan is created, so the draft must not linger for the next turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $user_id WordPress user ID who owns the draft.
 	 * @return void
 	 */
@@ -594,7 +594,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
-	 * @since NEXT_VERSION Accepts the `describe_image` argument; the result adds `skipped`
+	 * @since 2.4.0 Accepts the `describe_image` argument; the result adds `skipped`
 	 *                     (fields not saved, with a reason code) and `alt_text_source`. No longer
 	 *                     adds the token count to the local credit counter.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.

@@ -18,14 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The same facts are in the External services section of Plume Pro's readme.txt.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class PrivacyPolicy {
 
 	/**
 	 * Hook the policy text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -35,7 +35,7 @@ final class PrivacyPolicy {
 	/**
 	 * Register the suggested policy text with WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function add_content(): void {
@@ -48,7 +48,7 @@ final class PrivacyPolicy {
 	/**
 	 * The policy text, as plain paragraphs separated by blank lines.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function text(): string {

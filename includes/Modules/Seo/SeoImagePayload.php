@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * providers cannot reach local sites or private uploads, and the file on disk is
  * the only source we can check before sending it.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class SeoImagePayload {
 
@@ -28,14 +28,14 @@ final class SeoImagePayload {
 	 * Largest copy sent, in raw bytes. About 400 KB after base64, well under the
 	 * managed service's 1 MB request limit, leaving room for the prompt.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MAX_BYTES = 307200;
 
 	/**
 	 * Longest edge of a resized copy, in pixels.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MAX_EDGE = 768;
 
@@ -43,21 +43,21 @@ final class SeoImagePayload {
 	 * Formats every supported provider accepts as they are. GIF is not here because
 	 * Gemini does not take it, so it is converted like AVIF or HEIC.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const SEND_AS_IS = [ 'image/jpeg', 'image/png', 'image/webp' ];
 
 	/**
 	 * JPEG quality for the first encode, then the one retry when still too large.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const QUALITIES = [ 80, 60 ];
 
 	/**
 	 * Make a small local copy of an image attachment for an AI request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $attachment_id Attachment to copy.
 	 * @return array{mime:string, base64:string}|null Null when no usable copy can be made.
 	 */
@@ -108,7 +108,7 @@ final class SeoImagePayload {
 	 *
 	 * `large` is skipped on purpose: it is 1024 px wide by default.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $basedir       Uploads folder.
 	 * @return array{0: string, 1: bool} Absolute path ('' when none) and whether it is a smaller size.
@@ -128,7 +128,7 @@ final class SeoImagePayload {
 	/**
 	 * Resize (when needed) and encode the image as JPEG through the image editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $path    Absolute path of the source image.
 	 * @param int    $quality JPEG quality.
 	 * @return array{mime:string, bytes:string}|null Null when the editor fails.
@@ -181,7 +181,7 @@ final class SeoImagePayload {
 	/**
 	 * Shape the reply.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $mime  MIME type.
 	 * @param string $bytes Raw image bytes.
 	 * @return array{mime:string, base64:string}

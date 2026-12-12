@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.3.0
+Stable tag: 2.4.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -126,7 +126,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
-= NEXT_VERSION =
+= 2.4.0 =
 
 **New features**
 

@@ -47,7 +47,7 @@ class ChatPage {
 	 * Resolves the default model label via default_model_label().
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Localises `streaming` (see StreamingCapability::for_client()).
+	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {

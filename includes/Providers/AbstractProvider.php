@@ -32,7 +32,7 @@ use Plume\Telemetry\Telemetry;
  *
  * @since 1.0.0
  * @since 2.3.0 generate_image() is final and wraps do_generate_image().
- * @since NEXT_VERSION stream() takes StreamEvent callbacks and an optional StreamControl, and never
+ * @since 2.4.0 stream() takes StreamEvent callbacks and an optional StreamControl, and never
  *                     retries once the response has started streaming.
  */
 abstract class AbstractProvider implements ProviderInterface {
@@ -43,7 +43,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Image calls take longer than text completions, so they get their own timeout.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const IMAGE_TIMEOUT = 120;
 
@@ -75,7 +75,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * second provider call and replay events the caller has already shown.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Takes StreamEvent callbacks and an optional StreamControl.
+	 * @since 2.4.0 Takes StreamEvent callbacks and an optional StreamControl.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -103,7 +103,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Whether stream() delivers events as they arrive. Conservative default; providers override.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_streaming(): bool {
@@ -120,7 +120,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * the cURL handle. From then on a mid-stream error or invalid tool JSON is final,
 	 * whatever HTTP status it maps to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	protected function mark_stream_committed(): void {
@@ -133,7 +133,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * Used on the managed (proxy) route when the Worker does not stream (see managed_streams()).
 	 * Emits usage, then each tool call's start and arguments, then the text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request  The completion request.
 	 * @param callable          $on_event Receives each StreamEvent.
 	 * @return CompletionResponse The do_complete() result, unchanged.
@@ -170,7 +170,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * `/v1/config` (an old Worker, a failed fetch, an unregistered site) never gets a stream
 	 * request, so it never sees the `stream` field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	protected function managed_streams(): bool {
@@ -187,7 +187,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * once the stream has started. After a stop there is no `done`; the response is then partial,
 	 * and its tokens and `credits_charged` are estimates.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest  $request        The completion request.
 	 * @param array              $options         Proxy options, as for complete (see ProxyClient::chat()).
 	 * @param string             $fallback_model  Model used when the Worker reports none.
@@ -226,7 +226,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * The attempt is marked committed as soon as the assembler accepts its first
 	 * protocol frame, before that frame's events reach the caller.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string                 $url            Request URL.
 	 * @param array                  $args           wp_remote_post() args (headers, body).
 	 * @param SseParser|NdjsonParser $parser         Body parser.
@@ -290,7 +290,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * removed before the provider sees the options.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Returns the image itself; saving it is up to the caller (ImageDrafts).
+	 * @since 2.4.0 Returns the image itself; saving it is up to the caller (ImageDrafts).
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options; `turn_id` groups the images of one request,
 	 *                        `surface` is the plugin screen it came from (Surface::VALUES).
@@ -349,7 +349,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Default: no image input. Providers whose models can see images override this.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text   Prompt text.
 	 * @param string $mime   Image MIME type.
 	 * @param string $base64 Base64-encoded image bytes.
@@ -388,7 +388,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * Perform the actual streaming API call (no retry wrapper).
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Signature changed: StreamEvent callback and StreamControl.
+	 * @since 2.4.0 Signature changed: StreamEvent callback and StreamControl.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -400,7 +400,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * Perform the actual image generation call (no telemetry wrapper).
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Returns a GeneratedImage instead of an attachment ID.
+	 * @since 2.4.0 Returns a GeneratedImage instead of an attachment ID.
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options.
 	 * @return GeneratedImage
@@ -413,7 +413,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 *
 	 * The default is none; providers that authenticate in a header override it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, string> Header name => value.
 	 */
 	protected function auth_headers(): array {
@@ -423,7 +423,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Request args for wp_remote_post() with a JSON body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $body    Request payload.
 	 * @param int   $timeout Request timeout in seconds.
 	 * @return array wp_remote_post() args (timeout, headers, body).
@@ -439,7 +439,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * POST a JSON body and return the decoded response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $url     Full request URL.
 	 * @param array  $body    Request payload.
 	 * @param int    $timeout Request timeout in seconds.
@@ -453,7 +453,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Map a wp_remote_post() result to the decoded body, or throw.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array|\WP_Error $response wp_remote_post() result.
 	 * @return array Decoded response body; empty when the body is empty or not JSON.
 	 * @throws ProviderException On HTTP failure, timeout or non-2xx status.
@@ -485,7 +485,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 *
 	 * Override for an API whose error body is not shaped `{"error": {"message": "…"}}`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $data Decoded response body.
 	 * @param int   $code HTTP status code.
 	 * @return string Error message.
@@ -520,7 +520,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * Image generation is slower than text completion, so it uses the larger of the
 	 * default HTTP timeout and IMAGE_TIMEOUT.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return int Timeout in seconds.
 	 */
 	protected function image_timeout(): int {
@@ -532,7 +532,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Added the by-reference $attempts and $first_error_code parameters.
-	 * @since NEXT_VERSION Added $may_retry.
+	 * @since 2.4.0 Added $may_retry.
 	 * @param callable      $callback          Provider call to retry.
 	 * @param int           $attempts          By reference: number of tries made.
 	 * @param string        $first_error_code  By reference: normalised error code of the first failed

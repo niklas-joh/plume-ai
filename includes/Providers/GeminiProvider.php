@@ -37,7 +37,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * Aspect ratios offered on the Images screen; anything else falls back to square.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	private const ALLOWED_ASPECT_RATIOS = [ '1:1', '4:3', '16:9', '9:16' ];
@@ -111,7 +111,7 @@ class GeminiProvider extends AbstractProvider {
 	 *
 	 * Uses `parts` so messages_to_contents() passes it through unchanged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text   Prompt text.
 	 * @param string $mime   Image MIME type.
 	 * @param string $base64 Base64-encoded image bytes.
@@ -192,7 +192,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * The options both the complete and the stream route send to the proxy, so they cannot differ.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @param string            $model   Model hint (the Worker's tier allow-list may override it).
 	 * @return array<string, mixed>
@@ -261,7 +261,7 @@ class GeminiProvider extends AbstractProvider {
 	 * at the end.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion,
+	 * @since 2.4.0 Streams own-key calls for real instead of word-splitting a completion,
 	 *                     and streams the managed route when the Worker supports it.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
@@ -298,7 +298,7 @@ class GeminiProvider extends AbstractProvider {
 	 * Own-key calls stream when the cURL transport is available; keyless calls also need the
 	 * managed Worker to report that it streams.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_streaming(): bool {
@@ -310,10 +310,10 @@ class GeminiProvider extends AbstractProvider {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
-	 * @since NEXT_VERSION Moved from Imagen 3 (shut down) to Nano Banana via the Interactions API.
+	 * @since 2.4.0 Moved from Imagen 3 (shut down) to Nano Banana via the Interactions API.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'aspect_ratio'.
-	 * @since NEXT_VERSION Returns a GeneratedImage instead of saving to the media library.
+	 * @since 2.4.0 Returns a GeneratedImage instead of saving to the media library.
 	 * @return GeneratedImage
 	 * @throws ProviderException When the API returns no image data.
 	 */
@@ -350,7 +350,7 @@ class GeminiProvider extends AbstractProvider {
 	 * The response nests output as steps[] -> content[]; scanning every step keeps
 	 * this working if the API adds thinking or text steps before the image.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $raw Decoded Interactions API response.
 	 * @return string Base64 image data, or '' when none is present.
 	 */
@@ -417,7 +417,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * Build the generateContent request body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array
 	 */
@@ -438,7 +438,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * Full API URL with the key (and any extra query args) appended.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string               $path  API endpoint path.
 	 * @param array<string,string> $query Extra query args, placed before the key.
 	 * @return string

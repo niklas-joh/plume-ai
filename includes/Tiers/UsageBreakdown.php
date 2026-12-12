@@ -39,7 +39,7 @@ final class UsageBreakdown {
 	 * For PHP-rendered screens; written on success only, so a failure or an older
 	 * Worker's 404 never erases good data; never fetched on read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const LAST_GOOD_TRANSIENT = 'plume_usage_breakdown_last';
 
@@ -128,7 +128,7 @@ final class UsageBreakdown {
 	 * current UTC month: the copy can be up to a day old and so can cross a month boundary.
 	 * Stricter than JS getCurrentMonth() on purpose, whose data is at most 5 minutes old.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{months: list<array{month: string, recorded: bool, features: array<string, array{credits: int, actions: int}>, total: array{credits: int, actions: int}}>}|null
 	 *         Same shape as get(), or null.
 	 */
@@ -154,7 +154,7 @@ final class UsageBreakdown {
 	 * to key the breakdown by, so neither has a breakdown to fetch or show. Returning
 	 * the token lets callers reuse it instead of reading the option a second time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string The managed site token, or '' when there is no breakdown to show.
 	 */
 	private static function managed_site_token(): string {

@@ -17,7 +17,7 @@ use Plume\Providers\CompletionResponse;
 /**
  * Outcome of ChatRestController::run_turn(), before it is stored.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class TurnResult {
 
@@ -28,14 +28,14 @@ final class TurnResult {
 	/**
 	 * The user pressed Stop during a streamed turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const STOPPED = 'stopped';
 
 	/**
 	 * Carry the outcome of the provider loop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionResponse               $final_response    The reply.
 	 * @param array<string, mixed>|null        $pending_plan      Plan awaiting approval.
 	 * @param string[]                         $tools_called      Tool names, with repeats.

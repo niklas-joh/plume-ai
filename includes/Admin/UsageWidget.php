@@ -77,7 +77,7 @@ class UsageWidget {
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
-	 * @since NEXT_VERSION Shows what this month produced on this site.
+	 * @since 2.4.0 Shows what this month produced on this site.
 	 * @return void
 	 */
 	public static function render(): void {

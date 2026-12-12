@@ -64,7 +64,7 @@ class GeneratorModule {
 	 * re-checking after the provider responds, so a time only just missed does not
 	 * silently become an immediate publish.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var int
 	 */
 	private const SCHEDULE_GENERATION_GRACE_PERIOD = 60;
@@ -137,7 +137,7 @@ class GeneratorModule {
 	 * Used by both screens that localise the Generator's data. It depends only on
 	 * the user's capability, never on plan or credits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function can_schedule(): bool {
@@ -152,7 +152,7 @@ class GeneratorModule {
 	 * two minutes. If the time is by now too close, the post is saved as a draft and
 	 * the caller says so, because core would publish a past `future` post at once.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string   $wanted Requested local date and time, or '' when none was asked for.
 	 * @param int|null $now    Unix time to measure from; defaults to the current time.
 	 * @return array{status: string, post_dates: array<string, string>, missed: bool, timestamp: int}
@@ -249,7 +249,7 @@ class GeneratorModule {
 	 *                      times out is 502 'request_timeout'.
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since 2.3.0 Response includes credit_status.
-	 * @since NEXT_VERSION Accepts `schedule_at` to schedule the post instead of saving a draft;
+	 * @since 2.4.0 Accepts `schedule_at` to schedule the post instead of saving a draft;
 	 *                     the response then carries `status` and `scheduled_for`, and `schedule_missed`
 	 *                     when the time passed while the post was being written.
 	 * @param \WP_REST_Request $request Incoming REST request.

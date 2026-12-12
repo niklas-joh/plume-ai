@@ -49,7 +49,7 @@ class UsageTracker {
 	/**
 	 * Transient key prefix for the cached monthly credit limit; the tier slug is appended.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const CREDIT_LIMIT_TRANSIENT_PREFIX = 'plume_credit_limit_';
 

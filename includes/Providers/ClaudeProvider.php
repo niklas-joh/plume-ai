@@ -42,7 +42,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * These carry the reply text or post content, so their arguments are worth showing
 	 * before the call completes. Set only on streaming requests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	private const EAGER_INPUT_TOOLS = [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ];
@@ -110,7 +110,7 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * Build an Anthropic user message with a base64 image block followed by the text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text   Prompt text.
 	 * @param string $mime   Image MIME type.
 	 * @param string $base64 Base64-encoded image bytes.
@@ -195,7 +195,7 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * The options both the complete and the stream route send to the proxy, so they cannot differ.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array<string, mixed>
 	 */
@@ -266,7 +266,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * at the end.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion,
+	 * @since 2.4.0 Streams own-key calls for real instead of word-splitting a completion,
 	 *                     and streams the managed route when the Worker supports it.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
@@ -303,7 +303,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * Own-key calls stream when the cURL transport is available; keyless calls also need the
 	 * managed Worker to report that it streams.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_streaming(): bool {
@@ -392,7 +392,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * Build the Anthropic API request body from a completion request.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Added $streaming.
+	 * @since 2.4.0 Added $streaming.
 	 * @param CompletionRequest $request   The completion request.
 	 * @param bool              $streaming Whether the body is for a streaming request (adds eager_input_streaming).
 	 * @return array
@@ -427,7 +427,7 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * Anthropic authentication headers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, string> Header name => value.
 	 */
 	protected function auth_headers(): array {

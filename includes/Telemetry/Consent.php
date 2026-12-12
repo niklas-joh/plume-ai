@@ -47,7 +47,7 @@ final class Consent {
 	 * Where a choice may be made.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Adds 'dashboard'.
+	 * @since 2.4.0 Adds 'dashboard'.
 	 * @var string[]
 	 */
 	public const SOURCES = [ 'onboarding', 'settings', 'dashboard' ];

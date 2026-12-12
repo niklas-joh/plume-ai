@@ -96,8 +96,8 @@ class SettingsRestController {
 	 *
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
-	 * @since NEXT_VERSION Adds `api_key_sources` ('env', 'stored' or '' per provider).
-	 * @since NEXT_VERSION Adds `image_route` (`automatic`, `show`, `url`), which says whether
+	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
+	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
 	 * @param \WP_REST_Request $request Incoming REST request.
@@ -154,8 +154,8 @@ class SettingsRestController {
 	 * Saves plugin settings from the request body.
 	 *
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
-	 * @since NEXT_VERSION An empty `api_keys` entry removes that provider's stored key.
-	 * @since NEXT_VERSION Accepts telemetry_source 'dashboard'.
+	 * @since 2.4.0 An empty `api_keys` entry removes that provider's stored key.
+	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */

@@ -125,7 +125,7 @@ final class CompletionResponse {
 	 *
 	 * Used when the caller stopped a stream: the response holds what arrived before the stop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param bool $partial Whether the response is partial.
 	 * @return self
 	 */

@@ -33,7 +33,7 @@ class ToolRegistry {
 	/**
 	 * Reason code: the tool writes and the site has switched writing off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const UNAVAILABLE_WRITE_TOOLS_OFF = 'write_tools_off';
@@ -41,7 +41,7 @@ class ToolRegistry {
 	/**
 	 * Reason code: the tool belongs to a module the site has switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const UNAVAILABLE_MODULE_OFF = 'module_off';
@@ -120,7 +120,7 @@ class ToolRegistry {
 	/**
 	 * Return all registered tool definitions.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return ToolDefinition[]
 	 */
 	public function get_all(): array {
@@ -130,7 +130,7 @@ class ToolRegistry {
 	/**
 	 * Find a registered tool by name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $name Tool name as sent by the AI provider.
 	 * @return ToolDefinition|null Null when no such tool is registered.
 	 */
@@ -146,7 +146,7 @@ class ToolRegistry {
 	/**
 	 * Whether the site allows Plume's tools to write.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function write_tools_enabled(): bool {
@@ -161,7 +161,7 @@ class ToolRegistry {
 	 * model can name a tool it was never offered, for example from an earlier
 	 * turn, so running must apply the same rule as offering.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ToolDefinition                  $tool          Tool to check.
 	 * @param bool|null                       $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
 	 * @param \Plume\Core\ModuleRegistry|null $modules       Module registry, created when null. Passed for the same reason.

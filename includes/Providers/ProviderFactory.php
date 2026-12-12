@@ -42,7 +42,7 @@ class ProviderFactory {
 	 * `NATIVE_PROVIDERS`, which is the set `make()` accepts, so `make()` stays closed
 	 * against it without a line of extra code: `make( 'wp_ai' )` throws.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const AI_CLIENT_SLUG = 'wp_ai';
@@ -53,7 +53,7 @@ class ProviderFactory {
 	 * Removed by `uninstall.php`, which cannot load this class, so keep the literal there
 	 * in step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	private const AI_CLIENT_IMAGE_TRANSIENT = 'plume_wp_ai_image_available';
@@ -61,7 +61,7 @@ class ProviderFactory {
 	/**
 	 * How long the availability answer is kept, in seconds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var int
 	 */
 	private const AI_CLIENT_IMAGE_TTL = 5 * MINUTE_IN_SECONDS;
@@ -81,7 +81,7 @@ class ProviderFactory {
 	 *
 	 * Mirrors `PROVIDER_OPTIONS` in `src/admin/settings/ProvidersTab.jsx`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	public const NATIVE_PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
@@ -98,7 +98,7 @@ class ProviderFactory {
 	 * `'auto'` is a stored *route*, not a provider. `make()` rejects it like any other
 	 * unknown slug, and only the two resolvers below know what to do with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string[]
 	 */
 	public static function image_provider_choices(): array {
@@ -185,7 +185,7 @@ class ProviderFactory {
 	 * Returns a member of `NATIVE_PROVIDERS`, `AI_CLIENT_SLUG`, or an unrecognised
 	 * stored value passed through unchanged so that `make()` keeps throwing for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string Slug to build the image provider from.
 	 */
 	public function resolve_image_slug(): string {
@@ -230,7 +230,7 @@ class ProviderFactory {
 	 * Return the active provider for image generation (resolved from plugin settings).
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Resolution moved to resolve_image_slug(), so the slug can be
+	 * @since 2.4.0 Resolution moved to resolve_image_slug(), so the slug can be
 	 *                     read without building a provider.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' when the route
@@ -270,7 +270,7 @@ class ProviderFactory {
 	 * `protected` so the test suite can subclass it and return `true` to exercise the
 	 * routing rows that need it, without a constructor change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $capability Capability to test: 'image' or 'text'.
 	 * @return bool
 	 */
@@ -299,7 +299,7 @@ class ProviderFactory {
 	 * free to call. Public and not `final`, so the tests can subclass it rather than
 	 * define the global function, which would outlive the test.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function ai_client_present(): bool {
@@ -313,7 +313,7 @@ class ProviderFactory {
 	 * that would outlive the test. Only `ai_client_available()` should call it, because the
 	 * answer can cost a request to the site's provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	protected function probe_ai_client_image(): bool {
@@ -338,7 +338,7 @@ class ProviderFactory {
 	 * on a provider the site did not choose is a billing surprise rather than a
 	 * convenience.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' while the AI Client
 	 *                           cannot serve an image.
@@ -385,7 +385,7 @@ class ProviderFactory {
 	 * vision is unconditionally native already, and the constant can only make a route
 	 * more native than it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string Slug to build the vision provider from.
 	 */
 	public function resolve_vision_slug(): string {
@@ -427,7 +427,7 @@ class ProviderFactory {
 	 * owner. A guarantee the reader can check in one line is worth more than a
 	 * guarantee spread over a routing table.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return ProviderInterface
 	 * @throws \InvalidArgumentException When the stored option is not a known slug,
 	 *                                   which is what happens today.

@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * or inside a multi-byte UTF-8 character. Lines are only split on line terminators,
  * so all of these are reassembled before an event is returned.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class SseParser {
 
@@ -62,7 +62,7 @@ final class SseParser {
 	/**
 	 * Feed a chunk of bytes and return the events it completed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $bytes Raw body bytes.
 	 * @return array<int, array{event: string, data: string, id: string}>
 	 */
@@ -85,7 +85,7 @@ final class SseParser {
 	 *
 	 * A last event that is not followed by a blank line is still returned.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<int, array{event: string, data: string, id: string}>
 	 */
 	public function finish(): array {

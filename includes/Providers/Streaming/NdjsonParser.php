@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Turns byte chunks of an NDJSON body (Ollama's stream format) into decoded objects.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class NdjsonParser {
 
@@ -32,7 +32,7 @@ final class NdjsonParser {
 	 *
 	 * Blank lines and lines that are not a JSON object are skipped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $bytes Raw body bytes.
 	 * @return array<int, array<mixed>>
 	 */
@@ -54,7 +54,7 @@ final class NdjsonParser {
 	/**
 	 * Decode a final line that has no trailing newline.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<int, array<mixed>>
 	 */
 	public function finish(): array {

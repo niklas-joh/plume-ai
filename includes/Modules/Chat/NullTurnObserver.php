@@ -18,14 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Observing nothing is what guarantees the JSON path behaves exactly as before
  * the turn was split into steps (spec §3.3).
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class NullTurnObserver implements TurnObserver {
 
 	/**
 	 * The JSON path presents nothing live, so the provider is never asked to stream.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function wants_stream(): bool {
@@ -35,7 +35,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * No-op.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -45,7 +45,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * No-op.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step  Loop iteration.
 	 * @param string $tool  Tool name.
 	 * @param int    $words Words so far.
@@ -56,7 +56,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * No-op.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function on_tick(): void {}
@@ -64,7 +64,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore the run opening.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext $context What the turn resolved.
 	 * @return void
 	 */
@@ -73,7 +73,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore a step starting.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -83,7 +83,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore a step ending.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @param bool   $ok   Whether the tool succeeded.
@@ -94,7 +94,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore reply text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $delta New reply text.
 	 * @return void
 	 */
@@ -103,7 +103,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore a text reset.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function on_text_reset(): void {}
@@ -111,7 +111,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Never ask the turn to stop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function should_stop(): bool {
@@ -121,7 +121,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore the finished turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string, mixed> $payload     The JSON body.
 	 * @param string               $turn_status Turn status.
 	 * @return void
@@ -131,7 +131,7 @@ final class NullTurnObserver implements TurnObserver {
 	/**
 	 * Ignore the provider failure.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string   $code        Error code.
 	 * @param string   $message     Error message.
 	 * @param int      $http_status HTTP status.

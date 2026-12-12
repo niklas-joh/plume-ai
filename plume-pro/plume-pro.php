@@ -3,7 +3,7 @@
  * Plugin Name:       Plume Pro
  * Plugin URI:        https://wpaimind.com/pro/
  * Description:       Adds Plume Pro features and the larger managed allowance to Plume AI - Write and Design.
- * Version:           2.3.0
+ * Version:           2.4.0
  * Requires at least: 6.9
  * Requires PHP:      8.1
  * Requires Plugins:  plume
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PLUME_PRO_VERSION', '2.3.0' );
+define( 'PLUME_PRO_VERSION', '2.4.0' );
 define( 'PLUME_PRO_FILE', __FILE__ );
 define( 'PLUME_PRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PLUME_PRO_BASENAME', plugin_basename( __FILE__ ) );
@@ -45,7 +45,7 @@ if ( ! function_exists( 'plume_pro_fs' ) ) {
 	/**
 	 * The Freemius SDK instance for Plume Pro.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return \Freemius|null The SDK instance, or null while the Freemius product
 	 *                        settings are missing on this site.
 	 */
@@ -58,7 +58,7 @@ if ( ! function_exists( 'plume_pro_fs' ) ) {
 	/**
 	 * Fires once the Freemius SDK for Plume Pro has started.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	do_action( 'plume_pro_fs_loaded' );
 }

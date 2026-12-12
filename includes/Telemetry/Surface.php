@@ -35,7 +35,7 @@ final class Surface {
 	 * ChatRestController treats this surface as a plain text edit: no tools, no
 	 * post context.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const EDITOR_BLOCK = 'editor_block';

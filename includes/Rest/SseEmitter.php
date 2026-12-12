@@ -27,28 +27,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every side effect goes through an injectable callable, so tests can run it without
  * sending headers, clearing PHPUnit's buffers or exiting.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class SseEmitter {
 
 	/**
 	 * Size of the `:` padding comment that pushes the first frames past small proxy buffers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PADDING_BYTES = 2048;
 
 	/**
 	 * Minimum seconds between two pings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PING_INTERVAL_S = 10;
 
 	/**
 	 * Response headers, in the order they are sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const HEADERS = [
 		'Content-Type: text/event-stream; charset=utf-8',
@@ -144,7 +144,7 @@ final class SseEmitter {
 	/**
 	 * Constructor. Every argument defaults to the real side effect.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param callable|null $write         Receives the bytes to send.
 	 * @param callable|null $flush         Flushes the response.
 	 * @param callable|null $send_header   Receives one header line.
@@ -193,7 +193,7 @@ final class SseEmitter {
 	 * False once PHP has sent headers (a plugin or theme printed output earlier): the
 	 * event-stream content type can no longer be set, so the caller answers in JSON.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function can_begin(): bool {
@@ -206,7 +206,7 @@ final class SseEmitter {
 	 * Call can_begin() first; without it a response whose headers are already out would
 	 * carry event frames under the wrong content type.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string               $run_id       Run ID, added to every payload.
 	 * @param array<string, mixed> $open_payload The `run.open` payload.
 	 * @return void
@@ -226,7 +226,7 @@ final class SseEmitter {
 	/**
 	 * Send one event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string               $type    Event name.
 	 * @param array<string, mixed> $payload Payload; `run_id` is added.
 	 * @return void
@@ -244,7 +244,7 @@ final class SseEmitter {
 	/**
 	 * Send a keep-alive comment, at most once per PING_INTERVAL_S since the last write.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function ping(): void {
@@ -260,7 +260,7 @@ final class SseEmitter {
 	/**
 	 * End the response (exit in production). Runs once.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function end(): void {
@@ -274,7 +274,7 @@ final class SseEmitter {
 	/**
 	 * Whether begin() has run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function is_open(): bool {

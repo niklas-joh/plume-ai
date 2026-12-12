@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, seo, content
 Requires at least: 6.9
 Tested up to: 7.1
-Stable tag: 2.3.0
+Stable tag: 2.4.0
 Requires PHP: 8.1
 Requires Plugins: plume
 License: GPLv2 or later
@@ -39,5 +39,5 @@ On the Account page under the Plume AI menu, or in your Freemius customer dashbo
 
 == Changelog ==
 
-= NEXT_VERSION =
+= 2.4.0 =
 * First version of the Plume Pro add-on: licence activation through Freemius.

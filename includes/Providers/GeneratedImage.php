@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * rather than trusted from the response, so the file saved later always matches
  * its extension.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class GeneratedImage {
 
 	/**
 	 * Image types accepted from a provider, mapped to their file extension.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var array<string, string>
 	 */
 	public const EXTENSIONS = [
@@ -39,7 +39,7 @@ final class GeneratedImage {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $bytes Raw image bytes.
 	 * @param string $mime  MIME type detected from the bytes; a key of EXTENSIONS.
 	 */
@@ -51,7 +51,7 @@ final class GeneratedImage {
 	/**
 	 * Build an image from a provider's base64 data.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $b64      Base64-encoded image bytes.
 	 * @param string $provider Provider slug, for the exception.
 	 * @return self
@@ -76,7 +76,7 @@ final class GeneratedImage {
 	/**
 	 * File extension for this image, without the dot.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public function extension(): string {

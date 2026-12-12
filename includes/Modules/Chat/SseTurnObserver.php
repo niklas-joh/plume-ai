@@ -21,28 +21,28 @@ use Plume\Rest\SseEmitter;
  * The `done` event carries exactly the JSON body of send_message() plus `status`, so the
  * browser builds the finished message from the same body in both modes.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class SseTurnObserver implements TurnObserver {
 
 	/**
 	 * Minimum seconds between two reads of the Stop flag.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const STOP_POLL_S = 0.5;
 
 	/**
 	 * Minimum seconds between two `step.progress` events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PROGRESS_INTERVAL_S = 2.0;
 
 	/**
 	 * Heartbeat interval announced in `run.open`, in seconds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const HEARTBEAT_S = SseEmitter::PING_INTERVAL_S;
 
@@ -105,7 +105,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param SseEmitter    $emitter    Writes the events.
 	 * @param string        $run_id     Run ID (UUID v4).
 	 * @param callable|null $clock      Returns the current time in seconds; defaults to microtime( true ).
@@ -125,7 +125,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * The translatable label shown while a tool runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $tool Tool name.
 	 * @return string
 	 */
@@ -157,7 +157,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * The run ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public function run_id(): string {
@@ -167,7 +167,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * True unless the response could not become an event stream (see on_run_open()).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function wants_stream(): bool {
@@ -181,7 +181,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * When the response can no longer become a stream, the observer goes quiet instead and
 	 * the turn is answered in JSON (the client reads either kind of reply).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext $context What the turn resolved.
 	 * @return void
 	 */
@@ -207,7 +207,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send step.start once for the call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -219,7 +219,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send step.start, unless the call was already announced.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -231,7 +231,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send step.progress, at most every PROGRESS_INTERVAL_S.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step  Loop iteration.
 	 * @param string $tool  Tool name.
 	 * @param int    $words Words so far.
@@ -256,7 +256,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send step.end.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @param bool   $ok   False when the tool reported an error.
@@ -276,7 +276,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send text.delta.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $delta New reply text.
 	 * @return void
 	 */
@@ -297,7 +297,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send text.reset, when text was sent since the last one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function on_text_reset(): void {
@@ -311,7 +311,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Whether the user pressed Stop; reads the flag at most every STOP_POLL_S.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function should_stop(): bool {
@@ -333,7 +333,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send a heartbeat (throttled by the emitter).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function on_tick(): void {
@@ -343,7 +343,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send done, then end the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string, mixed> $payload     The JSON body of send_message().
 	 * @param string               $turn_status One of the TurnResult status constants.
 	 * @return void
@@ -359,7 +359,7 @@ final class SseTurnObserver implements TurnObserver {
 	/**
 	 * Send error, then end the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string   $code        Error code.
 	 * @param string   $message     Error message.
 	 * @param int      $http_status Status the JSON path would have returned.

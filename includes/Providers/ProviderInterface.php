@@ -34,7 +34,7 @@ interface ProviderInterface {
 	 * so far and is marked partial.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Takes StreamEvent callbacks and an optional StreamControl.
+	 * @since 2.4.0 Takes StreamEvent callbacks and an optional StreamControl.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -49,7 +49,7 @@ interface ProviderInterface {
 	 *
 	 * When false, stream() still works but delivers every event at the end.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_streaming(): bool;
@@ -57,7 +57,7 @@ interface ProviderInterface {
 	/**
 	 * Generate an image from a text prompt.
 	 *
-	 * @since NEXT_VERSION Returns the image instead of saving it to the media library.
+	 * @since 2.4.0 Returns the image instead of saving it to the media library.
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options.
 	 * @return GeneratedImage
@@ -104,7 +104,7 @@ interface ProviderInterface {
 	/**
 	 * Build one user message holding text and an inline image, in this provider's own format.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text   Prompt text.
 	 * @param string $mime   Image MIME type (image/jpeg, image/png or image/webp).
 	 * @param string $base64 Base64-encoded image bytes.

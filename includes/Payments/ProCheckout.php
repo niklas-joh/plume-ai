@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * never shown a Freemius sign-up screen. The link carries nothing about the site or the
  * person, and the checkout page is reached only when an administrator follows it.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ProCheckout {
 
@@ -29,7 +29,7 @@ final class ProCheckout {
 	 * Host of the Freemius checkout. UpgradeRedirect allows exactly this host for
 	 * wp_safe_redirect().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const HOST = 'checkout.freemius.com';
 
@@ -39,7 +39,7 @@ final class ProCheckout {
 	 * On, since the owner chose to sell Plume Pro now. It stays a switch so that the link can
 	 * be taken down quickly, by a release or by a site, without touching the Upgrade screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const ENABLED = true;
 
@@ -72,7 +72,7 @@ final class ProCheckout {
 	 * the `plume_checkout_pro_enabled` filter. The constant is read first so that the filter
 	 * still has the last word.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function is_enabled(): bool {
@@ -88,7 +88,7 @@ final class ProCheckout {
 	 * `plume_checkout_pro_sandbox` filter) opens Freemius's test checkout, which takes no
 	 * real payment.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string Unescaped URL; escape with esc_url() when printing.
 	 */
 	public static function url(): string {
@@ -109,7 +109,7 @@ final class ProCheckout {
 	 * Only a locale with a region says anything about the country, so `de` alone, `en_US`
 	 * and `sv_SE` all open in US dollars.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $locale WordPress locale.
 	 * @return bool
 	 */

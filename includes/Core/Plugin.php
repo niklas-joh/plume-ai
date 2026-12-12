@@ -63,7 +63,7 @@ class Plugin {
 	 * calls instance() from its listener gets this object instead of booting again.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Fires the `plume_loaded` action after the first boot.
+	 * @since 2.4.0 Fires the `plume_loaded` action after the first boot.
 	 * @return self
 	 */
 	public static function instance(): self {

@@ -228,7 +228,7 @@ class ChatRestController {
 	 * Return the current user's conversations, optionally only those for one post.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Filters by post_id when given.
+	 * @since 2.4.0 Filters by post_id when given.
 	 * @param \WP_REST_Request $request Incoming REST request; optional `post_id`.
 	 * @return \WP_REST_Response
 	 */
@@ -390,8 +390,8 @@ class ChatRestController {
 	 * @since 2.3.0 Response includes credit_status.
 	 * @since 2.3.0 Response includes post_actions (see ChatPostActions::hydrate()), which
 	 *                      are also stored with the reply so they survive a reload.
-	 * @since NEXT_VERSION Split into prepare_turn(), run_turn() and finish_turn(); behaviour unchanged.
-	 * @since NEXT_VERSION With `Accept: text/event-stream` (see wants_event_stream()) the reply is
+	 * @since 2.4.0 Split into prepare_turn(), run_turn() and finish_turn(); behaviour unchanged.
+	 * @since 2.4.0 With `Accept: text/event-stream` (see wants_event_stream()) the reply is
 	 *                     streamed as server-sent events once the user message is stored; every
 	 *                     rejection before that point keeps its JSON status. Without the header
 	 *                     the response is unchanged.
@@ -435,7 +435,7 @@ class ChatRestController {
 	 * applies to every message anyway. Every other surface keeps `sanitize_textarea_field`
 	 * on the value exactly as it arrives.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed            $value   Raw `content` param.
 	 * @param \WP_REST_Request $request The request; its raw `surface` param selects the filter.
 	 * @return string Sanitised content.
@@ -455,7 +455,7 @@ class ChatRestController {
 	 * message is already stored, so a caller that does not complete the turn must
 	 * delete it (see fail_turn()). Never calls the provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return TurnContext|\WP_REST_Response The resolved turn, or the rejection to return as is.
 	 */
@@ -620,7 +620,7 @@ class ChatRestController {
 	 * call. A stopped turn ends with TurnResult::STOPPED (spec §6): the reply is the text
 	 * the browser was sent, never a tool call from the cut-off response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext  $context  What prepare_turn() resolved.
 	 * @param TurnObserver $observer Receives the steps of the turn.
 	 * @return TurnResult
@@ -874,7 +874,7 @@ class ChatRestController {
 	 * response, never the streamed events, decides what the turn does next: for Gemini and
 	 * OpenAI a reply with text next to a tool call streams text that the response does not hold.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderInterface $provider       The provider.
 	 * @param CompletionRequest $req            The request.
 	 * @param TurnObserver      $observer       Receives the events.
@@ -941,7 +941,7 @@ class ChatRestController {
 	 * The returned array is the JSON body of send_message() and, unchanged, the
 	 * `done` payload of the streaming mode (spec §4), `post_actions` included.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext $context What prepare_turn() resolved.
 	 * @param TurnResult  $result  What run_turn() produced.
 	 * @return array<string, mixed>
@@ -1013,7 +1013,7 @@ class ChatRestController {
 	 * Removes the user message prepare_turn() stored, so a failed turn leaves no
 	 * unanswered message behind.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext       $context  What prepare_turn() resolved.
 	 * @param ProviderException $e        The provider failure.
 	 * @param TurnObserver      $observer Receives the error.
@@ -1293,7 +1293,7 @@ class ChatRestController {
 	 * is not Ask Plume (`editor_block`), which stays on the JSON path. Everything else gets
 	 * NullTurnObserver, so its response is byte-identical to before.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return TurnObserver
 	 */
@@ -1312,7 +1312,7 @@ class ChatRestController {
 	 * The client decides whether to ask (it knows the site's remembered verdict); the
 	 * server honours any explicit ask unless streaming is switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return bool
 	 */

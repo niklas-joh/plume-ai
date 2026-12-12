@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Decides whether this Plume AI can run Plume Pro, and tells the admin when not.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Compat {
 
@@ -27,14 +27,14 @@ final class Compat {
 	 *
 	 * Kept as a string so Pro never touches a free class that may not exist.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const LOADED_HOOK = 'plume_loaded';
 
 	/**
 	 * Extension API capabilities Plume Pro needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	public const REQUIRED_CAPABILITIES = [
@@ -50,7 +50,7 @@ final class Compat {
 	 * can be ahead. The major says the contract has not broken; each capability says a
 	 * feature Pro relies on exists.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function check(): bool {
@@ -74,7 +74,7 @@ final class Compat {
 	 *
 	 * Runs on `plugins_loaded` at priority 20, after Plume AI boots at 10.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function maybe_notice(): void {
@@ -86,7 +86,7 @@ final class Compat {
 	/**
 	 * Notice shown when Plume AI is missing, inactive or too old to announce itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function render_missing_notice(): void {
@@ -96,7 +96,7 @@ final class Compat {
 	/**
 	 * Notice shown when Plume AI is active but lacks what Plume Pro needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function render_update_notice(): void {

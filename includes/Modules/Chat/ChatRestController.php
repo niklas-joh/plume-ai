@@ -640,7 +640,7 @@ class ChatRestController {
 		// editor_block gets no tools: no forced tool call, so the provider's text comes
 		// back through the bare-text path below in a single call.
 		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
-			? $this->tool_registry->get_for_provider( $provider_slug )
+			? $this->tool_registry->get_available()
 			: [];
 
 		$max_iterations           = self::MAX_TOOL_ITERATIONS;
@@ -683,8 +683,8 @@ class ChatRestController {
 			// output-token budget goes to the post body instead of being shared with
 			// anything else. force_tool_use then guarantees it is what gets called.
 			$tools                = $force_submit_content
-				? $this->restrict_tools_to( $tools_full, $provider_slug, [ 'submit_post_content' ] )
-				: $this->strip_single_use_tools( $tools_full, $provider_slug, $tools_called );
+				? $this->restrict_tools_to( $tools_full, [ 'submit_post_content' ] )
+				: $this->strip_single_use_tools( $tools_full, $tools_called );
 			$force_submit_content = false;
 
 			$req = new CompletionRequest(
@@ -969,7 +969,7 @@ class ChatRestController {
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
 		// Summed over every provider call of the turn, the same basis as the tokens column.
-		$usage = [
+		$usage      = [
 			'prompt_tokens'      => $prompt_tokens_total,
 			'completion_tokens'  => $completion_tokens_total,
 			'cache_read_tokens'  => $result->cache_read_tokens,
@@ -1343,40 +1343,16 @@ class ChatRestController {
 	 * broke multi-step sequential chains such as get_recent_posts -> get_post_content -> plan_update.
 	 *
 	 * @since 1.11.0
-	 * @param array<int, array<string, mixed>> $tools         Provider-formatted tool list.
-	 * @param string                           $provider_slug Provider slug ('claude', 'openai', 'gemini', 'proxy').
-	 * @param string[]                         $tools_called  Tool names called so far this request.
+	 * @param array<int, array<string, mixed>> $tools        Canonical tool list.
+	 * @param string[]                         $tools_called Tool names called so far this request.
 	 * @return array<int, array<string, mixed>> Filtered tool list.
 	 */
-	private function strip_single_use_tools( array $tools, string $provider_slug, array $tools_called ): array {
+	private function strip_single_use_tools( array $tools, array $tools_called ): array {
 		$single_use = array_intersect( \Plume\Tools\ToolRegistry::SINGLE_USE_TOOLS, $tools_called );
 		if ( empty( $single_use ) || empty( $tools ) ) {
 			return $tools;
 		}
 
-		if ( 'gemini' === $provider_slug ) {
-			if ( empty( $tools[0]['functionDeclarations'] ) ) {
-				return $tools;
-			}
-			$tools[0]['functionDeclarations'] = array_values(
-				array_filter(
-					$tools[0]['functionDeclarations'],
-					static fn( array $decl ): bool => ! in_array( $decl['name'] ?? '', $single_use, true )
-				)
-			);
-			return $tools;
-		}
-
-		if ( 'openai' === $provider_slug ) {
-			return array_values(
-				array_filter(
-					$tools,
-					static fn( array $t ): bool => ! in_array( $t['function']['name'] ?? '', $single_use, true )
-				)
-			);
-		}
-
-		// claude and proxy both key tool names at the top level.
 		return array_values(
 			array_filter(
 				$tools,
@@ -1386,49 +1362,21 @@ class ChatRestController {
 	}
 
 	/**
-	 * Narrows the tool list down to only the named tools, in the current provider's wire format.
+	 * Narrows the tool list down to only the named tools.
 	 *
 	 * Used to force the model to call submit_post_content on the iteration immediately
 	 * following a plan_update call that staged a draft (status 'awaiting_content'): since
 	 * force_tool_use requires calling *something*, narrowing the list to one tool guarantees
 	 * the model spends that iteration's full token budget on the post body instead of
-	 * anything else. Mirrors strip_single_use_tools' per-provider shape handling, inverted
-	 * to an allowlist rather than a denylist.
+	 * anything else. The inverse of strip_single_use_tools: an allowlist
+	 * rather than a denylist.
 	 *
 	 * @since 1.12.0
-	 * @param array<int, array<string, mixed>> $tools         Provider-formatted tool list.
-	 * @param string                           $provider_slug Provider slug ('claude', 'openai', 'gemini', 'proxy').
-	 * @param string[]                         $keep_names    Tool names to keep.
+	 * @param array<int, array<string, mixed>> $tools      Canonical tool list.
+	 * @param string[]                         $keep_names Tool names to keep.
 	 * @return array<int, array<string, mixed>> Filtered tool list.
 	 */
-	private function restrict_tools_to( array $tools, string $provider_slug, array $keep_names ): array {
-		if ( empty( $tools ) ) {
-			return $tools;
-		}
-
-		if ( 'gemini' === $provider_slug ) {
-			if ( empty( $tools[0]['functionDeclarations'] ) ) {
-				return $tools;
-			}
-			$tools[0]['functionDeclarations'] = array_values(
-				array_filter(
-					$tools[0]['functionDeclarations'],
-					static fn( array $decl ): bool => in_array( $decl['name'] ?? '', $keep_names, true )
-				)
-			);
-			return $tools;
-		}
-
-		if ( 'openai' === $provider_slug ) {
-			return array_values(
-				array_filter(
-					$tools,
-					static fn( array $t ): bool => in_array( $t['function']['name'] ?? '', $keep_names, true )
-				)
-			);
-		}
-
-		// claude and proxy both key tool names at the top level.
+	private function restrict_tools_to( array $tools, array $keep_names ): array {
 		return array_values(
 			array_filter(
 				$tools,

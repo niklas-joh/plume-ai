@@ -253,8 +253,8 @@ class ClaudeProviderTest extends TestCase {
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 
-		// Tools in Claude wire format (input_schema); proxy receives canonical format (parameters).
-		$tools    = [ [ 'name' => 'get_post_content', 'description' => 'Get post content.', 'input_schema' => [ 'type' => 'object', 'properties' => [ 'post_id' => [ 'type' => 'integer' ] ], 'required' => [ 'post_id' ] ] ] ];
+		// The request carries the canonical list, which the proxy receives unchanged.
+		$tools    = [ [ 'name' => 'get_post_content', 'description' => 'Get post content.', 'parameters' => [ 'type' => 'object', 'properties' => [ 'post_id' => [ 'type' => 'integer' ] ], 'required' => [ 'post_id' ] ] ] ];
 		$provider = new ClaudeProvider( '' ); // No API key — routes via proxy.
 		$request  = new CompletionRequest(
 			messages: [ [ 'role' => 'user', 'content' => 'Summarise post 140' ] ],
@@ -267,10 +267,10 @@ class ClaudeProviderTest extends TestCase {
 		$this->assertNotNull( $captured_body );
 		$this->assertArrayHasKey( 'tools', $captured_body );
 		$this->assertSame( 'get_post_content', $captured_body['tools'][0]['name'] );
-		// Proxy body must carry canonical format (parameters), not Claude wire format (input_schema).
+		// Proxy body carries the canonical shape (parameters), not Claude's wire shape (input_schema).
 		$this->assertArrayHasKey( 'parameters', $captured_body['tools'][0] );
 		$this->assertArrayNotHasKey( 'input_schema', $captured_body['tools'][0] );
-		$this->assertSame( $tools[0]['input_schema'], $captured_body['tools'][0]['parameters'] );
+		$this->assertSame( $tools[0]['parameters'], $captured_body['tools'][0]['parameters'] );
 	}
 
 	public function test_complete_via_proxy_defaults_content_to_empty_string_when_absent(): void {
@@ -490,8 +490,8 @@ class ClaudeProviderTest extends TestCase {
 		$provider = new ClaudeProvider( 'sk-ant-test' );
 		$method   = new \ReflectionMethod( $provider, 'apply_tools_cache_control' );
 		$tools    = [
-			[ 'name' => 'get_recent_posts', 'description' => '...', 'input_schema' => [] ],
-			[ 'name' => 'plan_post', 'description' => '...', 'input_schema' => [] ],
+			[ 'name' => 'get_recent_posts', 'description' => '...', 'parameters' => [] ],
+			[ 'name' => 'plan_post', 'description' => '...', 'parameters' => [] ],
 		];
 
 		$result = $method->invoke( $provider, $tools );
@@ -515,8 +515,8 @@ class ClaudeProviderTest extends TestCase {
 		$request  = new CompletionRequest(
 			[ [ 'role' => 'user', 'content' => 'hi' ] ],
 			tools: [
-				[ 'name' => 'get_recent_posts', 'description' => '...', 'input_schema' => [] ],
-				[ 'name' => 'plan_post', 'description' => '...', 'input_schema' => [] ],
+				[ 'name' => 'get_recent_posts', 'description' => '...', 'parameters' => [] ],
+				[ 'name' => 'plan_post', 'description' => '...', 'parameters' => [] ],
 			],
 			force_tool_use: true,
 		);

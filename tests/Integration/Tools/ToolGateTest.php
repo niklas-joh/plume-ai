@@ -107,6 +107,39 @@ class ToolGateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Through the executor, a subscriber is refused by every tool that needs more than `read`.
+	 *
+	 * The tools no longer check their own entry capability, so this is the proof that the
+	 * gate alone keeps a user without it out, with the same message the tools used to give.
+	 * It walks the registry, so a tool added later with a weaker capability than it needs
+	 * is caught only if it declares more than `read`; a tool declaring `read` is open to
+	 * every logged-in user by design.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_executor_refuses_a_subscriber_on_every_tool_that_needs_more_than_read(): void {
+		$executor = new ToolExecutor( $this->registry );
+		$refused  = 0;
+
+		foreach ( $this->registry->get_all() as $tool ) {
+			$this->assertNotSame( '', $tool->capability, $tool->name . ' declares no capability.' );
+
+			if ( 'read' === $tool->capability || 'chat_response' === $tool->name ) {
+				continue;
+			}
+
+			$result = $executor->execute( $tool->name, [], self::$subscriber_user_id );
+
+			$this->assertSame( [ 'error' ], array_keys( $result ), $tool->name );
+			$this->assertSame( 'Insufficient permissions.', $result['error'], $tool->name );
+			++$refused;
+		}
+
+		$this->assertGreaterThan( 0, $refused );
+	}
+
+	/**
 	 * A tool that only needs `read` stays open to a subscriber.
 	 *
 	 * @since NEXT_VERSION

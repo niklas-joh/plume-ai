@@ -102,10 +102,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function get_recent_posts( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => 'Post type not permitted.' ];
@@ -189,10 +185,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function search_posts( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => 'Post type not permitted.' ];
@@ -240,11 +232,7 @@ class ToolExecutor {
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_pages( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
+	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
 		$count = min( max( 1, (int) ( $args['count'] ?? 10 ) ), 20 );
 
 		$query = new \WP_Query(
@@ -279,11 +267,7 @@ class ToolExecutor {
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_site_info( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'read' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
+	private function get_site_info( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
 		return [
 			'name'         => \get_bloginfo( 'name' ),
 			'description'  => \get_bloginfo( 'description' ),
@@ -369,10 +353,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function plan_update( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => 'A valid post_id is required.' ];
@@ -433,10 +413,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function submit_post_content( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => 'A valid post_id is required.' ];

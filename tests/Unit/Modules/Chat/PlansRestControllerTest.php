@@ -252,6 +252,7 @@ class PlansRestControllerTest extends TestCase {
 	 * Goes through ToolExecutor::post_version() so these tests follow the real formula.
 	 *
 	 * @param string $content Body the plan was built on.
+	 * @return string
 	 */
 	private function base_hash_for( string $content ): string {
 		return ToolExecutor::post_version(

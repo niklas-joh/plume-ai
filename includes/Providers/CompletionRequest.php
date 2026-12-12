@@ -34,7 +34,8 @@ final class CompletionRequest {
 	 *                                action in the opt-in usage events. `surface` (since
 	 *                                NEXT_VERSION) is the plugin screen the request came from: one
 	 *                                of Surface::VALUES, or '' when not reported.
-	 * @param array  $tools           Tool definitions in provider wire format (empty = no tools).
+	 * @param array  $tools           Tool definitions in the canonical shape (name, description, parameters; empty = no tools).
+	 *                                Each provider turns them into its own wire format when it sends.
 	 * @param bool   $force_tool_use  When true, instructs the provider to always call a tool rather
 	 *                                than returning a bare text response. Requires tools to be non-empty.
 	 * @param int    $timeout         Per-request HTTP timeout in seconds; 0 = use the provider default

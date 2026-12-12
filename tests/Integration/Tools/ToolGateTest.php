@@ -142,7 +142,7 @@ class ToolGateTest extends IntegrationTestCase {
 	public function test_offered_tools_are_exactly_the_tools_the_gate_lets_through(): void {
 		$this->switch_write_tools_off();
 
-		$offered = array_column( $this->registry->get_for_provider( 'claude' ), 'name' );
+		$offered = array_column( $this->registry->get_available(), 'name' );
 
 		foreach ( array_map( fn( $t ) => $t->name, $this->registry->get_all() ) as $name ) {
 			$args    = [

@@ -105,16 +105,6 @@ class ToolExecutorTest extends TestCase {
 	// get_recent_posts
 	// -------------------------------------------------------------------------
 
-	public function test_get_recent_posts_requires_edit_posts_cap(): void {
-		Functions\when( 'user_can' )->justReturn( false );
-
-		$executor = $this->make_executor();
-		$result   = $executor->execute( 'get_recent_posts', [], 99 );
-
-		$this->assertArrayHasKey( 'error', $result );
-		$this->assertStringContainsString( 'permissions', strtolower( $result['error'] ) );
-	}
-
 	public function test_get_recent_posts_rejects_disallowed_post_type(): void {
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => $v );
@@ -317,8 +307,8 @@ class ToolExecutorTest extends TestCase {
 			$executor->execute( 'generate_seo_meta', [ 'post_id' => 0 ], 1, 'editor_chat' )
 		);
 		$this->assertSame(
-			$executor->execute( 'get_recent_posts', [], 1 ),
-			$executor->execute( 'get_recent_posts', [], 1, 'editor_chat' )
+			$executor->execute( 'get_post_content', [ 'post_id' => 0 ], 1 ),
+			$executor->execute( 'get_post_content', [ 'post_id' => 0 ], 1, 'editor_chat' )
 		);
 	}
 

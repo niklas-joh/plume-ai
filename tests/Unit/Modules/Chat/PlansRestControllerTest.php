@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Chat\PlansRestController;
 use Plume\Tools\PostWriter;
+use Plume\Tools\ToolExecutor;
 use PHPUnit\Framework\TestCase;
 
 class PlansRestControllerTest extends TestCase {
@@ -246,6 +247,22 @@ class PlansRestControllerTest extends TestCase {
 	}
 
 	/**
+	 * The version marker a plan holds for a post titled "Title" with the given body.
+	 *
+	 * Goes through ToolExecutor::post_version() so these tests follow the real formula.
+	 *
+	 * @param string $content Body the plan was built on.
+	 */
+	private function base_hash_for( string $content ): string {
+		return ToolExecutor::post_version(
+			(object) [
+				'post_title'   => 'Title',
+				'post_content' => $content,
+			]
+		);
+	}
+
+	/**
 	 * The post as it is when the owner approves.
 	 *
 	 * @param string $content Body now stored.
@@ -260,13 +277,13 @@ class PlansRestControllerTest extends TestCase {
 	}
 
 	public function test_execute_plan_applies_an_update_when_the_post_is_unchanged(): void {
-		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'Original body.' ), true );
+		$result = $this->run_update_plan( $this->base_hash_for( 'Original body.' ), $this->post_as_it_is_now( 'Original body.' ), true );
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $result );
 	}
 
 	public function test_execute_plan_refuses_an_update_when_the_post_changed_since_the_plan(): void {
-		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'A newer human edit.' ), false );
+		$result = $this->run_update_plan( $this->base_hash_for( 'Original body.' ), $this->post_as_it_is_now( 'A newer human edit.' ), false );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plan_stale', $result->get_error_code() );
@@ -274,14 +291,14 @@ class PlansRestControllerTest extends TestCase {
 	}
 
 	public function test_execute_plan_refuses_an_update_when_the_post_was_trashed(): void {
-		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'Original body.', 'trash' ), false );
+		$result = $this->run_update_plan( $this->base_hash_for( 'Original body.' ), $this->post_as_it_is_now( 'Original body.', 'trash' ), false );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plan_post_gone', $result->get_error_code() );
 	}
 
 	public function test_execute_plan_refuses_an_update_when_the_post_no_longer_exists(): void {
-		$result = $this->run_update_plan( md5( "Title\0Original body." ), null, false );
+		$result = $this->run_update_plan( $this->base_hash_for( 'Original body.' ), null, false );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plan_post_gone', $result->get_error_code() );
@@ -289,7 +306,7 @@ class PlansRestControllerTest extends TestCase {
 
 	public function test_execute_plan_ignores_changes_that_do_not_touch_the_title_or_body(): void {
 		// Same title and body as when the plan was made, so only other fields (an SEO field) changed.
-		$result = $this->run_update_plan( md5( "Title\0Original body." ), $this->post_as_it_is_now( 'Original body.' ), true );
+		$result = $this->run_update_plan( $this->base_hash_for( 'Original body.' ), $this->post_as_it_is_now( 'Original body.' ), true );
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $result );
 	}

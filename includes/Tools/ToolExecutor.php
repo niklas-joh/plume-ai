@@ -518,7 +518,7 @@ class ToolExecutor {
 	 * A fingerprint of what an update plan would overwrite: the post's title and body.
 	 *
 	 * @since 2.4.0
-	 * @param object $post The post (a WP_Post): needs post_title and post_content.
+	 * @param \WP_Post|object $post The post (a WP_Post, or any object with post_title and post_content).
 	 * @return string
 	 */
 	public static function post_version( object $post ): string {

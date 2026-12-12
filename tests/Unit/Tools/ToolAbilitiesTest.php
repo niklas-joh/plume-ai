@@ -165,4 +165,15 @@ class ToolAbilitiesTest extends TestCase {
 		// Writing is off, so a write tool is refused even for a user who holds the capability.
 		$this->assertFalse( ( $registrations['plume/plan-post']['permission_callback'] )( [] ) );
 	}
+
+	public function test_permission_refuses_when_the_module_is_off(): void {
+		// Write tools are on; only the SEO module is explicitly disabled.
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = [] ) => 'plume_modules' === $key ? [ 'seo' => false ] : $default );
+		Functions\when( 'get_current_user_id' )->justReturn( 7 );
+		Functions\when( 'user_can' )->justReturn( true );
+
+		$registrations = ToolAbilities::registrations();
+
+		$this->assertFalse( ( $registrations['plume/generate-seo-meta']['permission_callback'] )( [] ) );
+	}
 }

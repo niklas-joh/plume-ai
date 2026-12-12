@@ -79,7 +79,7 @@ const FORMAT_LIST = {
  * Builds the whole prompt: instruction, delimited content, then the format
  * rules LAST, because the model imitates what it read last.
  *
- * Used by the fixed actions, free text, Refine and the sidebar block actions.
+ * Used by the fixed actions, free text and Refine.
  * Every piece of author or user text goes through stripMarkers() here.
  *
  * @param {Object} args
@@ -200,8 +200,8 @@ export function parseReply( raw ) {
 	};
 }
 
-// The three fixed actions share these instructions between the sidebar's
-// block actions and the block toolbar, so the wording lives in one place.
+// The three fixed actions share these instructions with free text, so the
+// wording lives in one place.
 export const FIXED_INSTRUCTIONS = {
 	rewrite: 'Rewrite the following content to improve clarity and style.',
 	shorten: 'Shorten the following content while preserving the key message.',

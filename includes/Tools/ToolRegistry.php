@@ -1,6 +1,6 @@
 <?php
 /**
- * Registers all available AI tools and formats them for each provider's wire format.
+ * Registers all available AI tools in one canonical shape.
  *
  * @package Plume
  */
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Registers all available tools and formats them for each AI provider's wire format.
+ * Registers all available tools; ToolWireFormat turns them into a provider's wire format.
  */
 class ToolRegistry {
 
@@ -89,16 +89,17 @@ class ToolRegistry {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * Return tools formatted for the given provider slug.
+	 * Return the tools the model may be offered, in the canonical shape.
 	 *
+	 * Each tool is `name`, `description` and `parameters` (a JSON schema object). A
+	 * provider turns the list into its own wire format when it sends (ToolWireFormat).
 	 * Write tools are omitted when the plume_enable_write_tools option is falsy,
 	 * and module tools (TOOL_MODULES) when their module is disabled.
 	 *
-	 * @since 2.3.0 Omits module tools whose module is disabled.
-	 * @param string $provider_slug One of: claude, openai, gemini, ollama.
-	 * @return array
+	 * @since NEXT_VERSION Replaces get_for_provider(); one shape for every provider.
+	 * @return array<int, array<string, mixed>>
 	 */
-	public function get_for_provider( string $provider_slug ): array {
+	public function get_available(): array {
 		// Read per call, not on construction, so a settings change applies to the next turn.
 		$write_enabled = $this->write_tools_enabled();
 		$modules       = new \Plume\Core\ModuleRegistry();
@@ -108,13 +109,14 @@ class ToolRegistry {
 			fn( ToolDefinition $tool ): bool => null === $this->unavailable_reason( $tool, $write_enabled, $modules )
 		);
 
-		return match ( $provider_slug ) {
-			'claude' => $this->format_claude( array_values( $tools ) ),
-			'openai' => $this->format_openai( array_values( $tools ) ),
-			'gemini' => $this->format_gemini( array_values( $tools ) ),
-			'proxy'  => $this->format_proxy( array_values( $tools ) ),
-			default  => [],  // ollama and unknown providers.
-		};
+		return array_map(
+			static fn( ToolDefinition $tool ): array => [
+				'name'        => $tool->name,
+				'description' => $tool->description,
+				'parameters'  => ToolWireFormat::schema( $tool->parameters ),
+			],
+			array_values( $tools )
+		);
 	}
 
 	/**
@@ -157,7 +159,7 @@ class ToolRegistry {
 	 * Why a tool cannot be used on this site right now, or null when it can.
 	 *
 	 * The single rule behind both halves of the same question: which tools the
-	 * model is offered (get_for_provider) and which a call may run (ToolGate). A
+	 * model is offered (get_available) and which a call may run (ToolGate). A
 	 * model can name a tool it was never offered, for example from an earlier
 	 * turn, so running must apply the same rule as offering.
 	 *
@@ -440,115 +442,6 @@ class ToolRegistry {
 			],
 			capability:           'edit_posts',
 			requires_write_tools: true,
-		);
-	}
-
-	// -------------------------------------------------------------------------
-	// Wire-format formatters
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Format tools for the Anthropic Claude API.
-	 *
-	 * @since 1.0.0
-	 * @param ToolDefinition[] $tools Tool definitions to format.
-	 * @return array
-	 */
-	private function format_claude( array $tools ): array {
-		return array_map(
-			static function ( ToolDefinition $tool ): array {
-				return [
-					'name'         => $tool->name,
-					'description'  => $tool->description,
-					'input_schema' => [
-						'type'       => 'object',
-						'properties' => ! empty( $tool->parameters['properties'] ) ? $tool->parameters['properties'] : new \stdClass(),
-						'required'   => $tool->parameters['required'] ?? [],
-					],
-				];
-			},
-			$tools
-		);
-	}
-
-	/**
-	 * Format tools for the OpenAI API.
-	 *
-	 * @since 1.0.0
-	 * @param ToolDefinition[] $tools Tool definitions to format.
-	 * @return array
-	 */
-	private function format_openai( array $tools ): array {
-		return array_map(
-			static function ( ToolDefinition $tool ): array {
-				return [
-					'type'     => 'function',
-					'function' => [
-						'name'        => $tool->name,
-						'description' => $tool->description,
-						'parameters'  => [
-							'type'       => 'object',
-							'properties' => ! empty( $tool->parameters['properties'] ) ? $tool->parameters['properties'] : new \stdClass(),
-							'required'   => $tool->parameters['required'] ?? [],
-						],
-					],
-				];
-			},
-			$tools
-		);
-	}
-
-	/**
-	 * Format tools for the Google Gemini API.
-	 *
-	 * @since 1.0.0
-	 * @param ToolDefinition[] $tools Tool definitions to format.
-	 * @return array
-	 */
-	private function format_gemini( array $tools ): array {
-		$declarations = array_map(
-			static function ( ToolDefinition $tool ): array {
-				return [
-					'name'        => $tool->name,
-					'description' => $tool->description,
-					'parameters'  => [
-						'type'       => 'OBJECT',
-						'properties' => ! empty( $tool->parameters['properties'] ) ? $tool->parameters['properties'] : new \stdClass(),
-						'required'   => $tool->parameters['required'] ?? [],
-					],
-				];
-			},
-			$tools
-		);
-
-		return [ [ 'functionDeclarations' => $declarations ] ];
-	}
-
-	/**
-	 * Format tools in the canonical provider-neutral format for the proxy.
-	 *
-	 * The Worker (plume-proxy) receives this format and translates it to the
-	 * wire format required by the target provider. Using a single canonical shape
-	 * here keeps the PHP side decoupled from provider-specific schema conventions.
-	 *
-	 * @since 1.0.0
-	 * @param ToolDefinition[] $tools Tool definitions to format.
-	 * @return array<int, array<string, mixed>> Canonical tool definitions.
-	 */
-	private function format_proxy( array $tools ): array {
-		return array_map(
-			static function ( ToolDefinition $tool ): array {
-				return [
-					'name'        => $tool->name,
-					'description' => $tool->description,
-					'parameters'  => [
-						'type'       => 'object',
-						'properties' => ! empty( $tool->parameters['properties'] ) ? $tool->parameters['properties'] : new \stdClass(),
-						'required'   => $tool->parameters['required'] ?? [],
-					],
-				];
-			},
-			$tools
 		);
 	}
 }

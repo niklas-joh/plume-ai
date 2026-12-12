@@ -26,7 +26,7 @@ class ToolRegistryTest extends TestCase {
 
 	/**
 	 * Stub both get_option calls that ToolRegistry uses on construction-time and
-	 * get_for_provider-time so tests stay isolated.
+	 * get_available-time so tests stay isolated.
 	 */
 	private function stub_write_tools( bool $enabled ): void {
 		Functions\when( 'get_option' )
@@ -49,65 +49,22 @@ class ToolRegistryTest extends TestCase {
 	}
 
 	// -------------------------------------------------------------------------
-	// Provider wire-format tests
+	// Canonical shape
 	// -------------------------------------------------------------------------
 
-	public function test_get_for_provider_claude_format(): void {
+	public function test_get_available_returns_the_canonical_shape(): void {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
-		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools = ( new ToolRegistry() )->get_available();
 
 		$this->assertNotEmpty( $tools );
-		$first = $tools[0];
-		$this->assertArrayHasKey( 'name', $first );
-		$this->assertArrayHasKey( 'description', $first );
-		$this->assertArrayHasKey( 'input_schema', $first );
-		$this->assertSame( 'object', $first['input_schema']['type'] );
-		$this->assertArrayHasKey( 'properties', $first['input_schema'] );
-		$this->assertArrayHasKey( 'required', $first['input_schema'] );
-	}
-
-	public function test_get_for_provider_openai_format(): void {
-		$this->stub_write_tools( true );
-		$this->stub_apply_filters_passthrough();
-
-		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'openai' );
-
-		$this->assertNotEmpty( $tools );
-		$first = $tools[0];
-		$this->assertSame( 'function', $first['type'] );
-		$this->assertArrayHasKey( 'function', $first );
-		$this->assertArrayHasKey( 'name', $first['function'] );
-		$this->assertArrayHasKey( 'description', $first['function'] );
-		$this->assertArrayHasKey( 'parameters', $first['function'] );
-	}
-
-	public function test_get_for_provider_gemini_format(): void {
-		$this->stub_write_tools( true );
-		$this->stub_apply_filters_passthrough();
-
-		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'gemini' );
-
-		$this->assertNotEmpty( $tools );
-		$this->assertArrayHasKey( 'functionDeclarations', $tools[0] );
-		$declarations = $tools[0]['functionDeclarations'];
-		$this->assertNotEmpty( $declarations );
-		$this->assertArrayHasKey( 'name', $declarations[0] );
-		$this->assertSame( 'OBJECT', $declarations[0]['parameters']['type'] );
-	}
-
-	public function test_get_for_provider_ollama_returns_empty(): void {
-		$this->stub_write_tools( true );
-		$this->stub_apply_filters_passthrough();
-
-		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'ollama' );
-
-		$this->assertSame( [], $tools );
+		foreach ( $tools as $tool ) {
+			$this->assertSame( [ 'name', 'description', 'parameters' ], array_keys( $tool ) );
+			$this->assertSame( 'object', $tool['parameters']['type'] );
+			$this->assertArrayHasKey( 'properties', $tool['parameters'] );
+			$this->assertArrayHasKey( 'required', $tool['parameters'] );
+		}
 	}
 
 	// -------------------------------------------------------------------------
@@ -119,7 +76,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$names = array_column( $tools, 'name' );
 		$this->assertNotContains( 'create_post', $names );
@@ -131,7 +88,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$names = array_column( $tools, 'name' );
 		// create_post and update_post are no longer registered at all — direct
@@ -152,7 +109,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
-		$names = array_column( ( new ToolRegistry() )->get_for_provider( 'claude' ), 'name' );
+		$names = array_column( ( new ToolRegistry() )->get_available(), 'name' );
 
 		$this->assertContains( 'generate_seo_meta', $names );
 	}
@@ -166,12 +123,12 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
-		$tools = array_column( ( new ToolRegistry() )->get_for_provider( 'claude' ), null, 'name' );
-		$props = $tools['generate_seo_meta']['input_schema']['properties'];
+		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
+		$props = $tools['generate_seo_meta']['parameters']['properties'];
 
 		$this->assertSame( 'boolean', $props['describe_image']['type'] );
 		$this->assertStringContainsString( 'Set to true only when the user asks', $props['describe_image']['description'] );
-		$this->assertSame( [ 'post_id' ], $tools['generate_seo_meta']['input_schema']['required'] );
+		$this->assertSame( [ 'post_id' ], $tools['generate_seo_meta']['parameters']['required'] );
 	}
 
 	/**
@@ -189,7 +146,7 @@ class ToolRegistryTest extends TestCase {
 		);
 		$this->stub_apply_filters_passthrough();
 
-		$names = array_column( ( new ToolRegistry() )->get_for_provider( 'claude' ), 'name' );
+		$names = array_column( ( new ToolRegistry() )->get_available(), 'name' );
 
 		$this->assertNotContains( 'generate_seo_meta', $names );
 		$this->assertContains( 'plan_post', $names );
@@ -203,15 +160,15 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$by_name = [];
 		foreach ( $tools as $tool ) {
 			$by_name[ $tool['name'] ] = $tool;
 		}
 
-		$this->assertArrayNotHasKey( 'new_content', $by_name['plan_update']['input_schema']['properties'] );
-		$this->assertNotContains( 'new_content', $by_name['plan_update']['input_schema']['required'] );
+		$this->assertArrayNotHasKey( 'new_content', $by_name['plan_update']['parameters']['properties'] );
+		$this->assertNotContains( 'new_content', $by_name['plan_update']['parameters']['required'] );
 	}
 
 	public function test_submit_post_content_requires_post_id_and_content(): void {
@@ -219,7 +176,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$by_name = [];
 		foreach ( $tools as $tool ) {
@@ -227,7 +184,7 @@ class ToolRegistryTest extends TestCase {
 		}
 
 		$this->assertArrayHasKey( 'submit_post_content', $by_name );
-		$schema = $by_name['submit_post_content']['input_schema'];
+		$schema = $by_name['submit_post_content']['parameters'];
 		$this->assertArrayHasKey( 'post_id', $schema['properties'] );
 		$this->assertArrayHasKey( 'content', $schema['properties'] );
 		$this->assertSame( [ 'post_id', 'content' ], $schema['required'] );
@@ -246,7 +203,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$by_name = [];
 		foreach ( $tools as $tool ) {
@@ -255,7 +212,7 @@ class ToolRegistryTest extends TestCase {
 
 		foreach ( [ 'plan_post', 'plan_update' ] as $name ) {
 			$this->assertArrayHasKey( $name, $by_name );
-			$schema = $by_name[ $name ]['input_schema'];
+			$schema = $by_name[ $name ]['parameters'];
 			$this->assertArrayHasKey( 'analysis', $schema['properties'] );
 			$this->assertContains( 'analysis', $schema['required'] );
 		}
@@ -270,14 +227,14 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$by_name = [];
 		foreach ( $tools as $tool ) {
 			$by_name[ $tool['name'] ] = $tool;
 		}
 
-		$description = $by_name['plan_post']['input_schema']['properties']['content']['description'];
+		$description = $by_name['plan_post']['parameters']['properties']['content']['description'];
 		$this->assertStringContainsString( 'hyperlinks', $description );
 		$this->assertStringContainsString( 'explicitly', $description );
 	}
@@ -287,14 +244,14 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_for_provider( 'claude' );
+		$tools    = $registry->get_available();
 
 		$by_name = [];
 		foreach ( $tools as $tool ) {
 			$by_name[ $tool['name'] ] = $tool;
 		}
 
-		$description = $by_name['submit_post_content']['input_schema']['properties']['content']['description'];
+		$description = $by_name['submit_post_content']['parameters']['properties']['content']['description'];
 		$this->assertStringContainsString( 'hyperlinks', $description );
 		$this->assertStringContainsString( 'explicitly', $description );
 	}

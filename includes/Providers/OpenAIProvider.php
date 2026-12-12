@@ -18,7 +18,7 @@ use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
-use Plume\Tools\ToolRegistry;
+use Plume\Tools\ToolWireFormat;
 
 /**
  * Handles completions, streaming, and image generation for OpenAI models.
@@ -216,11 +216,8 @@ class OpenAIProvider extends AbstractProvider {
 		];
 		$options     = array_filter( $raw_options, fn( $v ) => null !== $v );
 		if ( ! empty( $request->tools ) ) {
-			// Re-instantiate ToolRegistry to obtain the canonical proxy format.
-			// $request->tools carries OpenAI wire format so we cannot forward it directly.
-			// TODO: have the caller pass tools in canonical proxy format so providers do not
-			// need to re-register on every proxied request (SRP concern, tracked in #485).
-			$options['tools'] = ( new ToolRegistry() )->get_for_provider( 'proxy' );
+			// The request already carries the canonical list the Worker expects.
+			$options['tools'] = $request->tools;
 		}
 		return $options;
 	}
@@ -398,7 +395,7 @@ class OpenAIProvider extends AbstractProvider {
 			'temperature'           => $request->temperature,
 		];
 		if ( ! empty( $request->tools ) ) {
-			$body['tools']       = $request->tools; // Already in OpenAI wire format from ToolRegistry.
+			$body['tools']       = ToolWireFormat::openai( $request->tools ); // The request carries the canonical list.
 			$body['tool_choice'] = $request->force_tool_use ? 'required' : 'auto';
 		}
 		return $body;

@@ -3,16 +3,16 @@ import { PluginSidebar, PluginSidebarMoreMenuItem } from '@wordpress/editor';
 import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import MiniChat from './MiniChat';
-import BlockActions from './BlockActions';
 import SeoPanel from './SeoPanel';
 import PlumeLogo from '../../shared/PlumeLogo';
 import '../editor.css';
 
 /**
- * Block Editor plugin sidebar containing the mini chat, block actions, and SEO panels.
+ * Block Editor plugin sidebar containing the mini chat and SEO panels.
  *
  * Registered via `registerPlugin` so it appears in the editor's plugin sidebar
- * list. BlockActions writes its results to the block itself.
+ * list. Block rewrites are not here: Ask Plume lives in the block toolbar
+ * (see `../inline/`).
  *
  * The design tokens are scoped to `.plume-editor-sidebar` (tokens-editor.css)
  * so they never reach the editor's :root or canvas. The icon is the mono logo
@@ -51,12 +51,6 @@ function PlumeSidebar() {
 						</h3>
 						{ /* A new post gets a fresh thread, credit hint and input, with no stale state. */ }
 						<MiniChat key={ postId ?? 0 } postId={ postId } />
-					</div>
-					<div className="plume-editor-panel">
-						<h3 className="plume-panel__heading">
-							{ __( 'Block actions', 'plume' ) }
-						</h3>
-						<BlockActions />
 					</div>
 					<div className="plume-editor-panel">
 						<h3 className="plume-panel__heading">

@@ -65,17 +65,13 @@ class ToolExecutor {
 	 * @return array
 	 */
 	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
-		$ability = $this->registry->ability( $tool_name );
-		if ( null === $ability ) {
-			return [ 'error' => 'Unknown tool: ' . $tool_name ];
-		}
-
 		$checked = $this->gate->check( $tool_name, $args, $user_id );
 		if ( isset( $checked['error'] ) ) {
 			return [ 'error' => $checked['error'] ];
 		}
 
-		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		$ability = $this->registry->ability( $tool_name );
+		$result  = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}

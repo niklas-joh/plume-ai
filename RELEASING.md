@@ -198,12 +198,16 @@ Changelog: Choose which SEO and Images features you use, and see your choice on 
 The writing rules (what the person can now do, a verb first, no internal terms, never
 implying the plugin was poor before) are in `.claude/CLAUDE.md`, "Writing the Changelog line".
 
-Squash merges keep the PR description as the commit body, so at release time the
-script reads each item's commit and uses these lines instead of the PR title,
-under the same New features / Bug fixes heading. `Changelog: none` leaves the PR
-out of the plugin page (it stays in `CHANGELOG.md`). A PR with no line falls back
-to its cleaned-up title. Edit the PR description before merging to change the
-wording; after merging, the commit is fixed.
+A squash commit holds only the PR title, so these lines are read from the PR
+description on GitHub, not from git (`bin/pr-changelog.mjs`: the PR number in the
+commit subject, or else the PRs GitHub lists for the commit). The release uses them
+instead of the PR title, under the same New features / Bug fixes heading.
+`Changelog: none` leaves the PR out of the plugin page (it stays in `CHANGELOG.md`).
+At release time a PR with no line falls back to its cleaned-up title, and so does
+every PR if GitHub cannot be reached (the run logs a warning). The release summary
+is stricter: it stops and names any `feat`, `fix` or `perf` PR with no line, unless
+its scope is internal (`ci`, `docs` and so on). Edit the description of the PR on
+GitHub, even after it has merged, then run the workflow again.
 
 To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
@@ -227,7 +231,8 @@ the version, tags and publishes in a single step) and cannot stop half way to as
 So the review comes first and the release follows it:
 
 1. **Thursday 15:00 UTC** (or run **Actions → Release summary** by hand), `release-summary.yml`
-   reads every `Changelog:` line merged since the last tag (`bin/readme-changelog-draft.mjs`),
+   reads every `Changelog:` line merged since the last tag from the PR descriptions
+   (`bin/readme-changelog-draft.mjs`; the run fails and names the PR if one has no line),
    asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
    that adds a `= NEXT_VERSION =` entry to `readme.txt`. It is labelled `release-pending`,
    `risk:t2` and `needs-owner`. Nothing is drafted when nothing user-facing has merged.
@@ -246,6 +251,13 @@ So the review comes first and the release follows it:
    merged the summary.
 
 Good to know:
+
+- If the summary run fails (a `feat`, `fix` or `perf` PR has no `Changelog:` line, or GitHub could
+  not be read), no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out
+  with the notes generated from the PR titles, unreviewed. Read the run's log, which names each PR, add
+  its line on GitHub (or write `Changelog: none`), then run **Release summary** again before Friday.
+  Commits that belong to no PR (a push straight to `main`) are left out of the summary with a warning,
+  whereas the release itself still uses their titles.
 
 - The hold covers PRs the Merge Gate merges. PRs you merge by hand (T2) are not held, so check
   the summary still covers them. A `BREAKING CHANGE:` footer under a title that does not end in

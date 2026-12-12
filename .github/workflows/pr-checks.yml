@@ -78,6 +78,7 @@ jobs:
               - '.github/workflows/freemius-upload.yml'
             readme_changelog:
               - 'bin/readme-changelog*'
+              - 'bin/pr-changelog*'
               - '.releaserc.json'
 
   # ── Auto-fix status script unit tests (dependency-free, seconds) ───────────
@@ -120,7 +121,7 @@ jobs:
           node-version: '24'
 
       - name: Run readme-changelog tests
-        run: node --test bin/readme-changelog.test.mjs
+        run: node --test bin/readme-changelog.test.mjs bin/pr-changelog.test.mjs
 
   # ── Cloud: PHPStan ──────────────────────────────────────────────────────────
   phpstan:

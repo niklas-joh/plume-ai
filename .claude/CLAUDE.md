@@ -108,8 +108,9 @@ lower a tier, and that the stricter instruction wins when two conflict.
 - Include a short summary and a test plan in the PR body.
 - Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR,
   using the rules in "Writing the Changelog line" below. Write `Changelog: none` when site owners will not
-  notice the change. The squash commit carries the PR description, and the release copies these lines to
-  the WordPress.org changelog in `readme.txt`; without one it falls back to the PR title.
+  notice the change. The squash commit holds only the PR title, so the release summary reads these lines from
+  the PR description on GitHub (`bin/pr-changelog.mjs`) and copies them to the WordPress.org changelog in
+  `readme.txt`. A `feat`, `fix` or `perf` PR with no line stops the release summary run and names the PR.
 - Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
   - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker, Payments/Tiers/Proxy/DB, CI, `uninstall.php`, release pipeline, and the agent instructions and gate rules: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `.claude/personas/`, `.claude/settings.json`) must be `risk:t2`. The list lives in `SENSITIVE` in `.github/scripts/merge-gate.mjs`.
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once every check on the head commit has finished and is green (see "PR flow") it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.

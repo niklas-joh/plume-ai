@@ -116,6 +116,9 @@ jobs:
           # GH_PAT required — GITHUB_TOKEN cannot push the version-bump commit to main
           # because the branch ruleset blocks direct pushes; GH_PAT has bypass access.
           GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+          # Used only for GET calls, by bin/readme-changelog.mjs to fetch PR descriptions. Not GH_TOKEN:
+          # semantic-release would then prefer it over GH_PAT and fail to push.
+          PR_READ_TOKEN: ${{ github.token }}
 
       # semantic-release's prepare step builds dist-pro/plume-pro-X.Y.Z.zip only when it
       # publishes a release. It is kept as a 30-day workflow artifact for the owner to

@@ -75,6 +75,21 @@ final class StreamingCapability {
 	}
 
 	/**
+	 * Whether a request asks for, and may get, a streamed response.
+	 *
+	 * The client decides whether to ask (it knows the site's remembered verdict); the
+	 * server honours any explicit ask unless streaming is switched off.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return bool
+	 */
+	public static function requested( \WP_REST_Request $request ): bool {
+		$accept = (string) $request->get_header( 'accept' );
+		return false !== stripos( $accept, 'text/event-stream' ) && self::enabled();
+	}
+
+	/**
 	 * The stored state, with defaults.
 	 *
 	 * @since 2.4.0

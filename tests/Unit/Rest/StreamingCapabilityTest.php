@@ -45,6 +45,22 @@ class StreamingCapabilityTest extends TestCase {
 		);
 	}
 
+	public function test_a_request_asks_for_a_stream_only_with_the_event_stream_accept_header(): void {
+		$plain = new \WP_REST_Request( 'POST' );
+		$this->assertFalse( StreamingCapability::requested( $plain ) );
+
+		$asking = new \WP_REST_Request( 'POST' );
+		$asking->set_header( 'accept', 'text/event-stream' );
+		$this->assertTrue( StreamingCapability::requested( $asking ) );
+	}
+
+	public function test_a_request_never_gets_a_stream_when_streaming_is_switched_off(): void {
+		Filters\expectApplied( 'plume_streaming_enabled' )->andReturn( false );
+		$asking = new \WP_REST_Request( 'POST' );
+		$asking->set_header( 'accept', 'text/event-stream' );
+		$this->assertFalse( StreamingCapability::requested( $asking ) );
+	}
+
 	public function test_two_buffered_verdicts_in_a_row_switch_to_buffered(): void {
 		$this->assertSame( 'auto', StreamingCapability::record( 'buffered' )['mode'] );
 		$this->assertSame( 'buffered', StreamingCapability::record( 'buffered' )['mode'] );

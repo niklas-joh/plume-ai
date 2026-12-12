@@ -113,7 +113,7 @@ class ToolExecutor {
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {
-			return [ 'error' => 'Unknown tool: ' . $tool_name ];
+			return [ 'error' => \__( 'Unknown tool.', 'plume' ) ];
 		}
 
 		return ( $bodies[ $tool_name ] )( $args, $user_id );

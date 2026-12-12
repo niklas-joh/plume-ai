@@ -1,4 +1,8 @@
 <?php
+/**
+ * @package Plume\Tests\Unit\Tools
+ */
+
 declare( strict_types=1 );
 
 namespace Plume\Tests\Unit\Tools;

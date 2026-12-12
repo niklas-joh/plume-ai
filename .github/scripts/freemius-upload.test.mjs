@@ -288,19 +288,6 @@ test( 'does nothing when the version is already on Freemius', () => {
 	assert.match( r.all, /already on Freemius/ );
 } );
 
-test( 'treats a matching version with no release mode as already there', () => {
-	const dir = setup( {
-		list: { tags: [ { id: 6, version: '2.3.0' } ] },
-	} );
-	const r = run( dir, makeZip( dir ) );
-	assert.equal( r.status, 0, r.all );
-	assert.deepEqual(
-		r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ),
-		[ 'GET' ]
-	);
-	assert.match( r.all, /already on Freemius \(release mode: unknown\)/ );
-} );
-
 test( 'fails if Freemius does not say pending', () => {
 	const dir = setup( {
 		post: { id: 9, version: '2.3.0', release_mode: 'released' },
@@ -448,6 +435,9 @@ test( 'treats a matching version with no release mode as already uploaded', () =
 	const dir = setup( { list: { tags: [ { id: 5, version: '2.3.0' } ] } } );
 	const r = run( dir, makeZip( dir ) );
 	assert.equal( r.status, 0, r.all );
-	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'POST' ) ) );
+	assert.deepEqual(
+		r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ),
+		[ 'GET' ]
+	);
 	assert.match( r.all, /already on Freemius \(release mode: unknown\)/ );
 } );

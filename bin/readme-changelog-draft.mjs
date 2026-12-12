@@ -7,7 +7,10 @@
  *   node bin/readme-changelog-draft.mjs input [since-tag]
  *       Prints what changed since the last release, one `Changelog:` note per
  *       item, grouped like the readme (New features, Bug fixes, Performance).
- *       Prints nothing when no release would be cut.
+ *       The notes are read from each merged PR's description on GitHub, because
+ *       the squash commit keeps only the PR title. Prints nothing when no release
+ *       would be cut. Fails, naming the PRs, when a PR that would ship has no
+ *       `Changelog:` line (write `Changelog: none` if site owners will not notice it).
  *   node bin/readme-changelog-draft.mjs apply <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
  *       readme.txt. The release leaves a hand-written NEXT_VERSION entry alone
@@ -21,11 +24,12 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-	capitalise,
 	INTERNAL_SCOPES,
+	LINKISH,
 	insertEntry,
 	parseChangelogLines,
 } from './readme-changelog.mjs';
+import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 
 /** Releasing commit types, and the readme heading each one lands under. */
 const HEADINGS = {
@@ -50,33 +54,49 @@ export function parseSubject( subject ) {
 }
 
 /**
- * Items a release would carry, from commit subjects and bodies.
+ * Items a release would carry, from commit subjects and the PRs behind them.
  *
- * @param {{subject: string, body: string}[]} commits Commits since the last release.
- * @return {Object<string,string[]>} Notes by readme heading; empty when nothing ships.
+ * @param {{sha: string, subject: string}[]} commits Commits since the last release, newest first.
+ * @param {Function} lookup `( {sha, subject} ) => ?{number, title, body}`, see bin/pr-changelog.mjs.
+ * @return {{groups: Object<string,string[]>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[]}}
+ *         Notes by readme heading (empty when nothing ships); PRs that would ship
+ *         with no `Changelog:` line; releasing commits that belong to no PR.
  */
-export function collectItems( commits ) {
+export function collectItems( commits, lookup ) {
 	const groups = {};
-	for ( const { subject, body } of commits ) {
+	const missing = [];
+	const unmapped = [];
+	const seen = new Set();
+	for ( const { sha, subject } of commits ) {
 		const parsed = parseSubject( subject );
 		const heading = parsed && HEADINGS[ parsed.type ];
 		if ( ! heading ) {
 			continue;
 		}
-		const own = parseChangelogLines( body );
-		let notes = own;
-		if ( ! notes && ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
-			notes = [
-				`${ capitalise( parsed.title ) } [from the PR title, so reword it for site owners]`,
-			];
+		const pr = lookup( { sha, subject } );
+		if ( ! pr ) {
+			unmapped.push( { sha, subject } );
+			continue;
 		}
-		if ( notes && notes.length ) {
+		// One PR can reach main as more than one commit; read it once.
+		if ( seen.has( pr.number ) ) {
+			continue;
+		}
+		seen.add( pr.number );
+		const notes = parseChangelogLines( pr.body );
+		if ( ! notes ) {
+			if ( ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
+				missing.push( { number: pr.number, subject } );
+			}
+			continue;
+		}
+		if ( notes.length ) {
 			const group = ( groups[ heading ] ||= [] );
-			// Two commits can carry the same line; list it once.
+			// Two PRs can carry the same line; list it once.
 			group.push( ...notes.filter( ( n ) => ! group.includes( n ) ) );
 		}
 	}
-	return groups;
+	return { groups, missing, unmapped };
 }
 
 /**
@@ -94,14 +114,6 @@ export function formatItems( groups ) {
 		)
 		.join( '\n\n' );
 }
-
-/**
- * Anything that could render as a link, an address or a token: brackets, code
- * ticks, a scheme, "@", something that looks like a domain, or a 30 character
- * run with no spaces. Plain notes never need them; version numbers like "2.3" pass.
- */
-const LINKISH =
-	/[[\]`@]|:\/\/|\b(?:mailto|javascript|data|ftp|https?):|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\S{30,}/iu;
 
 /** Most bullets a release page entry may carry; a runaway draft is rejected. */
 const MAX_BULLETS = 40;
@@ -212,6 +224,21 @@ function git( ...args ) {
 	return execFileSync( 'git', args, { encoding: 'utf8' } );
 }
 
+/**
+ * Prints a message the way the workflow log shows it: as an annotation in
+ * Actions, as plain text elsewhere. Control characters are removed first, so
+ * text from a PR title cannot start a workflow command of its own.
+ *
+ * @param {'error'|'warning'} level   Annotation level.
+ * @param {string}            message One line.
+ */
+function report( level, message ) {
+	const line = message.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' );
+	console.error(
+		process.env.GITHUB_ACTIONS === 'true' ? `::${ level }::${ line }` : line
+	);
+}
+
 function main( [ cmd, a, b ] ) {
 	if ( cmd === 'input' ) {
 		const tag =
@@ -225,7 +252,7 @@ function main( [ cmd, a, b ] ) {
 			).trim();
 		const log = git(
 			'log',
-			'--format=%s%x1f%b%x1e',
+			'--format=%H%x1f%s%x1e',
 			`${ tag }..HEAD`,
 			'--'
 		);
@@ -234,10 +261,33 @@ function main( [ cmd, a, b ] ) {
 			.map( ( c ) => c.trim() )
 			.filter( Boolean )
 			.map( ( c ) => {
-				const [ subject, body = '' ] = c.split( '\x1f' );
-				return { subject, body };
+				const [ sha, subject = '' ] = c.split( '\x1f' );
+				return { sha, subject };
 			} );
-		const text = formatItems( collectItems( commits ) );
+		const { groups, missing, unmapped } = collectItems(
+			commits,
+			createPrLookup( { repo: repoFromEnv() } )
+		);
+		for ( const { sha, subject } of unmapped ) {
+			report(
+				'warning',
+				`${ sha.slice( 0, 7 ) } "${ subject }" belongs to no pull request, so it is left out of the summary.`
+			);
+		}
+		if ( missing.length ) {
+			for ( const { number, subject } of missing ) {
+				report(
+					'error',
+					`#${ number } "${ subject }" has no Changelog line in its description.`
+				);
+			}
+			report(
+				'error',
+				'Add "Changelog: <one line for site owners>" to each pull request above, or "Changelog: none" if site owners will not notice the change, then run the workflow again.'
+			);
+			return 1;
+		}
+		const text = formatItems( groups );
 		if ( text ) {
 			console.log( text );
 		}

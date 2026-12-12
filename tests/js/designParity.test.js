@@ -230,6 +230,12 @@ describe( 'dead CSS', () => {
 			/plume-generator__step/
 		);
 	} );
+
+	it( 'has no shortcut tile rules left in dashboard.css', () => {
+		expect( read( 'src/admin/dashboard/dashboard.css' ) ).not.toMatch(
+			/plume-dash-tile/
+		);
+	} );
 } );
 
 describe( 'PHP page header twin', () => {

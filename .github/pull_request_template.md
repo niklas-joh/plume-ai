@@ -12,7 +12,7 @@ a class, file or internal concept. Describe what works, not what was broken.
 Use British English and no en or em dashes. Full rules: .claude/CLAUDE.md,
 "Writing the Changelog line".
 Write "Changelog: none" if site owners will not notice the change.
-Leave the line empty to use the PR title instead.
+A `feat`, `fix` or `perf` PR with the line left empty stops the release summary, so fill it in or write "none".
 Example: "Changelog: See when your monthly credits reset, and get a warning before you run out."
 -->
 Changelog:

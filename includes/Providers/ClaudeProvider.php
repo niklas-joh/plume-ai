@@ -18,6 +18,7 @@ use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
+use Plume\Tools\ToolWireFormat;
 
 /**
  * Handles completions, streaming, and key-aware routing for Anthropic Claude.
@@ -209,15 +210,8 @@ class ClaudeProvider extends AbstractProvider {
 		];
 		$options     = array_filter( $raw_options, fn( $v ) => null !== $v );
 		if ( ! empty( $request->tools ) ) {
-			// Convert from Claude wire format (input_schema) to canonical proxy format (parameters).
-			$options['tools'] = array_map(
-				fn( array $t ) => [
-					'name'        => $t['name'],
-					'description' => $t['description'] ?? '',
-					'parameters'  => $t['input_schema'] ?? [],
-				],
-				$request->tools
-			);
+			// The request already carries the canonical list the Worker expects.
+			$options['tools'] = $request->tools;
 		}
 		return $options;
 	}
@@ -407,8 +401,8 @@ class ClaudeProvider extends AbstractProvider {
 			$body['system'] = $this->build_system_field( $request->system );
 		}
 		if ( ! empty( $request->tools ) ) {
-			// Already in Claude wire format from ToolRegistry; cache_control added here.
-			$tools = $request->tools;
+			// The request carries the canonical list; turn it into Claude's wire format here.
+			$tools = ToolWireFormat::claude( $request->tools );
 			if ( $streaming ) {
 				foreach ( $tools as $i => $tool ) {
 					if ( in_array( $tool['name'] ?? '', self::EAGER_INPUT_TOOLS, true ) ) {

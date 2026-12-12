@@ -50,7 +50,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		);
 		Functions\when( 'set_transient' )->justReturn( true );
 		$this->tool_registry = $this->createMock( ToolRegistry::class );
-		$this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+		$this->tool_registry->method( 'get_available' )->willReturn( [] );
 		$this->tool_executor = $this->createMock( ToolExecutor::class );
 		$this->observer      = new RecordingTurnObserver();
 		global $wpdb;
@@ -528,7 +528,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		$instructions = [];
 
 		$this->tool_registry = $this->createMock( ToolRegistry::class );
-		$this->tool_registry->method( 'get_for_provider' )->willReturn( $tools );
+		$this->tool_registry->method( 'get_available' )->willReturn( $tools );
 
 		$provider = $this->createMock( ProviderInterface::class );
 		$provider->method( 'is_available' )->willReturn( true );

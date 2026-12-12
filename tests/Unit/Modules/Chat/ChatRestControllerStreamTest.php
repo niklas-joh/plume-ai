@@ -59,7 +59,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		Functions\when( 'delete_transient' )->justReturn( true );
 		Functions\when( 'wp_json_encode' )->alias( static fn( $data, $flags = 0 ) => json_encode( $data, $flags ) );
 		$this->tool_registry = $this->createMock( ToolRegistry::class );
-		$this->tool_registry->method( 'get_for_provider' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
+		$this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
 		$this->tool_executor = $this->createMock( ToolExecutor::class );
 		$this->observer      = new RecordingTurnObserver();
 		$this->observer->stream = true;

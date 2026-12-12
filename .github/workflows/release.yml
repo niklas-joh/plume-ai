@@ -168,7 +168,21 @@ jobs:
             fi
           }
           after=$(latest_release)
-          if [[ "$after" != "$BEFORE" ]]; then
+          # A draft left behind by an earlier run whose Worker deploy or Pro upload failed. Only a
+          # draft whose tag is already on main counts, so a draft someone wrote by hand is never
+          # published by this workflow.
+          stranded=""
+          while read -r t; do
+            [[ "$t" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+            if git merge-base --is-ancestor "refs/tags/${t}" HEAD 2>/dev/null; then stranded="$t"; break; fi
+          done < <(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" --jq '.[] | select(.draft) | .tag_name')
+          if [[ "$after" == "$BEFORE" && -n "$stranded" ]]; then
+            echo "::warning::Finishing ${stranded}: an earlier run made it as a draft and did not publish it."
+            [[ "$RELEASE_OUTCOME" == "success" ]] || echo "::warning::semantic-release itself failed in this run. Check the Release step log."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${stranded}" >> "$GITHUB_OUTPUT"
+          elif [[ "$after" != "$BEFORE" ]]; then
+            [[ -n "$stranded" && "$stranded" != "$after" ]] && echo "::warning::${stranded} is an older draft that is still unpublished. Publish or delete it by hand."
             echo "published=true" >> "$GITHUB_OUTPUT"
             echo "tag=${after}" >> "$GITHUB_OUTPUT"
             echo "A new release was published: ${after} (previous: ${BEFORE})."
@@ -247,7 +261,9 @@ jobs:
       actions: read
     uses: ./.github/workflows/freemius-upload.yml
     with:
-      use_this_run: true
+      # Always rebuilt from the tag, so it also works when this run made no zip (a run that is
+      # finishing an earlier draft) and uses the exact files that were released.
+      tag: ${{ needs.release.outputs.tag }}
 
   # The last step, on purpose. semantic-release leaves the GitHub release as a DRAFT, and
   # wporg-deploy.yml only starts when a release is published. So WordPress.org gets the new
@@ -259,7 +275,8 @@ jobs:
     name: Publish the release (starts WordPress.org)
     runs-on: ubuntu-latest
     needs: [release, deploy-worker, upload-pro]
-    if: ${{ needs.release.outputs.published == 'true' }}
+    # Every one must have succeeded. A skipped job is not a success.
+    if: ${{ needs.release.outputs.published == 'true' && needs.deploy-worker.result == 'success' && needs.upload-pro.result == 'success' }}
     permissions: {}
     steps:
       - name: Publish the draft release
@@ -269,8 +286,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected release tag '${TAG}'."; exit 1; }
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
-          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          # Find the draft by tag in the full list (the by-tag endpoint does not return drafts).
+          id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            | jq -rs --arg t "$TAG" '[.[][] | select(.tag_name == $t and .draft)][0].id // empty')
+          [[ -n "$id" ]] || { echo "::error::No draft release found for ${TAG}."; exit 1; }
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -F draft=false -f make_latest=true --silent
+          draft=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${id}" --jq .draft)
           [[ "$draft" == "false" ]] || { echo "::error::${TAG} is still a draft."; exit 1; }
           echo "Published ${TAG}. wporg-deploy.yml starts now."
 

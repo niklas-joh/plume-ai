@@ -23,11 +23,10 @@ name: Upload Pro zip to Freemius
 on:
   workflow_call:
     inputs:
-      use_this_run:
-        description: 'Take the zip from the calling release.yml run (the normal case)'
+      tag:
+        description: 'Release tag to build the Pro zip from and upload (the normal case)'
         required: false
-        type: boolean
-        default: false
+        type: string
   workflow_dispatch:
     inputs:
       tag:
@@ -51,7 +50,7 @@ jobs:
   # no environment. The zip is checked again by freemius-upload.sh before anything is sent.
   build:
     name: Rebuild the Pro zip from a release tag
-    if: ${{ inputs.tag != '' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.tag != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -69,6 +68,7 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::The Pro upload only runs from main (this run is on ${GITHUB_REF})."; exit 1; }
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag must look like v2.4.0."; exit 1; }
           git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null || { echo "::error::Tag ${TAG} does not exist."; exit 1; }
           git merge-base --is-ancestor "refs/tags/${TAG}" HEAD || { echo "::error::Tag ${TAG} is not on main."; exit 1; }
@@ -97,7 +97,8 @@ jobs:
       - name: Keep the Pro zip as a workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: plume-pro-zip
+          # A different name from release.yml's own `plume-pro-zip`, which the same run may hold.
+          name: plume-pro-zip-from-tag
           path: dist-pro/plume-pro-*.zip
           retention-days: 30
           if-no-files-found: error
@@ -109,7 +110,9 @@ jobs:
     # keeps the token on main is the `freemius` environment's "Deployment branches and
     # tags" rule, which must allow main only (RELEASING.md, "Plume Pro zip").
     # The build job is skipped unless a tag was given, which is fine; a failed build is not.
-    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' }}
+    # Never skipped because of the branch: a run off main fails in its first step instead, so a
+    # caller can never read a skipped upload as a finished one.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: freemius
@@ -123,14 +126,19 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Only from main
+        run: |
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::The Pro upload only runs from main (this run is on ${GITHUB_REF})."; exit 1; }
+
       - name: Find the release run
         id: run
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.run_id }}
           # The zip is in this very run: made by release.yml's own job, or by the build job above.
-          USE_THIS_RUN: ${{ inputs.use_this_run == true || inputs.tag != '' }}
+          USE_THIS_RUN: ${{ inputs.tag != '' }}
           THIS_RUN: ${{ github.run_id }}
+          ARTIFACT: ${{ inputs.tag != '' && 'plume-pro-zip-from-tag' || 'plume-pro-zip' }}
         run: |
           set -euo pipefail
           if [[ -n "$RUN_ID" && ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
@@ -155,7 +163,7 @@ jobs:
                     and (.path == ".github/workflows/release.yml" or .path == ".github/workflows/freemius-upload.yml"))
               )' <<< "$run")
             [[ "$ok" == "true" ]] || { echo "Skipping run ${id}: not a usable release.yml run on main."; continue; }
-            has=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts?name=plume-pro-zip" --jq '[.artifacts[] | select(.expired == false)] | length')
+            has=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts?name=${ARTIFACT}" --jq '[.artifacts[] | select(.expired == false)] | length')
             if [[ "$has" -ge 1 ]]; then
               echo "Using release run ${id}."
               echo "id=${id}" >> "$GITHUB_OUTPUT"
@@ -170,10 +178,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_RUN: ${{ steps.run.outputs.id }}
+          ARTIFACT: ${{ inputs.tag != '' && 'plume-pro-zip-from-tag' || 'plume-pro-zip' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pro"
-          gh run download "$RELEASE_RUN" --repo "$GITHUB_REPOSITORY" --name plume-pro-zip --dir "$RUNNER_TEMP/pro"
+          gh run download "$RELEASE_RUN" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$RUNNER_TEMP/pro"
           ls -l "$RUNNER_TEMP/pro"
           test "$(find "$RUNNER_TEMP/pro" -type f | wc -l)" -eq 1
 

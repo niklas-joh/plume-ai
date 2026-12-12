@@ -52,8 +52,9 @@ They are chained so that they cannot drift apart without the run saying so:
    `wporg-deploy.yml` (it fires when a release is published), which sends Plume to WordPress.org.
 4. If anything in step 2 or 3 fails, the draft stays unpublished, the run is red, and
    `release-alert.yml` opens an issue labelled `release-failure`, assigned to the owner. Fix
-   the cause and use **Re-run failed jobs** on the Release run. Re-run that run, not a new one:
-   a new run finds the tag already made and has nothing to publish.
+   the cause and use **Re-run failed jobs** on the Release run. If you start a new Release run
+   instead, it notices the unpublished draft (its tag is already on main), rebuilds Pro from the
+   tag, deploys the Worker and publishes it, so nothing is left stranded.
 5. If semantic-release crashes after it made the draft (for example in its closing comment
    step), the run only warns and carries on.
 
@@ -154,10 +155,10 @@ no zip, and the job is skipped.
   or beta is never touched.
 - **Retries.** The upload is tried up to three times, a minute apart, before the job fails.
 - **If it still fails.** The Release run turns red and the WordPress.org publish does not happen
-  (see "One release, three places" below). Fix the cause, then use **Re-run failed jobs** on
+  (see "One release, three places" above). Fix the cause, then use **Re-run failed jobs** on
   that Release run.
-- **Rebuilding a zip.** If a release run failed before it kept the zip, or the artifact has
-  expired, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
+- **Rebuilding a zip.** The Release run always rebuilds the zip from the release tag before it
+  uploads it. To do that by hand, for example for a version that is not on Freemius yet, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
   tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
   give `run_id` to take the zip from an earlier Release run.
 - **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.

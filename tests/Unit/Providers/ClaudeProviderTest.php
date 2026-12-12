@@ -490,8 +490,8 @@ class ClaudeProviderTest extends TestCase {
 		$provider = new ClaudeProvider( 'sk-ant-test' );
 		$method   = new \ReflectionMethod( $provider, 'apply_tools_cache_control' );
 		$tools    = [
-			[ 'name' => 'get_recent_posts', 'description' => '...', 'parameters' => [] ],
-			[ 'name' => 'plan_post', 'description' => '...', 'parameters' => [] ],
+			[ 'name' => 'get_recent_posts', 'description' => '...', 'input_schema' => [] ],
+			[ 'name' => 'plan_post', 'description' => '...', 'input_schema' => [] ],
 		];
 
 		$result = $method->invoke( $provider, $tools );

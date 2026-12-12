@@ -26,6 +26,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class ToolWireFormat {
 
 	/**
+	 * Prevents instantiation — all methods are static.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private function __construct() {}
+
+	/**
 	 * The JSON schema object for a tool's parameters.
 	 *
 	 * An empty `properties` list becomes an empty object so it encodes as `{}`, never `[]`.

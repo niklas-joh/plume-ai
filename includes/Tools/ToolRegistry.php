@@ -1,6 +1,6 @@
 <?php
 /**
- * Registers all available AI tools in one canonical shape.
+ * Offers the AI tools, read from the abilities Plume registers, in one canonical shape.
  *
  * @package Plume
  */
@@ -47,19 +47,6 @@ class ToolRegistry {
 	public const UNAVAILABLE_MODULE_OFF = 'module_off';
 
 	/**
-	 * Shared lead sentence steering content tools away from unrequested hyperlinks.
-	 *
-	 * Kept as one constant so the plan_post and submit_post_content schemas stay
-	 * phrased identically; submit_post_content appends its own "keep existing
-	 * links" nuance after this sentence. Mirrors VoiceInjector's system-prompt
-	 * guidance, see #919.
-	 *
-	 * @since 1.13.1
-	 * @var string
-	 */
-	private const NO_LINKS_CONTENT_HINT = 'Do not add hyperlinks unless the user explicitly requested them.';
-
-	/**
 	 * Tools that belong to a module, keyed by tool name. A tool is offered only
 	 * while its module is enabled.
 	 *
@@ -69,19 +56,43 @@ class ToolRegistry {
 	private const TOOL_MODULES = [ 'generate_seo_meta' => 'seo' ];
 
 	/**
-	 * All registered tool definitions.
+	 * Arguments that are asked of the model but never required of it.
+	 *
+	 * `analysis` is the sentence shown in the chat bubble. The chat loop already covers
+	 * a call that leaves it out with a standard message, so refusing the call would
+	 * discard a plan that is otherwise complete. The abilities do not require these, and
+	 * the schema the model reads still lists them as required.
+	 *
+	 * @since NEXT_VERSION Moved from ToolGate.
+	 * @var string[]
+	 */
+	public const ADVISORY_ARGUMENTS = [ 'analysis' ];
+
+	/**
+	 * All registered tool definitions, built from the abilities.
 	 *
 	 * @var ToolDefinition[]
 	 */
 	private array $tools = [];
 
 	/**
-	 * Register all built-in tool definitions on construction.
+	 * The ability behind each tool, keyed by tool name.
+	 *
+	 * @var array<string, \WP_Ability>
+	 */
+	private array $abilities = [];
+
+	/**
+	 * Read the tools from the registered abilities on construction.
+	 *
+	 * An ability is a tool when it carries `meta.plume.tool` (see ToolAbilities). Abilities
+	 * that other plugins register without it are left alone.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Reads the abilities instead of holding the definitions itself.
 	 */
 	public function __construct() {
-		$this->register_tools();
+		$this->load_abilities();
 	}
 
 	// -------------------------------------------------------------------------
@@ -127,6 +138,29 @@ class ToolRegistry {
 	 */
 	public function get_all(): array {
 		return $this->tools;
+	}
+
+	/**
+	 * The ability that runs a tool.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name Tool name as sent by the AI provider.
+	 * @return \WP_Ability|null Null when no such tool is registered.
+	 */
+	public function ability( string $name ): ?\WP_Ability {
+		return $this->abilities[ $name ] ?? null;
+	}
+
+	/**
+	 * Whether a tool exists and the site allows it now.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name Tool name.
+	 * @return bool
+	 */
+	public function is_available( string $name ): bool {
+		$tool = $this->find( $name );
+		return null !== $tool && null === $this->unavailable_reason( $tool );
 	}
 
 	/**
@@ -198,250 +232,34 @@ class ToolRegistry {
 	}
 
 	/**
-	 * Instantiate and register all built-in tool definitions.
+	 * Build the tool definitions from the registered abilities.
 	 *
-	 * @since 1.0.0
+	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	private function register_tools(): void {
-		$this->tools[] = new ToolDefinition(
-			name:                'chat_response',
-			description:         'Send a conversational reply to the user. Call this for every text response — acknowledgements, explanations, answers, summaries, and follow-ups. Do NOT call this when proposing a post update or creation via plan_update or plan_post — those tools have an analysis field that is shown to the user as your message instead.',
-			parameters:          [
-				'type'       => 'object',
-				'properties' => [
-					'message' => [
-						'type'        => 'string',
-						'description' => 'The reply to display to the user.',
-					],
-				],
-				'required'   => [ 'message' ],
-			],
-			capability:          'read',
-			requires_write_tools: false,
-		);
+	private function load_abilities(): void {
+		foreach ( \wp_get_abilities() as $ability ) {
+			$plume = $ability->get_meta_item( 'plume' );
+			if ( ! \is_array( $plume ) || ! \is_string( $plume['tool'] ?? null ) || '' === $plume['tool'] ) {
+				continue;
+			}
 
-		$this->tools[] = new ToolDefinition(
-			name: 'get_recent_posts',
-			description: 'Get a list of recent posts from the WordPress site. Each post includes its real `permalink` — use that verbatim when linking to a post; never construct or guess the URL.',
-			parameters: [
-				'properties' => [
-					'post_type' => [
-						'type'        => 'string',
-						'description' => 'The post type to retrieve.',
-						'default'     => 'post',
-					],
-					'count'     => [
-						'type'        => 'integer',
-						'description' => 'Number of posts to return (1–20).',
-						'minimum'     => 1,
-						'maximum'     => 20,
-						'default'     => 5,
-					],
-					'status'    => [
-						'type'        => 'string',
-						'description' => 'Post status filter.',
-						'default'     => 'publish',
-					],
-				],
-				'required'   => [],
-			],
-			capability: 'edit_posts',
-			requires_write_tools: false,
-		);
+			$input      = $ability->get_input_schema();
+			$properties = (array) ( $input['properties'] ?? [] );
+			// The model is asked for the advisory arguments the ability does not require.
+			$advisory = array_values( array_intersect( self::ADVISORY_ARGUMENTS, array_keys( $properties ) ) );
 
-		$this->tools[] = new ToolDefinition(
-			name: 'get_post_content',
-			description: 'Get the full content of a specific WordPress post or page by ID. The response includes the real `permalink` — use that verbatim when linking to the post; never construct or guess the URL.',
-			parameters: [
-				'properties' => [
-					'post_id' => [
-						'type'        => 'integer',
-						'description' => 'The ID of the post to retrieve.',
-					],
+			$this->abilities[ $plume['tool'] ] = $ability;
+			$this->tools[]                     = new ToolDefinition(
+				name: $plume['tool'],
+				description: $ability->get_description(),
+				parameters: [
+					'properties' => $properties,
+					'required'   => array_values( array_unique( array_merge( $advisory, (array) ( $input['required'] ?? [] ) ) ) ),
 				],
-				'required'   => [ 'post_id' ],
-			],
-			capability: 'edit_posts',
-			requires_write_tools: false,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name: 'search_posts',
-			description: 'Search for posts or pages matching a keyword query. Each result includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL.',
-			parameters: [
-				'properties' => [
-					'query'     => [
-						'type'        => 'string',
-						'description' => 'The search query string.',
-					],
-					'post_type' => [
-						'type'        => 'string',
-						'description' => 'Post type to search within.',
-						'default'     => 'post',
-					],
-					'count'     => [
-						'type'        => 'integer',
-						'description' => 'Number of results to return.',
-						'default'     => 5,
-					],
-				],
-				'required'   => [ 'query' ],
-			],
-			capability: 'edit_posts',
-			requires_write_tools: false,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name:                'plan_post',
-			description:         'Propose a new WordPress blog post or page for user approval. Call this tool whenever the user asks you to write, create, draft, or generate a post or page. Do NOT send a chat_response before or instead of this tool call. In a single call provide: analysis (a short explanation of what you\'re proposing — shown to the user as your reply), title, outline (brief summary for the approval card), and content (the complete post body in Markdown). Do not call chat_response for this flow. Do not call plan_post again.',
-			parameters:          [
-				'type'       => 'object',
-				'properties' => [
-					'analysis'    => [
-						'type'        => 'string',
-						'description' => '1–2 sentences explaining what you\'re creating and why — shown to the user as your reply; keep it concise.',
-					],
-					'title'       => [
-						'type'        => 'string',
-						'description' => 'The post title.',
-					],
-					'status'      => [
-						'type'        => 'string',
-						'enum'        => [ 'draft', 'publish', 'pending' ],
-						'description' => 'Publication status.',
-					],
-					'outline'     => [
-						'type'        => 'string',
-						'description' => 'A brief summary of the post shown to the user on the approval card: key sections, topics, and angle. 1–3 sentences.',
-					],
-					'content'     => [
-						'type'        => 'string',
-						'description' => 'The complete post body to publish when the user approves. Must be the full content, not an outline or summary. Write it in Markdown; it is converted to WordPress blocks automatically when applied. ' . self::NO_LINKS_CONTENT_HINT,
-					],
-					'post_type'   => [
-						'type'        => 'string',
-						'description' => 'Post type (e.g. post, page, product). Must be in the site\'s allowed post types.',
-					],
-					'meta_fields' => [
-						'type'                 => 'object',
-						'description'          => 'Optional post meta key/value pairs to set (e.g. {"_price":"9.99","_sku":"ABC"}). String values only.',
-						'additionalProperties' => [ 'type' => 'string' ],
-					],
-				],
-				'required'   => [ 'analysis', 'title', 'content' ],
-			],
-			capability:          'edit_posts',
-			requires_write_tools: true,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name:                'plan_update',
-			description:         'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately — do NOT send a chat_response first to ask permission or share your review, and do NOT include the rewritten post body here. In a single call provide: analysis (your conversational review of the post — this IS your message to the user), post_id, and changes (a human-readable summary for the approval card). Immediately after this call returns, you MUST call submit_post_content with the complete rewritten post body — it is the only tool available to you on that next turn. Do not call chat_response for this flow.',
-			parameters:          [
-				'type'       => 'object',
-				'properties' => [
-					'analysis'    => [
-						'type'        => 'string',
-						'description' => '2–3 sentences summarising what you found and what you\'re changing — shown to the user as your message; keep it concise.',
-					],
-					'post_id'     => [
-						'type'        => 'integer',
-						'description' => 'The ID of the post to update.',
-					],
-					'changes'     => [
-						'type'        => 'string',
-						'description' => 'Human-readable summary of what is being changed. Shown to the user on the approval card (e.g. "Made the intro punchier and tightened the conclusion").',
-					],
-					'new_title'   => [
-						'type'        => 'string',
-						'description' => 'The updated post title, if it is also changing. Omit if the title stays the same.',
-					],
-					'status'      => [
-						'type'        => 'string',
-						'enum'        => [ 'draft', 'publish', 'pending' ],
-						'description' => 'New publication status, if changing.',
-					],
-					'meta_fields' => [
-						'type'                 => 'object',
-						'description'          => 'Optional post meta key/value pairs to update (e.g. {"_price":"9.99"}). String values only.',
-						'additionalProperties' => [ 'type' => 'string' ],
-					],
-				],
-				'required'   => [ 'analysis', 'post_id', 'changes' ],
-			],
-			capability:          'edit_posts',
-			requires_write_tools: true,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name:                'submit_post_content',
-			description:         'Submit the complete rewritten post body for the update you just proposed via plan_update. Call this immediately after plan_update returns — it is the only tool you can call on this turn. Write the full post content in Markdown, not a diff or partial snippet; the entire response budget for this turn is reserved for it, so do not add commentary — the analysis you already gave in plan_update is shown to the user as your message.',
-			parameters:          [
-				'type'       => 'object',
-				'properties' => [
-					'post_id' => [
-						'type'        => 'integer',
-						'description' => 'The ID of the post being updated — must match the post_id given to plan_update.',
-					],
-					'content' => [
-						'type'        => 'string',
-						'description' => 'The complete updated post content. Must be the full post body, not a diff or partial snippet. Write it in Markdown; it is converted to WordPress blocks automatically when applied. ' . self::NO_LINKS_CONTENT_HINT . ' If links already exist in the post, keep them unless asked to remove or change them.',
-					],
-				],
-				'required'   => [ 'post_id', 'content' ],
-			],
-			capability:          'edit_posts',
-			requires_write_tools: true,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name: 'get_pages',
-			description: 'Get a list of pages on the WordPress site. Each page includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL.',
-			parameters: [
-				'properties' => [
-					'count' => [
-						'type'        => 'integer',
-						'description' => 'Number of pages to return.',
-						'default'     => 10,
-					],
-				],
-				'required'   => [],
-			],
-			capability: 'edit_posts',
-			requires_write_tools: false,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name: 'get_site_info',
-			description: 'Get general information about the WordPress site',
-			parameters: [
-				'properties' => new \stdClass(),
-				'required'   => [],
-			],
-			capability: 'read',
-			requires_write_tools: false,
-		);
-
-		$this->tools[] = new ToolDefinition(
-			name:                 'generate_seo_meta',
-			description:          'Generate and apply SEO metadata (meta title, OG description, excerpt, featured-image alt text) for a WordPress post. On the Pro plan the metadata is generated by AI and applied to the post automatically. On the free tier, returns the post data so you can draft SEO suggestions manually and inform the user that automatic application is available on the Pro plan.',
-			parameters:           [
-				'type'       => 'object',
-				'properties' => [
-					'post_id'        => [
-						'type'        => 'integer',
-						'description' => 'The ID of the post to optimise.',
-					],
-					'describe_image' => [
-						'type'        => 'boolean',
-						'description' => "Set to true only when the user asks to write or update the featured image's alt text. Sends the image to the AI provider.",
-					],
-				],
-				'required'   => [ 'post_id' ],
-			],
-			capability:           'edit_posts',
-			requires_write_tools: true,
-		);
+				capability: (string) ( $plume['capability'] ?? 'edit_posts' ),
+				requires_write_tools: (bool) ( $plume['writes'] ?? false ),
+			);
+		}
 	}
 }

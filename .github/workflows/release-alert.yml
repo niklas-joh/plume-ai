@@ -1,0 +1,91 @@
+name: Release alert
+
+# Makes a failed release impossible to miss. When Release, WordPress.org Deploy or the Pro
+# upload fails, this opens (or updates) one GitHub issue per workflow, labelled
+# release-failure, assigned to the repository owner and mentioning them, so it shows up in
+# their notifications and in the issue list, not only in a failure email. If the repository
+# secret RELEASE_ALERT_SLACK_WEBHOOK is set, it also posts to that Slack webhook.
+# When the same workflow next succeeds, the issue is closed with a note.
+#
+# It runs from the default branch and reads nothing from the failed run except its name, id,
+# link and result, so it holds no repository code from a branch.
+
+on:
+  workflow_run:
+    workflows: ['Release', 'WordPress.org Deploy', 'Upload Pro zip to Freemius']
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: release-alert-${{ github.event.workflow_run.name }}
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    name: Raise or close the release-failure issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["failure","timed_out","startup_failure","success"]'), github.event.workflow_run.conclusion)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      # Assumes the repository belongs to a person. If it moves to an organisation, this would
+      # mention and assign the organisation instead, so change it to a person's login then.
+      OWNER: ${{ github.repository_owner }}
+      SLACK_WEBHOOK: ${{ secrets.RELEASE_ALERT_SLACK_WEBHOOK }}
+    steps:
+      - name: Find the open issue for this workflow
+        id: find
+        run: |
+          set -euo pipefail
+          title="Release failure: ${WORKFLOW_NAME}"
+          gh label create release-failure --color B60205 --description "A release workflow failed and needs attention" --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+          number=$(gh api "repos/${GITHUB_REPOSITORY}/issues?labels=release-failure&state=open&per_page=100" \
+            | jq -r --arg t "$title" '[.[] | select(.pull_request | not) | select(.title == $t)][0].number // empty')
+          echo "title=${title}" >> "$GITHUB_OUTPUT"
+          echo "number=${number}" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the issue after a failure
+        if: ${{ env.CONCLUSION != 'success' }}
+        env:
+          TITLE: ${{ steps.find.outputs.title }}
+          NUMBER: ${{ steps.find.outputs.number }}
+        run: |
+          set -euo pipefail
+          body=$(printf '%s\n' \
+            "@${OWNER} **${WORKFLOW_NAME}** did not finish (${CONCLUSION})." \
+            "" \
+            "Run: ${RUN_URL}" \
+            "" \
+            "What to do: open the run, find the red job, fix the cause, then use **Re-run failed jobs** on that run. For the Release run this is safe: WordPress.org only gets a version after the Worker deploy and the Freemius upload have both succeeded, so a red run means the release is held back, not half out." \
+            "" \
+            "This issue closes itself when ${WORKFLOW_NAME} next succeeds.")
+          if [[ -n "$NUMBER" ]]; then
+            gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label release-failure --assignee "$OWNER" --body "$body"
+          fi
+
+      - name: Post to Slack, if a webhook is set
+        if: ${{ env.CONCLUSION != 'success' && env.SLACK_WEBHOOK != '' }}
+        run: |
+          set -euo pipefail
+          jq -n --arg text ":rotating_light: ${WORKFLOW_NAME} did not finish (${CONCLUSION}) in ${GITHUB_REPOSITORY}: ${RUN_URL}" '{text: $text}' \
+            | curl -sS -f --max-time 20 -X POST -H 'Content-Type: application/json' --data-binary @- "$SLACK_WEBHOOK" > /dev/null
+
+      - name: Close the issue after a success
+        if: ${{ env.CONCLUSION == 'success' && steps.find.outputs.number != '' }}
+        env:
+          NUMBER: ${{ steps.find.outputs.number }}
+        run: |
+          set -euo pipefail
+          gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "${WORKFLOW_NAME} succeeded in ${RUN_URL}, so this is closed."
+          gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY"

@@ -73,6 +73,7 @@
     [
       "@semantic-release/github",
       {
+        "draftRelease": true,
         "assets": [
           {
             "path": "dist/plume-*.zip",

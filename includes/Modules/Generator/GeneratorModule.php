@@ -117,26 +117,35 @@ class GeneratorModule {
 
 		\wp_set_script_translations( 'plume-generator', 'plume', PLUME_DIR . 'languages' );
 
-		\wp_localize_script(
-			'plume-generator',
-			'plumeData',
-			[
-				'nonce'         => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'currentPostId' => 0,
-				'isPaid'        => TierManager::is_paid(),
-				'siteTitle'     => \get_bloginfo( 'name' ),
-				'websiteUrl'    => PLUME_WEBSITE_URL,
-				'settingsUrl'   => AdminMenu::settings_url(),
-				'creditStatus'  => CreditStatus::for_user(),
-				'flowUrls'      => AdminMenu::flow_urls(),
-				// Hides the schedule choice for a user who may not publish; plan and credits play no part.
-				'canSchedule'   => self::can_schedule(),
-				'siteTimezone'  => \wp_timezone_string(),
-				// Whether to ask for a streamed draft (see StreamingCapability::for_client()).
-				'streaming'     => StreamingCapability::for_client(),
-			]
-		);
+		\wp_localize_script( 'plume-generator', 'plumeData', self::script_data() );
+	}
+
+	/**
+	 * The `plumeData` the Generator script reads, for both screens that load it.
+	 *
+	 * GeneratorPage localises the same script handle after enqueue_assets() and wins, so
+	 * both call this, and a new key is added in one place.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function script_data(): array {
+		return [
+			'nonce'         => \wp_create_nonce( 'wp_rest' ),
+			'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
+			'currentPostId' => 0,
+			'isPaid'        => TierManager::is_paid(),
+			'siteTitle'     => \get_bloginfo( 'name' ),
+			'websiteUrl'    => PLUME_WEBSITE_URL,
+			'settingsUrl'   => AdminMenu::settings_url(),
+			'creditStatus'  => CreditStatus::for_user(),
+			'flowUrls'      => AdminMenu::flow_urls(),
+			// Hides the schedule choice for a user who may not publish; plan and credits play no part.
+			'canSchedule'   => self::can_schedule(),
+			'siteTimezone'  => \wp_timezone_string(),
+			// Whether to ask for a streamed draft (see StreamingCapability::for_client()).
+			'streaming'     => StreamingCapability::for_client(),
+		];
 	}
 
 	/**
@@ -454,7 +463,8 @@ class GeneratorModule {
 	 * @return array<string, mixed>|\WP_Error The response body, or the failure to insert the post.
 	 */
 	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial ): array|\WP_Error {
-		$content = ( new \Plume\Content\ContentNormaliser() )->normalise( $markdown );
+		// Sanitised once, so the preview the browser shows is exactly what is stored.
+		$content = \wp_kses_post( ( new \Plume\Content\ContentNormaliser() )->normalise( $markdown ) );
 
 		if ( $partial ) {
 			$wanted = '';
@@ -481,7 +491,7 @@ class GeneratorModule {
 		// Create the post, as a draft unless it is scheduled.
 		$post_data = [
 			'post_title'   => \sanitize_text_field( $title ),
-			'post_content' => \wp_kses_post( $content ),
+			'post_content' => $content,
 			'post_status'  => $status,
 			'post_author'  => \get_current_user_id(),
 			'post_type'    => 'post',

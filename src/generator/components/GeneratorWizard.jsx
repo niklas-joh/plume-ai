@@ -347,14 +347,11 @@ export default function GeneratorWizard() {
 							className="plume-generator__accent"
 						/>
 						<h2 ref={ doneHeading } tabIndex={ -1 }>
-							{ ( () => {
-								if ( stopped ) {
-									return __( 'Stopped', 'plume' );
-								}
-								return result.status === 'future'
-									? __( 'Post scheduled!', 'plume' )
-									: __( 'Post Generated!', 'plume' );
-							} )() }
+							{ stopped
+							? __( 'Stopped', 'plume' )
+							: result.status === 'future'
+								? __( 'Post scheduled!', 'plume' )
+								: __( 'Post Generated!', 'plume' ) }
 						</h2>
 						{ stopped && (
 							<p role="status">
@@ -426,7 +423,6 @@ export default function GeneratorWizard() {
 									variant="secondary"
 									isDestructive
 									isBusy={ deleting }
-									disabled={ deleting }
 									onClick={ deleteDraft }
 								>
 									{ __( 'Delete draft', 'plume' ) }

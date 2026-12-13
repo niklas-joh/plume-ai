@@ -14,9 +14,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
+use Plume\Providers\CompletionRequest;
 use Plume\Providers\HttpTimeout;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
+use Plume\Providers\ProviderInterface;
+use Plume\Providers\StreamControl;
+use Plume\Providers\StreamEvent;
+use Plume\Rest\SseEmitter;
+use Plume\Rest\StreamingCapability;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\CreditStatus;
@@ -127,6 +133,8 @@ class GeneratorModule {
 				// Hides the schedule choice for a user who may not publish; plan and credits play no part.
 				'canSchedule'   => self::can_schedule(),
 				'siteTimezone'  => \wp_timezone_string(),
+				// Whether to ask for a streamed draft (see StreamingCapability::for_client()).
+				'streaming'     => StreamingCapability::for_client(),
 			]
 		);
 	}
@@ -252,6 +260,9 @@ class GeneratorModule {
 	 * @since 2.4.0 Accepts `schedule_at` to schedule the post instead of saving a draft;
 	 *                     the response then carries `status` and `scheduled_for`, and `schedule_missed`
 	 *                     when the time passed while the post was being written.
+	 * @since NEXT_VERSION With `Accept: text/event-stream` the draft is streamed as server-sent
+	 *                     events (see stream_generate()); the schedule checks above keep their JSON
+	 *                     status. Without the header the response is unchanged.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
 	 *                           credit_status (see CreditStatus::for_user());
@@ -261,16 +272,55 @@ class GeneratorModule {
 	 *                           unexpected errors.
 	 */
 	public static function handle_generate( \WP_REST_Request $request ): \WP_REST_Response {
+		try {
+			$job = self::build_request( $request );
+			if ( $job instanceof \WP_REST_Response ) {
+				return $job;
+			}
+
+			if ( StreamingCapability::requested( $request ) && $job['provider']->supports_streaming() ) {
+				$streamed = self::stream_generate( $job, new GeneratorStreamRun( new SseEmitter(), \wp_generate_uuid4() ) );
+				if ( null !== $streamed ) {
+					return $streamed;
+				}
+				// Headers are already out, so no stream is possible: answer as on the JSON path.
+			}
+
+			$response = $job['provider']->complete( $job['request'] );
+			// Usage logged by the provider layer: proxy for pro_managed, AbstractProvider::maybe_log() for pro_byok.
+			$body = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, false );
+			if ( $body instanceof \WP_Error ) {
+				return self::error_response( $body->get_error_message(), 'post_insert_failed', 500 );
+			}
+
+			return new \WP_REST_Response( $body, 201 );
+
+		} catch ( \Throwable $e ) {
+			[ $message, $code, $status ] = self::failure_for( $e );
+			return self::error_response( $message, $code, $status );
+		}
+	}
+
+	/**
+	 * Check the request and build the provider call, without calling the provider.
+	 *
+	 * The schedule is checked here, before any provider call, so a request that cannot be
+	 * scheduled never spends credits (and never opens a stream).
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest}|\WP_REST_Response
+	 *         The call to make, or the rejection to return as is.
+	 * @throws ProviderException When no provider can be built.
+	 */
+	private static function build_request( \WP_REST_Request $request ): array|\WP_REST_Response {
 		$title    = $request->get_param( 'title' );
 		$keywords = $request->get_param( 'keywords' );
 		$tone     = $request->get_param( 'tone' );
 		$length   = $request->get_param( 'length' );
 		$surface  = $request->get_param( 'surface' );
 
-		// Checked before the provider is called, so a request that cannot be
-		// scheduled never spends credits.
-		$schedule = null;
-		$wanted   = trim( (string) $request->get_param( 'schedule_at' ) );
+		$wanted = trim( (string) $request->get_param( 'schedule_at' ) );
 		if ( '' !== $wanted ) {
 			if ( ! self::can_schedule() ) {
 				return self::error_response( __( 'You are not allowed to publish this content.', 'plume' ), 'rest_cannot_publish', 403 );
@@ -297,107 +347,211 @@ class GeneratorModule {
 			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
 			. 'Return only the post body — no title, no preamble, no code fence around the post.';
 
-		try {
-			$factory  = new ProviderFactory( new ProviderSettings() );
-			$provider = $factory->make_default();
-			$voice    = new \Plume\Voice\VoiceInjector();
+		$factory  = new ProviderFactory( new ProviderSettings() );
+		$provider = $factory->make_default();
+		$voice    = new \Plume\Voice\VoiceInjector();
 
-			$req = new \Plume\Providers\CompletionRequest(
-				messages:    [
-					[
-						'role'    => 'user',
-						'content' => $prompt,
-					],
+		$req = new CompletionRequest(
+			messages:    [
+				[
+					'role'    => 'user',
+					'content' => $prompt,
 				],
-				system:      $voice->build_system_prompt( 'Post generation', \get_current_user_id() ),
-				model:       $provider->get_default_model(),
-				temperature: 0.7,
-				max_tokens:  self::MAX_OUTPUT_TOKENS,
-				timeout:     self::REQUEST_TIMEOUT,
-				metadata:    [
-					'feature'    => 'generator',
-					'post_title' => $title,
-					// Already allow-listed by the REST arg's sanitize_callback.
-					'surface'    => is_string( $surface ) ? $surface : '',
-				]
+			],
+			system:      $voice->build_system_prompt( 'Post generation', \get_current_user_id() ),
+			model:       $provider->get_default_model(),
+			temperature: 0.7,
+			max_tokens:  self::MAX_OUTPUT_TOKENS,
+			timeout:     self::REQUEST_TIMEOUT,
+			metadata:    [
+				'feature'    => 'generator',
+				'post_title' => $title,
+				// Already allow-listed by the REST arg's sanitize_callback.
+				'surface'    => is_string( $surface ) ? $surface : '',
+			]
+		);
+
+		return [
+			'title'    => (string) $title,
+			'wanted'   => $wanted,
+			'provider' => $provider,
+			'request'  => $req,
+		];
+	}
+
+	/**
+	 * Run the provider call as a stream and answer with the draft as server-sent events.
+	 *
+	 * Text reaches the browser as the provider writes it. When the run ends, the post is
+	 * saved and `done` carries the same body as the JSON path plus `run_status`. Stop saves
+	 * what was written as a draft (never scheduled); if nothing was written yet, no post
+	 * is made. Credits are whatever the provider reports for the call: for the managed
+	 * service the Worker has already billed a stopped call by tokens, capped at the flat fee.
+	 *
+	 * Public so a test can hand it a run that does not exit; the route calls it from handle_generate().
+	 *
+	 * @since NEXT_VERSION
+	 * @phpstan-param array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest} $job
+	 * @param array<string, mixed> $job Result of build_request().
+	 * @param GeneratorStreamRun   $run The run presenting the events.
+	 * @return \WP_REST_Response|null The response (never reached in production, where the stream
+	 *                                ends the request), or null when the response cannot become a stream.
+	 */
+	public static function stream_generate( array $job, GeneratorStreamRun $run ): ?\WP_REST_Response {
+		if ( ! $run->open( \get_current_user_id() ) ) {
+			return null;
+		}
+		// A buffered site only asks for a stream as its weekly probe.
+		StreamingCapability::note_probe();
+
+		try {
+			$response = $job['provider']->stream(
+				$job['request'],
+				static function ( StreamEvent $event ) use ( $run ): void {
+					if ( StreamEvent::TEXT_DELTA === $event->kind ) {
+						$run->text_delta( $event->text );
+					}
+				},
+				new StreamControl(
+					static fn(): bool => $run->should_stop(),
+					static function () use ( $run ): void {
+						$run->tick();
+					}
+				)
 			);
 
-			$response = $provider->complete( $req );
-			// Usage logged by the provider layer: proxy for pro_managed, AbstractProvider::maybe_log() for pro_byok.
-			$content = ( new \Plume\Content\ContentNormaliser() )->normalise( $response->content );
-
-			// Writing can take two minutes, so check the time again: a post whose
-			// time has passed would be published at once, which nobody asked for.
-			$outcome      = self::status_for_schedule( $wanted );
-			$status       = $outcome['status'];
-			$missed       = $outcome['missed'];
-			$scheduled_at = $outcome['timestamp'];
-
-			// Create the post, as a draft unless it is scheduled.
-			$post_data = [
-				'post_title'   => \sanitize_text_field( $title ),
-				'post_content' => \wp_kses_post( $content ),
-				'post_status'  => $status,
-				'post_author'  => \get_current_user_id(),
-				'post_type'    => 'post',
-			];
-			if ( 'future' === $status ) {
-				$post_data['post_date']     = $outcome['post_dates']['post_date'];
-				$post_data['post_date_gmt'] = $outcome['post_dates']['post_date_gmt'];
+			// The response, not the streamed events, is authoritative. It is partial only
+			// when Stop cut the call off, so a Stop that arrived too late is a complete run.
+			$partial = $response->partial;
+			$body    = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, $partial );
+			if ( $body instanceof \WP_Error ) {
+				$run->error( 'post_insert_failed', $body->get_error_message(), 500 );
+				return self::error_response( $body->get_error_message(), 'post_insert_failed', 500 );
 			}
+		} catch ( \Throwable $e ) {
+			[ $message, $code, $status ] = self::failure_for( $e );
+			$run->error( $code, $message, $status );
+			return self::error_response( $message, $code, $status );
+		}
 
-			$post_id = \wp_insert_post( $post_data, true );
+		$run->done( $body, $partial ? GeneratorStreamRun::STOPPED : GeneratorStreamRun::COMPLETE );
+		return new \WP_REST_Response( $body, 201 );
+	}
 
-			if ( \is_wp_error( $post_id ) ) {
-				return self::error_response( $post_id->get_error_message(), 'post_insert_failed', 500 );
-			}
+	/**
+	 * Turn the written Markdown into a post and build the response body.
+	 *
+	 * A stopped (partial) draft is always saved as a draft, never scheduled, because a
+	 * half-written post must not go live on its own. A partial run that wrote nothing makes
+	 * no post: `post_id` and `edit_url` are null.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $markdown Markdown the provider wrote.
+	 * @param string $title    Post title from the brief.
+	 * @param string $wanted   Requested local schedule time, or '' when none was asked for.
+	 * @param int    $credits  Credits the call was charged.
+	 * @param bool   $partial  Whether the run was stopped before the provider finished.
+	 * @return array<string, mixed>|\WP_Error The response body, or the failure to insert the post.
+	 */
+	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial ): array|\WP_Error {
+		$content = ( new \Plume\Content\ContentNormaliser() )->normalise( $markdown );
 
-			$body = [
-				'post_id'       => $post_id,
-				'edit_url'      => \get_edit_post_link( $post_id, 'raw' ),
-				'content'       => $content,
-				'credits_used'  => $response->credits_charged,
-				// The provider layer has already logged this request's credits.
+		if ( $partial ) {
+			$wanted = '';
+		}
+
+		// Writing can take two minutes, so check the time again: a post whose
+		// time has passed would be published at once, which nobody asked for.
+		$outcome      = self::status_for_schedule( $wanted );
+		$status       = $outcome['status'];
+		$missed       = $outcome['missed'];
+		$scheduled_at = $outcome['timestamp'];
+
+		if ( $partial && '' === trim( $content ) ) {
+			return [
+				'post_id'       => null,
+				'edit_url'      => null,
+				'content'       => '',
+				'credits_used'  => $credits,
 				'credit_status' => CreditStatus::for_user(),
-				'status'        => $status,
+				'status'        => 'draft',
 			];
-			if ( 'future' === $status ) {
-				$body['scheduled_for'] = \wp_date(
-					\get_option( 'date_format' ) . ' ' . \get_option( 'time_format' ),
-					$scheduled_at
-				);
-			}
-			if ( $missed ) {
-				// The chosen time passed while the post was written; it is saved as a draft.
-				$body['schedule_missed'] = true;
-			}
+		}
 
-			return new \WP_REST_Response( $body, 201 );
+		// Create the post, as a draft unless it is scheduled.
+		$post_data = [
+			'post_title'   => \sanitize_text_field( $title ),
+			'post_content' => \wp_kses_post( $content ),
+			'post_status'  => $status,
+			'post_author'  => \get_current_user_id(),
+			'post_type'    => 'post',
+		];
+		if ( 'future' === $status ) {
+			$post_data['post_date']     = $outcome['post_dates']['post_date'];
+			$post_data['post_date_gmt'] = $outcome['post_dates']['post_date_gmt'];
+		}
 
-		} catch ( ProviderException $e ) {
+		$post_id = \wp_insert_post( $post_data, true );
+
+		if ( \is_wp_error( $post_id ) ) {
+			return $post_id;
+		}
+
+		$body = [
+			'post_id'       => $post_id,
+			'edit_url'      => \get_edit_post_link( $post_id, 'raw' ),
+			'content'       => $content,
+			'credits_used'  => $credits,
+			// The provider layer has already logged this request's credits.
+			'credit_status' => CreditStatus::for_user(),
+			'status'        => $status,
+		];
+		if ( 'future' === $status ) {
+			$body['scheduled_for'] = \wp_date(
+				\get_option( 'date_format' ) . ' ' . \get_option( 'time_format' ),
+				$scheduled_at
+			);
+		}
+		if ( $missed ) {
+			// The chosen time passed while the post was written; it is saved as a draft.
+			$body['schedule_missed'] = true;
+		}
+
+		return $body;
+	}
+
+	/**
+	 * Describe a failure for the user, the same way on the JSON path and in a stream.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \Throwable $e What went wrong.
+	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
+	 */
+	private static function failure_for( \Throwable $e ): array {
+		if ( $e instanceof ProviderException ) {
 			// Provider messages are written for the user (out of credits, missing key,
 			// site still connecting), so they are passed on. Credit exhaustion keeps
 			// its own code and status so the wizard can show the out-of-credits notice.
 			if ( HttpTimeout::ERROR_CODE === $e->get_error_code() ) {
 				// 502, not 504: hosts and CDNs emit 504 themselves and may replace the JSON body.
-				return self::error_response( HttpTimeout::message(), HttpTimeout::ERROR_CODE, 502 );
+				return [ HttpTimeout::message(), HttpTimeout::ERROR_CODE, 502 ];
 			}
 
 			$out_of_credits = 'rate_limit_exceeded' === $e->get_error_code();
 			$message        = '' !== $e->getMessage() ? $e->getMessage() : __( 'Provider error. Please try again later.', 'plume' );
-			return self::error_response(
+			return [
 				$message,
 				$out_of_credits ? 'rate_limit_exceeded' : 'provider_error',
-				$out_of_credits ? 429 : 502
-			);
-		} catch ( \Throwable $e ) {
-			if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-				\error_log( '[Plume][Generator] ' . get_class( $e ) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() );
-			}
-			// An unexpected exception's text is for developers (and the debug log
-			// above), not for the person waiting for a draft.
-			return self::error_response( __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 );
+				$out_of_credits ? 429 : 502,
+			];
 		}
+
+		if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			\error_log( '[Plume][Generator] ' . get_class( $e ) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() );
+		}
+		// An unexpected exception's text is for developers (and the debug log
+		// above), not for the person waiting for a draft.
+		return [ __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 ];
 	}
 }

@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Generator\GeneratorModule;
+use Plume\Rest\StreamingCapability;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -78,6 +79,8 @@ class GeneratorPage {
 				// Same as GeneratorModule::enqueue_assets(), which this localisation overrides.
 				'canSchedule'   => GeneratorModule::can_schedule(),
 				'siteTimezone'  => \wp_timezone_string(),
+				// Same as GeneratorModule::enqueue_assets(), which this localisation overrides.
+				'streaming'     => StreamingCapability::for_client(),
 			]
 		);
 

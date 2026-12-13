@@ -88,7 +88,7 @@ Step labels are translatable, in a PHP map keyed by tool name:
 - `generate_seo_meta` → "Writing SEO details…"
 - Unknown tools → "Working…"
 
-**Generator:** `handle_generate()` is split into `build_request()` and `finalise( string $markdown, bool $partial )`, which does the normalise and `wp_insert_post()`. The SSE variant streams `text.delta`, then calls `finalise()`.
+**Generator:** `handle_generate()` is split into `build_request()` and `finalise( $markdown, $title, $wanted, $credits, $partial )`, which does the normalise and `wp_insert_post()` and builds the response body. The SSE variant streams `text.delta`, then calls `finalise()`. The Generator's `done` payload is today's JSON body plus `run_status` (`complete` or `stopped`), because the body's own `status` already holds the post status (`draft` or `future`). A stopped run is always saved as a draft, never scheduled, and a stop before any text makes no post (`post_id` is null).
 
 ### 3.4 HTTP streaming inside the WP HTTP API (`Plume\Providers\Streaming\StreamingHttp`, new)
 - **Chunks:** a `requests-request.progress` action. `WP_HTTP_Requests_Hooks` re-fires every Requests hook as `requests-{hook}`, and the cURL transport fires `request.progress` from its write callback with each body chunk. The listener is added just before the call and removed in `finally`.

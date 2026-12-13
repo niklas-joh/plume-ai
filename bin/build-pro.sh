@@ -114,6 +114,27 @@ fi
 if [[ "$(count_lines "$STAMP_ID_EMPTY")" != "0" || "$(count_lines "$STAMP_KEY_EMPTY")" != "0" ]]; then
     stamp_fail "an empty Freemius constant is left in ${FS_CLASS_FILE} after stamping."
 fi
+
+# Freemius reads the fs_dynamic_init( ... ) call when the zip is deployed and wants plain values
+# written directly in it, so the call's own id and public key are stamped too (the staged copy
+# only). Freemius rejects a call that is not given an array in place.
+CALL_ID_LINE="^[[:space:]]*'id'[[:space:]]*=> self::product_id\\(\\),[[:space:]]*\$"
+CALL_KEY_LINE="^[[:space:]]*'public_key'[[:space:]]*=> self::public_key\\(\\),[[:space:]]*\$"
+if [[ "$(count_lines "$CALL_ID_LINE")" != "1" || "$(count_lines "$CALL_KEY_LINE")" != "1" ]]; then
+    stamp_fail "the fs_dynamic_init() call moved: its 'id' and 'public_key' lines must each appear exactly once in ${FS_CLASS_FILE}. Update bin/build-pro.sh and FreemiusTest together."
+fi
+sed -i.bak \
+    -e "s/^\([[:space:]]*'id'[[:space:]]*=> \)self::product_id(),/\1'${FS_PRODUCT_ID}',/" \
+    -e "s/^\([[:space:]]*'public_key'[[:space:]]*=> \)self::public_key(),/\1'${FS_PUBLIC_KEY}',/" \
+    "$STAMP_FILE"
+rm -f "${STAMP_FILE}.bak"
+if [[ "$(count_lines "^[[:space:]]*'id'[[:space:]]*=> '${FS_PRODUCT_ID}',[[:space:]]*\$")" != "1" || "$(count_lines "^[[:space:]]*'public_key'[[:space:]]*=> '${FS_PUBLIC_KEY}',[[:space:]]*\$")" != "1" ]]; then
+    stamp_fail "the fs_dynamic_init() call did not get its id and public key."
+fi
+if ! grep -qzE "fs_dynamic_init\([[:space:]]*(\[|array\()" "$STAMP_FILE"; then
+    stamp_fail "fs_dynamic_init() must be called with its settings array written in place, not a variable."
+fi
+
 if command -v php > /dev/null 2>&1; then
     php -l "$STAMP_FILE" > /dev/null || stamp_fail "${FS_CLASS_FILE} no longer parses after stamping."
 fi

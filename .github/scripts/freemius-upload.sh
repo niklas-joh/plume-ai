@@ -72,6 +72,8 @@ HEADER_VERSION="$(unzip -p "$ZIP" "${SLUG}/${SLUG}.php" | grep -m1 -E '^[[:space
 FS_CLASS="$(unzip -p "$ZIP" "${SLUG}/includes/Licensing/Freemius.php")"
 grep -qE "public const PRODUCT_ID = '${PRODUCT_ID}';" <<< "$FS_CLASS" || fail "the zip does not carry Freemius product id ${PRODUCT_ID}."
 grep -qE "public const PUBLIC_KEY = 'pk_[A-Za-z0-9]+';" <<< "$FS_CLASS" || fail "the zip does not carry a Freemius public key."
+# Freemius reads this call on deployment and refuses it unless the settings array is in the call.
+grep -qzE "fs_dynamic_init\([[:space:]]*(\[|array\()" <<< "$FS_CLASS" || fail "fs_dynamic_init() in the zip must be given its settings array written directly in the call, not a variable (Freemius would reject the upload)."
 
 mkdir "$WORK/unzipped"
 unzip -q "$ZIP" -d "$WORK/unzipped"

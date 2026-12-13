@@ -51,10 +51,12 @@ class ToolExecutor {
 	 *
 	 * Every call passes through ToolGate first, whatever the model asked for: the
 	 * tool must exist and be available, the user must hold its capability, and the
-	 * arguments must fit its schema. The tool then runs with the cleaned arguments.
+	 * arguments must fit its schema. The tool's ability then runs with the cleaned
+	 * arguments; core checks its permission and input once more and its output after.
 	 *
 	 * @since 2.3.0 Accepts `$surface`.
 	 * @since 2.4.0 Calls are checked by ToolGate before they run.
+	 * @since NEXT_VERSION The tool runs through its ability.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
@@ -63,7 +65,52 @@ class ToolExecutor {
 	 * @return array
 	 */
 	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
-		$dispatch = [
+		$checked = $this->gate->check( $tool_name, $args, $user_id );
+		if ( isset( $checked['error'] ) ) {
+			return [ 'error' => $checked['error'] ];
+		}
+
+		// The gate has refused an unknown tool already; this keeps a gate that lets one through from reaching null.
+		$ability = $this->registry->ability( $tool_name );
+		if ( null === $ability ) {
+			return [
+				'error' => \sprintf(
+					/* translators: %s: AI tool name, for example "delete_everything". */
+					\__( 'Unknown tool: %s', 'plume' ),
+					$tool_name
+				),
+			];
+		}
+
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		if ( \is_wp_error( $result ) ) {
+			return [ 'error' => $result->get_error_message() ];
+		}
+
+		return \is_array( $result ) ? $result : [ 'error' => \__( 'The tool returned no result.', 'plume' ) ];
+	}
+
+	/**
+	 * Run a tool's body, with no checks.
+	 *
+	 * Reached only as the execute callback of the tool's ability. Core has checked the
+	 * permission and the input by then, and execute() has run the gate for chat calls.
+	 * Do not call it from anywhere else: it would skip every check.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $tool_name Tool name.
+	 * @param array<string,mixed> $args      Cleaned arguments.
+	 * @param int                 $user_id   WordPress user the call runs as.
+	 * @param string              $surface   Plugin screen of the chat turn, or ''.
+	 * @return array<string,mixed>
+	 */
+	public function run( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+		if ( null === ToolCall::current_context() ) {
+			return [ 'error' => \__( 'Internal error.', 'plume' ) ];
+		}
+
+		$bodies = [
+			'chat_response'       => static fn( array $args ): array => [ 'message' => (string) ( $args['message'] ?? '' ) ],
 			'get_recent_posts'    => [ $this, 'get_recent_posts' ],
 			'get_post_content'    => [ $this, 'get_post_content' ],
 			'search_posts'        => [ $this, 'search_posts' ],
@@ -76,16 +123,11 @@ class ToolExecutor {
 			'submit_post_content' => [ $this, 'submit_post_content' ],
 		];
 
-		if ( ! isset( $dispatch[ $tool_name ] ) ) {
-			return [ 'error' => 'Unknown tool: ' . $tool_name ];
+		if ( ! isset( $bodies[ $tool_name ] ) ) {
+			return [ 'error' => \__( 'Unknown tool.', 'plume' ) ];
 		}
 
-		$checked = $this->gate->check( $tool_name, $args, $user_id );
-		if ( isset( $checked['error'] ) ) {
-			return [ 'error' => $checked['error'] ];
-		}
-
-		return ( $dispatch[ $tool_name ] )( $checked['args'], $user_id );
+		return ( $bodies[ $tool_name ] )( $args, $user_id );
 	}
 
 	// -------------------------------------------------------------------------

@@ -52,6 +52,9 @@ zip_file() {
   [[ "$stamped" == *"public const PRODUCT_ID = '$STAMPED_ID';"* ]]
   [[ "$stamped" == *"public const PUBLIC_KEY = '$STAMPED_KEY';"* ]]
   [[ "$stamped" != *"public const PRODUCT_ID = '';"* ]]
+  # The inline fs_dynamic_init() call in the zip uses stamped values, not method calls.
+  [[ "$stamped" == *"'$STAMPED_ID',"* ]]
+  [[ "$stamped" == *"'$STAMPED_KEY',"* ]]
 
   # The copy in the (temporary) working tree is untouched, and so is the real checkout.
   cmp "$WORK/plume-pro/$CLASS_FILE" "$REPO_ROOT/plume-pro/$CLASS_FILE"
@@ -101,6 +104,23 @@ zip_file() {
   build
   [ "$status" -eq 1 ]
   [[ "$output" == *"stamp points moved"* ]]
+  [ -z "$(ls "$WORK"/dist-pro/*.zip 2> /dev/null)" ]
+}
+
+@test "fails and leaves no zip when a fs_dynamic_init call line is missing" {
+  grep -v "=> self::product_id()," "$WORK/plume-pro/$CLASS_FILE" > "$TMP/class.php"
+  cp "$TMP/class.php" "$WORK/plume-pro/$CLASS_FILE"
+  build
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"fs_dynamic_init() call moved"* ]]
+  [ -z "$(ls "$WORK"/dist-pro/*.zip 2> /dev/null)" ]
+}
+
+@test "fails and leaves no zip when a fs_dynamic_init call line is duplicated" {
+  printf "\t'id' => self::product_id(),\n" >> "$WORK/plume-pro/$CLASS_FILE"
+  build
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"fs_dynamic_init() call moved"* ]]
   [ -z "$(ls "$WORK"/dist-pro/*.zip 2> /dev/null)" ]
 }
 

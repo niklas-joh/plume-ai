@@ -15,6 +15,7 @@ import {
 	prDescriptionReader,
 	buildEntry,
 	bulletCommit,
+	bulletScope,
 	areaFor,
 	capitalise,
 	cleanBullet,
@@ -625,6 +626,12 @@ test( 'capitalise upper-cases only the first character', () => {
 	assert.equal( capitalise( 'see more' ), 'See more' );
 	assert.equal( capitalise( 'Already' ), 'Already' );
 	assert.equal( capitalise( '' ), '' );
+} );
+
+test( 'bulletScope reads a scope, returns empty for no scope, and lower-cases the result', () => {
+	assert.equal( bulletScope( '* **chat:** add x' ), 'chat' );
+	assert.equal( bulletScope( '* add x' ), '' );
+	assert.equal( bulletScope( '* **Chat:** add x' ), 'chat' );
 } );
 
 test( 'collectItems lists a repeated Changelog line once per heading', () => {

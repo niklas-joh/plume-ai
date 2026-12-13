@@ -500,7 +500,7 @@ class GeneratorModule {
 		$body = [
 			'post_id'       => $post_id,
 			'edit_url'      => \get_edit_post_link( $post_id, 'raw' ),
-			'content'       => $content,
+			'content'       => \wp_kses_post( $content ),
 			'credits_used'  => $credits,
 			// The provider layer has already logged this request's credits.
 			'credit_status' => CreditStatus::for_user(),

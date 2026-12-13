@@ -648,8 +648,8 @@ test( 'collectItems lists a repeated Changelog line once per heading', () => {
 test( 'checkAndCleanDraft names an over-long bullet instead of calling it a stray line', () => {
 	assert.throws(
 		() =>
-			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 111 ) }` ),
-		/longer than 220 characters/
+			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 131 ) }` ),
+		/longer than 260 characters/
 	);
 } );
 

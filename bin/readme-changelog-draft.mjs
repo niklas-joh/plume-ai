@@ -123,8 +123,8 @@ export function formatItems( groups ) {
 /** Most bullets a release page entry may carry; a runaway draft is rejected. */
 const MAX_BULLETS = 40;
 
-/** Longest bullet line, in characters, a draft may carry. The summary prompt asks for 200; this limit gives the model a small buffer. */
-const MAX_BULLET_LENGTH = 220;
+/** Longest bullet line, in characters, a draft may carry. The summary prompt asks for 240; this limit gives the model a small buffer. */
+const MAX_BULLET_LENGTH = 260;
 
 /**
  * Wording the owner's brief rules out: exclamation marks, emoji, and phrases

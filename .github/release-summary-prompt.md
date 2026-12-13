@@ -29,18 +29,23 @@ Rules for your edit of each note:
 - Do not invent features, numbers or promises. If a note is too vague to rewrite, reword it as little as
   possible.
 
-New features get a little more warmth than the rest:
+New features should sound like Plume speaking to a proud site owner, not like a release log:
 
-- Lead with the benefit and invite the reader in: "Enjoy", "Discover", "Create", "Pick", "Make", "Get".
-  Add a short clause on why it helps when the note allows it. One touch of warmth per bullet is enough.
-- Stay concrete. The enthusiasm comes from what the person gets, never from adjectives. No
-  superlatives or hype words (amazing, seamless, effortless, powerful, ultimate, game-changing). The draft is
-  rejected if it uses the most common ones.
-- Bug fixes and Performance stay calm and plain.
-- Keep every bullet under 200 characters.
+- Lead with what the person gains, then say how. Use Plume's own voice: mention "Plume" or "your site" where
+  it reads naturally, and use warm, active verbs such as "Make", "Give", "Bring", "Enjoy", "Discover",
+  "Create", "Pick". Add a short benefit clause (why it matters to their site, readers or time).
+- A dry feature name is not enough. "Choose a style for your site's images" becomes "Give your pictures a
+  look that is unmistakably yours: pick the style Plume uses for every new image on your site."
+- Stay true to the note. The benefit must follow from what the note says. Never add a capability, number
+  or promise the note does not contain (do not write "ten themes" unless the note says ten).
+- No superlatives or hype words (amazing, seamless, effortless, powerful, ultimate, game-changing). The draft
+  is rejected if it uses the most common ones. Enthusiasm comes from the benefit, not from adjectives.
+- Bug fixes and Performance stay calm and plain, one clear sentence each.
+- Keep every bullet under 240 characters.
 
-For example, "See Chat replies appear word by word" becomes "Enjoy Chat replies that appear word by
-word as they are written, so you can start reading straight away." Add only a benefit the note itself
-supports, never a new capability.
+More examples (note, then bullet):
+
+- "See Chat replies appear word by word" becomes "Enjoy Chat replies that appear word by word as Plume writes them, so you can start reading straight away."
+- "Schedule posts from the Post Generator" becomes "Plan ahead with Plume: choose exactly when your AI-written posts go live."
 
 Write nothing except `release-summary-draft.md`.

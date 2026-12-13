@@ -24,10 +24,13 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+	AREA_LABELS,
 	INTERNAL_SCOPES,
 	LINKISH,
+	areaFor,
 	insertEntry,
 	parseChangelogLines,
+	renderByArea,
 } from './readme-changelog.mjs';
 import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 
@@ -58,8 +61,8 @@ export function parseSubject( subject ) {
  *
  * @param {{sha: string, subject: string}[]} commits Commits since the last release, newest first.
  * @param {Function} lookup `( {sha, subject} ) => ?{number, title, body}`, see bin/pr-changelog.mjs.
- * @return {{groups: Object<string,string[]>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[]}}
- *         Notes by readme heading (empty when nothing ships); PRs that would ship
+ * @return {{groups: Object<string,Object<string,string[]>>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[]}}
+ *         Notes by readme heading, then by area (empty when nothing ships); PRs that would ship
  *         with no `Changelog:` line; releasing commits that belong to no PR.
  */
 export function collectItems( commits, lookup ) {
@@ -91,27 +94,29 @@ export function collectItems( commits, lookup ) {
 			continue;
 		}
 		if ( notes.length ) {
-			const group = ( groups[ heading ] ||= [] );
-			// Two PRs can carry the same line; list it once.
-			group.push( ...notes.filter( ( n ) => ! group.includes( n ) ) );
+			const byArea = ( groups[ heading ] ||= {} );
+			// Two PRs can carry the same line; list it once under the heading.
+			const listed = new Set( Object.values( byArea ).flat() );
+			const fresh = notes.filter( ( n ) => ! listed.has( n ) );
+			if ( fresh.length ) {
+				( byArea[ areaFor( parsed.scope ) ] ||= [] ).push( ...fresh );
+			}
 		}
 	}
 	return { groups, missing, unmapped };
 }
 
 /**
- * Markdown the model reads: headings with one note per bullet.
+ * Markdown the model reads: headings, then area lines when a heading covers
+ * two or more areas, with one note per bullet.
  *
- * @param {Object<string,string[]>} groups Notes by readme heading.
+ * @param {Object<string,Object<string,string[]>>} groups Notes by readme heading and area.
  * @return {string} Markdown, empty when there are no notes.
  */
 export function formatItems( groups ) {
 	return Object.values( HEADINGS )
 		.filter( ( h ) => groups[ h ] )
-		.map(
-			( h ) =>
-				`**${ h }**\n\n${ groups[ h ].map( ( n ) => `* ${ n }` ).join( '\n' ) }`
-		)
+		.map( ( h ) => `**${ h }**\n\n${ renderByArea( groups[ h ] ) }` )
 		.join( '\n\n' );
 }
 
@@ -127,7 +132,7 @@ const MAX_BULLET_LENGTH = 220;
  * makes the rule a check, so a draft that breaks it fails instead of shipping.
  */
 const BANNED =
-	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s-]+longer|properly)\b/iu;
+	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s\p{Pd}]+longer|properly|amazing|incredible|stunning|revolutionary|game[\s\p{Pd}]+chang\w*|powerful|supercharge\w*|unleash\w*|ultimate|seamless\w*|effortless\w*)\b/iu;
 
 /**
  * Checks the model's draft and returns the cleaned readme entry body (dashes
@@ -156,14 +161,33 @@ export function checkAndCleanDraft( draft ) {
 		throw new Error( 'The draft has control or invisible characters' );
 	}
 	const allowed = new Set( Object.values( HEADINGS ) );
+	const areas = new Set( AREA_LABELS );
 	const seen = new Set();
+	let seenAreas = new Set();
 	const out = [];
 	let heading = null;
+	let area = null;
+	let bulletsInArea = 0;
+	let flatBullets = 0;
 	let bulletsInHeading = 0;
 	let bullets = 0;
+	const closeArea = () => {
+		if ( area && ! bulletsInArea ) {
+			throw new Error( `Area with no bullets: ${ area }` );
+		}
+	};
 	const closeHeading = () => {
+		closeArea();
 		if ( heading && ! bulletsInHeading ) {
 			throw new Error( `Heading with no bullets: ${ heading }` );
+		}
+		if ( seenAreas.size === 1 ) {
+			throw new Error(
+				`One area under ${ heading }: drop its area line and keep a plain list`
+			);
+		}
+		if ( seenAreas.size && flatBullets ) {
+			throw new Error( `Bullets outside an area under ${ heading }` );
 		}
 	};
 	for ( const row of text.split( '\n' ) ) {
@@ -187,6 +211,20 @@ export function checkAndCleanDraft( draft ) {
 			heading = h[ 1 ];
 			seen.add( heading );
 			bulletsInHeading = 0;
+			area = null;
+			flatBullets = 0;
+			seenAreas = new Set();
+			out.push( line );
+		} else if ( heading && /^\*[^*\s][^*]*\*$/.test( line ) ) {
+			// An area line such as "*Chat*": known labels only, once per heading.
+			const label = line.slice( 1, -1 );
+			if ( ! areas.has( label ) || seenAreas.has( label ) ) {
+				throw new Error( `Unexpected or repeated area: ${ line }` );
+			}
+			closeArea();
+			area = label;
+			seenAreas.add( label );
+			bulletsInArea = 0;
 			out.push( line );
 		} else if ( heading && /^\* \S/.test( line ) ) {
 			if ( line.length > MAX_BULLET_LENGTH ) {
@@ -201,6 +239,10 @@ export function checkAndCleanDraft( draft ) {
 			}
 			bullets++;
 			bulletsInHeading++;
+			bulletsInArea++;
+			if ( ! area ) {
+				flatBullets++;
+			}
 			out.push( line );
 		} else {
 			throw new Error(

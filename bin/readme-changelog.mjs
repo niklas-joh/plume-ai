@@ -55,6 +55,64 @@ export const INTERNAL_SCOPES = new Set( [
 ] );
 
 /**
+ * Site-owner label for each commit scope, so a section can be grouped by the
+ * part of Plume it changes. A scope that is not listed, or no scope at all,
+ * falls under `General`. Labels show in the order they are listed here.
+ */
+export const AREAS = [
+	[ 'Chat', [ 'chat' ] ],
+	[ 'Editor', [ 'editor' ] ],
+	[ 'Post Generator', [ 'generator' ] ],
+	[ 'Images', [ 'images' ] ],
+	[ 'SEO', [ 'seo' ] ],
+	[ 'Dashboard', [ 'dashboard', 'usage' ] ],
+	[ 'AI services', [ 'providers', 'tools' ] ],
+	[ 'Settings', [ 'settings', 'onboarding', 'registration' ] ],
+	[ 'Plume Pro', [ 'pro', 'upgrade' ] ],
+	[ 'Security', [ 'deps' ] ],
+];
+
+/** Area for anything not listed in AREAS; always shown last. */
+export const GENERAL_AREA = 'General';
+
+/** Every label a grouped entry may carry, in display order. */
+export const AREA_LABELS = [
+	...AREAS.map( ( [ label ] ) => label ),
+	GENERAL_AREA,
+];
+
+/**
+ * Maps a commit scope to its area label.
+ *
+ * @param {string} scope Commit scope, e.g. "chat" (may be empty).
+ * @return {string} Area label, `General` when the scope is not listed.
+ */
+export function areaFor( scope ) {
+	const key = ( scope || '' ).trim().toLowerCase();
+	const hit = AREAS.find( ( [ , scopes ] ) => scopes.includes( key ) );
+	return hit ? hit[ 0 ] : GENERAL_AREA;
+}
+
+/**
+ * Lays out the notes of one readme section. Area lines (`*Chat*`) appear only
+ * when the section covers two or more areas; one area stays a flat list.
+ *
+ * @param {Object<string,string[]>} byArea Notes (plain text, no bullet) by area label.
+ * @return {string} Markdown for the section body, without its heading.
+ */
+export function renderByArea( byArea ) {
+	const labels = AREA_LABELS.filter( ( l ) => byArea[ l ]?.length );
+	const bullets = ( l ) =>
+		byArea[ l ].map( ( n ) => `* ${ n }` ).join( '\n' );
+	if ( labels.length < 2 ) {
+		return labels.map( bullets ).join( '' );
+	}
+	return labels
+		.map( ( l ) => `*${ l }*\n\n${ bullets( l ) }` )
+		.join( '\n\n' );
+}
+
+/**
  * Start of the paragraph after the last Changelog entry in readme.txt. It must
  * match the readme wording, or the paragraph is treated as part of the oldest
  * entry and dropped when that entry is trimmed.
@@ -74,6 +132,17 @@ const escapeRegExp = ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
  */
 export function capitalise( text ) {
 	return text.charAt( 0 ).toUpperCase() + text.slice( 1 );
+}
+
+/**
+ * Reads the scope from a CHANGELOG.md bullet.
+ *
+ * @param {string} line Bullet line, e.g. "* **chat:** add x".
+ * @return {string} Lower-case scope, or "" when the bullet has none.
+ */
+export function bulletScope( line ) {
+	const match = line.match( /^\*\s+\*\*([^*:]+):\*\*/ );
+	return match ? match[ 1 ].trim().toLowerCase() : '';
 }
 
 /**
@@ -307,12 +376,17 @@ export function buildEntry(
 
 	const parts = [];
 	let label = null;
-	let bullets = [];
+	let byArea = {};
+	const add = ( line, note ) => {
+		const area = areaFor( bulletScope( line ) );
+		( byArea[ area ] ||= [] ).push( note );
+	};
 	const flush = () => {
-		if ( label && bullets.length ) {
-			parts.push( `**${ label }**\n\n${ bullets.join( '\n' ) }` );
+		const body = label ? renderByArea( byArea ) : '';
+		if ( body ) {
+			parts.push( `**${ label }**\n\n${ body }` );
 		}
-		bullets = [];
+		byArea = {};
 	};
 	for ( const line of lines ) {
 		const section = line.match( /^###\s+(.+?)\s*$/ );
@@ -336,12 +410,12 @@ export function buildEntry(
 			}
 			if ( notes ) {
 				// The author's own notes win, even under an internal scope.
-				bullets.push( ...notes.map( ( n ) => `* ${ n }` ) );
+				notes.forEach( ( n ) => add( line, n ) );
 				continue;
 			}
 			const text = cleanBullet( line );
 			if ( text ) {
-				bullets.push( `* ${ text }` );
+				add( line, text );
 			}
 		}
 	}

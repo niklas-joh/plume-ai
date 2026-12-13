@@ -28,6 +28,7 @@
 set -euo pipefail
 
 API="https://api.freemius.com/v1"
+# Must match FS_PRODUCT_ID in bin/build-pro.sh. Step 1 fails the upload if the zip disagrees.
 PRODUCT_ID="47394"
 SLUG="plume-pro"
 PAGE_SIZE=50

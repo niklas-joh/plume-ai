@@ -218,6 +218,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Forget the run, then end the response.
 	 *
+	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	private function finish(): void {

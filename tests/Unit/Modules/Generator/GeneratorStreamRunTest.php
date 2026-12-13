@@ -185,6 +185,15 @@ class GeneratorStreamRunTest extends TestCase {
 		$this->assertSame( 1, $this->finished );
 	}
 
+	public function test_the_response_body_carries_the_same_sanitised_content_that_is_stored(): void {
+		Functions\when( 'wp_kses_post' )->alias( static fn( $html ) => str_replace( '<script>alert(1)</script>', '', $html ) );
+		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello <script>alert(1)</script>world' ] ) ), $this->run_object() );
+
+		$done = $this->frames()[2]['data'];
+		$this->assertStringNotContainsString( '<script>', $done['content'] );
+		$this->assertSame( $this->inserted[0]['post_content'], $done['content'] );
+	}
+
 	public function test_the_run_is_recorded_for_its_owner_and_forgotten_at_the_end(): void {
 		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello' ] ) ), $this->run_object() );
 		$this->assertArrayNotHasKey( 'plume_run_' . self::RUN, $this->transients );

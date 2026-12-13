@@ -338,6 +338,12 @@ export default function GeneratorWizard() {
 
 	if ( step === 3 && result ) {
 		const stopped = result.run_status === 'stopped';
+		let heading = __( 'Post Generated!', 'plume' );
+		if ( stopped ) {
+			heading = __( 'Stopped', 'plume' );
+		} else if ( result.status === 'future' ) {
+			heading = __( 'Post scheduled!', 'plume' );
+		}
 		return (
 			<Screen header={ header } className="plume-generator">
 				<div className="plume-measure">
@@ -347,14 +353,7 @@ export default function GeneratorWizard() {
 							className="plume-generator__accent"
 						/>
 						<h2 ref={ doneHeading } tabIndex={ -1 }>
-							{ ( () => {
-								if ( stopped ) {
-									return __( 'Stopped', 'plume' );
-								}
-								return result.status === 'future'
-									? __( 'Post scheduled!', 'plume' )
-									: __( 'Post Generated!', 'plume' );
-							} )() }
+							{ heading }
 						</h2>
 						{ stopped && (
 							<p role="status">

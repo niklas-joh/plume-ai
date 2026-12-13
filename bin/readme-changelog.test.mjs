@@ -15,6 +15,8 @@ import {
 	prDescriptionReader,
 	buildEntry,
 	bulletCommit,
+	bulletScope,
+	areaFor,
 	capitalise,
 	cleanBullet,
 	parseChangelogLines,
@@ -98,7 +100,12 @@ test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 			'',
 			'**New features**',
 			'',
+			'*Chat*',
+			'',
 			'* Suggest next steps',
+			'',
+			'*General*',
+			'',
 			'* Plain item without a scope',
 			'',
 			'**Bug fixes**',
@@ -282,7 +289,12 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 			'',
 			'**New features**',
 			'',
+			'*Chat*',
+			'',
 			'* Chat now suggests what to do next after it edits a post.',
+			'',
+			'*General*',
+			'',
 			'* Usage statistics now show which screen a request came from.',
 			'',
 			'**Bug fixes**',
@@ -445,8 +457,8 @@ test( 'collectItems keeps releasing types and reads the Changelog lines from the
 		} )
 	);
 	assert.deepEqual( groups, {
-		'New features': [ 'See when credits reset.' ],
-		'Bug fixes': [ 'Keep SEO titles short.' ],
+		'New features': { General: [ 'See when credits reset.' ] },
+		'Bug fixes': { SEO: [ 'Keep SEO titles short.' ] },
 	} );
 	assert.deepEqual( missing, [] );
 	assert.deepEqual( unmapped, [] );
@@ -482,7 +494,7 @@ test( 'Changelog: none and internal scopes are left out and never reported missi
 		} )
 	);
 	assert.deepEqual( groups, {
-		'Bug fixes': [ 'Keep going after a short outage.' ],
+		'Bug fixes': { General: [ 'Keep going after a short outage.' ] },
 	} );
 	assert.deepEqual( missing, [] );
 } );
@@ -502,7 +514,7 @@ test( 'collectItems reads a PR once even when two commits map to it, and reports
 				: { number: 1, title: 't', body: 'Changelog: See more.' };
 		}
 	);
-	assert.deepEqual( groups, { 'New features': [ 'See more.' ] } );
+	assert.deepEqual( groups, { 'New features': { Chat: [ 'See more.' ] } } );
 	assert.deepEqual( unmapped, [
 		{ sha: 'a3', subject: 'fix(chat): pushed straight to main' },
 	] );
@@ -524,8 +536,11 @@ test( 'collectItems does not look up PRs for commits that cannot ship', () => {
 test( 'formatItems is empty when nothing ships', () => {
 	assert.equal( formatItems( collectItems( [], () => null ).groups ), '' );
 	assert.equal(
-		formatItems( { 'Bug fixes': [ 'A' ], 'New features': [ 'B' ] } ),
-		'**New features**\n\n* B\n\n**Bug fixes**\n\n* A'
+		formatItems( {
+			'Bug fixes': { Chat: [ 'A' ] },
+			'New features': { Images: [ 'B' ], Chat: [ 'C', 'D' ] },
+		} ),
+		'**New features**\n\n*Chat*\n\n* C\n* D\n\n*Images*\n\n* B\n\n**Bug fixes**\n\n* A'
 	);
 } );
 
@@ -613,6 +628,12 @@ test( 'capitalise upper-cases only the first character', () => {
 	assert.equal( capitalise( '' ), '' );
 } );
 
+test( 'bulletScope reads a scope, returns empty for no scope, and lower-cases the result', () => {
+	assert.equal( bulletScope( '* **chat:** add x' ), 'chat' );
+	assert.equal( bulletScope( '* add x' ), '' );
+	assert.equal( bulletScope( '* **Chat:** add x' ), 'chat' );
+} );
+
 test( 'collectItems lists a repeated Changelog line once per heading', () => {
 	const { groups } = collectItems(
 		[
@@ -621,14 +642,14 @@ test( 'collectItems lists a repeated Changelog line once per heading', () => {
 		],
 		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
 	);
-	assert.deepEqual( groups[ 'New features' ], [ 'See more.' ] );
+	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
 } );
 
 test( 'checkAndCleanDraft names an over-long bullet instead of calling it a stray line', () => {
 	assert.throws(
 		() =>
-			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 111 ) }` ),
-		/longer than 220 characters/
+			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 131 ) }` ),
+		/longer than 260 characters/
 	);
 } );
 
@@ -787,4 +808,111 @@ test( 'buildEntry uses the PR title instead of a Changelog line that looks like 
 	assert.match( entry, /\* Suggest next steps/ );
 	assert.match( entry, /\* Keep going\./ );
 	assert.equal( warn.mock.callCount(), 1 );
+} );
+
+test( 'areaFor maps scopes to site-owner labels and falls back to General', () => {
+	assert.equal( areaFor( 'chat' ), 'Chat' );
+	assert.equal( areaFor( 'Usage' ), 'Dashboard' );
+	assert.equal( areaFor( 'deps' ), 'Security' );
+	assert.equal( areaFor( 'streaming' ), 'General' );
+	assert.equal( areaFor( '' ), 'General' );
+	assert.equal( areaFor( undefined ), 'General' );
+} );
+
+test( 'formatItems puts General last and drops area lines when one area is left', () => {
+	assert.equal(
+		formatItems( { 'Bug fixes': { General: [ 'A' ], SEO: [ 'B' ] } } ),
+		'**Bug fixes**\n\n*SEO*\n\n* B\n\n*General*\n\n* A'
+	);
+	assert.equal(
+		formatItems( { 'Bug fixes': { SEO: [ 'A', 'B' ] } } ),
+		'**Bug fixes**\n\n* A\n* B'
+	);
+} );
+
+test( 'collectItems groups notes under the area of the commit scope', () => {
+	const { groups } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(images): one (#1)' },
+			{ sha: 'a2', subject: 'feat(chat): two (#2)' },
+			{ sha: 'a3', subject: 'feat(usage): three (#3)' },
+			{ sha: 'a4', subject: 'feat(dashboard): four (#4)' },
+		],
+		bodies( {
+			1: 'Changelog: Pick a style.',
+			2: 'Changelog: See replies.',
+			3: 'Changelog: See usage.',
+			4: 'Changelog: Browse actions.',
+		} )
+	);
+	assert.deepEqual( groups[ 'New features' ], {
+		Images: [ 'Pick a style.' ],
+		Chat: [ 'See replies.' ],
+		Dashboard: [ 'See usage.', 'Browse actions.' ],
+	} );
+} );
+
+test( 'checkAndCleanDraft accepts area lines and checks them', () => {
+	const ok =
+		'**New features**\n\n*Chat*\n\n* Enjoy replies.\n\n*Images*\n\n* Pick a style.\n\n**Bug fixes**\n\n* Keep going';
+	assert.equal( checkAndCleanDraft( ok ), ok );
+	// Same area under two headings is fine; repeated under one heading is not.
+	assert.doesNotThrow( () =>
+		checkAndCleanDraft(
+			'**New features**\n\n*Chat*\n\n* A\n\n*SEO*\n\n* B\n\n**Bug fixes**\n\n*Chat*\n\n* C\n\n*SEO*\n\n* D'
+		)
+	);
+	for ( const d of [
+		'**Bug fixes**\n\n*Made up*\n\n* A',
+		'**Bug fixes**\n\n*Chat*\n\n* A\n\n*Chat*\n\n* B',
+		'**Bug fixes**\n\n*Chat*\n\n*SEO*\n\n* A',
+		'**Bug fixes**\n\n* A\n\n*Chat*',
+		'**Bug fixes**\n\n*Chat*\n\n* A',
+		'**Bug fixes**\n\n* A\n\n*Chat*\n\n* B\n\n*SEO*\n\n* C',
+		'*Chat*\n\n* A',
+	] ) {
+		assert.throws(
+			() => checkAndCleanDraft( d ),
+			undefined,
+			JSON.stringify( d )
+		);
+	}
+} );
+
+test( 'checkAndCleanDraft rejects hype wording', () => {
+	for ( const word of [
+		'amazing',
+		'Seamless',
+		'powerful',
+		'game\u2011changing',
+		'effortlessly',
+		'game-changing',
+		'supercharge',
+		'ultimate',
+	] ) {
+		assert.throws(
+			() =>
+				checkAndCleanDraft(
+					`**New features**\n\n* Enjoy an ${ word } editor`
+				),
+			/writing rules/,
+			word
+		);
+	}
+	assert.doesNotThrow( () =>
+		checkAndCleanDraft(
+			'**New features**\n\n* Enjoy a clearer editor, ready when you are'
+		)
+	);
+} );
+
+test( 'collectItems lists a repeated Changelog line once even across areas', () => {
+	const { groups } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(chat): one (#1)' },
+			{ sha: 'a2', subject: 'feat(seo): two (#2)' },
+		],
+		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
+	);
+	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
 } );

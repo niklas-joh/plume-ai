@@ -300,6 +300,14 @@ Good to know:
   wording the writing rules rule out. A draft that fails the check fails the workflow run, and
   nothing is opened. Run the workflow again to try once more.
 
+Within **New features** and **Bug fixes** (and Performance), notes are grouped by area, such as Chat,
+Editor, Images or SEO, under an italic line like `*Chat*`. The area comes from the commit scope, mapped
+in `AREAS` in `bin/readme-changelog.mjs`; an unlisted scope falls under `General`, shown last. A section
+that covers only one area stays a flat list. Add a scope to `AREAS` when a new part of Plume appears.
+The readme carries no PR links, since site owners do not need them. The GitHub Release page keeps the
+linked PR and commit for each change. The release's own fallback entry (built from `CHANGELOG.md` when
+no summary was approved) is grouped the same way.
+
 The summary changes the WordPress.org changelog only. `CHANGELOG.md` and the GitHub Release page
 are still generated from the commits. The version is not known until the release runs, which is why
 the entry uses the `NEXT_VERSION` heading rather than a file named after the version.

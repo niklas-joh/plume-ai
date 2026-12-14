@@ -72,7 +72,7 @@ final class ChatPostActions {
 	/**
 	 * Map a finished tool call to the post action it completed, if any.
 	 *
-	 * generate_seo_meta changes a post inside the chat loop. Plan tools normally only stage
+	 * The SEO tool (generate_seo_meta) changes a post inside the chat loop. Plan tools normally only stage
 	 * a plan, whose own card or drawer is the next step, but when the site's permission
 	 * list lets the assistant apply the change itself the result has status 'applied' and
 	 * counts as a created or updated post. The `edit_post` check happens in hydrate(),

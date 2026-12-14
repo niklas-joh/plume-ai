@@ -1,8 +1,22 @@
 import { useState } from '@wordpress/element';
-import { ToggleControl, CheckboxControl } from '@wordpress/components';
+import {
+	ToggleControl,
+	CheckboxControl,
+	SelectControl,
+} from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { withUtm } from '../../shared/telemetry';
+
+/**
+ * The three answers a site can give for each thing the assistant may do to posts.
+ * The values are the ones the server stores (ToolPermissions::MODES).
+ */
+const PERMISSION_MODES = [
+	{ value: 'never', label: __( 'Never', 'plume' ) },
+	{ value: 'ask', label: __( 'Always ask', 'plume' ) },
+	{ value: 'allow', label: __( 'Approve all', 'plume' ) },
+];
 
 const MODULES = [
 	{
@@ -96,6 +110,15 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 	const [ shareUsageStats, setShareUsageStats ] = useState(
 		settings?.share_usage_stats ?? true
 	);
+	// One row per action the site can allow or forbid. Only administrators are sent the list.
+	const [ permissionModes, setPermissionModes ] = useState( () =>
+		Object.fromEntries(
+			( settings?.tool_permissions ?? [] ).map( ( row ) => [
+				row.action,
+				row.mode,
+			] )
+		)
+	);
 
 	function handleToggle( slug ) {
 		const isEnabled = enabledModules.includes( slug );
@@ -117,6 +140,14 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 	function handleWriteToolsChange( val ) {
 		setEnableWriteTools( val );
 		saveSettings( { enable_write_tools: val } );
+	}
+
+	function handlePermissionChange( action, mode ) {
+		setPermissionModes( ( current ) => ( {
+			...current,
+			[ action ]: mode,
+		} ) );
+		saveSettings( { tool_permissions: { [ action ]: mode } } );
 	}
 
 	function handleShareUsageStatsChange( val ) {
@@ -235,6 +266,51 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 					/>
 				</div>
 			</section>
+
+			{ ( settings?.tool_permissions ?? [] ).length > 0 && (
+				<section className="plume-settings-section">
+					<div className="plume-settings-section-header">
+						<h3 className="plume-settings-section-title">
+							{ __( 'What the assistant may do', 'plume' ) }
+						</h3>
+						<p className="plume-settings-section-desc">
+							{ __(
+								'Choose what the assistant does for each kind of change. Always ask shows a card for you to approve. Approve all makes the change straight away. Never switches it off.',
+								'plume'
+							) }
+						</p>
+						{ ! enableWriteTools && (
+							<p className="plume-settings-section-desc">
+								{ __(
+									'Write tools are switched off above, so the assistant makes no changes whatever you choose here.',
+									'plume'
+								) }
+							</p>
+						) }
+					</div>
+
+					{ settings.tool_permissions.map( ( row ) => (
+						<div
+							key={ row.action }
+							className="plume-permission-row"
+							style={ { marginBottom: '1rem' } }
+						>
+							<SelectControl
+								label={ row.label }
+								help={ row.description }
+								value={
+									permissionModes[ row.action ] ?? row.mode
+								}
+								options={ PERMISSION_MODES }
+								onChange={ ( mode ) =>
+									handlePermissionChange( row.action, mode )
+								}
+								__nextHasNoMarginBottom
+							/>
+						</div>
+					) ) }
+				</section>
+			) }
 
 			<section className="plume-settings-section">
 				<div className="plume-settings-section-header">

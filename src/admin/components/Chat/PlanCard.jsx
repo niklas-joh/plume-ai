@@ -35,6 +35,7 @@ const STATUS_LABELS = {
  * @param {string}   [props.plan.new_title]   Updated post title, if changing (update plans).
  * @param {string}   [props.plan.post_status] Publication status. The user may also pick `future` (scheduled) on the card; the model never proposes it.
  * @param {string}   [props.plan.post_type]   Post type.
+ * @param {boolean}  [props.plan.can_always_allow] Whether the signed-in user may change what the assistant does without asking (administrators). Shows the Always allow button.
  * @param {Function} props.onDismiss     Called when the user dismisses the card; the parent discards the plan on the server.
  * @return {ReactElement}
  *
@@ -76,8 +77,14 @@ export default function PlanCard( { plan, onDismiss } ) {
 	const [ postId, setPostId ] = useState( null );
 	const [ resultStatus, setResultStatus ] = useState( null );
 	const [ error, setError ] = useState( null );
+	const [ allowedAlways, setAllowedAlways ] = useState( false );
 
-	async function handleConfirm() {
+	/**
+	 * Approve the plan, and optionally switch this kind of change to approve all.
+	 *
+	 * @param {boolean} alwaysAllow Also let the assistant make this kind of change without asking.
+	 */
+	async function handleConfirm( alwaysAllow = false ) {
 		setIsExecuting( true );
 		setError( null );
 		try {
@@ -87,12 +94,14 @@ export default function PlanCard( { plan, onDismiss } ) {
 						new_title: editTitle !== '' ? editTitle : undefined,
 						status: editStatus,
 						post_date: scheduling ? scheduleAt : undefined,
+						always_allow: alwaysAllow ? true : undefined,
 					}
 				: {
 						title: editTitle,
 						content: editContent,
 						status: editStatus,
 						post_date: scheduling ? scheduleAt : undefined,
+						always_allow: alwaysAllow ? true : undefined,
 					};
 
 			const result = await apiFetch( {
@@ -103,6 +112,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 			setEditUrl( result.edit_url );
 			setPostId( result.post_id );
 			setResultStatus( result.status ?? null );
+			setAllowedAlways( alwaysAllow );
 		} catch ( err ) {
 			setError(
 				err?.message ??
@@ -141,6 +151,14 @@ export default function PlanCard( { plan, onDismiss } ) {
 							)
 						: done.message }
 				</span>
+				{ allowedAlways && (
+					<span className="plume-plan-card__done-text">
+						{ __(
+							'From now on the assistant makes this kind of change without asking. You can change that in Settings.',
+							'plume'
+						) }
+					</span>
+				) }
 				{ /* A direct child with --inline, for the done-state layout in
 				next-steps.css. The status line is the span above, so no message. */ }
 				<NextSteps
@@ -301,7 +319,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 			<div className="plume-plan-card__actions">
 				<button
 					className="plume-btn plume-btn--primary plume-btn--sm"
-					onClick={ handleConfirm }
+					onClick={ () => handleConfirm( false ) }
 					disabled={ isExecuting || ( scheduling && ! scheduleAt ) }
 					type="button"
 				>
@@ -315,6 +333,22 @@ export default function PlanCard( { plan, onDismiss } ) {
 						confirmLabel
 					) }
 				</button>
+				{ plan.can_always_allow && (
+					<button
+						className="plume-btn plume-btn--ghost plume-btn--sm"
+						onClick={ () => handleConfirm( true ) }
+						disabled={
+							isExecuting || ( scheduling && ! scheduleAt )
+						}
+						title={ __(
+							'Approve this and let the assistant make this kind of change without asking from now on.',
+							'plume'
+						) }
+						type="button"
+					>
+						{ __( 'Always allow', 'plume' ) }
+					</button>
+				) }
 				{ canSchedule && ! scheduling && (
 					<button
 						className="plume-btn plume-btn--ghost plume-btn--sm"

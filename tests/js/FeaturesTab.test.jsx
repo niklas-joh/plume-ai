@@ -354,4 +354,77 @@ describe( 'FeaturesTab', () => {
 			} );
 		} );
 	} );
+
+	describe( 'permission list', () => {
+		const rows = [
+			{
+				action: 'create_post',
+				label: 'Create posts and pages',
+				description: 'Add a new post.',
+				mode: 'ask',
+			},
+			{
+				action: 'publish_post',
+				label: 'Publish or schedule',
+				description: 'Make a post public.',
+				mode: 'allow',
+			},
+		];
+
+		it( 'is not shown when the server sends no list (not an administrator)', async () => {
+			await act( async () => {
+				root.render(
+					<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
+				);
+			} );
+
+			expect( container.textContent ).not.toContain(
+				'What the assistant may do'
+			);
+		} );
+
+		it( 'shows one choice per action with the saved mode', async () => {
+			await act( async () => {
+				root.render(
+					<FeaturesTab
+						settings={ { tool_permissions: rows } }
+						saveSettings={ jest.fn() }
+					/>
+				);
+			} );
+
+			const selects = container.querySelectorAll(
+				'.plume-permission-row select'
+			);
+			expect( selects.length ).toBe( 2 );
+			expect( selects[ 0 ].value ).toBe( 'ask' );
+			expect( selects[ 1 ].value ).toBe( 'allow' );
+			expect(
+				Array.from( selects[ 0 ].options ).map( ( o ) => o.textContent )
+			).toEqual( [ 'Never', 'Always ask', 'Approve all' ] );
+		} );
+
+		it( 'saves only the action that was changed', async () => {
+			const saveSettings = jest.fn();
+			await act( async () => {
+				root.render(
+					<FeaturesTab
+						settings={ { tool_permissions: rows } }
+						saveSettings={ saveSettings }
+					/>
+				);
+			} );
+			const select = container.querySelector(
+				'.plume-permission-row select'
+			);
+			await act( async () => {
+				select.value = 'never';
+				select.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+			} );
+
+			expect( saveSettings ).toHaveBeenCalledWith( {
+				tool_permissions: { create_post: 'never' },
+			} );
+		} );
+	} );
 } );

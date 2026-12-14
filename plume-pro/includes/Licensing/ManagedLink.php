@@ -134,6 +134,12 @@ final class ManagedLink {
 	 * The same rule as the free plugin uses for its own daily sync: the top-level page, or a
 	 * sub-page whose id ends in `_page_plume-{slug}`.
 	 *
+	 * The copy is deliberate: Plume Pro may use only the free plugin's Extension API, and
+	 * a five line rule is not worth a capability and a version floor. Change this and
+	 * `TierSync::is_plume_screen()` in the free plugin (includes/Tiers/TierSync.php)
+	 * together. `PlumeScreenIdsTest` fails in both test suites when the registered menu
+	 * slugs stop matching.
+	 *
 	 * @since NEXT_VERSION
 	 * @param string $screen_id Screen id from WP_Screen::$id.
 	 * @return bool

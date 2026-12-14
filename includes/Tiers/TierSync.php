@@ -85,6 +85,11 @@ final class TierSync {
 	 * The part before `_page_` comes from the translated menu title, so only the end of
 	 * the id is checked.
 	 *
+	 * Plume Pro keeps a deliberate copy of this rule in `ManagedLink::is_plume_screen()`
+	 * (plume-pro/includes/Licensing/ManagedLink.php), because the plugins talk only
+	 * through the Extension API. Change both together. `PlumeScreenIdsTest` fails in both
+	 * test suites when the registered menu slugs stop matching.
+	 *
 	 * @since 2.4.0
 	 * @param string $screen_id Screen id from WP_Screen::$id.
 	 * @return bool True for a Plume screen.

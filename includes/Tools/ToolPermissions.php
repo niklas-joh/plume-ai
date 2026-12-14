@@ -151,16 +151,19 @@ final class ToolPermissions {
 	 * How a change to a post is to be handled, taking every action it involves into account.
 	 *
 	 * The strictest mode wins (never over ask over allow), so allowing "create posts" never
-	 * lets a post go public while "publish or schedule" still asks.
+	 * lets a post go public while "publish or schedule" still asks. Changing a post that is
+	 * already live counts as publishing too, because the change is seen by visitors at once
+	 * and a rewrite can also take the post offline.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $action Action the change belongs to, CREATE_POST or UPDATE_POST.
-	 * @param string $status Status the change would leave the post in, or '' when it is not changed.
+	 * @param string $action         Action the change belongs to, CREATE_POST or UPDATE_POST.
+	 * @param string $status         Status the change would leave the post in, or '' when it is not changed.
+	 * @param bool   $post_is_public Whether the post being changed is already live.
 	 * @return string One of MODES.
 	 */
-	public static function mode_for_change( string $action, string $status ): string {
+	public static function mode_for_change( string $action, string $status, bool $post_is_public = false ): string {
 		$modes = [ self::mode( $action ) ];
-		if ( \in_array( $status, self::PUBLIC_STATUSES, true ) ) {
+		if ( $post_is_public || \in_array( $status, self::PUBLIC_STATUSES, true ) ) {
 			$modes[] = self::mode( self::PUBLISH_POST );
 		}
 
@@ -173,17 +176,30 @@ final class ToolPermissions {
 	}
 
 	/**
-	 * The actions an "Always allow" on a plan's card would switch to approve all.
-	 *
-	 * The kind of change the plan makes, and publishing too when it would make the post public.
+	 * Whether the site has switched off making a post public from chat.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array $plan Stored plan.
+	 * @param string $status Status the change would leave the post in.
+	 * @return bool True when the status is public and "publish or schedule" is never.
+	 */
+	public static function publishing_is_off( string $status ): bool {
+		return \in_array( $status, self::PUBLIC_STATUSES, true ) && self::MODE_NEVER === self::mode( self::PUBLISH_POST );
+	}
+
+	/**
+	 * The actions an "Always allow" on a plan's card would switch to approve all.
+	 *
+	 * The kind of change the plan makes, and publishing too when the change makes the post
+	 * public or is made to a post that is already live.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan           Stored plan.
+	 * @param bool  $post_is_public Whether the post an update plan changes is already live.
 	 * @return string[] Action ids.
 	 */
-	public static function actions_for_plan( array $plan ): array {
+	public static function actions_for_plan( array $plan, bool $post_is_public = false ): array {
 		$actions = [ 'update' === ( $plan['plan_type'] ?? 'create' ) ? self::UPDATE_POST : self::CREATE_POST ];
-		if ( \in_array( (string) ( $plan['post_status'] ?? '' ), self::PUBLIC_STATUSES, true ) ) {
+		if ( $post_is_public || \in_array( (string) ( $plan['post_status'] ?? '' ), self::PUBLIC_STATUSES, true ) ) {
 			$actions[] = self::PUBLISH_POST;
 		}
 		return $actions;

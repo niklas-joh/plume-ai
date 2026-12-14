@@ -617,8 +617,11 @@ class ToolExecutor {
 		$data['can_always_allow'] = \user_can( $user_id, 'manage_options' );
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
 
-		$action = 'update' === ( $data['plan_type'] ?? 'create' ) ? ToolPermissions::UPDATE_POST : ToolPermissions::CREATE_POST;
-		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::mode_for_change( $action, (string) ( $data['post_status'] ?? '' ) ) ) {
+		$is_update = 'update' === ( $data['plan_type'] ?? 'create' );
+		$action    = $is_update ? ToolPermissions::UPDATE_POST : ToolPermissions::CREATE_POST;
+		$target    = $is_update ? \get_post( \absint( $data['post_id'] ?? 0 ) ) : null;
+		$is_live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
+		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::mode_for_change( $action, (string) ( $data['post_status'] ?? '' ), $is_live ) ) {
 			return $data;
 		}
 
@@ -651,7 +654,7 @@ class ToolExecutor {
 	 * @return array|null ['error' => string] to hand back to the model, or null when the status is fine.
 	 */
 	private function refuse_publish_if_never( string $status ): ?array {
-		if ( \in_array( $status, ToolPermissions::PUBLIC_STATUSES, true ) && ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::PUBLISH_POST ) ) {
+		if ( ToolPermissions::publishing_is_off( $status ) ) {
 			return [ 'error' => \__( 'The site owner has switched off publishing and scheduling from chat. Propose it as a draft instead and tell the user it can be published from the editor.', 'plume' ) ];
 		}
 		return null;

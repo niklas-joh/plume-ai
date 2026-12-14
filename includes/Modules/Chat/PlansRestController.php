@@ -202,8 +202,10 @@ class PlansRestController {
 		// Only after the change went through, so a refused plan never changes the list. The
 		// permission callback has already checked that this user may change it.
 		if ( true === (bool) $request->get_param( 'always_allow' ) ) {
-			foreach ( ToolPermissions::actions_for_plan( $plan ) as $action ) {
-				ToolPermissions::set( $action, ToolPermissions::MODE_ALLOW );
+			$target = 'update' === ( $plan['plan_type'] ?? 'create' ) ? \get_post( \absint( $plan['post_id'] ?? 0 ) ) : null;
+			$live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
+			foreach ( ToolPermissions::actions_for_plan( $plan, $live ) as $permission ) {
+				ToolPermissions::set( $permission, ToolPermissions::MODE_ALLOW );
 			}
 			$response['permissions'] = ToolPermissions::all();
 		}
@@ -312,8 +314,14 @@ class PlansRestController {
 			}
 		}
 
+		// A card made before the site owner switched this kind of change off must not get around it.
+		$plan_action = 'update' === ( $plan['plan_type'] ?? 'create' ) ? ToolPermissions::UPDATE_POST : ToolPermissions::CREATE_POST;
+		if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( $plan_action ) ) {
+			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
+		}
+
 		// The site owner can switch publishing from chat off altogether; the card honours that too.
-		if ( \in_array( $status, ToolPermissions::PUBLIC_STATUSES, true ) && ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::PUBLISH_POST ) ) {
+		if ( ToolPermissions::publishing_is_off( (string) $status ) ) {
 			return $this->forbidden( 'rest_publish_switched_off', \__( 'Publishing and scheduling from chat is switched off in the Plume settings.', 'plume' ) );
 		}
 

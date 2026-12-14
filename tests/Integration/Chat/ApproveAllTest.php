@@ -178,7 +178,7 @@ class ApproveAllTest extends IntegrationTestCase {
 		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_NEVER );
 		$registry = new ToolRegistry();
 
-		$offered = array_column( $registry->get_for_provider( 'claude' ), 'name' );
+		$offered = array_column( $registry->get_available(), 'name' );
 		$this->assertNotContains( 'plan_post', $offered );
 		$this->assertContains( 'plan_update', $offered );
 
@@ -258,5 +258,73 @@ class ApproveAllTest extends IntegrationTestCase {
 		$this->assertSame( 400, $post( self::$administrator_user_id, [ 'tool_permissions' => [ 'delete_everything' => 'allow' ] ] ) );
 		$this->assertSame( 403, $post( self::$editor_user_id, [ 'tool_permissions' => [ 'create_post' => 'never' ] ] ) );
 		$this->assertSame( ToolPermissions::MODE_ASK, ToolPermissions::mode( ToolPermissions::CREATE_POST ) );
+	}
+
+	/**
+	 * Stage an update plan for a post, the way the chat does in two tool calls.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post the plan rewrites.
+	 * @return array Tool result of the second call.
+	 */
+	private function update_post( int $post_id ): array {
+		$executor = new ToolExecutor( new ToolRegistry() );
+		$executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro' ], self::$editor_user_id );
+		return $executor->execute( 'submit_post_content', [ 'post_id' => $post_id, 'content' => 'Rewritten body.' ], self::$editor_user_id );
+	}
+
+	/**
+	 * Approve all for changing posts rewrites a draft at once.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_approve_all_for_changes_rewrites_a_draft_at_once(): void {
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
+		$post_id = self::factory()->post->create( [ 'post_status' => 'draft', 'post_content' => 'Original.' ] );
+
+		$result = $this->update_post( $post_id );
+
+		$this->assertSame( 'applied', $result['status'] );
+		$this->assertStringContainsString( 'Rewritten body.', get_post( $post_id )->post_content );
+	}
+
+	/**
+	 * A live post counts as publishing, so approve all for changes alone still asks.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_live_post_still_asks_unless_publishing_is_allowed_too(): void {
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish', 'post_content' => 'Original.' ] );
+
+		$result = $this->update_post( $post_id );
+		$this->assertSame( 'pending_approval', $result['status'] );
+		$this->assertSame( 'Original.', get_post( $post_id )->post_content );
+
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_ALLOW );
+		$result = $this->update_post( $post_id );
+		$this->assertSame( 'applied', $result['status'] );
+		$this->assertStringContainsString( 'Rewritten body.', get_post( $post_id )->post_content );
+	}
+
+	/**
+	 * A card made before an action was switched off cannot be used to get round it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_card_made_before_the_action_was_switched_off_is_refused(): void {
+		// Plans belong to the user who proposed them, so the administrator proposes this one.
+		$plan = ( new ToolExecutor( new ToolRegistry() ) )->execute( 'plan_post', [ 'title' => 'Old card', 'content' => 'Body.' ], self::$administrator_user_id );
+		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_NEVER );
+		wp_set_current_user( self::$administrator_user_id );
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+		$request->set_param( 'always_allow', true );
+
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$this->assertSame( ToolPermissions::MODE_NEVER, ToolPermissions::mode( ToolPermissions::CREATE_POST ) );
+		$this->assertNull( $this->find_post( 'Old card' ) );
 	}
 }

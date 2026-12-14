@@ -98,4 +98,22 @@ class ToolPermissionsTest extends TestCase {
 		$this->assertSame( [ 'create_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'create', 'post_status' => 'draft' ] ) );
 		$this->assertSame( [ 'update_post', 'publish_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'update', 'post_status' => 'publish' ] ) );
 	}
+
+	public function test_changing_a_post_that_is_already_live_counts_as_publishing(): void {
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
+
+		$this->assertSame( 'allow', ToolPermissions::mode_for_change( ToolPermissions::UPDATE_POST, '', false ) );
+		$this->assertSame( 'ask', ToolPermissions::mode_for_change( ToolPermissions::UPDATE_POST, '', true ) );
+		$this->assertSame( [ 'update_post', 'publish_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'update', 'post_status' => '' ], true ) );
+	}
+
+	public function test_publishing_is_off_only_for_a_public_status_when_publish_is_never(): void {
+		$this->assertFalse( ToolPermissions::publishing_is_off( 'publish' ) );
+
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+
+		$this->assertTrue( ToolPermissions::publishing_is_off( 'publish' ) );
+		$this->assertTrue( ToolPermissions::publishing_is_off( 'future' ) );
+		$this->assertFalse( ToolPermissions::publishing_is_off( 'draft' ) );
+	}
 }

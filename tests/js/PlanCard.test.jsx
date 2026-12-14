@@ -478,5 +478,25 @@ describe( 'PlanCard Always allow', () => {
 		expect( container.textContent ).toContain( 'Post created.' );
 		expect( container.textContent ).not.toContain( 'without asking' );
 	} );
+
+	it( 'shows an error message when the network request fails', async () => {
+		apiFetch.mockRejectedValue( { message: 'Network error' } );
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ { ...plan, can_always_allow: true } }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		await act( async () => {
+			button( 'Create post' ).click();
+		} );
+
+		expect(
+			container.querySelector( '.plume-plan-card__error' )
+		).not.toBeNull();
+		expect( container.textContent ).toContain( 'Network error' );
+	} );
 } );
 

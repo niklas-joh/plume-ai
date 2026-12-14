@@ -99,9 +99,11 @@ export function collectItems( commits, lookup ) {
 			if ( ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
 				missing.push( { number: pr.number, subject } );
 				const byArea = ( groups[ heading ] ||= {} );
-				( byArea[ areaFor( parsed.scope ) ] ||= [] ).push(
-					`${ capitalise( parsed.title ) } ${ TITLE_TAG }`
-				);
+				const bullet = `${ capitalise( parsed.title ) } ${ TITLE_TAG }`;
+				const listed = new Set( Object.values( byArea ).flat() );
+				if ( ! listed.has( bullet ) ) {
+					( byArea[ areaFor( parsed.scope ) ] ||= [] ).push( bullet );
+				}
 			}
 			continue;
 		}

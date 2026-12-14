@@ -52,6 +52,20 @@ export default function SettingsApp() {
 				if ( patch.api_keys && prev?.api_keys ) {
 					next.api_keys = { ...prev.api_keys, ...patch.api_keys };
 				}
+				// The list is rows, the patch is one mode per action: update the rows.
+				if (
+					patch.tool_permissions &&
+					Array.isArray( prev?.tool_permissions )
+				) {
+					next.tool_permissions = prev.tool_permissions.map(
+						( row ) => ( {
+							...row,
+							mode:
+								patch.tool_permissions[ row.action ] ??
+								row.mode,
+						} )
+					);
+				}
 				return next;
 			} );
 			setSaveResult( 'success' );

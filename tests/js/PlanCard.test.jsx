@@ -377,3 +377,126 @@ describe( 'PlanCard next steps after creating a post', () => {
 		} );
 	} );
 } );
+
+describe( 'PlanCard Always allow', () => {
+	const apiFetch = require( '@wordpress/api-fetch' );
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			status: 'draft',
+			permissions: { create_post: 'allow' },
+		} );
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const button = ( label ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( label )
+		);
+
+	it( 'does not offer Always allow unless the server says the user may', async () => {
+		await act( async () => {
+			root.render( <PlanCard plan={ plan } onDismiss={ () => {} } /> );
+		} );
+
+		expect( button( 'Always allow' ) ).toBeUndefined();
+	} );
+
+	it( 'approves with always_allow and says what changed', async () => {
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ { ...plan, can_always_allow: true } }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		await act( async () => {
+			button( 'Always allow' ).click();
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: '/plume/v1/plans/abc12345/execute',
+				data: expect.objectContaining( { always_allow: true } ),
+			} )
+		);
+		expect( container.textContent ).toContain(
+			'without asking. You can change that in Settings.'
+		);
+	} );
+
+	it( 'does not send always_allow for a plain approval', async () => {
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ { ...plan, can_always_allow: true } }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		await act( async () => {
+			button( 'Create post' ).click();
+		} );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.always_allow ).toBeUndefined();
+		expect( container.textContent ).not.toContain( 'without asking' );
+	} );
+
+	it( 'does not claim a change the server did not confirm', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			status: 'draft',
+		} );
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ { ...plan, can_always_allow: true } }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		await act( async () => {
+			button( 'Always allow' ).click();
+		} );
+
+		expect( container.textContent ).toContain( 'Post created.' );
+		expect( container.textContent ).not.toContain( 'without asking' );
+	} );
+
+	it( 'shows an error message when the network request fails', async () => {
+		apiFetch.mockRejectedValue( { message: 'Network error' } );
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ { ...plan, can_always_allow: true } }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		await act( async () => {
+			button( 'Create post' ).click();
+		} );
+
+		expect(
+			container.querySelector( '.plume-plan-card__error' )
+		).not.toBeNull();
+		expect( container.textContent ).toContain( 'Network error' );
+	} );
+} );
+

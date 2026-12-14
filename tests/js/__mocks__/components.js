@@ -7,10 +7,16 @@ module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className } ) =>
 		React.createElement( 'button', { onClick, disabled, type, style, className }, children ),
-	SelectControl: ( { label, value, onChange, options = [], disabled } ) =>
+	SelectControl: ( { label, help, value, onChange, options = [], disabled } ) =>
 		React.createElement(
 			'select',
-			{ 'aria-label': label, value, onChange: ( e ) => onChange( e.target.value ), disabled },
+			{
+				'aria-label': label,
+				'aria-description': typeof help === 'string' ? help : undefined,
+				value,
+				onChange: ( e ) => onChange( e.target.value ),
+				disabled,
+			},
 			options.map( ( o ) =>
 				React.createElement( 'option', { key: o.value, value: o.value }, o.label )
 			)
@@ -29,19 +35,27 @@ module.exports = {
 			? React.createElement( React.Fragment, null, input, React.createElement( 'p', null, help ) )
 			: input;
 	},
-	TabPanel: ( { children, tabs, className } ) =>
-		React.createElement(
+	// Shows the first tab, and the tab that was clicked after that, as the real panel does.
+	TabPanel: ( { children, tabs, className } ) => {
+		const [ active, setActive ] = React.useState( tabs[ 0 ].name );
+		const current = tabs.find( ( tab ) => tab.name === active ) ?? tabs[ 0 ];
+		return React.createElement(
 			'div',
 			{ className },
 			tabs.map( ( tab ) =>
 				React.createElement(
 					'button',
-					{ key: tab.name, role: 'tab' },
+					{
+						key: tab.name,
+						role: 'tab',
+						onClick: () => setActive( tab.name ),
+					},
 					tab.title
 				)
 			),
-			children( tabs[ 0 ] )
-		),
+			children( current )
+		);
+	},
 	Notice: ( { children, status, isDismissible, onRemove } ) =>
 		React.createElement( 'div', { role: 'alert', 'data-status': status }, children ),
 	ToggleControl: ( { label, help, checked, onChange, disabled } ) =>

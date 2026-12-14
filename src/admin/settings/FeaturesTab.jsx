@@ -1,8 +1,22 @@
 import { useState } from '@wordpress/element';
-import { ToggleControl, CheckboxControl } from '@wordpress/components';
+import {
+	ToggleControl,
+	CheckboxControl,
+	SelectControl,
+} from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { withUtm } from '../../shared/telemetry';
+
+/**
+ * The three answers a site can give for each thing the assistant may do to posts.
+ * The values are the ones the server stores (ToolPermissions::MODES).
+ */
+const PERMISSION_MODES = [
+	{ value: 'never', label: __( 'Never', 'plume' ) },
+	{ value: 'ask', label: __( 'Always ask', 'plume' ) },
+	{ value: 'allow', label: __( 'Approve all', 'plume' ) },
+];
 
 const MODULES = [
 	{
@@ -96,7 +110,18 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 	const [ shareUsageStats, setShareUsageStats ] = useState(
 		settings?.share_usage_stats ?? true
 	);
-
+	// One row per action the site can allow or forbid. Only administrators are sent the list.
+	// Read once and kept here, so the choices follow in state as they are changed.
+	const [ permissionRows ] = useState( () =>
+		Array.isArray( settings?.tool_permissions )
+			? settings.tool_permissions
+			: []
+	);
+	const [ permissionModes, setPermissionModes ] = useState( () =>
+		Object.fromEntries(
+			permissionRows.map( ( row ) => [ row.action, row.mode ] )
+		)
+	);
 	function handleToggle( slug ) {
 		const isEnabled = enabledModules.includes( slug );
 		const updatedArray = isEnabled
@@ -117,6 +142,29 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 	function handleWriteToolsChange( val ) {
 		setEnableWriteTools( val );
 		saveSettings( { enable_write_tools: val } );
+	}
+
+	/**
+	 * Save one action's mode, and put the old choice back if the save fails.
+	 *
+	 * @param {string} action Action id, such as create_post.
+	 * @param {string} mode   never, ask or allow.
+	 */
+	async function handlePermissionChange( action, mode ) {
+		const previous = permissionModes[ action ];
+		setPermissionModes( ( current ) => ( {
+			...current,
+			[ action ]: mode,
+		} ) );
+		const saved = await saveSettings( {
+			tool_permissions: { [ action ]: mode },
+		} );
+		if ( saved === false ) {
+			setPermissionModes( ( current ) => ( {
+				...current,
+				[ action ]: previous,
+			} ) );
+		}
 	}
 
 	function handleShareUsageStatsChange( val ) {
@@ -235,6 +283,49 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 					/>
 				</div>
 			</section>
+
+			{ permissionRows.length > 0 && (
+				<section className="plume-settings-section">
+					<div className="plume-settings-section-header">
+						<h3 className="plume-settings-section-title">
+							{ __( 'What the assistant may do', 'plume' ) }
+						</h3>
+						<p className="plume-settings-section-desc">
+							{ __(
+								'Choose what the assistant does for each kind of change. Always ask shows a card for you to approve. Approve all makes the change straight away. Never switches it off.',
+								'plume'
+							) }
+						</p>
+						{ ! enableWriteTools && (
+							<p className="plume-settings-section-desc">
+								{ __(
+									'Changes by the assistant are switched off above, so your choices here have no effect.',
+									'plume'
+								) }
+							</p>
+						) }
+					</div>
+
+					{ permissionRows.map( ( row ) => (
+						<div
+							key={ row.action }
+							className="plume-permission-row"
+						>
+							<SelectControl
+								label={ row.label }
+								help={ row.description }
+								value={ permissionModes[ row.action ] }
+								options={ PERMISSION_MODES }
+								__next40pxDefaultSize
+								onChange={ ( mode ) =>
+									handlePermissionChange( row.action, mode )
+								}
+								__nextHasNoMarginBottom
+							/>
+						</div>
+					) ) }
+				</section>
+			) }
 
 			<section className="plume-settings-section">
 				<div className="plume-settings-section-header">

@@ -18,6 +18,8 @@ in a pull request before the release goes out, so write it as final copy.
 
 Rules for your edit of each note:
 
+- A note ending "[from the PR title, so reword it for site owners]" has no author-written line. Reword it
+  and remove that tag.
 - Keep one bullet per note. Join two notes only when they plainly describe the same change, and
   only inside the same area. Put the most useful change first in each group.
 - Say what the person can now do and the benefit. Start with a verb. Never name a class, file,
@@ -27,7 +29,7 @@ Rules for your edit of each note:
   no pull request numbers.
 - Do not use "fixed", "finally", "no longer" or "properly". The draft is rejected if it does.
 - Do not invent features, numbers or promises. If a note is too vague to rewrite, reword it as little as
-  possible.
+  possible, and always remove the bracketed title tag.
 
 New features should sound like Plume speaking to a proud site owner, not like a release log:
 

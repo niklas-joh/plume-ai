@@ -21,6 +21,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\TierManager;
+use Plume\Tools\ToolPermissions;
 use Plume\Voice\SiteVoice;
 
 /**
@@ -79,6 +80,20 @@ class SettingsRestController {
 							'type' => 'string',
 							'enum' => ProviderFactory::image_provider_choices(),
 						],
+						// What the assistant may do without asking, per action. The same schema
+						// rules as above: a nested `enum` and no callbacks, so core refuses an
+						// unknown action or mode with a 400 before save_settings() runs.
+						'tool_permissions' => [
+							'type'                 => 'object',
+							'properties'           => array_fill_keys(
+								array_keys( ToolPermissions::actions() ),
+								[
+									'type' => 'string',
+									'enum' => ToolPermissions::MODES,
+								]
+							),
+							'additionalProperties' => false,
+						],
 					],
 				],
 			]
@@ -134,6 +149,8 @@ class SettingsRestController {
 			'allowed_post_types'   => \get_option( 'plume_allowed_post_types', [ 'post', 'page' ] ),
 			'available_post_types' => $this->get_public_post_types(),
 			'enable_write_tools'   => (bool) \get_option( 'plume_enable_write_tools', true ),
+			// The assistant's permission list: one row per action with its mode (never, ask or allow).
+			'tool_permissions'     => $this->tool_permission_rows(),
 			'share_usage_stats'    => ProxyClient::shares_usage_stats(),
 			// Note: intentionally snake_case to match WP REST convention; JS reads this as `settings.is_paid`.
 			'is_paid'              => TierManager::is_paid(),
@@ -229,6 +246,12 @@ class SettingsRestController {
 			\update_option( 'plume_enable_write_tools', rest_sanitize_boolean( $params['enable_write_tools'] ) );
 		}
 
+		if ( isset( $params['tool_permissions'] ) && \is_array( $params['tool_permissions'] ) ) {
+			foreach ( $params['tool_permissions'] as $action => $mode ) {
+				ToolPermissions::set( (string) $action, (string) $mode );
+			}
+		}
+
 		if ( isset( $params['share_usage_stats'] ) ) {
 			// Stored as 1/0, not true/false: on sites where the option was never saved,
 			// get_option() returns false, so update_option( ..., false ) would return
@@ -267,6 +290,25 @@ class SettingsRestController {
 	}
 
 	// ── Permission callback ───────────────────────────────────────────────────
+
+	/**
+	 * The permission list as rows for the Settings screen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<int,array{action:string,label:string,description:string,mode:string}>
+	 */
+	private function tool_permission_rows(): array {
+		$rows = [];
+		foreach ( ToolPermissions::actions() as $action => $text ) {
+			$rows[] = [
+				'action'      => $action,
+				'label'       => $text['label'],
+				'description' => $text['description'],
+				'mode'        => ToolPermissions::mode( $action ),
+			];
+		}
+		return $rows;
+	}
 
 	/**
 	 * Checks that the current user has the `manage_options` capability.

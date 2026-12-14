@@ -43,6 +43,7 @@ jobs:
       run: ${{ steps.input.outputs.run }}
       open: ${{ steps.input.outputs.open }}
       draft: ${{ steps.encode.outputs.draft }}
+      gaps: ${{ steps.input.outputs.gaps }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -72,6 +73,7 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          export GAPS_FILE="$RUNNER_TEMP/gaps.txt"
           node bin/readme-changelog-draft.mjs input > release-summary-input.md
           if [[ ! -s release-summary-input.md ]]; then
             echo "::notice::Nothing user-facing since the last release; no summary needed."
@@ -79,6 +81,8 @@ jobs:
             exit 0
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
+          # Numbers of PRs with no Changelog line, for the review PR to name. Numbers only.
+          if [[ -s "$GAPS_FILE" ]]; then echo "gaps=$(cat "$GAPS_FILE")" >> "$GITHUB_OUTPUT"; fi
           echo "open=${open}" >> "$GITHUB_OUTPUT"
 
       - name: Write the summary
@@ -143,6 +147,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}   # A PAT, so CI starts on the PR this job opens.
           OPEN_PR: ${{ needs.draft.outputs.open }}
+          GAPS: ${{ needs.draft.outputs.gaps }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -157,6 +162,11 @@ jobs:
             exit 0
           fi
           gh label create release-pending --color FBCA04 --description "Release summary waiting for the owner; holds releasing PRs" 2>/dev/null || true
+          gap_note=""
+          # Only PR numbers pass this check, so nothing written in a PR can reach the text.
+          if [[ "$GAPS" =~ ^[0-9]+([[:space:]][0-9]+)*$ ]]; then
+            gap_note="⚠️ No Changelog line in: $(printf '#%s ' $GAPS)Their entries come from the PR title, so check the wording. Add a line to the PR description and redraft, or write \"Changelog: none\" there to leave one out."$'\n\n'
+          fi
           body=$(cat <<'EOF'
           ⚠️ Held for the owner: approve the release summary.
 
@@ -178,5 +188,5 @@ jobs:
           )
           gh pr create --base main --head "$BRANCH" \
             --title "docs(release): review the release summary" \
-            --body "$body" \
+            --body "${gap_note}${body}" \
             --label release-pending --label risk:t2 --label needs-owner

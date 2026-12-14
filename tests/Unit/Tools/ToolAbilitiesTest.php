@@ -176,4 +176,36 @@ class ToolAbilitiesTest extends TestCase {
 
 		$this->assertFalse( ( $registrations['plume/generate-seo-meta']['permission_callback'] )( [] ) );
 	}
+
+	public function test_the_post_tools_name_the_action_in_the_permission_list(): void {
+		$actions = [];
+		foreach ( ToolAbilities::registrations() as $args ) {
+			$plume = $args['meta']['plume'];
+			if ( null !== $plume['action'] ) {
+				$actions[ $plume['tool'] ] = $plume['action'];
+			}
+		}
+
+		$this->assertSame(
+			[
+				'plan_post'           => 'create_post',
+				'plan_update'         => 'update_post',
+				'submit_post_content' => 'update_post',
+			],
+			$actions
+		);
+	}
+
+	public function test_permission_refuses_a_tool_the_site_has_set_to_never(): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( string $key, $default = false ) => 'plume_tool_permissions' === $key ? [ 'create_post' => 'never' ] : $default
+		);
+		Functions\when( 'get_current_user_id' )->justReturn( 7 );
+		Functions\when( 'user_can' )->justReturn( true );
+
+		$registrations = ToolAbilities::registrations();
+
+		$this->assertFalse( ( $registrations['plume/plan-post']['permission_callback'] )( [] ) );
+		$this->assertTrue( ( $registrations['plume/plan-update']['permission_callback'] )( [] ) );
+	}
 }

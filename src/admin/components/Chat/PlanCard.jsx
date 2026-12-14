@@ -91,7 +91,7 @@ export default function PlanCard( { plan, onDismiss } ) {
 			const sharedFields = {
 				status: editStatus,
 				post_date: scheduling ? scheduleAt : undefined,
-				always_allow: alwaysAllow ? true : undefined,
+				always_allow: alwaysAllow || undefined,
 			};
 			const body = isUpdate
 				? {

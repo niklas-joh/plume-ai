@@ -7,10 +7,16 @@ module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className } ) =>
 		React.createElement( 'button', { onClick, disabled, type, style, className }, children ),
-	SelectControl: ( { label, value, onChange, options = [], disabled } ) =>
+	SelectControl: ( { label, help, value, onChange, options = [], disabled } ) =>
 		React.createElement(
 			'select',
-			{ 'aria-label': label, value, onChange: ( e ) => onChange( e.target.value ), disabled },
+			{
+				'aria-label': label,
+				'aria-description': typeof help === 'string' ? help : undefined,
+				value,
+				onChange: ( e ) => onChange( e.target.value ),
+				disabled,
+			},
 			options.map( ( o ) =>
 				React.createElement( 'option', { key: o.value, value: o.value }, o.label )
 			)

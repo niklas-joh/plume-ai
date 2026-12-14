@@ -315,7 +315,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 								label={ row.label }
 								help={ row.description }
 								value={
-									permissionModes[ row.action ] ?? row.mode
+									permissionModes[ row.action ]
 								}
 								options={ PERMISSION_MODES }
 								__next40pxDefaultSize

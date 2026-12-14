@@ -281,6 +281,29 @@ describe( 'forced tool choice upstream', () => {
 		}
 	);
 
+	it.each( [ '{not json', '{"force_tool_choice": false,}', 'null', '"x"' ] )(
+		'a KV entry that cannot be read fails closed and turns it off: %s',
+		async ( raw ) => {
+			vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+			const env = await makeSiteEnv();
+			await env.USAGE_KV.put( 'config:models', raw );
+			const upstream = stubUpstream( 'claude' );
+			const res = await worker.fetch(
+				request( {
+					messages: [ { role: 'user', content: 'Improve this post' } ],
+					provider: 'claude',
+					feature: 'chat',
+					tools: [ TOOL ],
+					tool_choice: 'any',
+				} ),
+				env,
+				makeCtx().ctx
+			);
+			expect( res.status ).toBe( 200 );
+			expect( upstream.sent() ).not.toHaveProperty( 'tool_choice' );
+		}
+	);
+
 	it( 'a model that is not on the KV allow-list gets no forced choice', async () => {
 		const sent = await send( {
 			kv: { ...ON, tool_choice_models: [ 'claude-haiku-4-5-20251001' ] },

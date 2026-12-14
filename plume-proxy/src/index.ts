@@ -238,7 +238,10 @@ export function sanitiseToolChoiceModels( value: unknown ): string[] {
 
 /**
  * Load model config from USAGE_KV (`config:models`).
- * Falls back to compiled defaults if the key is absent or unparseable.
+ * Falls back to compiled defaults if the key is absent or unparseable, except
+ * that forced tool choice is then switched off: an entry that cannot be read
+ * may be a kill switch someone mistyped, so it fails closed. An absent key
+ * leaves forced tool choice on.
  * `tier_models`, `model_token_weight`, `enabled_providers`,
  * `force_tool_choice` and `tool_choice_models` can each be overridden
  * independently.
@@ -247,10 +250,18 @@ export function sanitiseToolChoiceModels( value: unknown ): string[] {
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
  */
 async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
+	let forceToolChoice = true;
 	try {
 		const raw = await env.USAGE_KV.get( 'config:models' );
 		if ( raw ) {
 			const parsed = JSON.parse( raw ) as ModelConfig;
+			if (
+				typeof parsed !== 'object' ||
+				parsed === null ||
+				Array.isArray( parsed )
+			) {
+				throw new TypeError( 'config:models is not an object' );
+			}
 			return {
 				// Deep-merge so a partial KV config (e.g. only claude block) does not
 				// discard the defaults for unmentioned providers or model weights.
@@ -271,13 +282,15 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 			};
 		}
 	} catch {
-		// Corrupt KV entry — fall through to defaults.
+		// Corrupt or unreadable KV entry: fall through to defaults, but never leave
+		// forced tool choice on, since the entry may be a kill switch with a typo.
+		forceToolChoice = false;
 	}
 	return {
 		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders: sanitiseEnabledProviders( undefined ),
-		forceToolChoice: true,
+		forceToolChoice,
 		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }

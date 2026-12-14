@@ -129,8 +129,8 @@ request upstream only when **both** of these hold, and drops it otherwise:
 - Forced tool choice is switched on. **It is on by default, so there is nothing to set.** The
   `force_tool_choice` field in `config:models` is only the kill switch: set it to `false` and the
   Worker stops forwarding the request within about a minute, with no deploy. Any value that is not
-  exactly `true` or `false` also turns it off, so a typo fails safe. Deleting the field or the key
-  turns it back on.
+  exactly `true` or `false` also turns it off, and so does a `config:models` value that is not valid
+  JSON, so a typo fails safe. Deleting the field or the key turns it back on.
 - The served model is in `tool_choice_models`. If that field is absent or not an array, the
   default is `claude-haiku-4-5-20251001` and `claude-sonnet-4-6`, the two models own-key sites
   already force. Every other model stays off until it has been tried on the dev Worker and added.

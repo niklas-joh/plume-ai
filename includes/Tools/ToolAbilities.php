@@ -30,6 +30,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  - `capability`: the WordPress capability a user needs.
  *  - `writes`: the tool changes the site, or stages a change for approval. The site's
  *    write-tools setting switches these tools off.
+ *  - `action`: optional. The action in the site's permission list (ToolPermissions) that governs
+ *    the tool. When the site has set it to never, the tool is neither offered nor run.
  *  - `reversible`: the change can be undone from WordPress, or is not applied until the user approves.
  *  - `personal_data`: the result, or what the tool sends to an AI provider, can hold personal
  *    data (private posts, drafts, authors).
@@ -173,6 +175,7 @@ final class ToolAbilities {
 		$parameters = $definition['parameters'];
 		$writes     = (bool) $definition['writes'];
 		$module     = isset( $definition['module'] ) ? (string) $definition['module'] : null;
+		$action     = isset( $definition['action'] ) ? (string) $definition['action'] : null;
 
 		return [
 			'label'               => $definition['label'],
@@ -188,7 +191,7 @@ final class ToolAbilities {
 				'properties' => $definition['output'],
 			],
 			'execute_callback'    => static fn( $input = null ) => ToolCall::executor()->run( $tool, (array) $input, ToolCall::user_id(), ToolCall::surface() ),
-			'permission_callback' => static fn(): bool => self::permitted( $capability, $writes, $module ),
+			'permission_callback' => static fn(): bool => self::permitted( $capability, $writes, $module, $action ),
 			'meta'                => [
 				'annotations'  => [
 					'readonly'    => ! $definition['writes'],
@@ -199,6 +202,7 @@ final class ToolAbilities {
 					'tool'            => $tool,
 					'capability'      => $capability,
 					'writes'          => $definition['writes'],
+					'action'          => $action,
 					'reversible'      => $definition['reversible'],
 					'personal_data'   => $definition['personal_data'],
 					'untrusted_input' => $definition['untrusted_input'],
@@ -218,13 +222,17 @@ final class ToolAbilities {
 	 * @param string      $capability Capability the tool needs.
 	 * @param bool        $writes     Whether the tool requires write-tools to be enabled.
 	 * @param string|null $module     Module slug the tool belongs to, or null for no module check.
+	 * @param string|null $action     Action in the site's permission list, or null when the tool has none.
 	 * @return bool
 	 */
-	private static function permitted( string $capability, bool $writes, ?string $module ): bool {
+	private static function permitted( string $capability, bool $writes, ?string $module, ?string $action = null ): bool {
 		if ( ! \user_can( ToolCall::user_id(), $capability ) ) {
 			return false;
 		}
 		if ( $writes && ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+			return false;
+		}
+		if ( null !== $action && ToolPermissions::MODE_NEVER === ToolPermissions::mode( $action ) ) {
 			return false;
 		}
 		if ( null !== $module && ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( $module ) ) {
@@ -413,6 +421,7 @@ final class ToolAbilities {
 				'label'           => \__( 'Propose a new post', 'plume' ),
 				'category'        => 'plume-content',
 				'writes'          => true,
+				'action'          => ToolPermissions::CREATE_POST,
 				'reversible'      => true,
 				'personal_data'   => false,
 				'untrusted_input' => false,
@@ -462,6 +471,7 @@ final class ToolAbilities {
 				'label'           => \__( 'Propose a post update', 'plume' ),
 				'category'        => 'plume-content',
 				'writes'          => true,
+				'action'          => ToolPermissions::UPDATE_POST,
 				'reversible'      => true,
 				'personal_data'   => false,
 				'untrusted_input' => false,
@@ -492,6 +502,7 @@ final class ToolAbilities {
 				'label'           => \__( 'Submit the rewritten post body', 'plume' ),
 				'category'        => 'plume-content',
 				'writes'          => true,
+				'action'          => ToolPermissions::UPDATE_POST,
 				'reversible'      => true,
 				'personal_data'   => false,
 				'untrusted_input' => false,

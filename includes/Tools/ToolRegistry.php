@@ -47,6 +47,14 @@ class ToolRegistry {
 	public const UNAVAILABLE_MODULE_OFF = 'module_off';
 
 	/**
+	 * Reason code: the site's permission list says the assistant may never do what the tool does.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const UNAVAILABLE_PERMISSION_NEVER = 'permission_never';
+
+	/**
 	 * Tools that belong to a module, keyed by tool name. A tool is offered only
 	 * while its module is enabled.
 	 *
@@ -201,12 +209,16 @@ class ToolRegistry {
 	 * @param ToolDefinition                  $tool          Tool to check.
 	 * @param bool|null                       $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
 	 * @param \Plume\Core\ModuleRegistry|null $modules       Module registry, created when null. Passed for the same reason.
-	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_MODULE_OFF, or null when available.
+	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_PERMISSION_NEVER, UNAVAILABLE_MODULE_OFF, or null when available.
 	 */
 	public function unavailable_reason( ToolDefinition $tool, ?bool $write_enabled = null, ?\Plume\Core\ModuleRegistry $modules = null ): ?string {
 		$write_enabled ??= $this->write_tools_enabled();
 		if ( $tool->requires_write_tools && ! $write_enabled ) {
 			return self::UNAVAILABLE_WRITE_TOOLS_OFF;
+		}
+
+		if ( null !== $tool->action && ToolPermissions::MODE_NEVER === ToolPermissions::mode( $tool->action ) ) {
+			return self::UNAVAILABLE_PERMISSION_NEVER;
 		}
 
 		if ( isset( self::TOOL_MODULES[ $tool->name ] ) ) {
@@ -259,6 +271,7 @@ class ToolRegistry {
 				],
 				capability: (string) ( $plume['capability'] ?? 'edit_posts' ),
 				requires_write_tools: (bool) ( $plume['writes'] ?? false ),
+				action: \is_string( $plume['action'] ?? null ) ? $plume['action'] : null,
 			);
 		}
 	}

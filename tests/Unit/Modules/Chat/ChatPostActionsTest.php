@@ -43,6 +43,21 @@ class ChatPostActionsTest extends TestCase {
 		);
 	}
 
+	public function test_a_plan_the_assistant_applied_itself_is_recorded(): void {
+		$this->assertSame(
+			[ 'action' => 'post_created', 'post_id' => 9 ],
+			ChatPostActions::from_tool_result( 'plan_post', [ 'id' => 'abc', 'status' => 'applied', 'plan_type' => 'create', 'post_id' => 9 ] )
+		);
+		$this->assertSame(
+			[ 'action' => 'post_updated', 'post_id' => 9 ],
+			ChatPostActions::from_tool_result( 'submit_post_content', [ 'id' => 'abc', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 9 ] )
+		);
+	}
+
+	public function test_an_applied_status_from_a_tool_that_is_not_a_plan_tool_is_ignored(): void {
+		$this->assertNull( ChatPostActions::from_tool_result( 'get_post_content', [ 'status' => 'applied', 'plan_type' => 'create', 'post_id' => 9 ] ) );
+	}
+
 	/**
 	 * @dataProvider unchanged_results
 	 */

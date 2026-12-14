@@ -194,20 +194,74 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	'gemini-3.6-flash': 1.5,
 };
 
+// Models that may receive a forced tool choice once the KV switch is on. These
+// are the two Claude models own-key sites already force today, so the managed
+// route can only match behaviour that is known to work. Any other model stays
+// off until it is checked on the dev Worker and added through KV.
+export const DEFAULT_TOOL_CHOICE_MODELS: readonly string[] = [
+	CLAUDE_HAIKU,
+	CLAUDE_SONNET,
+];
+
+/**
+ * Normalise a KV `force_tool_choice` value.
+ *
+ * Forced tool choice is on by default, so the owner has nothing to switch on.
+ * An absent key or exactly `true` leaves it on. Anything else (`false`, but
+ * also a string, a number or `null`) turns it off, so a mistyped kill switch
+ * fails closed and the managed route reverts to today's behaviour.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value Raw `force_tool_choice` value from KV.
+ * @return {boolean} True if forced tool choice may be sent.
+ */
+export function sanitiseForceToolChoice( value: unknown ): boolean {
+	return value === undefined || value === true;
+}
+
+/**
+ * Normalise a KV `tool_choice_models` value: only an array of non-empty strings
+ * is accepted, anything else gives the compiled default.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value Raw `tool_choice_models` value from KV.
+ * @return {string[]} Allowed model ids (a new array).
+ */
+export function sanitiseToolChoiceModels( value: unknown ): string[] {
+	if ( ! Array.isArray( value ) ) {
+		return [ ...DEFAULT_TOOL_CHOICE_MODELS ];
+	}
+	return value.filter(
+		( m ): m is string => typeof m === 'string' && m !== ''
+	);
+}
+
 /**
  * Load model config from USAGE_KV (`config:models`).
- * Falls back to compiled defaults if the key is absent or unparseable.
- * `tier_models`, `model_token_weight` and `enabled_providers` can each be
- * overridden independently.
+ * Falls back to compiled defaults if the key is absent or unparseable, except
+ * that forced tool choice is then switched off: an entry that cannot be read
+ * may be a kill switch someone mistyped, so it fails closed. An absent key
+ * leaves forced tool choice on.
+ * `tier_models`, `model_token_weight`, `enabled_providers`,
+ * `force_tool_choice` and `tool_choice_models` can each be overridden
+ * independently.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
  */
 async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
+	let forceToolChoice = true;
 	try {
 		const raw = await env.USAGE_KV.get( 'config:models' );
 		if ( raw ) {
 			const parsed = JSON.parse( raw ) as ModelConfig;
+			if (
+				typeof parsed !== 'object' ||
+				parsed === null ||
+				Array.isArray( parsed )
+			) {
+				throw new TypeError( 'config:models is not an object' );
+			}
 			return {
 				// Deep-merge so a partial KV config (e.g. only claude block) does not
 				// discard the defaults for unmentioned providers or model weights.
@@ -219,15 +273,25 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 				enabledProviders: sanitiseEnabledProviders(
 					parsed.enabled_providers
 				),
+				forceToolChoice: sanitiseForceToolChoice(
+					parsed.force_tool_choice
+				),
+				toolChoiceModels: sanitiseToolChoiceModels(
+					parsed.tool_choice_models
+				),
 			};
 		}
 	} catch {
-		// Corrupt KV entry — fall through to defaults.
+		// Corrupt or unreadable KV entry: fall through to defaults, but never leave
+		// forced tool choice on, since the entry may be a kill switch with a typo.
+		forceToolChoice = false;
 	}
 	return {
 		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders: sanitiseEnabledProviders( undefined ),
+		forceToolChoice,
+		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }
 
@@ -293,6 +357,36 @@ function hasServableModels(
 		Array.isArray( allowed ) &&
 		allowed.length > 0
 	);
+}
+
+/**
+ * Copy of the request with `tool_choice` set only when it is allowed.
+ *
+ * Allowed means: the request asked for exactly `'any'`, it carries tools, the
+ * `force_tool_choice` switch is on (the default) and the served model is on the
+ * allow-list. In every other case the field is removed, so a client cannot
+ * force a tool on a model that was never checked for it. The input is not
+ * changed.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest}        body  Request about to go upstream.
+ * @param {ResolvedModelConfig} cfg   Resolved model config.
+ * @param {string}              model Model that serves the request.
+ * @return {ProxyRequest} Request with `tool_choice` decided.
+ */
+export function withToolChoice(
+	body: ProxyRequest,
+	cfg: ResolvedModelConfig,
+	model: string
+): ProxyRequest {
+	const { tool_choice: requested, ...rest } = body;
+	const allowed =
+		requested === 'any' &&
+		cfg.forceToolChoice &&
+		Array.isArray( body.tools ) &&
+		body.tools.length > 0 &&
+		cfg.toolChoiceModels.includes( model );
+	return allowed ? { ...rest, tool_choice: 'any' } : rest;
 }
 
 /**
@@ -1076,6 +1170,11 @@ async function prepareChat(
 			feature,
 		} );
 	}
+
+	// Decide the forced tool choice once, here, where the config and the served
+	// model are both known. The request builders only map this field, so they can
+	// never forward one the plugin sent while the switch is off.
+	upstreamBody = withToolChoice( upstreamBody, cfg, route.model );
 
 	return {
 		body,

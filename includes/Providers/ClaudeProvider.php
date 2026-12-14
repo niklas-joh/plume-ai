@@ -213,7 +213,7 @@ class ClaudeProvider extends AbstractProvider {
 			// The request already carries the canonical list the Worker expects.
 			$options['tools'] = $request->tools;
 		}
-		return $options;
+		return array_merge( $options, $this->proxy_tool_options( $request ) );
 	}
 
 	/**

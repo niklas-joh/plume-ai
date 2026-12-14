@@ -176,6 +176,9 @@ class PlansRestController {
 			$plan['post_date'] = $date_override;
 		}
 
+		// Worked out before the change, because applying it can change whether the post is live.
+		$always_allow = true === (bool) $request->get_param( 'always_allow' ) ? $this->always_allow_actions( $plan ) : [];
+
 		$result = $this->applier->apply( $plan, $user_id );
 
 		if ( isset( $result['error'] ) ) {
@@ -201,11 +204,12 @@ class PlansRestController {
 
 		// Only after the change went through, so a refused plan never changes the list. The
 		// permission callback has already checked that this user may change it.
-		if ( true === (bool) $request->get_param( 'always_allow' ) ) {
-			$target = 'update' === ( $plan['plan_type'] ?? 'create' ) ? \get_post( \absint( $plan['post_id'] ?? 0 ) ) : null;
-			$live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
-			foreach ( ToolPermissions::actions_for_plan( $plan, $live ) as $permission ) {
-				ToolPermissions::set( $permission, ToolPermissions::MODE_ALLOW );
+		if ( [] !== $always_allow ) {
+			foreach ( $always_allow as $permission ) {
+				// Something the site owner has switched off stays off; only the settings list turns it back on.
+				if ( ToolPermissions::MODE_NEVER !== ToolPermissions::mode( $permission ) ) {
+					ToolPermissions::set( $permission, ToolPermissions::MODE_ALLOW );
+				}
 			}
 			$response['permissions'] = ToolPermissions::all();
 		}
@@ -320,6 +324,14 @@ class PlansRestController {
 			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
 		}
 
+		if ( true === (bool) $request->get_param( 'always_allow' ) ) {
+			foreach ( $this->always_allow_actions( $plan ) as $permission ) {
+				if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( $permission ) ) {
+					return $this->forbidden( 'rest_action_switched_off', \__( 'This is switched off in the Plume settings. Switch it on there first.', 'plume' ) );
+				}
+			}
+		}
+
 		// The site owner can switch publishing from chat off altogether; the card honours that too.
 		if ( ToolPermissions::publishing_is_off( (string) $status ) ) {
 			return $this->forbidden( 'rest_publish_switched_off', \__( 'Publishing and scheduling from chat is switched off in the Plume settings.', 'plume' ) );
@@ -351,6 +363,19 @@ class PlansRestController {
 	// -------------------------------------------------------------------------
 	// Private helpers
 	// -------------------------------------------------------------------------
+
+	/**
+	 * The actions an "Always allow" on this plan's card would switch to approve all.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return string[] Action ids.
+	 */
+	private function always_allow_actions( array $plan ): array {
+		$target = 'update' === ( $plan['plan_type'] ?? 'create' ) ? \get_post( \absint( $plan['post_id'] ?? 0 ) ) : null;
+		$live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
+		return ToolPermissions::actions_for_plan( $plan, $live );
+	}
 
 	/**
 	 * Build a 403 WP_Error, mirroring core's REST error codes.

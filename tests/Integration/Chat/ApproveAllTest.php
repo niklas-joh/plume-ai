@@ -327,4 +327,25 @@ class ApproveAllTest extends IntegrationTestCase {
 		$this->assertSame( ToolPermissions::MODE_NEVER, ToolPermissions::mode( ToolPermissions::CREATE_POST ) );
 		$this->assertNull( $this->find_post( 'Old card' ) );
 	}
+
+	/**
+	 * Always allow cannot turn on something the site owner has switched off, even through a live post's card.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_always_allow_cannot_flip_never_to_allow_for_a_live_post(): void {
+		$post_id  = self::factory()->post->create( [ 'post_status' => 'publish', 'post_content' => 'Original.' ] );
+		$executor = new ToolExecutor( new ToolRegistry() );
+		$executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tidy' ], self::$administrator_user_id );
+		$plan = $executor->execute( 'submit_post_content', [ 'post_id' => $post_id, 'content' => 'Rewritten body.' ], self::$administrator_user_id );
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+		wp_set_current_user( self::$administrator_user_id );
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+		$request->set_param( 'always_allow', true );
+
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$this->assertSame( ToolPermissions::MODE_NEVER, ToolPermissions::mode( ToolPermissions::PUBLISH_POST ) );
+		$this->assertSame( 'Original.', get_post( $post_id )->post_content );
+	}
 }

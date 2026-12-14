@@ -102,4 +102,10 @@ class PlumeScreenIdsTest extends TestCase {
 			$this->assertTrue( ManagedLink::is_plume_screen( $screen_id ), "'{$screen_id}' ('{$slug}') is not recognised with a translated menu title." );
 		}
 	}
+
+	public function test_a_non_plume_screen_is_not_recognised(): void {
+		foreach ( [ '', 'dashboard', 'toplevel_page_other', 'edit-post', 'toplevel_page_plumage' ] as $screen_id ) {
+			$this->assertFalse( ManagedLink::is_plume_screen( $screen_id ), "'{$screen_id}' should not be a Plume screen." );
+		}
+	}
 }

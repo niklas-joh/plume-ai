@@ -212,6 +212,9 @@ export function buildClaudeRequest(
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		claudeBody.tools = toClaudeTools( body.tools, stream );
+		if ( body.tool_choice === 'any' ) {
+			claudeBody.tool_choice = { type: 'any' };
+		}
 	}
 	if ( stream ) {
 		claudeBody.stream = true;
@@ -356,6 +359,9 @@ export function buildOpenAIRequest(
 	};
 	if ( body.tools && body.tools.length > 0 ) {
 		openaiBody.tools = toOpenAITools( body.tools );
+		if ( body.tool_choice === 'any' ) {
+			openaiBody.tool_choice = 'required';
+		}
 	}
 	if ( opts.stream === true ) {
 		openaiBody.stream = true;
@@ -497,6 +503,11 @@ export function buildGeminiRequest(
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		geminiBody.tools = toGeminiTools( body.tools );
+		if ( body.tool_choice === 'any' ) {
+			geminiBody.toolConfig = {
+				functionCallingConfig: { mode: 'ANY' },
+			};
+		}
 	}
 	const base = `https://generativelanguage.googleapis.com/v1beta/models/${ resolvedModel }`;
 	const url =

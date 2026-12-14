@@ -114,10 +114,36 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --remote
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
-> document holding `tier_models`, `model_token_weight` and `enabled_providers`.
+> document holding `tier_models`, `model_token_weight`, `enabled_providers`,
+> `force_tool_choice` and `tool_choice_models`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
+
+## Forcing a tool call (`force_tool_choice`)
+
+The plugin can ask for a tool call on a chat that offers tools (`tool_choice: "any"`), so the
+model cannot answer in plain text when it should stage a plan (#1132). The Worker passes that
+request upstream only when **both** of these hold, and drops it otherwise:
+
+- `force_tool_choice` in `config:models` is exactly `true`. **It is off by default**, so merging
+  and deploying this change alters nothing until it is switched on. Setting it to `false`, or
+  deleting the key, is the no-deploy kill switch.
+- The served model is in `tool_choice_models`. If that field is absent or not an array, the
+  default is `claude-haiku-4-5-20251001` and `claude-sonnet-4-6`, the two models own-key sites
+  already force. Every other model stays off until it has been tried on the dev Worker and added.
+  Check the provider's documentation for that model first. An empty array allows no model.
+
+How it is sent: Claude gets `tool_choice: { type: "any" }`, OpenAI `tool_choice: "required"` and
+Gemini `toolConfig.functionCallingConfig.mode: "ANY"`. The Gemini field name has not been tried
+against the live API, so leave Gemini models off the list until it has been on the dev Worker.
+
+```bash
+# Switch on for Claude (repeat any other fields you keep, because put replaces the whole value).
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice":true}' --remote
+```
+
+The dev Worker has its own KV namespace, so repeat the command with `--env dev` to try it there first.
 
 ## Blocking a site (`config:blocklist`)
 

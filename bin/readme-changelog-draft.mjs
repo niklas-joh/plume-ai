@@ -9,8 +9,11 @@
  *       item, grouped like the readme (New features, Bug fixes, Performance).
  *       The notes are read from each merged PR's description on GitHub, because
  *       the squash commit keeps only the PR title. Prints nothing when no release
- *       would be cut. Fails, naming the PRs, when a PR that would ship has no
- *       `Changelog:` line (write `Changelog: none` if site owners will not notice it).
+ *       would be cut. A PR that would ship but has no `Changelog:` line is listed
+ *       under its PR title, tagged so the model rewords it, and named in a warning.
+ *       Its number also goes to the file in GAPS_FILE, when that is set, so the
+ *       review PR can name it. Write `Changelog: none` if site owners will not
+ *       notice the change.
  *   node bin/readme-changelog-draft.mjs apply <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
  *       readme.txt. The release leaves a hand-written NEXT_VERSION entry alone
@@ -25,6 +28,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
 	AREA_LABELS,
+	capitalise,
 	INTERNAL_SCOPES,
 	LINKISH,
 	areaFor,
@@ -40,6 +44,9 @@ const HEADINGS = {
 	fix: 'Bug fixes',
 	perf: 'Performance',
 };
+
+/** Marks a note that is only a PR title; the summary prompt tells the model to reword it. */
+export const TITLE_TAG = '[from the PR title, so reword it for site owners]';
 
 /**
  * Reads `type(scope)!: title (#123)` from a squash commit subject.
@@ -63,7 +70,8 @@ export function parseSubject( subject ) {
  * @param {Function} lookup `( {sha, subject} ) => ?{number, title, body}`, see bin/pr-changelog.mjs.
  * @return {{groups: Object<string,Object<string,string[]>>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[]}}
  *         Notes by readme heading, then by area (empty when nothing ships); PRs that would ship
- *         with no `Changelog:` line; releasing commits that belong to no PR.
+ *         with no `Changelog:` line, which are also in the groups under their title;
+ *         releasing commits that belong to no PR.
  */
 export function collectItems( commits, lookup ) {
 	const groups = {};
@@ -90,6 +98,12 @@ export function collectItems( commits, lookup ) {
 		if ( ! notes ) {
 			if ( ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
 				missing.push( { number: pr.number, subject } );
+				const byArea = ( groups[ heading ] ||= {} );
+				const bullet = `${ capitalise( parsed.title ) } ${ TITLE_TAG }`;
+				const listed = new Set( Object.values( byArea ).flat() );
+				if ( ! listed.has( bullet ) ) {
+					( byArea[ areaFor( parsed.scope ) ] ||= [] ).push( bullet );
+				}
 			}
 			continue;
 		}
@@ -316,18 +330,23 @@ function main( [ cmd, a, b ] ) {
 				`${ sha.slice( 0, 7 ) } "${ subject }" belongs to no pull request, so it is left out of the summary.`
 			);
 		}
+		for ( const { number, subject } of missing ) {
+			report(
+				'warning',
+				`#${ number } "${ subject }" has no Changelog line in its description, so its PR title is used.`
+			);
+		}
 		if ( missing.length ) {
-			for ( const { number, subject } of missing ) {
-				report(
-					'error',
-					`#${ number } "${ subject }" has no Changelog line in its description.`
+			report(
+				'warning',
+				'Add "Changelog: <one line for site owners>" to each pull request above (or "Changelog: none" if site owners will not notice the change) and redraft the summary.'
+			);
+			if ( process.env.GAPS_FILE ) {
+				writeFileSync(
+					process.env.GAPS_FILE,
+					missing.map( ( m ) => m.number ).join( ' ' )
 				);
 			}
-			report(
-				'error',
-				'Add "Changelog: <one line for site owners>" to each pull request above, or "Changelog: none" if site owners will not notice the change, then run the workflow again.'
-			);
-			return 1;
 		}
 		const text = formatItems( groups );
 		if ( text ) {

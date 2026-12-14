@@ -237,9 +237,10 @@ instead of the PR title, under the same New features / Bug fixes heading.
 `Changelog: none` leaves the PR out of the plugin page (it stays in `CHANGELOG.md`).
 At release time a PR with no line falls back to its cleaned-up title, and so does
 every PR if GitHub cannot be reached (the run logs a warning). The release summary
-is stricter: it stops and names any `feat`, `fix` or `perf` PR with no line, unless
-its scope is internal (`ci`, `docs` and so on). Edit the description of the PR on
-GitHub, even after it has merged, then run the workflow again.
+also uses the title of any `feat`, `fix` or `perf` PR with no line (unless its scope is
+internal: `ci`, `docs` and so on), but names it in a warning and at the top of the review
+PR, so you see the gap where you can act on it. To fix one, edit the description of the PR on
+GitHub, even after it has merged, then run **Release summary** with "redraft" ticked.
 
 To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
@@ -264,7 +265,7 @@ So the review comes first and the release follows it:
 
 1. **Thursday 15:00 UTC** (or run **Actions → Release summary** by hand), `release-summary.yml`
    reads every `Changelog:` line merged since the last tag from the PR descriptions
-   (`bin/readme-changelog-draft.mjs`; the run fails and names the PR if one has no line),
+   (`bin/readme-changelog-draft.mjs`; a PR with no line is named in the run log and in the review PR),
    asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
    that adds a `= NEXT_VERSION =` entry to `readme.txt`. It is labelled `release-pending`,
    `risk:t2` and `needs-owner`. Nothing is drafted when nothing user-facing has merged.
@@ -284,10 +285,9 @@ So the review comes first and the release follows it:
 
 Good to know:
 
-- If the summary run fails (a `feat`, `fix` or `perf` PR has no `Changelog:` line, or GitHub could
-  not be read), no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out
-  with the notes generated from the PR titles, unreviewed. Read the run's log, which names each PR, add
-  its line on GitHub (or write `Changelog: none`), then run **Release summary** again before Friday.
+- If the summary run itself fails (GitHub could not be read, or the draft broke the writing rules),
+  no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out with the
+  notes generated from the PR titles, unreviewed. Run **Release summary** again before Friday.
   Commits that belong to no PR (a push straight to `main`) are left out of the summary with a warning,
   whereas the release itself still uses their titles.
 

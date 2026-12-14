@@ -38,6 +38,7 @@ final class Compat {
 	 * @var string[]
 	 */
 	public const REQUIRED_CAPABILITIES = [
+		'licence.link',
 		'registration.ensure',
 		'tier.sync',
 	];

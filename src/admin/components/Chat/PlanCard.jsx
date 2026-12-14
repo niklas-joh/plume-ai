@@ -88,21 +88,18 @@ export default function PlanCard( { plan, onDismiss } ) {
 		setIsExecuting( true );
 		setError( null );
 		try {
+			const sharedFields = {
+				status: editStatus,
+				post_date: scheduling ? scheduleAt : undefined,
+				always_allow: alwaysAllow ? true : undefined,
+			};
 			const body = isUpdate
 				? {
 						new_content: editContent,
 						new_title: editTitle !== '' ? editTitle : undefined,
-						status: editStatus,
-						post_date: scheduling ? scheduleAt : undefined,
-						always_allow: alwaysAllow ? true : undefined,
+						...sharedFields,
 					}
-				: {
-						title: editTitle,
-						content: editContent,
-						status: editStatus,
-						post_date: scheduling ? scheduleAt : undefined,
-						always_allow: alwaysAllow ? true : undefined,
-					};
+				: { title: editTitle, content: editContent, ...sharedFields };
 
 			const result = await apiFetch( {
 				path: `/plume/v1/plans/${ plan.id }/execute`,

@@ -28,6 +28,7 @@ import {
 	collectItems,
 	formatItems,
 	parseSubject,
+	TITLE_TAG,
 } from './readme-changelog-draft.mjs';
 
 // Stands in for git when a test is not about commit messages.
@@ -464,7 +465,7 @@ test( 'collectItems keeps releasing types and reads the Changelog lines from the
 	assert.deepEqual( unmapped, [] );
 } );
 
-test( 'collectItems names a PR with no Changelog line instead of guessing from its title', () => {
+test( 'collectItems lists a PR with no Changelog line under its title, tagged, and reports it', () => {
 	const { groups, missing } = collectItems(
 		[
 			{ sha: 'a1', subject: 'fix(seo): trim titles (#2)' },
@@ -473,7 +474,10 @@ test( 'collectItems names a PR with no Changelog line instead of guessing from i
 		],
 		bodies( { 2: 'No notes here.', 5: '## Changelog\n\nChangelog:\n' } )
 	);
-	assert.deepEqual( groups, {} );
+	assert.deepEqual( groups, {
+		'Bug fixes': { SEO: [ `Trim titles ${ TITLE_TAG }` ] },
+		'New features': { Chat: [ `Add a thing ${ TITLE_TAG }` ] },
+	} );
 	assert.deepEqual( missing, [
 		{ number: 2, subject: 'fix(seo): trim titles (#2)' },
 		{ number: 5, subject: 'feat(chat): add a thing (#5)' },
@@ -699,7 +703,7 @@ test( 'buildEntry reads Changelog lines from the PR description, not the commit'
 
 // Runs `input` in a throwaway repository with a fake `gh` on the PATH, so the
 // whole path from git log to exit code runs without a network.
-function runInput( commits, prs ) {
+function runInput( commits, prs, extraEnv = {} ) {
 	const dir = mkdtempSync( join( tmpdir(), 'release-input-' ) );
 	const bin = join( dir, 'bin' );
 	mkdirSync( bin );
@@ -744,6 +748,7 @@ if ( m && prs[ m[ 1 ] ] ) {
 				PATH: `${ bin }:${ process.env.PATH }`,
 				GITHUB_REPOSITORY: 'o/r',
 				GITHUB_ACTIONS: 'true',
+				...extraEnv,
 			},
 		}
 	);
@@ -765,16 +770,20 @@ test( 'input prints the Changelog lines read from the PRs', () => {
 	);
 } );
 
-test( 'input fails and names the PR that has no Changelog line', () => {
-	const result = runInput( [ 'feat(chat): one (#1)', 'fix(seo): two (#2)' ], {
-		1: 'Changelog: See more.',
-		2: 'Nothing useful.',
-	} );
-	assert.equal( result.status, 1 );
-	assert.equal( result.stdout, '' );
+test( 'input warns, names the PR, uses its title and still succeeds when a PR has no Changelog line', () => {
+	const gaps = join( mkdtempSync( join( tmpdir(), 'gaps-' ) ), 'gaps.txt' );
+	const result = runInput(
+		[ 'feat(chat): one (#1)', 'fix(seo): two (#2)' ],
+		{ 1: 'Changelog: See more.', 2: 'Nothing useful.' },
+		{ GAPS_FILE: gaps }
+	);
+	assert.equal( result.status, 0, result.stderr );
+	assert.match( result.stdout, /\* See more\./ );
+	assert.ok( result.stdout.includes( `Two ${ TITLE_TAG }` ) );
+	assert.equal( readFileSync( gaps, 'utf8' ), '2' );
 	assert.match(
 		result.stderr,
-		/::error::#2 "fix\(seo\): two \(#2\)" has no Changelog line/
+		/::warning::#2 "fix\(seo\): two \(#2\)" has no Changelog line/
 	);
 	assert.match( result.stderr, /Changelog: none/ );
 	assert.doesNotMatch( result.stderr, /#1 "/ );

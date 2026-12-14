@@ -28,6 +28,16 @@ class ManagedLinkTest extends TestCase {
 		defined( 'HOUR_IN_SECONDS' ) || define( 'HOUR_IN_SECONDS', 3600 );
 		defined( 'DAY_IN_SECONDS' ) || define( 'DAY_IN_SECONDS', 86400 );
 		Functions\when( 'is_wp_error' )->alias( static fn( $value ) => $value instanceof \WP_Error );
+		$this->reset_ran();
+	}
+
+	/**
+	 * Reset the static $ran flag between tests to avoid cross-test contamination.
+	 */
+	private function reset_ran(): void {
+		$ref = new \ReflectionProperty( ManagedLink::class, 'ran' );
+		$ref->setAccessible( true );
+		$ref->setValue( null, false );
 	}
 
 	protected function tearDown(): void {
@@ -251,6 +261,31 @@ class ManagedLinkTest extends TestCase {
 
 		// The SDK is not started in unit tests, so there is no site to read ids from.
 		$this->assertNull( ManagedLink::run() );
+	}
+
+	public function test_run_does_not_fire_twice_in_the_same_page_load(): void {
+		$ref = new \ReflectionProperty( ManagedLink::class, 'ran' );
+		$ref->setAccessible( true );
+		$ref->setValue( null, true );
+
+		Functions\expect( 'update_option' )->never();
+
+		$this->assertNull( ManagedLink::run() );
+	}
+
+	public function test_run_delegates_to_link_with_valid_ids(): void {
+		\Patchwork\redefine( 'Plume\Extension\Api::supports', static fn() => true );
+		\Patchwork\redefine( 'Plume\Pro\Licensing\ManagedLink::ids', static fn( $site ) => [ '777', '888' ] );
+		$this->stub_api( null, [ 'linked' => true, 'tier' => 'pro_managed', 'reason' => '' ] );
+
+		Functions\expect( 'update_option' )->once()->with( ManagedLink::OPTION_STATUS, 'linked', false );
+		Functions\expect( 'set_transient' )->once()->with( ManagedLink::TRANSIENT, 1, DAY_IN_SECONDS );
+
+		$result = ManagedLink::run();
+
+		$this->assertIsArray( $result );
+		$this->assertTrue( $result['linked'] );
+		$this->assertSame( 1, $this->syncs );
 	}
 
 	public function test_registers_a_screen_check_and_no_front_end_or_cron_hook(): void {

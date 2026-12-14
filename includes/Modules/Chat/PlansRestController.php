@@ -69,35 +69,35 @@ class PlansRestController {
 				'callback'            => [ $this, 'execute_plan' ],
 				'permission_callback' => [ $this, 'check_execute_permission' ],
 				'args'                => [
-					'id'          => [
+					'id'           => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
 					],
-					'title'       => [
+					'title'        => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					],
-					'outline'     => [
+					'outline'      => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
-					'content'     => [
+					'content'      => [
 						'type'              => 'string',
 						'sanitize_callback' => 'wp_kses_post',
 					],
-					'changes'     => [
+					'changes'      => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
-					'new_content' => [
+					'new_content'  => [
 						'type'              => 'string',
 						'sanitize_callback' => 'wp_kses_post',
 					],
-					'new_title'   => [
+					'new_title'    => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					],
-					'status'      => [
+					'status'       => [
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
 					],
@@ -107,7 +107,7 @@ class PlansRestController {
 						'default' => false,
 					],
 					// Local date and time in the site's time zone; read only with status 'future'.
-					'post_date'   => [
+					'post_date'    => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					],
@@ -358,7 +358,6 @@ class PlansRestController {
 	protected function make_store(): ConversationStore {
 		return new ConversationStore();
 	}
-
 
 	// -------------------------------------------------------------------------
 	// Private helpers

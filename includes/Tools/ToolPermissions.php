@@ -67,7 +67,7 @@ final class ToolPermissions {
 	 * @param string $action Action id.
 	 * @return string
 	 */
-	public static function default_mode( string $action ): string {
+	public static function default_mode( string $action ): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- forward-looking hook; callers pass $action so per-action defaults can be added later.
 		return self::MODE_ASK;
 	}
 

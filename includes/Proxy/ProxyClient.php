@@ -142,7 +142,7 @@ class ProxyClient {
 	 * body built from the streamed events with `partial` true; its tokens and `credits_charged`
 	 * are estimates, and nothing is recorded locally (the Worker bills the real figure).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<array{role: string, content: string}> $messages  Chat message history.
 	 * @param string                                      $feature   Feature tag: 'chat' or 'generator' (the Worker answers other features as JSON).
 	 * @param array<string, mixed>                        $options   As for chat(); 'timeout' is the seconds without data before the call times out.

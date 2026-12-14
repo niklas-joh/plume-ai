@@ -109,7 +109,7 @@ class DashboardPage {
 	 *                      low-credits banner from CreditStatus (state low_credits, any limited tier);
 	 *                      adds creditStatus and settingsUrl; omits the seo/images URLs of disabled modules;
 	 *                      adds flowUrls.
-	 * @since NEXT_VERSION Adds homeActions, the visible actions and their categories.
+	 * @since 2.4.0 Adds homeActions, the visible actions and their categories.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {

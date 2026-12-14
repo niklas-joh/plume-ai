@@ -26,7 +26,7 @@ class ChatModule {
 	 * Register the rest_api_init hook that wires up both REST controllers.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Also registers the streaming routes (Stop and the streaming verdict).
+	 * @since 2.4.0 Also registers the streaming routes (Stop and the streaming verdict).
 	 * @return void
 	 */
 	public static function register(): void {

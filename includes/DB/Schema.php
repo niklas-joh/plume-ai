@@ -30,14 +30,14 @@ class Schema {
 	 * 3: messages usage columns (prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, credits_charged).
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Version 3 adds the messages usage columns.
+	 * @since 2.4.0 Version 3 adds the messages usage columns.
 	 */
 	public const DB_VERSION = 3;
 
 	/**
 	 * First DB_VERSION whose messages table has the usage columns.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const USAGE_COLUMNS_VERSION = 3;
 
@@ -53,7 +53,7 @@ class Schema {
 	 * A reply stopped mid-stream stores estimated figures, so these columns are a record for
 	 * diagnosis and never a billing ledger.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const USAGE_COLUMNS = [ 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ];
 
@@ -63,7 +63,7 @@ class Schema {
 	 * Used by ConversationStore to derive $wpdb format specifiers so the list
 	 * cannot drift from the schema definition above.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MESSAGE_TEXT_COLUMNS = [ 'role', 'content', 'model', 'meta' ];
 
@@ -107,7 +107,7 @@ class Schema {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Adds messages.meta and records DB_VERSION; returns whether the tables are current.
-	 * @since NEXT_VERSION Adds the messages usage columns.
+	 * @since 2.4.0 Adds the messages usage columns.
 	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
 	public static function create_tables(): bool {

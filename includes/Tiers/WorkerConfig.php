@@ -69,7 +69,7 @@ final class WorkerConfig {
 	 * Memo key for the unguarded fetch_current() result. Not a tier slug, so it can
 	 * never collide with a tier-guarded entry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const ANY_TIER = '*';
 
@@ -109,7 +109,7 @@ final class WorkerConfig {
 	 * the tier the Worker holds precisely to find out whether it differs from the local
 	 * one. The body is still Bearer-authenticated with the site's own token.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, mixed>|null Decoded response body, or null when the site is
 	 *                                   unregistered, the request fails or the body is not
 	 *                                   a JSON array.
@@ -139,7 +139,7 @@ final class WorkerConfig {
 	 * Perform the live `/v1/config` HTTP request and validate the response.
 	 *
 	 * @since 2.1.0
-	 * @since NEXT_VERSION Accepts null to skip the tier check.
+	 * @since 2.4.0 Accepts null to skip the tier check.
 	 * @param string|null $tier Tier slug the response's `tier` field must match, or null
 	 *                          to accept any tier.
 	 * @return array<string, mixed>|null Decoded response body, or null on any failure.

@@ -28,11 +28,41 @@ feature/* ──PR──▶ main
                                4. builds plugin zip
                                5. commits "[skip ci]"
                                6. creates vX.Y.Z tag
-                               7. publishes GitHub Release
-                                  with zip attached
+                               7. creates the GitHub Release
+                                  (a draft) with zip attached
+                               8. after the Worker deploy and Pro
+                                  upload succeed, the draft is
+                                  published, which sends the plugin
+                                  to WordPress.org
 ```
 
 **You never touch versions, tags, or changelogs.**
+
+---
+
+## One release, three places
+
+A release reaches three places: the production Worker, Freemius (Pro) and WordPress.org (Plume).
+They are chained so that they cannot drift apart without the run saying so:
+
+1. `semantic-release` makes the version, the tag and the GitHub release as a **draft**
+   (`draftRelease` in `.releaserc.json`). WordPress.org does not start from a draft.
+2. `deploy-worker` deploys the production Worker, and `upload-pro` uploads Pro to Freemius.
+3. Only when both succeed does `publish-release` publish the draft. That is what starts
+   `wporg-deploy.yml` (it fires when a release is published), which sends Plume to WordPress.org.
+4. If anything in step 2 or 3 fails, the draft stays unpublished, the run is red, and
+   `release-alert.yml` opens an issue labelled `release-failure`, assigned to the owner. Fix
+   the cause and use **Re-run failed jobs** on the Release run. If you start a new Release run
+   instead, it notices the unpublished draft (its tag is already on main), rebuilds Pro from the
+   tag, deploys the Worker and publishes it, so nothing is left stranded.
+5. If semantic-release crashes after it made the draft (for example in its closing comment
+   step), the run only warns and carries on.
+
+`release-alert.yml` also watches **WordPress.org Deploy** and the manual **Upload Pro zip**
+runs, closes its issue when that workflow next succeeds, and posts to Slack if the repository
+secret `RELEASE_ALERT_SLACK_WEBHOOK` is set. The one failure it cannot prevent is the final
+WordPress.org push itself failing after the Worker and Pro are out. That is the safe order (the
+Worker and Pro are ahead, never behind), and the alert tells you to re-run it.
 
 ---
 
@@ -101,11 +131,11 @@ from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as
 
 ### Uploading it to Freemius
 
-This happens by itself. When a **Release** run finishes successfully on `main`, the
-`freemius-upload.yml` workflow starts, takes the `plume-pro-zip` artifact from that run,
-checks the zip, uploads it to Freemius product 47394, and sets the new version to
-**Released** so licence holders get the update. A Friday with nothing to publish makes no
-zip, and the workflow says so and stops.
+This happens by itself, as a job of the same **Release** run. After semantic-release has made a
+new version, the `upload-pro` job calls `freemius-upload.yml`, which takes the `plume-pro-zip`
+artifact from that run, checks the zip, uploads it to Freemius product 47394, and sets the new
+version to **Released** so licence holders get the update. A Friday with nothing to publish makes
+no zip, and the job is skipped.
 
 - **Where the token lives.** The job runs in the `freemius` GitHub environment, which holds
   `FREEMIUS_DEPLOY_TOKEN` (the product's API Bearer Authorization Token). For an unattended
@@ -123,12 +153,14 @@ zip, and the workflow says so and stops.
 - **Safe to repeat.** If the version is already on Freemius the workflow finds it and stops. A
   version left pending by an earlier failed run is released. A version that is already released
   or beta is never touched.
-- **When it starts.** Only after the whole Release run succeeds, including the Worker deploy. If
-  that run fails after publishing, use "Re-run failed jobs" on it: the upload then starts when
-  it finishes. Nothing sends an alert, so look at the Actions tab after a Friday release.
-- **If an upload run fails.** Open it from the Actions tab, fix the cause, then use **Run workflow** on
-  "Upload Pro zip to Freemius" (it takes the latest release that made a zip, or a run id).
-  A failed release step leaves the version pending, which is the safe side.
+- **Retries.** The upload is tried up to three times, a minute apart, before the job fails.
+- **If it still fails.** The Release run turns red and the WordPress.org publish does not happen
+  (see "One release, three places" above). Fix the cause, then use **Re-run failed jobs** on
+  that Release run.
+- **Rebuilding a zip.** The Release run always rebuilds the zip from the release tag before it
+  uploads it. To do that by hand, for example for a version that is not on Freemius yet, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
+  tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
+  give `run_id` to take the zip from an earlier Release run.
 - **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.
 
 ---
@@ -198,12 +230,16 @@ Changelog: Choose which SEO and Images features you use, and see your choice on 
 The writing rules (what the person can now do, a verb first, no internal terms, never
 implying the plugin was poor before) are in `.claude/CLAUDE.md`, "Writing the Changelog line".
 
-Squash merges keep the PR description as the commit body, so at release time the
-script reads each item's commit and uses these lines instead of the PR title,
-under the same New features / Bug fixes heading. `Changelog: none` leaves the PR
-out of the plugin page (it stays in `CHANGELOG.md`). A PR with no line falls back
-to its cleaned-up title. Edit the PR description before merging to change the
-wording; after merging, the commit is fixed.
+A squash commit holds only the PR title, so these lines are read from the PR
+description on GitHub, not from git (`bin/pr-changelog.mjs`: the PR number in the
+commit subject, or else the PRs GitHub lists for the commit). The release uses them
+instead of the PR title, under the same New features / Bug fixes heading.
+`Changelog: none` leaves the PR out of the plugin page (it stays in `CHANGELOG.md`).
+At release time a PR with no line falls back to its cleaned-up title, and so does
+every PR if GitHub cannot be reached (the run logs a warning). The release summary
+is stricter: it stops and names any `feat`, `fix` or `perf` PR with no line, unless
+its scope is internal (`ci`, `docs` and so on). Edit the description of the PR on
+GitHub, even after it has merged, then run the workflow again.
 
 To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
@@ -227,7 +263,8 @@ the version, tags and publishes in a single step) and cannot stop half way to as
 So the review comes first and the release follows it:
 
 1. **Thursday 15:00 UTC** (or run **Actions → Release summary** by hand), `release-summary.yml`
-   reads every `Changelog:` line merged since the last tag (`bin/readme-changelog-draft.mjs`),
+   reads every `Changelog:` line merged since the last tag from the PR descriptions
+   (`bin/readme-changelog-draft.mjs`; the run fails and names the PR if one has no line),
    asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
    that adds a `= NEXT_VERSION =` entry to `readme.txt`. It is labelled `release-pending`,
    `risk:t2` and `needs-owner`. Nothing is drafted when nothing user-facing has merged.
@@ -247,6 +284,13 @@ So the review comes first and the release follows it:
 
 Good to know:
 
+- If the summary run fails (a `feat`, `fix` or `perf` PR has no `Changelog:` line, or GitHub could
+  not be read), no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out
+  with the notes generated from the PR titles, unreviewed. Read the run's log, which names each PR, add
+  its line on GitHub (or write `Changelog: none`), then run **Release summary** again before Friday.
+  Commits that belong to no PR (a push straight to `main`) are left out of the summary with a warning,
+  whereas the release itself still uses their titles.
+
 - The hold covers PRs the Merge Gate merges. PRs you merge by hand (T2) are not held, so check
   the summary still covers them. A `BREAKING CHANGE:` footer under a title that does not end in
   `!` is not detected either.
@@ -255,6 +299,14 @@ Good to know:
 - The draft is checked before it reaches `readme.txt`: plain text only, no links, and none of the
   wording the writing rules rule out. A draft that fails the check fails the workflow run, and
   nothing is opened. Run the workflow again to try once more.
+
+Within **New features** and **Bug fixes** (and Performance), notes are grouped by area, such as Chat,
+Editor, Images or SEO, under an italic line like `*Chat*`. The area comes from the commit scope, mapped
+in `AREAS` in `bin/readme-changelog.mjs`; an unlisted scope falls under `General`, shown last. A section
+that covers only one area stays a flat list. Add a scope to `AREAS` when a new part of Plume appears.
+The readme carries no PR links, since site owners do not need them. The GitHub Release page keeps the
+linked PR and commit for each change. The release's own fallback entry (built from `CHANGELOG.md` when
+no summary was approved) is grouped the same way.
 
 The summary changes the WordPress.org changelog only. `CHANGELOG.md` and the GitHub Release page
 are still generated from the commits. The version is not known until the release runs, which is why
@@ -266,8 +318,10 @@ the entry uses the `NEXT_VERSION` heading rather than a file named after the ver
 |---|---|---|
 | `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint, commitlint |
 | `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
-| `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline; waits while a release summary PR is open |
+| `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
+| `freemius-upload.yml` | Called by `release.yml`, or `workflow_dispatch` | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
 | `wporg-deploy.yml` | Stable release published | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
+| `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |
 | `claude-code-review.yml` | PR opened/updated | Automated code review |
 | `auto-fix-ci.yml` | CI failure | Auto-fix lint issues |
 | `auto-fix-review-issue.yml` | Issue labelled | Auto-fix code review issues |

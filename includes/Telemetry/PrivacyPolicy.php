@@ -58,8 +58,8 @@ final class PrivacyPolicy {
 	 * server rather than "your" IP address, because this text is read by the site's visitors.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Usage statistics no longer include the site address. The IP sentence also mentions the network.
-	 * @since NEXT_VERSION Names the image route through the AI provider connected in WordPress.
+	 * @since 2.4.0 Usage statistics no longer include the site address. The IP sentence also mentions the network.
+	 * @since 2.4.0 Names the image route through the AI provider connected in WordPress.
 	 * @return string Paragraphs separated by blank lines.
 	 */
 	public static function text(): string {

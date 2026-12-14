@@ -21,7 +21,7 @@ use Plume\Providers\StreamEvent;
  * Parts are kept verbatim and in order (not merged), so thought signatures and
  * functionCall parts survive for the next turn.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class GeminiStreamAssembler implements StreamAssembler {
 
@@ -70,7 +70,7 @@ final class GeminiStreamAssembler implements StreamAssembler {
 	/**
 	 * Apply one SSE event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array    $frame SSE event (`event`, `data`, `id`).
 	 * @param callable $emit  Receives each StreamEvent.
 	 * @return void
@@ -123,7 +123,7 @@ final class GeminiStreamAssembler implements StreamAssembler {
 	/**
 	 * The GenerateContentResponse body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array
 	 */
 	public function final_body(): array {
@@ -139,7 +139,7 @@ final class GeminiStreamAssembler implements StreamAssembler {
 	/**
 	 * The error payload, if one arrived.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{message: string, status: int, raw: array}|null
 	 */
 	public function has_error(): ?array {
@@ -158,7 +158,7 @@ final class GeminiStreamAssembler implements StreamAssembler {
 	/**
 	 * Whether a chunk has been accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function committed(): bool {

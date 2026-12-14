@@ -32,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Secrets never go into the repository, a test or a release zip.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Freemius {
 
@@ -43,7 +43,7 @@ final class Freemius {
 	 * A PLUME_PRO_FS_ID constant overrides it, so a development site can point at a
 	 * sandbox product without changing code.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PRODUCT_ID = '';
 
@@ -51,14 +51,14 @@ final class Freemius {
 	 * Live Freemius public key (public by design). Empty here on purpose: bin/build-pro.sh
 	 * stamps it into the release zip only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PUBLIC_KEY = '';
 
 	/**
 	 * Slug of the Plume AI top-level menu that holds the Account page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PARENT_MENU = 'plume';
 
@@ -72,12 +72,46 @@ final class Freemius {
 	/**
 	 * Start the SDK on first call and return it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return \Freemius|null Null while the product id or public key is missing.
 	 */
 	public static function instance(): ?\Freemius {
 		if ( null === self::$instance && self::is_configured() && function_exists( 'fs_dynamic_init' ) ) {
-			self::$instance = fs_dynamic_init( self::config() );
+			self::expose_secret_key();
+			// The settings are written directly in this call, never passed in as a variable:
+			// Freemius reads the call when the zip is deployed and rejects anything else
+			// ("fs_dynamic_init must be used with associative array with SDK params").
+			// Only the Account page is shown (no Contact, Support, Pricing or Add-ons pages),
+			// and the SDK's own menu items sit under the Plume AI menu.
+			self::$instance = fs_dynamic_init(
+				[
+					'id'               => self::product_id(),
+					'slug'             => 'plume-pro',
+					'premium_slug'     => 'plume-pro',
+					'type'             => 'plugin',
+					'public_key'       => self::public_key(),
+					'is_premium'       => true,
+					'is_premium_only'  => true,
+					'has_addons'       => false,
+					'has_paid_plans'   => true,
+					'is_org_compliant' => false,
+					'has_affiliation'  => false,
+					'menu'             => [
+						// No 'slug' in this sub-array: Plume Pro has no settings page of its own. Before
+						// activation the SDK adds a hidden page (admin.php?page=plume-pro) for the licence
+						// screen; afterwards its Account page sits under the Plume AI menu ('parent').
+						'account'     => true,
+						'contact'     => false,
+						'support'     => false,
+						'pricing'     => false,
+						'addons'      => false,
+						'affiliation' => false,
+						'parent'      => [
+							'slug' => self::PARENT_MENU,
+						],
+					],
+				]
+			);
 			self::configure( self::$instance );
 		}
 		return self::$instance;
@@ -86,7 +120,7 @@ final class Freemius {
 	/**
 	 * Whether this site has the Freemius product id and public key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function is_configured(): bool {
@@ -96,7 +130,7 @@ final class Freemius {
 	/**
 	 * Freemius product id, from PLUME_PRO_FS_ID or the built-in live id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function product_id(): string {
@@ -106,7 +140,7 @@ final class Freemius {
 	/**
 	 * Freemius public key, from PLUME_PRO_FS_PUBLIC_KEY or the built-in live key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function public_key(): string {
@@ -114,49 +148,19 @@ final class Freemius {
 	}
 
 	/**
-	 * SDK settings passed to fs_dynamic_init().
+	 * Pass the optional sandbox secret key to the SDK through its own constant.
 	 *
-	 * Only the Account page is shown (no Contact, Support, Pricing or Add-ons pages),
-	 * and the SDK's own menu items sit under the Plume AI menu.
+	 * The SDK reads WP_FS__{slug}_SECRET_KEY when the settings carry no secret_key, so a
+	 * developer's PLUME_PRO_FS_SECRET_KEY still works without the settings array holding it.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array<string, mixed>
+	 * @return void
 	 */
-	public static function config(): array {
-		$config = [
-			'id'               => self::product_id(),
-			'slug'             => 'plume-pro',
-			'premium_slug'     => 'plume-pro',
-			'type'             => 'plugin',
-			'public_key'       => self::public_key(),
-			'is_premium'       => true,
-			'is_premium_only'  => true,
-			'has_addons'       => false,
-			'has_paid_plans'   => true,
-			'is_org_compliant' => false,
-			'has_affiliation'  => false,
-			// No 'slug': Plume Pro has no settings page of its own. Before activation the SDK
-			// then adds a hidden page (admin.php?page=plume-pro) for the licence screen;
-			// afterwards its Account page sits under the Plume AI menu ('parent').
-			'menu'             => [
-				'account'     => true,
-				'contact'     => false,
-				'support'     => false,
-				'pricing'     => false,
-				'addons'      => false,
-				'affiliation' => false,
-				'parent'      => [
-					'slug' => self::PARENT_MENU,
-				],
-			],
-		];
-
+	private static function expose_secret_key(): void {
 		$secret = self::setting( 'PLUME_PRO_FS_SECRET_KEY', '' );
-		if ( '' !== $secret ) {
-			$config['secret_key'] = $secret;
+		if ( '' !== $secret && ! defined( 'WP_FS__plume-pro_SECRET_KEY' ) ) {
+			define( 'WP_FS__plume-pro_SECRET_KEY', $secret ); // phpcs:ignore Generic.NamingConventions.UpperCaseConstantName.ConstantNotUpperCase,WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the SDK reads exactly this name.
 		}
-
-		return $config;
 	}
 
 	/**
@@ -166,7 +170,7 @@ final class Freemius {
 	 * off unless the person activating the licence turns them on. The deactivation
 	 * survey is not shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \Freemius $fs The SDK instance.
 	 * @return void
 	 */
@@ -184,7 +188,7 @@ final class Freemius {
 	/**
 	 * Local path of the icon shown on the SDK's licence screens.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public static function icon_path(): string {
@@ -197,7 +201,7 @@ final class Freemius {
 	 * WordPress leaves `$title` empty for pages without a menu item, and the admin
 	 * header then passes null to strip_tags(), which PHP 8.1 reports as deprecated.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function set_activation_page_title(): void {

@@ -312,7 +312,7 @@ final class Telemetry {
 	 * The site address is never included.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Heartbeats no longer include site_key.
+	 * @since 2.4.0 Heartbeats no longer include site_key.
 	 * @param array<string, mixed> $state Telemetry state (for last_ai_at); may be empty.
 	 * @return array<string, string|int>
 	 */

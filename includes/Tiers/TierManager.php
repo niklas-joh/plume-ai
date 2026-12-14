@@ -126,7 +126,7 @@ class TierManager {
 	 * after the Worker confirmed the stored tier. Fires no `plume_tier_changed`, because
 	 * the tier did not change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool True when the stored tier now verifies.
 	 */
 	public static function sign_site_tier(): bool {

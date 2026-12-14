@@ -20,42 +20,42 @@ if ( ! defined( 'ABSPATH' ) ) {
  * away (closed tab, lost network) never sets it, so the run carries on to completion
  * and is charged in full, as on the JSON path.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class RunControl {
 
 	/**
 	 * How long the run record and the Stop flag live, in seconds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TTL = 600;
 
 	/**
 	 * Result of request_stop(): the flag is set.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const STOPPED = 'stopped';
 
 	/**
 	 * Result of request_stop(): no such run, or it has expired or finished.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const NOT_FOUND = 'not_found';
 
 	/**
 	 * Result of request_stop(): the run belongs to another user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const FORBIDDEN = 'forbidden';
 
 	/**
 	 * Record a new run and its owner.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $run_id  Run ID (UUID v4).
 	 * @param int    $user_id Owner.
 	 * @param string $feature Feature, for example 'chat'.
@@ -75,7 +75,7 @@ final class RunControl {
 	/**
 	 * Set the Stop flag of a run owned by $user_id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $run_id  Run ID.
 	 * @param int    $user_id User asking to stop.
 	 * @return string One of STOPPED, NOT_FOUND, FORBIDDEN.
@@ -103,7 +103,7 @@ final class RunControl {
 	 * `notoptions` cache, so that request would never see the flag. Both entries are
 	 * dropped before each read. With an external object cache the read is already fresh.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $run_id Run ID.
 	 * @return bool
 	 */
@@ -116,7 +116,7 @@ final class RunControl {
 	/**
 	 * Remove the run record and the Stop flag once the run has ended.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $run_id Run ID.
 	 * @return void
 	 */

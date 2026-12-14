@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  1. The tool exists.
  *  2. The tool is available on this site now (write tools on, module on). This is the
  *     same rule that decides which tools are offered, see ToolRegistry::unavailable_reason().
- *  3. The user holds the capability the tool declares.
+ *  3. The user holds the capability the tool declares, checked by the tool's ability.
  *  4. The arguments fit the tool's own schema. Core's REST validator checks types, enums
  *     and required fields; numbers outside a declared minimum or maximum are brought back
  *     into range, which is what the tools always did.
@@ -30,26 +30,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Checks that depend on the object (may this user edit this post) stay in the tool,
  * because only the tool knows which post it will touch.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 class ToolGate {
 
 	/**
-	 * Arguments that are asked of the model but never required of it.
-	 *
-	 * `analysis` is the sentence shown in the chat bubble. The chat loop already covers
-	 * a call that leaves it out with a standard message, so refusing the call would
-	 * discard a plan that is otherwise complete.
-	 *
-	 * @since NEXT_VERSION
-	 * @var string[]
-	 */
-	private const ADVISORY_ARGUMENTS = [ 'analysis' ];
-
-	/**
 	 * Error code returned when the named tool is not in the registry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_UNKNOWN_TOOL = 'unknown_tool';
@@ -57,7 +45,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the tool exists but is currently unavailable on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_TOOL_UNAVAILABLE = 'tool_unavailable';
@@ -65,7 +53,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the user lacks the required capability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_FORBIDDEN = 'forbidden';
@@ -73,7 +61,7 @@ class ToolGate {
 	/**
 	 * Error code returned when the arguments do not pass schema validation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	public const CODE_INVALID_ARGUMENTS = 'invalid_arguments';
@@ -81,7 +69,7 @@ class ToolGate {
 	/**
 	 * Inject the registry that holds the tool definitions and the availability rule.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ToolRegistry $registry The tool registry.
 	 */
 	public function __construct( private ToolRegistry $registry ) {}
@@ -89,7 +77,7 @@ class ToolGate {
 	/**
 	 * Check a tool call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string              $tool_name Tool name as sent by the AI provider.
 	 * @param array<string,mixed> $args      Arguments as sent by the AI provider.
 	 * @param int                 $user_id   WordPress user the call runs as.
@@ -124,7 +112,9 @@ class ToolGate {
 			);
 		}
 
-		if ( ! \user_can( $user_id, $tool->capability ) ) {
+		// The ability owns the permission rule, so the chat and any other caller are held to the same one.
+		$ability = $this->registry->ability( $tool_name );
+		if ( null === $ability || true !== ToolCall::as_user( $user_id, static fn() => $ability->check_permissions( $args ) ) ) {
 			return $this->refuse( self::CODE_FORBIDDEN, \__( 'Insufficient permissions.', 'plume' ) );
 		}
 
@@ -134,7 +124,7 @@ class ToolGate {
 	/**
 	 * Validate and clean arguments against the tool's declared schema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ToolDefinition      $tool Tool being called.
 	 * @param array<string,mixed> $args Arguments as sent by the AI provider.
 	 * @return array{args: array<string,mixed>}|array{error: string, code: string}
@@ -170,14 +160,14 @@ class ToolGate {
 	 * one uses an empty stdClass for `properties` (core reads `properties` as an array
 	 * and would fail on the object).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string,mixed> $schema The tool's `parameters`.
 	 * @return array<string,mixed>
 	 */
 	private function normalise_schema( array $schema ): array {
 		$schema['type']       = 'object';
 		$schema['properties'] = (array) ( $schema['properties'] ?? [] );
-		$schema['required']   = \array_values( \array_diff( (array) ( $schema['required'] ?? [] ), self::ADVISORY_ARGUMENTS ) );
+		$schema['required']   = \array_values( \array_diff( (array) ( $schema['required'] ?? [] ), ToolRegistry::ADVISORY_ARGUMENTS ) );
 		return $schema;
 	}
 
@@ -190,7 +180,7 @@ class ToolGate {
 	 * - A number outside its declared minimum or maximum is brought into range, so a
 	 *   request for 50 posts still returns 20 instead of failing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string,mixed> $schema Normalised parameter schema.
 	 * @param array<string,mixed> $args   Arguments as sent by the AI provider.
 	 * @return array<string,mixed>
@@ -230,7 +220,7 @@ class ToolGate {
 	/**
 	 * Build a refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $code    Stable code for tests and logs.
 	 * @param string $message Message the model reads.
 	 * @return array{error: string, code: string}

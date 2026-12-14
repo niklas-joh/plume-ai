@@ -18,7 +18,7 @@ use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
-use Plume\Tools\ToolRegistry;
+use Plume\Tools\ToolWireFormat;
 
 /**
  * Handles completions, streaming, and image generation for OpenAI models.
@@ -39,7 +39,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * Sizes documented for the GPT Image models; anything else falls back to square.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x1024', '1024x1536' ];
@@ -116,7 +116,7 @@ class OpenAIProvider extends AbstractProvider {
 	 *
 	 * Low detail keeps the image at a small, fixed token cost, which is plenty for alt text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text   Prompt text.
 	 * @param string $mime   Image MIME type.
 	 * @param string $base64 Base64-encoded image bytes.
@@ -201,7 +201,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * The options both the complete and the stream route send to the proxy, so they cannot differ.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @param string            $model   Model hint (the Worker's tier allow-list may override it).
 	 * @return array<string, mixed>
@@ -216,11 +216,8 @@ class OpenAIProvider extends AbstractProvider {
 		];
 		$options     = array_filter( $raw_options, fn( $v ) => null !== $v );
 		if ( ! empty( $request->tools ) ) {
-			// Re-instantiate ToolRegistry to obtain the canonical proxy format.
-			// $request->tools carries OpenAI wire format so we cannot forward it directly.
-			// TODO: have the caller pass tools in canonical proxy format so providers do not
-			// need to re-register on every proxied request (SRP concern, tracked in #485).
-			$options['tools'] = ( new ToolRegistry() )->get_for_provider( 'proxy' );
+			// The request already carries the canonical list the Worker expects.
+			$options['tools'] = $request->tools;
 		}
 		return $options;
 	}
@@ -265,7 +262,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * at the end.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Streams own-key calls for real instead of word-splitting a completion,
+	 * @since 2.4.0 Streams own-key calls for real instead of word-splitting a completion,
 	 *                     and streams the managed route when the Worker supports it.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
@@ -305,7 +302,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * Own-key calls stream when the cURL transport is available; keyless calls also need the
 	 * managed Worker to report that it streams.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_streaming(): bool {
@@ -317,10 +314,10 @@ class OpenAIProvider extends AbstractProvider {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Renamed from generate_image(); AbstractProvider::generate_image() wraps it.
-	 * @since NEXT_VERSION Moved from DALL-E 3 (removed from the API) to GPT Image, which returns base64 data.
+	 * @since 2.4.0 Moved from DALL-E 3 (removed from the API) to GPT Image, which returns base64 data.
 	 * @param string $prompt  Image generation prompt.
 	 * @param array  $options Optional overrides: 'size'.
-	 * @since NEXT_VERSION Returns a GeneratedImage instead of saving to the media library.
+	 * @since 2.4.0 Returns a GeneratedImage instead of saving to the media library.
 	 * @return GeneratedImage
 	 * @throws ProviderException When the API returns no image data.
 	 */
@@ -371,7 +368,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * Build the Chat Completions request body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @param string            $model   Resolved model ID.
 	 * @return array
@@ -398,7 +395,7 @@ class OpenAIProvider extends AbstractProvider {
 			'temperature'           => $request->temperature,
 		];
 		if ( ! empty( $request->tools ) ) {
-			$body['tools']       = $request->tools; // Already in OpenAI wire format from ToolRegistry.
+			$body['tools']       = ToolWireFormat::openai( $request->tools ); // The request carries the canonical list.
 			$body['tool_choice'] = $request->force_tool_use ? 'required' : 'auto';
 		}
 		return $body;
@@ -407,7 +404,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * OpenAI authentication header.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, string> Header name => value.
 	 */
 	protected function auth_headers(): array {

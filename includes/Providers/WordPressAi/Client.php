@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Plume therefore names no SDK class anywhere. A result object that comes back is
  * read duck-typed, by `ResultMapper`.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Client {
 
@@ -52,7 +52,7 @@ final class Client {
 	 * 6.9 another plugin can ship the SDK's classes without core's wrapper, and it is
 	 * the wrapper this depends on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public static function is_available(): bool {
@@ -94,7 +94,7 @@ final class Client {
 	 * it asked for. An empty `$model` leaves the choice to core, which is what the
 	 * provider does today.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $prompt The image prompt.
 	 * @param string $model  Preferred model id, or '' to let core choose.
 	 * @return object The AI Client's result.
@@ -160,7 +160,7 @@ final class Client {
 	 * **Core's message is never passed on.** It is the SDK's `$e->getMessage()`,
 	 * written for a developer and able to carry a model id, a URL or prompt text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_Error $error The error core returned.
 	 * @return ProviderException
 	 */
@@ -202,7 +202,7 @@ final class Client {
 	 * so an absent or malformed one defaulting to 500 would have the prompt re-sent
 	 * three times for a fault no retry can fix.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $data Whatever core put in the WP_Error.
 	 * @return int An HTTP status in 400 to 599, or 0.
 	 */
@@ -223,7 +223,7 @@ final class Client {
 	 * whatever built the WP_Error, which need not be core's. Anything else is reported
 	 * under Plume's own generic code.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $code The code core reported.
 	 * @return bool
 	 */
@@ -234,7 +234,7 @@ final class Client {
 	/**
 	 * Build a ProviderException carrying this provider's slug.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $message Owner-readable, Plume-written.
 	 * @param string $code    Error code for telemetry and the REST body.
 	 * @param int    $status  HTTP status; 0 for a failure that retrying cannot fix.

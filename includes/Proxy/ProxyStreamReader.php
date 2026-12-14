@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Unknown events are ignored, so the Worker can add events without breaking this client.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ProxyStreamReader {
 
@@ -106,7 +106,7 @@ final class ProxyStreamReader {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param callable      $on_event  Receives each StreamEvent.
 	 * @param callable|null $on_commit Called once, before the first event is processed.
 	 */
@@ -118,7 +118,7 @@ final class ProxyStreamReader {
 	/**
 	 * Process one parsed SSE frame.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array{event: string, data: string, id?: string} $frame Frame from SseParser.
 	 * @return void
 	 */
@@ -188,7 +188,7 @@ final class ProxyStreamReader {
 	/**
 	 * The `done` body, or null when the stream did not finish.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, mixed>|null
 	 */
 	public function done(): ?array {
@@ -198,7 +198,7 @@ final class ProxyStreamReader {
 	/**
 	 * The `error` event, or null.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{code: string}|null
 	 */
 	public function error(): ?array {
@@ -208,7 +208,7 @@ final class ProxyStreamReader {
 	/**
 	 * Whether any Worker event has been accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function has_events(): bool {
@@ -223,7 +223,7 @@ final class ProxyStreamReader {
 	 * the `start` event (Claude) or are zero, and `credits_charged` is the last `credits`
 	 * estimate. All of these are estimates; the Worker bills the real figure itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, mixed> A body shaped like `done`, with `partial` true.
 	 */
 	public function partial_body(): array {

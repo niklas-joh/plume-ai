@@ -45,7 +45,7 @@ class PostWriter {
 	 * @since 1.13.2 Capabilities are resolved from the target post type
 	 *                     (create_posts/publish_posts) instead of a flat edit_posts
 	 *                     check, and protected meta keys are rejected by default.
-	 * @since NEXT_VERSION Status `future` schedules the post for `post_date`, a local
+	 * @since 2.4.0 Status `future` schedules the post for `post_date`, a local
 	 *                     date and time in the site's time zone; it needs the post type's
 	 *                     publish capability, like `publish`.
 	 * @param array $args    Keyed: title (string), content (string), status (string), post_date (string, with status future), post_type (string), meta_fields (array).
@@ -136,7 +136,7 @@ class PostWriter {
 	 * @since 1.13.2 Status transitions to publish/private require the post type's
 	 *                     publish_posts capability, trashing requires delete_post, and
 	 *                     protected meta keys are rejected by default.
-	 * @since NEXT_VERSION Status `future` schedules the post for `post_date`; it needs the
+	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.

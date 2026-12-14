@@ -18,14 +18,14 @@ use Plume\Providers\ProviderInterface;
 /**
  * Everything ChatRestController::prepare_turn() resolved for a turn.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class TurnContext {
 
 	/**
 	 * Resolve the turn once, then pass it around.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int                                              $conv_id         Conversation ID.
 	 * @param int                                              $user_id         Current user.
 	 * @param int                                              $user_message_id Stored user message.

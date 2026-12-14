@@ -110,7 +110,7 @@ class OllamaProvider extends AbstractProvider {
 	 * Stream a completion from Ollama's NDJSON chat endpoint.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Streams for real instead of word-splitting a completion.
+	 * @since 2.4.0 Streams for real instead of word-splitting a completion.
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -136,7 +136,7 @@ class OllamaProvider extends AbstractProvider {
 	/**
 	 * Ollama streams whenever the cURL transport is available.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_streaming(): bool {
@@ -176,7 +176,7 @@ class OllamaProvider extends AbstractProvider {
 	/**
 	 * Build the /api/chat request body (non-streaming; do_stream() turns streaming on).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array
 	 */
@@ -202,7 +202,7 @@ class OllamaProvider extends AbstractProvider {
 	/**
 	 * Turn a decoded /api/chat response into a CompletionResponse.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $raw Decoded response body.
 	 * @return CompletionResponse
 	 */
@@ -219,7 +219,7 @@ class OllamaProvider extends AbstractProvider {
 	/**
 	 * Ollama reports a plain string in `error`, not a nested message.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $data Decoded response body.
 	 * @param int   $code HTTP status code.
 	 * @return string Error message.

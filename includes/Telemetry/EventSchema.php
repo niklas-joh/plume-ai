@@ -40,7 +40,7 @@ final class EventSchema {
 	 * request, so they are not in Surface::VALUES and are never valid for
 	 * `ai_request.surface`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	private const NEXT_STEP_SURFACES = [ ...Surface::VALUES, 'admin_dashboard', 'command_palette' ];
 
@@ -48,7 +48,7 @@ final class EventSchema {
 	 * Event name => field name => field spec.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Heartbeats no longer carry site_key. Adds 'dashboard' to consent_given.source.
+	 * @since 2.4.0 Heartbeats no longer carry site_key. Adds 'dashboard' to consent_given.source.
 	 * @var array<string, array<string, array<string, mixed>>>
 	 */
 	public const SPEC = [

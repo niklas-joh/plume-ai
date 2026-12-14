@@ -231,7 +231,7 @@ class SeoModule {
 	 *                      'provider_error') when the managed service's monthly credits
 	 *                      are exhausted.
 	 * @since 2.3.0 Accepts $surface.
-	 * @since NEXT_VERSION Accepts $describe_image; returns alt_text_source and has_featured_image,
+	 * @since 2.4.0 Accepts $describe_image; returns alt_text_source and has_featured_image,
 	 *                     and tokens_used covers both calls when the image provider was asked.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
@@ -346,7 +346,7 @@ class SeoModule {
 	/**
 	 * Build the SEO prompt with the given instruction for the alt_text key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $title    Post title.
 	 * @param string $excerpt  Current excerpt.
 	 * @param string $content  Post text, already cut to 2000 characters.
@@ -368,7 +368,7 @@ class SeoModule {
 	/**
 	 * The alt text instructions shared by both ways of sending the image.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $title  Post title to name for context, or '' when the prompt already has it.
 	 * @param string $locale Locale code of the post.
 	 * @return string
@@ -382,7 +382,7 @@ class SeoModule {
 	/**
 	 * Build the SEO completion request around one user message.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string,mixed> $message  User message (text only, or text and image).
 	 * @param array<string,mixed> $metadata Request metadata.
 	 * @return CompletionRequest
@@ -402,7 +402,7 @@ class SeoModule {
 	 * A request the provider rejects because of the image is retried once without it,
 	 * so Generate still works with alt text from the post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderInterface        $provider  Default provider.
 	 * @param ProviderFactory          $factory   Factory, to tell the route.
 	 * @param array<string,mixed>|null $image_msg Text and image message, or null to send text only.
@@ -433,7 +433,7 @@ class SeoModule {
 	 * shows the provider's HTTP 400. Credits, auth, registration and timeouts are
 	 * never retried. The tier is the current user's, as in ProviderFactory::make_default().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderException $e       The failure.
 	 * @param ProviderFactory   $factory Factory, to tell the route.
 	 * @param string            $slug    Provider slug.
@@ -452,7 +452,7 @@ class SeoModule {
 	 * Any failure returns null so the post-based alt text is kept and Generate still
 	 * succeeds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderInterface                 $provider Image provider from fallback_image_provider().
 	 * @param array{mime:string, base64:string} $image    Image copy.
 	 * @param string                            $title    Post title, for context.
@@ -509,7 +509,7 @@ class SeoModule {
 	 * Any failure, an unknown image provider setting included, returns null: the
 	 * fallback must never fail the whole Generate.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderFactory $factory Provider factory.
 	 * @return ProviderInterface|null Null when no image provider can take the image.
 	 */
@@ -533,7 +533,7 @@ class SeoModule {
 	/**
 	 * Locale code the alt text should be written in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $post_id Post the suggestions are for.
 	 * @return string Locale code, for example de_DE.
 	 */
@@ -543,7 +543,7 @@ class SeoModule {
 		 *
 		 * Multilingual plugins can return the post's own language here.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.4.0
 		 *
 		 * @param string $locale  Locale code, by default get_locale().
 		 * @param int    $post_id Post the suggestions are for.
@@ -556,7 +556,7 @@ class SeoModule {
 	 *
 	 * A closing full stop is kept: it is normal in alt text and helps screen readers pause.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text Raw alt text.
 	 * @param int    $max  Length to cut to when the text is far too long.
 	 * @return string
@@ -592,7 +592,7 @@ class SeoModule {
 	 * @since 2.2.0 Error bodies carry `message` and `code` alongside `error`;
 	 *                      credit exhaustion is returned as 429 'rate_limit_exceeded'.
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
-	 * @since NEXT_VERSION Sends the featured image for alt text; the reply adds
+	 * @since 2.4.0 Sends the featured image for alt text; the reply adds
 	 *                     `alt_text_source` and `has_featured_image`.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
@@ -639,8 +639,8 @@ class SeoModule {
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
-	 * @since NEXT_VERSION Without a featured image, alt text is kept as the post's image alt brief.
-	 * @since NEXT_VERSION Returns a 'skipped' map of field => reason code; alt text is read back after saving.
+	 * @since 2.4.0 Without a featured image, alt text is kept as the post's image alt brief.
+	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -724,7 +724,7 @@ class SeoModule {
 	 * to apply_for_post() and returns the list of applied fields.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION The reply carries apply_for_post()'s 'skipped' map of field => reason code.
+	 * @since 2.4.0 The reply carries apply_for_post()'s 'skipped' map of field => reason code.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */

@@ -24,49 +24,49 @@ use Plume\Providers\GeneratedImage;
  * random name, the missing directory listing and the daily purge keep that
  * exposure no wider than a published media file's.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ImageDrafts {
 
 	/**
 	 * Daily cron hook that deletes drafts older than a day.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const CRON_HOOK = 'plume_purge_image_drafts';
 
 	/**
 	 * Directory under the uploads base directory.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const DIR = 'plume-drafts';
 
 	/**
 	 * Transient name prefix; the draft ID follows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TRANSIENT_PREFIX = 'plume_img_draft_';
 
 	/**
 	 * Maximum characters for a generated title or filename before truncation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TITLE_MAX_LENGTH = 60;
 
 	/**
 	 * Keep a truncated title at least this long before backing off to a boundary.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TITLE_MIN_LENGTH = 20;
 
 	/**
 	 * Create a draft from a generated image.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param GeneratedImage $image   The generated image.
 	 * @param int            $user_id User who generated it; only they can use or discard it.
 	 * @param int            $post_id Post it was generated for (0 when none).
@@ -109,7 +109,7 @@ final class ImageDrafts {
 	/**
 	 * Look up a draft owned by a user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $draft_id Draft ID.
 	 * @param int    $user_id  User who must own the draft.
 	 * @return array{draft_id: string, path: string, ext: string, post_id: int, prompt: string}|null
@@ -142,7 +142,7 @@ final class ImageDrafts {
 	/**
 	 * Delete drafts owned by a user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array $draft_ids Draft IDs; malformed, non-string or foreign ones are skipped.
 	 * @param int   $user_id   User who must own the drafts.
 	 * @return int Number of drafts deleted.
@@ -163,7 +163,7 @@ final class ImageDrafts {
 	/**
 	 * Move a draft into the media library, attached to a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array  $draft       A draft from get().
 	 * @param int    $post_id     Post the attachment belongs to.
 	 * @param string $filename    Filename without extension.
@@ -220,7 +220,7 @@ final class ImageDrafts {
 	 * Built from the alt text so the file name describes the picture, which helps
 	 * image search; falls back to the post title, then a fixed name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $alt_text   Alt text of the image.
 	 * @param string $post_title Title of the post it belongs to.
 	 * @return string
@@ -240,7 +240,7 @@ final class ImageDrafts {
 	 * off to the last $boundary character when that falls past {@see TITLE_MIN_LENGTH}
 	 * so the result is not cropped too hard. Multibyte-safe.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text     Text to truncate.
 	 * @param string $boundary Character to back off to (e.g. '-' for a slug, ' ' for a title).
 	 * @return string
@@ -259,7 +259,7 @@ final class ImageDrafts {
 	 *
 	 * Their transients expire on their own after the same time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function purge_expired(): void {
@@ -279,7 +279,7 @@ final class ImageDrafts {
 	/**
 	 * Whether a string has the shape of a draft ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $draft_id Candidate ID.
 	 * @return bool
 	 */

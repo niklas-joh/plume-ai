@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every hook listed here is part of the public contract in `manifest.json`. Removing
  * one or changing its arguments needs a new Api::VERSION_MAJOR.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Hooks {
 
@@ -28,7 +28,7 @@ final class Hooks {
 	 *
 	 * Add-ons start here. Argument: `string $version`, the Plume version.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const LOADED = 'plume_loaded';
 }

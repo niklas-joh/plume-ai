@@ -21,28 +21,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Style is composed by ImageLook before this call; see #1166 before adding provider-specific style code.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ImageLook {
 
 	/**
 	 * Option holding the chosen Look: `{ preset: string, use_palette: bool }`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const OPTION = 'plume_image_look';
 
 	/**
 	 * Most theme colours named in a prompt.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MAX_PALETTE_COLOURS = 5;
 
 	/**
 	 * Longest colour name kept, in characters, so a long name cannot swell the prompt.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MAX_COLOUR_NAME_LENGTH = 40;
 
@@ -51,14 +51,14 @@ final class ImageLook {
 	 * five full-length palette entries). ImagesModule::PROMPT_MAX_LENGTH leaves at least this
 	 * much room under 4,000 characters, a cautious ceiling for any image provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MAX_LOOK_SUFFIX_LENGTH = 600;
 
 	/**
 	 * Closing instruction appended to every composed prompt.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PROMPT_NO_TEXT_INSTRUCTION = 'No text, letters, logos or watermarks.';
 
@@ -67,7 +67,7 @@ final class ImageLook {
 	 *
 	 * Labels are added in presets() so each stays extractable for translation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var array<string, array{medium: string, look: string, avoid: string}>
 	 */
 	private const PRESETS = [
@@ -116,7 +116,7 @@ final class ImageLook {
 	/**
 	 * The presets with translated labels, in display order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, array{label: string, medium: string, look: string, avoid: string}>
 	 */
 	public static function presets(): array {
@@ -143,7 +143,7 @@ final class ImageLook {
 	 *
 	 * Calls no translation function, so route registration can use it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return list<string>
 	 */
 	public static function slugs(): array {
@@ -153,7 +153,7 @@ final class ImageLook {
 	/**
 	 * The English style passage for a preset.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $slug Preset slug.
 	 * @return string The passage, or '' for an unknown slug or ''.
 	 */
@@ -172,7 +172,7 @@ final class ImageLook {
 	 * missing either key is treated as having no preset and not using the palette,
 	 * so a caller passing a partial array cannot cause a TypeError.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string                                     $prompt  The user's prompt.
 	 * @param array{preset?: string, use_palette?: bool} $look    The site Look.
 	 * @param list<array{name: string, hex: string}>     $palette Theme colours to name.
@@ -211,7 +211,7 @@ final class ImageLook {
 	 * 3 or 6 digit hex values are kept (not var(), rgb() or alpha hex), and a
 	 * colour already taken in another letter case is skipped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return list<array{name: string, hex: string}>
 	 */
 	public static function palette(): array {
@@ -260,7 +260,7 @@ final class ImageLook {
 	/**
 	 * The saved site Look, normalised.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{preset: string, use_palette: bool} No Look (an empty preset) and the
 	 *                                                    palette on by default.
 	 */
@@ -278,7 +278,7 @@ final class ImageLook {
 	/**
 	 * Save the site Look.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $preset      Preset slug, or '' for no Look.
 	 * @param bool   $use_palette Whether to name the theme colours in the prompt.
 	 * @return array{preset: string, use_palette: bool} The Look as stored.
@@ -298,7 +298,7 @@ final class ImageLook {
 	 *
 	 * The theme palette is only read when a Look is set and uses it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $prompt The user's prompt.
 	 * @return string
 	 */
@@ -313,7 +313,7 @@ final class ImageLook {
 	 * The palette is always read and returned — it drives the swatch list regardless
 	 * of whether a Look preset is active.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param bool $can_change Whether the current user may change the site Look.
 	 * @return array{look: array{preset: string, use_palette: bool}, presets: list<array{slug: string, label: string}>, palette: list<array{name: string, hex: string}>, canChange: bool}
 	 */

@@ -26,6 +26,8 @@ class SettingsRestControllerTest extends TestCase {
         // the Connectors screen. Only reached on a site with the AI Client.
         Functions\when( 'current_user_can' )->justReturn( false );
         Functions\when( 'admin_url' )->alias( static fn( $path = '' ) => 'https://example.test/wp-admin/' . $path );
+        // get_settings() lists the permission rows, whose labels are translated.
+        Functions\when( '__' )->returnArg();
     }
     protected function tearDown(): void { Telemetry::reset(); Monkey\tearDown(); parent::tearDown(); }
 

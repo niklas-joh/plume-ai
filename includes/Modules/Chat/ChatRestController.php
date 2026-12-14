@@ -228,7 +228,7 @@ class ChatRestController {
 	 * Return the current user's conversations, optionally only those for one post.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Filters by post_id when given.
+	 * @since 2.4.0 Filters by post_id when given.
 	 * @param \WP_REST_Request $request Incoming REST request; optional `post_id`.
 	 * @return \WP_REST_Response
 	 */
@@ -390,8 +390,8 @@ class ChatRestController {
 	 * @since 2.3.0 Response includes credit_status.
 	 * @since 2.3.0 Response includes post_actions (see ChatPostActions::hydrate()), which
 	 *                      are also stored with the reply so they survive a reload.
-	 * @since NEXT_VERSION Split into prepare_turn(), run_turn() and finish_turn(); behaviour unchanged.
-	 * @since NEXT_VERSION With `Accept: text/event-stream` (see wants_event_stream()) the reply is
+	 * @since 2.4.0 Split into prepare_turn(), run_turn() and finish_turn(); behaviour unchanged.
+	 * @since 2.4.0 With `Accept: text/event-stream` (see wants_event_stream()) the reply is
 	 *                     streamed as server-sent events once the user message is stored; every
 	 *                     rejection before that point keeps its JSON status. Without the header
 	 *                     the response is unchanged.
@@ -435,7 +435,7 @@ class ChatRestController {
 	 * applies to every message anyway. Every other surface keeps `sanitize_textarea_field`
 	 * on the value exactly as it arrives.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed            $value   Raw `content` param.
 	 * @param \WP_REST_Request $request The request; its raw `surface` param selects the filter.
 	 * @return string Sanitised content.
@@ -455,7 +455,7 @@ class ChatRestController {
 	 * message is already stored, so a caller that does not complete the turn must
 	 * delete it (see fail_turn()). Never calls the provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return TurnContext|\WP_REST_Response The resolved turn, or the rejection to return as is.
 	 */
@@ -620,7 +620,7 @@ class ChatRestController {
 	 * call. A stopped turn ends with TurnResult::STOPPED (spec §6): the reply is the text
 	 * the browser was sent, never a tool call from the cut-off response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext  $context  What prepare_turn() resolved.
 	 * @param TurnObserver $observer Receives the steps of the turn.
 	 * @return TurnResult
@@ -640,7 +640,7 @@ class ChatRestController {
 		// editor_block gets no tools: no forced tool call, so the provider's text comes
 		// back through the bare-text path below in a single call.
 		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
-			? $this->tool_registry->get_for_provider( $provider_slug )
+			? $this->tool_registry->get_available()
 			: [];
 
 		$max_iterations           = self::MAX_TOOL_ITERATIONS;
@@ -684,8 +684,8 @@ class ChatRestController {
 			// output-token budget goes to the post body instead of being shared with
 			// anything else. force_tool_use then guarantees it is what gets called.
 			$tools                = $force_submit_content
-				? $this->restrict_tools_to( $tools_full, $provider_slug, [ 'submit_post_content' ] )
-				: $this->strip_single_use_tools( $tools_full, $provider_slug, $tools_called );
+				? $this->restrict_tools_to( $tools_full, [ 'submit_post_content' ] )
+				: $this->strip_single_use_tools( $tools_full, $tools_called );
 			$force_submit_content = false;
 
 			$req = new CompletionRequest(
@@ -888,7 +888,7 @@ class ChatRestController {
 	 * response, never the streamed events, decides what the turn does next: for Gemini and
 	 * OpenAI a reply with text next to a tool call streams text that the response does not hold.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderInterface $provider       The provider.
 	 * @param CompletionRequest $req            The request.
 	 * @param TurnObserver      $observer       Receives the events.
@@ -955,7 +955,7 @@ class ChatRestController {
 	 * The returned array is the JSON body of send_message() and, unchanged, the
 	 * `done` payload of the streaming mode (spec §4), `post_actions` included.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext $context What prepare_turn() resolved.
 	 * @param TurnResult  $result  What run_turn() produced.
 	 * @return array<string, mixed>
@@ -983,7 +983,7 @@ class ChatRestController {
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
 		// Summed over every provider call of the turn, the same basis as the tokens column.
-		$usage = [
+		$usage      = [
 			'prompt_tokens'      => $prompt_tokens_total,
 			'completion_tokens'  => $completion_tokens_total,
 			'cache_read_tokens'  => $result->cache_read_tokens,
@@ -1027,7 +1027,7 @@ class ChatRestController {
 	 * Removes the user message prepare_turn() stored, so a failed turn leaves no
 	 * unanswered message behind.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param TurnContext       $context  What prepare_turn() resolved.
 	 * @param ProviderException $e        The provider failure.
 	 * @param TurnObserver      $observer Receives the error.
@@ -1307,7 +1307,7 @@ class ChatRestController {
 	 * is not Ask Plume (`editor_block`), which stays on the JSON path. Everything else gets
 	 * NullTurnObserver, so its response is byte-identical to before.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return TurnObserver
 	 */
@@ -1326,7 +1326,7 @@ class ChatRestController {
 	 * The client decides whether to ask (it knows the site's remembered verdict); the
 	 * server honours any explicit ask unless streaming is switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return bool
 	 */
@@ -1357,40 +1357,16 @@ class ChatRestController {
 	 * broke multi-step sequential chains such as get_recent_posts -> get_post_content -> plan_update.
 	 *
 	 * @since 1.11.0
-	 * @param array<int, array<string, mixed>> $tools         Provider-formatted tool list.
-	 * @param string                           $provider_slug Provider slug ('claude', 'openai', 'gemini', 'proxy').
-	 * @param string[]                         $tools_called  Tool names called so far this request.
+	 * @param array<int, array<string, mixed>> $tools        Canonical tool list.
+	 * @param string[]                         $tools_called Tool names called so far this request.
 	 * @return array<int, array<string, mixed>> Filtered tool list.
 	 */
-	private function strip_single_use_tools( array $tools, string $provider_slug, array $tools_called ): array {
+	private function strip_single_use_tools( array $tools, array $tools_called ): array {
 		$single_use = array_intersect( \Plume\Tools\ToolRegistry::SINGLE_USE_TOOLS, $tools_called );
 		if ( empty( $single_use ) || empty( $tools ) ) {
 			return $tools;
 		}
 
-		if ( 'gemini' === $provider_slug ) {
-			if ( empty( $tools[0]['functionDeclarations'] ) ) {
-				return $tools;
-			}
-			$tools[0]['functionDeclarations'] = array_values(
-				array_filter(
-					$tools[0]['functionDeclarations'],
-					static fn( array $decl ): bool => ! in_array( $decl['name'] ?? '', $single_use, true )
-				)
-			);
-			return $tools;
-		}
-
-		if ( 'openai' === $provider_slug ) {
-			return array_values(
-				array_filter(
-					$tools,
-					static fn( array $t ): bool => ! in_array( $t['function']['name'] ?? '', $single_use, true )
-				)
-			);
-		}
-
-		// claude and proxy both key tool names at the top level.
 		return array_values(
 			array_filter(
 				$tools,
@@ -1400,49 +1376,21 @@ class ChatRestController {
 	}
 
 	/**
-	 * Narrows the tool list down to only the named tools, in the current provider's wire format.
+	 * Narrows the tool list down to only the named tools.
 	 *
 	 * Used to force the model to call submit_post_content on the iteration immediately
 	 * following a plan_update call that staged a draft (status 'awaiting_content'): since
 	 * force_tool_use requires calling *something*, narrowing the list to one tool guarantees
 	 * the model spends that iteration's full token budget on the post body instead of
-	 * anything else. Mirrors strip_single_use_tools' per-provider shape handling, inverted
-	 * to an allowlist rather than a denylist.
+	 * anything else. The inverse of strip_single_use_tools: an allowlist
+	 * rather than a denylist.
 	 *
 	 * @since 1.12.0
-	 * @param array<int, array<string, mixed>> $tools         Provider-formatted tool list.
-	 * @param string                           $provider_slug Provider slug ('claude', 'openai', 'gemini', 'proxy').
-	 * @param string[]                         $keep_names    Tool names to keep.
+	 * @param array<int, array<string, mixed>> $tools      Canonical tool list.
+	 * @param string[]                         $keep_names Tool names to keep.
 	 * @return array<int, array<string, mixed>> Filtered tool list.
 	 */
-	private function restrict_tools_to( array $tools, string $provider_slug, array $keep_names ): array {
-		if ( empty( $tools ) ) {
-			return $tools;
-		}
-
-		if ( 'gemini' === $provider_slug ) {
-			if ( empty( $tools[0]['functionDeclarations'] ) ) {
-				return $tools;
-			}
-			$tools[0]['functionDeclarations'] = array_values(
-				array_filter(
-					$tools[0]['functionDeclarations'],
-					static fn( array $decl ): bool => in_array( $decl['name'] ?? '', $keep_names, true )
-				)
-			);
-			return $tools;
-		}
-
-		if ( 'openai' === $provider_slug ) {
-			return array_values(
-				array_filter(
-					$tools,
-					static fn( array $t ): bool => in_array( $t['function']['name'] ?? '', $keep_names, true )
-				)
-			);
-		}
-
-		// claude and proxy both key tool names at the top level.
+	private function restrict_tools_to( array $tools, array $keep_names ): array {
 		return array_values(
 			array_filter(
 				$tools,

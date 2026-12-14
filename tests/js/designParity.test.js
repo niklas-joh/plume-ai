@@ -165,7 +165,6 @@ describe( 'mobile tap targets', () => {
 	it.each( [
 		[ 'src/shared/shared.css', '.plume-tab' ],
 		[ 'src/admin/admin.css', '.plume-btn' ],
-		[ 'src/editor/editor.css', '.plume-block-actions__btn' ],
 		[ 'src/images/images.css', '.plume-look-swatch' ],
 		[ 'src/admin/dashboard/home-categories.css', '.plume-home-action' ],
 	] )(
@@ -228,6 +227,12 @@ describe( 'dead CSS', () => {
 	it( 'has no stepper rules left in generator.css', () => {
 		expect( read( 'src/generator/generator.css' ) ).not.toMatch(
 			/plume-generator__step/
+		);
+	} );
+
+	it( 'has no shortcut tile rules left in dashboard.css', () => {
+		expect( read( 'src/admin/dashboard/dashboard.css' ) ).not.toMatch(
+			/plume-dash-tile/
 		);
 	} );
 } );

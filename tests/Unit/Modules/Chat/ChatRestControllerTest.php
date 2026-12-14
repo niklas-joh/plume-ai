@@ -729,7 +729,7 @@ class ChatRestControllerTest extends TestCase {
         );
 
         // ToolRegistry returns empty tools (no real tool wire-format needed here).
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         // ToolExecutor executes exactly once.
         $this->tool_executor->expects( $this->once() )
@@ -801,7 +801,7 @@ class ChatRestControllerTest extends TestCase {
         );
         $final_response = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->expects( $this->once() )
             ->method( 'execute' )
             ->with( 'generate_seo_meta', [ 'post_id' => 7 ], 1, $expected )
@@ -879,7 +879,7 @@ class ChatRestControllerTest extends TestCase {
         );
         $final_response = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -979,7 +979,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
@@ -1032,7 +1032,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
@@ -1087,7 +1087,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'add_message' )->willReturn( 77 );
         $store_mock->expects( $this->once() )->method( 'delete_message' )->with( 10, 77 );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
@@ -1123,7 +1123,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
@@ -1167,7 +1167,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
@@ -1223,7 +1223,7 @@ class ChatRestControllerTest extends TestCase {
             tool_call:         [ 'id' => 'tc_x', 'name' => 'get_site_info', 'arguments' => [] ],
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Test Site' ] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -1542,7 +1542,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $captured_system = null;
         $provider_mock   = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -1604,7 +1604,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $captured_system = null;
         $provider_mock   = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -1653,7 +1653,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Hello' ] ] );
         $store_mock->method( 'add_message' )->willReturn( 1 );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'posts' => [] ] );
 
         $responses = [
@@ -1704,7 +1704,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
         $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
@@ -2197,7 +2197,7 @@ class ChatRestControllerTest extends TestCase {
             tool_call:         null,
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [ [ 'functionDeclarations' => [] ] ] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'get_recent_posts', 'description' => '...', 'parameters' => [] ] ] );
 
         $executed = [];
         $this->tool_executor->expects( $this->exactly( 2 ) )
@@ -2263,7 +2263,7 @@ class ChatRestControllerTest extends TestCase {
             tool_call:         [ 'id' => 'tu_1', 'name' => 'chat_response', 'arguments' => [ 'message' => 'Hi! How can I help?' ] ],
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
         $this->tool_executor->expects( $this->never() )->method( 'execute' );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -2335,7 +2335,7 @@ class ChatRestControllerTest extends TestCase {
             'post_status' => 'draft',
         ];
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [ [ 'name' => 'plan_post' ] ] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_post' ] ] );
         $this->tool_executor->expects( $this->once() )
             ->method( 'execute' )
             ->with( 'plan_post', [ 'title' => 'Widgets', 'content' => 'Full body.' ], 1 )
@@ -2436,7 +2436,7 @@ class ChatRestControllerTest extends TestCase {
             'post_status' => '',
         ];
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [
+        $this->tool_registry->method( 'get_available' )->willReturn( [
             [ 'name' => 'plan_update' ],
             [ 'name' => 'submit_post_content' ],
         ] );
@@ -2528,7 +2528,7 @@ class ChatRestControllerTest extends TestCase {
             'post_status' => 'draft',
         ];
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [ [ 'name' => 'plan_post' ] ] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_post' ] ] );
         $this->tool_executor->expects( $this->once() )
             ->method( 'execute' )
             ->with( 'plan_post', $tool_input, 1 )
@@ -2604,7 +2604,7 @@ class ChatRestControllerTest extends TestCase {
             credits_charged:   3,
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'posts' => [] ] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -2692,7 +2692,7 @@ class ChatRestControllerTest extends TestCase {
             credits_charged:   7,
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'posts' => [] ] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -2780,7 +2780,7 @@ class ChatRestControllerTest extends TestCase {
             credits_charged:   1,
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'posts' => [] ] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -2858,7 +2858,7 @@ class ChatRestControllerTest extends TestCase {
             credits_charged:   2,
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Test Site' ] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
@@ -2937,7 +2937,7 @@ class ChatRestControllerTest extends TestCase {
             credits_charged:   3,
         );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
         $this->tool_executor->method( 'execute' )->willReturn( [ 'posts' => [] ] );
 
         // Iteration 2 hits the Worker's exhausted quota — propagates as a ProviderException
@@ -3016,7 +3016,7 @@ class ChatRestControllerTest extends TestCase {
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
         $store_mock->method( 'get_messages' )->willReturn( [] );
 
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
@@ -3204,63 +3204,23 @@ class ChatRestControllerTest extends TestCase {
     /**
      * Call the private strip_single_use_tools method via reflection.
      */
-    private function call_strip_single_use_tools( array $tools, string $provider_slug, array $tools_called ): array {
+    private function call_strip_single_use_tools( array $tools, array $tools_called ): array {
         $method = new \ReflectionMethod( ChatRestController::class, 'strip_single_use_tools' );
         $method->setAccessible( true );
         $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $tools, $provider_slug, $tools_called );
+        return $method->invoke( $controller, $tools, $tools_called );
     }
 
-    public function test_strip_single_use_tools_removes_plan_post_from_claude_format(): void {
+    public function test_strip_single_use_tools_removes_a_called_single_use_tool(): void {
         $tools = [
             [ 'name' => 'get_recent_posts', 'description' => '...' ],
             [ 'name' => 'plan_post', 'description' => '...' ],
         ];
 
-        $result = $this->call_strip_single_use_tools( $tools, 'claude', [ 'plan_post' ] );
+        $result = $this->call_strip_single_use_tools( $tools, [ 'plan_post' ] );
 
         $this->assertCount( 1, $result );
         $this->assertSame( 'get_recent_posts', $result[0]['name'] );
-    }
-
-    public function test_strip_single_use_tools_removes_plan_update_from_proxy_format(): void {
-        $tools = [
-            [ 'name' => 'plan_update', 'description' => '...' ],
-            [ 'name' => 'get_site_info', 'description' => '...' ],
-        ];
-
-        $result = $this->call_strip_single_use_tools( $tools, 'proxy', [ 'plan_update' ] );
-
-        $this->assertCount( 1, $result );
-        $this->assertSame( 'get_site_info', $result[0]['name'] );
-    }
-
-    public function test_strip_single_use_tools_removes_plan_post_from_openai_format(): void {
-        $tools = [
-            [ 'type' => 'function', 'function' => [ 'name' => 'plan_post' ] ],
-            [ 'type' => 'function', 'function' => [ 'name' => 'search_posts' ] ],
-        ];
-
-        $result = $this->call_strip_single_use_tools( $tools, 'openai', [ 'plan_post' ] );
-
-        $this->assertCount( 1, $result );
-        $this->assertSame( 'search_posts', $result[0]['function']['name'] );
-    }
-
-    public function test_strip_single_use_tools_removes_plan_update_from_gemini_format(): void {
-        $tools = [
-            [
-                'functionDeclarations' => [
-                    [ 'name' => 'plan_update' ],
-                    [ 'name' => 'get_pages' ],
-                ],
-            ],
-        ];
-
-        $result = $this->call_strip_single_use_tools( $tools, 'gemini', [ 'plan_update' ] );
-
-        $this->assertCount( 1, $result[0]['functionDeclarations'] );
-        $this->assertSame( 'get_pages', $result[0]['functionDeclarations'][0]['name'] );
     }
 
     public function test_strip_single_use_tools_never_removes_data_gathering_tools(): void {
@@ -3275,7 +3235,7 @@ class ChatRestControllerTest extends TestCase {
             [ 'name' => 'plan_post', 'description' => '...' ],
         ];
 
-        $result = $this->call_strip_single_use_tools( $tools, 'claude', [ 'get_recent_posts', 'get_post_content', 'plan_post' ] );
+        $result = $this->call_strip_single_use_tools( $tools, [ 'get_recent_posts', 'get_post_content', 'plan_post' ] );
 
         $names = array_column( $result, 'name' );
         $this->assertContains( 'get_recent_posts', $names );
@@ -3292,7 +3252,7 @@ class ChatRestControllerTest extends TestCase {
             [ 'name' => 'plan_post', 'description' => '...' ],
         ];
 
-        $result = $this->call_strip_single_use_tools( $tools, 'claude', [ 'get_recent_posts' ] );
+        $result = $this->call_strip_single_use_tools( $tools, [ 'get_recent_posts' ] );
 
         $this->assertCount( 2, $result );
     }
@@ -3302,64 +3262,24 @@ class ChatRestControllerTest extends TestCase {
     /**
      * Call the private restrict_tools_to method via reflection.
      */
-    private function call_restrict_tools_to( array $tools, string $provider_slug, array $keep_names ): array {
+    private function call_restrict_tools_to( array $tools, array $keep_names ): array {
         $method = new \ReflectionMethod( ChatRestController::class, 'restrict_tools_to' );
         $method->setAccessible( true );
         $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $tools, $provider_slug, $keep_names );
+        return $method->invoke( $controller, $tools, $keep_names );
     }
 
-    public function test_restrict_tools_to_keeps_only_named_tool_in_claude_format(): void {
+    public function test_restrict_tools_to_keeps_only_the_named_tool(): void {
         $tools = [
             [ 'name' => 'plan_update', 'description' => '...' ],
             [ 'name' => 'submit_post_content', 'description' => '...' ],
             [ 'name' => 'get_site_info', 'description' => '...' ],
         ];
 
-        $result = $this->call_restrict_tools_to( $tools, 'claude', [ 'submit_post_content' ] );
+        $result = $this->call_restrict_tools_to( $tools, [ 'submit_post_content' ] );
 
         $this->assertCount( 1, $result );
         $this->assertSame( 'submit_post_content', $result[0]['name'] );
-    }
-
-    public function test_restrict_tools_to_keeps_only_named_tool_in_proxy_format(): void {
-        $tools = [
-            [ 'name' => 'submit_post_content', 'description' => '...' ],
-            [ 'name' => 'get_site_info', 'description' => '...' ],
-        ];
-
-        $result = $this->call_restrict_tools_to( $tools, 'proxy', [ 'submit_post_content' ] );
-
-        $this->assertCount( 1, $result );
-        $this->assertSame( 'submit_post_content', $result[0]['name'] );
-    }
-
-    public function test_restrict_tools_to_keeps_only_named_tool_in_openai_format(): void {
-        $tools = [
-            [ 'type' => 'function', 'function' => [ 'name' => 'submit_post_content' ] ],
-            [ 'type' => 'function', 'function' => [ 'name' => 'search_posts' ] ],
-        ];
-
-        $result = $this->call_restrict_tools_to( $tools, 'openai', [ 'submit_post_content' ] );
-
-        $this->assertCount( 1, $result );
-        $this->assertSame( 'submit_post_content', $result[0]['function']['name'] );
-    }
-
-    public function test_restrict_tools_to_keeps_only_named_tool_in_gemini_format(): void {
-        $tools = [
-            [
-                'functionDeclarations' => [
-                    [ 'name' => 'submit_post_content' ],
-                    [ 'name' => 'get_pages' ],
-                ],
-            ],
-        ];
-
-        $result = $this->call_restrict_tools_to( $tools, 'gemini', [ 'submit_post_content' ] );
-
-        $this->assertCount( 1, $result[0]['functionDeclarations'] );
-        $this->assertSame( 'submit_post_content', $result[0]['functionDeclarations'][0]['name'] );
     }
 
     // ── Managed provider catalogue (#1020) ────────────────────────────────────
@@ -3481,7 +3401,7 @@ class ChatRestControllerTest extends TestCase {
 
         $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
         $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
-        $this->tool_registry->method( 'get_for_provider' )->willReturn( [] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
 
         $controller = $this->make_controller_with_tier( $store, $factory, $voice_mock );
 

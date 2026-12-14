@@ -1,13 +1,22 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+	prDescriptionReader,
 	buildEntry,
 	bulletCommit,
+	bulletScope,
+	areaFor,
 	capitalise,
 	cleanBullet,
 	parseChangelogLines,
@@ -91,7 +100,12 @@ test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 			'',
 			'**New features**',
 			'',
+			'*Chat*',
+			'',
 			'* Suggest next steps',
+			'',
+			'*General*',
+			'',
 			'* Plain item without a scope',
 			'',
 			'**Bug fixes**',
@@ -275,7 +289,12 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 			'',
 			'**New features**',
 			'',
+			'*Chat*',
+			'',
 			'* Chat now suggests what to do next after it edits a post.',
+			'',
+			'*General*',
+			'',
 			'* Usage statistics now show which screen a request came from.',
 			'',
 			'**Bug fixes**',
@@ -415,49 +434,113 @@ test( 'parseSubject reads type, scope and title without the PR number', () => {
 	assert.equal( parseSubject( 'not conventional' ), null );
 } );
 
-test( 'collectItems keeps releasing types and prefers Changelog lines', () => {
-	const groups = collectItems( [
-		{
-			subject: 'feat(credits): show reset date (#1)',
-			body: 'Changelog: See when credits reset.',
-		},
-		{ subject: 'fix(seo): trim titles (#2)', body: '' },
-		{
-			subject: 'refactor(providers): split a class (#3)',
-			body: 'Changelog: Hidden.',
-		},
-		{ subject: 'docs(release): rules (#4)', body: '' },
-	] );
-	assert.deepEqual( groups, {
-		'New features': [ 'See when credits reset.' ],
-		'Bug fixes': [
-			'Trim titles [from the PR title, so reword it for site owners]',
+// Lookup for collectItems tests: PR number from "(#n)", body from a map.
+const bodies =
+	( map ) =>
+	( { subject } ) => {
+		const n = Number( ( subject.match( /\(#(\d+)\)$/ ) || [] )[ 1 ] );
+		return n in map ? { number: n, title: subject, body: map[ n ] } : null;
+	};
+
+test( 'collectItems keeps releasing types and reads the Changelog lines from the PR', () => {
+	const { groups, missing, unmapped } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(credits): show reset date (#1)' },
+			{ sha: 'a2', subject: 'fix(seo): trim titles (#2)' },
+			{ sha: 'a3', subject: 'refactor(providers): split a class (#3)' },
+			{ sha: 'a4', subject: 'docs(release): rules (#4)' },
 		],
+		bodies( {
+			1: 'Changelog: See when credits reset.',
+			2: 'Changelog: Keep SEO titles short.',
+			3: 'Changelog: Hidden.',
+		} )
+	);
+	assert.deepEqual( groups, {
+		'New features': { General: [ 'See when credits reset.' ] },
+		'Bug fixes': { SEO: [ 'Keep SEO titles short.' ] },
 	} );
+	assert.deepEqual( missing, [] );
+	assert.deepEqual( unmapped, [] );
 } );
 
-test( 'Changelog: none and internal scopes are left out', () => {
-	const groups = collectItems( [
-		{
-			subject: 'feat(chat): internal rework (#1)',
-			body: 'Changelog: none',
-		},
-		{ subject: 'fix(proxy): retry a call (#2)', body: '' },
-		{
-			subject: 'fix(proxy): retry a call (#3)',
-			body: 'Changelog: Keep going after a short outage.',
-		},
+test( 'collectItems names a PR with no Changelog line instead of guessing from its title', () => {
+	const { groups, missing } = collectItems(
+		[
+			{ sha: 'a1', subject: 'fix(seo): trim titles (#2)' },
+			// An empty line is the unfilled template, which counts as missing.
+			{ sha: 'a2', subject: 'feat(chat): add a thing (#5)' },
+		],
+		bodies( { 2: 'No notes here.', 5: '## Changelog\n\nChangelog:\n' } )
+	);
+	assert.deepEqual( groups, {} );
+	assert.deepEqual( missing, [
+		{ number: 2, subject: 'fix(seo): trim titles (#2)' },
+		{ number: 5, subject: 'feat(chat): add a thing (#5)' },
 	] );
+} );
+
+test( 'Changelog: none and internal scopes are left out and never reported missing', () => {
+	const { groups, missing } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(chat): internal rework (#1)' },
+			{ sha: 'a2', subject: 'fix(proxy): retry a call (#2)' },
+			{ sha: 'a3', subject: 'fix(proxy): retry a call (#3)' },
+		],
+		bodies( {
+			1: 'Changelog: none',
+			2: '',
+			3: 'Changelog: Keep going after a short outage.',
+		} )
+	);
 	assert.deepEqual( groups, {
-		'Bug fixes': [ 'Keep going after a short outage.' ],
+		'Bug fixes': { General: [ 'Keep going after a short outage.' ] },
 	} );
+	assert.deepEqual( missing, [] );
+} );
+
+test( 'collectItems reads a PR once even when two commits map to it, and reports commits with no PR', () => {
+	const seen = [];
+	const { groups, unmapped } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(chat): one (#1)' },
+			{ sha: 'a2', subject: 'feat(chat): one again (#1)' },
+			{ sha: 'a3', subject: 'fix(chat): pushed straight to main' },
+		],
+		( commit ) => {
+			seen.push( commit.sha );
+			return commit.sha === 'a3'
+				? null
+				: { number: 1, title: 't', body: 'Changelog: See more.' };
+		}
+	);
+	assert.deepEqual( groups, { 'New features': { Chat: [ 'See more.' ] } } );
+	assert.deepEqual( unmapped, [
+		{ sha: 'a3', subject: 'fix(chat): pushed straight to main' },
+	] );
+	assert.deepEqual( seen, [ 'a1', 'a2', 'a3' ] );
+} );
+
+test( 'collectItems does not look up PRs for commits that cannot ship', () => {
+	const lookup = () => assert.fail( 'no lookup expected' );
+	const { groups } = collectItems(
+		[
+			{ sha: 'a1', subject: 'chore(deps): bump (#1)' },
+			{ sha: 'a2', subject: 'not conventional' },
+		],
+		lookup
+	);
+	assert.deepEqual( groups, {} );
 } );
 
 test( 'formatItems is empty when nothing ships', () => {
-	assert.equal( formatItems( collectItems( [] ) ), '' );
+	assert.equal( formatItems( collectItems( [], () => null ).groups ), '' );
 	assert.equal(
-		formatItems( { 'Bug fixes': [ 'A' ], 'New features': [ 'B' ] } ),
-		'**New features**\n\n* B\n\n**Bug fixes**\n\n* A'
+		formatItems( {
+			'Bug fixes': { Chat: [ 'A' ] },
+			'New features': { Images: [ 'B' ], Chat: [ 'C', 'D' ] },
+		} ),
+		'**New features**\n\n*Chat*\n\n* C\n* D\n\n*Images*\n\n* B\n\n**Bug fixes**\n\n* A'
 	);
 } );
 
@@ -545,18 +628,291 @@ test( 'capitalise upper-cases only the first character', () => {
 	assert.equal( capitalise( '' ), '' );
 } );
 
+test( 'bulletScope reads a scope, returns empty for no scope, and lower-cases the result', () => {
+	assert.equal( bulletScope( '* **chat:** add x' ), 'chat' );
+	assert.equal( bulletScope( '* add x' ), '' );
+	assert.equal( bulletScope( '* **Chat:** add x' ), 'chat' );
+} );
+
 test( 'collectItems lists a repeated Changelog line once per heading', () => {
-	const groups = collectItems( [
-		{ subject: 'feat(chat): one (#1)', body: 'Changelog: See more.' },
-		{ subject: 'feat(chat): two (#2)', body: 'Changelog: See more.' },
-	] );
-	assert.deepEqual( groups[ 'New features' ], [ 'See more.' ] );
+	const { groups } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(chat): one (#1)' },
+			{ sha: 'a2', subject: 'feat(chat): two (#2)' },
+		],
+		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
+	);
+	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
 } );
 
 test( 'checkAndCleanDraft names an over-long bullet instead of calling it a stray line', () => {
 	assert.throws(
 		() =>
-			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 111 ) }` ),
-		/longer than 220 characters/
+			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 131 ) }` ),
+		/longer than 260 characters/
 	);
+} );
+
+test( 'prDescriptionReader gives the PR description for a commit', () => {
+	const read = prDescriptionReader( ( commit ) => {
+		assert.match( commit.sha, /^[0-9a-f]{40}$/ );
+		return { body: 'Changelog: See more.' };
+	} );
+	assert.equal( read( 'HEAD' ), 'Changelog: See more.' );
+} );
+
+test( 'prDescriptionReader gives null for a commit with no PR or an unknown hash', () => {
+	assert.equal( prDescriptionReader( () => null )( 'HEAD' ), null );
+	assert.equal(
+		prDescriptionReader( () => assert.fail( 'not asked' ) )(
+			'deadbeefdeadbeef'
+		),
+		null
+	);
+} );
+
+test( 'prDescriptionReader never throws and stops asking after the first failure', () => {
+	let asked = 0;
+	const warn = mock.method( console, 'warn', () => {} );
+	const read = prDescriptionReader( () => {
+		asked++;
+		throw new Error( 'GitHub is down' );
+	} );
+	assert.equal( read( 'HEAD' ), null );
+	assert.equal( read( 'HEAD' ), null );
+	const warnings = warn.mock.calls.map( ( c ) => c.arguments[ 0 ] );
+	warn.mock.restore();
+	assert.equal( asked, 1 );
+	assert.equal( warnings.length, 1 );
+	assert.match( warnings[ 0 ], /GitHub is down.*PR titles/ );
+} );
+
+test( 'buildEntry reads Changelog lines from the PR description, not the commit', () => {
+	const entry = buildEntry(
+		CHANGELOG,
+		'1.2.0',
+		( hash ) =>
+			( { '0000001': 'Changelog: See your next steps.' } )[ hash ] ?? null
+	);
+	assert.match( entry, /\* See your next steps\./ );
+} );
+
+// Runs `input` in a throwaway repository with a fake `gh` on the PATH, so the
+// whole path from git log to exit code runs without a network.
+function runInput( commits, prs ) {
+	const dir = mkdtempSync( join( tmpdir(), 'release-input-' ) );
+	const bin = join( dir, 'bin' );
+	mkdirSync( bin );
+	writeFileSync( join( dir, 'prs.json' ), JSON.stringify( prs ) );
+	writeFileSync(
+		join( bin, 'gh' ),
+		`#!${ process.execPath }
+const prs = JSON.parse( require( 'fs' ).readFileSync( ${ JSON.stringify( join( dir, 'prs.json' ) ) }, 'utf8' ) );
+const m = process.argv[ 3 ].match( /pulls\\/(\\d+)$/ );
+if ( m && prs[ m[ 1 ] ] ) {
+	console.log( JSON.stringify( { number: Number( m[ 1 ] ), title: 't', merged_at: 'x', merge_commit_sha: require( 'child_process' ).execSync( 'git rev-parse HEAD~' + ( ${ commits.length } - Number( m[ 1 ] ) ), { cwd: ${ JSON.stringify( dir ) }, encoding: 'utf8' } ).trim(), body: prs[ m[ 1 ] ] } ) );
+} else {
+	console.error( 'gh: Not Found (HTTP 404)' );
+	process.exit( 1 );
+}
+`
+	);
+	chmodSync( join( bin, 'gh' ), 0o755 );
+	const git = ( ...args ) =>
+		spawnSync( 'git', args, { cwd: dir, encoding: 'utf8' } );
+	git( 'init', '-q', '-b', 'main' );
+	git( 'config', 'user.email', 't@example.com' );
+	git( 'config', 'user.name', 't' );
+	git( 'commit', '-q', '--allow-empty', '-m', 'chore: start' );
+	git( 'tag', 'v1.0.0' );
+	for ( const subject of commits ) {
+		git( 'commit', '-q', '--allow-empty', '-m', subject );
+	}
+	return spawnSync(
+		process.execPath,
+		[
+			fileURLToPath(
+				new URL( './readme-changelog-draft.mjs', import.meta.url )
+			),
+			'input',
+		],
+		{
+			cwd: dir,
+			encoding: 'utf8',
+			env: {
+				...process.env,
+				PATH: `${ bin }:${ process.env.PATH }`,
+				GITHUB_REPOSITORY: 'o/r',
+				GITHUB_ACTIONS: 'true',
+			},
+		}
+	);
+}
+
+test( 'input prints the Changelog lines read from the PRs', () => {
+	const result = runInput(
+		[
+			'feat(chat): one (#1)',
+			'fix(seo): two (#2)',
+			'chore(ci): three (#3)',
+		],
+		{ 1: 'Changelog: See more.', 2: 'Changelog: Keep titles short.' }
+	);
+	assert.equal( result.status, 0, result.stderr );
+	assert.equal(
+		result.stdout.trim(),
+		'**New features**\n\n* See more.\n\n**Bug fixes**\n\n* Keep titles short.'
+	);
+} );
+
+test( 'input fails and names the PR that has no Changelog line', () => {
+	const result = runInput( [ 'feat(chat): one (#1)', 'fix(seo): two (#2)' ], {
+		1: 'Changelog: See more.',
+		2: 'Nothing useful.',
+	} );
+	assert.equal( result.status, 1 );
+	assert.equal( result.stdout, '' );
+	assert.match(
+		result.stderr,
+		/::error::#2 "fix\(seo\): two \(#2\)" has no Changelog line/
+	);
+	assert.match( result.stderr, /Changelog: none/ );
+	assert.doesNotMatch( result.stderr, /#1 "/ );
+} );
+
+test( 'parseChangelogLines strips invisible characters from, and caps, a one line note', () => {
+	const [ note ] = parseChangelogLines(
+		'Changelog: See more\u202E\u200B now\u001b[31m end'
+	);
+	assert.doesNotMatch( note, /[\u202E\u200B\u001b]/u );
+	const [ long ] = parseChangelogLines(
+		`Changelog: ${ 'word '.repeat( 300 ) }`
+	);
+	assert.ok( long.length <= 400 );
+} );
+
+test( 'buildEntry uses the PR title instead of a Changelog line that looks like a link', () => {
+	const warn = mock.method( console, 'warn', () => {} );
+	const entry = buildEntry(
+		CHANGELOG,
+		'1.2.0',
+		( hash ) =>
+			( {
+				'0000001':
+					'Changelog: See [free credits](https://evil.example/x) now.',
+				'0000003': 'Changelog: Keep going.',
+			} )[ hash ] ?? null
+	);
+	warn.mock.restore();
+	assert.doesNotMatch( entry, /evil|\]\(/ );
+	assert.match( entry, /\* Suggest next steps/ );
+	assert.match( entry, /\* Keep going\./ );
+	assert.equal( warn.mock.callCount(), 1 );
+} );
+
+test( 'areaFor maps scopes to site-owner labels and falls back to General', () => {
+	assert.equal( areaFor( 'chat' ), 'Chat' );
+	assert.equal( areaFor( 'Usage' ), 'Dashboard' );
+	assert.equal( areaFor( 'deps' ), 'Security' );
+	assert.equal( areaFor( 'streaming' ), 'General' );
+	assert.equal( areaFor( '' ), 'General' );
+	assert.equal( areaFor( undefined ), 'General' );
+} );
+
+test( 'formatItems puts General last and drops area lines when one area is left', () => {
+	assert.equal(
+		formatItems( { 'Bug fixes': { General: [ 'A' ], SEO: [ 'B' ] } } ),
+		'**Bug fixes**\n\n*SEO*\n\n* B\n\n*General*\n\n* A'
+	);
+	assert.equal(
+		formatItems( { 'Bug fixes': { SEO: [ 'A', 'B' ] } } ),
+		'**Bug fixes**\n\n* A\n* B'
+	);
+} );
+
+test( 'collectItems groups notes under the area of the commit scope', () => {
+	const { groups } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(images): one (#1)' },
+			{ sha: 'a2', subject: 'feat(chat): two (#2)' },
+			{ sha: 'a3', subject: 'feat(usage): three (#3)' },
+			{ sha: 'a4', subject: 'feat(dashboard): four (#4)' },
+		],
+		bodies( {
+			1: 'Changelog: Pick a style.',
+			2: 'Changelog: See replies.',
+			3: 'Changelog: See usage.',
+			4: 'Changelog: Browse actions.',
+		} )
+	);
+	assert.deepEqual( groups[ 'New features' ], {
+		Images: [ 'Pick a style.' ],
+		Chat: [ 'See replies.' ],
+		Dashboard: [ 'See usage.', 'Browse actions.' ],
+	} );
+} );
+
+test( 'checkAndCleanDraft accepts area lines and checks them', () => {
+	const ok =
+		'**New features**\n\n*Chat*\n\n* Enjoy replies.\n\n*Images*\n\n* Pick a style.\n\n**Bug fixes**\n\n* Keep going';
+	assert.equal( checkAndCleanDraft( ok ), ok );
+	// Same area under two headings is fine; repeated under one heading is not.
+	assert.doesNotThrow( () =>
+		checkAndCleanDraft(
+			'**New features**\n\n*Chat*\n\n* A\n\n*SEO*\n\n* B\n\n**Bug fixes**\n\n*Chat*\n\n* C\n\n*SEO*\n\n* D'
+		)
+	);
+	for ( const d of [
+		'**Bug fixes**\n\n*Made up*\n\n* A',
+		'**Bug fixes**\n\n*Chat*\n\n* A\n\n*Chat*\n\n* B',
+		'**Bug fixes**\n\n*Chat*\n\n*SEO*\n\n* A',
+		'**Bug fixes**\n\n* A\n\n*Chat*',
+		'**Bug fixes**\n\n*Chat*\n\n* A',
+		'**Bug fixes**\n\n* A\n\n*Chat*\n\n* B\n\n*SEO*\n\n* C',
+		'*Chat*\n\n* A',
+	] ) {
+		assert.throws(
+			() => checkAndCleanDraft( d ),
+			undefined,
+			JSON.stringify( d )
+		);
+	}
+} );
+
+test( 'checkAndCleanDraft rejects hype wording', () => {
+	for ( const word of [
+		'amazing',
+		'Seamless',
+		'powerful',
+		'game\u2011changing',
+		'effortlessly',
+		'game-changing',
+		'supercharge',
+		'ultimate',
+	] ) {
+		assert.throws(
+			() =>
+				checkAndCleanDraft(
+					`**New features**\n\n* Enjoy an ${ word } editor`
+				),
+			/writing rules/,
+			word
+		);
+	}
+	assert.doesNotThrow( () =>
+		checkAndCleanDraft(
+			'**New features**\n\n* Enjoy a clearer editor, ready when you are'
+		)
+	);
+} );
+
+test( 'collectItems lists a repeated Changelog line once even across areas', () => {
+	const { groups } = collectItems(
+		[
+			{ sha: 'a1', subject: 'feat(chat): one (#1)' },
+			{ sha: 'a2', subject: 'feat(seo): two (#2)' },
+		],
+		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
+	);
+	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
 } );

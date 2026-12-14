@@ -101,7 +101,7 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 * @param string $tier Tier slug.
-	 * @since NEXT_VERSION Carries `streaming`.
+	 * @since 2.4.0 Carries `streaming`.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool}
 	 */
 	public static function get( string $tier ): array {
@@ -140,7 +140,7 @@ final class ManagedCatalogue {
 	 * gate for sending the `stream` field, so an older Worker never receives it. It adds no
 	 * fetch of its own; the catalogue transient and the per-request memo already serve it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $tier Tier slug.
 	 * @return bool
 	 */
@@ -203,7 +203,7 @@ final class ManagedCatalogue {
 	 * The catalogue used when the Worker cannot be asked or answered badly.
 	 *
 	 * @since 2.1.0
-	 * @since NEXT_VERSION Carries `streaming`, always false.
+	 * @since 2.4.0 Carries `streaming`, always false.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool}
 	 */
 	private static function fallback(): array {
@@ -233,7 +233,7 @@ final class ManagedCatalogue {
 	 * Validate a Worker response into a catalogue entry.
 	 *
 	 * @since 2.1.0
-	 * @since NEXT_VERSION Reads `streaming` strictly: only the boolean true counts.
+	 * @since 2.4.0 Reads `streaming` strictly: only the boolean true counts.
 	 * @param array<string, mixed>|null $body Decoded /v1/config body, or null on failure.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool}|null
 	 *         Null when the body is missing or `enabled_providers` is present but not a list.

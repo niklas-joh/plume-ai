@@ -25,21 +25,47 @@ class FreemiusTest extends TestCase {
 		$this->assertNull( Freemius::instance() );
 	}
 
-	public function test_config_is_premium_only_and_not_org_compliant(): void {
-		$config = Freemius::config();
+	/**
+	 * Freemius rejects a zip whose init call is not given its settings array in place
+	 * ("fs_dynamic_init must be used with associative array with SDK params").
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_init_call_gets_its_settings_array_written_in_place(): void {
+		$source = (string) file_get_contents( PLUME_PRO_DIR . 'includes/Licensing/Freemius.php' );
 
-		$this->assertSame( 'plume-pro', $config['slug'] );
-		$this->assertSame( 'plume-pro', $config['premium_slug'] );
-		$this->assertSame( 'plugin', $config['type'] );
-		$this->assertTrue( $config['is_premium'] );
-		$this->assertTrue( $config['is_premium_only'] );
-		$this->assertTrue( $config['has_paid_plans'] );
-		$this->assertFalse( $config['is_org_compliant'] );
-		$this->assertFalse( $config['has_addons'] );
+		$this->assertSame( 1, preg_match_all( '/fs_dynamic_init\(\s*(\[|array\()/', $source ) );
+		$this->assertDoesNotMatchRegularExpression( '/fs_dynamic_init\(\s*\$/', $source, 'The settings must not be passed as a variable.' );
+		$this->assertDoesNotMatchRegularExpression( '/fs_dynamic_init\(\s*self::/', $source, 'The settings must not come from a method.' );
 	}
 
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_sdk_is_started_as_a_premium_only_product_that_is_not_org_compliant(): void {
+		$params = $this->start_sdk();
+
+		$this->assertSame( '98765', $params['id'] );
+		$this->assertSame( 'pk_unit_test_value', $params['public_key'] );
+		$this->assertSame( 'plume-pro', $params['slug'] );
+		$this->assertSame( 'plume-pro', $params['premium_slug'] );
+		$this->assertSame( 'plugin', $params['type'] );
+		$this->assertTrue( $params['is_premium'] );
+		$this->assertTrue( $params['is_premium_only'] );
+		$this->assertTrue( $params['has_paid_plans'] );
+		$this->assertFalse( $params['is_org_compliant'] );
+		$this->assertFalse( $params['has_addons'] );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
 	public function test_menu_shows_only_the_account_page_under_plume(): void {
-		$menu = Freemius::config()['menu'];
+		$menu = $this->start_sdk()['menu'];
 
 		$this->assertTrue( $menu['account'] );
 		foreach ( [ 'contact', 'support', 'pricing', 'addons', 'affiliation' ] as $item ) {
@@ -50,8 +76,28 @@ class FreemiusTest extends TestCase {
 		$this->assertArrayNotHasKey( 'slug', $menu, 'Plume Pro has no page of its own, so the SDK must add the hidden activation page.' );
 	}
 
-	public function test_no_secret_key_without_the_constant(): void {
-		$this->assertArrayNotHasKey( 'secret_key', Freemius::config() );
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_no_secret_key_is_put_in_the_settings_without_the_constant(): void {
+		$this->assertArrayNotHasKey( 'secret_key', $this->start_sdk() );
+		$this->assertFalse( defined( 'WP_FS__plume-pro_SECRET_KEY' ) );
+	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_developers_secret_key_reaches_the_sdk_through_its_own_constant_not_the_settings(): void {
+		define( 'PLUME_PRO_FS_SECRET_KEY', 'sk_unit_test_value' );
+
+		$params = $this->start_sdk();
+
+		$this->assertArrayNotHasKey( 'secret_key', $params );
+		$this->assertSame( 'sk_unit_test_value', constant( 'WP_FS__plume-pro_SECRET_KEY' ) );
 	}
 
 	public function test_no_secret_is_committed_in_code(): void {
@@ -74,23 +120,6 @@ class FreemiusTest extends TestCase {
 		// Stamped by bin/build-pro.sh, never committed.
 		$this->assertDoesNotMatchRegularExpression( '/pk_[A-Za-z0-9]{10,}/', $source );
 		$this->assertDoesNotMatchRegularExpression( '/sk_[A-Za-z0-9]{10,}/', $source );
-	}
-
-	/**
-	 * @runInSeparateProcess
-	 * @preserveGlobalState disabled
-	 * @since NEXT_VERSION
-	 */
-	public function test_defined_constants_configure_the_sdk_without_a_secret_key(): void {
-		define( 'PLUME_PRO_FS_ID', '98765' );
-		define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_unit_test_value' );
-
-		$config = Freemius::config();
-
-		$this->assertTrue( Freemius::is_configured() );
-		$this->assertSame( '98765', $config['id'] );
-		$this->assertSame( 'pk_unit_test_value', $config['public_key'] );
-		$this->assertArrayNotHasKey( 'secret_key', $config );
 	}
 
 	public function test_privacy_defaults_and_uninstall_are_applied_to_the_sdk(): void {
@@ -122,5 +151,32 @@ class FreemiusTest extends TestCase {
 		$this->assertSame( [ Freemius::class, 'icon_path' ], $fs->filters['plugin_icon'] );
 		$this->assertFileExists( Freemius::icon_path() );
 		$this->assertSame( [ \Plume\Pro\Core\Plugin::class, 'uninstall' ], $fs->actions['after_uninstall'] );
+	}
+
+	/**
+	 * Start the SDK against stand-ins and return the settings it was given.
+	 *
+	 * Call it in a separate process: it defines constants, a global function and a class.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function start_sdk(): array {
+		if ( ! defined( 'PLUME_PRO_FS_ID' ) ) {
+			define( 'PLUME_PRO_FS_ID', '98765' );
+			define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_unit_test_value' );
+		}
+		if ( ! class_exists( 'Freemius', false ) ) {
+			eval( 'class Freemius { public function add_filter( $tag, $callback ) {} public function add_action( $tag, $callback ) {} }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the SDK class.
+		}
+		if ( ! function_exists( 'add_action' ) ) {
+			eval( 'function add_action( $tag, $callback ) {}' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the WordPress function.
+		}
+		$GLOBALS['plume_pro_fs_params'] = null;
+		eval( 'function fs_dynamic_init( $params ) { $GLOBALS["plume_pro_fs_params"] = $params; return new Freemius(); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the SDK function.
+
+		$this->assertNotNull( Freemius::instance() );
+		$this->assertIsArray( $GLOBALS['plume_pro_fs_params'] );
+
+		return $GLOBALS['plume_pro_fs_params'];
 	}
 }

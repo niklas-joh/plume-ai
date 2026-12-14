@@ -7,7 +7,10 @@
  *   node bin/readme-changelog-draft.mjs input [since-tag]
  *       Prints what changed since the last release, one `Changelog:` note per
  *       item, grouped like the readme (New features, Bug fixes, Performance).
- *       Prints nothing when no release would be cut.
+ *       The notes are read from each merged PR's description on GitHub, because
+ *       the squash commit keeps only the PR title. Prints nothing when no release
+ *       would be cut. Fails, naming the PRs, when a PR that would ship has no
+ *       `Changelog:` line (write `Changelog: none` if site owners will not notice it).
  *   node bin/readme-changelog-draft.mjs apply <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
  *       readme.txt. The release leaves a hand-written NEXT_VERSION entry alone
@@ -21,11 +24,15 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-	capitalise,
+	AREA_LABELS,
 	INTERNAL_SCOPES,
+	LINKISH,
+	areaFor,
 	insertEntry,
 	parseChangelogLines,
+	renderByArea,
 } from './readme-changelog.mjs';
+import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 
 /** Releasing commit types, and the readme heading each one lands under. */
 const HEADINGS = {
@@ -50,64 +57,74 @@ export function parseSubject( subject ) {
 }
 
 /**
- * Items a release would carry, from commit subjects and bodies.
+ * Items a release would carry, from commit subjects and the PRs behind them.
  *
- * @param {{subject: string, body: string}[]} commits Commits since the last release.
- * @return {Object<string,string[]>} Notes by readme heading; empty when nothing ships.
+ * @param {{sha: string, subject: string}[]} commits Commits since the last release, newest first.
+ * @param {Function} lookup `( {sha, subject} ) => ?{number, title, body}`, see bin/pr-changelog.mjs.
+ * @return {{groups: Object<string,Object<string,string[]>>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[]}}
+ *         Notes by readme heading, then by area (empty when nothing ships); PRs that would ship
+ *         with no `Changelog:` line; releasing commits that belong to no PR.
  */
-export function collectItems( commits ) {
+export function collectItems( commits, lookup ) {
 	const groups = {};
-	for ( const { subject, body } of commits ) {
+	const missing = [];
+	const unmapped = [];
+	const seen = new Set();
+	for ( const { sha, subject } of commits ) {
 		const parsed = parseSubject( subject );
 		const heading = parsed && HEADINGS[ parsed.type ];
 		if ( ! heading ) {
 			continue;
 		}
-		const own = parseChangelogLines( body );
-		let notes = own;
-		if ( ! notes && ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
-			notes = [
-				`${ capitalise( parsed.title ) } [from the PR title, so reword it for site owners]`,
-			];
+		const pr = lookup( { sha, subject } );
+		if ( ! pr ) {
+			unmapped.push( { sha, subject } );
+			continue;
 		}
-		if ( notes && notes.length ) {
-			const group = ( groups[ heading ] ||= [] );
-			// Two commits can carry the same line; list it once.
-			group.push( ...notes.filter( ( n ) => ! group.includes( n ) ) );
+		// One PR can reach main as more than one commit; read it once.
+		if ( seen.has( pr.number ) ) {
+			continue;
+		}
+		seen.add( pr.number );
+		const notes = parseChangelogLines( pr.body );
+		if ( ! notes ) {
+			if ( ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
+				missing.push( { number: pr.number, subject } );
+			}
+			continue;
+		}
+		if ( notes.length ) {
+			const byArea = ( groups[ heading ] ||= {} );
+			// Two PRs can carry the same line; list it once under the heading.
+			const listed = new Set( Object.values( byArea ).flat() );
+			const fresh = notes.filter( ( n ) => ! listed.has( n ) );
+			if ( fresh.length ) {
+				( byArea[ areaFor( parsed.scope ) ] ||= [] ).push( ...fresh );
+			}
 		}
 	}
-	return groups;
+	return { groups, missing, unmapped };
 }
 
 /**
- * Markdown the model reads: headings with one note per bullet.
+ * Markdown the model reads: headings, then area lines when a heading covers
+ * two or more areas, with one note per bullet.
  *
- * @param {Object<string,string[]>} groups Notes by readme heading.
+ * @param {Object<string,Object<string,string[]>>} groups Notes by readme heading and area.
  * @return {string} Markdown, empty when there are no notes.
  */
 export function formatItems( groups ) {
 	return Object.values( HEADINGS )
 		.filter( ( h ) => groups[ h ] )
-		.map(
-			( h ) =>
-				`**${ h }**\n\n${ groups[ h ].map( ( n ) => `* ${ n }` ).join( '\n' ) }`
-		)
+		.map( ( h ) => `**${ h }**\n\n${ renderByArea( groups[ h ] ) }` )
 		.join( '\n\n' );
 }
-
-/**
- * Anything that could render as a link, an address or a token: brackets, code
- * ticks, a scheme, "@", something that looks like a domain, or a 30 character
- * run with no spaces. Plain notes never need them; version numbers like "2.3" pass.
- */
-const LINKISH =
-	/[[\]`@]|:\/\/|\b(?:mailto|javascript|data|ftp|https?):|www\.|[\p{L}\p{N}-]\.\p{L}{2,}|\S{30,}/iu;
 
 /** Most bullets a release page entry may carry; a runaway draft is rejected. */
 const MAX_BULLETS = 40;
 
-/** Longest bullet line, in characters, a draft may carry. */
-const MAX_BULLET_LENGTH = 220;
+/** Longest bullet line, in characters, a draft may carry. The summary prompt asks for 240; this limit gives the model a small buffer. */
+const MAX_BULLET_LENGTH = 260;
 
 /**
  * Wording the owner's brief rules out: exclamation marks, emoji, and phrases
@@ -115,7 +132,7 @@ const MAX_BULLET_LENGTH = 220;
  * makes the rule a check, so a draft that breaks it fails instead of shipping.
  */
 const BANNED =
-	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s-]+longer|properly)\b/iu;
+	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s\p{Pd}]+longer|properly|amazing|incredible|stunning|revolutionary|game[\s\p{Pd}]+chang\w*|powerful|supercharge\w*|unleash\w*|ultimate|seamless\w*|effortless\w*)\b/iu;
 
 /**
  * Checks the model's draft and returns the cleaned readme entry body (dashes
@@ -144,14 +161,33 @@ export function checkAndCleanDraft( draft ) {
 		throw new Error( 'The draft has control or invisible characters' );
 	}
 	const allowed = new Set( Object.values( HEADINGS ) );
+	const areas = new Set( AREA_LABELS );
 	const seen = new Set();
+	let seenAreas = new Set();
 	const out = [];
 	let heading = null;
+	let area = null;
+	let bulletsInArea = 0;
+	let flatBullets = 0;
 	let bulletsInHeading = 0;
 	let bullets = 0;
+	const closeArea = () => {
+		if ( area && ! bulletsInArea ) {
+			throw new Error( `Area with no bullets: ${ area }` );
+		}
+	};
 	const closeHeading = () => {
+		closeArea();
 		if ( heading && ! bulletsInHeading ) {
 			throw new Error( `Heading with no bullets: ${ heading }` );
+		}
+		if ( seenAreas.size === 1 ) {
+			throw new Error(
+				`One area under ${ heading }: drop its area line and keep a plain list`
+			);
+		}
+		if ( seenAreas.size && flatBullets ) {
+			throw new Error( `Bullets outside an area under ${ heading }` );
 		}
 	};
 	for ( const row of text.split( '\n' ) ) {
@@ -175,6 +211,20 @@ export function checkAndCleanDraft( draft ) {
 			heading = h[ 1 ];
 			seen.add( heading );
 			bulletsInHeading = 0;
+			area = null;
+			flatBullets = 0;
+			seenAreas = new Set();
+			out.push( line );
+		} else if ( heading && /^\*[^*\s][^*]*\*$/.test( line ) ) {
+			// An area line such as "*Chat*": known labels only, once per heading.
+			const label = line.slice( 1, -1 );
+			if ( ! areas.has( label ) || seenAreas.has( label ) ) {
+				throw new Error( `Unexpected or repeated area: ${ line }` );
+			}
+			closeArea();
+			area = label;
+			seenAreas.add( label );
+			bulletsInArea = 0;
 			out.push( line );
 		} else if ( heading && /^\* \S/.test( line ) ) {
 			if ( line.length > MAX_BULLET_LENGTH ) {
@@ -189,6 +239,10 @@ export function checkAndCleanDraft( draft ) {
 			}
 			bullets++;
 			bulletsInHeading++;
+			bulletsInArea++;
+			if ( ! area ) {
+				flatBullets++;
+			}
 			out.push( line );
 		} else {
 			throw new Error(
@@ -212,6 +266,21 @@ function git( ...args ) {
 	return execFileSync( 'git', args, { encoding: 'utf8' } );
 }
 
+/**
+ * Prints a message the way the workflow log shows it: as an annotation in
+ * Actions, as plain text elsewhere. Control characters are removed first, so
+ * text from a PR title cannot start a workflow command of its own.
+ *
+ * @param {'error'|'warning'} level   Annotation level.
+ * @param {string}            message One line.
+ */
+function report( level, message ) {
+	const line = message.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' );
+	console.error(
+		process.env.GITHUB_ACTIONS === 'true' ? `::${ level }::${ line }` : line
+	);
+}
+
 function main( [ cmd, a, b ] ) {
 	if ( cmd === 'input' ) {
 		const tag =
@@ -225,7 +294,7 @@ function main( [ cmd, a, b ] ) {
 			).trim();
 		const log = git(
 			'log',
-			'--format=%s%x1f%b%x1e',
+			'--format=%H%x1f%s%x1e',
 			`${ tag }..HEAD`,
 			'--'
 		);
@@ -234,10 +303,33 @@ function main( [ cmd, a, b ] ) {
 			.map( ( c ) => c.trim() )
 			.filter( Boolean )
 			.map( ( c ) => {
-				const [ subject, body = '' ] = c.split( '\x1f' );
-				return { subject, body };
+				const [ sha, subject = '' ] = c.split( '\x1f' );
+				return { sha, subject };
 			} );
-		const text = formatItems( collectItems( commits ) );
+		const { groups, missing, unmapped } = collectItems(
+			commits,
+			createPrLookup( { repo: repoFromEnv() } )
+		);
+		for ( const { sha, subject } of unmapped ) {
+			report(
+				'warning',
+				`${ sha.slice( 0, 7 ) } "${ subject }" belongs to no pull request, so it is left out of the summary.`
+			);
+		}
+		if ( missing.length ) {
+			for ( const { number, subject } of missing ) {
+				report(
+					'error',
+					`#${ number } "${ subject }" has no Changelog line in its description.`
+				);
+			}
+			report(
+				'error',
+				'Add "Changelog: <one line for site owners>" to each pull request above, or "Changelog: none" if site owners will not notice the change, then run the workflow again.'
+			);
+			return 1;
+		}
+		const text = formatItems( groups );
 		if ( text ) {
 			console.log( text );
 		}

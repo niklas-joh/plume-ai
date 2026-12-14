@@ -25,14 +25,14 @@ use Plume\Core\ModuleRegistry;
  * The visibility rule is repeated in AdminMenu::register(), AdminMenu::flow_urls()
  * and CommandPalette::data(); HomeActionsTest keeps this copy in step with the menu.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class HomeActions {
 
 	/**
 	 * Category ids, in display order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	public const CATEGORY_IDS = [ 'content', 'pages-and-site', 'comments', 'products', 'images', 'insights' ];
@@ -42,7 +42,7 @@ final class HomeActions {
 	 *
 	 * A category with no visible action is never sent, so defining one early costs nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, array{id: string, title: string, description: string}> Category id => record.
 	 */
 	public static function categories(): array {
@@ -73,7 +73,7 @@ final class HomeActions {
 	 * and `module` to none. `step` is the click tracking label, one of the existing
 	 * `next_step_click` steps: a new value would be a Worker schema change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<int, array<string, string>> Definitions, in display order.
 	 */
 	public static function definitions(): array {
@@ -138,7 +138,7 @@ final class HomeActions {
 	 * A definition is dropped when it has no id, title or path, names an unknown
 	 * category, needs a capability the user lacks, or needs a module that is off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<int, array<string, string>>|null $definitions Definitions to resolve; the built in list when null.
 	 * @return array<int, array{id: string, category: string, title: string, description: string, url: string, icon: string, step: string}> Records for the screen.
 	 */
@@ -179,7 +179,7 @@ final class HomeActions {
 	/**
 	 * Data for the dashboard: visible actions and the categories that have one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<int, array<string, string>>|null $definitions Definitions to resolve; the built in list when null.
 	 * @return array{categories: array<int, array{id: string, title: string, description: string}>, actions: array<int, array<string, string>>} Localised payload.
 	 */

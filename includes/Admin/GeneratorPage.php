@@ -14,8 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Generator\GeneratorModule;
-use Plume\Tiers\CreditStatus;
-use Plume\Tiers\TierManager;
 
 /**
  * Renders the Plume post-generator admin page.
@@ -60,26 +58,8 @@ class GeneratorPage {
 
 		\wp_set_script_translations( 'plume-generator', 'plume', PLUME_DIR . 'languages' );
 
-		\wp_localize_script(
-			'plume-generator',
-			'plumeData',
-			[
-				'nonce'         => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'currentPostId' => 0,
-				'isPaid'        => TierManager::is_paid(),
-				'siteTitle'     => \get_bloginfo( 'name' ),
-				// Used by the out-of-credits notice. This localisation is printed after
-				// GeneratorModule::enqueue_assets()'s and wins, so both must carry them.
-				'websiteUrl'    => PLUME_WEBSITE_URL,
-				'settingsUrl'   => AdminMenu::settings_url(),
-				'creditStatus'  => CreditStatus::for_user(),
-				'flowUrls'      => AdminMenu::flow_urls(),
-				// Same as GeneratorModule::enqueue_assets(), which this localisation overrides.
-				'canSchedule'   => GeneratorModule::can_schedule(),
-				'siteTimezone'  => \wp_timezone_string(),
-			]
-		);
+		// Printed after GeneratorModule::enqueue_assets()'s localisation and wins, so it carries the same data.
+		\wp_localize_script( 'plume-generator', 'plumeData', GeneratorModule::script_data() );
 
 		\wp_enqueue_style(
 			'plume-generator',

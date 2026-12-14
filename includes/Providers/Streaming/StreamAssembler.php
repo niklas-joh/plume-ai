@@ -18,14 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * provider's native non-streaming response body, so the existing parse_response()
  * gives the same CompletionResponse as complete().
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 interface StreamAssembler {
 
 	/**
 	 * Apply one parsed frame (an SSE event, or an NDJSON object) and emit its events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array    $frame Parsed frame.
 	 * @param callable $emit  Receives each StreamEvent.
 	 * @return void
@@ -36,7 +36,7 @@ interface StreamAssembler {
 	/**
 	 * The provider's native non-streaming body for what has been received.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array
 	 */
 	public function final_body(): array;
@@ -44,7 +44,7 @@ interface StreamAssembler {
 	/**
 	 * A provider error reported inside the stream, if any.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{message: string, status: int, raw: array}|null
 	 */
 	public function has_error(): ?array;
@@ -54,7 +54,7 @@ interface StreamAssembler {
 	 *
 	 * Error bodies are plain JSON, not protocol frames, so they never commit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function committed(): bool;

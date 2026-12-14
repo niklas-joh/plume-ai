@@ -63,7 +63,7 @@ class Plugin {
 	 * calls instance() from its listener gets this object instead of booting again.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Fires the `plume_loaded` action after the first boot.
+	 * @since 2.4.0 Fires the `plume_loaded` action after the first boot.
 	 * @return self
 	 */
 	public static function instance(): self {
@@ -129,6 +129,8 @@ class Plugin {
 		add_action( 'plume_register_rest_routes', [ EventsRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Content\ContentGapsRestController::class, 'register_routes' ] );
 		\Plume\Content\ContentGaps::register();
+		// Before core first reads the Abilities API registry.
+		\Plume\Tools\ToolAbilities::register_hooks();
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();

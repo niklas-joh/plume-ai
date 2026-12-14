@@ -52,6 +52,8 @@ class ToolExecutorTest extends TestCase {
 	private function make_executor( array $allowed_post_types = [ 'post', 'page' ], ?array $gate_answer = null ): ToolExecutor {
 		$registry = $this->createMock( ToolRegistry::class );
 		$registry->method( 'allowed_post_types' )->willReturn( $allowed_post_types );
+		// The abilities are real (see tests/Helpers/wp-abilities-stubs.php); only the post types are set here.
+		$registry->method( 'ability' )->willReturnCallback( static fn( string $name ) => ( new ToolRegistry() )->ability( $name ) );
 
 		// These tests exercise what each tool does once it runs. The real gate needs core's
 		// schema validator, so it has its own tests on a real WordPress (tests/Integration/Tools).
@@ -82,6 +84,52 @@ class ToolExecutorTest extends TestCase {
 		$this->assertStringContainsString( 'nonexistent_tool', $result['error'] );
 	}
 
+	public function test_execute_turns_an_ability_error_into_the_error_shape(): void {
+		$ability = new \WP_Ability(
+			'plume/get-site-info',
+			[
+				'execute_callback' => static fn() => new \WP_Error( 'ability_invalid_output', 'Bad output.' ),
+			]
+		);
+		$registry = $this->createMock( ToolRegistry::class );
+		$registry->method( 'ability' )->willReturn( $ability );
+		Functions\when( 'is_wp_error' )->alias( static fn( $thing ): bool => $thing instanceof \WP_Error );
+		$gate = new class( $registry ) extends ToolGate {
+			public function check( string $tool_name, array $args, int $user_id ): array {
+				return [ 'args' => $args ];
+			}
+		};
+
+		$result = ( new ToolExecutor( $registry, $gate ) )->execute( 'get_site_info', [], 1 );
+
+		$this->assertSame( [ 'error' => 'Bad output.' ], $result );
+	}
+
+	public function test_execute_runs_the_tool_as_the_given_user_and_surface(): void {
+		$seen    = [];
+		$ability = new \WP_Ability(
+			'plume/get-site-info',
+			[
+				'execute_callback' => static function () use ( &$seen ): array {
+					$seen = [ \Plume\Tools\ToolCall::user_id(), \Plume\Tools\ToolCall::surface() ];
+					return [ 'ok' => true ];
+				},
+			]
+		);
+		$registry = $this->createMock( ToolRegistry::class );
+		$registry->method( 'ability' )->willReturn( $ability );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		$gate = new class( $registry ) extends ToolGate {
+			public function check( string $tool_name, array $args, int $user_id ): array {
+				return [ 'args' => $args ];
+			}
+		};
+
+		( new ToolExecutor( $registry, $gate ) )->execute( 'get_site_info', [], 42, 'chat' );
+
+		$this->assertSame( [ 42, 'chat' ], $seen );
+	}
+
 	public function test_execute_returns_only_the_gate_error_when_the_gate_refuses(): void {
 		// A refused call must never reach the tool: no user_can or query is stubbed here,
 		// so reaching the tool method would fail the test.
@@ -104,16 +152,6 @@ class ToolExecutorTest extends TestCase {
 	// -------------------------------------------------------------------------
 	// get_recent_posts
 	// -------------------------------------------------------------------------
-
-	public function test_get_recent_posts_requires_edit_posts_cap(): void {
-		Functions\when( 'user_can' )->justReturn( false );
-
-		$executor = $this->make_executor();
-		$result   = $executor->execute( 'get_recent_posts', [], 99 );
-
-		$this->assertArrayHasKey( 'error', $result );
-		$this->assertStringContainsString( 'permissions', strtolower( $result['error'] ) );
-	}
 
 	public function test_get_recent_posts_rejects_disallowed_post_type(): void {
 		Functions\when( 'user_can' )->justReturn( true );
@@ -317,8 +355,8 @@ class ToolExecutorTest extends TestCase {
 			$executor->execute( 'generate_seo_meta', [ 'post_id' => 0 ], 1, 'editor_chat' )
 		);
 		$this->assertSame(
-			$executor->execute( 'get_recent_posts', [], 1 ),
-			$executor->execute( 'get_recent_posts', [], 1, 'editor_chat' )
+			$executor->execute( 'get_post_content', [ 'post_id' => 0 ], 1 ),
+			$executor->execute( 'get_post_content', [ 'post_id' => 0 ], 1, 'editor_chat' )
 		);
 	}
 

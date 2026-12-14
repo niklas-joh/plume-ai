@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every method returns unescaped plain text, like UsageTracker::format_reset_sentence():
  * callers escape at output.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class UsageBreakdownFormatter {
 
@@ -36,7 +36,7 @@ final class UsageBreakdownFormatter {
 	 * Mirrors BREAKDOWN_FEATURES in src/shared/usageBreakdown.js. Not
 	 * UsageBreakdown::FEATURES, which is in the Worker's order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const DISPLAY_ORDER = [ 'generator', 'seo', 'images', 'chat' ];
 
@@ -46,14 +46,14 @@ final class UsageBreakdownFormatter {
 	 * Keep in step with HIDDEN_FEATURES in src/shared/usageBreakdown.js (and the
 	 * visual fixture in tests/E2E/playwright/visual/mu-plugins/plume-visual-state.php).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const HIDDEN_FEATURES = [ 'images' ];
 
 	/**
 	 * What a feature's actions produced, e.g. "12 drafts".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $feature Feature key.
 	 * @param int    $count   Number of actions; negative counts read as 0.
 	 * @return string Translated plain text, or '' for an unknown key.
@@ -99,7 +99,7 @@ final class UsageBreakdownFormatter {
 	 * Hidden and zero features are left out. No "and" before the last item, so no
 	 * locale needs its own list grammar.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $month One entry of the breakdown's `months`.
 	 * @return string The list, or '' when nothing was produced or the month was not recorded.
 	 */
@@ -135,7 +135,7 @@ final class UsageBreakdownFormatter {
 	/**
 	 * The "This month on this site: …" line for the newest month.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string, mixed>|null $breakdown UsageBreakdown::get_cached() or get().
 	 * @return string The sentence, or '' when there is nothing to say (callers then render nothing).
 	 */
@@ -161,7 +161,7 @@ final class UsageBreakdownFormatter {
 	/**
 	 * Features shown to the user, in display order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return list<string>
 	 */
 	private static function shown_features(): array {
@@ -172,7 +172,7 @@ final class UsageBreakdownFormatter {
 	 * A finite, non-negative count, or 0. Mirrors JS toCount(): numeric strings
 	 * read as 0, as Number.isFinite( '5' ) is false.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed $value Cached value; already an int unless the cache was tampered with.
 	 * @return int
 	 */

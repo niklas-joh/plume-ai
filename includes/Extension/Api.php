@@ -28,21 +28,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Adding a method adds a capability. Removing a method or changing its signature
  * needs a new VERSION_MAJOR, after a two-release deprecation window.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class Api {
 
 	/**
 	 * Major version of the Extension API.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const VERSION_MAJOR = 1;
 
 	/**
 	 * Capabilities this version of Plume provides.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string[]
 	 */
 	public const CAPABILITIES = [
@@ -54,7 +54,7 @@ final class Api {
 	/**
 	 * Whether this version of Plume provides a capability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $capability Capability name, for example 'tier.sync'.
 	 * @return bool True when the capability is available.
 	 */
@@ -68,7 +68,7 @@ final class Api {
 	 * This is a secret. Send it only to the Plume managed service, and never print,
 	 * log or store it anywhere else.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string The token, or an empty string when the site is not registered.
 	 */
 	public static function site_token(): string {
@@ -80,7 +80,7 @@ final class Api {
 	 *
 	 * Capability: 'registration.ensure'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {
@@ -92,7 +92,7 @@ final class Api {
 	 *
 	 * Capability: 'tier.sync'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string|WP_Error The tier the site now holds, or an error.
 	 */
 	public static function sync_tier(): string|WP_Error {
@@ -107,7 +107,7 @@ final class Api {
 	 * The service checks the install and licence with Freemius itself. Afterwards call
 	 * sync_tier() to adopt the plan the service now holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $install_id Freemius install id, digits only.
 	 * @param string $license_id Freemius licence id, digits only, or '' when the install has none.
 	 * @return array{linked: bool, tier: string, reason: string}|WP_Error The service's answer: `linked` is

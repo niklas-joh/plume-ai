@@ -137,7 +137,7 @@ class PlansRestController {
 	 *
 	 * @since 1.8.0
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
-	 * @since NEXT_VERSION The request may choose status 'future' with a `post_date` to schedule the post.
+	 * @since 2.4.0 The request may choose status 'future' with a `post_date` to schedule the post.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */

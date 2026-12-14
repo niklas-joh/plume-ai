@@ -22,21 +22,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * straight away, so a date that is too close is refused here rather than being
  * allowed to turn a "schedule" into an immediate publish.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ScheduleDate {
 
 	/**
 	 * How far ahead, in seconds, a scheduled time must be.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const MIN_LEAD_SECONDS = 300;
 
 	/**
 	 * Read a local date and time and return the date fields core stores.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param mixed    $raw Value such as `2026-12-24T09:30`, optionally with seconds.
 	 * @param int|null $now Unix time to measure from; defaults to the current time.
 	 * @param int|null $lead Smallest distance ahead, in seconds; defaults to MIN_LEAD_SECONDS.

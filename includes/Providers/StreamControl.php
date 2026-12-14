@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * costly, such as a transient read, throttles it inside its $should_stop callable;
  * that throttle adds to the Stop latency.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class StreamControl {
 
@@ -49,7 +49,7 @@ final class StreamControl {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param callable|null $should_stop Returns true when the stream should stop; called on every check until then.
 	 * @param callable|null $on_tick     Called on every progress tick that does not stop the stream.
 	 */
@@ -61,7 +61,7 @@ final class StreamControl {
 	/**
 	 * Ask the stream to stop at the next tick.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function request_stop(): void {
@@ -71,7 +71,7 @@ final class StreamControl {
 	/**
 	 * Whether the stream should stop. Polls the caller's callable until it says yes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function should_stop(): bool {
@@ -84,7 +84,7 @@ final class StreamControl {
 	/**
 	 * Whether a stop has been requested or observed, without polling.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function is_stopped(): bool {
@@ -94,7 +94,7 @@ final class StreamControl {
 	/**
 	 * Run the caller's tick callable, if any.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function tick(): void {

@@ -24,21 +24,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * sent here, so the site token is the only secret that leaves the site, and it goes only
  * to the managed service.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class LicenceLink {
 
 	/**
 	 * HTTP timeout in seconds. The Worker makes up to two calls to Freemius before it answers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TIMEOUT = 15;
 
 	/**
 	 * Ask the Worker to link this site's Freemius install to the managed allowance.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $install_id Freemius install id (digits only).
 	 * @param string $license_id Freemius licence id (digits only), or '' when the install has none.
 	 * @return array{linked: bool, tier: string, reason: string}|WP_Error The Worker's answer. `linked` is

@@ -23,7 +23,7 @@ use Plume\Providers\WordPressAi\ResultMapper;
  * only way in, and it refuses unless the AI Client can serve an image. Images are never
  * retried, as for every provider.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class WordPressAiProvider extends AbstractProvider {
 
@@ -44,7 +44,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * only the descriptive words the vendors use, so an id with anything else in it, and any
 	 * newer model not yet listed here, is reported as `custom`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var string
 	 */
 	private const REPORTED_MODEL_PATTERN = '/^(?:gemini-\d+(?:\.\d+)*-(?:flash|pro)(?:-(?:lite|preview|image|generation|exp|\d{2,3}))*|imagen-\d+(?:\.\d+)*-(?:fast-|ultra-)?generate-\d{3}|gpt-image-\d+(?:\.\d+)*(?:-mini)?|dall-e-[23])$/';
@@ -60,7 +60,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * Provider slug.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public function get_slug(): string {
@@ -70,7 +70,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * No model list: which model serves a request is core's decision.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array<string, string>
 	 */
 	public function get_models(): array {
@@ -80,7 +80,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * No default model, for the same reason.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	public function get_default_model(): string {
@@ -95,7 +95,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * page load can reach. The factory checks it before building this class, and
 	 * `Client::generate_image()` checks it again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function is_available(): bool {
@@ -105,7 +105,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * No tool calling: text is not routed here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_tools(): bool {
@@ -121,7 +121,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * Text is not served here yet. Unreachable in practice, and final: 422 is not a
 	 * status `ProviderException::is_retryable()` accepts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return CompletionResponse
 	 * @throws ProviderException Always.
@@ -141,7 +141,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * Falls back to a normal completion, which refuses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
@@ -160,7 +160,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * replaced with a sentence Plume wrote. The aspect ratio is not passed on yet: telling
 	 * the owner a ratio was changed needs the model's declared ratios, which is go-live work.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options, unused here.
 	 * @return GeneratedImage
@@ -198,7 +198,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * Route for usage events. The parent's `'byok'` would label every image as made with
 	 * a key the owner pasted into Plume. The event schema accepts `wp_ai`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	protected function telemetry_route(): string {
@@ -210,7 +210,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * of a model id (the event schema's own rule), `custom` when it does not, or '' when
 	 * none could be read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string
 	 */
 	protected function telemetry_image_model(): string {

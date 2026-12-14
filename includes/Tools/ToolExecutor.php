@@ -25,7 +25,7 @@ class ToolExecutor {
 	/**
 	 * Gate every call passes through before it runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @var ToolGate
 	 */
 	private ToolGate $gate;
@@ -34,10 +34,11 @@ class ToolExecutor {
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts the gate every call passes through and the plan applier; each is built from the registry when omitted.
+	 * @since 2.4.0 Accepts the gate every call passes through; one is built from the registry when omitted.
+	 * @since NEXT_VERSION Also accepts the plan applier, used when the site's permission list lets the assistant apply a change itself; built from the registry when omitted.
 	 * @param ToolRegistry     $registry The tool registry instance.
 	 * @param ToolGate|null    $gate     Gate that decides whether a call may run.
-	 * @param PlanApplier|null $applier  Applies a plan when the site's permission list lets the assistant do so itself; built from the registry when omitted.
+	 * @param PlanApplier|null $applier  Applies a plan when the permission list allows it.
 	 */
 	public function __construct( private ToolRegistry $registry, ?ToolGate $gate = null, private ?PlanApplier $applier = null ) {
 		$this->gate = $gate ?? new ToolGate( $registry );
@@ -52,10 +53,12 @@ class ToolExecutor {
 	 *
 	 * Every call passes through ToolGate first, whatever the model asked for: the
 	 * tool must exist and be available, the user must hold its capability, and the
-	 * arguments must fit its schema. The tool then runs with the cleaned arguments.
+	 * arguments must fit its schema. The tool's ability then runs with the cleaned
+	 * arguments; core checks its permission and input once more and its output after.
 	 *
 	 * @since 2.3.0 Accepts `$surface`.
-	 * @since NEXT_VERSION Calls are checked by ToolGate before they run.
+	 * @since 2.4.0 Calls are checked by ToolGate before they run.
+	 * @since NEXT_VERSION The tool runs through its ability.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
@@ -64,7 +67,52 @@ class ToolExecutor {
 	 * @return array
 	 */
 	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
-		$dispatch = [
+		$checked = $this->gate->check( $tool_name, $args, $user_id );
+		if ( isset( $checked['error'] ) ) {
+			return [ 'error' => $checked['error'] ];
+		}
+
+		// The gate has refused an unknown tool already; this keeps a gate that lets one through from reaching null.
+		$ability = $this->registry->ability( $tool_name );
+		if ( null === $ability ) {
+			return [
+				'error' => \sprintf(
+					/* translators: %s: AI tool name, for example "delete_everything". */
+					\__( 'Unknown tool: %s', 'plume' ),
+					$tool_name
+				),
+			];
+		}
+
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		if ( \is_wp_error( $result ) ) {
+			return [ 'error' => $result->get_error_message() ];
+		}
+
+		return \is_array( $result ) ? $result : [ 'error' => \__( 'The tool returned no result.', 'plume' ) ];
+	}
+
+	/**
+	 * Run a tool's body, with no checks.
+	 *
+	 * Reached only as the execute callback of the tool's ability. Core has checked the
+	 * permission and the input by then, and execute() has run the gate for chat calls.
+	 * Do not call it from anywhere else: it would skip every check.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $tool_name Tool name.
+	 * @param array<string,mixed> $args      Cleaned arguments.
+	 * @param int                 $user_id   WordPress user the call runs as.
+	 * @param string              $surface   Plugin screen of the chat turn, or ''.
+	 * @return array<string,mixed>
+	 */
+	public function run( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+		if ( null === ToolCall::current_context() ) {
+			return [ 'error' => \__( 'Internal error.', 'plume' ) ];
+		}
+
+		$bodies = [
+			'chat_response'       => static fn( array $args ): array => [ 'message' => (string) ( $args['message'] ?? '' ) ],
 			'get_recent_posts'    => [ $this, 'get_recent_posts' ],
 			'get_post_content'    => [ $this, 'get_post_content' ],
 			'search_posts'        => [ $this, 'search_posts' ],
@@ -77,16 +125,11 @@ class ToolExecutor {
 			'submit_post_content' => [ $this, 'submit_post_content' ],
 		];
 
-		if ( ! isset( $dispatch[ $tool_name ] ) ) {
-			return [ 'error' => 'Unknown tool: ' . $tool_name ];
+		if ( ! isset( $bodies[ $tool_name ] ) ) {
+			return [ 'error' => \__( 'Unknown tool.', 'plume' ) ];
 		}
 
-		$checked = $this->gate->check( $tool_name, $args, $user_id );
-		if ( isset( $checked['error'] ) ) {
-			return [ 'error' => $checked['error'] ];
-		}
-
-		return ( $dispatch[ $tool_name ] )( $checked['args'], $user_id );
+		return ( $bodies[ $tool_name ] )( $args, $user_id );
 	}
 
 	// -------------------------------------------------------------------------
@@ -103,10 +146,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function get_recent_posts( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => 'Post type not permitted.' ];
@@ -190,10 +229,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function search_posts( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => 'Post type not permitted.' ];
@@ -241,11 +276,7 @@ class ToolExecutor {
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_pages( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
+	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
 		$count = min( max( 1, (int) ( $args['count'] ?? 10 ) ), 20 );
 
 		$query = new \WP_Query(
@@ -280,11 +311,7 @@ class ToolExecutor {
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_site_info( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'read' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
+	private function get_site_info( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
 		return [
 			'name'         => \get_bloginfo( 'name' ),
 			'description'  => \get_bloginfo( 'description' ),
@@ -374,10 +401,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function plan_update( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => 'A valid post_id is required.' ];
@@ -442,10 +465,6 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function submit_post_content( array $args, int $user_id ): array {
-		if ( ! \user_can( $user_id, 'edit_posts' ) ) {
-			return [ 'error' => 'Insufficient permissions.' ];
-		}
-
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => 'A valid post_id is required.' ];
@@ -526,8 +545,8 @@ class ToolExecutor {
 	/**
 	 * A fingerprint of what an update plan would overwrite: the post's title and body.
 	 *
-	 * @since NEXT_VERSION
-	 * @param object $post The post (a WP_Post): needs post_title and post_content.
+	 * @since 2.4.0
+	 * @param \WP_Post|object $post The post (a WP_Post, or any object with post_title and post_content).
 	 * @return string
 	 */
 	public static function post_version( object $post ): string {
@@ -540,7 +559,7 @@ class ToolExecutor {
 	 * Used when the user stops a Chat turn between plan_update and submit_post_content:
 	 * no plan is created, so the draft must not linger for the next turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $user_id WordPress user ID who owns the draft.
 	 * @return void
 	 */
@@ -658,7 +677,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
-	 * @since NEXT_VERSION Accepts the `describe_image` argument; the result adds `skipped`
+	 * @since 2.4.0 Accepts the `describe_image` argument; the result adds `skipped`
 	 *                     (fields not saved, with a reason code) and `alt_text_source`. No longer
 	 *                     adds the token count to the local credit counter.
 	 * @param array<string,mixed> $args    Tool arguments from the AI provider.

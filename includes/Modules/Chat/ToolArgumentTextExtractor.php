@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * returned piece is valid UTF-8. Only the top-level key counts: a nested object with a
  * key of the same name is skipped, as are all other fields.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ToolArgumentTextExtractor {
 
 	/**
 	 * Tools whose field is shown as reply text while it streams.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const DISPLAY_FIELDS = [
 		'chat_response' => 'message',
@@ -39,7 +39,7 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * Tools whose field is only counted in words, for `step.progress`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const PROGRESS_FIELDS = [
 		'submit_post_content' => 'content',
@@ -130,7 +130,7 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $field Top-level key whose string value is extracted.
 	 */
 	public function __construct( private readonly string $field ) {}
@@ -138,7 +138,7 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * The field to extract for a tool, or null when the tool streams nothing worth showing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $tool Tool name.
 	 * @return string|null
 	 */
@@ -149,7 +149,7 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * Whether a tool's field is shown as reply text (rather than only counted).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $tool Tool name.
 	 * @return bool
 	 */
@@ -160,7 +160,7 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * Feed the next fragment of the arguments JSON.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $fragment Raw JSON fragment.
 	 * @return string Newly decoded text of the field (valid UTF-8; may be empty).
 	 */
@@ -176,7 +176,7 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * Words counted in the field so far.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return int
 	 */
 	public function words(): int {
@@ -406,7 +406,7 @@ final class ToolArgumentTextExtractor {
 	 * Done by hand because `mb_chr()` needs the mbstring extension, which
 	 * WordPress only polyfills from 7.1.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int $cp Code point (0 to 0x10FFFF, not a surrogate).
 	 * @return string UTF-8 bytes.
 	 */

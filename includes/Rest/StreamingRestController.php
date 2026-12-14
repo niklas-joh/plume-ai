@@ -19,21 +19,21 @@ use Plume\Core\RestApi;
  *   POST /plume/v1/runs/{run_id}/stop      — stop a run the caller owns
  *   POST /plume/v1/streaming-capability    — record the browser's streaming verdict
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 class StreamingRestController {
 
 	/**
 	 * Lower-case UUID v4, as wp_generate_uuid4() returns it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const RUN_ID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 	/**
 	 * Register both routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -79,7 +79,7 @@ class StreamingRestController {
 	/**
 	 * Logged-in users who can edit posts; Stop additionally checks the run's owner.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool|\WP_Error
 	 */
 	public function check_permission(): bool|\WP_Error {
@@ -96,7 +96,7 @@ class StreamingRestController {
 	/**
 	 * Ask a running turn to stop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Request with the `run_id` route parameter.
 	 * @return \WP_REST_Response 200 `{ stopped: true }`; 404 for an unknown, expired, finished
 	 *                           or someone else's run (the same answer for all four).
@@ -122,7 +122,7 @@ class StreamingRestController {
 	/**
 	 * Store one conclusive streaming verdict.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param \WP_REST_Request $request Request with `verdict`.
 	 * @return \WP_REST_Response 200 with the client view (see StreamingCapability::for_client()).
 	 */

@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * providers and sets one up, so all Plume does is link to it, and only where the person
  * is actually stuck.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class ProviderPrompt {
 
@@ -56,7 +56,7 @@ final class ProviderPrompt {
 	 * five minutes, so this adds no provider request of its own. It is asked last, so a
 	 * person who cannot use the link never triggers it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param ProviderFactory $factory Factory that resolves the image route.
 	 * @return array{automatic: bool, show: bool, url: string} `url` is '' unless `show`.
 	 */

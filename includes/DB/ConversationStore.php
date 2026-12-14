@@ -50,7 +50,7 @@ class ConversationStore {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$meta`; retries without it when that insert fails.
-	 * @since NEXT_VERSION Accepts `$usage`, written only once the usage columns exist.
+	 * @since 2.4.0 Accepts `$usage`, written only once the usage columns exist.
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
 	 * @param string $content         Message text; HTML-sanitised via wp_kses_post before storage.
@@ -122,7 +122,7 @@ class ConversationStore {
 	 *
 	 * The format of each column comes from its name, so the row and its formats cannot drift apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string, int|string> $row Column => value.
 	 * @return int|false Rows inserted, or false on failure.
 	 */
@@ -142,7 +142,7 @@ class ConversationStore {
 	 * Assumes the English MySQL/MariaDB message; on another error language the backstop does
 	 * not fire, and the version guard in add_message() is the protection that matters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string   $error   Value of $wpdb->last_error.
 	 * @param string[] $columns Column names to look for.
 	 * @return bool
@@ -252,7 +252,7 @@ class ConversationStore {
 	 * List conversations belonging to a user, newest first.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts $post_id to list only that post's conversations.
+	 * @since 2.4.0 Accepts $post_id to list only that post's conversations.
 	 * @param int $user_id WordPress user ID.
 	 * @param int $limit   Maximum rows to return; defaults to 50.
 	 * @param int $post_id Only conversations started for this post; 0 lists all.

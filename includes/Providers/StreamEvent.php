@@ -19,35 +19,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A value object rather than a loose array so that callers can switch on `kind`
  * and static analysis can check the properties they read.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class StreamEvent {
 
 	/**
 	 * A fragment of the reply text, in `text`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TEXT_DELTA = 'text_delta';
 
 	/**
 	 * A tool call has started: `index`, `id` and `name` are set.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TOOL_START = 'tool_start';
 
 	/**
 	 * A fragment of a tool call's JSON arguments, in `text`, for the call at `index`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TOOL_ARGS_DELTA = 'tool_args_delta';
 
 	/**
 	 * Token usage as last reported by the provider, in `usage` (provider-native keys).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const USAGE = 'usage';
 
@@ -73,7 +73,7 @@ final class StreamEvent {
 	/**
 	 * A reply text fragment.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $text Text fragment.
 	 * @return self
 	 */
@@ -84,7 +84,7 @@ final class StreamEvent {
 	/**
 	 * The start of a tool call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $index Tool call index within the response.
 	 * @param string $id    Tool call ID ('' when the provider sends none).
 	 * @param string $name  Tool name.
@@ -97,7 +97,7 @@ final class StreamEvent {
 	/**
 	 * A fragment of a tool call's JSON arguments.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param int    $index    Tool call index within the response.
 	 * @param string $fragment Raw JSON fragment (not valid JSON on its own).
 	 * @return self
@@ -109,7 +109,7 @@ final class StreamEvent {
 	/**
 	 * Token usage as reported so far.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array<string, mixed> $usage Provider-native usage counts.
 	 * @return self
 	 */

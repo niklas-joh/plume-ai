@@ -18,7 +18,7 @@ use Plume\Providers\StreamEvent;
 /**
  * Assembles `chat.completion.chunk` frames into the non-streaming `chat.completion` body.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class OpenAIStreamAssembler implements StreamAssembler {
 
@@ -88,7 +88,7 @@ final class OpenAIStreamAssembler implements StreamAssembler {
 	/**
 	 * Apply one SSE event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array    $frame SSE event (`event`, `data`, `id`).
 	 * @param callable $emit  Receives each StreamEvent.
 	 * @return void
@@ -128,7 +128,7 @@ final class OpenAIStreamAssembler implements StreamAssembler {
 	/**
 	 * The `chat.completion` body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array
 	 */
 	public function final_body(): array {
@@ -160,7 +160,7 @@ final class OpenAIStreamAssembler implements StreamAssembler {
 	/**
 	 * The error frame, if one arrived.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{message: string, status: int, raw: array}|null
 	 */
 	public function has_error(): ?array {
@@ -178,7 +178,7 @@ final class OpenAIStreamAssembler implements StreamAssembler {
 	/**
 	 * Whether a chunk has been accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function committed(): bool {

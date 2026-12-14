@@ -18,7 +18,7 @@ use Plume\Providers\StreamEvent;
 /**
  * Assembles `/api/chat` stream objects into the non-streaming response object.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class OllamaStreamAssembler implements StreamAssembler {
 
@@ -60,7 +60,7 @@ final class OllamaStreamAssembler implements StreamAssembler {
 	/**
 	 * Apply one NDJSON object.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param array    $frame Decoded object.
 	 * @param callable $emit  Receives each StreamEvent.
 	 * @return void
@@ -99,7 +99,7 @@ final class OllamaStreamAssembler implements StreamAssembler {
 	 *
 	 * Before `done` (a stopped stream) it carries the last model and zero counts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array
 	 */
 	public function final_body(): array {
@@ -119,7 +119,7 @@ final class OllamaStreamAssembler implements StreamAssembler {
 	/**
 	 * The error object, if one arrived.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return array{message: string, status: int, raw: array}|null
 	 */
 	public function has_error(): ?array {
@@ -136,7 +136,7 @@ final class OllamaStreamAssembler implements StreamAssembler {
 	/**
 	 * Whether a stream object has been accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function committed(): bool {

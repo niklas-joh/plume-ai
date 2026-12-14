@@ -53,7 +53,7 @@ class EditorModule {
 		/**
 		 * Filters whether Ask Plume appears in the block toolbar.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.4.0
 		 *
 		 * @param bool $enabled Whether the toolbar button is shown. Default true.
 		 */

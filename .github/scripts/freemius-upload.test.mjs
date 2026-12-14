@@ -21,8 +21,11 @@ const SCRIPT = join(
 );
 const TOKEN = 'tok_SECRET_VALUE_1234567890';
 
-const FS_CLASS = ( id = '47394' ) =>
-	`<?php\nclass Freemius {\n\tpublic const PRODUCT_ID = '${ id }';\n\tpublic const PUBLIC_KEY = 'pk_13a5ffff46c6804c7d02f772f9eeb';\n}\n`;
+const FS_CLASS = (
+	id = '47394',
+	call = "fs_dynamic_init(\n\t\t[\n\t\t\t'id' => '47394',\n\t\t]\n\t);"
+) =>
+	`<?php\nclass Freemius {\n\tpublic const PRODUCT_ID = '${ id }';\n\tpublic const PUBLIC_KEY = 'pk_13a5ffff46c6804c7d02f772f9eeb';\n\t${ call }\n}\n`;
 
 // Builds a zip like bin/build-pro.sh does. Options break one thing at a time.
 function makeZip(
@@ -34,6 +37,7 @@ function makeZip(
 		extra = {},
 		sdk = true,
 		rootDir = 'plume-pro',
+		call,
 	} = {}
 ) {
 	const src = join( dir, 'src' );
@@ -45,7 +49,7 @@ function makeZip(
 	);
 	writeFileSync(
 		join( root, 'includes/Licensing/Freemius.php' ),
-		FS_CLASS( id )
+		FS_CLASS( id, call )
 	);
 	if ( sdk ) {
 		mkdirSync( join( root, 'vendor/freemius/wordpress-sdk' ), {
@@ -346,6 +350,11 @@ test( 'refuses a zip that is not what the build makes, before any call', () => {
 		[ { header: '' }, /plugin header says nothing/ ],
 		[ { id: '12345' }, /product id 47394/ ],
 		[ { sdk: false }, /SDK is missing/ ],
+		// Freemius rejects a zip whose init call is not given its settings array in place.
+		[
+			{ call: 'fs_dynamic_init( self::config() );' },
+			/settings array written directly/,
+		],
 		[
 			{
 				extra: {
@@ -435,6 +444,9 @@ test( 'treats a matching version with no release mode as already uploaded', () =
 	const dir = setup( { list: { tags: [ { id: 5, version: '2.3.0' } ] } } );
 	const r = run( dir, makeZip( dir ) );
 	assert.equal( r.status, 0, r.all );
-	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'POST' ) ) );
+	assert.deepEqual(
+		r.calls.map( ( c ) => c.split( ' ' )[ 0 ] ),
+		[ 'GET' ]
+	);
 	assert.match( r.all, /already on Freemius \(release mode: unknown\)/ );
 } );

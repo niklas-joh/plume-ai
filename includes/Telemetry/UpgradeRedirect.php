@@ -38,7 +38,7 @@ final class UpgradeRedirect {
 	 * Plans with a checkout URL.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Only 'pro', the Plume Pro add-on, is left.
+	 * @since 2.4.0 Only 'pro', the Plume Pro add-on, is left.
 	 * @var string[]
 	 */
 	public const PLANS = [ 'pro' ];

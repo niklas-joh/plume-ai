@@ -70,7 +70,7 @@ class SiteRegistration {
 	 * 'site_blocked', the Worker's refusal in plume-proxy/src/blocklist.ts.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION Added site_blocked.
+	 * @since 2.4.0 Added site_blocked.
 	 * @var string[]
 	 */
 	public const PERMANENT_VERIFICATION_REASONS = [
@@ -108,7 +108,7 @@ class SiteRegistration {
 	 *
 	 * Shared by LicenceLink and TierSync so the error code and message cannot drift apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return WP_Error
 	 */
 	public static function not_registered_error(): WP_Error {
@@ -151,7 +151,7 @@ class SiteRegistration {
 	 * registered afterwards (for example an add-on that links a licence to the site
 	 * token). Respects the same backoff, so repeated calls never hammer the Worker.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {

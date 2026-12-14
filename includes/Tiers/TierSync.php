@@ -25,14 +25,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * its tier back from `/v1/config` now and then. That endpoint also serves the model
  * catalogue and credit limits, so this is never a licence-check-only call.
  *
- * @since NEXT_VERSION
+ * @since 2.4.0
  */
 final class TierSync {
 
 	/**
 	 * Transient that holds back the screen-load sync for a day after a successful sync.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const TRANSIENT = 'plume_tier_synced';
 
@@ -40,7 +40,7 @@ final class TierSync {
 	 * Transient that holds back the screen-load sync for an hour after a failed sync,
 	 * so an unreachable Worker is not asked again on every Plume screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 */
 	public const FAILURE_TRANSIENT = 'plume_tier_sync_failed';
 
@@ -50,7 +50,7 @@ final class TierSync {
 	 * Deliberately not on `init`, the front end or a cron event: the site only talks to
 	 * the Worker when an admin is actually using Plume (WordPress.org guideline 7).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -60,7 +60,7 @@ final class TierSync {
 	/**
 	 * Sync once a day when a Plume admin screen loads on a registered site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param object|null $screen The screen being loaded (a WP_Screen).
 	 * @return void
 	 */
@@ -85,7 +85,7 @@ final class TierSync {
 	 * The part before `_page_` comes from the translated menu title, so only the end of
 	 * the id is checked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @param string $screen_id Screen id from WP_Screen::$id.
 	 * @return bool True for a Plume screen.
 	 */
@@ -101,7 +101,7 @@ final class TierSync {
 	 * signature does not verify resolves to 'free' locally, so when the Worker confirms
 	 * the stored tier its signature is written again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return string|WP_Error The tier the site now holds, or an error when the site is
 	 *                         not registered or the Worker gave no usable answer.
 	 */
@@ -140,7 +140,7 @@ final class TierSync {
 	/**
 	 * Drop the per-tier caches that were filled under the previous tier.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.4.0
 	 * @return void
 	 */
 	private static function flush_tier_caches(): void {

@@ -314,9 +314,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 							<SelectControl
 								label={ row.label }
 								help={ row.description }
-								value={
-									permissionModes[ row.action ]
-								}
+								value={ permissionModes[ row.action ] }
 								options={ PERMISSION_MODES }
 								__next40pxDefaultSize
 								onChange={ ( mode ) =>

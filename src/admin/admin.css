@@ -923,6 +923,10 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 /* Section */
+.plume-permission-row {
+	margin-bottom: 1rem;
+}
+
 .plume-settings-section {
 	display: flex;
 	flex-direction: column;

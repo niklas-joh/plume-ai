@@ -389,6 +389,7 @@ describe( 'PlanCard Always allow', () => {
 			post_id: 7,
 			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
 			status: 'draft',
+			permissions: { create_post: 'allow' },
 		} );
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
@@ -453,6 +454,28 @@ describe( 'PlanCard Always allow', () => {
 		} );
 
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.always_allow ).toBeUndefined();
+		expect( container.textContent ).not.toContain( 'without asking' );
+	} );
+
+	it( 'does not claim a change the server did not confirm', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
+			status: 'draft',
+		} );
+		await act( async () => {
+			root.render(
+				<PlanCard
+					plan={ { ...plan, can_always_allow: true } }
+					onDismiss={ () => {} }
+				/>
+			);
+		} );
+		await act( async () => {
+			button( 'Always allow' ).click();
+		} );
+
+		expect( container.textContent ).toContain( 'Post created.' );
 		expect( container.textContent ).not.toContain( 'without asking' );
 	} );
 } );

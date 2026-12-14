@@ -404,6 +404,71 @@ describe( 'FeaturesTab', () => {
 			).toEqual( [ 'Never', 'Always ask', 'Approve all' ] );
 		} );
 
+		it( 'stays on screen after the settings screen merges a saved change into its settings', async () => {
+			// SettingsApp does { ...prev, ...patch }, so tool_permissions becomes the patch.
+			function Screen() {
+				const [ settings, setSettings ] = React.useState( {
+					tool_permissions: rows,
+				} );
+				const saveSettings = ( patch ) => {
+					setSettings( ( prev ) => ( { ...prev, ...patch } ) );
+					return Promise.resolve( true );
+				};
+				return (
+					<FeaturesTab
+						settings={ settings }
+						saveSettings={ saveSettings }
+					/>
+				);
+			}
+			await act( async () => {
+				root.render( <Screen /> );
+			} );
+			const change = async ( index, value ) => {
+				const select = container.querySelectorAll(
+					'.plume-permission-row select'
+				)[ index ];
+				await act( async () => {
+					select.value = value;
+					select.dispatchEvent(
+						new window.Event( 'change', { bubbles: true } )
+					);
+				} );
+			};
+			await change( 0, 'never' );
+			await change( 1, 'ask' );
+
+			const selects = container.querySelectorAll(
+				'.plume-permission-row select'
+			);
+			expect( selects.length ).toBe( 2 );
+			expect( selects[ 0 ].value ).toBe( 'never' );
+			expect( selects[ 1 ].value ).toBe( 'ask' );
+		} );
+
+		it( 'puts the old choice back when the save fails', async () => {
+			const saveSettings = jest.fn().mockResolvedValue( false );
+			await act( async () => {
+				root.render(
+					<FeaturesTab
+						settings={ { tool_permissions: rows } }
+						saveSettings={ saveSettings }
+					/>
+				);
+			} );
+			const select = container.querySelector(
+				'.plume-permission-row select'
+			);
+			await act( async () => {
+				select.value = 'never';
+				select.dispatchEvent(
+					new window.Event( 'change', { bubbles: true } )
+				);
+			} );
+
+			expect( select.value ).toBe( 'ask' );
+		} );
+
 		it( 'saves only the action that was changed', async () => {
 			const saveSettings = jest.fn();
 			await act( async () => {

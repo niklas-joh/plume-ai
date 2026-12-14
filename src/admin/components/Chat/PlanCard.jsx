@@ -112,7 +112,8 @@ export default function PlanCard( { plan, onDismiss } ) {
 			setEditUrl( result.edit_url );
 			setPostId( result.post_id );
 			setResultStatus( result.status ?? null );
-			setAllowedAlways( alwaysAllow );
+			// Only say so when the server confirms it changed the list.
+			setAllowedAlways( alwaysAllow && !! result.permissions );
 		} catch ( err ) {
 			setError(
 				err?.message ??

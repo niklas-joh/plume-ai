@@ -111,15 +111,14 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 		settings?.share_usage_stats ?? true
 	);
 	// One row per action the site can allow or forbid. Only administrators are sent the list.
+	// Read once: the settings screen merges a saved patch into `settings`, which would replace
+	// this list with the patch, so the rows are kept here and the choices follow in state.
+	const [ permissionRows ] = useState( settings?.tool_permissions ?? [] );
 	const [ permissionModes, setPermissionModes ] = useState( () =>
 		Object.fromEntries(
-			( settings?.tool_permissions ?? [] ).map( ( row ) => [
-				row.action,
-				row.mode,
-			] )
+			permissionRows.map( ( row ) => [ row.action, row.mode ] )
 		)
 	);
-
 	function handleToggle( slug ) {
 		const isEnabled = enabledModules.includes( slug );
 		const updatedArray = isEnabled
@@ -142,12 +141,27 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 		saveSettings( { enable_write_tools: val } );
 	}
 
-	function handlePermissionChange( action, mode ) {
+	/**
+	 * Save one action's mode, and put the old choice back if the save fails.
+	 *
+	 * @param {string} action Action id, such as create_post.
+	 * @param {string} mode   never, ask or allow.
+	 */
+	async function handlePermissionChange( action, mode ) {
+		const previous = permissionModes[ action ];
 		setPermissionModes( ( current ) => ( {
 			...current,
 			[ action ]: mode,
 		} ) );
-		saveSettings( { tool_permissions: { [ action ]: mode } } );
+		const saved = await saveSettings( {
+			tool_permissions: { [ action ]: mode },
+		} );
+		if ( saved === false ) {
+			setPermissionModes( ( current ) => ( {
+				...current,
+				[ action ]: previous,
+			} ) );
+		}
 	}
 
 	function handleShareUsageStatsChange( val ) {
@@ -267,7 +281,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 				</div>
 			</section>
 
-			{ ( settings?.tool_permissions ?? [] ).length > 0 && (
+			{ permissionRows.length > 0 && (
 				<section className="plume-settings-section">
 					<div className="plume-settings-section-header">
 						<h3 className="plume-settings-section-title">
@@ -282,18 +296,17 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 						{ ! enableWriteTools && (
 							<p className="plume-settings-section-desc">
 								{ __(
-									'Write tools are switched off above, so the assistant makes no changes whatever you choose here.',
+									'Changes by the assistant are switched off above, so your choices here have no effect.',
 									'plume'
 								) }
 							</p>
 						) }
 					</div>
 
-					{ settings.tool_permissions.map( ( row ) => (
+					{ permissionRows.map( ( row ) => (
 						<div
 							key={ row.action }
 							className="plume-permission-row"
-							style={ { marginBottom: '1rem' } }
 						>
 							<SelectControl
 								label={ row.label }
@@ -302,6 +315,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 									permissionModes[ row.action ] ?? row.mode
 								}
 								options={ PERMISSION_MODES }
+								__next40pxDefaultSize
 								onChange={ ( mode ) =>
 									handlePermissionChange( row.action, mode )
 								}

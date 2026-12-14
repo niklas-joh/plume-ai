@@ -223,8 +223,9 @@ export function sanitiseToolChoiceModels( value: unknown ): string[] {
 /**
  * Load model config from USAGE_KV (`config:models`).
  * Falls back to compiled defaults if the key is absent or unparseable.
- * `tier_models`, `model_token_weight` and `enabled_providers` can each be
- * overridden independently.
+ * `tier_models`, `model_token_weight`, `enabled_providers`,
+ * `force_tool_choice` and `tool_choice_models` can each be overridden
+ * independently.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.

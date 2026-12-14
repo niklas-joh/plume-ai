@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Core;
 
+use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -79,6 +80,7 @@ final class Plugin {
 		}
 
 		PrivacyPolicy::register();
+		ManagedLink::register();
 	}
 
 	/**

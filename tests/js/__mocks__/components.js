@@ -29,19 +29,27 @@ module.exports = {
 			? React.createElement( React.Fragment, null, input, React.createElement( 'p', null, help ) )
 			: input;
 	},
-	TabPanel: ( { children, tabs, className } ) =>
-		React.createElement(
+	// Shows the first tab, and the tab that was clicked after that, as the real panel does.
+	TabPanel: ( { children, tabs, className } ) => {
+		const [ active, setActive ] = React.useState( tabs[ 0 ].name );
+		const current = tabs.find( ( tab ) => tab.name === active ) ?? tabs[ 0 ];
+		return React.createElement(
 			'div',
 			{ className },
 			tabs.map( ( tab ) =>
 				React.createElement(
 					'button',
-					{ key: tab.name, role: 'tab' },
+					{
+						key: tab.name,
+						role: 'tab',
+						onClick: () => setActive( tab.name ),
+					},
 					tab.title
 				)
 			),
-			children( tabs[ 0 ] )
-		),
+			children( current )
+		);
+	},
 	Notice: ( { children, status, isDismissible, onRemove } ) =>
 		React.createElement( 'div', { role: 'alert', 'data-status': status }, children ),
 	ToggleControl: ( { label, help, checked, onChange, disabled } ) =>

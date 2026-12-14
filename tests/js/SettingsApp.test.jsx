@@ -86,3 +86,70 @@ describe( 'SettingsApp — loading settings', () => {
 		expect( container.querySelector( '.plume-settings-title' ) ).toBeNull();
 	} );
 } );
+
+describe( 'SettingsApp — permission list across tabs', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+	} );
+
+	const tab = ( name ) =>
+		Array.from( container.querySelectorAll( '[role="tab"]' ) ).find( ( t ) =>
+			t.textContent.includes( name )
+		);
+
+	it( 'keeps the list, with the saved choice, when the user leaves the Features tab and comes back', async () => {
+		apiFetch.mockImplementation( ( { method } ) =>
+			Promise.resolve(
+				'POST' === method
+					? {}
+					: {
+							api_keys: {},
+							enable_write_tools: true,
+							tool_permissions: [
+								{
+									action: 'create_post',
+									label: 'Create posts and pages',
+									description: 'Add a new post.',
+									mode: 'ask',
+								},
+							],
+						}
+			)
+		);
+		await act( async () => {
+			root.render( <SettingsApp /> );
+		} );
+		await act( async () => {
+			tab( 'Features' ).click();
+		} );
+		const select = container.querySelector( '.plume-permission-row select' );
+		await act( async () => {
+			select.value = 'never';
+			select.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+		} );
+		await act( async () => {
+			tab( 'Providers' ).click();
+		} );
+		await act( async () => {
+			tab( 'Features' ).click();
+		} );
+
+		const again = container.querySelector( '.plume-permission-row select' );
+		expect( again ).not.toBeNull();
+		expect( again.value ).toBe( 'never' );
+	} );
+} );
+

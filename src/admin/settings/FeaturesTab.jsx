@@ -111,9 +111,12 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 		settings?.share_usage_stats ?? true
 	);
 	// One row per action the site can allow or forbid. Only administrators are sent the list.
-	// Read once: the settings screen merges a saved patch into `settings`, which would replace
-	// this list with the patch, so the rows are kept here and the choices follow in state.
-	const [ permissionRows ] = useState( settings?.tool_permissions ?? [] );
+	// Read once and kept here, so the choices follow in state as they are changed.
+	const [ permissionRows ] = useState( () =>
+		Array.isArray( settings?.tool_permissions )
+			? settings.tool_permissions
+			: []
+	);
 	const [ permissionModes, setPermissionModes ] = useState( () =>
 		Object.fromEntries(
 			permissionRows.map( ( row ) => [ row.action, row.mode ] )

@@ -47,6 +47,14 @@ class ToolRegistry {
 	public const UNAVAILABLE_MODULE_OFF = 'module_off';
 
 	/**
+	 * Reason code: the site's permission list says the assistant may never do what the tool does.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const UNAVAILABLE_PERMISSION_NEVER = 'permission_never';
+
+	/**
 	 * Shared lead sentence steering content tools away from unrequested hyperlinks.
 	 *
 	 * Kept as one constant so the plan_post and submit_post_content schemas stay
@@ -165,7 +173,7 @@ class ToolRegistry {
 	 * @param ToolDefinition                  $tool          Tool to check.
 	 * @param bool|null                       $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
 	 * @param \Plume\Core\ModuleRegistry|null $modules       Module registry, created when null. Passed for the same reason.
-	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_MODULE_OFF, or null when available.
+	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_MODULE_OFF, UNAVAILABLE_PERMISSION_NEVER, or null when available.
 	 */
 	public function unavailable_reason( ToolDefinition $tool, ?bool $write_enabled = null, ?\Plume\Core\ModuleRegistry $modules = null ): ?string {
 		$write_enabled ??= $this->write_tools_enabled();
@@ -178,6 +186,10 @@ class ToolRegistry {
 			if ( ! $modules->is_enabled( self::TOOL_MODULES[ $tool->name ] ) ) {
 				return self::UNAVAILABLE_MODULE_OFF;
 			}
+		}
+
+		if ( null !== $tool->action && ToolPermissions::MODE_NEVER === ToolPermissions::mode( $tool->action ) ) {
+			return self::UNAVAILABLE_PERMISSION_NEVER;
 		}
 
 		return null;
@@ -331,6 +343,7 @@ class ToolRegistry {
 			],
 			capability:          'edit_posts',
 			requires_write_tools: true,
+			action:              ToolPermissions::CREATE_POST,
 		);
 
 		$this->tools[] = new ToolDefinition(
@@ -370,6 +383,7 @@ class ToolRegistry {
 			],
 			capability:          'edit_posts',
 			requires_write_tools: true,
+			action:              ToolPermissions::UPDATE_POST,
 		);
 
 		$this->tools[] = new ToolDefinition(
@@ -391,6 +405,7 @@ class ToolRegistry {
 			],
 			capability:          'edit_posts',
 			requires_write_tools: true,
+			action:              ToolPermissions::UPDATE_POST,
 		);
 
 		$this->tools[] = new ToolDefinition(

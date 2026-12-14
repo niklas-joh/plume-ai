@@ -116,9 +116,10 @@ class ToolGate {
 			return $this->refuse(
 				self::CODE_TOOL_UNAVAILABLE,
 				match ( $unavailable ) {
-					ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF => \__( 'Writing is switched off on this site, so this tool is not available.', 'plume' ),
-					ToolRegistry::UNAVAILABLE_MODULE_OFF      => \__( 'This tool is switched off on this site.', 'plume' ),
-					default                                   => throw new \UnexpectedValueException( 'Unknown unavailable reason: ' . \esc_html( $unavailable ) ),
+					ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF  => \__( 'Writing is switched off on this site, so this tool is not available.', 'plume' ),
+					ToolRegistry::UNAVAILABLE_MODULE_OFF       => \__( 'This tool is switched off on this site.', 'plume' ),
+					ToolRegistry::UNAVAILABLE_PERMISSION_NEVER => \__( 'The site owner has switched this action off in the Plume settings, so it is not available. Tell the user and do not try again.', 'plume' ),
+					default                                    => throw new \UnexpectedValueException( 'Unknown unavailable reason: ' . \esc_html( $unavailable ) ),
 				}
 			);
 		}

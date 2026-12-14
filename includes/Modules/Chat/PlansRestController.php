@@ -15,8 +15,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
+use Plume\Tools\PlanApplier;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolExecutor;
 
 /**
@@ -32,6 +34,14 @@ use Plume\Tools\ToolExecutor;
 class PlansRestController {
 
 	/**
+	 * Applies a plan to the site, shared with the assistant's approve-all path.
+	 *
+	 * @since NEXT_VERSION
+	 * @var PlanApplier
+	 */
+	private PlanApplier $applier;
+
+	/**
 	 * Inject dependencies for plan execution.
 	 *
 	 * @since 1.8.0
@@ -39,8 +49,10 @@ class PlansRestController {
 	 * @param PostWriter $post_writer PostWriter service for create/update operations.
 	 */
 	public function __construct(
-		private PostWriter $post_writer,
-	) {}
+		PostWriter $post_writer,
+	) {
+		$this->applier = new PlanApplier( $post_writer );
+	}
 
 	/**
 	 * Register the /plans REST route.
@@ -88,6 +100,11 @@ class PlansRestController {
 					'status'      => [
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
+					],
+					// Set this kind of change to "approve all" in the site's permission list (administrators only).
+					'always_allow' => [
+						'type'    => 'boolean',
+						'default' => false,
 					],
 					// Local date and time in the site's time zone; read only with status 'future'.
 					'post_date'   => [
@@ -137,13 +154,8 @@ class PlansRestController {
 			);
 		}
 
-		$stale = $this->stale_plan_error( $plan );
-		if ( null !== $stale ) {
-			return $stale;
-		}
-
 		// Merge request-body overrides so users can edit the plan before confirming.
-		// 'outline'/'content' are only meaningful for create plans; they are harmlessly ignored by plan_to_tool_args for update plans.
+		// 'outline'/'content' are only meaningful for create plans; they are harmlessly ignored by PlanApplier for update plans.
 		foreach ( [ 'title', 'outline', 'content', 'changes', 'new_content', 'new_title' ] as $field ) {
 			$val = $request->get_param( $field );
 			if ( null !== $val ) {
@@ -164,16 +176,14 @@ class PlansRestController {
 			$plan['post_date'] = $date_override;
 		}
 
-		$args   = $this->plan_to_tool_args( $plan );
-		$result = 'update' === ( $plan['plan_type'] ?? 'create' )
-			? $this->post_writer->update( $args, $user_id )
-			: $this->post_writer->create( $args, $user_id );
+		$result = $this->applier->apply( $plan, $user_id );
 
 		if ( isset( $result['error'] ) ) {
 			return new \WP_Error(
-				'plan_execution_failed',
+				$result['code'],
 				$result['error'],
-				[ 'status' => 422 ]
+				// A plan that cannot be applied is 422. One whose post moved on is a conflict, 409.
+				[ 'status' => PlanApplier::CODE_FAILED === $result['code'] ? 422 : 409 ]
 			);
 		}
 
@@ -183,14 +193,22 @@ class PlansRestController {
 		$action = 'update' === ( $plan['plan_type'] ?? 'create' ) ? ChatPostActions::POST_UPDATED : ChatPostActions::POST_CREATED;
 		ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'] );
 
-		return new \WP_REST_Response(
-			[
-				'post_id'  => $result['post_id'],
-				'edit_url' => \get_edit_post_link( $result['post_id'], 'raw' ),
-				'status'   => $result['status'] ?? $plan['post_status'] ?? 'draft',
-			],
-			200
-		);
+		$response = [
+			'post_id'  => $result['post_id'],
+			'edit_url' => \get_edit_post_link( $result['post_id'], 'raw' ),
+			'status'   => $result['status'] ?? $plan['post_status'] ?? 'draft',
+		];
+
+		// Only after the change went through, so a refused plan never changes the list. The
+		// permission callback has already checked that this user may change it.
+		if ( true === (bool) $request->get_param( 'always_allow' ) ) {
+			foreach ( ToolPermissions::actions_for_plan( $plan ) as $action ) {
+				ToolPermissions::set( $action, ToolPermissions::MODE_ALLOW );
+			}
+			$response['permissions'] = ToolPermissions::all();
+		}
+
+		return new \WP_REST_Response( $response, 200 );
 	}
 
 	/**
@@ -256,6 +274,10 @@ class PlansRestController {
 			return $coarse;
 		}
 
+		if ( true === (bool) $request->get_param( 'always_allow' ) && ! \current_user_can( 'manage_options' ) ) {
+			return $this->forbidden( 'rest_forbidden', \__( 'Only an administrator can change what the assistant may do without asking.', 'plume' ) );
+		}
+
 		$user_id = \get_current_user_id();
 		$plan    = \get_transient( ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) ) );
 		if ( ! is_array( $plan ) ) {
@@ -290,6 +312,11 @@ class PlansRestController {
 			}
 		}
 
+		// The site owner can switch publishing from chat off altogether; the card honours that too.
+		if ( \in_array( $status, ToolPermissions::PUBLIC_STATUSES, true ) && ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::PUBLISH_POST ) ) {
+			return $this->forbidden( 'rest_publish_switched_off', \__( 'Publishing and scheduling from chat is switched off in the Plume settings.', 'plume' ) );
+		}
+
 		// Scheduling makes the post public later, so it needs the publish capability too.
 		if ( \in_array( $status, [ 'publish', 'future' ], true ) ) {
 			// Reuse the create branch's lookup; only the update branch still needs to resolve.
@@ -312,44 +339,6 @@ class PlansRestController {
 		return new ConversationStore();
 	}
 
-	/**
-	 * Refuse an update plan whose post has changed since the plan was made.
-	 *
-	 * The rewrite replaces the whole body, so approving a plan built on an old version
-	 * would silently overwrite whatever was saved in between. The version is a hash of
-	 * the title and body, so a change to anything else (an SEO field the assistant just
-	 * wrote, for example) does not count. Plans staged before this check existed carry
-	 * no marker and are let through.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array $plan Stored plan.
-	 * @return \WP_Error|null Null when the plan may be applied.
-	 */
-	private function stale_plan_error( array $plan ): ?\WP_Error {
-		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['base_hash'] ) ) {
-			return null;
-		}
-
-		$post = \get_post( \absint( $plan['post_id'] ?? 0 ) );
-		if ( null === $post || 'trash' === $post->post_status ) {
-			return new \WP_Error(
-				'plan_post_gone',
-				\__( 'This post has been deleted since the plan was made. Ask the assistant again.', 'plume' ),
-				[ 'status' => 409 ]
-			);
-		}
-
-		if ( ToolExecutor::post_version( $post ) !== (string) $plan['base_hash'] ) {
-			return new \WP_Error(
-				'plan_stale',
-				\__( 'This post changed after the plan was made. Ask again to rebuild it on the latest version.', 'plume' ),
-				[ 'status' => 409 ]
-			);
-		}
-
-		return null;
-	}
-
 
 	// -------------------------------------------------------------------------
 	// Private helpers
@@ -365,49 +354,5 @@ class PlansRestController {
 	 */
 	private function forbidden( string $code, string $message ): \WP_Error {
 		return new \WP_Error( $code, $message, [ 'status' => 403 ] );
-	}
-
-	/**
-	 * Convert a stored plan array into tool-executor arguments.
-	 *
-	 * @since 1.8.0
-	 * @param array $plan Stored plan data from transient.
-	 * @return array
-	 */
-	private function plan_to_tool_args( array $plan ): array {
-		if ( 'update' === ( $plan['plan_type'] ?? 'create' ) ) {
-			$args = [
-				'post_id' => $plan['post_id'],
-				'content' => $plan['new_content'] ?? '',
-			];
-			if ( ! empty( $plan['new_title'] ) ) {
-				$args['title'] = $plan['new_title'];
-			}
-			if ( ! empty( $plan['post_status'] ) ) {
-				$args['status'] = $plan['post_status'];
-			}
-			if ( isset( $plan['post_date'] ) ) {
-				$args['post_date'] = $plan['post_date'];
-			}
-			if ( ! empty( $plan['meta_fields'] ) ) {
-				$args['meta_fields'] = $plan['meta_fields'];
-			}
-			return $args;
-		}
-
-		$args = [
-			'title'     => $plan['title'],
-			// Older pending plans stored before content became required only carry an outline.
-			'content'   => ! empty( $plan['content'] ) ? $plan['content'] : ( $plan['outline'] ?? '' ),
-			'status'    => $plan['post_status'] ?? 'draft',
-			'post_type' => $plan['post_type'] ?? 'post',
-		];
-		if ( isset( $plan['post_date'] ) ) {
-			$args['post_date'] = $plan['post_date'];
-		}
-		if ( ! empty( $plan['meta_fields'] ) ) {
-			$args['meta_fields'] = $plan['meta_fields'];
-		}
-		return $args;
 	}
 }

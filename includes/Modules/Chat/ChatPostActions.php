@@ -72,16 +72,30 @@ final class ChatPostActions {
 	/**
 	 * Map a finished tool call to the post action it completed, if any.
 	 *
-	 * Only generate_seo_meta changes a post inside the chat loop; plan tools only stage
-	 * a plan, whose own card or drawer is the next step. The `edit_post` check happens
-	 * in hydrate(), which every response goes through.
+	 * generate_seo_meta changes a post inside the chat loop. Plan tools normally only stage
+	 * a plan, whose own card or drawer is the next step, but when the site's permission
+	 * list lets the assistant apply the change itself the result has status 'applied' and
+	 * counts as a created or updated post. The `edit_post` check happens in hydrate(),
+	 * which every response goes through.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Maps an applied plan to post_created or post_updated.
 	 * @param string              $tool   Tool name.
 	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
 	 * @return array{action:string,post_id:int}|null The action, or null when the call changed no post.
 	 */
 	public static function from_tool_result( string $tool, array $result ): ?array {
+		if ( 'applied' === ( $result['status'] ?? '' ) && ! isset( $result['error'] ) ) {
+			$post_id = \absint( $result['post_id'] ?? 0 );
+			if ( 0 === $post_id ) {
+				return null;
+			}
+			return [
+				'action'  => 'update' === ( $result['plan_type'] ?? '' ) ? self::POST_UPDATED : self::POST_CREATED,
+				'post_id' => $post_id,
+			];
+		}
+
 		if ( 'generate_seo_meta' !== $tool || isset( $result['error'] ) ) {
 			return null;
 		}

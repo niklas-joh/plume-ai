@@ -34,11 +34,12 @@ class ToolExecutor {
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts the gate every call passes through; one is built from the registry when omitted.
-	 * @param ToolRegistry  $registry The tool registry instance.
-	 * @param ToolGate|null $gate     Gate that decides whether a call may run.
+	 * @since NEXT_VERSION Accepts the gate every call passes through and the plan applier; each is built from the registry when omitted.
+	 * @param ToolRegistry     $registry The tool registry instance.
+	 * @param ToolGate|null    $gate     Gate that decides whether a call may run.
+	 * @param PlanApplier|null $applier  Applies a plan when the site's permission list lets the assistant do so itself; built from the registry when omitted.
 	 */
-	public function __construct( private ToolRegistry $registry, ?ToolGate $gate = null ) {
+	public function __construct( private ToolRegistry $registry, ?ToolGate $gate = null, private ?PlanApplier $applier = null ) {
 		$this->gate = $gate ?? new ToolGate( $registry );
 	}
 
@@ -329,19 +330,23 @@ class ToolExecutor {
 			return [ 'error' => 'The full post content (content) is required.' ];
 		}
 
+		$requested = $this->clamp_plan_status(
+			\in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending' ], true ) ? $args['status'] ?? 'draft' : 'draft',
+			$post_type,
+			$user_id
+		);
+		$refusal   = $this->refuse_publish_if_never( $requested );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
 		$plan_data = [
 			'plan_type'   => 'create',
 			'title'       => $title,
 			'outline'     => \sanitize_textarea_field( $args['outline'] ?? '' ),
 			'content'     => $content,
 			'post_type'   => $post_type,
-			'post_status' => $this->clamp_plan_status(
-				\in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending' ], true )
-					? $args['status'] ?? 'draft'
-					: 'draft',
-				$post_type,
-				$user_id
-			),
+			'post_status' => $requested,
 		];
 
 		if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
@@ -392,6 +397,16 @@ class ToolExecutor {
 			return [ 'error' => 'A description of changes is required.' ];
 		}
 
+		$requested = $this->clamp_plan_status(
+			\in_array( $args['status'] ?? '', [ 'draft', 'publish', 'pending' ], true ) ? $args['status'] : '',
+			$post->post_type,
+			$user_id
+		);
+		$refusal   = $this->refuse_publish_if_never( $requested );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
 		$plan_data = [
 			'plan_type'   => 'update',
 			'post_id'     => $post_id,
@@ -399,13 +414,7 @@ class ToolExecutor {
 			// The version of the post the rewrite is built on. Approval refuses the plan if the post has changed since.
 			'base_hash'   => self::post_version( $post ),
 			'changes'     => $changes,
-			'post_status' => $this->clamp_plan_status(
-				\in_array( $args['status'] ?? '', [ 'draft', 'publish', 'pending' ], true )
-					? $args['status']
-					: '',
-				$post->post_type,
-				$user_id
-			),
+			'post_status' => $requested,
 		];
 
 		if ( ! empty( $args['new_title'] ) ) {
@@ -572,17 +581,72 @@ class ToolExecutor {
 	/**
 	 * Persist a plan as a user-scoped transient and return the populated data array.
 	 *
+	 * When the site's permission list says the assistant may make this kind of change
+	 * without asking, the plan is applied at once and the result has status 'applied'.
+	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Applies the plan itself when the permission list allows it.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
-	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval'.
+	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval', or the applied change with 'status' => 'applied'.
 	 */
 	private function store_plan( array $data, int $user_id ): array {
 		$id             = \substr( \wp_generate_uuid4(), 0, 8 );
 		$data['id']     = $id;
 		$data['status'] = 'pending_approval';
+		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
+		$data['can_always_allow'] = \user_can( $user_id, 'manage_options' );
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
-		return $data;
+
+		$action = 'update' === ( $data['plan_type'] ?? 'create' ) ? ToolPermissions::UPDATE_POST : ToolPermissions::CREATE_POST;
+		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::mode_for_change( $action, (string) ( $data['post_status'] ?? '' ) ) ) {
+			return $data;
+		}
+
+		// The site owner has let the assistant apply this kind of change itself. It goes through
+		// the same code as the approval button, so the same checks apply. If they refuse, the plan
+		// simply stays on the card for a person to decide.
+		$applied = $this->plan_applier()->apply( $data, $user_id );
+		if ( isset( $applied['error'] ) ) {
+			return $data;
+		}
+
+		\delete_transient( self::plan_transient_key( $user_id, $id ) );
+
+		return [
+			'id'        => $id,
+			'status'    => 'applied',
+			'plan_type' => $data['plan_type'] ?? 'create',
+			'post_id'   => (int) $applied['post_id'],
+			'title'     => $data['new_title'] ?? $data['title'] ?? '',
+		];
+	}
+
+	/**
+	 * Refuse a plan that would publish or schedule while the site's permission list says never.
+	 *
+	 * The tool stays available for drafts, so this is checked per call, on the status the model asked for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $status Status the plan would leave the post in, or '' when unchanged.
+	 * @return array|null ['error' => string] to hand back to the model, or null when the status is fine.
+	 */
+	private function refuse_publish_if_never( string $status ): ?array {
+		if ( \in_array( $status, ToolPermissions::PUBLIC_STATUSES, true ) && ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::PUBLISH_POST ) ) {
+			return [ 'error' => \__( 'The site owner has switched off publishing and scheduling from chat. Propose it as a draft instead and tell the user it can be published from the editor.', 'plume' ) ];
+		}
+		return null;
+	}
+
+	/**
+	 * The applier that turns a plan into a change, built on first use.
+	 *
+	 * @since NEXT_VERSION
+	 * @return PlanApplier
+	 */
+	private function plan_applier(): PlanApplier {
+		$this->applier ??= new PlanApplier( new PostWriter( $this->registry ) );
+		return $this->applier;
 	}
 
 	/**

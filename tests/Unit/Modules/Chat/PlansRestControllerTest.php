@@ -17,6 +17,8 @@ class PlansRestControllerTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		$this->post_writer = $this->createMock( PostWriter::class );
+		// The site's permission list is read when a plan is published; none saved means the defaults.
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => $default );
 	}
 
 	protected function tearDown(): void {

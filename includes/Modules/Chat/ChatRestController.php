@@ -647,6 +647,7 @@ class ChatRestController {
 		$iteration                = 0;
 		$final_response           = null;
 		$pending_plan             = null;
+		$applied_plan             = false;
 		$pending_plan_message     = '';
 		$tools_called             = [];
 		$post_actions             = [];
@@ -789,11 +790,16 @@ class ChatRestController {
 				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
 					$draft_staged = false;
+				} elseif ( 'applied' === $status ) {
+					// The site's permission list let the assistant make this change itself:
+					// there is no card, and the change shows as a post action on the reply.
+					$applied_plan = true;
+					$draft_staged = false;
 				}
 
 				// submit_post_content's own input has no `analysis` field — the one captured
 				// on plan_update's earlier awaiting_content call is deliberately preserved.
-				if ( in_array( $status, [ 'awaiting_content', 'pending_approval' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
+				if ( in_array( $status, [ 'awaiting_content', 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
 					$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
 				}
 			}
@@ -810,6 +816,14 @@ class ChatRestController {
 				$message        = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've prepared the changes for your review.", 'plume' );
+				$final_response = $response->with_text( $message );
+				break;
+			}
+
+			if ( $applied_plan ) {
+				$message        = '' !== $pending_plan_message
+					? $pending_plan_message
+					: __( "I've made the changes.", 'plume' );
 				$final_response = $response->with_text( $message );
 				break;
 			}

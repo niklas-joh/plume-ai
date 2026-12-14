@@ -225,8 +225,8 @@ final class ManagedLink {
 			return $result;
 		}
 
-		$linked = ! empty( $result['linked'] );
-		update_option( self::OPTION_STATUS, $linked ? 'linked' : self::clean_code( $result['reason'] ?? '' ), false );
+		$linked = $result['linked'];
+		update_option( self::OPTION_STATUS, $linked ? 'linked' : self::clean_code( $result['reason'] ), false );
 		set_transient( $linked ? self::TRANSIENT : self::FAILURE_TRANSIENT, 1, $linked ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
 		return $result;
 	}

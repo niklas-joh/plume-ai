@@ -126,9 +126,11 @@ The plugin can ask for a tool call on a chat that offers tools (`tool_choice: "a
 model cannot answer in plain text when it should stage a plan (#1132). The Worker passes that
 request upstream only when **both** of these hold, and drops it otherwise:
 
-- `force_tool_choice` in `config:models` is exactly `true`. **It is off by default**, so merging
-  and deploying this change alters nothing until it is switched on. Setting it to `false`, or
-  deleting the key, is the no-deploy kill switch.
+- Forced tool choice is switched on. **It is on by default, so there is nothing to set.** The
+  `force_tool_choice` field in `config:models` is only the kill switch: set it to `false` and the
+  Worker stops forwarding the request within about a minute, with no deploy. Any value that is not
+  exactly `true` or `false` also turns it off, so a typo fails safe. Deleting the field or the key
+  turns it back on.
 - The served model is in `tool_choice_models`. If that field is absent or not an array, the
   default is `claude-haiku-4-5-20251001` and `claude-sonnet-4-6`, the two models own-key sites
   already force. Every other model stays off until it has been tried on the dev Worker and added.
@@ -139,8 +141,10 @@ Gemini `toolConfig.functionCallingConfig.mode: "ANY"`. The Gemini field name has
 against the live API, so leave Gemini models off the list until it has been on the dev Worker.
 
 ```bash
-# Switch on for Claude (repeat any other fields you keep, because put replaces the whole value).
-npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice":true}' --remote
+# Turn it off (repeat any other fields you keep, because put replaces the whole value).
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice":false}' --remote
+# Turn it back on.
+npx wrangler kv key delete --binding=USAGE_KV "config:models" --remote   # or put the value without the field
 ```
 
 The dev Worker has its own KV namespace, so repeat the command with `--env dev` to try it there first.

@@ -20,7 +20,7 @@ export function makeCfg(
 		tierModels,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders,
-		forceToolChoice: false,
+		forceToolChoice: true,
 		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }

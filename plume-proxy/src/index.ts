@@ -204,6 +204,22 @@ export const DEFAULT_TOOL_CHOICE_MODELS: readonly string[] = [
 ];
 
 /**
+ * Normalise a KV `force_tool_choice` value.
+ *
+ * Forced tool choice is on by default, so the owner has nothing to switch on.
+ * An absent key or exactly `true` leaves it on. Anything else (`false`, but
+ * also a string, a number or `null`) turns it off, so a mistyped kill switch
+ * fails closed and the managed route reverts to today's behaviour.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value Raw `force_tool_choice` value from KV.
+ * @return {boolean} True if forced tool choice may be sent.
+ */
+export function sanitiseForceToolChoice( value: unknown ): boolean {
+	return value === undefined || value === true;
+}
+
+/**
  * Normalise a KV `tool_choice_models` value: only an array of non-empty strings
  * is accepted, anything else gives the compiled default.
  *
@@ -246,7 +262,9 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 				enabledProviders: sanitiseEnabledProviders(
 					parsed.enabled_providers
 				),
-				forceToolChoice: parsed.force_tool_choice === true,
+				forceToolChoice: sanitiseForceToolChoice(
+					parsed.force_tool_choice
+				),
 				toolChoiceModels: sanitiseToolChoiceModels(
 					parsed.tool_choice_models
 				),
@@ -259,7 +277,7 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders: sanitiseEnabledProviders( undefined ),
-		forceToolChoice: false,
+		forceToolChoice: true,
 		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }
@@ -332,7 +350,7 @@ function hasServableModels(
  * Copy of the request with `tool_choice` set only when it is allowed.
  *
  * Allowed means: the request asked for exactly `'any'`, it carries tools, the
- * `force_tool_choice` switch in KV is on and the served model is on the
+ * `force_tool_choice` switch is on (the default) and the served model is on the
  * allow-list. In every other case the field is removed, so a client cannot
  * force a tool on a model that was never checked for it. The input is not
  * changed.

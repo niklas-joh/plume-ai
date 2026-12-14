@@ -1,12 +1,14 @@
 /// <reference types="@cloudflare/workers-types" />
 
 // Forced tool choice on the managed route (#1132, part B). The plugin may ask
-// for `tool_choice: 'any'`; the Worker passes it upstream only when the KV
-// switch is on and the served model is on the allow-list.
+// for `tool_choice: 'any'`; the Worker passes it upstream only when the switch
+// is on (it is on by default; KV `force_tool_choice: false` is the kill switch)
+// and the served model is on the allow-list.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker, {
 	DEFAULT_TOOL_CHOICE_MODELS,
+	sanitiseForceToolChoice,
 	sanitiseToolChoiceModels,
 	withToolChoice,
 } from '../src/index';
@@ -150,11 +152,22 @@ async function send( {
 }
 
 const ON = { force_tool_choice: true };
+const OFF = { force_tool_choice: false };
 
 describe( 'forced tool choice upstream', () => {
 	describe.each( [ false, true ] )( 'stream: %s', ( stream ) => {
 		it( 'Claude: sent as { type: any } when the switch is on', async () => {
 			const sent = await send( { stream, kv: ON } );
+			expect( sent.tool_choice ).toEqual( { type: 'any' } );
+		} );
+
+		it( 'Claude: sent by default, with no KV config at all (nothing to switch on)', async () => {
+			const sent = await send( { stream } );
+			expect( sent.tool_choice ).toEqual( { type: 'any' } );
+		} );
+
+		it( 'Claude: sent by default when KV config exists but does not mention the switch', async () => {
+			const sent = await send( { stream, kv: { enabled_providers: [ 'claude' ] } } );
 			expect( sent.tool_choice ).toEqual( { type: 'any' } );
 		} );
 
@@ -164,6 +177,7 @@ describe( 'forced tool choice upstream', () => {
 					provider,
 					stream,
 					kv: {
+						...OFF,
 						enabled_providers: [ 'claude', 'openai', 'gemini' ],
 						tool_choice_models: [ SERVED_MODEL[ provider ] ],
 					},
@@ -171,11 +185,6 @@ describe( 'forced tool choice upstream', () => {
 				expect( sent ).not.toHaveProperty( 'tool_choice' );
 				expect( sent ).not.toHaveProperty( 'toolConfig' );
 			}
-		} );
-
-		it( 'is never sent when no KV config exists at all', async () => {
-			const sent = await send( { stream } );
-			expect( sent ).not.toHaveProperty( 'tool_choice' );
 		} );
 
 		it( 'OpenAI: required, for a model on the allow-list', async () => {
@@ -222,7 +231,12 @@ describe( 'forced tool choice upstream', () => {
 		} );
 
 		it( 'a substituted route (OpenAI disabled, served by Claude) follows the same rule', async () => {
-			const off = await send( { provider: 'openai', servedBy: 'claude', stream } );
+			const off = await send( {
+				provider: 'openai',
+				servedBy: 'claude',
+				stream,
+				kv: OFF,
+			} );
 			expect( off ).not.toHaveProperty( 'tool_choice' );
 
 			const on = await send( {
@@ -259,8 +273,8 @@ describe( 'forced tool choice upstream', () => {
 		} );
 	} );
 
-	it.each( [ 'true', 1, 'yes', null, {} ] )(
-		'the switch counts only when exactly true: %j leaves it off',
+	it.each( [ false, 'false', 'true', 0, 1, 'yes', null, {} ] )(
+		'only an absent key or exactly true leaves it on: %j turns it off',
 		async ( value ) => {
 			const sent = await send( { kv: { force_tool_choice: value } } );
 			expect( sent ).not.toHaveProperty( 'tool_choice' );
@@ -279,6 +293,19 @@ describe( 'forced tool choice upstream', () => {
 			kv: { ...ON, tool_choice_models: 'claude-sonnet-4-6' },
 		} );
 		expect( sent.tool_choice ).toEqual( { type: 'any' } );
+	} );
+} );
+
+describe( 'sanitiseForceToolChoice', () => {
+	it( 'is on when the key is absent or exactly true', () => {
+		expect( sanitiseForceToolChoice( undefined ) ).toBe( true );
+		expect( sanitiseForceToolChoice( true ) ).toBe( true );
+	} );
+
+	it( 'is off for false and for anything that is not a boolean', () => {
+		for ( const value of [ false, 'false', 'true', 0, 1, null, {}, [] ] ) {
+			expect( sanitiseForceToolChoice( value ) ).toBe( false );
+		}
 	} );
 } );
 
@@ -314,13 +341,14 @@ describe( 'withToolChoice', () => {
 		tools: [ TOOL ],
 		tool_choice: 'any',
 	};
-	const on = { ...makeCfg(), forceToolChoice: true };
+	const on = makeCfg();
+	const off = { ...makeCfg(), forceToolChoice: false };
 
 	it( 'keeps the field only when every condition holds', () => {
 		expect( withToolChoice( base, on, 'claude-sonnet-4-6' ).tool_choice ).toBe(
 			'any'
 		);
-		expect( withToolChoice( base, makeCfg(), 'claude-sonnet-4-6' ) ).not.toHaveProperty(
+		expect( withToolChoice( base, off, 'claude-sonnet-4-6' ) ).not.toHaveProperty(
 			'tool_choice'
 		);
 		expect( withToolChoice( base, on, 'gpt-6-luna' ) ).not.toHaveProperty(
@@ -333,7 +361,7 @@ describe( 'withToolChoice', () => {
 
 	it( 'does not change the request it was given', () => {
 		const copy = JSON.parse( JSON.stringify( base ) );
-		withToolChoice( base, makeCfg(), 'claude-sonnet-4-6' );
+		withToolChoice( base, off, 'claude-sonnet-4-6' );
 		withToolChoice( base, on, 'claude-sonnet-4-6' );
 		expect( base ).toEqual( copy );
 	} );

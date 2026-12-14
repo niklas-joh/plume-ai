@@ -330,8 +330,9 @@ export interface ModelConfig {
 	 */
 	enabled_providers?: string[];
 	/**
-	 * Kill switch for forced tool choice on the managed route. Only exactly
-	 * `true` turns it on; absent or any other value leaves it off.
+	 * Kill switch for forced tool choice on the managed route. On by default:
+	 * absent or exactly `true` leaves it on, and any other value (`false`
+	 * included) turns it off.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -356,7 +357,7 @@ export interface ResolvedModelConfig {
 	tokenWeights: Record< string, number >;
 	/** Sanitised enabled providers, in canonical order; always contains Claude. */
 	enabledProviders: Provider[];
-	/** Whether forced tool choice may be sent upstream at all; off unless KV says `true`. */
+	/** Whether forced tool choice may be sent upstream at all; on unless KV turns it off. */
 	forceToolChoice: boolean;
 	/** Models that may receive a forced tool choice when the switch is on. */
 	toolChoiceModels: string[];

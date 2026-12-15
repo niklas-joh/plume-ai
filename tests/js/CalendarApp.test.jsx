@@ -803,6 +803,18 @@ describe( 'CalendarApp moving posts', () => {
 		expect( mockSpeak ).toHaveBeenCalledWith( '"Post 13" is published.' );
 	} );
 
+	it( 'offers no View post action when the link is not an http or https address', async () => {
+		answerMoves( [ missed ], [], () =>
+			saved( missed, { status: 'publish', date: '2026-03-15T12:00:00', link: 'javascript:alert(1)' } )
+		);
+		await mount();
+		await click( buttonStarting( 'Change date for Post 13' ) );
+		await click( buttonStarting( 'Publish now' ) );
+
+		expect( lastWrite().data ).toEqual( { status: 'publish', date: null } );
+		expect( buttonStarting( 'View post' ) ).toBeUndefined();
+	} );
+
 	it( 'schedules a dated draft with the Schedule button', async () => {
 		answerMoves( [ dated ], [], ( args ) =>
 			saved( dated, { ...( args.data.status ? { status: args.data.status } : {} ), date: args.data.date } )

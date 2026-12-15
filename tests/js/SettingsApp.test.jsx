@@ -158,7 +158,7 @@ describe( 'SettingsApp — permission list across tabs', () => {
 } );
 
 
-describe( 'SettingsApp — tab named in the address', () => {
+describe( 'SettingsApp: tab named in the address', () => {
 	let container;
 	let root;
 

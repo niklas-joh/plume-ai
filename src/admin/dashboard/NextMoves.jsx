@@ -24,7 +24,7 @@ function chipText( cost ) {
 		case 'own':
 			return __( 'your own key', 'plume' );
 		default:
-			return __( 'free', 'plume' );
+			return __( 'no credits', 'plume' );
 	}
 }
 

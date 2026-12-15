@@ -146,7 +146,7 @@ describe( 'home sections', () => {
 				[ { kind: 'estimate', credits: 1400 }, 'about 1,400 credits' ],
 				[ { kind: 'unknown' }, 'uses credits' ],
 				[ { kind: 'own' }, 'your own key' ],
-				[ { kind: 'free' }, 'free' ],
+				[ { kind: 'free' }, 'no credits' ],
 			];
 			for ( const [ cost, text ] of cases ) {
 				// eslint-disable-next-line no-await-in-loop

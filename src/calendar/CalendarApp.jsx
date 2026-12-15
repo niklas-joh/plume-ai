@@ -129,7 +129,7 @@ const VIEW_MONTH = 'month';
 const VIEW_LIST = 'list';
 
 /**
- * Move a month visibleMonth by whole months.
+ * Move the shown month by whole months.
  *
  * @param {{year: number, month0: number}} visibleMonth Current month.
  * @param {number}                         step   Months to move.
@@ -166,7 +166,9 @@ export default function CalendarApp() {
 			? VIEW_LIST
 			: VIEW_MONTH
 	);
-	const [ visibleMonth, setAnchor ] = useState( () => visibleMonthFromIso( today ) );
+	const [ visibleMonth, setAnchor ] = useState( () =>
+		visibleMonthFromIso( today )
+	);
 	const [ focusDay, setFocusDay ] = useState( '' );
 	// The post being dragged, and the one whose control should get focus back.
 	const [ dragged, setDragged ] = useState( null );
@@ -174,7 +176,12 @@ export default function CalendarApp() {
 
 	const startOfWeek = getStartOfWeek();
 	const weeks = useMemo(
-		() => buildMonthGrid( visibleMonth.year, visibleMonth.month0, startOfWeek ),
+		() =>
+			buildMonthGrid(
+				visibleMonth.year,
+				visibleMonth.month0,
+				startOfWeek
+			),
 		[ visibleMonth, startOfWeek ]
 	);
 	const { first, last } = gridRange( weeks );
@@ -347,7 +354,9 @@ export default function CalendarApp() {
 					</h2>
 					<Button
 						variant="tertiary"
-						onClick={ () => setAnchor( visibleMonthFromIso( today ) ) }
+						onClick={ () =>
+							setAnchor( visibleMonthFromIso( today ) )
+						}
 					>
 						{ __( 'Today', 'plume' ) }
 					</Button>

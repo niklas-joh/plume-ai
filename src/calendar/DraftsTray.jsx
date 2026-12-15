@@ -101,7 +101,9 @@ export default function DraftsTray( {
 							{ ...getDragProps(
 								draft,
 								moves,
-								!! ( moves?.canDrag && 'draft' === draft.status )
+								!! (
+									moves?.canDrag && 'draft' === draft.status
+								)
 							) }
 						>
 							<a

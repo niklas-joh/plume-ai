@@ -162,7 +162,11 @@ export const undoTooLate = ( record, nowMs, leadMinutes ) =>
  */
 export function getDragProps( post, moves, enabled ) {
 	if ( ! enabled || ! moves ) {
-		return { draggable: undefined, onDragStart: undefined, onDragEnd: undefined };
+		return {
+			draggable: undefined,
+			onDragStart: undefined,
+			onDragEnd: undefined,
+		};
 	}
 	return {
 		draggable: true,

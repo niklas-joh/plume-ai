@@ -83,7 +83,7 @@ class HomeActionsTest extends TestCase {
 		}
 		$this->assertSame(
 			'http://example.test/wp-admin/admin.php?page=plume-seo&filter=missing',
-			$actions[2]['url']
+			$actions[ array_search( 'fill-seo-fields', $this->ids( $actions ), true ) ]['url']
 		);
 	}
 

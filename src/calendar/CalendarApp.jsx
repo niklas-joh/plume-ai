@@ -22,6 +22,14 @@ const HEADING_ID = 'plume-calendar-heading';
 // WordPress's own tablet breakpoint; the month table needs room.
 const WIDE_QUERY = '(min-width: 783px)';
 
+const anchorFromIso = ( iso ) => ( {
+	year: Number( iso.slice( 0, 4 ) ),
+	month0: Number( iso.slice( 5, 7 ) ) - 1,
+} );
+
+const VIEW_MONTH = 'month';
+const VIEW_LIST = 'list';
+
 /**
  * Move a month anchor by whole months.
  *
@@ -47,12 +55,9 @@ export default function CalendarApp() {
 	const today = todayIso();
 	const nowMs = Date.now();
 	const [ view, setView ] = useState( () =>
-		window.matchMedia?.( WIDE_QUERY ).matches === false ? 'list' : 'month'
+		window.matchMedia?.( WIDE_QUERY ).matches === false ? VIEW_LIST : VIEW_MONTH
 	);
-	const [ anchor, setAnchor ] = useState( () => ( {
-		year: Number( today.slice( 0, 4 ) ),
-		month0: Number( today.slice( 5, 7 ) ) - 1,
-	} ) );
+	const [ anchor, setAnchor ] = useState( () => anchorFromIso( today ) );
 	const [ focusDay, setFocusDay ] = useState( '' );
 
 	const startOfWeek = getStartOfWeek();
@@ -73,7 +78,7 @@ export default function CalendarApp() {
 
 	// Land on the day whose "+N more" was pressed, once the list is on screen.
 	useEffect( () => {
-		if ( focusDay && 'list' === view ) {
+		if ( focusDay && VIEW_LIST === view ) {
 			const heading = document.getElementById(
 				`plume-calendar-day-${ focusDay }`
 			);
@@ -106,8 +111,8 @@ export default function CalendarApp() {
 					) }
 					actions={
 						<div className="plume-list-tabs">
-							{ viewButton( 'month', __( 'Month', 'plume' ) ) }
-							{ viewButton( 'list', __( 'List', 'plume' ) ) }
+							{ viewButton( VIEW_MONTH, __( 'Month', 'plume' ) ) }
+							{ viewButton( VIEW_LIST, __( 'List', 'plume' ) ) }
 						</div>
 					}
 				/>
@@ -132,12 +137,7 @@ export default function CalendarApp() {
 					</h2>
 					<Button
 						variant="tertiary"
-						onClick={ () =>
-							setAnchor( {
-								year: Number( today.slice( 0, 4 ) ),
-								month0: Number( today.slice( 5, 7 ) ) - 1,
-							} )
-						}
+						onClick={ () => setAnchor( anchorFromIso( today ) ) }
 					>
 						{ __( 'Today', 'plume' ) }
 					</Button>
@@ -166,7 +166,7 @@ export default function CalendarApp() {
 						) }
 					</Notice>
 				) }
-				{ 'month' === view ? (
+				{ VIEW_MONTH === view ? (
 					<MonthGrid
 						weeks={ weeks }
 						byDay={ byDay }
@@ -177,7 +177,7 @@ export default function CalendarApp() {
 						labelledBy={ HEADING_ID }
 						onShowDay={ ( iso ) => {
 							setFocusDay( iso );
-							setView( 'list' );
+							setView( VIEW_LIST );
 						} }
 					/>
 				) : (

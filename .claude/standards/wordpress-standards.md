@@ -36,7 +36,7 @@ Agents must adhere strictly to the following principles across all development. 
 
 ## Block-First Mandate
 
-This project is a **block theme (FSE)**. All agents MUST follow the block-first approach before writing any custom code. See `_shared/block-reference.md` for the full decision tree and core block reference table.
+If this repo is a **block theme (FSE)**, all agents MUST follow the block-first approach before writing any custom code. See `block-reference.md` for the full decision tree and core block reference table.
 
 **Before any implementation, verify in order:**
 1. Does a core block solve this? (check `block-reference.md`)

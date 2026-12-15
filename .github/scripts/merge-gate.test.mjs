@@ -78,8 +78,20 @@ test( 'dependabot defaults to T0', () => {
 
 test( 'sensitive paths require T2', () => {
 	for ( const f of [
-		'plume-proxy/src/http.ts',
 		'plume-proxy/wrangler.toml',
+		'plume-proxy/package.json',
+		'plume-proxy/package-lock.json',
+		'plume-proxy/src/auth.ts',
+		'plume-proxy/src/signature.ts',
+		'plume-proxy/src/credits.ts',
+		'plume-proxy/src/usageCounter.ts',
+		'plume-proxy/src/blocklist.ts',
+		'plume-proxy/src/challenge.ts',
+		'plume-proxy/src/registration.ts',
+		'plume-proxy/src/registrationQuota.ts',
+		'plume-proxy/src/tierSync.ts',
+		'includes/Proxy/SiteRegistration.php',
+		'includes/Proxy/LicenceLink.php',
 		'includes/Payments/Checkout.php',
 		'includes/DB/Schema.php',
 		'.github/workflows/ci.yml',
@@ -104,6 +116,11 @@ test( 'sensitive paths require T2', () => {
 
 test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
 	for ( const f of [
+		'plume-proxy/src/http.ts',
+		'plume-proxy/src/streaming.ts',
+		'plume-proxy/src/providers.ts',
+		'includes/Proxy/ProxyClient.php',
+		'includes/Proxy/ProxyStreamReader.php',
 		'.claude/agents/wordpress-coder.md',
 		'.claude/commands/brainstorming.md',
 		'docs/CLAUDE.md',

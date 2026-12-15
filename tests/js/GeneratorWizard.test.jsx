@@ -407,6 +407,78 @@ describe( 'GeneratorWizard — error handling', () => {
 			);
 		} );
 
+		describe( 'a schedule_at link from the Calendar', () => {
+			const visit = ( value ) =>
+				window.history.pushState(
+					{},
+					'',
+					`/?page=plume-generator&schedule_at=${ encodeURIComponent( value ) }`
+				);
+			afterEach( () => window.history.pushState( {}, '', '/' ) );
+
+			it( 'selects "Schedule" and fills the date for a user who can schedule', async () => {
+				global.window.plumeData.canSchedule = true;
+				visit( '2026-12-24T09:00' );
+
+				await act( async () => {
+					root.render( <GeneratorWizard /> );
+				} );
+
+				expect( whenSelect( container ).value ).toBe( 'schedule' );
+				expect(
+					container.querySelector( 'input[type="datetime-local"]' ).value
+				).toBe( '2026-12-24T09:00' );
+			} );
+
+			it( 'sends the preset time once a title is typed', async () => {
+				global.window.plumeData.canSchedule = true;
+				apiFetch.mockResolvedValue( SCHEDULED );
+				visit( '2026-12-24T09:00' );
+
+				await act( async () => {
+					root.render( <GeneratorWizard /> );
+				} );
+				await submitBrief( container );
+
+				expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+					expect.objectContaining( { schedule_at: '2026-12-24T09:00' } )
+				);
+			} );
+
+			it.each( [
+				[ 'malformed', '2026-13-40T99:99' ],
+				[ 'text', '<script>alert(1)</script>' ],
+				[ 'a date only', '2026-12-24' ],
+			] )( 'ignores a %s value', async ( _, value ) => {
+				global.window.plumeData.canSchedule = true;
+				visit( value );
+
+				await act( async () => {
+					root.render( <GeneratorWizard /> );
+				} );
+
+				expect( whenSelect( container ).value ).toBe( 'draft' );
+				expect(
+					container.querySelector( 'input[type="datetime-local"]' )
+				).toBeNull();
+			} );
+
+			it( 'is ignored when the user cannot schedule', async () => {
+				apiFetch.mockResolvedValue( { ...SCHEDULED, status: 'draft' } );
+				visit( '2026-12-24T09:00' );
+
+				await act( async () => {
+					root.render( <GeneratorWizard /> );
+				} );
+				expect( whenSelect( container ) ).toBeNull();
+				await submitBrief( container );
+
+				expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).not.toHaveProperty(
+					'schedule_at'
+				);
+			} );
+		} );
+
 		it( 'sends no schedule_at when saving as a draft', async () => {
 			global.window.plumeData.canSchedule = true;
 			apiFetch.mockResolvedValue( { ...SCHEDULED, status: 'draft' } );

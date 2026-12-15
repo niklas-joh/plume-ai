@@ -12,8 +12,12 @@ import {
 	getStartOfWeek,
 	gridRange,
 	isMissed,
+	isUndatedDraft,
+	nextWriteTime,
 	rangePath,
+	relativeDay,
 	todayIso,
+	trayPath,
 	weekdayHeaders,
 } from '../../src/calendar/dateMath';
 
@@ -199,5 +203,154 @@ describe( 'the real @wordpress/date contract formatCivil relies on', () => {
 		} finally {
 			actual.setSettings( before );
 		}
+	} );
+} );
+
+// Shapes of `GET /wp/v2/posts?context=edit&_fields=id,status,date,date_gmt,modified`
+// for the four kinds of post the tray must tell apart. For a draft that was never
+// given a date core stores no GMT date, so `date` is null while `date_gmt` is
+// shimmed from the local date. tests/Integration/Admin/CalendarRestTest.php
+// checks these shapes against real WordPress.
+const FIXTURES = {
+	undatedNull: {
+		id: 1,
+		status: 'draft',
+		date: null,
+		date_gmt: '2026-12-14T10:15:00',
+		modified: '2026-12-14T10:15:00',
+	},
+	undatedEqualsModified: {
+		id: 2,
+		status: 'draft',
+		date: '2026-12-14T10:15:00',
+		date_gmt: '2026-12-14T09:15:00',
+		modified: '2026-12-14T10:15:00',
+	},
+	datedDraft: {
+		id: 3,
+		status: 'draft',
+		date: '2026-12-24T09:00:00',
+		date_gmt: '2026-12-24T08:00:00',
+		modified: '2026-12-14T10:15:00',
+	},
+	pendingUndated: {
+		id: 4,
+		status: 'pending',
+		date: null,
+		date_gmt: '2026-12-13T08:00:00',
+		modified: '2026-12-13T08:00:00',
+	},
+	scheduled: {
+		id: 5,
+		status: 'future',
+		date: '2026-12-24T09:00:00',
+		date_gmt: '2026-12-24T08:00:00',
+		modified: '2026-12-14T10:15:00',
+	},
+	published: {
+		id: 6,
+		status: 'publish',
+		date: '2026-12-10T09:00:00',
+		date_gmt: '2026-12-10T08:00:00',
+		modified: '2026-12-10T09:00:00',
+	},
+};
+
+describe( 'isUndatedDraft', () => {
+	it( 'is true for a draft whose date is null', () => {
+		expect( isUndatedDraft( FIXTURES.undatedNull ) ).toBe( true );
+	} );
+
+	it( 'is true for a draft whose date equals its modified time', () => {
+		expect( isUndatedDraft( FIXTURES.undatedEqualsModified ) ).toBe( true );
+	} );
+
+	it( 'is true for a pending post with no date', () => {
+		expect( isUndatedDraft( FIXTURES.pendingUndated ) ).toBe( true );
+	} );
+
+	it( 'is false for a draft with a date of its own', () => {
+		expect( isUndatedDraft( FIXTURES.datedDraft ) ).toBe( false );
+	} );
+
+	it( 'is false for scheduled and published posts, even when date equals modified', () => {
+		expect( isUndatedDraft( FIXTURES.scheduled ) ).toBe( false );
+		expect( isUndatedDraft( FIXTURES.published ) ).toBe( false );
+		expect(
+			isUndatedDraft( { ...FIXTURES.published, date: FIXTURES.published.modified } )
+		).toBe( false );
+	} );
+
+	it( 'does not use date_gmt, which core fills in for every draft', () => {
+		expect( FIXTURES.undatedNull.date_gmt ).not.toBeNull();
+		expect( isUndatedDraft( FIXTURES.undatedNull ) ).toBe( true );
+	} );
+} );
+
+describe( 'nextWriteTime', () => {
+	// 15 December 2026 on the site clock; the stub site is UTC.
+	const at = ( h, m ) => Date.UTC( 2026, 11, 15, h, m );
+	const TODAY = '2026-12-15';
+
+	it( 'offers 09:00 on a future day', () => {
+		expect( nextWriteTime( '2026-12-16', TODAY, at( 22, 0 ) ) ).toBe( '09:00' );
+	} );
+
+	it( 'offers nothing on a past day', () => {
+		expect( nextWriteTime( '2026-12-14', TODAY, at( 8, 0 ) ) ).toBe( '' );
+	} );
+
+	it( 'offers 09:00 today while it is at least ten minutes away', () => {
+		expect( nextWriteTime( TODAY, TODAY, at( 8, 50 ) ) ).toBe( '09:00' );
+		expect( nextWriteTime( TODAY, TODAY, at( 6, 12 ) ) ).toBe( '09:00' );
+	} );
+
+	it( 'offers the next quarter hour, at least ten minutes ahead, once 09:00 is close or past', () => {
+		expect( nextWriteTime( TODAY, TODAY, at( 8, 51 ) ) ).toBe( '09:15' );
+		expect( nextWriteTime( TODAY, TODAY, at( 9, 30 ) ) ).toBe( '09:45' );
+		expect( nextWriteTime( TODAY, TODAY, at( 14, 5 ) ) ).toBe( '14:15' );
+		expect( nextWriteTime( TODAY, TODAY, at( 14, 6 ) ) ).toBe( '14:30' );
+	} );
+
+	it( 'offers nothing today once the next quarter hour would be tomorrow', () => {
+		expect( nextWriteTime( TODAY, TODAY, at( 23, 50 ) ) ).toBe( '' );
+		expect( nextWriteTime( TODAY, TODAY, at( 23, 55 ) ) ).toBe( '' );
+	} );
+
+	it( 'reads the clock of the site, not of UTC', () => {
+		setSettings( { timezone: { offset: 13 } } );
+		// 20:00 UTC is 09:00 on the next day in a +13 site.
+		const now = Date.UTC( 2026, 11, 14, 20, 30 );
+		expect( nextWriteTime( '2026-12-15', '2026-12-15', now ) ).toBe( '09:45' );
+	} );
+} );
+
+describe( 'relativeDay', () => {
+	it( 'says today and yesterday, otherwise the date in the site format', () => {
+		expect( relativeDay( '2026-12-15', '2026-12-15' ) ).toBe( 'today' );
+		expect( relativeDay( '2026-12-14', '2026-12-15' ) ).toBe( 'yesterday' );
+		expect( relativeDay( '2026-12-01', '2026-12-15' ) ).toBe( '1 December 2026' );
+	} );
+} );
+
+describe( 'trayPath', () => {
+	const query = ( path ) => new URLSearchParams( path.split( '?' )[ 1 ] );
+
+	it( 'asks for drafts and pending posts, newest edit first, without a date filter', () => {
+		const q = query( trayPath() );
+		expect( q.get( 'status' ) ).toBe( 'draft,pending' );
+		expect( q.get( 'orderby' ) ).toBe( 'modified' );
+		expect( q.get( 'order' ) ).toBe( 'desc' );
+		expect( q.get( 'per_page' ) ).toBe( '100' );
+		expect( q.get( 'context' ) ).toBe( 'edit' );
+		expect( q.has( 'after' ) ).toBe( false );
+		expect( q.has( 'before' ) ).toBe( false );
+		expect( q.has( 'author' ) ).toBe( false );
+	} );
+
+	it( 'limits to the user\'s own posts without edit_others_posts', () => {
+		const q = query( trayPath( { canEditOthers: false, userId: 7, page: 3 } ) );
+		expect( q.get( 'author' ) ).toBe( '7' );
+		expect( q.get( 'page' ) ).toBe( '3' );
 	} );
 } );

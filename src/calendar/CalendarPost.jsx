@@ -4,7 +4,7 @@ import Badge from '../shared/Badge';
 import PostStatusBadge from '../shared/PostStatusBadge';
 import { buildEditUrl } from '../shared/flowLinks';
 import { formatCivil, isMissed } from './dateMath';
-import { isMovable } from './moves';
+import { getDragProps, isMovable } from './moves';
 import PostActions from './PostActions';
 
 /**
@@ -33,18 +33,15 @@ export default function CalendarPost( {
 
 	const movable = null !== moves && isMovable( post );
 	const dragging = movable && moves.dragId === post.id;
+	const dragProps = getDragProps( post, moves, movable && draggable );
 
 	return (
 		<li
 			className={ `plume-calendar__post${ dragging ? ' is-dragging' : '' }` }
 			data-plume-post-id={ post.id }
-			draggable={ movable && draggable ? true : undefined }
-			onDragStart={
-				movable && draggable
-					? ( event ) => moves.onDragStart( event, post )
-					: undefined
-			}
-			onDragEnd={ movable && draggable ? moves.onDragEnd : undefined }
+			draggable={ dragProps.draggable }
+			onDragStart={ dragProps.onDragStart }
+			onDragEnd={ dragProps.onDragEnd }
 		>
 			<span className="plume-calendar__time">{ time }</span>
 			<a

@@ -5,6 +5,7 @@ import PostStatusBadge from '../shared/PostStatusBadge';
 import { buildEditUrl } from '../shared/flowLinks';
 import { getErrorMessage } from '../shared/errors';
 import { editedLabel } from './dateMath';
+import { getDragProps } from './moves';
 import PostActions from './PostActions';
 
 /** Drafts listed before "Show more", and how many each press adds. */
@@ -97,18 +98,11 @@ export default function DraftsTray( {
 								moves?.dragId === draft.id ? ' is-dragging' : ''
 							}` }
 							data-plume-post-id={ draft.id }
-							draggable={
-								moves?.canDrag && 'draft' === draft.status
-									? true
-									: undefined
-							}
-							onDragStart={
-								moves?.canDrag && 'draft' === draft.status
-									? ( event ) =>
-											moves.onDragStart( event, draft )
-									: undefined
-							}
-							onDragEnd={ moves?.onDragEnd }
+							{ ...getDragProps(
+								draft,
+								moves,
+								!! ( moves?.canDrag && 'draft' === draft.status )
+							) }
 						>
 							<a
 								className="plume-post-title-link"

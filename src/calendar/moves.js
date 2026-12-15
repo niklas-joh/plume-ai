@@ -148,3 +148,25 @@ export function undoPatch( record ) {
 export const undoTooLate = ( record, nowMs, leadMinutes ) =>
 	'future' === record.status &&
 	! isAheadEnough( record.date, nowMs, leadMinutes );
+
+/**
+ * Props for a draggable post element: `draggable`, `onDragStart`, `onDragEnd`.
+ *
+ * Returns all three as `undefined` when `enabled` is false, so the caller
+ * can spread or assign them without branching.
+ *
+ * @param {Object}  post    REST post.
+ * @param {?Object} moves   Move controls (`{ onDragStart, onDragEnd }`), or null.
+ * @param {boolean} enabled Whether dragging is offered for this element.
+ * @return {{draggable: (true|undefined), onDragStart: (Function|undefined), onDragEnd: (Function|undefined)}} Drag props.
+ */
+export function getDragProps( post, moves, enabled ) {
+	if ( ! enabled || ! moves ) {
+		return { draggable: undefined, onDragStart: undefined, onDragEnd: undefined };
+	}
+	return {
+		draggable: true,
+		onDragStart: ( event ) => moves.onDragStart( event, post ),
+		onDragEnd: moves.onDragEnd,
+	};
+}

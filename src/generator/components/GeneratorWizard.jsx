@@ -21,7 +21,7 @@ import {
 	useStreamingRun,
 } from '../../shared/stream/useStreamingRun';
 import { buildFlowUrl, FLOW_SCREENS } from '../../shared/flowLinks';
-import { readScheduleParam } from '../../shared/scheduleLink';
+import { readScheduleParam, readTopicParam } from '../../shared/scheduleLink';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { SURFACE_ADMIN_GENERATOR } from '../../shared/surfaces';
 import { NEXT_STEP_TRIGGER, recordNextStepClick } from '../../shared/telemetry';
@@ -100,12 +100,13 @@ function useThrottledValue( value, ms ) {
  */
 export default function GeneratorWizard() {
 	const [ step, setStep ] = useState( 1 ); // 1=brief, 2=generating, 3=done
-	const [ form, setForm ] = useState( {
-		title: '',
+	const [ form, setForm ] = useState( () => ( {
+		// The Calendar's "Suggest posts" link pre-fills the title; nothing is generated until Generate.
+		title: readTopicParam(),
 		keywords: '',
 		tone: 'professional',
 		length: 'medium',
-	} );
+	} ) );
 	// Scheduling is offered only to someone who may publish: a scheduled post
 	// goes live on its own, so it needs the same permission as publishing.
 	const canSchedule = window.plumeData?.canSchedule === true;

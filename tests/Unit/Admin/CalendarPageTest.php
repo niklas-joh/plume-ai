@@ -20,6 +20,9 @@ if ( ! defined( 'PLUME_DIR' ) ) {
 if ( ! defined( 'PLUME_URL' ) ) {
 	define( 'PLUME_URL', 'http://example.test/wp-content/plugins/plume/' );
 }
+if ( ! defined( 'PLUME_WEBSITE_URL' ) ) {
+	define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );
+}
 if ( ! defined( 'PLUME_VERSION' ) ) {
 	define( 'PLUME_VERSION', '0.0.0-test' );
 }
@@ -79,14 +82,17 @@ class CalendarPageTest extends TestCase {
 
 		$this->assertSame(
 			[
-				'nonce'    => 'nonce123',
-				'adminUrl' => 'http://example.test/wp-admin/',
-				'calendar' => [
+				'nonce'       => 'nonce123',
+				'adminUrl'    => 'http://example.test/wp-admin/',
+				'websiteUrl'  => PLUME_WEBSITE_URL,
+				'settingsUrl' => '',
+				'calendar'    => [
 					'userId'         => 7,
 					'canEditOthers'  => true,
 					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume-generator',
 					'canMove'        => true,
 					'minLeadMinutes' => 5,
+					'suggest'        => [ 'estimatedCredits' => 3 ],
 					'proBox'         => null,
 				],
 			],
@@ -147,6 +153,39 @@ class CalendarPageTest extends TestCase {
 			'http://example.test/wp-admin/admin.php?page=plume-generator',
 			CalendarPage::data()['calendar']['writeUrl']
 		);
+	}
+
+	public function test_settings_url_is_given_to_an_administrator(): void {
+		$this->stub_user( [ 'manage_options', 'edit_posts' ] );
+
+		$this->assertSame(
+			'http://example.test/wp-admin/admin.php?page=plume-settings',
+			CalendarPage::data()['settingsUrl']
+		);
+	}
+
+	public function test_suggestions_are_offered_with_the_credit_estimate_on_the_managed_service(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ] );
+
+		$this->assertSame( [ 'estimatedCredits' => 3 ], CalendarPage::data()['calendar']['suggest'] );
+	}
+
+	public function test_suggestions_are_free_when_the_site_uses_its_own_key(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'pro_byok' );
+
+		$this->assertSame( [ 'estimatedCredits' => 0 ], CalendarPage::data()['calendar']['suggest'] );
+	}
+
+	public function test_suggestions_are_hidden_from_a_user_who_cannot_publish(): void {
+		$this->stub_user( [ 'edit_posts' ] );
+
+		$this->assertNull( CalendarPage::data()['calendar']['suggest'] );
+	}
+
+	public function test_suggestions_are_hidden_while_the_generator_module_is_off(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'free', [ 'generator' => false ] );
+
+		$this->assertNull( CalendarPage::data()['calendar']['suggest'] );
 	}
 
 	public function test_pro_box_is_offered_to_an_administrator_on_the_free_plan(): void {

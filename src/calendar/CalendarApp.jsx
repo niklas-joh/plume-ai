@@ -11,6 +11,8 @@ import DraftsTray from './DraftsTray';
 import ListView from './ListView';
 import MonthGrid from './MonthGrid';
 import ProBox from './ProBox';
+import SuggestPanel from './SuggestPanel';
+import { useSuggestions } from './useSuggestions';
 import { canDropOn, canMovePosts, targetDateTime } from './moves';
 import { usePostMoves } from './usePostMoves';
 import {
@@ -157,6 +159,7 @@ export default function CalendarApp() {
 		writeUrl = '',
 		proBox = null,
 		minLeadMinutes,
+		suggest = null,
 	} = window.plumeData?.calendar ?? {};
 	const canMove = canMovePosts( window.plumeData?.calendar );
 	const today = todayIso();
@@ -205,6 +208,7 @@ export default function CalendarApp() {
 		},
 		[ applyGrid, applyTray ]
 	);
+	const suggestions = useSuggestions();
 	const moves = usePostMoves( { minLeadMinutes, applyUpdate } );
 	const allDraftsUrl = `${
 		window.plumeData?.adminUrl ?? '/wp-admin/'
@@ -361,7 +365,52 @@ export default function CalendarApp() {
 						{ __( 'Today', 'plume' ) }
 					</Button>
 					{ loading && <Spinner /> }
+					{ null !== suggest && writeUrl && (
+						<span className="plume-calendar__suggest-action">
+							<Button
+								variant="secondary"
+								onClick={ suggestions.request }
+								disabled={ suggestions.loading }
+								accessibleWhenDisabled
+								aria-describedby="plume-calendar-suggest-cost"
+							>
+								{ __(
+									'Suggest posts for empty days',
+									'plume'
+								) }
+							</Button>
+							<span
+								id="plume-calendar-suggest-cost"
+								className="plume-calendar__note"
+							>
+								{ suggest.estimatedCredits > 0
+									? sprintf(
+											/* translators: %d: roughly the most credits one press uses. */
+											__(
+												'Uses up to about %d credits.',
+												'plume'
+											),
+											suggest.estimatedCredits
+										)
+									: __(
+											'Free with your own API key.',
+											'plume'
+										) }
+							</span>
+						</span>
+					) }
 				</div>
+				{ null !== suggest && writeUrl && (
+					<SuggestPanel
+						ideas={ suggestions.ideas }
+						loading={ suggestions.loading }
+						error={ suggestions.error }
+						asked={ suggestions.asked }
+						writeUrl={ writeUrl }
+						onSkip={ suggestions.skip }
+						onClose={ suggestions.close }
+					/>
+				) }
 				{ error && (
 					<Notice status="error" isDismissible={ false }>
 						{ getErrorMessage(

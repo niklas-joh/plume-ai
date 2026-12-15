@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\CalendarSuggestionsRestController;
 use Plume\Core\ModuleRegistry;
 use Plume\Modules\Generator\GeneratorModule;
 use Plume\Tiers\TierManager;
@@ -156,25 +157,35 @@ class CalendarPage {
 	 *   still checks `edit_post` and `publish_posts` on every write.
 	 * - `minLeadMinutes`, how far ahead a scheduled time must be (the Generator's own rule,
 	 *   ScheduleDate::MIN_LEAD_SECONDS), so the screen applies one number, not a copy.
+	 * - `suggest`, `{ estimatedCredits }` for the "Suggest posts" button, or null when the user may not
+	 *   use it (the same test as `writeUrl`). 0 means the site uses its own key, so no credits.
 	 * - `proBox`, `{ upgradeUrl }` only for an administrator on the free plan who has not
 	 *   dismissed it, else null. Administrators only because the Upgrade screen needs
 	 *   `manage_options`; the plan test is the one that lists the Upgrade menu entry.
 	 *
+	 * `websiteUrl` and `settingsUrl` sit at the top level because the out-of-credits notice
+	 * (shared with the Generator) reads them there.
+	 *
 	 * @since NEXT_VERSION
-	 * @return array{nonce: string, adminUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proBox: array{upgradeUrl: string}|null}}
+	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, suggest: array{estimatedCredits: int}|null, proBox: array{upgradeUrl: string}|null}}
 	 */
 	public static function data(): array {
 		$user_id = \get_current_user_id();
 
 		return [
-			'nonce'    => \wp_create_nonce( 'wp_rest' ),
-			'adminUrl' => \esc_url_raw( \admin_url() ),
-			'calendar' => [
+			'nonce'       => \wp_create_nonce( 'wp_rest' ),
+			'adminUrl'    => \esc_url_raw( \admin_url() ),
+			'websiteUrl'  => PLUME_WEBSITE_URL,
+			'settingsUrl' => AdminMenu::settings_url(),
+			'calendar'    => [
 				'userId'         => $user_id,
 				'canEditOthers'  => \current_user_can( 'edit_others_posts' ),
 				'writeUrl'       => self::write_url(),
 				'canMove'        => GeneratorModule::can_schedule(),
 				'minLeadMinutes' => intdiv( ScheduleDate::MIN_LEAD_SECONDS, 60 ),
+				'suggest'        => CalendarSuggestionsRestController::allowed()
+					? [ 'estimatedCredits' => CalendarSuggestionsRestController::estimated_credits() ]
+					: null,
 				'proBox'         => self::pro_box( $user_id ),
 			],
 		];

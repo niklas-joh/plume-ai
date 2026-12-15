@@ -128,6 +128,7 @@ class Plugin {
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ActivationVerifyRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ EventsRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Content\ContentGapsRestController::class, 'register_routes' ] );
+		add_action( 'plume_register_rest_routes', [ \Plume\Content\CalendarSuggestionsRestController::class, 'register_routes' ] );
 		\Plume\Content\ContentGaps::register();
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();

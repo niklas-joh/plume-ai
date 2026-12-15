@@ -407,6 +407,35 @@ describe( 'GeneratorWizard — error handling', () => {
 			);
 		} );
 
+		describe( 'a topic link from the Calendar', () => {
+			const visit = ( search ) =>
+				window.history.pushState( {}, '', `/?page=plume-generator${ search }` );
+			const titleInput = () =>
+				container.querySelector( 'input[type="text"]' );
+			afterEach( () => window.history.pushState( {}, '', '/' ) );
+
+			it( 'fills the title and starts nothing', async () => {
+				visit( '&topic=' + encodeURIComponent( 'Five autumn soups' ) );
+
+				await act( async () => {
+					root.render( <GeneratorWizard /> );
+				} );
+
+				expect( titleInput().value ).toBe( 'Five autumn soups' );
+				expect( apiFetch ).not.toHaveBeenCalled();
+			} );
+
+			it( 'leaves the title empty without a topic', async () => {
+				visit( '' );
+
+				await act( async () => {
+					root.render( <GeneratorWizard /> );
+				} );
+
+				expect( titleInput().value ).toBe( '' );
+			} );
+		} );
+
 		describe( 'a schedule_at link from the Calendar', () => {
 			const visit = ( value ) =>
 				window.history.pushState(

@@ -74,13 +74,13 @@ the agent instructions above are the enforcement mechanism.
 All coders MUST adhere to the following when writing implementations:
 
 ## Prefixing
-- Function prefix: `nj_`
-- All custom functions, global variables, and options must use this prefix to prevent collisions.
+- Use the prefix, namespace and text domain stated in the repo's own `CLAUDE.md`. Different repos use different ones (some use a function prefix, others a PHP namespace), so never assume one from this file. If the repo states none, pick a sensible default, record it under Assumptions in the PR, and label the work `agent:blocked` only if it cannot be resolved.
+- All custom functions, global variables, and options must use that prefix (or namespace) to prevent collisions.
 
 ## Language and i18n
 - Use British English in content.
 - All user-facing strings MUST be translatable using standard WP functions (`__()`, `_e()`, `esc_html__()`, etc).
-- Use `nj-` text domain prefix where appropriate (e.g. `nj-theme`, `nj-example-plugin`).
+- Use the text domain the repo's `CLAUDE.md` names.
 
 ## PHP Standards (Brief)
 - Prevent direct file access in plugins:
@@ -94,7 +94,7 @@ All coders MUST adhere to the following when writing implementations:
 
 ## CSS Standards (Block Theme)
 
-This project is a block theme. CSS must follow the block-theme styling hierarchy:
+If this repo is a block theme, CSS must follow the block-theme styling hierarchy:
 
 1. `theme.json` first — colors, spacing, typography, per-block styles
 2. `wp_enqueue_block_style()` — per-block CSS, loaded on-demand
@@ -112,7 +112,7 @@ This project is a block theme. CSS must follow the block-theme styling hierarchy
 /* Wrong */     color: #06b6d4;
 ```
 
-**Naming:** Prefix custom classes with `nj-`. Use BEM: `nj-block__element--modifier`.
+**Naming:** Prefix custom classes with the repo's CSS prefix (see its `CLAUDE.md`). Use BEM: `<prefix>-block__element--modifier`.
 Use WordPress admin color variables in wp-admin UI.
 
 ## JavaScript Standards
@@ -144,7 +144,7 @@ Put the tier in the plan, the PR body (`Risk: T0|T1|T2`) and a PR label (`risk:t
 
 ## 2. Personas = review lenses, not chat participants
 
-Each persona is a rubric in `.claude/personas/` and follows the shared output contract in its `README.md`. Run it as a subagent (or as a CI gate) against the plan or diff.
+Each persona is a rubric in `.claude/personas/` in a project repo (the `ai-instructions` repo keeps the source in `_core/personas/`, and cloud sessions cannot read `.agents/`) and follows the shared output contract in its `README.md`. Run it as a subagent (or as a CI gate) against the plan or diff.
 
 - **APPROVE** → continue.
 - **REVISE** → fix and re-run the same persona, at most 2 loops. Then escalate the task to T2.
@@ -353,7 +353,7 @@ If you are in a freshly cloned environment and `.claude/agents/` symlinks are mi
 - **Start environment**: `docker compose up -d`
 - **Database sync from staging**: `./bin/db-pull.sh`
 - **Database push to staging**: `./bin/db-push.sh` (use sparingly)
-- **Direct database access**: `docker exec blognjohanssoneu-db-1 mysql -uwp_user -pwp_pass wordpress`
+- **Direct database access**: `docker exec <db-container> mysql -u<db-user> -p<db-password> <db-name>` (values from `docker-compose.yml`, never written into instruction files)
 - **Local WordPress**: http://localhost:8080
 
 ### Remote Operations
@@ -442,7 +442,7 @@ npm run build
 
 ### Local Admin Credentials (Docker only)
 - Read from `.env`: `WP_AGENT_USER` / `WP_AGENT_PASSWORD` (UI login) and `WP_APP_USER` / `WP_APP_PASSWORD` (REST application password). See `.env.example`. Never write credentials into instruction files, plans or PRs.
-- Container names: `blognjohanssoneu-wordpress-1`, `blognjohanssoneu-db-1`
+- Container names: see the `docker-compose.yml` of this repo
 
 ### Plugin Gotchas
 - **OPcache**: Docker serves stale bytecode after PHP edits. Restart the container.

@@ -59,6 +59,13 @@ describe( 'ProBox', () => {
 		expect( link.getAttribute( 'href' ) ).toBe( UPGRADE );
 	} );
 
+	it( 'renders nothing for an address that is not a safe link', async () => {
+		await mount( { upgradeUrl: '//evil.test/upgrade' } );
+		expect( container.innerHTML ).toBe( '' );
+		await mount( { upgradeUrl: 'javascript:alert(1)' } );
+		expect( container.innerHTML ).toBe( '' );
+	} );
+
 	it( 'promises no price, credit amount or unbuilt feature', async () => {
 		await mount( { upgradeUrl: UPGRADE } );
 		const text = container.textContent;

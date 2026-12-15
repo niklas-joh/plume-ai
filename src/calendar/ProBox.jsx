@@ -4,6 +4,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { Button } from '@wordpress/components';
 import { X } from 'lucide-react';
 import { proBoxCopy } from '../shared/proBoxCopy';
+import { isSafeHref } from '../admin/dashboard/homeLinks';
 
 /** User meta that remembers the dismissal; registered in CalendarPage::register_meta(). */
 export const DISMISS_META_KEY = 'plume_calendar_pro_box_dismissed';
@@ -25,7 +26,7 @@ export const DISMISS_META_KEY = 'plume_calendar_pro_box_dismissed';
 export default function ProBox( { proBox } ) {
 	const [ dismissed, setDismissed ] = useState( false );
 
-	if ( ! proBox?.upgradeUrl || dismissed ) {
+	if ( ! isSafeHref( proBox?.upgradeUrl ) || dismissed ) {
 		return null;
 	}
 

@@ -1,6 +1,7 @@
 import { useId } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import {
+	CalendarDays,
 	ChevronRight,
 	ImagePlus,
 	ListChecks,
@@ -8,13 +9,9 @@ import {
 	RefreshCw,
 	Search,
 	Sparkles,
+	Star,
 } from 'lucide-react';
-import {
-	NEXT_STEP,
-	NEXT_STEP_TRIGGER,
-	recordNextStepClick,
-} from '../../shared/telemetry';
-import { SURFACE_ADMIN_DASHBOARD } from '../../shared/surfaces';
+import { isSafeHref, recordHomeClick } from './homeLinks';
 import './home-categories.css';
 
 // Icon key (as sent by the server) to icon. A Map, so a key such as "constructor"
@@ -25,40 +22,22 @@ const ICONS = new Map( [
 	[ 'search', Search ],
 	[ 'list-checks', ListChecks ],
 	[ 'image-plus', ImagePlus ],
+	[ 'calendar-days', CalendarDays ],
 ] );
-
-const VALID_STEPS = new Set( Object.values( NEXT_STEP ) );
-
-/**
- * Whether a link may be rendered. Server data is trusted today; this guards a
- * later feed of actions. Script and data URLs and scheme relative forms (`//host`,
- * `/\host`, and the same with a tab or newline, which browsers strip) are dropped.
- * The host is not checked.
- *
- * @param {string|undefined} url Value of the action `url`.
- * @return {boolean} True when the link is safe to render.
- */
-function isSafeHref( url ) {
-	return (
-		typeof url === 'string' && /^(https?:\/\/|\/(?![/\\\s]))/i.test( url )
-	);
-}
 
 /**
  * One link row. The name is the title alone and the description is the link
  * description; a name from content would include the description.
  *
  * @param {Object} props
- * @param {Object} props.action Action record from the server. The caller must have checked its `url` with isSafeHref.
+ * @param {Object}   props.action Action record from the server. The caller must have checked its `url` with isSafeHref.
+ * @param {Function} [props.onOpen] Called with the action when its link is followed.
  * @return {ReactElement} The row.
  */
-function HomeAction( { action } ) {
+function HomeAction( { action, onOpen } ) {
 	const titleId = useId();
 	const descId = useId();
 	const Icon = ICONS.get( action.icon ) ?? Sparkles;
-	const step = VALID_STEPS.has( action.step )
-		? action.step
-		: NEXT_STEP.GENERIC;
 
 	return (
 		<a
@@ -66,16 +45,13 @@ function HomeAction( { action } ) {
 			href={ action.url }
 			aria-labelledby={ titleId }
 			aria-describedby={ action.description ? descId : undefined }
-			onClick={ () =>
+			onClick={ () => {
 				// Same trigger as the briefing: a new value would be a Worker schema change.
 				// Clicks with step "seo" or "generator" cannot be told from briefing clicks;
 				// a "directory" trigger is a follow up for the next Worker schema change.
-				recordNextStepClick(
-					SURFACE_ADMIN_DASHBOARD,
-					step,
-					NEXT_STEP_TRIGGER.BRIEFING
-				)
-			}
+				recordHomeClick( action.step );
+				onOpen?.( action );
+			} }
 		>
 			<span className="plume-home-action__icon">
 				<Icon size={ 20 } aria-hidden="true" />
@@ -100,6 +76,45 @@ function HomeAction( { action } ) {
 }
 
 /**
+ * Star button that pins an action to the person's favourites.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.action   The action the button belongs to.
+ * @param {boolean}  props.pinned   Whether it is pinned now.
+ * @param {Function} props.onToggle Called with the action id.
+ * @return {ReactElement} The button.
+ */
+function PinButton( { action, pinned, onToggle } ) {
+	const label = pinned
+		? sprintf(
+				/* translators: %s: name of an action, e.g. "Write a new post". */
+				__( 'Unpin %s', 'plume' ),
+				action.title
+			)
+		: sprintf(
+				/* translators: %s: name of an action, e.g. "Write a new post". */
+				__( 'Pin %s', 'plume' ),
+				action.title
+			);
+
+	return (
+		<button
+			type="button"
+			className="plume-home-pin"
+			aria-pressed={ pinned }
+			aria-label={ label }
+			onClick={ () => onToggle( action.id ) }
+		>
+			<Star
+				size={ 16 }
+				aria-hidden="true"
+				fill={ pinned ? 'currentColor' : 'none' }
+			/>
+		</button>
+	);
+}
+
+/**
  * The "Browse everything" directory: the actions the server sends, grouped by
  * category. A category with no link, an action in an unlisted category and an
  * unsafe link are left out, and nothing renders when no link remains.
@@ -107,6 +122,9 @@ function HomeAction( { action } ) {
  * @param {Object}   props
  * @param {Object[]} [props.categories] Category records (`id`, `title`, `description`), in display order.
  * @param {Object[]} [props.actions]    Action records (`id`, `category`, `title`, `description`, `url`, `icon`, `step`).
+ * @param {string[]} [props.pinned]     Ids of the actions the person pinned. Pin buttons show only with `onTogglePin`.
+ * @param {Function} [props.onTogglePin] Called with an action id to pin or unpin it.
+ * @param {Function} [props.onOpen]     Called with an action when its link is followed.
  * @return {ReactElement|null} The directory, or null when there is nothing to show.
  *
  * @example
@@ -115,7 +133,13 @@ function HomeAction( { action } ) {
  *     actions={ window.plumeDashboard.homeActions.actions }
  * />
  */
-export default function HomeCategories( { categories, actions } ) {
+export default function HomeCategories( {
+	categories,
+	actions,
+	pinned = [],
+	onTogglePin,
+	onOpen,
+} ) {
 	const headingId = useId();
 	const groups = ( categories ?? [] )
 		.map( ( category ) => ( {
@@ -154,7 +178,19 @@ export default function HomeCategories( { categories, actions } ) {
 									key={ action.id }
 									className="plume-home-cat__item"
 								>
-									<HomeAction action={ action } />
+									<HomeAction
+										action={ action }
+										onOpen={ onOpen }
+									/>
+									{ onTogglePin && (
+										<PinButton
+											action={ action }
+											pinned={ pinned.includes(
+												action.id
+											) }
+											onToggle={ onTogglePin }
+										/>
+									) }
 								</li>
 							) ) }
 						</ul>

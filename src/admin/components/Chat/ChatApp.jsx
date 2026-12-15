@@ -14,6 +14,7 @@ import {
 	SlidersHorizontal,
 } from 'lucide-react';
 import ConversationHistory from '../Sidebar/ConversationHistory';
+import { consumePromptFromUrl } from './promptFromUrl';
 import MessageList from './MessageList';
 import Composer from './Composer';
 import QuickActions from '../RightPanel/QuickActions';
@@ -102,6 +103,8 @@ const LAUNCH_SUGGESTIONS = [
  * @return {ReactElement}
  */
 export default function ChatApp() {
+	// Text from the home screen's ask box: it fills the composer and is never sent.
+	const [ initialPrompt ] = useState( consumePromptFromUrl );
 	const [ conversations, setConversations ] = useState( [] );
 	const [ activeConvId, setActiveConvId ] = useState( null );
 	const [ messages, setMessages ] = useState( [] );
@@ -921,6 +924,7 @@ export default function ChatApp() {
 							onDetach={ () => setAttachedPost( null ) }
 							forcePickerOpen={ forcePickerOpen }
 							onPickerClose={ handlePickerClose }
+							initialPrompt={ initialPrompt }
 							hint={
 								<LowCreditsHint
 									status={ creditStatus }
@@ -1073,6 +1077,7 @@ function withRestoredPlan( messages, plan ) {
  * @param {Function}    props.onDetach         Forwarded to Composer.
  * @param {boolean}     props.forcePickerOpen  Forwarded to Composer to open the context picker externally.
  * @param {Function}    props.onPickerClose    Forwarded to Composer; called when the picker is dismissed.
+ * @param {string}      [props.initialPrompt]  Text to put in the composer, from the home screen's ask box.
  * @param {ReactNode}   [props.hint]           Shown directly above the composer (the low-credits hint).
  * @return {ReactElement}
  */
@@ -1085,6 +1090,7 @@ function CenteredLaunch( {
 	onDetach,
 	forcePickerOpen,
 	onPickerClose,
+	initialPrompt = '',
 	hint = null,
 } ) {
 	return (
@@ -1122,6 +1128,7 @@ function CenteredLaunch( {
 					onDetach={ onDetach }
 					forcePickerOpen={ forcePickerOpen }
 					onPickerClose={ onPickerClose }
+					initialValue={ initialPrompt }
 					borderless
 				/>
 			</div>

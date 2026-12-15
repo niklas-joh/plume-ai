@@ -35,9 +35,9 @@ module.exports = {
 			? React.createElement( React.Fragment, null, input, React.createElement( 'p', null, help ) )
 			: input;
 	},
-	// Shows the first tab, and the tab that was clicked after that, as the real panel does.
-	TabPanel: ( { children, tabs, className } ) => {
-		const [ active, setActive ] = React.useState( tabs[ 0 ].name );
+	// Shows the named initial tab (the first by default), and the tab that was clicked after that, as the real panel does.
+	TabPanel: ( { children, tabs, className, initialTabName } ) => {
+		const [ active, setActive ] = React.useState( initialTabName ?? tabs[ 0 ].name );
 		const current = tabs.find( ( tab ) => tab.name === active ) ?? tabs[ 0 ];
 		return React.createElement(
 			'div',
@@ -48,6 +48,7 @@ module.exports = {
 					{
 						key: tab.name,
 						role: 'tab',
+						'aria-selected': tab.name === current.name,
 						onClick: () => setActive( tab.name ),
 					},
 					tab.title

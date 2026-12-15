@@ -139,6 +139,7 @@ class Plugin {
 		\Plume\Admin\SiteUnreachableNotice::register();
 		\Plume\Admin\CommandPalette::register();
 		\Plume\Admin\CalendarPage::register();
+		\Plume\Admin\HomePrefs::register();
 		// Reads the plan back from the Worker on Plume admin screens, at most once a day.
 		\Plume\Tiers\TierSync::register();
 		// Opt-in usage events: inert (no WordPress calls beyond the consent read) until

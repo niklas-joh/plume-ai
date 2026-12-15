@@ -15,6 +15,22 @@ const TABS = [
 ];
 
 /**
+ * The tab named in the address (`?tab=voice`), when it is one of ours.
+ *
+ * Lets other Plume screens link to a tab. Anything not in TABS is ignored.
+ *
+ * @return {string|undefined} Tab name, or undefined to open the first tab.
+ */
+function tabFromUrl() {
+	try {
+		const name = new URL( window.location.href ).searchParams.get( 'tab' );
+		return TABS.some( ( tab ) => tab.name === name ) ? name : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * Root settings application with tabbed navigation (Providers, Voice, Features).
  *
  * Loads settings from the REST API on mount and passes a saveSettings function
@@ -118,7 +134,11 @@ export default function SettingsApp() {
 				</Notice>
 			) }
 
-			<TabPanel tabs={ TABS } className="plume-settings-tabpanel">
+			<TabPanel
+				tabs={ TABS }
+				className="plume-settings-tabpanel"
+				initialTabName={ tabFromUrl() }
+			>
 				{ ( tab ) => {
 					if ( settings === null && loadFailed ) {
 						return (

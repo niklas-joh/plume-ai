@@ -11,8 +11,10 @@ import {
 	formatCivil,
 	getStartOfWeek,
 	gridRange,
+	isAheadEnough,
 	isMissed,
 	isUndatedDraft,
+	localToMs,
 	nextWriteTime,
 	rangePath,
 	editedLabel,
@@ -265,6 +267,14 @@ describe( 'isUndatedDraft', () => {
 		expect( isUndatedDraft( FIXTURES.undatedEqualsModified ) ).toBe( true );
 	} );
 
+	it( 'allows two seconds between date and modified, because core reads the clock twice', () => {
+		const base = { ...FIXTURES.undatedEqualsModified, modified: '2026-03-12T07:00:00' };
+		expect( isUndatedDraft( { ...base, date: '2026-03-12T07:00:01' } ) ).toBe( true );
+		expect( isUndatedDraft( { ...base, date: '2026-03-12T07:00:02' } ) ).toBe( true );
+		expect( isUndatedDraft( { ...base, date: '2026-03-12T07:00:03' } ) ).toBe( false );
+		expect( isUndatedDraft( { ...base, date: '2026-03-12T06:59:58' } ) ).toBe( true );
+	} );
+
 	it( 'is true for a pending post with no date', () => {
 		expect( isUndatedDraft( FIXTURES.pendingUndated ) ).toBe( true );
 	} );
@@ -352,5 +362,24 @@ describe( 'trayPath', () => {
 		const q = query( trayPath( { canEditOthers: false, userId: 7, page: 3 } ) );
 		expect( q.get( 'author' ) ).toBe( '7' );
 		expect( q.get( 'page' ) ).toBe( '3' );
+	} );
+} );
+
+describe( 'localToMs and isAheadEnough', () => {
+	const NOW = Date.UTC( 2026, 2, 15, 12 );
+
+	it.each( [
+		[ 'UTC', 0, '2026-03-15T12:00:00', NOW ],
+		[ 'UTC-12', -12, '2026-03-15T00:00:00', NOW ],
+		[ 'UTC+5.75', 5.75, '2026-03-15T17:45:00', NOW ],
+		[ 'UTC+14', 14, '2026-03-16T02:00:00', NOW ],
+	] )( 'reads a local time in %s', ( _name, offset, local, expected ) => {
+		setSettings( { timezone: { offset } } );
+		expect( localToMs( local ) ).toBe( expected );
+	} );
+
+	it( 'needs the full lead time', () => {
+		expect( isAheadEnough( '2026-03-15T12:05:00', NOW, 5 ) ).toBe( true );
+		expect( isAheadEnough( '2026-03-15T12:04:59', NOW, 5 ) ).toBe( false );
 	} );
 } );

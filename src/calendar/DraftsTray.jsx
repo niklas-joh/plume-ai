@@ -5,6 +5,8 @@ import PostStatusBadge from '../shared/PostStatusBadge';
 import { buildEditUrl } from '../shared/flowLinks';
 import { getErrorMessage } from '../shared/errors';
 import { editedLabel } from './dateMath';
+import { getDragProps } from './moves';
+import PostActions from './PostActions';
 
 /** Drafts listed before "Show more", and how many each press adds. */
 export const TRAY_STEP = 20;
@@ -13,7 +15,8 @@ export const TRAY_STEP = 20;
  * Drafts and pending posts with no date, below the calendar.
  *
  * They have no day to sit on, so they are listed here, most recently edited
- * first. Read-only: nothing here changes a post (moving is a later slice).
+ * first. With move controls, a draft can be dragged onto a day or given a date
+ * from its "Change date" popover.
  *
  * @param {Object}   props
  * @param {Object[]} props.drafts   Undated drafts, newest edit first.
@@ -23,6 +26,8 @@ export const TRAY_STEP = 20;
  * @param {string}   props.today    Today's civil date (site zone).
  * @param {string}   props.allUrl   Posts > Drafts, offered when `capped`.
  * @param {Function} props.onRetry  Reload after an error.
+ * @param {?Object}  props.moves    Move controls, or null when the user cannot move posts
+ *                                  (`{ busy, minLeadMinutes, dragId, canDrag, onAction, onDragStart, onDragEnd }`).
  * @return {ReactElement} The tray section.
  */
 export default function DraftsTray( {
@@ -33,6 +38,7 @@ export default function DraftsTray( {
 	today,
 	allUrl,
 	onRetry,
+	moves = null,
 } ) {
 	const [ shown, setShown ] = useState( TRAY_STEP );
 	const list = useRef( null );
@@ -88,7 +94,17 @@ export default function DraftsTray( {
 					{ drafts.slice( 0, shown ).map( ( draft ) => (
 						<li
 							key={ draft.id }
-							className="plume-calendar__post plume-calendar__draft"
+							className={ `plume-calendar__post plume-calendar__draft${
+								moves?.dragId === draft.id ? ' is-dragging' : ''
+							}` }
+							data-plume-post-id={ draft.id }
+							{ ...getDragProps(
+								draft,
+								moves,
+								!! (
+									moves?.canDrag && 'draft' === draft.status
+								)
+							) }
 						>
 							<a
 								className="plume-post-title-link"
@@ -104,6 +120,18 @@ export default function DraftsTray( {
 									today
 								) }
 							</span>
+							{ moves && 'draft' === draft.status && (
+								<PostActions
+									key={ `${ draft.status }|${ draft.date }` }
+									post={ draft }
+									missed={ false }
+									busy={ moves.busy }
+									minLeadMinutes={ moves.minLeadMinutes }
+									onAction={ ( action, local ) =>
+										moves.onAction( draft, action, local )
+									}
+								/>
+							) }
 						</li>
 					) ) }
 				</ul>

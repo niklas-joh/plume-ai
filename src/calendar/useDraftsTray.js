@@ -12,7 +12,11 @@ import { isUndatedDraft, TRAY_MAX_PAGES, trayPath } from './dateMath';
  * @param {Object}  options
  * @param {boolean} options.canEditOthers Whether the user may edit others' posts.
  * @param {number}  options.userId        Current user, used when they may not.
- * @return {{drafts: Object[], loading: boolean, error: ?Object, capped: boolean, reload: Function}} Result.
+ * `applyUpdate( post )` puts a post the server just saved into the tray: it leaves when
+ * it is no longer an undated draft (given a date, scheduled, published), and joins at
+ * the top when it becomes one.
+ *
+ * @return {{drafts: Object[], loading: boolean, error: ?Object, capped: boolean, reload: Function, applyUpdate: Function}} Result.
  */
 export function useDraftsTray( { canEditOthers, userId } ) {
 	const [ state, setState ] = useState( {
@@ -83,5 +87,21 @@ export function useDraftsTray( { canEditOthers, userId } ) {
 	}, [ canEditOthers, userId, attempt ] );
 
 	const reload = useCallback( () => setAttempt( ( n ) => n + 1 ), [] );
-	return { ...state, reload };
+	const applyUpdate = useCallback(
+		( saved ) =>
+			setState( ( s ) => {
+				const others = s.drafts.filter( ( d ) => d.id !== saved.id );
+				if ( ! isUndatedDraft( saved ) ) {
+					return { ...s, drafts: others };
+				}
+				return {
+					...s,
+					drafts: [ saved, ...others ].sort( ( a, b ) =>
+						b.modified.localeCompare( a.modified )
+					),
+				};
+			} ),
+		[]
+	);
+	return { ...state, reload, applyUpdate };
 }

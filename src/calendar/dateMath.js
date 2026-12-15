@@ -152,20 +152,76 @@ export const todayIso = () => dateI18n( 'Y-m-d', Date.now() );
 export const isMissed = ( post, nowMs ) =>
 	'future' === post.status && Date.parse( `${ post.date_gmt }Z` ) <= nowMs;
 
+/** Most seconds core can put between a floating draft's `date` and `modified`. */
+const UNDATED_TOLERANCE_MS = 2000;
+
+/**
+ * Milliseconds for a site-local `YYYY-MM-DDTHH:mm:ss` read as if it were UTC.
+ *
+ * Only differences between two such values, or a deliberate offset, mean
+ * anything: no browser time zone is involved.
+ *
+ * @param {string} local Site-local date and time.
+ * @return {number} Milliseconds, `NaN` when the value cannot be read.
+ */
+const civilMs = ( local ) => {
+	const [ y, m, d ] = String( local )
+		.slice( 0, 10 )
+		.split( '-' )
+		.map( Number );
+	const [ hh = 0, mm = 0, ss = 0 ] = String( local )
+		.slice( 11, 19 )
+		.split( ':' )
+		.map( Number );
+	return Date.UTC( y, m - 1, d, hh, mm, ss );
+};
+
 /**
  * Whether a post is a draft or pending post that was never given a date.
  *
- * The rule the block editor itself uses (`isEditedPostDateFloating`): core stores
- * no GMT date for such a post, so REST returns `date: null`; where a later save
- * wrote the date, it equals `modified`. `date_gmt` is not used because REST fills
- * it in. A draft with its own date is dated and sits on its day.
+ * The rule the block editor itself uses (`isEditedPostDateFloating`): core keeps no
+ * date of its own for such a post, so its `date` is the time it was last saved and
+ * equals `modified`. Core sets the two with separate clock reads, so they can differ
+ * by a second; the rule allows two seconds. A `null` date counts too. `date_gmt` is
+ * not used because REST fills it in. A draft with its own date is dated and sits on
+ * its day.
  *
  * @param {Object} post REST post with `status`, `date` and `modified`.
  * @return {boolean} True for a draft or pending post with no date of its own.
  */
 export const isUndatedDraft = ( post ) =>
 	( 'draft' === post.status || 'pending' === post.status ) &&
-	( null === post.date || post.date === post.modified );
+	( null === post.date ||
+		Math.abs( civilMs( post.date ) - civilMs( post.modified ) ) <=
+			UNDATED_TOLERANCE_MS );
+
+/**
+ * The instant a site-local date and time stands for.
+ *
+ * Uses the site's current UTC offset, so it is off by an hour only for a time that
+ * straddles a daylight saving change within about an hour of now. That is far inside
+ * the margin of the five minute lead rule, and the server converts the real value.
+ *
+ * @param {string} local `YYYY-MM-DDTHH:mm:ss` on the site clock.
+ * @return {number} Milliseconds since the epoch.
+ */
+export const localToMs = ( local ) =>
+	civilMs( local ) -
+	( Number( getSettings().timezone.offset ) || 0 ) * 3600000;
+
+/**
+ * Whether a site-local time is far enough ahead to stay scheduled.
+ *
+ * Core publishes a post whose date is less than a minute ahead, so the guard runs
+ * before any write.
+ *
+ * @param {string} local       `YYYY-MM-DDTHH:mm:ss` on the site clock.
+ * @param {number} nowMs       Current time in milliseconds.
+ * @param {number} leadMinutes Minimum minutes ahead (from the server).
+ * @return {boolean} True when the time is at least `leadMinutes` away.
+ */
+export const isAheadEnough = ( local, nowMs, leadMinutes ) =>
+	localToMs( local ) - nowMs >= leadMinutes * 60000;
 
 /**
  * Minutes since midnight on the site clock.
@@ -176,8 +232,8 @@ export const isUndatedDraft = ( post ) =>
 const siteMinutes = ( nowMs ) =>
 	Number( dateI18n( 'H', nowMs ) ) * 60 + Number( dateI18n( 'i', nowMs ) );
 
-/** Local time offered for "Write a post" on a future day. */
-const DEFAULT_WRITE_TIME = '09:00';
+/** Local time offered for "Write a post" on a future day, and given to an undated draft dropped on a day. */
+export const DEFAULT_WRITE_TIME = '09:00';
 
 /** Minutes ahead of now that a same-day time must be, so the server accepts it. */
 const WRITE_LEAD_MINUTES = 10;

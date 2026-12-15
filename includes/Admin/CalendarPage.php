@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Core\ModuleRegistry;
 use Plume\Modules\Generator\GeneratorModule;
 use Plume\Tiers\TierManager;
+use Plume\Tools\ScheduleDate;
 
 /**
  * Renders the Plume calendar admin page.
@@ -150,12 +151,17 @@ class CalendarPage {
 	 * - `writeUrl`, the Generator screen, or '' unless the user may edit posts, the
 	 *   generator module is on and the user may schedule (the Generator's own test).
 	 *   Without it the screen offers no "Write a post" links.
+	 * - `canMove`, whether the user may move posts: the same "may publish posts" test as
+	 *   `writeUrl`. Without it the screen offers no drag and no "Change date" popover. Core
+	 *   still checks `edit_post` and `publish_posts` on every write.
+	 * - `minLeadMinutes`, how far ahead a scheduled time must be (the Generator's own rule,
+	 *   ScheduleDate::MIN_LEAD_SECONDS), so the screen applies one number, not a copy.
 	 * - `proBox`, `{ upgradeUrl }` only for an administrator on the free plan who has not
 	 *   dismissed it, else null. Administrators only because the Upgrade screen needs
 	 *   `manage_options`; the plan test is the one that lists the Upgrade menu entry.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{nonce: string, adminUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, proBox: array{upgradeUrl: string}|null}}
+	 * @return array{nonce: string, adminUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proBox: array{upgradeUrl: string}|null}}
 	 */
 	public static function data(): array {
 		$user_id = \get_current_user_id();
@@ -164,10 +170,12 @@ class CalendarPage {
 			'nonce'    => \wp_create_nonce( 'wp_rest' ),
 			'adminUrl' => \esc_url_raw( \admin_url() ),
 			'calendar' => [
-				'userId'        => $user_id,
-				'canEditOthers' => \current_user_can( 'edit_others_posts' ),
-				'writeUrl'      => self::write_url(),
-				'proBox'        => self::pro_box( $user_id ),
+				'userId'         => $user_id,
+				'canEditOthers'  => \current_user_can( 'edit_others_posts' ),
+				'writeUrl'       => self::write_url(),
+				'canMove'        => GeneratorModule::can_schedule(),
+				'minLeadMinutes' => intdiv( ScheduleDate::MIN_LEAD_SECONDS, 60 ),
+				'proBox'         => self::pro_box( $user_id ),
 			],
 		];
 	}

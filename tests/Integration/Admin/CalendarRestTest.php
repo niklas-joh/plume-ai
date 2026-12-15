@@ -113,7 +113,8 @@ class CalendarRestTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The same rule as `isUndatedDraft()` in src/calendar/dateMath.js.
+	 * The same rule as `isUndatedDraft()` in src/calendar/dateMath.js: no date, or a date
+	 * within two seconds of `modified`.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $post REST post data.
@@ -121,7 +122,7 @@ class CalendarRestTest extends IntegrationTestCase {
 	 */
 	private function is_undated_draft( array $post ): bool {
 		return in_array( $post['status'], [ 'draft', 'pending' ], true )
-			&& ( null === $post['date'] || $post['date'] === $post['modified'] );
+			&& ( null === $post['date'] || abs( strtotime( $post['date'] ) - strtotime( $post['modified'] ) ) <= 2 );
 	}
 
 	/**
@@ -186,6 +187,210 @@ class CalendarRestTest extends IntegrationTestCase {
 		$scheduled = $posts[ $ids['scheduled'] ];
 		$this->assertSame( 'future', $scheduled['status'] );
 		$this->assertFalse( $this->is_undated_draft( $scheduled ), 'A scheduled post is never undated.' );
+	}
+
+	/**
+	 * Write a post through core REST, the way the calendar does, and return the answer.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                  $id   Post to change.
+	 * @param array<string, mixed> $body Fields to send (`date` may be null).
+	 * @return \WP_REST_Response
+	 */
+	private function write( int $id, array $body ): \WP_REST_Response {
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/posts/' . $id );
+		$request->set_query_params(
+			[
+				'context' => 'edit',
+				'_fields' => 'id,status,date,date_gmt,modified',
+			]
+		);
+		$request->set_body_params( $body );
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Insert a scheduled post a few days ahead and return its id and site-local date.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{0: int, 1: string}
+	 */
+	private function scheduled_post(): array {
+		$local = gmdate( 'Y-m-d H:i:s', time() + 3 * DAY_IN_SECONDS + (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) );
+		$gmt   = get_gmt_from_date( $local );
+		$id    = $this->insert(
+			[
+				'post_status'   => 'future',
+				'post_title'    => 'Scheduled',
+				'post_date'     => $local,
+				'post_date_gmt' => $gmt,
+			]
+		);
+		return [ $id, $local ];
+	}
+
+	/**
+	 * "Move back to drafts" keeps the date, so the post stays on its day.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_scheduled_post_sent_back_to_drafts_keeps_its_date(): void {
+		[ $id, $local ] = $this->scheduled_post();
+
+		$response = $this->write( $id, [ 'status' => 'draft' ] );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'draft', $data['status'] );
+		$this->assertSame( str_replace( ' ', 'T', $local ), $data['date'] );
+		$this->assertFalse( $this->is_undated_draft( $data ), 'It is dated, so the calendar keeps it on its day.' );
+	}
+
+	/**
+	 * A draft given a status of future and a date is scheduled for it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_draft_can_be_scheduled_with_a_date(): void {
+		$id    = $this->insert(
+			[
+				'post_status' => 'draft',
+				'post_title'  => 'Draft',
+			]
+		);
+		$local = gmdate( 'Y-m-d\TH:i:s', time() + 3 * DAY_IN_SECONDS + (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) );
+
+		$response = $this->write(
+			$id,
+			[
+				'status' => 'future',
+				'date'   => $local,
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'future', $response->get_data()['status'] );
+		$this->assertSame( $local, $response->get_data()['date'] );
+	}
+
+	/**
+	 * Publish now sends no date, so the server's clock decides.
+	 *
+	 * If this fails, the screen must send `date_gmt` of the browser's now minus a minute instead.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_publish_now_with_a_null_date_publishes_at_the_servers_now(): void {
+		[ $id ] = $this->scheduled_post();
+
+		$response = $this->write(
+			$id,
+			[
+				'status' => 'publish',
+				'date'   => null,
+			]
+		);
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'publish', $data['status'] );
+		$this->assertLessThan( 10, abs( strtotime( $data['date_gmt'] . ' UTC' ) - time() ), 'Published at the server\'s own now.' );
+	}
+
+	/**
+	 * Core turns a scheduled post with a time that has passed into a published one.
+	 *
+	 * This is why the screen refuses such a time before it writes.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_core_publishes_a_scheduled_post_given_a_past_date(): void {
+		[ $id ] = $this->scheduled_post();
+		$past   = gmdate( 'Y-m-d\TH:i:s', time() - DAY_IN_SECONDS + (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) );
+
+		$response = $this->write(
+			$id,
+			[
+				'status' => 'future',
+				'date'   => $past,
+			]
+		);
+
+		$this->assertSame( 'publish', $response->get_data()['status'] );
+	}
+
+	/**
+	 * A contributor cannot schedule: core refuses, whatever the screen shows.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_contributor_cannot_schedule_a_post(): void {
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		wp_set_current_user( $contributor );
+		$id    = $this->insert(
+			[
+				'post_status' => 'draft',
+				'post_title'  => 'Mine',
+				'post_author' => $contributor,
+			]
+		);
+		$local = gmdate( 'Y-m-d\TH:i:s', time() + 3 * DAY_IN_SECONDS + (int) ( get_option( 'gmt_offset' ) * HOUR_IN_SECONDS ) );
+
+		$response = $this->write(
+			$id,
+			[
+				'status' => 'future',
+				'date'   => $local,
+			]
+		);
+
+		$this->assertSame( 403, $response->get_status() );
+	}
+
+	/**
+	 * Undo puts a moved post back on exactly its old date and status.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_undo_restores_the_exact_date_and_status(): void {
+		[ $id, $local ] = $this->scheduled_post();
+		$before         = get_post( $id );
+
+		$this->write( $id, [ 'status' => 'draft' ] );
+		$response = $this->write(
+			$id,
+			[
+				'status' => 'future',
+				'date'   => str_replace( ' ', 'T', $local ),
+			]
+		);
+		$after    = get_post( $id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'future', $after->post_status );
+		$this->assertSame( $before->post_date, $after->post_date );
+		$this->assertSame( $before->post_date_gmt, $after->post_date_gmt );
+	}
+
+	/**
+	 * Sending a null date to a dated draft makes it undated again, within the rule's tolerance.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_null_date_makes_a_dated_draft_undated_again(): void {
+		$ids = $this->create_posts();
+
+		$response = $this->write( $ids['dated'], [ 'date' => null ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( $this->is_undated_draft( $response->get_data() ) );
 	}
 
 	/**

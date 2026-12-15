@@ -130,6 +130,7 @@
 	outline-offset: 2px;
 }
 
+/* 783px matches the WIDE_QUERY constant in CalendarApp.jsx. */
 @media (min-width: 783px) {
 
 	.plume-calendar__post {
@@ -211,6 +212,7 @@
 	border-bottom-color: var(--color-border);
 }
 
+/* 783px matches the WIDE_QUERY constant in CalendarApp.jsx. */
 @media (min-width: 783px) {
 
 	/* Quiet until the day is pointed at, focused, or on touch screens. */
@@ -229,7 +231,8 @@
 	}
 }
 
-/* Keep the full touch target wherever a finger is the pointer. */
+/* Keep the full touch target wherever a finger is the pointer.
+   783px matches the WIDE_QUERY constant in CalendarApp.jsx. */
 @media (min-width: 783px) and (hover: hover) {
 
 	.plume-calendar__write {
@@ -237,9 +240,36 @@
 	}
 }
 
+/* 783px matches the WIDE_QUERY constant in CalendarApp.jsx. */
 @media (min-width: 783px) and (hover: none) {
 
 	.plume-calendar__write {
 		opacity: 1;
 	}
+}
+
+/* Moving posts. Dragging is a convenience; the "Change date" popover is the
+   keyboard and touch route. */
+.plume-calendar__post[draggable="true"] {
+	cursor: grab;
+}
+
+.plume-calendar__post.is-dragging {
+	opacity: 0.5;
+}
+
+.plume-calendar__grid td.is-drop-target {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: -2px;
+}
+
+.plume-calendar__popover {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+}
+
+.plume-calendar__popover p {
+	margin: 0;
 }

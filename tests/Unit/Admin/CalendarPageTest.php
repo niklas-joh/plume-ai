@@ -82,10 +82,12 @@ class CalendarPageTest extends TestCase {
 				'nonce'    => 'nonce123',
 				'adminUrl' => 'http://example.test/wp-admin/',
 				'calendar' => [
-					'userId'        => 7,
-					'canEditOthers' => true,
-					'writeUrl'      => 'http://example.test/wp-admin/admin.php?page=plume-generator',
-					'proBox'        => null,
+					'userId'         => 7,
+					'canEditOthers'  => true,
+					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume-generator',
+					'canMove'        => true,
+					'minLeadMinutes' => 5,
+					'proBox'         => null,
 				],
 			],
 			CalendarPage::data()
@@ -96,6 +98,28 @@ class CalendarPageTest extends TestCase {
 		$this->stub_user( [] );
 
 		$this->assertFalse( CalendarPage::data()['calendar']['canEditOthers'] );
+	}
+
+	public function test_an_editor_may_move_posts(): void {
+		$this->stub_user( [ 'edit_posts', 'edit_others_posts', 'publish_posts' ] );
+
+		$this->assertTrue( CalendarPage::data()['calendar']['canMove'] );
+	}
+
+	public function test_a_contributor_may_not_move_posts(): void {
+		$this->stub_user( [ 'edit_posts' ] );
+
+		$this->assertFalse( CalendarPage::data()['calendar']['canMove'] );
+	}
+
+	public function test_the_lead_time_is_the_generators_five_minutes(): void {
+		$this->stub_user( [] );
+
+		$this->assertSame(
+			intdiv( \Plume\Tools\ScheduleDate::MIN_LEAD_SECONDS, 60 ),
+			CalendarPage::data()['calendar']['minLeadMinutes']
+		);
+		$this->assertSame( 5, CalendarPage::data()['calendar']['minLeadMinutes'] );
 	}
 
 	public function test_write_url_is_empty_for_a_user_who_cannot_publish(): void {

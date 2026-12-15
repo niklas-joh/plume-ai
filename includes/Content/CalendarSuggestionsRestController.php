@@ -21,6 +21,7 @@ use Plume\Providers\HttpTimeout;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
+use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
 use Plume\Voice\VoiceInjector;
 use WP_REST_Request;
@@ -108,13 +109,18 @@ final class CalendarSuggestionsRestController {
 	/**
 	 * What the screen says a press costs, in credits: 0 when the site uses its own key.
 	 *
-	 * It is an estimate: the default provider can fall back to another at call time.
+	 * Repeats the two inputs CreditStatus uses to decide whether the default text provider is the
+	 * metered service, because that helper is private and `includes/Tiers/` is left alone here. It is an
+	 * estimate: the default provider can fall back to another at call time.
 	 *
 	 * @since NEXT_VERSION
 	 * @return int
 	 */
 	public static function estimated_credits(): int {
-		return ProviderFactory::is_current_provider_managed()
+		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
+		$factory = new ProviderFactory( new ProviderSettings() );
+
+		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, TierManager::get_user_tier() )
 			? CalendarSuggestions::ESTIMATED_CREDITS
 			: 0;
 	}

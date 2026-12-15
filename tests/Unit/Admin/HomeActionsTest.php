@@ -61,11 +61,11 @@ class HomeActionsTest extends TestCase {
 		return array_column( $actions, 'id' );
 	}
 
-	public function test_an_editor_sees_all_five_actions_in_order(): void {
+	public function test_an_editor_sees_all_six_actions_in_order(): void {
 		$this->as_user( [ 'edit_posts' ] );
 
 		$this->assertSame(
-			[ 'write-post', 'rewrite-post', 'fill-seo-fields', 'review-seo', 'create-image' ],
+			[ 'write-post', 'plan-calendar', 'rewrite-post', 'fill-seo-fields', 'review-seo', 'create-image' ],
 			$this->ids( HomeActions::resolve() )
 		);
 	}
@@ -111,7 +111,7 @@ class HomeActionsTest extends TestCase {
 
 		$payload = HomeActions::payload();
 
-		$this->assertSame( [ 'write-post', 'rewrite-post' ], $this->ids( $payload['actions'] ) );
+		$this->assertSame( [ 'write-post', 'plan-calendar', 'rewrite-post' ], $this->ids( $payload['actions'] ) );
 		$this->assertSame( [ 'content' ], array_column( $payload['categories'], 'id' ) );
 		$this->assertSame( HomeActions::CATEGORY_IDS, array_keys( HomeActions::categories() ) );
 	}

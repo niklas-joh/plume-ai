@@ -89,6 +89,16 @@ final class HomeActions {
 				'step'        => 'generator',
 			],
 			[
+				'id'          => 'plan-calendar',
+				'category'    => 'content',
+				'title'       => __( 'Plan posts on the calendar', 'plume' ),
+				'description' => __( 'See what is scheduled and place your drafts.', 'plume' ),
+				'path'        => 'admin.php?page=plume-calendar',
+				'icon'        => 'calendar-days',
+				// The event schema has no calendar step, and a new value would be a Worker schema change.
+				'step'        => 'generic',
+			],
+			[
 				'id'          => 'rewrite-post',
 				'category'    => 'content',
 				'title'       => __( 'Rewrite an existing post', 'plume' ),

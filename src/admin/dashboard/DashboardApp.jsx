@@ -5,6 +5,7 @@ import Screen from '../../shared/Screen';
 import StatusBanner from './StatusBanner';
 import ContentBriefing from './ContentBriefing';
 import HomeCategories from './HomeCategories';
+import ActionLedHome from './ActionLedHome';
 import UsageWidget from './UsageWidget';
 import ResourceList from './ResourceList';
 import PageFooter from './PageFooter';
@@ -44,7 +45,10 @@ export default function DashboardApp() {
 		settingsUrl = '',
 		flowUrls = {},
 		homeActions = {},
+		home = {},
 	} = data;
+	// On by default; the plume_home_action_led filter turns it off in PHP.
+	const actionLed = home.actionLed !== false;
 
 	// Hooks run before the onboarding early return (rules of hooks).
 	const [ showConsentCard ] = useState(
@@ -103,13 +107,24 @@ export default function DashboardApp() {
 				<ConsentCard placement="dashboard" onChoose={ handleConsent } />
 			) }
 
-			<ContentBriefing flowUrls={ flowUrls } urls={ urls } />
+			{ actionLed ? (
+				<ActionLedHome
+					home={ home }
+					homeActions={ homeActions }
+					urls={ urls }
+					settingsUrl={ settingsUrl }
+				/>
+			) : (
+				<ContentBriefing flowUrls={ flowUrls } urls={ urls } />
+			) }
 
 			<div className="plume-dash-body">
-				<HomeCategories
-					categories={ homeActions.categories }
-					actions={ homeActions.actions }
-				/>
+				{ ! actionLed && (
+					<HomeCategories
+						categories={ homeActions.categories }
+						actions={ homeActions.actions }
+					/>
+				) }
 				<UsageWidget
 					usage={ usage }
 					resetAt={ creditStatus?.reset_at ?? '' }

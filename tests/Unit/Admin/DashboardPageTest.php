@@ -82,6 +82,9 @@ class DashboardPageTest extends TestCase {
 		);
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
+		// HomeSignals reads core's cached post counts and the newest post.
+		Functions\when( 'wp_count_posts' )->justReturn( (object) [ 'publish' => 0 ] );
+		Functions\when( 'get_posts' )->justReturn( [] );
 		Functions\when( 'get_option' )->alias(
 			function ( $key, $default = false ) use ( $tier, $modules ) {
 				if ( 'plume_site_tier' === $key ) {
@@ -122,7 +125,33 @@ class DashboardPageTest extends TestCase {
 		$data = $this->render_and_capture_payload( 'free' );
 
 		$this->assertSame( [ 'content', 'images' ], array_column( $data['homeActions']['categories'], 'id' ) );
-		$this->assertCount( 5, $data['homeActions']['actions'] );
+		$this->assertCount( 6, $data['homeActions']['actions'] );
+	}
+
+	public function test_dashboard_data_carries_the_home_signals_and_the_users_prefs(): void {
+		$data = $this->render_and_capture_payload( 'free' );
+
+		$this->assertTrue( $data['home']['actionLed'] );
+		$this->assertSame( [ 'canManage', 'canAsk', 'voiceSet', 'posts', 'meter', 'creditsLeft', 'resetAt', 'averages', 'voiceUrl', 'proBox' ], array_keys( $data['home']['signals'] ) );
+		$this->assertSame( 0, $data['home']['signals']['posts']['publish'] );
+		$this->assertNull( $data['home']['signals']['posts']['daysSincePublished'] );
+		$this->assertSame( \Plume\Admin\HomePrefs::defaults(), $data['home']['prefs'] );
+		$this->assertSame( 'http://example.test/wp-admin/admin.php?page=plume-upgrade', $data['home']['signals']['proBox']['upgradeUrl'] );
+	}
+
+	public function test_a_paid_site_gets_no_pro_box(): void {
+		$paid = $this->render_and_capture_payload( 'pro_byok' );
+		$this->assertNull( $paid['home']['signals']['proBox'] );
+	}
+
+	public function test_an_editor_gets_no_voice_link_credit_figure_or_pro_box(): void {
+		$editor  = $this->render_and_capture_payload( 'free', false );
+		$signals = $editor['home']['signals'];
+
+		$this->assertFalse( $signals['canManage'] );
+		$this->assertSame( '', $signals['voiceUrl'] );
+		$this->assertNull( $signals['creditsLeft'] );
+		$this->assertNull( $signals['proBox'] );
 	}
 
 	public function test_dashboard_data_includes_is_paid_field(): void {

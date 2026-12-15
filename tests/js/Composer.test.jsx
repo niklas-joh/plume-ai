@@ -216,5 +216,24 @@ describe( 'Composer — typing and sending', () => {
 
 		expect( textarea().style.height ).toBe( '96px' );
 	} );
+
+	it( 'starts with the text it is given, as the home screen ask box does', async () => {
+		await act( async () => {
+			root.render(
+				<Composer
+					onSend={ jest.fn() }
+					isLoading={ false }
+					attachedPost={ null }
+					onAttach={ jest.fn() }
+					onDetach={ jest.fn() }
+					initialValue="Plan my posts for next week"
+				/>
+			);
+		} );
+
+		const box = container.querySelector( 'textarea' );
+		expect( box.value ).toBe( 'Plan my posts for next week' );
+		expect( box.selectionStart ).toBe( box.value.length );
+	} );
 } );
 

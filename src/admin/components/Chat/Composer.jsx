@@ -39,6 +39,7 @@ import ContextPicker from './ContextPicker';
  * @param {boolean}       [props.borderless]     When true, removes the top border (used in the centred launch view).
  * @param {boolean}       [props.forcePickerOpen] When flipped to true, opens the context picker immediately.
  * @param {Function}      [props.onPickerClose]  Called when the picker is dismissed (allows parent to reset the force flag).
+ * @param {string}        [props.initialValue]   Text the box starts with (read once, on mount).
  * @return {ReactElement}
  */
 export default function Composer( {
@@ -52,8 +53,9 @@ export default function Composer( {
 	borderless,
 	forcePickerOpen,
 	onPickerClose,
+	initialValue = '',
 } ) {
-	const [ value, setValue ] = useState( '' );
+	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
 	const inputRef = useRef( null );
 
@@ -61,7 +63,10 @@ export default function Composer( {
 	// launch view gives way to the conversation, and a ref also lets submit()
 	// put the cursor back after sending.
 	useEffect( () => {
-		inputRef.current?.focus();
+		const el = inputRef.current;
+		el?.focus();
+		// Text handed over from the home screen: type on from its end.
+		el?.setSelectionRange?.( el.value.length, el.value.length );
 	}, [] );
 
 	// Grow with the text. Resetting to auto first lets the box shrink again when

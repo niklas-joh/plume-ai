@@ -17,6 +17,10 @@ jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
 );
 
+jest.mock( '../../src/admin/settings/VoiceTab', () => () => (
+	<div data-testid="voice-tab" />
+) );
+
 // The tabs have their own tests; here only the shell's load handling matters.
 jest.mock( '../../src/admin/settings/ProvidersTab', () => () => (
 	<div data-testid="providers-tab" />
@@ -153,3 +157,45 @@ describe( 'SettingsApp — permission list across tabs', () => {
 	} );
 } );
 
+
+describe( 'SettingsApp — tab named in the address', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( { api_keys: {} } );
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => {
+			root.unmount();
+		} );
+		document.body.removeChild( container );
+		window.history.replaceState( null, '', '/' );
+	} );
+
+	const selectedTab = async () => {
+		await act( async () => {
+			root.render( <SettingsApp /> );
+		} );
+		return container.querySelector( '[role="tab"][aria-selected="true"]' )
+			.textContent;
+	};
+
+	it( 'opens the tab named by ?tab=', async () => {
+		window.history.replaceState( null, '', '/?page=plume-settings&tab=voice' );
+		expect( await selectedTab() ).toBe( 'Voice' );
+	} );
+
+	it.each( [ [ 'an unknown tab', 'nope' ], [ 'markup', '<script>' ], [ 'nothing', '' ] ] )(
+		'opens the first tab for %s',
+		async ( _label, value ) => {
+			window.history.replaceState( null, '', `/?tab=${ encodeURIComponent( value ) }` );
+			expect( await selectedTab() ).toBe( 'Providers' );
+		}
+	);
+} );

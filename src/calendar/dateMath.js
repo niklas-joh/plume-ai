@@ -122,6 +122,7 @@ export function weekdayHeaders( startOfWeek ) {
  */
 export function formatCivil( value, format ) {
 	const [ y, m, d ] = value.slice( 0, 10 ).split( '-' ).map( Number );
+	// No time component: use noon to avoid any DST boundary issue on the site local date.
 	const [ hh = 12, mm = 0 ] = value
 		.slice( 11, 16 )
 		.split( ':' )
@@ -164,7 +165,10 @@ export function bucketByDay( posts ) {
 		)
 		.forEach( ( post ) => {
 			const key = post.date.slice( 0, 10 );
-			days.set( key, [ ...( days.get( key ) ?? [] ), post ] );
+			if ( ! days.has( key ) ) {
+				days.set( key, [] );
+			}
+			days.get( key ).push( post );
 		} );
 	return days;
 }

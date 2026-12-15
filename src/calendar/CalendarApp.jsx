@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from '@wordpress/element';
+import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
+import { speak } from '@wordpress/a11y';
+import { getSettings } from '@wordpress/date';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Screen from '../shared/Screen';
@@ -9,6 +11,8 @@ import DraftsTray from './DraftsTray';
 import ListView from './ListView';
 import MonthGrid from './MonthGrid';
 import ProBox from './ProBox';
+import { canDropOn, canMovePosts, targetDateTime } from './moves';
+import { usePostMoves } from './usePostMoves';
 import {
 	bucketByDay,
 	buildMonthGrid,
@@ -31,6 +35,96 @@ const anchorFromIso = ( iso ) => ( {
 	month0: Number( iso.slice( 5, 7 ) ) - 1,
 } );
 
+/**
+ * The sentence spoken and shown after a successful write.
+ *
+ * Read from the server's saved copy, so the date is the one WordPress kept, even
+ * when it moved a time that does not exist on the site clock.
+ *
+ * @param {{action: string, post: Object, record: ?Object}} result Latest success.
+ * @return {string} A whole translatable sentence.
+ */
+function resultMessage( { action, post, record } ) {
+	const title = post.title?.raw || __( '(no title)', 'plume' );
+	if ( 'publishNow' === action ) {
+		return sprintf(
+			/* translators: %s: post title. */
+			__( '"%s" is published.', 'plume' ),
+			title
+		);
+	}
+	const { formats } = getSettings();
+	const day = formatCivil( post.date, formats.date );
+	function time() {
+		return formatCivil( post.date, formats.time );
+	}
+	function undoNote() {
+		return record ? ' ' + __( 'Undo is available.', 'plume' ) : '';
+	}
+	switch ( action ) {
+		case 'toDraft':
+			return (
+				sprintf(
+					/* translators: 1: post title, 2: date it keeps. */
+					__( '"%1$s" is back in drafts and keeps %2$s.', 'plume' ),
+					title,
+					day
+				) + undoNote()
+			);
+		case 'saveDate':
+			return (
+				sprintf(
+					/* translators: 1: post title, 2: date, 3: time. */
+					__(
+						'Saved %2$s at %3$s as the date for "%1$s". It is still a draft.',
+						'plume'
+					),
+					title,
+					day,
+					time()
+				) + undoNote()
+			);
+		case 'undo':
+			if ( isUndatedDraft( post ) ) {
+				return sprintf(
+					/* translators: %s: post title. */
+					__(
+						'Undone. "%s" is back in the drafts with no date.',
+						'plume'
+					),
+					title
+				);
+			}
+			return sprintf(
+				/* translators: 1: post title, 2: date, 3: time. */
+				__( 'Undone. "%1$s" is back to %2$s at %3$s.', 'plume' ),
+				title,
+				day,
+				time()
+			);
+		case 'schedule':
+			return (
+				sprintf(
+					/* translators: 1: post title, 2: date, 3: time. */
+					__( '"%1$s" is scheduled for %2$s at %3$s.', 'plume' ),
+					title,
+					day,
+					time()
+				) + undoNote()
+			);
+		default:
+			return (
+				sprintf(
+					/* translators: 1: post title, 2: date, 3: time. */
+					__( 'Moved "%1$s" to %2$s at %3$s.', 'plume' ),
+					title,
+					day,
+					time()
+				) + undoNote()
+			);
+	}
+}
+
 const VIEW_MONTH = 'month';
 const VIEW_LIST = 'list';
 
@@ -49,7 +143,9 @@ const shift = ( { year, month0 }, step ) => {
 /**
  * Calendar screen: scheduled, published and draft posts by day.
  *
- * Read-only. The month opens on today in the site's time zone, as a table from
+ * Posts can be moved when the server allows it (`canMove`): drag a scheduled post
+ * or draft to another day, or use its "Change date" popover, which is also the
+ * keyboard and touch route. The month opens on today in the site's time zone, as a table from
  * 783px and as a list below it; the user's choice wins afterwards.
  *
  * @return {ReactElement} The screen.
@@ -60,7 +156,9 @@ export default function CalendarApp() {
 		userId,
 		writeUrl = '',
 		proBox = null,
+		minLeadMinutes,
 	} = window.plumeData?.calendar ?? {};
+	const canMove = canMovePosts( window.plumeData?.calendar );
 	const today = todayIso();
 	const nowMs = Date.now();
 	const [ view, setView ] = useState( () =>
@@ -70,6 +168,9 @@ export default function CalendarApp() {
 	);
 	const [ anchor, setAnchor ] = useState( () => anchorFromIso( today ) );
 	const [ focusDay, setFocusDay ] = useState( '' );
+	// The post being dragged, and the one whose control should get focus back.
+	const [ dragged, setDragged ] = useState( null );
+	const [ focusPostId, setFocusPostId ] = useState( 0 );
 
 	const startOfWeek = getStartOfWeek();
 	const weeks = useMemo(
@@ -77,17 +178,27 @@ export default function CalendarApp() {
 		[ anchor, startOfWeek ]
 	);
 	const { first, last } = gridRange( weeks );
-	const { posts, loading, error, truncated, reload } = useCalendarPosts(
-		first,
-		last,
-		{ canEditOthers, userId }
-	);
+	const calendarPosts = useCalendarPosts( first, last, {
+		canEditOthers,
+		userId,
+	} );
+	const { posts, loading, error, truncated, reload } = calendarPosts;
 	// An undated draft has no day: it belongs to the tray, not the grid.
 	const byDay = useMemo(
 		() => bucketByDay( posts.filter( ( p ) => ! isUndatedDraft( p ) ) ),
 		[ posts ]
 	);
 	const tray = useDraftsTray( { canEditOthers, userId } );
+	const applyGrid = calendarPosts.applyUpdate;
+	const applyTray = tray.applyUpdate;
+	const applyUpdate = useCallback(
+		( saved ) => {
+			applyGrid( saved );
+			applyTray( saved );
+		},
+		[ applyGrid, applyTray ]
+	);
+	const moves = usePostMoves( { minLeadMinutes, applyUpdate } );
 	const allDraftsUrl = `${
 		window.plumeData?.adminUrl ?? '/wp-admin/'
 	}edit.php?post_status=draft&post_type=post`;
@@ -106,6 +217,79 @@ export default function CalendarApp() {
 			heading?.focus();
 		}
 	}, [ focusDay, view ] );
+
+	// Announce each outcome once, and give focus back to the post that moved (or to
+	// the month heading when it left this view).
+	const { result, clearResult } = moves;
+	useEffect( () => {
+		if ( result ) {
+			speak( resultMessage( result ) );
+			setFocusPostId( result.post.id );
+		}
+	}, [ result ] );
+	useEffect( () => {
+		if ( focusPostId ) {
+			const control = document.querySelector(
+				`[data-plume-post-id="${ focusPostId }"] .plume-calendar__change`
+			);
+			( control ?? document.getElementById( HEADING_ID ) )?.focus();
+			setFocusPostId( 0 );
+		}
+	}, [ focusPostId, posts, tray.drafts ] );
+	// Undo is for the saved state it was made from. If a copy of the post shows a
+	// different `modified` (someone edited it, a reload read a newer one), drop it.
+	useEffect( () => {
+		const record = result?.record;
+		if ( ! record ) {
+			return;
+		}
+		const seen = [ ...posts, ...tray.drafts ].find(
+			( p ) => p.id === record.id
+		);
+		if ( seen && seen.modified !== record.modifiedAfter ) {
+			clearResult();
+		}
+	}, [ result, posts, tray.drafts, clearResult ] );
+
+	const movePost = useCallback(
+		( post, action, local ) => moves.run( post, action, local ),
+		[ moves ]
+	);
+	const moveControls = canMove
+		? {
+				busy: moves.busy,
+				minLeadMinutes,
+				dragId: dragged?.id ?? 0,
+				onAction: movePost,
+				onDragStart: ( event, post ) => {
+					event.dataTransfer?.setData(
+						'text/plain',
+						String( post.id )
+					);
+					if ( event.dataTransfer ) {
+						event.dataTransfer.effectAllowed = 'move';
+					}
+					setDragged( post );
+				},
+				onDragEnd: () => setDragged( null ),
+			}
+		: null;
+	const canDrop = ( iso ) =>
+		null !== dragged &&
+		! moves.busy &&
+		canDropOn( dragged, iso, Date.now(), minLeadMinutes );
+	const onDrop = ( iso ) => {
+		const post = dragged;
+		setDragged( null );
+		if ( post ) {
+			const local = targetDateTime( post, iso );
+			movePost(
+				post,
+				'future' === post.status ? 'reschedule' : 'saveDate',
+				local
+			);
+		}
+	};
 
 	const viewButton = ( id, label ) => (
 		<button
@@ -151,7 +335,7 @@ export default function CalendarApp() {
 						label={ __( 'Next month', 'plume' ) }
 						onClick={ () => setAnchor( shift( anchor, 1 ) ) }
 					/>
-					<h2 id={ HEADING_ID } aria-live="polite">
+					<h2 id={ HEADING_ID } aria-live="polite" tabIndex={ -1 }>
 						{ monthLabel }
 					</h2>
 					<Button
@@ -171,6 +355,42 @@ export default function CalendarApp() {
 						<Button variant="link" onClick={ reload }>
 							{ __( 'Try again', 'plume' ) }
 						</Button>
+					</Notice>
+				) }
+				{ moves.error && (
+					<Notice status="error" onRemove={ moves.clearError }>
+						{ getErrorMessage(
+							moves.error,
+							__( 'Could not change that post.', 'plume' )
+						) }
+					</Notice>
+				) }
+				{ result && (
+					<Notice
+						status="success"
+						spokenMessage={ null }
+						onRemove={ clearResult }
+						actions={ [
+							...( result.record
+								? [
+										{
+											label: __( 'Undo', 'plume' ),
+											onClick: moves.undo,
+										},
+									]
+								: [] ),
+							...( 'publishNow' === result.action &&
+							result.post.link
+								? [
+										{
+											label: __( 'View post', 'plume' ),
+											url: result.post.link,
+										},
+									]
+								: [] ),
+						] }
+					>
+						{ resultMessage( result ) }
 					</Notice>
 				) }
 				{ truncated && (
@@ -199,6 +419,9 @@ export default function CalendarApp() {
 							setFocusDay( iso );
 							setView( VIEW_LIST );
 						} }
+						moves={ moveControls }
+						canDrop={ canDrop }
+						onDrop={ onDrop }
 					/>
 				) : (
 					<ListView
@@ -207,6 +430,7 @@ export default function CalendarApp() {
 						monthLabel={ monthLabel }
 						nowMs={ nowMs }
 						writeUrl={ writeUrl }
+						moves={ moveControls }
 					/>
 				) }
 			</section>
@@ -219,6 +443,7 @@ export default function CalendarApp() {
 					today={ today }
 					allUrl={ allDraftsUrl }
 					onRetry={ tray.reload }
+					moves={ moveControls }
 				/>
 				<ProBox proBox={ proBox } />
 			</div>

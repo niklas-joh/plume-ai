@@ -12,6 +12,7 @@ import { formatCivil } from './dateMath';
  * @param {string}                props.monthLabel  Month and year, already formatted.
  * @param {number}                props.nowMs       Current time in milliseconds.
  * @param {string}                props.writeUrl    Generator URL, or '' when "Write a post" is not offered.
+ * @param {?Object}               props.moves       Move controls, or null (see CalendarPost).
  * @return {ReactElement} The list, or an empty message.
  */
 export default function ListView( {
@@ -20,6 +21,7 @@ export default function ListView( {
 	monthLabel,
 	nowMs,
 	writeUrl,
+	moves,
 } ) {
 	const days = [ ...byDay.keys() ]
 		.filter( ( iso ) => iso.startsWith( monthPrefix ) )
@@ -53,6 +55,7 @@ export default function ListView( {
 								key={ post.id }
 								post={ post }
 								nowMs={ nowMs }
+								moves={ moves }
 							/>
 						) ) }
 					</ul>

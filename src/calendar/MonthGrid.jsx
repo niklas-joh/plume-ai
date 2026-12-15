@@ -1,3 +1,4 @@
+import { useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import CalendarPost from './CalendarPost';
@@ -23,6 +24,9 @@ const CELL_LIMIT = 3;
  * @param {string}                 props.labelledBy Id of the month heading.
  * @param {string}                 props.writeUrl   Generator URL, or '' when "Write a post" is not offered.
  * @param {Function}               props.onShowDay  `( iso ) => void`, opens the list on a day.
+ * @param {?Object}                props.moves      Move controls, or null (see CalendarPost).
+ * @param {Function}               props.canDrop    `( iso ) => boolean`, whether the dragged post may land on a day.
+ * @param {Function}               props.onDrop     `( iso ) => void`, moves the dragged post to a day.
  * @return {ReactElement} The table.
  */
 export default function MonthGrid( {
@@ -35,8 +39,12 @@ export default function MonthGrid( {
 	labelledBy,
 	writeUrl,
 	onShowDay,
+	moves,
+	canDrop,
+	onDrop,
 } ) {
 	const { date: dateFormat } = getSettings().formats;
+	const [ overDay, setOverDay ] = useState( '' );
 
 	return (
 		<div className="plume-calendar__scroll">
@@ -72,8 +80,46 @@ export default function MonthGrid( {
 								return (
 									<td
 										key={ cell.iso }
-										className={
-											cell.inMonth ? '' : 'is-muted'
+										className={ [
+											cell.inMonth ? '' : 'is-muted',
+											overDay === cell.iso
+												? 'is-drop-target'
+												: '',
+										]
+											.filter( Boolean )
+											.join( ' ' ) }
+										onDragOver={
+											moves
+												? ( event ) => {
+														// Only a day the post may land on is a drop target.
+														if (
+															canDrop( cell.iso )
+														) {
+															event.preventDefault();
+															setOverDay(
+																cell.iso
+															);
+														}
+													}
+												: undefined
+										}
+										onDragLeave={
+											moves
+												? () => setOverDay( '' )
+												: undefined
+										}
+										onDrop={
+											moves
+												? ( event ) => {
+														event.preventDefault();
+														setOverDay( '' );
+														if (
+															canDrop( cell.iso )
+														) {
+															onDrop( cell.iso );
+														}
+													}
+												: undefined
 										}
 									>
 										<time
@@ -119,6 +165,8 @@ export default function MonthGrid( {
 															key={ post.id }
 															post={ post }
 															nowMs={ nowMs }
+															moves={ moves }
+															draggable
 														/>
 													) ) }
 											</ul>

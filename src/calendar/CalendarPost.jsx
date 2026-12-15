@@ -4,6 +4,8 @@ import Badge from '../shared/Badge';
 import PostStatusBadge from '../shared/PostStatusBadge';
 import { buildEditUrl } from '../shared/flowLinks';
 import { formatCivil, isMissed } from './dateMath';
+import { isMovable } from './moves';
+import PostActions from './PostActions';
 
 /**
  * One post in the calendar: time, title link, status and missed mark.
@@ -12,16 +14,38 @@ import { formatCivil, isMissed } from './dateMath';
  * sits on. Status is always text, never colour alone.
  *
  * @param {Object} props
- * @param {Object} props.post  REST post (`context=edit`).
- * @param {number} props.nowMs Current time in milliseconds.
+ * @param {Object}    props.post      REST post (`context=edit`).
+ * @param {number}    props.nowMs     Current time in milliseconds.
+ * @param {?Object}   props.moves     Move controls, or null when the user cannot move posts:
+ *                                    `{ busy, minLeadMinutes, dragId, onAction, onDragStart, onDragEnd }`.
+ *                                    A scheduled post or draft gets the "Change date" popover.
+ * @param {boolean}   props.draggable Whether the row can also be dragged (month grid only).
  * @return {ReactElement} A list item.
  */
-export default function CalendarPost( { post, nowMs } ) {
+export default function CalendarPost( {
+	post,
+	nowMs,
+	moves = null,
+	draggable = false,
+} ) {
 	const time = formatCivil( post.date, getSettings().formats.time );
 	const missed = isMissed( post, nowMs );
 
+	const movable = null !== moves && isMovable( post );
+	const dragging = movable && moves.dragId === post.id;
+
 	return (
-		<li className="plume-calendar__post">
+		<li
+			className={ `plume-calendar__post${ dragging ? ' is-dragging' : '' }` }
+			data-plume-post-id={ post.id }
+			draggable={ movable && draggable ? true : undefined }
+			onDragStart={
+				movable && draggable
+					? ( event ) => moves.onDragStart( event, post )
+					: undefined
+			}
+			onDragEnd={ movable && draggable ? moves.onDragEnd : undefined }
+		>
 			<span className="plume-calendar__time">{ time }</span>
 			<a
 				className="plume-post-title-link"
@@ -37,6 +61,17 @@ export default function CalendarPost( { post, nowMs } ) {
 					</Badge>
 				) }
 			</span>
+			{ movable && (
+				<PostActions
+					post={ post }
+					missed={ missed }
+					busy={ moves.busy }
+					minLeadMinutes={ moves.minLeadMinutes }
+					onAction={ ( action, local ) =>
+						moves.onAction( post, action, local )
+					}
+				/>
+			) }
 			{ missed && (
 				<span className="plume-calendar__note">
 					{ sprintf(

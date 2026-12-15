@@ -198,4 +198,46 @@ describe( 'useCalendarPosts', () => {
 		} );
 		expect( stateRef.posts.map( ( p ) => p.id ) ).toEqual( [ 99 ] );
 	} );
+
+	describe( 'applyUpdate', () => {
+		const saved = ( id, date, extra = {} ) => ( {
+			...post( id, date ),
+			modified: '2026-03-15T12:00:00',
+			...extra,
+		} );
+
+		it( 'replaces a post by id without a refetch', async () => {
+			apiFetch.mockResolvedValue( response( [ post( 1, '2026-03-10T10:00:00' ) ] ) );
+			await mount();
+			const calls = apiFetch.mock.calls.length;
+			act( () => stateRef.applyUpdate( saved( 1, '2026-03-12T10:00:00' ) ) );
+			expect( stateRef.posts ).toHaveLength( 1 );
+			expect( stateRef.posts[ 0 ].date ).toBe( '2026-03-12T10:00:00' );
+			expect( apiFetch.mock.calls.length ).toBe( calls );
+		} );
+
+		it( 'removes a post that moved out of the shown range', async () => {
+			apiFetch.mockResolvedValue( response( [ post( 1, '2026-03-10T10:00:00' ) ] ) );
+			await mount();
+			act( () => stateRef.applyUpdate( saved( 1, '2026-05-02T10:00:00' ) ) );
+			expect( stateRef.posts ).toEqual( [] );
+		} );
+
+		it( 'adds a post that moved into the range', async () => {
+			await mount();
+			act( () => stateRef.applyUpdate( saved( 4, '2026-03-20T10:00:00' ) ) );
+			expect( stateRef.posts.map( ( p ) => p.id ) ).toEqual( [ 4 ] );
+		} );
+
+		it( 'leaves out a draft that became undated, which belongs in the tray', async () => {
+			apiFetch.mockResolvedValue( response( [ post( 1, '2026-03-10T10:00:00' ) ] ) );
+			await mount();
+			act( () =>
+				stateRef.applyUpdate(
+					saved( 1, '2026-03-15T12:00:00', { status: 'draft' } )
+				)
+			);
+			expect( stateRef.posts ).toEqual( [] );
+		} );
+	} );
 } );

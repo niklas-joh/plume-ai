@@ -14,15 +14,58 @@ jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
 );
 
-// The shared stub drops `label`; the navigation buttons need their names.
+const mockSpeak = jest.fn();
+jest.mock( '@wordpress/a11y', () => ( { speak: ( ...a ) => mockSpeak( ...a ) } ), {
+	virtual: true,
+} );
+
+// The shared stub drops `label`, `actions` and the popover parts the move controls use.
 jest.mock( '@wordpress/components', () => {
 	const R = require( 'react' );
 	return {
 		Spinner: () => R.createElement( 'span', { className: 'spinner' } ),
-		Button: ( { children, onClick, label } ) =>
-			R.createElement( 'button', { onClick, 'aria-label': label }, children ),
-		Notice: ( { children, status } ) =>
-			R.createElement( 'div', { role: 'alert', 'data-status': status }, children ),
+		Button: ( { children, onClick, label, disabled, className } ) =>
+			R.createElement(
+				'button',
+				{ onClick, 'aria-label': label, disabled, className },
+				children
+			),
+		Notice: ( { children, status, actions = [], onRemove } ) =>
+			R.createElement(
+				'div',
+				{ role: 'alert', 'data-status': status },
+				children,
+				actions.map( ( a ) =>
+					R.createElement(
+						'button',
+						{ key: a.label, onClick: a.onClick },
+						a.label
+					)
+				),
+				onRemove &&
+					R.createElement( 'button', {
+						onClick: onRemove,
+						'aria-label': 'Dismiss this notice',
+					} )
+			),
+		Dropdown: ( { renderToggle, renderContent } ) => {
+			const [ open, setOpen ] = R.useState( false );
+			return R.createElement(
+				'span',
+				null,
+				renderToggle( {
+					isOpen: open,
+					onToggle: () => setOpen( ! open ),
+				} ),
+				open && renderContent( { onClose: () => setOpen( false ) } )
+			);
+		},
+		DateTimePicker: ( { currentDate, onChange } ) =>
+			R.createElement( 'input', {
+				'aria-label': 'Date and time',
+				value: currentDate,
+				onChange: ( e ) => onChange( e.target.value ),
+			} ),
 	};
 } );
 
@@ -36,6 +79,7 @@ const post = ( id, status, date, extra = {} ) => ( {
 	title: { raw: `Post ${ id }` },
 	date,
 	date_gmt: date,
+	link: `https://example.test/?p=${ id }`,
 	...extra,
 } );
 
@@ -535,5 +579,339 @@ describe( 'CalendarApp', () => {
 			expect( args.method ).toBeUndefined();
 			expect( args.path.startsWith( '/wp/v2/posts?' ) ).toBe( true );
 		} );
+	} );
+} );
+
+describe( 'CalendarApp moving posts', () => {
+	let container;
+	let root;
+
+	const MOVE_DATA = { userId: 3, canEditOthers: true, canMove: true, minLeadMinutes: 5 };
+	const sched = post( 10, 'future', '2026-03-20T10:00:00', { modified: '2026-03-01T08:00:00' } );
+	const missed = post( 13, 'future', '2026-03-14T09:00:00', { modified: '2026-03-01T08:00:00' } );
+	const dated = post( 11, 'draft', '2026-03-18T09:00:00', { modified: '2026-03-02T08:00:00' } );
+	const published = post( 12, 'publish', '2026-03-10T09:00:00', { modified: '2026-03-10T09:00:00' } );
+	const undated = post( 14, 'draft', '2026-03-12T07:00:00', { modified: '2026-03-12T07:00:00' } );
+
+	const writes = () => apiFetch.mock.calls.filter( ( [ a ] ) => a.method );
+	const lastWrite = () => writes().slice( -1 )[ 0 ][ 0 ];
+	const saved = ( base, extra ) => ( { ...base, modified: '2026-03-15T12:00:00', ...extra } );
+
+	const mount = async () => {
+		await act( async () => {
+			root.render( <CalendarApp /> );
+		} );
+	};
+	const click = async ( el ) => {
+		await act( async () => {
+			el.dispatchEvent( new MouseEvent( 'click', { bubbles: true } ) );
+		} );
+	};
+	const buttonStarting = ( text ) =>
+		[ ...container.querySelectorAll( 'button' ) ].find( ( b ) =>
+			b.textContent.startsWith( text )
+		);
+	const typeInto = async ( el, value ) => {
+		const setter = Object.getOwnPropertyDescriptor( HTMLInputElement.prototype, 'value' ).set;
+		await act( async () => {
+			setter.call( el, value );
+			el.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	};
+	const dragEvent = ( type ) => {
+		const event = new Event( type, { bubbles: true, cancelable: true } );
+		event.dataTransfer = { setData: jest.fn(), effectAllowed: '' };
+		return event;
+	};
+	const dragTo = async ( postId, iso ) => {
+		const row = container.querySelector( `li[data-plume-post-id="${ postId }"]` );
+		const cell = container.querySelector( `time[datetime="${ iso }"]` ).closest( 'td' );
+		await act( async () => {
+			row.dispatchEvent( dragEvent( 'dragstart' ) );
+		} );
+		const over = dragEvent( 'dragover' );
+		await act( async () => {
+			cell.dispatchEvent( over );
+		} );
+		await act( async () => {
+			cell.dispatchEvent( dragEvent( 'drop' ) );
+		} );
+		return over;
+	};
+	const answerMoves = ( range, tray, onWrite ) =>
+		apiFetch.mockImplementation( async ( args ) => {
+			if ( args.method ) {
+				return onWrite( args );
+			}
+			return args.path.includes( 'orderby=modified' )
+				? response( tray )
+				: response( range );
+		} );
+
+	beforeEach( () => {
+		jest.spyOn( Date, 'now' ).mockReturnValue( NOW );
+		window.plumeData = {
+			adminUrl: 'https://example.test/wp-admin/',
+			calendar: { ...MOVE_DATA },
+		};
+		mockSpeak.mockReset();
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => root.unmount() );
+		document.body.removeChild( container );
+		delete window.plumeData;
+		delete window.matchMedia;
+		setSettings( {} );
+		jest.restoreAllMocks();
+	} );
+
+	it( 'drags a scheduled post to another day and keeps its time', async () => {
+		answerMoves( [ sched ], [], ( args ) => saved( sched, { date: args.data.date } ) );
+		await mount();
+		const over = await dragTo( 10, '2026-03-22' );
+
+		expect( over.defaultPrevented ).toBe( true );
+		expect( lastWrite() ).toEqual( {
+			path: expect.stringContaining( '/wp/v2/posts/10?context=edit' ),
+			method: 'POST',
+			data: { date: '2026-03-22T10:00:00' },
+		} );
+		const cell = container.querySelector( 'time[datetime="2026-03-22"]' ).closest( 'td' );
+		expect( cell.textContent ).toContain( 'Post 10' );
+		expect( mockSpeak ).toHaveBeenCalledWith( expect.stringContaining( '22 March 2026 at 10:00' ) );
+	} );
+
+	it( 'refuses a drop on a past day and on the day it already sits on', async () => {
+		answerMoves( [ sched ], [], () => ( {} ) );
+		await mount();
+		const past = await dragTo( 10, '2026-03-10' );
+		const same = await dragTo( 10, '2026-03-20' );
+
+		expect( past.defaultPrevented ).toBe( false );
+		expect( same.defaultPrevented ).toBe( false );
+		expect( writes() ).toHaveLength( 0 );
+	} );
+
+	it( 'does not let a published post be dragged or given a date', async () => {
+		answerMoves( [ published ], [], () => ( {} ) );
+		await mount();
+		const row = container.querySelector( 'li[data-plume-post-id="12"]' );
+		expect( row.getAttribute( 'draggable' ) ).toBeNull();
+		expect( row.textContent ).not.toContain( 'Change date' );
+	} );
+
+	it( 'offers no move controls to a user who cannot publish', async () => {
+		window.plumeData.calendar.canMove = false;
+		answerMoves( [ sched ], [ undated ], () => ( {} ) );
+		await mount();
+		expect( container.textContent ).not.toContain( 'Change date' );
+		expect( container.querySelector( '[draggable]' ) ).toBeNull();
+	} );
+
+	it( 'offers no move controls when the server gave no lead time', async () => {
+		delete window.plumeData.calendar.minLeadMinutes;
+		answerMoves( [ sched ], [ undated ], () => ( {} ) );
+		await mount();
+		expect( container.textContent ).not.toContain( 'Change date' );
+		expect( container.querySelector( '[draggable]' ) ).toBeNull();
+	} );
+
+	it( 'reschedules from the popover with the chosen time', async () => {
+		answerMoves( [ sched ], [], ( args ) => saved( sched, { date: args.data.date } ) );
+		await mount();
+		await click( buttonStarting( 'Change date for Post 10' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-25T11:30:00' );
+		await click( buttonStarting( 'Reschedule' ) );
+
+		expect( lastWrite().data ).toEqual( { date: '2026-03-25T11:30:00' } );
+		expect(
+			container.querySelector( 'time[datetime="2026-03-25"]' ).closest( 'td' ).textContent
+		).toContain( 'Post 10' );
+	} );
+
+	it( 'returns focus to the Change date control of the post that moved', async () => {
+		answerMoves( [ sched ], [], ( args ) => saved( sched, { date: args.data.date } ) );
+		await mount();
+		await click( buttonStarting( 'Change date for Post 10' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-25T11:30:00' );
+		await click( buttonStarting( 'Reschedule' ) );
+
+		expect( document.activeElement ).toBe(
+			container.querySelector( 'li[data-plume-post-id="10"] .plume-calendar__change' )
+		);
+	} );
+
+	it( 'will not reschedule to a time less than the lead time ahead', async () => {
+		answerMoves( [ sched ], [], () => ( {} ) );
+		await mount();
+		await click( buttonStarting( 'Change date for Post 10' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-15T12:03:00' );
+
+		expect( buttonStarting( 'Reschedule' ).disabled ).toBe( true );
+		await click( buttonStarting( 'Reschedule' ) );
+		expect( writes() ).toHaveLength( 0 );
+	} );
+
+	it( 'applies the lead time on the site clock, not the browser clock', async () => {
+		// Site is UTC+14. 12:00 UTC is 02:00 the next day there.
+		setSettings( { timezone: { offset: 14 } } );
+		answerMoves( [ sched ], [], () => ( {} ) );
+		await mount();
+		await click( buttonStarting( 'Change date for Post 10' ) );
+		const picker = () => container.querySelector( 'input[aria-label="Date and time"]' );
+		await typeInto( picker(), '2026-03-16T02:03:00' ); // 3 minutes ahead on the site clock
+		expect( buttonStarting( 'Reschedule' ).disabled ).toBe( true );
+		await typeInto( picker(), '2026-03-16T02:10:00' ); // 10 minutes ahead
+		expect( buttonStarting( 'Reschedule' ).disabled ).toBe( false );
+	} );
+
+	it( 'sends a scheduled post back to drafts, keeping the date, and undoes it', async () => {
+		answerMoves( [ sched ], [], ( args ) =>
+			saved( sched, args.data.status ? { status: args.data.status } : {} )
+		);
+		await mount();
+		await click( buttonStarting( 'Change date for Post 10' ) );
+		await click( buttonStarting( 'Move back to drafts' ) );
+
+		expect( lastWrite().data ).toEqual( { status: 'draft' } );
+		expect( container.textContent ).toContain( 'Undo is available.' );
+		expect(
+			container.querySelector( 'li[data-plume-post-id="10"]' ).textContent
+		).toContain( 'Draft' );
+
+		await click( buttonStarting( 'Undo' ) );
+		expect( lastWrite().data ).toEqual( { status: 'future', date: '2026-03-20T10:00:00' } );
+		expect( container.textContent ).toContain( 'Undone.' );
+	} );
+
+	it( 'publishes a missed post with a null date, with no Undo', async () => {
+		answerMoves( [ missed ], [], () =>
+			saved( missed, { status: 'publish', date: '2026-03-15T12:00:00' } )
+		);
+		await mount();
+		await click( buttonStarting( 'Change date for Post 13' ) );
+		await click( buttonStarting( 'Publish now' ) );
+
+		expect( lastWrite().data ).toEqual( { status: 'publish', date: null } );
+		expect( buttonStarting( 'Undo' ) ).toBeUndefined();
+		expect( buttonStarting( 'View post' ) ).toBeDefined();
+		expect( mockSpeak ).toHaveBeenCalledWith( '"Post 13" is published.' );
+	} );
+
+	it( 'schedules a dated draft only with the Schedule button, and saves a date only on request', async () => {
+		answerMoves( [ dated ], [], ( args ) =>
+			saved( dated, { ...( args.data.status ? { status: args.data.status } : {} ), date: args.data.date } )
+		);
+		await mount();
+		await click( buttonStarting( 'Change date for Post 11' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-24T09:00:00' );
+		await click( buttonStarting( 'Schedule' ) );
+		expect( lastWrite().data ).toEqual( { status: 'future', date: '2026-03-24T09:00:00' } );
+	} );
+
+	it( 'saves a date on a draft without scheduling it', async () => {
+		answerMoves( [ dated ], [], ( args ) => saved( dated, { date: args.data.date } ) );
+		await mount();
+		await click( buttonStarting( 'Change date for Post 11' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-26T09:00:00' );
+		await click( buttonStarting( 'Save date only' ) );
+		expect( lastWrite().data ).toEqual( { date: '2026-03-26T09:00:00' } );
+	} );
+
+	it( 'drops a draft from the tray onto a day and gives it 09:00 as a date only', async () => {
+		answerMoves( [], [ undated ], ( args ) => saved( undated, { date: args.data.date } ) );
+		await mount();
+		expect( container.querySelector( '.plume-calendar__tray' ).textContent ).toContain( 'Post 14' );
+		await dragTo( 14, '2026-03-27' );
+
+		expect( lastWrite().data ).toEqual( { date: '2026-03-27T09:00:00' } );
+		expect( container.querySelector( '.plume-calendar__tray' ).textContent ).not.toContain( 'Post 14' );
+		expect(
+			container.querySelector( 'time[datetime="2026-03-27"]' ).closest( 'td' ).textContent
+		).toContain( 'Post 14' );
+	} );
+
+	it( 'undoing a tray drop clears the date and the draft returns to the tray', async () => {
+		answerMoves( [], [ undated ], ( args ) =>
+			saved( undated, { date: args.data.date ?? '2026-03-15T12:00:00' } )
+		);
+		await mount();
+		await dragTo( 14, '2026-03-27' );
+		await click( buttonStarting( 'Undo' ) );
+
+		expect( lastWrite().data ).toEqual( { date: null } );
+		expect( container.querySelector( '.plume-calendar__tray' ).textContent ).toContain( 'Post 14' );
+	} );
+
+	it( 'keeps the post and shows the server message when a write fails', async () => {
+		answerMoves( [ sched ], [], () => {
+			throw { message: 'Sorry, you are not allowed to edit this post.' };
+		} );
+		await mount();
+		await dragTo( 10, '2026-03-22' );
+
+		expect( container.textContent ).toContain( 'Sorry, you are not allowed to edit this post.' );
+		expect(
+			container.querySelector( 'time[datetime="2026-03-20"]' ).closest( 'td' ).textContent
+		).toContain( 'Post 10' );
+		expect( buttonStarting( 'Undo' ) ).toBeUndefined();
+	} );
+
+	it( 'ignores a second drag while the first write is running', async () => {
+		let release;
+		answerMoves( [ sched, dated ], [], () => new Promise( ( r ) => ( release = r ) ) );
+		await mount();
+		await dragTo( 10, '2026-03-22' );
+		await dragTo( 11, '2026-03-23' );
+		expect( writes() ).toHaveLength( 1 );
+		await act( async () => release( saved( sched, { date: '2026-03-22T10:00:00' } ) ) );
+	} );
+
+	it( 'a newer move replaces the Undo, so Undo only ever means the last one', async () => {
+		answerMoves( [ sched, dated ], [], ( args ) =>
+			saved( args.path.includes( '/10?' ) ? sched : dated, { date: args.data.date } )
+		);
+		await mount();
+		await dragTo( 10, '2026-03-22' );
+		await dragTo( 11, '2026-03-23' );
+		const undos = [ ...container.querySelectorAll( 'button' ) ].filter( ( b ) => 'Undo' === b.textContent );
+		expect( undos ).toHaveLength( 1 );
+		await click( undos[ 0 ] );
+		expect( lastWrite().path ).toContain( '/wp/v2/posts/11?' );
+	} );
+
+	it( 'still offers Undo after a move to another month, and focuses the month heading', async () => {
+		answerMoves( [ sched ], [], ( args ) => saved( sched, { date: args.data.date } ) );
+		await mount();
+		await click( buttonStarting( 'Change date for Post 10' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-05-20T10:00:00' );
+		await click( buttonStarting( 'Reschedule' ) );
+
+		expect( container.querySelector( 'li[data-plume-post-id="10"]' ) ).toBeNull();
+		expect( buttonStarting( 'Undo' ) ).toBeDefined();
+		expect( document.activeElement ).toBe( container.querySelector( 'h2' ) );
+	} );
+
+	it( 'drops the Undo when a reload shows the post was changed since', async () => {
+		let range = [ sched ];
+		apiFetch.mockImplementation( async ( args ) => {
+			if ( args.method ) {
+				return saved( sched, { date: args.data.date } );
+			}
+			return args.path.includes( 'orderby=modified' ) ? response( [] ) : response( range );
+		} );
+		await mount();
+		await dragTo( 10, '2026-03-22' );
+		expect( buttonStarting( 'Undo' ) ).toBeDefined();
+
+		// Next month's range returns the post, edited again by someone else.
+		range = [ { ...sched, date: '2026-03-30T10:00:00', modified: '2026-03-15T12:30:00' } ];
+		await click( [ ...container.querySelectorAll( 'button' ) ].find( ( b ) => 'Next month' === b.getAttribute( 'aria-label' ) ) );
+		expect( buttonStarting( 'Undo' ) ).toBeUndefined();
 	} );
 } );

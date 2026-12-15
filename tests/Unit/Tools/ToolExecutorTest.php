@@ -491,7 +491,7 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'get_post' )->justReturn( $post );
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
 		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
-		Functions\when( 'user_can' )->alias( fn( $u, $cap, $id ) => 42 === (int) $id ? $can_edit_image : true );
+		Functions\when( 'user_can' )->alias( fn( $u, $cap, $id = null ) => 42 === (int) $id ? $can_edit_image : true );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
 		Functions\when( 'wp_strip_all_tags' )->alias( fn( $s ) => $s );
@@ -561,6 +561,58 @@ class ToolExecutorTest extends TestCase {
 		$this->assertNotContains( 'alt_text', $result['applied'] );
 		$this->assertSame( [ 'alt_text' => 'cannot_edit_image' ], (array) $result['skipped'] );
 		$this->assertSame( 'post', $result['alt_text_source'] );
+	}
+
+	public function test_generate_seo_meta_stages_a_plan_instead_of_writing_when_the_site_asks_first(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+		$post               = new \stdClass();
+		$post->ID           = 5;
+		$post->post_type    = 'page';
+		$post->post_title   = 'Great Post';
+		$post->post_content = 'The post body content here.';
+		$post->post_excerpt = '';
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => match ( $key ) {
+				'plume_default_provider' => 'claude',
+				'plume_site_tier'        => 'pro_byok',
+				'plume_tool_permissions' => [ 'seo_meta' => 'ask' ],
+				default                  => $default,
+			}
+		);
+		Functions\when( 'wp_generate_uuid4' )->justReturn( 'abcd1234-0000-0000-0000-000000000000' );
+		$stored = [];
+		Functions\when( 'set_transient' )->alias(
+			function ( $key, $value ) use ( &$stored ) {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+		$writes = [];
+		Functions\when( 'update_post_meta' )->alias(
+			function ( $id, $key ) use ( &$writes ) {
+				$writes[] = $key;
+				return true;
+			}
+		);
+		Functions\when( 'wp_update_post' )->alias(
+			function () use ( &$writes ) {
+				$writes[] = 'post';
+				return 5;
+			}
+		);
+
+		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertArrayNotHasKey( 'error', $result );
+		$this->assertSame( 'pending_approval', $result['status'] );
+		$this->assertSame( 'seo', $result['plan_type'] );
+		$this->assertSame( 'abcd1234', $result['id'] );
+		$this->assertSame( [ 'T', 'D', 'E', 'A guess' ], [ $result['meta_title'], $result['og_description'], $result['excerpt'], $result['alt_text'] ] );
+		$this->assertArrayNotHasKey( 'applied', $result, 'Nothing was applied, so the chat must not record a change.' );
+		$this->assertSame( [], $writes, 'Nothing is written before a person approves.' );
+		$this->assertSame( $result, $stored[ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ] );
 	}
 
 	public function test_generate_seo_meta_does_not_count_tokens_as_credits(): void {

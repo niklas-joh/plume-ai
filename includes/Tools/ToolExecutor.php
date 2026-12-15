@@ -618,7 +618,7 @@ class ToolExecutor {
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
 
 		$is_update = 'update' === ( $data['plan_type'] ?? 'create' );
-		$action    = $is_update ? ToolPermissions::UPDATE_POST : ToolPermissions::CREATE_POST;
+		$action    = ToolPermissions::action_for_plan( $data );
 		$target    = $is_update ? \get_post( \absint( $data['post_id'] ?? 0 ) ) : null;
 		$is_live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
 		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::mode_for_change( $action, (string) ( $data['post_status'] ?? '' ), $is_live ) ) {
@@ -672,6 +672,41 @@ class ToolExecutor {
 	}
 
 	/**
+	 * Stage generated SEO details as a plan a person approves on the chat card.
+	 *
+	 * Never goes through store_plan(): that decides whether a post change may be applied at
+	 * once from the create and update modes, and the answer for SEO details is already known
+	 * to be "ask" when this runs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object              $post     Post the details are for (a WP_Post).
+	 * @param array<string,mixed> $seo_data Result of SeoModule::generate_for_post().
+	 * @param int                 $user_id  WordPress user ID who owns the plan.
+	 * @return array<string,mixed> The plan, with status 'pending_approval'.
+	 */
+	private function stage_seo_plan( object $post, array $seo_data, int $user_id ): array {
+		$id         = \substr( \wp_generate_uuid4(), 0, 8 );
+		$seo_fields = [];
+		foreach ( ToolPermissions::SEO_FIELDS as $f ) {
+			$seo_fields[ $f ] = (string) ( $seo_data[ $f ] ?? '' );
+		}
+		$plan = [
+			'id'               => $id,
+			'status'           => 'pending_approval',
+			'plan_type'        => 'seo',
+			'post_id'          => $post->ID,
+			'post_type'        => $post->post_type,
+			'post_title'       => $post->post_title,
+			...$seo_fields,
+			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
+			'can_always_allow' => \user_can( $user_id, 'manage_options' ),
+		];
+		\set_transient( self::plan_transient_key( $user_id, $id ), $plan, HOUR_IN_SECONDS );
+
+		return $plan;
+	}
+
+	/**
 	 * Generate and apply SEO metadata for a post.
 	 *
 	 * Available to every tier — calls the AI provider and applies metadata
@@ -680,6 +715,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
+	 * @since NEXT_VERSION Stages the metadata for approval instead of applying it when the site's permission list says to ask.
 	 * @since 2.4.0 Accepts the `describe_image` argument; the result adds `skipped`
 	 *                     (fields not saved, with a reason code) and `alt_text_source`. No longer
 	 *                     adds the token count to the local credit counter.
@@ -715,6 +751,12 @@ class ToolExecutor {
 		$seo_data = \Plume\Modules\Seo\SeoModule::generate_for_post( $post_id, $user_id, $surface, $describe_image );
 		if ( \is_wp_error( $seo_data ) ) {
 			return [ 'error' => $seo_data->get_error_message() ];
+		}
+
+		// The site asks before SEO details are written: stage them for approval instead.
+		// The generation above has been paid for either way, because the proposal needs its text.
+		if ( ToolPermissions::MODE_ASK === ToolPermissions::mode( ToolPermissions::SEO_META ) ) {
+			return $this->stage_seo_plan( $post, $seo_data, $user_id );
 		}
 
 		// No log_usage() here: it takes credits, and ProxyClient already counts the managed

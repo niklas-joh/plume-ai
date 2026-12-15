@@ -771,6 +771,12 @@ class ChatRestController {
 					continue;
 				}
 				$tool_name = $tu['name'];
+				// One SEO proposal waits on the card at a time. Refuse a second before it runs, so it costs no credits.
+				if ( 'generate_seo_meta' === $tool_name && 'seo' === ( $pending_plan['plan_type'] ?? '' ) ) {
+					$tool_results[ $tu['id'] ] = [ 'error' => __( 'One SEO proposal is already waiting for approval. Ask for the next post after it has been approved.', 'plume' ) ];
+					$tools_called[]            = $tool_name;
+					continue;
+				}
 				$observer->on_step_start( $iteration, $tool_name );
 				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
 				$observer->on_step_end( $iteration, $tool_name, ! isset( $result['error'] ) );

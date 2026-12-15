@@ -4,6 +4,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { Cpu, Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
 import PlanCard from './PlanCard';
+import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
@@ -229,9 +230,15 @@ export default function MessageBubble( {
 					</button>
 				</div>
 			) }
-			{ isAI && plan && plan.plan_type !== 'update' && (
-				<PlanCard plan={ plan } onDismiss={ dismissPlan } />
+			{ isAI && plan && plan.plan_type === 'seo' && (
+				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />
 			) }
+			{ isAI &&
+				plan &&
+				plan.plan_type !== 'update' &&
+				plan.plan_type !== 'seo' && (
+					<PlanCard plan={ plan } onDismiss={ dismissPlan } />
+				) }
 			{ isAI && ! message.isError && (
 				<ChatNextSteps actions={ message.post_actions } />
 			) }

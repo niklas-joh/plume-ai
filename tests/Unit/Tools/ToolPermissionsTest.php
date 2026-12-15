@@ -36,15 +36,39 @@ class ToolPermissionsTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_every_action_asks_by_default(): void {
+	public function test_posts_ask_and_seo_details_are_allowed_by_default(): void {
 		$this->assertSame(
 			[
 				ToolPermissions::CREATE_POST  => 'ask',
 				ToolPermissions::UPDATE_POST  => 'ask',
 				ToolPermissions::PUBLISH_POST => 'ask',
+				ToolPermissions::SEO_META     => 'allow',
 			],
 			ToolPermissions::all()
 		);
+	}
+
+	public function test_seo_details_can_be_set_to_ask_and_back_to_the_default(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$this->assertSame( 'ask', ToolPermissions::mode( ToolPermissions::SEO_META ) );
+		$this->assertSame( [ 'seo_meta' => 'ask' ], $this->options[ ToolPermissions::OPTION ] );
+
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ALLOW );
+		$this->assertSame( [], $this->options[ ToolPermissions::OPTION ], 'Allow is the default, so it is stored as unset.' );
+	}
+
+	public function test_the_kind_of_change_a_plan_makes(): void {
+		$this->assertSame( 'create_post', ToolPermissions::action_for_plan( [ 'plan_type' => 'create' ] ) );
+		$this->assertSame( 'create_post', ToolPermissions::action_for_plan( [] ) );
+		$this->assertSame( 'update_post', ToolPermissions::action_for_plan( [ 'plan_type' => 'update' ] ) );
+		$this->assertSame( 'seo_meta', ToolPermissions::action_for_plan( [ 'plan_type' => 'seo' ] ) );
+	}
+
+	public function test_always_allow_on_an_seo_plan_covers_seo_details_only(): void {
+		$plan = [ 'plan_type' => 'seo', 'post_status' => 'publish' ];
+
+		$this->assertSame( [ 'seo_meta' ], ToolPermissions::actions_for_plan( $plan ) );
+		$this->assertSame( [ 'seo_meta' ], ToolPermissions::actions_for_plan( $plan, true ), 'A live post is not publishing when only its SEO details change.' );
 	}
 
 	public function test_a_saved_mode_is_returned(): void {

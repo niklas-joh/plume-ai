@@ -191,6 +191,7 @@ class ToolAbilitiesTest extends TestCase {
 				'plan_post'           => 'create_post',
 				'plan_update'         => 'update_post',
 				'submit_post_content' => 'update_post',
+				'generate_seo_meta'   => 'seo_meta',
 			],
 			$actions
 		);

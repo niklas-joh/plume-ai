@@ -44,6 +44,8 @@ final class ToolPermissions {
 
 	public const PUBLISH_POST = 'publish_post';
 
+	public const SEO_META = 'seo_meta';
+
 	/**
 	 * Option that stores the list as a map of action to mode. Only changes from the default are kept.
 	 *
@@ -61,14 +63,15 @@ final class ToolPermissions {
 	public const PUBLIC_STATUSES = [ 'publish', 'future' ];
 
 	/**
-	 * Mode of an action that has not been set. Today's behaviour: everything is proposed and approved on the card.
+	 * Mode of an action that has not been set. Today's behaviour: posts are proposed and approved on
+	 * the card, and SEO details are written straight away, so no site changes until an administrator does.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $action Action id.
 	 * @return string
 	 */
-	public static function default_mode( string $action ): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- forward-looking hook; callers pass $action so per-action defaults can be added later.
-		return self::MODE_ASK;
+	public static function default_mode( string $action ): string {
+		return self::SEO_META === $action ? self::MODE_ALLOW : self::MODE_ASK;
 	}
 
 	/**
@@ -90,6 +93,10 @@ final class ToolPermissions {
 			self::PUBLISH_POST => [
 				'label'       => \__( 'Publish or schedule', 'plume' ),
 				'description' => \__( 'Make a post public now or at a later date. Applies on top of the two above.', 'plume' ),
+			],
+			self::SEO_META     => [
+				'label'       => \__( 'Write SEO details', 'plume' ),
+				'description' => \__( 'Set the meta title, description, excerpt and image alt text of a post. Changing them does not change the post itself.', 'plume' ),
 			],
 		];
 	}
@@ -187,10 +194,25 @@ final class ToolPermissions {
 	}
 
 	/**
+	 * The kind of change a stored plan makes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return string One of the post action ids: create_post, update_post or seo_meta.
+	 */
+	public static function action_for_plan( array $plan ): string {
+		return match ( $plan['plan_type'] ?? 'create' ) {
+			'update' => self::UPDATE_POST,
+			'seo'    => self::SEO_META,
+			default  => self::CREATE_POST,
+		};
+	}
+
+	/**
 	 * The actions an "Always allow" on a plan's card would switch to approve all.
 	 *
 	 * The kind of change the plan makes, and publishing too when the change makes the post
-	 * public or is made to a post that is already live.
+	 * public or is made to a post that is already live. SEO details never involve publishing.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $plan           Stored plan.
@@ -198,7 +220,11 @@ final class ToolPermissions {
 	 * @return string[] Action ids.
 	 */
 	public static function actions_for_plan( array $plan, bool $post_is_public = false ): array {
-		$actions = [ 'update' === ( $plan['plan_type'] ?? 'create' ) ? self::UPDATE_POST : self::CREATE_POST ];
+		if ( 'seo' === ( $plan['plan_type'] ?? '' ) ) {
+			return [ self::SEO_META ];
+		}
+
+		$actions = [ self::action_for_plan( $plan ) ];
 		if ( $post_is_public || \in_array( (string) ( $plan['post_status'] ?? '' ), self::PUBLIC_STATUSES, true ) ) {
 			$actions[] = self::PUBLISH_POST;
 		}

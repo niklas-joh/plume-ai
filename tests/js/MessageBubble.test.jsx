@@ -226,6 +226,29 @@ describe( 'MessageBubble post plan', () => {
 		} );
 	} );
 
+	it( 'shows the SEO card, not the post card, for a plan of SEO details', () => {
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Here are the details.',
+						pending_plan: {
+							id: 'seo12345',
+							plan_type: 'seo',
+							post_id: 7,
+							post_title: 'Spring herbs',
+							meta_title: 'Spring herbs guide',
+						},
+					} }
+				/>
+			);
+		} );
+
+		expect( container.textContent ).toContain( 'Proposed SEO details' );
+		expect( container.textContent ).not.toContain( 'New post' );
+	} );
+
 	it( 'still hides a dismissed plan when the server call fails', async () => {
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 		act( () => {

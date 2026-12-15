@@ -48,6 +48,10 @@ final class PlanApplier {
 	 * @return array The writer's result ('post_id', 'edit_url', 'status'), or ['error' => string, 'code' => string] with one of the CODE_ constants.
 	 */
 	public function apply( array $plan, int $user_id ): array {
+		if ( 'seo' === ( $plan['plan_type'] ?? '' ) ) {
+			return $this->apply_seo( $plan, $user_id );
+		}
+
 		$stale = $this->stale_error( $plan );
 		if ( null !== $stale ) {
 			return $stale;
@@ -66,6 +70,62 @@ final class PlanApplier {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Apply a plan of SEO details to a post.
+	 *
+	 * The checks live here, not only in the REST route, so every caller gets them: the post
+	 * still exists, the user may edit it, writing and the SEO module are on, and the site has
+	 * not switched SEO changes off since the plan was made. The post's own content is not
+	 * touched, so a change to it since the plan was made is not a conflict.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan    Stored plan with the four SEO fields.
+	 * @param int   $user_id WordPress user ID the change is made as.
+	 * @return array ['post_id', 'status', 'updated', 'skipped'], or ['error' => string, 'code' => string].
+	 */
+	private function apply_seo( array $plan, int $user_id ): array {
+		$post_id = \absint( $plan['post_id'] ?? 0 );
+		$post    = 0 !== $post_id ? \get_post( $post_id ) : null;
+		if ( null === $post || 'trash' === $post->post_status ) {
+			return [
+				'error' => \__( 'This post has been deleted since the proposal was made. Ask the assistant again.', 'plume' ),
+				'code'  => self::CODE_POST_GONE,
+			];
+		}
+
+		if (
+			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
+			|| ! (bool) \get_option( 'plume_enable_write_tools', true )
+			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
+		) {
+			return [
+				'error' => \__( 'Changing SEO details is switched off on this site.', 'plume' ),
+				'code'  => self::CODE_FAILED,
+			];
+		}
+
+		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
+			return [
+				'error' => \__( 'You are not allowed to edit this post.', 'plume' ),
+				'code'  => self::CODE_FAILED,
+			];
+		}
+
+		$fields = [];
+		foreach ( [ 'meta_title', 'og_description', 'excerpt', 'alt_text' ] as $field ) {
+			$fields[ $field ] = (string) ( $plan[ $field ] ?? '' );
+		}
+
+		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $fields, $user_id );
+
+		return [
+			'post_id' => $post_id,
+			'status'  => 'applied',
+			'updated' => $applied['updated'],
+			'skipped' => $applied['skipped'],
+		];
 	}
 
 	/**

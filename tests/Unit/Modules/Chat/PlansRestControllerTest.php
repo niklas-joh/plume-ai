@@ -713,4 +713,67 @@ class PlansRestControllerTest extends TestCase {
 
 		( new PlansRestController( $this->post_writer ) )->execute_plan( $this->make_request( 'aaa11111' ) );
 	}
+
+	// ── SEO details plans ─────────────────────────────────────────────────────
+
+	/**
+	 * Stub the plan transient with a plan of SEO details for post 7.
+	 */
+	private function stub_seo_plan(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 4 );
+		Functions\when( 'get_transient' )->justReturn(
+			[
+				'id'        => 'abc12345',
+				'plan_type' => 'seo',
+				'post_id'   => 7,
+			]
+		);
+		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 7, 'post_type' => 'post', 'post_status' => 'publish' ] );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( (int) $v ) );
+		Functions\when( '__' )->alias( fn( $s ) => $s );
+	}
+
+	public function test_an_seo_plan_needs_only_edit_post_not_create_or_publish_capabilities(): void {
+		$this->stub_seo_plan();
+		// No post type lookup is stubbed: the create branch would fail on it.
+		$this->grant_capabilities( [ 'edit_posts', 'edit_post' ] );
+
+		$result = ( new PlansRestController( $this->post_writer ) )->check_execute_permission( $this->make_request( 'abc12345' ) );
+
+		$this->assertTrue( $result );
+	}
+
+	public function test_an_seo_plan_is_refused_without_edit_post_on_that_post(): void {
+		$this->stub_seo_plan();
+		$this->grant_capabilities( [ 'edit_posts' ] );
+
+		$result = ( new PlansRestController( $this->post_writer ) )->check_execute_permission( $this->make_request( 'abc12345' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rest_forbidden', $result->get_error_code() );
+	}
+
+	public function test_an_seo_plan_is_refused_once_the_site_has_switched_seo_changes_off(): void {
+		$this->stub_seo_plan();
+		$this->grant_capabilities( [ 'edit_posts', 'edit_post' ] );
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => 'plume_tool_permissions' === $key ? [ 'seo_meta' => 'never' ] : $default );
+
+		$result = ( new PlansRestController( $this->post_writer ) )->check_execute_permission( $this->make_request( 'abc12345' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rest_action_switched_off', $result->get_error_code() );
+	}
+
+	public function test_always_allow_on_an_seo_plan_cannot_switch_on_a_never(): void {
+		$this->stub_seo_plan();
+		$this->grant_capabilities( [ 'edit_posts', 'edit_post', 'manage_options' ] );
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => 'plume_tool_permissions' === $key ? [ 'seo_meta' => 'never' ] : $default );
+		$request = $this->make_request( 'abc12345' );
+		$request->set_body_params( [ 'always_allow' => true ] );
+
+		$result = ( new PlansRestController( $this->post_writer ) )->check_execute_permission( $request );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rest_action_switched_off', $result->get_error_code() );
+	}
 }

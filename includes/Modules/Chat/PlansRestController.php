@@ -101,6 +101,23 @@ class PlansRestController {
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
 					],
+					// Edits to the four SEO fields, read only for a plan of SEO details.
+					'meta_title'     => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					],
+					'og_description' => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					],
+					'excerpt'        => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_textarea_field',
+					],
+					'alt_text'       => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					],
 					// Set this kind of change to "approve all" in the site's permission list (administrators only).
 					'always_allow' => [
 						'type'    => 'boolean',
@@ -154,26 +171,35 @@ class PlansRestController {
 			);
 		}
 
+		$is_seo = 'seo' === ( $plan['plan_type'] ?? '' );
+
 		// Merge request-body overrides so users can edit the plan before confirming.
 		// 'outline'/'content' are only meaningful for create plans; they are harmlessly ignored by PlanApplier for update plans.
-		foreach ( [ 'title', 'outline', 'content', 'changes', 'new_content', 'new_title' ] as $field ) {
+		// A plan of SEO details takes only its own four fields, never a title, body or status.
+		$editable = $is_seo
+			? [ 'meta_title', 'og_description', 'excerpt', 'alt_text' ]
+			: [ 'title', 'outline', 'content', 'changes', 'new_content', 'new_title' ];
+		foreach ( $editable as $field ) {
 			$val = $request->get_param( $field );
 			if ( null !== $val ) {
 				$plan[ $field ] = $val;
 			}
 		}
-		$status_override = $request->get_param( 'status' );
-		if ( null !== $status_override ) {
-			$plan['post_status'] = $status_override;
-		}
 
-		// A schedule only ever comes from this request, made by the signed-in user.
-		// A date on the stored plan is never trusted, so nothing the model proposed
-		// can choose when a post goes live.
-		unset( $plan['post_date'] );
-		$date_override = $request->get_param( 'post_date' );
-		if ( null !== $date_override ) {
-			$plan['post_date'] = $date_override;
+		if ( ! $is_seo ) {
+			$status_override = $request->get_param( 'status' );
+			if ( null !== $status_override ) {
+				$plan['post_status'] = $status_override;
+			}
+
+			// A schedule only ever comes from this request, made by the signed-in user.
+			// A date on the stored plan is never trusted, so nothing the model proposed
+			// can choose when a post goes live.
+			unset( $plan['post_date'] );
+			$date_override = $request->get_param( 'post_date' );
+			if ( null !== $date_override ) {
+				$plan['post_date'] = $date_override;
+			}
 		}
 
 		// Worked out before the change, because applying it can change whether the post is live.
@@ -193,7 +219,11 @@ class PlansRestController {
 		\delete_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
 
 		// So the reply that proposed the plan still offers next steps after a reload.
-		$action = 'update' === ( $plan['plan_type'] ?? 'create' ) ? ChatPostActions::POST_UPDATED : ChatPostActions::POST_CREATED;
+		$action = match ( $plan['plan_type'] ?? 'create' ) {
+			'update' => ChatPostActions::POST_UPDATED,
+			'seo'    => ChatPostActions::SEO_APPLIED,
+			default  => ChatPostActions::POST_CREATED,
+		};
 		ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'] );
 
 		$response = [
@@ -201,6 +231,11 @@ class PlansRestController {
 			'edit_url' => \get_edit_post_link( $result['post_id'], 'raw' ),
 			'status'   => $result['status'] ?? $plan['post_status'] ?? 'draft',
 		];
+		if ( $is_seo ) {
+			// Lets the card say which fields were saved and which were not, and why.
+			$response['updated'] = $result['updated'];
+			$response['skipped'] = $result['skipped'];
+		}
 
 		// Only after the change went through, so a refused plan never changes the list. The
 		// permission callback has already checked that this user may change it.
@@ -290,6 +325,10 @@ class PlansRestController {
 			return true;
 		}
 
+		if ( 'seo' === ( $plan['plan_type'] ?? '' ) ) {
+			return $this->check_seo_permission( $request, $plan );
+		}
+
 		$status_override = $request->get_param( 'status' );
 		$status          = null !== $status_override ? $status_override : ( $plan['post_status'] ?? 'draft' );
 
@@ -319,17 +358,13 @@ class PlansRestController {
 		}
 
 		// A card made before the site owner switched this kind of change off must not get around it.
-		$plan_action = 'update' === ( $plan['plan_type'] ?? 'create' ) ? ToolPermissions::UPDATE_POST : ToolPermissions::CREATE_POST;
-		if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( $plan_action ) ) {
+		if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::action_for_plan( $plan ) ) ) {
 			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
 		}
 
-		if ( true === (bool) $request->get_param( 'always_allow' ) ) {
-			foreach ( $this->always_allow_actions( $plan ) as $permission ) {
-				if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( $permission ) ) {
-					return $this->forbidden( 'rest_action_switched_off', \__( 'This is switched off in the Plume settings. Switch it on there first.', 'plume' ) );
-				}
-			}
+		$always_allow_refusal = $this->always_allow_refusal( $request, $plan );
+		if ( null !== $always_allow_refusal ) {
+			return $always_allow_refusal;
 		}
 
 		// The site owner can switch publishing from chat off altogether; the card honours that too.
@@ -347,6 +382,57 @@ class PlansRestController {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Authorise a plan of SEO details.
+	 *
+	 * The user must be able to edit the post, and the site must not have switched SEO changes
+	 * off. There is no publish check: the details do not change what the post says or whether it is live.
+	 * PlanApplier checks the same things again, for every caller.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @param array            $plan    Stored plan of type 'seo'.
+	 * @return bool|\WP_Error True when permitted; WP_Error with 403 status otherwise.
+	 */
+	private function check_seo_permission( \WP_REST_Request $request, array $plan ): bool|\WP_Error {
+		$post_id = \absint( $plan['post_id'] ?? 0 );
+		if ( 0 === $post_id || null === \get_post( $post_id ) ) {
+			// Let execute_plan() answer with its own "post gone" conflict.
+			return true;
+		}
+
+		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
+			return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to edit this content.', 'plume' ) );
+		}
+
+		if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META ) ) {
+			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
+		}
+
+		return $this->always_allow_refusal( $request, $plan ) ?? true;
+	}
+
+	/**
+	 * Refuse an "Always allow" that would switch on something the site owner has switched off.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @param array            $plan    Stored plan.
+	 * @return \WP_Error|null A 403, or null when the request does not ask for it or may.
+	 */
+	private function always_allow_refusal( \WP_REST_Request $request, array $plan ): ?\WP_Error {
+		if ( true !== (bool) $request->get_param( 'always_allow' ) ) {
+			return null;
+		}
+
+		foreach ( $this->always_allow_actions( $plan ) as $permission ) {
+			if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( $permission ) ) {
+				return $this->forbidden( 'rest_action_switched_off', \__( 'This is switched off in the Plume settings. Switch it on there first.', 'plume' ) );
+			}
+		}
+		return null;
 	}
 
 	/**

@@ -2370,6 +2370,73 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( [ 'conversation_id' => 42, 'message_id' => 31 ], $transients['plume_plan_message_1_abc12345'] ?? null );
     }
 
+    public function test_send_message_runs_only_one_seo_proposal_when_the_model_asks_for_two_at_once(): void {
+        // With "Always ask" a second generate_seo_meta in the same reply is refused before it runs,
+        // so it neither makes a second card nor spends a second generation.
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->justReturn( 'claude' );
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+        Functions\when( 'set_transient' )->justReturn( true );
+        Functions\when( '__' )->alias( fn( $v ) => $v );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [
+            [ 'role' => 'user', 'content' => 'Do the SEO for both posts' ],
+        ] );
+
+        $response_with_two_calls = new CompletionResponse(
+            content:           '',
+            model:             'claude-3-5-sonnet',
+            prompt_tokens:     10,
+            completion_tokens: 5,
+            raw:               [
+                'content' => [
+                    [ 'type' => 'tool_use', 'id' => 'tu_1', 'name' => 'generate_seo_meta', 'input' => [ 'post_id' => 7 ] ],
+                    [ 'type' => 'tool_use', 'id' => 'tu_2', 'name' => 'generate_seo_meta', 'input' => [ 'post_id' => 8 ] ],
+                ],
+            ],
+            tool_call:         [ 'id' => 'tu_1', 'name' => 'generate_seo_meta', 'arguments' => [ 'post_id' => 7 ] ],
+        );
+
+        $pending = [
+            'id'        => 'abc12345',
+            'status'    => 'pending_approval',
+            'plan_type' => 'seo',
+            'post_id'   => 7,
+        ];
+
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'generate_seo_meta' ] ] );
+        $this->tool_executor->expects( $this->once() )
+            ->method( 'execute' )
+            ->with( 'generate_seo_meta', [ 'post_id' => 7 ], 1 )
+            ->willReturn( $pending );
+
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( true );
+        $provider_mock->method( 'complete' )->willReturn( $response_with_two_calls );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
+
+        $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '42' ] );
+        $request->set_body_params( [ 'content' => 'Do the SEO for both posts', 'provider' => 'claude', 'model' => '' ] );
+
+        $response = $controller->send_message( $request );
+
+        $this->assertSame( 200, $response->get_status() );
+        $this->assertSame( $pending, $response->data['pending_plan'] );
+    }
+
     public function test_send_message_uses_analysis_as_content_when_plan_update_includes_it(): void {
         // plan_update stages a draft (status: awaiting_content, no new_content accepted) on
         // iteration 1; the loop must force submit_post_content on iteration 2 and surface the

@@ -114,6 +114,8 @@ describe( 'DraftsTray', () => {
 		await act( async () => button( 'Show more' ).click() );
 		expect( items() ).toHaveLength( 45 );
 		expect( button( 'Show more' ) ).toBeUndefined();
+		// The button is gone, so focus moves to the first newly shown draft.
+		expect( document.activeElement.textContent ).toBe( 'Draft 41' );
 	} );
 
 	it( 'offers no "Show more" for twenty drafts or fewer', async () => {

@@ -1,10 +1,10 @@
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import PostStatusBadge from '../shared/PostStatusBadge';
 import { buildEditUrl } from '../shared/flowLinks';
 import { getErrorMessage } from '../shared/errors';
-import { relativeDay } from './dateMath';
+import { editedLabel } from './dateMath';
 
 /** Drafts listed before "Show more", and how many each press adds. */
 export const TRAY_STEP = 20;
@@ -35,6 +35,19 @@ export default function DraftsTray( {
 	onRetry,
 } ) {
 	const [ shown, setShown ] = useState( TRAY_STEP );
+	const list = useRef( null );
+	const focusFrom = useRef( -1 );
+
+	// "Show more" disappears when the last drafts appear, so move focus to the
+	// first newly revealed one instead of dropping it on the page.
+	useEffect( () => {
+		if ( focusFrom.current >= 0 ) {
+			list.current
+				?.querySelectorAll( 'li a' )
+				[ focusFrom.current ]?.focus();
+			focusFrom.current = -1;
+		}
+	}, [ shown ] );
 	const headingId = 'plume-calendar-tray-heading';
 	// A lower bound when capped, so the count would mislead.
 	const heading =
@@ -71,7 +84,7 @@ export default function DraftsTray( {
 				</p>
 			) }
 			{ drafts.length > 0 && (
-				<ul className="plume-calendar__posts">
+				<ul className="plume-calendar__posts" ref={ list }>
 					{ drafts.slice( 0, shown ).map( ( draft ) => (
 						<li
 							key={ draft.id }
@@ -86,13 +99,9 @@ export default function DraftsTray( {
 							</a>
 							<PostStatusBadge status={ draft.status } />
 							<span className="plume-calendar__note">
-								{ sprintf(
-									/* translators: %s: when the draft was last edited: today, yesterday, or a date. */
-									__( 'edited %s', 'plume' ),
-									relativeDay(
-										draft.modified.slice( 0, 10 ),
-										today
-									)
+								{ editedLabel(
+									draft.modified.slice( 0, 10 ),
+									today
 								) }
 							</span>
 						</li>
@@ -102,7 +111,10 @@ export default function DraftsTray( {
 			{ drafts.length > shown && (
 				<Button
 					variant="tertiary"
-					onClick={ () => setShown( ( n ) => n + TRAY_STEP ) }
+					onClick={ () => {
+						focusFrom.current = shown;
+						setShown( ( n ) => n + TRAY_STEP );
+					} }
 				>
 					{ __( 'Show more', 'plume' ) }
 				</Button>

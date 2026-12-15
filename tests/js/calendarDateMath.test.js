@@ -15,7 +15,7 @@ import {
 	isUndatedDraft,
 	nextWriteTime,
 	rangePath,
-	relativeDay,
+	editedLabel,
 	todayIso,
 	trayPath,
 	weekdayHeaders,
@@ -325,11 +325,11 @@ describe( 'nextWriteTime', () => {
 	} );
 } );
 
-describe( 'relativeDay', () => {
+describe( 'editedLabel', () => {
 	it( 'says today and yesterday, otherwise the date in the site format', () => {
-		expect( relativeDay( '2026-12-15', '2026-12-15' ) ).toBe( 'today' );
-		expect( relativeDay( '2026-12-14', '2026-12-15' ) ).toBe( 'yesterday' );
-		expect( relativeDay( '2026-12-01', '2026-12-15' ) ).toBe( '1 December 2026' );
+		expect( editedLabel( '2026-12-15', '2026-12-15' ) ).toBe( 'edited today' );
+		expect( editedLabel( '2026-12-14', '2026-12-15' ) ).toBe( 'edited yesterday' );
+		expect( editedLabel( '2026-12-01', '2026-12-15' ) ).toBe( 'edited 1 December 2026' );
 	} );
 } );
 

@@ -215,7 +215,6 @@
 
 	/* Quiet until the day is pointed at, focused, or on touch screens. */
 	.plume-calendar__write {
-		min-height: 0;
 		opacity: 0;
 	}
 
@@ -225,8 +224,16 @@
 	}
 
 	.plume-calendar__pro .plume-calendar__pro-dismiss {
-		min-width: 32px;
-		min-height: 32px;
+		min-width: var(--space-8);
+		min-height: var(--space-8);
+	}
+}
+
+/* Keep the full touch target wherever a finger is the pointer. */
+@media (min-width: 783px) and (hover: hover) {
+
+	.plume-calendar__write {
+		min-height: 0;
 	}
 }
 

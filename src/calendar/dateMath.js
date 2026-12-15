@@ -7,7 +7,7 @@
  * wrong day. `date_gmt` is read only by isMissed(), where a real instant matters.
  */
 import { dateI18n, getSettings } from '@wordpress/date';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 /** Most pages of 100 posts fetched for one visible range. */
 export const MAX_PAGES = 5;
@@ -214,20 +214,24 @@ export function nextWriteTime( iso, today, nowMs ) {
 }
 
 /**
- * Describe a civil date relative to today, for "edited ...".
+ * Say when a draft was last edited, as a whole translatable sentence.
  *
  * @param {string} iso   Civil date (`YYYY-MM-DD`).
  * @param {string} today Today's civil date.
- * @return {string} "today", "yesterday", or the date in the site's own format.
+ * @return {string} "edited today", "edited yesterday", or "edited" plus the date in the site's own format.
  */
-export function relativeDay( iso, today ) {
+export function editedLabel( iso, today ) {
 	if ( iso === today ) {
-		return __( 'today', 'plume' );
+		return __( 'edited today', 'plume' );
 	}
 	if ( iso === addDays( today, -1 ) ) {
-		return __( 'yesterday', 'plume' );
+		return __( 'edited yesterday', 'plume' );
 	}
-	return formatCivil( iso, getSettings().formats.date );
+	return sprintf(
+		/* translators: %s: the date a draft was last edited, in the site's date format. */
+		__( 'edited %s', 'plume' ),
+		formatCivil( iso, getSettings().formats.date )
+	);
 }
 
 /**

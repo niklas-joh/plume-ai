@@ -3,6 +3,7 @@ import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { Button } from '@wordpress/components';
 import { X } from 'lucide-react';
+import { proBoxCopy } from '../shared/proBoxCopy';
 
 /** User meta that remembers the dismissal; registered in CalendarPage::register_meta(). */
 export const DISMISS_META_KEY = 'plume_calendar_pro_box_dismissed';
@@ -28,6 +29,8 @@ export default function ProBox( { proBox } ) {
 		return null;
 	}
 
+	const copy = proBoxCopy();
+
 	const dismiss = () => {
 		setDismissed( true );
 		apiFetch( {
@@ -42,16 +45,9 @@ export default function ProBox( { proBox } ) {
 			className="plume-calendar__pro"
 			aria-labelledby="plume-calendar-pro-heading"
 		>
-			<h2 id="plume-calendar-pro-heading">
-				{ __( 'More with Plume Pro', 'plume' ) }
-			</h2>
-			<p>
-				{ __(
-					'A larger monthly allowance, larger models and tools for working on many posts at once.',
-					'plume'
-				) }
-			</p>
-			<a href={ proBox.upgradeUrl }>{ __( 'See Plume Pro', 'plume' ) }</a>
+			<h2 id="plume-calendar-pro-heading">{ copy.heading }</h2>
+			<p>{ copy.body }</p>
+			<a href={ proBox.upgradeUrl }>{ copy.link }</a>
 			<Button
 				className="plume-calendar__pro-dismiss"
 				icon={ <X size={ 16 } /> }

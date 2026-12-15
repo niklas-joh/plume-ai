@@ -110,6 +110,7 @@ class DashboardPage {
 	 *                      adds creditStatus and settingsUrl; omits the seo/images URLs of disabled modules;
 	 *                      adds flowUrls.
 	 * @since 2.4.0 Adds homeActions, the visible actions and their categories.
+	 * @since NEXT_VERSION Adds home: the action led layout switch, the ranking signals and the person's home preferences.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {
@@ -171,6 +172,12 @@ class DashboardPage {
 			'flowUrls'           => AdminMenu::flow_urls(),
 			// Actions grouped by category for the "Browse everything" directory.
 			'homeActions'        => HomeActions::payload(),
+			// Nested so the booleans and null survive wp_localize_script(), which casts top level scalars to strings.
+			'home'               => [
+				'actionLed' => HomeSignals::action_led(),
+				'signals'   => HomeSignals::data(),
+				'prefs'     => HomePrefs::get( get_current_user_id() ),
+			],
 		];
 	}
 }

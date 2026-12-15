@@ -192,4 +192,32 @@ describe( 'HomeCategories', () => {
 			},
 		} );
 	} );
+
+	describe( 'pins and opens', () => {
+		it( 'shows no pin button unless the screen can save one', () => {
+			render( { categories: CATEGORIES, actions: ACTIONS } );
+			expect( container.querySelector( '.plume-home-pin' ) ).toBeNull();
+		} );
+
+		it( 'reports the pin and the open for the action it belongs to', () => {
+			const onTogglePin = jest.fn();
+			const onOpen = jest.fn();
+			render( { categories: CATEGORIES, actions: ACTIONS, pinned: [ 'review-seo' ], onTogglePin, onOpen } );
+			const pins = container.querySelectorAll( '.plume-home-pin' );
+			expect( pins ).toHaveLength( 3 );
+			expect( [ ...pins ].map( ( pin ) => pin.getAttribute( 'aria-pressed' ) ) ).toEqual( [ 'false', 'true', 'false' ] );
+			expect( pins[ 1 ].getAttribute( 'aria-label' ) ).toBe( 'Unpin Title of review-seo' );
+			expect( pins[ 0 ].getAttribute( 'aria-label' ) ).toBe( 'Pin Title of write-post' );
+			act( () => pins[ 0 ].click() );
+			expect( onTogglePin ).toHaveBeenCalledWith( 'write-post' );
+			links()[ 2 ].addEventListener( 'click', ( event ) => event.preventDefault() );
+			act( () => links()[ 2 ].click() );
+			expect( onOpen ).toHaveBeenCalledWith( ACTIONS[ 2 ] );
+		} );
+
+		it( 'keeps the pin button outside the link, so a link is not a button', () => {
+			render( { categories: CATEGORIES, actions: ACTIONS, pinned: [], onTogglePin: jest.fn() } );
+			expect( container.querySelectorAll( 'a button' ) ).toHaveLength( 0 );
+		} );
+	} );
 } );

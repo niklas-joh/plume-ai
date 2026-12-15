@@ -105,9 +105,10 @@ describe( 'DashboardApp', () => {
 		expect( container.querySelector( '.plume-ob-consent' ) ).toBeNull();
 	} );
 
-	it( 'opens with the content briefing, above the dashboard body', async () => {
+	it( 'keeps the earlier layout, with the content briefing above the body, when the switch is off', async () => {
 		window.plumeDashboard = {
 			onboardingSeen: true,
+			home: { actionLed: false },
 			urls: {},
 			resourceUrls: {},
 			flowUrls: {
@@ -156,7 +157,6 @@ describe( 'DashboardApp', () => {
 		await act( async () => {
 			root.render( <DashboardApp /> );
 		} );
-		const body = container.querySelector( '.plume-dash-body' );
 		const titles = Array.from(
 			container.querySelectorAll( '.plume-dash-section-title' ),
 			( el ) => el.textContent
@@ -164,11 +164,74 @@ describe( 'DashboardApp', () => {
 		expect( titles ).toContain( 'Browse everything' );
 		expect( titles ).not.toContain( 'Shortcuts' );
 		expect(
-			body.querySelector( '.plume-home-browse a' ).textContent
+			container.querySelector( '.plume-home-browse a' ).textContent
 		).toContain( 'Write a new post' );
 		expect( container.querySelector( '.plume-dash-tiles' ) ).toBeNull();
 		// The Chat shortcut left the body on purpose; Chat stays in the admin menu.
-		expect( body.querySelector( 'a[href*="plume-chat"]' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-dash-body a[href*="plume-chat"]' )
+		).toBeNull();
+	} );
+
+	it( 'shows the action led home by default, in the agreed order', async () => {
+		window.plumeDashboard = {
+			onboardingSeen: true,
+			urls: { chat: 'https://example.test/wp-admin/admin.php?page=plume-chat' },
+			home: {
+				actionLed: true,
+				signals: {
+					canAsk: true,
+					voiceSet: false,
+					voiceUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=voice',
+					meter: 'own',
+					posts: { publish: 2, draft: 0, future: 0, daysSincePublished: 3 },
+					proBox: { upgradeUrl: 'https://example.test/wp-admin/admin.php?page=plume-upgrade' },
+				},
+				prefs: {},
+			},
+			homeActions: {
+				categories: [ { id: 'content', title: 'Content', description: 'Write.' } ],
+				actions: [
+					{
+						id: 'write-post',
+						category: 'content',
+						title: 'Write a new post',
+						description: 'Describe it.',
+						url: 'https://example.test/wp-admin/admin.php?page=plume-generator',
+						icon: 'pen-line',
+						step: 'generator',
+					},
+				],
+			},
+		};
+		await act( async () => {
+			root.render( <DashboardApp /> );
+		} );
+
+		const order = [
+			'.plume-home-ask',
+			'.plume-home-setup',
+			'.plume-home-moves',
+			'.plume-home-fav',
+			'.plume-home-pro',
+			'.plume-home-browse',
+		].map( ( selector ) => container.querySelector( selector ) );
+		order.forEach( ( node ) => expect( node ).not.toBeNull() );
+		order.slice( 1 ).forEach( ( node, index ) =>
+			expect(
+				// eslint-disable-next-line no-bitwise
+				order[ index ].compareDocumentPosition( node ) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy()
+		);
+		// The voice move is the only one the signals allow.
+		expect(
+			container.querySelector( '.plume-home-move__heading' ).textContent
+		).toBe( 'Teach Plume how you write' );
+		// Pro appears only in its own box.
+		expect( container.querySelector( '.plume-home-moves' ).textContent ).not.toMatch( /Pro/ );
+		expect( container.querySelector( '.plume-home-setup' ).textContent ).not.toMatch( /Pro/ );
+		expect( container.querySelector( '.plume-briefing' ) ).toBeNull();
 	} );
 
 	it( 'renders no directory when the page sends no home actions', async () => {

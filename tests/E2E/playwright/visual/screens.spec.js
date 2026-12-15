@@ -214,6 +214,9 @@ const dashboardCapture =
 	async ( { page, baseURL, testInfo } ) => {
 		const log = await prepare( page, {
 			baseURL,
+			// These captures cover the briefing, which only the classic home
+			// layout shows (the `plume_home_action_led` switch turned off).
+			dashboard: { home: { actionLed: false } },
 			// The usage widget fetches GET /usage for its produced line (#1138).
 			handlers: [
 				usageHandler(),

@@ -1,0 +1,60 @@
+/* Jump back in. */
+
+.plume-home-fav__title {
+	margin: 0 0 var(--space-2);
+}
+
+.plume-home-fav__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius);
+	background: var(--color-bg);
+}
+
+.plume-home-fav__item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0 var(--space-4);
+	border-top: 1px solid var(--color-border-subtle);
+}
+
+.plume-home-fav__item:first-child {
+	border-top: 0;
+}
+
+.plume-home-fav__link {
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-height: var(--plume-tap-target);
+	color: var(--color-text-primary);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.plume-home-fav__link:hover {
+	text-decoration: underline;
+}
+
+.plume-home-fav__link:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+.plume-home-fav__note {
+	flex: none;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+
+.plume-home-fav__hint {
+	margin: var(--space-2) 0 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}

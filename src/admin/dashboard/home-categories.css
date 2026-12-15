@@ -41,9 +41,37 @@
 	list-style: none;
 }
 
-/* Core gives list items a bottom margin. */
+/* Core gives list items a bottom margin. The pin button sits beside the link. */
 .plume-home-cat__item {
+	display: flex;
+	align-items: center;
 	margin: 0;
+}
+
+.plume-home-pin {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: var(--plume-tap-target);
+	height: var(--plume-tap-target);
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+}
+
+.plume-home-pin:hover,
+.plume-home-pin[aria-pressed="true"] {
+	color: var(--wp-admin-theme-color);
+}
+
+.plume-home-pin:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+	box-shadow: none;
 }
 
 .plume-home-action {
@@ -97,6 +125,12 @@
 	flex: none;
 	margin-left: auto;
 	color: var(--color-text-muted);
+}
+
+/* After the base .plume-home-action rules, so specificity only ever rises down the file. */
+.plume-home-cat__item .plume-home-action {
+	flex: 1 1 auto;
+	min-width: 0;
 }
 
 @media (min-width: 783px) {

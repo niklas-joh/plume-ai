@@ -136,12 +136,17 @@ class CalendarSuggestionsRestTest extends IntegrationTestCase {
 	/**
 	 * Add a post on a local date and time.
 	 *
-	 * @param string               $local Local `Y-m-d H:i:s`.
-	 * @param array<string, mixed> $args  More post arguments.
+	 * Core saves a new post with its modified time equal to its date, which the calendar reads as a draft
+	 * with no date of its own. So the modified time is moved an hour on, as it would be after any later edit,
+	 * unless `$undated` is true.
+	 *
+	 * @param string               $local   Local `Y-m-d H:i:s`.
+	 * @param array<string, mixed> $args    More post arguments.
+	 * @param bool                 $undated Keep modified equal to the date.
 	 * @return int
 	 */
-	private function post_at( string $local, array $args = [] ): int {
-		return self::factory()->post->create(
+	private function post_at( string $local, array $args = [], bool $undated = false ): int {
+		$id = self::factory()->post->create(
 			array_merge(
 				[
 					'post_date'     => $local,
@@ -150,6 +155,13 @@ class CalendarSuggestionsRestTest extends IntegrationTestCase {
 				$args
 			)
 		);
+
+		global $wpdb;
+		$modified = $undated ? $local : gmdate( 'Y-m-d H:i:s', strtotime( $local ) + HOUR_IN_SECONDS );
+		$wpdb->update( $wpdb->posts, [ 'post_modified' => $modified ], [ 'ID' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		clean_post_cache( $id );
+
+		return $id;
 	}
 
 	/**
@@ -181,14 +193,16 @@ class CalendarSuggestionsRestTest extends IntegrationTestCase {
 	public function test_an_undated_draft_does_not_book_its_day(): void {
 		wp_set_current_user( self::$editor_user_id );
 		$date = gmdate( 'Y-m-d', strtotime( '+3 days' ) );
-		$id   = $this->post_at( $date . ' 10:00:00', [ 'post_status' => 'draft' ] );
+		$from = gmdate( 'Y-m-d', strtotime( '+1 day' ) );
+		$this->post_at( $date . ' 10:00:00', [ 'post_status' => 'draft' ], true );
 
-		global $wpdb;
-		// Made at the same moment as it was last changed, which is how core stores a draft with no date set.
-		$wpdb->update( $wpdb->posts, [ 'post_modified' => $date . ' 10:00:01' ], [ 'ID' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		clean_post_cache( $id );
+		$this->assertNotContains( $date, $this->occupied( $from ) );
 
-		$this->assertNotContains( $date, $this->occupied( gmdate( 'Y-m-d', strtotime( '+1 day' ) ) ) );
+		// The same draft once it has been edited later is a dated one, and books its day.
+		$other = gmdate( 'Y-m-d', strtotime( '+4 days' ) );
+		$this->post_at( $other . ' 10:00:00', [ 'post_status' => 'draft' ] );
+
+		$this->assertContains( $other, $this->occupied( $from ) );
 	}
 
 	/**
@@ -213,11 +227,15 @@ class CalendarSuggestionsRestTest extends IntegrationTestCase {
 	public function test_an_author_only_counts_their_own_posts(): void {
 		$author = self::factory()->user->create( [ 'role' => 'author' ] );
 		$date   = gmdate( 'Y-m-d', strtotime( '+3 days' ) );
+		$own    = gmdate( 'Y-m-d', strtotime( '+5 days' ) );
 		$this->post_at( $date . ' 10:00:00', [ 'post_status' => 'future', 'post_author' => self::$editor_user_id ] );
+		$this->post_at( $own . ' 10:00:00', [ 'post_status' => 'future', 'post_author' => $author ] );
 
 		wp_set_current_user( $author );
 		$method = new \ReflectionMethod( \Plume\Content\CalendarSuggestionsRestController::class, 'occupied_days' );
+		$taken  = $method->invoke( null, $author, gmdate( 'Y-m-d', strtotime( '+1 day' ) ) );
 
-		$this->assertNotContains( $date, $method->invoke( null, $author, gmdate( 'Y-m-d', strtotime( '+1 day' ) ) ) );
+		$this->assertNotContains( $date, $taken );
+		$this->assertContains( $own, $taken );
 	}
 }

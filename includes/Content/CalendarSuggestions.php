@@ -123,13 +123,15 @@ final class CalendarSuggestions {
 	 * Cut a string to a length in characters, without splitting a multibyte character.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $text  Text to cut.
-	 * @param int    $limit Most characters to keep.
+	 * @param string $text        Text to cut.
+	 * @param int    $limit       Most characters to keep.
+	 * @param bool   $single_line Whether to put the text on one line first, so a title or category name
+	 *                            cannot add lines of its own to the prompt. Off for the voice text.
 	 * @return string
 	 */
-	public static function clip( string $text, int $limit ): string {
-		// One line only, so a title or category name cannot add lines of its own to the prompt.
-		$text = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
+	public static function clip( string $text, int $limit, bool $single_line = true ): string {
+		$text = $single_line ? (string) preg_replace( '/\s+/u', ' ', $text ) : $text;
+		$text = trim( $text );
 		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $limit ) : substr( $text, 0, $limit );
 	}
 

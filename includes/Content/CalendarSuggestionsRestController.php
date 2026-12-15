@@ -154,7 +154,7 @@ final class CalendarSuggestionsRestController {
 
 			$result = CalendarSuggestions::suggest(
 				$provider,
-				CalendarSuggestions::clip( $voice, CalendarSuggestions::MAX_VOICE_CHARS ),
+				CalendarSuggestions::clip( $voice, CalendarSuggestions::MAX_VOICE_CHARS, false ),
 				self::categories(),
 				self::recent_titles(),
 				$days,

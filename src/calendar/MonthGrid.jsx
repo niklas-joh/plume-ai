@@ -105,7 +105,16 @@ export default function MonthGrid( {
 										}
 										onDragLeave={
 											moves
-												? () => setOverDay( '' )
+												? ( event ) => {
+														if (
+															event.currentTarget.contains(
+																event.relatedTarget
+															)
+														) {
+															return;
+														}
+														setOverDay( '' );
+													}
 												: undefined
 										}
 										onDrop={

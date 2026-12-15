@@ -23,6 +23,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
+use Plume\Voice\VoiceInjector;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -41,11 +42,20 @@ final class CalendarSuggestionsRestController {
 	use BuildsRestErrorResponse;
 
 	/**
-	 * Seconds a second press is refused after the first, so a double click is one call.
+	 * Seconds the lock is held while the provider is called. Longer than the provider timeout, so a
+	 * slow call cannot let a second paid call through from another tab.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const LOCK_SECONDS = 20;
+	private const LOCK_SECONDS = 60;
+
+	/**
+	 * Seconds a second press is refused after a call that worked, so ideas cannot be requested in a loop.
+	 * A failed call frees the lock at once, so the person can try again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const COOLDOWN_SECONDS = 15;
 
 	/**
 	 * Register the route.
@@ -100,7 +110,8 @@ final class CalendarSuggestionsRestController {
 	 * What the screen says a press costs, in credits: 0 when the site uses its own key.
 	 *
 	 * Repeats the two inputs CreditStatus uses to decide whether the default text provider is the
-	 * metered service, because that helper is private.
+	 * metered service, because that helper is private. It is an estimate: the default provider can fall
+	 * back to another at call time.
 	 *
 	 * @since NEXT_VERSION
 	 * @return int
@@ -139,7 +150,7 @@ final class CalendarSuggestionsRestController {
 		set_transient( $lock, 1, self::LOCK_SECONDS );
 		try {
 			$provider = ( new ProviderFactory( new ProviderSettings() ) )->make_default();
-			$voice    = ( new \Plume\Voice\VoiceInjector() )->build_system_prompt( 'Post ideas for a publishing calendar', $user_id );
+			$voice    = ( new VoiceInjector() )->build_system_prompt( 'Post ideas for a publishing calendar', $user_id );
 
 			$result = CalendarSuggestions::suggest(
 				$provider,
@@ -153,16 +164,19 @@ final class CalendarSuggestionsRestController {
 			// ProxyClient leaves the per-user count to the caller for the `chat` feature. On an own key the credits are 0 and this does nothing.
 			UsageTracker::log_usage( $result['credits'], $user_id );
 
+			// The call is over and may have cost credits, so keep a short cooldown rather than freeing the lock.
+			set_transient( $lock, 1, self::COOLDOWN_SECONDS );
+
 			if ( ! $result['ideas'] ) {
-				return self::error_response( __( 'Plume could not read the ideas that came back. Please try again.', 'plume' ), 'plume_suggestions_unreadable', 502 );
+				return self::error_response( __( 'Plume could not read the ideas that came back. This may have used some credits. Please try again in a moment.', 'plume' ), 'plume_suggestions_unreadable', 502 );
 			}
 
 			return new WP_REST_Response( [ 'suggestions' => $result['ideas'] ], 200 );
 		} catch ( \Throwable $e ) {
+			// A failed call frees the lock so the person can try again.
+			delete_transient( $lock );
 			[ $message, $code, $status ] = self::failure_for( $e );
 			return self::error_response( $message, $code, $status );
-		} finally {
-			delete_transient( $lock );
 		}
 	}
 

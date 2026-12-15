@@ -128,7 +128,8 @@ final class CalendarSuggestions {
 	 * @return string
 	 */
 	public static function clip( string $text, int $limit ): string {
-		$text = trim( $text );
+		// One line only, so a title or category name cannot add lines of its own to the prompt.
+		$text = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
 		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $limit ) : substr( $text, 0, $limit );
 	}
 

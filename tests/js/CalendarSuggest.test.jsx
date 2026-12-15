@@ -57,6 +57,7 @@ jest.mock( '@wordpress/components', () => {
 					href,
 					target,
 					rel,
+					id: rest.id,
 					'aria-describedby': rest[ 'aria-describedby' ],
 				},
 				children
@@ -331,6 +332,9 @@ describe( 'Calendar suggestions', () => {
 		await ask();
 		await click( button( 'Close' ) );
 		expect( container.querySelector( '.plume-calendar__suggest' ) ).toBeNull();
+		expect( document.activeElement ).toBe(
+			button( 'Suggest posts for empty days' )
+		);
 	} );
 
 	it( 'treats a malformed reply as no ideas', async () => {

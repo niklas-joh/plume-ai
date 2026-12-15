@@ -369,6 +369,7 @@ export default function CalendarApp() {
 						<span className="plume-calendar__suggest-action">
 							<Button
 								variant="secondary"
+								id="plume-calendar-suggest-button"
 								onClick={ suggestions.request }
 								disabled={ suggestions.loading }
 								accessibleWhenDisabled
@@ -408,7 +409,15 @@ export default function CalendarApp() {
 						asked={ suggestions.asked }
 						writeUrl={ writeUrl }
 						onSkip={ suggestions.skip }
-						onClose={ suggestions.close }
+						onClose={ () => {
+							suggestions.close();
+							// The panel is gone, so hand focus back to the button that opened it.
+							document
+								.getElementById(
+									'plume-calendar-suggest-button'
+								)
+								?.focus();
+						} }
 					/>
 				) }
 				{ error && (

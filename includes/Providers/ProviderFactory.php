@@ -484,6 +484,23 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Whether the site's current default text provider goes through the managed proxy.
+	 *
+	 * A single source of truth for the two-input logic (stored provider slug +
+	 * current user tier) used by CreditStatus and CalendarSuggestionsRestController.
+	 * Reads both inputs at call time.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function is_current_provider_managed(): bool {
+		$factory = new self( new ProviderSettings() );
+		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
+
+		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, TierManager::get_user_tier() );
+	}
+
+	/**
 	 * Whether a request for this provider would go through the managed proxy.
 	 *
 	 * True for proxy-capable providers on a managed tier when the site has no own key

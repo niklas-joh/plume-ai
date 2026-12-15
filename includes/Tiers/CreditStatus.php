@@ -10,7 +10,6 @@ declare( strict_types=1 );
 namespace Plume\Tiers;
 
 use Plume\Providers\ProviderFactory;
-use Plume\Settings\ProviderSettings;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -73,19 +72,15 @@ final class CreditStatus {
 	/**
 	 * Whether the site's default text provider goes through the metered managed service.
 	 *
-	 * Calls is_managed_route() directly, not ProviderFactory::resolve_text_slug(): the
-	 * TEMPORARY(#1020) branch there can fetch the managed catalogue from the Worker on
-	 * a cold cache (up to 3 s, on every screen that localises this status), and its
-	 * remap to Claude only happens when the result here is already true.
+	 * Delegates to ProviderFactory::is_current_provider_managed(), which is the single
+	 * source of truth for this check. Calling is_managed_route() directly (rather than
+	 * resolve_text_slug()) avoids the TEMPORARY(#1020) catalogue fetch that can cost a
+	 * Worker round trip on every screen that localises this status.
 	 *
 	 * @since 2.3.0
 	 * @return bool False for an own-key or Ollama default.
 	 */
 	private static function uses_managed_text_route(): bool {
-		$tier    = TierManager::get_user_tier();
-		$factory = new ProviderFactory( new ProviderSettings() );
-		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
-
-		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, $tier );
+		return ProviderFactory::is_current_provider_managed();
 	}
 }

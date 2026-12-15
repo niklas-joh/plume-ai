@@ -21,7 +21,6 @@ use Plume\Providers\HttpTimeout;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
-use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
 use Plume\Voice\VoiceInjector;
 use WP_REST_Request;
@@ -109,18 +108,13 @@ final class CalendarSuggestionsRestController {
 	/**
 	 * What the screen says a press costs, in credits: 0 when the site uses its own key.
 	 *
-	 * Repeats the two inputs CreditStatus uses to decide whether the default text provider is the
-	 * metered service, because that helper is private. It is an estimate: the default provider can fall
-	 * back to another at call time.
+	 * It is an estimate: the default provider can fall back to another at call time.
 	 *
 	 * @since NEXT_VERSION
 	 * @return int
 	 */
 	public static function estimated_credits(): int {
-		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
-		$factory = new ProviderFactory( new ProviderSettings() );
-
-		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, TierManager::get_user_tier() )
+		return ProviderFactory::is_current_provider_managed()
 			? CalendarSuggestions::ESTIMATED_CREDITS
 			: 0;
 	}
@@ -196,7 +190,7 @@ final class CalendarSuggestionsRestController {
 		$args = [
 			'post_type'              => 'post',
 			'post_status'            => [ 'publish', 'future', 'private', 'draft', 'pending' ],
-			'posts_per_page'         => 200,
+			'posts_per_page'         => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded two-week window, not unbounded pagination.
 			'no_found_rows'          => true,
 			'orderby'                => 'date',
 			'update_post_meta_cache' => false,

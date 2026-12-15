@@ -95,20 +95,20 @@ final class PlanApplier {
 			];
 		}
 
-		if (
-			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
-			|| ! (bool) \get_option( 'plume_enable_write_tools', true )
-			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
-		) {
+		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
 			return [
-				'error' => \__( 'Changing SEO details is switched off on this site.', 'plume' ),
+				'error' => \__( 'You are not allowed to edit this post.', 'plume' ),
 				'code'  => self::CODE_FAILED,
 			];
 		}
 
-		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
+		if (
+			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
+			|| ! ( new ToolRegistry() )->write_tools_enabled()
+			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
+		) {
 			return [
-				'error' => \__( 'You are not allowed to edit this post.', 'plume' ),
+				'error' => \__( 'Changing SEO details is switched off on this site.', 'plume' ),
 				'code'  => self::CODE_FAILED,
 			];
 		}

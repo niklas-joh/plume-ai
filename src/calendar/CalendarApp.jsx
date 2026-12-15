@@ -30,7 +30,7 @@ const HEADING_ID = 'plume-calendar-heading';
 // WordPress's own tablet breakpoint; the month table needs room.
 const WIDE_QUERY = '(min-width: 783px)';
 
-const anchorFromIso = ( iso ) => ( {
+const visibleMonthFromIso = ( iso ) => ( {
 	year: Number( iso.slice( 0, 4 ) ),
 	month0: Number( iso.slice( 5, 7 ) ) - 1,
 } );
@@ -129,9 +129,9 @@ const VIEW_MONTH = 'month';
 const VIEW_LIST = 'list';
 
 /**
- * Move a month anchor by whole months.
+ * Move a month visibleMonth by whole months.
  *
- * @param {{year: number, month0: number}} anchor Current month.
+ * @param {{year: number, month0: number}} visibleMonth Current month.
  * @param {number}                         step   Months to move.
  * @return {{year: number, month0: number}} New month.
  */
@@ -166,7 +166,7 @@ export default function CalendarApp() {
 			? VIEW_LIST
 			: VIEW_MONTH
 	);
-	const [ anchor, setAnchor ] = useState( () => anchorFromIso( today ) );
+	const [ visibleMonth, setAnchor ] = useState( () => visibleMonthFromIso( today ) );
 	const [ focusDay, setFocusDay ] = useState( '' );
 	// The post being dragged, and the one whose control should get focus back.
 	const [ dragged, setDragged ] = useState( null );
@@ -174,8 +174,8 @@ export default function CalendarApp() {
 
 	const startOfWeek = getStartOfWeek();
 	const weeks = useMemo(
-		() => buildMonthGrid( anchor.year, anchor.month0, startOfWeek ),
-		[ anchor, startOfWeek ]
+		() => buildMonthGrid( visibleMonth.year, visibleMonth.month0, startOfWeek ),
+		[ visibleMonth, startOfWeek ]
 	);
 	const { first, last } = gridRange( weeks );
 	const calendarPosts = useCalendarPosts( first, last, {
@@ -203,7 +203,7 @@ export default function CalendarApp() {
 		window.plumeData?.adminUrl ?? '/wp-admin/'
 	}edit.php?post_status=draft&post_type=post`;
 
-	const monthFirst = `${ anchor.year }-${ String( anchor.month0 + 1 ).padStart( 2, '0' ) }-01`;
+	const monthFirst = `${ visibleMonth.year }-${ String( visibleMonth.month0 + 1 ).padStart( 2, '0' ) }-01`;
 	const monthLabel = formatCivil( monthFirst, 'F Y' );
 
 	// Land on the day whose "+N more" was pressed, once the list is on screen.
@@ -293,17 +293,6 @@ export default function CalendarApp() {
 		}
 	};
 
-	const viewButton = ( id, label ) => (
-		<button
-			type="button"
-			className={ `plume-tab${ view === id ? ' is-active' : '' }` }
-			aria-pressed={ view === id }
-			onClick={ () => setView( id ) }
-		>
-			{ label }
-		</button>
-	);
-
 	return (
 		<Screen
 			className="plume-screen--calendar"
@@ -316,8 +305,22 @@ export default function CalendarApp() {
 					) }
 					actions={
 						<div className="plume-list-tabs">
-							{ viewButton( VIEW_MONTH, __( 'Month', 'plume' ) ) }
-							{ viewButton( VIEW_LIST, __( 'List', 'plume' ) ) }
+							<button
+								type="button"
+								className={ `plume-tab${ view === VIEW_MONTH ? ' is-active' : '' }` }
+								aria-pressed={ view === VIEW_MONTH }
+								onClick={ () => setView( VIEW_MONTH ) }
+							>
+								{ __( 'Month', 'plume' ) }
+							</button>
+							<button
+								type="button"
+								className={ `plume-tab${ view === VIEW_LIST ? ' is-active' : '' }` }
+								aria-pressed={ view === VIEW_LIST }
+								onClick={ () => setView( VIEW_LIST ) }
+							>
+								{ __( 'List', 'plume' ) }
+							</button>
 						</div>
 					}
 				/>
@@ -330,21 +333,21 @@ export default function CalendarApp() {
 						icon={ <ChevronLeft size={ 16 } /> }
 						label={ __( 'Previous month', 'plume' ) }
 						disabled={ moves.busy }
-						onClick={ () => setAnchor( shift( anchor, -1 ) ) }
+						onClick={ () => setAnchor( shift( visibleMonth, -1 ) ) }
 					/>
 					<Button
 						variant="secondary"
 						icon={ <ChevronRight size={ 16 } /> }
 						label={ __( 'Next month', 'plume' ) }
 						disabled={ moves.busy }
-						onClick={ () => setAnchor( shift( anchor, 1 ) ) }
+						onClick={ () => setAnchor( shift( visibleMonth, 1 ) ) }
 					/>
 					<h2 id={ HEADING_ID } aria-live="polite" tabIndex={ -1 }>
 						{ monthLabel }
 					</h2>
 					<Button
 						variant="tertiary"
-						onClick={ () => setAnchor( anchorFromIso( today ) ) }
+						onClick={ () => setAnchor( visibleMonthFromIso( today ) ) }
 					>
 						{ __( 'Today', 'plume' ) }
 					</Button>

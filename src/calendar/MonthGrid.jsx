@@ -1,5 +1,5 @@
 import { useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import CalendarPost from './CalendarPost';
 import { buildScheduleUrl } from '../shared/scheduleLink';
@@ -55,8 +55,8 @@ export default function MonthGrid( {
 				<thead>
 					<tr>
 						{ weekdayHeaders( startOfWeek ).map( ( name, i ) => (
-							<th key={ i } scope="col" abbr={ name.full }>
-								{ name.short }
+							<th key={ i } scope="col">
+								<abbr title={ name.full }>{ name.short }</abbr>
 							</th>
 						) ) }
 					</tr>
@@ -215,12 +215,7 @@ export default function MonthGrid( {
 											>
 												{ sprintf(
 													/* translators: %d: number of further posts on that day. */
-													_n(
-														'+%d more',
-														'+%d more',
-														hidden,
-														'plume'
-													),
+													__( '+%d more', 'plume' ),
 													hidden
 												) }
 											</button>

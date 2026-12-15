@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from '@wordpress/element';
+import { useId, useMemo, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { NEXT_STEP } from '../../shared/telemetry';
 import {
@@ -51,15 +51,18 @@ export default function AskBox( {
 	const inputRef = useRef( null );
 	const [ text, setText ] = useState( '' );
 
+	const starters = useMemo(
+		() => [
+			__( 'Write a post about…', 'plume' ),
+			__( 'Improve the search listing of my latest post', 'plume' ),
+			__( 'Plan my posts for next week', 'plume' ),
+		],
+		[]
+	);
+
 	if ( ! canAsk || ! isSafeHref( chatUrl ) ) {
 		return null;
 	}
-
-	const starters = [
-		__( 'Write a post about…', 'plume' ),
-		__( 'Improve the search listing of my latest post', 'plume' ),
-		__( 'Plan my posts for next week', 'plume' ),
-	];
 
 	const submit = ( event ) => {
 		event.preventDefault();

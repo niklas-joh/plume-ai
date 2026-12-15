@@ -19,6 +19,19 @@ export const SNOOZE_DAYS = 14;
 /** Days since the last post after which "write again" is offered. */
 export const STALE_POST_DAYS = 14;
 
+/**
+ * Rank of each move. Only the order matters, and a higher number is shown first.
+ * Kept in one place so the rules can be read at a glance.
+ */
+const PRIORITY = Object.freeze( {
+	FIRST_POST: 90,
+	SET_VOICE: 85,
+	FIX_SEO: 80,
+	SCHEDULE_DRAFTS: 70,
+	ADD_IMAGES: 60,
+	WRITE_AGAIN: 50,
+} );
+
 /** Most favourites listed. */
 export const MAX_FAVOURITES = 5;
 
@@ -135,7 +148,7 @@ function candidates( { signals, gaps, byId } ) {
 	if ( write && total === 0 ) {
 		list.push( {
 			id: 'first-post',
-			priority: 90,
+			priority: PRIORITY.FIRST_POST,
 			title: __( 'Write your first post', 'plume' ),
 			body: __(
 				'Describe it in a sentence and get a full draft to review.',
@@ -150,7 +163,7 @@ function candidates( { signals, gaps, byId } ) {
 	if ( signals?.voiceUrl && ! signals?.voiceSet ) {
 		list.push( {
 			id: 'set-voice',
-			priority: 85,
+			priority: PRIORITY.SET_VOICE,
 			title: __( 'Teach Plume how you write', 'plume' ),
 			body: __(
 				'Describe your tone and style once, and every draft will sound like you.',
@@ -167,7 +180,7 @@ function candidates( { signals, gaps, byId } ) {
 	if ( byId.has( 'fill-seo-fields' ) && seoCount > 0 ) {
 		list.push( {
 			id: 'fix-seo',
-			priority: 80,
+			priority: PRIORITY.FIX_SEO,
 			title: sprintf(
 				/* translators: %s: number of posts, e.g. "14". */
 				_n(
@@ -195,7 +208,7 @@ function candidates( { signals, gaps, byId } ) {
 	) {
 		list.push( {
 			id: 'schedule-drafts',
-			priority: 70,
+			priority: PRIORITY.SCHEDULE_DRAFTS,
 			title: __( 'Schedule your drafts', 'plume' ),
 			body: sprintf(
 				/* translators: %s: number of drafts, e.g. "3". */
@@ -217,7 +230,7 @@ function candidates( { signals, gaps, byId } ) {
 	if ( byId.has( 'create-image' ) && imageCount > 0 ) {
 		list.push( {
 			id: 'add-images',
-			priority: 60,
+			priority: PRIORITY.ADD_IMAGES,
 			title: sprintf(
 				/* translators: %s: number of posts, e.g. "6". */
 				_n(
@@ -243,7 +256,7 @@ function candidates( { signals, gaps, byId } ) {
 	) {
 		list.push( {
 			id: 'write-again',
-			priority: 50,
+			priority: PRIORITY.WRITE_AGAIN,
 			title: __( 'Time for a new post', 'plume' ),
 			body: sprintf(
 				/* translators: %s: number of days, e.g. "21". */

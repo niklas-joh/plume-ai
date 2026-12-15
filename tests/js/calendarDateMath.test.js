@@ -183,3 +183,21 @@ describe( 'rangePath', () => {
 		expect( q.get( 'page' ) ).toBe( '2' );
 	} );
 } );
+
+describe( 'the real @wordpress/date contract formatCivil relies on', () => {
+	it( 'prints the clock reading unchanged with a +00:00 offset, whatever the site zone', () => {
+		const actual = jest.requireActual( '@wordpress/date' );
+		const before = actual.getSettings();
+		actual.setSettings( {
+			...before,
+			timezone: { ...before.timezone, offset: 10, string: 'Australia/Sydney' },
+		} );
+		try {
+			expect(
+				actual.dateI18n( 'Y-m-d H:i', new Date( Date.UTC( 2026, 2, 29, 23, 30 ) ), '+00:00' )
+			).toBe( '2026-03-29 23:30' );
+		} finally {
+			actual.setSettings( before );
+		}
+	} );
+} );

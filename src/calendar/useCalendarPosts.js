@@ -64,9 +64,20 @@ export function useCalendarPosts( first, last, options ) {
 					error: null,
 					truncated: total > MAX_PAGES,
 				} );
-			} catch ( error ) {
+			} catch ( thrown ) {
+				// With `parse: false` apiFetch rejects with the raw response, so
+				// read its body to keep the server's own message.
+				const error =
+					'function' === typeof thrown?.json
+						? await thrown.json().catch( () => thrown )
+						: thrown;
 				if ( token === latest.current ) {
-					setState( ( s ) => ( { ...s, loading: false, error } ) );
+					setState( {
+						posts: [],
+						loading: false,
+						error,
+						truncated: false,
+					} );
 				}
 			}
 		} )();

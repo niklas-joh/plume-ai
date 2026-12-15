@@ -200,7 +200,11 @@ describe( 'CalendarApp', () => {
 	} );
 
 	it( 'shows an error with a retry', async () => {
-		apiFetch.mockRejectedValueOnce( { message: 'Nope' } );
+		// apiFetch with `parse: false` rejects with the raw response.
+		apiFetch.mockRejectedValueOnce( {
+			status: 403,
+			json: async () => ( { message: 'Nope' } ),
+		} );
 		await mount();
 		expect( container.querySelector( '[role="alert"]' ).textContent ).toContain(
 			'Nope'
@@ -233,6 +237,7 @@ describe( 'CalendarApp', () => {
 		expect( cell.querySelectorAll( 'li' ) ).toHaveLength( 3 );
 		await click( button( '+2 more' ) );
 		expect( container.querySelectorAll( '.plume-calendar__list li' ) ).toHaveLength( 5 );
+		expect( document.activeElement.id ).toBe( 'plume-calendar-day-2026-03-10' );
 	} );
 
 	it( 'only reads posts: every request is a GET to wp/v2/posts', async () => {

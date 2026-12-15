@@ -159,7 +159,9 @@ export const isMissed = ( post, nowMs ) =>
 export function bucketByDay( posts ) {
 	const days = new Map();
 	[ ...posts ]
-		.sort( ( a, b ) => a.date_gmt.localeCompare( b.date_gmt ) )
+		.sort( ( a, b ) =>
+			( a.date_gmt ?? a.date ).localeCompare( b.date_gmt ?? b.date )
+		)
 		.forEach( ( post ) => {
 			const key = post.date.slice( 0, 10 );
 			days.set( key, [ ...( days.get( key ) ?? [] ), post ] );

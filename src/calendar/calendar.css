@@ -116,12 +116,18 @@
 }
 
 .plume-calendar__more {
+	min-height: var(--plume-tap-target);
 	padding: 0;
 	border: 0;
 	background: none;
 	color: var(--wp-admin-theme-color);
 	font-size: var(--text-sm);
 	cursor: pointer;
+}
+
+.plume-calendar__more:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
 }
 
 @media (min-width: 783px) {

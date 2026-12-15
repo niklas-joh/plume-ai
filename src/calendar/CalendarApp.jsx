@@ -74,9 +74,12 @@ export default function CalendarApp() {
 	// Land on the day whose "+N more" was pressed, once the list is on screen.
 	useEffect( () => {
 		if ( focusDay && 'list' === view ) {
-			document
-				.getElementById( `plume-calendar-day-${ focusDay }` )
-				?.scrollIntoView?.();
+			const heading = document.getElementById(
+				`plume-calendar-day-${ focusDay }`
+			);
+			heading?.scrollIntoView?.();
+			// The "+N more" button is gone, so move focus with the reader.
+			heading?.focus();
 		}
 	}, [ focusDay, view ] );
 

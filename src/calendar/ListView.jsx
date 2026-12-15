@@ -34,7 +34,7 @@ export default function ListView( { byDay, monthPrefix, monthLabel, nowMs } ) {
 		<div className="plume-calendar__list">
 			{ days.map( ( iso ) => (
 				<section key={ iso }>
-					<h3 id={ `plume-calendar-day-${ iso }` }>
+					<h3 id={ `plume-calendar-day-${ iso }` } tabIndex={ -1 }>
 						{ formatCivil( iso, getSettings().formats.date ) }
 					</h3>
 					<ul className="plume-calendar__posts">

@@ -25,10 +25,10 @@ export function useCalendarPosts( first, last, options ) {
 		truncated: false,
 	} );
 	const [ attempt, setAttempt ] = useState( 0 );
-	const latest = useRef( 0 );
+	const latestToken = useRef( 0 );
 
 	useEffect( () => {
-		const token = ++latest.current;
+		const token = ++latestToken.current;
 		const request = ( page ) =>
 			apiFetch( {
 				path: rangePath( first, last, { canEditOthers, userId, page } ),
@@ -48,7 +48,7 @@ export function useCalendarPosts( first, last, options ) {
 					)
 				);
 				const all = [ ...( await parsePage( head ) ), ...rest.flat() ];
-				if ( token !== latest.current ) {
+				if ( token !== latestToken.current ) {
 					return;
 				}
 				// The query is padded by a day; keep only what the grid shows.
@@ -71,7 +71,7 @@ export function useCalendarPosts( first, last, options ) {
 					'function' === typeof thrown?.json
 						? await thrown.json().catch( () => thrown )
 						: thrown;
-				if ( token === latest.current ) {
+				if ( token === latestToken.current ) {
 					setState( {
 						posts: [],
 						loading: false,

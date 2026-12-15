@@ -35,7 +35,7 @@ class CalendarPageTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( 'esc_url_raw' )->returnArg();
-		Functions\when( 'admin_url' )->justReturn( 'http://example.test/wp-admin/' );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );
 		Functions\when( 'wp_create_nonce' )->justReturn( 'nonce123' );
 		Functions\when( 'get_current_user_id' )->justReturn( 7 );
 	}

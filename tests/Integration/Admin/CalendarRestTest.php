@@ -67,6 +67,24 @@ class CalendarRestTest extends IntegrationTestCase {
 		$later     = gmdate( 'Y-m-d H:i:s', strtotime( '+1 year' ) );
 		$later_gmt = get_gmt_from_date( $later );
 
+		// A draft the author gave a date. WordPress stamps a brand new post's
+		// modified time with its date, so saving it once more is what a real
+		// edit does and what makes the two differ.
+		$dated = $this->insert(
+			[
+				'post_status'   => 'draft',
+				'post_title'    => 'Dated draft',
+				'post_date'     => $later,
+				'post_date_gmt' => $later_gmt,
+			]
+		);
+		wp_update_post(
+			[
+				'ID'         => $dated,
+				'post_title' => 'Dated draft, edited',
+			]
+		);
+
 		return [
 			// A draft given no date at all.
 			'undated'   => $this->insert(
@@ -75,15 +93,7 @@ class CalendarRestTest extends IntegrationTestCase {
 					'post_title'  => 'Undated draft',
 				]
 			),
-			// A draft the author gave a date.
-			'dated'     => $this->insert(
-				[
-					'post_status'   => 'draft',
-					'post_title'    => 'Dated draft',
-					'post_date'     => $later,
-					'post_date_gmt' => $later_gmt,
-				]
-			),
+			'dated'     => $dated,
 			'scheduled' => $this->insert(
 				[
 					'post_status'   => 'future',

@@ -11,9 +11,16 @@ import { formatCivil } from './dateMath';
  * @param {string}                props.monthPrefix `YYYY-MM` of the shown month.
  * @param {string}                props.monthLabel  Month and year, already formatted.
  * @param {number}                props.nowMs       Current time in milliseconds.
+ * @param {string}                props.writeUrl    Generator URL, or '' when "Write a post" is not offered.
  * @return {ReactElement} The list, or an empty message.
  */
-export default function ListView( { byDay, monthPrefix, monthLabel, nowMs } ) {
+export default function ListView( {
+	byDay,
+	monthPrefix,
+	monthLabel,
+	nowMs,
+	writeUrl,
+} ) {
 	const days = [ ...byDay.keys() ]
 		.filter( ( iso ) => iso.startsWith( monthPrefix ) )
 		.sort();
@@ -25,6 +32,9 @@ export default function ListView( { byDay, monthPrefix, monthLabel, nowMs } ) {
 					/* translators: %s: month and year, e.g. March 2026. */
 					__( 'Nothing scheduled or published in %s.', 'plume' ),
 					monthLabel
+				) }{ ' ' }
+				{ writeUrl && (
+					<a href={ writeUrl }>{ __( 'Write a post', 'plume' ) }</a>
 				) }
 			</p>
 		);

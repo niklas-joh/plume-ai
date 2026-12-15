@@ -7,6 +7,7 @@
  * wrong day. `date_gmt` is read only by isMissed(), where a real instant matters.
  */
 import { dateI18n, getSettings } from '@wordpress/date';
+import { __ } from '@wordpress/i18n';
 
 /** Most pages of 100 posts fetched for one visible range. */
 export const MAX_PAGES = 5;
@@ -62,8 +63,8 @@ export function buildMonthGrid( year, month0, startOfWeek ) {
 	const rows = Math.ceil( ( leading + daysInMonth ) / 7 );
 	const start = new Date( Date.UTC( year, month0, 1 - leading ) );
 
-	return Array.from( { length: rows }, ( _, row ) =>
-		Array.from( { length: 7 }, ( __, col ) => {
+	return Array.from( { length: rows }, ( _row, row ) =>
+		Array.from( { length: 7 }, ( _col, col ) => {
 			const date = new Date(
 				Date.UTC(
 					start.getUTCFullYear(),
@@ -152,6 +153,84 @@ export const isMissed = ( post, nowMs ) =>
 	'future' === post.status && Date.parse( `${ post.date_gmt }Z` ) <= nowMs;
 
 /**
+ * Whether a post is a draft or pending post that was never given a date.
+ *
+ * The rule the block editor itself uses (`isEditedPostDateFloating`): core stores
+ * no GMT date for such a post, so REST returns `date: null`; where a later save
+ * wrote the date, it equals `modified`. `date_gmt` is not used because REST fills
+ * it in. A draft with its own date is dated and sits on its day.
+ *
+ * @param {Object} post REST post with `status`, `date` and `modified`.
+ * @return {boolean} True for a draft or pending post with no date of its own.
+ */
+export const isUndatedDraft = ( post ) =>
+	( 'draft' === post.status || 'pending' === post.status ) &&
+	( null === post.date || post.date === post.modified );
+
+/**
+ * Minutes since midnight on the site clock.
+ *
+ * @param {number} nowMs Current time in milliseconds.
+ * @return {number} 0 to 1439.
+ */
+const siteMinutes = ( nowMs ) =>
+	Number( dateI18n( 'H', nowMs ) ) * 60 + Number( dateI18n( 'i', nowMs ) );
+
+/** Local time offered for "Write a post" on a future day. */
+const DEFAULT_WRITE_TIME = '09:00';
+
+/** Minutes ahead of now that a same-day time must be, so the server accepts it. */
+const WRITE_LEAD_MINUTES = 10;
+
+/**
+ * Time to pre-fill when writing a post for a day.
+ *
+ * A future day gets 09:00. Today gets 09:00 while that is still far enough away,
+ * otherwise the next quarter hour at least ten minutes from now, or nothing when
+ * that would fall into tomorrow. Past days get nothing.
+ *
+ * @param {string} iso   Civil date of the cell.
+ * @param {string} today Today's civil date (site zone).
+ * @param {number} nowMs Current time in milliseconds.
+ * @return {string} `HH:mm` on the site clock, or `''` when no link is offered.
+ */
+export function nextWriteTime( iso, today, nowMs ) {
+	if ( iso > today ) {
+		return DEFAULT_WRITE_TIME;
+	}
+	if ( iso < today ) {
+		return '';
+	}
+	const earliest = siteMinutes( nowMs ) + WRITE_LEAD_MINUTES;
+	if ( earliest <= 9 * 60 ) {
+		return DEFAULT_WRITE_TIME;
+	}
+	const slot = Math.ceil( earliest / 15 ) * 15;
+	if ( slot >= 24 * 60 ) {
+		return '';
+	}
+	const pad = ( n ) => String( n ).padStart( 2, '0' );
+	return `${ pad( Math.floor( slot / 60 ) ) }:${ pad( slot % 60 ) }`;
+}
+
+/**
+ * Describe a civil date relative to today, for "edited ...".
+ *
+ * @param {string} iso   Civil date (`YYYY-MM-DD`).
+ * @param {string} today Today's civil date.
+ * @return {string} "today", "yesterday", or the date in the site's own format.
+ */
+export function relativeDay( iso, today ) {
+	if ( iso === today ) {
+		return __( 'today', 'plume' );
+	}
+	if ( iso === addDays( today, -1 ) ) {
+		return __( 'yesterday', 'plume' );
+	}
+	return formatCivil( iso, getSettings().formats.date );
+}
+
+/**
  * Group posts by their site-local day, ordered by time inside each day.
  *
  * @param {Object[]} posts REST posts with a site-local `date`.
@@ -205,6 +284,41 @@ export function rangePath(
 		_fields: 'id,title,status,date,date_gmt,modified,link',
 	} );
 	// The collection route does not filter by edit permission per item.
+	if ( ! canEditOthers && userId ) {
+		params.set( 'author', String( userId ) );
+	}
+	return `/wp/v2/posts?${ params.toString() }`;
+}
+
+/** Most pages of 100 drafts read for the tray. */
+export const TRAY_MAX_PAGES = 3;
+
+/**
+ * REST path for the drafts tray: drafts and pending posts, most recently edited first.
+ *
+ * No date filter is possible for a post that has no date, so the client keeps the
+ * undated ones with isUndatedDraft().
+ *
+ * @param {Object}  [options]
+ * @param {boolean} [options.canEditOthers] Whether the user may edit others' posts.
+ * @param {number}  [options.userId]        Current user, used when they may not.
+ * @param {number}  [options.page]          Page of 100 posts.
+ * @return {string} Path for apiFetch.
+ */
+export function trayPath( {
+	canEditOthers = true,
+	userId = 0,
+	page = 1,
+} = {} ) {
+	const params = new URLSearchParams( {
+		context: 'edit',
+		status: 'draft,pending',
+		orderby: 'modified',
+		order: 'desc',
+		per_page: '100',
+		page: String( page ),
+		_fields: 'id,title,status,date,date_gmt,modified,link',
+	} );
 	if ( ! canEditOthers && userId ) {
 		params.set( 'author', String( userId ) );
 	}

@@ -1,7 +1,8 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import CalendarPost from './CalendarPost';
-import { formatCivil, weekdayHeaders } from './dateMath';
+import { buildScheduleUrl } from '../shared/scheduleLink';
+import { formatCivil, nextWriteTime, weekdayHeaders } from './dateMath';
 
 /** Posts shown in a day cell before "+N more". */
 const CELL_LIMIT = 3;
@@ -20,6 +21,7 @@ const CELL_LIMIT = 3;
  * @param {string}                 props.today      Today's civil date.
  * @param {number}                 props.nowMs      Current time in milliseconds.
  * @param {string}                 props.labelledBy Id of the month heading.
+ * @param {string}                 props.writeUrl   Generator URL, or '' when "Write a post" is not offered.
  * @param {Function}               props.onShowDay  `( iso ) => void`, opens the list on a day.
  * @return {ReactElement} The table.
  */
@@ -31,6 +33,7 @@ export default function MonthGrid( {
 	today,
 	nowMs,
 	labelledBy,
+	writeUrl,
 	onShowDay,
 } ) {
 	const { date: dateFormat } = getSettings().formats;
@@ -56,6 +59,16 @@ export default function MonthGrid( {
 							{ week.map( ( cell ) => {
 								const posts = byDay.get( cell.iso ) ?? [];
 								const hidden = posts.length - CELL_LIMIT;
+								// Only an empty day today or later gets a link, and only when
+								// the server says the user may write and schedule.
+								const writeTime =
+									writeUrl && ! posts.length
+										? nextWriteTime(
+												cell.iso,
+												today,
+												nowMs
+											)
+										: '';
 								return (
 									<td
 										key={ cell.iso }
@@ -109,6 +122,31 @@ export default function MonthGrid( {
 														/>
 													) ) }
 											</ul>
+										) }
+										{ writeTime && (
+											<a
+												className="plume-calendar__write"
+												href={ buildScheduleUrl(
+													writeUrl,
+													`${ cell.iso }T${ writeTime }`
+												) }
+											>
+												{ __(
+													'Write a post',
+													'plume'
+												) }
+												<span className="screen-reader-text">
+													{ ' ' }
+													{ sprintf(
+														/* translators: %s: the day, e.g. 24 December 2026. */
+														__( 'for %s', 'plume' ),
+														formatCivil(
+															cell.iso,
+															dateFormat
+														)
+													) }
+												</span>
+											</a>
 										) }
 										{ hidden > 0 && (
 											<button

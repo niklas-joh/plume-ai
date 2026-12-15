@@ -5,18 +5,22 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Screen from '../shared/Screen';
 import PageHeader from '../shared/PageHeader';
 import { getErrorMessage } from '../shared/errors';
+import DraftsTray from './DraftsTray';
 import ListView from './ListView';
 import MonthGrid from './MonthGrid';
+import ProBox from './ProBox';
 import {
 	bucketByDay,
 	buildMonthGrid,
 	formatCivil,
 	getStartOfWeek,
 	gridRange,
+	isUndatedDraft,
 	MAX_PAGES,
 	todayIso,
 } from './dateMath';
 import { useCalendarPosts } from './useCalendarPosts';
+import { useDraftsTray } from './useDraftsTray';
 
 const HEADING_ID = 'plume-calendar-heading';
 // WordPress's own tablet breakpoint; the month table needs room.
@@ -51,11 +55,18 @@ const shift = ( { year, month0 }, step ) => {
  * @return {ReactElement} The screen.
  */
 export default function CalendarApp() {
-	const { canEditOthers, userId } = window.plumeData?.calendar ?? {};
+	const {
+		canEditOthers,
+		userId,
+		writeUrl = '',
+		proBox = null,
+	} = window.plumeData?.calendar ?? {};
 	const today = todayIso();
 	const nowMs = Date.now();
 	const [ view, setView ] = useState( () =>
-		window.matchMedia?.( WIDE_QUERY ).matches === false ? VIEW_LIST : VIEW_MONTH
+		window.matchMedia?.( WIDE_QUERY ).matches === false
+			? VIEW_LIST
+			: VIEW_MONTH
 	);
 	const [ anchor, setAnchor ] = useState( () => anchorFromIso( today ) );
 	const [ focusDay, setFocusDay ] = useState( '' );
@@ -71,7 +82,15 @@ export default function CalendarApp() {
 		last,
 		{ canEditOthers, userId }
 	);
-	const byDay = useMemo( () => bucketByDay( posts ), [ posts ] );
+	// An undated draft has no day: it belongs to the tray, not the grid.
+	const byDay = useMemo(
+		() => bucketByDay( posts.filter( ( p ) => ! isUndatedDraft( p ) ) ),
+		[ posts ]
+	);
+	const tray = useDraftsTray( { canEditOthers, userId } );
+	const allDraftsUrl = `${
+		window.plumeData?.adminUrl ?? '/wp-admin/'
+	}edit.php?post_status=draft&post_type=post`;
 
 	const monthFirst = `${ anchor.year }-${ String( anchor.month0 + 1 ).padStart( 2, '0' ) }-01`;
 	const monthLabel = formatCivil( monthFirst, 'F Y' );
@@ -175,6 +194,7 @@ export default function CalendarApp() {
 						today={ today }
 						nowMs={ nowMs }
 						labelledBy={ HEADING_ID }
+						writeUrl={ writeUrl }
 						onShowDay={ ( iso ) => {
 							setFocusDay( iso );
 							setView( VIEW_LIST );
@@ -186,9 +206,22 @@ export default function CalendarApp() {
 						monthPrefix={ monthFirst.slice( 0, 7 ) }
 						monthLabel={ monthLabel }
 						nowMs={ nowMs }
+						writeUrl={ writeUrl }
 					/>
 				) }
 			</section>
+			<div className="plume-calendar__below">
+				<DraftsTray
+					drafts={ tray.drafts }
+					loading={ tray.loading }
+					error={ tray.error }
+					capped={ tray.capped }
+					today={ today }
+					allUrl={ allDraftsUrl }
+					onRetry={ tray.reload }
+				/>
+				<ProBox proBox={ proBox } />
+			</div>
 		</Screen>
 	);
 }

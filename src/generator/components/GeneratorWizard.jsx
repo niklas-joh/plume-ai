@@ -21,6 +21,7 @@ import {
 	useStreamingRun,
 } from '../../shared/stream/useStreamingRun';
 import { buildFlowUrl, FLOW_SCREENS } from '../../shared/flowLinks';
+import { readScheduleParam } from '../../shared/scheduleLink';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { SURFACE_ADMIN_GENERATOR } from '../../shared/surfaces';
 import { NEXT_STEP_TRIGGER, recordNextStepClick } from '../../shared/telemetry';
@@ -108,8 +109,13 @@ export default function GeneratorWizard() {
 	// Scheduling is offered only to someone who may publish: a scheduled post
 	// goes live on its own, so it needs the same permission as publishing.
 	const canSchedule = window.plumeData?.canSchedule === true;
-	const [ when, setWhen ] = useState( 'draft' ); // 'draft' or 'schedule'
-	const [ scheduleAt, setScheduleAt ] = useState( '' ); // 2026-12-24T09:30, site time
+	// The Calendar's "Write a post" link pre-fills a time. Only trusted for someone
+	// who can schedule; the server checks the value again on submit.
+	const [ preset ] = useState( () =>
+		canSchedule ? readScheduleParam() : ''
+	);
+	const [ when, setWhen ] = useState( preset ? 'schedule' : 'draft' ); // 'draft' or 'schedule'
+	const [ scheduleAt, setScheduleAt ] = useState( preset ); // 2026-12-24T09:30, site time
 	const scheduling = canSchedule && when === 'schedule';
 	const [ result, setResult ] = useState( null ); // { post_id, edit_url, content, credits_used }
 	const [ error, setError ] = useState( null );

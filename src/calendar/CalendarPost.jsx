@@ -60,6 +60,7 @@ export default function CalendarPost( {
 			</span>
 			{ movable && (
 				<PostActions
+					key={ `${ post.status }|${ post.date }` }
 					post={ post }
 					missed={ missed }
 					busy={ moves.busy }

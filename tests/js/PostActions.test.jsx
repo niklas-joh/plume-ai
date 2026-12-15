@@ -11,8 +11,18 @@ import { setSettings } from '@wordpress/date';
 jest.mock( '@wordpress/components', () => {
 	const R = require( 'react' );
 	return {
-		Button: ( { children, onClick, disabled } ) =>
-			R.createElement( 'button', { onClick, disabled }, children ),
+		Button: ( { children, onClick, disabled, accessibleWhenDisabled } ) =>
+			R.createElement(
+				'button',
+				{
+					onClick,
+					disabled,
+					'data-accessible-when-disabled': accessibleWhenDisabled
+						? 'true'
+						: undefined,
+				},
+				children
+			),
 		Dropdown: ( { renderToggle, renderContent } ) => {
 			const [ open, setOpen ] = R.useState( false );
 			return R.createElement(
@@ -139,6 +149,19 @@ describe( 'PostActions', () => {
 			onAction: jest.fn(),
 		} );
 		expect( button( 'Change date' ) ).not.toBeNull();
+	} );
+
+	it( 'stays reachable by keyboard while a write is running, so focus is not lost', async () => {
+		await mount( {
+			post: futureUpcoming,
+			missed: false,
+			busy: true,
+			minLeadMinutes: 5,
+			onAction: jest.fn(),
+		} );
+		const toggle = button( 'Change date' );
+		expect( toggle.disabled ).toBe( true );
+		expect( toggle.getAttribute( 'data-accessible-when-disabled' ) ).toBe( 'true' );
 	} );
 
 	describe( 'button visibility by status', () => {

@@ -122,6 +122,7 @@ export default function DraftsTray( {
 							</span>
 							{ moves && 'draft' === draft.status && (
 								<PostActions
+									key={ `${ draft.status }|${ draft.date }` }
 									post={ draft }
 									missed={ false }
 									busy={ moves.busy }

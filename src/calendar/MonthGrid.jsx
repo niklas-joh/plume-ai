@@ -55,8 +55,8 @@ export default function MonthGrid( {
 				<thead>
 					<tr>
 						{ weekdayHeaders( startOfWeek ).map( ( name, i ) => (
-							<th key={ i } scope="col">
-								<abbr title={ name.full }>{ name.short }</abbr>
+							<th key={ i } scope="col" abbr={ name.full }>
+								{ name.short }
 							</th>
 						) ) }
 					</tr>

@@ -150,7 +150,7 @@ export const SENSITIVE = [
 		why: 'Worker config and dependencies',
 	},
 	{
-		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|tierSync)\.ts$/,
+		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|tierSync)\.ts$/,
 		why: 'Worker sign-in, request signing, registration or credits',
 	},
 	{

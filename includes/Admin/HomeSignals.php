@@ -61,7 +61,8 @@ final class HomeSignals {
 	 */
 	public static function data(): array {
 		$can_manage = \current_user_can( 'manage_options' );
-		$meter      = self::meter();
+		$tier       = TierManager::get_user_tier();
+		$meter      = self::meter( $tier );
 		$usage      = UsageTracker::get_usage();
 
 		return [
@@ -75,7 +76,7 @@ final class HomeSignals {
 			'resetAt'     => 'managed' === $meter ? UsageTracker::get_reset_at_iso() : '',
 			'averages'    => 'managed' === $meter ? self::averages( UsageBreakdown::get_cached() ) : [],
 			'voiceUrl'    => $can_manage ? \esc_url_raw( \admin_url( 'admin.php?page=plume-settings&tab=voice' ) ) : '',
-			'proBox'      => self::pro_box( $can_manage ),
+			'proBox'      => self::pro_box( $can_manage, $tier ),
 		];
 	}
 
@@ -85,10 +86,10 @@ final class HomeSignals {
 	 * The same test the low credits banner uses.
 	 *
 	 * @since NEXT_VERSION
+	 * @param string $tier The site's stored tier.
 	 * @return string 'managed' or 'own'.
 	 */
-	private static function meter(): string {
-		$tier    = TierManager::get_user_tier();
+	private static function meter( string $tier ): string {
 		$factory = new ProviderFactory( new ProviderSettings() );
 		$slug    = (string) \get_option( 'plume_default_provider', 'claude' );
 
@@ -176,11 +177,12 @@ final class HomeSignals {
 	 * the stored site option, with no request to the Worker.
 	 *
 	 * @since NEXT_VERSION
-	 * @param bool $can_manage Whether the current user may manage options.
+	 * @param bool   $can_manage Whether the current user may manage options.
+	 * @param string $tier       The site's stored tier.
 	 * @return array{upgradeUrl: string}|null
 	 */
-	private static function pro_box( bool $can_manage ): ?array {
-		if ( ! $can_manage || 'free' !== TierManager::get_user_tier() ) {
+	private static function pro_box( bool $can_manage, string $tier ): ?array {
+		if ( ! $can_manage || 'free' !== $tier ) {
 			return null;
 		}
 		return [ 'upgradeUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-upgrade' ) ) ];

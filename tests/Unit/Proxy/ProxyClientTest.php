@@ -661,6 +661,28 @@ class ProxyClientTest extends TestCase {
 		];
 	}
 
+	public function test_chat_forwards_the_forced_tool_choice_only_as_the_string_any(): void {
+		$this->assertSame( 'any', $this->chat_body( [ 'tool_choice' => 'any' ] )['tool_choice'] ?? null );
+	}
+
+	/**
+	 * @dataProvider unsent_tool_choices
+	 */
+	public function test_chat_drops_any_other_tool_choice( mixed $value ): void {
+		$this->assertArrayNotHasKey( 'tool_choice', $this->chat_body( [ 'tool_choice' => $value ] ) );
+	}
+
+	public static function unsent_tool_choices(): array {
+		return [
+			'auto'     => [ 'auto' ],
+			'required' => [ 'required' ],
+			'bool'     => [ true ],
+			'array'    => [ [ 'type' => 'any' ] ],
+			'empty'    => [ '' ],
+			'null'     => [ null ],
+		];
+	}
+
 	public function test_chat_body_is_unchanged_without_a_surface_option(): void {
 		$this->assertSame( [ 'messages', 'provider', 'feature' ], array_keys( $this->chat_body( [] ) ) );
 	}

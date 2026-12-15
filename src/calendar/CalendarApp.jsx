@@ -260,6 +260,8 @@ export default function CalendarApp() {
 				busy: moves.busy,
 				minLeadMinutes,
 				dragId: dragged?.id ?? 0,
+				// Dropping needs the month grid; the list has no day cells.
+				canDrag: VIEW_MONTH === view,
 				onAction: movePost,
 				onDragStart: ( event, post ) => {
 					event.dataTransfer?.setData(
@@ -327,12 +329,14 @@ export default function CalendarApp() {
 						variant="secondary"
 						icon={ <ChevronLeft size={ 16 } /> }
 						label={ __( 'Previous month', 'plume' ) }
+						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( anchor, -1 ) ) }
 					/>
 					<Button
 						variant="secondary"
 						icon={ <ChevronRight size={ 16 } /> }
 						label={ __( 'Next month', 'plume' ) }
+						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( anchor, 1 ) ) }
 					/>
 					<h2 id={ HEADING_ID } aria-live="polite" tabIndex={ -1 }>
@@ -380,7 +384,7 @@ export default function CalendarApp() {
 									]
 								: [] ),
 							...( 'publishNow' === result.action &&
-							result.post.link
+							/^https?:\/\//i.test( result.post.link ?? '' )
 								? [
 										{
 											label: __( 'View post', 'plume' ),

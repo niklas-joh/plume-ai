@@ -31,6 +31,10 @@ export function useCalendarPosts( first, last, options ) {
 	} );
 	const [ attempt, setAttempt ] = useState( 0 );
 	const latestToken = useRef( 0 );
+	// applyUpdate is called after a write finishes, by which time the range may
+	// have changed, so it reads the range now rather than the one it was made with.
+	const range = useRef( { first, last } );
+	range.current = { first, last };
 
 	useEffect( () => {
 		const token = ++latestToken.current;
@@ -94,11 +98,13 @@ export function useCalendarPosts( first, last, options ) {
 			setState( ( s ) => {
 				const day = saved.date?.slice( 0, 10 ) ?? '';
 				const shown =
-					day >= first && day <= last && ! isUndatedDraft( saved );
+					day >= range.current.first &&
+					day <= range.current.last &&
+					! isUndatedDraft( saved );
 				const others = s.posts.filter( ( p ) => p.id !== saved.id );
 				return { ...s, posts: shown ? [ ...others, saved ] : others };
 			} ),
-		[ first, last ]
+		[]
 	);
 	return { ...state, reload, applyUpdate };
 }

@@ -803,7 +803,7 @@ describe( 'CalendarApp moving posts', () => {
 		expect( mockSpeak ).toHaveBeenCalledWith( '"Post 13" is published.' );
 	} );
 
-	it( 'schedules a dated draft only with the Schedule button, and saves a date only on request', async () => {
+	it( 'schedules a dated draft with the Schedule button', async () => {
 		answerMoves( [ dated ], [], ( args ) =>
 			saved( dated, { ...( args.data.status ? { status: args.data.status } : {} ), date: args.data.date } )
 		);
@@ -812,6 +812,39 @@ describe( 'CalendarApp moving posts', () => {
 		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-24T09:00:00' );
 		await click( buttonStarting( 'Schedule' ) );
 		expect( lastWrite().data ).toEqual( { status: 'future', date: '2026-03-24T09:00:00' } );
+	} );
+
+	it( 'undoing the scheduling of an undated draft clears the date and keeps it a draft', async () => {
+		answerMoves( [], [ undated ], ( args ) =>
+			saved( undated, {
+				...( args.data.status ? { status: args.data.status } : {} ),
+				date: args.data.date ?? '2026-03-15T12:00:00',
+			} )
+		);
+		await mount();
+		await click( buttonStarting( 'Change date for Post 14' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-24T09:00:00' );
+		await click( buttonStarting( 'Schedule' ) );
+		expect( lastWrite().data ).toEqual( { status: 'future', date: '2026-03-24T09:00:00' } );
+
+		await click( buttonStarting( 'Undo' ) );
+		expect( lastWrite().data ).toEqual( { status: 'draft', date: null } );
+		expect( container.querySelector( '.plume-calendar__tray' ).textContent ).toContain( 'Post 14' );
+	} );
+
+	it( 'cannot change month while a write is running, and tray drafts are not draggable in the list view', async () => {
+		let release;
+		answerMoves( [ sched ], [ undated ], () => new Promise( ( r ) => ( release = r ) ) );
+		await mount();
+		expect( container.querySelector( '.plume-calendar__tray li[draggable="true"]' ) ).not.toBeNull();
+		await dragTo( 10, '2026-03-22' );
+		const next = [ ...container.querySelectorAll( 'button' ) ].find( ( b ) => 'Next month' === b.getAttribute( 'aria-label' ) );
+		expect( next.disabled ).toBe( true );
+		await act( async () => release( saved( sched, { date: '2026-03-22T10:00:00' } ) ) );
+		expect( next.disabled ).toBe( false );
+
+		await click( buttonStarting( 'List' ) );
+		expect( container.querySelector( '.plume-calendar__tray li[draggable="true"]' ) ).toBeNull();
 	} );
 
 	it( 'saves a date on a draft without scheduling it', async () => {

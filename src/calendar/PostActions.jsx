@@ -5,6 +5,7 @@ import { Button, DateTimePicker, Dropdown } from '@wordpress/components';
 import {
 	addDays,
 	DEFAULT_WRITE_TIME,
+	getStartOfWeek,
 	isAheadEnough,
 	isUndatedDraft,
 	todayIso,
@@ -88,6 +89,7 @@ export default function PostActions( {
 					size="small"
 					aria-expanded={ isOpen }
 					disabled={ busy }
+					accessibleWhenDisabled
 					onClick={ onToggle }
 				>
 					{ __( 'Change date', 'plume' ) }
@@ -114,11 +116,11 @@ export default function PostActions( {
 								setValue( String( next ).slice( 0, 19 ) )
 							}
 							is12Hour={ is12Hour( settings.formats.time ) }
-							startOfWeek={
-								Number( settings.l10n?.startOfWeek ) || 0
-							}
-							isInvalidDate={ ( date ) =>
-								pickerDay( date ) < todayIso()
+							startOfWeek={ getStartOfWeek() }
+							isInvalidDate={
+								'future' === post.status
+									? ( date ) => pickerDay( date ) < todayIso()
+									: undefined
 							}
 						/>
 						{ 'draft' === post.status && (

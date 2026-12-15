@@ -216,6 +216,17 @@ describe( 'useCalendarPosts', () => {
 			expect( apiFetch.mock.calls.length ).toBe( calls );
 		} );
 
+		it( 'judges a late write against the range now shown, not the one it was made in', async () => {
+			apiFetch.mockResolvedValue( response( [] ) );
+			await mount();
+			const lateApply = stateRef.applyUpdate;
+			await mount( '2026-04-01', '2026-04-30' );
+			act( () => lateApply( saved( 5, '2026-04-10T10:00:00' ) ) );
+			expect( stateRef.posts.map( ( p ) => p.id ) ).toEqual( [ 5 ] );
+			act( () => lateApply( saved( 6, '2026-03-10T10:00:00' ) ) );
+			expect( stateRef.posts.map( ( p ) => p.id ) ).toEqual( [ 5 ] );
+		} );
+
 		it( 'removes a post that moved out of the shown range', async () => {
 			apiFetch.mockResolvedValue( response( [ post( 1, '2026-03-10T10:00:00' ) ] ) );
 			await mount();

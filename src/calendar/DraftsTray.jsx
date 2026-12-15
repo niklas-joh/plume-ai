@@ -26,7 +26,7 @@ export const TRAY_STEP = 20;
  * @param {string}   props.allUrl   Posts > Drafts, offered when `capped`.
  * @param {Function} props.onRetry  Reload after an error.
  * @param {?Object}  props.moves    Move controls, or null when the user cannot move posts
- *                                  (`{ busy, minLeadMinutes, dragId, onAction, onDragStart, onDragEnd }`).
+ *                                  (`{ busy, minLeadMinutes, dragId, canDrag, onAction, onDragStart, onDragEnd }`).
  * @return {ReactElement} The tray section.
  */
 export default function DraftsTray( {
@@ -98,12 +98,12 @@ export default function DraftsTray( {
 							}` }
 							data-plume-post-id={ draft.id }
 							draggable={
-								moves && 'draft' === draft.status
+								moves?.canDrag && 'draft' === draft.status
 									? true
 									: undefined
 							}
 							onDragStart={
-								moves && 'draft' === draft.status
+								moves?.canDrag && 'draft' === draft.status
 									? ( event ) =>
 											moves.onDragStart( event, draft )
 									: undefined

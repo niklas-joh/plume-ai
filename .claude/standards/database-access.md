@@ -4,21 +4,21 @@
 The local development environment provides direct database access for AI agents to read, modify, and analyze WordPress data. This enables complete development workflows including database-dependent features.
 
 ## Database Configuration
-- **Host**: localhost (via Docker container)
-- **Database**: wordpress
-- **User**: wp_user
-- **Password**: wp_pass
-- **Table Prefix**: wxx_
+Read the real values from the repo's own `CLAUDE.md` (and `docker-compose.yml` or `.env`). Never copy a database password into instruction files, plans or PRs. In this guide:
+- `<db-container>` is the database container name.
+- `<db-user>` and `<db-password>` are the local database login.
+- `<db-name>` is the database name.
+- `<prefix>` is the table prefix (often `wp_`, but check).
 
 ## Access Methods
 
 ### 1. Direct SQL Queries
 ```bash
 # Basic database access
-docker exec blognjohanssoneu-db-1 mysql -uwp_user -pwp_pass wordpress
+docker exec <db-container> mysql -u<db-user> -p<db-password> <db-name>
 
 # Execute specific query
-docker exec blognjohanssoneu-db-1 mysql -uwp_user -pwp_pass wordpress -e "SELECT * FROM wxx_posts WHERE post_type='post' LIMIT 5;"
+docker exec <db-container> mysql -u<db-user> -p<db-password> <db-name> -e "SELECT * FROM <prefix>posts WHERE post_type='post' LIMIT 5;"
 ```
 
 ### 2. Common WordPress Queries
@@ -27,19 +27,19 @@ docker exec blognjohanssoneu-db-1 mysql -uwp_user -pwp_pass wordpress -e "SELECT
 ```sql
 -- Get all published posts
 SELECT ID, post_title, post_status, post_date
-FROM wxx_posts
+FROM <prefix>posts
 WHERE post_type='post' AND post_status='publish'
 ORDER BY post_date DESC;
 
 -- Count content by type
 SELECT post_type, post_status, COUNT(*) as count
-FROM wxx_posts
+FROM <prefix>posts
 GROUP BY post_type, post_status;
 
 -- Get post metadata
 SELECT p.post_title, pm.meta_key, pm.meta_value
-FROM wxx_posts p
-JOIN wxx_postmeta pm ON p.ID = pm.post_id
+FROM <prefix>posts p
+JOIN <prefix>postmeta pm ON p.ID = pm.post_id
 WHERE p.post_type='post' AND pm.meta_key LIKE '_custom_%';
 ```
 
@@ -47,12 +47,12 @@ WHERE p.post_type='post' AND pm.meta_key LIKE '_custom_%';
 ```sql
 -- View site configuration
 SELECT option_name, option_value
-FROM wxx_options
+FROM <prefix>options
 WHERE option_name IN ('siteurl', 'blogname', 'active_plugins', 'template');
 
 -- Search for specific options
 SELECT option_name, option_value
-FROM wxx_options
+FROM <prefix>options
 WHERE option_name LIKE '%theme%' OR option_name LIKE '%plugin%';
 ```
 
@@ -60,12 +60,12 @@ WHERE option_name LIKE '%theme%' OR option_name LIKE '%plugin%';
 ```sql
 -- List all users
 SELECT ID, user_login, user_email, user_registered
-FROM wxx_users;
+FROM <prefix>users;
 
 -- User capabilities and metadata
 SELECT u.user_login, um.meta_key, um.meta_value
-FROM wxx_users u
-JOIN wxx_usermeta um ON u.ID = um.user_id
+FROM <prefix>users u
+JOIN <prefix>usermeta um ON u.ID = um.user_id
 WHERE um.meta_key IN ('wp_capabilities', 'nickname', 'first_name', 'last_name');
 ```
 
@@ -73,35 +73,35 @@ WHERE um.meta_key IN ('wp_capabilities', 'nickname', 'first_name', 'last_name');
 
 | Table | Purpose | Key Columns |
 |-------|---------|-------------|
-| wxx_posts | Posts, pages, custom post types | ID, post_title, post_content, post_type, post_status |
-| wxx_postmeta | Post metadata | post_id, meta_key, meta_value |
-| wxx_options | Site configuration | option_name, option_value |
-| wxx_users | User accounts | ID, user_login, user_email |
-| wxx_usermeta | User metadata | user_id, meta_key, meta_value |
-| wxx_terms | Categories, tags, taxonomies | term_id, name, slug |
-| wxx_term_taxonomy | Taxonomy definitions | term_id, taxonomy, parent |
-| wxx_term_relationships | Post-term associations | object_id, term_taxonomy_id |
+| <prefix>posts | Posts, pages, custom post types | ID, post_title, post_content, post_type, post_status |
+| <prefix>postmeta | Post metadata | post_id, meta_key, meta_value |
+| <prefix>options | Site configuration | option_name, option_value |
+| <prefix>users | User accounts | ID, user_login, user_email |
+| <prefix>usermeta | User metadata | user_id, meta_key, meta_value |
+| <prefix>terms | Categories, tags, taxonomies | term_id, name, slug |
+| <prefix>term_taxonomy | Taxonomy definitions | term_id, taxonomy, parent |
+| <prefix>term_relationships | Post-term associations | object_id, term_taxonomy_id |
 
 ## Agent Development Patterns
 
 ### 1. Content Creation
 ```sql
 -- Create new post (get next available ID first)
-INSERT INTO wxx_posts (post_title, post_content, post_status, post_type, post_date, post_date_gmt)
+INSERT INTO <prefix>posts (post_title, post_content, post_status, post_type, post_date, post_date_gmt)
 VALUES ('New Post Title', '<p>Post content here</p>', 'draft', 'post', NOW(), UTC_TIMESTAMP());
 
 -- Add metadata to new post
-INSERT INTO wxx_postmeta (post_id, meta_key, meta_value)
+INSERT INTO <prefix>postmeta (post_id, meta_key, meta_value)
 VALUES (LAST_INSERT_ID(), '_custom_field', 'value');
 ```
 
 ### 2. Configuration Updates
 ```sql
 -- Update WordPress options
-UPDATE wxx_options SET option_value = 'New Site Title' WHERE option_name = 'blogname';
+UPDATE <prefix>options SET option_value = 'New Site Title' WHERE option_name = 'blogname';
 
 -- Add new option
-INSERT INTO wxx_options (option_name, option_value, autoload)
+INSERT INTO <prefix>options (option_name, option_value, autoload)
 VALUES ('custom_setting', 'value', 'yes');
 ```
 
@@ -113,13 +113,13 @@ SELECT
     post_status,
     COUNT(*) as count,
     MAX(post_date) as latest_post
-FROM wxx_posts
+FROM <prefix>posts
 GROUP BY post_type, post_status;
 
 -- Plugin usage analysis
 SELECT
     SUBSTRING_INDEX(SUBSTRING_INDEX(option_value, '"', 2), '"', -1) as plugin_name
-FROM wxx_options
+FROM <prefix>options
 WHERE option_name = 'active_plugins'
     AND option_value LIKE '%a:%';
 ```
@@ -170,7 +170,7 @@ docker compose ps
 docker compose restart db
 
 # View database logs
-docker logs blognjohanssoneu-db-1
+docker logs <db-container>
 ```
 
 ### Data Sync Issues
@@ -179,17 +179,17 @@ docker logs blognjohanssoneu-db-1
 ./bin/db-pull.sh
 
 # Check database size
-docker exec blognjohanssoneu-db-1 mysql -uwp_user -pwp_pass -e "
+docker exec <db-container> mysql -u<db-user> -p<db-password> -e "
 SELECT table_schema as 'Database',
        ROUND(SUM(data_length + index_length) / 1024 / 1024, 2) as 'Size (MB)'
 FROM information_schema.tables
-WHERE table_schema='wordpress';"
+WHERE table_schema='<db-name>';"
 ```
 ---
 
 ## FSE Block Template Modifications — CRITICAL RULES
 
-FSE templates are stored as `post_type='wp_template'` records in `wxx_posts`. Modifying their `post_content` incorrectly **will cause Gutenberg block validation errors** every time the editor opens.
+FSE templates are stored as `post_type='wp_template'` records in `<prefix>posts`. Modifying their `post_content` incorrectly **will cause Gutenberg block validation errors** every time the editor opens.
 
 ### Why Direct SQL REPLACE() on Block HTML Is Dangerous
 
@@ -216,7 +216,7 @@ A REPLACE() that appends CSS properties directly to an existing `style="..."` at
 **Method A — parse_blocks / serialize_blocks (preferred for PHP scripts):**
 ```php
 // Read the template record
-$template_post = get_post( 46 ); // wxx_posts ID=46 for front-page template
+$template_post = get_post( 46 ); // <prefix>posts ID=46 for front-page template
 $blocks = parse_blocks( $template_post->post_content );
 
 // Walk the block tree to find and modify the target block's attrs array.
@@ -240,7 +240,7 @@ The block comment delimiter is a plain-text JSON blob and is NOT validated byte-
 
 ```sql
 -- Safe: update only the JSON in the block comment, not the HTML
-UPDATE wxx_posts
+UPDATE <prefix>posts
 SET post_content = REPLACE(
     post_content,
     '<!-- wp:group {"layout":{"type":"constrained"}} -->',
@@ -271,11 +271,11 @@ Key points:
 
 ### Pre-modification Checklist for FSE Template DB Changes
 
-Before running any SQL against `wxx_posts.post_content`:
+Before running any SQL against `<prefix>posts.post_content`:
 
 - [ ] Read the current post_content and identify the exact block comment delimiter of the target block.
 - [ ] Confirm whether you are modifying the **block comment JSON** (safe with REPLACE) or the **HTML between delimiters** (prefer parse_blocks/serialize_blocks).
 - [ ] If modifying HTML directly: verify the replacement HTML matches exactly what `save()` produces for the target block's attributes.
 - [ ] Never insert a block-level element (e.g. `<p>`, `<div>`) as the inner content of another block-level element of the same type.
 - [ ] After the SQL update, open the post/template in the local editor at `localhost:8080` and confirm zero block validation errors before committing.
-- [ ] Run: `docker exec blognjohanssoneu-db-1 mysql -uwp_user -pwp_pass wordpress -e "SELECT post_content FROM wxx_posts WHERE ID=46\G"` to inspect the updated content.
+- [ ] Run: `docker exec <db-container> mysql -u<db-user> -p<db-password> <db-name> -e "SELECT post_content FROM <prefix>posts WHERE ID=46\G"` to inspect the updated content.

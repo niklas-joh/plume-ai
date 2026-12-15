@@ -3,13 +3,13 @@
 All coders MUST adhere to the following when writing implementations:
 
 ## Prefixing
-- Function prefix: `nj_`
-- All custom functions, global variables, and options must use this prefix to prevent collisions.
+- Use the prefix, namespace and text domain stated in the repo's own `CLAUDE.md`. Different repos use different ones (some use a function prefix, others a PHP namespace), so never assume one from this file. If the repo states none, pick a sensible default, record it under Assumptions in the PR, and label the work `agent:blocked` only if it cannot be resolved.
+- All custom functions, global variables, and options must use that prefix (or namespace) to prevent collisions.
 
 ## Language and i18n
 - Use British English in content.
 - All user-facing strings MUST be translatable using standard WP functions (`__()`, `_e()`, `esc_html__()`, etc).
-- Use `nj-` text domain prefix where appropriate (e.g. `nj-theme`, `nj-example-plugin`).
+- Use the text domain the repo's `CLAUDE.md` names.
 
 ## PHP Standards (Brief)
 - Prevent direct file access in plugins:
@@ -23,7 +23,7 @@ All coders MUST adhere to the following when writing implementations:
 
 ## CSS Standards (Block Theme)
 
-This project is a block theme. CSS must follow the block-theme styling hierarchy:
+If this repo is a block theme, CSS must follow the block-theme styling hierarchy:
 
 1. `theme.json` first — colors, spacing, typography, per-block styles
 2. `wp_enqueue_block_style()` — per-block CSS, loaded on-demand
@@ -41,7 +41,7 @@ This project is a block theme. CSS must follow the block-theme styling hierarchy
 /* Wrong */     color: #06b6d4;
 ```
 
-**Naming:** Prefix custom classes with `nj-`. Use BEM: `nj-block__element--modifier`.
+**Naming:** Prefix custom classes with the repo's CSS prefix (see its `CLAUDE.md`). Use BEM: `<prefix>-block__element--modifier`.
 Use WordPress admin color variables in wp-admin UI.
 
 ## JavaScript Standards

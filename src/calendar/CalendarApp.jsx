@@ -1,0 +1,191 @@
+import { useEffect, useMemo, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import { Button, Notice, Spinner } from '@wordpress/components';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Screen from '../shared/Screen';
+import PageHeader from '../shared/PageHeader';
+import { getErrorMessage } from '../shared/errors';
+import ListView from './ListView';
+import MonthGrid from './MonthGrid';
+import {
+	bucketByDay,
+	buildMonthGrid,
+	formatCivil,
+	getStartOfWeek,
+	gridRange,
+	MAX_PAGES,
+	todayIso,
+} from './dateMath';
+import { useCalendarPosts } from './useCalendarPosts';
+
+const HEADING_ID = 'plume-calendar-heading';
+// WordPress's own tablet breakpoint; the month table needs room.
+const WIDE_QUERY = '(min-width: 783px)';
+
+/**
+ * Move a month anchor by whole months.
+ *
+ * @param {{year: number, month0: number}} anchor Current month.
+ * @param {number}                         step   Months to move.
+ * @return {{year: number, month0: number}} New month.
+ */
+const shift = ( { year, month0 }, step ) => {
+	const d = new Date( Date.UTC( year, month0 + step, 1 ) );
+	return { year: d.getUTCFullYear(), month0: d.getUTCMonth() };
+};
+
+/**
+ * Calendar screen: scheduled, published and draft posts by day.
+ *
+ * Read-only. The month opens on today in the site's time zone, as a table from
+ * 783px and as a list below it; the user's choice wins afterwards.
+ *
+ * @return {ReactElement} The screen.
+ */
+export default function CalendarApp() {
+	const { canEditOthers, userId } = window.plumeData?.calendar ?? {};
+	const today = todayIso();
+	const nowMs = Date.now();
+	const [ view, setView ] = useState( () =>
+		window.matchMedia?.( WIDE_QUERY ).matches === false ? 'list' : 'month'
+	);
+	const [ anchor, setAnchor ] = useState( () => ( {
+		year: Number( today.slice( 0, 4 ) ),
+		month0: Number( today.slice( 5, 7 ) ) - 1,
+	} ) );
+	const [ focusDay, setFocusDay ] = useState( '' );
+
+	const startOfWeek = getStartOfWeek();
+	const weeks = useMemo(
+		() => buildMonthGrid( anchor.year, anchor.month0, startOfWeek ),
+		[ anchor, startOfWeek ]
+	);
+	const { first, last } = gridRange( weeks );
+	const { posts, loading, error, truncated, reload } = useCalendarPosts(
+		first,
+		last,
+		{ canEditOthers, userId }
+	);
+	const byDay = useMemo( () => bucketByDay( posts ), [ posts ] );
+
+	const monthFirst = `${ anchor.year }-${ String( anchor.month0 + 1 ).padStart( 2, '0' ) }-01`;
+	const monthLabel = formatCivil( monthFirst, 'F Y' );
+
+	// Land on the day whose "+N more" was pressed, once the list is on screen.
+	useEffect( () => {
+		if ( focusDay && 'list' === view ) {
+			document
+				.getElementById( `plume-calendar-day-${ focusDay }` )
+				?.scrollIntoView?.();
+		}
+	}, [ focusDay, view ] );
+
+	const viewButton = ( id, label ) => (
+		<button
+			type="button"
+			className={ `plume-tab${ view === id ? ' is-active' : '' }` }
+			aria-pressed={ view === id }
+			onClick={ () => setView( id ) }
+		>
+			{ label }
+		</button>
+	);
+
+	return (
+		<Screen
+			className="plume-screen--calendar"
+			header={
+				<PageHeader
+					title={ __( 'Calendar', 'plume' ) }
+					description={ __(
+						'See what is scheduled, published and still a draft. Prefer a list? Switch to List view.',
+						'plume'
+					) }
+					actions={
+						<div className="plume-list-tabs">
+							{ viewButton( 'month', __( 'Month', 'plume' ) ) }
+							{ viewButton( 'list', __( 'List', 'plume' ) ) }
+						</div>
+					}
+				/>
+			}
+		>
+			<section aria-busy={ loading }>
+				<div className="plume-calendar__nav">
+					<Button
+						variant="secondary"
+						icon={ <ChevronLeft size={ 16 } /> }
+						label={ __( 'Previous month', 'plume' ) }
+						onClick={ () => setAnchor( shift( anchor, -1 ) ) }
+					/>
+					<Button
+						variant="secondary"
+						icon={ <ChevronRight size={ 16 } /> }
+						label={ __( 'Next month', 'plume' ) }
+						onClick={ () => setAnchor( shift( anchor, 1 ) ) }
+					/>
+					<h2 id={ HEADING_ID } aria-live="polite">
+						{ monthLabel }
+					</h2>
+					<Button
+						variant="tertiary"
+						onClick={ () =>
+							setAnchor( {
+								year: Number( today.slice( 0, 4 ) ),
+								month0: Number( today.slice( 5, 7 ) ) - 1,
+							} )
+						}
+					>
+						{ __( 'Today', 'plume' ) }
+					</Button>
+					{ loading && <Spinner /> }
+				</div>
+				{ error && (
+					<Notice status="error" isDismissible={ false }>
+						{ getErrorMessage(
+							error,
+							__( 'Could not load your posts.', 'plume' )
+						) }{ ' ' }
+						<Button variant="link" onClick={ reload }>
+							{ __( 'Try again', 'plume' ) }
+						</Button>
+					</Notice>
+				) }
+				{ truncated && (
+					<Notice status="warning" isDismissible={ false }>
+						{ sprintf(
+							/* translators: %d: number of posts shown. */
+							__(
+								'Showing the first %d posts in this period.',
+								'plume'
+							),
+							MAX_PAGES * 100
+						) }
+					</Notice>
+				) }
+				{ 'month' === view ? (
+					<MonthGrid
+						weeks={ weeks }
+						byDay={ byDay }
+						startOfWeek={ startOfWeek }
+						monthFirst={ monthFirst }
+						today={ today }
+						nowMs={ nowMs }
+						labelledBy={ HEADING_ID }
+						onShowDay={ ( iso ) => {
+							setFocusDay( iso );
+							setView( 'list' );
+						} }
+					/>
+				) : (
+					<ListView
+						byDay={ byDay }
+						monthPrefix={ monthFirst.slice( 0, 7 ) }
+						monthLabel={ monthLabel }
+						nowMs={ nowMs }
+					/>
+				) }
+			</section>
+		</Screen>
+	);
+}

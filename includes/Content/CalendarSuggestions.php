@@ -109,10 +109,12 @@ final class CalendarSuggestions {
 
 		$taken = array_flip( $occupied );
 		$days  = [];
-		for ( $i = 0; $i < $window && count( $days ) < $max; $i++ ) {
+		$found = 0;
+		for ( $i = 0; $i < $window && $found < $max; $i++ ) {
 			$day = $start->modify( "+{$i} days" )->format( 'Y-m-d' );
 			if ( ! isset( $taken[ $day ] ) ) {
 				$days[] = $day;
+				$found++;
 			}
 		}
 

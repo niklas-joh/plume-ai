@@ -13,6 +13,8 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Chat;
 
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\PlanApplier;
+use Plume\Tools\PostWriter;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
 use Plume\Tools\ToolPermissions;
@@ -77,6 +79,8 @@ class SeoProposalTest extends IntegrationTestCase {
 	 */
 	public function tear_down(): void {
 		delete_option( ToolPermissions::OPTION );
+		delete_option( 'plume_enable_write_tools' );
+		( new \Plume\Core\ModuleRegistry() )->set( 'seo', true );
 		parent::tear_down();
 	}
 
@@ -261,6 +265,94 @@ class SeoProposalTest extends IntegrationTestCase {
 		$this->assertTrue( $plan['can_always_allow'] );
 		$this->assertSame( 200, $this->execute_plan( self::$administrator_user_id, $plan['id'], [ 'always_allow' => true ] )->get_status() );
 		$this->assertSame( ToolPermissions::MODE_ALLOW, ToolPermissions::mode( ToolPermissions::SEO_META ) );
+	}
+
+	/**
+	 * apply_seo() refuses with CODE_POST_GONE when the post was trashed after the plan was staged.
+	 *
+	 * The REST permission callback lets a trashed post through (returns true so execute_plan()
+	 * emits its own conflict), so this test exercises the defence-in-depth branch in PlanApplier.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_seo_refuses_when_post_is_trashed(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$post_id = $this->create_post();
+		$plan    = $this->generate( $post_id );
+		wp_trash_post( $post_id );
+
+		$response = $this->execute_plan( self::$editor_user_id, $plan['id'] );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( PlanApplier::CODE_POST_GONE, $response->get_data()['code'] );
+	}
+
+	/**
+	 * apply_seo() refuses with CODE_FAILED when the write-tools option is off.
+	 *
+	 * The REST permission callback does not check this option for SEO plans, so only
+	 * the PlanApplier layer catches it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_seo_refuses_when_write_tools_are_off(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$post_id = $this->create_post();
+		$plan    = $this->generate( $post_id );
+		update_option( 'plume_enable_write_tools', false );
+
+		$response = $this->execute_plan( self::$editor_user_id, $plan['id'] );
+
+		$this->assertSame( 422, $response->get_status() );
+		$this->assertSame( PlanApplier::CODE_FAILED, $response->get_data()['code'] );
+		$this->assertSame( 'Old excerpt', get_post( $post_id )->post_excerpt );
+	}
+
+	/**
+	 * apply_seo() refuses with CODE_FAILED when the SEO module is disabled.
+	 *
+	 * The REST permission callback only checks the permission mode, not module state, so only
+	 * the PlanApplier layer catches a module disabled between plan creation and approval.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_seo_refuses_when_seo_module_is_disabled(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$post_id = $this->create_post();
+		$plan    = $this->generate( $post_id );
+		( new \Plume\Core\ModuleRegistry() )->set( 'seo', false );
+
+		$response = $this->execute_plan( self::$editor_user_id, $plan['id'] );
+
+		$this->assertSame( 422, $response->get_status() );
+		$this->assertSame( PlanApplier::CODE_FAILED, $response->get_data()['code'] );
+		$this->assertSame( 'Old excerpt', get_post( $post_id )->post_excerpt );
+	}
+
+	/**
+	 * apply_seo() refuses with CODE_FAILED when the caller cannot edit the post.
+	 *
+	 * PlanApplier takes a user_id and re-checks edit_post at apply time, independent
+	 * of the REST user. This test calls PlanApplier directly to exercise that branch.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_apply_seo_refuses_when_user_cannot_edit_post(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$post_id    = $this->create_post();
+		$plan_data  = $this->generate( $post_id );
+		$stored     = get_transient( ToolExecutor::plan_transient_key( self::$editor_user_id, $plan_data['id'] ) );
+		$subscriber = self::factory()->user->create( [ 'role' => 'subscriber' ] );
+
+		$applier = new PlanApplier( new PostWriter( new ToolRegistry() ) );
+		$result  = $applier->apply( $stored, $subscriber );
+
+		$this->assertSame( PlanApplier::CODE_FAILED, $result['code'] );
+		$this->assertSame( 'Old excerpt', get_post( $post_id )->post_excerpt );
 	}
 
 	/**

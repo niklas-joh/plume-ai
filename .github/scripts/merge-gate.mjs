@@ -8,8 +8,8 @@
  * held for the owner:
  *
  *   - every PR needs exactly one `risk:t0|t1|t2` label (Dependabot PRs default to t0)
- *   - sensitive paths force T2 (money, auth, data, CI, the agent instructions
- *     and gate rules, and the Worker, which deploys to production on merge)
+ *   - sensitive paths force T2 (money, auth, data, CI, and the agent instructions
+ *     and gate rules). Worker and proxy code is judged by impact, not path
  *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
@@ -142,12 +142,24 @@ export const EXPECTED_CHECKS = [
 // Paths that make a change T2 regardless of its label.
 export const SENSITIVE = [
 	{
-		re: /^plume-proxy\/(src\/|wrangler\.toml$|package(-lock)?\.json$)/,
-		why: 'Worker deploys to production on merge',
+		// The rest of the Worker and the proxy client are judged by impact, not
+		// by path (the Worker deploys on its own: dev on merge, production on
+		// release). What stays here is config, dependencies, and the files that
+		// hold sign-in, request signing, site registration and credits.
+		re: /^plume-proxy\/(wrangler\.toml|package(-lock)?\.json)$/,
+		why: 'Worker config and dependencies',
 	},
 	{
-		re: /^includes\/(Payments|Tiers|Proxy|DB)\//,
-		why: 'payments, tiers, proxy client or database',
+		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|tierSync)\.ts$/,
+		why: 'Worker sign-in, request signing, registration or credits',
+	},
+	{
+		re: /^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$/,
+		why: 'site registration and licence link',
+	},
+	{
+		re: /^includes\/(Payments|Tiers|DB)\//,
+		why: 'payments, tiers or database',
 	},
 	{
 		re: /^\.github\/(workflows|actions|scripts)\//,

@@ -85,6 +85,7 @@ test( 'sensitive paths require T2', () => {
 		'plume-proxy/src/signature.ts',
 		'plume-proxy/src/credits.ts',
 		'plume-proxy/src/usageCounter.ts',
+		'plume-proxy/src/blocklist.ts',
 		'plume-proxy/src/challenge.ts',
 		'plume-proxy/src/registration.ts',
 		'plume-proxy/src/registrationQuota.ts',

@@ -685,7 +685,11 @@ class ToolExecutor {
 	 * @return array<string,mixed> The plan, with status 'pending_approval'.
 	 */
 	private function stage_seo_plan( object $post, array $seo_data, int $user_id ): array {
-		$id   = \substr( \wp_generate_uuid4(), 0, 8 );
+		$id         = \substr( \wp_generate_uuid4(), 0, 8 );
+		$seo_fields = [];
+		foreach ( ToolPermissions::SEO_FIELDS as $f ) {
+			$seo_fields[ $f ] = (string) ( $seo_data[ $f ] ?? '' );
+		}
 		$plan = [
 			'id'               => $id,
 			'status'           => 'pending_approval',
@@ -693,10 +697,7 @@ class ToolExecutor {
 			'post_id'          => $post->ID,
 			'post_type'        => $post->post_type,
 			'post_title'       => $post->post_title,
-			'meta_title'       => (string) ( $seo_data['meta_title'] ?? '' ),
-			'og_description'   => (string) ( $seo_data['og_description'] ?? '' ),
-			'excerpt'          => (string) ( $seo_data['excerpt'] ?? '' ),
-			'alt_text'         => (string) ( $seo_data['alt_text'] ?? '' ),
+			...$seo_fields,
 			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
 			'can_always_allow' => \user_can( $user_id, 'manage_options' ),
 		];

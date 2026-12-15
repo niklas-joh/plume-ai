@@ -69,35 +69,35 @@ class PlansRestController {
 				'callback'            => [ $this, 'execute_plan' ],
 				'permission_callback' => [ $this, 'check_execute_permission' ],
 				'args'                => [
-					'id'           => [
+					'id'             => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
 					],
-					'title'        => [
+					'title'          => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					],
-					'outline'      => [
+					'outline'        => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
-					'content'      => [
+					'content'        => [
 						'type'              => 'string',
 						'sanitize_callback' => 'wp_kses_post',
 					],
-					'changes'      => [
+					'changes'        => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_textarea_field',
 					],
-					'new_content'  => [
+					'new_content'    => [
 						'type'              => 'string',
 						'sanitize_callback' => 'wp_kses_post',
 					],
-					'new_title'    => [
+					'new_title'      => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					],
-					'status'       => [
+					'status'         => [
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
 					],
@@ -119,12 +119,12 @@ class PlansRestController {
 						'sanitize_callback' => 'sanitize_text_field',
 					],
 					// Set this kind of change to "approve all" in the site's permission list (administrators only).
-					'always_allow' => [
+					'always_allow'   => [
 						'type'    => 'boolean',
 						'default' => false,
 					],
 					// Local date and time in the site's time zone; read only with status 'future'.
-					'post_date'    => [
+					'post_date'      => [
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_text_field',
 					],
@@ -177,7 +177,7 @@ class PlansRestController {
 		// 'outline'/'content' are only meaningful for create plans; they are harmlessly ignored by PlanApplier for update plans.
 		// A plan of SEO details takes only its own four fields, never a title, body or status.
 		$editable = $is_seo
-			? [ 'meta_title', 'og_description', 'excerpt', 'alt_text' ]
+			? ToolPermissions::SEO_FIELDS
 			: [ 'title', 'outline', 'content', 'changes', 'new_content', 'new_title' ];
 		foreach ( $editable as $field ) {
 			$val = $request->get_param( $field );

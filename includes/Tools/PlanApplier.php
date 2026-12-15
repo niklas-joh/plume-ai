@@ -114,7 +114,7 @@ final class PlanApplier {
 		}
 
 		$fields = [];
-		foreach ( [ 'meta_title', 'og_description', 'excerpt', 'alt_text' ] as $field ) {
+		foreach ( ToolPermissions::SEO_FIELDS as $field ) {
 			$fields[ $field ] = (string) ( $plan[ $field ] ?? '' );
 		}
 

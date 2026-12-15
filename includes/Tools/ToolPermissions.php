@@ -47,6 +47,14 @@ final class ToolPermissions {
 	public const SEO_META = 'seo_meta';
 
 	/**
+	 * The four fields that make up an SEO plan. Single source for staging, merging, and applying.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	public const SEO_FIELDS = [ 'meta_title', 'og_description', 'excerpt', 'alt_text' ];
+
+	/**
 	 * Option that stores the list as a map of action to mode. Only changes from the default are kept.
 	 *
 	 * @since NEXT_VERSION

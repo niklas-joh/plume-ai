@@ -491,7 +491,7 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'get_post' )->justReturn( $post );
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
 		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
-		Functions\when( 'user_can' )->alias( fn( $u, $cap, $id ) => 42 === (int) $id ? $can_edit_image : true );
+		Functions\when( 'user_can' )->alias( fn( $u, $cap, $id = null ) => 42 === (int) $id ? $can_edit_image : true );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
 		Functions\when( 'wp_strip_all_tags' )->alias( fn( $s ) => $s );

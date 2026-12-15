@@ -81,6 +81,9 @@ class SeoProposalTest extends IntegrationTestCase {
 		delete_option( ToolPermissions::OPTION );
 		delete_option( 'plume_enable_write_tools' );
 		( new \Plume\Core\ModuleRegistry() )->set( 'seo', true );
+		// The plan route ends the test's transaction early, so what a test saved would outlive it.
+		// Commit the cleanup, or it is rolled back too (see the SettingsRestValidationTest tear down).
+		self::commit_transaction();
 		parent::tear_down();
 	}
 
@@ -301,7 +304,8 @@ class SeoProposalTest extends IntegrationTestCase {
 		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
 		$post_id = $this->create_post();
 		$plan    = $this->generate( $post_id );
-		update_option( 'plume_enable_write_tools', false );
+		// A stored '0', not false: with no row yet, false equals the default and update_option() would save nothing.
+		update_option( 'plume_enable_write_tools', '0' );
 
 		$response = $this->execute_plan( self::$editor_user_id, $plan['id'] );
 

@@ -183,7 +183,7 @@ class CalendarPage {
 			&& ( new ModuleRegistry() )->is_enabled( 'generator' )
 			&& GeneratorModule::can_schedule();
 
-		return $allowed ? \esc_url_raw( \admin_url( 'admin.php?page=plume-generator' ) ) : '';
+		return $allowed ? \esc_url_raw( \admin_url() . 'admin.php?page=plume-generator' ) : '';
 	}
 
 	/**
@@ -206,6 +206,6 @@ class CalendarPage {
 			return null;
 		}
 
-		return [ 'upgradeUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-upgrade' ) ) ];
+		return [ 'upgradeUrl' => \esc_url_raw( \admin_url() . 'admin.php?page=plume-upgrade' ) ];
 	}
 }

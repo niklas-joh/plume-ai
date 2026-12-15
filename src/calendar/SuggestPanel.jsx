@@ -84,7 +84,7 @@ export default function SuggestPanel( {
 					<OutOfCreditsNotice
 						websiteUrl={ window.plumeData?.websiteUrl ?? '' }
 						screen="generator"
-						settingsUrl={ window.plumeData?.settingsUrl }
+						settingsUrl={ window.plumeData?.settingsUrl ?? '' }
 					/>
 				) : (
 					<Notice status="error" isDismissible={ false }>

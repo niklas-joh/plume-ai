@@ -81,7 +81,7 @@ final class CalendarSuggestionsRestController {
 	 * @since NEXT_VERSION
 	 * @return true|\WP_Error
 	 */
-	public static function check_permission() {
+	public static function check_permission(): bool|\WP_Error {
 		if ( self::allowed() ) {
 			return true;
 		}

@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\AdminMenu;
+use Plume\Admin\CalendarPage;
 use Plume\Admin\UsagePage;
 
 class AdminMenuTest extends TestCase {
@@ -124,6 +125,32 @@ class AdminMenuTest extends TestCase {
 		AdminMenu::register();
 
 		$this->assertSame( 'manage_options', $settings_capability );
+	}
+
+	// ── register() — Calendar submenu ─────────────────────────────────────────
+
+	/**
+	 * The Calendar screen is open to everyone who can edit posts.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_adds_calendar_submenu_with_edit_posts_capability(): void {
+		$calendar = null;
+
+		$this->stub_free_tier();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = null ) use ( &$calendar ): void {
+				if ( 'plume-calendar' === $menu_slug ) {
+					$calendar = [ $parent_slug, $capability, $callback ];
+				}
+			}
+		);
+
+		AdminMenu::register();
+
+		$this->assertSame( [ 'plume', 'edit_posts', [ CalendarPage::class, 'render' ] ], $calendar );
 	}
 
 	// ── register() — Usage submenu ────────────────────────────────────────────

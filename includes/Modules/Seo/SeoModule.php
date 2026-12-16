@@ -286,7 +286,11 @@ class SeoModule {
 
 			// Pick where the image goes first, so it is not read or resized for nothing.
 			$combined = $wants_image && null !== $provider->image_message( '', 'image/jpeg', '' );
-			$vision   = $combined ? $provider : ( $wants_image ? self::fallback_image_provider( $factory ) : null );
+			// A post written through the WordPress AI Client stays there: its image is not sent
+			// to the vision provider, which on a keyless site is the managed service and would
+			// spend credits and name a second destination. Alt text then comes from the post.
+			$on_ai_client = ProviderFactory::AI_CLIENT_SLUG === $provider->get_slug();
+			$vision       = $combined ? $provider : ( $wants_image && ! $on_ai_client ? self::fallback_image_provider( $factory ) : null );
 			$image    = null !== $vision ? SeoImagePayload::for_attachment( $thumb_id ) : null;
 			$locale   = null !== $image ? self::post_locale( $post_id ) : '';
 

@@ -9,15 +9,25 @@ Requires Plugins: plume
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Adds Plume Pro features and the larger managed allowance to Plume AI - Write and Design.
+A larger monthly allowance and larger models for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active.
 
 == Description ==
 
-Plume Pro is an add-on for Plume AI - Write and Design. It needs Plume AI to be installed and active.
+Write more, with better models, and with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO, plus access to the larger, more capable models.
 
-Plume Pro adds a larger monthly allowance on the Plume managed service, larger managed models, and features for working on many posts at once. Everything in Plume AI stays free and fully working without it.
+Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
-You get Plume Pro from [wpaimind.com/pro](https://wpaimind.com/pro/). After buying, install the Plume Pro zip from your purchase email and activate your licence. Plume Pro then updates itself, and its Account page under the Plume AI menu handles renewals, more sites and licence management.
+= Why choose Plume Pro =
+
+* **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
+* **Better answers when it matters**: use the larger, more capable models on the managed service for the posts that deserve the best.
+* **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
+
+= Getting Plume Pro =
+
+Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it and enter your licence.
+
+You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro/). Current prices, credit amounts and available models are listed at [wpaimind.com](https://wpaimind.com/).
 
 [Terms of Service](https://wpaimind.com/terms-of-service.html).
 
@@ -33,11 +43,39 @@ You get Plume Pro from [wpaimind.com/pro](https://wpaimind.com/pro/). After buyi
 
 No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
+= What does Plume Pro change? =
+
+It gives you more room to work: a larger monthly allowance and the larger models on the Plume managed service, with your licence handled for you.
+
+= Can I use my own API key with Plume Pro? =
+
+Yes. Plume AI still works with your own Anthropic, OpenAI, Google Gemini or Ollama setup. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
+
+= How does my licence reach the managed service? =
+
+When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
+
 = Where do I manage my licence? =
 
 On the Account page under the Plume AI menu, or in your Freemius customer dashboard.
 
+= Why does Plume Pro share its version number with Plume AI? =
+
+The two plugins are released together, so they carry the same version number. Plume AI updates come from WordPress.org and Plume Pro updates come through your Freemius licence.
+
 == Changelog ==
 
+= NEXT_VERSION =
+
+**New features**
+
+* Link your Plume Pro licence to the Plume managed service automatically, so the larger allowance can follow your licence with no extra steps.
+
 = 2.4.0 =
-* First version of the Plume Pro add-on: licence activation through Freemius.
+
+First release of Plume Pro.
+
+**New features**
+
+* Activate your Plume Pro licence and receive updates in your dashboard.
+* Manage your licence, sites and renewals from the Account page under the Plume AI menu.

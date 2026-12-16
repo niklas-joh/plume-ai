@@ -203,7 +203,7 @@ class ProviderSettingsTest extends TestCase {
     }
 
     // ── TEMPORARY(#1020): has_any_key() ───────────────────────────────────────
-    // On removal: delete this block together with ProviderSettings::has_any_key().
+    // Keep this block: ProviderFactory::use_ai_client_for_text() also calls has_any_key(), so it outlives #1020.
 
     public function test_has_any_key_false_when_no_key_anywhere(): void {
         Functions\when( 'get_option' )->justReturn( [] );

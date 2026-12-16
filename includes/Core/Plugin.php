@@ -134,6 +134,10 @@ class Plugin {
 		\Plume\Tools\ToolAbilities::register_hooks();
 		// Background runs: inert until a skill's handler starts one.
 		\Plume\Runs\RunEngine::register();
+		// Retention, deleted-user clean-up and the privacy tools stay on whatever the inbox switch says.
+		\Plume\Runs\RunRetention::register();
+		\Plume\Runs\RunPrivacy::register();
+		add_action( 'plume_register_rest_routes', [ \Plume\Runs\InboxRestController::class, 'register_routes' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
@@ -277,6 +281,7 @@ class Plugin {
 		// from a version that scheduled it; the callback no longer exists.
 		wp_clear_scheduled_hook( 'plume_trial_check' );
 		wp_clear_scheduled_hook( ImageDrafts::CRON_HOOK );
+		wp_clear_scheduled_hook( \Plume\Runs\RunRetention::CRON_HOOK );
 		Telemetry::on_deactivate();
 		flush_rewrite_rules();
 	}

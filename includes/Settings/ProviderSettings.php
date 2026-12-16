@@ -161,10 +161,11 @@ class ProviderSettings {
 	 * Counts claude, openai and gemini only (Ollama needs no key), and includes
 	 * environment-variable keys, like has_key().
 	 *
-	 * TEMPORARY(#1020): only used to tell "keyless site" (served by Claude) from
+	 * TEMPORARY(#1020): used to tell "keyless site" (served by Claude) from
 	 * "own-key site" (told which key is missing) while Claude-only is in force.
-	 * On removal: delete this method, its tests, and the clause in
-	 * ProviderFactory::missing_key_for() that calls it.
+	 * On removal: delete the clause in ProviderFactory::missing_key_for() that calls it,
+	 * but KEEP this method and its tests, because ProviderFactory::use_ai_client_for_text()
+	 * also calls it to keep an own-key site's prompts off the WordPress AI Client.
 	 *
 	 * @since 2.1.0
 	 * @return bool True if any of claude, openai or gemini has a key.

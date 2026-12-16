@@ -253,6 +253,18 @@ test( 'a draft run that skipped E2E cannot pass a PR that changes includes', () 
 	assert.match( v.description, /Skipped but should have run: E2E/ );
 } );
 
+test( 'a changed E2E test file also expects the end-to-end run', () => {
+	const v = run( {
+		files: [ 'tests/E2E/playwright/login.spec.js' ],
+		checks: {
+			...green,
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /Skipped but should have run: E2E/ );
+} );
+
 test( 'a check still skipped once everything has finished is reported', () => {
 	const v = run( {
 		files: [ 'includes/Modules/Seo/SeoModule.php' ],

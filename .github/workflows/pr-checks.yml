@@ -758,21 +758,73 @@ jobs:
   # Each test class skips (not fails) when the required secret is absent.
   # Tier-gating tests need no secrets — they run unconditionally.
   #
-  # Skips `synchronize` (every push) — each run spends real credits against the
-  # CI site token's monthly Worker-side quota (free tier = 100/month), and the
-  # token was getting exhausted after ~8 pushes/month. It also skips while the PR
-  # is a draft, so it runs once, when the PR is marked ready (or when a PR is
-  # opened or reopened as ready). Other jobs in this workflow are unaffected
-  # and keep running on synchronize as normal.
+  # Each run spends real credits against the CI site token's monthly Worker-side
+  # quota (free tier = 100/month), and the token was getting exhausted after
+  # ~8 pushes/month, so it does not run on every push. It skips while the PR is a
+  # draft. It runs when a PR is opened, reopened or marked ready, and on a push
+  # only when the PR has no passing run yet: the job below looks at the PR's
+  # earlier commits. So a run cancelled by an early push is made up, and a red
+  # run is tested again after the fix, while a green one is not repeated. After two
+  # red runs in a row it stops, so a cause outside the PR (an empty token, a Worker
+  # outage) cannot drain the credits push by push; re-run the check by hand then.
+  real-integration-check:
+    name: Real Integration — is a run needed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: changes
+    if: >-
+      ${{ github.event.action == 'synchronize' && !github.event.pull_request.draft
+          && (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true') }}
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      needed: ${{ steps.look.outputs.needed }}
+    steps:
+      - name: Look for a finished run on this PR's earlier commits
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Keep in step with the name of the real-integration job below.
+          CHECK_NAME: Real Integration — live Anthropic API
+        run: |
+          set -euo pipefail
+          needed=true
+          failures=0
+          # Newest commit first, the last 40 commits at most. A skipped or
+          # cancelled run does not count. Stop at the first pass; count the red
+          # runs seen before it.
+          for sha in $(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits?per_page=100" --jq '.[].sha' | tac | head -n 40); do
+            result=$(gh api -X GET "repos/${REPO}/commits/${sha}/check-runs" -f check_name="${CHECK_NAME}" -f filter=latest \
+              --jq '[.check_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | .[0].conclusion // ""')
+            if [[ -z "$result" ]]; then continue; fi
+            echo "Finished run on ${sha}: ${result}"
+            if [[ "$result" == "success" ]]; then
+              # A pass after red runs means the newest finished run is the one that matters.
+              if [[ "$failures" -eq 0 ]]; then needed=false; fi
+              break
+            fi
+            failures=$((failures + 1))
+            # Two reds in a row: stop spending credits.
+            if [[ "$failures" -ge 2 ]]; then needed=false; break; fi
+          done
+          echo "needed=${needed}" >> "$GITHUB_OUTPUT"
+
   real-integration:
     name: Real Integration — live Anthropic API
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: changes
+    needs: [changes, real-integration-check]
+    # `!cancelled()` because the check job is skipped on every event but a push.
+    # If it fails, `needed` is empty and the run goes ahead.
     if: >-
-      ${{ (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true')
-          && github.event.action != 'synchronize'
-          && !github.event.pull_request.draft }}
+      ${{ !cancelled() && needs.changes.result == 'success'
+          && (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true')
+          && !github.event.pull_request.draft
+          && (github.event.action != 'synchronize' || needs.real-integration-check.outputs.needed != 'false') }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 

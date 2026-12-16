@@ -106,7 +106,7 @@ lower a tier, and that the stricter instruction wins when two conflict.
 ### Pull Request Rules
 
 - **All PRs target `main` directly.** There is no `develop` branch.
-- PR title **must** follow Conventional Commits — CI enforces this via `commitlint`:
+- PR title **must** follow Conventional Commits — the `PR title` workflow (`pr-title.yml`) enforces this via `commitlint`:
   `feat(scope):`, `fix(scope):`, `chore(scope):`, `docs(scope):`, `refactor(scope):`, `test(scope):`
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
@@ -178,11 +178,12 @@ What runs on a draft. The fast checks run on every push, draft or not: PHPCS, PH
 Pro), JS and CSS lint, the PR title, PHPStan, PHP Compat, the PHP integration tests, Semgrep, the
 dependency audit, the zip guard and the proxy tests. These skip while the PR is a draft and run
 once it is marked ready, then on every later push: `WP Plugin Check`, `Lighthouse`, `E2E` and the
-screenshots. `Real Integration` also waits for ready, but then runs only that once. The Claude review and the auto-fix that follows it still start
+screenshots. `Real Integration` also waits for ready. After that it runs on a push only while the PR has no passing run yet, and not after two red runs in a row. The Claude review and the auto-fix that follows it still start
 when the PR opens, draft or not, so the bot's fixes land before anyone reviews. Plugin Check and
 screenshot comments therefore appear only after the PR is ready. `Real Integration` spends real
 credits, so do not turn a PR back into a draft and mark it ready again unless you must: each
-`ready_for_review` runs it again. A red slow check after ready needs a fix push, and that push runs the
+`ready_for_review` runs it again. A run cancelled by an early push is made up on the next push, and a
+red one is tested again after the fix. A red slow check after ready needs a fix push, and that push runs the
 slow set again, so look over a risky change before marking it ready.
 
 Why the order matters: only a push cancels a run that is still going. Marking a PR ready queues
@@ -214,7 +215,7 @@ What the Merge Gate enforces. It is a hard block, so a PR cannot merge while any
   wait, not a failure.
 - Jobs that legitimately skip never block. A Markdown-only PR skips the whole `PR Quality Checks`
   workflow, a PR with no PHP skips `PHPStan`, a draft skips the slow checks, and `Real Integration`
-  skips on every push after the first run on a ready PR. Those skips are accepted, and the gate only holds a skip it can show was wrong.
+  skips on a push once the PR has a passing run. Those skips are accepted, and the gate only holds a skip it can show was wrong.
 
 The gate cannot stop someone marking a PR ready early, and it does not wait for the auto-fix
 bot, so steps 2, 3 and 5 above still apply. The gate re-checks when a workflow finishes and

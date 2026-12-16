@@ -121,7 +121,7 @@ const QUALITY_CHECKS_ALWAYS = [
 // workflow bug and holds the PR instead of letting it through. Each `when` must
 // stay a SUBSET of the real filter in pr-checks.yml (a wider one would make the
 // gate wait for a job that never runs and deadlock). Jobs that may legitimately
-// skip (Real Integration skips on every push after the first) are not listed;
+// skip (Real Integration skips on a push once the PR has a passing run) are not listed;
 // they still fail the gate if they fail or are still running.
 export const EXPECTED_CHECKS = [
 	{

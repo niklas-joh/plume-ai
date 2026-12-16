@@ -1,0 +1,273 @@
+<?php
+/**
+ * What WordPress's Connectors screen has set up, for Plume's own settings screen.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Providers\WordPressAi;
+
+use Plume\Modules\Images\ProviderPrompt;
+use Plume\Providers\ProviderFactory;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Says which of Plume's providers are also connected in WordPress, and where the key lives.
+ *
+ * **Read only, and Plume holds no key.** Core's `init` hook authenticates the AI Client
+ * registry itself, so this asks the registry one question per provider
+ * (`Client::provider_configured()`) and never reads a `connectors_*` option. The only
+ * things that leave this class are a yes or no and an enum: `env`, `constant` or
+ * `connectors`. A key, a mask, an option name and an environment variable name never do.
+ *
+ * **A Connectors key is a key source, not a licence.** Nothing here reaches
+ * `ProviderSettings`, `TierManager` or the routing rules, so it cannot make a site look
+ * like it has its own key.
+ *
+ * **It can cost a provider round trip**, because `isProviderConfigured()` ends in a
+ * model-list request for a provider that has a key, cached by core only in the object
+ * cache. So the answers are kept for a minute (see `CACHE_OPTION`), and `data()` is only
+ * for an administrator's screen, never a cron or a front-end request. A person who has
+ * just connected a provider can therefore see the old answer for up to a minute.
+ *
+ * @since NEXT_VERSION
+ */
+class Connectors {
+
+	/**
+	 * Plume's provider slugs mapped to core's connector ids.
+	 *
+	 * Ollama has no connector, so it is absent.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string,string>
+	 */
+	public const PROVIDERS = [
+		'claude' => 'anthropic',
+		'openai' => 'openai',
+		'gemini' => 'google',
+	];
+
+	/**
+	 * Option holding the last answers: `at` (Unix time) and `ok` (slug => bool).
+	 *
+	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options
+	 * already but not `_transient_plume_*` rows, and that file is on the Merge Gate's
+	 * sensitive list, so a transient would need an uninstall change for no benefit. Saved
+	 * with autoload off.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const CACHE_OPTION = 'plume_wp_ai_connected';
+
+	/**
+	 * How long an answer is kept, in seconds.
+	 *
+	 * Long enough that reloading the screen does not ask the providers again, short enough
+	 * that a person back from the Connectors screen sees what they did. It is not a
+	 * promise that the answer is live.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const CACHE_TTL = 60;
+
+	/**
+	 * Inject the factory, whose `ai_client_present()` is the one test seam for "does this
+	 * site have the AI Client".
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderFactory $factory Factory that knows whether the AI Client is there.
+	 */
+	public function __construct( private readonly ProviderFactory $factory ) {}
+
+	/**
+	 * What the Providers tab may say about Connectors.
+	 *
+	 * `present` is false on WordPress 6.9, and wherever `PLUME_FORCE_LOCAL_KEY_STORAGE` is
+	 * defined (tested with `defined()` alone, as `ProviderPrompt` does), and then nothing
+	 * else is asked. `url` is Core's Connectors screen, or '' for someone who cannot open it.
+	 * `source` is '' unless the provider is connected.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{present: bool, url: string, providers: array<string,array{connected: bool, source: string}>}
+	 */
+	public function data(): array {
+		if ( ! $this->factory->ai_client_present() || defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) ) {
+			return [
+				'present'   => false,
+				'url'       => '',
+				'providers' => [],
+			];
+		}
+
+		$connected = $this->connected();
+		$providers = [];
+		foreach ( self::PROVIDERS as $slug => $connector_id ) {
+			$providers[ $slug ] = [
+				'connected' => $connected[ $slug ],
+				'source'    => $connected[ $slug ] ? $this->source( $connector_id ) : '',
+			];
+		}
+
+		return [
+			'present'   => true,
+			'url'       => current_user_can( ProviderPrompt::CONNECTORS_CAP ) ? admin_url( ProviderPrompt::CONNECTORS_PAGE ) : '',
+			'providers' => $providers,
+		];
+	}
+
+	/**
+	 * Which providers are connected, from the kept answer or a fresh one.
+	 *
+	 * A probe that fails counts as "not connected" and is kept like any other answer, so a
+	 * broken provider cannot be asked again on every load. The stored value is checked
+	 * strictly and a malformed one is ignored, so nothing but a fresh, well-formed answer
+	 * is ever trusted.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string,bool>
+	 */
+	private function connected(): array {
+		$now  = time();
+		$kept = $this->kept_answers( get_option( self::CACHE_OPTION, [] ), $now );
+		if ( null !== $kept ) {
+			return $kept;
+		}
+
+		$fresh = [];
+		foreach ( self::PROVIDERS as $slug => $connector_id ) {
+			$fresh[ $slug ] = $this->probe( $connector_id );
+		}
+
+		update_option(
+			self::CACHE_OPTION,
+			[
+				'at' => $now,
+				'ok' => $fresh,
+			],
+			false
+		);
+
+		return $fresh;
+	}
+
+	/**
+	 * The stored answers, if they are well formed and still fresh.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $stored Whatever the option holds.
+	 * @param int   $now    Current Unix time.
+	 * @return array<string,bool>|null Null when there is nothing trustworthy to use.
+	 */
+	private function kept_answers( $stored, int $now ): ?array {
+		if ( ! is_array( $stored ) || ! isset( $stored['at'], $stored['ok'] ) || ! is_int( $stored['at'] ) || ! is_array( $stored['ok'] ) ) {
+			return null;
+		}
+
+		$age = $now - $stored['at'];
+		if ( $age < 0 || $age >= self::CACHE_TTL ) {
+			return null;
+		}
+
+		$kept = [];
+		foreach ( array_keys( self::PROVIDERS ) as $slug ) {
+			if ( ! isset( $stored['ok'][ $slug ] ) || ! is_bool( $stored['ok'][ $slug ] ) ) {
+				return null;
+			}
+			$kept[ $slug ] = $stored['ok'][ $slug ];
+		}
+
+		return $kept;
+	}
+
+	/**
+	 * Ask core, uncached, whether one connector is configured.
+	 *
+	 * Its own method so the tests answer for core without defining a global function or
+	 * class that would outlive the test. Only `connected()` should call it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	protected function probe( string $connector_id ): bool {
+		return Client::provider_configured( $connector_id );
+	}
+
+	/**
+	 * Where a connected provider's key comes from, as an enum.
+	 *
+	 * Core's order, which `_wp_connectors_get_api_key_source()` uses: an environment
+	 * variable, then a constant, then the rest. That function is `@access private`, so the
+	 * names are re-derived from what `wp_get_connectors()` publishes. A name is looked up
+	 * only if it is a plain upper case identifier, and a value is only tested for being
+	 * empty. It is never stored, returned or logged.
+	 *
+	 * `connectors` means "configured, and not from the server": a key saved on core's
+	 * Connectors screen, or a registry authenticated some other way.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return string 'env', 'constant' or 'connectors'.
+	 */
+	private function source( string $connector_id ): string {
+		$auth = $this->connector_auth( $connector_id );
+
+		$env_var = $auth['env_var_name'] ?? null;
+		if ( is_string( $env_var ) && $this->is_plain_name( $env_var ) ) {
+			$env_value = getenv( $env_var );
+			if ( is_string( $env_value ) && '' !== $env_value ) {
+				return 'env';
+			}
+		}
+
+		$constant = $auth['constant_name'] ?? null;
+		if ( is_string( $constant ) && $this->is_plain_name( $constant ) && defined( $constant ) ) {
+			$const_value = constant( $constant );
+			if ( is_string( $const_value ) && '' !== $const_value ) {
+				return 'constant';
+			}
+		}
+
+		return 'connectors';
+	}
+
+	/**
+	 * The `authentication` array core publishes for a connector, or an empty one.
+	 *
+	 * Its own method so the tests can name the variable and constant without stubbing
+	 * `wp_get_connectors()`, whose Brain Monkey stub would outlive the test.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return array<mixed>
+	 */
+	protected function connector_auth( string $connector_id ): array {
+		if ( ! function_exists( 'wp_get_connectors' ) ) {
+			return [];
+		}
+
+		$connectors = wp_get_connectors();
+		$auth       = $connectors[ $connector_id ]['authentication'] ?? [];
+
+		return is_array( $auth ) ? $auth : [];
+	}
+
+	/**
+	 * Whether a name is a plain upper case identifier, safe to look up as it stands.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name Candidate environment variable or constant name.
+	 * @return bool
+	 */
+	private function is_plain_name( string $name ): bool {
+		return 1 === preg_match( '/\A[A-Z][A-Z0-9_]*\z/', $name );
+	}
+}

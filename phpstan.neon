@@ -23,6 +23,7 @@ parameters:
     scanFiles:
         - tests/stubs/wp-ai-client.php
         - vendor/woocommerce/action-scheduler/functions.php
+        - tests/stubs/wp-ai-client-sdk.php
     excludePaths:
         - vendor
         - node_modules

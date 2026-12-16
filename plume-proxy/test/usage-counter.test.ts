@@ -285,6 +285,21 @@ describe( 'UsageCounter background lane', () => {
 		} );
 	} );
 
+	it( 'opens and releases without leaving a run row behind', async () => {
+		const { stub } = setup();
+		const gate = await stub.backgroundOpen( MONTH, 'a', limits );
+		if ( ! gate.ok ) {
+			throw new Error( 'expected a pass' );
+		}
+		await stub.backgroundRelease( gate.token );
+		expect( await stub.backgroundRead( MONTH, 'a' ) ).toEqual( {
+			pool: 0,
+			run: 0,
+			runs: 0,
+			inflight: false,
+		} );
+	} );
+
 	it( 'refuses in the documented order', async () => {
 		const { stub } = setup();
 		await stub.backgroundCharge( MONTH, 'full', 'none', 80 );

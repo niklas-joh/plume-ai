@@ -237,10 +237,12 @@ export class UsageCounter extends DurableObject< Env > {
 
 	/**
 	 * The background gate: one atomic read of the pool, the run, the run count
-	 * and the in-flight mark. When it passes it records the run and replaces the
-	 * in-flight mark with a fresh token. Refuses, in this order, when the pool is
-	 * used up, the run is at its cap, a new run would be one too many for the
-	 * month, or another call is in flight and younger than the expiry.
+	 * and the in-flight mark. When it passes it replaces the in-flight mark with
+	 * a fresh token. A run counts toward the month's limit once a call in it has
+	 * been charged, not when it opens, so a failed call uses up no run. Refuses,
+	 * in this order, when the pool is used up, the run is at its cap, a new run
+	 * would be one too many for the month, or another call is in flight and
+	 * younger than the expiry.
 	 *
 	 * No `await` between the reads and the writes, as the file header requires.
 	 * Never reads or writes the interactive `usage` table.
@@ -301,13 +303,9 @@ export class UsageCounter extends DurableObject< Env > {
 			return { ok: false, code: 'background_busy', poolUsed };
 		}
 
-		if ( runRow === undefined ) {
-			sql.exec(
-				'INSERT OR IGNORE INTO background_runs (month, run, spent) VALUES (?, ?, 0)',
-				month,
-				run
-			);
-		}
+		// The run row is NOT written here. It is created by backgroundCharge(), so
+		// a call that passes the gate and then fails never uses up one of the
+		// month's runs, and a caller cannot burn the slots with ids that fail.
 		const token = crypto.randomUUID();
 		sql.exec(
 			`INSERT INTO background_inflight (id, token, at) VALUES (1, ?, ?)

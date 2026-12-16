@@ -396,7 +396,7 @@ Defaults, in `src/credits.ts` and the same on every plan (changing one is a depl
 |---|---|
 | Monthly pool per site | 80 credits |
 | One run | 20 credits |
-| Distinct run ids a month | 30 |
+| Distinct run ids a month | 30 (a run is counted when a call in it is charged, so a call that fails uses up no run) |
 | Request body | 32 KB (checked on `Content-Length` and while reading, so a chunked body is cut off at the limit) |
 | Output tokens | 4,096 |
 | Features | `chat` and `generator` only |

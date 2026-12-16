@@ -509,6 +509,29 @@ describe( 'run ids and run rules', () => {
 		).toBe( 200 );
 	} );
 
+	it( 'does not count a run whose call failed, so failing ids cannot use up the 30 runs', async () => {
+		const { env } = await setup();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockRejectedValue(
+				Object.assign( new Error( 'boom' ), { status: 500 } )
+			)
+		);
+		for ( let i = 0; i < 35; i++ ) {
+			expect(
+				( await send( env, lane( laneBody( { run_id: `bad${ i }` } ) ) ) ).status
+			).toBe( 503 );
+		}
+		const read = await counterOf( env ).backgroundRead( MONTH, 'bad0' );
+		expect( read ).toEqual( { pool: 0, run: 0, runs: 0, inflight: false } );
+		// A new run still works, and only it is counted.
+		stubClaude();
+		expect(
+			( await send( env, lane( laneBody( { run_id: 'good' } ) ) ) ).status
+		).toBe( 200 );
+		expect( ( await counterOf( env ).backgroundRead( MONTH, 'good' ) ).runs ).toBe( 1 );
+	} );
+
 	it( 'shares one pool between run ids', async () => {
 		const { env } = await setup();
 		stubClaude();

@@ -65,7 +65,7 @@ export const SPECKLE_BUDGET = 32;
 
 // Highlight boxes (gallery): changed pixels less than about twice BOX_GAP
 // pixels apart share one box, each box is padded by BOX_PAD, and a screen never
-// carries more than MAX_BOXES (the rest merge into one covering box).
+// carries more than MAX_BOXES (past that, all of them become one covering box).
 export const BOX_GAP = 16;
 export const BOX_PAD = 6;
 export const MAX_BOXES = 12;

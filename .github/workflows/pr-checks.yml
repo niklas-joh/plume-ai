@@ -545,9 +545,6 @@ jobs:
     timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
-    outputs:
-      # 'true' when the pr-screenshots artefact was uploaded (review aid only).
-      screenshots: ${{ steps.shots_out.outputs.available }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -633,18 +630,102 @@ jobs:
           path: .artifacts/playwright-report/
           retention-days: 7
 
-      # ── PR screenshots (review aid, never a pass/fail check) ──────────────
-      # Captures each Plume screen at desktop and phone size for the PR
-      # comment posted by the publish-screenshots job. Runs even when the
-      # suite above failed, so reviewers still see the UI; skipped when the
-      # run was cancelled. continue-on-error plus the swallowed exit code keep
-      # this job's result decided only by the steps above. Every Plume REST
-      # call is mocked and no API key is passed, so no AI call can happen.
+      - name: Stop wp-env
+        if: always()
+        run: npx wp-env stop || true
+
+  # ── PR screenshots: capture (review aid, never a pass/fail check) ─────────
+  # Runs beside the e2e job, not after it, so the screenshots no longer add
+  # their time to the slowest check. It has its own wp-env (the capture's
+  # global setup sets every server-side state it needs, which also matches
+  # the baseline job on main better than "after the full suite" did). Every
+  # Plume REST call is mocked, no secret or write token is available here and
+  # no API key is passed, so no AI call can happen. Each fallible step has
+  # continue-on-error, as in the baseline job (pr-screenshots.yml), so a
+  # failure leaves the job green: it is a review aid, and the merge gate
+  # ignores check names that start with "Screenshots ".
+  screenshots:
+    name: Screenshots — capture (review aid)
+    runs-on: ubuntu-latest   # must match the baseline job in pr-screenshots.yml
+    timeout-minutes: 12
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    outputs:
+      # 'true' when the pr-screenshots artefact was uploaded.
+      screenshots: ${{ steps.shots_out.outputs.available }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      # plume.php loads vendor/autoload.php unconditionally; without it the
+      # plugin fatals inside wp-env.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.2'
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer deps
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Install npm dependencies
+        continue-on-error: true
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Composer dependencies
+        continue-on-error: true
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      # Same cache key and install command as the e2e job, so the two share one
+      # browser cache.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: npx playwright install --with-deps chromium
+
+      - name: Start wp-env
+        continue-on-error: true
+        run: npx wp-env start
+
+      - name: Wait for WordPress
+        id: wp_ready
+        continue-on-error: true
+        run: |
+          for i in {1..30}; do
+            if curl -fs http://localhost:8888 > /dev/null; then
+              echo "WordPress is up"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::warning::WordPress did not start within 60s; no screenshots for this run."
+          exit 1
+
       - name: Capture PR screenshots (review aid)
         id: capture
         if: ${{ !cancelled() && steps.wp_ready.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 4
         uses: ./.github/actions/capture-screenshots
         with:
           warning: 'Screenshot capture had failures, so the PR comment may be partial. This is not a test failure.'
@@ -676,7 +757,7 @@ jobs:
         run: npx wp-env stop || true
 
   # ── PR screenshots: publish (review aid, never a pass/fail check) ─────────
-  # Separate from e2e so the write token never shares a job with `npm ci`,
+  # Separate from the capture job so the write token never shares a job with `npm ci`,
   # PR-authored specs or Docker images: this job installs nothing and runs
   # only a zero-dependency Node script. Same-repo PRs only, since fork and
   # Dependabot tokens are read-only. Pushes go to the CI-only gh-pages
@@ -685,10 +766,10 @@ jobs:
     name: Screenshots — publish to PR (review aid)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: e2e
+    needs: screenshots
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request'
-          && needs.e2e.outputs.screenshots == 'true'
+          && needs.screenshots.outputs.screenshots == 'true'
           && github.event.pull_request.head.repo.full_name == github.repository
           && github.actor != 'dependabot[bot]' }}
     permissions:

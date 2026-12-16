@@ -42,7 +42,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'push'
       || (github.event_name == 'workflow_dispatch' && inputs.task == 'baseline'))
-    runs-on: ubuntu-latest   # must match the e2e job in pr-checks.yml
+    runs-on: ubuntu-latest   # must match the screenshots job in pr-checks.yml
     timeout-minutes: 20
     # Only the newest main matters.
     concurrency:
@@ -85,7 +85,7 @@ jobs:
         continue-on-error: true
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      # Same cache key and install command as the e2e job. The font set can
+      # Same cache key and install command as the PR capture job. The font set can
       # still differ from a PR run (a cache miss installs extra apt fonts);
       # the fingerprint in manifest.json lets the PR comment flag that.
       - name: Cache Playwright browsers

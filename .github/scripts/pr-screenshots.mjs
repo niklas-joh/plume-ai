@@ -63,6 +63,33 @@ export const SPECKLE_MAX_PIXELS = 4;
 export const SPECKLE_MAX_DELTA = 16;
 export const SPECKLE_BUDGET = 32;
 
+// Faint edges: antialiased curves (an icon's circle, a rounded corner) can land
+// a little differently when the runner's processor differs from the baseline's
+// (#1538: 93 pixels around the admin bar search icon, none off by more than 47
+// levels, on a screen the PR could not touch). Such a cluster of changed pixels
+// (pixels at most EDGE_RADIUS apart belong together) is ignored only if all of
+// these hold, which together mean "a thin edge moved, nothing was added,
+// removed or recoloured":
+//  - it fits in an EDGE_MAX_BOX square and no pixel is off by more than
+//    EDGE_MAX_DELTA levels;
+//  - per colour channel the signed change nets out to at most EDGE_MAX_NET of
+//    the total change (ink moved, none appeared or vanished);
+//  - after averaging over a (2 * EDGE_BLUR_RADIUS + 1) square window no pixel
+//    is still off by more than EDGE_MAX_BLURRED levels. A shifted edge averages
+//    away (#1538: 8 levels); a swapped icon or a recoloured area does not
+//    (a faint icon swapped for another: about 40 levels).
+// Together the ignored clusters may cover at most EDGE_BUDGET pixels, else the
+// screen is treated as really changed.
+export const EDGE_RADIUS = 3;
+export const EDGE_MAX_BOX = 48;
+export const EDGE_MAX_DELTA = 64;
+export const EDGE_MAX_NET = 0.35;
+export const EDGE_BLUR_RADIUS = 2;
+export const EDGE_MAX_BLURRED = 12;
+export const EDGE_BUDGET = 400;
+// Stops a hostile capture that differs everywhere from costing a long scan.
+export const EDGE_MAX_CLUSTERS = 200;
+
 // Highlight boxes (gallery): changed pixels less than about twice BOX_GAP
 // pixels apart share one box, each box is padded by BOX_PAD, and a screen never
 // carries more than MAX_BOXES (past that, all of them become one covering box).
@@ -103,8 +130,11 @@ const STORE_README =
 /**
  * Validates and normalises the screens.json definition.
  *
+ * A screen may carry a `viewports` list of viewport ids to capture it at. A
+ * screen without one is captured at every viewport.
+ *
  * @param {unknown} def Parsed screens.json.
- * @return {{screens: Array<{id: string, title: string}>, viewports: Array<{id: string, title: string, label: string}>}} Definition.
+ * @return {{screens: Array<{id: string, title: string, viewports?: string[]}>, viewports: Array<{id: string, title: string, label: string}>}} Definition.
  * @throws {Error} When the definition is malformed.
  */
 export function normaliseScreens( def ) {
@@ -125,20 +155,45 @@ export function normaliseScreens( def ) {
 			);
 		}
 	}
+	const known = new Set( viewports.map( ( v ) => v.id ) );
 	for ( const s of screens ) {
 		if ( seen.has( s.id ) ) {
 			throw new Error( `screens.json: duplicate screen "${ s.id }"` );
 		}
 		seen.add( s.id );
+		if (
+			s.viewports !== undefined &&
+			( ! Array.isArray( s.viewports ) ||
+				! s.viewports.length ||
+				! s.viewports.every( ( v ) => known.has( v ) ) )
+		) {
+			// A typo here would silently drop a viewport from the comparison.
+			throw new Error(
+				`screens.json: screen "${ s.id }" lists an unknown or empty "viewports"`
+			);
+		}
 	}
 	return {
-		screens: screens.map( ( { id, title } ) => ( { id, title } ) ),
+		screens: screens.map( ( { id, title, viewports: only } ) =>
+			only ? { id, title, viewports: [ ...only ] } : { id, title }
+		),
 		viewports: viewports.map( ( { id, title, label } ) => ( {
 			id,
 			title,
 			label: text( label ) ? label : '',
 		} ) ),
 	};
+}
+
+/**
+ * Whether a screen is captured at a viewport (see normaliseScreens()).
+ *
+ * @param {{viewports?: string[]}} screen   Screen definition.
+ * @param {string}                 viewport Viewport id.
+ * @return {boolean} True unless the screen lists viewports and omits this one.
+ */
+export function coversViewport( screen, viewport ) {
+	return ! screen.viewports || screen.viewports.includes( viewport );
 }
 
 /**
@@ -426,6 +481,153 @@ function findSpeckles( delta, width, height ) {
 }
 
 /**
+ * Whether one cluster of changed pixels is the faint edge of a curve landing
+ * differently (see EDGE_* above).
+ *
+ * @param {{width: number, height: number, data: Buffer}} a Baseline.
+ * @param {{width: number, height: number, data: Buffer}} b PR capture.
+ * @param {{x0: number, y0: number, x1: number, y1: number}} box Bounding box of the cluster (inclusive).
+ * @return {boolean} True when the cluster is edge noise.
+ */
+function isFaintEdge( a, b, box ) {
+	const { width, height } = a;
+	const net = [ 0, 0, 0 ];
+	const total = [ 0, 0, 0 ];
+	for ( let y = box.y0; y <= box.y1; y++ ) {
+		for ( let x = box.x0; x <= box.x1; x++ ) {
+			const o = ( y * width + x ) * 4;
+			if ( b.data[ o + 3 ] !== a.data[ o + 3 ] ) {
+				// Screenshots are opaque, so a change in transparency is never edge noise.
+				return false;
+			}
+			for ( let c = 0; c < 3; c++ ) {
+				const d = b.data[ o + c ] - a.data[ o + c ];
+				net[ c ] += d;
+				total[ c ] += Math.abs( d );
+			}
+		}
+	}
+	for ( let c = 0; c < 3; c++ ) {
+		if ( Math.abs( net[ c ] ) > EDGE_MAX_NET * total[ c ] ) {
+			return false;
+		}
+	}
+	// The mean of a window is the window of the mean, so averaging the signed
+	// change is the same as comparing two blurred copies.
+	const window = ( 2 * EDGE_BLUR_RADIUS + 1 ) ** 2;
+	for ( let y = box.y0; y <= box.y1; y++ ) {
+		for ( let x = box.x0; x <= box.x1; x++ ) {
+			for ( let c = 0; c < 3; c++ ) {
+				let sum = 0;
+				for (
+					let dy = -EDGE_BLUR_RADIUS;
+					dy <= EDGE_BLUR_RADIUS;
+					dy++
+				) {
+					const ny = y + dy;
+					if ( ny < 0 || ny >= height ) {
+						continue;
+					}
+					for (
+						let dx = -EDGE_BLUR_RADIUS;
+						dx <= EDGE_BLUR_RADIUS;
+						dx++
+					) {
+						const nx = x + dx;
+						if ( nx >= 0 && nx < width ) {
+							const o = ( ny * width + nx ) * 4 + c;
+							sum += b.data[ o ] - a.data[ o ];
+						}
+					}
+				}
+				if ( Math.abs( sum ) / window > EDGE_MAX_BLURRED ) {
+					return false;
+				}
+			}
+		}
+	}
+	return true;
+}
+
+/**
+ * Marks the pixels of faint edge clusters (see EDGE_* above).
+ *
+ * @param {{width: number, height: number, data: Buffer}} a Baseline.
+ * @param {{width: number, height: number, data: Buffer}} b PR capture.
+ * @param {Uint8Array} delta   Largest per-channel delta of each pixel.
+ * @param {Uint8Array} ignored Speckle pixels, left out here and kept as they are.
+ * @return {Uint8Array} 1 for a faint edge pixel, 0 otherwise (all 0 over budget).
+ */
+function findFaintEdges( a, b, delta, ignored ) {
+	const { width, height } = a;
+	const marked = new Uint8Array( delta.length );
+	const seen = new Uint8Array( delta.length );
+	const stack = new Int32Array( delta.length );
+	const candidate = ( p ) => delta[ p ] > NOISE_DELTA && ! ignored[ p ];
+	const kept = [];
+	let covered = 0;
+	let clusters = 0;
+	for ( let start = 0; start < delta.length; start++ ) {
+		if ( seen[ start ] || ! candidate( start ) ) {
+			continue;
+		}
+		const box = { x0: width, y0: height, x1: 0, y1: 0 };
+		const members = [];
+		let size = 0;
+		let strongest = 0;
+		let top = 0;
+		stack[ top++ ] = start;
+		seen[ start ] = 1;
+		while ( top > 0 ) {
+			const p = stack[ --top ];
+			const x = p % width;
+			const y = ( p - x ) / width;
+			size++;
+			strongest = Math.max( strongest, delta[ p ] );
+			box.x0 = Math.min( box.x0, x );
+			box.x1 = Math.max( box.x1, x );
+			box.y0 = Math.min( box.y0, y );
+			box.y1 = Math.max( box.y1, y );
+			if ( size <= EDGE_BUDGET ) {
+				members.push( p );
+			}
+			for ( let dy = -EDGE_RADIUS; dy <= EDGE_RADIUS; dy++ ) {
+				for ( let dx = -EDGE_RADIUS; dx <= EDGE_RADIUS; dx++ ) {
+					const nx = x + dx;
+					const ny = y + dy;
+					if ( nx < 0 || ny < 0 || nx >= width || ny >= height ) {
+						continue;
+					}
+					const q = ny * width + nx;
+					if ( ! seen[ q ] && candidate( q ) ) {
+						seen[ q ] = 1;
+						stack[ top++ ] = q;
+					}
+				}
+			}
+		}
+		clusters++;
+		if (
+			clusters <= EDGE_MAX_CLUSTERS &&
+			size <= EDGE_BUDGET &&
+			strongest <= EDGE_MAX_DELTA &&
+			box.x1 - box.x0 < EDGE_MAX_BOX &&
+			box.y1 - box.y0 < EDGE_MAX_BOX &&
+			isFaintEdge( a, b, box )
+		) {
+			kept.push( ...members );
+			covered += size;
+		}
+	}
+	if ( covered <= EDGE_BUDGET ) {
+		for ( const p of kept ) {
+			marked[ p ] = 1;
+		}
+	}
+	return marked;
+}
+
+/**
  * Turns a mask of changed pixels into a few boxes a person can look at.
  *
  * Pixels less than about twice BOX_GAP apart share a box, so a changed paragraph is
@@ -531,14 +733,17 @@ function changeBoxes( mask, width, height ) {
 /**
  * Compares two decoded screenshots and says where they differ visibly.
  *
- * Three things are noise, and everything else is a change:
+ * Four things are noise, and everything else is a change:
  *  1. Per-channel deltas up to NOISE_DELTA.
  *  2. Speckles: clusters of at most SPECKLE_MAX_PIXELS touching pixels, none
  *     off by more than SPECKLE_MAX_DELTA, up to SPECKLE_BUDGET pixels in all.
  *     That is a glyph or corner edge antialiasing one pixel differently,
  *     seen on screens a PR could not have touched (#1534: one pixel at the
  *     edge of a heading, off by 7 levels).
- *  3. A sub-pixel vertical shift. Rows with larger deltas are grouped into
+ *  3. Faint edges: a small cluster of faintly changed pixels whose change
+ *     nets out and averages away, such as the antialiased circle of an icon
+ *     (see EDGE_* above for the full rule and the #1538 evidence).
+ *  4. A sub-pixel vertical shift. Rows with larger deltas are grouped into
  *     bands of consecutive rows; each band must be at most MAX_SHIFT_ROWS
  *     tall and, per column and channel, the signed sum of deltas over the
  *     band (plus one row either side) must stay within SHIFT_EPSILON. That
@@ -549,9 +754,13 @@ function changeBoxes( mask, width, height ) {
  *     minus NOISE_DELTA) in the same window; a faint line added, removed or
  *     recoloured by a few levels fails that.
  *
- * Accepted limits: an isolated 1px line that moves by exactly one whole row is
- * indistinguishable from sub-pixel snapping noise and passes as unchanged,
- * and a change of one to four pixels that is no stronger than SPECKLE_MAX_DELTA
+ * Accepted limits: a small faint element (at most EDGE_MAX_DELTA levels off,
+ * inside an EDGE_MAX_BOX square) that is nudged by a pixel or two, or swapped
+ * for one with a near-identical outline, can pass as unchanged; a swap of a
+ * visibly different shape does not (it fails the averaged check). An isolated
+ * 1px line that moves by exactly one whole row is indistinguishable from
+ * sub-pixel snapping noise and passes as unchanged, and a change of one to
+ * four pixels that is no stronger than SPECKLE_MAX_DELTA
  * levels cannot be seen and passes as unchanged.
  *
  * @param {{width: number, height: number, data: Buffer}} a Baseline.
@@ -580,6 +789,12 @@ export function compareImages( a, b ) {
 		return { same: true, sizeChanged: false, boxes: [] };
 	}
 	const ignored = findSpeckles( delta, width, height );
+	const faint = findFaintEdges( a, b, delta, ignored );
+	for ( let p = 0; p < faint.length; p++ ) {
+		if ( faint[ p ] ) {
+			ignored[ p ] = 1;
+		}
+	}
 	const significant = ( y ) => {
 		for ( let x = 0; x < width; x++ ) {
 			const p = y * width + x;
@@ -786,14 +1001,19 @@ export function makeShotComparer( {
  *
  * @param {Record<string, string>}  prHashes   Map of `<viewport>/<id>.png` to sha256.
  * @param {?Record<string, string>} baseHashes Baseline map, or null when there is no baseline.
- * @param {{screens: Array<{id: string, title: string}>, viewports: Array<{id: string}>}} def Screens definition.
+ * @param {{screens: Array<{id: string, title: string, viewports?: string[]}>, viewports: Array<{id: string}>}} def Screens definition.
  * @param {?(key: string) => boolean} [sameImage] Called only when the hashes differ; true when the pixels match within tolerance (see makeShotComparer()).
  * @return {Array<{id: string, title: string, cells: Record<string, string>}>} One row per screen, in screens.json order.
  */
 export function diffShots( prHashes, baseHashes, def, sameImage = null ) {
-	return def.screens.map( ( { id, title } ) => {
+	return def.screens.map( ( screen ) => {
+		const { id, title } = screen;
 		const cells = {};
 		for ( const { id: viewport } of def.viewports ) {
+			if ( ! coversViewport( screen, viewport ) ) {
+				// Not captured on purpose: no cell, so it is never "missing".
+				continue;
+			}
 			const key = `${ viewport }/${ id }.png`;
 			const pr = prHashes[ key ];
 			const base = baseHashes?.[ key ];
@@ -1056,6 +1276,9 @@ export function renderComment( {
 		for ( const v of def.viewports ) {
 			const width = v.id === 'phone' ? 200 : 420;
 			const state = row.cells[ v.id ];
+			if ( state === undefined ) {
+				continue; // Not captured at this viewport on purpose.
+			}
 			const label = `${ row.title }, ${ v.title.toLowerCase() }`;
 			let before;
 			let after;
@@ -1968,8 +2191,14 @@ async function cmdPublishBaseline() {
 				def
 			);
 			const files = {};
-			for ( const { id } of def.screens ) {
+			for ( const screen of def.screens ) {
+				const { id } = screen;
 				for ( const { id: viewport } of def.viewports ) {
+					if ( ! coversViewport( screen, viewport ) ) {
+						// Dropped from this screen: left out of the new manifest,
+						// so the prune below removes its old image.
+						continue;
+					}
 					const key = `${ viewport }/${ id }.png`;
 					if ( hashes[ key ] ) {
 						files[ key ] = hashes[ key ];

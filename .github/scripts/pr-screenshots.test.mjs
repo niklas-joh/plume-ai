@@ -34,6 +34,8 @@ import {
 	decodePng,
 	pixelDiff,
 	compareImages,
+	coversViewport,
+	EDGE_BUDGET,
 	SPECKLE_BUDGET,
 	MAX_BOXES,
 	readVerifiedPng,
@@ -1144,6 +1146,245 @@ test( 'compareImages: a size change is changed and carries no boxes', () => {
 		sizeChanged: true,
 		boxes: [],
 	} );
+} );
+
+// ── Faint edges (#1538) ────────────────────────────────────────────────────
+
+const DARK = 34;
+
+/**
+ * Two images of the same shapes on the admin bar's dark grey, drawn with
+ * antialiasing (4 x 4 samples a pixel), the second one with every shape
+ * changed by `change`.
+ *
+ * @param {number} w Width.
+ * @param {number} h Height.
+ * @param {Function} shapes ( dx ) => Array<( x: number, y: number ) => boolean>
+ *   Shape tests in image coordinates; `dx` is the horizontal offset for the capture.
+ * @param {number} ink Level of the shapes (0 to 255).
+ * @param {Function} [otherShapes] Shapes for the capture instead of `shapes( 0 )`.
+ * @return {{a: Object, b: Object}} Decoded baseline and capture.
+ */
+function drawn( w, h, shapes, ink, otherShapes = null ) {
+	const paint = ( tests ) =>
+		decodePng(
+			encodePng( w, h, ( x, y ) => {
+				let hit = 0;
+				for ( let sy = 0; sy < 4; sy++ ) {
+					for ( let sx = 0; sx < 4; sx++ ) {
+						const px = x + ( sx + 0.5 ) / 4;
+						const py = y + ( sy + 0.5 ) / 4;
+						hit += tests.some( ( t ) => t( px, py ) ) ? 1 : 0;
+					}
+				}
+				const level = Math.round(
+					DARK + ( ( ink - DARK ) * hit ) / 16
+				);
+				return [ level, level, level ];
+			} )
+		);
+	return {
+		a: paint( shapes( 0 ) ),
+		b: paint( otherShapes ? otherShapes() : shapes( 0.25 ) ),
+	};
+}
+
+const ring = ( cx, cy, r, width ) => ( x, y ) => {
+	const d = Math.hypot( x - cx, y - cy );
+	return d >= r - width / 2 && d <= r + width / 2;
+};
+const FAINT = 80; // 46 levels above the dark grey.
+
+test( 'faint edge: a ring that lands a quarter pixel away is unchanged (#1538)', () => {
+	const { a, b } = drawn(
+		80,
+		80,
+		( dx ) => [ ring( 40 + dx, 40, 10, 3 ) ],
+		FAINT
+	);
+	assert.ok( Buffer.compare( a.data, b.data ) !== 0, 'the fixture differs' );
+	assert.equal( pixelDiff( a, b ), false );
+	assert.deepEqual( compareImages( a, b ).boxes, [] );
+} );
+
+test( 'faint edge: a strong edge that moves half a pixel is changed', () => {
+	// 100 or more levels off at the edge: a person can see that.
+	const { a, b } = drawn(
+		80,
+		80,
+		( dx ) => [ ring( 40 + dx, 40, 10, 3 ) ],
+		255,
+		() => [ ring( 40.5, 40, 10, 3 ) ]
+	);
+	assert.equal( pixelDiff( a, b ), true );
+} );
+
+test( 'faint edge: a faint icon swapped for a different shape is changed', () => {
+	const cross = ( x, y ) =>
+		( Math.abs( x - 40 ) <= 1.5 && Math.abs( y - 40 ) <= 10 ) ||
+		( Math.abs( y - 40 ) <= 1.5 && Math.abs( x - 40 ) <= 10 );
+	const { a, b } = drawn(
+		80,
+		80,
+		( dx ) => [ ring( 40 + dx, 40, 10, 3 ) ],
+		FAINT,
+		() => [ cross ]
+	);
+	assert.equal( pixelDiff( a, b ), true );
+} );
+
+test( 'faint edge: a faint dot that appears or moves ten pixels is changed', () => {
+	const dot = ( cx ) => ( x, y ) =>
+		Math.abs( x - cx ) <= 3 && Math.abs( y - 40 ) <= 3;
+	const added = drawn(
+		80,
+		80,
+		() => [],
+		FAINT,
+		() => [ dot( 40 ) ]
+	);
+	assert.equal( pixelDiff( added.a, added.b ), true, 'added' );
+	const moved = drawn(
+		80,
+		80,
+		() => [ dot( 30 ) ],
+		FAINT,
+		() => [ dot( 40 ) ]
+	);
+	assert.equal( pixelDiff( moved.a, moved.b ), true, 'moved' );
+} );
+
+test( 'faint edge: a small flat area that changes colour by a few levels is changed', () => {
+	const rect = [];
+	for ( let y = 30; y < 50; y++ ) {
+		for ( let x = 30; x < 50; x++ ) {
+			rect.push( [ x, y, [ 230, 230, 231 ] ] );
+		}
+	}
+	const { a, b } = flatWithDots( 100, 100, rect );
+	assert.equal( pixelDiff( a, b ), true );
+} );
+
+test( 'faint edge: a large strong change next to a shifted ring is still changed and keeps its own box', () => {
+	const { a, b } = drawn(
+		160,
+		80,
+		( dx ) => [ ring( 40 + dx, 40, 10, 3 ) ],
+		FAINT
+	);
+	for ( let y = 20; y < 40; y++ ) {
+		for ( let x = 100; x < 140; x++ ) {
+			const o = ( y * 160 + x ) * 4;
+			b.data[ o ] = b.data[ o + 1 ] = b.data[ o + 2 ] = 220;
+		}
+	}
+	const { boxes } = compareImages( a, b );
+	assert.equal( boxes.length, 1 );
+	assert.ok( boxes[ 0 ].x >= 90, 'no box around the ring' );
+} );
+
+test( 'faint edge: too many shifted rings together are a real change', () => {
+	const rings = ( dx ) =>
+		Array.from( { length: 10 }, ( _, i ) =>
+			ring( 20 + i * 28 + dx, 20, 10, 3 )
+		);
+	const one = drawn(
+		80,
+		40,
+		( dx ) => [ ring( 20 + dx, 20, 10, 3 ) ],
+		FAINT
+	);
+	assert.equal( pixelDiff( one.a, one.b ), false, 'one ring is noise' );
+	const { a, b } = drawn( 300, 40, rings, FAINT );
+	let differing = 0;
+	for ( let o = 0; o < a.data.length; o += 4 ) {
+		differing += a.data[ o ] !== b.data[ o ] ? 1 : 0;
+	}
+	assert.ok( differing > EDGE_BUDGET, `fixture has ${ differing } pixels` );
+	assert.equal( pixelDiff( a, b ), true );
+} );
+
+// ── Screens captured at some viewports only ─────────────────────────────────
+
+const VIEWPORTS = [
+	{ id: 'desktop', title: 'Desktop', label: '1440×900' },
+	{ id: 'phone', title: 'Phone', label: '390×844 @2×' },
+];
+
+test( 'normaliseScreens keeps a viewports list and rejects an unknown or empty one', () => {
+	const def = normaliseScreens( {
+		viewports: VIEWPORTS,
+		screens: [
+			{ id: 'a', title: 'A', viewports: [ 'desktop' ] },
+			{ id: 'b', title: 'B' },
+		],
+	} );
+	assert.deepEqual( def.screens[ 0 ].viewports, [ 'desktop' ] );
+	assert.equal( 'viewports' in def.screens[ 1 ], false );
+	assert.equal( coversViewport( def.screens[ 0 ], 'phone' ), false );
+	assert.equal( coversViewport( def.screens[ 1 ], 'phone' ), true );
+	for ( const bad of [ [ 'fablet' ], [], 'desktop' ] ) {
+		assert.throws( () =>
+			normaliseScreens( {
+				viewports: VIEWPORTS,
+				screens: [ { id: 'a', title: 'A', viewports: bad } ],
+			} )
+		);
+	}
+} );
+
+test( 'a desktop-only screen is never missing, never a phone row, and never warned about', () => {
+	const def = normaliseScreens( {
+		viewports: VIEWPORTS,
+		screens: [
+			{ id: 'chat', title: 'Chat', viewports: [ 'desktop' ] },
+			{ id: 'seo', title: 'SEO' },
+		],
+	} );
+	const rows = diffShots(
+		{
+			'desktop/chat.png': H2,
+			'desktop/seo.png': H1,
+			'phone/seo.png': H1,
+		},
+		{
+			'desktop/chat.png': H1,
+			'desktop/seo.png': H1,
+			'phone/seo.png': H1,
+		},
+		def
+	);
+	assert.deepEqual( rows[ 0 ].cells, { desktop: 'changed' } );
+	assert.deepEqual( filesToPush( rows ), [ 'desktop/chat.png' ] );
+	const md = renderComment( {
+		rows,
+		def,
+		repo: 'o/r',
+		prNumber: '42',
+		headSha: HEAD,
+		prStoreSha: SHA_B,
+		baseStoreSha: SHA_A,
+		baseline: { sha: SHA_A, capturedAt: '2026-01-15T10:00:00.000Z' },
+		envDiff: [],
+		runUrl: RUN,
+	} );
+	assert.ok( ! /not captured|Could not capture/i.test( md ), md );
+	assert.equal( md.includes( 'phone/chat.png' ), false );
+	assert.deepEqual(
+		buildSlides( { rows, def, headSha: HEAD } ).map( ( s ) => s.title ),
+		[ 'Chat — desktop' ]
+	);
+} );
+
+test( 'the committed screens.json leaves phone on only for some screens, all of them valid', () => {
+	const desktopOnly = REAL_DEF.screens.filter(
+		( s ) => ! coversViewport( s, 'phone' )
+	);
+	assert.ok( desktopOnly.length > 0, 'phone coverage is trimmed' );
+	assert.ok(
+		REAL_DEF.screens.some( ( s ) => coversViewport( s, 'phone' ) ),
+		'phone is not dropped entirely'
+	);
 } );
 
 test( 'makeShotComparer records where a changed screen differs', () => {

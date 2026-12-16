@@ -2,7 +2,7 @@ name: Capture screenshots
 description: >-
   Runs the visual Playwright suite against the local wp-env site and writes
   the screenshots, env.json and summary under .artifacts/screenshots/ci.
-  Shared by the e2e job (pr-checks.yml) and the baseline job
+  Shared by the screenshots job (pr-checks.yml) and the baseline job
   (pr-screenshots.yml). Callers keep their own id, if, continue-on-error and
   timeout-minutes. Never fails on screenshot errors: it only warns.
 

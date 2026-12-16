@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * PR screenshot capture — one test per screen in screens.json, run once per
- * viewport project (desktop, phone). Each screen is its own test, so one
- * broken screen never blocks the others; the test title is the screen id,
+ * viewport project (desktop, phone) that the screen lists (all, by default).
+ * Each screen is its own test, so one broken screen never blocks the others;
+ * the test title is the screen id,
  * which the publish script reads back from results.json.
  *
  * This is a review aid: it asserts only what is needed to know the screen is
@@ -11,7 +12,7 @@
 const { test, expect } = require( '@playwright/test' );
 const { prepare, shoot, json, sseFrame } = require( './stabilise' );
 const fx = require( './fixtures' );
-const { screens } = require( './screens.json' );
+const { screens, viewports: allViewports } = require( './screens.json' );
 
 const ADMIN = '/wp-admin/admin.php?page=';
 const READY_TIMEOUT = 15_000;
@@ -1358,8 +1359,14 @@ const CAPTURE = {
 	},
 };
 
-for ( const { id } of screens ) {
-	test( id, async ( { page, baseURL }, testInfo ) => {
+for ( const { id, viewports: only } of screens ) {
+	// Each viewport project runs only the tests tagged for it (grep in
+	// playwright.config.visual.js), so a screen kept at desktop alone leaves
+	// no skipped result behind. No list means every viewport.
+	const tag = ( only || allViewports.map( ( v ) => v.id ) ).map(
+		( v ) => `@${ v }`
+	);
+	test( id, { tag }, async ( { page, baseURL }, testInfo ) => {
 		const capture = CAPTURE[ id ];
 		if ( ! capture ) {
 			throw new Error(

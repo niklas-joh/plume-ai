@@ -20,6 +20,12 @@
 //                        a disabled provider is served by Claude, #1020); chat only
 //   blob10  surface      plugin screen the request came from (see SURFACES); '' when the
 //                        plugin did not say (older plugins); chat only
+//   blob11  upstream_error_type  what the provider called its refusal (Anthropic error.type,
+//                        OpenAI error.code, Gemini error.status), kept only when it is a plain
+//                        identifier, never the message; chat only, '' unless an upstream call failed
+//   blob12  country      two capital letters from the Cloudflare edge for the calling server
+//                        (XX when Cloudflare does not know), '' when absent or malformed. For
+//                        reading only: nothing is decided by it. Never the IP address.
 //   double1 http_status
 //   double2 latency_ms
 //   double3 upstream_ms
@@ -48,6 +54,8 @@ export const BLOB = {
 	SITE_REF: 7,
 	REQUESTED_PROVIDER: 8,
 	SURFACE: 9,
+	UPSTREAM_ERROR_TYPE: 10,
+	COUNTRY: 11,
 } as const;
 
 /** Zero-based positions inside `doubles`. @since NEXT_VERSION */
@@ -68,7 +76,32 @@ export const DOUBLE = {
 
 const MAX_INDEX_BYTES = 96;
 const MAX_BLOB_BYTES = 128;
-const BLOB_COUNT = 10;
+const BLOB_COUNT = 12;
+
+/**
+ * Error code and response `code` for a call the provider refused because of
+ * the region it came from. One value, so the metric, the response and the
+ * plugin cannot drift apart.
+ *
+ * @since NEXT_VERSION
+ */
+export const REGION_UNSUPPORTED_CODE = 'region_unsupported';
+
+/**
+ * The two letter country Cloudflare reports for the calling server, for
+ * analytics only. Anything that is not two capital letters becomes ''. `XX`
+ * (Cloudflare's "unknown") is kept: it is itself a useful reading.
+ *
+ * @since NEXT_VERSION
+ * @param {Request} request Incoming request.
+ * @return {string} The country, or ''.
+ */
+export function requestCountry( request: Request ): string {
+	const country = ( request as { cf?: { country?: unknown } } ).cf?.country;
+	return typeof country === 'string' && /^[A-Z]{2}$/.test( country )
+		? country
+		: '';
+}
 const DOUBLE_COUNT = 12;
 
 /**
@@ -100,6 +133,7 @@ export type ChatOutcome =
 	| 'too_large'
 	| 'bad_request'
 	| 'byok_blocked'
+	| 'region_unsupported'
 	| 'upstream_error'
 	| 'internal_error';
 
@@ -142,6 +176,10 @@ export interface ChatMetric {
 	requestedProvider: string;
 	/** Plugin screen the request came from; always a SURFACES value or ''. */
 	surface: string;
+	/** Provider's error type or code for a failed upstream call; '' otherwise. */
+	upstreamErrorType: string;
+	/** Two letter country of the calling server; '' when unknown. */
+	country: string;
 	model: string;
 	tier: SiteTier | '';
 	errorCode: string;
@@ -170,6 +208,8 @@ export function newChatMetric(): ChatMetric {
 		provider: '',
 		requestedProvider: '',
 		surface: '',
+		upstreamErrorType: '',
+		country: '',
 		model: '',
 		tier: '',
 		errorCode: '',
@@ -195,6 +235,8 @@ export interface RegisterMetric {
 	errorCode?: string;
 	siteRef?: string;
 	isNew?: boolean;
+	/** Two letter country of the calling server; '' or absent when unknown. */
+	country?: string;
 }
 
 /**
@@ -267,6 +309,11 @@ export function classifyChatOutcome(
 	if ( status >= 200 && status < 300 ) {
 		return 'ok';
 	}
+	// A provider's region refusal also answers 403, so it is told apart by its
+	// code before the BYOK mapping below.
+	if ( errorCode === REGION_UNSUPPORTED_CODE ) {
+		return 'region_unsupported';
+	}
 	switch ( status ) {
 		case 401:
 			return 'unauthorised';
@@ -274,8 +321,8 @@ export function classifyChatOutcome(
 			return 'rate_limited';
 		case 413:
 			return 'too_large';
-		// Assumes 403 is only ever the BYOK block in chat (the single 403 path
-		// today). Revisit this mapping if another 403 is added to the handler.
+		// The only other 403 in chat is the BYOK block; the region refusal is
+		// handled above by its error code.
 		case 403:
 			return 'byok_blocked';
 		case 400:
@@ -340,6 +387,8 @@ export function buildChatDataPoint(
 	blobs[ BLOB.TIER ] = blob( m.tier );
 	blobs[ BLOB.OUTCOME ] = classifyChatOutcome( m.status, m.errorCode );
 	blobs[ BLOB.ERROR_CODE ] = blob( m.errorCode );
+	blobs[ BLOB.UPSTREAM_ERROR_TYPE ] = blob( m.upstreamErrorType );
+	blobs[ BLOB.COUNTRY ] = blob( m.country );
 	doubles[ DOUBLE.HTTP_STATUS ] = num( m.status );
 	doubles[ DOUBLE.LATENCY_MS ] = num( m.latencyMs );
 	doubles[ DOUBLE.UPSTREAM_MS ] = num( m.upstreamMs );
@@ -374,6 +423,7 @@ export function buildRegisterDataPoint(
 	blobs[ BLOB.OUTCOME ] = m.outcome;
 	blobs[ BLOB.ERROR_CODE ] = blob( m.errorCode );
 	blobs[ BLOB.SITE_REF ] = blob( m.siteRef );
+	blobs[ BLOB.COUNTRY ] = blob( m.country );
 	doubles[ DOUBLE.HTTP_STATUS ] = num( m.status );
 	doubles[ DOUBLE.LATENCY_MS ] = num( Date.now() - m.startedAt );
 	doubles[ DOUBLE.IS_NEW ] = m.isNew ? 1 : 0;

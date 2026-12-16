@@ -29,6 +29,16 @@ import {
 export const PROVIDER_UNAVAILABLE_TEXT = 'This AI model is temporarily unavailable.';
 
 /**
+ * Client-facing fallback text when a provider refuses a call because of the
+ * region it came from. The plugin maps on `code` and shows its own translated
+ * copy, so this is never shown to people.
+ *
+ * @since NEXT_VERSION
+ */
+export const REGION_UNSUPPORTED_TEXT =
+	'The managed service is not available in the region this site is hosted in.';
+
+/**
  * Client-facing text of an unexpected Worker fault.
  *
  * @since NEXT_VERSION

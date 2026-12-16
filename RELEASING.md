@@ -300,11 +300,10 @@ Good to know:
   wording the writing rules rule out. A draft that fails the check fails the workflow run, and
   nothing is opened. Run the workflow again to try once more.
 
-Each readme entry is a version line, a `Release Date:` line (for example "Dec 18th, 2026") and a list.
-A release with up to 10 notes is one flat list: features start with `New:`, bug fixes with `Fix:`, and
-performance notes stay plain. A release with more than 10 notes is listed area by area (Chat, SEO, Images
-and so on, in the order of `AREAS` in `bin/readme-changelog.mjs`, then General), one note per line, such as
-`**Chat**: *New*: Message`. The writer (AI draft or the release's own fallback) sorts notes by the heading
+Each readme entry is a version line, a `Release Date:` line (for example "Dec 18th, 2026") and a list
+grouped by area (Chat, SEO, Images and so on, in the order of `AREAS` in `bin/readme-changelog.mjs`, then
+General), one note per line, such as `**Chat**: *New*: Message`. Features carry `*New*`, bug fixes `*Fix*`,
+and performance notes carry no label. The writer (AI draft or the release's own fallback) sorts notes by the heading
 they come under, so the labels cannot be missed or invented. The draft carries the placeholder `NEXT_DATE`,
 and the release swaps it for the day it runs. The readme carries no PR links, since site owners do not need
 them. The GitHub Release page keeps the linked PR and commit for each change. Older entries in `readme.txt`

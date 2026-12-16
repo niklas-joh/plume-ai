@@ -16,8 +16,8 @@
  *       notice the change.
  *   node bin/readme-changelog-draft.mjs apply <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
- *       readme.txt, with a "Release Date" line and `New:` or `Fix:` in front of
- *       features and fixes. The release leaves a hand-written NEXT_VERSION entry alone
+ *       readme.txt, with a "Release Date" line, grouped by area, with New or Fix on
+ *       each line. The release leaves a hand-written NEXT_VERSION entry alone
  *       and renames it to the real version and date (see bin/readme-changelog.mjs).
  *
  * Commit bodies and PR text are untrusted input to the model, and its output is

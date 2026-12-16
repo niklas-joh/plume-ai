@@ -126,13 +126,6 @@ export const MAX_ENTRIES = 10;
 /** Placeholder the summary draft carries; the release swaps it for the real date. */
 export const DATE_PLACEHOLDER = 'NEXT_DATE';
 
-/** Label each readme heading gets in front of its bullets. Performance notes stay plain. */
-export const PREFIXES = {
-	'New features': 'New: ',
-	'Bug fixes': 'Fix: ',
-	Performance: '',
-};
-
 /**
  * Writes a date the way the plugin page shows it, e.g. "Dec 18th, 2026" (UTC).
  *
@@ -162,10 +155,7 @@ export function releaseDate( date = new Date() ) {
 	return `${ months[ date.getUTCMonth() ] } ${ day }${ suffix }, ${ date.getUTCFullYear() }`;
 }
 
-/** A release with more notes than this is grouped by area; a smaller one stays a flat list. */
-export const AREA_THRESHOLD = 10;
-
-/** Italic label for the grouped layout; Performance notes carry none. */
+/** Italic label in front of each note; Performance notes carry none. */
 const LABELS = {
 	'New features': '*New*: ',
 	'Bug fixes': '*Fix*: ',
@@ -173,12 +163,10 @@ const LABELS = {
 };
 
 /**
- * Lays out one readme entry: version line, release date, then the notes.
- *
- * Up to AREA_THRESHOLD notes make one flat list, with `New:` in front of
- * features and `Fix:` in front of fixes, and improvements plain. A bigger
- * release is listed area by area, one note per line, such as
- * `**Chat**: *New*: Message`.
+ * Lays out one readme entry: version line, release date, then the notes
+ * area by area, one note per line, such as `**Chat**: *New*: Message`.
+ * Areas follow AREA_LABELS (General last); within an area notes run New,
+ * Fix, then improvements. A note with no known area goes under General.
  *
  * @param {string}                                         version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
  * @param {string}                                         date     Release date text, or the placeholder.
@@ -186,7 +174,7 @@ const LABELS = {
  * @return {string} Entry text, or "" when there are no notes.
  */
 export function renderEntry( version, date, sections ) {
-	const notes = Object.keys( PREFIXES ).flatMap( ( heading ) =>
+	const notes = Object.keys( LABELS ).flatMap( ( heading ) =>
 		( sections[ heading ] || [] ).map( ( n ) => {
 			const area = typeof n === 'string' ? null : n.area;
 			return {
@@ -199,17 +187,14 @@ export function renderEntry( version, date, sections ) {
 	if ( ! notes.length ) {
 		return '';
 	}
-	const bullets =
-		notes.length > AREA_THRESHOLD
-			? AREA_LABELS.flatMap( ( area ) =>
-					notes
-						.filter( ( n ) => n.area === area )
-						.map(
-							( n ) =>
-								`* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
-						)
-				)
-			: notes.map( ( n ) => `* ${ PREFIXES[ n.heading ] }${ n.note }` );
+	const bullets = AREA_LABELS.flatMap( ( area ) =>
+		notes
+			.filter( ( n ) => n.area === area )
+			.map(
+				( n ) =>
+					`* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
+			)
+	);
 	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
 }
 

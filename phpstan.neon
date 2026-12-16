@@ -16,10 +16,13 @@ parameters:
     # Needs `composer install --working-dir=plume-pro` first.
     scanDirectories:
         - plume-pro/vendor/freemius/wordpress-sdk
+        # Action Scheduler runs the background jobs (includes/Runs). Read its symbols, never analyse it.
+        - vendor/woocommerce/action-scheduler/classes
     # WordPress AI Client symbols, parsed for signatures only. Never bootstrapFiles:
     # those are executed, which would make function_exists() true inside the run.
     scanFiles:
         - tests/stubs/wp-ai-client.php
+        - vendor/woocommerce/action-scheduler/functions.php
     excludePaths:
         - vendor
         - node_modules

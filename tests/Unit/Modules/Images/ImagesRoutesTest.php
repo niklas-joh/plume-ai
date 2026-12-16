@@ -178,6 +178,18 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertStringContainsString( 'Keep the prompt itself in English', $ask );
 	}
 
+	public function test_prompt_asks_for_alt_text_with_locale_code_for_unmapped_locale(): void {
+		$sent = $this->stub_claude( json_encode( [ 'prompt' => 'A cabin.', 'alt_text' => '...' ] ) );
+		Functions\when( 'get_locale' )->justReturn( 'ckb' );
+
+		ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+
+		$this->assertStringContainsString(
+			'The alt text is written in the language with the locale code ckb.',
+			(string) json_encode( $sent() )
+		);
+	}
+
 	public function test_prompt_from_post_with_unusable_output_is_502(): void {
 		$this->stub_claude( 'sorry, no JSON today' );
 

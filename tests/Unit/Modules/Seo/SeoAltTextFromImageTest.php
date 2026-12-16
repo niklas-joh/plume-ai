@@ -270,6 +270,18 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertFalse( $result['has_featured_image'] );
 	}
 
+	public function test_the_text_keys_carry_the_locale_code_for_an_unmapped_locale(): void {
+		$this->stub_site( [ 'thumb' => 0, 'replies' => [ self::claude_reply( self::seo_json() ) ] ], $requests );
+		Functions\when( 'get_locale' )->justReturn( 'ckb' );
+
+		SeoModule::generate_for_post( 1, 1, 'admin_seo', true );
+
+		$this->assertStringContainsString(
+			'Write all four values in the language with the locale code ckb.',
+			$requests[0]['body']['messages'][0]['content']
+		);
+	}
+
 	public function test_no_image_is_sent_unless_asked_to_describe_it(): void {
 		$this->stub_site( [ 'replies' => [ self::claude_reply( self::seo_json() ) ] ], $requests );
 

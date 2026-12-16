@@ -207,6 +207,36 @@ class ContentLanguageTest extends TestCase {
 		$this->assertSame( 'Italian', $filter->voice_value() );
 	}
 
+	/**
+	 * A Voice language is the owner's own free text, so it is capped exactly as a
+	 * filter return is: no path puts an unbounded string into a prompt.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_voice_language_is_capped_like_a_filter_return(): void {
+		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
+
+		$resolved = ContentLanguage::resolve( 0, '', str_repeat( 'a', 180 ) );
+
+		$this->assertSame( 'voice', $resolved->source );
+		$this->assertSame( 100, mb_strlen( $resolved->language ) );
+	}
+
+	/**
+	 * A Voice language of nothing but whitespace is no language at all, so the site
+	 * locale still decides.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_whitespace_only_voice_language_falls_through_to_the_locale(): void {
+		Functions\when( 'get_locale' )->justReturn( 'de_DE' );
+
+		$resolved = ContentLanguage::resolve( 0, '', "   \n  " );
+
+		$this->assertSame( 'site', $resolved->source );
+		$this->assertSame( 'German', $resolved->language );
+	}
+
 	public function test_the_phrase_is_the_bare_name_and_never_a_sentence(): void {
 		Functions\when( 'get_locale' )->justReturn( 'de_DE' );
 

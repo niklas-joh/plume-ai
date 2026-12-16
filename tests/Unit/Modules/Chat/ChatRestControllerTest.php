@@ -1020,14 +1020,16 @@ class ChatRestControllerTest extends TestCase {
      *
      * @dataProvider language_context_params
      * @since NEXT_VERSION
-     * @param array<string, mixed> $params          Body params for the request.
-     * @param int                  $expected_post   Post ID the injector must be given.
+     * @param array<string, mixed> $params           Body params for the request.
+     * @param int                  $expected_post    Post ID the injector must be given.
      * @param string               $expected_surface Surface the injector must be given.
+     * @param bool                 $can_read         Whether the caller may read that post.
      */
     public function test_send_message_passes_the_post_and_surface_to_the_voice_injector(
         array $params,
         int $expected_post,
-        string $expected_surface
+        string $expected_surface,
+        bool $can_read = true
     ): void {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
@@ -1035,7 +1037,13 @@ class ChatRestControllerTest extends TestCase {
             static fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default
         );
         Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );
-        Functions\when( 'get_post' )->justReturn( null );
+        Functions\when( 'esc_attr' )->alias( fn( $v ) => $v );
+        Functions\when( 'current_user_can' )->justReturn( $can_read );
+
+        $post            = new \WP_Post();
+        $post->ID        = 7;
+        $post->post_title = 'In context';
+        Functions\when( 'get_post' )->justReturn( $post );
 
         $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
@@ -1073,14 +1081,16 @@ class ChatRestControllerTest extends TestCase {
     }
 
     /**
-     * The chat with a post in context, and Ask Plume, which never has one.
+     * The chat with a post in context, Ask Plume, which never has one, and a post the
+     * caller may not read, whose ID must not reach the language filter either.
      *
-     * @return array<string, array{0: array<string, mixed>, 1: int, 2: string}>
+     * @return array<string, array{0: array<string, mixed>, 1: int, 2: string, 3: bool}>
      */
     public static function language_context_params(): array {
         return [
-            'chat with a post in context' => [ [ 'context_post_id' => 7 ], 7, '' ],
-            'Ask Plume has no post'       => [ [ 'context_post_id' => 7, 'surface' => 'editor_block' ], 0, 'editor_block' ],
+            'chat with a post in context' => [ [ 'context_post_id' => 7 ], 7, '', true ],
+            'Ask Plume has no post'       => [ [ 'context_post_id' => 7, 'surface' => 'editor_block' ], 0, 'editor_block', true ],
+            'a post the caller cannot read is not named' => [ [ 'context_post_id' => 7 ], 0, '', false ],
         ];
     }
 

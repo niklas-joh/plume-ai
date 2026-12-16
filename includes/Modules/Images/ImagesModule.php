@@ -706,10 +706,10 @@ class ImagesModule {
 			// The alt text is read by people, so it follows the site language; the prompt
 			// itself is machine input for an image model trained mostly on English, so
 			// translating it would make the pictures worse. It stays editable on screen.
+			// phrase() always names something, falling back to the locale code, so there
+			// is no empty case to guard against here.
 			$phrase        = ContentLanguage::resolve( $post_id, '', (string) ( SiteVoice::get()['language'] ?? '' ) )->phrase();
-			$language_line = '' !== $phrase
-				? "The alt text is written in {$phrase}. Keep the prompt itself in English, whatever the alt text language.\n"
-				: '';
+			$language_line = "The alt text is written in {$phrase}. Keep the prompt itself in English, whatever the alt text language.\n";
 
 			$ask = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
 				. "The prompt describes one concrete visual scene: subject, setting, lighting and mood, in 2-4 sentences. No text, letters, logos or watermarks in the image.\n"

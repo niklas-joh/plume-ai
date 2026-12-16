@@ -60,7 +60,9 @@ final class ContentLanguage {
 			return new ResolvedLanguage( $locale, LanguageNames::for_locale( $locale ), 'filter' );
 		}
 
-		$voice_language = \sanitize_text_field( $voice_language );
+		// Capped like a filter return, so no path can put an unbounded string of the
+		// owner's own words into a prompt.
+		$voice_language = self::clean( $voice_language );
 		if ( '' !== $voice_language ) {
 			// An owner who typed a language is never overridden by the site locale.
 			return new ResolvedLanguage( $site_locale, $voice_language, 'voice' );
@@ -128,7 +130,21 @@ final class ContentLanguage {
 	}
 
 	/**
-	 * Clean a filter's return value before it can reach a prompt.
+	 * Clean any value that is about to reach a prompt: a filter return or a Voice field.
+	 *
+	 * sanitize_text_field() strips tags, control characters and line breaks, so nothing
+	 * here can open a new line or a block in the prompt. The cap bounds what is left.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $value Value to clean.
+	 * @return string Cleaned value, which may be empty.
+	 */
+	private static function clean( string $value ): string {
+		return mb_substr( \sanitize_text_field( $value ), 0, self::MAX_LENGTH );
+	}
+
+	/**
+	 * Clean a filter's return value, keeping a locale there whatever it gave back.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $value    Whatever the filter gave back.
@@ -136,8 +152,7 @@ final class ContentLanguage {
 	 * @return string
 	 */
 	private static function sanitise( string $value, string $fallback ): string {
-		$value = \sanitize_text_field( $value );
-		$value = mb_substr( $value, 0, self::MAX_LENGTH );
+		$value = self::clean( $value );
 
 		return '' !== $value ? $value : $fallback;
 	}

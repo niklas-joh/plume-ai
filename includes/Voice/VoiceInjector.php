@@ -49,10 +49,20 @@ class VoiceInjector {
 
 		// The site locale is the default language, but a per-post override still beats
 		// a language the owner typed, so the resolver decides rather than this branch.
-		$resolved          = ContentLanguage::resolve( $post_id, '', (string) ( $voice['language'] ?? '' ) );
-		$voice['language'] = Surface::EDITOR_BLOCK === $surface
-			? $resolved->match_source_value()
-			: $resolved->voice_value();
+		//
+		// Guarded here rather than at each call site: chat builds its prompt while a user
+		// turn is already stored and outside any try, and the generator builds it while
+		// assembling a request, so a third-party callback on plume_content_locale that
+		// throws would fatal and leave that turn orphaned. Falling back to the owner's own
+		// language, or to none, loses one sentence and nothing else.
+		try {
+			$resolved          = ContentLanguage::resolve( $post_id, '', (string) ( $voice['language'] ?? '' ) );
+			$voice['language'] = Surface::EDITOR_BLOCK === $surface
+				? $resolved->match_source_value()
+				: $resolved->voice_value();
+		} catch ( \Throwable $e ) {
+			$voice['language'] = (string) ( $voice['language'] ?? '' );
+		}
 
 		$parts = [];
 

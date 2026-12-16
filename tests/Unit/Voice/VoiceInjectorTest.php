@@ -261,4 +261,44 @@ class VoiceInjectorTest extends TestCase {
         $this->assertStringNotContainsString( 'Language:', $prompt );
         $this->assertStringContainsString( 'Tone: Clear', $prompt );
     }
+
+    /**
+     * Chat builds its prompt with a user turn already stored and outside any try, so a
+     * third-party callback that throws must cost one sentence, not the whole request.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_a_throwing_filter_callback_costs_the_language_line_and_nothing_else(): void {
+        $this->stub_site( [ 'tone' => 'Clear' ], 'de_DE' );
+        Filters\expectApplied( ContentLanguage::FILTER )->once()->andReturnUsing(
+            static function (): string {
+                throw new \RuntimeException( 'a plugin blew up' );
+            }
+        );
+
+        $prompt = ( new VoiceInjector() )->build_system_prompt( 'Post generation', 0, 7 );
+
+        $this->assertStringContainsString( 'Tone: Clear', $prompt );
+        $this->assertStringContainsString( 'Post generation', $prompt );
+        $this->assertStringNotContainsString( 'Language:', $prompt );
+    }
+
+    /**
+     * The same, on a site whose owner typed a language: that language still reaches the
+     * prompt, because it never needed the resolver to be read.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_a_throwing_filter_callback_keeps_a_language_the_owner_typed(): void {
+        $this->stub_site( [ 'language' => 'French' ], 'de_DE' );
+        Filters\expectApplied( ContentLanguage::FILTER )->once()->andReturnUsing(
+            static function (): string {
+                throw new \RuntimeException( 'a plugin blew up' );
+            }
+        );
+
+        $prompt = ( new VoiceInjector() )->build_system_prompt( '', 0, 7 );
+
+        $this->assertStringContainsString( 'Language: French', $prompt );
+    }
 }

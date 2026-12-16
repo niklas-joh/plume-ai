@@ -283,7 +283,9 @@ class SeoModule {
 			// plume_seo_post_locale that throws must not turn a handled REST error
 			// into a fatal. Resolved once, so the filter fires once per Generate.
 			$language      = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
-			$all_in_phrase = '' !== $language->phrase() ? 'Write all four values in ' . $language->phrase() . '.' : '';
+			// phrase() always names something, falling back to the locale code, so there
+			// is no empty case to guard against here.
+			$all_in_phrase = 'Write all four values in ' . $language->phrase() . '.';
 			$text_prompt   = self::seo_prompt( $title, $excerpt, $content, "descriptive alt text for the featured image based on the post topic\n", $all_in_phrase );
 			$text_msg      = [
 				'role'    => 'user',

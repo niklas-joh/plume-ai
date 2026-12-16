@@ -580,7 +580,17 @@ class ChatRestController {
 		// text-editor instruction instead of the tool rule, and no post context.
 		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
 		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
-		$system          = $injector->build_system_prompt(
+
+		// Checked before the prompt is built, not after: the post ID reaches the
+		// plume_content_locale filter, so a post the caller may not read must not be
+		// named to a third-party callback either.
+		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
+		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
+			$context_post    = null;
+			$context_post_id = 0;
+		}
+
+		$system = $injector->build_system_prompt(
 			$is_text_edit
 				? 'You are a text editor inside the WordPress block editor. You only change the text the user gives you. You have no tools and no access to posts, images or settings: never ask which post it is, never mention post IDs, tools or images, and never act as a chat assistant.'
 				: 'Tool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.',
@@ -589,13 +599,10 @@ class ChatRestController {
 			$surface
 		);
 
-		if ( $context_post_id > 0 ) {
-			$context_post = get_post( $context_post_id );
-			if ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) {
-				$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
-					. esc_attr( $context_post->post_title )
-					. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
-			}
+		if ( $context_post instanceof \WP_Post ) {
+			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
+				. esc_attr( $context_post->post_title )
+				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
 		}
 
 		return new TurnContext(

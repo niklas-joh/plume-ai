@@ -126,6 +126,18 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+Release Date: NEXT_DATE
+
+* New: Take charge of your SEO: tell Plume when to write titles and descriptions, then review and tweak them on a card before they go anywhere.
+* New: Enjoy your post as it comes to life word by word, and press Stop at any point to save what Plume has written so far as a draft.
+* New: Make Plume your own from day one: your home screen now shows what to do next, ticks off set-up steps as you go and keeps your favourite tools one click away.
+* New: Decide exactly what Plume may do on your site: set each kind of change to Never, Always ask or Approve all, and grant a standing permission straight from the approval card.
+* New: Fill your content calendar in one click: Plume suggests topics for every empty day in the coming two weeks, and opens any idea in the Post Generator with the date already set.
+* New: Keep your schedule flexible: drag a post to another day on the calendar, adjust its date and time, send it back to drafts, or publish a missed post straight away.
+* New: Discover your whole content schedule at a glance: see scheduled, published and draft posts by day, spot any that missed their publish time, and start a new post for any free day.
+* Fix: Ask Plume to edit a post and see the proposed changes ready for your review.
+
 = 2.4.0 =
 
 **New features**

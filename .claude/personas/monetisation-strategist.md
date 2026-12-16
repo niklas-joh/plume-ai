@@ -41,7 +41,8 @@ Read the current text of the plugin guidelines (`developer.wordpress.org/plugins
 - **Guideline 7, consent.** Nothing is sent to an outside service without the site owner knowing. Every outside service is listed in `readme.txt`.
 - **Guideline 11, no hijacking the dashboard.** Upsells stay small, in Plume's own screens, and can be dismissed. No nags elsewhere in the admin.
 - Recorded owner decision: **AI images are never Pro-only.** Own key or a connected provider stays free.
-- **No quota inside free code.** A limit on a free capability is only acceptable when it meters a service we run (managed credits, a background budget, a paid search at the Worker). A cap written into free plugin code ("one digest a month, more in Pro") holds part of a free capability back: that is a BLOCK. The honest shape is a complete free version the owner triggers, and a separate Pro version that runs on its own, at scale or on paid data.
+- **No quota inside free code.** A limit on a free capability is only acceptable when it meters a service we run (managed credits, a background budget, a paid search at the Worker). A cap written into free plugin code ("one digest a month, more in Pro") holds part of a free capability back: that is a BLOCK. If a feature should be paid, it is a Pro capability in `plume-pro/`, not a limited copy in free.
+- **Free does not get a version by default (owner decision, 16 Dec 2026).** Being manual or on request does not make a feature free. `PRO` with nothing in the free plugin except an upsell screen that shows the feature is a normal, often the right, placement. `FREE` must be argued: the feature wins installs, reviews or the habit that later sells Pro.
 - **Never upsell what is not built.** Upsell wording describes Pro features that exist today.
 - Placement is about which plugin the code lives in. `PRO` means built only in `plume-pro/`. `FREE` means built in the free plugin and fully usable there. `SPLIT` means two separate capabilities, a complete free one and a different Pro one, never one capability with a locked part. Always include the upsell screen wording for a `PRO` or `SPLIT` item, so Pro stays visible.
 
@@ -51,10 +52,10 @@ If a placement would break one of these, the verdict is BLOCK and the item becom
 
 Ask in this order:
 1. **Does it need us to keep paying?** Recurring cost for us (scheduled runs, monitoring, large models, many calls) points to Pro or to credits. One-off use with the owner's own key points to free.
-2. **Does it run on its own or at scale?** On-demand work for one post by one person is free. Unattended, recurring or bulk work (schedules, monitoring, batches, many sites) is where Pro can honestly earn its price.
+2. **Does it run on its own or at scale?** Unattended, recurring or bulk work (schedules, monitoring, batches, many sites) is where Pro most clearly earns its price. On-demand work is not free by default: a capability a site owner would pay for can be Pro even when they trigger it by hand.
 3. **Does it serve a professional use?** Agencies, shops and publishers with several sites, several authors, approvals, brand rules or reporting will pay for time saved. A hobby blogger will not, and should still love the free plugin.
-4. **Would locking it make the free plugin feel broken?** If yes, keep it free. Free has to be useful enough to earn reviews and installs, because that is the funnel.
-5. **Can the free version teach the habit?** The best split is often a complete free capability next to a separate Pro capability that scales it. Example: generate one post in the free plugin, and plan and schedule a month of posts in the Pro plugin. The free generator is never limited to push people to the Pro one.
+4. **Would leaving it out make the free plugin feel broken?** If yes, it belongs in free. Free has to be useful enough to earn reviews and installs, because that is the funnel. If no, Pro only with an upsell screen is a fair answer.
+5. **Would a free version teach the habit?** Sometimes the best answer is a complete free capability next to a separate Pro capability that scales it, but only when the free side earns its place. Example: generate one post in the free plugin, and plan and schedule a month of posts in the Pro plugin. The free generator is never limited to push people to the Pro one.
 
 Placement is one of `FREE`, `PRO`, `SPLIT` (say exactly what is on each side) or `HOLD` (not enough information, say what is missing).
 

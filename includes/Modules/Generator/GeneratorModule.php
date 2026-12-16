@@ -341,20 +341,7 @@ class GeneratorModule {
 			}
 		}
 
-		$length_map = [
-			'short'  => '300–500',
-			'medium' => '600–900',
-			'long'   => '1200–1800',
-		];
-		$word_count = $length_map[ $length ] ?? '600–900';
-
-		$prompt = "Write a complete blog post with the following specifications:\n\n"
-			. "Title: {$title}\n"
-			. ( $keywords ? "Keywords to include: {$keywords}\n" : '' )
-			. "Tone: {$tone}\n"
-			. "Length: approximately {$word_count} words\n\n"
-			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
-			. 'Return only the post body — no title, no preamble, no code fence around the post.';
+		$prompt = self::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length );
 
 		$factory  = new ProviderFactory( new ProviderSettings() );
 		$provider = $factory->make_default();
@@ -386,6 +373,35 @@ class GeneratorModule {
 			'provider' => $provider,
 			'request'  => $req,
 		];
+	}
+
+	/**
+	 * The instruction that asks the provider to write a post.
+	 *
+	 * Public so the weekly briefing skill writes its post with the same words the Generator uses.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title    Post title.
+	 * @param string $keywords Keywords to include, or ''.
+	 * @param string $tone     Tone of voice.
+	 * @param string $length   short, medium or long. Anything else is medium.
+	 * @return string
+	 */
+	public static function build_prompt( string $title, string $keywords, string $tone, string $length ): string {
+		$length_map = [
+			'short'  => '300–500',
+			'medium' => '600–900',
+			'long'   => '1200–1800',
+		];
+		$word_count = $length_map[ $length ] ?? '600–900';
+
+		return "Write a complete blog post with the following specifications:\n\n"
+			. "Title: {$title}\n"
+			. ( '' !== $keywords ? "Keywords to include: {$keywords}\n" : '' )
+			. "Tone: {$tone}\n"
+			. "Length: approximately {$word_count} words\n\n"
+			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
+			. 'Return only the post body — no title, no preamble, no code fence around the post.';
 	}
 
 	/**

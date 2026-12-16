@@ -123,13 +123,13 @@ class CalendarSuggestionsRestTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Call the private day finder, so the booking rules are tested without a provider.
+	 * Call the day finder, so the booking rules are tested without a provider.
 	 *
 	 * @param string $from First day of the window.
 	 * @return string[]
 	 */
 	private function occupied( string $from ): array {
-		$method = new \ReflectionMethod( \Plume\Content\CalendarSuggestionsRestController::class, 'occupied_days' );
+		$method = new \ReflectionMethod( \Plume\Content\SiteCalendar::class, 'occupied_days' );
 		return $method->invoke( null, self::$editor_user_id, $from );
 	}
 
@@ -232,7 +232,7 @@ class CalendarSuggestionsRestTest extends IntegrationTestCase {
 		$this->post_at( $own . ' 10:00:00', [ 'post_status' => 'future', 'post_author' => $author ] );
 
 		wp_set_current_user( $author );
-		$method = new \ReflectionMethod( \Plume\Content\CalendarSuggestionsRestController::class, 'occupied_days' );
+		$method = new \ReflectionMethod( \Plume\Content\SiteCalendar::class, 'occupied_days' );
 		$taken  = $method->invoke( null, $author, gmdate( 'Y-m-d', strtotime( '+1 day' ) ) );
 
 		$this->assertNotContains( $date, $taken );

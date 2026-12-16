@@ -35,6 +35,27 @@ final class RunPresenter {
 	public const MAX_LINKS = 5;
 
 	/**
+	 * Most characters for a skill label or owner display name shown in the list.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_LABEL_CHARS = 60;
+
+	/**
+	 * Most characters for a run summary shown in the list.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_RUN_SUMMARY_CHARS = 240;
+
+	/**
+	 * Most characters for an applied-proposal summary shown as a link label.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_LINK_SUMMARY_CHARS = 120;
+
+	/**
 	 * Looks up when a run's next step is due. Receives the run id; returns a Unix time, true or false.
 	 *
 	 * @var callable
@@ -105,7 +126,7 @@ final class RunPresenter {
 		return [
 			'id'          => (int) $row['id'],
 			'skill'       => (string) $row['skill'],
-			'label'       => \wp_html_excerpt( ProposalPresenter::skill_label( (string) $row['skill'] ), 60, '…' ),
+			'label'       => \wp_html_excerpt( ProposalPresenter::skill_label( (string) $row['skill'] ), self::MAX_LABEL_CHARS, '…' ),
 			'ownerName'   => $this->owner_name( (int) $row['user_id'], $viewer ),
 			'status'      => (string) $row['status'],
 			'triggerType' => (string) $row['trigger_type'],
@@ -117,7 +138,7 @@ final class RunPresenter {
 			'steps'       => (int) $row['steps'],
 			'spent'       => (int) $row['spent'],
 			'budget'      => (int) $row['budget'],
-			'summary'     => $this->text( (string) $row['summary'], 240 ),
+			'summary'     => $this->text( (string) $row['summary'], self::MAX_RUN_SUMMARY_CHARS ),
 			'outcome'     => $history ? self::outcome( (string) $row['status'], $tally['counts'] ?? [] ) : '',
 			'errors'      => $history ? $this->errors( $row, $tally ) : [],
 			'links'       => array_slice( $links, 0, self::MAX_LINKS ),
@@ -253,7 +274,7 @@ final class RunPresenter {
 			}
 			$links[] = [
 				'proposalId' => (int) $proposal['id'],
-				'summary'    => $this->text( (string) $proposal['summary'], 120 ),
+				'summary'    => $this->text( (string) $proposal['summary'], self::MAX_LINK_SUMMARY_CHARS ),
 				'url'        => $url,
 			];
 		}
@@ -273,7 +294,7 @@ final class RunPresenter {
 			return '';
 		}
 		$user = \get_userdata( $owner );
-		return false === $user ? '' : $this->text( (string) $user->display_name, 60 );
+		return false === $user ? '' : $this->text( (string) $user->display_name, self::MAX_LABEL_CHARS );
 	}
 
 	/**

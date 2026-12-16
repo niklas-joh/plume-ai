@@ -114,6 +114,13 @@ class RunStore {
 	public const MAX_PROPOSAL_CHARS = 200000;
 
 	/**
+	 * Most applied proposals returned for a page of runs, so the result set stays bounded.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_APPLIED_LINKS = 200;
+
+	/**
 	 * Add a queued run.
 	 *
 	 * @since NEXT_VERSION
@@ -488,7 +495,7 @@ class RunStore {
 		if ( '' === $list ) {
 			return [];
 		}
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, run_id, summary, result FROM %i WHERE status = %s AND run_id IN ({$list}) ORDER BY id ASC LIMIT 200", Schema::table( 'proposals' ), self::PROPOSAL_APPLIED ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, run_id, summary, result FROM %i WHERE status = %s AND run_id IN ({$list}) ORDER BY id ASC LIMIT %d", Schema::table( 'proposals' ), self::PROPOSAL_APPLIED, self::MAX_APPLIED_LINKS ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
 
 		return array_map(
 			static function ( array $row ): array {

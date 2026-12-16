@@ -50,7 +50,15 @@ class AdminMenu {
 		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
 		// Where background runs are seen and proposals wait for a decision. Listed once something can produce them.
 		if ( \Plume\Runs\Inbox::listed() ) {
-			add_submenu_page( 'plume', __( 'Activity', 'plume' ), self::activity_menu_title( user_can( get_current_user_id(), 'edit_posts' ) ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0 ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
+			$uid = get_current_user_id();
+			add_submenu_page(
+				'plume',
+				__( 'Activity', 'plume' ),
+				self::activity_menu_title( user_can( $uid, 'edit_posts' ) ? \Plume\Runs\Inbox::waiting_count( $uid ) : 0 ),
+				'edit_posts',
+				'plume-activity',
+				[ ActivityPage::class, 'render' ]
+			);
 		}
 		// A disabled module loads no assets or REST routes, so its screen is not listed.
 		if ( $modules->is_enabled( 'seo' ) ) {

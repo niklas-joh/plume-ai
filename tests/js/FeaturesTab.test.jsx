@@ -527,5 +527,19 @@ describe( 'FeaturesTab', () => {
 				tool_permissions: { create_post: 'never' },
 			} );
 		} );
+
+		it( 'shows a warning when write tools are disabled', async () => {
+			await act( async () => {
+				root.render(
+					<FeaturesTab
+						settings={ { tool_permissions: rows, enable_write_tools: false } }
+						saveSettings={ jest.fn() }
+					/>
+				);
+			} );
+			expect( container.textContent ).toContain(
+				'Changes by the assistant are switched off above, so your choices here have no effect.'
+			);
+		} );
 	} );
 } );

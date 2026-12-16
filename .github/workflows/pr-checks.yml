@@ -67,6 +67,7 @@ jobs:
               - '.wp-env.json'
               - '.github/scripts/pr-screenshots*'
               - '.github/actions/capture-screenshots/**'
+              - '.github/actions/setup-wp-env/**'
               - '.github/workflows/pr-checks.yml'
             proxy:
               - 'plume-proxy/**'
@@ -548,68 +549,11 @@ jobs:
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up the test site
+        uses: ./.github/actions/setup-wp-env
         with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
-        with:
-          php-version: '8.2'
-          tools: composer:v2
-          coverage: none
-
-      - name: Cache Composer deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Install npm dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      # The Playwright CDN download has been seen to stall indefinitely after
-      # completing (PR #721 burnt the full 6-hour job limit). Caching the
-      # browser binaries avoids the download entirely on most runs, and the
-      # step-level timeout makes any remaining stall fail fast.
-      #
-      # On a cache hit nothing else is installed: the ubuntu runner image already
-      # ships Chromium's shared libraries, and `playwright install-deps` would only
-      # add CJK/Thai/emoji fonts (for cross-machine screenshot parity) via apt, which
-      # stalled for over 5 minutes on 2026-11-10. These tests assert on DOM, not pixels.
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-
-      - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 5
-        run: npx playwright install --with-deps chromium
-
-      - name: Start wp-env
-        run: npx wp-env start
-
-      - name: Wait for WordPress
-        id: wp_ready
-        run: |
-          for i in {1..30}; do
-            if curl -fs http://localhost:8888 > /dev/null; then
-              echo "WordPress is up"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::WordPress did not start within 60s"
-          exit 1
+          tolerate-failures: 'false'
+          not-ready-message: WordPress did not start within 60s
 
       - name: Run Playwright tests
         env:
@@ -658,72 +602,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up the test site
+        id: site
+        uses: ./.github/actions/setup-wp-env
         with:
-          node-version: '24'
-          cache: 'npm'
-
-      # plume.php loads vendor/autoload.php unconditionally; without it the
-      # plugin fatals inside wp-env.
-      - name: Setup PHP
-        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
-        with:
-          php-version: '8.2'
-          tools: composer:v2
-          coverage: none
-
-      - name: Cache Composer deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Install npm dependencies
-        continue-on-error: true
-        run: npm ci --no-audit --no-fund
-
-      - name: Install Composer dependencies
-        continue-on-error: true
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      # Same cache key and install command as the e2e job, so the two share one
-      # browser cache.
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-
-      - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        timeout-minutes: 5
-        run: npx playwright install --with-deps chromium
-
-      - name: Start wp-env
-        continue-on-error: true
-        run: npx wp-env start
-
-      - name: Wait for WordPress
-        id: wp_ready
-        continue-on-error: true
-        run: |
-          for i in {1..30}; do
-            if curl -fs http://localhost:8888 > /dev/null; then
-              echo "WordPress is up"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::warning::WordPress did not start within 60s; no screenshots for this run."
-          exit 1
+          tolerate-failures: 'true'
+          not-ready-message: WordPress did not start within 60s; no screenshots for this run.
 
       - name: Capture PR screenshots (review aid)
         id: capture
-        if: ${{ !cancelled() && steps.wp_ready.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.site.outputs.wp-ready == 'success' }}
         continue-on-error: true
         timeout-minutes: 4
         uses: ./.github/actions/capture-screenshots

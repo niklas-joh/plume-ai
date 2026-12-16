@@ -1,0 +1,108 @@
+name: Set up the Plume test site
+description: >-
+  Installs Node, PHP, the npm and Composer dependencies and the Playwright
+  browser, then starts wp-env and waits for WordPress to answer. Shared by the
+  e2e and screenshot jobs (pr-checks.yml) and the baseline job
+  (pr-screenshots.yml), so the three cannot drift apart. The caller checks the
+  repository out first. With `tolerate-failures: true` no step can fail the
+  job (the review-aid jobs), and the `wp-ready` output says whether WordPress
+  came up; with the default `false` any failure fails the job.
+
+inputs:
+  tolerate-failures:
+    description: "'true' to let every step fail without failing the job."
+    required: false
+    default: 'false'
+  not-ready-message:
+    description: Text of the message printed when WordPress does not answer within 60 seconds.
+    required: false
+    default: WordPress did not start within 60s
+
+outputs:
+  wp-ready:
+    description: "Outcome of the wait for WordPress: 'success' when it is up."
+    value: ${{ steps.wp_ready.outcome }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+        cache: 'npm'
+
+    # plume.php loads vendor/autoload.php unconditionally; without it the
+    # plugin fatals inside wp-env.
+    - name: Setup PHP
+      uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+      with:
+        php-version: '8.2'
+        tools: composer:v2
+        coverage: none
+
+    - name: Cache Composer deps
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: vendor
+        key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+        restore-keys: ${{ runner.os }}-composer-
+
+    - name: Install npm dependencies
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - name: Install Composer dependencies
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      run: composer install --prefer-dist --no-interaction --no-progress
+
+    # The Playwright CDN download has been seen to stall indefinitely after
+    # completing (PR #721 burnt the full 6-hour job limit). Caching the
+    # browser binaries avoids the download entirely on most runs, and the
+    # five minute limit on the install makes any remaining stall fail fast.
+    #
+    # On a cache hit nothing else is installed: the ubuntu runner image already
+    # ships Chromium's shared libraries, and `playwright install-deps` would only
+    # add CJK/Thai/emoji fonts (for cross-machine screenshot parity) via apt, which
+    # stalled for over 5 minutes on 2026-11-10. The font set can still differ
+    # between a baseline and a PR run (a cache miss installs extra apt fonts);
+    # the fingerprint in the screenshot manifest lets the PR comment flag that.
+    - name: Cache Playwright browsers
+      id: playwright-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+    - name: Install Playwright browsers
+      if: steps.playwright-cache.outputs.cache-hit != 'true'
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      # A composite step has no timeout-minutes, so `timeout` does the same job.
+      run: timeout 300 npx playwright install --with-deps chromium
+
+    - name: Start wp-env
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      run: npx wp-env start
+
+    - name: Wait for WordPress
+      id: wp_ready
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      env:
+        # Via env, not interpolated into the script, so the text is never parsed as shell.
+        NOT_READY: ${{ inputs.not-ready-message }}
+        LEVEL: ${{ inputs.tolerate-failures == 'true' && 'warning' || 'error' }}
+      run: |
+        for i in {1..30}; do
+          if curl -fs http://localhost:8888 > /dev/null; then
+            echo "WordPress is up"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "::${LEVEL}::${NOT_READY}"
+        exit 1

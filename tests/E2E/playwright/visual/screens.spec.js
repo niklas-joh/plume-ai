@@ -3,8 +3,7 @@
  * PR screenshot capture — one test per screen in screens.json, run once per
  * viewport project (desktop, phone) that the screen lists (all, by default).
  * Each screen is its own test, so one broken screen never blocks the others;
- * the test title is the screen id,
- * which the publish script reads back from results.json.
+ * the test title is the screen id, which the publish script reads back from results.json.
  *
  * This is a review aid: it asserts only what is needed to know the screen is
  * in the intended state before the shot. Run: npm run test:e2e:screens

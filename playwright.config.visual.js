@@ -12,8 +12,8 @@ module.exports = defineConfig( {
 	timeout: 45_000,
 	// A retry would hide flakiness, and a missing shot is reported, not fatal.
 	retries: 0,
-	// The capture job has its own runner (it no longer follows the suite), so
-	// three workers fit. If shots start failing for time, go back to 2.
+	// Both the PR capture and baseline jobs use this config, each on its own
+	// runner, so three workers fit. If shots start failing for time, go back to 2.
 	workers: process.env.CI ? 3 : undefined,
 	fullyParallel: true,
 	forbidOnly: !! process.env.CI,

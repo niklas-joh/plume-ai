@@ -144,6 +144,7 @@ class Plugin {
 		\Plume\Admin\ActivationNotice::register();
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
+		\Plume\Admin\RegionUnsupportedNotice::register();
 		\Plume\Admin\CommandPalette::register();
 		\Plume\Admin\CalendarPage::register();
 		\Plume\Admin\HomePrefs::register();

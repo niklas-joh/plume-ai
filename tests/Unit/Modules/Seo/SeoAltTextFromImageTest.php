@@ -45,6 +45,8 @@ class SeoAltTextFromImageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
+		Functions\when( 'get_transient' )->justReturn( false );
 		global $wpdb;
 		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
 		$this->uploads = sys_get_temp_dir() . '/plume-alt-uploads-' . uniqid();

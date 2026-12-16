@@ -567,6 +567,25 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Passing an unknown or already-purged action id leaves every run row untouched.
+	 *
+	 * Action Scheduler returns an ActionScheduler_NullAction for an unknown id; its get_hook()
+	 * returns '' so on_action_died() bails before it touches any run. This locks that contract.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_on_action_died_with_unknown_id_touches_no_run(): void {
+		$this->skill( 'count', static fn(): StepResult => StepResult::done( 'x' ) );
+		$run_id = $this->engine->start( 'count', self::$editor_user_id, 10 );
+		$this->store->claim( $run_id );
+
+		$this->engine->on_action_died( 0 );
+
+		$this->assertSame( RunStore::RUNNING, $this->store->get( $run_id )['status'] );
+	}
+
+	/**
 	 * A step that dies is marked failed through Action Scheduler's own hook; other plugins' jobs are ignored.
 	 *
 	 * @since NEXT_VERSION

@@ -126,7 +126,7 @@ final class ContentLanguage {
 		 * @param int    $post_id Post the text is for; 0 when there is none.
 		 * @param string $feature Calling feature; `seo` for AI SEO, '' otherwise.
 		 */
-		return self::sanitise( (string) \apply_filters( self::FILTER, $locale, $post_id, $feature ), $site_locale );
+		return self::sanitise( (string) \apply_filters( self::FILTER, $locale, $post_id, $feature ), $site_locale ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- constant value is 'plume_content_locale'
 	}
 
 	/**
@@ -172,7 +172,7 @@ final class ContentLanguage {
 	 * @return bool
 	 */
 	private static function same_locale( string $a, string $b ): bool {
-		return self::comparable( $a ) === self::comparable( $b );
+		return self::locale_key( $a ) === self::locale_key( $b );
 	}
 
 	/**
@@ -182,7 +182,7 @@ final class ContentLanguage {
 	 * @param string $value Locale code, or something a filter returned instead.
 	 * @return string
 	 */
-	private static function comparable( string $value ): string {
+	private static function locale_key( string $value ): string {
 		$canonical = LanguageNames::normalise( $value );
 
 		return '' !== $canonical ? $canonical : trim( $value );

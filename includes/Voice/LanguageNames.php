@@ -88,7 +88,7 @@ final class LanguageNames {
 		'et' => 'Estonian',
 		'ee' => 'Ewe',
 		'fo' => 'Faroese',
-		'fj' => 'Fijjian',
+		'fj' => 'Fijian',
 		'fi' => 'Finnish',
 		'fr' => 'French',
 		'fy' => 'Western Frisian',
@@ -270,7 +270,6 @@ final class LanguageNames {
 		'nn_NO' => 'Norwegian Nynorsk',
 		'sr_RS' => 'Serbian',
 		'bs_BA' => 'Bosnian',
-		'hr'    => 'Croatian',
 	];
 
 	/**

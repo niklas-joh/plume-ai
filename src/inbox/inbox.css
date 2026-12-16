@@ -27,6 +27,7 @@
 }
 
 @media (min-width: 960px) {
+
 	.plume-inbox.has-panel {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
 		align-items: start;
@@ -127,6 +128,7 @@
 }
 
 @media (min-width: 783px) {
+
 	.plume-inbox__columns {
 		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
 	}

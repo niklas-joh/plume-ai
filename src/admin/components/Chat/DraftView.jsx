@@ -48,7 +48,7 @@ const STATUS_LABELS = {
  * @param {string}   props.title            Title to show or edit.
  * @param {string}   props.content          Post body (Markdown) to show or edit.
  * @param {string}   props.status           Chosen publication status.
- * @param {string}   props.scheduleAt       Chosen publish date and time (`2026-12-24T09:30`), site time.
+ * @param {string}   props.scheduledFor      Chosen publish date and time (`2026-12-24T09:30`), site time.
  * @param {boolean}  props.isEditing        Whether the title and body are editable.
  * @param {boolean}  props.canPublish       Whether the user may publish this post type.
  * @param {boolean}  props.canSchedule      Whether the user may schedule this post.
@@ -63,7 +63,7 @@ export default function DraftView( {
 	title,
 	content,
 	status,
-	scheduleAt,
+	scheduledFor,
 	isEditing,
 	canPublish,
 	canSchedule,
@@ -81,7 +81,7 @@ export default function DraftView( {
 					<>
 						<label
 							htmlFor="plume-draft-title"
-							className="plume-plan-card__field"
+							className="plume-draft__field"
 						>
 							<span>{ __( 'Title', 'plume' ) }</span>
 							<input
@@ -96,7 +96,7 @@ export default function DraftView( {
 						</label>
 						<label
 							htmlFor="plume-draft-content"
-							className="plume-plan-card__field plume-draft__field--grow"
+							className="plume-draft__field plume-draft__field--grow"
 						>
 							<span>{ __( 'Content', 'plume' ) }</span>
 							<textarea
@@ -141,7 +141,7 @@ export default function DraftView( {
 			<div className="plume-draft__settings">
 				<label
 					htmlFor="plume-draft-status"
-					className="plume-plan-card__field plume-plan-card__field--inline"
+					className="plume-draft__field plume-draft__field--inline"
 				>
 					<span>{ __( 'Status', 'plume' ) }</span>
 					<select
@@ -171,14 +171,14 @@ export default function DraftView( {
 				{ status === 'future' && (
 					<label
 						htmlFor="plume-draft-schedule"
-						className="plume-plan-card__field plume-plan-card__field--inline"
+						className="plume-draft__field plume-draft__field--inline"
 					>
 						<span>{ __( 'Publish on', 'plume' ) }</span>
 						<input
 							id="plume-draft-schedule"
 							required
 							type="datetime-local"
-							value={ scheduleAt }
+							value={ scheduledFor }
 							onChange={ ( e ) =>
 								onScheduleChange( e.target.value )
 							}

@@ -100,7 +100,7 @@ export default function ReviewDrawer( {
 	);
 	// A schedule is only ever chosen here, by the signed-in user, in the site's
 	// time zone (2026-12-24T09:30). The server checks the time and the permission.
-	const [ scheduleAt, setScheduleAt ] = useState( '' );
+	const [ scheduledFor, setScheduledFor ] = useState( '' );
 	const [ isEditingDraft, setIsEditingDraft ] = useState( false );
 	const [ isApplying, setIsApplying ] = useState( false );
 	const scheduling = isCreate && draftStatus === 'future';
@@ -137,7 +137,7 @@ export default function ReviewDrawer( {
 		setDraftTitle( currentPlan.title ?? '' );
 		setDraftContent( currentPlan.content ?? currentPlan.outline ?? '' );
 		setDraftStatus( currentPlan.post_status || 'draft' );
-		setScheduleAt( '' );
+		setScheduledFor( '' );
 		setIsEditingDraft( false );
 	}, [ currentPlan.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -326,7 +326,7 @@ export default function ReviewDrawer( {
 				title: draftTitle,
 				content: draftContent,
 				status: draftStatus,
-				post_date: scheduling ? scheduleAt : undefined,
+				post_date: scheduling ? scheduledFor : undefined,
 			} ),
 			...( alwaysAllow && { always_allow: true } ),
 		};
@@ -346,7 +346,7 @@ export default function ReviewDrawer( {
 				postId: res.post_id,
 				planType: isCreate ? 'create' : 'update',
 				postType: currentPlan.post_type ?? 'post',
-				scheduledFor: res.status === 'future' ? scheduleAt : '',
+				scheduledFor: res.status === 'future' ? scheduledFor : '',
 				// Only say so when the server confirms it changed the list.
 				allowedAlways: alwaysAllow && !! res.permissions,
 			} );
@@ -449,7 +449,7 @@ export default function ReviewDrawer( {
 		? __( 'Create post', 'plume' )
 		: __( 'Apply update', 'plume' );
 	// A schedule needs a date, and a double click must not approve twice.
-	const applyBlocked = isApplying || ( scheduling && ! scheduleAt );
+	const applyBlocked = isApplying || ( scheduling && ! scheduledFor );
 	// Cancelling while a request is in flight could discard a plan that is
 	// being applied, or the revised plan on its way.
 	const busy = isApplying || drawerState === 'loading';
@@ -652,14 +652,14 @@ export default function ReviewDrawer( {
 							title={ draftTitle }
 							content={ draftContent }
 							status={ draftStatus }
-							scheduleAt={ scheduleAt }
+							scheduledFor={ scheduledFor }
 							isEditing={ isEditingDraft }
 							canPublish={ canPublish }
 							canSchedule={ canPublish }
 							onTitleChange={ setDraftTitle }
 							onContentChange={ setDraftContent }
 							onStatusChange={ setDraftStatus }
-							onScheduleChange={ setScheduleAt }
+							onScheduleChange={ setScheduledFor }
 						/>
 					) : (
 						<div className="plume-review-drawer__body">

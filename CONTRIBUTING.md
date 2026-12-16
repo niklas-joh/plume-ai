@@ -26,8 +26,8 @@ pull requests that touch the same screen no longer conflict in files nobody wrot
 - After cloning, and after pulling changes to `src/`, run `npm run build`. Use `npm start` to rebuild as you edit.
 - Until you build, the plugin still loads but its admin screens have no scripts or styles.
 - The one hand-written file in `assets/`, `assets/admin/plume-admin-widgets.css`, is still committed.
-- CI builds the bundles before the end-to-end tests and the WordPress.org zip check. `release.yml` and
-  `freemius-upload.yml` build them when they package a release, so the shipped zips always match `src/`.
+- CI builds the bundles before the end-to-end tests and the WordPress.org zip check. `release.yml` builds
+  them when it packages a release, so the WordPress.org zip always matches `src/`, and the zip check fails if a bundle is missing.
 
 > `npm install` also installs the pre-commit and pre-push git hooks automatically via the `prepare` script.
 

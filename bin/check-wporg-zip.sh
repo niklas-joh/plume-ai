@@ -5,7 +5,7 @@
 #
 # The free plugin on WordPress.org must never ship Pro code or the Freemius SDK.
 # The compiled bundles in assets/ are build output and are not committed, so a zip made
-# without `npm run build` would ship admin screens that load nothing. Check 3 catches that.
+# without `npm run build` would ship admin screens that load nothing. Check 0 catches that.
 # Needs only unzip and grep, so it runs unchanged in CI and in release.yml.
 set -euo pipefail
 
@@ -17,13 +17,18 @@ fi
 
 FAILED=0
 
-# 0. The compiled admin bundle must be in the zip (see the note above).
+# 0. Every compiled bundle must be in the zip, at the plugin root (see the note above). These are
+# the entry points in webpack.config.js, so add a new one here too.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for REQUIRED in assets/admin/index.js assets/admin/index.asset.php; do
-    if ! grep -qE "(^|/)${REQUIRED//./\\.}\$" <<< "$ZIP_LIST"; then
-        echo "check-wporg-zip: ${REQUIRED} is missing. Run 'npm run build' before packaging." >&2
-        FAILED=1
-    fi
+for ENTRY in admin editor generator usage seo images calendar inbox commands; do
+    for FILE in index.js index.asset.php; do
+        REQUIRED="assets/${ENTRY}/${FILE}"
+        PATTERN="^[^/]+/${REQUIRED//./\\.}\$"
+        if ! grep -qE "$PATTERN" <<< "$ZIP_LIST"; then
+            echo "check-wporg-zip: ${REQUIRED} is missing. Run 'npm run build' before packaging." >&2
+            FAILED=1
+        fi
+    done
 done
 
 # 1. Paths that must never be in the zip.

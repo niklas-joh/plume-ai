@@ -4,7 +4,7 @@ dist/
 dist-pro/
 # Compiled admin bundles (npm run build writes them; wp-scripts cleans the folder first).
 # Only the hand-written widgets stylesheet in assets/admin/ is source. Releases build the
-# bundles in CI (release.yml, freemius-upload.yml), so they never need committing.
+# bundles in CI before packaging the release (release.yml), so they never need committing.
 /assets/**
 !/assets/admin/
 !/assets/admin/plume-admin-widgets.css

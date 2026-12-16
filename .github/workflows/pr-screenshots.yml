@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'assets/admin/plume-admin-widgets.css'
       - 'includes/**'
       - 'plume.php'
       - 'composer.lock'

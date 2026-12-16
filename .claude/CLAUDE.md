@@ -15,8 +15,8 @@ npm run build # compiles src/ into assets/
 
 The compiled `assets/` bundles are build output and are **not committed** (`.gitignore`), so they
 never cause merge conflicts. Run `npm run build` after a fresh clone or after pulling changes to
-`src/`. CI builds them before the end-to-end tests, and `release.yml` and `freemius-upload.yml`
-build them when they package a release. Never `git add -f` a bundle. The one hand-written file in
+`src/`. CI builds them before the end-to-end tests, and `release.yml` builds them when it packages
+a release (`bin/check-wporg-zip.sh` fails the zip if one is missing). Never `git add -f` a bundle. The one hand-written file in
 `assets/`, `assets/admin/plume-admin-widgets.css`, stays committed.
 
 ### Cloud sessions: PHP tools and tests

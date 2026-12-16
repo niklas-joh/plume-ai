@@ -165,7 +165,7 @@ class TierStatusPage {
 					<?php if ( 'free' === $tier ) : ?>
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Plume Pro is a separate plugin that you install next to Plume AI. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider.', 'plume' ); ?></p>
+						<p><?php esc_html_e( 'Plume Pro is a separate plugin that you install next to Plume AI. It gives your site a larger monthly allowance on the Plume managed service. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider.', 'plume' ); ?></p>
 						<div class="plume-upgrade-actions">
 							<?php if ( ProCheckout::is_enabled() ) : ?>
 							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button button-primary">

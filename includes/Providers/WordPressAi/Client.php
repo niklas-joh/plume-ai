@@ -344,7 +344,7 @@ final class Client {
 			);
 		}
 
-		if ( $text && in_array( $status, [ 401, 403 ], true ) ) {
+		if ( $is_text && in_array( $status, [ 401, 403 ], true ) ) {
 			// Plume-written and specific: "try again" is wrong advice for a refused key.
 			return self::failure(
 				__( 'The AI provider connected in WordPress refused the request. Check its key under Settings → Connectors in WordPress.', 'plume' ),

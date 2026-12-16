@@ -383,8 +383,9 @@ final class WeeklyBriefing implements StepHandler {
 	/**
 	 * Whether an older run of this skill is running or part way through, so two cannot both call the provider.
 	 *
-	 * Runs waiting for their Monday (queued, started by the schedule, no step taken) do not count. When two
-	 * runs start together the newer one stops, so exactly one goes on.
+	 * Runs waiting for their Monday (queued, started by the schedule, no step taken) do not count. A run that
+	 * has taken a step always counts. When two runs are both at their first step the newer one stops, so exactly
+	 * one goes on.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $run_id This run.
@@ -392,8 +393,16 @@ final class WeeklyBriefing implements StepHandler {
 	 */
 	private function earlier_run_in_progress( int $run_id ): bool {
 		foreach ( ( $this->store ??= new RunStore() )->skill_runs( self::SLUG, [ RunStore::QUEUED, RunStore::RUNNING ] ) as $other ) {
+			if ( $other['id'] === $run_id ) {
+				continue;
+			}
 			$waiting = 'schedule' === $other['trigger_type'] && 0 === $other['steps'] && RunStore::QUEUED === $other['status'];
-			if ( $other['id'] < $run_id && ! $waiting ) {
+			if ( $waiting ) {
+				continue;
+			}
+			// A run that has taken a step is past this check and may be calling the provider, whatever its id.
+			// Two runs still at their first step settle it by id, so exactly one goes on.
+			if ( $other['steps'] > 0 || $other['id'] < $run_id ) {
 				return true;
 			}
 		}

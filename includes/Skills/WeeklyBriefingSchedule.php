@@ -231,8 +231,8 @@ final class WeeklyBriefingSchedule {
 			return new \WP_Error( 'weekly_briefing_busy', \__( 'A briefing is already being prepared. Please wait for it to finish.', 'plume' ) );
 		}
 
-		// One press at a time. add_option() fails when the row exists, so two racing requests cannot both start a run,
-		// and a quick second press after a failed run cannot spend on the person's own key again.
+		// A rate limit, not a strict lock: it stops a quick second press, including after a failed run, from spending on
+		// the person's own key again. The check at the start of a run's first step is the backstop for two racing presses.
 		if ( ! $this->take_lock() ) {
 			return new \WP_Error( 'weekly_briefing_busy', \__( 'A briefing was only just started. Please wait a couple of minutes before starting another.', 'plume' ) );
 		}

@@ -338,7 +338,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$run = $this->finish( $first );
 
 		$this->assertCount( 1, $this->store->proposals( $first ), 'the paid post is saved' );
-		$this->assertNotSame( 'failed', $run['status'] );
+		$this->assertSame( 'done', $run['status'] );
 		$this->assertFalse( $this->schedule->enabled() );
 		$this->assertSame( [], $this->upcoming(), 'next Monday is not queued' );
 		$this->assertStringContainsString( 'switched off because your AI provider reported a charge', $run['summary'] );
@@ -361,6 +361,25 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$this->assertSame( 'done', $run['status'] );
 		$this->assertStringContainsString( 'Another briefing is already being prepared', $run['summary'] );
 		$this->assertCount( 0, $this->store->proposals( $newer ) );
+	}
+
+	/**
+	 * A Monday run that falls due while a manual run is between steps stops, whatever their ids.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_monday_run_stops_while_a_manual_run_is_between_steps(): void {
+		$this->schedule->enable( $this->admin );
+		$monday = $this->upcoming()[0];
+		$manual = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+		$this->engine->run_step( $manual );
+		$this->provider->calls = [];
+
+		$run = $this->finish( $monday );
+
+		$this->assertStringContainsString( 'Another briefing is already being prepared', $run['summary'] );
+		$this->assertSame( [], $this->provider->calls );
 	}
 
 	/**

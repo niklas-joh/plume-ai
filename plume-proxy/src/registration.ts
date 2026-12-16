@@ -5,6 +5,7 @@ import { generateToken } from './auth';
 import {
 	buildRegisterDataPoint,
 	recordMetric,
+	requestCountry,
 	statsOptedOut,
 	siteKeyFromUrl,
 	type RegisterMetric,
@@ -211,7 +212,11 @@ export async function handleRegistration(
 			return;
 		}
 		recordMetric( env, () =>
-			buildRegisterDataPoint( { ...m, startedAt } )
+			buildRegisterDataPoint( {
+				...m,
+				startedAt,
+				country: requestCountry( request ),
+			} )
 		);
 	};
 

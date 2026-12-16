@@ -14,6 +14,8 @@ class GeminiProviderTest extends TestCase {
 	protected function setUp(): void    {
 		parent::setUp();
 		Monkey\setUp();
+		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
 	}
 	protected function tearDown(): void { Monkey\tearDown(); parent::tearDown(); }

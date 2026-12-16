@@ -61,6 +61,10 @@ delete_transient( 'plume_usage_breakdown_last' );
 // failed messages.meta upgrade waits to retry.
 delete_transient( 'plume_db_upgrade_retry' );
 
+// RegionRefusal::TRANSIENT (literal: the plugin autoloader is not loaded here), set while the
+// managed service has refused the site's region.
+delete_transient( 'plume_region_unsupported' );
+
 // The plume_% delete below also removes plume_telemetry_consent, plume_install_id,
 // the plume_telemetry_state queue and plume_activated_at.
 // Delete options — no WP helper exists for bulk LIKE-pattern option removal; value is escaped via esc_like().

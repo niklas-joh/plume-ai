@@ -6,39 +6,26 @@
 // Run: npx playwright test tests/E2E/playwright/p1-activation.spec.js
 
 const { test, expect } = require( '@playwright/test' );
-
-// ---------------------------------------------------------------------------
-// Shared helper — log in as the test admin (nj_agent).
-// ---------------------------------------------------------------------------
-async function loginAsAdmin( page ) {
-	await page.goto( '/wp-login.php' );
-	// Wait for the form to be fully interactive before filling.
-	await page.waitForSelector( '#user_login', { state: 'visible' } );
-	await page.fill( '#user_login', 'nj_agent' );
-	await page.fill( '#user_pass', 'C8IcqAWJu8F3dOw6E4ndWhIe' );
-	await page.click( '#wp-submit' );
-	// Wait for the dashboard to load.
-	await page.waitForURL( '**/wp-admin/**' );
-}
+const { wpLogin } = require( './helpers/login' );
 
 // ---------------------------------------------------------------------------
 
 test.describe( 'P1 — Plugin activation', () => {
 
 	test( 'Admin menu item "Plume" appears after activation', async ( { page } ) => {
-		await loginAsAdmin( page );
+		await wpLogin( page );
 		await page.goto( '/wp-admin/' );
 		await expect( page.locator( '#adminmenu' ) ).toContainText( 'Plume' );
 	} );
 
 	test( 'Chat page renders the React mount point (#plume-chat)', async ( { page } ) => {
-		await loginAsAdmin( page );
+		await wpLogin( page );
 		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
 		await expect( page.locator( '#plume-chat' ) ).toBeAttached();
 	} );
 
 	test( 'Plugin page loads without PHP fatal errors', async ( { page } ) => {
-		await loginAsAdmin( page );
+		await wpLogin( page );
 		await page.goto( '/wp-admin/admin.php?page=plume' );
 		await expect( page ).not.toHaveTitle( /Fatal error/i );
 		// Also confirm the page title is not a generic WordPress error.

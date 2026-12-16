@@ -20,6 +20,7 @@ const fs = require( 'fs' );
 const path = require( 'path' );
 const { execFileSync } = require( 'child_process' );
 const { chromium } = require( '@playwright/test' );
+const { wpLogin } = require( '../helpers/login' );
 
 const OUT = path.resolve( __dirname, '../../../../.artifacts/screenshots/ci' );
 const DEFAULT_PASS = 'C8IcqAWJu8F3dOw6E4ndWhIe'; // Same test-only value as global-setup.js.
@@ -115,11 +116,7 @@ async function visualSetup( config ) {
 	const browser = await chromium.launch();
 	try {
 		const page = await browser.newPage( { baseURL } );
-		await page.goto( '/wp-login.php' );
-		await page.fill( '#user_login', user );
-		await page.fill( '#user_pass', pass );
-		await page.click( '#wp-submit' );
-		await page.waitForURL( '**/wp-admin/**' );
+		await wpLogin( page, { user, pass } );
 		await page
 			.context()
 			.storageState( { path: path.join( OUT, '.auth.json' ) } );

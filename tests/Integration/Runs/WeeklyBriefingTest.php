@@ -62,7 +62,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 	 *
 	 * @var FakeTextFactory
 	 */
-	private FakeTextFactory $factory;
+	private FakeTextFactory $text_factory;
 
 	/**
 	 * The administrator the briefing acts as.
@@ -84,9 +84,9 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$this->engine             = new RunEngine( $this->store );
 		$this->schedule           = new WeeklyBriefingSchedule( $this->store, $this->engine );
 		$this->provider           = new FakeTextProvider( 'ollama' );
-		$this->factory            = new FakeTextFactory( new ProviderSettings() );
-		$this->factory->provider  = $this->provider;
-		$skill                    = new WeeklyBriefing( $this->factory, new ProviderSettings(), $this->store, $this->schedule );
+		$this->text_factory            = new FakeTextFactory( new ProviderSettings() );
+		$this->text_factory->provider  = $this->provider;
+		$skill                    = new WeeklyBriefing( $this->text_factory, new ProviderSettings(), $this->store, $this->schedule );
 		$this->admin              = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => $handlers + [ WeeklyBriefing::SLUG => $skill ] );
 		wp_set_current_user( $this->admin );
@@ -252,14 +252,14 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 	 */
 	public function test_the_managed_route_is_skipped_without_a_call(): void {
 		$this->schedule->enable( $this->admin );
-		$this->factory->provider = new FakeTextProvider( 'claude' );
+		$this->text_factory->provider = new FakeTextProvider( 'claude' );
 		$first                   = $this->upcoming()[0];
 
 		$run = $this->finish( $first );
 
 		$this->assertSame( 'done', $run['status'] );
 		$this->assertStringContainsString( WeeklyBriefing::no_provider_message(), $run['summary'] );
-		$this->assertSame( [], $this->factory->provider->calls );
+		$this->assertSame( [], $this->text_factory->provider->calls );
 		$this->assertCount( 0, $this->store->proposals( $first ) );
 		$this->assertCount( 1, $this->upcoming(), 'a skipped week does not end the chain' );
 	}
@@ -272,7 +272,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 	 */
 	public function test_a_missing_key_is_the_same_skip(): void {
 		$this->schedule->enable( $this->admin );
-		$this->factory->key_missing = true;
+		$this->text_factory->key_missing = true;
 
 		$run = $this->finish( $this->upcoming()[0] );
 

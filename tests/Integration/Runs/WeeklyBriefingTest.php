@@ -80,15 +80,16 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		Schema::create_tables();
-		$this->store              = new RunStore();
-		$this->engine             = new RunEngine( $this->store );
-		$this->schedule           = new WeeklyBriefingSchedule( $this->store, $this->engine );
-		$this->provider           = new FakeTextProvider( 'ollama' );
-		$this->text_factory            = new FakeTextFactory( new ProviderSettings() );
-		$this->text_factory->provider  = $this->provider;
-		$skill                    = new WeeklyBriefing( $this->text_factory, new ProviderSettings(), $this->store, $this->schedule );
-		$this->admin              = self::factory()->user->create( [ 'role' => 'administrator' ] );
-		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => $handlers + [ WeeklyBriefing::SLUG => $skill ] );
+		$this->store                  = new RunStore();
+		$this->engine                 = new RunEngine( $this->store );
+		$this->schedule               = new WeeklyBriefingSchedule( $this->store, $this->engine );
+		$this->provider               = new FakeTextProvider( 'ollama' );
+		$this->text_factory           = new FakeTextFactory( new ProviderSettings() );
+		$this->text_factory->provider = $this->provider;
+		$skill                        = new WeeklyBriefing( $this->text_factory, new ProviderSettings(), $this->store, $this->schedule );
+		$this->admin                  = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		// Ours goes first in the union, so it wins over the one the plugin registers on load.
+		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => [ WeeklyBriefing::SLUG => $skill ] + $handlers );
 		wp_set_current_user( $this->admin );
 	}
 

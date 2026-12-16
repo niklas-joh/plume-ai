@@ -1219,6 +1219,22 @@ test( 'faint edge: a strong edge that moves half a pixel is changed', () => {
 	assert.equal( pixelDiff( a, b ), true );
 } );
 
+test( 'faint edge: a faint balanced change at the very corner of the image is changed', () => {
+	// +30 and -30 blocks three pixels apart (one cluster that nets to zero). The
+	// averaging window is cut off at the corner, so it is averaged over the
+	// pixels that exist: 120 over 9 pixels is 13, above the limit of 12.
+	const grey = ( x, y, shift ) => {
+		const v =
+			100 +
+			( y < 2 && x < 2 ? shift : 0 ) -
+			( y < 2 && x >= 4 && x < 6 ? shift : 0 );
+		return [ v, v, v ];
+	};
+	const a = decodePng( encodePng( 60, 60, () => [ 100, 100, 100 ] ) );
+	const b = decodePng( encodePng( 60, 60, ( x, y ) => grey( x, y, 30 ) ) );
+	assert.equal( pixelDiff( a, b ), true );
+} );
+
 test( 'faint edge: a faint icon swapped for a different shape is changed', () => {
 	const cross = ( x, y ) =>
 		( Math.abs( x - 40 ) <= 1.5 && Math.abs( y - 40 ) <= 10 ) ||

@@ -513,12 +513,14 @@ function isFaintEdge( a, b, box ) {
 		}
 	}
 	// The mean of a window is the window of the mean, so averaging the signed
-	// change is the same as comparing two blurred copies.
-	const window = ( 2 * EDGE_BLUR_RADIUS + 1 ) ** 2;
+	// change is the same as comparing two blurred copies. At the image border
+	// the window is cut off, and the mean is taken over the pixels that exist
+	// (dividing by the full window would understate a change at the border).
 	for ( let y = box.y0; y <= box.y1; y++ ) {
 		for ( let x = box.x0; x <= box.x1; x++ ) {
 			for ( let c = 0; c < 3; c++ ) {
 				let sum = 0;
+				let count = 0;
 				for (
 					let dy = -EDGE_BLUR_RADIUS;
 					dy <= EDGE_BLUR_RADIUS;
@@ -537,10 +539,11 @@ function isFaintEdge( a, b, box ) {
 						if ( nx >= 0 && nx < width ) {
 							const o = ( ny * width + nx ) * 4 + c;
 							sum += b.data[ o ] - a.data[ o ];
+							count++;
 						}
 					}
 				}
-				if ( Math.abs( sum ) / window > EDGE_MAX_BLURRED ) {
+				if ( Math.abs( sum ) / count > EDGE_MAX_BLURRED ) {
 					return false;
 				}
 			}

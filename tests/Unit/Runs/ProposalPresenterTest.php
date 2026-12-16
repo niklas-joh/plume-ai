@@ -82,11 +82,13 @@ class ProposalPresenterTest extends TestCase {
 	public function test_a_waiting_proposal_whose_date_has_passed_asks_for_a_new_one(): void {
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( 'UTC' ) );
-		$proposal           = $this->proposal( [ 'scheduled_for' => '2020-01-01T09:30' ] );
-		$proposal['status'] = 'waiting';
+		Functions\when( 'wp_get_abilities' )->justReturn( [] );
+		$proposal               = $this->proposal( [ 'scheduled_for' => '2020-01-01T09:30' ] );
+		$proposal['status']     = 'waiting';
 		$proposal['run_status'] = 'done';
 
-		$this->assertSame( 'passed', \Plume\Runs\ProposalApplier::date_state( $proposal ) );
+		$item = ( new ProposalPresenter() )->present( $proposal, 1, false );
+		$this->assertTrue( $item['datePassed'] );
 	}
 
 	public function test_a_proposal_without_a_date_has_none_and_is_never_held_back_for_scheduling(): void {

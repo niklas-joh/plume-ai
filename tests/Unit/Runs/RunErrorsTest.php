@@ -42,6 +42,15 @@ class RunErrorsTest extends TestCase {
 				'capability_lost'   => 'capability_lost',
 				'apply_interrupted' => 'apply_interrupted',
 				'apply_exception'   => 'apply_exception',
+				'provider_key_missing' => 'provider_key_missing',
+				'rate_limit_exceeded' => 'rate_limit_exceeded',
+				'request_timeout'   => 'request_timeout',
+				'provider_error'    => 'provider_error',
+				'idea_unreadable'   => 'idea_unreadable',
+				'post_empty'        => 'post_empty',
+				'unexpected_charge' => 'unexpected_charge',
+				'proposal_refused'  => 'proposal_refused',
+				'queue_lost'        => 'queue_lost',
 			]
 		);
 	}

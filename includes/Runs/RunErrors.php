@@ -81,6 +81,42 @@ final class RunErrors {
 				\__( 'A change could not be made.', 'plume' ),
 				\__( 'Check the post before trying again.', 'plume' )
 			),
+			'provider_key_missing' => self::pair(
+				\__( 'There is no AI key for the provider this site is set to use.', 'plume' ),
+				\__( 'Add the key in the Plume settings, or choose another provider.', 'plume' )
+			),
+			'rate_limit_exceeded' => self::pair(
+				\__( 'Your AI provider said it was out of allowance or busy.', 'plume' ),
+				\__( 'It will try again next week. Use "Run it now" to try sooner.', 'plume' )
+			),
+			'request_timeout'     => self::pair(
+				\__( 'Your AI provider took too long to answer.', 'plume' ),
+				\__( 'Try again later. A slower model may need more time than the host allows.', 'plume' )
+			),
+			'provider_error'      => self::pair(
+				\__( 'Your AI provider returned an error.', 'plume' ),
+				\__( 'Check the key in the Plume settings, then try again.', 'plume' )
+			),
+			'idea_unreadable'     => self::pair(
+				\__( 'Plume could not read the post idea that came back.', 'plume' ),
+				\__( 'Try again. If it keeps happening, try a different model in the Plume settings.', 'plume' )
+			),
+			'post_empty'          => self::pair(
+				\__( 'The post that came back was empty.', 'plume' ),
+				\__( 'Try again later.', 'plume' )
+			),
+			'unexpected_charge'   => self::pair(
+				\__( 'The request was charged, which a background run should never be.', 'plume' ),
+				\__( 'It stopped. Nothing was proposed.', 'plume' )
+			),
+			'proposal_refused'    => self::pair(
+				\__( 'The post could not be saved for your review.', 'plume' ),
+				\__( 'Check that you may publish posts and that scheduling is switched on in the Plume settings.', 'plume' )
+			),
+			'queue_lost'          => self::pair(
+				\__( 'It was waiting to start, but its place in the queue was lost.', 'plume' ),
+				\__( 'Plume queues the next one by itself.', 'plume' )
+			),
 			default             => self::pair(
 				\__( 'Something went wrong while this ran.', 'plume' ),
 				\__( 'Try again later. If it keeps happening, check your site\'s PHP error log.', 'plume' )

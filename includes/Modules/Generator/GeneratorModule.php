@@ -48,7 +48,7 @@ class GeneratorModule {
 	 * @since 2.2.0
 	 * @var int
 	 */
-	private const MAX_OUTPUT_TOKENS = 4096;
+	public const MAX_OUTPUT_TOKENS = 4096;
 
 	/**
 	 * HTTP timeout in seconds for one generation request.
@@ -61,7 +61,7 @@ class GeneratorModule {
 	 * @since 2.2.0
 	 * @var int
 	 */
-	private const REQUEST_TIMEOUT = 120;
+	public const REQUEST_TIMEOUT = 120;
 
 	/**
 	 * Seconds of grace time kept for content generation before re-validating the schedule.

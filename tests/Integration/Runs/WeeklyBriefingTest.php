@@ -1,0 +1,494 @@
+<?php
+/**
+ * Integration tests for the weekly briefing: the skill, its Monday chain and its routes.
+ *
+ * They run on a real WordPress with Action Scheduler. Steps are run by calling run_step() directly,
+ * which is what Action Scheduler does when a job falls due. The same scenarios run as a plain PHP
+ * script in /mnt/project-files/wave-plans/weekly-briefing/verify-weekly-briefing.php, for sessions that
+ * cannot run PHPUnit.
+ *
+ * @package Plume\Tests\Integration\Runs
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Integration\Runs;
+
+use Plume\DB\Schema;
+use Plume\Runs\ProposalApplier;
+use Plume\Runs\RunEngine;
+use Plume\Runs\RunStore;
+use Plume\Settings\ProviderSettings;
+use Plume\Skills\WeeklyBriefing;
+use Plume\Skills\WeeklyBriefingSchedule;
+use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\ToolPermissions;
+
+/**
+ * Tests WeeklyBriefing and WeeklyBriefingSchedule with the engine and the proposal applier.
+ *
+ * @since NEXT_VERSION
+ */
+class WeeklyBriefingTest extends IntegrationTestCase {
+
+	/**
+	 * Store under test.
+	 *
+	 * @var RunStore
+	 */
+	private RunStore $store;
+
+	/**
+	 * Engine under test.
+	 *
+	 * @var RunEngine
+	 */
+	private RunEngine $engine;
+
+	/**
+	 * Schedule under test.
+	 *
+	 * @var WeeklyBriefingSchedule
+	 */
+	private WeeklyBriefingSchedule $schedule;
+
+	/**
+	 * The text provider the skill talks to.
+	 *
+	 * @var FakeTextProvider
+	 */
+	private FakeTextProvider $provider;
+
+	/**
+	 * The factory that hands the skill that provider.
+	 *
+	 * @var FakeTextFactory
+	 */
+	private FakeTextFactory $factory;
+
+	/**
+	 * The administrator the briefing acts as.
+	 *
+	 * @var int
+	 */
+	private int $admin;
+
+	/**
+	 * Register the skill with a fake provider and switch to an administrator.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		Schema::create_tables();
+		$this->store              = new RunStore();
+		$this->engine             = new RunEngine( $this->store );
+		$this->schedule           = new WeeklyBriefingSchedule( $this->store, $this->engine );
+		$this->provider           = new FakeTextProvider( 'ollama' );
+		$this->factory            = new FakeTextFactory( new ProviderSettings() );
+		$this->factory->provider  = $this->provider;
+		$skill                    = new WeeklyBriefing( $this->factory, new ProviderSettings(), $this->store, $this->schedule );
+		$this->admin              = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => $handlers + [ WeeklyBriefing::SLUG => $skill ] );
+		wp_set_current_user( $this->admin );
+	}
+
+	/**
+	 * Remove what these tests change.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function tear_down(): void {
+		delete_option( WeeklyBriefingSchedule::OPTION );
+		delete_option( ToolPermissions::OPTION );
+		delete_option( 'plume_inbox_used' );
+		remove_all_filters( 'plume_background_run_handlers' );
+		parent::tear_down();
+	}
+
+	/**
+	 * Take every step of a run now, whatever time it is queued for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $run_id Run id.
+	 * @return array<string,mixed> The run when it stops being queued.
+	 */
+	private function finish( int $run_id ): array {
+		for ( $i = 0; $i < 6; $i++ ) {
+			$this->engine->run_step( $run_id );
+			$run = $this->store->get( $run_id );
+			if ( null !== $run && RunStore::QUEUED !== $run['status'] ) {
+				return $run;
+			}
+		}
+
+		return (array) $this->store->get( $run_id );
+	}
+
+	/**
+	 * Ids of the runs waiting for their Monday.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int[]
+	 */
+	private function upcoming(): array {
+		$rows = array_filter(
+			$this->store->skill_runs( WeeklyBriefing::SLUG, [ RunStore::QUEUED ] ),
+			static fn( array $run ): bool => 'schedule' === $run['trigger_type'] && 0 === $run['steps']
+		);
+
+		return array_values( array_column( $rows, 'id' ) );
+	}
+
+	/**
+	 * Switching on queues one run for next Monday, and doing it again queues no second.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_enabling_queues_exactly_one_run_for_next_monday(): void {
+		$this->assertTrue( $this->schedule->enable( $this->admin ) );
+		$this->schedule->enable( $this->admin );
+		$this->schedule->arm();
+
+		$ids = $this->upcoming();
+		$this->assertCount( 1, $ids );
+		$run = $this->store->get( $ids[0] );
+		$this->assertSame( 'weekly', $run['trigger_ref'] );
+		$this->assertSame( $this->admin, $run['user_id'] );
+		$this->assertSame( 0, $run['budget'] );
+		$this->assertEqualsWithDelta( $this->schedule->next_monday(), as_next_scheduled_action( RunEngine::STEP_HOOK, [ $ids[0] ], RunEngine::GROUP ), 5 );
+	}
+
+	/**
+	 * The whole chain: one idea, one post, one dated proposal, next Monday queued, no post yet.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_monday_run_proposes_one_dated_post_and_queues_the_next_monday(): void {
+		$this->schedule->enable( $this->admin );
+		$first = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+
+		$this->assertSame( 'done', $run['status'] );
+		$this->assertSame( 3, $run['steps'] );
+		$this->assertSame( 0, $run['spent'] );
+		$this->assertSame( [ 'chat', 'generator' ], $this->provider->calls );
+		$this->assertStringContainsString( 'Proposed "Winter gardening tips" for ', $run['summary'] );
+
+		$proposals = $this->store->proposals( $first );
+		$this->assertCount( 1, $proposals );
+		$this->assertSame( 'plan_post', $proposals[0]['tool'] );
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}T09:00$/', $proposals[0]['context']['scheduled_for'] );
+		$this->assertStringContainsString( '## Start with the soil', $proposals[0]['args']['content'] );
+		$this->assertCount( 1, $this->upcoming(), 'the run queued next Monday itself' );
+		$this->assertCount( 0, get_posts( [ 'post_status' => 'any', 'title' => 'Winter gardening tips' ] ), 'nothing exists until approval' );
+	}
+
+	/**
+	 * Approving the proposal makes a scheduled post on its day.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_approving_the_proposal_schedules_the_post_on_its_day(): void {
+		$this->schedule->enable( $this->admin );
+		$first    = $this->upcoming()[0];
+		$this->finish( $first );
+		$proposal = $this->store->proposals( $first )[0];
+
+		$result = ( new ProposalApplier( $this->store ) )->apply( $proposal['id'], $this->admin, $proposal['context']['scheduled_for'] );
+
+		$this->assertArrayNotHasKey( 'error', $result );
+		$posts = get_posts( [ 'post_status' => 'any', 'title' => 'Winter gardening tips' ] );
+		$this->assertCount( 1, $posts );
+		$this->assertSame( 'future', $posts[0]->post_status );
+		$this->assertStringStartsWith( substr( $proposal['context']['scheduled_for'], 0, 10 ) . ' 09:00', $posts[0]->post_date );
+	}
+
+	/**
+	 * While last week's post waits, next week makes no provider call and no second proposal.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_waiting_proposal_stops_a_second_one_and_costs_nothing(): void {
+		$this->schedule->enable( $this->admin );
+		$this->finish( $this->upcoming()[0] );
+		$this->provider->calls = [];
+
+		$run = $this->finish( $this->upcoming()[0] );
+
+		$this->assertStringContainsString( "Last week's post is still waiting for your review.", $run['summary'] );
+		$this->assertSame( [], $this->provider->calls );
+		$this->assertCount( 1, $this->upcoming(), 'the chain goes on' );
+	}
+
+	/**
+	 * A proposal that belongs to a cancelled run can never be approved, so it must not block the skill.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_proposal_of_a_cancelled_run_does_not_block(): void {
+		$this->schedule->enable( $this->admin );
+		$run_id = $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+		$this->store->add_proposal( (int) $run_id, 'plan_post', [ 'title' => 't', 'content' => 'c', 'analysis' => 'a' ], 's', [] );
+		$this->assertTrue( $this->store->has_waiting_proposal( WeeklyBriefing::SLUG ) );
+
+		$this->engine->cancel( (int) $run_id );
+
+		$this->assertFalse( $this->store->has_waiting_proposal( WeeklyBriefing::SLUG ) );
+	}
+
+	/**
+	 * A provider with no key of its own would reach Plume's credits: nothing is called, nothing proposed, the chain goes on.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_managed_route_is_skipped_without_a_call(): void {
+		$this->schedule->enable( $this->admin );
+		$this->factory->provider = new FakeTextProvider( 'claude' );
+		$first                   = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+
+		$this->assertSame( 'done', $run['status'] );
+		$this->assertStringContainsString( WeeklyBriefing::no_provider_message(), $run['summary'] );
+		$this->assertSame( [], $this->factory->provider->calls );
+		$this->assertCount( 0, $this->store->proposals( $first ) );
+		$this->assertCount( 1, $this->upcoming(), 'a skipped week does not end the chain' );
+	}
+
+	/**
+	 * A site with a key for another provider only is told the same, not served by Plume.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_missing_key_is_the_same_skip(): void {
+		$this->schedule->enable( $this->admin );
+		$this->factory->key_missing = true;
+
+		$run = $this->finish( $this->upcoming()[0] );
+
+		$this->assertStringContainsString( WeeklyBriefing::no_provider_message(), $run['summary'] );
+	}
+
+	/**
+	 * Provider trouble ends the run with a code the Activity screen can explain, and proposes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_provider_trouble_ends_the_run_with_a_known_code(): void {
+		$cases = [
+			[ 'rate_limit', 0, 'rate_limit_exceeded' ],
+			[ 'garbage', 0, 'idea_unreadable' ],
+			[ 'ok', 4, 'unexpected_charge' ],
+		];
+		foreach ( $cases as [ $mode, $credits, $code ] ) {
+			$this->provider->mode    = $mode;
+			$this->provider->credits = $credits;
+			$run_id                  = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+			$this->schedule->enable( $this->admin );
+
+			$run = $this->finish( $run_id );
+
+			$this->assertSame( 'failed', $run['status'], $mode );
+			$this->assertSame( $code, $run['error_code'], $mode );
+			$this->assertCount( 0, $this->store->proposals( $run_id ), $mode );
+		}
+	}
+
+	/**
+	 * With scheduling switched off nothing is called, because the proposal could not be saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_scheduling_switched_off_means_no_provider_call(): void {
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+		$this->schedule->enable( $this->admin );
+
+		$run = $this->finish( $this->upcoming()[0] );
+
+		$this->assertStringContainsString( 'Scheduling posts is switched off', $run['summary'] );
+		$this->assertSame( [], $this->provider->calls );
+	}
+
+	/**
+	 * Run now works beside the queued Monday run, is refused while one is active, and never touches the Monday run.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_run_now_is_refused_while_one_is_active_and_leaves_monday_alone(): void {
+		$off = $this->schedule->run_now( $this->admin );
+		$this->assertWPError( $off );
+		$this->assertSame( 'weekly_briefing_off', $off->get_error_code() );
+
+		$this->schedule->enable( $this->admin );
+		$monday = $this->upcoming();
+		$run_id = $this->schedule->run_now( $this->admin );
+		$this->assertIsInt( $run_id );
+
+		$again = $this->schedule->run_now( $this->admin );
+		$this->assertWPError( $again );
+		$this->assertSame( 'weekly_briefing_busy', $again->get_error_code() );
+		$this->assertTrue( $this->schedule->state()['running'] );
+
+		$this->finish( $run_id );
+		$this->assertSame( $monday, $this->upcoming() );
+	}
+
+	/**
+	 * A person's Stop of the queued run stops the chain, the daily check leaves it, and off then on restores it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_stop_is_respected_until_the_switch_is_turned_off_and_on(): void {
+		$this->schedule->enable( $this->admin );
+		$this->engine->cancel( $this->upcoming()[0] );
+
+		$this->schedule->arm( true );
+		WeeklyBriefingSchedule::heal();
+
+		$this->assertSame( [], $this->upcoming() );
+		$this->assertTrue( $this->schedule->state()['stopped'] );
+
+		$this->schedule->disable();
+		$this->schedule->enable( $this->admin );
+		$this->assertCount( 1, $this->upcoming() );
+	}
+
+	/**
+	 * A chain broken without a Stop is put back, and two racing Monday runs converge on the oldest.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_broken_chain_is_healed_and_duplicates_converge(): void {
+		$this->schedule->enable( $this->admin );
+		$lost = $this->upcoming()[0];
+		$this->store->update( $lost, [ 'status' => RunStore::FAILED ], RunStore::QUEUED );
+		as_unschedule_all_actions( RunEngine::STEP_HOOK, [ $lost ], RunEngine::GROUP );
+
+		$this->schedule->arm( true );
+		$this->assertCount( 1, $this->upcoming() );
+
+		$keep  = $this->upcoming()[0];
+		$extra = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'schedule', 'weekly', 3 * DAY_IN_SECONDS );
+		$this->schedule->arm();
+
+		$this->assertSame( [ $keep ], $this->upcoming() );
+		$this->assertSame( 'superseded', $this->store->get( $extra )['error_code'] );
+		$this->assertNotSame( 'superseded', $this->store->latest_run( WeeklyBriefing::SLUG, 'schedule' )['error_code'] );
+	}
+
+	/**
+	 * A queued row with no job is lost only when it is old enough, and a slow healthy run is never marked dead.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_lost_rows_are_replaced_but_healthy_ones_are_not(): void {
+		global $wpdb;
+		$this->schedule->enable( $this->admin );
+		$row = $this->upcoming()[0];
+		as_unschedule_all_actions( RunEngine::STEP_HOOK, [ $row ], RunEngine::GROUP );
+
+		$this->schedule->arm();
+		$this->assertSame( [ $row ], $this->upcoming(), 'fresh: not called lost' );
+
+		$wpdb->update( Schema::table( 'runs' ), [ 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 1200 ) ], [ 'id' => $row ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->schedule->arm();
+		$this->assertSame( 'queue_lost', $this->store->get( $row )['error_code'] );
+		$this->assertCount( 1, $this->upcoming() );
+
+		$slow = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+		$this->store->claim( $slow );
+		$wpdb->update( Schema::table( 'runs' ), [ 'started_at' => gmdate( 'Y-m-d H:i:s', time() - 7200 ) ], [ 'id' => $slow ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		as_enqueue_async_action( RunEngine::STEP_HOOK, [ $slow ], RunEngine::GROUP );
+		$this->schedule->arm();
+		$this->assertSame( 'running', $this->store->get( $slow )['status'], 'a job is behind it' );
+
+		as_unschedule_all_actions( RunEngine::STEP_HOOK, [ $slow ], RunEngine::GROUP );
+		$this->schedule->arm();
+		$this->assertSame( 'step_died', $this->store->get( $slow )['error_code'] );
+	}
+
+	/**
+	 * Only a person who can no longer publish switches the briefing off, and the panel is told why.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_user_who_can_no_longer_publish_switches_it_off_with_a_reason(): void {
+		$editor = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$this->schedule->enable( $editor );
+		$this->engine->cancel( $this->upcoming()[0] );
+		$this->store->update( (int) $this->store->latest_run( WeeklyBriefing::SLUG, 'schedule' )['id'], [ 'error_code' => 'superseded' ], RunStore::CANCELLED );
+		( new \WP_User( $editor ) )->set_role( 'subscriber' );
+
+		$result = $this->schedule->arm();
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'forbidden', $result->get_error_code() );
+		$this->assertFalse( $this->schedule->enabled() );
+		$this->assertNotSame( '', $this->schedule->state()['offReason'] );
+	}
+
+	/**
+	 * Switching off stops every run that is waiting or in progress, and a step that meets the off switch does nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_switching_off_cancels_every_live_run(): void {
+		$this->schedule->enable( $this->admin );
+		$manual = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+
+		$this->schedule->disable();
+
+		$this->assertSame( [], $this->store->skill_runs( WeeklyBriefing::SLUG, [ RunStore::QUEUED, RunStore::RUNNING ] ) );
+		$this->assertSame( 'cancelled', $this->store->get( $manual )['status'] );
+		$this->engine->run_step( $manual );
+		$this->assertSame( [], $this->provider->calls );
+	}
+
+	/**
+	 * The routes: an administrator reads and switches, an editor and a visitor are refused, and switching on needs a provider of the site's own.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_routes_decide_with_the_real_answer(): void {
+		$get = rest_do_request( new \WP_REST_Request( 'GET', '/plume/v1/weekly-briefing' ) );
+		$this->assertSame( 200, $get->get_status() );
+		$this->assertSame( [ 'enabled', 'running', 'stopped', 'nextRunAt', 'route', 'offReason' ], array_keys( $get->get_data() ) );
+
+		$on = new \WP_REST_Request( 'POST', '/plume/v1/weekly-briefing' );
+		$on->set_param( 'enabled', true );
+		$refused = rest_do_request( $on );
+		$this->assertSame( 422, $refused->get_status() );
+		$this->assertSame( 'weekly_briefing_no_provider', $refused->get_data()['code'] );
+		$this->assertFalse( $this->schedule->enabled() );
+
+		( new ProviderSettings() )->set_api_key( 'claude', 'sk-ant-test' );
+		update_option( 'plume_default_provider', 'claude' );
+		$accepted = rest_do_request( $on );
+		$this->assertSame( 200, $accepted->get_status() );
+		$this->assertTrue( $accepted->get_data()['enabled'] );
+		( new ProviderSettings() )->delete_api_key( 'claude' );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$this->assertContains( rest_do_request( new \WP_REST_Request( 'GET', '/plume/v1/weekly-briefing' ) )->get_status(), [ 401, 403 ] );
+	}
+}

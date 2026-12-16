@@ -372,6 +372,9 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 					{ __( 'API Keys', 'plume' ) }
 				</h3>
 
+				{ /* The sentence below describes core, not Plume: in WordPress 7.0,
+				   _wp_connectors_rest_settings_dispatch() (connectors.php) clears a
+				   key it cannot verify when it is saved. */ }
 				{ connectors && (
 					<p className="plume-key-status">
 						{ __(

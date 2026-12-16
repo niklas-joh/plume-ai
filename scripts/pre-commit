@@ -1,12 +1,7 @@
 #!/bin/sh
-# Auto-build JS/CSS assets when src/ files are staged.
-# Adds the compiled assets/ back into the commit automatically.
-
-if git diff --cached --name-only | grep -q '^src/'; then
-  echo "src/ changes detected — running npm run build..."
-  npm run build || { echo "npm run build failed. Commit aborted."; exit 1; }
-  git add assets/
-fi
+# Pre-commit checks. The compiled admin bundles in assets/ are build output and are not
+# committed (see .gitignore), so there is nothing to build or stage here. Run
+# `npm run build` once after cloning or pulling, or `npm start` while you work on src/.
 
 # Run PHPCS on staged PHP files.
 STAGED_PHP=$(git diff --cached --name-only --diff-filter=ACM | grep '\.php$' | grep -v '^vendor/' | grep -v '^node_modules/')

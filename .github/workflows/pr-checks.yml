@@ -964,7 +964,7 @@ jobs:
   wporg-zip-guard:
     name: WordPress.org zip guard
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     needs: [changes]
     if: needs.changes.outputs.php == 'true' || needs.changes.outputs.js == 'true'
     steps:
@@ -980,12 +980,24 @@ jobs:
       - name: Install production PHP dependencies
         run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction --no-progress
 
+      # The admin bundles are build output, so the zip needs them built first, as release.yml does.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Build the admin bundles
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       - name: Test the guard script
         run: |
           sudo apt-get update -q > /dev/null && sudo apt-get install -y -q bats > /dev/null
           bats tests/shell/check-wporg-zip.bats tests/shell/build-pro.bats
 
-      # Built assets are committed, so the zip is built from them as release.yml does.
+      # Built from the bundles made above, as release.yml does.
       - name: Build the WordPress.org zip
         run: bash bin/build-wporg.sh --skip-build
 

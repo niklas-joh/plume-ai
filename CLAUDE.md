@@ -81,6 +81,11 @@ values above win.
 
 ### Gotchas (discovered debugging PR #943's billing)
 
+- **The compiled admin bundles in `assets/` are not committed.** A fresh clone, a pull that changes
+  `src/`, or the companion `blog.njohansson.eu` bind-mount shows admin screens with no scripts or
+  styles until you run `npm run build` here (or `npm start` to rebuild as you edit). Run
+  `npm install` once so the post-merge hook is installed; it then rebuilds after pulls that change `src/`.
+
 - **`wrangler dev --remote` (or a real deploy) can never pass WP site-registration
   against `wp-env`.** Registration requires the Worker to call back to
   `http://localhost:8888/wp-json/plume/v1/activation-verify` — Cloudflare's edge (or

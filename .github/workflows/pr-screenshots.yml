@@ -12,8 +12,8 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'assets/admin/plume-admin-widgets.css'
       - 'includes/**'
-      - 'assets/**'
       - 'plume.php'
       - 'composer.lock'
       - 'package-lock.json'

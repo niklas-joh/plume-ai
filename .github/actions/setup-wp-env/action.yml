@@ -53,6 +53,14 @@ runs:
       shell: bash
       run: npm ci --no-audit --no-fund
 
+    # The admin bundles are build output and are not committed, so build them
+    # before wp-env mounts the checkout. With tolerate-failures (the review-aid
+    # jobs) a failed build does not fail the job, and only costs the styles.
+    - name: Build the admin bundles
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      run: npm run build
+
     - name: Install Composer dependencies
       continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
       shell: bash

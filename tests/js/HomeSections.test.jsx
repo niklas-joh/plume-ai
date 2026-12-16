@@ -215,7 +215,7 @@ describe( 'home sections', () => {
 			const onDismiss = jest.fn();
 			await mount( <HomeProBox proBox={ { upgradeUrl: `${ BASE }admin.php?page=plume-upgrade` } } dismissed={ false } onDismiss={ onDismiss } /> );
 			expect( container.querySelector( 'h2' ).textContent ).toBe( 'More with Plume Pro' );
-			expect( container.textContent ).toContain( 'A larger monthly allowance and larger models on the Plume managed service.' );
+			expect( container.textContent ).toContain( 'A larger monthly allowance on the Plume managed service.' );
 			act( () => container.querySelector( 'button' ).click() );
 			expect( onDismiss ).toHaveBeenCalled();
 		} );

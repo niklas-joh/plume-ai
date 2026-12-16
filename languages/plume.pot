@@ -208,7 +208,7 @@ msgid "Upgrade your plan"
 msgstr ""
 
 #: includes/Admin/TierStatusPage.php:130
-msgid "Plume Pro is a separate plugin that you install next to Plume AI. It gives your site a larger monthly allowance and larger models on the Plume managed service. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider."
+msgid "Plume Pro is a separate plugin that you install next to Plume AI. It gives your site a larger monthly allowance on the Plume managed service. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider."
 msgstr ""
 
 #: includes/Admin/TierStatusPage.php:133
@@ -1414,7 +1414,7 @@ msgid "Connect OpenAI, Claude, or Gemini directly. Unlimited usage."
 msgstr ""
 
 #: assets/admin/index.js:18
-msgid "A larger monthly allowance and larger models on the Plume managed service."
+msgid "A larger monthly allowance on the Plume managed service."
 msgstr ""
 
 #: assets/admin/index.js:18

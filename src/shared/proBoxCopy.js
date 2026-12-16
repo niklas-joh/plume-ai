@@ -15,7 +15,7 @@ export function proBoxCopy() {
 	return {
 		heading: __( 'More with Plume Pro', 'plume' ),
 		body: __(
-			'A larger monthly allowance and larger models on the Plume managed service.',
+			'A larger monthly allowance on the Plume managed service.',
 			'plume'
 		),
 		link: __( 'See Plume Pro', 'plume' ),

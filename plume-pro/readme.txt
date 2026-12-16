@@ -9,25 +9,24 @@ Requires Plugins: plume
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A larger monthly allowance and larger models for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active.
+A larger monthly allowance for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active.
 
 == Description ==
 
-Write more, with better models, and with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO, plus access to the larger, more capable models.
+Write more, with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
 = Why choose Plume Pro =
 
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
-* **Better answers when it matters**: use the larger, more capable models on the managed service for the posts that deserve the best.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
 
 Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it and enter your licence.
 
-You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro/). Current prices, credit amounts and available models are listed at [wpaimind.com](https://wpaimind.com/).
+You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro/). Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
 
 [Terms of Service](https://wpaimind.com/terms-of-service.html).
 
@@ -45,7 +44,7 @@ No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
 = What does Plume Pro change? =
 
-It gives you more room to work: a larger monthly allowance and the larger models on the Plume managed service, with your licence handled for you.
+It gives you more room to work: a larger monthly allowance on the Plume managed service, with your licence handled for you.
 
 = Can I use my own API key with Plume Pro? =
 

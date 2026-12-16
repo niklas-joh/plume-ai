@@ -27,15 +27,15 @@ Chat, the Post generator and AI SEO work out of the box with no API key. Or conn
 
 = Plans =
 
-Plume AI is free to install and use. Chat, the Post generator, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on for sites that want a larger monthly allowance and larger models on the Plume managed service.
+Plume AI is free to install and use. Chat, the Post generator, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on for sites that want a larger monthly allowance on the Plume managed service.
 
 Credits are the monthly allowance on the Plume managed service. Requests that go straight to your own provider, with your own API key or with an AI provider connected in WordPress 7.0 and later, do not use credits. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, and Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from the Upgrade screen in Plume AI. It gives your site a larger monthly allowance of credits and access to larger, more capable models on the Plume managed service.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from the Upgrade screen in Plume AI. It gives your site a larger monthly allowance of credits on the Plume managed service.
 * **Your own API key** (free): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 
-Current prices, credit amounts and available models are listed at [wpaimind.com](https://wpaimind.com/).
+Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
 
 = Privacy first =
 

@@ -112,14 +112,15 @@ npx wrangler kv key put --binding=USAGE_KV "config:models" '{"model_token_weight
 Remove the key to revert to the code default:
 
 ```bash
-npx wrangler kv key delete --binding=USAGE_KV "config:models" --remote
+# On production add --preview false (same reason as above); use --env dev without it for the dev Worker.
+npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --remote
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
 > document holding `tier_models`, `model_token_weight`, `enabled_providers`,
 > `force_tool_choice` and `tool_choice_models`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
-> "config:models" --remote`) and repeat every field you want to keep in the new
+> "config:models" --preview false --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
 
 ## Forcing a tool call (`force_tool_choice`)
@@ -143,10 +144,11 @@ Gemini `toolConfig.functionCallingConfig.mode: "ANY"`. The Gemini field name has
 against the live API, so leave Gemini models off the list until it has been on the dev Worker.
 
 ```bash
+# On the production Worker add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker.
 # Turn it off (repeat any other fields you keep, because put replaces the whole value).
-npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice":false}' --remote
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice":false}' --preview false --remote
 # Turn it back on.
-npx wrangler kv key delete --binding=USAGE_KV "config:models" --remote   # or put the value without the field
+npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --remote   # or put the value without the field
 ```
 
 The dev Worker has its own KV namespace, so repeat the command with `--env dev` to try it there first.
@@ -358,8 +360,8 @@ sides pin the same literal in their tests.
 ### Re-enabling a provider
 
 ```bash
-# Gemini (after its API credit is topped up). Add --env dev for the dev Worker.
-npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"]}' --binding USAGE_KV --remote
+# Gemini (after its API credit is topped up). On production add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker.
+npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"]}' --binding USAGE_KV --preview false --remote
 ```
 
 - Chats route natively within about 60 s. Plugins that read `/v1/config` pick up
@@ -372,7 +374,7 @@ npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"
   if it holds other overrides):
 
   ```bash
-  npx wrangler kv key delete "config:models" --binding USAGE_KV --remote
+  npx wrangler kv key delete "config:models" --binding USAGE_KV --preview false --remote
   npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
   ```
 
@@ -883,8 +885,8 @@ The Claude-only behaviour from #1020 is temporary. It can be undone in two level
 ### Level 1: switch it off (KV only, no deploy)
 
 ```bash
-# Add --env dev for the dev Worker. Merge any existing overrides into the same value.
-npx wrangler kv key put "config:models" '{"enabled_providers":["claude","openai","gemini"]}' --binding USAGE_KV --remote
+# On production add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker. Merge any existing overrides into the same value.
+npx wrangler kv key put "config:models" '{"enabled_providers":["claude","openai","gemini"]}' --binding USAGE_KV --preview false --remote
 ```
 
 Native routing resumes within about 60 s; the substitution code stays in place
@@ -897,7 +899,7 @@ To undo Level 1 and return to Claude-only, delete the key (or put the previous
 value back if it held other overrides):
 
 ```bash
-npx wrangler kv key delete "config:models" --binding USAGE_KV --remote
+npx wrangler kv key delete "config:models" --binding USAGE_KV --preview false --remote
 npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
 ```
 

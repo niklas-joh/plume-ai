@@ -1107,7 +1107,7 @@ body:has(.plume-screen--app) #wpfooter {
 	}
 
 	.plume-permission-table .plume-permission-row__control {
-		width: 16rem;
+		width: 16rem; /* ~256px: keeps the select from stretching to full width */
 		padding: var(--space-3) 0 var(--space-3) var(--space-6);
 	}
 

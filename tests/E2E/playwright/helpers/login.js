@@ -30,8 +30,8 @@ const DEFAULT_PASS = 'C8IcqAWJu8F3dOw6E4ndWhIe';
  * @param {string} [pass] Password. Defaults to WP_TEST_PASS.
  */
 async function fillLoginForm( page, user, pass ) {
-	const login = user ?? process.env.WP_TEST_USER ?? DEFAULT_USER;
-	const password = pass ?? process.env.WP_TEST_PASS ?? DEFAULT_PASS;
+	const login = user || process.env.WP_TEST_USER || DEFAULT_USER;
+	const password = pass || process.env.WP_TEST_PASS || DEFAULT_PASS;
 
 	await page.waitForSelector( '#user_login', { state: 'visible' } );
 

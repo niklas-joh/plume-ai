@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import { setSettings } from '@wordpress/date';
 import InboxApp from '../../src/inbox/InboxApp';
+import { useInbox } from '../../src/inbox/useInbox';
 
 jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
@@ -74,6 +75,11 @@ const detail = ( id, extra = {} ) => ( {
 	},
 } );
 
+// The screen above InboxApp owns the hook; this stands in for it.
+function InboxWithState() {
+	return <InboxApp inbox={ useInbox() } />;
+}
+
 describe( 'InboxApp', () => {
 	let container;
 	let root;
@@ -82,7 +88,7 @@ describe( 'InboxApp', () => {
 
 	const mount = async () => {
 		await act( async () => {
-			root.render( <InboxApp /> );
+			root.render( <InboxWithState /> );
 		} );
 	};
 	const click = async ( el ) => {
@@ -99,7 +105,7 @@ describe( 'InboxApp', () => {
 		mockSpeak.mockClear();
 		calls = [];
 		waiting = [ item( 1 ), item( 2, { needsSingleReview: true } ) ];
-		setSettings( { formats: { datetime: 'j F Y H:i' } } );
+		setSettings( { formats: { date: 'j F Y', time: 'H:i' } } );
 		window.plumeData = { inbox: { bulkLimit: 10 } };
 		apiFetch.mockReset();
 		apiFetch.mockImplementation( async ( { path, method, data } ) => {
@@ -137,11 +143,21 @@ describe( 'InboxApp', () => {
 		expect( container.textContent ).toContain( 'Nothing needs your review' );
 	} );
 
+	it( 'shows the time in the site\'s own zone and date and time formats', async () => {
+		setSettings( {
+			formats: { date: 'd/m/Y', time: 'g:i a' },
+			timezone: { offset: -8 },
+		} );
+		await mount();
+		// 09:30 UTC is 01:30 at UTC-8, shown with the formats the site owner chose.
+		expect( container.textContent ).toContain( '16/12/2026 at 1:30 am' );
+	} );
+
 	it( 'lists the waiting proposals with their skill and time', async () => {
 		await mount();
 		expect( container.textContent ).toContain( 'Draft a post 1' );
 		expect( container.textContent ).toContain( 'Weekly briefing' );
-		expect( container.textContent ).toContain( '16 December 2026 09:30' );
+		expect( container.textContent ).toContain( '16 December 2026 at 09:30' );
 	} );
 
 	it( 'offers Review, not Approve, for a proposal that has to be read first, and does not let it be ticked', async () => {

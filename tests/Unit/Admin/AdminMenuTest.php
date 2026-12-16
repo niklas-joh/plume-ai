@@ -5,6 +5,7 @@ namespace Plume\Tests\Unit\Admin;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Mockery;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\AdminMenu;
 use Plume\Admin\CalendarPage;
@@ -12,15 +13,83 @@ use Plume\Admin\UsagePage;
 
 class AdminMenuTest extends TestCase {
 
+	/**
+	 * The $wpdb global before a test replaced it, so it can be put back.
+	 *
+	 * @var mixed
+	 */
+	private mixed $original_wpdb = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 		Functions\when( '__' )->returnArg();
 	}
 
 	protected function tearDown(): void {
+		if ( null === $this->original_wpdb ) {
+			unset( $GLOBALS['wpdb'] );
+		} else {
+			$GLOBALS['wpdb'] = $this->original_wpdb;
+		}
 		Monkey\tearDown();
 		parent::tearDown();
+	}
+
+	/**
+	 * Stand in for the database so the Activity badge can count waiting changes.
+	 *
+	 * @param int $waiting What the count query answers.
+	 * @return void
+	 */
+	private function stub_waiting_count( int $waiting ): void {
+		$wpdb         = Mockery::mock( 'stdClass' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static fn( string $sql, ...$args ): string => $sql . ' [' . implode( ',', $args ) . ']' );
+		$wpdb->shouldReceive( 'get_var' )->andReturn( (string) $waiting );
+		$GLOBALS['wpdb'] = $wpdb;
+	}
+
+	/**
+	 * Run register() as a user with the engine in use, and record the Activity entry and the top-level title.
+	 *
+	 * @param int           $waiting Changes waiting for the user.
+	 * @param callable|null $format  Stands in for number_format_i18n(), or null for a thousands separator.
+	 * @return array{menu_title: string, page_title: string, top_title: string}
+	 */
+	private function register_with_waiting( int $waiting, ?callable $format = null ): array {
+		$seen = [
+			'menu_title' => '',
+			'page_title' => '',
+			'top_title'  => '',
+		];
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'user_can' )->alias( static fn( $user, string $cap ): bool => 'edit_posts' === $cap );
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'esc_html__' )->returnArg();
+		Functions\when( 'esc_html' )->alias( static fn( string $text ): string => htmlspecialchars( $text, ENT_QUOTES ) );
+		Functions\when( '_n' )->alias( static fn( $single, $plural, $number ) => 1 === $number ? $single : $plural );
+		Functions\when( 'number_format_i18n' )->alias( $format ?? static fn( $number ): string => number_format( (float) $number ) );
+		$this->stub_waiting_count( $waiting );
+		Functions\when( 'add_menu_page' )->alias(
+			function ( $page_title, $menu_title ) use ( &$seen ): void {
+				$seen['top_title'] = $menu_title;
+			}
+		);
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$seen ): void {
+				if ( 'plume-activity' === $menu_slug ) {
+					$seen['menu_title'] = $menu_title;
+					$seen['page_title'] = $page_title;
+				}
+			}
+		);
+
+		AdminMenu::register();
+
+		return $seen;
 	}
 
 	// ── Tier stub helpers ─────────────────────────────────────────────────────
@@ -185,8 +254,11 @@ class AdminMenuTest extends TestCase {
 	public function test_register_lists_activity_once_the_engine_has_been_used(): void {
 		$activity = null;
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'user_can' )->alias( static fn( $user, string $cap ): bool => 'edit_posts' === $cap );
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'esc_html__' )->returnArg();
+		$this->stub_waiting_count( 0 );
 		Functions\when( 'add_menu_page' )->justReturn( '' );
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = null ) use ( &$activity ): void {
@@ -199,6 +271,120 @@ class AdminMenuTest extends TestCase {
 		AdminMenu::register();
 
 		$this->assertSame( [ 'plume', 'edit_posts', [ \Plume\Admin\ActivityPage::class, 'render' ] ], $activity );
+	}
+
+	/**
+	 * With nothing waiting the entry is a plain "Activity" and the page title matches it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_activity_badge_is_absent_when_nothing_is_waiting(): void {
+		$seen = $this->register_with_waiting( 0 );
+
+		$this->assertSame( 'Activity', $seen['menu_title'] );
+		$this->assertSame( 'Activity', $seen['page_title'] );
+	}
+
+	/**
+	 * One waiting change gives the core "update-plugins" bubble with a screen reader sentence.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_activity_badge_shows_the_count_with_a_screen_reader_sentence(): void {
+		$seen = $this->register_with_waiting( 1 );
+
+		$this->assertSame(
+			'Activity <span class="update-plugins count-1"><span class="plugin-count" aria-hidden="true">1</span><span class="screen-reader-text">1 change waiting for your review</span></span>',
+			$seen['menu_title']
+		);
+	}
+
+	/**
+	 * A large count is formatted for the locale in the visible and the spoken text, and plural.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_activity_badge_formats_a_large_count_and_keeps_the_class_numeric(): void {
+		$seen = $this->register_with_waiting( 1234 );
+
+		$this->assertStringContainsString( 'count-1234"', $seen['menu_title'] );
+		$this->assertStringContainsString( '<span class="plugin-count" aria-hidden="true">1,234</span>', $seen['menu_title'] );
+		$this->assertStringContainsString( '1,234 changes waiting for your review', $seen['menu_title'] );
+	}
+
+	/**
+	 * The badge is only on the Activity entry. The page title (the browser tab) and the top-level
+	 * "Plume AI" title stay plain.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_badge_is_only_in_the_activity_menu_title(): void {
+		$seen = $this->register_with_waiting( 5 );
+
+		$this->assertStringContainsString( 'update-plugins', $seen['menu_title'] );
+		$this->assertSame( 'Activity', $seen['page_title'] );
+		$this->assertSame( 'Plume AI', $seen['top_title'] );
+	}
+
+	/**
+	 * WordPress prints a menu title as it is, so what the count function returns is escaped.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_activity_badge_escapes_what_it_prints(): void {
+		$seen = $this->register_with_waiting( 2, static fn( $number ): string => '<b>' . $number . '</b>' );
+
+		$this->assertStringNotContainsString( '<b>', $seen['menu_title'] );
+		$this->assertStringContainsString( '&lt;b&gt;2&lt;/b&gt;', $seen['menu_title'] );
+	}
+
+	/**
+	 * While the entry is not listed nothing is counted, so a site that never runs a skill pays nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_nothing_is_counted_while_activity_is_not_listed(): void {
+		$wpdb         = Mockery::mock( 'stdClass' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldNotReceive( 'get_var' );
+		$GLOBALS['wpdb'] = $wpdb;
+		$this->stub_free_tier();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->justReturn( '' );
+
+		AdminMenu::register();
+
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * A user who cannot edit posts never sees the entry, so the count query is not run for them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_nothing_is_counted_for_a_user_who_cannot_edit_posts(): void {
+		$wpdb         = Mockery::mock( 'stdClass' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldNotReceive( 'get_var' );
+		$GLOBALS['wpdb'] = $wpdb;
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'user_can' )->justReturn( false );
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'esc_html__' )->returnArg();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->justReturn( '' );
+
+		AdminMenu::register();
+
+		$this->addToAssertionCount( 1 );
 	}
 
 	// ── register() — Usage submenu ────────────────────────────────────────────

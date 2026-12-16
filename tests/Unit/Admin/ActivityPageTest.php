@@ -32,6 +32,19 @@ class ActivityPageTest extends TestCase {
 		$this->assertSame( [ 'bulkLimit' => \Plume\Runs\InboxRestController::BULK_LIMIT ], $data['inbox'] );
 	}
 
+	public function test_data_nests_the_retention_days_as_an_int(): void {
+		$data = ActivityPage::data();
+
+		$this->assertSame( [ 'retentionDays' => 90 ], $data['activity'] );
+		$this->assertSame( [ 'nonce', 'inbox', 'activity' ], array_keys( $data ) );
+	}
+
+	public function test_the_retention_days_follow_the_filter(): void {
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => 'plume_background_run_retention_days' === $hook ? '30' : $value );
+
+		$this->assertSame( [ 'retentionDays' => 30 ], ActivityPage::data()['activity'] );
+	}
+
 	public function test_render_refuses_someone_who_cannot_edit_posts(): void {
 		Functions\when( 'current_user_can' )->justReturn( false );
 		Functions\expect( 'wp_die' )->once()->with( 'You do not have permission to view this screen.', 403 )->andThrow( new \RuntimeException( 'died' ) );

@@ -1,0 +1,105 @@
+<?php
+/**
+ * Plain-language text for the error codes a run or a proposal can carry.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Runs;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Says what happened and what to do next, for a code stored on a run or a proposal.
+ *
+ * The codes the engine writes are a short list, but a skill chooses the code of a step that fails
+ * (StepResult::fail()), so the set is not closed. A code this class does not know gets a general
+ * sentence, and the raw code is never shown to a site owner.
+ *
+ * @since NEXT_VERSION
+ */
+final class RunErrors {
+
+	/**
+	 * What a person reads for a code.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $code A run's or a proposal's `error_code`.
+	 * @return array{message: string, next: string} What happened, and what to do about it.
+	 */
+	public static function describe( string $code ): array {
+		return match ( $code ) {
+			'queue_unavailable' => self::pair(
+				\__( 'Plume could not queue the next step.', 'plume' ),
+				\__( 'Check that your site\'s background tasks (cron) are running, then try again.', 'plume' )
+			),
+			'state_not_saved'   => self::pair(
+				\__( 'Plume could not save its progress between steps.', 'plume' ),
+				\__( 'Nothing was applied to your site. Try again, and check that your site\'s database is working.', 'plume' )
+			),
+			'budget_reached'    => self::pair(
+				\__( 'It used up its credit limit and stopped.', 'plume' ),
+				\__( 'Anything it prepared is under Needs your review.', 'plume' )
+			),
+			'step_limit'        => self::pair(
+				\__( 'It reached its step limit before finishing.', 'plume' ),
+				\__( 'Anything it prepared is under Needs your review.', 'plume' )
+			),
+			'step_exception'    => self::pair(
+				\__( 'A step ran into an unexpected error.', 'plume' ),
+				\__( 'Nothing was applied to your site. Try again later.', 'plume' )
+			),
+			'step_died'         => self::pair(
+				\__( 'A step stopped unexpectedly, for example when the server ran out of time or memory.', 'plume' ),
+				\__( 'Try again. If it keeps happening, ask your host to raise the PHP time and memory limits.', 'plume' )
+			),
+			'unknown_skill'     => self::pair(
+				\__( 'The skill that ran this is no longer available.', 'plume' ),
+				\__( 'Reactivate the plugin that provides it.', 'plume' )
+			),
+			'runs_off'          => self::pair(
+				\__( 'Background work is switched off on this site.', 'plume' ),
+				\__( 'Nothing to do unless you want it on again.', 'plume' )
+			),
+			'user_gone'         => self::pair(
+				\__( 'The person this ran for no longer has an account.', 'plume' ),
+				\__( 'Nothing to do.', 'plume' )
+			),
+			'capability_lost'   => self::pair(
+				\__( 'The person this ran for can no longer do this.', 'plume' ),
+				\__( 'Check their role, then run it again.', 'plume' )
+			),
+			'apply_interrupted' => self::pair(
+				\__( 'A change was being made when something interrupted it.', 'plume' ),
+				\__( 'Check the post before approving anything again.', 'plume' )
+			),
+			'apply_exception'   => self::pair(
+				\__( 'A change could not be made.', 'plume' ),
+				\__( 'Check the post before trying again.', 'plume' )
+			),
+			default             => self::pair(
+				\__( 'Something went wrong while this ran.', 'plume' ),
+				\__( 'Try again later. If it keeps happening, check your site\'s PHP error log.', 'plume' )
+			),
+		};
+	}
+
+	/**
+	 * Name the two parts.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message What happened.
+	 * @param string $next    What to do about it.
+	 * @return array{message: string, next: string}
+	 */
+	private static function pair( string $message, string $next ): array {
+		return [
+			'message' => $message,
+			'next'    => $next,
+		];
+	}
+}

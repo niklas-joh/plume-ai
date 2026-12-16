@@ -2,6 +2,12 @@ vendor/
 node_modules/
 dist/
 dist-pro/
+# Compiled admin bundles (npm run build writes them; wp-scripts cleans the folder first).
+# Only the hand-written widgets stylesheet in assets/admin/ is source. Releases build the
+# bundles in CI (release.yml, freemius-upload.yml), so they never need committing.
+/assets/**
+!/assets/admin/
+!/assets/admin/plume-admin-widgets.css
 freemius/
 # The Worker's own Freemius webhook code is source, not the vendored SDK.
 !plume-proxy/src/freemius/

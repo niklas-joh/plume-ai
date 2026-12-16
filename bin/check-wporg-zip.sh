@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# bin/check-wporg-zip.sh: fail when the WordPress.org zip contains Plume Pro or Freemius code.
+# bin/check-wporg-zip.sh: fail when the WordPress.org zip contains Plume Pro or Freemius code,
+# or is missing the compiled admin bundle.
 # Usage: ./bin/check-wporg-zip.sh dist/plume-1.2.3.zip
 #
 # The free plugin on WordPress.org must never ship Pro code or the Freemius SDK.
+# The compiled bundles in assets/ are build output and are not committed, so a zip made
+# without `npm run build` would ship admin screens that load nothing. Check 3 catches that.
 # Needs only unzip and grep, so it runs unchanged in CI and in release.yml.
 set -euo pipefail
 
@@ -13,6 +16,15 @@ if [[ ! -f "$ZIP" ]]; then
 fi
 
 FAILED=0
+
+# 0. The compiled admin bundle must be in the zip (see the note above).
+ZIP_LIST=$(unzip -Z1 "$ZIP")
+for REQUIRED in assets/admin/index.js assets/admin/index.asset.php; do
+    if ! grep -qE "(^|/)${REQUIRED//./\\.}\$" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: ${REQUIRED} is missing. Run 'npm run build' before packaging." >&2
+        FAILED=1
+    fi
+done
 
 # 1. Paths that must never be in the zip.
 FORBIDDEN_PATHS='(^|/)(plume-pro|freemius|includes/Pro)/'
@@ -52,8 +64,8 @@ for signature in "${SIGNATURES[@]}"; do
 done
 
 if [[ "$FAILED" -ne 0 ]]; then
-    echo "check-wporg-zip: FAILED, $ZIP contains Plume Pro or Freemius code." >&2
+    echo "check-wporg-zip: FAILED, see the messages above for $ZIP." >&2
     exit 1
 fi
 
-echo "check-wporg-zip: OK, $ZIP contains no Plume Pro or Freemius code."
+echo "check-wporg-zip: OK, $ZIP has the admin bundle and no Plume Pro or Freemius code."

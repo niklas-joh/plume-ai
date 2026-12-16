@@ -13,8 +13,21 @@
 composer install
 composer install --working-dir=plume-pro
 npm install
+npm run build              # compiles src/ into assets/ (not committed, see below)
 npx playwright install chromium
 ```
+
+### The compiled admin bundles are not committed
+
+`assets/` holds the compiled JavaScript and CSS (`assets/*/index.js`, `index.css` and so on). They
+are build output, so git ignores them and they never appear in a pull request. This also means two
+pull requests that touch the same screen no longer conflict in files nobody wrote by hand.
+
+- After cloning, and after pulling changes to `src/`, run `npm run build`. Use `npm start` to rebuild as you edit.
+- Until you build, the plugin still loads but its admin screens have no scripts or styles.
+- The one hand-written file in `assets/`, `assets/admin/plume-admin-widgets.css`, is still committed.
+- CI builds the bundles before the end-to-end tests and the WordPress.org zip check. `release.yml` and
+  `freemius-upload.yml` build them when they package a release, so the shipped zips always match `src/`.
 
 > `npm install` also installs the pre-commit and pre-push git hooks automatically via the `prepare` script.
 
@@ -196,7 +209,7 @@ Hooks are installed automatically by `npm install`:
 
 | Hook | When | What it does |
 |---|---|---|
-| pre-commit | Every commit | Builds assets if `src/` changed; runs PHPCS on staged PHP files |
+| pre-commit | Every commit | Runs PHPCS on staged PHP files |
 | pre-push | Every push | Full PHPCS + PHPStan pass |
 
 ## Branch & PR Rules

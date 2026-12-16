@@ -7,7 +7,9 @@ SCRIPT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/bin/check-wporg-zi
 
 setup() {
   WORK="$(mktemp -d /tmp/check-wporg-zip-XXXXXX)"
-  mkdir -p "$WORK/plume/includes/Proxy"
+  mkdir -p "$WORK/plume/includes/Proxy" "$WORK/plume/assets/admin"
+  printf 'console.log(1);\n' > "$WORK/plume/assets/admin/index.js"
+  printf '<?php return [];\n' > "$WORK/plume/assets/admin/index.asset.php"
   printf '<?php\nnamespace Plume\\Proxy;\nclass SiteRegistration {}\n' > "$WORK/plume/includes/Proxy/SiteRegistration.php"
   printf '=== Plume ===\nBuy Plume Pro through Freemius at https://checkout.freemius.com/\n' > "$WORK/plume/readme.txt"
   printf '* feat(pro): add plume_pro_ options and Plume\\Pro classes\n' > "$WORK/plume/CHANGELOG.md"
@@ -71,6 +73,22 @@ make_zip() {
       return 1
     fi
   done
+}
+
+@test "fails when the compiled admin bundle is missing (npm run build was skipped)" {
+  rm "$WORK/plume/assets/admin/index.js"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/admin/index.js is missing"* ]]
+}
+
+@test "fails when the admin bundle's asset file is missing" {
+  rm "$WORK/plume/assets/admin/index.asset.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"index.asset.php is missing"* ]]
 }
 
 @test "fails with a usage error when the zip is missing" {

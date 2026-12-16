@@ -8,12 +8,16 @@
 ## Local Setup (fresh clone)
 
 ```bash
-npm install   # installs dependencies AND the pre-commit hook via the prepare script
+npm install   # installs dependencies AND the git hooks via the prepare script
 composer install
+npm run build # compiles src/ into assets/
 ```
 
-The pre-commit hook (`scripts/pre-commit`) automatically runs `npm run build` and stages
-the compiled `assets/` whenever `src/` files are committed. No manual build step needed.
+The compiled `assets/` bundles are build output and are **not committed** (`.gitignore`), so they
+never cause merge conflicts. Run `npm run build` after a fresh clone or after pulling changes to
+`src/`. CI builds them before the end-to-end tests, and `release.yml` and `freemius-upload.yml`
+build them when they package a release. Never `git add -f` a bundle. The one hand-written file in
+`assets/`, `assets/admin/plume-admin-widgets.css`, stays committed.
 
 ### Cloud sessions: PHP tools and tests
 

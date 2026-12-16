@@ -13,7 +13,6 @@ on:
     paths:
       - 'src/**'
       - 'includes/**'
-      - 'assets/**'
       - 'plume.php'
       - 'composer.lock'
       - 'package-lock.json'
@@ -80,6 +79,11 @@ jobs:
       - name: Install npm dependencies
         continue-on-error: true
         run: npm ci --no-audit --no-fund
+
+      # The admin bundles are build output and are not committed.
+      - name: Build the admin bundles
+        continue-on-error: true
+        run: npm run build
 
       - name: Install Composer dependencies
         continue-on-error: true

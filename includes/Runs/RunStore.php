@@ -542,7 +542,7 @@ class RunStore {
 		global $wpdb;
 		$like    = '%' . $wpdb->esc_like( $email ) . '%';
 		$user_id = $user_id > 0 ? $user_id : -1; // No account: match no run by user.
-		return $this->ids(
+		$ids     = $this->ids(
 			$wpdb->prepare(
 				'SELECT r.id FROM %i r WHERE r.user_id = %d OR r.state LIKE %s OR r.summary LIKE %s OR r.id IN (SELECT p.run_id FROM %i p WHERE p.args LIKE %s OR p.summary LIKE %s OR p.context LIKE %s OR p.result LIKE %s) ORDER BY r.id ASC LIMIT %d OFFSET %d',
 				Schema::table( 'runs' ),
@@ -558,6 +558,11 @@ class RunStore {
 				$offset
 			)
 		);
+		if ( array() === $ids ) {
+			return [];
+		}
+		// The LIKE above can over-match (e.g. bob@x.com also matches rbob@x.com); verify exact word boundaries in PHP.
+		return $this->filter_email_word_match( $ids, $user_id, $email );
 	}
 
 	/**
@@ -765,6 +770,78 @@ class RunStore {
 		$list = implode( ',', array_map( 'intval', $run_ids ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE run_id IN ({$list})", Schema::table( 'proposals' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
 		return $this->delete_ids( Schema::table( 'runs' ), $run_ids );
+	}
+
+	/**
+	 * Keep only the run IDs that really touch the person: owned by them or the email is a whole word in the stored text.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int[]  $ids     Candidate IDs, as integers, from the LIKE scan.
+	 * @param int    $user_id User id (already -1 when there is no account).
+	 * @param string $email   Email address.
+	 * @return int[]
+	 */
+	private function filter_email_word_match( array $ids, int $user_id, string $email ): array {
+		global $wpdb;
+		$list  = implode( ',', $ids );
+		$runs  = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, user_id, state, summary FROM %i WHERE id IN ({$list})", Schema::table( 'runs' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+		$props = (array) $wpdb->get_results( $wpdb->prepare( "SELECT run_id, args, summary, context, result FROM %i WHERE run_id IN ({$list})", Schema::table( 'proposals' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+
+		$run_map = [];
+		foreach ( $runs as $row ) {
+			$run_map[ (int) $row['id'] ] = [
+				'owner' => (int) $row['user_id'],
+				'texts' => [ (string) $row['state'], (string) $row['summary'] ],
+			];
+		}
+		foreach ( $props as $row ) {
+			$rid = (int) $row['run_id'];
+			if ( isset( $run_map[ $rid ] ) ) {
+				array_push( $run_map[ $rid ]['texts'], (string) $row['args'], (string) $row['summary'], (string) $row['context'], (string) $row['result'] );
+			}
+		}
+
+		return array_values(
+			array_filter(
+				$ids,
+				function ( int $id ) use ( $user_id, $email, $run_map ): bool {
+					if ( ! isset( $run_map[ $id ] ) ) {
+						return false;
+					}
+					if ( $user_id > 0 && $run_map[ $id ]['owner'] === $user_id ) {
+						return true;
+					}
+					foreach ( $run_map[ $id ]['texts'] as $text ) {
+						if ( $this->email_in_text( $email, $text ) ) {
+							return true;
+						}
+					}
+					return false;
+				}
+			)
+		);
+	}
+
+	/**
+	 * Whether an email address appears as a whole word in a text, not as part of a longer address.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $email Email address.
+	 * @param string $text  Text to search.
+	 * @return bool
+	 */
+	private function email_in_text( string $email, string $text ): bool {
+		$len = strlen( $email );
+		$pos = 0;
+		while ( false !== ( $pos = stripos( $text, $email, $pos ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Intentional pattern for iterating string matches.
+			$before = $pos > 0 ? $text[ $pos - 1 ] : "\0";
+			$after  = ( $pos + $len < strlen( $text ) ) ? $text[ $pos + $len ] : "\0";
+			if ( ! preg_match( '/[a-zA-Z0-9._%+\-]/', $before ) && ! preg_match( '/[a-zA-Z0-9._%+\-]/', $after ) ) {
+				return true;
+			}
+			++$pos;
+		}
+		return false;
 	}
 
 	/**

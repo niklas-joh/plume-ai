@@ -155,7 +155,7 @@ final class RunPrivacy {
 		$ids     = self::ids( $store, $email, 0 );
 		$removed = array() === $ids ? 0 : $store->erase_runs( $ids );
 		$own     = self::account_id( $email );
-		if ( $own > 0 ) {
+		if ( $own > 0 && 1 === $page ) {
 			$store->forget_decider( $own );
 		}
 

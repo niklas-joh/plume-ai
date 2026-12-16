@@ -198,7 +198,7 @@ final class ProposalPresenter {
 	 * @return string
 	 */
 	private function skill_label( string $slug ): string {
-		return ucfirst( str_replace( [ '-', '_' ], ' ', $slug ) );
+		return ucwords( str_replace( [ '-', '_' ], ' ', $slug ) );
 	}
 
 	/**

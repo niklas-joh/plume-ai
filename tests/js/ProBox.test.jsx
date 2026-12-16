@@ -52,7 +52,7 @@ describe( 'ProBox', () => {
 		await mount( { upgradeUrl: UPGRADE } );
 		expect( container.querySelector( 'h2' ).textContent ).toBe( 'More with Plume Pro' );
 		expect( container.querySelector( 'p' ).textContent ).toBe(
-			'A larger monthly allowance, larger models and tools for working on many posts at once.'
+			'A larger monthly allowance and larger models on the Plume managed service.'
 		);
 		const link = container.querySelector( 'a' );
 		expect( link.textContent ).toBe( 'See Plume Pro' );

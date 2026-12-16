@@ -6,8 +6,6 @@
  * global for the rest of the PHPUnit process.
  *
  * @package Plume\Tests\Unit\Modules\Generator
- * @runTestsInSeparateProcesses
- * @preserveGlobalState disabled
  */
 
 declare( strict_types=1 );
@@ -28,7 +26,12 @@ use Plume\Tiers\WorkerConfig;
  * returns is_low = false (the screen spends no credits), while for_user() returns is_low = true
  * at 85% usage. The setup below puts the site in that state.
  *
+ * The separate-process tags must sit here, on the class: PHPUnit ignores them in the file
+ * docblock above, and the stub of `wp_ai_client_prompt` would then leak into every later test.
+ *
  * @since NEXT_VERSION
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 class GeneratorOneShotTextTest extends TestCase {
 

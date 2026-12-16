@@ -738,10 +738,10 @@ describe( 'ProvidersTab', () => {
 			} );
 			const text = lines().join( '\n' );
 			expect( text ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat.'
+				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still does, and it is not sent through this connection.'
 			);
 			expect( text ).toContain(
-				'Google Gemini is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat. Its key is set by the server.'
+				'Google Gemini is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still does, and it is not sent through this connection. Its key is set by the server.'
 			);
 			expect( text ).not.toContain( 'Claude (Anthropic) is also' );
 			expect( text ).toContain(
@@ -752,7 +752,7 @@ describe( 'ProvidersTab', () => {
 			).not.toBeNull();
 		} );
 
-		it( 'says Anthropic is not used for anything', async () => {
+		it( 'says Anthropic writes text but makes no images', async () => {
 			apiFetch.mockResolvedValue( {
 				...CONNECTORS,
 				providers: {
@@ -764,7 +764,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'Claude (Anthropic) is also connected in WordPress. Plume does not use it.'
+				'Claude (Anthropic) is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still uses your Plume credits, and images do not use this connection.'
 			);
 		} );
 
@@ -780,7 +780,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat. Its key is set by the server.'
+				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still does, and it is not sent through this connection. Its key is set by the server.'
 			);
 		} );
 

@@ -79,6 +79,8 @@ class ToolWireFormatTest extends TestCase {
 	}
 
 	/**
+	 * The previous shape minus `additionalProperties`, which Gemini rejects with a 400.
+	 *
 	 * @param array<int, array<string, mixed>> $canonical Canonical tools.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -86,19 +88,35 @@ class ToolWireFormatTest extends TestCase {
 		return [
 			[
 				'functionDeclarations' => array_map(
-					static fn( array $t ): array => [
-						'name'        => $t['name'],
-						'description' => $t['description'],
-						'parameters'  => [
-							'type'       => 'OBJECT',
-							'properties' => ! empty( $t['parameters']['properties'] ) ? $t['parameters']['properties'] : new \stdClass(),
-							'required'   => $t['parameters']['required'] ?? [],
-						],
-					],
+					static function ( array $t ): array {
+						$parameters = self::without_additional_properties( $t['parameters'] );
+						$properties = $parameters['properties'] ?? [];
+						return [
+							'name'        => $t['name'],
+							'description' => $t['description'],
+							'parameters'  => [
+								'type'       => 'OBJECT',
+								'properties' => ! empty( $properties ) ? $properties : new \stdClass(),
+								'required'   => $t['parameters']['required'] ?? [],
+							],
+						];
+					},
 					$canonical
 				),
 			],
 		];
+	}
+
+	/**
+	 * @param array<int|string, mixed> $schema
+	 * @return array<int|string, mixed>
+	 */
+	private static function without_additional_properties( array $schema ): array {
+		unset( $schema['additionalProperties'] );
+		return array_map(
+			static fn( $value ) => is_array( $value ) ? self::without_additional_properties( $value ) : $value,
+			$schema
+		);
 	}
 
 	/**
@@ -151,6 +169,38 @@ class ToolWireFormatTest extends TestCase {
 	public function test_gemini_format_matches_the_previous_wire_shape( string $which ): void {
 		$canonical = $this->canonical( $which );
 		$this->same_json( $this->legacy_gemini( $canonical ), ToolWireFormat::gemini( $canonical ) );
+	}
+
+	/**
+	 * Gemini answers 400 to the whole request when a schema holds a keyword it does not know,
+	 * which stopped every chat turn that offered plan_post or plan_update (issue #1507).
+	 */
+	public function test_gemini_format_sends_no_additional_properties_at_any_depth(): void {
+		$nested = [
+			'name'        => 'nested',
+			'description' => 'Nested maps.',
+			'parameters'  => ToolWireFormat::schema(
+				[
+					'properties' => [
+						'rows' => [
+							'type'  => 'array',
+							'items' => [
+								'type'                 => 'object',
+								'additionalProperties' => false,
+								'properties'           => [ 'map' => [ 'type' => 'object', 'additionalProperties' => [ 'type' => 'string' ] ] ],
+							],
+						],
+					],
+				]
+			),
+		];
+		$canonical = array_merge( $this->canonical( 'full' ), [ $nested ] );
+
+		$this->assertStringContainsString( '"additionalProperties"', json_encode( $canonical ), 'The fixture must exercise the keyword.' );
+
+		$wire = json_encode( ToolWireFormat::gemini( $canonical ) );
+		$this->assertStringNotContainsString( '"additionalProperties"', $wire );
+		$this->assertStringContainsString( '"map":{"type":"object"}', $wire );
 	}
 
 	public function test_a_tool_without_properties_encodes_an_empty_object_not_a_list(): void {

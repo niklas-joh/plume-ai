@@ -111,14 +111,14 @@ class TextRouteDisplayTest extends TestCase {
 		$this->stub_site( $this->recent_yes() );
 
 		$this->assertSame( 0, CalendarSuggestionsRestController::estimated_credits() );
-		$this->assertTrue( CalendarSuggestionsRestController::connected() );
+		$this->assertTrue( CalendarSuggestionsRestController::writes_through_connected_provider() );
 	}
 
 	public function test_the_calendar_keeps_the_credit_estimate_when_nothing_is_connected(): void {
 		$this->stub_site( null );
 
 		$this->assertSame( 3, CalendarSuggestionsRestController::estimated_credits() );
-		$this->assertFalse( CalendarSuggestionsRestController::connected() );
+		$this->assertFalse( CalendarSuggestionsRestController::writes_through_connected_provider() );
 	}
 
 	public function test_an_own_key_site_reads_as_own_and_not_connected(): void {
@@ -126,6 +126,6 @@ class TextRouteDisplayTest extends TestCase {
 		$this->stub_site( $this->recent_yes() );
 
 		$this->assertSame( 0, CalendarSuggestionsRestController::estimated_credits() );
-		$this->assertFalse( CalendarSuggestionsRestController::connected() );
+		$this->assertFalse( CalendarSuggestionsRestController::writes_through_connected_provider() );
 	}
 }

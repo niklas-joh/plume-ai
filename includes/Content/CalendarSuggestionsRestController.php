@@ -132,7 +132,7 @@ final class CalendarSuggestionsRestController {
 	 * @since NEXT_VERSION
 	 * @return bool
 	 */
-	public static function connected(): bool {
+	public static function writes_through_connected_provider(): bool {
 		return 'connected' === self::text_route();
 	}
 

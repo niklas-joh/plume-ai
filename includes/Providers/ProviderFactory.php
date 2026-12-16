@@ -352,7 +352,7 @@ class ProviderFactory {
 	 *
 	 * Reads `plume_default_provider`, normalises an empty value to `'claude'`, and delegates
 	 * to `text_route()`. Collapses the repeated slug-read + normalise dance in
-	 * `HomeSignals::connected()`, `CalendarSuggestionsRestController::text_route()` and
+	 * `HomeSignals::writes_through_connected_provider()`, `CalendarSuggestionsRestController::text_route()` and
 	 * `CreditStatus::is_metered()`.
 	 *
 	 * @since NEXT_VERSION

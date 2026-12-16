@@ -62,7 +62,8 @@ final class HomeSignals {
 	public static function data(): array {
 		$can_manage = \current_user_can( 'manage_options' );
 		$tier       = TierManager::get_user_tier();
-		$meter      = self::meter( $tier );
+		$factory    = new ProviderFactory( new ProviderSettings() );
+		$meter      = self::meter( $tier, $factory );
 		$usage      = UsageTracker::get_usage();
 
 		return [
@@ -71,7 +72,7 @@ final class HomeSignals {
 			'voiceSet'    => self::voice_is_set(),
 			'posts'       => self::posts(),
 			'meter'       => $meter,
-			'connected'   => self::connected( $tier ),
+			'connected'   => self::writes_through_connected_provider( $tier, $factory ),
 			// Raw credit figures are for administrators, as on the Usage screen.
 			'creditsLeft' => ( $can_manage && 'managed' === $meter && null !== $usage['remaining'] ) ? (int) $usage['remaining'] : null,
 			'resetAt'     => 'managed' === $meter ? UsageTracker::get_reset_at_iso() : '',
@@ -87,11 +88,12 @@ final class HomeSignals {
 	 * The same test the low credits banner uses.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $tier The site's stored tier.
+	 * @param string               $tier    The site's stored tier.
+	 * @param ProviderFactory|null $factory Factory to use; a new one is built when omitted.
 	 * @return string 'managed' or 'own'.
 	 */
-	private static function meter( string $tier ): string {
-		$factory = new ProviderFactory( new ProviderSettings() );
+	private static function meter( string $tier, ?ProviderFactory $factory = null ): string {
+		$factory = $factory ?? new ProviderFactory( new ProviderSettings() );
 		$slug    = (string) \get_option( 'plume_default_provider', 'claude' );
 
 		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, $tier ) ? 'managed' : 'own';
@@ -107,10 +109,11 @@ final class HomeSignals {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string               $tier    The site's stored tier.
-	 * @param ProviderFactory|null $factory Factory to ask; the site's own when omitted (the tests pass one).
+	 * @param ProviderFactory|null $factory Factory to ask; a new one is built when omitted. Pass the
+	 *                                      one from data() to avoid building a second instance.
 	 * @return bool
 	 */
-	public static function connected( string $tier, ?ProviderFactory $factory = null ): bool {
+	public static function writes_through_connected_provider( string $tier, ?ProviderFactory $factory = null ): bool {
 		$factory = $factory ?? new ProviderFactory( new ProviderSettings() );
 
 		return 'connected' === $factory->default_text_route( $tier );

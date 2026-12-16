@@ -187,7 +187,7 @@ class CalendarPage {
 				'suggest'        => CalendarSuggestionsRestController::allowed()
 					? [
 						'estimatedCredits' => CalendarSuggestionsRestController::estimated_credits(),
-						'connected'        => CalendarSuggestionsRestController::connected(),
+						'connected'        => CalendarSuggestionsRestController::writes_through_connected_provider(),
 					]
 					: null,
 				'proBox'         => self::pro_box( $user_id ),

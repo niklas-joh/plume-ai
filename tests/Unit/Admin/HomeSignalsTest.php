@@ -105,8 +105,8 @@ class HomeSignalsTest extends TestCase {
 	public function test_posts_are_marked_connected_only_when_the_text_route_is_connected(): void {
 		Functions\when( 'get_option' )->justReturn( 'claude' );
 
-		$this->assertTrue( HomeSignals::connected( 'free', $this->factory_saying( 'connected' ) ) );
-		$this->assertFalse( HomeSignals::connected( 'free', $this->factory_saying( 'managed' ) ) );
-		$this->assertFalse( HomeSignals::connected( 'free', $this->factory_saying( 'own' ) ) );
+		$this->assertTrue( HomeSignals::writes_through_connected_provider( 'free', $this->factory_saying( 'connected' ) ) );
+		$this->assertFalse( HomeSignals::writes_through_connected_provider( 'free', $this->factory_saying( 'managed' ) ) );
+		$this->assertFalse( HomeSignals::writes_through_connected_provider( 'free', $this->factory_saying( 'own' ) ) );
 	}
 }

@@ -1015,6 +1015,76 @@ class ChatRestControllerTest extends TestCase {
     }
 
     /**
+     * The post in context, and the surface, reach the voice injector, which is what
+     * lets a per-post language override and the Ask Plume wording work (#1588).
+     *
+     * @dataProvider language_context_params
+     * @since NEXT_VERSION
+     * @param array<string, mixed> $params          Body params for the request.
+     * @param int                  $expected_post   Post ID the injector must be given.
+     * @param string               $expected_surface Surface the injector must be given.
+     */
+    public function test_send_message_passes_the_post_and_surface_to_the_voice_injector(
+        array $params,
+        int $expected_post,
+        string $expected_surface
+    ): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->alias(
+            static fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default
+        );
+        Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );
+        Functions\when( 'get_post' )->justReturn( null );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [] );
+        $store_mock->method( 'add_message' )->willReturn( 1 );
+
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
+
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( false );
+        $provider_mock->method( 'complete' )->willReturn(
+            new CompletionResponse( 'Hello.', 'claude-3-5-sonnet', 10, 5 )
+        );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->expects( $this->once() )
+            ->method( 'build_system_prompt' )
+            ->with( $this->anything(), 1, $expected_post, $expected_surface )
+            ->willReturn( '' );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '42' ] );
+        $request->set_body_params(
+            [ 'content' => 'Hello', 'provider' => 'claude', 'model' => 'claude-3-5-sonnet' ] + $params
+        );
+
+        $response = $this->make_controller( $store_mock, $factory_mock, $voice_mock )->send_message( $request );
+
+        $this->assertSame( 200, $response->get_status() );
+    }
+
+    /**
+     * The chat with a post in context, and Ask Plume, which never has one.
+     *
+     * @return array<string, array{0: array<string, mixed>, 1: int, 2: string}>
+     */
+    public static function language_context_params(): array {
+        return [
+            'chat with a post in context' => [ [ 'context_post_id' => 7 ], 7, '' ],
+            'Ask Plume has no post'       => [ [ 'context_post_id' => 7, 'surface' => 'editor_block' ], 0, 'editor_block' ],
+        ];
+    }
+
+    /**
      * A successful turn returns the credit status so Chat and the editor sidebar can
      * refresh the low-credits hint without another request.
      *

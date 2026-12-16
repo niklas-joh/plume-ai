@@ -409,4 +409,31 @@ class GeneratorModuleTest extends TestCase {
         self::assertSame( 'draft', $result['status'] );
         self::assertFalse( $result['missed'] );
     }
+
+    /**
+     * A German site gets a German draft without anyone setting a language (#1588).
+     *
+     * @since NEXT_VERSION
+     * @return void
+     */
+    public function test_handle_generate_writes_in_the_site_language(): void {
+        $this->stub_managed_proxy( 429, [ 'error' => 'Monthly limit reached' ] );
+        Functions\when( 'get_locale' )->justReturn( 'de_DE' );
+
+        $sent = null;
+        Functions\when( 'wp_remote_post' )->alias(
+            static function ( string $url, array $args ) use ( &$sent ) {
+                $sent = json_decode( $args['body'], true );
+                return [
+                    'response' => [ 'code' => 429 ],
+                    'body'     => '{}',
+                ];
+            }
+        );
+
+        GeneratorModule::handle_generate( $this->make_request() );
+
+        self::assertIsArray( $sent );
+        self::assertStringContainsString( 'Language: German', (string) json_encode( $sent ) );
+    }
 }

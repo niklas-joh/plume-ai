@@ -26,6 +26,8 @@ use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImagesModule;
+use Plume\Voice\ContentLanguage;
+use Plume\Voice\SiteVoice;
 
 /**
  * Registers the SEO module admin assets, REST routes, and the plume_seo_status REST field.
@@ -233,6 +235,8 @@ class SeoModule {
 	 * @since 2.3.0 Accepts $surface.
 	 * @since 2.4.0 Accepts $describe_image; returns alt_text_source and has_featured_image,
 	 *                     and tokens_used covers both calls when the image provider was asked.
+	 * @since NEXT_VERSION All four values are written in the resolved content language
+	 *                     (see ContentLanguage), on every path rather than the alt text alone.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
@@ -263,12 +267,6 @@ class SeoModule {
 		// Sending an image the user can never save alt text for would spend a credit for nothing.
 		$wants_image = $describe_image && $has_featured_image && \user_can( $user_id, 'edit_post', $thumb_id );
 
-		$text_prompt = self::seo_prompt( $title, $excerpt, $content, "descriptive alt text for the featured image based on the post topic\n" );
-		$text_msg    = [
-			'role'    => 'user',
-			'content' => $text_prompt,
-		];
-
 		// One ID for every call of this Generate, so usage statistics group them.
 		$turn_id  = Telemetry::new_turn_id();
 		$metadata = [
@@ -281,6 +279,17 @@ class SeoModule {
 		}
 
 		try {
+			// Resolved inside the try, because a third-party callback on
+			// plume_seo_post_locale that throws must not turn a handled REST error
+			// into a fatal. Resolved once, so the filter fires once per Generate.
+			$language      = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
+			$all_in_phrase = '' !== $language->phrase() ? 'Write all four values in ' . $language->phrase() . '.' : '';
+			$text_prompt   = self::seo_prompt( $title, $excerpt, $content, "descriptive alt text for the featured image based on the post topic\n", $all_in_phrase );
+			$text_msg      = [
+				'role'    => 'user',
+				'content' => $text_prompt,
+			];
+
 			$factory  = new ProviderFactory( new ProviderSettings() );
 			$provider = $factory->make_default();
 
@@ -291,12 +300,11 @@ class SeoModule {
 			// spend credits and name a second destination. Alt text then comes from the post.
 			$on_ai_client = ProviderFactory::AI_CLIENT_SLUG === $provider->get_slug();
 			$vision       = $combined ? $provider : ( $wants_image && ! $on_ai_client ? self::fallback_image_provider( $factory ) : null );
-			$image    = null !== $vision ? SeoImagePayload::for_attachment( $thumb_id ) : null;
-			$locale   = null !== $image ? self::post_locale( $post_id ) : '';
+			$image        = null !== $vision ? SeoImagePayload::for_attachment( $thumb_id ) : null;
 
 			$image_msg = null !== $image && $combined
 				? $provider->image_message(
-					self::seo_prompt( $title, $excerpt, $content, 'alt text for the attached image. ' . self::alt_instructions( '', $locale ) . "\n" ),
+					self::seo_prompt( $title, $excerpt, $content, 'alt text for the attached image. ' . self::alt_instructions( '', $language->instruction() ) . "\n", $all_in_phrase ),
 					$image['mime'],
 					$image['base64']
 				)
@@ -328,7 +336,7 @@ class SeoModule {
 		$tokens_used = $response->total_tokens;
 
 		if ( null !== $image && null !== $vision && ! $combined ) {
-			$alt = self::generate_alt_from_image( $vision, $image, $title, $locale, $metadata );
+			$alt = self::generate_alt_from_image( $vision, $image, $title, $language->instruction(), $metadata );
 			if ( null !== $alt ) {
 				$alt_text        = $alt['alt_text'];
 				$alt_text_source = 'image';
@@ -351,18 +359,22 @@ class SeoModule {
 	 * Build the SEO prompt with the given instruction for the alt_text key.
 	 *
 	 * @since 2.4.0
-	 * @param string $title    Post title.
-	 * @param string $excerpt  Current excerpt.
-	 * @param string $content  Post text, already cut to 2000 characters.
-	 * @param string $alt_line What the alt_text value should be, ending in a line break.
+	 * @since NEXT_VERSION Accepts $language_sentence, so all four values are written in
+	 *                     the resolved language on every path, image or no image.
+	 * @param string $title             Post title.
+	 * @param string $excerpt           Current excerpt.
+	 * @param string $content           Post text, already cut to 2000 characters.
+	 * @param string $alt_line          What the alt_text value should be, ending in a line break.
+	 * @param string $language_sentence Sentence naming the language to write in, or '' to say nothing.
 	 * @return string
 	 */
-	private static function seo_prompt( string $title, string $excerpt, string $content, string $alt_line ): string {
+	private static function seo_prompt( string $title, string $excerpt, string $content, string $alt_line, string $language_sentence = '' ): string {
 		return "You are an SEO specialist. Analyse this blog post and return a JSON object with exactly these four keys:\n"
 			. "- \"meta_title\": SEO title, maximum 60 characters, compelling and keyword-rich\n"
 			. "- \"og_description\": Open Graph description, maximum 160 characters, engaging summary\n"
 			. "- \"excerpt\": 1-3 sentence post summary for internal WordPress excerpt field\n"
 			. "- \"alt_text\": {$alt_line}\n"
+			. ( '' !== $language_sentence ? $language_sentence . "\n" : '' )
 			. "Post title: {$title}\n"
 			. "Current excerpt: {$excerpt}\n"
 			. "Post content (first 2000 chars): {$content}\n\n"
@@ -373,14 +385,18 @@ class SeoModule {
 	 * The alt text instructions shared by both ways of sending the image.
 	 *
 	 * @since 2.4.0
-	 * @param string $title  Post title to name for context, or '' when the prompt already has it.
-	 * @param string $locale Locale code of the post.
+	 * @since NEXT_VERSION Takes the finished language sentence instead of a locale code.
+	 * @param string $title    Post title to name for context, or '' when the prompt already has it.
+	 * @param string $sentence Sentence naming the language to write in, or '' to say nothing.
 	 * @return string
 	 */
-	private static function alt_instructions( string $title, string $locale ): string {
-		return "About 125 characters, one sentence. Do not start with 'Image of' or 'Picture of'. Describe what is visible. "
+	private static function alt_instructions( string $title, string $sentence ): string {
+		// Trimmed, so an empty sentence leaves no trailing space behind.
+		return trim(
+			"About 125 characters, one sentence. Do not start with 'Image of' or 'Picture of'. Describe what is visible. "
 			. ( '' !== $title ? "Use the post title only for context: {$title}. " : 'Use the post title only for context. ' )
-			. "Write in the language with the locale code {$locale}.";
+			. $sentence
+		);
 	}
 
 	/**
@@ -459,15 +475,15 @@ class SeoModule {
 	 * @since 2.4.0
 	 * @param ProviderInterface                 $provider Image provider from fallback_image_provider().
 	 * @param array{mime:string, base64:string} $image    Image copy.
-	 * @param string                            $title    Post title, for context.
-	 * @param string                            $locale   Locale code of the post.
-	 * @param array<string,mixed>               $metadata Metadata shared with the main call.
+	 * @param string                            $title             Post title, for context.
+	 * @param string                            $language_sentence Sentence naming the language to write in.
+	 * @param array<string,mixed>               $metadata          Metadata shared with the main call.
 	 * @return array{alt_text:string, tokens_used:int}|null
 	 */
-	private static function generate_alt_from_image( ProviderInterface $provider, array $image, string $title, string $locale, array $metadata ): ?array {
+	private static function generate_alt_from_image( ProviderInterface $provider, array $image, string $title, string $language_sentence, array $metadata ): ?array {
 		try {
 			$message = $provider->image_message(
-				'Write alt text for this image. ' . self::alt_instructions( $title, $locale ),
+				'Write alt text for this image. ' . self::alt_instructions( $title, $language_sentence ),
 				$image['mime'],
 				$image['base64']
 			);
@@ -532,27 +548,6 @@ class SeoModule {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
-	}
-
-	/**
-	 * Locale code the alt text should be written in.
-	 *
-	 * @since 2.4.0
-	 * @param int $post_id Post the suggestions are for.
-	 * @return string Locale code, for example de_DE.
-	 */
-	private static function post_locale( int $post_id ): string {
-		/**
-		 * Filters the locale used for SEO suggestions for a post.
-		 *
-		 * Multilingual plugins can return the post's own language here.
-		 *
-		 * @since 2.4.0
-		 *
-		 * @param string $locale  Locale code, by default get_locale().
-		 * @param int    $post_id Post the suggestions are for.
-		 */
-		return (string) \apply_filters( 'plume_seo_post_locale', \get_locale(), $post_id );
 	}
 
 	/**

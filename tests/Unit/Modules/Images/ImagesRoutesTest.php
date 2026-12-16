@@ -167,6 +167,17 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertStringNotContainsString( 'Do not name an art style', (string) json_encode( $sent() ) );
 	}
 
+	public function test_prompt_asks_for_alt_text_in_the_site_language_and_an_english_prompt(): void {
+		$sent = $this->stub_claude( json_encode( [ 'prompt' => 'A cabin.', 'alt_text' => 'Hütte am See' ] ) );
+		Functions\when( 'get_locale' )->justReturn( 'de_DE' );
+
+		ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+
+		$ask = (string) json_encode( $sent() );
+		$this->assertStringContainsString( 'The alt text is written in German.', $ask );
+		$this->assertStringContainsString( 'Keep the prompt itself in English', $ask );
+	}
+
 	public function test_prompt_from_post_with_unusable_output_is_502(): void {
 		$this->stub_claude( 'sorry, no JSON today' );
 

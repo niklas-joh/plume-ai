@@ -26,3 +26,41 @@ if ( ! function_exists( 'wp_cache_delete' ) ) {
 		return true;
 	}
 }
+
+if ( ! function_exists( 'get_locale' ) ) {
+	/**
+	 * Site locale. ContentLanguage::resolve() reads it on every path that builds a
+	 * provider request, including tests that only assert on something else.
+	 *
+	 * @return string Locale code.
+	 */
+	function get_locale() {
+		return 'en_US';
+	}
+}
+
+if ( ! function_exists( 'sanitize_text_field' ) ) {
+	/**
+	 * Trim-only stand-in. It must return the string, not null: VoiceInjector drops a
+	 * voice line whose sanitised value is empty, so a null here would hide the
+	 * language line from every test that does not stub this itself.
+	 *
+	 * @param mixed $str Value to sanitise.
+	 * @return string
+	 */
+	function sanitize_text_field( $str ) {
+		return trim( (string) $str );
+	}
+}
+
+if ( ! function_exists( 'sanitize_textarea_field' ) ) {
+	/**
+	 * Trim-only stand-in, for the voice `extra` key on the same paths.
+	 *
+	 * @param mixed $str Value to sanitise.
+	 * @return string
+	 */
+	function sanitize_textarea_field( $str ) {
+		return trim( (string) $str );
+	}
+}

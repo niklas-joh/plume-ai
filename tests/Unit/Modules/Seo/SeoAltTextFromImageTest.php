@@ -149,6 +149,7 @@ class SeoAltTextFromImageTest extends TestCase {
 				'thumb'          => self::THUMB_ID,
 				'can_edit_image' => true,
 				'image_mime'     => 'image/jpeg',
+				'voice'          => [],
 				'replies'        => [],
 			],
 			$o
@@ -194,6 +195,7 @@ class SeoAltTextFromImageTest extends TestCase {
 					'plume_site_tier'        => $o['tier'],
 					'plume_site_token'       => $o['site_token'],
 					'plume_provider_settings' => [],
+					'plume_site_voice'       => $o['voice'],
 					default                  => $default,
 				};
 			}
@@ -328,7 +330,7 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertSame( base64_encode( 'JPEGBYTES' ), $content[0]['source']['data'] );
 		$this->assertSame( 'image/jpeg', $content[0]['source']['media_type'] );
 		$this->assertStringContainsString( 'About 125 characters', $content[1]['text'] );
-		$this->assertStringContainsString( 'en_GB', $content[1]['text'] );
+		$this->assertStringContainsString( 'British English', $content[1]['text'] );
 		$this->assertSame( 'image', $result['alt_text_source'] );
 		$this->assertTrue( $result['has_featured_image'] );
 		$this->assertSame( 'A grey heron standing in shallow water.', $result['alt_text'] );
@@ -341,7 +343,50 @@ class SeoAltTextFromImageTest extends TestCase {
 
 		SeoModule::generate_for_post( 1, 1, 'admin_seo', true );
 
-		$this->assertStringContainsString( 'fr_FR', $requests[0]['body']['messages'][0]['content'][1]['text'] );
+		$this->assertStringContainsString( 'French', $requests[0]['body']['messages'][0]['content'][1]['text'] );
+	}
+
+	public function test_a_site_voice_language_reaches_the_alt_text_instruction(): void {
+		$this->stub_site(
+			[
+				'voice'   => [ 'language' => 'French' ],
+				'replies' => [ self::claude_reply( self::seo_json() ) ],
+			],
+			$requests
+		);
+
+		SeoModule::generate_for_post( 1, 1, 'admin_seo', true );
+
+		$text = $requests[0]['body']['messages'][0]['content'][1]['text'];
+		$this->assertStringContainsString( 'Write in French.', $text );
+		$this->assertStringNotContainsString( 'British English', $text );
+	}
+
+	public function test_the_text_keys_carry_the_language_with_no_image_sent(): void {
+		$this->stub_site(
+			[
+				'thumb'   => 0,
+				'replies' => [ self::claude_reply( self::seo_json() ) ],
+			],
+			$requests
+		);
+		Filters\expectApplied( 'plume_seo_post_locale' )->once()->with( 'en_GB', 1 );
+
+		SeoModule::generate_for_post( 1, 1, 'admin_seo', true );
+
+		$this->assertFalse( self::has_image( $requests[0] ) );
+		$this->assertStringContainsString( 'Write all four values in British English.', $requests[0]['body']['messages'][0]['content'] );
+	}
+
+	public function test_the_text_keys_carry_the_language_when_the_image_is_not_described(): void {
+		// The path every provider that cannot be sent an image takes, the WordPress
+		// AI Client included: no image, so before this change nothing carried a language.
+		$this->stub_site( [ 'replies' => [ self::claude_reply( self::seo_json() ) ] ], $requests );
+
+		SeoModule::generate_for_post( 1, 1, 'editor_chat' );
+
+		$this->assertFalse( self::has_image( $requests[0] ) );
+		$this->assertStringContainsString( 'Write all four values in British English.', $requests[0]['body']['messages'][0]['content'] );
 	}
 
 	public function test_direct_http_400_retries_once_without_the_image(): void {

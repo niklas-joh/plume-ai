@@ -23,6 +23,8 @@ use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Voice\ContentLanguage;
+use Plume\Voice\SiteVoice;
 
 /**
  * Registers the image-generation admin assets and REST routes.
@@ -666,6 +668,8 @@ class ImagesModule {
 	 * prompt plus alt text for the image.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION The alt text is asked for in the resolved content language
+	 *                     (see ContentLanguage); the image prompt stays in English.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {prompt, alt_text}, or an error body.
 	 */
@@ -695,32 +699,44 @@ class ImagesModule {
 		$no_style = '' !== ImageLook::get()['preset']
 			? "Describe only what the image shows. Do not name an art style, medium or colour palette: the site's Look adds those.\n"
 			: '';
-		$ask      = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
-			. "The prompt describes one concrete visual scene: subject, setting, lighting and mood, in 2-4 sentences. No text, letters, logos or watermarks in the image.\n"
-			. $no_style
-			. "The alt text describes what the image shows in at most 125 characters.\n"
-			. "Return a JSON object with exactly two keys, \"prompt\" and \"alt_text\". Only valid JSON, no markdown fences or commentary.\n\n"
-			. "Post title: {$post->post_title}\n"
-			. "Excerpt: {$post->post_excerpt}\n"
-			. 'Content (first ' . self::PROMPT_CONTENT_LIMIT . " chars): {$content}";
-
-		$req = new CompletionRequest(
-			messages:   [
-				[
-					'role'    => 'user',
-					'content' => $ask,
-				],
-			],
-			system:     'You are an art director who writes precise prompts for image generators.',
-			max_tokens: self::PROMPT_MAX_TOKENS,
-			metadata:   [
-				'feature' => 'images',
-				'post_id' => $post_id,
-				'surface' => Surface::normalise( $request->get_param( 'surface' ) ),
-			],
-		);
 
 		try {
+			// Resolved inside the try, so a third-party callback on plume_content_locale
+			// that throws is caught below rather than becoming a fatal.
+			// The alt text is read by people, so it follows the site language; the prompt
+			// itself is machine input for an image model trained mostly on English, so
+			// translating it would make the pictures worse. It stays editable on screen.
+			$phrase        = ContentLanguage::resolve( $post_id, '', (string) ( SiteVoice::get()['language'] ?? '' ) )->phrase();
+			$language_line = '' !== $phrase
+				? "The alt text is written in {$phrase}. Keep the prompt itself in English, whatever the alt text language.\n"
+				: '';
+
+			$ask = "Write a prompt for an AI image generator that creates the featured image for this blog post, and alt text for that image.\n"
+				. "The prompt describes one concrete visual scene: subject, setting, lighting and mood, in 2-4 sentences. No text, letters, logos or watermarks in the image.\n"
+				. $no_style
+				. "The alt text describes what the image shows in at most 125 characters.\n"
+				. $language_line
+				. "Return a JSON object with exactly two keys, \"prompt\" and \"alt_text\". Only valid JSON, no markdown fences or commentary.\n\n"
+				. "Post title: {$post->post_title}\n"
+				. "Excerpt: {$post->post_excerpt}\n"
+				. 'Content (first ' . self::PROMPT_CONTENT_LIMIT . " chars): {$content}";
+
+			$req = new CompletionRequest(
+				messages:   [
+					[
+						'role'    => 'user',
+						'content' => $ask,
+					],
+				],
+				system:     'You are an art director who writes precise prompts for image generators.',
+				max_tokens: self::PROMPT_MAX_TOKENS,
+				metadata:   [
+					'feature' => 'images',
+					'post_id' => $post_id,
+					'surface' => Surface::normalise( $request->get_param( 'surface' ) ),
+				],
+			);
+
 			$response = ( new ProviderFactory( new ProviderSettings() ) )->make_default()->complete( $req );
 		} catch ( ProviderException $e ) {
 			// Credit exhaustion keeps its own code so the screen shows the out-of-credits notice.

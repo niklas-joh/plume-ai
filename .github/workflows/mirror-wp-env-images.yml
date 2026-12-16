@@ -21,6 +21,7 @@ on:
   push:
     branches:
       - main
+      - claude/project-thread-hpks8w # TEMPORARY, removed before the PR is ready
     paths:
       - '.github/scripts/wp-env-images.sh'
       - '.github/workflows/mirror-wp-env-images.yml'

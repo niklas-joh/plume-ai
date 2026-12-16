@@ -243,9 +243,13 @@ const WP_ENV =
 test(
 	'the image list matches what @wordpress/env builds its containers from',
 	{
-		skip: ! existsSync(
-			join( WP_ENV, 'lib/runtime/docker/docker-config.js' )
-		),
+		// Only skipped when nothing was pointed at (WP_ENV_PKG unset) and nothing is
+		// installed. In CI WP_ENV_PKG is set, so a changed package layout fails the test.
+		skip:
+			! process.env.WP_ENV_PKG &&
+			! existsSync(
+				join( WP_ENV, 'lib/runtime/docker/docker-config.js' )
+			),
 	},
 	() => {
 		const compose = readFileSync(

@@ -26,13 +26,17 @@ module.exports = defineConfig( {
 		baseURL: process.env.WP_BASE_URL || 'http://localhost:8888',
 		headless: true,
 		launchOptions: {
-			// Chromium's software drawing can pick a faster code path by processor
-			// model, which may move edge pixels of text by a few levels between
-			// runners (one pixel on a heading, #1534). This flag turns that choice
-			// off so every runner takes the same path. If the next report still
-			// shows lone pixels, the env note in the PR comment will say whether
-			// the processor differed.
-			args: [ '--disable-skia-runtime-opts' ],
+			// Two switches that remove rendering differences between runs:
+			// - disable-skia-runtime-opts: Chromium's software drawing can pick a
+			//   faster code path by processor model, which may move edge pixels of
+			//   text by a few levels between runners (one pixel on a heading, #1534).
+			// - disable-lcd-text: Chromium draws text with coloured edges (LCD
+			//   smoothing) on some layers and plain grey smoothing on others. The
+			//   editor's Preview and Schedule buttons came out grey in the baseline
+			//   and coloured on #1541, which that PR cannot cause.
+			// Both make every run draw the same way. If lone pixels still show up,
+			// the env note in the PR comment says whether the processor differed.
+			args: [ '--disable-skia-runtime-opts', '--disable-lcd-text' ],
 		},
 		storageState: `${ OUT }/.auth.json`,
 		locale: 'en-GB',

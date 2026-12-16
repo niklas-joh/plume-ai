@@ -446,7 +446,11 @@ is the number of sites times the figures here (estimates, to be read as ceilings
 Pool spent at the worst rate on ordinary text, plus the one-call overshoot the in-flight guard allows:
 about $0.92 per site-month. A typical full pool is about $0.29, and a normal weekly briefing about
 $0.14 a month. Dense input (close to one token a byte) could reach about $1.5 to $1.7 per site-month.
-Keep a spend alert on the Anthropic account next to this switch. `config:models` can change the lane's model and weights without a
+These figures price the lane's compiled default model, `claude-sonnet-4-6`, at $3 per million
+input tokens and $15 per million output tokens (checked against Anthropic's price page on 16 Dec
+2026). If the default moves to a cheaper model, such as Sonnet 5.5 at $2 and $10, the cost falls by
+about a third while a call still costs the same credits. Keep a spend alert on the Anthropic account
+next to this switch. `config:models` can change the lane's model and weights without a
 deploy, which moves its cost ceiling. One extra KV read happens per background call and per
 `/v1/config` call.
 

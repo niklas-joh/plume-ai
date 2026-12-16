@@ -33,7 +33,7 @@ use Plume\Voice\SiteVoice;
  *   POST /plume/v1/settings — saves plugin settings.
  *   GET  /plume/v1/settings/connectors — which providers WordPress's Connectors screen has set up.
  *
- * Both routes require the `manage_options` capability.
+ * All routes require the `manage_options` capability.
  */
 class SettingsRestController {
 
@@ -78,7 +78,7 @@ class SettingsRestController {
 						// without them would lose alt text on a site that selects Automatic,
 						// and adding them without the enum would only convert an
 						// unreachable throw into a billed call.
-						'image_provider' => [
+						'image_provider'   => [
 							'type' => 'string',
 							'enum' => ProviderFactory::image_provider_choices(),
 						],

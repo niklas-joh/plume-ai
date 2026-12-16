@@ -222,16 +222,16 @@ class Connectors {
 
 		$env_var = $auth['env_var_name'] ?? null;
 		if ( is_string( $env_var ) && $this->is_plain_name( $env_var ) ) {
-			$value = getenv( $env_var );
-			if ( is_string( $value ) && '' !== $value ) {
+			$env_value = getenv( $env_var );
+			if ( is_string( $env_value ) && '' !== $env_value ) {
 				return 'env';
 			}
 		}
 
 		$constant = $auth['constant_name'] ?? null;
 		if ( is_string( $constant ) && $this->is_plain_name( $constant ) && defined( $constant ) ) {
-			$value = constant( $constant );
-			if ( is_string( $value ) && '' !== $value ) {
+			$const_value = constant( $constant );
+			if ( is_string( $const_value ) && '' !== $const_value ) {
 				return 'constant';
 			}
 		}

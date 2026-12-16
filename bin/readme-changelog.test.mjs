@@ -219,7 +219,10 @@ test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
 	assert.equal( first.status, 0 );
 	assert.match( first.stdout, /updated readme\.txt for 1\.2\.0/ );
 	const written = readFileSync( readme, 'utf8' );
-	assert.match( written, /== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: / );
+	assert.match(
+		written,
+		/== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: /
+	);
 
 	const second = run( '1.2.0', readme, changelog );
 	assert.equal( second.status, 0 );

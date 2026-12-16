@@ -427,6 +427,13 @@ describe( 'FeaturesTab', () => {
 
 			const select = tableRows[ 0 ].querySelector( 'td select' );
 			expect( select ).not.toBeNull();
+			expect( select.getAttribute( 'aria-describedby' ) ).toBe(
+				'plume-permission-help-create_post'
+			);
+			expect(
+				container.querySelector( '#plume-permission-help-create_post' )
+					.textContent
+			).toBe( 'Add a new post.' );
 			// The mocked SelectControl turns a hidden label into aria-label.
 			expect( select.getAttribute( 'aria-label' ) ).toBe(
 				'Create posts and pages'

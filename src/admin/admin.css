@@ -1009,9 +1009,10 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--color-error);
 }
 
-/* Permission list: the action on the left, its choice on the right.
-   Mobile first: each row stacks, and the column headings are kept for
-   screen readers only. From 783px it becomes a two column table. */
+/* Permission list: the action on the left, its choice on the right, as a
+   real table so row and column headings stay announced. Mobile first: each
+   row stacks and the column headings are kept for screen readers only. From
+   783px the native table layout is restored. */
 .plume-permission-table {
 	width: 100%;
 	border-collapse: collapse;
@@ -1032,41 +1033,41 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-permission-table th,
 .plume-permission-table td {
 	display: block;
+	text-align: start;
 }
 
-.plume-permission-row {
+.plume-permission-table .plume-permission-row {
 	padding-block: var(--space-3);
 	border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .plume-permission-table .plume-permission-row__action {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	margin-bottom: var(--space-2);
-	padding: 0;
-	text-align: start;
+	padding: 0 0 var(--space-2);
 	font-weight: 400;
 }
 
+.plume-permission-table .plume-permission-row__control {
+	padding: 0;
+}
+
 .plume-permission-row__label {
+	display: block;
 	font-size: var(--text-base);
 	font-weight: 600;
 }
 
 .plume-permission-row__help {
+	display: block;
+	margin-top: var(--space-1);
 	color: var(--color-text-secondary);
 	line-height: 1.5;
-}
-
-.plume-permission-row__control {
-	padding: 0;
 }
 
 @media (min-width: 783px) {
 
 	.plume-permission-table thead {
 		position: static;
+		display: table-header-group;
 		width: auto;
 		height: auto;
 		overflow: visible;
@@ -1074,26 +1075,44 @@ body:has(.plume-screen--app) #wpfooter {
 		white-space: normal;
 	}
 
-	.plume-permission-table tr {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(180px, 16rem);
-		column-gap: var(--space-6);
-		align-items: center;
+	.plume-permission-table tbody {
+		display: table-row-group;
 	}
 
-	.plume-permission-table thead tr {
-		padding-block: var(--space-2);
+	.plume-permission-table tr {
+		display: table-row;
+	}
+
+	.plume-permission-table th,
+	.plume-permission-table td {
+		display: table-cell;
+		padding: var(--space-3) 0;
 		border-bottom: 1px solid var(--color-border-subtle);
+		vertical-align: middle;
 	}
 
 	.plume-permission-table thead th {
+		padding-block: var(--space-2);
 		font-weight: 600;
 		color: var(--color-text-secondary);
-		text-align: start;
+	}
+
+	.plume-permission-table .plume-permission-row {
+		padding-block: 0;
+		border-bottom: 0;
 	}
 
 	.plume-permission-table .plume-permission-row__action {
-		margin-bottom: 0;
+		padding: var(--space-3) 0;
+	}
+
+	.plume-permission-table .plume-permission-row__control {
+		width: 16rem;
+		padding: var(--space-3) 0 var(--space-3) var(--space-6);
+	}
+
+	.plume-permission-table thead th:last-child {
+		padding-inline-start: var(--space-6);
 	}
 }
 

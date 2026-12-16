@@ -328,7 +328,10 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 										<span className="plume-permission-row__label">
 											{ row.label }
 										</span>
-										<span className="plume-permission-row__help">
+										<span
+											className="plume-permission-row__help"
+											id={ `plume-permission-help-${ row.action }` }
+										>
 											{ row.description }
 										</span>
 									</th>
@@ -336,6 +339,7 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 										<SelectControl
 											label={ row.label }
 											hideLabelFromVision
+											aria-describedby={ `plume-permission-help-${ row.action }` }
 											value={
 												permissionModes[ row.action ]
 											}

@@ -42,6 +42,11 @@ Current prices, credit amounts and available models are listed at [wpaimind.com]
 * Chat history stays in your WordPress database.
 * No tracking unless you turn on usage sharing: you are asked once, during setup or on the Plume dashboard, it is off until you say yes, and you can change it under Settings → Features. Usage statistics do not include your site address or content. No cookies. Links from the plugin to wpaimind.com carry "utm_source=plugin" so the website can tell which screen they came from. If you use the Plume managed service, it records usage statistics for that service (see External services). You can turn these statistics off with "Share managed-service request statistics" in Plume AI → Settings → Features; this applies from the moment you turn it off, and credit counting continues.
 
+= Bundled software =
+
+* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, will run Plume's background jobs as features that need them arrive. It is a library for plugins, the same one WooCommerce uses.
+* [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
+
 == External services ==
 
 Plume AI connects to the following services. Nothing is sent until you use an AI feature, finish the setup wizard or turn on usage sharing.

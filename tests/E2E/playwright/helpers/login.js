@@ -17,13 +17,18 @@ async function wpLogin( page ) {
 	const ms = () => Date.now() - t0;
 	// Listeners are not torn down because each test gets a fresh page whose
 	// lifetime is shorter than the test itself — no accumulation risk.
+	const noisy = ( r ) => [ 'stylesheet', 'script', 'image', 'font' ].includes( r.resourceType() );
 	page.on( 'request', ( r ) => {
 		open.set( r, ms() );
-		log.push( `${ ms() } > ${ r.method() } ${ r.url().slice( 0, 140 ) }` );
+		if ( ! noisy( r ) ) {
+			log.push( `${ ms() } > ${ r.method() } ${ r.url().slice( 0, 140 ) }` );
+		}
 	} );
 	page.on( 'requestfinished', ( r ) => {
 		open.delete( r );
-		log.push( `${ ms() } < ${ r.url().slice( 0, 140 ) }` );
+		if ( ! noisy( r ) ) {
+			log.push( `${ ms() } < ${ r.url().slice( 0, 140 ) }` );
+		}
 	} );
 	page.on( 'requestfailed', ( r ) => {
 		open.delete( r );
@@ -35,6 +40,39 @@ async function wpLogin( page ) {
 		}
 	} );
 	page.on( 'load', () => log.push( `${ ms() } LOAD ${ page.url() }` ) );
+
+	// In-page recorder: what happens to the form and to the click.
+	await page.addInitScript( () => {
+		if ( ! location.pathname.includes( 'wp-login.php' ) ) {
+			return;
+		}
+		const w = /** @type {any} */ ( window );
+		const t = performance.now.bind( performance );
+		w.__d = [];
+		const d = ( m ) => w.__d.push( Math.round( t() ) + ' ' + m );
+		const desc = ( n ) => ( n && n.nodeType === 1 ? n.tagName + '#' + n.id + '.' + n.className : String( n && n.nodeName ) );
+		document.addEventListener( 'DOMContentLoaded', () => {
+			d( 'DOMContentLoaded' );
+			const form = document.getElementById( 'loginform' );
+			if ( form ) {
+				w.__form = form;
+				form.addEventListener( 'submit', ( e ) => d( 'submit dp=' + e.defaultPrevented ), true );
+			}
+			new MutationObserver( ( list ) => list.forEach( ( m ) => {
+				const hit = [ ...m.addedNodes, ...m.removedNodes ].filter( ( n ) => n.nodeType === 1 );
+				if ( hit.length || m.type === 'attributes' ) {
+					d( 'mut ' + m.type + ' target=' + desc( m.target ) + ' attr=' + ( m.attributeName || '' ) + ' +' + m.addedNodes.length + ' -' + m.removedNodes.length );
+				}
+			} ) ).observe( document.body, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'disabled', 'class', 'type' ] } );
+		} );
+		window.addEventListener( 'load', () => d( 'load' ) );
+		[ 'pointerdown', 'mousedown', 'mouseup', 'click' ].forEach( ( ev ) =>
+			document.addEventListener( ev, ( e ) => {
+				d( ev + ' target=' + desc( e.target ) );
+				setTimeout( () => d( ev + ' after dp=' + e.defaultPrevented ), 0 );
+			}, true )
+		);
+	} );
 
 	await page.goto( '/wp-login.php' );
 	await page.waitForSelector( '#user_login', { state: 'visible' } );
@@ -51,6 +89,26 @@ async function wpLogin( page ) {
 		let title = '';
 		let err = '';
 		let readyState = '';
+		let inPage = '';
+		try {
+			inPage = JSON.stringify( await page.evaluate( () => {
+				const w = /** @type {any} */ ( window );
+				const btn = document.getElementById( 'wp-submit' );
+				const u = /** @type {HTMLInputElement|null} */ ( document.getElementById( 'user_login' ) );
+				const p = /** @type {HTMLInputElement|null} */ ( document.getElementById( 'user_pass' ) );
+				return {
+					events: w.__d,
+					sameForm: w.__form === document.getElementById( 'loginform' ),
+					btnDisabled: btn ? btn.disabled : null,
+					btnHtml: btn ? btn.outerHTML.slice( 0, 200 ) : null,
+					userLen: u ? u.value.length : null,
+					passLen: p ? p.value.length : null,
+					active: document.activeElement ? document.activeElement.id : null,
+				};
+			} ) );
+		} catch {
+			// Best effort only.
+		}
 		try {
 			title = await page.title();
 			err = ( await page.locator( '#login_error' ).first().textContent( { timeout: 1000 } ) ) ?? '';
@@ -60,7 +118,7 @@ async function wpLogin( page ) {
 		}
 		console.log(
 			'[LOGIN-DIAG] timeout after ' + ms() + 'ms\n' +
-			'url=' + page.url() + ' title=' + title + ' readyState=' + readyState + ' loginError=' + err.trim() + '\n' +
+			'inPage=' + inPage + '\nurl=' + page.url() + ' title=' + title + ' readyState=' + readyState + ' loginError=' + err.trim() + '\n' +
 			'PENDING:\n' + pending.join( '\n' ) + '\nTIMELINE:\n' + log.join( '\n' )
 		);
 		throw e;

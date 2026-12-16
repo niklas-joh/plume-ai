@@ -11,8 +11,11 @@ namespace Plume\Tests\Unit\Admin;
 
 use Brain\Monkey;
 use Brain\Monkey\Filters;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\HomeSignals;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 
 /**
  * Covers the measured credit averages and the layout switch.
@@ -81,5 +84,29 @@ class HomeSignalsTest extends TestCase {
 	public function test_the_filter_turns_the_action_led_layout_off(): void {
 		Filters\expectApplied( 'plume_home_action_led' )->once()->andReturn( false );
 		$this->assertFalse( HomeSignals::action_led() );
+	}
+
+	/**
+	 * A factory whose text route is whatever the test says, so no option or core is read.
+	 *
+	 * @param string $route 'connected', 'managed' or 'own'.
+	 */
+	private function factory_saying( string $route ): ProviderFactory {
+		return new class( new ProviderSettings(), $route ) extends ProviderFactory {
+			public function __construct( ProviderSettings $settings, private string $route ) {
+				parent::__construct( $settings );
+			}
+			public function text_route( string $slug, string $tier ): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+				return $this->route;
+			}
+		};
+	}
+
+	public function test_posts_are_marked_connected_only_when_the_text_route_is_connected(): void {
+		Functions\when( 'get_option' )->justReturn( 'claude' );
+
+		$this->assertTrue( HomeSignals::connected( 'free', $this->factory_saying( 'connected' ) ) );
+		$this->assertFalse( HomeSignals::connected( 'free', $this->factory_saying( 'managed' ) ) );
+		$this->assertFalse( HomeSignals::connected( 'free', $this->factory_saying( 'own' ) ) );
 	}
 }

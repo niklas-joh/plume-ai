@@ -187,6 +187,18 @@ describe( 'Calendar suggestions', () => {
 		);
 	} );
 
+	it( 'says no credits are used when a connected provider writes the ideas', async () => {
+		window.plumeData.calendar.suggest = {
+			estimatedCredits: 0,
+			connected: true,
+		};
+		await mount();
+		expect( container.textContent ).toContain(
+			'Written through the AI provider connected in WordPress, so no credits.'
+		);
+		expect( container.textContent ).not.toContain( 'your own API key' );
+	} );
+
 	it( 'asks nothing until the button is pressed', async () => {
 		await mount();
 		expect( suggestCall ).not.toHaveBeenCalled();

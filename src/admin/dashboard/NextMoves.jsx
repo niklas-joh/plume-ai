@@ -23,6 +23,8 @@ function chipText( cost ) {
 			return __( 'uses credits', 'plume' );
 		case 'own':
 			return __( 'your own key', 'plume' );
+		case 'connected':
+			return __( 'your connected provider', 'plume' );
 		default:
 			return __( 'no credits', 'plume' );
 	}

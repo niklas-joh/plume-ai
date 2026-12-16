@@ -57,7 +57,7 @@ final class HomeSignals {
 	 * Signals for the current user.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{canManage: bool, canAsk: bool, voiceSet: bool, posts: array{publish: int, draft: int, future: int, daysSincePublished: int|null}, meter: string, creditsLeft: int|null, resetAt: string, averages: array<string, float|null>, voiceUrl: string, proBox: array{upgradeUrl: string}|null}
+	 * @return array{canManage: bool, canAsk: bool, voiceSet: bool, posts: array{publish: int, draft: int, future: int, daysSincePublished: int|null}, meter: string, connected: bool, creditsLeft: int|null, resetAt: string, averages: array<string, float|null>, voiceUrl: string, proBox: array{upgradeUrl: string}|null}
 	 */
 	public static function data(): array {
 		$can_manage = \current_user_can( 'manage_options' );
@@ -71,6 +71,7 @@ final class HomeSignals {
 			'voiceSet'    => self::voice_is_set(),
 			'posts'       => self::posts(),
 			'meter'       => $meter,
+			'connected'   => self::connected( $tier ),
 			// Raw credit figures are for administrators, as on the Usage screen.
 			'creditsLeft' => ( $can_manage && 'managed' === $meter && null !== $usage['remaining'] ) ? (int) $usage['remaining'] : null,
 			'resetAt'     => 'managed' === $meter ? UsageTracker::get_reset_at_iso() : '',
@@ -94,6 +95,26 @@ final class HomeSignals {
 		$slug    = (string) \get_option( 'plume_default_provider', 'claude' );
 
 		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, $tier ) ? 'managed' : 'own';
+	}
+
+	/**
+	 * Whether posts written from here would go through a provider connected in WordPress.
+	 *
+	 * True means writing a post spends no Plume credits. It says nothing about SEO fields, which can
+	 * also read an image through the Plume service, or about images, so the screen uses it for the
+	 * writing moves only. Reads the answer a real request last kept and never asks core, see
+	 * ProviderFactory::text_route().
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $tier    The site's stored tier.
+	 * @param ProviderFactory|null $factory Factory to ask; the site's own when omitted (the tests pass one).
+	 * @return bool
+	 */
+	public static function connected( string $tier, ?ProviderFactory $factory = null ): bool {
+		$factory = $factory ?? new ProviderFactory( new ProviderSettings() );
+		$slug    = (string) \get_option( 'plume_default_provider', 'claude' );
+
+		return 'connected' === $factory->text_route( '' === $slug ? 'claude' : $slug, $tier );
 	}
 
 	/**

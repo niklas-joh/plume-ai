@@ -384,19 +384,27 @@ export default function CalendarApp() {
 								id="plume-calendar-suggest-cost"
 								className="plume-calendar__note"
 							>
-								{ suggest.estimatedCredits > 0
-									? sprintf(
-											/* translators: %d: roughly the most credits one press uses. */
-											__(
-												'Uses up to about %d credits.',
-												'plume'
-											),
-											suggest.estimatedCredits
-										)
-									: __(
-											'Free with your own API key.',
+								{ suggest.estimatedCredits > 0 &&
+									sprintf(
+										/* translators: %d: roughly the most credits one press uses. */
+										__(
+											'Uses up to about %d credits.',
 											'plume'
-										) }
+										),
+										suggest.estimatedCredits
+									) }
+								{ suggest.estimatedCredits <= 0 &&
+									suggest.connected === true &&
+									__(
+										'Written through the AI provider connected in WordPress, so no credits.',
+										'plume'
+									) }
+								{ suggest.estimatedCredits <= 0 &&
+									suggest.connected !== true &&
+									__(
+										'Free with your own API key.',
+										'plume'
+									) }
 							</span>
 						</span>
 					) }

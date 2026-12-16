@@ -75,6 +75,18 @@ class ProviderFactory {
 	private const AI_CLIENT_TEXT_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
+	 * How old a kept text availability answer may be when a screen tells a person about it, in seconds.
+	 *
+	 * Longer than `AI_CLIENT_TEXT_TTL` on purpose: a request asks again after five minutes, but a
+	 * screen never does. One day keeps the home screen right for someone who writes every day, and
+	 * it bounds how long a disconnected provider can still read as free.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_TEXT_DISPLAY_TTL = DAY_IN_SECONDS;
+
+	/**
 	 * Option holding whether the AI Client can write text: `at` (Unix time) and `ok` (bool).
 	 *
 	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options but not
@@ -237,11 +249,79 @@ class ProviderFactory {
 	 * @return bool
 	 */
 	protected function use_ai_client_for_text( string $requested ): bool {
+		return $this->text_route_allowed( $requested )
+			&& $this->ai_client_available( 'text' );
+	}
+
+	/**
+	 * The rules for a text request being written through the AI Client, before asking whether it can.
+	 *
+	 * Steps 1 to 4 of `use_ai_client_for_text()`, kept in one place so the screens that tell the
+	 * person what a request costs (`text_route()`) and the request itself cannot drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $requested Requested provider slug, never empty.
+	 * @return bool
+	 */
+	private function text_route_allowed( string $requested ): bool {
 		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
 			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
 			&& in_array( $requested, self::PROXY_CAPABLE, true )
-			&& ! $this->settings->has_any_key()
-			&& $this->ai_client_available( 'text' );
+			&& ! $this->settings->has_any_key();
+	}
+
+	/**
+	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
+	 *
+	 * One-shot text is the generator, SEO text, image prompt ideas and calendar ideas. Chat is not:
+	 * it never uses the AI Client, so a chat screen asks `is_managed_route()` instead.
+	 *
+	 * - `connected`: the request would be written through a provider connected in WordPress, so it
+	 *   spends no Plume credits.
+	 * - `managed`: the request would go through the metered Plume service. This is the answer
+	 *   whenever `is_managed_route()` is true and the request would not be routed to the AI Client,
+	 *   including a site that has a key for another provider but not for this one.
+	 * - `own`: the request goes straight to the provider with the site's own key (or Ollama).
+	 *
+	 * **A display read: it never asks core.** Whether the AI Client can write text can cost a round
+	 * trip to the provider, and the screens that call this load on every admin page. So `connected`
+	 * rests on the answer a real request last kept (`AI_CLIENT_TEXT_OPTION`), and only while that
+	 * answer is under `AI_CLIENT_TEXT_DISPLAY_TTL` old. A missing, refused or older answer is not
+	 * `connected`, so the screen keeps saying `managed`. That errs towards a warning, never towards
+	 * promising free text that then spends credits. The cost is a lag: a site that has just
+	 * connected a provider reads `managed` until its first request has asked.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug Provider slug, never empty.
+	 * @param string $tier Site tier slug.
+	 * @return string 'connected', 'managed' or 'own'.
+	 */
+	public function text_route( string $slug, string $tier ): string {
+		if ( $this->text_route_allowed( $slug ) && $this->ai_client_present() && $this->text_answer_is_recent_yes() ) {
+			return 'connected';
+		}
+
+		return $this->is_managed_route( $slug, $tier ) ? 'managed' : 'own';
+	}
+
+	/**
+	 * Whether the kept text availability answer is a yes that is recent enough to tell a person.
+	 *
+	 * Reads the option only. Never writes it and never asks core.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	private function text_answer_is_recent_yes(): bool {
+		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
+		$now  = time();
+
+		return is_array( $kept )
+			&& isset( $kept['at'], $kept['ok'] )
+			&& is_int( $kept['at'] )
+			&& $kept['at'] <= $now
+			&& $now - $kept['at'] < self::AI_CLIENT_TEXT_DISPLAY_TTL
+			&& (bool) $kept['ok'];
 	}
 
 	/**

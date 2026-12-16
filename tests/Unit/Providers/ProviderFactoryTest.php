@@ -940,4 +940,69 @@ class ProviderFactoryTest extends TestCase {
         $this->expectException( \InvalidArgumentException::class );
         $this->make_text_factory( [], 'pro_byok', 'claude', $store )->make( ProviderFactory::AI_CLIENT_SLUG );
     }
+
+	/**
+	 * A kept text availability answer, as `text_available_cached()` writes it.
+	 *
+	 * @param int  $age Seconds ago it was kept.
+	 * @param bool $ok  What it said.
+	 * @return array<string, array{value: array{at: int, ok: bool}}>
+	 */
+	private function kept_text_answer( int $age, bool $ok = true ): array {
+		return [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() - $age, 'ok' => $ok ] ] ];
+	}
+
+	/** TR1: a recent yes means the screen says connected, and reading it asks nobody and writes nothing. */
+	public function test_text_route_is_connected_on_a_recent_kept_yes_without_asking_core(): void {
+		foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
+			$store   = $this->kept_text_answer( 3600 );
+			$before  = $store;
+			$factory = $this->make_text_factory( [], $tier, 'claude', $store, false );
+
+			$this->assertSame( 'connected', $factory->text_route( 'claude', $tier ), $tier );
+			$this->assertSame( 0, $factory->probes, "{$tier}: no probe" );
+			$this->assertSame( $before, $store, "{$tier}: nothing written" );
+		}
+	}
+
+	/** TR2: no answer, a no, a stale yes and an old core all read as the status quo, never as free text. */
+	public function test_text_route_is_managed_unless_a_recent_yes_is_kept(): void {
+		$cases = [
+			'nothing kept'          => [ [], true ],
+			'a kept no'             => [ $this->kept_text_answer( 60, false ), true ],
+			'a yes over a day old'  => [ $this->kept_text_answer( 2 * DAY_IN_SECONDS ), true ],
+			'a yes from the future' => [ $this->kept_text_answer( -3600 ), true ],
+			'core without a client' => [ $this->kept_text_answer( 60 ), false ],
+		];
+		foreach ( $cases as $name => [ $store, $present ] ) {
+			$factory = $this->make_text_factory( [], 'free', 'claude', $store, true, false, 'auto', $present );
+
+			$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), $name );
+			$this->assertSame( 0, $factory->probes, "{$name}: no probe" );
+		}
+	}
+
+	/** TR3: the kill switch, a key of any kind and Ollama keep the answer they had before. */
+	public function test_text_route_follows_the_same_rules_as_the_request(): void {
+		$store   = $this->kept_text_answer( 60 );
+		$factory = $this->make_text_factory( [], 'free', 'claude', $store, true, false, 'native' );
+		$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), 'kill switch' );
+
+		// A key for another provider still spends credits for this one, so it is managed and not own.
+		$store   = $this->kept_text_answer( 60 );
+		$factory = $this->make_text_factory( [ 'openai' ], 'free', 'claude', $store );
+		$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), 'key for another provider' );
+
+		$store   = $this->kept_text_answer( 60 );
+		$factory = $this->make_text_factory( [ 'claude' ], 'free', 'claude', $store );
+		$this->assertSame( 'own', $factory->text_route( 'claude', 'free' ), 'own key for this provider' );
+
+		$store   = $this->kept_text_answer( 60 );
+		$factory = $this->make_text_factory( [], 'free', 'ollama', $store );
+		$this->assertSame( 'own', $factory->text_route( 'ollama', 'free' ), 'Ollama' );
+
+		$store   = [];
+		$factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store );
+		$this->assertSame( 'own', $factory->text_route( 'claude', 'pro_byok' ), 'keyless pro_byok with nothing connected' );
+	}
 }

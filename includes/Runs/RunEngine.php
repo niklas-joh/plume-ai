@@ -110,7 +110,7 @@ final class RunEngine {
 			return new \WP_Error( 'forbidden', \__( 'This user may not run that skill.', 'plume' ) );
 		}
 		if ( ! \function_exists( 'as_enqueue_async_action' ) ) {
-			return new \WP_Error( 'queue_unavailable', \__( 'The job queue is not available.', 'plume' ) );
+			return $this->queue_unavailable_error();
 		}
 
 		$run_id = $this->store->create( $skill, $user_id, max( 0, $budget ), $trigger_type, $trigger_ref );
@@ -119,7 +119,7 @@ final class RunEngine {
 		}
 		if ( 0 === $this->queue( $run_id, max( 0, $delay ) ) ) {
 			$this->finish( $run_id, RunStore::QUEUED, RunStore::FAILED, 'queue_unavailable' );
-			return new \WP_Error( 'queue_unavailable', \__( 'The job queue is not available.', 'plume' ) );
+			return $this->queue_unavailable_error();
 		}
 
 		return $run_id;
@@ -317,6 +317,16 @@ final class RunEngine {
 		 */
 		$max = \apply_filters( 'plume_background_run_max_steps', self::DEFAULT_MAX_STEPS );
 		return \is_numeric( $max ) ? max( 1, (int) $max ) : self::DEFAULT_MAX_STEPS;
+	}
+
+	/**
+	 * The standard error returned when the queue is unavailable.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_Error
+	 */
+	private function queue_unavailable_error(): \WP_Error {
+		return new \WP_Error( 'queue_unavailable', \__( 'The job queue is not available.', 'plume' ) );
 	}
 
 	/**

@@ -57,6 +57,13 @@ final class RunContext {
 	private ?ToolRegistry $registry;
 
 	/**
+	 * Executor for read calls, built when first used.
+	 *
+	 * @var ToolExecutor|null
+	 */
+	private ?ToolExecutor $executor = null;
+
+	/**
 	 * Build the context for one step.
 	 *
 	 * @since NEXT_VERSION
@@ -183,7 +190,8 @@ final class RunContext {
 		$meta             = is_array( $meta ) ? $meta : [];
 
 		if ( false === ( $meta['writes'] ?? null ) ) {
-			$result = ( new ToolExecutor( $this->registry ) )->execute( $tool, $args, $this->user_id() );
+			$this->executor ??= new ToolExecutor( $this->registry );
+			$result           = $this->executor->execute( $tool, $args, $this->user_id() );
 			if ( ! isset( $result['error'] ) && false !== ( $meta['untrusted_input'] ?? null ) ) {
 				$this->taint();
 			}

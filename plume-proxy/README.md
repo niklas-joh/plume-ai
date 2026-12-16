@@ -102,7 +102,7 @@ This allows emergency pricing corrections without a wrangler deploy cycle.
 # --remote targets the deployed Worker's KV; Wrangler 4 defaults to local storage.
 # On the production Worker also add --preview false (see "Blocking a site"), because its
 # USAGE_KV binding has both an id and a preview_id. Use --env dev, without it, for the dev Worker.
-npx wrangler kv key put --binding=USAGE_KV "config:models" '{"model_token_weight":{"claude-opus-4-6":5}}' --remote
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"model_token_weight":{"claude-opus-4-6":5}}' --preview false --remote
 ```
 
 `getModelConfig()` in `index.ts` reads `config:models` from `USAGE_KV` and deep-merges

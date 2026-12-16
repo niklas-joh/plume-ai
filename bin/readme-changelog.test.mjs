@@ -967,3 +967,14 @@ test( 'the release stamps the date on an approved summary and keeps its text', (
 	assert.doesNotMatch( written, /Suggest next steps/ );
 	assert.equal( stampReleaseDate( 'no placeholder', DAY ), 'no placeholder' );
 } );
+
+test( 'checkAndCleanDraft rejects bullets that carry their own New: or Fix: label', () => {
+	assert.throws(
+		() => checkAndCleanDraft( '**Bug fixes**\n\n* Fix: Keep going' ),
+		/own New: or Fix: label/
+	);
+	assert.throws(
+		() => checkAndCleanDraft( '**New features**\n\n* New: Keep going' ),
+		/own New: or Fix: label/
+	);
+} );

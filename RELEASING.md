@@ -275,7 +275,7 @@ So the review comes first and the release follows it:
    `Held: release summary ...` and merge within about ten minutes of the hold lifting. `release.yml`
    does nothing, and skips the Worker deploy, while the PR is open (it only leaves a warning in the run).
 3. **You approve** by merging the PR, or **ask for changes** by editing `readme.txt` on its
-   branch or commenting `@claude` on it. To start over, run the workflow with "redraft" ticked.
+   branch or commenting `@claude` on it. When you edit by hand, keep the `Release Date: NEXT_DATE` line as it is: the release fills in the date. To start over, run the workflow with "redraft" ticked.
    To drop the summary and release with the generated notes, close the PR.
 4. **Finish the release** with **Run workflow** on Release straight after you merge, or wait for the
    next Friday run. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames it

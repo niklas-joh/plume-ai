@@ -249,6 +249,12 @@ export function checkAndCleanDraft( draft ) {
 					`Bullet is longer than ${ MAX_BULLET_LENGTH } characters, shorten it: ${ line.slice( 0, 80 ) }`
 				);
 			}
+			// The script adds these labels, so a draft that carries its own is wrong.
+			if ( /^\* (?:New|Fix):/i.test( line ) ) {
+				throw new Error(
+					`Bullet carries its own New: or Fix: label: ${ line.slice( 0, 80 ) }`
+				);
+			}
 			if ( LINKISH.test( line ) || BANNED.test( line ) ) {
 				throw new Error(
 					`Bullet breaks the writing rules: ${ line.slice( 0, 80 ) }`

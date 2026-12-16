@@ -13,22 +13,15 @@ A larger monthly allowance and larger models for Plume AI, on the Plume managed 
 
 == Description ==
 
-Plume Pro is built to give your site more room on the Plume managed service: a larger monthly allowance for Chat, the Post generator and AI SEO, and access to the larger, more capable models, with no API key to find or look after.
+Write more, with better models, and with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO, plus access to the larger, more capable models.
 
-Plume Pro is an optional paid add-on. It needs Plume AI to be installed and active, and everything in Plume AI stays free and fully working without it.
+Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
-= What Plume Pro gives you =
+= Why choose Plume Pro =
 
-* **A larger monthly allowance**: more credits each month for Chat, the Post generator and AI SEO. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
-* **Larger, more capable models**: choose from the bigger models that the managed service offers on paid plans, for the writing that deserves them.
-* **Licences in one place**: activate your licence, add sites, renew and manage downloads from the Account page under the Plume AI menu.
-* **Updates in your dashboard**: Plume Pro updates itself like any other plugin, once your licence is active.
-
-= Good to know =
-
-* Every Plume AI feature works on every plan. Plume Pro raises the limits on the managed service, and nothing in Plume AI is locked behind it.
-* Your own API key is free in Plume AI, on any plan, and removes the credit limit. You do not need Plume Pro to use one.
-* AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, on any plan. Plume does not meter them, and Plume Pro does not change that.
+* **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
+* **Better answers when it matters**: use the larger, more capable models on the managed service for the posts that deserve the best.
+* **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
 
@@ -50,13 +43,13 @@ You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro
 
 No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
-= Is anything in Plume AI locked without Plume Pro? =
+= What does Plume Pro change? =
 
-No. Every feature in Plume AI works on every plan. Plume Pro gives you a larger monthly allowance and larger models on the Plume managed service.
+It gives you more room to work: a larger monthly allowance and the larger models on the Plume managed service, with your licence handled for you.
 
-= Do I need Plume Pro to use my own API key? =
+= Can I use my own API key with Plume Pro? =
 
-No. Using your own Anthropic, OpenAI, Google Gemini or Ollama setup is free in Plume AI on any plan, and it has no credit limit. You pay your provider directly.
+Yes. Plume AI still works with your own Anthropic, OpenAI, Google Gemini or Ollama setup. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
 
 = How does my licence reach the managed service? =
 

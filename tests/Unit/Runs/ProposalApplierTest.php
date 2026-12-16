@@ -165,6 +165,34 @@ class ProposalApplierTest extends TestCase {
 		Functions\when( 'user_can' )->justReturn( $publish );
 	}
 
+	public function test_may_publish_defaults_post_type_to_post(): void {
+		$this->stub_clock_and_caps();
+
+		$this->assertTrue( ProposalApplier::may_publish( [], 1 ) );
+	}
+
+	public function test_may_publish_accepts_explicit_post_type(): void {
+		$this->stub_clock_and_caps();
+
+		$this->assertTrue( ProposalApplier::may_publish( [ 'post_type' => 'page' ], 1 ) );
+	}
+
+	public function test_may_publish_is_false_for_someone_who_cannot_publish(): void {
+		$this->stub_clock_and_caps( 'UTC', false );
+
+		$this->assertFalse( ProposalApplier::may_publish( [ 'post_type' => 'post' ], 1 ) );
+	}
+
+	public function test_may_publish_asks_about_the_named_post_type_and_refuses_an_unknown_one(): void {
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\expect( 'get_post_type_object' )
+			->once()
+			->with( 'nonsense' )
+			->andReturn( null );
+
+		$this->assertFalse( ProposalApplier::may_publish( [ 'post_type' => 'Nonsense!' ], 1 ) );
+	}
+
 	public function test_a_stored_date_makes_a_scheduled_plan_and_the_arguments_cannot_change_it(): void {
 		$plan = $this->applier()->plan(
 			$this->proposal(

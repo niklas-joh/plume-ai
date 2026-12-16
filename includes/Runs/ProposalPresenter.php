@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\Runs;
 
-use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ToolPermissions;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -179,8 +178,7 @@ final class ProposalPresenter {
 	 * @return bool
 	 */
 	private function may_schedule( array $proposal, int $viewer ): bool {
-		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $proposal['args']['post_type'] ?? 'post' ) ) );
-		return null !== $caps && \user_can( $viewer, $caps['publish'] );
+		return ProposalApplier::may_publish( $proposal['args'], $viewer );
 	}
 
 	/**

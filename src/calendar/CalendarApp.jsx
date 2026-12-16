@@ -225,8 +225,8 @@ export default function CalendarApp() {
 	const [ reviewId, setReviewId ] = useState( null );
 	// Set after a decision; focus moves once the dialog has gone, or the dialog's own focus return wins.
 	const [ refocus, setRefocus ] = useState( false );
-	const [ proposalBusy, setProposalBusy ] = useState( false );
-	const [ proposalError, setProposalError ] = useState( null );
+	const [ rescheduleBusy, setRescheduleBusy ] = useState( false );
+	const [ rescheduleError, setRescheduleError ] = useState( null );
 	// A proposal is placed by the text the server sent, which is the site's own clock: never
 	// converted through the browser's zone. Ones already being applied are left out until they land as posts.
 	const proposalEntries = useMemo(
@@ -323,8 +323,8 @@ export default function CalendarApp() {
 
 	const rescheduleProposal = useCallback(
 		async ( id, local ) => {
-			setProposalBusy( true );
-			setProposalError( null );
+			setRescheduleBusy( true );
+			setRescheduleError( null );
 			try {
 				const saved = await inbox.reschedule(
 					id,
@@ -345,15 +345,15 @@ export default function CalendarApp() {
 					);
 				}
 			} catch ( thrown ) {
-				setProposalError( thrown );
+				setRescheduleError( thrown );
 			} finally {
-				setProposalBusy( false );
+				setRescheduleBusy( false );
 			}
 		},
 		[ inbox ]
 	);
 	const proposalControls = {
-		busy: proposalBusy,
+		busy: rescheduleBusy,
 		minLeadMinutes,
 		onReview: setReviewId,
 		onReschedule: rescheduleProposal,
@@ -523,13 +523,13 @@ export default function CalendarApp() {
 						</Button>
 					</Notice>
 				) }
-				{ proposalError && (
+				{ rescheduleError && (
 					<Notice
 						status="error"
-						onRemove={ () => setProposalError( null ) }
+						onRemove={ () => setRescheduleError( null ) }
 					>
 						{ getErrorMessage(
-							proposalError,
+							rescheduleError,
 							__( 'Could not change that date.', 'plume' )
 						) }
 					</Notice>

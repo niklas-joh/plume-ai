@@ -362,7 +362,7 @@ final class ProposalApplier {
 		// Read again: a date moved after the first read must not be lost, and the plan is built from what is stored now.
 		$proposal = $this->store->proposal( $proposal_id ) ?? $proposal;
 		if ( $this->date_changed( $proposal, $expected_date ) ) {
-			// Moved between the check and the claim. Nothing was written, so it goes back to be decided again.
+			// The claim is released back to waiting because only the date changed, no post was created yet.
 			$this->store->release_proposal( $proposal_id, self::CODE_STALE, [ 'message' => $this->date_changed_refusal()['message'] ] );
 			return $this->error( $this->date_changed_refusal() );
 		}

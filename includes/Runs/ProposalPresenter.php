@@ -45,9 +45,10 @@ final class ProposalPresenter {
 	 * @return array<string,mixed>
 	 */
 	public function present( array $proposal, int $viewer, bool $detail ): array {
-		$plan    = $this->applier->plan( $proposal );
-		$blocked = $this->applier->blocker( $proposal, $viewer );
-		$waiting = RunStore::PROPOSAL_WAITING === $proposal['status'];
+		$plan          = $this->applier->plan( $proposal );
+		$blocked       = $this->applier->blocker( $proposal, $viewer );
+		$waiting       = RunStore::PROPOSAL_WAITING === $proposal['status'];
+		$scheduled_for = ProposalApplier::scheduled_for( $proposal );
 
 		$item = [
 			'id'                => $proposal['id'],
@@ -57,9 +58,9 @@ final class ProposalPresenter {
 			// Plain text, for the calendar. Only a new post has one.
 			'title'             => 'plan_post' === $proposal['tool'] && null !== $plan ? (string) $plan['title'] : '',
 			// The local date and time a new post is proposed for, `YYYY-MM-DDTHH:mm`, or ''. Never converted: it is the site's own clock.
-			'scheduledFor'      => ProposalApplier::scheduled_for( $proposal ),
+			'scheduledFor'      => $scheduled_for,
 			// Whether the viewer may schedule this kind of post. The calendar leaves out what they could not approve.
-			'canSchedule'       => '' === ProposalApplier::scheduled_for( $proposal ) || $this->may_schedule( $proposal, $viewer ),
+			'canSchedule'       => '' === $scheduled_for || $this->may_schedule( $proposal, $viewer ),
 			// True when that time has passed or is too close to schedule, so the calendar asks for a new one.
 			'datePassed'        => $waiting && 'passed' === ProposalApplier::date_state( $proposal ),
 			'status'            => $proposal['status'],

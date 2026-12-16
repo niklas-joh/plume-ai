@@ -152,13 +152,13 @@ export async function backgroundChecks(
 	if (
 		maxTokens !== undefined &&
 		( typeof maxTokens !== 'number' ||
-			! Number.isFinite( maxTokens ) ||
+			! Number.isInteger( maxTokens ) ||
 			maxTokens <= 0 )
 	) {
 		return {
 			status: 400,
 			code: 'background_bad_request',
-			error: 'max_tokens must be a positive number',
+			error: 'max_tokens must be a positive whole number',
 		};
 	}
 	if ( ! ( await backgroundAvailable( env ) ) ) {

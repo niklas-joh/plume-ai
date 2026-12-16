@@ -328,7 +328,7 @@ describe( 'model, size, feature and stream rules', () => {
 		);
 	} );
 
-	it.each( [ 0, -5, 'lots', null ] )(
+	it.each( [ 0, -5, 0.5, 'lots', null ] )(
 		'refuses max_tokens %j with 400 before anything is marked',
 		async ( value ) => {
 			const { env } = await setup();
@@ -336,7 +336,12 @@ describe( 'model, size, feature and stream rules', () => {
 			const res = await send( env, lane( laneBody( { max_tokens: value } ) ) );
 			expect( res.status ).toBe( 400 );
 			expect( fetchMock ).not.toHaveBeenCalled();
-			expect( ( await peek( env, MONTH ) ).pool ).toBe( 0 );
+			expect( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).toEqual( {
+				pool: 0,
+				run: 0,
+				runs: 0,
+				inflight: false,
+			} );
 		}
 	);
 
@@ -368,7 +373,12 @@ describe( 'model, size, feature and stream rules', () => {
 		expect( res.status ).toBe( 503 );
 		expect( res.json.code ).toBe( 'background_unavailable' );
 		expect( fetchMock ).not.toHaveBeenCalled();
-		expect( ( await peek( env, MONTH ) ).pool ).toBe( 0 );
+		expect( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).toEqual( {
+			pool: 0,
+			run: 0,
+			runs: 0,
+			inflight: false,
+		} );
 	} );
 
 	it( 'accepts a body of exactly 32 KB and refuses one byte more, by header and by text', async () => {
@@ -674,6 +684,61 @@ describe( 'the in-flight guard', () => {
 		);
 		expect( results.filter( ( r ) => r.status === 200 ) ).toHaveLength( 1 );
 		expect( mock ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+describe( 'what stays out of logs and replies', () => {
+	it( 'never writes the run id or month to a log, a reply or an event', async () => {
+		const { env, points } = await setup();
+		const errors = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const logs = vi.spyOn( console, 'log' ).mockImplementation( () => {} );
+		stubClaude();
+		const runId = 'secret-run-id-7';
+		const replies = [
+			await send( env, lane( laneBody( { run_id: runId } ) ) ), // served
+			await send( env, lane( laneBody( { run_id: runId, feature: 'seo' } ) ) ), // refused
+		];
+		// A refusal by the gate, and a failed charge.
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 80 );
+		replies.push( await send( env, lane( laneBody( { run_id: runId } ) ) ) );
+		const seen = JSON.stringify( [
+			errors.mock.calls,
+			logs.mock.calls,
+			replies,
+			points,
+		] );
+		expect( seen ).not.toContain( runId );
+		expect( seen ).not.toContain( MONTH );
+	} );
+
+	it( 'logs only the error name when a release fails', async () => {
+		const { env } = await setup();
+		stubClaude( 2000 );
+		const real = env.USAGE_COUNTER!;
+		const ns = {
+			idFromName: real.idFromName.bind( real ),
+			get: ( id: DurableObjectId ) => {
+				const stub = real.get( id ) as unknown as Record< string, unknown >;
+				return new Proxy( stub, {
+					get( target, key: string ) {
+						if ( key === 'backgroundCharge' || key === 'backgroundRelease' ) {
+							return async () => {
+								throw Object.assign( new Error( 'secret detail' ), {
+									name: 'DownError',
+								} );
+							};
+						}
+						return target[ key ];
+					},
+				} );
+			},
+		} as unknown as DurableObjectNamespace;
+		const errors = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const res = await send( { ...env, USAGE_COUNTER: ns } as Env, lane() );
+		expect( res.status ).toBe( 200 );
+		const logged = JSON.stringify( errors.mock.calls );
+		expect( logged ).toContain( 'DownError' );
+		expect( logged ).not.toContain( 'secret detail' );
 	} );
 } );
 

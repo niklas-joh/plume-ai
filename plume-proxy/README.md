@@ -441,8 +441,12 @@ npx wrangler kv key put config:background '{"enabled":false}' --binding USAGE_KV
 npx wrangler kv key delete config:background --binding USAGE_KV --remote --preview false   # back on
 ```
 
-The lane costs Plume money on every site that uses it, so keep a spend alert on the Anthropic
-account next to this switch. `config:models` can change the lane's model and weights without a
+The lane costs Plume money on every site that uses it, and the cost is per site, so total exposure
+is the number of sites times the figures here (estimates, to be read as ceilings, not measurements).
+Pool spent at the worst rate on ordinary text, plus the one-call overshoot the in-flight guard allows:
+about $0.92 per site-month. A typical full pool is about $0.29, and a normal weekly briefing about
+$0.14 a month. Dense input (close to one token a byte) could reach about $1.5 to $1.7 per site-month.
+Keep a spend alert on the Anthropic account next to this switch. `config:models` can change the lane's model and weights without a
 deploy, which moves its cost ceiling. One extra KV read happens per background call and per
 `/v1/config` call.
 

@@ -16,6 +16,7 @@ namespace Plume\Tests\Integration\Runs;
 use Plume\DB\Schema;
 use Plume\Runs\RunContext;
 use Plume\Runs\RunEngine;
+use Plume\Runs\RunRetention;
 use Plume\Runs\RunStore;
 use Plume\Runs\StepHandler;
 use Plume\Runs\StepResult;
@@ -281,10 +282,14 @@ class RunEngineTest extends IntegrationTestCase {
 		$run = $this->store->get( $run_id );
 		$this->assertSame( [ RunStore::PAUSED, 'capability_lost', 0 ], [ $run['status'], $run['error_code'], $run['steps'] ] );
 
+		// Deleting a user normally removes their runs (see RunRetention). Take that clean-up away to prove the
+		// engine still refuses to act for a user who is gone, as when the account is removed some other way.
+		remove_action( 'delete_user', [ RunRetention::class, 'on_delete_user' ] );
 		$gone   = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$run_id = $this->engine->start( 'count', $gone, 10 );
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		wp_delete_user( $gone );
+		add_action( 'delete_user', [ RunRetention::class, 'on_delete_user' ] );
 		$this->engine->run_step( $run_id );
 		$this->assertSame( 'user_gone', $this->store->get( $run_id )['error_code'] );
 	}

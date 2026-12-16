@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Plume Pro
  * Plugin URI:        https://wpaimind.com/pro/
- * Description:       Adds Plume Pro features and the larger managed allowance to Plume AI - Write and Design.
+ * Description:       A larger monthly allowance and larger models for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active.
  * Version:           2.4.0
  * Requires at least: 6.9
  * Requires PHP:      8.1

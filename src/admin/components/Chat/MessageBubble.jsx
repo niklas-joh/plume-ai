@@ -3,7 +3,6 @@ import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { Cpu, Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
-import PlanCard from './PlanCard';
 import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
@@ -26,7 +25,8 @@ const TOOL_LABELS = {
  * except revision requests from the review drawer, which show each comment
  * beneath the text it refers to.
  * Error messages receive an additional error modifier class. When an AI message
- * includes a pending plan, a PlanCard approval widget is rendered below the text.
+ * includes a pending plan of SEO details, a SeoPlanCard approval widget is rendered
+ * below the text. A plan for a post, new or changed, opens in the review drawer instead.
  *
  * @param {Object}  props
  * @param {Object}  props.message              Message object from the conversation history.
@@ -36,7 +36,7 @@ const TOOL_LABELS = {
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
  * @param {boolean}  [props.message.isError]      When true, applies the error modifier class.
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
- * @param {Object}   [props.message.pending_plan] Pending plan data; when present, renders a PlanCard.
+ * @param {Object}   [props.message.pending_plan] Pending plan data; a plan of SEO details renders a SeoPlanCard.
  * @param {string[]} [props.message.tools_used]   Tool names called; shown as passive indicator chips.
  * @param {Array}    [props.message.post_actions] Posts the reply changed; renders next steps for each (see ChatNextSteps).
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
@@ -233,12 +233,6 @@ export default function MessageBubble( {
 			{ isAI && plan && plan.plan_type === 'seo' && (
 				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />
 			) }
-			{ isAI &&
-				plan &&
-				plan.plan_type !== 'update' &&
-				plan.plan_type !== 'seo' && (
-					<PlanCard plan={ plan } onDismiss={ dismissPlan } />
-				) }
 			{ isAI && ! message.isError && (
 				<ChatNextSteps actions={ message.post_actions } />
 			) }

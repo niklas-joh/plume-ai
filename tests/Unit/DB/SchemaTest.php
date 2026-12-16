@@ -225,8 +225,8 @@ class SchemaTest extends TestCase {
      *
      * @since NEXT_VERSION
      */
-    public function test_the_usage_columns_are_defined_once_and_the_version_is_four(): void {
-        $this->assertSame( 4, Schema::DB_VERSION );
+    public function test_the_usage_columns_are_defined_once_and_the_version_is_five(): void {
+        $this->assertSame( 5, Schema::DB_VERSION );
         $this->assertSame( 3, Schema::USAGE_COLUMNS_VERSION );
         $this->assertSame(
             [ 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ],
@@ -246,13 +246,13 @@ class SchemaTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( 2 );
         Functions\when( 'get_transient' )->justReturn( false );
         Functions\when( 'delete_transient' )->justReturn( true );
-        Functions\expect( 'update_option' )->once()->with( Schema::VERSION_OPTION, 4 );
+        Functions\expect( 'update_option' )->once()->with( Schema::VERSION_OPTION, 5 );
 
         Schema::maybe_upgrade();
 
         $this->assertSame(
-            // Then one column of each run table, which shows dbDelta created it.
-            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged', 'status', 'status' ],
+            // Then one column of each run table, which shows dbDelta created it, then the proposal columns version 5 adds.
+            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged', 'status', 'status', 'context', 'result', 'error_code', 'decided_by', 'decided_at' ],
             $wpdb->looked_up
         );
     }

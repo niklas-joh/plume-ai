@@ -84,6 +84,10 @@ final class ToolWireFormat {
 	/**
 	 * Format tools for the Google Gemini API.
 	 *
+	 * Gemini answers 400 to the whole request when a schema holds `additionalProperties`, so it
+	 * is removed here, as the managed Worker does. Arguments are still checked against the full
+	 * schema before a tool runs.
+	 *
 	 * @since NEXT_VERSION
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, array<string, mixed>>
@@ -93,11 +97,27 @@ final class ToolWireFormat {
 			static fn( array $tool ): array => [
 				'name'        => $tool['name'],
 				'description' => $tool['description'] ?? '',
-				'parameters'  => [ 'type' => 'OBJECT' ] + self::schema( $tool['parameters'] ?? [] ),
+				'parameters'  => [ 'type' => 'OBJECT' ] + self::without_additional_properties( self::schema( $tool['parameters'] ?? [] ) ),
 			],
 			array_values( $tools )
 		);
 
 		return [ [ 'functionDeclarations' => $declarations ] ];
+	}
+
+	/**
+	 * A schema without `additionalProperties` at any depth.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int|string, mixed> $schema A schema or part of one.
+	 * @return array<int|string, mixed>
+	 */
+	private static function without_additional_properties( array $schema ): array {
+		unset( $schema['additionalProperties'] );
+
+		return array_map(
+			static fn( $value ) => is_array( $value ) ? self::without_additional_properties( $value ) : $value,
+			$schema
+		);
 	}
 }

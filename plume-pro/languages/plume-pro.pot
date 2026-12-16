@@ -27,7 +27,7 @@ msgstr ""
 
 #. Description of the plugin
 #: plume-pro.php
-msgid "Adds Plume Pro features and the larger managed allowance to Plume AI - Write and Design."
+msgid "A larger monthly allowance and larger models for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active."
 msgstr ""
 
 #. Author of the plugin

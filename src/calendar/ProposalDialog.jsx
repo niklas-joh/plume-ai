@@ -33,7 +33,7 @@ export default function ProposalDialog( { id, inbox, onClose, onDecided } ) {
 		[ inbox.detail ] // eslint-disable-line react-hooks/exhaustive-deps
 	);
 
-	const decide = useCallback( async ( action, thenEdit = false ) => {
+	const decide = async ( action, thenEdit = false ) => {
 		setBusy( true );
 		setError( null );
 		try {
@@ -60,7 +60,7 @@ export default function ProposalDialog( { id, inbox, onClose, onDecided } ) {
 		} finally {
 			setBusy( false );
 		}
-	}, [ id, busy, inbox, onDecided, onClose, shownDate ] );
+	};
 
 	return (
 		<Modal

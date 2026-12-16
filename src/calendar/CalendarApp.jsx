@@ -239,7 +239,7 @@ export default function CalendarApp() {
 								'waiting' === item.status &&
 								item.scheduledFor &&
 								// Not what this person could not approve anyway.
-								item.canSchedule
+								false !== item.canSchedule
 						)
 						.map( ( proposal ) => ( {
 							id: `proposal-${ proposal.id }`,
@@ -350,7 +350,7 @@ export default function CalendarApp() {
 				setProposalBusy( false );
 			}
 		},
-		[ inbox.reschedule ]
+		[ inbox ]
 	);
 	const proposalControls = {
 		busy: proposalBusy,

@@ -169,6 +169,11 @@ final class RunRetention {
 		 * @since NEXT_VERSION
 		 * @param int $days The default.
 		 */
+		/**
+		 * What the filter returned, which may be anything.
+		 *
+		 * @var mixed $days
+		 */
 		$days = \apply_filters( $filter, $fallback ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Only the two plume_ filters above call this.
 		return \is_numeric( $days ) ? max( 1, (int) $days ) : $fallback;
 	}

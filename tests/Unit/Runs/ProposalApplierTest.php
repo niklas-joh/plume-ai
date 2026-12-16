@@ -165,10 +165,15 @@ class ProposalApplierTest extends TestCase {
 		Functions\when( 'user_can' )->justReturn( $publish );
 	}
 
-	public function test_may_publish_reads_the_post_type_and_defaults_to_post(): void {
+	public function test_may_publish_defaults_post_type_to_post(): void {
 		$this->stub_clock_and_caps();
 
 		$this->assertTrue( ProposalApplier::may_publish( [], 1 ) );
+	}
+
+	public function test_may_publish_accepts_explicit_post_type(): void {
+		$this->stub_clock_and_caps();
+
 		$this->assertTrue( ProposalApplier::may_publish( [ 'post_type' => 'page' ], 1 ) );
 	}
 

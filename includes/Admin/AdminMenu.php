@@ -48,6 +48,10 @@ class AdminMenu {
 		add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
+		// Where proposals from background runs wait for a decision. Listed once something can produce them.
+		if ( \Plume\Runs\Inbox::listed() ) {
+			add_submenu_page( 'plume', __( 'Activity', 'plume' ), __( 'Activity', 'plume' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
+		}
 		// A disabled module loads no assets or REST routes, so its screen is not listed.
 		if ( $modules->is_enabled( 'seo' ) ) {
 			add_submenu_page( 'plume', __( 'SEO', 'plume' ), __( 'SEO', 'plume' ), 'edit_posts', 'plume-seo', [ SeoPage::class, 'render' ] );

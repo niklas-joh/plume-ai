@@ -21,6 +21,9 @@ $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}plume_proposals" ); // phpcs:
 // Action Scheduler's own tables stay: other plugins may share them, and a step still queued for
 // Plume has no listener once Plume is gone, so Action Scheduler completes it without doing anything.
 
+// Stop the background run housekeeping job (literal hook: the plugin autoloader is not loaded here).
+wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
+
 // Stop the opt-in usage send job. Literal hook name: the plugin autoloader is not loaded here.
 // Nothing is sent at uninstall.
 wp_clear_scheduled_hook( 'plume_telemetry_send' );

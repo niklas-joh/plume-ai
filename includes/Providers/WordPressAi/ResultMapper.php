@@ -104,48 +104,58 @@ final class ResultMapper {
 	 * would make the two routes disagree. The model id is kept only when it has the shape of
 	 * one, because it is shown to the owner and sent in usage events.
 	 *
+	 * Anything unexpected while reading, such as `toText()` raising because there is no content
+	 * text, becomes a final `invalid_response` with a sentence Plume wrote.
+	 *
 	 * @since NEXT_VERSION
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return CompletionResponse
-	 * @throws ProviderException When the result is not recognised.
-	 * @throws ProviderException When the result carries no text.
-	 * @throws ProviderException When the text is too large.
-	 * @throws ProviderException Passed on from the checks above.
-	 * @throws ProviderException When reading the result fails for any other reason.
+	 * @throws ProviderException When the result carries no text, or too much.
 	 */
 	public static function text_response( object $result ): CompletionResponse {
 		try {
-			if ( ! method_exists( $result, 'toText' ) ) {
-				throw self::invalid_response( 'The WordPress AI Client returned a result Plume does not recognise' );
-			}
-
-			$text = $result->toText();
-
-			if ( ! is_string( $text ) ) {
-				throw self::invalid_response( __( 'The AI did not return any text. Please try again.', 'plume' ) );
-			}
-
-			if ( strlen( $text ) > self::MAX_TEXT_BYTES ) {
-				throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
-			}
-
-			$model    = self::model_id( $result );
-			$has_form = 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model );
-
-			[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
-
-			return new CompletionResponse(
-				content:           $text,
-				model:             $has_form ? $model : '',
-				prompt_tokens:     $prompt_tokens,
-				completion_tokens: $completion_tokens,
-			);
+			return self::read_text( $result );
 		} catch ( ProviderException $e ) {
 			throw $e;
 		} catch ( \Throwable ) {
-			// `toText()` throws when there is no content text. Status 0: never re-sent.
+			throw new ProviderException( __( 'The AI did not return any text. Please try again.', 'plume' ), self::SLUG, 0, [], null, 'invalid_response' );
+		}
+	}
+
+	/**
+	 * Read the text, model id and token counts off a text result.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return CompletionResponse
+	 * @throws ProviderException When the result is not recognised, carries no text, or too much.
+	 */
+	private static function read_text( object $result ): CompletionResponse {
+		if ( ! method_exists( $result, 'toText' ) ) {
+			throw self::invalid_response( 'The WordPress AI Client returned a result Plume does not recognise' );
+		}
+
+		$text = $result->toText();
+
+		if ( ! is_string( $text ) ) {
 			throw self::invalid_response( __( 'The AI did not return any text. Please try again.', 'plume' ) );
 		}
+
+		if ( strlen( $text ) > self::MAX_TEXT_BYTES ) {
+			throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
+		}
+
+		$model    = self::model_id( $result );
+		$has_form = 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model );
+
+		[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
+
+		return new CompletionResponse(
+			content:           $text,
+			model:             $has_form ? $model : '',
+			prompt_tokens:     $prompt_tokens,
+			completion_tokens: $completion_tokens,
+		);
 	}
 
 	/**

@@ -8,13 +8,15 @@ Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-AI-powered writing, image generation, and content design tools for WordPress.
+AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
 
 == Description ==
 
 Plume AI brings an AI writing and design assistant into your WordPress dashboard and block editor. Draft posts, polish copy, write SEO metadata and create featured images without leaving WordPress or copying text between tabs.
 
 Chat, the Post generator and AI SEO work out of the box with no API key. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
+
+By default, Plume writes drafts, chat replies, SEO details and image alt text in your site language, the one chosen under Settings → General.
 
 = What you can do =
 
@@ -104,6 +106,10 @@ Each request to the managed service (a chat reply, a generated draft or an SEO s
 = Which AI providers are supported? =
 
 Anthropic Claude, OpenAI, Google Gemini and Ollama (self-hosted). You can configure several and switch between them in the settings or per conversation.
+
+= Does Plume write in my language? =
+
+By default, Plume writes drafts, chat replies, SEO details and image alt text in your site language, which you choose under Settings → General → Site Language. It does not translate your existing posts for you, and it is not a multilingual publishing plugin.
 
 = Are my API keys stored securely? =
 

@@ -56,6 +56,9 @@ async function fillLoginForm( page, user, pass ) {
 		if ( stuck ) {
 			return;
 		}
+		// Not expected once the focus move has been waited for. Say so, so a
+		// new cause shows in the log instead of passing quietly.
+		console.warn( `[login] form lost the typed credentials (try ${ attempt } of 3).` );
 	}
 	throw new Error( 'The login form did not keep the typed credentials after 3 tries.' );
 }

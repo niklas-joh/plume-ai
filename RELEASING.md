@@ -233,7 +233,7 @@ implying the plugin was poor before) are in `.claude/CLAUDE.md`, "Writing the Ch
 A squash commit holds only the PR title, so these lines are read from the PR
 description on GitHub, not from git (`bin/pr-changelog.mjs`: the PR number in the
 commit subject, or else the PRs GitHub lists for the commit). The release uses them
-instead of the PR title, under the same New features / Bug fixes heading.
+instead of the PR title, as a `New:` or `Fix:` bullet.
 `Changelog: none` leaves the PR out of the plugin page (it stays in `CHANGELOG.md`).
 At release time a PR with no line falls back to its cleaned-up title, and so does
 every PR if GitHub cannot be reached (the run logs a warning). The release summary
@@ -300,13 +300,12 @@ Good to know:
   wording the writing rules rule out. A draft that fails the check fails the workflow run, and
   nothing is opened. Run the workflow again to try once more.
 
-Within **New features** and **Bug fixes** (and Performance), notes are grouped by area, such as Chat,
-Editor, Images or SEO, under an italic line like `*Chat*`. The area comes from the commit scope, mapped
-in `AREAS` in `bin/readme-changelog.mjs`; an unlisted scope falls under `General`, shown last. A section
-that covers only one area stays a flat list. Add a scope to `AREAS` when a new part of Plume appears.
-The readme carries no PR links, since site owners do not need them. The GitHub Release page keeps the
-linked PR and commit for each change. The release's own fallback entry (built from `CHANGELOG.md` when
-no summary was approved) is grouped the same way.
+Each readme entry is a version line, a `Release Date:` line (for example "Dec 18th, 2026") and one flat
+list. Features start with `New:`, bug fixes with `Fix:`, and performance notes stay plain. The writer
+(AI draft or the release's own fallback) sorts notes by the heading they come under, so the labels
+cannot be missed or invented. The draft carries the placeholder `NEXT_DATE`, and the release swaps it for
+the day it runs. The readme carries no PR links, since site owners do not need them. The GitHub Release page
+keeps the linked PR and commit for each change. Older entries in `readme.txt` keep their earlier layout.
 
 The summary changes the WordPress.org changelog only. `CHANGELOG.md` and the GitHub Release page
 are still generated from the commits. The version is not known until the release runs, which is why

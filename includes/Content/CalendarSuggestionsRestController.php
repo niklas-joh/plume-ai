@@ -107,22 +107,45 @@ final class CalendarSuggestionsRestController {
 	}
 
 	/**
-	 * What the screen says a press costs, in credits: 0 when the site uses its own key.
+	 * What the screen says a press costs, in credits: 0 when it spends none.
 	 *
-	 * Repeats the two inputs CreditStatus uses to decide whether the default text provider is the
-	 * metered service, because that helper is private and `includes/Tiers/` is left alone here. It is an
-	 * estimate: the default provider can fall back to another at call time.
+	 * Zero when the site uses its own key, and also when the ideas are written through a provider
+	 * connected in WordPress (see writes_through_connected_provider()). Repeats the inputs CreditStatus uses to decide
+	 * whether the default text provider is the metered service, because that helper is private. It
+	 * is an estimate: the default provider can fall back to another at call time.
 	 *
 	 * @since NEXT_VERSION
 	 * @return int
 	 */
 	public static function estimated_credits(): int {
-		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
-		$factory = new ProviderFactory( new ProviderSettings() );
-
-		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, TierManager::get_user_tier() )
+		return 'managed' === self::text_route()
 			? CalendarSuggestions::ESTIMATED_CREDITS
 			: 0;
+	}
+
+	/**
+	 * Whether the ideas would be written through a provider connected in WordPress.
+	 *
+	 * Reads the answer a real request last kept and never asks core, so it is cheap on every
+	 * screen load. See ProviderFactory::text_route().
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function writes_through_connected_provider(): bool {
+		return 'connected' === self::text_route();
+	}
+
+	/**
+	 * Where the default text provider's requests would be paid for.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string 'connected', 'managed' or 'own'.
+	 */
+	private static function text_route(): string {
+		$factory = new ProviderFactory( new ProviderSettings() );
+
+		return $factory->default_text_route( TierManager::get_user_tier() );
 	}
 
 	/**

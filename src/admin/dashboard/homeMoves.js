@@ -99,12 +99,15 @@ function gapCount( gaps, key ) {
  *
  * - `free`: no AI credits are used.
  * - `own`: the site runs on its own key, so no Plume credits are spent.
+ * - `connected`: the post is written through a provider connected in WordPress,
+ *   so no Plume credits are spent. Only for writing a post: SEO fields can also
+ *   read an image through the Plume service, and images use their own route.
  * - `estimate`: `credits` is the count times the credits per action this site
  *   has actually been charged for that feature.
  * - `unknown`: credits are used but this site has not been charged enough yet to
  *   say how many, so no number is shown.
  *
- * @param {Object}  signals       Server signals (`meter`, `averages`).
+ * @param {Object}  signals       Server signals (`meter`, `connected`, `averages`).
  * @param {?Object} cost          `{ feature, units }`, or null for a step that uses no credits.
  * @return {{kind: string, credits?: number}} Cost to show.
  *
@@ -115,6 +118,9 @@ function gapCount( gaps, key ) {
 export function costOf( signals, cost ) {
 	if ( ! cost ) {
 		return { kind: 'free' };
+	}
+	if ( cost.feature === 'generator' && signals?.connected === true ) {
+		return { kind: 'connected' };
 	}
 	if ( signals?.meter !== 'managed' ) {
 		return { kind: 'own' };

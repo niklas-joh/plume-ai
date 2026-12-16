@@ -86,6 +86,17 @@ describe( 'costOf', () => {
 		expect( costOf( signals( { meter: 'own' } ), { feature: 'seo', units: 3 } ) ).toEqual( { kind: 'own' } );
 	} );
 
+	it( 'names the connected provider for writing a post, with no credit figures', () => {
+		const connected = signals( { connected: true, averages: { generator: 4 } } );
+		expect( costOf( connected, { feature: 'generator', units: 1 } ) ).toEqual( { kind: 'connected' } );
+	} );
+
+	it( 'keeps SEO fields and images metered on a connected site, because they can still use credits', () => {
+		const connected = signals( { connected: true, averages: { seo: 2.5, images: null } } );
+		expect( costOf( connected, { feature: 'seo', units: 3 } ) ).toEqual( { kind: 'estimate', credits: 8 } );
+		expect( costOf( connected, { feature: 'images', units: 3 } ) ).toEqual( { kind: 'unknown' } );
+	} );
+
 	it( 'multiplies a measured average and rounds up', () => {
 		expect(
 			costOf( signals( { averages: { seo: 2.5 } } ), { feature: 'seo', units: 3 } )

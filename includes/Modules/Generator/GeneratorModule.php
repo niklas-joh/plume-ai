@@ -138,7 +138,7 @@ class GeneratorModule {
 			'siteTitle'     => \get_bloginfo( 'name' ),
 			'websiteUrl'    => PLUME_WEBSITE_URL,
 			'settingsUrl'   => AdminMenu::settings_url(),
-			'creditStatus'  => CreditStatus::for_user(),
+			'creditStatus'  => CreditStatus::for_one_shot_text(),
 			'flowUrls'      => AdminMenu::flow_urls(),
 			// Hides the schedule choice for a user who may not publish; plan and credits play no part.
 			'canSchedule'   => self::can_schedule(),
@@ -274,7 +274,7 @@ class GeneratorModule {
 	 *                     status. Without the header the response is unchanged.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
-	 *                           credit_status (see CreditStatus::for_user());
+	 *                           credit_status (see CreditStatus::for_one_shot_text());
 	 *                           429 when the managed service's credits are exhausted; 502 on
 	 *                           other provider errors (code 'provider_error', or
 	 *                           'request_timeout' when the provider took too long); 500 on
@@ -483,7 +483,7 @@ class GeneratorModule {
 				'edit_url'      => null,
 				'content'       => '',
 				'credits_used'  => $credits,
-				'credit_status' => CreditStatus::for_user(),
+				'credit_status' => CreditStatus::for_one_shot_text(),
 				'status'        => 'draft',
 			];
 		}
@@ -513,7 +513,7 @@ class GeneratorModule {
 			'content'       => $content,
 			'credits_used'  => $credits,
 			// The provider layer has already logged this request's credits.
-			'credit_status' => CreditStatus::for_user(),
+			'credit_status' => CreditStatus::for_one_shot_text(),
 			'status'        => $status,
 		];
 		if ( 'future' === $status ) {

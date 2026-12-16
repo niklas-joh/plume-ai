@@ -80,6 +80,8 @@ The two plugins are released together, so they carry the same version number. Pl
 
 = 2.4.0 =
 
+First release of Plume Pro.
+
 **New features**
 
 * Activate your Plume Pro licence and receive updates in your dashboard.

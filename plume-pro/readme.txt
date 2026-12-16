@@ -13,13 +13,13 @@ A larger monthly allowance and larger models for Plume AI, on the Plume managed 
 
 == Description ==
 
-Plume Pro gives your site more room on the Plume managed service. You get a larger monthly allowance for Chat, the Post generator and AI SEO, and access to the larger, more capable models, with no API key to find or look after.
+Plume Pro is built to give your site more room on the Plume managed service: a larger monthly allowance for Chat, the Post generator and AI SEO, and access to the larger, more capable models, with no API key to find or look after.
 
 Plume Pro is an optional paid add-on. It needs Plume AI to be installed and active, and everything in Plume AI stays free and fully working without it.
 
 = What Plume Pro gives you =
 
-* **A larger monthly allowance**: more credits each month for Chat, the Post generator and AI SEO. Your Plume Pro licence is linked to your site for you, so the larger allowance applies as soon as the licence is active.
+* **A larger monthly allowance**: more credits each month for Chat, the Post generator and AI SEO. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance once licence linking is switched on.
 * **Larger, more capable models**: choose from the bigger models that the managed service offers on paid plans, for the writing that deserves them.
 * **Licences in one place**: activate your licence, add sites, renew and manage downloads from the Account page under the Plume AI menu.
 * **Updates in your dashboard**: Plume Pro updates itself like any other plugin, once your licence is active.
@@ -60,7 +60,7 @@ No. Using your own Anthropic, OpenAI, Google Gemini or Ollama setup is free in P
 
 = How does my licence reach the managed service? =
 
-When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
+When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius, and applies the larger allowance once licence linking is switched on. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
 
 = Where do I manage my licence? =
 
@@ -76,7 +76,7 @@ The two plugins are released together, so they carry the same version number. Pl
 
 **New features**
 
-* Get your larger Plume Pro allowance on the Plume managed service as soon as your licence is active, with no extra steps.
+* Link your Plume Pro licence to the Plume managed service automatically, so the larger allowance can follow your licence with no extra steps.
 
 = 2.4.0 =
 

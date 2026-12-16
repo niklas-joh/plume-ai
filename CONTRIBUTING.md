@@ -23,7 +23,7 @@ npx playwright install chromium
 are build output, so git ignores them and they never appear in a pull request. This also means two
 pull requests that touch the same screen no longer conflict in files nobody wrote by hand.
 
-- After cloning, and after pulling changes to `src/`, run `npm run build`. Use `npm start` to rebuild as you edit.
+- After cloning, run `npm run build`. After that the post-merge git hook (installed by `npm install`) rebuilds for you when a pull changes `src/`. Run `npm run build` yourself if you skipped the hook, and use `npm start` to rebuild as you edit.
 - Until you build, the plugin still loads but its admin screens have no scripts or styles.
 - The one hand-written file in `assets/`, `assets/admin/plume-admin-widgets.css`, is still committed.
 - CI builds the bundles before the end-to-end tests and the WordPress.org zip check. `release.yml` builds
@@ -211,6 +211,7 @@ Hooks are installed automatically by `npm install`:
 |---|---|---|
 | pre-commit | Every commit | Runs PHPCS on staged PHP files |
 | pre-push | Every push | Full PHPCS + PHPStan pass |
+| post-merge, post-rewrite | After a pull | Runs `npm run build` when the pull changed `src/` or the build set-up; never fails the pull |
 
 ## Branch & PR Rules
 

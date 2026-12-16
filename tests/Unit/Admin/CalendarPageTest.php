@@ -96,7 +96,6 @@ class CalendarPageTest extends TestCase {
 					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume-generator',
 					'canMove'        => true,
 					'minLeadMinutes' => 5,
-					'suggest'        => [ 'estimatedCredits' => 3, 'connected' => false ],
 					'proBox'         => null,
 					'proposals'      => null,
 				],
@@ -167,30 +166,6 @@ class CalendarPageTest extends TestCase {
 			'http://example.test/wp-admin/admin.php?page=plume-settings',
 			CalendarPage::data()['settingsUrl']
 		);
-	}
-
-	public function test_suggestions_are_offered_with_the_credit_estimate_on_the_managed_service(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ] );
-
-		$this->assertSame( [ 'estimatedCredits' => 3, 'connected' => false ], CalendarPage::data()['calendar']['suggest'] );
-	}
-
-	public function test_suggestions_are_free_when_the_site_uses_its_own_key(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'pro_byok' );
-
-		$this->assertSame( [ 'estimatedCredits' => 0, 'connected' => false ], CalendarPage::data()['calendar']['suggest'] );
-	}
-
-	public function test_suggestions_are_hidden_from_a_user_who_cannot_publish(): void {
-		$this->stub_user( [ 'edit_posts' ] );
-
-		$this->assertNull( CalendarPage::data()['calendar']['suggest'] );
-	}
-
-	public function test_suggestions_are_hidden_while_the_generator_module_is_off(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'free', [ 'generator' => false ] );
-
-		$this->assertNull( CalendarPage::data()['calendar']['suggest'] );
 	}
 
 	public function test_pro_box_is_offered_to_an_administrator_on_the_free_plan(): void {

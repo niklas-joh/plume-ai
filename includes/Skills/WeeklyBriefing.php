@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Skills;
 
-use Plume\Content\CalendarSuggestions;
+use Plume\Content\PostIdeas;
 use Plume\Content\ContentGaps;
 use Plume\Content\ProviderFailure;
 use Plume\Content\SiteCalendar;
@@ -231,7 +231,7 @@ final class WeeklyBriefing implements StepHandler {
 		}
 
 		$from = ( new \DateTimeImmutable( 'now', \wp_timezone() ) )->modify( '+' . self::DAYS_AHEAD . ' days' )->format( 'Y-m-d' );
-		$days = CalendarSuggestions::empty_days( SiteCalendar::occupied_days( $context->user_id(), $from ), $from, CalendarSuggestions::WINDOW_DAYS, 1 );
+		$days = PostIdeas::empty_days( SiteCalendar::occupied_days( $context->user_id(), $from ), $from, PostIdeas::WINDOW_DAYS, 1 );
 		if ( [] === $days ) {
 			return StepResult::done( $line . ' ' . \__( 'Your calendar is full for the next two weeks, so no post was proposed.', 'plume' ) );
 		}
@@ -262,9 +262,9 @@ final class WeeklyBriefing implements StepHandler {
 
 		$voice = ( new VoiceInjector() )->build_system_prompt( 'Post ideas for a publishing calendar', $context->user_id() );
 		try {
-			$result = CalendarSuggestions::suggest(
+			$result = PostIdeas::suggest(
 				$provider,
-				CalendarSuggestions::clip( $voice, CalendarSuggestions::MAX_VOICE_CHARS, false ),
+				PostIdeas::clip( $voice, PostIdeas::MAX_VOICE_CHARS, false ),
 				SiteCalendar::categories(),
 				SiteCalendar::recent_titles(),
 				[ $day ],

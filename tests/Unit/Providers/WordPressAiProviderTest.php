@@ -304,8 +304,8 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( $added[0], $removed[0], 'the same callback and priority are removed' );
 	}
 
-	/** TP3b: the Calendar ideas request shape is served, and with no request timeout the plugin default is passed on. */
-	public function test_a_calendar_shaped_request_is_served(): void {
+	/** TP3b: a one-message request with the site voice, no model and a 0.7 temperature is served, and with no request timeout the plugin default is passed on. */
+	public function test_a_one_shot_idea_request_is_served(): void {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( '{"ideas":[]}' );
 		$added                              = [];
 		$removed                            = [];
@@ -321,7 +321,7 @@ class WordPressAiProviderTest extends TestCase {
 				return true;
 			}
 		);
-		// The Calendar ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
+		// A one-shot ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
 		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], false, 0 );
 
 		$response = ( new WordPressAiProvider() )->complete( $request );

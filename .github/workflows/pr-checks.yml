@@ -85,6 +85,9 @@ jobs:
               - '.github/workflows/analytics-export.yml'
             autofix:
               - '.github/scripts/autofix-status*'
+              - '.github/scripts/wp-env-images*'
+              - '.wp-env.json'
+              - 'package-lock.json'
               - '.github/scripts/merge-gate*'
               - '.github/scripts/freemius-upload*'
               - '.github/workflows/freemius-upload.yml'
@@ -116,6 +119,17 @@ jobs:
 
       - name: Run Freemius upload script tests
         run: node --test .github/scripts/freemius-upload.test.mjs
+
+      # The image list is checked against the @wordpress/env version in package-lock.json,
+      # so a bump that changes an image fails here. The package is only unpacked, not
+      # installed, which keeps this job free of dependencies.
+      - name: Run wp-env image script tests
+        run: |
+          version="$(node -p "require('./package-lock.json').packages['node_modules/@wordpress/env'].version")"
+          mkdir "$RUNNER_TEMP/wp-env"
+          npm pack "@wordpress/env@${version}" --pack-destination "$RUNNER_TEMP/wp-env" --silent
+          tar -xzf "$RUNNER_TEMP/wp-env"/*.tgz -C "$RUNNER_TEMP/wp-env"
+          WP_ENV_PKG="$RUNNER_TEMP/wp-env/package" node --test .github/scripts/wp-env-images.test.mjs
 
   # ── readme.txt changelog script unit tests (dependency-free, seconds) ────
   readme-changelog-tests:
@@ -325,6 +339,9 @@ jobs:
           }
           EOF
 
+      - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+        run: bash .github/scripts/wp-env-images.sh pull
+
       - name: Start wp-env
         run: npx wp-env start
 
@@ -525,6 +542,9 @@ jobs:
             }
           }
           EOF
+
+      - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+        run: bash .github/scripts/wp-env-images.sh pull
 
       - name: Start wp-env
         run: npx wp-env start
@@ -854,6 +874,9 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
+      - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+        run: bash .github/scripts/wp-env-images.sh pull
+
       - name: Start wp-env
         run: npx wp-env start
 
@@ -961,6 +984,9 @@ jobs:
           }
           EOF
           cat .wp-env.override.json
+
+      - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+        run: bash .github/scripts/wp-env-images.sh pull
 
       - name: Start wp-env
         run: npx wp-env start

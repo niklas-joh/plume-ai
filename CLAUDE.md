@@ -23,9 +23,13 @@
 2. wordpress-standards-validator → validate plan against WP standards + block-first rules
        ↓ REVISE if rejected (back to step 1)
        ↓ APPROVED
-2b. monetisation-strategist     → free or Pro line for any new user-visible `feat`
-                                    (see .claude/CLAUDE.md, "Product strategy personas")
-       ↓ REVISE if the line is missing or unclear (back to step 1)
+2b. monetisation-strategist     → REQUIRED on every feature plan (new or changed feature):
+                                    free or Pro verdict, on Opus. Not needed on other plans
+                                    (if run anyway, it applies the test itself).
+                                    The plan's first lines say "Feature plan: yes|no, because ...";
+                                    the test is in .claude/CLAUDE.md, "Which plans are feature plans"
+       ↓ REVISE if the Free or Pro line is missing, unclear or fails a rule (back to step 1)
+       ↓ BLOCK → the task becomes T2
 3. ✅ APPROVAL GATE              → tier the task (T0/T1/T2) per .claude/rules/autonomy-policy.md;
                                     T0/T1 continue once the gate personas APPROVE, T2 waits for the owner
 4. wordpress-coder               → implement approved plan locally
@@ -37,14 +41,14 @@
 ```
 
 Role definitions: `.claude/agents/{task-orchestrator,wordpress-planner,wordpress-standards-validator,wordpress-coder,wordpress-reviewer}.md`.
-Approval tiers: `.claude/rules/autonomy-policy.md`. Gate personas: `.claude/personas/` (engineering-manager, security-reviewer, cfo, executive).
+Approval tiers: `.claude/rules/autonomy-policy.md`. Gate personas: `.claude/personas/` (engineering-manager, security-reviewer, cfo, executive, plus the repo-local monetisation-strategist at step 2b).
 Which personas run at each tier, and on which models, is set by that policy; this repo keeps no copy of it. PRs follow the draft, checks, ready, checks flow in `.claude/CLAUDE.md` ("PR flow"). Do not read from `.agents/`: it is an empty submodule in cloud sessions, so use the embedded copies in `.claude/`.
 Stack-specific review rules for the personas: "Coding Conventions" below, plus `phpcs`, `phpstan` and Plugin Check results as evidence.
 
 **Shortcuts are not permitted:**
 - Never skip the planner because a task "seems small"
 - Never skip the validator because a plan "looks fine"
-- Never skip step 2b for a new user-visible `feat`
+- Never skip step 2b on a feature plan, at any tier, and never start a plan without its "Feature plan: yes|no" line
 - Never write a single line of production code before the approval gate for the task's tier has passed
 - Never merge without a reviewer sign-off (the gate personas' `VERDICT: APPROVE` lines for T0/T1)
 

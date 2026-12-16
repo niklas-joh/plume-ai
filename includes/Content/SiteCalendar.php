@@ -35,7 +35,7 @@ final class SiteCalendar {
 	 * @return string[]
 	 */
 	public static function occupied_days( int $user_id, string $from ): array {
-		$to   = ( new \DateTimeImmutable( $from, new \DateTimeZone( 'UTC' ) ) )->modify( '+' . ( CalendarSuggestions::WINDOW_DAYS - 1 ) . ' days' )->format( 'Y-m-d' );
+		$to   = ( new \DateTimeImmutable( $from, new \DateTimeZone( 'UTC' ) ) )->modify( '+' . ( PostIdeas::WINDOW_DAYS - 1 ) . ' days' )->format( 'Y-m-d' );
 		$args = [
 			'post_type'              => 'post',
 			'post_status'            => [ 'publish', 'future', 'private', 'draft', 'pending' ],
@@ -96,7 +96,7 @@ final class SiteCalendar {
 				'hide_empty' => true,
 				'orderby'    => 'count',
 				'order'      => 'DESC',
-				'number'     => CalendarSuggestions::MAX_CATEGORIES,
+				'number'     => PostIdeas::MAX_CATEGORIES,
 			]
 		);
 		if ( ! is_array( $terms ) ) {
@@ -127,7 +127,7 @@ final class SiteCalendar {
 				[
 					'post_type'              => 'post',
 					'post_status'            => 'publish',
-					'posts_per_page'         => CalendarSuggestions::MAX_TITLES,
+					'posts_per_page'         => PostIdeas::MAX_TITLES,
 					'orderby'                => 'date',
 					'order'                  => 'DESC',
 					'no_found_rows'          => true,

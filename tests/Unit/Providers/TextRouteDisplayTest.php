@@ -12,12 +12,11 @@ namespace Plume\Tests\Unit\Providers;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Content\CalendarSuggestionsRestController;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\WorkerConfig;
 
 /**
- * Covers the credit status for one-shot text screens (the Generator) and the Calendar's cost line
+ * Covers the credit status for one-shot text screens (the Generator)
  * on a site with a provider connected in WordPress, and that chat is left as it was.
  *
  * Runs in separate processes because stubbing `wp_ai_client_prompt` makes it a real global for
@@ -105,27 +104,5 @@ class TextRouteDisplayTest extends TestCase {
 			$this->stub_site( $kept );
 			$this->assertTrue( CreditStatus::for_one_shot_text()['is_low'] );
 		}
-	}
-
-	public function test_the_calendar_says_no_credits_when_a_connected_provider_writes_the_ideas(): void {
-		$this->stub_site( $this->recent_yes() );
-
-		$this->assertSame( 0, CalendarSuggestionsRestController::estimated_credits() );
-		$this->assertTrue( CalendarSuggestionsRestController::writes_through_connected_provider() );
-	}
-
-	public function test_the_calendar_keeps_the_credit_estimate_when_nothing_is_connected(): void {
-		$this->stub_site( null );
-
-		$this->assertSame( 3, CalendarSuggestionsRestController::estimated_credits() );
-		$this->assertFalse( CalendarSuggestionsRestController::writes_through_connected_provider() );
-	}
-
-	public function test_an_own_key_site_reads_as_own_and_not_connected(): void {
-		putenv( 'CLAUDE_API_KEY=sk-test' );
-		$this->stub_site( $this->recent_yes() );
-
-		$this->assertSame( 0, CalendarSuggestionsRestController::estimated_credits() );
-		$this->assertFalse( CalendarSuggestionsRestController::writes_through_connected_provider() );
 	}
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Post ideas for the empty days on the calendar.
+ * Post ideas for days that are free on the calendar.
  *
  * @package Plume
  */
@@ -19,9 +19,8 @@ use Plume\Providers\ProviderInterface;
 /**
  * Asks the site's text provider for one topic per empty day.
  *
- * The logic is plain functions with no REST types, so a skill can call suggest() later
- * and the REST route stays a thin adapter. Nothing is stored: the ideas are returned to the
- * caller and shown, and nothing is written until the person opens the Generator.
+ * The logic is plain functions with no REST types, so a skill can call suggest(). Nothing is
+ * stored: the ideas are returned to the caller.
  *
  * It sends the provider only what the site already shows the public: category names with
  * their post counts, and the titles of the latest published posts, plus the dates to fill
@@ -29,7 +28,7 @@ use Plume\Providers\ProviderInterface;
  *
  * @since NEXT_VERSION
  */
-final class CalendarSuggestions {
+final class PostIdeas {
 
 	/**
 	 * Days looked at, starting tomorrow. Today keeps the calendar's own "Write a post" link.
@@ -44,17 +43,6 @@ final class CalendarSuggestions {
 	 * @since NEXT_VERSION
 	 */
 	public const MAX_SUGGESTIONS = 7;
-
-	/**
-	 * What the screen tells a person a press costs on the managed service: "up to about" this many.
-	 *
-	 * The call is billed by tokens (the `chat` feature), and the input is capped below, so the
-	 * worst case is about 1,900 weighted tokens, which is about 3 credits on the heaviest
-	 * model offered to the free plan and 1 on Haiku. Adjust here if a real call shows otherwise.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public const ESTIMATED_CREDITS = 3;
 
 	/**
 	 * Output-token ceiling for the reply. Seven short ideas fit in well under this.

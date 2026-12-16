@@ -28,11 +28,13 @@ class Schema {
 	 *
 	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
 	 * 3: messages usage columns (prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, credits_charged).
+	 * 4: the background run tables, plume_runs and plume_proposals.
 	 *
 	 * @since 2.3.0
 	 * @since 2.4.0 Version 3 adds the messages usage columns.
+	 * @since NEXT_VERSION Version 4 adds the background run tables.
 	 */
-	public const DB_VERSION = 3;
+	public const DB_VERSION = 4;
 
 	/**
 	 * First DB_VERSION whose messages table has the usage columns.
@@ -84,13 +86,15 @@ class Schema {
 	private const TABLES = [
 		'conversations' => 'conversations',
 		'messages'      => 'messages',
+		'runs'          => 'runs',
+		'proposals'     => 'proposals',
 	];
 
 	/**
 	 * Resolve a logical table name to its fully-qualified database table name.
 	 *
 	 * @since 1.0.0
-	 * @param string $name Logical name: 'conversations' or 'messages'.
+	 * @param string $name Logical name: 'conversations', 'messages', 'runs' or 'proposals'.
 	 * @throws \InvalidArgumentException If $name is not a known table identifier.
 	 * @return string Fully-qualified table name including WordPress and plugin prefixes.
 	 */
@@ -108,6 +112,7 @@ class Schema {
 	 * @since 1.0.0
 	 * @since 2.3.0 Adds messages.meta and records DB_VERSION; returns whether the tables are current.
 	 * @since 2.4.0 Adds the messages usage columns.
+	 * @since NEXT_VERSION Adds the background run tables.
 	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
 	public static function create_tables(): bool {
@@ -150,10 +155,61 @@ class Schema {
         ) {$charset};"
 		);
 
+		// A background run: one execution of a skill for a named user, with a credit budget. Not a
+		// chat streaming turn (Rest\RunControl). Statuses are VARCHAR so a new one needs no migration.
+		$runs = self::table( 'runs' );
+		dbDelta(
+			"CREATE TABLE {$runs} (
+            id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            skill        VARCHAR(64)     NOT NULL,
+            trigger_type VARCHAR(20)     NOT NULL DEFAULT 'now',
+            trigger_ref  VARCHAR(100)    NOT NULL DEFAULT '',
+            user_id      BIGINT UNSIGNED NOT NULL,
+            status       VARCHAR(20)     NOT NULL DEFAULT 'queued',
+            tainted      TINYINT(1)      NOT NULL DEFAULT 0,
+            budget       INT UNSIGNED    NOT NULL DEFAULT 0,
+            spent        INT UNSIGNED    NOT NULL DEFAULT 0,
+            steps        INT UNSIGNED    NOT NULL DEFAULT 0,
+            state        LONGTEXT                 NULL,
+            error_code   VARCHAR(40)     NOT NULL DEFAULT '',
+            summary      TEXT                     NULL,
+            created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            started_at   DATETIME                 NULL DEFAULT NULL,
+            finished_at  DATETIME                 NULL DEFAULT NULL,
+            PRIMARY KEY  (id),
+            KEY status (status),
+            KEY user_id (user_id)
+        ) {$charset};"
+		);
+
+		// A change a run wants to make. It waits here until a person decides; nothing in this
+		// table has been applied to the site.
+		$proposals = self::table( 'proposals' );
+		dbDelta(
+			"CREATE TABLE {$proposals} (
+            id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            run_id     BIGINT UNSIGNED NOT NULL,
+            tool       VARCHAR(64)     NOT NULL,
+            args       LONGTEXT        NOT NULL,
+            summary    TEXT                     NULL,
+            status     VARCHAR(20)     NOT NULL DEFAULT 'waiting',
+            created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY run_id (run_id),
+            KEY status (status)
+        ) {$charset};"
+		);
+
 		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without
 		// the columns would stop every retry, so maybe_upgrade() tries again next time.
 		foreach ( [ 'meta', ...self::USAGE_COLUMNS ] as $column ) {
 			if ( ! self::has_column( 'messages', $column ) ) {
+				return false;
+			}
+		}
+		// The same for the run tables: one column each shows the table was created.
+		foreach ( [ 'runs', 'proposals' ] as $table ) {
+			if ( ! self::has_column( $table, 'status' ) ) {
 				return false;
 			}
 		}

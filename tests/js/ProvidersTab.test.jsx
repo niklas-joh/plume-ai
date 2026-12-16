@@ -510,7 +510,9 @@ describe( 'ProvidersTab', () => {
 				.closest( '.plume-field-input-group' )
 				.querySelector( 'button' );
 			expect( saveButton.disabled ).toBe( true );
-			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( apiFetch ).not.toHaveBeenCalledWith(
+				expect.objectContaining( { path: '/plume/v1/test-key' } )
+			);
 			expect( saveSettings ).not.toHaveBeenCalled();
 		} );
 	} );
@@ -603,7 +605,9 @@ describe( 'ProvidersTab', () => {
 			expect( saveSettings ).toHaveBeenCalledWith( {
 				api_keys: { openai: '' },
 			} );
-			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( apiFetch ).not.toHaveBeenCalledWith(
+				expect.objectContaining( { path: '/plume/v1/test-key' } )
+			);
 			expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
 			expect( removeButton( 'OpenAI' ) ).toBeNull();
 			const status = container.querySelector(
@@ -700,6 +704,133 @@ describe( 'ProvidersTab', () => {
 			expect( option( 'Default AI Provider', 'openai' ).disabled ).toBe(
 				true
 			);
+		} );
+	} );
+
+	describe( 'providers also connected in WordPress', () => {
+		const SETTINGS = { default_provider: 'claude', api_keys: NO_KEYS };
+		const CONNECTORS = {
+			present: true,
+			url: 'https://example.test/wp-admin/options-connectors.php',
+			providers: {
+				claude: { connected: false, source: '' },
+				openai: { connected: true, source: 'connectors' },
+				gemini: { connected: true, source: 'env' },
+			},
+		};
+
+		const lines = () =>
+			Array.from(
+				container.querySelectorAll( '.plume-key-status' )
+			).map( ( p ) => p.textContent );
+
+		beforeEach( () => {
+			apiFetch.mockReset();
+		} );
+
+		it( 'asks the connectors route and says what Plume uses each connection for', async () => {
+			apiFetch.mockResolvedValue( CONNECTORS );
+
+			await renderTab( SETTINGS );
+
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/settings/connectors',
+			} );
+			const text = lines().join( '\n' );
+			expect( text ).toContain(
+				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat.'
+			);
+			expect( text ).toContain(
+				'Google Gemini is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat. Its key is set by the server.'
+			);
+			expect( text ).not.toContain( 'Claude (Anthropic) is also' );
+			expect( text ).toContain(
+				'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.'
+			);
+			expect(
+				container.querySelector( 'a[href$="options-connectors.php"]' )
+			).not.toBeNull();
+		} );
+
+		it( 'says Anthropic is not used for anything', async () => {
+			apiFetch.mockResolvedValue( {
+				...CONNECTORS,
+				providers: {
+					...CONNECTORS.providers,
+					claude: { connected: true, source: 'connectors' },
+				},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines().join( '\n' ) ).toContain(
+				'Claude (Anthropic) is also connected in WordPress. Plume does not use it.'
+			);
+		} );
+
+		it( 'says a constant is set by the server', async () => {
+			apiFetch.mockResolvedValue( {
+				...CONNECTORS,
+				providers: {
+					...CONNECTORS.providers,
+					openai: { connected: true, source: 'constant' },
+				},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines().join( '\n' ) ).toContain(
+				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat. Its key is set by the server.'
+			);
+		} );
+
+		it( 'shows only the static sentence when nothing is connected', async () => {
+			apiFetch.mockResolvedValue( {
+				...CONNECTORS,
+				providers: {
+					claude: { connected: false, source: '' },
+					openai: { connected: false, source: '' },
+					gemini: { connected: false, source: '' },
+				},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines() ).toHaveLength( 1 );
+			expect( lines()[ 0 ] ).toContain( 'WordPress checks a key' );
+		} );
+
+		it.each( [
+			[ 'an empty address', '' ],
+			[ 'a javascript address', 'javascript:alert(1)' ],
+		] )( 'renders no link for %s', async ( _name, url ) => {
+			apiFetch.mockResolvedValue( { ...CONNECTORS, url } );
+
+			await renderTab( SETTINGS );
+
+			// The sentences still show, so the link is the only thing withheld.
+			expect( lines().join( '\n' ) ).toContain( 'OpenAI is also connected' );
+			expect( container.querySelector( '.plume-key-status a' ) ).toBeNull();
+		} );
+
+		it( 'shows nothing on a site without the AI Client', async () => {
+			apiFetch.mockResolvedValue( {
+				present: false,
+				url: '',
+				providers: {},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines() ).toEqual( [] );
+		} );
+
+		it( 'shows nothing when the request fails', async () => {
+			apiFetch.mockRejectedValue( { code: 'rest_forbidden' } );
+
+			await renderTab( SETTINGS );
+
+			expect( lines() ).toEqual( [] );
 		} );
 	} );
 } );

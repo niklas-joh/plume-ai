@@ -171,7 +171,7 @@ jobs:
           ⚠️ Held for the owner: approve the release summary.
 
           This is the text for the next release on the plugin page, drafted by AI from the merged `Changelog:` lines.
-          Only `readme.txt` changes. The release renames `= NEXT_VERSION =` to the real version.
+          Only `readme.txt` changes. The release renames `= NEXT_VERSION =` to the real version and fills in the release date.
 
           - **Approve:** merge this PR, then run the Release workflow (or wait for the Friday run).
           - **Ask for changes:** edit `readme.txt` on this branch, or comment `@claude` with what to change.

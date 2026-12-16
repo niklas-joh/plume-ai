@@ -10,6 +10,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import ProviderPluginPrompt from '../../shared/ProviderPluginPrompt';
+import { useConnectors, connectorLine } from './connectors';
 
 // `envVar` mirrors ProviderSettings::ENV_VARS.
 const API_KEY_PROVIDERS = [
@@ -62,6 +63,11 @@ const automaticImageOption = () => ( {
  * A saved key can be removed after confirmation; a key set by a server environment
  * variable cannot be changed here, so its field is disabled and says so.
  *
+ * Where WordPress's Connectors screen has also set up Claude, OpenAI or Google, a
+ * line under that key field says so and what Plume uses it for. It is loaded
+ * separately from the settings (`/plume/v1/settings/connectors`), because it can be
+ * slow, and shown only on a site that has the AI Client.
+ *
  * @param {Object}    props
  * @param {Object}    props.settings                    Full settings object from the REST API.
  * @param {?string[]} props.settings.managed_providers  Provider slugs served by the Plume service, or null for no restriction.
@@ -74,6 +80,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const apiKeys = settings?.api_keys ?? {};
 	const keySources = settings?.api_key_sources ?? {};
 	const imageRoute = settings?.image_route ?? {};
+	const connectors = useConnectors();
 	const imageProviderValue = settings?.image_provider ?? '';
 	const automaticImages = imageProviderValue === IMAGE_PROVIDER_AUTO;
 	const imageProviderOptions =
@@ -365,8 +372,29 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 					{ __( 'API Keys', 'plume' ) }
 				</h3>
 
+				{ /* The sentence below describes core, not Plume: in WordPress 7.0,
+				   _wp_connectors_rest_settings_dispatch() (connectors.php) clears a
+				   key it cannot verify when it is saved. */ }
+				{ connectors && (
+					<p className="plume-key-status">
+						{ __(
+							'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.',
+							'plume'
+						) }{ ' ' }
+						{ /^https?:\/\//i.test( connectors.url ?? '' ) && (
+							<a href={ connectors.url }>
+								{ __( 'Open Connectors', 'plume' ) }
+							</a>
+						) }
+					</p>
+				) }
+
 				{ API_KEY_PROVIDERS.map( ( { id, label, envVar } ) => {
 					const isEnvKey = keySources[ id ] === 'env';
+					const connectorInfoLine = connectorLine(
+						id,
+						connectors?.providers?.[ id ]
+					);
 					return (
 						<div
 							key={ id }
@@ -439,6 +467,11 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 									</Button>
 								) }
 							</div>
+							{ connectorInfoLine && (
+								<p className="plume-key-status">
+									{ connectorInfoLine }
+								</p>
+							) }
 							{ keyStatus[ id ] && (
 								<p
 									className={ `plume-key-status plume-key-status--${ keyStatus[ id ].type }` }

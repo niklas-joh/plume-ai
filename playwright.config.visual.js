@@ -12,7 +12,9 @@ module.exports = defineConfig( {
 	timeout: 45_000,
 	// A retry would hide flakiness, and a missing shot is reported, not fatal.
 	retries: 0,
-	workers: process.env.CI ? 2 : undefined,
+	// Both the PR capture and baseline jobs use this config, each on its own
+	// runner, so three workers fit. If shots start failing for time, go back to 2.
+	workers: process.env.CI ? 3 : undefined,
 	fullyParallel: true,
 	forbidOnly: !! process.env.CI,
 	globalSetup:
@@ -50,6 +52,8 @@ module.exports = defineConfig( {
 	projects: [
 		{
 			name: 'desktop',
+			// Runs the tests tagged @desktop (see screens.spec.js).
+			grep: /@desktop/,
 			use: {
 				...devices[ 'Desktop Chrome' ],
 				viewport: { width: 1440, height: 900 },
@@ -60,6 +64,7 @@ module.exports = defineConfig( {
 			// Chromium at an iPhone-13-sized viewport. Not devices['iPhone 13'],
 			// which defaults to WebKit — neither cached nor installed in CI.
 			name: 'phone',
+			grep: /@phone/,
 			use: {
 				...devices[ 'Desktop Chrome' ],
 				viewport: { width: 390, height: 844 },

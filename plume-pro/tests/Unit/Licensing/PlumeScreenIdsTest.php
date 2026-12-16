@@ -76,6 +76,9 @@ class PlumeScreenIdsTest extends TestCase {
 			}
 		);
 
+		// The menu asks whether this person manages the site before it lists Activity. Nobody does here.
+		Functions\when( 'current_user_can' )->justReturn( false );
+
 		AdminMenu::register();
 
 		return $ids;

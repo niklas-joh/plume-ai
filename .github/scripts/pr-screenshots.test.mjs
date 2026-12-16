@@ -33,6 +33,9 @@ import {
 	crc32,
 	decodePng,
 	pixelDiff,
+	compareImages,
+	SPECKLE_BUDGET,
+	MAX_BOXES,
 	readVerifiedPng,
 	makeShotComparer,
 	MAX_PNG_BYTES,
@@ -209,6 +212,7 @@ test( 'normaliseEnv and envDifferences', () => {
 		'runnerImage',
 		'fonts',
 		'playwright',
+		'cpu',
 	] );
 	assert.equal(
 		normaliseEnv( { runnerImage: '<script>' } ).runnerImage,
@@ -216,6 +220,12 @@ test( 'normaliseEnv and envDifferences', () => {
 	);
 	assert.deepEqual( envDifferences( a, b ), [ 'runnerImage' ] );
 	assert.deepEqual( envDifferences( null, b ), [] );
+	// A baseline from before the processor was recorded has nothing to compare.
+	const withCpu = ( cpu ) => ( { ...a, cpu } );
+	assert.deepEqual( envDifferences( a, withCpu( 'abc123' ) ), [] );
+	assert.deepEqual( envDifferences( withCpu( 'aaa' ), withCpu( 'bbb' ) ), [
+		'cpu',
+	] );
 } );
 
 test( 'normaliseManifest drops entries outside the allow-list', () => {
@@ -993,4 +1003,215 @@ test( 'installGalleryViewer copies the shared viewer once and is idempotent', ()
 	const before = fs.statSync( file ).mtimeMs;
 	installGalleryViewer( dir );
 	assert.equal( fs.statSync( file ).mtimeMs, before );
+} );
+
+// ── Speckles and highlight boxes (#1534) ────────────────────────────────────
+
+/** WordPress admin grey, as on the screens that were wrongly reported. */
+const ADMIN_GREY = [ 240, 240, 241 ];
+
+/**
+ * Two flat images that differ only at the given pixels.
+ *
+ * @param {number} w Width.
+ * @param {number} h Height.
+ * @param {Array<[number, number, number[]]>} dots `[x, y, colour]` changes.
+ * @return {{a: Object, b: Object}} Decoded baseline and capture.
+ */
+function flatWithDots( w, h, dots ) {
+	const at = new Map( dots.map( ( [ x, y, c ] ) => [ `${ x },${ y }`, c ] ) );
+	return {
+		a: decodePng( encodePng( w, h, () => ADMIN_GREY ) ),
+		b: decodePng(
+			encodePng(
+				w,
+				h,
+				( x, y ) => at.get( `${ x },${ y }` ) ?? ADMIN_GREY
+			)
+		),
+	};
+}
+
+test( 'speckle: one pixel off by 7 levels, as seen on #1534, is unchanged', () => {
+	const { a, b } = flatWithDots( 200, 100, [
+		[ 129, 79, [ 240, 240, 234 ] ],
+	] );
+	assert.equal( pixelDiff( a, b ), false );
+	assert.deepEqual( compareImages( a, b ).boxes, [] );
+} );
+
+test( 'speckle: up to four touching faint pixels are unchanged, five are changed', () => {
+	const faint = [ 240, 240, 230 ];
+	const row = ( n ) =>
+		Array.from( { length: n }, ( _, i ) => [ 50 + i, 20, faint ] );
+	assert.equal(
+		pixelDiff( ...Object.values( flatWithDots( 200, 100, row( 4 ) ) ) ),
+		false
+	);
+	assert.equal(
+		pixelDiff( ...Object.values( flatWithDots( 200, 100, row( 5 ) ) ) ),
+		true
+	);
+} );
+
+test( 'speckle: a lone pixel that is clearly visible is changed', () => {
+	// 40 levels: a dot in a different colour, which a person can see.
+	const { a, b } = flatWithDots( 200, 100, [
+		[ 10, 10, [ 200, 240, 241 ] ],
+	] );
+	assert.equal( pixelDiff( a, b ), true );
+	assert.equal( compareImages( a, b ).boxes.length, 1 );
+} );
+
+test( 'speckle: too many faint dots together are a change, not noise', () => {
+	const dots = ( n ) =>
+		Array.from( { length: n }, ( _, i ) => [
+			5 + ( i % 10 ) * 20,
+			5 + Math.floor( i / 10 ) * 20,
+			[ 240, 240, 234 ],
+		] );
+	assert.equal(
+		pixelDiff(
+			...Object.values( flatWithDots( 220, 100, dots( SPECKLE_BUDGET ) ) )
+		),
+		false
+	);
+	assert.equal(
+		pixelDiff(
+			...Object.values(
+				flatWithDots( 220, 100, dots( SPECKLE_BUDGET + 1 ) )
+			)
+		),
+		true
+	);
+} );
+
+test( 'speckle: noise beside a real change does not hide or widen it', () => {
+	const block = [];
+	for ( let y = 40; y < 50; y++ ) {
+		for ( let x = 100; x < 120; x++ ) {
+			block.push( [ x, y, [ 30, 30, 30 ] ] );
+		}
+	}
+	const { a, b } = flatWithDots( 400, 200, [
+		...block,
+		[ 350, 150, [ 240, 240, 234 ] ],
+	] );
+	const result = compareImages( a, b );
+	assert.equal( result.same, false );
+	// One box around the block (padded by 6), none for the speckle.
+	assert.deepEqual( result.boxes, [ { x: 94, y: 34, w: 32, h: 22 } ] );
+} );
+
+test( 'boxes: nearby changes share a box, far ones do not, and a flood merges', () => {
+	const rect = ( x0, y0, w, h ) => {
+		const out = [];
+		for ( let y = y0; y < y0 + h; y++ ) {
+			for ( let x = x0; x < x0 + w; x++ ) {
+				out.push( [ x, y, [ 30, 30, 30 ] ] );
+			}
+		}
+		return out;
+	};
+	// Two blocks 8px apart become one; a third far away stays separate.
+	let { a, b } = flatWithDots( 600, 400, [
+		...rect( 100, 100, 20, 10 ),
+		...rect( 128, 100, 20, 10 ),
+		...rect( 400, 300, 20, 10 ),
+	] );
+	const boxes = compareImages( a, b ).boxes;
+	assert.equal( boxes.length, 2 );
+	assert.deepEqual( boxes[ 0 ], { x: 94, y: 94, w: 60, h: 22 } );
+	// More than MAX_BOXES separate regions collapse into one covering box.
+	const many = [];
+	for ( let i = 0; i < MAX_BOXES + 1; i++ ) {
+		many.push( ...rect( 10 + i * 60, 20, 8, 8 ) );
+	}
+	( { a, b } = flatWithDots( 800, 100, many ) );
+	assert.equal( compareImages( a, b ).boxes.length, 1 );
+	// Boxes stay inside the image.
+	( { a, b } = flatWithDots( 50, 50, rect( 0, 0, 5, 5 ) ) );
+	assert.deepEqual( compareImages( a, b ).boxes, [
+		{ x: 0, y: 0, w: 11, h: 11 },
+	] );
+} );
+
+test( 'compareImages: a size change is changed and carries no boxes', () => {
+	const a = decodePng( encodePng( 20, 10, () => BG ) );
+	const b = decodePng( encodePng( 20, 11, () => BG ) );
+	assert.deepEqual( compareImages( a, b ), {
+		same: false,
+		sizeChanged: true,
+		boxes: [],
+	} );
+} );
+
+test( 'makeShotComparer records where a changed screen differs', () => {
+	const base = encodePng( 100, 40, () => BG );
+	const pr = encodePng( 100, 40, ( x, y ) =>
+		x >= 40 && x < 50 && y >= 10 && y < 14 ? [ 20, 20, 20 ] : BG
+	);
+	const root = tmp();
+	const prDir = path.join( root, 'pr' );
+	const baseDir = path.join( root, 'main' );
+	for ( const [ dir, buf ] of [
+		[ prDir, pr ],
+		[ baseDir, base ],
+	] ) {
+		fs.mkdirSync( path.join( dir, 'desktop' ), { recursive: true } );
+		fs.writeFileSync( path.join( dir, 'desktop/chat.png' ), buf );
+	}
+	const sha = ( b ) => createHash( 'sha256' ).update( b ).digest( 'hex' );
+	const same = makeShotComparer( {
+		prDir,
+		baseDir,
+		prHashes: { 'desktop/chat.png': sha( pr ) },
+		baseHashes: { 'desktop/chat.png': sha( base ) },
+		def: DEF,
+	} );
+	assert.equal( same( 'desktop/chat.png' ), false );
+	assert.deepEqual( same.details[ 'desktop/chat.png' ], {
+		width: 100,
+		height: 40,
+		sizeChanged: false,
+		boxes: [ { x: 34, y: 4, w: 22, h: 16 } ],
+	} );
+} );
+
+test( 'buildSlides: carries the boxes of a changed screen and drops bad ones', () => {
+	const rows = diffShots(
+		{ 'desktop/chat.png': H2, 'desktop/chat-reply.png': H1 },
+		{ 'desktop/chat.png': H1 },
+		DEF
+	);
+	const slides = buildSlides( {
+		rows,
+		def: DEF,
+		headSha: HEAD,
+		details: {
+			'desktop/chat.png': {
+				width: 100,
+				height: 40,
+				sizeChanged: false,
+				boxes: [
+					{ x: 34, y: 4, w: 22, h: 16 },
+					{ x: 90, y: 30, w: 50, h: 5 }, // runs off the image
+					{ x: -1, y: 0, w: 5, h: 5 },
+				],
+			},
+			'desktop/chat-reply.png': {
+				width: 100,
+				height: 40,
+				sizeChanged: false,
+				boxes: [ { x: 1, y: 1, w: 5, h: 5 } ],
+			},
+		},
+	} );
+	const chat = slides.find( ( s ) => s.title === 'Chat — desktop' );
+	assert.equal( chat.w, 100 );
+	assert.equal( chat.h, 40 );
+	assert.deepEqual( chat.boxes, [ { x: 34, y: 4, w: 22, h: 16 } ] );
+	// A new screen has no before, so nothing to outline.
+	const fresh = slides.find( ( s ) => s.title === 'Chat — reply — desktop' );
+	assert.equal( fresh.boxes, undefined );
 } );

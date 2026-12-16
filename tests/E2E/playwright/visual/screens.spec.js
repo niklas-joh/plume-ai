@@ -1076,6 +1076,13 @@ const CAPTURE = {
 					route: /^\/settings$/,
 					reply: json( 200, fx.SETTINGS ),
 				},
+				// Loaded on its own after the settings; without a fixture the
+				// capture failed on the unmocked route.
+				{
+					method: 'GET',
+					route: /^\/settings\/connectors$/,
+					reply: json( 200, fx.CONNECTORS ),
+				},
 			],
 		} );
 		await page.goto( `${ ADMIN }plume-settings` );
@@ -1088,6 +1095,11 @@ const CAPTURE = {
 		await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount(
 			0
 		);
+		// The connectors answer arrives after the rest of the screen; wait for
+		// the line it adds so the shot never catches it half-loaded.
+		await expect(
+			page.getByText( 'WordPress checks a key when you save it' )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
 		await shoot( page, testInfo, log, { id: 'settings' } );
 	},
 

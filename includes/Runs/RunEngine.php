@@ -83,6 +83,18 @@ final class RunEngine {
 	}
 
 	/**
+	 * Whether any skill has registered a handler, so the engine can run something.
+	 *
+	 * Runs the `plume_background_run_handlers` filter, so call it late (after plugins have loaded).
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function has_handlers(): bool {
+		return [] !== ( new self() )->handlers();
+	}
+
+	/**
 	 * Start a run.
 	 *
 	 * This does not check who is asking, only that the user the run acts as may run the skill. A

@@ -244,7 +244,10 @@ test( 'checks skipped on a draft run wait for the ready run instead of failing',
 test( 'a draft run that skipped E2E cannot pass a PR that changes includes', () => {
 	const v = run( {
 		files: [ 'includes/Admin/Menu.php' ],
-		checks: { ...green, [ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped' },
+		checks: {
+			...green,
+			[ `E2E ${ D } Playwright (wp-env on Ubuntu)` ]: 'skipped',
+		},
 	} );
 	assert.equal( v.state, 'failure' );
 	assert.match( v.description, /Skipped but should have run: E2E/ );
@@ -256,7 +259,10 @@ test( 'a check still skipped once everything has finished is reported', () => {
 		checks: { ...green, 'WP Plugin Check': 'skipped' },
 	} );
 	assert.equal( v.state, 'failure' );
-	assert.match( v.description, /Skipped but should have run: WP Plugin Check/ );
+	assert.match(
+		v.description,
+		/Skipped but should have run: WP Plugin Check/
+	);
 } );
 
 test( 'a Markdown-only PR does not wait for PR Quality Checks', () => {

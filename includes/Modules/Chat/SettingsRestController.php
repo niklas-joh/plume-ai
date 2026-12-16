@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
+use Plume\Providers\WordPressAi\Connectors;
 use Plume\Proxy\ProxyClient;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Consent;
@@ -30,8 +31,9 @@ use Plume\Voice\SiteVoice;
  * Routes:
  *   GET  /plume/v1/settings — returns all plugin settings (api_keys masked).
  *   POST /plume/v1/settings — saves plugin settings.
+ *   GET  /plume/v1/settings/connectors — which providers WordPress's Connectors screen has set up.
  *
- * Both routes require the `manage_options` capability.
+ * All routes require the `manage_options` capability.
  */
 class SettingsRestController {
 
@@ -76,7 +78,7 @@ class SettingsRestController {
 						// without them would lose alt text on a site that selects Automatic,
 						// and adding them without the enum would only convert an
 						// unreachable throw into a billed call.
-						'image_provider' => [
+						'image_provider'   => [
 							'type' => 'string',
 							'enum' => ProviderFactory::image_provider_choices(),
 						],
@@ -98,6 +100,34 @@ class SettingsRestController {
 				],
 			]
 		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/settings/connectors',
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ $this, 'get_connectors' ],
+				'permission_callback' => [ $this, 'check_permission' ],
+			]
+		);
+	}
+
+	// ── GET /settings/connectors ──────────────────────────────────────────────
+
+	/**
+	 * Which of Plume's providers are also connected in WordPress, and where each key lives.
+	 *
+	 * A route of its own, so that loading the Settings screen never waits on a provider:
+	 * the answer can cost a model-list request per connected provider. It is a GET that
+	 * writes one option (the answers, kept for a minute and not autoloaded), takes no
+	 * arguments and returns booleans and an enum only, never a key.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_REST_Response
+	 */
+	public function get_connectors( \WP_REST_Request $request ): \WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
+		return rest_ensure_response( $this->make_connectors()->data() );
 	}
 
 	// ── GET handler ───────────────────────────────────────────────────────────
@@ -337,6 +367,16 @@ class SettingsRestController {
 	 */
 	private function mask_key( bool $has_key ): string {
 		return $has_key ? '••••••' : '';
+	}
+
+	/**
+	 * Factory method for Connectors, overridable in tests.
+	 *
+	 * @since NEXT_VERSION
+	 * @return Connectors
+	 */
+	protected function make_connectors(): Connectors {
+		return new Connectors( new ProviderFactory( $this->make_provider_settings() ) );
 	}
 
 	/**

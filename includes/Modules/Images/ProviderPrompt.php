@@ -33,12 +33,12 @@ final class ProviderPrompt {
 	 * Read from WordPress 7.0: `wp-admin/options-connectors.php`, registered under
 	 * Settings with the `manage_options` capability.
 	 */
-	private const CONNECTORS_PAGE = 'options-connectors.php';
+	public const CONNECTORS_PAGE = 'options-connectors.php';
 
 	/**
 	 * Capability required to access the Connectors screen (matches how core registers the page).
 	 */
-	private const CONNECTORS_CAP = 'manage_options';
+	public const CONNECTORS_CAP = 'manage_options';
 
 	/**
 	 * What the two screens may show.

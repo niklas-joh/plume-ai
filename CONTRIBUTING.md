@@ -185,6 +185,9 @@ npm run test:e2e:screens   # PNGs land in .artifacts/screenshots/ci/{desktop,pho
 - Every `plume/v1` request is answered by a fixture and every other origin is blocked, so the capture never calls an AI provider. An unmocked Plume route fails that screen with `unmocked Plume route(s)` on purpose: add a fixture for it.
 - To add a screen, add an entry to `tests/E2E/playwright/visual/screens.json` and a matching capture in `screens.spec.js`.
 - Site-level admin notices are hidden and the WordPress version is masked, so they never show up as changes.
+- A screen counts as changed only when something a person could see differs. Differences of two levels or less, a sub-pixel shift of a thin border, and a few touching pixels that are faintly off (the edge of a letter rounding the other way) are treated as noise. The rules and limits are in `compareImages()` in `.github/scripts/pr-screenshots.mjs`.
+- The gallery page linked from the comment outlines the changed areas on both images. Press `H` or use the Highlight button to hide the outlines.
+- Chromium runs with `--disable-skia-runtime-opts` and `--disable-lcd-text` (see `playwright.config.visual.js`), so text edges are drawn the same way on every runner processor and always in plain grey smoothing, never with coloured edges. The capture environment (runner image, fonts, Playwright, processor) is recorded with each baseline, and the comment says when it differs.
 - Images are stored on the CI-only `gh-pages` branch, under its `screenshots/` folder. Never merge it or base work on it.
 
 ## Git Hooks

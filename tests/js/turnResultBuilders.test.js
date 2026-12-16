@@ -83,6 +83,47 @@ describe( 'toAppliedPlanMessage', () => {
 		} );
 	} );
 
+	it( 'builds the message for a new post with a post_created action of its type', () => {
+		expect(
+			toAppliedPlanMessage( {
+				changes: 'A short outline',
+				editUrl: 'https://example.test/edit',
+				postId: 7,
+				planType: 'create',
+				postType: 'page',
+			} )
+		).toEqual( {
+			role: 'assistant',
+			content: 'A short outline',
+			post_actions: [
+				{
+					action: 'post_created',
+					post_id: 7,
+					post_type: 'page',
+					edit_url: 'https://example.test/edit',
+				},
+			],
+		} );
+	} );
+
+	it( 'says when the post is scheduled and when the assistant may now act without asking', () => {
+		const message = toAppliedPlanMessage( {
+			changes: 'A short outline',
+			postId: 7,
+			planType: 'create',
+			scheduledFor: '2026-12-24T09:30',
+			allowedAlways: true,
+		} );
+
+		expect( message.content ).toContain( 'A short outline' );
+		expect( message.content ).toContain(
+			'Post scheduled for 2026-12-24 09:30.'
+		);
+		expect( message.content ).toContain(
+			'without asking. You can change that in Settings.'
+		);
+	} );
+
 	it( 'falls back to empty strings for a missing summary or link', () => {
 		const message = toAppliedPlanMessage( { postId: 3 } );
 

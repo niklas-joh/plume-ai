@@ -339,8 +339,47 @@ describe( 'ReviewDrawer for a new post', () => {
 		);
 		expect( call[ 0 ].data.content ).toContain( 'Make it shorter' );
 		expect( call[ 0 ].data.content ).toContain( '# Better widgets' );
+		// The body is also appended so the assistant can see any edits.
+		expect( call[ 0 ].data.content ).toContain( plan.content );
 		// The revised draft replaces what was on screen.
 		expect( container.textContent ).toContain( 'Revised widgets' );
+		// Editing mode is reset — the read-only view is shown, not the input.
+		expect( container.querySelector( '#plume-draft-title' ) ).toBeNull();
+	} );
+
+	it( 'does not call onClose while a revision request is in flight', async () => {
+		let finish;
+		apiFetch.mockImplementation( ( args ) => {
+			if ( args.path.endsWith( '/messages' ) ) {
+				return new Promise( ( resolve ) => {
+					finish = () =>
+						resolve( {
+							content: 'Revised.',
+							pending_plan: { ...plan, id: 'rev12345' },
+						} );
+				} );
+			}
+			return Promise.resolve( result );
+		} );
+		await renderDrawer();
+		await setValue(
+			'#plume-feedback-0',
+			'Make it shorter',
+			'HTMLTextAreaElement'
+		);
+		await act( async () => {
+			button( 'Request revision' ).click();
+		} );
+
+		// Loading state: the close button is disabled and onClose must not fire.
+		expect(
+			container.querySelector( '.plume-review-drawer__close' ).disabled
+		).toBe( true );
+		expect( onClose ).not.toHaveBeenCalled();
+
+		await act( async () => {
+			finish();
+		} );
 	} );
 
 	it( 'discards the plan on the server when it is cancelled', async () => {

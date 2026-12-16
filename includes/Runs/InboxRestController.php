@@ -106,12 +106,6 @@ final class InboxRestController {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ self::class, 'show' ],
 				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
-					'id' => [
-						'type'    => 'integer',
-						'minimum' => 1,
-					],
-				],
 			]
 		);
 
@@ -123,12 +117,6 @@ final class InboxRestController {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => [ self::class, $action ],
 					'permission_callback' => [ self::class, 'check_permission' ],
-					'args'                => [
-						'id' => [
-							'type'    => 'integer',
-							'minimum' => 1,
-						],
-					],
 				]
 			);
 		}

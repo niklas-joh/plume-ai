@@ -93,7 +93,9 @@ test( 'pull takes every image from the mirror and tags it with the name wp-env e
 	// Docker Hub is never contacted, so it cannot refuse anything.
 	assert.equal(
 		r.calls.filter(
-			( c ) => c.startsWith( 'pull' ) && ! c.includes( 'ghcr.io' )
+			( c ) =>
+				c.startsWith( 'pull' ) &&
+				! c.startsWith( 'pull --quiet ghcr.io/' )
 		).length,
 		0
 	);

@@ -273,7 +273,7 @@ class ProviderFactory {
 	/**
 	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
 	 *
-	 * One-shot text is the generator, SEO text, image prompt ideas and calendar ideas. Chat is not:
+	 * One-shot text is the generator, SEO text and image prompt ideas. Chat is not:
 	 * it never uses the AI Client, so a chat screen asks `is_managed_route()` instead.
 	 *
 	 * - `connected`: the request would be written through a provider connected in WordPress, so it
@@ -352,8 +352,7 @@ class ProviderFactory {
 	 *
 	 * Reads `plume_default_provider`, normalises an empty value to `'claude'`, and delegates
 	 * to `text_route()`. Collapses the repeated slug-read + normalise dance in
-	 * `HomeSignals::writes_through_connected_provider()`, `CalendarSuggestionsRestController::text_route()` and
-	 * `CreditStatus::is_metered()`.
+	 * `HomeSignals::writes_through_connected_provider()` and `CreditStatus::is_metered()`.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $tier Site tier slug.

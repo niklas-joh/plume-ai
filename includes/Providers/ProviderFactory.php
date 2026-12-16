@@ -387,13 +387,14 @@ class ProviderFactory {
 		}
 
 		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
+		$now  = time();
 
 		if (
 			is_array( $kept )
 			&& isset( $kept['at'], $kept['ok'] )
 			&& is_int( $kept['at'] )
-			&& $kept['at'] <= time()
-			&& time() - $kept['at'] < self::AI_CLIENT_TEXT_TTL
+			&& $kept['at'] <= $now
+			&& $now - $kept['at'] < self::AI_CLIENT_TEXT_TTL
 		) {
 			return (bool) $kept['ok'];
 		}

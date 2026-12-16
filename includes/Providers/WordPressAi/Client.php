@@ -316,9 +316,9 @@ final class Client {
 	 * @return ProviderException
 	 */
 	private static function from_wp_error( \WP_Error $error, string $kind = 'image' ): ProviderException {
-		$code   = $error->get_error_code();
-		$status = self::status_from( $error->get_error_data() );
-		$text   = 'text' === $kind;
+		$code    = $error->get_error_code();
+		$status  = self::status_from( $error->get_error_data() );
+		$is_text = 'text' === $kind;
 
 		if ( 'prompt_prevented' === $code ) {
 			// Core sends 503, which `is_retryable()` counts as transient. It is the
@@ -333,14 +333,14 @@ final class Client {
 
 		if ( 'prompt_network_error' === $code ) {
 			return self::failure(
-				$text
+				$is_text
 					? __( 'The AI service could not be reached. Please try again.', 'plume' )
 					: __( 'The AI image service could not be reached. Please try again.', 'plume' ),
 				'http_request_failed',
 				// A timeout is the common cause for a long post, and the provider may still be
 				// writing, or have charged. Core sends 503, which would be re-sent up to three
 				// times, so text is final. Images were never retried, so their status is kept.
-				$text ? 0 : $status
+				$is_text ? 0 : $status
 			);
 		}
 
@@ -354,7 +354,7 @@ final class Client {
 		}
 
 		return self::failure(
-			$text
+			$is_text
 				? __( 'The AI could not write this text. Please try again.', 'plume' )
 				: __( 'The AI could not generate this image. Please try again.', 'plume' ),
 			self::is_core_code( $code ) ? $code : 'prompt_builder_error',

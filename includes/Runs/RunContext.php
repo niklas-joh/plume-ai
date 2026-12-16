@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\Runs;
 
-use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ScheduleDate;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
@@ -257,8 +256,7 @@ final class RunContext {
 			return \__( 'Scheduling posts is switched off in the Plume settings.', 'plume' );
 		}
 
-		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $args['post_type'] ?? 'post' ) ) );
-		if ( null === $caps || ! \user_can( $this->user_id(), $caps['publish'] ) ) {
+		if ( ! ProposalApplier::may_publish( $args, $this->user_id() ) ) {
 			return \__( 'This person may not schedule that kind of post.', 'plume' );
 		}
 

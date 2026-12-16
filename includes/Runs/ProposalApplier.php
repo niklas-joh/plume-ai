@@ -248,6 +248,21 @@ final class ProposalApplier {
 	}
 
 	/**
+	 * Whether a person may publish, and so schedule, the kind of post some arguments describe.
+	 *
+	 * One rule for the proposer's gate, the reschedule check and the calendar, so they cannot drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $args    Tool arguments. Only `post_type` is read, and it defaults to `post`.
+	 * @param int                 $user_id The person.
+	 * @return bool False for an unknown post type.
+	 */
+	public static function may_publish( array $args, int $user_id ): bool {
+		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $args['post_type'] ?? 'post' ) ) );
+		return null !== $caps && \user_can( $user_id, $caps['publish'] );
+	}
+
+	/**
 	 * The local date and time a proposal is for, or '' when it has none.
 	 *
 	 * @since NEXT_VERSION
@@ -306,8 +321,7 @@ final class ProposalApplier {
 			return $this->error( $this->refusal( self::CODE_NOT_APPLICABLE, \__( 'This change has no date to move.', 'plume' ) ) );
 		}
 
-		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $proposal['args']['post_type'] ?? 'post' ) ) );
-		if ( null === $caps || ! \user_can( $user_id, $caps['publish'] ) ) {
+		if ( ! self::may_publish( $proposal['args'], $user_id ) ) {
 			return $this->error( $this->refusal( self::CODE_FORBIDDEN, \__( 'You are not allowed to schedule this kind of post.', 'plume' ) ) );
 		}
 

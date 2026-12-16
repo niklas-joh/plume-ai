@@ -118,8 +118,9 @@ final class InboxRestController {
 				'permission_callback' => [ self::class, 'check_permission' ],
 				'args'                => [
 					'scheduledFor' => [
-						'type'     => 'string',
-						'required' => true,
+						'type'              => 'string',
+						'required'          => true,
+						'sanitize_callback' => 'sanitize_text_field',
 					],
 				],
 			]
@@ -137,8 +138,9 @@ final class InboxRestController {
 						? [
 							// The date the person was shown for a scheduled post. When it is sent and has changed, nothing is applied.
 							'scheduledFor' => [
-								'type'     => 'string',
-								'required' => false,
+								'type'              => 'string',
+								'required'          => false,
+								'sanitize_callback' => 'sanitize_text_field',
 							],
 						]
 						: [],

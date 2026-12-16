@@ -229,6 +229,8 @@ When you open a PR against `main`, three workflows run:
 - PHPUnit unit tests
 - JS/CSS linting
 
+**Docker images for wp-env.** Docker Hub refuses anonymous pulls from busy GitHub runner addresses (429), which used to fail a job before any test ran. Every job that starts wp-env first runs `.github/scripts/wp-env-images.sh pull`: it takes the images from copies in GitHub's own container registry (`ghcr.io/niklas-joh/wp-env-mariadb` and `wp-env-wordpress`), which do not count against Docker Hub, and falls back to Docker Hub with retries if a copy is missing. `mirror-wp-env-images.yml` refreshes the copies daily. Each package must be set to Public once under the owner's GitHub Packages; until then the jobs simply use Docker Hub. When `@wordpress/env` is updated, the script tests check that the image list still matches.
+
 **`pr-title.yml`**: conventional commit lint of the PR title. It re-runs when the title or description is edited, and nothing else does.
 
 **`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard and the proxy tests). WP Plugin Check, Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits):

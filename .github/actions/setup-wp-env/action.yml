@@ -91,6 +91,14 @@ runs:
       # A composite step has no timeout-minutes, so `timeout` does the same job.
       run: timeout 300 npx playwright install --with-deps chromium
 
+    # Docker Hub refuses anonymous pulls from busy runner addresses (429), and wp-env cannot
+    # start without its images. This takes them from ghcr.io, falling back to Docker Hub with
+    # retries, so wp-env finds them already on the machine.
+    - name: Get the Docker images
+      continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
+      shell: bash
+      run: bash .github/scripts/wp-env-images.sh pull
+
     - name: Start wp-env
       continue-on-error: ${{ inputs.tolerate-failures == 'true' }}
       shell: bash

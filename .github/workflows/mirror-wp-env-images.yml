@@ -1,0 +1,53 @@
+name: Mirror test images
+
+# Keeps copies of the Docker images that wp-env needs in GitHub's own container registry
+# (ghcr.io), so the checks do not depend on Docker Hub. Docker Hub counts anonymous pulls per
+# IP address and GitHub's runners share addresses with other projects, so on a busy evening
+# it refuses them (429) before any test has run. Pulling from ghcr.io inside Actions does not
+# count against Docker Hub, and for a public package it is free.
+#
+# The checks fall back to Docker Hub, with retries, when a copy is missing, so a failed run
+# here never blocks a PR. See .github/scripts/wp-env-images.sh for what is copied and why.
+#
+# One setting is made by hand, once: each package this publishes (wp-env-mariadb and
+# wp-env-wordpress) starts out private. Set it to Public under the repository owner's
+# Packages (Package settings, Danger zone, Change visibility), so the checks can pull it
+# without signing in and it does not count towards the private storage allowance.
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/scripts/wp-env-images.sh'
+      - '.github/workflows/mirror-wp-env-images.yml'
+      - '.wp-env.json'
+
+permissions:
+  contents: read
+
+# Two runs would push the same tags; the second waits for the first.
+concurrency:
+  group: mirror-wp-env-images
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Copy images to ghcr.io
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Copy the images
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/wp-env-images.sh mirror

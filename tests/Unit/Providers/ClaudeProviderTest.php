@@ -13,6 +13,8 @@ class ClaudeProviderTest extends TestCase {
 	protected function setUp(): void    {
 		parent::setUp();
 		Monkey\setUp();
+		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
+		Functions\when( 'get_transient' )->justReturn( false );
 		// Safe default — individual tests can override. Returns the $default arg so
 		// callers that pass a real default (e.g. 'free' for SITE_OPTION) get sensible values.
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );

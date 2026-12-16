@@ -138,7 +138,9 @@ describe( 'data point builders', () => {
 		expect( BLOB.REQUESTED_PROVIDER ).toBe( 8 );
 		expect( dp.blobs?.[ BLOB.SURFACE ] ).toBe( 'editor_block' );
 		expect( BLOB.SURFACE ).toBe( 9 );
-		expect( dp.blobs ).toHaveLength( 10 );
+		expect( BLOB.UPSTREAM_ERROR_TYPE ).toBe( 10 );
+		expect( BLOB.COUNTRY ).toBe( 11 );
+		expect( dp.blobs ).toHaveLength( 12 );
 		expect( dp.blobs?.[ BLOB.MODEL ] ).toBe( 'm' );
 		expect( dp.blobs?.[ BLOB.TIER ] ).toBe( 'free' );
 		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'ok' );
@@ -172,7 +174,7 @@ describe( 'data point builders', () => {
 		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'registered' );
 		expect( dp.blobs?.[ BLOB.SITE_REF ] ).toBe( 'abc123def456' );
 		expect( dp.blobs?.[ BLOB.SURFACE ] ).toBe( '' );
-		expect( dp.blobs ).toHaveLength( 10 );
+		expect( dp.blobs ).toHaveLength( 12 );
 		expect( dp.doubles?.[ DOUBLE.IS_NEW ] ).toBe( 1 );
 		expect( dp.doubles?.[ DOUBLE.HTTP_STATUS ] ).toBe( 201 );
 	} );

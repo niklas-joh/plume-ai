@@ -61,7 +61,9 @@ class VoiceInjector {
 				? $resolved->match_source_value()
 				: $resolved->voice_value();
 		} catch ( \Throwable $e ) {
-			$voice['language'] = (string) ( $voice['language'] ?? '' );
+			// Cleaned the same way the resolver would have, so no path leaves an
+			// unbounded value in the language line.
+			$voice['language'] = ContentLanguage::clean( (string) ( $voice['language'] ?? '' ) );
 		}
 
 		$parts = [];

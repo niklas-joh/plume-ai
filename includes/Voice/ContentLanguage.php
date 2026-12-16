@@ -135,11 +135,14 @@ final class ContentLanguage {
 	 * sanitize_text_field() strips tags, control characters and line breaks, so nothing
 	 * here can open a new line or a block in the prompt. The cap bounds what is left.
 	 *
+	 * Public so a caller that has to skip the resolver, such as VoiceInjector when a
+	 * filter callback throws, can still hold the same guarantee.
+	 *
 	 * @since NEXT_VERSION
 	 * @param string $value Value to clean.
 	 * @return string Cleaned value, which may be empty.
 	 */
-	private static function clean( string $value ): string {
+	public static function clean( string $value ): string {
 		return mb_substr( \sanitize_text_field( $value ), 0, self::MAX_LENGTH );
 	}
 

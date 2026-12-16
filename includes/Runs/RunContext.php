@@ -9,8 +9,11 @@ declare( strict_types=1 );
 
 namespace Plume\Runs;
 
+use Plume\Tools\PostTypeCaps;
+use Plume\Tools\ScheduleDate;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -184,6 +187,10 @@ final class RunContext {
 	 * @param array<string,mixed> $facts   For a write: facts the step collected itself. `base_hash` is the version of the post
 	 *                                     (ToolExecutor::post_version()) when the step read it, so an edit is refused if the post changed since.
 	 *                                     Without it the version at this moment is used and the proposal is marked unverified.
+	 *                                     For `plan_post`, `scheduled_for` is the local date and time (`2026-12-24T09:30`, the site's zone) the
+	 *                                     post is proposed for: it then appears on the calendar on that day and is scheduled, not published, when
+	 *                                     approved. It is refused when it is too close, further ahead than a proposal lives (it would expire first),
+	 *                                     or when this person could not schedule it. The model's own arguments can never carry a date.
 	 * @return array<string,mixed> A read gives the tool's result. A write gives `proposed` and `proposal_id`. A refusal gives `error`, which a model can read.
 	 */
 	public function call( string $tool, array $args, string $summary = '', array $facts = [] ): array {
@@ -206,6 +213,13 @@ final class RunContext {
 			return [ 'error' => $checked['error'] ];
 		}
 
+		if ( array_key_exists( 'scheduled_for', $facts ) ) {
+			$refusal = $this->refuse_date( $tool, $checked['args'], $facts['scheduled_for'] );
+			if ( null !== $refusal ) {
+				return [ 'error' => $refusal ];
+			}
+		}
+
 		$summary = '' !== $summary ? $summary : ( null === $ability ? $tool : $ability->get_label() );
 		$id      = $this->store->add_proposal( $this->run_id(), $tool, $checked['args'], $summary, ProposalApplier::context_for( $tool, $checked['args'], $facts ) );
 		if ( 0 === $id ) {
@@ -216,5 +230,38 @@ final class RunContext {
 			'proposed'    => true,
 			'proposal_id' => $id,
 		];
+	}
+
+	/**
+	 * Why a date a step wants to give a new post cannot be saved, or null when it can.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $tool  Tool name.
+	 * @param array<string,mixed> $args  Arguments the gate has cleaned.
+	 * @param mixed               $raw   The `scheduled_for` the step gave.
+	 * @return string|null A sentence a model can read.
+	 */
+	private function refuse_date( string $tool, array $args, mixed $raw ): ?string {
+		if ( 'plan_post' !== $tool ) {
+			return \__( 'Only a new post can be given a date.', 'plume' );
+		}
+
+		$date = ScheduleDate::parse( $raw );
+		if ( isset( $date['error'] ) ) {
+			return $date['error'];
+		}
+		if ( $date['timestamp'] > time() + RunRetention::proposal_expiry_seconds() ) {
+			return \__( 'That date is further ahead than a proposal is kept for waiting. Choose an earlier date.', 'plume' );
+		}
+		if ( ToolPermissions::publishing_is_off( 'future' ) ) {
+			return \__( 'Scheduling posts is switched off in the Plume settings.', 'plume' );
+		}
+
+		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $args['post_type'] ?? 'post' ) ) );
+		if ( null === $caps || ! \user_can( $this->user_id(), $caps['publish'] ) ) {
+			return \__( 'This person may not schedule that kind of post.', 'plume' );
+		}
+
+		return null;
 	}
 }

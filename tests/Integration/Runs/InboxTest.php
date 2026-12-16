@@ -14,6 +14,7 @@ namespace Plume\Tests\Integration\Runs;
 
 use Plume\DB\Schema;
 use Plume\Runs\Inbox;
+use Plume\Runs\ProposalApplier;
 use Plume\Runs\RunPrivacy;
 use Plume\Runs\RunRetention;
 use Plume\Runs\RunStore;
@@ -472,5 +473,220 @@ class InboxTest extends IntegrationTestCase {
 
 		$this->assertNull( $this->store->proposal( $id ) );
 		$this->assertSame( [], $this->store->live_run_ids_for_user( $gone ) );
+	}
+
+	/**
+	 * A local time on the site's clock this many days ahead, as a dated proposal stores it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $days Days from now.
+	 * @return string `YYYY-MM-DDTHH:mm`.
+	 */
+	private function days_ahead( int $days ): string {
+		return ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( "+{$days} days" )->format( 'Y-m-d\TH:i' );
+	}
+
+	/**
+	 * A dated proposal lists its date, shows it in the preview, and approving schedules the post for that time.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_dated_proposal_is_listed_with_its_date_and_approving_schedules_the_post(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$date  = $this->days_ahead( 3 );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args( [ 'status' => 'draft' ] ), [ 'scheduled_for' => $date ] );
+
+		$item = $this->call( 'GET', '/proposals', $owner )->get_data()['items'][0];
+		$this->assertSame( $date, $item['scheduledFor'] );
+		$this->assertSame( 'Proposed post', $item['title'] );
+		$this->assertFalse( $item['datePassed'] );
+		$this->assertTrue( $item['needsSingleReview'], 'A scheduled post goes live by itself, so it is read first.' );
+		$this->assertSame( $date, $this->call( 'GET', "/proposals/{$id}", $owner )->get_data()['item']['preview']['scheduledFor'] );
+
+		$post = get_post( $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_data()['postId'] );
+		$this->assertSame( 'future', $post->post_status );
+		$this->assertSame( str_replace( 'T', ' ', $date ) . ':00', $post->post_date );
+	}
+
+	/**
+	 * A proposal that has no date lists none, whatever its arguments say.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_proposal_without_a_stored_date_has_none_even_if_the_arguments_name_one(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$this->propose( $owner, 'plan_post', $this->post_args( [ 'post_date' => $this->days_ahead( 3 ) ] ) );
+
+		$item = $this->call( 'GET', '/proposals', $owner )->get_data()['items'][0];
+		$this->assertSame( '', $item['scheduledFor'] );
+	}
+
+	/**
+	 * A date that has passed is refused before the proposal is taken, so it stays waiting and can be moved.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_date_that_has_passed_is_refused_before_the_claim_and_can_be_moved(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( -2 ) ] );
+
+		$this->assertTrue( $this->call( 'GET', '/proposals', $owner )->get_data()['items'][0]['datePassed'] );
+		$refused = $this->call( 'POST', "/proposals/{$id}/approve", $owner );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'proposal_date_passed', $refused->get_data()['code'] );
+		$waiting = $this->store->proposal( $id );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $waiting['status'] );
+		$this->assertSame( 0, $waiting['decided_by'], 'Nobody took it.' );
+
+		$new   = $this->days_ahead( 5 );
+		$moved = $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $new ] );
+		$this->assertSame( 200, $moved->get_status() );
+		$this->assertSame( $new, $moved->get_data()['item']['scheduledFor'] );
+		$this->assertFalse( $moved->get_data()['item']['datePassed'] );
+		$this->assertSame( 200, $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_status() );
+	}
+
+	/**
+	 * Moving a date keeps the rest of what the server knew, and refuses what it should.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_moving_a_date_keeps_the_context_and_refuses_what_it_should(): void {
+		$owner       = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$other       = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$id          = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( 2 ), 'note' => 'kept' ] );
+		$undated     = $this->propose( $owner, 'plan_post', $this->post_args() );
+		$new         = $this->days_ahead( 6 );
+
+		$this->assertSame( 404, $this->call( 'POST', "/proposals/{$id}/reschedule", $other, [ 'scheduledFor' => $new ] )->get_status(), 'Not theirs.' );
+		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$undated}/reschedule", $owner, [ 'scheduledFor' => $new ] )->get_status(), 'It has no date to move.' );
+		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $this->days_ahead( 0 ) ] )->get_status(), 'Too close.' );
+		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => 'soon' ] )->get_status() );
+
+		$this->assertSame( 200, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $new ] )->get_status() );
+		$this->assertSame( [ 'scheduled_for' => $new, 'note' => 'kept' ], $this->store->proposal( $id )['context'] );
+
+		$mine = $this->propose( $contributor, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( 2 ) ] );
+		$this->assertSame( 403, $this->call( 'POST', "/proposals/{$mine}/reschedule", $contributor, [ 'scheduledFor' => $new ] )->get_status(), 'A contributor cannot schedule.' );
+
+		$this->call( 'POST', "/proposals/{$id}/reject", $owner );
+		$this->assertSame( 409, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $this->days_ahead( 7 ) ] )->get_status(), 'Already decided.' );
+	}
+
+	/**
+	 * A move cannot reach a proposal whose run was cancelled, and the kill switch closes the route.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_cancelled_run_and_the_kill_switch_stop_a_move(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( 2 ) ], RunStore::CANCELLED );
+
+		$this->assertSame( 409, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $this->days_ahead( 6 ) ] )->get_status() );
+
+		add_filter( 'plume_review_inbox_enabled', '__return_false' );
+		$this->assertSame( 404, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $this->days_ahead( 6 ) ] )->get_status() );
+	}
+
+	/**
+	 * Publishing switched off refuses a scheduled proposal, as it refuses a publish one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_publishing_switched_off_refuses_a_dated_proposal(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( 3 ) ] );
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+
+		$this->assertSame( 403, $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_status() );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $this->store->proposal( $id )['status'] );
+	}
+
+	/**
+	 * A date moved after the person opened the change is not approved unseen, over REST or in a race with a move.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_date_changed_since_it_was_shown_is_not_approved(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$shown = $this->days_ahead( 3 );
+		$moved = $this->days_ahead( 8 );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $moved ] );
+
+		$stale = $this->call( 'POST', "/proposals/{$id}/approve", $owner, [ 'scheduledFor' => $shown ] );
+		$this->assertSame( 409, $stale->get_status() );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $this->store->proposal( $id )['status'], 'Nothing was taken.' );
+
+		$post = get_post( $this->call( 'POST', "/proposals/{$id}/approve", $owner, [ 'scheduledFor' => $moved ] )->get_data()['postId'] );
+		$this->assertSame( str_replace( 'T', ' ', $moved ) . ':00', $post->post_date );
+	}
+
+	/**
+	 * A move that lands between the check and the claim is applied, not lost, or refused when the person saw the old date.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_move_between_the_check_and_the_claim_is_not_lost(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$old   = $this->days_ahead( 3 );
+		$new   = $this->days_ahead( 9 );
+		$store = new class() extends RunStore {
+			/**
+			 * The date a rival moves the post to just before the claim.
+			 *
+			 * @var string
+			 */
+			public string $moves_to = '';
+
+			/**
+			 * Move the date, then claim, as a second tab would between the two.
+			 *
+			 * @param int $id          Proposal id.
+			 * @param int $approver_id Approver.
+			 * @return bool
+			 */
+			public function claim_proposal( int $id, int $approver_id ): bool {
+				$this->set_proposal_context( $id, [ 'scheduled_for' => $this->moves_to ] );
+				return parent::claim_proposal( $id, $approver_id );
+			}
+		};
+		$store->moves_to = $new;
+
+		$id      = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $old ] );
+		$applied = ( new ProposalApplier( $store ) )->apply( $id, $owner );
+		$this->assertSame( str_replace( 'T', ' ', $new ) . ':00', get_post( $applied['post_id'] )->post_date, 'The plan is built from what is stored after the claim.' );
+
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $old ] );
+		$seen  = ( new ProposalApplier( $store ) )->apply( $id, $owner, $old );
+		$this->assertSame( ProposalApplier::CODE_STALE, $seen['code'], 'The person saw the old date.' );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $this->store->proposal( $id )['status'], 'It went back to be decided again.' );
+	}
+
+	/**
+	 * A date cannot be moved past the day the proposal expires, and a post type the person cannot schedule is left off their list.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_move_cannot_pass_the_expiry_and_pages_are_left_to_those_who_may_publish_them(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( 3 ) ] );
+
+		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $this->days_ahead( 60 ) ] )->get_status() );
+		$this->assertSame( 200, $this->call( 'POST', "/proposals/{$id}/reschedule", $owner, [ 'scheduledFor' => $this->days_ahead( 20 ) ] )->get_status() );
+
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$this->propose( $author, 'plan_post', $this->post_args( [ 'post_type' => 'page' ] ), [ 'scheduled_for' => $this->days_ahead( 3 ) ] );
+		$items  = $this->call( 'GET', '/proposals', $author )->get_data()['items'];
+		$this->assertFalse( $items[0]['canSchedule'], 'An author may not publish pages.' );
 	}
 }

@@ -1,6 +1,8 @@
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
+import { getSettings } from '@wordpress/date';
 import MarkdownContent from '../shared/MarkdownContent';
 import { statusLabel } from '../shared/PostStatusBadge';
+import { formatCivil } from '../calendar/dateMath';
 
 // A constant, so the sanitised output is memoised. No `img`: a remote image would load when the
 // panel opens, which a run that read other people's text could use to signal out.
@@ -58,12 +60,27 @@ export default function Preview( { preview } ) {
 	}
 
 	if ( 'new_post' === preview.type ) {
+		const { formats } = getSettings();
 		const meta = Object.entries( preview.meta ?? {} );
 		return (
 			<div className="plume-inbox__preview">
 				<h4>{ preview.title }</h4>
 				<p className="plume-inbox__note">
 					{ preview.postType }, { statusLabel( preview.status ) }
+					{ preview.scheduledFor &&
+						' · ' +
+							sprintf(
+								/* translators: 1: date, 2: time, in the site's own format. */
+								__( 'Scheduled for %1$s at %2$s', 'plume' ),
+								formatCivil(
+									preview.scheduledFor,
+									formats.date
+								),
+								formatCivil(
+									preview.scheduledFor,
+									formats.time
+								)
+							) }
 				</p>
 				<MarkdownContent
 					content={ preview.content }

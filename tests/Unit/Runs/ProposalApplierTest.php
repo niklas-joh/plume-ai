@@ -33,7 +33,15 @@ class ProposalApplierTest extends TestCase {
 			'context'    => $context,
 			'status'     => $status,
 			'run_status' => $run_status,
+			'created_at' => gmdate( 'Y-m-d H:i:s' ),
 		];
+	}
+
+	/**
+	 * A time five days ahead, inside the 30 days a proposal waits.
+	 */
+	private function far(): string {
+		return gmdate( 'Y-m-d\TH:i', time() + 5 * 86400 );
 	}
 
 	private function applier(): ProposalApplier {
@@ -142,5 +150,132 @@ class ProposalApplierTest extends TestCase {
 		$this->assertTrue( $own['unverified_base'] );
 
 		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'base_hash' => 'seen' ] ) );
+	}
+
+	/**
+	 * Brain Monkey stand-ins for the site clock and a post type the person may publish.
+	 *
+	 * @param string $zone    Site time zone.
+	 * @param bool   $publish Whether the person holds the publish capability.
+	 */
+	private function stub_clock_and_caps( string $zone = 'UTC', bool $publish = true ): void {
+		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( $zone ) );
+		Functions\when( '_n' )->returnArg();
+		Functions\when( 'get_post_type_object' )->justReturn( (object) [ 'cap' => (object) [ 'create_posts' => 'edit_posts', 'publish_posts' => 'publish_posts' ] ] );
+		Functions\when( 'user_can' )->justReturn( $publish );
+	}
+
+	public function test_a_stored_date_makes_a_scheduled_plan_and_the_arguments_cannot_change_it(): void {
+		$plan = $this->applier()->plan(
+			$this->proposal(
+				'plan_post',
+				[
+					'title'     => 'Title',
+					'content'   => 'Body',
+					'status'    => 'draft',
+					'post_date' => '2031-01-01 10:00:00',
+				],
+				[ 'scheduled_for' => '2026-12-24T09:30' ]
+			)
+		);
+
+		$this->assertSame( 'future', $plan['post_status'], 'A date makes it a scheduled post whatever status was asked for.' );
+		$this->assertSame( '2026-12-24T09:30', $plan['post_date'], 'The date is the stored one, never the one in the arguments.' );
+	}
+
+	public function test_only_a_new_post_has_a_date(): void {
+		$this->assertSame( '', ProposalApplier::scheduled_for( $this->proposal( 'submit_post_content', [], [ 'scheduled_for' => '2026-12-24T09:30' ] ) ) );
+		$this->assertSame( '2026-12-24T09:30', ProposalApplier::scheduled_for( $this->proposal( 'plan_post', [], [ 'scheduled_for' => '2026-12-24T09:30' ] ) ) );
+		$this->assertSame( '', ProposalApplier::scheduled_for( $this->proposal( 'plan_post', [] ) ) );
+	}
+
+	public function test_a_step_can_give_a_new_post_a_date_and_the_seconds_are_dropped(): void {
+		$this->stub_clock_and_caps();
+
+		$this->assertSame( [ 'scheduled_for' => '2026-12-24T09:30' ], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => '2026-12-24T09:30:45' ] ) );
+		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => 'next week' ] ) );
+		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => '2026-02-31T09:30' ] ) );
+		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => [ 'x' ] ] ) );
+	}
+
+	public function test_an_edit_never_keeps_a_date(): void {
+		$this->stub_clock_and_caps();
+		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 5, 'post_title' => 'T', 'post_content' => 'C' ] );
+
+		$context = ProposalApplier::context_for( 'submit_post_content', [ 'post_id' => 5 ], [ 'scheduled_for' => '2026-12-24T09:30' ] );
+		$this->assertArrayNotHasKey( 'scheduled_for', $context );
+	}
+
+	public function test_the_date_state_tells_a_passed_date_from_one_that_does_not_exist(): void {
+		$this->stub_clock_and_caps( 'Europe/Luxembourg' );
+		$now      = ( new \DateTimeImmutable( '2027-03-20 12:00', new \DateTimeZone( 'Europe/Luxembourg' ) ) )->getTimestamp();
+		$dated    = fn( string $date ): array => $this->proposal( 'plan_post', [], [ 'scheduled_for' => $date ] );
+
+		$this->assertSame( '', ProposalApplier::date_state( $this->proposal( 'plan_post', [] ), $now ), 'No date, nothing to say.' );
+		$this->assertSame( '', ProposalApplier::date_state( $dated( '2027-03-21T09:00' ), $now ) );
+		$this->assertSame( 'passed', ProposalApplier::date_state( $dated( '2027-03-19T09:00' ), $now ) );
+		$this->assertSame( 'passed', ProposalApplier::date_state( $dated( '2027-03-20T12:03' ), $now ), 'Closer than the five minutes a post needs.' );
+		$this->assertSame( '', ProposalApplier::date_state( $dated( '2027-03-20T12:06' ), $now ) );
+		$this->assertSame( 'invalid', ProposalApplier::date_state( $dated( '2027-03-28T02:30' ), $now ), 'The hour the clocks skip does not exist.' );
+	}
+
+	public function test_a_post_can_be_moved_only_while_it_waits_and_belongs_to_a_live_run(): void {
+		$this->stub_clock_and_caps();
+		$dated = [ 'scheduled_for' => '2026-12-24T09:30' ];
+		$cases = [
+			'decided'   => [ $this->proposal( 'plan_post', [], $dated, 'applied' ), ProposalApplier::CODE_NOT_WAITING ],
+			'cancelled' => [ $this->proposal( 'plan_post', [], $dated, 'waiting', 'cancelled' ), ProposalApplier::CODE_RUN_ENDED ],
+			'no run'    => [ $this->proposal( 'plan_post', [], $dated, 'waiting', '' ), ProposalApplier::CODE_RUN_ENDED ],
+			'no date'   => [ $this->proposal( 'plan_post', [] ), ProposalApplier::CODE_NOT_APPLICABLE ],
+			'an edit'   => [ $this->proposal( 'submit_post_content', [], $dated ), ProposalApplier::CODE_NOT_APPLICABLE ],
+		];
+		foreach ( $cases as $label => [ $proposal, $code ] ) {
+			$store = $this->createMock( RunStore::class );
+			$store->method( 'proposal' )->willReturn( $proposal );
+			$store->expects( $this->never() )->method( 'set_proposal_context' );
+			$moved = ( new ProposalApplier( $store ) )->reschedule( 7, 1, $this->far() );
+			$this->assertSame( $code, $moved['code'], $label );
+		}
+	}
+
+	public function test_a_post_cannot_be_moved_by_someone_who_may_not_schedule_it_or_to_a_date_too_close(): void {
+		$this->stub_clock_and_caps( 'UTC', false );
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30' ] ) );
+		$store->expects( $this->never() )->method( 'set_proposal_context' );
+
+		$this->assertSame( ProposalApplier::CODE_FORBIDDEN, ( new ProposalApplier( $store ) )->reschedule( 7, 1, $this->far() )['code'] );
+
+		$this->stub_clock_and_caps();
+		$this->assertSame( ProposalApplier::CODE_DATE_INVALID, ( new ProposalApplier( $store ) )->reschedule( 7, 1, gmdate( 'Y-m-d\TH:i', time() + 60 ) )['code'] );
+		$this->assertSame( ProposalApplier::CODE_DATE_INVALID, ( new ProposalApplier( $store ) )->reschedule( 7, 1, 'soon' )['code'] );
+	}
+
+	public function test_moving_a_post_saves_the_new_date_and_keeps_the_rest_of_the_context(): void {
+		$this->stub_clock_and_caps();
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30', 'note' => 'kept' ] ) );
+		$store->expects( $this->once() )->method( 'set_proposal_context' )->with( 7, [ 'scheduled_for' => $this->far(), 'note' => 'kept' ] )->willReturn( true );
+
+		$this->assertSame( [ 'scheduled_for' => $this->far() ], ( new ProposalApplier( $store ) )->reschedule( 7, 1, $this->far() . ':30' ) );
+	}
+
+	public function test_a_move_that_loses_to_a_decision_is_not_reported_as_saved(): void {
+		$this->stub_clock_and_caps();
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30' ] ) );
+		$store->method( 'set_proposal_context' )->willReturn( false );
+
+		$this->assertSame( ProposalApplier::CODE_NOT_WAITING, ( new ProposalApplier( $store ) )->reschedule( 7, 1, $this->far() )['code'] );
+	}
+
+	public function test_a_post_cannot_be_moved_past_the_day_its_proposal_expires(): void {
+		$this->stub_clock_and_caps();
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30' ] ) );
+		$store->expects( $this->never() )->method( 'set_proposal_context' );
+
+		$moved = ( new ProposalApplier( $store ) )->reschedule( 7, 1, gmdate( 'Y-m-d\TH:i', time() + 40 * 86400 ) );
+		$this->assertSame( ProposalApplier::CODE_DATE_INVALID, $moved['code'] );
 	}
 }

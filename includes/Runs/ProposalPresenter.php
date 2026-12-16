@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Runs;
 
+use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ToolPermissions;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -44,15 +45,24 @@ final class ProposalPresenter {
 	 * @return array<string,mixed>
 	 */
 	public function present( array $proposal, int $viewer, bool $detail ): array {
-		$plan    = $this->applier->plan( $proposal );
-		$blocked = $this->applier->blocker( $proposal, $viewer );
-		$waiting = RunStore::PROPOSAL_WAITING === $proposal['status'];
+		$plan          = $this->applier->plan( $proposal );
+		$blocked       = $this->applier->blocker( $proposal, $viewer );
+		$waiting       = RunStore::PROPOSAL_WAITING === $proposal['status'];
+		$scheduled_for = ProposalApplier::scheduled_for( $proposal );
 
 		$item = [
 			'id'                => $proposal['id'],
 			'tool'              => $proposal['tool'],
 			'kind'              => $this->kind( $proposal ),
 			'summary'           => $proposal['summary'],
+			// Plain text, for the calendar. Only a new post has one.
+			'title'             => 'plan_post' === $proposal['tool'] && null !== $plan ? (string) $plan['title'] : '',
+			// The local date and time a new post is proposed for, `YYYY-MM-DDTHH:mm`, or ''. Never converted: it is the site's own clock.
+			'scheduledFor'      => $scheduled_for,
+			// Whether the viewer may schedule this kind of post. The calendar leaves out what they could not approve.
+			'canSchedule'       => '' === $scheduled_for || $this->may_schedule( $proposal, $viewer ),
+			// True when that time has passed or is too close to schedule, so the calendar asks for a new one.
+			'datePassed'        => $waiting && 'passed' === ProposalApplier::date_state( $proposal ),
 			'status'            => $proposal['status'],
 			'createdAt'         => $this->iso( $proposal['created_at'] ),
 			'decidedAt'         => '' === $proposal['decided_at'] ? '' : $this->iso( $proposal['decided_at'] ),
@@ -118,12 +128,13 @@ final class ProposalPresenter {
 
 		if ( 'create' === $plan['plan_type'] ) {
 			return [
-				'type'     => 'new_post',
-				'title'    => $plan['title'],
-				'content'  => $plan['content'],
-				'status'   => $plan['post_status'],
-				'postType' => $plan['post_type'],
-				'meta'     => $this->meta( $plan ),
+				'type'         => 'new_post',
+				'title'        => $plan['title'],
+				'content'      => $plan['content'],
+				'status'       => $plan['post_status'],
+				'scheduledFor' => ProposalApplier::scheduled_for( $proposal ),
+				'postType'     => $plan['post_type'],
+				'meta'         => $this->meta( $plan ),
 			];
 		}
 
@@ -157,6 +168,19 @@ final class ProposalPresenter {
 			}
 		}
 		return $meta;
+	}
+
+	/**
+	 * Whether a person holds the publish capability of the post type a dated proposal is for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
+	 * @param int                 $viewer   The person.
+	 * @return bool
+	 */
+	private function may_schedule( array $proposal, int $viewer ): bool {
+		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $proposal['args']['post_type'] ?? 'post' ) ) );
+		return null !== $caps && \user_can( $viewer, $caps['publish'] );
 	}
 
 	/**

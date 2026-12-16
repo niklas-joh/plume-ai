@@ -164,6 +164,16 @@ final class RunRetention {
 	}
 
 	/**
+	 * How long a proposal may wait before it expires, in seconds, after the filter.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function proposal_expiry_seconds(): int {
+		return self::days( 'plume_proposal_expiry_days', self::DEFAULT_EXPIRY_DAYS ) * DAY_IN_SECONDS;
+	}
+
+	/**
 	 * A period in days after the filter, never below one.
 	 *
 	 * @since NEXT_VERSION

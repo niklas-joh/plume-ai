@@ -648,4 +648,72 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->engine->on_action_died( as_enqueue_async_action( 'some_other_plugin_hook', [ $other_run ], 'other' ) );
 		$this->assertSame( RunStore::RUNNING, $this->store->get( $other_run )['status'] );
 	}
+
+	/**
+	 * A step can give a new post a date the server keeps; the date is refused when it could never be approved.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_step_can_propose_a_dated_post_and_the_server_refuses_dates_that_cannot_work(): void {
+		$replies = [];
+		$ahead   = static fn( int $days ): string => ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( "+{$days} days" )->format( 'Y-m-d\TH:i' );
+		$args    = [
+			'analysis' => 'A',
+			'title'    => 'Dated',
+			'content'  => 'Body',
+		];
+		$this->skill(
+			'dated',
+			static function ( RunContext $context ) use ( &$replies, $args, $ahead ): StepResult {
+				$replies['ok']      = $context->call( 'plan_post', $args, 'A dated post', [ 'scheduled_for' => $ahead( 3 ) ] );
+				$replies['close']   = $context->call( 'plan_post', $args, '', [ 'scheduled_for' => $ahead( 0 ) ] );
+				$replies['far']     = $context->call( 'plan_post', $args, '', [ 'scheduled_for' => $ahead( 400 ) ] );
+				$replies['junk']    = $context->call( 'plan_post', $args, '', [ 'scheduled_for' => 'soon' ] );
+				$replies['edit']    = $context->call( 'submit_post_content', [ 'post_id' => 1, 'content' => 'x' ], '', [ 'scheduled_for' => $ahead( 3 ) ] );
+				return StepResult::done( 'x' );
+			}
+		);
+
+		$run_id    = $this->engine->start( 'dated', self::$editor_user_id, 5 );
+		$this->engine->run_step( $run_id );
+		$proposals = $this->store->proposals( $run_id );
+
+		$this->assertTrue( $replies['ok']['proposed'] );
+		$this->assertArrayHasKey( 'error', $replies['close'] );
+		$this->assertArrayHasKey( 'error', $replies['far'] );
+		$this->assertArrayHasKey( 'error', $replies['junk'] );
+		$this->assertArrayHasKey( 'error', $replies['edit'] );
+		$this->assertCount( 1, $proposals, 'Only the valid dated post was saved.' );
+		$this->assertSame( $ahead( 3 ), $proposals[0]['context']['scheduled_for'] );
+	}
+
+	/**
+	 * Scheduling switched off, or a person who cannot publish, stops a dated proposal being saved at all.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_dated_post_is_not_saved_where_it_could_never_be_approved(): void {
+		$replies = [];
+		$date    = ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+3 days' )->format( 'Y-m-d\TH:i' );
+		$this->skill(
+			'dated',
+			static function ( RunContext $context ) use ( &$replies, $date ): StepResult {
+				$replies[] = $context->call( 'plan_post', [ 'analysis' => 'A', 'title' => 'T', 'content' => 'Body' ], '', [ 'scheduled_for' => $date ] );
+				return StepResult::done( 'x' );
+			}
+		);
+
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$run_id      = $this->engine->start( 'dated', $contributor, 5 );
+		$this->engine->run_step( $run_id );
+		$this->assertArrayHasKey( 'error', $replies[0], 'A contributor cannot schedule.' );
+
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+		$run_id = $this->engine->start( 'dated', self::$editor_user_id, 5 );
+		$this->engine->run_step( $run_id );
+		$this->assertArrayHasKey( 'error', $replies[1], 'Publishing is switched off.' );
+		$this->assertSame( [], $this->store->proposals( $run_id ) );
+	}
 }

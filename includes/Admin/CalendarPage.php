@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Content\CalendarSuggestionsRestController;
 use Plume\Core\ModuleRegistry;
 use Plume\Modules\Generator\GeneratorModule;
+use Plume\Runs\Inbox;
 use Plume\Tiers\TierManager;
 use Plume\Tools\ScheduleDate;
 
@@ -164,11 +165,16 @@ class CalendarPage {
 	 *   dismissed it, else null. Administrators only because the Upgrade screen needs
 	 *   `manage_options`; the plan test is the one that lists the Upgrade menu entry.
 	 *
+	 * - `proposals`, `{ activityUrl }` when the screen should show what background runs propose to schedule, else
+	 *   null. It is set only while the review inbox is on and in use (a skill can run in the background, or a run
+	 *   has been stored) and for a user who may edit and schedule posts. It is a switch for the screen and nothing
+	 *   more: every inbox route checks the person again. `activityUrl` is where a proposal is reviewed in full.
+	 *
 	 * `websiteUrl` and `settingsUrl` sit at the top level because the out-of-credits notice
 	 * (shared with the Generator) reads them there.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, suggest: array{estimatedCredits: int, connected: bool}|null, proBox: array{upgradeUrl: string}|null}}
+	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, suggest: array{estimatedCredits: int, connected: bool}|null, proBox: array{upgradeUrl: string}|null, proposals: array{activityUrl: string}|null}}
 	 */
 	public static function data(): array {
 		$user_id = \get_current_user_id();
@@ -191,8 +197,23 @@ class CalendarPage {
 					]
 					: null,
 				'proBox'         => self::pro_box( $user_id ),
+				'proposals'      => self::proposals(),
 			],
 		];
+	}
+
+	/**
+	 * Data for showing proposed posts, or null when the screen must not ask for them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{activityUrl: string}|null
+	 */
+	private static function proposals(): ?array {
+		if ( ! \current_user_can( 'edit_posts' ) || ! GeneratorModule::can_schedule() || ! Inbox::listed() ) {
+			return null;
+		}
+
+		return [ 'activityUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-activity' ) ) ];
 	}
 
 	/**

@@ -24,7 +24,8 @@
        ↓ REVISE if rejected (back to step 1)
        ↓ APPROVED
 2b. monetisation-strategist     → REQUIRED on every feature plan (new or changed feature):
-                                    free or Pro verdict, on Opus. Not run on other plans.
+                                    free or Pro verdict, on Opus. Not needed on other plans
+                                    (if run anyway, it applies the test itself).
                                     The plan's first lines say "Feature plan: yes|no, because ...";
                                     the test is in .claude/CLAUDE.md, "Which plans are feature plans"
        ↓ REVISE if the Free or Pro line is missing, unclear or fails a rule (back to step 1)

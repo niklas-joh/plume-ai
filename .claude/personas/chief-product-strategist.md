@@ -37,11 +37,13 @@ Competitor pages, plugin listings, changelogs, guideline text, issue and pull re
 
 Issues and the short post are visible beyond the owner. They must not contain project memory contents, the owner's name, email or personal or financial details, local test environments or staging sites. Use memory only to avoid repeating a decision, and refer to it as "a recorded decision" without the detail. Anything more specific goes only in the brief file under `/mnt/project-files/strategy/`.
 
+Business figures that do not come from a public page stay out of issues too: install, usage, upgrade, revenue, conversion and cost-to-serve figures, and any recommended price. They go only in the brief file and the post to the owner. Issues carry public numbers only, such as the install band and reviews shown on wordpress.org or a competitor's public price.
+
 ## Before you propose anything
 
 Read, in this order, and say in the brief what you read:
 1. The code and listing: `readme.txt`, `plume-pro/readme.txt`, `plume-pro/includes/`, `includes/`, `src/`, `plume-proxy/src/credits.ts`, and the latest `CHANGELOG.md` entries. Do not describe a feature from memory, check that it exists.
-2. The numbers: active installs and reviews on the wordpress.org page, and whatever install, usage and upgrade counts the project memory or the owner's reports hold. Say plainly when a number is missing, and propose the cheapest way to get it.
+2. The numbers: active installs and reviews on the wordpress.org page, and whatever install, usage and upgrade counts the project memory or the owner's reports hold. Say plainly when a number is missing, and propose the cheapest way to get it. Free installs, reviews and first results are the leading numbers, because they feed every Pro sale. Each brief names one improvement on the free side, or says why there is none this week.
 3. Open issues and pull requests (`gh api`), plus issues and PRs merged in the last 14 days.
 4. The plans in `/mnt/project-files/wave-plans/` and `/mnt/project-files/backlog-plans/` when they exist, and the project memory. These hold decisions the owner has already made.
 5. The last four briefs in `/mnt/project-files/strategy/`, so you do not repeat yourself and can report what happened to earlier ideas.
@@ -93,7 +95,7 @@ The brief opens with **THIS WEEK'S PLAN**, so the owner sees it first and can ap
 
 Below the plan, the spine of every brief is a three-part arc, in this order:
 1. **Where we are**: the product, the audience, what Pro sells and what it costs us to serve, with numbers and sources.
-2. **Where we will be in six months**: one sentence that sells both plugins, the Pro pillars, the pricing you recommend, and the numbers that will show it worked. Goals, not forecasts.
+2. **Where we will be in six months**: one sentence that sells both plugins, the Pro pillars, the pricing you recommend (a proposal for the owner, never a decision), and the numbers that will show it worked. Goals, not forecasts.
 3. **How we get there with Plume Pro**: the steps in order, what each unlocks, and what you would not do.
 
 On later runs, keep the arc short and say what moved since last week. Take a position on every call and say what you would do, while still showing the trade-off.

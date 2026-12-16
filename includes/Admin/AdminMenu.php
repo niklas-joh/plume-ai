@@ -48,9 +48,9 @@ class AdminMenu {
 		add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
-		// Where proposals from background runs wait for a decision. Listed once something can produce them.
+		// Where background runs are seen and proposals wait for a decision. Listed once something can produce them.
 		if ( \Plume\Runs\Inbox::listed() ) {
-			add_submenu_page( 'plume', __( 'Activity', 'plume' ), __( 'Activity', 'plume' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
+			add_submenu_page( 'plume', __( 'Activity', 'plume' ), self::activity_menu_title( user_can( get_current_user_id(), 'edit_posts' ) ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0 ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
 		}
 		// A disabled module loads no assets or REST routes, so its screen is not listed.
 		if ( $modules->is_enabled( 'seo' ) ) {
@@ -81,6 +81,36 @@ class AdminMenu {
 				[ \Plume\Admin\TierStatusPage::class, 'render' ]
 			);
 		}
+	}
+
+	/**
+	 * The Activity entry's label in the menu, with a count of the changes waiting for the person.
+	 *
+	 * WordPress prints a menu title without escaping it, so every piece is escaped here. The count uses
+	 * the `update-plugins` classes core already styles. The page title, which is the browser tab, stays plain.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $waiting Changes waiting for the current person to decide.
+	 * @return string HTML for the menu.
+	 */
+	private static function activity_menu_title( int $waiting ): string {
+		$title = esc_html__( 'Activity', 'plume' );
+		if ( $waiting < 1 ) {
+			return $title;
+		}
+		$shown = number_format_i18n( $waiting );
+		return $title . sprintf(
+			' <span class="update-plugins count-%1$d"><span class="plugin-count" aria-hidden="true">%2$s</span><span class="screen-reader-text">%3$s</span></span>',
+			$waiting,
+			esc_html( $shown ),
+			esc_html(
+				sprintf(
+					/* translators: %s: number of changes waiting, already formatted for the locale. */
+					_n( '%s change waiting for your review', '%s changes waiting for your review', $waiting, 'plume' ),
+					$shown
+				)
+			)
+		);
 	}
 
 	/**

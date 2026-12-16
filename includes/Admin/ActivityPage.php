@@ -15,12 +15,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Runs\Inbox;
 use Plume\Runs\InboxRestController;
+use Plume\Runs\RunRetention;
 
 /**
- * Renders the Plume Activity screen, which for now is the review inbox, "Needs your review".
+ * Renders the Plume Activity screen: "Needs your review", Upcoming, Running now and History.
  *
  * Outputs a React mount point and enqueues the inbox bundle. The screen reads and decides
- * proposals through the `plume/v1/inbox` routes.
+ * proposals through the `plume/v1/inbox` routes, and reads and stops runs through `plume/v1/activity`.
  *
  * @since NEXT_VERSION
  */
@@ -80,17 +81,21 @@ class ActivityPage {
 	/**
 	 * Runtime data for the inbox bundle.
 	 *
-	 * `inbox` is nested so its integers and booleans survive: wp_localize_script() casts top-level
-	 * scalars to strings. It carries `bulkLimit` (most proposals one bulk request decides).
+	 * `inbox` and `activity` are nested so their integers survive: wp_localize_script() casts top-level
+	 * scalars to strings. `inbox` carries `bulkLimit` (most proposals one bulk request decides) and
+	 * `activity` carries `retentionDays` (days finished runs are kept, for the note under History).
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{nonce: string, inbox: array{bulkLimit: int}}
+	 * @return array{nonce: string, inbox: array{bulkLimit: int}, activity: array{retentionDays: int}}
 	 */
 	public static function data(): array {
 		return [
-			'nonce' => \wp_create_nonce( 'wp_rest' ),
-			'inbox' => [
+			'nonce'    => \wp_create_nonce( 'wp_rest' ),
+			'inbox'    => [
 				'bulkLimit' => InboxRestController::BULK_LIMIT,
+			],
+			'activity' => [
+				'retentionDays' => RunRetention::retention_days(),
 			],
 		];
 	}

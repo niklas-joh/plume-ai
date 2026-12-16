@@ -327,6 +327,36 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The first claim records when the run started, and later steps keep that time.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_first_claim_records_when_the_run_started_and_later_steps_keep_it(): void {
+		global $wpdb;
+		$this->skill( 'count', static fn(): StepResult => StepResult::next( [ 'n' => 1 ] ) );
+		$run_id  = $this->engine->start( 'count', self::$editor_user_id, 10 );
+		$started = static fn(): ?string => $wpdb->get_var( $wpdb->prepare( 'SELECT started_at FROM %i WHERE id = %d', Schema::table( 'runs' ), $run_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		$this->assertNull( $started() );
+
+		$this->engine->run_step( $run_id );
+		$this->assertNotEmpty( $started() );
+
+		$this->store->update(
+			$run_id,
+			[
+				'started_at' => '2026-01-02 03:04:05',
+				'status'     => RunStore::QUEUED,
+			]
+		);
+		$this->engine->run_step( $run_id );
+
+		$this->assertSame( '2026-01-02 03:04:05', $started() );
+		$this->assertSame( 2, $this->store->get( $run_id )['steps'] );
+	}
+
+	/**
 	 * A run cancelled during its own step stays cancelled and queues nothing more.
 	 *
 	 * @since NEXT_VERSION

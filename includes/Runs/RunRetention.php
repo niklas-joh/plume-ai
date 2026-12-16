@@ -119,13 +119,25 @@ final class RunRetention {
 		self::settle();
 
 		$store  = new RunStore();
-		$before = self::cutoff( self::days( 'plume_background_run_retention_days', self::DEFAULT_RETENTION_DAYS ) * DAY_IN_SECONDS );
+		$before = self::cutoff( self::retention_days() * DAY_IN_SECONDS );
 		// A few batches a day is plenty; the rest waits for tomorrow, so one run never holds a request for long.
 		for ( $batch = 0; $batch < 10; $batch++ ) {
 			if ( 0 === $store->prune( $before, self::BATCH ) ) {
 				break;
 			}
 		}
+	}
+
+	/**
+	 * Days ended runs and decided proposals are kept, after the filter and never below one.
+	 *
+	 * A run with something still waiting is kept longer, so the figure is "about" for a person reading it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function retention_days(): int {
+		return self::days( 'plume_background_run_retention_days', self::DEFAULT_RETENTION_DAYS );
 	}
 
 	/**

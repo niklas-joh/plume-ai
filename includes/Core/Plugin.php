@@ -138,6 +138,7 @@ class Plugin {
 		\Plume\Runs\RunRetention::register();
 		\Plume\Runs\RunPrivacy::register();
 		add_action( 'plume_register_rest_routes', [ \Plume\Runs\InboxRestController::class, 'register_routes' ] );
+		add_action( 'plume_register_rest_routes', [ \Plume\Runs\ActivityRestController::class, 'register_routes' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();

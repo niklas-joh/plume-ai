@@ -4,6 +4,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Unit\Runs;
 
 use Brain\Monkey;
+use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Runs\RunRetention;
 
@@ -38,4 +39,29 @@ class RunRetentionTest extends TestCase {
 		RunRetention::on_delete_user( '-1' );
 		$this->addToAssertionCount( 1 );
 	}
+
+	public function test_the_retention_days_default_to_90(): void {
+		$this->assertSame( 90, RunRetention::retention_days() );
+		$this->assertSame( RunRetention::DEFAULT_RETENTION_DAYS, RunRetention::retention_days() );
+	}
+
+	public function test_the_retention_days_honour_the_filter_and_never_drop_below_one(): void {
+		Functions\when( 'apply_filters' )->alias( fn( $hook, $value ) => 'plume_background_run_retention_days' === $hook ? $this->filtered : $value );
+
+		$this->filtered = '45';
+		$this->assertSame( 45, RunRetention::retention_days() );
+		$this->filtered = 0;
+		$this->assertSame( 1, RunRetention::retention_days() );
+		$this->filtered = -7;
+		$this->assertSame( 1, RunRetention::retention_days() );
+		$this->filtered = 'soon';
+		$this->assertSame( 90, RunRetention::retention_days() );
+	}
+
+	/**
+	 * What the retention filter returns in a test.
+	 *
+	 * @var mixed
+	 */
+	private mixed $filtered = 90;
 }

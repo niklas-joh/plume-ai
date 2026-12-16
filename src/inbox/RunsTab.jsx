@@ -1,0 +1,204 @@
+import { useCallback, useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { speak } from '@wordpress/a11y';
+import { Button, Notice, Spinner } from '@wordpress/components';
+import { getErrorMessage } from '../shared/errors';
+import RunRow from './RunRow';
+import { PER_PAGE, useRuns } from './useRuns';
+
+const TITLES = {
+	upcoming: () => __( 'Upcoming', 'plume' ),
+	running: () => __( 'Running now', 'plume' ),
+	history: () => __( 'History', 'plume' ),
+};
+
+const EMPTY = {
+	upcoming: () =>
+		__(
+			'Nothing is scheduled. When Plume has work planned for later, it appears here with the time it will start.',
+			'plume'
+		),
+	running: () =>
+		__(
+			'Nothing is running right now. Work Plume does in the background shows here while it runs.',
+			'plume'
+		),
+	history: () =>
+		__(
+			'No finished work yet. When Plume finishes background work, you can see what it did here.',
+			'plume'
+		),
+};
+
+/**
+ * One of the run tabs of Activity: Upcoming, Running now or History.
+ *
+ * The runs are read-only except for Stop (Cancel on Upcoming). Stop asks the server, which checks who is
+ * asking again; the button here decides nothing. After a stop the row leaves the list, focus moves to the
+ * tab's heading and the result is announced. A step that was already running may still finish.
+ *
+ * @param {Object}  props
+ * @param {string}  props.view   upcoming, running or history.
+ * @param {boolean} props.active Whether this tab is on screen. When false nothing is requested and nothing is timed.
+ * @return {ReactElement} The tab's content.
+ */
+export default function RunsTab( { view, active } ) {
+	const runs = useRuns( view, active );
+	const [ notice, setNotice ] = useState( null );
+	const headingId = `plume-activity-heading-${ view }`;
+
+	const tell = useCallback( ( status, message ) => {
+		setNotice( { status, message } );
+		speak( message, 'error' === status ? 'assertive' : 'polite' );
+	}, [] );
+
+	const stop = async ( run ) => {
+		try {
+			if ( null === ( await runs.stop( run.id ) ) ) {
+				return;
+			}
+			document.getElementById( headingId )?.focus();
+			tell(
+				'success',
+				'upcoming' === view
+					? __( 'Cancelled.', 'plume' )
+					: __(
+							'Stopped. A step already in progress may still finish.',
+							'plume'
+						)
+			);
+		} catch ( error ) {
+			// The run ended before the click arrived: show where things stand.
+			if ( 'plume_run_ended' === error?.code ) {
+				runs.reload( true );
+			}
+			tell(
+				'error',
+				getErrorMessage(
+					error,
+					__( 'Could not stop that run.', 'plume' )
+				)
+			);
+		}
+	};
+
+	const empty = ! runs.loading && ! runs.error && 0 === runs.items.length;
+	const more = runs.items.length < runs.total;
+	const retention = window.plumeData?.activity?.retentionDays ?? 0;
+
+	return (
+		<section className="plume-activity" aria-labelledby={ headingId }>
+			<h2 id={ headingId } tabIndex={ -1 }>
+				{ TITLES[ view ]() }
+			</h2>
+			{ 'history' === view && retention > 0 && (
+				<p className="plume-activity__note">
+					{ sprintf(
+						/* translators: %d: days finished runs are kept. */
+						_n(
+							'Finished runs are kept for about %d day.',
+							'Finished runs are kept for about %d days.',
+							retention,
+							'plume'
+						),
+						retention
+					) }
+				</p>
+			) }
+			{ 'upcoming' === view && ! runs.queueAvailable && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'The job queue is not available, so Plume cannot tell when these will run.',
+						'plume'
+					) }
+				</Notice>
+			) }
+			{ notice && (
+				<Notice
+					status={ notice.status }
+					spokenMessage={ null }
+					onRemove={ () => setNotice( null ) }
+				>
+					{ notice.message }
+				</Notice>
+			) }
+			{ runs.refreshFailed && (
+				<Notice
+					status="warning"
+					spokenMessage={ null }
+					isDismissible={ false }
+				>
+					{ __(
+						'Could not refresh. Showing the last result.',
+						'plume'
+					) }
+				</Notice>
+			) }
+			{ runs.error && (
+				<Notice status="error" isDismissible={ false }>
+					{ getErrorMessage(
+						runs.error,
+						__( 'Could not load the runs.', 'plume' )
+					) }{ ' ' }
+					<Button variant="link" onClick={ () => runs.reload() }>
+						{ __( 'Try again', 'plume' ) }
+					</Button>
+				</Notice>
+			) }
+			{ runs.loading && (
+				<>
+					<Spinner />
+					<span className="screen-reader-text">
+						{ __( 'Loading', 'plume' ) }
+					</span>
+				</>
+			) }
+			{ empty && (
+				<p className="plume-activity__empty">{ EMPTY[ view ]() }</p>
+			) }
+			{ runs.items.length > 0 && (
+				<ul
+					className="plume-activity__list"
+					aria-labelledby={ headingId }
+				>
+					{ runs.items.map( ( run ) => (
+						<RunRow
+							key={ run.id }
+							view={ view }
+							run={ run }
+							busy={ Boolean( runs.busy[ run.id ] ) }
+							onStop={ stop }
+						/>
+					) ) }
+				</ul>
+			) }
+			{ more && 'running' !== view && (
+				<Button
+					variant="secondary"
+					isBusy={ runs.loadingMore }
+					disabled={ runs.loadingMore }
+					accessibleWhenDisabled
+					onClick={ runs.loadMore }
+				>
+					{ __( 'Load more', 'plume' ) }
+				</Button>
+			) }
+			{ more && 'running' === view && runs.total > PER_PAGE && (
+				<p className="plume-activity__note">
+					{ sprintf(
+						/* translators: 1: runs shown, 2: all runs. */
+						__( 'Showing %1$d of %2$d runs.', 'plume' ),
+						runs.items.length,
+						runs.total
+					) }{ ' ' }
+					<Button
+						variant="link"
+						onClick={ () => runs.reload( true ) }
+					>
+						{ __( 'Refresh', 'plume' ) }
+					</Button>
+				</p>
+			) }
+		</section>
+	);
+}

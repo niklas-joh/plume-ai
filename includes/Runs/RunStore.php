@@ -183,12 +183,26 @@ class RunStore {
 	/**
 	 * Take a queued run for a step. Only one caller can win, so a duplicate action does nothing.
 	 *
+	 * The first claim also records when the run started. Later steps keep that time, so Activity can say
+	 * when a run began rather than when it was created.
+	 *
 	 * @since NEXT_VERSION
 	 * @param int $id Run id.
 	 * @return bool Whether this caller now holds the run.
 	 */
 	public function claim( int $id ): bool {
-		return 1 === $this->update( $id, [ 'status' => self::RUNNING ], self::QUEUED );
+		global $wpdb;
+		$changed = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'UPDATE %i SET status = %s, started_at = COALESCE(started_at, %s) WHERE id = %d AND status = %s',
+				Schema::table( 'runs' ),
+				self::RUNNING,
+				$this->now(),
+				$id,
+				self::QUEUED
+			)
+		);
+		return 1 === $changed;
 	}
 
 	/**
@@ -325,12 +339,7 @@ class RunStore {
 		$proposals = Schema::table( 'proposals' );
 		$runs      = Schema::table( 'runs' );
 
-		$where = $waiting
-			? $wpdb->prepare( 'p.status IN (%s, %s)', self::PROPOSAL_WAITING, self::PROPOSAL_APPROVED )
-			: 'p.status IN (' . $this->placeholders( self::PROPOSAL_DECIDED, $wpdb ) . ')';
-		if ( null !== $owner_id ) {
-			$where .= $wpdb->prepare( ' AND r.user_id = %d', $owner_id );
-		}
+		$where = $this->review_where( $waiting, $owner_id );
 
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", $proposals, $runs ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
 		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -342,6 +351,157 @@ class RunStore {
 			'items' => array_map( [ $this, 'proposal_from_row' ], (array) $rows ),
 			'total' => $total,
 		];
+	}
+
+	/**
+	 * How many proposals wait for a person, counted the way the review inbox counts them.
+	 *
+	 * Waiting and being applied, over the same runs as proposals_for_review(), so the menu badge and the
+	 * inbox total cannot drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
+	 * @return int
+	 */
+	public function count_waiting( ?int $owner_id ): int {
+		global $wpdb;
+		$where = $this->review_where( true, $owner_id );
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", Schema::table( 'proposals' ), Schema::table( 'runs' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls.
+	}
+
+	/**
+	 * Runs for one Activity tab, newest or soonest first as the tab reads best.
+	 *
+	 * Every run is in at most one tab, decided from this table alone (Action Scheduler is not consulted):
+	 *  - upcoming: queued, no step taken yet, started by a time or a schedule;
+	 *  - running: running, or queued between steps or started by `now` or an event;
+	 *  - history: any status in RUN_ENDED.
+	 * A status outside the known ones is in no tab. Never selects `state`, which can be large.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $view     upcoming, running or history. Anything else finds nothing.
+	 * @param int|null $owner_id Only runs acting as this user, or null for every run.
+	 * @param int      $page     Page, from 1.
+	 * @param int      $per_page Rows a page.
+	 * @return array{items: array<int,array{id:int,skill:string,trigger_type:string,user_id:int,status:string,budget:int,spent:int,steps:int,error_code:string,summary:string,created_at:string,started_at:string,finished_at:string}>, total: int}
+	 */
+	public function runs_for_activity( string $view, ?int $owner_id, int $page, int $per_page ): array {
+		global $wpdb;
+		$runs  = Schema::table( 'runs' );
+		$where = match ( $view ) {
+			'upcoming' => $wpdb->prepare( 'status = %s AND steps = 0 AND trigger_type IN (%s, %s)', self::QUEUED, 'at', 'schedule' ),
+			'running'  => $wpdb->prepare( '(status = %s OR (status = %s AND (steps > 0 OR trigger_type NOT IN (%s, %s))))', self::RUNNING, self::QUEUED, 'at', 'schedule' ),
+			'history'  => 'status IN (' . $this->placeholders( self::RUN_ENDED, $wpdb ) . ')',
+			default    => '',
+		};
+		if ( '' === $where ) {
+			return [
+				'items' => [],
+				'total' => 0,
+			];
+		}
+		// Rows with no finish time sort last: NULL is the smallest value in both MySQL and SQLite.
+		$order = match ( $view ) {
+			'upcoming' => 'created_at ASC, id ASC',
+			'running'  => 'id DESC',
+			default    => 'finished_at DESC, id DESC',
+		};
+		if ( null !== $owner_id ) {
+			$where .= $wpdb->prepare( ' AND user_id = %d', $owner_id );
+		}
+
+		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE {$where}", $runs ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
+		$rows  = (array) $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare( "SELECT id, skill, trigger_type, user_id, status, budget, spent, steps, error_code, summary, created_at, started_at, finished_at FROM %i WHERE {$where} ORDER BY {$order} LIMIT %d OFFSET %d", $runs, max( 1, $per_page ), max( 0, ( $page - 1 ) * $per_page ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where and $order are built above from constants and prepare() calls.
+			ARRAY_A
+		);
+
+		return [
+			'items' => array_map(
+				static fn( array $row ): array => [
+					'id'           => (int) $row['id'],
+					'skill'        => (string) $row['skill'],
+					'trigger_type' => (string) $row['trigger_type'],
+					'user_id'      => (int) $row['user_id'],
+					'status'       => (string) $row['status'],
+					'budget'       => (int) $row['budget'],
+					'spent'        => (int) $row['spent'],
+					'steps'        => (int) $row['steps'],
+					'error_code'   => (string) $row['error_code'],
+					'summary'      => (string) ( $row['summary'] ?? '' ),
+					'created_at'   => (string) $row['created_at'],
+					'started_at'   => (string) ( $row['started_at'] ?? '' ),
+					'finished_at'  => (string) ( $row['finished_at'] ?? '' ),
+				],
+				$rows
+			),
+			'total' => $total,
+		];
+	}
+
+	/**
+	 * What became of the proposals of some runs: how many are in each status, and why some failed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int[] $run_ids Run ids.
+	 * @return array<int,array{counts: array<string,int>, codes: string[]}> By run id; a run with no proposals has no entry.
+	 */
+	public function proposal_tallies( array $run_ids ): array {
+		global $wpdb;
+		$list = $this->int_list( $run_ids );
+		if ( '' === $list ) {
+			return [];
+		}
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT run_id, status, error_code, COUNT(*) AS n FROM %i WHERE run_id IN ({$list}) GROUP BY run_id, status, error_code ORDER BY run_id ASC, status ASC, error_code ASC", Schema::table( 'proposals' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+
+		$tallies = [];
+		foreach ( $rows as $row ) {
+			$run    = (int) $row['run_id'];
+			$status = (string) $row['status'];
+			if ( ! isset( $tallies[ $run ] ) ) {
+				$tallies[ $run ] = [
+					'counts' => [],
+					'codes'  => [],
+				];
+			}
+			$tallies[ $run ]['counts'][ $status ] = ( $tallies[ $run ]['counts'][ $status ] ?? 0 ) + (int) $row['n'];
+			$code                                 = (string) $row['error_code'];
+			if ( self::PROPOSAL_FAILED === $status && '' !== $code && ! in_array( $code, $tallies[ $run ]['codes'], true ) ) {
+				$tallies[ $run ]['codes'][] = $code;
+			}
+		}
+		return $tallies;
+	}
+
+	/**
+	 * The proposals that were applied, for the links on a finished run.
+	 *
+	 * At most 200 rows in all, oldest first, so a page of runs can never read an unbounded result.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int[] $run_ids Run ids.
+	 * @return array<int,array{id:int,run_id:int,summary:string,result:array<string,mixed>}>
+	 */
+	public function applied_proposals( array $run_ids ): array {
+		global $wpdb;
+		$list = $this->int_list( $run_ids );
+		if ( '' === $list ) {
+			return [];
+		}
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, run_id, summary, result FROM %i WHERE status = %s AND run_id IN ({$list}) ORDER BY id ASC LIMIT 200", Schema::table( 'proposals' ), self::PROPOSAL_APPLIED ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+
+		return array_map(
+			static function ( array $row ): array {
+				$result = json_decode( (string) ( $row['result'] ?? '' ), true );
+				return [
+					'id'      => (int) $row['id'],
+					'run_id'  => (int) $row['run_id'],
+					'summary' => (string) $row['summary'],
+					'result'  => is_array( $result ) ? $result : [],
+				];
+			},
+			$rows
+		);
 	}
 
 	/**
@@ -653,6 +813,36 @@ class RunStore {
 	private function mark_used(): void {
 		// add_option() does nothing when the option exists, so this costs one cached read after the first run.
 		\add_option( self::USED_OPTION, '1', '', true );
+	}
+
+	/**
+	 * The WHERE of the review list, already prepared, so the list and the count read the same rows.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool     $waiting  True for the proposals waiting for a decision, false for the ones already decided.
+	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
+	 * @return string Uses the aliases `p` (proposals) and `r` (runs).
+	 */
+	private function review_where( bool $waiting, ?int $owner_id ): string {
+		global $wpdb;
+		$where = $waiting
+			? $wpdb->prepare( 'p.status IN (%s, %s)', self::PROPOSAL_WAITING, self::PROPOSAL_APPROVED )
+			: 'p.status IN (' . $this->placeholders( self::PROPOSAL_DECIDED, $wpdb ) . ')';
+		if ( null !== $owner_id ) {
+			$where .= $wpdb->prepare( ' AND r.user_id = %d', $owner_id );
+		}
+		return $where;
+	}
+
+	/**
+	 * Ids as a comma separated list that is safe in SQL, or '' for none.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int[] $ids Ids.
+	 * @return string
+	 */
+	private function int_list( array $ids ): string {
+		return implode( ',', array_values( array_unique( array_map( 'intval', $ids ) ) ) );
 	}
 
 	/**

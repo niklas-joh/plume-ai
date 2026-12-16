@@ -90,25 +90,7 @@ final class Inbox {
 	 * @return int
 	 */
 	public static function waiting_count( int $user_id ): int {
-		$cache_key = 'waiting_' . $user_id;
-		$cached    = \wp_cache_get( $cache_key, 'plume_inbox' );
-		if ( false !== $cached ) {
-			return (int) $cached;
-		}
-		$count = ( new RunStore() )->count_waiting( self::owner_filter( $user_id ) );
-		\wp_cache_set( $cache_key, $count, 'plume_inbox', 60 );
-		return $count;
-	}
-
-	/**
-	 * Remove the cached waiting count for a person. Call after a proposal status changes.
-	 *
-	 * @since NEXT_VERSION
-	 * @param int $user_id The person.
-	 * @return void
-	 */
-	public static function clear_waiting_count( int $user_id ): void {
-		\wp_cache_delete( 'waiting_' . $user_id, 'plume_inbox' );
+		return ( new RunStore() )->count_waiting( self::owner_filter( $user_id ) );
 	}
 
 	/**

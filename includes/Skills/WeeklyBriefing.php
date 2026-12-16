@@ -81,9 +81,9 @@ final class WeeklyBriefing implements StepHandler {
 	 * Inject the provider factory. Built when first needed, so registering the skill costs nothing.
 	 *
 	 * @since NEXT_VERSION
-	 * @param ProviderFactory|null    $factory  Builds the text provider.
-	 * @param ProviderSettings|null   $settings Reads which providers have a key.
-	 * @param RunStore|null           $store    Reads waiting proposals.
+	 * @param ProviderFactory|null        $factory  Builds the text provider.
+	 * @param ProviderSettings|null       $settings Reads which providers have a key.
+	 * @param RunStore|null               $store    Reads waiting proposals.
 	 * @param WeeklyBriefingSchedule|null $schedule The switch and the Monday chain.
 	 */
 	public function __construct(

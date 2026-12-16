@@ -25,6 +25,8 @@ class AdminMenuTest extends TestCase {
 		Monkey\setUp();
 		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 		Functions\when( '__' )->returnArg();
+		// The menu asks whether the person manages the site before it lists Activity. Tests that care say otherwise.
+		Functions\when( 'current_user_can' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {

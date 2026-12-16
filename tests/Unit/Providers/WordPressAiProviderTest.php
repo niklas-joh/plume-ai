@@ -307,6 +307,20 @@ class WordPressAiProviderTest extends TestCase {
 	/** TP3b: the Calendar ideas request shape is served, and with no request timeout the plugin default is passed on. */
 	public function test_a_calendar_shaped_request_is_served(): void {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( '{"ideas":[]}' );
+		$added                              = [];
+		$removed                            = [];
+		Functions\when( 'add_filter' )->alias(
+			static function ( $name, $callback, $priority = 10 ) use ( &$added ): bool {
+				$added[] = [ $name, $callback, $priority ];
+				return true;
+			}
+		);
+		Functions\when( 'remove_filter' )->alias(
+			static function ( $name, $callback, $priority = 10 ) use ( &$removed ): bool {
+				$removed[] = [ $name, $callback, $priority ];
+				return true;
+			}
+		);
 		// The Calendar ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
 		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], false, 0 );
 
@@ -314,6 +328,11 @@ class WordPressAiProviderTest extends TestCase {
 
 		$this->assertSame( '{"ideas":[]}', $response->content );
 		$this->assertSame( 0.7, ProviderBuilderDouble::$text_calls['temperature'] );
+		$this->assertCount( 1, $added );
+		$this->assertSame( 'wp_ai_client_default_request_timeout', $added[0][0] );
+		$this->assertSame( (float) PLUME_HTTP_TIMEOUT, ( $added[0][1] )() );
+		$this->assertSame( PHP_INT_MAX, $added[0][2] );
+		$this->assertSame( $added[0], $removed[0], 'the plugin default is removed after the call' );
 	}
 
 	/** TP4: anything that is not one plain user message is refused, final, and never sent to core. */

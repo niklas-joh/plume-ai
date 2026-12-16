@@ -33,34 +33,37 @@ export default function ProposalDialog( { id, inbox, onClose, onDecided } ) {
 		[ inbox.detail ] // eslint-disable-line react-hooks/exhaustive-deps
 	);
 
-	const decide = useCallback( async ( action, thenEdit = false ) => {
-		setBusy( true );
-		setError( null );
-		try {
-			const body =
-				'approve' === action
-					? await inbox.approve( id, shownDate.current )
-					: await inbox.reject( id );
-			if ( null === body ) {
-				return;
+	const decide = useCallback(
+		async ( action, thenEdit = false ) => {
+			setBusy( true );
+			setError( null );
+			try {
+				const body =
+					'approve' === action
+						? await inbox.approve( id, shownDate.current )
+						: await inbox.reject( id );
+				if ( null === body ) {
+					return;
+				}
+				if ( thenEdit && isSafeHref( body.editUrl ) ) {
+					window.location.assign( body.editUrl );
+					return;
+				}
+				speak(
+					'approve' === action
+						? __( 'Approved. The post is scheduled.', 'plume' )
+						: __( 'Rejected. Nothing was changed.', 'plume' )
+				);
+				onDecided( 'approve' === action ? 'approved' : 'rejected' );
+			} catch ( thrown ) {
+				setError( thrown );
+				inbox.reload();
+			} finally {
+				setBusy( false );
 			}
-			if ( thenEdit && isSafeHref( body.editUrl ) ) {
-				window.location.assign( body.editUrl );
-				return;
-			}
-			speak(
-				'approve' === action
-					? __( 'Approved. The post is scheduled.', 'plume' )
-					: __( 'Rejected. Nothing was changed.', 'plume' )
-			);
-			onDecided( 'approve' === action ? 'approved' : 'rejected' );
-		} catch ( thrown ) {
-			setError( thrown );
-			inbox.reload();
-		} finally {
-			setBusy( false );
-		}
-	}, [ inbox, id, onDecided ] );
+		},
+		[ inbox, id, onDecided ]
+	);
 
 	return (
 		<Modal

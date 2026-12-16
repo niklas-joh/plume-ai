@@ -96,6 +96,102 @@ export function upstreamHttpError(
 	return Object.assign( new Error( label ), { status, body } );
 }
 
+/**
+ * Pull the `error` object out of a provider's JSON error body, or null.
+ *
+ * @param {unknown} body Upstream body (never logged).
+ * @return {Record<string, unknown>|null} The error object.
+ */
+function upstreamErrorObject( body: unknown ): Record< string, unknown > | null {
+	if ( typeof body !== 'object' || body === null ) {
+		return null;
+	}
+	const error = ( body as { error?: unknown } ).error;
+	return typeof error === 'object' && error !== null
+		? ( error as Record< string, unknown > )
+		: null;
+}
+
+/**
+ * A short, safe label for what the provider said: OpenAI's `error.code`,
+ * Anthropic's `error.type` or Gemini's `error.status`, in that order of
+ * preference (OpenAI's `type` is the fallback for its own missing code). It is
+ * kept only when it is a plain identifier (letters, digits and underscores,
+ * up to 64 characters), so free text such as an echoed prompt can never reach
+ * analytics. The message is never read here.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} body Upstream body (never logged).
+ * @return {string} The label, or '' when there is nothing safe to keep.
+ */
+export function upstreamErrorType( body: unknown ): string {
+	const error = upstreamErrorObject( body );
+	if ( ! error ) {
+		return '';
+	}
+	for ( const candidate of [ error.code, error.type, error.status ] ) {
+		if (
+			typeof candidate === 'string' &&
+			/^[A-Za-z0-9_]{1,64}$/.test( candidate )
+		) {
+			return candidate;
+		}
+	}
+	return '';
+}
+
+/**
+ * Whether a provider refused the call because of where it came from.
+ *
+ * The providers say so in their own words, which is better than a country list
+ * we would have to keep current:
+ * - OpenAI: 403 with the error code `unsupported_country_region_territory`.
+ * - Gemini: 400 `FAILED_PRECONDITION` saying the user location is not supported.
+ * - Anthropic (recognised by its `{ "type": "error", "error": { ... } }` wrapper,
+ *   which the other two do not use): a 400 or 403 whose message says access is
+ *   not allowed from unsupported countries, regions or territories. A bare 403
+ *   `permission_error` is also accepted, because that is what the Worker saw
+ *   from sites in Iran and Russia, and the body was never logged to confirm the
+ *   text. The catch is that a fault with the Worker's own Anthropic key would
+ *   read the same way, so narrow this once `upstream_error_type` in analytics
+ *   shows the real reply.
+ *
+ * Anything else, including every other 403 and 400, is not a region refusal.
+ * The message is only compared here, never stored, logged or forwarded.
+ *
+ * @since NEXT_VERSION
+ * @param {number}  status Upstream HTTP status.
+ * @param {unknown} body   Upstream body (never logged).
+ * @return {boolean} True for a region refusal.
+ */
+export function isRegionRefusal( status: number, body: unknown ): boolean {
+	const error = upstreamErrorObject( body );
+	if ( ! error ) {
+		return false;
+	}
+	const message =
+		typeof error.message === 'string' ? error.message.toLowerCase() : '';
+
+	if ( status === 403 && error.code === 'unsupported_country_region_territory' ) {
+		return true;
+	}
+	if (
+		status === 400 &&
+		error.status === 'FAILED_PRECONDITION' &&
+		message.includes( 'location is not supported' )
+	) {
+		return true;
+	}
+	const isAnthropic = ( body as { type?: unknown } ).type === 'error';
+	if ( ! isAnthropic || ( status !== 400 && status !== 403 ) ) {
+		return false;
+	}
+	return (
+		message.includes( 'unsupported countries, regions' ) ||
+		( status === 403 && error.type === 'permission_error' )
+	);
+}
+
 // Anthropic caches everything up to and including the tool carrying cache_control
 // as a single prefix, so marking only the last tool covers the whole array.
 function toClaudeTools( tools: ToolParam[], stream: boolean ) {

@@ -28,6 +28,8 @@ class ProxyToolChoiceTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
+		Functions\when( 'get_transient' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {

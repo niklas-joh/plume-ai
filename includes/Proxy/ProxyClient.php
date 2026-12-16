@@ -367,6 +367,14 @@ class ProxyClient {
 			return new WP_Error( 'auth_failed', __( 'Reconnecting this site to Plume AI - Write and Design. Please try sending your message again in a moment.', 'plume' ) );
 		}
 
+		// A provider refused the call because of where the site is hosted. The Worker charged
+		// nothing. The status of the exception built from this error is 0, so it is never
+		// retried. The Worker's text is not shown: the plugin's own copy points at an own key.
+		if ( 403 === $code && RegionRefusal::CODE === ( $body['code'] ?? '' ) ) {
+			RegionRefusal::flag();
+			return new WP_Error( RegionRefusal::CODE, RegionRefusal::message() );
+		}
+
 		// The Worker reports upstream provider failures (retired model, depleted provider
 		// credit, overload) with a neutral code. A code-less 500 + 'Internal proxy error' pair
 		// is what Workers deployed before that code existed return, so both are treated the
@@ -402,6 +410,10 @@ class ProxyClient {
 	 * @return void
 	 */
 	private static function record_success( array $body, string $feature, int $user_id ): void {
+		// A call went through, so whatever refused the region before no longer does. One read
+		// on the usual path; a write only after a refusal.
+		RegionRefusal::clear_if_flagged();
+
 		// Chat credits are logged once, as an accumulated sum across all agentic-loop
 		// iterations, by ChatRestController::send_message() after the loop completes
 		// (each iteration is billed individually by the Worker; PHP sums what it reports).

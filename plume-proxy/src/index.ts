@@ -13,10 +13,17 @@ import {
 	SiteRecord,
 	SiteTier,
 } from './types';
-import { callClaude, callGemini, callOpenAI } from './providers';
+import {
+	callClaude,
+	callGemini,
+	callOpenAI,
+	isRegionRefusal,
+	upstreamErrorType,
+} from './providers';
 import {
 	INTERNAL_ERROR_TEXT,
 	PROVIDER_UNAVAILABLE_TEXT,
+	REGION_UNSUPPORTED_TEXT,
 	callClaudeStream,
 	callGeminiStream,
 	callOpenAIStream,
@@ -36,6 +43,8 @@ import {
 	newChatMetric,
 	normaliseSurface,
 	recordMetric,
+	REGION_UNSUPPORTED_CODE,
+	requestCountry,
 	statsOptedOut,
 	siteKeyFromUrl,
 	type ChatMetric,
@@ -1074,6 +1083,8 @@ async function prepareChat(
 	// Copy only these two fields; never the whole record (holds secrets).
 	metric.siteKey = siteKeyFromUrl( auth.site_url );
 	metric.tier = auth.tier;
+	// For reading in analytics only; nothing is decided by the country.
+	metric.country = requestCountry( request );
 
 	const contentLength = Number(
 		request.headers.get( 'Content-Length' ) ?? 0
@@ -1343,7 +1354,13 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		status?: number;
 		name?: string;
 		isValidationError?: boolean;
+		body?: unknown;
 	};
+	// The provider's own label for what went wrong (never its message), so a
+	// refusal of an unfamiliar kind can be read in analytics.
+	if ( typeof upstream?.status === 'number' && ! upstream.isValidationError ) {
+		metric.upstreamErrorType = upstreamErrorType( upstream.body );
+	}
 	// eslint-disable-next-line no-console
 	console.error( 'Proxy error:', {
 		code: metric.errorCode,
@@ -1361,6 +1378,23 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		error instanceof Error
 	) {
 		return jsonResponse( { error: error.message }, upstream.status );
+	}
+	// The provider refused because of where the call came from. Nothing was
+	// billed. The plugin renders its own translatable message for this code and
+	// points the site at an API key of its own, so the text here is only a
+	// non-localised fallback.
+	if (
+		typeof upstream?.status === 'number' &&
+		isRegionRefusal( upstream.status, upstream.body )
+	) {
+		metric.errorCode = REGION_UNSUPPORTED_CODE;
+		return jsonResponse(
+			{
+				error: REGION_UNSUPPORTED_TEXT,
+				code: REGION_UNSUPPORTED_CODE,
+			},
+			403
+		);
 	}
 	// Any other upstream failure (retired model, depleted provider credit,
 	// overload) gets a neutral code that never exposes billing or account

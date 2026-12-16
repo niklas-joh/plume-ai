@@ -69,12 +69,15 @@ const REGISTRATION_RETRY_CODES = new Set( [ 'not_registered', 'auth_failed' ] );
 const REGISTRATION_RETRY_DELAY_MS = 3000;
 
 // Failures that sending the same message again cannot fix, so no "Try again"
-// is offered: out of credits, and a provider the site has no key for.
+// is offered: out of credits, a provider the site has no key for, and a
+// managed service that does not serve the site's region (the message then
+// points at an own key).
 // Out-of-credits replies already show the credits notice instead of an error
 // bubble; the code is listed too so a Retry can never appear for it.
 const NOT_RETRYABLE_CODES = new Set( [
 	'rate_limit_exceeded',
 	'provider_key_missing',
+	'region_unsupported',
 ] );
 
 // After a lost connection the run keeps going on the server (it is never

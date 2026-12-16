@@ -63,8 +63,12 @@ describe( 'columns contract', () => {
 		expect( bySlot( EVENTS.slots ) ).toEqual( expected( 'install_id', EVENT_BLOB, EVENT_DOUBLE ) );
 	} );
 
-	it( 'appends the surface slot (blob10) as the last proxy_requests column', () => {
-		expect( PROXY_REQUESTS.slots.at( -1 ) ).toEqual( { name: 'surface', slot: 'blob10', type: 'STRING' } );
+	it( 'appends the surface, upstream_error_type and country slots after the doubles, in that order', () => {
+		expect( PROXY_REQUESTS.slots.slice( -3 ) ).toEqual( [
+			{ name: 'surface', slot: 'blob10', type: 'STRING' },
+			{ name: 'upstream_error_type', slot: 'blob11', type: 'STRING' },
+			{ name: 'country', slot: 'blob12', type: 'STRING' },
+		] );
 	} );
 
 	it( 'keeps the retired site_key slot as blob19', () => {
@@ -86,7 +90,7 @@ describe( 'columns contract', () => {
 			'site_key', 'event', 'feature', 'provider', 'model', 'tier', 'outcome', 'error_code', 'site_ref',
 			'requested_provider', 'http_status', 'latency_ms', 'upstream_ms', 'credits_charged', 'credits_used_after',
 			'credit_limit', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'tool_calls', 'is_new',
-			'surface',
+			'surface', 'upstream_error_type', 'country',
 		] );
 		expect( bigQuerySchema( EVENTS ).map( ( f ) => f.name ) ).toEqual( [
 			'received_at', 'received_date', '_sample_interval', 'loaded_at',

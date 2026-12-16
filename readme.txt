@@ -126,6 +126,19 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+Release Date: NEXT_DATE
+
+* **Chat**: *New*: Tell Plume whether to ask before it writes SEO titles and descriptions, then read and adjust each one on a card before anything is saved.
+* **Post Generator**: *New*: Watch your post take shape word by word as Plume writes it, and press Stop at any time to keep what has been written so far as a draft.
+* **Dashboard**: *New*: Discover your next step as soon as you open Plume: ask for anything from the home screen, follow set-up steps that tick themselves off as you go, and pin your favourite tools for quick access.
+* **AI services**: *Fix*: Ask Plume to edit a post and see its proposed changes ready for your review.
+* **Settings**: *New*: Decide what Plume may do for each kind of change, from never acting on its own to always asking for approval, and grant permanent permission straight from the approval card when it comes up.
+* **Settings**: *New*: See which AI providers WordPress already has connected, right beside your own API keys in Settings, so you know exactly what is in use.
+* **General**: *New*: See all your posts on a calendar, with scheduled, published and draft content by day, spot any missed publish times, and start a new post for any free day.
+* **General**: *New*: Move any post to another day by dragging it on the calendar, update its date and time, return it to drafts, or publish a missed post straight away.
+* **General**: *New*: Fill the empty days in your next two weeks with one click: Plume suggests topic ideas for each gap, and you can open any in the Post Generator with the date already set.
+
 = 2.4.0 =
 
 **New features**

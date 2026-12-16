@@ -41,7 +41,7 @@ final class ProviderPrompt {
 	/**
 	 * Capability required to access the Connectors screen (matches how core registers the page).
 	 */
-	private const CONNECTORS_CAP = 'manage_options';
+	public const CONNECTORS_CAP = 'manage_options';
 
 	/**
 	 * What the two screens may show.

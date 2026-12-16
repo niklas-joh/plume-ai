@@ -7,6 +7,7 @@
  * next steps) once its turn has completed. Error bubbles and the applied-plan
  * message are built here too, so they look the same in both modes.
  */
+import { __, sprintf } from '@wordpress/i18n';
 import { CHAT_ACTIONS } from './chatPostActions';
 
 /** Tools that are internal plumbing rather than something worth a chip. */
@@ -46,22 +47,55 @@ export function toAssistantMessage( body ) {
 /**
  * Build the message shown after a plan from the review drawer is applied.
  *
- * @param {Object} applied
- * @param {string} [applied.changes] Plan summary shown as the reply.
- * @param {string} [applied.editUrl] Editor link of the changed post.
- * @param {number} applied.postId    The changed post.
+ * @param {Object}  applied
+ * @param {string}  [applied.changes]       Plan summary shown as the reply.
+ * @param {string}  [applied.editUrl]       Editor link of the changed post.
+ * @param {number}  applied.postId          The changed post.
+ * @param {string}  [applied.planType]      'create' for a new post, otherwise an update.
+ * @param {string}  [applied.postType]      Post type of a new post; updates are always posts.
+ * @param {string}  [applied.scheduledFor]  Date and time a new post will be published, when scheduled.
+ * @param {boolean} [applied.allowedAlways] The person also let the assistant make this kind of change without asking.
  * @return {Object} Message for the conversation state.
  */
-export function toAppliedPlanMessage( { changes, editUrl, postId } ) {
+export function toAppliedPlanMessage( {
+	changes,
+	editUrl,
+	postId,
+	planType = 'update',
+	postType = 'post',
+	scheduledFor = '',
+	allowedAlways = false,
+} ) {
+	const isCreate = planType === 'create';
+	const notes = [ changes ?? '' ];
+	if ( scheduledFor ) {
+		notes.push(
+			sprintf(
+				/* translators: %s: the date and time the post will be published, in the site's time zone. */
+				__( 'Post scheduled for %s.', 'plume' ),
+				scheduledFor.replace( 'T', ' ' )
+			)
+		);
+	}
+	if ( allowedAlways ) {
+		notes.push(
+			__(
+				'From now on the assistant makes this kind of change without asking. You can change that in Settings.',
+				'plume'
+			)
+		);
+	}
 	return {
 		role: 'assistant',
-		content: changes ?? '',
-		// postType 'post': ReviewDrawer only loads /wp/v2/posts/{id}.
+		content: notes.filter( Boolean ).join( '\n\n' ),
+		// An update comes from ReviewDrawer, which only loads /wp/v2/posts/{id}.
 		post_actions: [
 			{
-				action: CHAT_ACTIONS.POST_UPDATED,
+				action: isCreate
+					? CHAT_ACTIONS.POST_CREATED
+					: CHAT_ACTIONS.POST_UPDATED,
 				post_id: postId,
-				post_type: 'post',
+				post_type: isCreate ? postType : 'post',
 				edit_url: editUrl ?? '',
 			},
 		],

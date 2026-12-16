@@ -83,7 +83,7 @@ export function connectorLine( slug, state ) {
 		? sprintf(
 				/* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(
-					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. It is not used for chat.',
+					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still does, and it is not sent through this connection.',
 					'plume'
 				),
 				name
@@ -91,7 +91,7 @@ export function connectorLine( slug, state ) {
 		: sprintf(
 				/* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
 				__(
-					'%s is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. It is not used for images or chat.',
+					'%s is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat and images do not use this connection.',
 					'plume'
 				),
 				name

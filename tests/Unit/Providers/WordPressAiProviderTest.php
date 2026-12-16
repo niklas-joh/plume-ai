@@ -385,7 +385,8 @@ class WordPressAiProviderTest extends TestCase {
 		$cases = [
 			'network'   => [ 'prompt_network_error', 503, 'http_request_failed', 0, false, 'The AI service could not be reached. Please try again.' ],
 			'prevented' => [ 'prompt_prevented', 503, 'provider_unavailable', 403, false, 'AI features are switched off on this site.' ],
-			'refused'   => [ 'prompt_client_error', 401, 'prompt_client_error', 401, false, 'The AI could not write this text. Please try again.' ],
+			'refused'   => [ 'prompt_client_error', 401, 'prompt_client_error', 401, false, 'The AI provider connected in WordPress refused the request. Check its key under Settings → Connectors in WordPress.' ],
+			'bad input' => [ 'prompt_client_error', 400, 'prompt_client_error', 400, false, 'The AI could not write this text. Please try again.' ],
 			'strange'   => [ 'sk-live-secret', 400, 'prompt_builder_error', 400, false, 'The AI could not write this text. Please try again.' ],
 		];
 

@@ -222,8 +222,8 @@ final class Client {
 	 * **The timeout is set through core's own filter.** Core reads
 	 * `wp_ai_client_default_request_timeout` when the builder is constructed (30 seconds unless
 	 * filtered), which is too short for a long post, and setting it on the builder would mean
-	 * naming an SDK class. The filter is added for the construction only and removed in `finally`,
-	 * at the latest priority so another plugin's filter cannot shorten it.
+	 * naming an SDK class. The filter is added just before the builder is made and removed in `finally`
+	 * once the call ends, at the latest priority so another plugin's filter cannot shorten it.
 	 *
 	 * The model is a preference, not a pin (see `generate_image()`), and an empty `$system`,
 	 * `$model` or a non-positive `$timeout` is left to core.

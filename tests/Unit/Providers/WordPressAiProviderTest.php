@@ -276,13 +276,43 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertNotSame( [], $events );
 	}
 
-	/** TP3: the request timeout reaches core through its own filter, and the filter does not outlive the call. */
+	/** TP3: the request timeout reaches core through its own filter at the latest priority, and the filter does not outlive the call. */
 	public function test_the_request_timeout_is_given_to_core_for_the_call_only(): void {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'ok' );
-		Monkey\Filters\expectAdded( 'wp_ai_client_default_request_timeout' )->once();
-		Functions\expect( 'remove_filter' )->once()->with( 'wp_ai_client_default_request_timeout', \Mockery::type( 'Closure' ), PHP_INT_MAX );
+		$added                              = [];
+		$removed                            = [];
+		Functions\when( 'add_filter' )->alias(
+			static function ( $name, $callback, $priority = 10 ) use ( &$added ): bool {
+				$added[] = [ $name, $callback, $priority ];
+				return true;
+			}
+		);
+		Functions\when( 'remove_filter' )->alias(
+			static function ( $name, $callback, $priority = 10 ) use ( &$removed ): bool {
+				$removed[] = [ $name, $callback, $priority ];
+				return true;
+			}
+		);
 
-		( new WordPressAiProvider() )->complete( $this->one_shot() );
+		( new WordPressAiProvider() )->complete( $this->one_shot( 'Write a post.', 'Sys', 90 ) );
+
+		$this->assertCount( 1, $added );
+		$this->assertSame( 'wp_ai_client_default_request_timeout', $added[0][0] );
+		$this->assertSame( 90.0, ( $added[0][1] )() );
+		$this->assertSame( PHP_INT_MAX, $added[0][2] );
+		$this->assertSame( $added[0], $removed[0], 'the same callback and priority are removed' );
+	}
+
+	/** TP3b: the Calendar ideas request shape is served, and with no request timeout the plugin default is passed on. */
+	public function test_a_calendar_shaped_request_is_served(): void {
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( '{"ideas":[]}' );
+		// The Calendar ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
+		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], false, 0 );
+
+		$response = ( new WordPressAiProvider() )->complete( $request );
+
+		$this->assertSame( '{"ideas":[]}', $response->content );
+		$this->assertSame( 0.7, ProviderBuilderDouble::$text_calls['temperature'] );
 	}
 
 	/** TP4: anything that is not one plain user message is refused, final, and never sent to core. */

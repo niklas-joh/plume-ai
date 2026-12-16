@@ -125,12 +125,13 @@ final class ResultMapper {
 				throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
 			}
 
+			$model = self::model_id( $result );
+
 			[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
-			$model                                  = self::model_id( $result );
 
 			return new CompletionResponse(
 				content:           $text,
-				model:             1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/', $model ) ? $model : '',
+				model:             1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model ) ? $model : '',
 				prompt_tokens:     $prompt_tokens,
 				completion_tokens: $completion_tokens,
 			);

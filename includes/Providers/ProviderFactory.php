@@ -67,6 +67,14 @@ class ProviderFactory {
 	private const AI_CLIENT_IMAGE_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
+	 * How long the text availability answer is kept, in seconds.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_TEXT_TTL = 5 * MINUTE_IN_SECONDS;
+
+	/**
 	 * Option holding whether the AI Client can write text: `at` (Unix time) and `ok` (bool).
 	 *
 	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options but not
@@ -362,7 +370,9 @@ class ProviderFactory {
 	 * The kept answer to "can the AI Client write text", asking core when it is missing or old.
 	 *
 	 * Answers `false` without asking when core has no AI Client, so a 6.9 site never writes the
-	 * option.
+	 * option. The answer is site-wide, not per user: if a filter refuses prompts for one role,
+	 * everyone is sent the native route for up to five minutes. That fails closed, and
+	 * `Client::generate_text()` asks again before any paid call.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
@@ -379,7 +389,7 @@ class ProviderFactory {
 			&& isset( $kept['at'], $kept['ok'] )
 			&& is_int( $kept['at'] )
 			&& $kept['at'] <= time()
-			&& time() - $kept['at'] < self::AI_CLIENT_IMAGE_TTL
+			&& time() - $kept['at'] < self::AI_CLIENT_TEXT_TTL
 		) {
 			return (bool) $kept['ok'];
 		}
@@ -444,9 +454,11 @@ class ProviderFactory {
 	 *
 	 * **It asks `ai_client_available()` for the capability itself and keeps refusing while that
 	 * is false.** Text and image are separate questions: a site whose only provider writes text
-	 * and makes no images must still be given the provider for text. `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be
-	 * stored today (issue #1272), so without this guard a site with a provider plugin
-	 * installed would make live, billed calls through here as soon as the class existed.
+	 * and makes no images must still be given the provider for text.
+	 *
+	 * `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be stored
+	 * today (issue #1272), so without this guard a site with a provider plugin installed
+	 * would make live, billed calls through here as soon as the class existed.
 	 * Asking `ai_client_available()` rather than `Client::is_available()` is deliberate:
 	 * the routing and this seam then share one switch.
 	 *

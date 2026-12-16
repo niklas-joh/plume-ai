@@ -31,7 +31,10 @@ final class ProviderPrompt {
 	 * Core's Connectors screen, relative to the admin URL.
 	 *
 	 * Read from WordPress 7.0: `wp-admin/options-connectors.php`, registered under
-	 * Settings with the `manage_options` capability.
+	 * Settings with the `manage_options` capability. Public so the region notice
+	 * (RegionRefusal) links to the same screen.
+	 *
+	 * @since 2.4.0
 	 */
 	public const CONNECTORS_PAGE = 'options-connectors.php';
 

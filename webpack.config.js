@@ -3,6 +3,7 @@ const path = require( 'path' );
 
 module.exports = {
 	...defaultConfig,
+	// Keep in sync with bin/check-wporg-zip.sh (Check 0) and tests/shell/check-wporg-zip.bats setup().
 	entry: {
 		'admin/index': path.resolve( __dirname, 'src/admin/index.js' ),
 		'editor/index': path.resolve( __dirname, 'src/editor/index.js' ),

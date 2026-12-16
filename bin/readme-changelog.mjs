@@ -208,7 +208,7 @@ export function renderEntry( version, date, sections ) {
 							( n ) =>
 								`* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
 						)
-			  )
+			)
 			: notes.map( ( n ) => `* ${ PREFIXES[ n.heading ] }${ n.note }` );
 	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
 }

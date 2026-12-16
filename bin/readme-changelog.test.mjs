@@ -959,10 +959,7 @@ test( 'a release with more than 10 notes is listed area by area, one note per li
 	} ) );
 	const sections = {
 		'Bug fixes': [ { note: 'Titles stay short', area: 'SEO' } ],
-		'New features': [
-			...many,
-			{ note: 'Pick a style', area: 'Images' },
-		],
+		'New features': [ ...many, { note: 'Pick a style', area: 'Images' } ],
 		Performance: [ { note: 'Loads faster', area: null } ],
 	};
 	const lines = renderEntry( '2.5.0', DAY, sections ).split( '\n' );

@@ -98,13 +98,14 @@ export function areaFor( scope ) {
  * when the section covers two or more areas; one area stays a flat list.
  *
  * @param {Object<string,string[]>} byArea Notes (plain text, no bullet) by area label.
+ * @param {boolean}                 [always] Show area lines even for a single area.
  * @return {string} Markdown for the section body, without its heading.
  */
-export function renderByArea( byArea ) {
+export function renderByArea( byArea, always = false ) {
 	const labels = AREA_LABELS.filter( ( l ) => byArea[ l ]?.length );
 	const bullets = ( l ) =>
 		byArea[ l ].map( ( n ) => `* ${ n }` ).join( '\n' );
-	if ( labels.length < 2 ) {
+	if ( ! always && labels.length < 2 ) {
 		return labels.map( bullets ).join( '' );
 	}
 	return labels
@@ -161,24 +162,55 @@ export function releaseDate( date = new Date() ) {
 	return `${ months[ date.getUTCMonth() ] } ${ day }${ suffix }, ${ date.getUTCFullYear() }`;
 }
 
+/** A release with more notes than this is grouped by area; a smaller one stays a flat list. */
+export const AREA_THRESHOLD = 10;
+
+/** Italic label for the grouped layout; Performance notes carry none. */
+const LABELS = {
+	'New features': '*New*: ',
+	'Bug fixes': '*Fix*: ',
+	Performance: '',
+};
+
 /**
- * Lays out one readme entry: version line, release date, then one flat list
- * with `New:` and `Fix:` in front of features and fixes, and improvements plain.
+ * Lays out one readme entry: version line, release date, then the notes.
  *
- * @param {string}                  version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
- * @param {string}                  date     Release date text, or the placeholder.
- * @param {Object<string,string[]>} sections Notes by readme heading (New features, Bug fixes, Performance).
+ * Up to AREA_THRESHOLD notes make one flat list, with `New:` in front of
+ * features and `Fix:` in front of fixes, and improvements plain. A bigger
+ * release is listed area by area, one note per line, such as
+ * `**Chat**: *New*: Message`.
+ *
+ * @param {string}                                         version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
+ * @param {string}                                         date     Release date text, or the placeholder.
+ * @param {Object<string,Array<string|{note:string,area:?string}>>} sections Notes by readme heading (New features, Bug fixes, Performance); an area is optional.
  * @return {string} Entry text, or "" when there are no notes.
  */
 export function renderEntry( version, date, sections ) {
-	const bullets = Object.keys( PREFIXES ).flatMap( ( heading ) =>
-		( sections[ heading ] || [] ).map(
-			( note ) => `* ${ PREFIXES[ heading ] }${ note }`
-		)
+	const notes = Object.keys( PREFIXES ).flatMap( ( heading ) =>
+		( sections[ heading ] || [] ).map( ( n ) => {
+			const area = typeof n === 'string' ? null : n.area;
+			return {
+				heading,
+				note: typeof n === 'string' ? n : n.note,
+				area: AREA_LABELS.includes( area ) ? area : GENERAL_AREA,
+			};
+		} )
 	);
-	return bullets.length
-		? `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`
-		: '';
+	if ( ! notes.length ) {
+		return '';
+	}
+	const bullets =
+		notes.length > AREA_THRESHOLD
+			? AREA_LABELS.flatMap( ( area ) =>
+					notes
+						.filter( ( n ) => n.area === area )
+						.map(
+							( n ) =>
+								`* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
+						)
+				)
+			: notes.map( ( n ) => `* ${ PREFIXES[ n.heading ] }${ n.note }` );
+	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
 }
 
 /**
@@ -452,7 +484,10 @@ export function buildEntry(
 	const sections = {};
 	let label = null;
 	const add = ( line, note ) => {
-		( sections[ label ] ||= [] ).push( note );
+		( sections[ label ] ||= [] ).push( {
+			note,
+			area: areaFor( bulletScope( line ) ),
+		} );
 	};
 	for ( const line of lines ) {
 		const section = line.match( /^###\s+(.+?)\s*$/ );

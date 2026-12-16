@@ -548,9 +548,12 @@ describe( 'ChatApp', () => {
 			root.render( <ChatApp /> );
 		} );
 
-		const card = container.querySelector( '.plume-plan-card' );
-		expect( card ).not.toBeNull();
-		expect( card.textContent ).toContain( 'Spring herbs' );
+		// Opens in the side drawer, so the whole post can be read, not as a card.
+		const drawer = container.querySelector( '.plume-review-drawer' );
+		expect( drawer ).not.toBeNull();
+		expect( drawer.textContent ).toContain( 'Review New Post' );
+		expect( drawer.textContent ).toContain( 'Spring herbs' );
+		expect( container.querySelector( '.plume-plan-card' ) ).toBeNull();
 		storage.storageGet.mockImplementation( () => null );
 	} );
 
@@ -565,11 +568,10 @@ describe( 'ChatApp', () => {
 				return Promise.resolve( {
 					pending_plan: {
 						id: 'abc123',
-						plan_type: 'create',
-						title: 'Spring herbs',
-						outline: 'Basil, mint, chives.',
-						post_status: 'draft',
-						post_type: 'post',
+						plan_type: 'seo',
+						post_id: 7,
+						post_title: 'Spring herbs',
+						meta_title: 'Spring herbs guide',
 					},
 				} );
 			}

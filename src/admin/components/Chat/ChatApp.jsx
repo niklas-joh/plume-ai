@@ -148,8 +148,8 @@ export default function ChatApp() {
 	const [ deletingIds, setDeletingIds ] = useState( new Set() );
 	const [ deleteErrors, setDeleteErrors ] = useState( {} );
 	const [ drawerPlan, setDrawerPlan ] = useState( null );
-	// A pending "New post" plan restored from the server after a reload; update
-	// plans go to the review drawer instead.
+	// A pending plan of SEO details restored from the server after a reload;
+	// plans for a post, new or changed, go to the review drawer instead.
 	const [ restoredPlan, setRestoredPlan ] = useState( null );
 	const [ modelJustSaved, setModelJustSaved ] = useState( false );
 	const savedFlashTimeoutRef = useRef( null );
@@ -271,9 +271,9 @@ export default function ChatApp() {
 						return;
 					}
 					const plan = res?.pending_plan ?? null;
-					const isUpdate = plan?.plan_type === 'update';
-					setDrawerPlan( isUpdate ? plan : null );
-					setRestoredPlan( plan && ! isUpdate ? plan : null );
+					const inDrawer = opensInReviewDrawer( plan );
+					setDrawerPlan( inDrawer ? plan : null );
+					setRestoredPlan( plan && ! inDrawer ? plan : null );
 				} )
 				.catch( () => {
 					if ( ! cancelled ) {
@@ -632,7 +632,7 @@ export default function ChatApp() {
 	function finishTurn( body ) {
 		setMessages( ( prev ) => [ ...prev, toAssistantMessage( body ) ] );
 		updateCreditStatus( body );
-		if ( body.pending_plan?.plan_type === 'update' ) {
+		if ( opensInReviewDrawer( body.pending_plan ) ) {
 			setDrawerPlan( body.pending_plan );
 		}
 	}
@@ -1016,15 +1016,11 @@ export default function ChatApp() {
 						convId={ activeConvId }
 						selectedProvider={ selectedProvider }
 						selectedModel={ selectedModel }
-						onApply={ ( { changes, editUrl, postId } ) => {
+						onApply={ ( applied ) => {
 							setDrawerPlan( null );
 							setMessages( ( prev ) => [
 								...prev,
-								toAppliedPlanMessage( {
-									changes,
-									editUrl,
-									postId,
-								} ),
+								toAppliedPlanMessage( applied ),
 							] );
 						} }
 						onClose={ () => setDrawerPlan( null ) }
@@ -1034,6 +1030,19 @@ export default function ChatApp() {
 			</div>
 		</Screen>
 	);
+}
+
+/**
+ * Whether a pending plan is reviewed in the side drawer.
+ *
+ * Every plan for a post is, new or changed, so the whole post can be read.
+ * A plan of SEO details is short and stays as a card in the conversation.
+ *
+ * @param {Object|null|undefined} plan Pending plan from the REST response.
+ * @return {boolean} True for a post plan.
+ */
+function opensInReviewDrawer( plan ) {
+	return !! plan && plan.plan_type !== 'seo';
 }
 
 /**

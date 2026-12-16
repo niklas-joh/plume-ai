@@ -3,6 +3,9 @@
  * TEMPORARY DIAGNOSTIC VERSION: finds out what a hung login is waiting on.
  * Replaced by the real fix once the cause is known.
  *
+ * Credentials come from WP_TEST_USER / WP_TEST_PASS environment variables
+ * (see .env.example). Falls back to 'nj_agent' / '' when unset.
+ *
  * @param {import('@playwright/test').Page} page
  */
 async function wpLogin( page ) {
@@ -12,6 +15,8 @@ async function wpLogin( page ) {
 	/** @type {string[]} */
 	const log = [];
 	const ms = () => Date.now() - t0;
+	// Listeners are not torn down because each test gets a fresh page whose
+	// lifetime is shorter than the test itself — no accumulation risk.
 	page.on( 'request', ( r ) => {
 		open.set( r, ms() );
 		log.push( `${ ms() } > ${ r.method() } ${ r.url().slice( 0, 140 ) }` );
@@ -41,7 +46,7 @@ async function wpLogin( page ) {
 		await page.waitForURL( '**/wp-admin/**', { timeout: 20_000 } );
 	} catch ( e ) {
 		const pending = [ ...open.entries() ].map(
-			( [ r, at ] ) => `${ at } ${ r.method() } ${ r.url().slice( 0, 160 ) } (${ r.resourceType() })`
+			( [ r, at ] ) => `${ at } ${ r.method() } ${ r.url().slice( 0, 140 ) } (${ r.resourceType() })`
 		);
 		let title = '';
 		let err = '';

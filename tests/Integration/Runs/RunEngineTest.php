@@ -343,6 +343,76 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * If the next step cannot be queued the run fails at once, and a run that cannot be queued
+	 * at all is never started.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_step_that_cannot_be_queued_fails_the_run(): void {
+		$this->skill( 'loop', static fn(): StepResult => StepResult::next( [] ) );
+		$run_id = $this->engine->start( 'loop', self::$editor_user_id, 0 );
+		add_filter( 'pre_as_enqueue_async_action', '__return_zero' );
+
+		$this->engine->run_step( $run_id );
+
+		$run = $this->store->get( $run_id );
+		$this->assertSame( [ RunStore::FAILED, 'queue_unavailable', 1 ], [ $run['status'], $run['error_code'], $run['steps'] ] );
+		$this->assertSame( 'queue_unavailable', $this->engine->start( 'loop', self::$editor_user_id, 0 )->get_error_code() );
+		remove_filter( 'pre_as_enqueue_async_action', '__return_zero' );
+	}
+
+	/**
+	 * A run whose budget is already used up stops before it takes another step.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_spent_budget_stops_the_run_before_its_next_step(): void {
+		$this->skill( 'loop', static fn(): StepResult => StepResult::next( [] ) );
+		$run_id = $this->engine->start( 'loop', self::$editor_user_id, 10 );
+		$this->store->update( $run_id, [ 'spent' => 10 ] );
+
+		$this->engine->run_step( $run_id );
+
+		$run = $this->store->get( $run_id );
+		$this->assertSame( [ RunStore::STOPPED, 'budget_reached', 0 ], [ $run['status'], $run['error_code'], $run['steps'] ] );
+	}
+
+	/**
+	 * A paused run can still be cancelled.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_paused_run_can_be_cancelled(): void {
+		$this->skill( 'count', static fn(): StepResult => StepResult::done( 'x' ) );
+		add_filter( 'plume_background_runs_enabled', '__return_false' );
+		$run_id = $this->engine->start( 'count', self::$editor_user_id, 10 );
+		$this->engine->run_step( $run_id );
+		$this->assertSame( RunStore::PAUSED, $this->store->get( $run_id )['status'] );
+
+		$this->assertTrue( $this->engine->cancel( $run_id ) );
+		$this->assertSame( RunStore::CANCELLED, $this->store->get( $run_id )['status'] );
+	}
+
+	/**
+	 * A failure code is cut to the column's 40 characters, and state that cannot be stored fails the run.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_failure_codes_are_cut_and_unstorable_state_fails_the_run(): void {
+		$this->skill( 'long', static fn(): StepResult => StepResult::fail( str_repeat( 'a', 60 ) ) );
+		$run = $this->run_to_the_end( 'long', self::$editor_user_id, 5 );
+		$this->assertSame( str_repeat( 'a', 40 ), $run['error_code'] );
+
+		$this->skill( 'inf', static fn(): StepResult => StepResult::next( [ 'x' => INF ] ) );
+		$run = $this->run_to_the_end( 'inf', self::$editor_user_id, 5 );
+		$this->assertSame( [ RunStore::FAILED, 'state_not_saved' ], [ $run['status'], $run['error_code'] ] );
+	}
+
+	/**
 	 * Reading a post taints the run, reading site info does not, and the taint stays for the next step.
 	 *
 	 * @since NEXT_VERSION
@@ -454,13 +524,13 @@ class RunEngineTest extends IntegrationTestCase {
 			}
 		);
 
-		update_option( 'plume_enable_write_tools', false );
+		update_option( 'plume_enable_write_tools', '0' );
 		$run_id = $this->engine->start( 'gated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies );
 		$this->assertCount( 0, $this->store->proposals( $run_id ) );
 
-		update_option( 'plume_enable_write_tools', true );
+		update_option( 'plume_enable_write_tools', '1' );
 		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_NEVER );
 		$run_id = $this->engine->start( 'gated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );

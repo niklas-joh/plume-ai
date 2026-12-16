@@ -44,7 +44,7 @@ Current prices, credit amounts and available models are listed at [wpaimind.com]
 
 = Bundled software =
 
-* [Action Scheduler](https://actionscheduler.org/) by Automattic, licensed GPL-3.0-or-later, runs Plume's background jobs. It is a library for plugins, the same one WooCommerce uses.
+* [Action Scheduler](https://actionscheduler.org/) by Automattic, licensed GPL-3.0-or-later, will run Plume's background jobs as features that need them arrive. It is a library for plugins, the same one WooCommerce uses.
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
 
 == External services ==

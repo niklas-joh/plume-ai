@@ -85,6 +85,10 @@ final class RunEngine {
 	/**
 	 * Start a run.
 	 *
+	 * This does not check who is asking, only that the user the run acts as may run the skill. A
+	 * caller that takes a request from a person must pass that person's own id
+	 * (`get_current_user_id()`) or check `manage_options` first, never an id the request supplied.
+	 *
 	 * @since NEXT_VERSION
 	 * @param string $skill        Skill slug a handler is registered for.
 	 * @param int    $user_id      The user the run acts as.
@@ -123,6 +127,11 @@ final class RunEngine {
 
 	/**
 	 * Stop a run for good, including the step that is queued for it.
+	 *
+	 * Like start(), it checks nothing about the caller: whoever offers it to a person must check
+	 * that the person owns the run or manages the site. A step already running when this is called
+	 * can still add proposals, so whatever applies a proposal must refuse those of a run that is
+	 * cancelled or failed.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $run_id Run id.
@@ -224,6 +233,11 @@ final class RunEngine {
 	 * @return void
 	 */
 	private function save_step( array $run, RunContext $context, StepResult $result ): void {
+		// State that cannot be stored (invalid UTF-8 from fetched text) would be lost without a sign.
+		if ( false === \wp_json_encode( $result->state ) ) {
+			$result = StepResult::fail( 'state_not_saved' );
+		}
+
 		$steps  = (int) $run['steps'] + 1;
 		$spent  = (int) $run['spent'] + $context->charged();
 		$fields = [
@@ -251,8 +265,9 @@ final class RunEngine {
 		}
 
 		// Only while still running, so a run cancelled during the step stays cancelled and queues nothing.
-		if ( 1 === $this->store->update( (int) $run['id'], $fields, RunStore::RUNNING ) && RunStore::QUEUED === $status ) {
-			$this->queue( (int) $run['id'] );
+		if ( 1 === $this->store->update( (int) $run['id'], $fields, RunStore::RUNNING ) && RunStore::QUEUED === $status && 0 === $this->queue( (int) $run['id'] ) ) {
+			// Left queued with nothing behind it, the run would wait for ever.
+			$this->finish( (int) $run['id'], RunStore::QUEUED, RunStore::FAILED, 'queue_unavailable' );
 		}
 	}
 

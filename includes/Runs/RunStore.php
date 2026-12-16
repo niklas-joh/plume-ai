@@ -20,6 +20,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Times are stored in UTC. A run is not a chat streaming turn (Rest\RunControl).
  *
+ * Nothing prunes these tables yet. `state`, `summary` and proposal `args` can hold draft text and
+ * author details, so whatever shows a run or proposal needs retention, cleanup when a user is
+ * deleted and the personal data eraser before any skill that reads posts ships (#1366).
+ *
  * @since NEXT_VERSION
  */
 class RunStore {
@@ -176,12 +180,16 @@ class RunStore {
 	 */
 	public function add_proposal( int $run_id, string $tool, array $args, string $summary ): int {
 		global $wpdb;
+		$json = \wp_json_encode( $args );
+		if ( false === $json ) {
+			return 0;
+		}
 		$saved = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			Schema::table( 'proposals' ),
 			[
 				'run_id'     => $run_id,
 				'tool'       => $tool,
-				'args'       => (string) wp_json_encode( $args ),
+				'args'       => $json,
 				'summary'    => $summary,
 				'status'     => self::PROPOSAL_WAITING,
 				'created_at' => $this->now(),

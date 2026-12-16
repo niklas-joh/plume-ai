@@ -107,7 +107,7 @@ export default function ImagesApp() {
 					{ sprintf(
 						/* translators: %s: AI provider name, e.g. "OpenAI". */
 						__(
-							'AI images use your own API key, and no %s key has been added yet. Adding one is free on any plan; you pay the provider directly.',
+							'AI images use your own API key, and no %s key has been added yet. Adding one is free; you pay the provider directly.',
 							'plume'
 						),
 						imageProvider.label

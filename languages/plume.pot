@@ -208,7 +208,7 @@ msgid "Upgrade your plan"
 msgstr ""
 
 #: includes/Admin/TierStatusPage.php:130
-msgid "Pro Managed gives you 500 credits/month on the managed service and access to more models. Alternatively, enter your own API key in Settings — free on every plan — for no credit limit, billed directly by your provider."
+msgid "Plume Pro is a separate plugin that you install next to Plume AI. It gives your site a larger monthly allowance and larger models on the Plume managed service. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider."
 msgstr ""
 
 #: includes/Admin/TierStatusPage.php:133
@@ -1414,7 +1414,7 @@ msgid "Connect OpenAI, Claude, or Gemini directly. Unlimited usage."
 msgstr ""
 
 #: assets/admin/index.js:18
-msgid "Full access, priority support, and advanced features."
+msgid "A larger monthly allowance and larger models on the Plume managed service."
 msgstr ""
 
 #: assets/admin/index.js:18
@@ -1962,7 +1962,7 @@ msgstr ""
 #. translators: %s: AI provider name, e.g. "OpenAI".
 #: assets/images/index.js:6
 #, js-format
-msgid "AI images use your own API key, and no %s key has been added yet. Adding one is free on any plan; you pay the provider directly."
+msgid "AI images use your own API key, and no %s key has been added yet. Adding one is free; you pay the provider directly."
 msgstr ""
 
 #: assets/images/index.js:6

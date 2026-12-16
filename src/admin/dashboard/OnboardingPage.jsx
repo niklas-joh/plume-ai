@@ -116,7 +116,7 @@ function Step1( {
 			title: __( 'Upgrade to Pro', 'plume' ),
 			badge: 'Pro',
 			desc: __(
-				'Full access, priority support, and advanced features.',
+				'A larger monthly allowance and larger models on the Plume managed service.',
 				'plume'
 			),
 		},

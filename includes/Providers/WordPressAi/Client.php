@@ -11,6 +11,7 @@ namespace Plume\Providers\WordPressAi;
 
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
+use WordPress\AiClient\AiClient;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -27,8 +28,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * SDK classes that do not exist on WordPress 6.9, where sites stay on Plume's own
  * providers.
  *
- * Plume therefore names no SDK class anywhere. A result object that comes back is
- * read duck-typed, by `ResultMapper`.
+ * Plume therefore names no SDK class, with **one exception**: `provider_configured()`
+ * calls the SDK's public `AiClient::isConfigured()`, because the provider registry is
+ * reachable no other way. It is guarded by `function_exists( 'wp_ai_client_prompt' )`,
+ * `class_exists()` and `method_exists()`, so WordPress 6.9 never touches it, and being a
+ * read-only status check it deliberately skips `wp_ai_client_prevent_prompt`, which
+ * governs prompts. A result object that comes back from a prompt is read duck-typed, by
+ * `ResultMapper`.
  *
  * @since 2.4.0
  */
@@ -69,6 +75,40 @@ final class Client {
 			// The SDK's own check catches only InvalidArgumentException, so anything
 			// else escapes. Core does the same try/catch around the same call in
 			// connectors.php. An availability check must answer, never raise.
+			return false;
+		}
+	}
+
+	/**
+	 * Whether core's registry says a provider is configured, by its connector id.
+	 *
+	 * This is `defaultRegistry()->isProviderConfigured()`, the same question core's own
+	 * Connectors screen asks, and it answers false for an id nothing has registered. No key
+	 * passes through here: core authenticates the registry itself on `init`.
+	 *
+	 * **It can cost a request.** For the three official provider plugins the answer ends in a
+	 * model-list request to the provider, kept only in the object cache, so a cold call is a
+	 * round trip of a few seconds. It is skipped when no key is set, because building the
+	 * request fails first. Callers keep the answer (see `Connectors`) and never ask from a
+	 * cron or a front-end request.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id, such as 'openai'.
+	 * @return bool
+	 */
+	public static function provider_configured( string $connector_id ): bool {
+		if (
+			! function_exists( 'wp_ai_client_prompt' )
+			|| ! class_exists( AiClient::class )
+			|| ! method_exists( AiClient::class, 'isConfigured' )
+		) {
+			return false;
+		}
+
+		try {
+			return (bool) AiClient::isConfigured( $connector_id );
+		} catch ( \Throwable ) {
+			// An availability check must answer, never raise.
 			return false;
 		}
 	}

@@ -20,6 +20,7 @@ parameters:
     # those are executed, which would make function_exists() true inside the run.
     scanFiles:
         - tests/stubs/wp-ai-client.php
+        - tests/stubs/wp-ai-client-sdk.php
     excludePaths:
         - vendor
         - node_modules

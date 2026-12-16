@@ -91,7 +91,7 @@ class SchemaUpgradeTest extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * The first admin request after the update adds the five columns and records version 3.
+	 * The first admin request after the update adds the five columns and records the current version.
 	 * Existing rows are not rewritten and read NULL in every new column.
 	 *
 	 * @return void
@@ -120,7 +120,7 @@ class SchemaUpgradeTest extends \WP_UnitTestCase {
 		$this->assertSame( '15', (string) $row['tokens'] );
 		$this->assertNull( $row['meta'] );
 
-		$this->assertSame( 3, (int) get_option( Schema::VERSION_OPTION ) );
+		$this->assertSame( Schema::DB_VERSION, (int) get_option( Schema::VERSION_OPTION ) );
 	}
 
 	/**
@@ -139,7 +139,7 @@ class SchemaUpgradeTest extends \WP_UnitTestCase {
 		foreach ( Schema::USAGE_COLUMNS as $column ) {
 			$this->assertNotNull( $this->column_definition( $column ), "Column {$column} is still there." );
 		}
-		$this->assertSame( 3, (int) get_option( Schema::VERSION_OPTION ) );
+		$this->assertSame( Schema::DB_VERSION, (int) get_option( Schema::VERSION_OPTION ) );
 	}
 
 	/**

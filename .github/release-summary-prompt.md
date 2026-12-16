@@ -13,8 +13,12 @@ in a pull request before the release goes out, so write it as final copy.
    starting `* `.
 4. Keep the area lines exactly as they are in the input (`*Chat*`, `*Images*`, and so on), with
    their bullets under them, in the same order. Never invent, rename or merge areas. If a heading
-   in the input has no area lines, write none for it. If you end up with only one area under a
-   heading, drop its area line and keep a plain list.
+   in the input has no area lines, write none for it. Keep an area line even when only one area is left under a heading.
+
+The plugin page shows the release date and a list that the script lays out for you after your draft is
+checked, grouped by area with one note per line. Features are marked New, bug fixes are marked Fix and
+performance notes carry no mark, all decided by the heading you put a note under. So never write `New:`,
+`Fix:`, a date or a version number yourself, and put every note under the right heading.
 
 Rules for your edit of each note:
 

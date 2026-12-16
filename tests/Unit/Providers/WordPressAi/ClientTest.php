@@ -80,6 +80,34 @@ final class BuilderDouble {
 // phpcs:enable Squiz.Commenting.FunctionComment.Missing
 
 /**
+ * Stands in for the SDK's `AiClient`, aliased under its real name inside a separate process.
+ *
+ * phpcs:disable WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
+ * phpcs:disable Squiz.Commenting.FunctionComment.Missing
+ *
+ * @since NEXT_VERSION
+ */
+final class SdkDouble {
+
+	/** @var mixed True, false, or a Throwable isConfigured() should raise. */
+	public static $answer = true;
+
+	/** @var string[] Every id isConfigured() was asked about. */
+	public static array $asked = [];
+
+	public static function isConfigured( $id ): bool {
+		self::$asked[] = $id;
+		if ( self::$answer instanceof \Throwable ) {
+			throw self::$answer;
+		}
+		return (bool) self::$answer;
+	}
+}
+
+// phpcs:enable WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid
+// phpcs:enable Squiz.Commenting.FunctionComment.Missing
+
+/**
  * The Client decides whether Plume talks to core's AI Client at all, and is the only
  * place core's own error text could reach a site owner, so both are pinned here.
  *
@@ -368,6 +396,74 @@ class ClientTest extends TestCase {
 
 		$this->assertSame( 'invalid_response', $refusal['code'] );
 		$this->assertFalse( $refusal['retryable'] );
+	}
+
+	/**
+	 * A pre-7.0 install has no wrapper function, so nothing is asked and nothing is named.
+	 *
+	 * Separate process for the reason given above.
+	 *
+	 * @since NEXT_VERSION
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_provider_configured_is_false_without_the_core_function(): void {
+		$this->assertFalse( Client::provider_configured( 'openai' ) );
+	}
+
+	/**
+	 * Core's wrapper without the SDK class (another plugin's half-load) answers false.
+	 *
+	 * Separate process, so the class stays undefined for every other test.
+	 *
+	 * @since NEXT_VERSION
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_provider_configured_is_false_without_the_sdk_class(): void {
+		$this->given_core_ai_client();
+
+		$this->assertFalse( Client::provider_configured( 'openai' ) );
+	}
+
+	/**
+	 * With the SDK class present, Plume passes the connector id straight through and
+	 * answers with the SDK's own yes or no.
+	 *
+	 * The class is a stand-in aliased in this process only. What the real SDK answers was
+	 * checked against WordPress 7.0's own source before merge (output on the pull request);
+	 * this pins Plume's side of the call.
+	 *
+	 * @since NEXT_VERSION
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_provider_configured_passes_the_id_to_the_sdk(): void {
+		$this->given_core_ai_client();
+		class_alias( SdkDouble::class, 'WordPress\\AiClient\\AiClient' );
+		SdkDouble::$answer = true;
+
+		$this->assertTrue( Client::provider_configured( 'openai' ) );
+		$this->assertSame( [ 'openai' ], SdkDouble::$asked );
+
+		SdkDouble::$answer = false;
+
+		$this->assertFalse( Client::provider_configured( 'google' ) );
+	}
+
+	/**
+	 * An SDK that raises answers false, and never propagates.
+	 *
+	 * @since NEXT_VERSION
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_provider_configured_swallows_an_sdk_failure(): void {
+		$this->given_core_ai_client();
+		class_alias( SdkDouble::class, 'WordPress\\AiClient\\AiClient' );
+		SdkDouble::$answer = new \RuntimeException( 'provider exploded' );
+
+		$this->assertFalse( Client::provider_configured( 'openai' ) );
 	}
 
 }

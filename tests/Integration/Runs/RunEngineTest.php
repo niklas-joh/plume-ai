@@ -77,6 +77,7 @@ class RunEngineTest extends IntegrationTestCase {
 		remove_all_filters( 'plume_background_run_handlers' );
 		remove_all_filters( 'plume_background_runs_enabled' );
 		remove_all_filters( 'plume_background_run_max_steps' );
+		remove_all_filters( 'pre_as_enqueue_async_action' );
 		parent::tear_down();
 	}
 

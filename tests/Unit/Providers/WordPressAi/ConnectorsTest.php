@@ -142,6 +142,33 @@ class ConnectorsTest extends TestCase {
 	}
 
 	/**
+	 * Defining PLUME_FORCE_LOCAL_KEY_STORAGE short-circuits Connectors entirely, even when
+	 * the AI Client is present.
+	 *
+	 * Separate process, because a constant cannot be undefined.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_with_force_local_key_storage_nothing_is_reported_or_asked(): void {
+		define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', true );
+
+		$connectors = $this->connectors( true, [ 'openai' => true ] );
+
+		$data = $connectors->data();
+
+		$this->assertSame(
+			[
+				'present'   => false,
+				'url'       => '',
+				'providers' => [],
+			],
+			$data
+		);
+		$this->assertSame( 0, $connectors->probes );
+	}
+
+	/**
 	 * Each provider is reported with the registry's answer, and the source only when connected.
 	 */
 	public function test_reports_each_provider_from_the_registry(): void {

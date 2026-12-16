@@ -17,10 +17,12 @@ use Plume\Providers\WordPressAi\Client;
 use Plume\Providers\WordPressAi\ResultMapper;
 
 /**
- * Generates images through core's AI Client, with credentials that belong to core.
+ * Writes one-shot text and generates images through core's AI Client, with credentials that
+ * belong to core.
  *
- * Images only: text is a later phase. `ProviderFactory::make_ai_client_provider()` is the
- * only way in, and it refuses unless the AI Client can serve an image. Images are never
+ * `ProviderFactory::make_ai_client_provider()` is the only way in, and it refuses unless the
+ * AI Client can serve the capability asked for. Chat is not served here: a request with tools
+ * or a conversation is refused, and `make()` can never return this class. Images are never
  * retried, as for every provider.
  *
  * @since 2.4.0
@@ -103,7 +105,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * No tool calling: text is not routed here.
+	 * No tool calling: the AI Client route is for one-shot text.
 	 *
 	 * @since 2.4.0
 	 * @return bool
@@ -115,40 +117,63 @@ final class WordPressAiProvider extends AbstractProvider {
 	// Plume's own translated sentences, going out as JSON, so nothing to escape.
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
-	// Returns CompletionResponse by contract, but this body only throws.
-	// phpcs:disable Squiz.Commenting.FunctionComment.InvalidNoReturn
 	/**
-	 * Text is not served here yet. Unreachable in practice, and final: 422 is not a
-	 * status `ProviderException::is_retryable()` accepts.
+	 * Write text through the AI Client.
 	 *
-	 * @since 2.4.0
+	 * Serves exactly the shape the one-shot callers send: one user message of plain text, no
+	 * tools. Anything else (a conversation, an image message, a tool call) is refused with a
+	 * final 422, which `ProviderException::is_retryable()` does not accept, rather than being
+	 * quietly flattened into something the caller did not ask for.
+	 *
+	 * @since NEXT_VERSION
 	 * @param CompletionRequest $request The completion request.
 	 * @return CompletionResponse
-	 * @throws ProviderException Always.
+	 * @throws ProviderException When the request is not a one-shot text prompt, or the call fails.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
-		throw new ProviderException(
-			__( 'The WordPress AI Client cannot write text in this version of Plume.', 'plume' ),
-			$this->get_slug(),
-			422,
-			[],
-			null,
-			'ai_client_unavailable'
+		$message = $request->messages[0] ?? null;
+
+		if (
+			[] !== $request->tools
+			|| $request->force_tool_use
+			|| 1 !== count( $request->messages )
+			|| ! is_array( $message )
+			|| 'user' !== ( $message['role'] ?? '' )
+			|| ! is_string( $message['content'] ?? null )
+		) {
+			throw new ProviderException(
+				__( 'The WordPress AI Client can only write one-off text in this version of Plume.', 'plume' ),
+				$this->get_slug(),
+				422,
+				[],
+				null,
+				'ai_client_unsupported'
+			);
+		}
+
+		$result = Client::generate_text(
+			$message['content'],
+			$request->system,
+			$request->temperature,
+			$request->max_tokens,
+			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
+			$request->model
 		);
+
+		return ResultMapper::text_response( $result );
 	}
-	// phpcs:enable Squiz.Commenting.FunctionComment.InvalidNoReturn
 
 	/**
-	 * Falls back to a normal completion, which refuses.
+	 * Falls back to a normal completion, so a stream arrives as one piece.
 	 *
 	 * @since 2.4.0
 	 * @param CompletionRequest  $request  The completion request.
 	 * @param callable           $on_event Receives each StreamEvent.
 	 * @param StreamControl|null $control  Stop signal and tick hook.
 	 * @return CompletionResponse
-	 * @throws ProviderException Always, through do_complete().
+	 * @throws ProviderException When the completion fails.
 	 */
-	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Signature required by abstract parent; complete() throws before control is relevant.
+	protected function do_stream( CompletionRequest $request, callable $on_event, ?StreamControl $control ): CompletionResponse { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Signature required by abstract parent; the stream arrives as one piece, so there is nothing to stop.
 		return $this->stream_via_complete( $request, $on_event );
 	}
 

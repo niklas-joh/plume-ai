@@ -613,12 +613,12 @@ class ProviderFactoryTest extends TestCase {
         $this->assertSame( 1, $factory->probes );
     }
 
-    /** IB11: only images are served, so anything else is a no and never asks core. */
-    public function test_a_capability_other_than_image_is_never_available(): void {
+    /** IB11: only images and text are served, so anything else is a no and never asks core. */
+    public function test_a_capability_other_than_image_or_text_is_never_available(): void {
         $store   = [];
         $factory = $this->make_probe_factory( true, 'auto', $store );
 
-        $this->assertFalse( $factory->ask( 'text' ) );
+        $this->assertFalse( $factory->ask( 'video' ) );
         $this->assertSame( 0, $factory->probes );
         $this->assertSame( [], $store );
     }
@@ -774,5 +774,166 @@ class ProviderFactoryTest extends TestCase {
         foreach ( $slugs as $slug ) {
             $this->assertContains( $slug, ProviderFactory::NATIVE_PROVIDERS );
         }
+    }
+
+    /**
+     * A factory for the text route, with only the two questions to core answered by the test.
+     *
+     * Every routing row runs as in production. The kept answer is an option store the test can
+     * read back, and the real option writer is stubbed to record the autoload flag.
+     *
+     * @param string[]             $keys    Providers the site has its own key for.
+     * @param string               $tier    Site tier.
+     * @param string               $default Stored plume_default_provider.
+     * @param array<string, mixed> &$store  Options written during the test.
+     * @param bool                 $text    What core says about text.
+     * @param bool                 $image   What core says about images.
+     * @param string               $route   Stored plume_text_route.
+     * @param bool                 $present Whether core has an AI Client at all.
+     * @return ProviderFactory&object{probes: int}
+     */
+    private function make_text_factory( array $keys, string $tier, string $default, array &$store, bool $text = true, bool $image = false, string $route = 'auto', bool $present = true ): ProviderFactory {
+        Functions\when( '__' )->returnArg();
+        Functions\when( 'get_option' )->alias(
+            static function ( string $k, $d = null ) use ( $tier, $default, $route, &$store ) {
+                return match ( $k ) {
+                    'plume_default_provider' => $default,
+                    'plume_site_tier'        => $tier,
+                    'plume_text_route'       => $route,
+                    default                  => $store[ $k ]['value'] ?? ( is_array( $d ) ? $d : '' ),
+                };
+            }
+        );
+        Functions\when( 'update_option' )->alias(
+            static function ( string $k, $value, $autoload = null ) use ( &$store ): bool {
+                $store[ $k ] = [
+                    'value'    => $value,
+                    'autoload' => $autoload,
+                ];
+                return true;
+            }
+        );
+        Functions\when( 'get_transient' )->justReturn(
+            [
+                'enabled_providers' => [ 'claude', 'openai', 'gemini' ],
+                'models'            => [],
+                'default_models'    => [],
+            ]
+        );
+
+        return new class( $this->make_settings_double( $keys ), $text, $image, $present ) extends ProviderFactory {
+            public int $probes = 0;
+            public function __construct( ProviderSettings $settings, private bool $text, private bool $image, private bool $present ) {
+                parent::__construct( $settings );
+            }
+            public function ai_client_present(): bool {
+                return $this->present;
+            }
+            protected function probe_ai_client_text(): bool {
+                ++$this->probes;
+                return $this->text;
+            }
+            protected function probe_ai_client_image(): bool {
+                return $this->image;
+            }
+        };
+    }
+
+    /** TX1: a site with nothing of Plume's and a text-capable AI Client writes through it, even when images are not served. */
+    public function test_text_takes_the_ai_client_when_the_site_has_nothing_of_plumes(): void {
+        $store    = [];
+        $provider = $this->make_text_factory( [], 'pro_byok', 'claude', $store )->make_default();
+
+        $this->assertInstanceOf( WordPressAiProvider::class, $provider );
+    }
+
+    /** TX2: the kill switch, and any value that is not exactly `auto`, keeps text native. */
+    public function test_text_stays_native_unless_the_route_is_auto(): void {
+        foreach ( [ 'native', 'off', '' ] as $route ) {
+            $store = [];
+            $this->assertInstanceOf(
+                ClaudeProvider::class,
+                $this->make_text_factory( [], 'pro_byok', 'claude', $store, true, false, $route )->make_default(),
+                "route '{$route}'"
+            );
+        }
+    }
+
+    /** TX3: a metered plan is never diverted off the billed path, even when the AI Client could serve it. */
+    public function test_text_on_the_managed_route_stays_native_when_the_ai_client_is_available(): void {
+        foreach ( [ 'free', 'pro_managed' ] as $tier ) {
+            $store    = [];
+            $factory  = $this->make_text_factory( [], $tier, 'claude', $store );
+            $provider = $factory->make_default();
+
+            $this->assertInstanceOf( ClaudeProvider::class, $provider, $tier );
+            $this->assertSame( 0, $factory->probes, 'a managed site never pays for the probe' );
+        }
+    }
+
+    /** TX4: an own key for the requested provider wins. */
+    public function test_text_with_an_own_key_stays_native(): void {
+        $store = [];
+        $this->assertInstanceOf( ClaudeProvider::class, $this->make_text_factory( [ 'claude' ], 'pro_byok', 'claude', $store )->make_default() );
+    }
+
+    /** TX5: an own key for a different provider still keeps prompts off the AI Client. */
+    public function test_text_with_an_own_key_for_another_provider_stays_native(): void {
+        $store   = [];
+        $factory = $this->make_text_factory( [ 'openai' ], 'pro_byok', 'claude', $store );
+
+        $this->assertNotInstanceOf( WordPressAiProvider::class, $factory->make_default() );
+        $this->assertSame( 0, $factory->probes );
+    }
+
+    /** TX6: Ollama stays native, and an unknown slug still fails closed in make(). */
+    public function test_text_for_ollama_and_unknown_slugs_never_reaches_the_ai_client(): void {
+        $store = [];
+        $this->assertInstanceOf( OllamaProvider::class, $this->make_text_factory( [], 'pro_byok', 'ollama', $store )->make_default() );
+
+        $this->expectException( \InvalidArgumentException::class );
+        $this->make_text_factory( [], 'pro_byok', 'banana', $store )->make_default();
+    }
+
+    /** TX7: when the AI Client cannot write text, the site keeps today's behaviour. */
+    public function test_text_stays_native_when_the_ai_client_cannot_write_text(): void {
+        $store = [];
+        $this->assertNotInstanceOf( WordPressAiProvider::class, $this->make_text_factory( [], 'pro_byok', 'claude', $store, false, true )->make_default() );
+    }
+
+    /** TX8: the answer is kept for five minutes, without autoload, and a 6.9 site never asks or writes. */
+    public function test_the_text_answer_is_kept_and_a_site_without_the_ai_client_never_asks(): void {
+        $store   = [];
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store );
+        $factory->make_default();
+        $factory->make_default();
+
+        $this->assertSame( 1, $factory->probes );
+        $this->assertTrue( $store['plume_wp_ai_text_available']['value']['ok'] );
+        $this->assertFalse( $store['plume_wp_ai_text_available']['autoload'] );
+
+        $store   = [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() - 301, 'ok' => true ] ] ];
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, false );
+        $factory->make_default();
+        $this->assertSame( 1, $factory->probes, 'an answer older than five minutes is asked again' );
+        $this->assertFalse( $store['plume_wp_ai_text_available']['value']['ok'] );
+
+        $store   = [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() + 3600, 'ok' => true ] ] ];
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, false );
+        $factory->make_default();
+        $this->assertSame( 1, $factory->probes, 'an answer from the future is not believed' );
+
+        $store   = [];
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, true, true, 'auto', false );
+        $factory->make_default();
+        $this->assertSame( 0, $factory->probes );
+        $this->assertSame( [], $store );
+    }
+
+    /** TX9: the chat route cannot reach the AI Client, whatever it is asked for. */
+    public function test_make_still_refuses_the_ai_client_slug_for_text(): void {
+        $store = [];
+        $this->expectException( \InvalidArgumentException::class );
+        $this->make_text_factory( [], 'pro_byok', 'claude', $store )->make( ProviderFactory::AI_CLIENT_SLUG );
     }
 }

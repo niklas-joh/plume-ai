@@ -61,7 +61,9 @@ export function useConnectors() {
  * The sentence shown under a provider's key field when WordPress also has it.
  *
  * Says only what is true on every site: an OpenAI or Google connection serves
- * images when the Image Provider is Automatic, and Plume uses it for nothing else.
+ * images when the Image Provider is Automatic, and every connection can write
+ * text, but only on a site with no API key of its own and no Plume service, so the
+ * line says that condition rather than promising it. Chat uses none of them.
  * It does not say the key above is needed, because a site on the Plume service
  * has none. The answer can be up to a minute old, so it does not say "now". The
  * server only says where a key lives when it is the server's own, so that is all
@@ -81,7 +83,7 @@ export function connectorLine( slug, state ) {
 		? sprintf(
 				/* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(
-					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat.',
+					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes through it on a site that has no API key and does not use the Plume service. It is not used for chat.',
 					'plume'
 				),
 				name
@@ -89,7 +91,7 @@ export function connectorLine( slug, state ) {
 		: sprintf(
 				/* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
 				__(
-					'%s is also connected in WordPress. Plume does not use it.',
+					'%s is also connected in WordPress. Plume writes through it on a site that has no API key and does not use the Plume service. It is not used for images or chat.',
 					'plume'
 				),
 				name

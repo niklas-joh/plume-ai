@@ -33,12 +33,91 @@ final class ProviderBuilderDouble {
 	/** @var mixed What generate_image_result() answers with. */
 	public static $answer = null;
 
+	public static bool $text_supported = true;
+
+	/** @var mixed What generate_text_result() answers with, or a Throwable it raises. */
+	public static $text_answer = null;
+
+	/** @var array<string, mixed> What the text builder was told, by builder method. */
+	public static array $text_calls = [];
+
+	/** @var int How many text prompts were started. */
+	public static int $text_prompts = 0;
+
 	public function is_supported_for_image_generation(): bool {
 		return self::$supported;
 	}
 
 	public function generate_image_result() {
 		return self::$answer;
+	}
+
+	public function is_supported_for_text_generation(): bool {
+		return self::$text_supported;
+	}
+
+	public function using_system_instruction( string $system ): self {
+		self::$text_calls['system'] = $system;
+		return $this;
+	}
+
+	public function using_temperature( float $temperature ): self {
+		self::$text_calls['temperature'] = $temperature;
+		return $this;
+	}
+
+	public function using_max_tokens( int $max_tokens ): self {
+		self::$text_calls['max_tokens'] = $max_tokens;
+		return $this;
+	}
+
+	public function using_model_preference( ...$models ): self {
+		self::$text_calls['model'] = $models;
+		return $this;
+	}
+
+	public function generate_text_result() {
+		if ( self::$text_answer instanceof \Throwable ) {
+			throw self::$text_answer;
+		}
+		return self::$text_answer;
+	}
+}
+
+/** Shaped like a GenerativeAiResult that carries text, token usage and a model. */
+final class ProviderTextResultDouble {
+
+	public function __construct( private string $text, private string $model_id = 'claude-sonnet-4', private int $in = 12, private int $out = 34, private ?\Throwable $raises = null ) {}
+
+	public function toText(): string {
+		if ( null !== $this->raises ) {
+			throw $this->raises;
+		}
+		return $this->text;
+	}
+
+	public function getTokenUsage(): object {
+		return new class( $this->in, $this->out ) {
+			public function __construct( private int $in, private int $out ) {}
+
+			public function getPromptTokens(): int {
+				return $this->in;
+			}
+
+			public function getCompletionTokens(): int {
+				return $this->out;
+			}
+		};
+	}
+
+	public function getModelMetadata(): object {
+		return new class( $this->model_id ) {
+			public function __construct( private string $id ) {}
+
+			public function getId(): string {
+				return $this->id;
+			}
+		};
 	}
 }
 
@@ -88,13 +167,23 @@ class WordPressAiProviderTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 
-		ProviderBuilderDouble::$supported = true;
-		ProviderBuilderDouble::$answer    = null;
+		ProviderBuilderDouble::$supported      = true;
+		ProviderBuilderDouble::$answer         = null;
+		ProviderBuilderDouble::$text_supported = true;
+		ProviderBuilderDouble::$text_answer    = null;
+		ProviderBuilderDouble::$text_calls     = [];
+		ProviderBuilderDouble::$text_prompts   = 0;
 
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( 'is_wp_error' )->alias( static fn( $thing ) => $thing instanceof \WP_Error );
-		Functions\when( 'wp_ai_client_prompt' )->alias( static fn( $prompt = null ) => new ProviderBuilderDouble() );
+		Functions\when( 'wp_ai_client_prompt' )->alias(
+			static function ( $prompt = null ) {
+				ProviderBuilderDouble::$text_calls['prompt'] = $prompt;
+				++ProviderBuilderDouble::$text_prompts;
+				return new ProviderBuilderDouble();
+			}
+		);
 	}
 
 	protected function tearDown(): void {
@@ -148,20 +237,141 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $this->reported( $provider, 'telemetry_route' ) );
 	}
 
-	/** `complete()` and `stream()` retry on status alone, so a 429 or 5xx here would be re-sent. */
-	public function test_text_is_refused_and_is_not_retried(): void {
-		$provider = new WordPressAiProvider();
-		$request  = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hello' ] ], '', '', 0.7, 2048, [ 'feature' => 'chat' ] );
+	private function one_shot( string $content = 'Write a post.', string $system = 'You are an editor.', int $timeout = 90 ): CompletionRequest {
+		return new CompletionRequest( [ [ 'role' => 'user', 'content' => $content ] ], $system, '', 0.4, 1500, [ 'feature' => 'generator' ], [], false, $timeout );
+	}
 
-		foreach ( [
-			$this->refusal( fn() => $provider->complete( $request ) ),
-			$this->refusal( fn() => $provider->stream( $request, static function (): void {} ) ),
-		] as $refusal ) {
-			$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
-			$this->assertSame( 422, $refusal['status'] );
-			$this->assertFalse( $refusal['retryable'] );
-			$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $refusal['provider'] );
+	/** TP1: one user message becomes core's prompt, and the answer carries text, tokens and the model that ran. */
+	public function test_a_one_shot_prompt_is_written_through_the_ai_client(): void {
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Hello.', 'claude-sonnet-4', 12, 34 );
+
+		$response = ( new WordPressAiProvider() )->complete( $this->one_shot() );
+
+		$this->assertSame( 'Hello.', $response->content );
+		$this->assertSame( 'claude-sonnet-4', $response->model );
+		$this->assertSame( 12, $response->prompt_tokens );
+		$this->assertSame( 34, $response->completion_tokens );
+		$this->assertSame( 0, $response->credits_charged );
+		$this->assertSame( 'Write a post.', ProviderBuilderDouble::$text_calls['prompt'] );
+		$this->assertSame( 'You are an editor.', ProviderBuilderDouble::$text_calls['system'] );
+		$this->assertSame( 0.4, ProviderBuilderDouble::$text_calls['temperature'] );
+		$this->assertSame( 1500, ProviderBuilderDouble::$text_calls['max_tokens'] );
+		$this->assertArrayNotHasKey( 'model', ProviderBuilderDouble::$text_calls, 'an empty model is left to core' );
+	}
+
+	/** TP2: an empty system prompt is not sent, and a stream arrives as one piece. */
+	public function test_an_empty_system_prompt_is_left_out_and_a_stream_is_one_piece(): void {
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Whole.' );
+		$events                             = [];
+
+		$response = ( new WordPressAiProvider() )->stream(
+			$this->one_shot( 'Hi', '' ),
+			static function ( $event ) use ( &$events ): void {
+				$events[] = $event;
+			}
+		);
+
+		$this->assertSame( 'Whole.', $response->content );
+		$this->assertArrayNotHasKey( 'system', ProviderBuilderDouble::$text_calls );
+		$this->assertNotSame( [], $events );
+	}
+
+	/** TP3: the request timeout reaches core through its own filter, and the filter does not outlive the call. */
+	public function test_the_request_timeout_is_given_to_core_for_the_call_only(): void {
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'ok' );
+		Monkey\Filters\expectAdded( 'wp_ai_client_default_request_timeout' )->once();
+		Functions\expect( 'remove_filter' )->once()->with( 'wp_ai_client_default_request_timeout', \Mockery::type( 'Closure' ), PHP_INT_MAX );
+
+		( new WordPressAiProvider() )->complete( $this->one_shot() );
+	}
+
+	/** TP4: anything that is not one plain user message is refused, final, and never sent to core. */
+	public function test_requests_the_route_cannot_serve_are_refused_before_any_call(): void {
+		$user    = [ 'role' => 'user', 'content' => 'hello' ];
+		$cases   = [
+			'conversation' => new CompletionRequest( [ $user, [ 'role' => 'assistant', 'content' => 'hi' ], $user ] ),
+			'image block'  => new CompletionRequest( [ [ 'role' => 'user', 'content' => [ [ 'type' => 'text', 'text' => 'x' ] ] ] ] ),
+			'wrong role'   => new CompletionRequest( [ [ 'role' => 'assistant', 'content' => 'hi' ] ] ),
+			'no messages'  => new CompletionRequest( [] ),
+			'tools'        => new CompletionRequest( [ $user ], '', '', 0.7, 2048, [], [ [ 'name' => 'x' ] ] ),
+			'forced tool'  => new CompletionRequest( [ $user ], '', '', 0.7, 2048, [], [], true ),
+		];
+
+		foreach ( $cases as $name => $request ) {
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $request ) );
+
+			$this->assertSame( 'ai_client_unsupported', $refusal['code'], $name );
+			$this->assertSame( 422, $refusal['status'], $name );
+			$this->assertFalse( $refusal['retryable'], $name );
 		}
+
+		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
+	}
+
+	/** TP5: a stale yes in the factory cannot reach a paid call, because the client asks again. */
+	public function test_text_is_refused_when_core_cannot_write_it(): void {
+		ProviderBuilderDouble::$text_supported = false;
+
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+
+		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
+		$this->assertSame( 422, $refusal['status'] );
+		$this->assertFalse( $refusal['retryable'] );
+	}
+
+	/** TP6: core's errors become Plume's sentences, a timeout is never re-sent, and core's message never passes on. */
+	public function test_core_errors_are_mapped_and_a_network_failure_is_final(): void {
+		$cases = [
+			'network'   => [ 'prompt_network_error', 503, 'http_request_failed', 0, false, 'The AI service could not be reached. Please try again.' ],
+			'prevented' => [ 'prompt_prevented', 503, 'provider_unavailable', 403, false, 'AI features are switched off on this site.' ],
+			'refused'   => [ 'prompt_client_error', 401, 'prompt_client_error', 401, false, 'The AI could not write this text. Please try again.' ],
+			'strange'   => [ 'sk-live-secret', 400, 'prompt_builder_error', 400, false, 'The AI could not write this text. Please try again.' ],
+		];
+
+		foreach ( $cases as $name => [ $core_code, $core_status, $code, $status, $retryable, $message ] ) {
+			ProviderBuilderDouble::$text_answer = new \WP_Error( $core_code, 'Model gpt-x at https://internal.example said: <prompt text>', [ 'status' => $core_status ] );
+
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+
+			$this->assertSame( $code, $refusal['code'], $name );
+			$this->assertSame( $status, $refusal['status'], $name );
+			$this->assertSame( $message, $refusal['message'], $name );
+			$this->assertSame( $retryable, $refusal['retryable'], $name );
+		}
+	}
+
+	/** TP7: anything unreadable is final, so a provider that may already have charged is never asked again. */
+	public function test_a_malformed_or_unreadable_answer_is_final(): void {
+		$answers = [
+			'an Error from the builder'  => new \TypeError( 'boom' ),
+			'not an object'              => 'plain string',
+			'no toText'                  => new \stdClass(),
+			'toText throws'              => new ProviderTextResultDouble( '', 'm', 1, 1, new \RuntimeException( 'No text content found in first candidate' ) ),
+			'over the cap'               => new ProviderTextResultDouble( str_repeat( 'a', \Plume\Providers\WordPressAi\ResultMapper::MAX_TEXT_BYTES + 1 ) ),
+		];
+
+		foreach ( $answers as $name => $answer ) {
+			ProviderBuilderDouble::$text_answer = $answer;
+
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+
+			$this->assertSame( 'invalid_response', $refusal['code'], $name );
+			$this->assertSame( 0, $refusal['status'], $name );
+			$this->assertFalse( $refusal['retryable'], $name );
+		}
+	}
+
+	/** TP8: the text is handed over as written, so callers sanitise it exactly as for the native providers; a bad model id and bad token counts are dropped. */
+	public function test_text_is_returned_unaltered_and_odd_metadata_is_tamed(): void {
+		$html = '<script>alert(1)</script>{"prompt": "x", broken';
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( $html, 'acme prod/<b>', -5, 7 );
+
+		$response = ( new WordPressAiProvider() )->complete( $this->one_shot() );
+
+		$this->assertSame( $html, $response->content );
+		$this->assertSame( '', $response->model );
+		$this->assertSame( 0, $response->prompt_tokens );
+		$this->assertSame( 7, $response->completion_tokens );
 	}
 
 	public function test_an_image_is_generated_and_the_model_that_ran_is_reported(): void {

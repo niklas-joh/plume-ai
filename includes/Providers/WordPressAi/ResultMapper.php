@@ -1,6 +1,6 @@
 <?php
 /**
- * Turns a WordPress AI Client result into Plume's own image value object.
+ * Turns a WordPress AI Client result into Plume's own image and text value objects.
  *
  * @package Plume
  */
@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\CompletionResponse;
 use Plume\Providers\GeneratedImage;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
@@ -81,6 +82,91 @@ final class ResultMapper {
 		}
 
 		return self::to_generated_image( reset( $files ) );
+	}
+
+	/**
+	 * Largest text accepted from the AI Client, in bytes.
+	 *
+	 * The caller's token limit already bounds a well behaved provider. This bounds a
+	 * provider plugin that ignores it, because the text is stored and displayed. Over the
+	 * limit fails rather than truncates, since a cut-off post would be saved as a draft.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const MAX_TEXT_BYTES = 1024 * 1024;
+
+	/**
+	 * Map a text result to a CompletionResponse.
+	 *
+	 * The text is returned as the provider wrote it. Callers already sanitise model output
+	 * before it is saved or shown, exactly as for the native providers, and altering it here
+	 * would make the two routes disagree. The model id is kept only when it has the shape of
+	 * one, because it is shown to the owner and sent in usage events.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return CompletionResponse
+	 * @throws ProviderException When the result carries no text, or too much.
+	 */
+	public static function text_response( object $result ): CompletionResponse {
+		try {
+			if ( ! method_exists( $result, 'toText' ) ) {
+				throw self::invalid_response( 'The WordPress AI Client returned a result Plume does not recognise' );
+			}
+
+			$text = $result->toText();
+
+			if ( ! is_string( $text ) ) {
+				throw self::invalid_response( __( 'The AI did not return any text. Please try again.', 'plume' ) );
+			}
+
+			if ( strlen( $text ) > self::MAX_TEXT_BYTES ) {
+				throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
+			}
+
+			[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
+			$model                                  = self::model_id( $result );
+
+			return new CompletionResponse(
+				content:           $text,
+				model:             1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/', $model ) ? $model : '',
+				prompt_tokens:     $prompt_tokens,
+				completion_tokens: $completion_tokens,
+			);
+		} catch ( ProviderException $e ) {
+			throw $e;
+		} catch ( \Throwable ) {
+			// `toText()` throws when there is no content text. Status 0: never re-sent.
+			throw self::invalid_response( __( 'The AI did not return any text. Please try again.', 'plume' ) );
+		}
+	}
+
+	/**
+	 * Read the token counts off a result, as two non-negative integers.
+	 *
+	 * Missing or malformed usage is 0 and 0: a count must never fail text that was written and paid for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return array{0: int, 1: int} Prompt tokens and completion tokens.
+	 */
+	private static function token_counts( object $result ): array {
+		try {
+			if ( ! method_exists( $result, 'getTokenUsage' ) ) {
+				return [ 0, 0 ];
+			}
+
+			$usage = $result->getTokenUsage();
+
+			if ( ! is_object( $usage ) || ! method_exists( $usage, 'getPromptTokens' ) || ! method_exists( $usage, 'getCompletionTokens' ) ) {
+				return [ 0, 0 ];
+			}
+
+			return [ max( 0, (int) $usage->getPromptTokens() ), max( 0, (int) $usage->getCompletionTokens() ) ];
+		} catch ( \Throwable ) {
+			return [ 0, 0 ];
+		}
 	}
 
 	/**

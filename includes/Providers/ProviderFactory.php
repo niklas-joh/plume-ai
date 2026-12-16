@@ -67,6 +67,29 @@ class ProviderFactory {
 	private const AI_CLIENT_IMAGE_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
+	 * Option holding whether the AI Client can write text: `at` (Unix time) and `ok` (bool).
+	 *
+	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options but not
+	 * `_transient_plume_*` rows, and that file is on the Merge Gate's sensitive list, so a new
+	 * transient would make this change T2. Written without autoload.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const AI_CLIENT_TEXT_OPTION = 'plume_wp_ai_text_available';
+
+	/**
+	 * Option that switches the text route off. `auto` (also what an unset option means) lets a
+	 * site with no Plume key or plan write through a provider connected in WordPress. Any other
+	 * value, `native` by convention, keeps text on Plume's own providers. There is no screen for
+	 * it: it is the kill switch, set with `wp option update plume_text_route native`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const TEXT_ROUTE_OPTION = 'plume_text_route';
+
+	/**
 	 * Provider slugs this factory can build natively, and the intended source of
 	 * truth for the REST argument schemas that accept a provider slug, which are
 	 * added in a follow-up PR rather than here.
@@ -142,6 +165,7 @@ class ProviderFactory {
 	 *
 	 * @since 1.0.0
 	 * @since 2.1.0 Resolves a managed-disabled default at runtime.
+	 * @since NEXT_VERSION Can return the WordPress AI Client provider (see use_ai_client_for_text()).
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'provider_key_missing' when the site has its own
 	 *                           key for some provider but none for the stored default,
@@ -151,6 +175,12 @@ class ProviderFactory {
 		$tier      = TierManager::get_user_tier();
 		$requested = (string) get_option( 'plume_default_provider', 'claude' );
 		$requested = '' !== $requested ? $requested : 'claude';
+
+		// Before the missing-key throw below, which fires first on exactly the keyless sites
+		// this route is for.
+		if ( $this->use_ai_client_for_text( $requested, $tier ) ) {
+			return $this->make_ai_client_provider( 'text' );
+		}
 
 		if ( $this->missing_key_for( $requested, $tier ) ) {
 			// The message is plain translated text, surfaced through JSON REST responses, not HTML.
@@ -167,6 +197,39 @@ class ProviderFactory {
 		}
 
 		return $this->make( $this->resolve_text_slug( $requested, $tier ) );
+	}
+
+	/**
+	 * Whether this text request should be written through the WordPress AI Client.
+	 *
+	 * Only a site that has nothing of Plume's to use and has connected a provider in WordPress
+	 * gets there. First match wins:
+	 *
+	 * 1. `PLUME_FORCE_LOCAL_KEY_STORAGE` is defined: native, as for images.
+	 * 2. The text route option is not `auto`: native. This is the kill switch.
+	 * 3. The requested slug is not claude, openai or gemini: native. An allow-list, so Ollama and
+	 *    any stored garbage stay on `make()`, where an unknown slug still throws.
+	 * 4. The request is on the managed route: native, so a metered plan is never taken off the
+	 *    billed path.
+	 * 5. The site has an own key for any provider: native. Not only for the requested one, because
+	 *    `resolve_text_slug()` documents that an own-key site is told which key is missing and is
+	 *    never silently given another provider, and prompts must not change destination either.
+	 * 6. The AI Client cannot write text right now: native.
+	 *
+	 * Chat never asks: it uses `make()`, which cannot return the AI Client provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $requested Requested provider slug, never empty.
+	 * @param string $tier      Site tier slug.
+	 * @return bool
+	 */
+	protected function use_ai_client_for_text( string $requested, string $tier ): bool {
+		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
+			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
+			&& in_array( $requested, self::PROXY_CAPABLE, true )
+			&& ! $this->is_managed_route( $requested, $tier )
+			&& ! $this->settings->has_any_key()
+			&& $this->ai_client_available( 'text' );
 	}
 
 	/**
@@ -251,30 +314,33 @@ class ProviderFactory {
 	/**
 	 * Whether the WordPress AI Client can serve a given capability on this site.
 	 *
-	 * Only `'image'` can be served: the AI Client provider is images only, so any other
-	 * capability answers `false`. This is the one switch for the route. `resolve_image_slug()`
-	 * asks it to decide what "Automatic" means, and `make_ai_client_provider()` asks it
-	 * again before building the provider, so a stored `wp_ai` cannot bypass it.
+	 * `'image'` and `'text'` can be served, anything else answers `false`. This is the one switch
+	 * for each route. `resolve_image_slug()` and `use_ai_client_for_text()` ask it to decide what
+	 * they mean, and `make_ai_client_provider()` asks it again before building the provider, so a
+	 * stored `wp_ai` cannot bypass it.
 	 *
-	 * **The answer is kept in a transient for five minutes, and that is the point of it.**
-	 * `Client::is_available()` ends in core's model directory, which for an API based
-	 * provider sends a model-list request to the provider the site connected, cached
-	 * only in the object cache. Without a persistent object cache that cache lives for
-	 * one request, so an uncached check can cost a provider round trip (a few seconds)
-	 * on every admin screen that resolves the image route. Both answers are kept, so an
-	 * owner who has just connected a provider can wait up to five minutes for "Automatic"
-	 * to start using it, and meanwhile keeps the Gemini route it had before.
-	 * `Client::generate_image()` still asks the uncached question itself, so a stale yes
-	 * can never reach a paid call.
+	 * **Each answer is kept for five minutes, and that is the point of it.** The check ends in
+	 * core's model directory, which for an API based provider sends a model-list request to the
+	 * provider the site connected, cached only in the object cache. Without a persistent object
+	 * cache that cache lives for one request, so an uncached check can cost a provider round trip
+	 * (a few seconds) on every screen that asks. Both answers are kept, so an owner who has just
+	 * connected a provider can wait up to five minutes for the route to start using it, and
+	 * meanwhile keeps the one it had before. `Client::generate_image()` and `generate_text()`
+	 * still ask the uncached question themselves, so a stale yes can never reach a paid call.
 	 *
 	 * `protected` so the test suite can subclass it and return `true` to exercise the
 	 * routing rows that need it, without a constructor change.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Answers for `'text'` too.
 	 * @param string $capability Capability to test: 'image' or 'text'.
 	 * @return bool
 	 */
 	protected function ai_client_available( string $capability ): bool {
+		if ( 'text' === $capability ) {
+			return $this->text_available_cached();
+		}
+
 		if ( 'image' !== $capability ) {
 			return false;
 		}
@@ -288,6 +354,46 @@ class ProviderFactory {
 		$available = $this->probe_ai_client_image();
 
 		set_transient( self::AI_CLIENT_IMAGE_TRANSIENT, $available ? '1' : '0', self::AI_CLIENT_IMAGE_TTL );
+
+		return $available;
+	}
+
+	/**
+	 * The kept answer to "can the AI Client write text", asking core when it is missing or old.
+	 *
+	 * Answers `false` without asking when core has no AI Client, so a 6.9 site never writes the
+	 * option.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	private function text_available_cached(): bool {
+		if ( ! $this->ai_client_present() ) {
+			return false;
+		}
+
+		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
+
+		if (
+			is_array( $kept )
+			&& isset( $kept['at'], $kept['ok'] )
+			&& is_int( $kept['at'] )
+			&& $kept['at'] <= time()
+			&& time() - $kept['at'] < self::AI_CLIENT_IMAGE_TTL
+		) {
+			return (bool) $kept['ok'];
+		}
+
+		$available = $this->probe_ai_client_text();
+
+		update_option(
+			self::AI_CLIENT_TEXT_OPTION,
+			[
+				'at' => time(),
+				'ok' => $available,
+			],
+			false
+		);
 
 		return $available;
 	}
@@ -321,13 +427,24 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Ask core, uncached, whether the AI Client can write text. See `probe_ai_client_image()`.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	protected function probe_ai_client_text(): bool {
+		return Client::is_text_available();
+	}
+
+	/**
 	 * Build the provider backed by the WordPress AI Client.
 	 *
-	 * Called only from `make_image_provider()`, never from `make()`, so the factory
-	 * stays closed against the slug.
+	 * Called only from `make_image_provider()` and `make_default()`, never from `make()`, so
+	 * the factory stays closed against the slug.
 	 *
-	 * **It asks `ai_client_available( 'image' )` itself and keeps refusing while that is
-	 * false.** `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be
+	 * **It asks `ai_client_available()` for the capability itself and keeps refusing while that
+	 * is false.** Text and image are separate questions: a site whose only provider writes text
+	 * and makes no images must still be given the provider for text. `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be
 	 * stored today (issue #1272), so without this guard a site with a provider plugin
 	 * installed would make live, billed calls through here as soon as the class existed.
 	 * Asking `ai_client_available()` rather than `Client::is_available()` is deliberate:
@@ -339,12 +456,14 @@ class ProviderFactory {
 	 * convenience.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Takes the capability.
+	 * @param string $capability 'image' or 'text'.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' while the AI Client
-	 *                           cannot serve an image.
+	 *                           cannot serve the capability.
 	 */
-	protected function make_ai_client_provider(): ProviderInterface {
-		if ( $this->ai_client_available( 'image' ) ) {
+	protected function make_ai_client_provider( string $capability = 'image' ): ProviderInterface {
+		if ( $this->ai_client_available( $capability ) ) {
 			return new WordPressAiProvider();
 		}
 

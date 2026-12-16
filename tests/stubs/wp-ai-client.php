@@ -83,6 +83,45 @@ class WP_AI_Client_Prompt_Builder {
 	public function generate_image_result() {}
 
 	/**
+	 * Whether this prompt can be served as a text generation request.
+	 *
+	 * Listed in core's `$support_check_methods` and documented there as `@method bool`
+	 * (WordPress 7.0, `class-wp-ai-client-prompt-builder.php`).
+	 */
+	public function is_supported_for_text_generation(): bool {}
+
+	/**
+	 * Set the system instruction. SDK: `PromptBuilder::usingSystemInstruction( string ): self`.
+	 *
+	 * @param string $system_instruction The system instruction.
+	 */
+	public function using_system_instruction( string $system_instruction ): self {}
+
+	/**
+	 * Set the temperature. SDK: `PromptBuilder::usingTemperature( float ): self`.
+	 *
+	 * @param float $temperature Sampling temperature.
+	 */
+	public function using_temperature( float $temperature ): self {}
+
+	/**
+	 * Set the most tokens to write. SDK: `PromptBuilder::usingMaxTokens( int ): self`.
+	 *
+	 * @param int $max_tokens Token limit.
+	 */
+	public function using_max_tokens( int $max_tokens ): self {}
+
+	/**
+	 * Run the prompt as a text generation request.
+	 *
+	 * Typed `mixed` for the same reason as `generate_image_result()`: it is reached through
+	 * `__call()`, which is where the `WP_Error` for a failure comes from.
+	 *
+	 * @return mixed
+	 */
+	public function generate_text_result() {}
+
+	/**
 	 * Proxy any other builder method through to the underlying SDK builder.
 	 *
 	 * Declared with no return type, matching core.

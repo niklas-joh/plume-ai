@@ -80,6 +80,32 @@ final class Client {
 	}
 
 	/**
+	 * Whether this site can write text through the AI Client right now.
+	 *
+	 * The same question as `is_available()`, asked for text: `is_supported_for_text_generation()`
+	 * is in the wrapper's list of support checks (`class-wp-ai-client-prompt-builder.php`), so it
+	 * skips any provider that is not configured and honours `wp_ai_client_prevent_prompt`. Text and
+	 * image support differ per provider (the Anthropic plugin writes text and makes no images),
+	 * so one answer cannot stand in for the other. It may cost a request to the provider, so the
+	 * factory keeps the answer, and `generate_text()` asks again before any paid call.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function is_text_available(): bool {
+		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+			return false;
+		}
+
+		try {
+			return (bool) wp_ai_client_prompt()->is_supported_for_text_generation();
+		} catch ( \Throwable ) {
+			// An availability check must answer, never raise.
+			return false;
+		}
+	}
+
+	/**
 	 * Whether core's registry says a provider is configured, by its connector id.
 	 *
 	 * This is `defaultRegistry()->isProviderConfigured()`, the same question core's own
@@ -186,6 +212,89 @@ final class Client {
 		return $result;
 	}
 
+	/**
+	 * Write text and hand back the AI Client's own result object.
+	 *
+	 * Takes plain values and never a `CompletionRequest`, like `generate_image()`. The caller
+	 * passes the result to `ResultMapper::text_response()`. Availability is asked again here, so a
+	 * stale cached yes in the factory can never reach a paid call.
+	 *
+	 * **The timeout is set through core's own filter.** Core reads
+	 * `wp_ai_client_default_request_timeout` when the builder is constructed (30 seconds unless
+	 * filtered), which is too short for a long post, and setting it on the builder would mean
+	 * naming an SDK class. The filter is added for the construction only and removed in `finally`,
+	 * at the latest priority so another plugin's filter cannot shorten it.
+	 *
+	 * The model is a preference, not a pin (see `generate_image()`), and an empty `$system`,
+	 * `$model` or a non-positive `$timeout` is left to core.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $prompt      The user prompt.
+	 * @param string $system      System instruction, or ''.
+	 * @param float  $temperature Sampling temperature.
+	 * @param int    $max_tokens  Most tokens to write.
+	 * @param int    $timeout     HTTP timeout in seconds, or 0 for core's default.
+	 * @param string $model       Preferred model id, or '' to let core choose.
+	 * @return object The AI Client's result.
+	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
+	 */
+	public static function generate_text( string $prompt, string $system, float $temperature, int $max_tokens, int $timeout, string $model = '' ): object {
+		if ( ! self::is_text_available() ) {
+			throw self::failure(
+				__( 'The WordPress AI Client is not available on this site.', 'plume' ),
+				'ai_client_unavailable',
+				422
+			);
+		}
+
+		$timeout_filter = static fn(): float => (float) $timeout;
+
+		try {
+			if ( $timeout > 0 ) {
+				add_filter( 'wp_ai_client_default_request_timeout', $timeout_filter, PHP_INT_MAX );
+			}
+
+			$builder = wp_ai_client_prompt( $prompt );
+
+			if ( '' !== $system ) {
+				$builder = $builder->using_system_instruction( $system );
+			}
+
+			if ( '' !== $model ) {
+				$builder = $builder->using_model_preference( $model );
+			}
+
+			$result = $builder
+				->using_temperature( $temperature )
+				->using_max_tokens( $max_tokens )
+				->generate_text_result();
+		} catch ( \Throwable ) {
+			// Core's wrapper catches `Exception`, so this is an `Error`: a broken integration,
+			// possibly after the provider answered and charged. Status 0 keeps it out of retries.
+			throw self::failure(
+				__( 'Plume could not read the answer from the AI service. Please try again.', 'plume' ),
+				'invalid_response',
+				0
+			);
+		} finally {
+			remove_filter( 'wp_ai_client_default_request_timeout', $timeout_filter, PHP_INT_MAX );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			throw self::from_wp_error( $result, 'text' );
+		}
+
+		if ( ! is_object( $result ) ) {
+			throw self::failure(
+				__( 'The AI did not return any text. Please try again.', 'plume' ),
+				'invalid_response',
+				0
+			);
+		}
+
+		return $result;
+	}
+
 	// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
 	/**
@@ -201,12 +310,15 @@ final class Client {
 	 * written for a developer and able to carry a model id, a URL or prompt text.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Takes the kind of request, so a text failure does not talk about images.
 	 * @param \WP_Error $error The error core returned.
+	 * @param string    $kind  'image' or 'text'.
 	 * @return ProviderException
 	 */
-	private static function from_wp_error( \WP_Error $error ): ProviderException {
+	private static function from_wp_error( \WP_Error $error, string $kind = 'image' ): ProviderException {
 		$code   = $error->get_error_code();
 		$status = self::status_from( $error->get_error_data() );
+		$text   = 'text' === $kind;
 
 		if ( 'prompt_prevented' === $code ) {
 			// Core sends 503, which `is_retryable()` counts as transient. It is the
@@ -221,14 +333,21 @@ final class Client {
 
 		if ( 'prompt_network_error' === $code ) {
 			return self::failure(
-				__( 'The AI image service could not be reached. Please try again.', 'plume' ),
+				$text
+					? __( 'The AI service could not be reached. Please try again.', 'plume' )
+					: __( 'The AI image service could not be reached. Please try again.', 'plume' ),
 				'http_request_failed',
-				$status
+				// A timeout is the common cause for a long post, and the provider may still be
+				// writing, or have charged. Core sends 503, which would be re-sent up to three
+				// times, so text is final. Images were never retried, so their status is kept.
+				$text ? 0 : $status
 			);
 		}
 
 		return self::failure(
-			__( 'The AI could not generate this image. Please try again.', 'plume' ),
+			$text
+				? __( 'The AI could not write this text. Please try again.', 'plume' )
+				: __( 'The AI could not generate this image. Please try again.', 'plume' ),
 			self::is_core_code( $code ) ? $code : 'prompt_builder_error',
 			$status
 		);

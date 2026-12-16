@@ -32,6 +32,12 @@ define( 'PLUME_BASENAME', plugin_basename( __FILE__ ) );
 define( 'PLUME_HTTP_TIMEOUT', 60 ); // Seconds — LLM calls can be slow.
 define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );
 
+// Action Scheduler runs Plume's background jobs (Runs\RunEngine). It must be loaded here, before
+// plugins_loaded; when WooCommerce or another plugin bundles a newer copy, the newest one loads.
+if ( file_exists( __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
+	require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
+}
+
 // Custom PSR-4 autoloader — retained as a safety net for environments where
 // the Composer vendor directory is absent (e.g. a manual plugin upload without
 // running `composer install`). Composer's autoloader above takes precedence

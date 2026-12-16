@@ -225,8 +225,8 @@ class SchemaTest extends TestCase {
      *
      * @since NEXT_VERSION
      */
-    public function test_the_usage_columns_are_defined_once_and_the_version_is_three(): void {
-        $this->assertSame( 3, Schema::DB_VERSION );
+    public function test_the_usage_columns_are_defined_once_and_the_version_is_four(): void {
+        $this->assertSame( 4, Schema::DB_VERSION );
         $this->assertSame( 3, Schema::USAGE_COLUMNS_VERSION );
         $this->assertSame(
             [ 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ],
@@ -246,12 +246,13 @@ class SchemaTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( 2 );
         Functions\when( 'get_transient' )->justReturn( false );
         Functions\when( 'delete_transient' )->justReturn( true );
-        Functions\expect( 'update_option' )->once()->with( Schema::VERSION_OPTION, 3 );
+        Functions\expect( 'update_option' )->once()->with( Schema::VERSION_OPTION, 4 );
 
         Schema::maybe_upgrade();
 
         $this->assertSame(
-            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ],
+            // Then one column of each run table, which shows dbDelta created it.
+            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged', 'status', 'status' ],
             $wpdb->looked_up
         );
     }
@@ -274,6 +275,27 @@ class SchemaTest extends TestCase {
 
         Schema::maybe_upgrade();
         $this->assertContains( $missing, $wpdb->looked_up );
+    }
+
+    /**
+     * The run tables are named once, so uninstall and drop_tables() cannot miss them, and a
+     * missing run table stops the version being recorded.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_the_run_tables_are_known_and_their_absence_blocks_the_version(): void {
+        global $wpdb;
+        $wpdb = $this->wpdb_with_meta_column( true, [ 'status' ] );
+        $this->in_context();
+        Functions\when( 'get_option' )->justReturn( 3 );
+        Functions\when( 'get_transient' )->justReturn( false );
+        Functions\expect( 'update_option' )->never();
+        Functions\expect( 'set_transient' )->once()->with( Schema::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+
+        $this->assertSame( 'wp_plume_runs', Schema::table( 'runs' ) );
+        $this->assertSame( 'wp_plume_proposals', Schema::table( 'proposals' ) );
+
+        Schema::maybe_upgrade();
     }
 
     public static function usage_columns(): array {

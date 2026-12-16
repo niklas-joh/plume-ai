@@ -26,10 +26,13 @@
 //   blob12  country      two capital letters from the Cloudflare edge for the calling server
 //                        (XX when Cloudflare does not know), '' when absent or malformed. For
 //                        reading only: nothing is decided by it. Never the IP address.
-//   blob13  lane         '' (interactive) | background. On a background row, double4 is the
-//                        credits charged from the background pool, and double5 and double6 are
-//                        the pool used after and the monthly pool amount, NOT the interactive
-//                        allowance.
+//   blob13  lane         '' (interactive) | background. On a background row that reached the
+//                        gate, double4 is the credits charged from the background pool, and
+//                        double5 and double6 are the pool used after and the monthly pool
+//                        amount, NOT the interactive allowance. Pre-gate refusals (400
+//                        background_run_required / background_feature_unsupported /
+//                        background_bad_request and the provider-not-Claude 503) leave
+//                        those three fields at 0 because no pool read occurred.
 //   double1 http_status
 //   double2 latency_ms
 //   double3 upstream_ms

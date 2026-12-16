@@ -1159,6 +1159,8 @@ async function prepareChat(
 	const bodyText = background
 		? await readBodyLimited( request, maxBodyBytes )
 		: await request.text();
+	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
+	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
 	if (
 		bodyText === null ||
 		new TextEncoder().encode( bodyText ).length > maxBodyBytes

@@ -378,7 +378,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 							'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.',
 							'plume'
 						) }{ ' ' }
-						{ connectors.url && (
+						{ /^https?:\/\//i.test( connectors.url ?? '' ) && (
 							<a href={ connectors.url }>
 								{ __( 'Open Connectors', 'plume' ) }
 							</a>

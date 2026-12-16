@@ -738,12 +738,12 @@ describe( 'ProvidersTab', () => {
 			} );
 			const text = lines().join( '\n' );
 			expect( text ).toContain(
-				'OpenAI is also connected in WordPress. Its key is saved in WordPress. Plume uses it for images when the Image Provider is Automatic. Writing and chat still use the key above.'
+				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat.'
 			);
 			expect( text ).toContain(
-				'Google is also connected in WordPress. Its key is set by the server.'
+				'Google Gemini is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat. Its key is set by the server.'
 			);
-			expect( text ).not.toContain( 'Anthropic' );
+			expect( text ).not.toContain( 'Claude (Anthropic) is also' );
 			expect( text ).toContain(
 				'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.'
 			);
@@ -764,8 +764,50 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'Anthropic is also connected in WordPress. Its key is saved in WordPress. Plume does not use it, so Claude still needs the key above.'
+				'Claude (Anthropic) is also connected in WordPress. Plume does not use it.'
 			);
+		} );
+
+		it( 'says a constant is set by the server', async () => {
+			apiFetch.mockResolvedValue( {
+				...CONNECTORS,
+				providers: {
+					...CONNECTORS.providers,
+					openai: { connected: true, source: 'constant' },
+				},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines().join( '\n' ) ).toContain(
+				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat. Its key is set by the server.'
+			);
+		} );
+
+		it( 'shows only the static sentence when nothing is connected', async () => {
+			apiFetch.mockResolvedValue( {
+				...CONNECTORS,
+				providers: {
+					claude: { connected: false, source: '' },
+					openai: { connected: false, source: '' },
+					gemini: { connected: false, source: '' },
+				},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines() ).toHaveLength( 1 );
+			expect( lines()[ 0 ] ).toContain( 'WordPress checks a key' );
+		} );
+
+		it( 'renders no link without a safe http or https address', async () => {
+			for ( const url of [ '', 'javascript:alert(1)' ] ) {
+				apiFetch.mockResolvedValue( { ...CONNECTORS, url } );
+
+				await renderTab( SETTINGS );
+
+				expect( container.querySelector( 'a' ) ).toBeNull();
+			}
 		} );
 
 		it( 'shows nothing on a site without the AI Client', async () => {

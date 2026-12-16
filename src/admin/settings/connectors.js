@@ -8,9 +8,9 @@ import { __, sprintf } from '@wordpress/i18n';
  * connector, so it is absent.
  */
 const CONNECTOR_NAMES = {
-	claude: 'Anthropic',
+	claude: 'Claude (Anthropic)',
 	openai: 'OpenAI',
-	gemini: 'Google',
+	gemini: 'Google Gemini',
 };
 
 /**
@@ -60,10 +60,12 @@ export function useConnectors() {
 /**
  * The sentence shown under a provider's key field when WordPress also has it.
  *
- * Says only what is true today: an OpenAI or Google connection serves images
- * when the Image Provider is Automatic, and nothing else, so writing and chat
- * still need the key above. The answer can be up to a minute old, so it does not
- * say "now".
+ * Says only what is true on every site: an OpenAI or Google connection serves
+ * images when the Image Provider is Automatic, and Plume uses it for nothing else.
+ * It does not say the key above is needed, because a site on the Plume service
+ * has none. The answer can be up to a minute old, so it does not say "now". The
+ * server only says where a key lives when it is the server's own, so that is all
+ * this mentions.
  *
  * @param {string}  slug  Plume provider slug: claude, openai or gemini.
  * @param {?Object} state `{ connected, source }` for that provider.
@@ -75,26 +77,25 @@ export function connectorLine( slug, state ) {
 	}
 
 	const name = CONNECTOR_NAMES[ slug ];
-	const where =
-		state.source === 'env' || state.source === 'constant'
-			? __( 'Its key is set by the server.', 'plume' )
-			: __( 'Its key is saved in WordPress.', 'plume' );
-
-	const use = IMAGE_PROVIDERS.includes( slug )
-		? __(
-				'Plume uses it for images when the Image Provider is Automatic. Writing and chat still use the key above.',
-				'plume'
+	const line = IMAGE_PROVIDERS.includes( slug )
+		? sprintf(
+				/* translators: %s: AI provider name, e.g. "OpenAI". */
+				__(
+					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic, and not for writing or chat.',
+					'plume'
+				),
+				name
 			)
-		: __(
-				'Plume does not use it, so Claude still needs the key above.',
-				'plume'
+		: sprintf(
+				/* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				__(
+					'%s is also connected in WordPress. Plume does not use it.',
+					'plume'
+				),
+				name
 			);
 
-	return sprintf(
-		/* translators: 1: provider name, e.g. "OpenAI". 2: where its key is kept. 3: what Plume uses it for. */
-		__( '%1$s is also connected in WordPress. %2$s %3$s', 'plume' ),
-		name,
-		where,
-		use
-	);
+	return state.source === 'env' || state.source === 'constant'
+		? `${ line } ${ __( 'Its key is set by the server.', 'plume' ) }`
+		: line;
 }

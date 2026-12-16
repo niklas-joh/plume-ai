@@ -62,7 +62,7 @@ final class Inbox {
 	 */
 	public static function can_see( array $proposal, int $user_id ): bool {
 		return \user_can( $user_id, 'edit_posts' )
-			&& ( $proposal['run_user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
+			&& ( (int) $proposal['run_user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
 	}
 
 	/**
@@ -79,7 +79,7 @@ final class Inbox {
 	 */
 	public static function can_see_run( array $run, int $user_id ): bool {
 		return \user_can( $user_id, 'edit_posts' )
-			&& ( $run['user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
+			&& ( (int) $run['user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
 	}
 
 	/**

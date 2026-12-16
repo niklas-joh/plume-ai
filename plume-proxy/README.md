@@ -100,6 +100,8 @@ This allows emergency pricing corrections without a wrangler deploy cycle.
 ```bash
 # Override a single model's weight (binding is USAGE_KV; shape: model_token_weight key)
 # --remote targets the deployed Worker's KV; Wrangler 4 defaults to local storage.
+# On the production Worker also add --preview false (see "Blocking a site"), because its
+# USAGE_KV binding has both an id and a preview_id. Use --env dev, without it, for the dev Worker.
 npx wrangler kv key put --binding=USAGE_KV "config:models" '{"model_token_weight":{"claude-opus-4-6":5}}' --remote
 ```
 
@@ -186,37 +188,50 @@ How it works:
   of the site URL), and none when the site sent `X-Plume-No-Stats: 1`.
 
 Run these from `plume-proxy/`. `--remote` is needed because Wrangler 4 defaults to local
-storage. The dev Worker has its own KV namespace, so repeat each command with `--env dev`.
+storage. The **production** namespace needs `--preview false` as well: the production
+`USAGE_KV` binding in `wrangler.toml` has both an `id` and a `preview_id`, so without the flag
+Wrangler refuses the command because it cannot tell which one you mean. The dev binding has only
+an `id`, so the dev commands use `--env dev` and no `--preview` flag.
 
 ```bash
 # 1. Read the current list (empty on first use).
-npx wrangler kv key get "config:blocklist" --binding USAGE_KV --remote > /tmp/blocklist.json
+npx wrangler kv key get "config:blocklist" --binding USAGE_KV --preview false --remote > /tmp/blocklist.json
 
 # 2a. Start a list.
-npx wrangler kv key put "config:blocklist" '{"domains":["secret-archive.ru"]}' --binding USAGE_KV --remote
+npx wrangler kv key put "config:blocklist" '{"domains":["secret-archive.ru"]}' --binding USAGE_KV --preview false --remote
 
 # 2b. Edit an existing list: change /tmp/blocklist.json, validate it, then put the whole file.
 jq -e '.domains | type == "array" and all(type == "string")' /tmp/blocklist.json   # must print true
-npx wrangler kv key put "config:blocklist" --path /tmp/blocklist.json --binding USAGE_KV --remote
+npx wrangler kv key put "config:blocklist" --path /tmp/blocklist.json --binding USAGE_KV --preview false --remote
 
 # 3. Unblock everything (to unblock one domain, put the list without it).
-npx wrangler kv key delete "config:blocklist" --binding USAGE_KV --remote
+npx wrangler kv key delete "config:blocklist" --binding USAGE_KV --preview false --remote
 ```
+
+For the dev Worker, use the same commands with `--env dev` in place of `--preview false`, for
+example `npx wrangler kv key get "config:blocklist" --binding USAGE_KV --env dev --remote`.
 
 > **`put` replaces the whole value.** Read the current list first and repeat every entry you want
 > to keep. Never paste a site record or a site token into the list. Keep the list short: it is parsed on every authenticated request.
 
-**Smoke test after every edit**, in each environment you changed. It needs a real challenge,
-because the challenge is checked before the list (fetching one costs no KV):
+**Smoke test after every edit**, in each environment you changed. The Worker checks the signed
+challenge before it reads the list, so a made-up challenge only ever answers
+`Invalid or expired challenge` and proves nothing about the list. Ask for a real challenge first
+(fetching one costs no KV), then register a blocked site with it:
 
 ```bash
-WORKER=https://plume-proxy-dev.plumewp.workers.dev
+WORKER=https://plume-proxy-dev.plumewp.workers.dev   # production: https://plume-proxy.plumewp.workers.dev
 TOKEN=$(curl -s "$WORKER/activation-challenge" | jq -r .challenge)
 curl -s -i -X POST "$WORKER/register" \
   -H 'Content-Type: application/json' \
   -d "{\"site_url\":\"https://secret-archive.ru\",\"challenge_token\":\"$TOKEN\"}"
 # expect HTTP 403 {"error":"Registration refused","reason":"site_blocked"}
 ```
+
+The same token can be used again for 5 minutes, so to check that a subdomain is also refused,
+repeat only the `curl` with a different `site_url` such as `https://www.secret-archive.ru`. Do not
+smoke test with a site that is not on the list: an unblocked site goes on to the real site check,
+and the Worker fetches it and may register it.
 
 Takes effect in about 60 seconds (the KV edge cache), and the key is harmless until a Worker with
 this code is deployed. Watch for `site_blocked` and `blocklist:` lines with

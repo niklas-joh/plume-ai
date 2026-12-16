@@ -510,7 +510,9 @@ describe( 'ProvidersTab', () => {
 				.closest( '.plume-field-input-group' )
 				.querySelector( 'button' );
 			expect( saveButton.disabled ).toBe( true );
-			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( apiFetch ).not.toHaveBeenCalledWith(
+				expect.objectContaining( { path: '/plume/v1/test-key' } )
+			);
 			expect( saveSettings ).not.toHaveBeenCalled();
 		} );
 	} );
@@ -603,7 +605,9 @@ describe( 'ProvidersTab', () => {
 			expect( saveSettings ).toHaveBeenCalledWith( {
 				api_keys: { openai: '' },
 			} );
-			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( apiFetch ).not.toHaveBeenCalledWith(
+				expect.objectContaining( { path: '/plume/v1/test-key' } )
+			);
 			expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
 			expect( removeButton( 'OpenAI' ) ).toBeNull();
 			const status = container.querySelector(
@@ -700,6 +704,88 @@ describe( 'ProvidersTab', () => {
 			expect( option( 'Default AI Provider', 'openai' ).disabled ).toBe(
 				true
 			);
+		} );
+	} );
+
+	describe( 'providers also connected in WordPress', () => {
+		const SETTINGS = { default_provider: 'claude', api_keys: NO_KEYS };
+		const CONNECTORS = {
+			present: true,
+			url: 'https://example.test/wp-admin/options-connectors.php',
+			providers: {
+				claude: { connected: false, source: '' },
+				openai: { connected: true, source: 'connectors' },
+				gemini: { connected: true, source: 'env' },
+			},
+		};
+
+		const lines = () =>
+			Array.from(
+				container.querySelectorAll( '.plume-key-status' )
+			).map( ( p ) => p.textContent );
+
+		beforeEach( () => {
+			apiFetch.mockReset();
+		} );
+
+		it( 'asks the connectors route and says what Plume uses each connection for', async () => {
+			apiFetch.mockResolvedValue( CONNECTORS );
+
+			await renderTab( SETTINGS );
+
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/settings/connectors',
+			} );
+			const text = lines().join( '\n' );
+			expect( text ).toContain(
+				'OpenAI is also connected in WordPress. Its key is saved in WordPress. Plume uses it for images when the Image Provider is Automatic. Writing and chat still use the key above.'
+			);
+			expect( text ).toContain(
+				'Google is also connected in WordPress. Its key is set by the server.'
+			);
+			expect( text ).not.toContain( 'Anthropic' );
+			expect( text ).toContain(
+				'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.'
+			);
+			expect(
+				container.querySelector( 'a[href$="options-connectors.php"]' )
+			).not.toBeNull();
+		} );
+
+		it( 'says Anthropic is not used for anything', async () => {
+			apiFetch.mockResolvedValue( {
+				...CONNECTORS,
+				providers: {
+					...CONNECTORS.providers,
+					claude: { connected: true, source: 'connectors' },
+				},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines().join( '\n' ) ).toContain(
+				'Anthropic is also connected in WordPress. Its key is saved in WordPress. Plume does not use it, so Claude still needs the key above.'
+			);
+		} );
+
+		it( 'shows nothing on a site without the AI Client', async () => {
+			apiFetch.mockResolvedValue( {
+				present: false,
+				url: '',
+				providers: {},
+			} );
+
+			await renderTab( SETTINGS );
+
+			expect( lines() ).toEqual( [] );
+		} );
+
+		it( 'shows nothing when the request fails', async () => {
+			apiFetch.mockRejectedValue( { code: 'rest_forbidden' } );
+
+			await renderTab( SETTINGS );
+
+			expect( lines() ).toEqual( [] );
 		} );
 	} );
 } );

@@ -152,30 +152,52 @@ Changes site owners will not notice (refactors, tests, internal tooling) get `Ch
 Follow these steps in order. **Nobody marks a PR ready, and nothing merges, while any check is
 still running.**
 
-1. **Open the PR as a draft.** CI, the Claude review and the Merge Gate all start on a draft.
-   The gate reports `pending` for a draft and will never merge one, so a draft cannot slip through.
+1. **Open the PR as a draft.** The fast checks, the Claude review and the Merge Gate start on a
+   draft. The slow and metered checks do not (see "What runs on a draft" below). The gate reports
+   `pending` for a draft and will never merge one, so a draft cannot slip through.
 2. **Let every check finish.** Wait until no check on the head commit is `queued` or `in_progress`:
    ```bash
    gh api "repos/niklas-joh/plume-ai/commits/<head-sha>/check-runs?per_page=100" \
      --jq '.check_runs[] | [.name, .status, .conclusion] | @tsv'
    ```
    Every line must be `completed`. Each must be `success`, apart from `skipped` where a path filter
-   explains it. `cancelled`, `failure` and `timed_out` are not passes. Fix failures and push, then
+   or the draft rule explains it. `cancelled`, `failure` and `timed_out` are not passes. Fix failures and push, then
    wait again from the start of this step.
 3. **Give the auto-fix bot time.** The Claude review runs once, when the PR is opened. If it
    raises issues, `Batch Auto-fix Code Review Issues` pushes fixes to the branch (recent runs took
    one to eight minutes). Wait for that run to finish and for its commit to land before going on.
    The gate does not wait for it, so you have to.
 4. **Mark the PR ready for review.** Only now, with nothing running and the branch quiet.
-5. **Let every check run again.** Marking ready starts CI afresh, and it is the first time the gate
-   can pass. Repeat step 2, and step 3 if the bot pushed anything. Do not touch the
-   labels or push while this is running, because each push restarts CI.
+5. **Let every check run again.** Marking ready starts the fast checks again and, for the first
+   time, the slow ones, and it is the first time the gate can pass. Repeat step 2, and step 3 if the
+   bot pushed anything. Do not touch the labels or push while this is running, because each push
+   restarts CI.
 6. **The gate merges T0/T1 itself.** Never merge by hand. T2 stops at `needs-owner`.
 
-Why the order matters: `CI` cancels any run still in progress when a newer one starts on the
-same PR. Marking a PR ready while its draft run is still going therefore cancels that run and
-starts another, so the draft pass never completes. That is what happened on #1235: the draft run
-was cancelled seconds after it began, and the PR was ready before any check had finished.
+What runs on a draft. The fast checks run on every push, draft or not: PHPCS, PHPUnit (free and
+Pro), JS and CSS lint, the PR title, PHPStan, PHP Compat, the PHP integration tests, Semgrep, the
+dependency audit, the zip guard and the proxy tests. These skip while the PR is a draft and run
+once it is marked ready, then on every later push: `WP Plugin Check`, `Lighthouse`, `E2E` and the
+screenshots. `Real Integration` also waits for ready, but then runs only that once. The Claude review and the auto-fix that follows it still start
+when the PR opens, draft or not, so the bot's fixes land before anyone reviews. Plugin Check and
+screenshot comments therefore appear only after the PR is ready. `Real Integration` spends real
+credits, so do not turn a PR back into a draft and mark it ready again unless you must: each
+`ready_for_review` runs it again. A red slow check after ready needs a fix push, and that push runs the
+slow set again, so look over a risky change before marking it ready.
+
+Why the order matters: only a push cancels a run that is still going. Marking a PR ready queues
+behind a run in flight instead of cancelling it, because a cancelled matrix job keeps its
+unexpanded `${{ matrix.* }}` name and the gate can never clear it (that is what blocked #1508, and
+on #1235 the draft run was cancelled seconds after it began). Editing the PR title or description
+re-runs only the title check, which has its own workflow. If you have to re-run a workflow after
+marking ready, re-run the newest run, never the draft one: its saved event still says "draft", so
+it would skip the slow checks again and the gate would hold the PR.
+
+Update branch and merge commits from `main`. The only required status is `gate/merge`, and it does
+not demand an up to date branch, so a PR does not have to be updated unless GitHub reports a
+conflict. When it is updated, the new commit runs the checks again as a push (the Claude review and
+the auto-fix do not, because they start on `opened` only) and the old commit's results do not carry
+over. Do not push or update while checks are running.
 
 What the Merge Gate enforces. It is a hard block, so a PR cannot merge while any of this is true:
 - A check run on the head commit is queued or still running, or has failed, timed out or been
@@ -184,12 +206,15 @@ What the Merge Gate enforces. It is a hard block, so a PR cannot merge while any
   Only the gate's own job, the Claude review (judged on its own) and the screenshot review aids
   are left out.
 - A job that was expected to run was skipped, or has not started yet. Expected means: the four
-  `ci.yml` checks always, `PR Quality Checks` unless every changed file is Markdown, under
-  `docs/` or an issue template, and the PHP, end-to-end, proxy and script jobs when files they
-  cover changed (the lists are `EXPECTED_CHECKS` and `QUALITY_CHECKS_*` in `merge-gate.mjs`).
+  `REQUIRED_CHECKS` jobs always (PHPCS, PHPUnit, JS / CSS Lint, and the PR title check, which has its
+  own workflow), `PR Quality Checks` unless every changed file is
+  Markdown, under `docs/` or an issue template, and the PHP, end-to-end, proxy and script jobs when
+  files they cover changed (the lists are `EXPECTED_CHECKS` and `QUALITY_CHECKS_*` in
+  `merge-gate.mjs`). While a newer run is still going, an older `skipped` result (a draft run) is a
+  wait, not a failure.
 - Jobs that legitimately skip never block. A Markdown-only PR skips the whole `PR Quality Checks`
-  workflow, a PR with no PHP skips `PHPStan`, and `Real Integration` skips on every push after the
-  first. Those skips are accepted, and the gate only holds a skip it can show was wrong.
+  workflow, a PR with no PHP skips `PHPStan`, a draft skips the slow checks, and `Real Integration`
+  skips on every push after the first run on a ready PR. Those skips are accepted, and the gate only holds a skip it can show was wrong.
 
 The gate cannot stop someone marking a PR ready early, and it does not wait for the auto-fix
 bot, so steps 2, 3 and 5 above still apply. The gate re-checks when a workflow finishes and

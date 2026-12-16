@@ -13,7 +13,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
   # Re-evaluate when CI, the review or an auto-fix finishes (their results feed the gate).
   workflow_run:
-    workflows: ["CI", "PR Quality Checks", "Claude Code Review", "Batch Auto-fix Code Review Issues", "Auto-fix CI Failures"]
+    workflows: ["CI", "PR title", "PR Quality Checks", "Claude Code Review", "Batch Auto-fix Code Review Issues", "Auto-fix CI Failures"]
     types: [completed]
   # Safety net: some checks (CodeQL, Semgrep) finish without starting a workflow
   # that this file can listen to, and the gate now waits for every check. Re-check

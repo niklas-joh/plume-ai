@@ -16,10 +16,21 @@ on:
 permissions:
   contents: read
 
+# Only a push (synchronize) cancels an older run. Marking a PR ready, or reopening
+# it, queues behind a run still in flight: cancelling it would leave check runs on
+# the same commit cancelled, and a cancelled matrix job keeps its unexpanded
+# `${{ matrix.* }}` name, which the merge gate can never clear.
 concurrency:
   group: pr-checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action == 'synchronize' || github.event_name == 'workflow_dispatch' }}
 
+# Draft PRs run the fast checks only. The slow and metered ones (WP Plugin Check,
+# Lighthouse, E2E, the screenshots and Real Integration) wait for the PR to be
+# marked ready, and then run again on every push to it. They skip while
+# `github.event.pull_request.draft` is true, written as `!...draft` so a manual
+# dispatch (no pull_request) still runs them. Never put that test on a matrix job
+# (PHP Compat, PHP Integration Tests): a skipped matrix job is reported under its
+# unexpanded `${{ matrix.* }}` name, which the merge gate matches by pattern.
 jobs:
 
   # ── Detect which files changed ─────────────────────────────────────────────
@@ -279,6 +290,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
+    if: ${{ !github.event.pull_request.draft }}
     permissions:
       contents: read
       pull-requests: write  # for the action to post/update its PR comment
@@ -479,6 +491,7 @@ jobs:
     name: Lighthouse — Performance Budget
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    if: ${{ !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -545,7 +558,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    if: ${{ needs.changes.outputs.e2e == 'true' && !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -593,7 +606,7 @@ jobs:
     runs-on: ubuntu-latest   # must match the baseline job in pr-screenshots.yml
     timeout-minutes: 12
     needs: changes
-    if: needs.changes.outputs.e2e == 'true'
+    if: ${{ needs.changes.outputs.e2e == 'true' && !github.event.pull_request.draft }}
     outputs:
       # 'true' when the pr-screenshots artefact was uploaded.
       screenshots: ${{ steps.shots_out.outputs.available }}
@@ -747,17 +760,19 @@ jobs:
   #
   # Skips `synchronize` (every push) — each run spends real credits against the
   # CI site token's monthly Worker-side quota (free tier = 100/month), and the
-  # token was getting exhausted after ~8 pushes/month. Still runs on
-  # opened/reopened/ready_for_review. Other jobs in this workflow are unaffected
+  # token was getting exhausted after ~8 pushes/month. It also skips while the PR
+  # is a draft, so it runs once, when the PR is marked ready (or when a PR is
+  # opened or reopened as ready). Other jobs in this workflow are unaffected
   # and keep running on synchronize as normal.
   real-integration:
     name: Real Integration — live Anthropic API
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
-    if: |
-      (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true')
-      && github.event.action != 'synchronize'
+    if: >-
+      ${{ (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true')
+          && github.event.action != 'synchronize'
+          && !github.event.pull_request.draft }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 

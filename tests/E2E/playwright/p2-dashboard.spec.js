@@ -1,15 +1,11 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { wpLogin } = require('./helpers/login');
 
 test.describe('P2 — Dashboard landing page', () => {
     test.beforeEach(async ({ page }) => {
         // Log in as nj_agent (administrator, credentials from global-setup.js)
-        await page.goto('/wp-login.php');
-        await page.waitForSelector('#user_login', { state: 'visible' });
-        await page.fill('#user_login', 'nj_agent');
-        await page.fill('#user_pass', 'C8IcqAWJu8F3dOw6E4ndWhIe');
-        await page.click('#wp-submit');
-        await page.waitForURL('**/wp-admin/**');
+        await wpLogin(page);
     });
 
     test('dashboard page renders with title and Browse everything section', async ({ page }) => {

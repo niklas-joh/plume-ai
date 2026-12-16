@@ -2,13 +2,10 @@ import { useCallback, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import Screen from '../shared/Screen';
-import PageHeader from '../shared/PageHeader';
 import { getErrorMessage } from '../shared/errors';
 import { isSafeHref } from '../admin/dashboard/homeLinks';
 import ProposalCard from './ProposalCard';
 import ReviewPanel from './ReviewPanel';
-import { useInbox } from './useInbox';
 
 const HEADING_ID = 'plume-inbox-heading';
 
@@ -17,11 +14,14 @@ const HEADING_ID = 'plume-inbox-heading';
  *
  * This is the first tab, "Needs your review", of the Activity screen. Approving applies the change as
  * the person using the screen; the server checks everything again, so a button here never decides anything.
+ * The tab's state is held by the screen above, so the list survives a visit to another tab, while the
+ * ticked boxes and the open panel reset when the person leaves.
  *
- * @return {ReactElement} The screen.
+ * @param {Object} props
+ * @param {Object} props.inbox State and controls from `useInbox()`.
+ * @return {ReactElement} The tab's content.
  */
-export default function InboxApp() {
-	const inbox = useInbox();
+export default function InboxApp( { inbox } ) {
 	const bulkLimit = window.plumeData?.inbox?.bulkLimit ?? 10;
 	const [ selected, setSelected ] = useState( [] );
 	const [ openId, setOpenId ] = useState( null );
@@ -130,160 +130,147 @@ export default function InboxApp() {
 	const empty = ! inbox.loading && ! inbox.error && 0 === inbox.items.length;
 
 	return (
-		<Screen
-			className="plume-screen--inbox"
-			header={
-				<PageHeader
-					title={ __( 'Activity', 'plume' ) }
-					description={ __(
-						'Changes Plume has prepared, waiting for your yes.',
-						'plume'
-					) }
-				/>
-			}
+		<div
+			className={ `plume-inbox${ null !== openId ? ' has-panel' : '' }` }
 		>
-			<div
-				className={ `plume-inbox${ null !== openId ? ' has-panel' : '' }` }
-			>
-				<section aria-labelledby={ HEADING_ID }>
-					<h2 id={ HEADING_ID } tabIndex={ -1 }>
-						{ __( 'Needs your review', 'plume' ) }
-						{ inbox.total > 0 && (
-							<span className="plume-inbox__count">
-								{ inbox.total }
-							</span>
+			<section aria-labelledby={ HEADING_ID }>
+				<h2 id={ HEADING_ID } tabIndex={ -1 }>
+					{ __( 'Needs your review', 'plume' ) }
+					{ inbox.total > 0 && (
+						<span className="plume-inbox__count">
+							{ inbox.total }
+						</span>
+					) }
+				</h2>
+				{ notice && (
+					<Notice
+						status={ notice.status }
+						spokenMessage={ null }
+						onRemove={ () => setNotice( null ) }
+						actions={
+							notice.editUrl
+								? [
+										{
+											label: __(
+												'Open the post',
+												'plume'
+											),
+											url: notice.editUrl,
+										},
+									]
+								: []
+						}
+					>
+						{ notice.message }
+					</Notice>
+				) }
+				{ inbox.error && (
+					<Notice status="error" isDismissible={ false }>
+						{ getErrorMessage(
+							inbox.error,
+							__( 'Could not load the changes.', 'plume' )
+						) }{ ' ' }
+						<Button variant="link" onClick={ inbox.reload }>
+							{ __( 'Try again', 'plume' ) }
+						</Button>
+					</Notice>
+				) }
+				{ inbox.loading && <Spinner /> }
+				{ empty && (
+					<p className="plume-inbox__empty">
+						{ __(
+							'Nothing needs your review. When Plume works in the background, anything it wants to change waits here until you say yes.',
+							'plume'
 						) }
-					</h2>
-					{ notice && (
-						<Notice
-							status={ notice.status }
-							spokenMessage={ null }
-							onRemove={ () => setNotice( null ) }
-							actions={
-								notice.editUrl
-									? [
-											{
-												label: __(
-													'Open the post',
-													'plume'
-												),
-												url: notice.editUrl,
-											},
-										]
-									: []
-							}
-						>
-							{ notice.message }
-						</Notice>
-					) }
-					{ inbox.error && (
-						<Notice status="error" isDismissible={ false }>
-							{ getErrorMessage(
-								inbox.error,
-								__( 'Could not load the changes.', 'plume' )
-							) }{ ' ' }
-							<Button variant="link" onClick={ inbox.reload }>
-								{ __( 'Try again', 'plume' ) }
-							</Button>
-						</Notice>
-					) }
-					{ inbox.loading && <Spinner /> }
-					{ empty && (
-						<p className="plume-inbox__empty">
-							{ __(
-								'Nothing needs your review. When Plume works in the background, anything it wants to change waits here until you say yes.',
-								'plume'
-							) }
-						</p>
-					) }
-					{ selected.length > 0 && (
-						<div
-							className="plume-inbox__bulk"
-							role="group"
-							aria-label={ __( 'Selected changes', 'plume' ) }
-						>
-							<span>
-								{ sprintf(
-									/* translators: %d: number of ticked changes. */
-									_n(
-										'%d selected',
-										'%d selected',
-										selected.length,
-										'plume'
-									),
-									selected.length
-								) }
-							</span>
-							<Button
-								variant="primary"
-								size="small"
-								onClick={ () => bulk( 'approve' ) }
-							>
-								{ __( 'Approve selected', 'plume' ) }
-							</Button>
-							<Button
-								variant="tertiary"
-								size="small"
-								isDestructive
-								onClick={ () => bulk( 'reject' ) }
-							>
-								{ __( 'Reject selected', 'plume' ) }
-							</Button>
-						</div>
-					) }
-					{ inbox.items.length > 0 && (
-						<ul className="plume-inbox__list">
-							{ inbox.items.map( ( item ) => (
-								<ProposalCard
-									key={ item.id }
-									item={ item }
-									selected={ selected.includes( item.id ) }
-									canSelect={ selected.length < bulkLimit }
-									busy={ Boolean( inbox.busy[ item.id ] ) }
-									open={ openId === item.id }
-									onSelect={ toggle }
-									onOpen={ setOpenId }
-									onApprove={ approve }
-									onReject={ reject }
-								/>
-							) ) }
-						</ul>
-					) }
-					{ inbox.total > inbox.items.length && (
-						<p className="plume-inbox__more">
+					</p>
+				) }
+				{ selected.length > 0 && (
+					<div
+						className="plume-inbox__bulk"
+						role="group"
+						aria-label={ __( 'Selected changes', 'plume' ) }
+					>
+						<span>
 							{ sprintf(
-								/* translators: 1: changes shown, 2: all changes waiting. */
-								__(
-									'Showing %1$d of %2$d changes. Decide some, then refresh to see the rest.',
+								/* translators: %d: number of ticked changes. */
+								_n(
+									'%d selected',
+									'%d selected',
+									selected.length,
 									'plume'
 								),
-								inbox.items.length,
-								inbox.total
-							) }{ ' ' }
-							<Button variant="link" onClick={ inbox.reload }>
-								{ __( 'Refresh', 'plume' ) }
-							</Button>
-						</p>
-					) }
-				</section>
-				{ null !== openId && (
-					<ReviewPanel
-						id={ openId }
-						load={ inbox.detail }
-						busy={ Boolean( inbox.busy[ openId ] ) }
-						onApprove={ approve }
-						onApproveEdit={ ( id ) => approve( id, true ) }
-						onReject={ reject }
-						onClose={ () => {
-							const id = openId;
-							setOpenId( null );
-							document
-								.getElementById( `plume-inbox-open-${ id }` )
-								?.focus();
-						} }
-					/>
+								selected.length
+							) }
+						</span>
+						<Button
+							variant="primary"
+							size="small"
+							onClick={ () => bulk( 'approve' ) }
+						>
+							{ __( 'Approve selected', 'plume' ) }
+						</Button>
+						<Button
+							variant="tertiary"
+							size="small"
+							isDestructive
+							onClick={ () => bulk( 'reject' ) }
+						>
+							{ __( 'Reject selected', 'plume' ) }
+						</Button>
+					</div>
 				) }
-			</div>
-		</Screen>
+				{ inbox.items.length > 0 && (
+					<ul className="plume-inbox__list">
+						{ inbox.items.map( ( item ) => (
+							<ProposalCard
+								key={ item.id }
+								item={ item }
+								selected={ selected.includes( item.id ) }
+								canSelect={ selected.length < bulkLimit }
+								busy={ Boolean( inbox.busy[ item.id ] ) }
+								open={ openId === item.id }
+								onSelect={ toggle }
+								onOpen={ setOpenId }
+								onApprove={ approve }
+								onReject={ reject }
+							/>
+						) ) }
+					</ul>
+				) }
+				{ inbox.total > inbox.items.length && (
+					<p className="plume-inbox__more">
+						{ sprintf(
+							/* translators: 1: changes shown, 2: all changes waiting. */
+							__(
+								'Showing %1$d of %2$d changes. Decide some, then refresh to see the rest.',
+								'plume'
+							),
+							inbox.items.length,
+							inbox.total
+						) }{ ' ' }
+						<Button variant="link" onClick={ inbox.reload }>
+							{ __( 'Refresh', 'plume' ) }
+						</Button>
+					</p>
+				) }
+			</section>
+			{ null !== openId && (
+				<ReviewPanel
+					id={ openId }
+					load={ inbox.detail }
+					busy={ Boolean( inbox.busy[ openId ] ) }
+					onApprove={ approve }
+					onApproveEdit={ ( id ) => approve( id, true ) }
+					onReject={ reject }
+					onClose={ () => {
+						const id = openId;
+						setOpenId( null );
+						document
+							.getElementById( `plume-inbox-open-${ id }` )
+							?.focus();
+					} }
+				/>
+			) }
+		</div>
 	);
 }

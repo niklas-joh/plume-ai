@@ -1,6 +1,6 @@
 import { render } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
-import InboxApp from './InboxApp';
+import ActivityApp from './ActivityApp';
 import '../styles/tokens.css';
 import '../styles/animations.css';
 import './inbox.css';
@@ -12,5 +12,5 @@ if ( nonce ) {
 
 const root = document.getElementById( 'plume-inbox' );
 if ( root ) {
-	render( <InboxApp />, root );
+	render( <ActivityApp />, root );
 }

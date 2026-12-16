@@ -59,7 +59,7 @@ final class ProposalPresenter {
 			'reason'            => $proposal['run_summary'],
 			'run'               => [
 				'id'      => $proposal['run_id'],
-				'skill'   => $this->skill_label( $proposal['run_skill'] ),
+				'skill'   => self::skill_label( $proposal['run_skill'] ),
 				'status'  => $proposal['run_status'],
 				'spent'   => $proposal['run_spent'],
 				'tainted' => $proposal['run_tainted'],
@@ -197,7 +197,7 @@ final class ProposalPresenter {
 	 * @param string $slug Skill slug.
 	 * @return string
 	 */
-	private function skill_label( string $slug ): string {
+	public static function skill_label( string $slug ): string {
 		return ucwords( str_replace( [ '-', '_' ], ' ', $slug ) );
 	}
 

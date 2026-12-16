@@ -132,7 +132,8 @@ class DashboardPageTest extends TestCase {
 		$data = $this->render_and_capture_payload( 'free' );
 
 		$this->assertTrue( $data['home']['actionLed'] );
-		$this->assertSame( [ 'canManage', 'canAsk', 'voiceSet', 'posts', 'meter', 'creditsLeft', 'resetAt', 'averages', 'voiceUrl', 'proBox' ], array_keys( $data['home']['signals'] ) );
+		$this->assertSame( [ 'canManage', 'canAsk', 'voiceSet', 'posts', 'meter', 'connected', 'creditsLeft', 'resetAt', 'averages', 'voiceUrl', 'proBox' ], array_keys( $data['home']['signals'] ) );
+		$this->assertFalse( $data['home']['signals']['connected'] );
 		$this->assertSame( 0, $data['home']['signals']['posts']['publish'] );
 		$this->assertNull( $data['home']['signals']['posts']['daysSincePublished'] );
 		$this->assertSame( \Plume\Admin\HomePrefs::defaults(), $data['home']['prefs'] );

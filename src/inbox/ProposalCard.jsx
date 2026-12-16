@@ -1,7 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
-import { dateI18n, getSettings } from '@wordpress/date';
 import { Button } from '@wordpress/components';
 import Badge from '../shared/Badge';
+import { dateTimeText } from './activityText';
 
 const KIND_LABELS = {
 	new_post: () => __( 'New post', 'plume' ),
@@ -40,10 +40,7 @@ export default function ProposalCard( {
 	onApprove,
 	onReject,
 } ) {
-	const { formats } = getSettings();
-	const when = item.createdAt
-		? dateI18n( formats.datetime, item.createdAt )
-		: '';
+	const when = dateTimeText( item.createdAt );
 	const kind = ( KIND_LABELS[ item.kind ] ?? KIND_LABELS.other )();
 	const selectable = item.canApply && ! item.needsSingleReview;
 	const titleId = `plume-inbox-title-${ item.id }`;

@@ -75,6 +75,18 @@ class ProviderFactory {
 	private const AI_CLIENT_TEXT_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
+	 * How old a kept text availability answer may be when a screen tells a person about it, in seconds.
+	 *
+	 * Longer than `AI_CLIENT_TEXT_TTL` on purpose: a request asks again after five minutes, but a
+	 * screen never does. One day keeps the home screen right for someone who writes every day, and
+	 * it bounds how long a disconnected provider can still read as free (see text_route()).
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_TEXT_DISPLAY_TTL = DAY_IN_SECONDS;
+
+	/**
 	 * Option holding whether the AI Client can write text: `at` (Unix time) and `ok` (bool).
 	 *
 	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options but not
@@ -237,11 +249,119 @@ class ProviderFactory {
 	 * @return bool
 	 */
 	protected function use_ai_client_for_text( string $requested ): bool {
+		return $this->text_route_allowed( $requested )
+			&& $this->ai_client_available( 'text' );
+	}
+
+	/**
+	 * The rules for a text request being written through the AI Client, before asking whether it can.
+	 *
+	 * Steps 1 to 4 of `use_ai_client_for_text()`, kept in one place so the screens that tell the
+	 * person what a request costs (`text_route()`) and the request itself cannot drift apart.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $requested Requested provider slug, never empty.
+	 * @return bool
+	 */
+	private function text_route_allowed( string $requested ): bool {
 		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
 			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
 			&& in_array( $requested, self::PROXY_CAPABLE, true )
-			&& ! $this->settings->has_any_key()
-			&& $this->ai_client_available( 'text' );
+			&& ! $this->settings->has_any_key();
+	}
+
+	/**
+	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
+	 *
+	 * One-shot text is the generator, SEO text, image prompt ideas and calendar ideas. Chat is not:
+	 * it never uses the AI Client, so a chat screen asks `is_managed_route()` instead.
+	 *
+	 * - `connected`: the request would be written through a provider connected in WordPress, so it
+	 *   spends no Plume credits.
+	 * - `managed`: the request would go through the metered Plume service. This is the answer
+	 *   whenever `is_managed_route()` is true and the request would not be routed to the AI Client,
+	 *   including a site that has a key for another provider but not for this one.
+	 * - `own`: the request goes straight to the provider with the site's own key (or Ollama).
+	 *
+	 * **A display read: it never asks core.** Whether the AI Client can write text can cost a round
+	 * trip to the provider, and the screens that call this load on every admin page. So `connected`
+	 * rests on the answer a real request last kept (`AI_CLIENT_TEXT_OPTION`), and only while that
+	 * answer is under `AI_CLIENT_TEXT_DISPLAY_TTL` old. A missing, refused or older answer is not
+	 * `connected`, so the screen keeps saying `managed`.
+	 *
+	 * **It can be wrong in both directions for up to that long.** A site that has just connected a
+	 * provider reads `managed` until its first request has asked. A provider disconnected within the
+	 * last day can still read `connected` until the next request asks again (after five minutes) and
+	 * sends that request to the managed service. Only the wording and the low credits hint lag. The
+	 * credit limit and the real route are decided per request and are not affected.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug Provider slug, never empty.
+	 * @param string $tier Site tier slug.
+	 * @return string 'connected', 'managed' or 'own'.
+	 */
+	public function text_route( string $slug, string $tier ): string {
+		if ( $this->text_route_allowed( $slug ) && $this->ai_client_present() && $this->text_answer_is_recent_yes() ) {
+			return 'connected';
+		}
+
+		return $this->is_managed_route( $slug, $tier ) ? 'managed' : 'own';
+	}
+
+	/**
+	 * Whether the kept text availability answer is a yes that is recent enough to tell a person.
+	 *
+	 * Reads the option only. Never writes it and never asks core.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	private function text_answer_is_recent_yes(): bool {
+		return true === $this->read_kept_text_answer( self::AI_CLIENT_TEXT_DISPLAY_TTL );
+	}
+
+	/**
+	 * Read the stored text availability answer when its shape is valid and within $ttl seconds old.
+	 *
+	 * Both `text_answer_is_recent_yes()` and `text_available_cached()` guard the same
+	 * option shape (`is_array` + `isset(at, ok)` + `is_int(at)` + `at <= now`), differing
+	 * only in the TTL constant used. This helper keeps the two readers in step.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $ttl Maximum age in seconds for the answer to be accepted.
+	 * @return bool|null The `ok` value when the answer is valid and within $ttl, or null otherwise.
+	 */
+	private function read_kept_text_answer( int $ttl ): ?bool {
+		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
+		$now  = time();
+
+		if (
+			is_array( $kept )
+			&& isset( $kept['at'], $kept['ok'] )
+			&& is_int( $kept['at'] )
+			&& $kept['at'] <= $now
+			&& $now - $kept['at'] < $ttl
+		) {
+			return (bool) $kept['ok'];
+		}
+		return null;
+	}
+
+	/**
+	 * Where the default provider's one-shot text requests would be paid for.
+	 *
+	 * Reads `plume_default_provider`, normalises an empty value to `'claude'`, and delegates
+	 * to `text_route()`. Collapses the repeated slug-read + normalise dance in
+	 * `HomeSignals::writes_through_connected_provider()`, `CalendarSuggestionsRestController::text_route()` and
+	 * `CreditStatus::is_metered()`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tier Site tier slug.
+	 * @return string 'connected', 'managed' or 'own'.
+	 */
+	public function default_text_route( string $tier ): string {
+		$slug = (string) get_option( 'plume_default_provider', 'claude' );
+		return $this->text_route( '' === $slug ? 'claude' : $slug, $tier );
 	}
 
 	/**
@@ -386,17 +506,9 @@ class ProviderFactory {
 			return false;
 		}
 
-		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
-		$now  = time();
-
-		if (
-			is_array( $kept )
-			&& isset( $kept['at'], $kept['ok'] )
-			&& is_int( $kept['at'] )
-			&& $kept['at'] <= $now
-			&& $now - $kept['at'] < self::AI_CLIENT_TEXT_TTL
-		) {
-			return (bool) $kept['ok'];
+		$answer = $this->read_kept_text_answer( self::AI_CLIENT_TEXT_TTL );
+		if ( null !== $answer ) {
+			return $answer;
 		}
 
 		$available = $this->probe_ai_client_text();

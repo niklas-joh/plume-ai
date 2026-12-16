@@ -143,6 +143,29 @@ const shift = ( { year, month0 }, step ) => {
 };
 
 /**
+ * The sentence shown next to the "Get ideas" button that tells the user what the press costs.
+ *
+ * @param {{ estimatedCredits: number, connected: boolean }} suggest The suggest data object.
+ * @return {string} A complete translatable sentence, or an empty string when no cost applies.
+ */
+function costNote( suggest ) {
+	if ( suggest.estimatedCredits > 0 ) {
+		return sprintf(
+			/* translators: %d: roughly the most credits one press uses. */
+			__( 'Uses up to about %d credits.', 'plume' ),
+			suggest.estimatedCredits
+		);
+	}
+	if ( suggest.connected === true ) {
+		return __(
+			'Written through the AI provider connected in WordPress, so no credits.',
+			'plume'
+		);
+	}
+	return __( 'Free with your own API key.', 'plume' );
+}
+
+/**
  * Calendar screen: scheduled, published and draft posts by day.
  *
  * Posts can be moved when the server allows it (`canMove`): drag a scheduled post
@@ -384,19 +407,7 @@ export default function CalendarApp() {
 								id="plume-calendar-suggest-cost"
 								className="plume-calendar__note"
 							>
-								{ suggest.estimatedCredits > 0
-									? sprintf(
-											/* translators: %d: roughly the most credits one press uses. */
-											__(
-												'Uses up to about %d credits.',
-												'plume'
-											),
-											suggest.estimatedCredits
-										)
-									: __(
-											'Free with your own API key.',
-											'plume'
-										) }
+								{ costNote( suggest ) }
 							</span>
 						</span>
 					) }

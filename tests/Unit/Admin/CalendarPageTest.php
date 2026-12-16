@@ -92,7 +92,7 @@ class CalendarPageTest extends TestCase {
 					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume-generator',
 					'canMove'        => true,
 					'minLeadMinutes' => 5,
-					'suggest'        => [ 'estimatedCredits' => 3 ],
+					'suggest'        => [ 'estimatedCredits' => 3, 'connected' => false ],
 					'proBox'         => null,
 				],
 			],
@@ -167,13 +167,13 @@ class CalendarPageTest extends TestCase {
 	public function test_suggestions_are_offered_with_the_credit_estimate_on_the_managed_service(): void {
 		$this->stub_user( [ 'edit_posts', 'publish_posts' ] );
 
-		$this->assertSame( [ 'estimatedCredits' => 3 ], CalendarPage::data()['calendar']['suggest'] );
+		$this->assertSame( [ 'estimatedCredits' => 3, 'connected' => false ], CalendarPage::data()['calendar']['suggest'] );
 	}
 
 	public function test_suggestions_are_free_when_the_site_uses_its_own_key(): void {
 		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'pro_byok' );
 
-		$this->assertSame( [ 'estimatedCredits' => 0 ], CalendarPage::data()['calendar']['suggest'] );
+		$this->assertSame( [ 'estimatedCredits' => 0, 'connected' => false ], CalendarPage::data()['calendar']['suggest'] );
 	}
 
 	public function test_suggestions_are_hidden_from_a_user_who_cannot_publish(): void {

@@ -62,7 +62,35 @@ final class Inbox {
 	 */
 	public static function can_see( array $proposal, int $user_id ): bool {
 		return \user_can( $user_id, 'edit_posts' )
-			&& ( $proposal['run_user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
+			&& ( (int) $proposal['run_user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
+	}
+
+	/**
+	 * Whether a person may see, and so stop, a run: it is one of theirs, or they manage the site.
+	 *
+	 * Checked on the current user's capabilities at request time, so an owner who has since lost
+	 * `edit_posts` is refused. It does not ask for the skill's own capability: stopping only reduces
+	 * activity, and an administrator must be able to stop a run of a skill they could not start.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $run     A run with at least its `user_id`.
+	 * @param int                 $user_id The person.
+	 * @return bool
+	 */
+	public static function can_see_run( array $run, int $user_id ): bool {
+		return \user_can( $user_id, 'edit_posts' )
+			&& ( (int) $run['user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
+	}
+
+	/**
+	 * How many changes wait for a person to decide, for the badge on the menu.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id The person.
+	 * @return int
+	 */
+	public static function waiting_count( int $user_id ): int {
+		return ( new RunStore() )->count_waiting( self::owner_filter( $user_id ) );
 	}
 
 	/**

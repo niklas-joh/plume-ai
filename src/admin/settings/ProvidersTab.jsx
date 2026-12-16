@@ -388,7 +388,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 
 				{ API_KEY_PROVIDERS.map( ( { id, label, envVar } ) => {
 					const isEnvKey = keySources[ id ] === 'env';
-					const connected = connectorLine(
+					const connectorInfoLine = connectorLine(
 						id,
 						connectors?.providers?.[ id ]
 					);
@@ -464,9 +464,9 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 									</Button>
 								) }
 							</div>
-							{ connected && (
+							{ connectorInfoLine && (
 								<p className="plume-key-status">
-									{ connected }
+									{ connectorInfoLine }
 								</p>
 							) }
 							{ keyStatus[ id ] && (

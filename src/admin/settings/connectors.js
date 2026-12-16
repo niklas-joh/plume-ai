@@ -3,7 +3,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
 
 /**
- * Providers WordPress's Connectors screen can set up, by Plume provider slug.
+ * Display names, keyed by Plume provider slug, for the providers WordPress's Connectors screen can set up.
  * Mirrors Plume\Providers\WordPressAi\Connectors::PROVIDERS. Ollama has no
  * connector, so it is absent.
  */
@@ -69,7 +69,7 @@ export function useConnectors() {
  *
  * @param {string}  slug  Plume provider slug: claude, openai or gemini.
  * @param {?Object} state `{ connected, source }` for that provider.
- * @return {string} The sentence, or '' when there is nothing to say.
+ * @return {string} The status text, or '' when there is nothing to say.
  */
 export function connectorLine( slug, state ) {
 	if ( ! state?.connected || ! CONNECTOR_NAMES[ slug ] ) {

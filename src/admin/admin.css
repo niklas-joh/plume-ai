@@ -922,17 +922,11 @@ body:has(.plume-screen--app) #wpfooter {
 	font-size: var(--text-sm);
 }
 
-/* Section */
-.plume-permission-row {
-	margin-bottom: 1rem;
-}
-
+/* Section — fills the Screen body, so it lines up with the tab bar above it. */
 .plume-settings-section {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);
-	max-width: 680px;
-	margin-inline: auto;
 	width: 100%;
 	margin-bottom: var(--space-8);
 }
@@ -1013,6 +1007,94 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-char-count--error {
 	color: var(--color-error);
+}
+
+/* Permission list: the action on the left, its choice on the right.
+   Mobile first: each row stacks, and the column headings are kept for
+   screen readers only. From 783px it becomes a two column table. */
+.plume-permission-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+	color: var(--color-text-primary);
+}
+
+.plume-permission-table thead {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.plume-permission-table tr,
+.plume-permission-table th,
+.plume-permission-table td {
+	display: block;
+}
+
+.plume-permission-row {
+	padding-block: var(--space-3);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.plume-permission-table .plume-permission-row__action {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin-bottom: var(--space-2);
+	padding: 0;
+	text-align: start;
+	font-weight: 400;
+}
+
+.plume-permission-row__label {
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+
+.plume-permission-row__help {
+	color: var(--color-text-secondary);
+	line-height: 1.5;
+}
+
+.plume-permission-row__control {
+	padding: 0;
+}
+
+@media (min-width: 783px) {
+
+	.plume-permission-table thead {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+		white-space: normal;
+	}
+
+	.plume-permission-table tr {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(180px, 16rem);
+		column-gap: var(--space-6);
+		align-items: center;
+	}
+
+	.plume-permission-table thead tr {
+		padding-block: var(--space-2);
+		border-bottom: 1px solid var(--color-border-subtle);
+	}
+
+	.plume-permission-table thead th {
+		font-weight: 600;
+		color: var(--color-text-secondary);
+		text-align: start;
+	}
+
+	.plume-permission-table .plume-permission-row__action {
+		margin-bottom: 0;
+	}
 }
 
 /* Features grid */

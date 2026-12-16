@@ -404,6 +404,35 @@ describe( 'FeaturesTab', () => {
 			).toEqual( [ 'Never', 'Always ask', 'Approve all' ] );
 		} );
 
+		it( 'lists each action beside its choice, with the help text and a label on every choice', async () => {
+			await act( async () => {
+				root.render(
+					<FeaturesTab
+						settings={ { tool_permissions: rows } }
+						saveSettings={ jest.fn() }
+					/>
+				);
+			} );
+
+			const tableRows = container.querySelectorAll(
+				'.plume-permission-table tbody tr'
+			);
+			expect( tableRows.length ).toBe( 2 );
+			expect(
+				tableRows[ 0 ].querySelector( 'th[scope="row"]' ).textContent
+			).toContain( 'Create posts and pages' );
+			expect(
+				tableRows[ 0 ].querySelector( 'th[scope="row"]' ).textContent
+			).toContain( 'Add a new post.' );
+
+			const select = tableRows[ 0 ].querySelector( 'td select' );
+			expect( select ).not.toBeNull();
+			// The mocked SelectControl turns a hidden label into aria-label.
+			expect( select.getAttribute( 'aria-label' ) ).toBe(
+				'Create posts and pages'
+			);
+		} );
+
 		it( 'stays on screen after the settings screen merges a saved change into its settings', async () => {
 			// SettingsApp does { ...prev, ...patch }, so tool_permissions becomes the patch.
 			function Screen() {

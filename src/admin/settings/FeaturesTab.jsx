@@ -306,24 +306,54 @@ export default function FeaturesTab( { settings, saveSettings } ) {
 						) }
 					</div>
 
-					{ permissionRows.map( ( row ) => (
-						<div
-							key={ row.action }
-							className="plume-permission-row"
-						>
-							<SelectControl
-								label={ row.label }
-								help={ row.description }
-								value={ permissionModes[ row.action ] }
-								options={ PERMISSION_MODES }
-								__next40pxDefaultSize
-								onChange={ ( mode ) =>
-									handlePermissionChange( row.action, mode )
-								}
-								__nextHasNoMarginBottom
-							/>
-						</div>
-					) ) }
+					<table className="plume-permission-table">
+						<thead>
+							<tr>
+								<th scope="col">{ __( 'Action', 'plume' ) }</th>
+								<th scope="col">
+									{ __( 'Permission', 'plume' ) }
+								</th>
+							</tr>
+						</thead>
+						<tbody>
+							{ permissionRows.map( ( row ) => (
+								<tr
+									key={ row.action }
+									className="plume-permission-row"
+								>
+									<th
+										scope="row"
+										className="plume-permission-row__action"
+									>
+										<span className="plume-permission-row__label">
+											{ row.label }
+										</span>
+										<span className="plume-permission-row__help">
+											{ row.description }
+										</span>
+									</th>
+									<td className="plume-permission-row__control">
+										<SelectControl
+											label={ row.label }
+											hideLabelFromVision
+											value={
+												permissionModes[ row.action ]
+											}
+											options={ PERMISSION_MODES }
+											__next40pxDefaultSize
+											onChange={ ( mode ) =>
+												handlePermissionChange(
+													row.action,
+													mode
+												)
+											}
+											__nextHasNoMarginBottom
+										/>
+									</td>
+								</tr>
+							) ) }
+						</tbody>
+					</table>
 				</section>
 			) }
 

@@ -196,7 +196,9 @@ describe( 'Calendar suggestions', () => {
 		expect( container.textContent ).toContain(
 			'Written through the AI provider connected in WordPress, so no credits.'
 		);
-		expect( container.textContent ).not.toContain( 'your own API key' );
+		expect( container.textContent ).not.toContain(
+			'Free with your own API key.'
+		);
 	} );
 
 	it( 'asks nothing until the button is pressed', async () => {

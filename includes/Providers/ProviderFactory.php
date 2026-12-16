@@ -79,7 +79,7 @@ class ProviderFactory {
 	 *
 	 * Longer than `AI_CLIENT_TEXT_TTL` on purpose: a request asks again after five minutes, but a
 	 * screen never does. One day keeps the home screen right for someone who writes every day, and
-	 * it bounds how long a disconnected provider can still read as free.
+	 * it bounds how long a disconnected provider can still read as free (see text_route()).
 	 *
 	 * @since NEXT_VERSION
 	 * @var int
@@ -287,9 +287,13 @@ class ProviderFactory {
 	 * trip to the provider, and the screens that call this load on every admin page. So `connected`
 	 * rests on the answer a real request last kept (`AI_CLIENT_TEXT_OPTION`), and only while that
 	 * answer is under `AI_CLIENT_TEXT_DISPLAY_TTL` old. A missing, refused or older answer is not
-	 * `connected`, so the screen keeps saying `managed`. That errs towards a warning, never towards
-	 * promising free text that then spends credits. The cost is a lag: a site that has just
-	 * connected a provider reads `managed` until its first request has asked.
+	 * `connected`, so the screen keeps saying `managed`.
+	 *
+	 * **It can be wrong in both directions for up to that long.** A site that has just connected a
+	 * provider reads `managed` until its first request has asked. A provider disconnected within the
+	 * last day can still read `connected` until the next request asks again (after five minutes) and
+	 * sends that request to the managed service. Only the wording and the low credits hint lag. The
+	 * credit limit and the real route are decided per request and are not affected.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $slug Provider slug, never empty.

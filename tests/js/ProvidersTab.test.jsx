@@ -764,7 +764,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'Claude (Anthropic) is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat and images do not use this connection.'
+				'Claude (Anthropic) is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still uses your Plume credits, and images do not use this connection.'
 			);
 		} );
 

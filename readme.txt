@@ -27,7 +27,7 @@ Chat, the Post generator and AI SEO work out of the box with no API key. Or conn
 
 = Plans =
 
-Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, on any plan. Plume does not meter them.
+Every feature works on every plan. Nothing is locked. Plans differ only in monthly credits and which models the managed service offers. Credits are used by Chat, and by the Post generator and AI SEO when no AI provider is connected in WordPress. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, on any plan. Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet.
 * **Pro Managed**: a larger monthly allowance of credits plus access to larger, more capable models.

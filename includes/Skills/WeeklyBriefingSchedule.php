@@ -47,6 +47,22 @@ final class WeeklyBriefingSchedule {
 	public const RUN_HOUR = 7;
 
 	/**
+	 * Option that holds the time of the last "Run it now" start, so rapid repeats are refused.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const LOCK_OPTION = 'plume_weekly_briefing_lock';
+
+	/**
+	 * Seconds after a "Run it now" start during which another is refused.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const LOCK_SECONDS = 120;
+
+	/**
 	 * Seconds a queued row may have no job behind it before it counts as lost. A start saves the row, then queues the job.
 	 *
 	 * @since NEXT_VERSION
@@ -215,7 +231,49 @@ final class WeeklyBriefingSchedule {
 			return new \WP_Error( 'weekly_briefing_busy', \__( 'A briefing is already being prepared. Please wait for it to finish.', 'plume' ) );
 		}
 
+		// One press at a time. add_option() fails when the row exists, so two racing requests cannot both start a run,
+		// and a quick second press after a failed run cannot spend on the person's own key again.
+		if ( ! $this->take_lock() ) {
+			return new \WP_Error( 'weekly_briefing_busy', \__( 'A briefing was only just started. Please wait a couple of minutes before starting another.', 'plume' ) );
+		}
+
 		return $this->engine->start( WeeklyBriefing::SLUG, $user_id, 0, 'now', 'manual' );
+	}
+
+	/**
+	 * Switch the briefing off because the provider reported a charge, and stop what is queued.
+	 *
+	 * The run that saw the charge is left alone, so the post it has already paid for can still be reviewed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $keep_run_id The run that is reporting the charge.
+	 * @return void
+	 */
+	public function stop_after_charge( int $keep_run_id ): void {
+		$this->save( false, self::settings()['user_id'], 'unexpected_charge' );
+		foreach ( $this->store->skill_runs( WeeklyBriefing::SLUG, [ RunStore::QUEUED, RunStore::PAUSED ] ) as $run ) {
+			if ( $run['id'] !== $keep_run_id ) {
+				$this->engine->cancel( $run['id'] );
+			}
+		}
+	}
+
+	/**
+	 * Take the "Run it now" lock, unless it was taken within the last LOCK_SECONDS.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool True when this call holds it.
+	 */
+	private function take_lock(): bool {
+		$held = (int) \get_option( self::LOCK_OPTION, 0 );
+		if ( $held > time() - self::LOCK_SECONDS ) {
+			return false;
+		}
+		if ( $held > 0 ) {
+			\delete_option( self::LOCK_OPTION );
+		}
+
+		return \add_option( self::LOCK_OPTION, time(), '', false );
 	}
 
 	/**
@@ -258,10 +316,26 @@ final class WeeklyBriefingSchedule {
 			'stopped'   => $settings['enabled'] && ! $upcoming && null !== $latest && RunStore::CANCELLED === $latest['status'],
 			'nextRunAt' => $next,
 			'route'     => ( new ProviderFactory( new ProviderSettings() ) )->default_text_route( TierManager::get_user_tier() ),
-			'offReason' => 'user_cannot_publish' === $settings['reason']
-				? \__( 'Switched off because the person it ran for can no longer publish posts.', 'plume' )
-				: '',
+			'offReason' => $this->off_reason( $settings['reason'] ),
 		];
+	}
+
+	/**
+	 * The sentence that says why the briefing switched itself off.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $reason The stored reason code, or ''.
+	 * @return string
+	 */
+	private function off_reason( string $reason ): string {
+		if ( 'user_cannot_publish' === $reason ) {
+			return \__( 'Switched off because the person it ran for can no longer publish posts.', 'plume' );
+		}
+		if ( 'unexpected_charge' === $reason ) {
+			return \__( 'Switched off because your AI provider reported a charge Plume did not expect. Check your provider settings, then switch it on again.', 'plume' );
+		}
+
+		return '';
 	}
 
 	/**
@@ -341,6 +415,8 @@ final class WeeklyBriefingSchedule {
 	 * A row counts as lost only when it has no pending or in-progress job and is old enough that a job
 	 * being queued or saved right now cannot explain it. A healthy slow run is never touched. When the queue
 	 * cannot be asked, nothing is called lost.
+	 * A run waiting between two steps is aged from when it was created, so the instant between a step being
+	 * saved and its job being queued is not covered. That is a rare miss that heals itself the next week.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void

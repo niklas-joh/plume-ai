@@ -90,11 +90,18 @@ describe( 'WeeklyBriefingPanel', () => {
 		expect( container.textContent ).toContain(
 			'sends your category names'
 		);
+		expect( container.textContent ).toContain(
+			'billed to your own provider account'
+		);
 		expect( container.textContent.toLowerCase() ).not.toContain(
 			'upgrade'
 		);
 		expect( container.textContent ).not.toMatch( /\bPro\b/ );
-		expect( container.textContent ).not.toContain( 'Run it now' );
+		expect(
+			[ ...container.querySelectorAll( 'button' ) ].some( ( b ) =>
+				b.textContent.includes( 'Run it now' )
+			)
+		).toBe( false );
 	} );
 
 	it( 'hints about the managed route but never disables the switch from it', async () => {
@@ -160,6 +167,7 @@ describe( 'WeeklyBriefingPanel', () => {
 		expect( container.querySelector( '[role="switch"]' ).checked ).toBe(
 			false
 		);
+		expect( mockSpeak ).not.toHaveBeenCalled();
 	} );
 
 	it( 'says when a briefing is being prepared and holds the button back', async () => {

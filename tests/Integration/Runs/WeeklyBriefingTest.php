@@ -3,9 +3,7 @@
  * Integration tests for the weekly briefing: the skill, its Monday chain and its routes.
  *
  * They run on a real WordPress with Action Scheduler. Steps are run by calling run_step() directly,
- * which is what Action Scheduler does when a job falls due. The same scenarios run as a plain PHP
- * script in /mnt/project-files/wave-plans/weekly-briefing/verify-weekly-briefing.php, for sessions that
- * cannot run PHPUnit.
+ * which is what Action Scheduler does when a job falls due.
  *
  * @package Plume\Tests\Integration\Runs
  */
@@ -104,6 +102,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		delete_option( WeeklyBriefingSchedule::OPTION );
 		delete_option( ToolPermissions::OPTION );
 		delete_option( 'plume_inbox_used' );
+		delete_option( WeeklyBriefingSchedule::LOCK_OPTION );
 		remove_all_filters( 'plume_background_run_handlers' );
 		parent::tear_down();
 	}
@@ -304,6 +303,85 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 			$this->assertSame( $code, $run['error_code'], $mode );
 			$this->assertCount( 0, $this->store->proposals( $run_id ), $mode );
 		}
+	}
+
+	/**
+	 * A charge on the idea step fails the run, and the briefing switches itself off with a reason.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_charge_on_the_idea_step_switches_the_briefing_off(): void {
+		$this->schedule->enable( $this->admin );
+		$this->provider->credits = 4;
+
+		$run = $this->finish( $this->upcoming()[0] );
+
+		$this->assertSame( 'unexpected_charge', $run['error_code'] );
+		$this->assertFalse( $this->schedule->enabled() );
+		$this->assertSame( [], $this->upcoming() );
+		$this->assertNotSame( '', $this->schedule->state()['offReason'] );
+	}
+
+	/**
+	 * A charge on the write step keeps the post that was paid for, then switches the briefing off.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_charge_on_the_write_step_keeps_the_post_and_switches_the_briefing_off(): void {
+		$this->schedule->enable( $this->admin );
+		$first          = $this->upcoming()[0];
+		$this->provider->charge_on = 'generator';
+		$this->provider->credits   = 2;
+
+		$run = $this->finish( $first );
+
+		$this->assertCount( 1, $this->store->proposals( $first ), 'the paid post is saved' );
+		$this->assertNotSame( 'failed', $run['status'] );
+		$this->assertFalse( $this->schedule->enabled() );
+		$this->assertSame( [], $this->upcoming(), 'next Monday is not queued' );
+		$this->assertStringContainsString( 'switched off because your AI provider reported a charge', $run['summary'] );
+	}
+
+	/**
+	 * A second run that starts while an older one is in progress stops without calling the provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_newer_run_stops_while_an_older_one_is_in_progress(): void {
+		$this->schedule->enable( $this->admin );
+		$older = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+		$newer = (int) $this->engine->start( WeeklyBriefing::SLUG, $this->admin, 0, 'now', 'manual' );
+		$this->engine->run_step( $older );
+
+		$run = $this->finish( $newer );
+
+		$this->assertSame( 'done', $run['status'] );
+		$this->assertStringContainsString( 'Another briefing is already being prepared', $run['summary'] );
+		$this->assertCount( 0, $this->store->proposals( $newer ) );
+	}
+
+	/**
+	 * Run it now is refused for two minutes after a start, even when that run has already ended.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_run_now_is_refused_again_straight_after_a_start(): void {
+		$this->schedule->enable( $this->admin );
+		$run_id = $this->schedule->run_now( $this->admin );
+		$this->assertIsInt( $run_id );
+		$this->finish( $run_id );
+
+		$again = $this->schedule->run_now( $this->admin );
+
+		$this->assertWPError( $again );
+		$this->assertSame( 'weekly_briefing_busy', $again->get_error_code() );
+
+		update_option( WeeklyBriefingSchedule::LOCK_OPTION, time() - 600, false );
+		$this->assertIsInt( $this->schedule->run_now( $this->admin ) );
 	}
 
 	/**

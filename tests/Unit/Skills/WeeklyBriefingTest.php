@@ -60,6 +60,17 @@ class WeeklyBriefingTest extends TestCase {
 		$this->assertSame( 'publish_posts', ( new WeeklyBriefing() )->capability() );
 	}
 
+	public function test_a_keyless_bring_your_own_key_site_is_refused_and_the_skill_never_reads_the_plan(): void {
+		// A Pro BYOK site with no key for Claude still reaches the managed service through Claude, so the
+		// guard has to go by the key. Reading the plan here would reopen that hole.
+		$skill = new WeeklyBriefing( null, $this->settings( [] ) );
+
+		$this->assertFalse( $skill->is_own_route( $this->provider( 'claude' ) ) );
+		$source = (string) file_get_contents( dirname( __DIR__, 3 ) . '/includes/Skills/WeeklyBriefing.php' );
+		$this->assertStringNotContainsString( 'TierManager', $source );
+		$this->assertStringNotContainsString( 'pro_byok', $source );
+	}
+
 	public function test_a_provider_with_a_key_of_its_own_is_an_own_route(): void {
 		$skill = new WeeklyBriefing( null, $this->settings( [ 'openai' ] ) );
 

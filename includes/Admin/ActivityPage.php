@@ -86,9 +86,9 @@ class ActivityPage {
 	 * scalars to strings. `inbox` carries `bulkLimit` (most proposals one bulk request decides) and
 	 * `activity` carries `retentionDays` (days finished runs are kept, for the note under History).
 	 *
-	 * @since NEXT_VERSION
 	 * `weeklyBriefing` is the state of the weekly briefing switch for someone who manages the site, and null for anyone else.
 	 *
+	 * @since NEXT_VERSION
 	 * @return array{nonce: string, inbox: array{bulkLimit: int}, activity: array{retentionDays: int}, weeklyBriefing: array<string,mixed>|null}
 	 */
 	public static function data(): array {

@@ -820,7 +820,7 @@ class RunStore {
 		if ( [] === $statuses ) {
 			return [];
 		}
-		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- The status list is built by placeholders() from prepared values.
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.NotPrepared -- The status list is built by placeholders() from prepared values.
 			$wpdb->prepare(
 				'SELECT id, status, trigger_type, steps, created_at, started_at, error_code FROM %i WHERE skill = %s AND status IN (' . $this->placeholders( $statuses, $wpdb ) . ') ORDER BY id ASC',
 				Schema::table( 'runs' ),
@@ -846,7 +846,9 @@ class RunStore {
 	/**
 	 * The newest run of a skill that was started by one kind of trigger, whatever its status.
 	 *
-	 * Runs cancelled as a duplicate (`superseded`) are skipped, because nobody stopped them.
+	 * Runs cancelled as a duplicate (`superseded`) are skipped, because nobody stopped them. A person's Stop is
+	 * remembered only until retention prunes the cancelled row (90 days), after which the daily check queues the
+	 * next Monday again.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $skill        Skill slug.

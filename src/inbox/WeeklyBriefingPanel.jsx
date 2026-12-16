@@ -26,7 +26,10 @@ export default function WeeklyBriefingPanel( { initial } ) {
 	}
 
 	const change = async ( enabled ) => {
-		await setEnabled( enabled );
+		const accepted = await setEnabled( enabled );
+		if ( ! accepted ) {
+			return;
+		}
 		speak(
 			enabled
 				? __( 'Weekly briefing switched on.', 'plume' )
@@ -65,7 +68,7 @@ export default function WeeklyBriefingPanel( { initial } ) {
 			</p>
 			<p className="plume-weekly-briefing__disclosure">
 				{ __(
-					'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to your AI provider, then the title and idea it chose to write the post.',
+					'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to your AI provider, then the title it chose to write the post. That is two requests a week, billed to your own provider account, and "Run it now" makes the same two.',
 					'plume'
 				) }
 			</p>

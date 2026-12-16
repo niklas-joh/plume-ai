@@ -103,7 +103,7 @@ final class WeeklyBriefing implements StepHandler {
 		\add_filter(
 			'plume_background_run_handlers',
 			static function ( $handlers ) {
-				$handlers          = is_array( $handlers ) ? $handlers : [];
+				$handlers               = is_array( $handlers ) ? $handlers : [];
 				$handlers[ self::SLUG ] = new self();
 				return $handlers;
 			}
@@ -212,6 +212,9 @@ final class WeeklyBriefing implements StepHandler {
 		if ( ( $this->store ??= new RunStore() )->has_waiting_proposal( self::SLUG ) ) {
 			return StepResult::done( $line . ' ' . \__( 'Last week\'s post is still waiting for your review.', 'plume' ) );
 		}
+		if ( $this->earlier_run_in_progress( $context->run_id() ) ) {
+			return StepResult::done( $line . ' ' . \__( 'Another briefing is already being prepared, so this one stopped.', 'plume' ) );
+		}
 		if ( ToolPermissions::publishing_is_off( 'future' ) ) {
 			return StepResult::done( $line . ' ' . \__( 'Scheduling posts is switched off in the Plume settings, so no post was proposed.', 'plume' ) );
 		}
@@ -266,6 +269,7 @@ final class WeeklyBriefing implements StepHandler {
 		if ( $result['credits'] > 0 ) {
 			// Spent on a route that was meant to cost Plume nothing. Stop before the dearer call.
 			$context->charge( $result['credits'] );
+			( $this->schedule ??= new WeeklyBriefingSchedule() )->stop_after_charge( $context->run_id() );
 			return StepResult::fail( 'unexpected_charge' );
 		}
 		if ( [] === $result['ideas'] ) {
@@ -332,6 +336,8 @@ final class WeeklyBriefing implements StepHandler {
 		$charged = $response->credits_charged;
 		if ( $charged > 0 ) {
 			$context->charge( $charged );
+			// Never a second week of it: the switch goes off and what is queued is cancelled.
+			( $this->schedule ??= new WeeklyBriefingSchedule() )->stop_after_charge( $context->run_id() );
 		}
 
 		$content = trim( $response->content );
@@ -367,7 +373,32 @@ final class WeeklyBriefing implements StepHandler {
 			$when
 		);
 
+		if ( $charged > 0 ) {
+			$text .= ' ' . \__( 'The weekly briefing was switched off because your AI provider reported a charge.', 'plume' );
+		}
+
 		return StepResult::done( $line . ' ' . $text );
+	}
+
+	/**
+	 * Whether an older run of this skill is running or part way through, so two cannot both call the provider.
+	 *
+	 * Runs waiting for their Monday (queued, started by the schedule, no step taken) do not count. When two
+	 * runs start together the newer one stops, so exactly one goes on.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $run_id This run.
+	 * @return bool
+	 */
+	private function earlier_run_in_progress( int $run_id ): bool {
+		foreach ( ( $this->store ??= new RunStore() )->skill_runs( self::SLUG, [ RunStore::QUEUED, RunStore::RUNNING ] ) as $other ) {
+			$waiting = 'schedule' === $other['trigger_type'] && 0 === $other['steps'] && RunStore::QUEUED === $other['status'];
+			if ( $other['id'] < $run_id && ! $waiting ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

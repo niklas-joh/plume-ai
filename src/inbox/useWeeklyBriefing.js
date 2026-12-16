@@ -10,6 +10,8 @@ const BASE = '/plume/v1/weekly-briefing';
  * server, and this hook shows what came back: the new state, or the server's own sentence on a refusal.
  *
  * @param {?Object} initial State from the page, or null for someone who may not change the switch.
+ * Both actions resolve to true when the server accepted the request and false when it refused it or one was already running.
+ *
  * @return {{state: ?Object, busy: boolean, error: string, started: boolean, setEnabled: Function, runNow: Function}} State and controls.
  */
 export function useWeeklyBriefing( initial ) {
@@ -21,7 +23,7 @@ export function useWeeklyBriefing( initial ) {
 
 	const send = useCallback( async ( path, data, onDone ) => {
 		if ( running.current ) {
-			return;
+			return false;
 		}
 		running.current = true;
 		setBusy( true );
@@ -30,8 +32,10 @@ export function useWeeklyBriefing( initial ) {
 			const body = await apiFetch( { path, method: 'POST', data } );
 			setState( body );
 			onDone?.();
+			return true;
 		} catch ( failure ) {
 			setError( failure?.message || failure?.error || '' );
+			return false;
 		} finally {
 			running.current = false;
 			setBusy( false );

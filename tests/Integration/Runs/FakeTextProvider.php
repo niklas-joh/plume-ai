@@ -38,6 +38,13 @@ class FakeTextProvider implements ProviderInterface {
 	public int $credits = 0;
 
 	/**
+	 * Report the credits only for this feature (`chat` or `generator`). Empty means every call.
+	 *
+	 * @var string
+	 */
+	public string $charge_on = '';
+
+	/**
 	 * What to do: ok, garbage (an unreadable idea), rate_limit (throw) or empty (a blank post).
 	 *
 	 * @var string
@@ -61,7 +68,9 @@ class FakeTextProvider implements ProviderInterface {
 	 * @throws ProviderException When the mode is rate_limit.
 	 */
 	public function complete( CompletionRequest $request ): CompletionResponse {
-		$this->calls[] = (string) ( $request->metadata['feature'] ?? '' );
+		$feature       = (string) ( $request->metadata['feature'] ?? '' );
+		$this->calls[] = $feature;
+		$credits       = ( '' === $this->charge_on || $feature === $this->charge_on ) ? $this->credits : 0;
 		if ( 'rate_limit' === $this->mode ) {
 			throw new ProviderException( 'Slow down', $this->slug, 429, [], null, 'rate_limit_exceeded' );
 		}
@@ -69,7 +78,7 @@ class FakeTextProvider implements ProviderInterface {
 		$prompt = (string) ( $request->messages[0]['content'] ?? '' );
 		if ( str_contains( $prompt, 'Suggest one new blog post topic' ) ) {
 			if ( 'garbage' === $this->mode ) {
-				return new CompletionResponse( 'nonsense', 'm', 1, 1, [], null, 0, 0, $this->credits );
+				return new CompletionResponse( 'nonsense', 'm', 1, 1, [], null, 0, 0, $credits );
 			}
 			preg_match( '/\d{4}-\d{2}-\d{2}/', $prompt, $day );
 			$idea = [
@@ -79,12 +88,12 @@ class FakeTextProvider implements ProviderInterface {
 				'reason'   => 'Fits your garden posts.',
 			];
 
-			return new CompletionResponse( (string) wp_json_encode( [ $idea ] ), 'm', 1, 1, [], null, 0, 0, $this->credits );
+			return new CompletionResponse( (string) wp_json_encode( [ $idea ] ), 'm', 1, 1, [], null, 0, 0, $credits );
 		}
 
 		$body = 'empty' === $this->mode ? '   ' : "## Start with the soil\n\nWrite about soil.\n\n## Keep it warm\n\nCover the beds.";
 
-		return new CompletionResponse( $body, 'm', 1, 1, [], null, 0, 0, $this->credits );
+		return new CompletionResponse( $body, 'm', 1, 1, [], null, 0, 0, $credits );
 	}
 
 	/**

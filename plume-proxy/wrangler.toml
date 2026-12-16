@@ -2,8 +2,16 @@ name = "plume-proxy"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 
+# Run the Worker near the AI providers' US servers, not wherever the visitor happens to be.
+# The provider calls leave from the data centre that ran the Worker, and Anthropic refuses
+# calls that come from unsupported regions (a 403 within a few milliseconds). OpenAI and Google
+# are known to do the same, but only Anthropic refusals have been seen here.
+# Smart Placement could not help: with this little traffic it never leaves the visitor's
+# nearest data centre (the cf-placement response header read "local-<code>").
+# Chat replies take seconds, so the extra distance for a visitor in Europe is not noticeable.
+# Placement is inherited by [env.dev].
 [placement]
-mode = "smart"
+region = "aws:us-east-1"
 
 [observability]
 enabled = true

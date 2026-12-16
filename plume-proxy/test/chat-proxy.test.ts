@@ -1887,6 +1887,44 @@ describe( 'handleChatProxy usage metrics', () => {
 		expect( points[ 4 ].blobs?.[ 5 ] ).toBe( 'byok_blocked' );
 	} );
 
+	it( 'logs the data centre code with a provider refusal, and only a three letter code', async () => {
+		const { env } = makeMetricsEnv();
+		await seedSite( env, 'free' );
+		const errorSpy = vi
+			.spyOn( console, 'error' )
+			.mockImplementation( () => {} );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation(
+				() => new Response( '{}', { status: 403 } )
+			)
+		);
+
+		// Cloudflare adds `cf` to the request at the edge; a plain Request has none.
+		const withColo = ( colo: unknown ) => {
+			const req = makeChatRequest( promptBody );
+			Object.defineProperty( req, 'cf', { value: { colo } } );
+			return req;
+		};
+
+		const res = await worker.fetch( withColo( 'MSQ' ), env );
+		expect( res.status ).toBe( 503 );
+		expect( errorSpy ).toHaveBeenCalledWith( 'Proxy error:', {
+			code: 'upstream_403',
+			status: 403,
+			name: 'Error',
+			colo: 'MSQ',
+		} );
+
+		errorSpy.mockClear();
+		await worker.fetch( withColo( 'msq\nforged log line' ), env );
+		await worker.fetch( makeChatRequest( promptBody ), env );
+		for ( const call of errorSpy.mock.calls ) {
+			expect( ( call[ 1 ] as { colo: string } ).colo ).toBe( '' );
+		}
+		expect( errorSpy ).toHaveBeenCalledTimes( 2 );
+	} );
+
 	it( 'statusless upstream failure falls back to a generic 500 tagged internal_error', async () => {
 		const { env } = makeMetricsEnv();
 		await seedSite( env, 'free' );

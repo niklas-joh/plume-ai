@@ -1043,7 +1043,7 @@ async function handleChatProxyInner(
 		return { response: jsonResponse( responseData ), deferredMetric: false };
 	} catch ( error ) {
 		return {
-			response: chatErrorResponse( error, metric ),
+			response: chatErrorResponse( error, metric, request ),
 			deferredMetric: false,
 		};
 	}
@@ -1327,14 +1327,34 @@ async function settleCharge(
 }
 
 /**
+ * The Cloudflare data centre code (for example `IAD`) that ran this request.
+ *
+ * Anything that is not exactly three capital letters is dropped, so nothing else
+ * can reach a log line through this field.
+ *
+ * @since NEXT_VERSION
+ * @param {Request} request Incoming request.
+ * @return {string} Three letter code, or an empty string.
+ */
+function coloOf( request: Request ): string {
+	const colo = ( request as { cf?: { colo?: unknown } } ).cf?.colo;
+	return typeof colo === 'string' && /^[A-Z]{3}$/.test( colo ) ? colo : '';
+}
+
+/**
  * Map an error thrown before any reply was committed to today's JSON answer.
  *
  * @since NEXT_VERSION
- * @param {unknown}    error  Thrown value.
- * @param {ChatMetric} metric Metric receiving the error code.
+ * @param {unknown}    error   Thrown value.
+ * @param {ChatMetric} metric  Metric receiving the error code.
+ * @param {Request}    request Incoming request, read only for the Cloudflare data centre code.
  * @return {Response} JSON error response.
  */
-function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
+function chatErrorResponse(
+	error: unknown,
+	metric: ChatMetric,
+	request: Request
+): Response {
 	// Log only the derived code, the upstream status and the error name. Never
 	// log `body` or `message`: an upstream body can echo prompt content, and a
 	// JSON.parse error message can contain a snippet of the payload.
@@ -1349,6 +1369,10 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		code: metric.errorCode,
 		status: upstream?.status,
 		name: upstream?.name,
+		// The Cloudflare data centre that ran the Worker, such as `IAD`. A provider
+		// refuses calls from some regions, so this shows whether a 403 follows the
+		// data centre. A three letter city code, never anything about the visitor.
+		colo: coloOf( request ),
 	} );
 	// Only honour our own tagged validation error (the typed 400 from
 	// getModelForTier). Upstream provider errors also carry a `status`

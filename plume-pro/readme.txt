@@ -19,7 +19,7 @@ Plume Pro is an optional paid add-on. It needs Plume AI to be installed and acti
 
 = What Plume Pro gives you =
 
-* **A larger monthly allowance**: more credits each month for Chat, the Post generator and AI SEO. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance once licence linking is switched on.
+* **A larger monthly allowance**: more credits each month for Chat, the Post generator and AI SEO. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
 * **Larger, more capable models**: choose from the bigger models that the managed service offers on paid plans, for the writing that deserves them.
 * **Licences in one place**: activate your licence, add sites, renew and manage downloads from the Account page under the Plume AI menu.
 * **Updates in your dashboard**: Plume Pro updates itself like any other plugin, once your licence is active.
@@ -60,7 +60,7 @@ No. Using your own Anthropic, OpenAI, Google Gemini or Ollama setup is free in P
 
 = How does my licence reach the managed service? =
 
-When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius, and applies the larger allowance once licence linking is switched on. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
+When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
 
 = Where do I manage my licence? =
 

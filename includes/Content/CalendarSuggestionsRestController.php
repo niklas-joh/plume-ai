@@ -110,7 +110,7 @@ final class CalendarSuggestionsRestController {
 	 * What the screen says a press costs, in credits: 0 when it spends none.
 	 *
 	 * Zero when the site uses its own key, and also when the ideas are written through a provider
-	 * connected in WordPress (see connected()). Repeats the inputs CreditStatus uses to decide
+	 * connected in WordPress (see writes_through_connected_provider()). Repeats the inputs CreditStatus uses to decide
 	 * whether the default text provider is the metered service, because that helper is private. It
 	 * is an estimate: the default provider can fall back to another at call time.
 	 *

@@ -30,6 +30,7 @@
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -53,6 +54,22 @@ export const NOISE_DELTA = 2;
 export const MAX_SHIFT_ROWS = 3;
 export const SHIFT_EPSILON = 2 * NOISE_DELTA + MAX_SHIFT_ROWS;
 
+// Speckles: a cluster of at most SPECKLE_MAX_PIXELS touching pixels, none off
+// by more than SPECKLE_MAX_DELTA levels (out of 255), is the antialiasing of a
+// glyph or corner edge landing one pixel differently, not a change a person
+// can see. If more than SPECKLE_BUDGET pixels are speckles the screen is not
+// treated as noisy: that many faint dots together are a real, subtle change.
+export const SPECKLE_MAX_PIXELS = 4;
+export const SPECKLE_MAX_DELTA = 16;
+export const SPECKLE_BUDGET = 32;
+
+// Highlight boxes (gallery): changed pixels less than about twice BOX_GAP
+// pixels apart share one box, each box is padded by BOX_PAD, and a screen never
+// carries more than MAX_BOXES (the rest merge into one covering box).
+export const BOX_GAP = 16;
+export const BOX_PAD = 6;
+export const MAX_BOXES = 12;
+
 const PNG_MAGIC = Buffer.from( [
 	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 ] );
@@ -60,11 +77,12 @@ const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const HASH_RE = /^[0-9a-f]{64}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const ENV_KEYS = [ 'runnerImage', 'fonts', 'playwright' ];
+const ENV_KEYS = [ 'runnerImage', 'fonts', 'playwright', 'cpu' ];
 const ENV_LABELS = {
 	runnerImage: 'runner image',
 	fonts: 'installed fonts',
 	playwright: 'Playwright version',
+	cpu: 'processor',
 };
 const CRC_TABLE = ( () => {
 	const table = new Uint32Array( 256 );
@@ -338,42 +356,241 @@ export function decodePng( buf ) {
 }
 
 /**
- * Whether two decoded screenshots differ visibly.
+ * Marks the speckles in a delta map: lone pixels (or a few touching ones)
+ * that are faintly off, which is how an antialiased edge looks when one
+ * pixel rounds the other way. See SPECKLE_* above for the rule.
  *
- * Per-channel deltas up to NOISE_DELTA are ignored. Rows with larger deltas
- * are grouped into bands of consecutive rows; each band must be at most
- * MAX_SHIFT_ROWS tall and, per column and channel, the signed sum of deltas
- * over the band (plus one row either side) must stay within SHIFT_EPSILON.
- * That is what a sub-pixel vertical shift of a thin border looks like:
- * anti-aliased intensity moves between neighbouring rows, none is added or
- * removed. So, in addition, every column and channel whose delta exceeds
- * NOISE_DELTA must have an opposite-sign delta of at least (largest delta −
- * NOISE_DELTA) in the same window; a faint line added, removed or recoloured
- * by a few levels fails that. Anything else is a change.
+ * @param {Uint8Array} delta  Largest per-channel delta of each pixel.
+ * @param {number}     width  Image width.
+ * @param {number}     height Image height.
+ * @return {Uint8Array} 1 for a speckle pixel, 0 otherwise (all 0 over budget).
+ */
+function findSpeckles( delta, width, height ) {
+	const ignored = new Uint8Array( delta.length );
+	const seen = new Uint8Array( delta.length );
+	const found = [];
+	let count = 0;
+	// Each pixel is pushed at most once, so this never overflows, and a hostile
+	// capture that differs everywhere cannot grow a plain array into gigabytes.
+	const stack = new Int32Array( delta.length );
+	for ( let start = 0; start < delta.length; start++ ) {
+		if ( seen[ start ] || delta[ start ] <= NOISE_DELTA ) {
+			continue;
+		}
+		// Flood fill over touching (8-way) significant pixels.
+		const members = [];
+		let size = 0;
+		let strongest = 0;
+		let top = 0;
+		stack[ top++ ] = start;
+		seen[ start ] = 1;
+		while ( top > 0 ) {
+			const p = stack[ --top ];
+			size++;
+			strongest = Math.max( strongest, delta[ p ] );
+			if ( size <= SPECKLE_MAX_PIXELS ) {
+				members.push( p );
+			}
+			const x = p % width;
+			const y = ( p - x ) / width;
+			for ( let dy = -1; dy <= 1; dy++ ) {
+				for ( let dx = -1; dx <= 1; dx++ ) {
+					const nx = x + dx;
+					const ny = y + dy;
+					if ( nx < 0 || ny < 0 || nx >= width || ny >= height ) {
+						continue;
+					}
+					const q = ny * width + nx;
+					if ( ! seen[ q ] && delta[ q ] > NOISE_DELTA ) {
+						seen[ q ] = 1;
+						stack[ top++ ] = q;
+					}
+				}
+			}
+		}
+		if (
+			size <= SPECKLE_MAX_PIXELS &&
+			strongest <= SPECKLE_MAX_DELTA &&
+			count <= SPECKLE_BUDGET
+		) {
+			found.push( ...members );
+			count += size;
+		}
+	}
+	if ( count <= SPECKLE_BUDGET ) {
+		for ( const p of found ) {
+			ignored[ p ] = 1;
+		}
+	}
+	return ignored;
+}
+
+/**
+ * Turns a mask of changed pixels into a few boxes a person can look at.
  *
- * Accepted limit: an isolated 1px line that moves by exactly one whole row is
- * indistinguishable from sub-pixel snapping noise and passes as unchanged.
+ * Pixels less than about twice BOX_GAP apart share a box, so a changed paragraph is
+ * one box and not one per letter.
+ *
+ * @param {Uint8Array} mask   1 where a pixel changed.
+ * @param {number}     width  Image width.
+ * @param {number}     height Image height.
+ * @return {Array<{x: number, y: number, w: number, h: number}>} Boxes in image pixels.
+ */
+function changeBoxes( mask, width, height ) {
+	const cols = Math.ceil( width / BOX_GAP );
+	const rows = Math.ceil( height / BOX_GAP );
+	const cells = new Map();
+	for ( let p = 0; p < mask.length; p++ ) {
+		if ( ! mask[ p ] ) {
+			continue;
+		}
+		const x = p % width;
+		const y = ( p - x ) / width;
+		const id = Math.floor( y / BOX_GAP ) * cols + Math.floor( x / BOX_GAP );
+		const cell = cells.get( id );
+		if ( cell ) {
+			cell.x0 = Math.min( cell.x0, x );
+			cell.y0 = Math.min( cell.y0, y );
+			cell.x1 = Math.max( cell.x1, x );
+			cell.y1 = Math.max( cell.y1, y );
+		} else {
+			cells.set( id, { x0: x, y0: y, x1: x, y1: y } );
+		}
+	}
+	// Join neighbouring cells (8-way) into groups.
+	const groups = [];
+	const visited = new Set();
+	for ( const id of cells.keys() ) {
+		if ( visited.has( id ) ) {
+			continue;
+		}
+		const box = { ...cells.get( id ) };
+		visited.add( id );
+		const stack = [ id ];
+		while ( stack.length ) {
+			const cur = stack.pop();
+			const cx = cur % cols;
+			const cy = ( cur - cx ) / cols;
+			for ( let dy = -1; dy <= 1; dy++ ) {
+				for ( let dx = -1; dx <= 1; dx++ ) {
+					const nx = cx + dx;
+					const ny = cy + dy;
+					const next = ny * cols + nx;
+					if (
+						nx < 0 ||
+						ny < 0 ||
+						nx >= cols ||
+						ny >= rows ||
+						visited.has( next ) ||
+						! cells.has( next )
+					) {
+						continue;
+					}
+					visited.add( next );
+					const c = cells.get( next );
+					box.x0 = Math.min( box.x0, c.x0 );
+					box.y0 = Math.min( box.y0, c.y0 );
+					box.x1 = Math.max( box.x1, c.x1 );
+					box.y1 = Math.max( box.y1, c.y1 );
+					stack.push( next );
+				}
+			}
+		}
+		groups.push( box );
+	}
+	let merged = groups;
+	if ( groups.length > MAX_BOXES ) {
+		// A loop, not Math.min( ...groups ): a hostile capture can make tens of
+		// thousands of groups, and spreading that many arguments throws.
+		merged = [
+			groups.reduce(
+				( all, g ) => ( {
+					x0: Math.min( all.x0, g.x0 ),
+					y0: Math.min( all.y0, g.y0 ),
+					x1: Math.max( all.x1, g.x1 ),
+					y1: Math.max( all.y1, g.y1 ),
+				} ),
+				{ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+			),
+		];
+	}
+	return merged
+		.map( ( g ) => {
+			const x = Math.max( 0, g.x0 - BOX_PAD );
+			const y = Math.max( 0, g.y0 - BOX_PAD );
+			return {
+				x,
+				y,
+				w: Math.min( width, g.x1 + 1 + BOX_PAD ) - x,
+				h: Math.min( height, g.y1 + 1 + BOX_PAD ) - y,
+			};
+		} )
+		.sort( ( p, q ) => p.y - q.y || p.x - q.x );
+}
+
+/**
+ * Compares two decoded screenshots and says where they differ visibly.
+ *
+ * Three things are noise, and everything else is a change:
+ *  1. Per-channel deltas up to NOISE_DELTA.
+ *  2. Speckles: clusters of at most SPECKLE_MAX_PIXELS touching pixels, none
+ *     off by more than SPECKLE_MAX_DELTA, up to SPECKLE_BUDGET pixels in all.
+ *     That is a glyph or corner edge antialiasing one pixel differently,
+ *     seen on screens a PR could not have touched (#1534: one pixel at the
+ *     edge of a heading, off by 7 levels).
+ *  3. A sub-pixel vertical shift. Rows with larger deltas are grouped into
+ *     bands of consecutive rows; each band must be at most MAX_SHIFT_ROWS
+ *     tall and, per column and channel, the signed sum of deltas over the
+ *     band (plus one row either side) must stay within SHIFT_EPSILON. That
+ *     is what a sub-pixel shift of a thin border looks like: anti-aliased
+ *     intensity moves between neighbouring rows, none is added or removed.
+ *     So, in addition, every column and channel whose delta exceeds
+ *     NOISE_DELTA must have an opposite-sign delta of at least (largest delta
+ *     minus NOISE_DELTA) in the same window; a faint line added, removed or
+ *     recoloured by a few levels fails that.
+ *
+ * Accepted limits: an isolated 1px line that moves by exactly one whole row is
+ * indistinguishable from sub-pixel snapping noise and passes as unchanged,
+ * and a change of one to four pixels that is no stronger than SPECKLE_MAX_DELTA
+ * levels cannot be seen and passes as unchanged.
  *
  * @param {{width: number, height: number, data: Buffer}} a Baseline.
  * @param {{width: number, height: number, data: Buffer}} b PR capture.
- * @return {boolean} True when the images differ.
+ * @return {{same: boolean, sizeChanged: boolean, boxes: Array<{x: number, y: number, w: number, h: number}>}} `same` is true when nothing visible differs. `boxes` outline the changed areas in image pixels (empty when `same`, or when the size changed).
  */
-export function pixelDiff( a, b ) {
+export function compareImages( a, b ) {
 	if ( a.width !== b.width || a.height !== b.height ) {
-		return true;
+		return { same: false, sizeChanged: true, boxes: [] };
 	}
-	const rowBytes = a.width * 4;
+	const { width, height } = a;
+	const rowBytes = width * 4;
+	const delta = new Uint8Array( width * height );
+	let anySignificant = false;
+	for ( let p = 0, o = 0; p < delta.length; p++, o += 4 ) {
+		const d = Math.max(
+			Math.abs( a.data[ o ] - b.data[ o ] ),
+			Math.abs( a.data[ o + 1 ] - b.data[ o + 1 ] ),
+			Math.abs( a.data[ o + 2 ] - b.data[ o + 2 ] ),
+			Math.abs( a.data[ o + 3 ] - b.data[ o + 3 ] )
+		);
+		delta[ p ] = d;
+		anySignificant ||= d > NOISE_DELTA;
+	}
+	if ( ! anySignificant ) {
+		return { same: true, sizeChanged: false, boxes: [] };
+	}
+	const ignored = findSpeckles( delta, width, height );
 	const significant = ( y ) => {
-		const o = y * rowBytes;
-		for ( let i = 0; i < rowBytes; i++ ) {
-			if ( Math.abs( a.data[ o + i ] - b.data[ o + i ] ) > NOISE_DELTA ) {
+		for ( let x = 0; x < width; x++ ) {
+			const p = y * width + x;
+			if ( delta[ p ] > NOISE_DELTA && ! ignored[ p ] ) {
 				return true;
 			}
 		}
 		return false;
 	};
 	const bands = [];
-	for ( let y = 0; y < a.height; y++ ) {
+	for ( let y = 0; y < height; y++ ) {
 		if ( ! significant( y ) ) {
 			continue;
 		}
@@ -384,38 +601,83 @@ export function pixelDiff( a, b ) {
 			bands.push( { start: y, end: y } );
 		}
 	}
+	const changed = new Uint8Array( delta.length );
+	let same = true;
 	for ( const { start, end } of bands ) {
-		if ( end - start + 1 > MAX_SHIFT_ROWS ) {
-			return true;
-		}
-		const from = Math.max( 0, start - 1 );
-		const to = Math.min( a.height - 1, end + 1 );
-		for ( let i = 0; i < rowBytes; i++ ) {
-			let sum = 0;
-			let up = 0; // largest positive delta in the window
-			let down = 0; // largest negative delta, as a positive number
-			for ( let y = from; y <= to; y++ ) {
-				const o = y * rowBytes + i;
-				const d = b.data[ o ] - a.data[ o ];
-				sum += d;
-				up = Math.max( up, d );
-				down = Math.max( down, -d );
-			}
-			if ( Math.abs( sum ) > SHIFT_EPSILON ) {
-				return true;
-			}
-			// Intensity that moved must have come from somewhere: a delta
-			// above the noise floor needs an opposite one nearly as large.
-			const peak = Math.max( up, down );
-			if (
-				peak > NOISE_DELTA &&
-				Math.min( up, down ) < peak - NOISE_DELTA
-			) {
-				return true;
+		if ( ! isSubPixelShift( a, b, ignored, start, end, rowBytes ) ) {
+			same = false;
+			for ( let y = start; y <= end; y++ ) {
+				for ( let x = 0; x < width; x++ ) {
+					const p = y * width + x;
+					if ( delta[ p ] > NOISE_DELTA && ! ignored[ p ] ) {
+						changed[ p ] = 1;
+					}
+				}
 			}
 		}
 	}
-	return false;
+	return {
+		same,
+		sizeChanged: false,
+		boxes: same ? [] : changeBoxes( changed, width, height ),
+	};
+}
+
+/**
+ * Whether one band of changed rows is the signature of a sub-pixel shift
+ * (see compareImages()).
+ *
+ * @param {{width: number, height: number, data: Buffer}} a Baseline.
+ * @param {{width: number, height: number, data: Buffer}} b PR capture.
+ * @param {Uint8Array} ignored Speckle pixels, counted as unchanged.
+ * @param {number} start First row of the band.
+ * @param {number} end   Last row of the band.
+ * @param {number} rowBytes Bytes per row.
+ * @return {boolean} True when the band is noise.
+ */
+function isSubPixelShift( a, b, ignored, start, end, rowBytes ) {
+	if ( end - start + 1 > MAX_SHIFT_ROWS ) {
+		return false;
+	}
+	const from = Math.max( 0, start - 1 );
+	const to = Math.min( a.height - 1, end + 1 );
+	for ( let i = 0; i < rowBytes; i++ ) {
+		const column = i >> 2;
+		let sum = 0;
+		let up = 0; // largest positive delta in the window
+		let down = 0; // largest negative delta, as a positive number
+		for ( let y = from; y <= to; y++ ) {
+			if ( ignored[ y * a.width + column ] ) {
+				continue;
+			}
+			const o = y * rowBytes + i;
+			const d = b.data[ o ] - a.data[ o ];
+			sum += d;
+			up = Math.max( up, d );
+			down = Math.max( down, -d );
+		}
+		if ( Math.abs( sum ) > SHIFT_EPSILON ) {
+			return false;
+		}
+		// Intensity that moved must have come from somewhere: a delta
+		// above the noise floor needs an opposite one nearly as large.
+		const peak = Math.max( up, down );
+		if ( peak > NOISE_DELTA && Math.min( up, down ) < peak - NOISE_DELTA ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Whether two decoded screenshots differ visibly (see compareImages()).
+ *
+ * @param {{width: number, height: number, data: Buffer}} a Baseline.
+ * @param {{width: number, height: number, data: Buffer}} b PR capture.
+ * @return {boolean} True when the images differ.
+ */
+export function pixelDiff( a, b ) {
+	return ! compareImages( a, b ).same;
 }
 
 /**
@@ -467,8 +729,11 @@ export function readVerifiedPng( rootDir, key, expectedHash, def ) {
 
 /**
  * Builds the `sameImage` callback for diffShots(): true only when both files
- * pass readVerifiedPng(), decode, and pixelDiff() finds no visible change.
+ * pass readVerifiedPng(), decode, and compareImages() finds no visible change.
  * Any failure counts as changed.
+ *
+ * The callback also records, in its `details` property, where each screen it
+ * called changed differs (see buildSlides()), keyed by `<viewport>/<id>.png`.
  *
  * @param {Object} args
  * @param {string} args.prDir      PR capture directory.
@@ -476,7 +741,7 @@ export function readVerifiedPng( rootDir, key, expectedHash, def ) {
  * @param {Record<string, string>} args.prHashes   PR hashes from collectShots().
  * @param {Record<string, string>} args.baseHashes Baseline manifest hashes.
  * @param {Object} args.def        Screens definition.
- * @return {(key: string) => boolean} Callback.
+ * @return {((key: string) => boolean) & {details: Record<string, {width: number, height: number, sizeChanged: boolean, boxes: Array<{x: number, y: number, w: number, h: number}>}>}} Callback.
  */
 export function makeShotComparer( {
 	prDir,
@@ -485,18 +750,31 @@ export function makeShotComparer( {
 	baseHashes,
 	def,
 } ) {
-	return ( key ) => {
+	const details = {};
+	const compare = ( key ) => {
 		const pr = readVerifiedPng( prDir, key, prHashes?.[ key ], def );
 		const base = readVerifiedPng( baseDir, key, baseHashes?.[ key ], def );
 		if ( ! pr || ! base ) {
 			return false;
 		}
 		try {
-			return ! pixelDiff( decodePng( base ), decodePng( pr ) );
+			const after = decodePng( pr );
+			const result = compareImages( decodePng( base ), after );
+			if ( ! result.same ) {
+				details[ key ] = {
+					width: after.width,
+					height: after.height,
+					sizeChanged: result.sizeChanged,
+					boxes: result.boxes,
+				};
+			}
+			return result.same;
 		} catch {
 			return false;
 		}
 	};
+	compare.details = details;
+	return compare;
 }
 
 /**
@@ -625,7 +903,16 @@ export function envDifferences( baseEnv, prEnv ) {
 	if ( ! baseEnv || ! prEnv ) {
 		return [];
 	}
-	return ENV_KEYS.filter( ( k ) => baseEnv[ k ] !== prEnv[ k ] );
+	// A baseline from before the processor was recorded has no `cpu`, so there
+	// is nothing to compare for that key. Any other key is always compared.
+	return ENV_KEYS.filter(
+		( k ) =>
+			baseEnv[ k ] !== prEnv[ k ] &&
+			! (
+				k === 'cpu' &&
+				( baseEnv.cpu === 'unknown' || prEnv.cpu === 'unknown' )
+			)
+	);
 }
 
 const GALLERY_URL_RE = /^https:\/\/[\w.-]+(?::\d+)?\/[\w./-]*$/;
@@ -882,13 +1169,20 @@ export function galleryPageUrl( base, prNumber ) {
  * JSON needs no URL and no token. The viewer in `.github/gallery/` is static
  * and shared by every PR; only this file differs per PR.
  *
+ * A slide for a changed screen also carries `w` and `h` (the image size in
+ * pixels) and `boxes` (changed areas in image pixels, see compareImages()), so
+ * the viewer can outline them on both images; `sizeChanged` is true when the
+ * two captures differ in size, in which case there are no boxes. Only whole
+ * numbers within the image reach the file.
+ *
  * @param {Object} args
  * @param {Array<{id: string, title: string, cells: Record<string, string>}>} args.rows Diff rows.
  * @param {Object} args.def     Screens definition.
  * @param {string} args.headSha PR head SHA (folder holding the "after" images).
- * @return {Array<{title: string, before: string, after: string}>} Slides.
+ * @param {Record<string, {width: number, height: number, sizeChanged: boolean, boxes: Array<{x: number, y: number, w: number, h: number}>}>} [args.details] Where each changed screen differs, keyed by `<viewport>/<id>.png` (see makeShotComparer()).
+ * @return {Array<{title: string, before: string, after: string, w?: number, h?: number, boxes?: Array<{x: number, y: number, w: number, h: number}>, sizeChanged?: boolean}>} Slides.
  */
-export function buildSlides( { rows, def, headSha } ) {
+export function buildSlides( { rows, def, headSha, details = {} } ) {
 	const slides = [];
 	for ( const row of rows ) {
 		for ( const v of def.viewports ) {
@@ -896,14 +1190,44 @@ export function buildSlides( { rows, def, headSha } ) {
 			if ( state !== 'changed' && state !== 'new' ) {
 				continue;
 			}
-			slides.push( {
+			const slide = {
 				title: `${ row.title } — ${ v.title.toLowerCase() }`,
 				before:
 					state === 'changed'
 						? `../main/${ v.id }/${ row.id }.png`
 						: '',
 				after: `${ headSha }/${ v.id }/${ row.id }.png`,
-			} );
+			};
+			const detail =
+				state === 'changed'
+					? details[ `${ v.id }/${ row.id }.png` ]
+					: null;
+			if ( detail ) {
+				const w = Math.trunc( detail.width );
+				const h = Math.trunc( detail.height );
+				slide.w = w;
+				slide.h = h;
+				slide.boxes = detail.boxes
+					.map( ( b ) => ( {
+						x: Math.trunc( b.x ),
+						y: Math.trunc( b.y ),
+						w: Math.trunc( b.w ),
+						h: Math.trunc( b.h ),
+					} ) )
+					.filter(
+						( b ) =>
+							b.x >= 0 &&
+							b.y >= 0 &&
+							b.w > 0 &&
+							b.h > 0 &&
+							b.x + b.w <= w &&
+							b.y + b.h <= h
+					);
+				if ( detail.sizeChanged ) {
+					slide.sizeChanged = true;
+				}
+			}
+			slides.push( slide );
 		}
 	}
 	return slides;
@@ -1438,12 +1762,19 @@ function cmdEnv() {
 	const image = [ process.env.ImageOS, process.env.ImageVersion ]
 		.filter( Boolean )
 		.join( '-' );
+	// Software drawing can pick a code path by processor model, which may move
+	// edge pixels between runners; recorded so a report can say so.
+	const model = os.cpus()[ 0 ]?.model;
+	const cpu = model
+		? createHash( 'sha256' ).update( model ).digest( 'hex' ).slice( 0, 16 )
+		: 'unknown';
 	process.stdout.write(
 		JSON.stringify(
 			normaliseEnv( {
 				runnerImage: image || 'local',
 				fonts,
 				playwright: pw?.version ?? 'unknown',
+				cpu,
 			} )
 		) + '\n'
 	);
@@ -1569,6 +1900,7 @@ async function cmdPublishPr() {
 							rows,
 							def,
 							headSha: env.HEAD_SHA,
+							details: sameImage.details,
 						} ),
 					} )
 				);

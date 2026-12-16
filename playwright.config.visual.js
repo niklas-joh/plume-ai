@@ -25,6 +25,15 @@ module.exports = defineConfig( {
 	use: {
 		baseURL: process.env.WP_BASE_URL || 'http://localhost:8888',
 		headless: true,
+		launchOptions: {
+			// Chromium's software drawing can pick a faster code path by processor
+			// model, which may move edge pixels of text by a few levels between
+			// runners (one pixel on a heading, #1534). This flag turns that choice
+			// off so every runner takes the same path. If the next report still
+			// shows lone pixels, the env note in the PR comment will say whether
+			// the processor differed.
+			args: [ '--disable-skia-runtime-opts' ],
+		},
 		storageState: `${ OUT }/.auth.json`,
 		locale: 'en-GB',
 		timezoneId: 'UTC',

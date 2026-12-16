@@ -274,6 +274,22 @@ const SETTINGS = {
 	managed_providers: [ 'claude', 'openai', 'gemini' ],
 };
 
+/**
+ * GET /plume/v1/settings/connectors: WordPress's Connectors screen has OpenAI
+ * connected (its key stored in the database), so Settings shows the line under
+ * that key. The URL is fixed, not built from the site's address, so it never
+ * changes between runs.
+ */
+const CONNECTORS = {
+	present: true,
+	url: 'http://localhost:8888/wp-admin/options-connectors.php',
+	providers: {
+		claude: { connected: false, source: '' },
+		openai: { connected: true, source: 'stored' },
+		gemini: { connected: false, source: '' },
+	},
+};
+
 // A 1×1 grey SVG: an <img src="data:…"> never reaches the network.
 const THUMB =
 	'data:image/svg+xml;utf8,' +
@@ -488,6 +504,7 @@ module.exports = {
 	OUT_OF_CREDITS,
 	PROVIDERS,
 	SETTINGS,
+	CONNECTORS,
 	POSTS,
 	PAGES,
 	makePost,

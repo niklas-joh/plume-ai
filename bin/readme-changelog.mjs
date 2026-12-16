@@ -187,14 +187,14 @@ const LABELS = {
  */
 export function renderEntry( version, date, sections ) {
 	const notes = Object.keys( PREFIXES ).flatMap( ( heading ) =>
-		( sections[ heading ] || [] ).map( ( n ) => ( {
-			heading,
-			note: typeof n === 'string' ? n : n.note,
-			area:
-				AREA_LABELS.find(
-					( a ) => a === ( typeof n === 'string' ? null : n.area )
-				) || GENERAL_AREA,
-		} ) )
+		( sections[ heading ] || [] ).map( ( n ) => {
+			const area = typeof n === 'string' ? null : n.area;
+			return {
+				heading,
+				note: typeof n === 'string' ? n : n.note,
+				area: AREA_LABELS.includes( area ) ? area : GENERAL_AREA,
+			};
+		} )
 	);
 	if ( ! notes.length ) {
 		return '';

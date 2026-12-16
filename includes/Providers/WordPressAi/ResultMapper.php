@@ -107,7 +107,11 @@ final class ResultMapper {
 	 * @since NEXT_VERSION
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return CompletionResponse
-	 * @throws ProviderException When the result carries no text, or too much.
+	 * @throws ProviderException When the result is not recognised.
+	 * @throws ProviderException When the result carries no text.
+	 * @throws ProviderException When the text is too large.
+	 * @throws ProviderException Passed on from the checks above.
+	 * @throws ProviderException When reading the result fails for any other reason.
 	 */
 	public static function text_response( object $result ): CompletionResponse {
 		try {
@@ -125,13 +129,14 @@ final class ResultMapper {
 				throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
 			}
 
-			$model = self::model_id( $result );
+			$model    = self::model_id( $result );
+			$has_form = 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model );
 
 			[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
 
 			return new CompletionResponse(
 				content:           $text,
-				model:             1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model ) ? $model : '',
+				model:             $has_form ? $model : '',
 				prompt_tokens:     $prompt_tokens,
 				completion_tokens: $completion_tokens,
 			);

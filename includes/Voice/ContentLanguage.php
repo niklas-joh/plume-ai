@@ -132,7 +132,7 @@ final class ContentLanguage {
 	/**
 	 * Clean any value that is about to reach a prompt: a filter return or a Voice field.
 	 *
-	 * sanitize_text_field() strips tags, control characters and line breaks, so nothing
+	 * Uses `sanitize_text_field()` to strip tags, control characters and line breaks, so nothing
 	 * here can open a new line or a block in the prompt. The cap bounds what is left.
 	 *
 	 * Public so a caller that has to skip the resolver, such as VoiceInjector when a

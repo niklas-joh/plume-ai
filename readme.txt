@@ -109,7 +109,7 @@ Anthropic Claude, OpenAI, Google Gemini and Ollama (self-hosted). You can config
 
 = Does Plume write in my language? =
 
-By default, Plume writes drafts, chat replies, SEO details and image alt text in your site language, which you choose under Settings → General → Site Language. It does not translate your existing posts for you, and it is not a multilingual publishing plugin.
+By default, Plume writes drafts, chat replies, SEO details and image alt text in your site language, which you choose under Settings → General → Site Language. It does not translate your existing posts automatically.
 
 = Are my API keys stored securely? =
 

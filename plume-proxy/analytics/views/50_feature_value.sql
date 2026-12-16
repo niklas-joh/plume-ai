@@ -8,6 +8,8 @@
 -- Managed-service figures leave out sites that turned statistics off (#1076), so
 -- requests and credits there are a lower bound.
 -- Counts are SUM(_sample_interval) and sums are weighted (R3).
+-- Background lane rows (lane = 'background') are left out of the managed branch; read
+-- them from plume_product.proxy_requests by lane.
 -- requires: plume_product.events_unique
 -- requires: plume_product.proxy_requests
 CREATE OR REPLACE VIEW `{{PROJECT}}.plume_product.feature_value` AS
@@ -39,4 +41,5 @@ SELECT
   CAST(NULL AS NUMERIC)
 FROM `{{PROJECT}}.plume_product.proxy_requests`
 WHERE event = 'chat'
+  AND IFNULL(lane, '') = ''
 GROUP BY 1, 2, 3

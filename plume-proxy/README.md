@@ -378,6 +378,74 @@ npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"
   npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
   ```
 
+## Background lane (`POST /v1/chat/background`)
+
+Unattended work (the weekly briefing, scheduled agents) uses the managed service from its own
+flat monthly pool, kept apart from the credits a site spends by hand. **The address is the
+flag.** `/v1/chat` never reads a `background` field, so nothing a plugin forgets or fakes can
+move a call between pools. An older Worker has no such route and answers 404, which spends
+nothing.
+
+Same body as `/v1/chat` plus `run_id` (a string of 1 to 40 characters from `A-Z a-z 0-9 _ -`).
+The reply is today's reply with `credits_charged`, and **without** `credits_used` and
+`credits_month`, because the plugin stores those as the site-wide interactive figure.
+
+Defaults, in `src/credits.ts` and the same on every plan (changing one is a deploy):
+
+| Limit | Value |
+|---|---|
+| Monthly pool per site | 80 credits |
+| One run | 20 credits |
+| Distinct run ids a month | 30 |
+| Request body | 32 KB (checked on `Content-Length` and while reading, so a chunked body is cut off at the limit) |
+| Output tokens | 4,096 |
+| Features | `chat` and `generator` only |
+| Model | The plan's default, never a dearer one, and Claude only |
+| Calls in flight | One per site, expiring after 180 seconds |
+
+`stream: true` is ignored. A pool that is used up refuses the call and never falls back to the
+interactive allowance, and an empty interactive allowance never stops background calls.
+
+Refusals are `{ "error": "...", "code": "..." }`; the plugin maps on `code`: `400
+background_run_required`, `400 background_feature_unsupported`, `400 background_bad_request`,
+`503 background_unavailable`, and `429 background_budget_exhausted`, `background_run_limit`,
+`background_runs_limit`, `background_busy`. Size and sign-in refusals are the interactive
+`413` and `401`.
+
+Where it lives: three tables in each site's `UsageCounter` Durable Object (`background`,
+`background_runs`, `background_inflight`), so every check and charge is atomic and the lane
+works whatever `USAGE_BACKEND` says. It needs the `USAGE_COUNTER` binding; without it the lane
+answers 503. A call is charged to the month the gate read, even if it ends after midnight.
+Rows older than three months are deleted on write. `/dev/reset-usage` and `/dev/set-usage` do
+not touch these tables, and the dev Worker has no pool reset, so a dev site that spends its
+pool waits for the next month.
+
+Usage events carry `blob13` (`lane`, `background`) on every lane row, refusals included. On
+those rows `credits_charged`, `credits_used_after` and `credit_limit` are the pool's figures.
+The two BigQuery views that sum credits leave lane rows out. Sites that send `X-Plume-No-Stats`
+leave no event, so for them the Durable Object is the only record of background spend and the
+figures in a cost view are a lower bound.
+
+### Switching it off
+
+One KV key, `config:background`, in `USAGE_KV`. It **fails closed**: an absent key, or an object
+whose `enabled` is absent or `true`, leaves the lane on; unparseable JSON, a value that is not an
+object, `enabled` set to anything but `true`, or a KV read error switches it off. Off means the
+address answers 503 `background_unavailable` and `/v1/config` says `lane: false`. KV is
+eventually consistent, so allow about a minute. A plugin with a cached "lane on" keeps trying
+for up to an hour and gets a plain 503, which spends nothing.
+
+```bash
+# Production also needs --preview false (see "Blocking a site"); use --env dev, without it, for the dev Worker.
+npx wrangler kv key put config:background '{"enabled":false}' --binding USAGE_KV --remote --preview false
+npx wrangler kv key delete config:background --binding USAGE_KV --remote --preview false   # back on
+```
+
+The lane costs Plume money on every site that uses it, so keep a spend alert on the Anthropic
+account next to this switch. `config:models` can change the lane's model and weights without a
+deploy, which moves its cost ceiling. One extra KV read happens per background call and per
+`/v1/config` call.
+
 ## `GET /v1/config`
 
 Bearer-authenticated and read-only. Response for the metered tiers:
@@ -393,7 +461,8 @@ Bearer-authenticated and read-only. Response for the metered tiers:
   },
   "enabled_providers": [ "claude" ],
   "models": { "claude": [ "claude-sonnet-4-6" ] },
-  "streaming": true
+  "streaming": true,
+  "background": { "lane": true, "monthly_credits": 80, "run_credits": 20 }
 }
 ```
 
@@ -404,6 +473,7 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 | `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
 | `enabled_providers` | Providers served natively for this tier, in canonical order. |
 | `models` | Allow-list per served provider for this tier. |
+| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `null` for `pro_byok`. |
 | `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
 
 For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and

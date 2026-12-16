@@ -261,6 +261,8 @@ export interface ProxyRequest {
 	 * @since NEXT_VERSION
 	 */
 	stream?: boolean;
+	/** Background lane only: opaque id of the run this call belongs to. */
+	run_id?: unknown;
 	/**
 	 * Ask the model to call one of the offered tools instead of answering in
 	 * plain text. Only exactly `'any'` counts, and only when the KV switch and

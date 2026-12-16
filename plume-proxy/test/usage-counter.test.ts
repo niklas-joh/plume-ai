@@ -5,6 +5,7 @@ import { makeCounterNamespace } from './helpers/counter-mock';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
+import { getBackgroundLimits } from '../src/credits';
 import type { Env } from '../src/types';
 
 const TOKEN =
@@ -214,5 +215,91 @@ describe( 'usesCounter()', () => {
 		expect(
 			usesCounter( { ...bound, USAGE_BACKEND: 'durable_object' } )
 		).toBe( true );
+	} );
+} );
+
+describe( 'UsageCounter background lane', () => {
+	const limits = getBackgroundLimits();
+
+	it( 'charges the pool with the same maths as the interactive charge', async () => {
+		const { stub } = setup();
+		const first = await stub.backgroundCharge( MONTH, 'a', 'none', 0.6 );
+		const second = await stub.backgroundCharge( MONTH, 'a', 'none', 0.6 );
+		expect( first ).toEqual( { creditsCharged: 1, total: 0.6 } );
+		expect( second.creditsCharged ).toBe( 1 );
+		expect( second.total ).toBeCloseTo( 1.2 );
+		const read = await stub.backgroundRead( MONTH, 'a' );
+		expect( read.pool ).toBeCloseTo( 1.2 );
+		expect( read.run ).toBeCloseTo( 1.2 );
+		// The interactive total is a different row and stays untouched.
+		expect( await stub.read( TOKEN, MONTH ) ).toBe( 0 );
+	} );
+
+	it( 'loses no increment over 50 concurrent charges', async () => {
+		const { stub } = setup();
+		const results = await Promise.all(
+			Array.from( { length: 50 }, () =>
+				stub.backgroundCharge( MONTH, 'a', 'none', 0.3 )
+			)
+		);
+		const { pool, run } = await stub.backgroundRead( MONTH, 'a' );
+		expect( pool ).toBeCloseTo( 15 );
+		expect( run ).toBeCloseTo( 15 );
+		expect( results.reduce( ( sum, r ) => sum + r.creditsCharged, 0 ) ).toBe(
+			Math.ceil( pool )
+		);
+	} );
+
+	it( 'lets one of 50 concurrent gates through', async () => {
+		const { stub } = setup();
+		const gates = await Promise.all(
+			Array.from( { length: 50 }, () =>
+				stub.backgroundOpen( MONTH, 'a', limits )
+			)
+		);
+		expect( gates.filter( ( g ) => g.ok ) ).toHaveLength( 1 );
+		expect( gates.filter( ( g ) => ! g.ok && g.code === 'background_busy' ) ).toHaveLength(
+			49
+		);
+	} );
+
+	it( 'release with a wrong token removes nothing, the right token clears the mark', async () => {
+		const { stub } = setup();
+		const gate = await stub.backgroundOpen( MONTH, 'a', limits );
+		if ( ! gate.ok ) {
+			throw new Error( 'expected a pass' );
+		}
+		await stub.backgroundRelease( 'not-the-token' );
+		expect( ( await stub.backgroundRead( MONTH, 'a' ) ).inflight ).toBe( true );
+		await stub.backgroundRelease( gate.token );
+		expect( ( await stub.backgroundRead( MONTH, 'a' ) ).inflight ).toBe( false );
+	} );
+
+	it( 'charges a paid call even when its run row is missing, and without a mark', async () => {
+		const { stub } = setup();
+		const result = await stub.backgroundCharge( MONTH, 'never-opened', 'gone', 2 );
+		expect( result.creditsCharged ).toBe( 2 );
+		expect( await stub.backgroundRead( MONTH, 'never-opened' ) ).toMatchObject( {
+			pool: 2,
+			run: 2,
+		} );
+	} );
+
+	it( 'refuses in the documented order', async () => {
+		const { stub } = setup();
+		await stub.backgroundCharge( MONTH, 'full', 'none', 80 );
+		await stub.backgroundOpen( MONTH, 'x', { ...limits, monthlyCredits: 1000 } );
+		const gate = await stub.backgroundOpen( MONTH, 'full', limits );
+		expect( gate ).toMatchObject( { ok: false, code: 'background_budget_exhausted' } );
+	} );
+
+	it( 'prunes rows older than the last three months when it charges', async () => {
+		const { stub } = setup();
+		const [ , , oldest ] = recentMonthKeys( new Date() );
+		await stub.backgroundCharge( '2000-01', 'a', 'none', 1 );
+		await stub.backgroundCharge( oldest ?? MONTH, 'a', 'none', 1 );
+		await stub.backgroundCharge( MONTH, 'a', 'none', 1 );
+		expect( ( await stub.backgroundRead( '2000-01', 'a' ) ).pool ).toBe( 0 );
+		expect( ( await stub.backgroundRead( oldest ?? MONTH, 'a' ) ).pool ).toBe( 1 );
 	} );
 } );

@@ -16,6 +16,11 @@ in a pull request before the release goes out, so write it as final copy.
    in the input has no area lines, write none for it. If you end up with only one area under a
    heading, drop its area line and keep a plain list.
 
+The plugin page shows one flat list with the release date, and the script adds that layout for you after
+your draft is checked. Features get `New:` in front, bug fixes get `Fix:` and performance notes stay plain,
+all decided by the heading you put a note under. So never write `New:`, `Fix:`, a date or a version
+number yourself, and put every note under the right heading.
+
 Rules for your edit of each note:
 
 - A note ending "[from the PR title, so reword it for site owners]" has no author-written line. Reword it

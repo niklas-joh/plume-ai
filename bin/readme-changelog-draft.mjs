@@ -16,8 +16,9 @@
  *       notice the change.
  *   node bin/readme-changelog-draft.mjs apply <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
- *       readme.txt. The release leaves a hand-written NEXT_VERSION entry alone
- *       and renames it to the real version (see bin/readme-changelog.mjs).
+ *       readme.txt, with a "Release Date" line and `New:` or `Fix:` in front of
+ *       features and fixes. The release leaves a hand-written NEXT_VERSION entry alone
+ *       and renames it to the real version and date (see bin/readme-changelog.mjs).
  *
  * Commit bodies and PR text are untrusted input to the model, and its output is
  * untrusted text for the plugin page, so `apply` accepts only a fixed layout.
@@ -29,12 +30,14 @@ import { fileURLToPath } from 'node:url';
 import {
 	AREA_LABELS,
 	capitalise,
+	DATE_PLACEHOLDER,
 	INTERNAL_SCOPES,
 	LINKISH,
 	areaFor,
 	insertEntry,
 	parseChangelogLines,
 	renderByArea,
+	renderEntry,
 } from './readme-changelog.mjs';
 import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 
@@ -246,6 +249,12 @@ export function checkAndCleanDraft( draft ) {
 					`Bullet is longer than ${ MAX_BULLET_LENGTH } characters, shorten it: ${ line.slice( 0, 80 ) }`
 				);
 			}
+			// The script adds these labels, so a draft that carries its own is wrong.
+			if ( /^\* (?:New|Fix):/i.test( line ) ) {
+				throw new Error(
+					`Bullet carries its own New: or Fix: label: ${ line.slice( 0, 80 ) }`
+				);
+			}
 			if ( LINKISH.test( line ) || BANNED.test( line ) ) {
 				throw new Error(
 					`Bullet breaks the writing rules: ${ line.slice( 0, 80 ) }`
@@ -274,6 +283,29 @@ export function checkAndCleanDraft( draft ) {
 		.join( '\n' )
 		.replace( /\n{3,}/g, '\n\n' )
 		.trim();
+}
+
+/**
+ * Turns the checked draft (headings, optional area lines, bullets) into the
+ * plugin page layout: one flat list, `New:` before features, `Fix:` before
+ * fixes, improvements plain. The labels come from the heading the model used,
+ * not from its wording, so they cannot be skipped or invented.
+ *
+ * @param {string} clean Output of checkAndCleanDraft().
+ * @return {Object<string,string[]>} Notes (no bullet mark) by readme heading.
+ */
+export function draftSections( clean ) {
+	const sections = {};
+	let heading = null;
+	for ( const line of clean.split( '\n' ) ) {
+		const h = line.match( /^\*\*(.+)\*\*$/ );
+		if ( h ) {
+			heading = h[ 1 ];
+		} else if ( heading && /^\* \S/.test( line ) ) {
+			( sections[ heading ] ||= [] ).push( line.slice( 2 ) );
+		}
+	}
+	return sections;
 }
 
 function git( ...args ) {
@@ -357,7 +389,11 @@ function main( [ cmd, a, b ] ) {
 	if ( cmd === 'apply' && a ) {
 		const readmePath = b || 'readme.txt';
 		const readme = readFileSync( readmePath, 'utf8' );
-		const entry = `= NEXT_VERSION =\n\n${ checkAndCleanDraft( readFileSync( a, 'utf8' ) ) }`;
+		const entry = renderEntry(
+			'NEXT_VERSION',
+			DATE_PLACEHOLDER,
+			draftSections( checkAndCleanDraft( readFileSync( a, 'utf8' ) ) )
+		);
 		const updated = insertEntry( readme, entry, 'NEXT_VERSION' );
 		if ( updated === readme ) {
 			console.error( 'readme.txt already has an entry for this release' );

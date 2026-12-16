@@ -122,6 +122,79 @@ export const FOOTER_PREFIX = 'Earlier development history:';
 /** How many versions to keep in readme.txt; older ones stay in CHANGELOG.md. */
 export const MAX_ENTRIES = 10;
 
+/** Placeholder the summary draft carries; the release swaps it for the real date. */
+export const DATE_PLACEHOLDER = 'NEXT_DATE';
+
+/** Label each readme heading gets in front of its bullets. Performance notes stay plain. */
+export const PREFIXES = {
+	'New features': 'New: ',
+	'Bug fixes': 'Fix: ',
+	Performance: '',
+};
+
+/**
+ * Writes a date the way the plugin page shows it, e.g. "Dec 18th, 2026" (UTC).
+ *
+ * @param {Date} [date] Day to write; defaults to today.
+ * @return {string} Date text.
+ */
+export function releaseDate( date = new Date() ) {
+	const months = [
+		'Jan',
+		'Feb',
+		'Mar',
+		'Apr',
+		'May',
+		'Jun',
+		'Jul',
+		'Aug',
+		'Sep',
+		'Oct',
+		'Nov',
+		'Dec',
+	];
+	const day = date.getUTCDate();
+	const suffix =
+		day % 100 >= 11 && day % 100 <= 13
+			? 'th'
+			: ( { 1: 'st', 2: 'nd', 3: 'rd' }[ day % 10 ] ?? 'th' );
+	return `${ months[ date.getUTCMonth() ] } ${ day }${ suffix }, ${ date.getUTCFullYear() }`;
+}
+
+/**
+ * Lays out one readme entry: version line, release date, then one flat list
+ * with `New:` and `Fix:` in front of features and fixes, and improvements plain.
+ *
+ * @param {string}                  version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
+ * @param {string}                  date     Release date text, or the placeholder.
+ * @param {Object<string,string[]>} sections Notes by readme heading (New features, Bug fixes, Performance).
+ * @return {string} Entry text, or "" when there are no notes.
+ */
+export function renderEntry( version, date, sections ) {
+	const bullets = Object.keys( PREFIXES ).flatMap( ( heading ) =>
+		( sections[ heading ] || [] ).map(
+			( note ) => `* ${ PREFIXES[ heading ] }${ note }`
+		)
+	);
+	return bullets.length
+		? `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`
+		: '';
+}
+
+/**
+ * Swaps the date placeholder in readme.txt for a real date.
+ *
+ * @param {string} readme Full readme.txt contents.
+ * @param {string} date   Release date text.
+ * @return {string} Updated contents (unchanged when there is no placeholder).
+ */
+export function stampReleaseDate( readme, date ) {
+	return readme.replace(
+		new RegExp( `^Release Date: ${ DATE_PLACEHOLDER }[ \\t]*$`, 'm' ),
+		`Release Date: ${ date }`
+	);
+}
+
 const escapeRegExp = ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
 
 /**
@@ -350,12 +423,14 @@ export function prDescriptionReader( lookup ) {
  * @param {string}                         changelog     Full CHANGELOG.md contents.
  * @param {string}                         version       Release version, e.g. "2.3.0".
  * @param {(hash: string) => string|null} [readMessage] Returns the PR description for a commit; defaults to GitHub.
+ * @param {string}                         [date]        Release date text; defaults to today.
  * @return {string|null} Entry text (starting "= x.y.z ="), or null if nothing user-facing.
  */
 export function buildEntry(
 	changelog,
 	version,
-	readMessage = prDescriptionReader()
+	readMessage = prDescriptionReader(),
+	date = releaseDate()
 ) {
 	const heading = new RegExp(
 		`^##+ \\[?${ escapeRegExp( version ) }\\]?[ (].*$`,
@@ -374,24 +449,14 @@ export function buildEntry(
 		lines.push( rest[ i ] );
 	}
 
-	const parts = [];
+	const sections = {};
 	let label = null;
-	let byArea = {};
 	const add = ( line, note ) => {
-		const area = areaFor( bulletScope( line ) );
-		( byArea[ area ] ||= [] ).push( note );
-	};
-	const flush = () => {
-		const body = label ? renderByArea( byArea ) : '';
-		if ( body ) {
-			parts.push( `**${ label }**\n\n${ body }` );
-		}
-		byArea = {};
+		( sections[ label ] ||= [] ).push( note );
 	};
 	for ( const line of lines ) {
 		const section = line.match( /^###\s+(.+?)\s*$/ );
 		if ( section ) {
-			flush();
 			label = SECTIONS[ section[ 1 ] ] || null;
 			continue;
 		}
@@ -419,11 +484,8 @@ export function buildEntry(
 			}
 		}
 	}
-	flush();
 
-	return parts.length
-		? `= ${ version } =\n\n${ parts.join( '\n\n' ) }`
-		: null;
+	return renderEntry( version, date, sections ) || null;
 }
 
 /**
@@ -497,23 +559,29 @@ function main( argv ) {
 		);
 		return 1;
 	}
-	const entry = buildEntry( readFileSync( changelogPath, 'utf8' ), version );
-	if ( ! entry ) {
+	const date = releaseDate();
+	const original = readFileSync( readmePath, 'utf8' );
+	// An approved summary carries a date placeholder; give it today's date first.
+	let readme = stampReleaseDate( original, date );
+	const entry = buildEntry(
+		readFileSync( changelogPath, 'utf8' ),
+		version,
+		undefined,
+		date
+	);
+	if ( entry ) {
+		readme = insertEntry( readme, entry, version );
+	}
+	if ( readme === original ) {
 		console.log(
-			`readme-changelog: no user-facing notes for ${ version }, readme.txt unchanged`
+			entry
+				? `readme-changelog: readme.txt already has an entry for ${ version }`
+				: `readme-changelog: no user-facing notes for ${ version }, readme.txt unchanged`
 		);
 		return 0;
 	}
-	const readme = readFileSync( readmePath, 'utf8' );
-	const updated = insertEntry( readme, entry, version );
-	if ( updated === readme ) {
-		console.log(
-			`readme-changelog: readme.txt already has an entry for ${ version }`
-		);
-		return 0;
-	}
-	writeFileSync( readmePath, updated );
-	console.log( `readme-changelog: added ${ version } to readme.txt` );
+	writeFileSync( readmePath, readme );
+	console.log( `readme-changelog: updated readme.txt for ${ version }` );
 	return 0;
 }
 

@@ -22,10 +22,14 @@ import {
 	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
+	releaseDate,
+	renderEntry,
+	stampReleaseDate,
 } from './readme-changelog.mjs';
 import {
 	checkAndCleanDraft,
 	collectItems,
+	draftSections,
 	formatItems,
 	parseSubject,
 	TITLE_TAG,
@@ -33,6 +37,9 @@ import {
 
 // Stands in for git when a test is not about commit messages.
 const noMessage = () => null;
+
+// A fixed day, so entries do not change with the clock.
+const DAY = 'Dec 18th, 2026';
 
 const CHANGELOG = `## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)
 
@@ -95,23 +102,14 @@ test( 'cleanBullet skips internal scopes', () => {
 
 test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 	assert.equal(
-		buildEntry( CHANGELOG, '1.2.0', noMessage ),
+		buildEntry( CHANGELOG, '1.2.0', noMessage, DAY ),
 		[
 			'= 1.2.0 =',
+			`Release Date: ${ DAY }`,
 			'',
-			'**New features**',
-			'',
-			'*Chat*',
-			'',
-			'* Suggest next steps',
-			'',
-			'*General*',
-			'',
-			'* Plain item without a scope',
-			'',
-			'**Bug fixes**',
-			'',
-			'* Keep the focus keyword field',
+			'* New: Suggest next steps',
+			'* New: Plain item without a scope',
+			'* Fix: Keep the focus keyword field',
 		].join( '\n' )
 	);
 } );
@@ -194,8 +192,8 @@ test( 'buildEntry publishes Performance Improvements as Performance', () => {
 	const changelog =
 		'## [1.3.0](https://x) (2026-12-01)\n\n### Performance Improvements\n\n* **seo:** load the overview faster ([#5](https://x/5)) ([ccc](https://x/c))\n';
 	assert.equal(
-		buildEntry( changelog, '1.3.0', noMessage ),
-		'= 1.3.0 =\n\n**Performance**\n\n* Load the overview faster'
+		buildEntry( changelog, '1.3.0', noMessage, DAY ),
+		`= 1.3.0 =\nRelease Date: ${ DAY }\n\n* Load the overview faster`
 	);
 } );
 
@@ -219,9 +217,12 @@ test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
 
 	const first = run( '1.2.0', readme, changelog );
 	assert.equal( first.status, 0 );
-	assert.match( first.stdout, /added 1\.2\.0/ );
+	assert.match( first.stdout, /updated readme\.txt for 1\.2\.0/ );
 	const written = readFileSync( readme, 'utf8' );
-	assert.match( written, /== Changelog ==\n\n= 1\.2\.0 =/ );
+	assert.match(
+		written,
+		/== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: /
+	);
 
 	const second = run( '1.2.0', readme, changelog );
 	assert.equal( second.status, 0 );
@@ -281,26 +282,18 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 	const entry = buildEntry(
 		CHANGELOG,
 		'1.2.0',
-		( h ) => messages[ h ] ?? null
+		( h ) => messages[ h ] ?? null,
+		DAY
 	);
 	assert.equal(
 		entry,
 		[
 			'= 1.2.0 =',
+			`Release Date: ${ DAY }`,
 			'',
-			'**New features**',
-			'',
-			'*Chat*',
-			'',
-			'* Chat now suggests what to do next after it edits a post.',
-			'',
-			'*General*',
-			'',
-			'* Usage statistics now show which screen a request came from.',
-			'',
-			'**Bug fixes**',
-			'',
-			'* Keep the focus keyword field',
+			'* New: Chat now suggests what to do next after it edits a post.',
+			'* New: Usage statistics now show which screen a request came from.',
+			'* Fix: Keep the focus keyword field',
 		].join( '\n' )
 	);
 } );
@@ -580,11 +573,15 @@ test( 'checkAndCleanDraft rejects anything outside the layout', () => {
 test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves alone', () => {
 	const readme =
 		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
-	const entry = `= NEXT_VERSION =\n\n${ checkAndCleanDraft( '**Bug fixes**\n\n* Keep going' ) }`;
+	const entry = renderEntry(
+		'NEXT_VERSION',
+		'NEXT_DATE',
+		draftSections( checkAndCleanDraft( '**Bug fixes**\n\n* Keep going' ) )
+	);
 	const once = insertEntry( readme, entry, 'NEXT_VERSION' );
 	assert.match(
 		once,
-		/= NEXT_VERSION =\n\n\*\*Bug fixes\*\*\n\n\* Keep going\n\n= 2\.3\.0 =/
+		/= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n\* Fix: Keep going\n\n= 2\.3\.0 =/
 	);
 	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
 } );
@@ -698,7 +695,7 @@ test( 'buildEntry reads Changelog lines from the PR description, not the commit'
 		( hash ) =>
 			( { '0000001': 'Changelog: See your next steps.' } )[ hash ] ?? null
 	);
-	assert.match( entry, /\* See your next steps\./ );
+	assert.match( entry, /\* New: See your next steps\./ );
 } );
 
 // Runs `input` in a throwaway repository with a fake `gh` on the PATH, so the
@@ -814,8 +811,8 @@ test( 'buildEntry uses the PR title instead of a Changelog line that looks like 
 	);
 	warn.mock.restore();
 	assert.doesNotMatch( entry, /evil|\]\(/ );
-	assert.match( entry, /\* Suggest next steps/ );
-	assert.match( entry, /\* Keep going\./ );
+	assert.match( entry, /\* New: Suggest next steps/ );
+	assert.match( entry, /\* New: Keep going\./ );
 	assert.equal( warn.mock.callCount(), 1 );
 } );
 
@@ -924,4 +921,63 @@ test( 'collectItems lists a repeated Changelog line once even across areas', () 
 		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
 	);
 	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
+} );
+
+test( 'releaseDate writes the day the way the plugin page shows it', () => {
+	const at = ( iso ) => releaseDate( new Date( iso ) );
+	assert.equal( at( '2026-11-30T10:00:00Z' ), 'Nov 30th, 2026' );
+	assert.equal( at( '2026-11-24T10:00:00Z' ), 'Nov 24th, 2026' );
+	assert.equal( at( '2026-11-12T10:00:00Z' ), 'Nov 12th, 2026' );
+	assert.equal( at( '2026-11-02T10:00:00Z' ), 'Nov 2nd, 2026' );
+	assert.equal( at( '2026-12-01T10:00:00Z' ), 'Dec 1st, 2026' );
+	assert.equal( at( '2026-12-03T10:00:00Z' ), 'Dec 3rd, 2026' );
+	assert.equal( at( '2026-12-11T10:00:00Z' ), 'Dec 11th, 2026' );
+	assert.equal( at( '2026-12-22T10:00:00Z' ), 'Dec 22nd, 2026' );
+} );
+
+test( 'draftSections drops area lines and groups the notes by heading', () => {
+	const clean = checkAndCleanDraft(
+		'**New features**\n\n*Chat*\n\n* Chat one\n\n*Images*\n\n* Image one\n\n**Bug fixes**\n\n* Fix one\n\n**Performance**\n\n* Speed one'
+	);
+	assert.deepEqual( draftSections( clean ), {
+		'New features': [ 'Chat one', 'Image one' ],
+		'Bug fixes': [ 'Fix one' ],
+		Performance: [ 'Speed one' ],
+	} );
+	assert.equal(
+		renderEntry( '2.5.0', DAY, draftSections( clean ) ),
+		'= 2.5.0 =\nRelease Date: Dec 18th, 2026\n\n* New: Chat one\n* New: Image one\n* Fix: Fix one\n* Speed one'
+	);
+} );
+
+test( 'the release stamps the date on an approved summary and keeps its text', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'readme-changelog-' ) );
+	const readme = join( dir, 'readme.txt' );
+	const changelog = join( dir, 'CHANGELOG.md' );
+	writeFileSync(
+		readme,
+		'== Changelog ==\n\n= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n* New: Hand checked.\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n'
+	);
+	writeFileSync( changelog, CHANGELOG );
+	const result = run( '1.2.0', readme, changelog );
+	assert.equal( result.status, 0 );
+	const written = readFileSync( readme, 'utf8' );
+	assert.doesNotMatch( written, /NEXT_DATE/ );
+	assert.match(
+		written,
+		/= NEXT_VERSION =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: Hand checked\./
+	);
+	assert.doesNotMatch( written, /Suggest next steps/ );
+	assert.equal( stampReleaseDate( 'no placeholder', DAY ), 'no placeholder' );
+} );
+
+test( 'checkAndCleanDraft rejects bullets that carry their own New: or Fix: label', () => {
+	assert.throws(
+		() => checkAndCleanDraft( '**Bug fixes**\n\n* Fix: Keep going' ),
+		/own New: or Fix: label/
+	);
+	assert.throws(
+		() => checkAndCleanDraft( '**New features**\n\n* New: Keep going' ),
+		/own New: or Fix: label/
+	);
 } );

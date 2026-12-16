@@ -233,7 +233,7 @@ implying the plugin was poor before) are in `.claude/CLAUDE.md`, "Writing the Ch
 A squash commit holds only the PR title, so these lines are read from the PR
 description on GitHub, not from git (`bin/pr-changelog.mjs`: the PR number in the
 commit subject, or else the PRs GitHub lists for the commit). The release uses them
-instead of the PR title, as a `New:` or `Fix:` bullet.
+instead of the PR title, as a New or Fix note.
 `Changelog: none` leaves the PR out of the plugin page (it stays in `CHANGELOG.md`).
 At release time a PR with no line falls back to its cleaned-up title, and so does
 every PR if GitHub cannot be reached (the run logs a warning). The release summary

@@ -282,7 +282,7 @@ export function checkAndCleanDraft( draft ) {
 
 /**
  * Turns the checked draft (headings, optional area lines, bullets) into the
- * notes the plugin page layout is built from. The `New:` and `Fix:` labels
+ * notes the plugin page layout is built from. The New and Fix labels
  * come from the heading the model used, not from its wording, so they cannot
  * be skipped or invented.
  *

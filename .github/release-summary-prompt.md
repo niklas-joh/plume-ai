@@ -17,9 +17,8 @@ in a pull request before the release goes out, so write it as final copy.
 
 The plugin page shows the release date and a list that the script lays out for you after your draft is
 checked, grouped by area with one note per line. Features are marked New, bug fixes are marked Fix and
-performance notes carry no mark,
-all decided by the heading you put a note under. So never write `New:`, `Fix:`, a date or a version
-number yourself, and put every note under the right heading.
+performance notes carry no mark, all decided by the heading you put a note under. So never write `New:`,
+`Fix:`, a date or a version number yourself, and put every note under the right heading.
 
 Rules for your edit of each note:
 

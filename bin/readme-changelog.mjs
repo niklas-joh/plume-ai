@@ -190,9 +190,7 @@ export function renderEntry( version, date, sections ) {
 	const bullets = AREA_LABELS.flatMap( ( area ) =>
 		notes
 			.filter( ( n ) => n.area === area )
-			.map(
-				( n ) => `* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
-			)
+			.map( ( n ) => `* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }` )
 	);
 	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
 }

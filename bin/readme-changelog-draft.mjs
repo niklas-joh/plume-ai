@@ -133,7 +133,7 @@ export function collectItems( commits, lookup ) {
 export function formatItems( groups ) {
 	return Object.values( HEADINGS )
 		.filter( ( h ) => groups[ h ] )
-		.map( ( h ) => `**${ h }**\n\n${ renderByArea( groups[ h ] ) }` )
+		.map( ( h ) => `**${ h }**\n\n${ renderByArea( groups[ h ], true ) }` )
 		.join( '\n\n' );
 }
 
@@ -197,11 +197,6 @@ export function checkAndCleanDraft( draft ) {
 		closeArea();
 		if ( heading && ! bulletsInHeading ) {
 			throw new Error( `Heading with no bullets: ${ heading }` );
-		}
-		if ( seenAreas.size === 1 ) {
-			throw new Error(
-				`One area under ${ heading }: drop its area line and keep a plain list`
-			);
 		}
 		if ( seenAreas.size && flatBullets ) {
 			throw new Error( `Bullets outside an area under ${ heading }` );
@@ -287,22 +282,30 @@ export function checkAndCleanDraft( draft ) {
 
 /**
  * Turns the checked draft (headings, optional area lines, bullets) into the
- * plugin page layout: one flat list, `New:` before features, `Fix:` before
- * fixes, improvements plain. The labels come from the heading the model used,
- * not from its wording, so they cannot be skipped or invented.
+ * notes the plugin page layout is built from. The `New:` and `Fix:` labels
+ * come from the heading the model used, not from its wording, so they cannot
+ * be skipped or invented.
  *
  * @param {string} clean Output of checkAndCleanDraft().
- * @return {Object<string,string[]>} Notes (no bullet mark) by readme heading.
+ * @return {Object<string,{note: string, area: ?string}[]>} Notes (no bullet mark) by readme heading, with the area line each sat under.
  */
 export function draftSections( clean ) {
 	const sections = {};
 	let heading = null;
+	let area = null;
 	for ( const line of clean.split( '\n' ) ) {
 		const h = line.match( /^\*\*(.+)\*\*$/ );
+		const a = line.match( /^\*([^*\s][^*]*)\*$/ );
 		if ( h ) {
 			heading = h[ 1 ];
+			area = null;
+		} else if ( heading && a ) {
+			area = a[ 1 ];
 		} else if ( heading && /^\* \S/.test( line ) ) {
-			( sections[ heading ] ||= [] ).push( line.slice( 2 ) );
+			( sections[ heading ] ||= [] ).push( {
+				note: line.slice( 2 ),
+				area,
+			} );
 		}
 	}
 	return sections;

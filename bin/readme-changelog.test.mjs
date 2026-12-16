@@ -537,7 +537,7 @@ test( 'formatItems is empty when nothing ships', () => {
 			'Bug fixes': { Chat: [ 'A' ] },
 			'New features': { Images: [ 'B' ], Chat: [ 'C', 'D' ] },
 		} ),
-		'**New features**\n\n*Chat*\n\n* C\n* D\n\n*Images*\n\n* B\n\n**Bug fixes**\n\n* A'
+		'**New features**\n\n*Chat*\n\n* C\n* D\n\n*Images*\n\n* B\n\n**Bug fixes**\n\n*Chat*\n\n* A'
 	);
 } );
 
@@ -763,7 +763,7 @@ test( 'input prints the Changelog lines read from the PRs', () => {
 	assert.equal( result.status, 0, result.stderr );
 	assert.equal(
 		result.stdout.trim(),
-		'**New features**\n\n* See more.\n\n**Bug fixes**\n\n* Keep titles short.'
+		'**New features**\n\n*Chat*\n\n* See more.\n\n**Bug fixes**\n\n*SEO*\n\n* Keep titles short.'
 	);
 } );
 
@@ -825,14 +825,14 @@ test( 'areaFor maps scopes to site-owner labels and falls back to General', () =
 	assert.equal( areaFor( undefined ), 'General' );
 } );
 
-test( 'formatItems puts General last and drops area lines when one area is left', () => {
+test( 'formatItems puts General last and keeps the area line when one area is left', () => {
 	assert.equal(
 		formatItems( { 'Bug fixes': { General: [ 'A' ], SEO: [ 'B' ] } } ),
 		'**Bug fixes**\n\n*SEO*\n\n* B\n\n*General*\n\n* A'
 	);
 	assert.equal(
 		formatItems( { 'Bug fixes': { SEO: [ 'A', 'B' ] } } ),
-		'**Bug fixes**\n\n* A\n* B'
+		'**Bug fixes**\n\n*SEO*\n\n* A\n* B'
 	);
 } );
 
@@ -873,7 +873,6 @@ test( 'checkAndCleanDraft accepts area lines and checks them', () => {
 		'**Bug fixes**\n\n*Chat*\n\n* A\n\n*Chat*\n\n* B',
 		'**Bug fixes**\n\n*Chat*\n\n*SEO*\n\n* A',
 		'**Bug fixes**\n\n* A\n\n*Chat*',
-		'**Bug fixes**\n\n*Chat*\n\n* A',
 		'**Bug fixes**\n\n* A\n\n*Chat*\n\n* B\n\n*SEO*\n\n* C',
 		'*Chat*\n\n* A',
 	] ) {
@@ -935,19 +934,46 @@ test( 'releaseDate writes the day the way the plugin page shows it', () => {
 	assert.equal( at( '2026-12-22T10:00:00Z' ), 'Dec 22nd, 2026' );
 } );
 
-test( 'draftSections drops area lines and groups the notes by heading', () => {
+test( 'draftSections keeps the area of each note and renders a short release flat', () => {
 	const clean = checkAndCleanDraft(
-		'**New features**\n\n*Chat*\n\n* Chat one\n\n*Images*\n\n* Image one\n\n**Bug fixes**\n\n* Fix one\n\n**Performance**\n\n* Speed one'
+		'**New features**\n\n*Chat*\n\n* Chat one\n\n*Images*\n\n* Image one\n\n**Bug fixes**\n\n*SEO*\n\n* Fix one\n\n**Performance**\n\n* Speed one'
 	);
 	assert.deepEqual( draftSections( clean ), {
-		'New features': [ 'Chat one', 'Image one' ],
-		'Bug fixes': [ 'Fix one' ],
-		Performance: [ 'Speed one' ],
+		'New features': [
+			{ note: 'Chat one', area: 'Chat' },
+			{ note: 'Image one', area: 'Images' },
+		],
+		'Bug fixes': [ { note: 'Fix one', area: 'SEO' } ],
+		Performance: [ { note: 'Speed one', area: null } ],
 	} );
 	assert.equal(
 		renderEntry( '2.5.0', DAY, draftSections( clean ) ),
 		'= 2.5.0 =\nRelease Date: Dec 18th, 2026\n\n* New: Chat one\n* New: Image one\n* Fix: Fix one\n* Speed one'
 	);
+} );
+
+test( 'a release with more than 10 notes is listed area by area, one note per line', () => {
+	const many = Array.from( { length: 9 }, ( _, i ) => ( {
+		note: `Chat note ${ i }`,
+		area: 'Chat',
+	} ) );
+	const sections = {
+		'Bug fixes': [ { note: 'Titles stay short', area: 'SEO' } ],
+		'New features': [
+			...many,
+			{ note: 'Pick a style', area: 'Images' },
+		],
+		Performance: [ { note: 'Loads faster', area: null } ],
+	};
+	const lines = renderEntry( '2.5.0', DAY, sections ).split( '\n' );
+	assert.equal( lines[ 3 ], '* **Chat**: *New*: Chat note 0' );
+	assert.equal( lines[ 11 ], '* **Chat**: *New*: Chat note 8' );
+	assert.equal( lines[ 12 ], '* **Images**: *New*: Pick a style' );
+	assert.equal( lines[ 13 ], '* **SEO**: *Fix*: Titles stay short' );
+	assert.equal( lines[ 14 ], '* **General**: Loads faster' );
+	// Ten notes still make a flat list.
+	const ten = { 'New features': many.concat( { note: 'Ten', area: 'SEO' } ) };
+	assert.match( renderEntry( '2.5.0', DAY, ten ), /\n\* New: Chat note 0\n/ );
 } );
 
 test( 'the release stamps the date on an approved summary and keeps its text', () => {

@@ -1,4 +1,10 @@
 <?php
+/**
+ * Unit tests for the weekly briefing skill.
+ *
+ * @package Plume\Tests\Unit\Skills
+ */
+
 declare( strict_types=1 );
 
 namespace Plume\Tests\Unit\Skills;
@@ -65,7 +71,7 @@ class WeeklyBriefingTest extends TestCase {
 		// guard has to go by the key. Reading the plan here would reopen that hole.
 		$skill = new WeeklyBriefing( null, $this->settings( [] ) );
 
-		$this->assertFalse( $skill->is_own_route( $this->provider( 'claude' ) ) );
+		$this->assertFalse( $skill->uses_site_key( $this->provider( 'claude' ) ) );
 		$source = (string) file_get_contents( dirname( __DIR__, 3 ) . '/includes/Skills/WeeklyBriefing.php' );
 		$this->assertStringNotContainsString( 'TierManager', $source );
 		$this->assertStringNotContainsString( 'pro_byok', $source );
@@ -74,20 +80,20 @@ class WeeklyBriefingTest extends TestCase {
 	public function test_a_provider_with_a_key_of_its_own_is_an_own_route(): void {
 		$skill = new WeeklyBriefing( null, $this->settings( [ 'openai' ] ) );
 
-		$this->assertTrue( $skill->is_own_route( $this->provider( 'openai' ) ) );
+		$this->assertTrue( $skill->uses_site_key( $this->provider( 'openai' ) ) );
 	}
 
 	public function test_a_provider_with_no_key_is_not_an_own_route_so_it_would_use_managed_credits(): void {
 		$skill = new WeeklyBriefing( null, $this->settings( [ 'openai' ] ) );
 
 		// A site with a key for OpenAI only, whose default is Claude. The plan does not matter, only the key does.
-		$this->assertFalse( $skill->is_own_route( $this->provider( 'claude' ) ) );
+		$this->assertFalse( $skill->uses_site_key( $this->provider( 'claude' ) ) );
 	}
 
 	public function test_ollama_runs_on_the_owners_own_server(): void {
 		$skill = new WeeklyBriefing( null, $this->settings( [] ) );
 
-		$this->assertTrue( $skill->is_own_route( $this->provider( 'ollama' ) ) );
+		$this->assertTrue( $skill->uses_site_key( $this->provider( 'ollama' ) ) );
 	}
 
 	public function test_the_no_provider_message_makes_no_promise_about_credits(): void {

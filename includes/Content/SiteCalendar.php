@@ -52,7 +52,7 @@ final class SiteCalendar {
 				],
 			],
 		];
-		if ( ! current_user_can( 'edit_others_posts' ) ) {
+		if ( ! user_can( $user_id, 'edit_others_posts' ) ) {
 			$args['author'] = $user_id;
 		}
 

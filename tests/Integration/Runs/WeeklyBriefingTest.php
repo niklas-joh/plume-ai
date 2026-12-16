@@ -383,6 +383,32 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * In a background run nobody is signed in, so the day finder must read the run user's rights, not the current user's.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_day_finder_counts_other_authors_posts_for_an_administrator_with_nobody_signed_in(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$day    = ( new \DateTimeImmutable( '+3 days', wp_timezone() ) )->format( 'Y-m-d' );
+		$local  = $day . ' 12:00:00';
+		$post   = self::factory()->post->create(
+			[
+				'post_author'   => $author,
+				'post_status'   => 'future',
+				'post_date'     => $local,
+				'post_date_gmt' => get_gmt_from_date( $local ),
+			]
+		);
+		wp_set_current_user( 0 );
+
+		$days = \Plume\Content\SiteCalendar::occupied_days( $this->admin, $day );
+
+		$this->assertContains( $day, $days, "an administrator's calendar includes the other author's post" );
+		$this->assertGreaterThan( 0, $post );
+	}
+
+	/**
 	 * Run it now is refused for two minutes after a start, even when that run has already ended.
 	 *
 	 * @since NEXT_VERSION

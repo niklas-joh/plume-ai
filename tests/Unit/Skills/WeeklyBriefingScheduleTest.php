@@ -1,4 +1,10 @@
 <?php
+/**
+ * Unit tests for the weekly briefing switch and Monday chain.
+ *
+ * @package Plume\Tests\Unit\Skills
+ */
+
 declare( strict_types=1 );
 
 namespace Plume\Tests\Unit\Skills;

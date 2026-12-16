@@ -10,8 +10,8 @@ declare( strict_types=1 );
 namespace Plume\Skills;
 
 use Plume\Content\CalendarSuggestions;
-use Plume\Content\CalendarSuggestionsRestController;
 use Plume\Content\ContentGaps;
+use Plume\Content\ProviderFailure;
 use Plume\Content\SiteCalendar;
 use Plume\Modules\Generator\GeneratorModule;
 use Plume\Providers\CompletionRequest;
@@ -76,6 +76,14 @@ final class WeeklyBriefing implements StepHandler {
 	 * @since NEXT_VERSION
 	 */
 	public const DAYS_AHEAD = 2;
+
+	/**
+	 * Sampling temperature for the post, the same as the Generator uses.
+	 *
+	 * @since NEXT_VERSION
+	 * @var float
+	 */
+	private const TEMPERATURE = 0.7;
 
 	/**
 	 * Inject the provider factory. Built when first needed, so registering the skill costs nothing.
@@ -155,7 +163,7 @@ final class WeeklyBriefing implements StepHandler {
 	 * @param ProviderInterface $provider The provider a request would use.
 	 * @return bool
 	 */
-	public function is_own_route( ProviderInterface $provider ): bool {
+	public function uses_site_key( ProviderInterface $provider ): bool {
 		$settings = $this->settings ??= new ProviderSettings();
 
 		return $provider instanceof WordPressAiProvider
@@ -181,7 +189,7 @@ final class WeeklyBriefing implements StepHandler {
 			return null;
 		}
 
-		return $this->is_own_route( $provider ) ? $provider : null;
+		return $this->uses_site_key( $provider ) ? $provider : null;
 	}
 
 	/**
@@ -318,7 +326,7 @@ final class WeeklyBriefing implements StepHandler {
 					],
 					system:      ( new VoiceInjector() )->build_system_prompt( 'Post generation', $context->user_id() ),
 					model:       $provider->get_default_model(),
-					temperature: 0.7,
+					temperature: self::TEMPERATURE,
 					max_tokens:  GeneratorModule::MAX_OUTPUT_TOKENS,
 					timeout:     GeneratorModule::REQUEST_TIMEOUT,
 					metadata:    [
@@ -481,6 +489,6 @@ final class WeeklyBriefing implements StepHandler {
 	 * @return string
 	 */
 	private function code_for( ProviderException $e ): string {
-		return CalendarSuggestionsRestController::failure_for( $e )[1];
+		return ProviderFailure::describe( $e )[1];
 	}
 }

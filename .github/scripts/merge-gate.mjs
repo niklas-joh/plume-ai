@@ -60,7 +60,8 @@ export function shipsInRelease( title ) {
 	);
 }
 
-// CI checks (ci.yml, runs on every PR) that must be green before merging.
+// Checks that run on every PR (three from ci.yml, the title lint from pr-title.yml)
+// and must be green before merging.
 export const REQUIRED_CHECKS = [
 	'Commit convention (PR title)',
 	'PHPCS',
@@ -104,8 +105,9 @@ const QUALITY_CHECKS_IGNORED = [
 	/^\.github\/ISSUE_TEMPLATE\//,
 ];
 
-// Jobs of pr-checks.yml with no `if:`. They must have run, and passed, whenever
-// the workflow starts.
+// Jobs of pr-checks.yml that run on every PR that is ready for review. Plugin
+// Check and Lighthouse skip while the PR is a draft (the gate never merges a
+// draft), so the run made when it is marked ready must have run and passed them.
 const QUALITY_CHECKS_ALWAYS = [
 	/^Detect file changes$/,
 	/^Security . Dependency Audit$/,
@@ -119,7 +121,7 @@ const QUALITY_CHECKS_ALWAYS = [
 // workflow bug and holds the PR instead of letting it through. Each `when` must
 // stay a SUBSET of the real filter in pr-checks.yml (a wider one would make the
 // gate wait for a job that never runs and deadlock). Jobs that may legitimately
-// skip (Real Integration skips on every push after the first) are not listed;
+// skip (Real Integration skips on a push once the PR has a passing run) are not listed;
 // they still fail the gate if they fail or are still running.
 export const EXPECTED_CHECKS = [
 	{
@@ -132,6 +134,8 @@ export const EXPECTED_CHECKS = [
 		],
 	},
 	{ when: /^src\//, jobs: [ /^E2E /, /^WordPress\.org zip guard$/ ] },
+	// The e2e filter in pr-checks.yml also covers these, and a draft run skips E2E.
+	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
 	{
 		when: /^\.github\/scripts\/(autofix-status|merge-gate)/,
@@ -236,19 +240,23 @@ export function allChecksVerdict( files, checks ) {
 			skipped.push( runs[ 0 ] );
 		}
 	}
-	if ( skipped.length ) {
-		return {
-			state: 'failure',
-			description: `Skipped but should have run: ${ skipped.join( ', ' ) }`,
-		};
-	}
-
+	// Anything still running comes first. A draft run skips the slow checks, so
+	// after a PR is marked ready their old `skipped` runs sit on the commit until
+	// the new run replaces them by name. That is a wait, not a failure. A skip is
+	// judged only once nothing is running, so a job that really should have run
+	// and did not is still reported, just a little later.
 	const running = names.filter( ( n ) => checks[ n ] === 'pending' );
 	if ( running.length ) {
 		return {
 			state: 'pending',
 			description: `Waiting for checks to finish: ${ running.join( ', ' ) }`,
 			waitingOn: running,
+		};
+	}
+	if ( skipped.length ) {
+		return {
+			state: 'failure',
+			description: `Skipped but should have run: ${ skipped.join( ', ' ) }`,
 		};
 	}
 	if ( missing.length ) {

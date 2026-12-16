@@ -317,7 +317,8 @@ the entry uses the `NEXT_VERSION` heading rather than a file named after the ver
 
 | File | Trigger | Purpose |
 |---|---|---|
-| `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint, commitlint |
+| `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint |
+| `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title |
 | `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
 | `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
 | `freemius-upload.yml` | Called by `release.yml`, or `workflow_dispatch` | Uploads the Pro zip to Freemius (can rebuild it from a tag) |

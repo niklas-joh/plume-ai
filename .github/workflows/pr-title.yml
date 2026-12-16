@@ -1,0 +1,43 @@
+name: PR title
+
+# The PR title becomes the squash-merge commit message on main, which is what
+# semantic-release reads to choose the version bump. It has its own small workflow so
+# that editing a title or description re-runs only this check, never the whole of CI
+# (an edit used to cancel a run in flight). The job name is the one the merge gate
+# waits for (REQUIRED_CHECKS in .github/scripts/merge-gate.mjs).
+#
+# Never add `paths-ignore` or an `if:` here: every new commit needs a result of its
+# own, and a skipped run would replace an earlier failure for the same check name.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commitlint:
+    name: Commit convention (PR title)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Lint PR title
+        # Pass title via env to prevent shell injection from a malicious title.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: echo "$PR_TITLE" | npx commitlint

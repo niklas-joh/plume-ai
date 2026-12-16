@@ -3,31 +3,18 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+# Only a push (synchronize) cancels an older run. Marking a PR ready, or reopening
+# it, queues behind a run still in flight: cancelling it would leave check runs on
+# the same commit cancelled, and a cancelled matrix job keeps its unexpanded
+# `${{ matrix.* }}` name, which the merge gate can never clear.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action == 'synchronize' || github.event_name == 'workflow_dispatch' }}
 
 jobs:
-  commitlint:
-    name: Commit convention (PR title)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci
-      - name: Lint PR title
-        # The PR title becomes the squash-merge commit message on main,
-        # which is what semantic-release reads to determine version bumps.
-        # Pass title via env to prevent shell injection from a malicious title.
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: echo "$PR_TITLE" | npx commitlint
   phpcs:
     name: PHPCS
     runs-on: ubuntu-latest

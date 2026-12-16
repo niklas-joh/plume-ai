@@ -107,9 +107,9 @@ test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 			'= 1.2.0 =',
 			`Release Date: ${ DAY }`,
 			'',
-			'* New: Suggest next steps',
-			'* New: Plain item without a scope',
-			'* Fix: Keep the focus keyword field',
+			'* **Chat**: *New*: Suggest next steps',
+			'* **SEO**: *Fix*: Keep the focus keyword field',
+			'* **General**: *New*: Plain item without a scope',
 		].join( '\n' )
 	);
 } );
@@ -193,7 +193,7 @@ test( 'buildEntry publishes Performance Improvements as Performance', () => {
 		'## [1.3.0](https://x) (2026-12-01)\n\n### Performance Improvements\n\n* **seo:** load the overview faster ([#5](https://x/5)) ([ccc](https://x/c))\n';
 	assert.equal(
 		buildEntry( changelog, '1.3.0', noMessage, DAY ),
-		`= 1.3.0 =\nRelease Date: ${ DAY }\n\n* Load the overview faster`
+		`= 1.3.0 =\nRelease Date: ${ DAY }\n\n* **SEO**: Load the overview faster`
 	);
 } );
 
@@ -221,7 +221,7 @@ test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
 	const written = readFileSync( readme, 'utf8' );
 	assert.match(
 		written,
-		/== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: /
+		/== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* \*\*[A-Za-z ]+\*\*: \*New\*: /
 	);
 
 	const second = run( '1.2.0', readme, changelog );
@@ -291,9 +291,9 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 			'= 1.2.0 =',
 			`Release Date: ${ DAY }`,
 			'',
-			'* New: Chat now suggests what to do next after it edits a post.',
-			'* New: Usage statistics now show which screen a request came from.',
-			'* Fix: Keep the focus keyword field',
+			'* **Chat**: *New*: Chat now suggests what to do next after it edits a post.',
+			'* **SEO**: *Fix*: Keep the focus keyword field',
+			'* **General**: *New*: Usage statistics now show which screen a request came from.',
 		].join( '\n' )
 	);
 } );
@@ -581,7 +581,7 @@ test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves
 	const once = insertEntry( readme, entry, 'NEXT_VERSION' );
 	assert.match(
 		once,
-		/= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n\* Fix: Keep going\n\n= 2\.3\.0 =/
+		/= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n\* \*\*General\*\*: \*Fix\*: Keep going\n\n= 2\.3\.0 =/
 	);
 	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
 } );
@@ -695,7 +695,7 @@ test( 'buildEntry reads Changelog lines from the PR description, not the commit'
 		( hash ) =>
 			( { '0000001': 'Changelog: See your next steps.' } )[ hash ] ?? null
 	);
-	assert.match( entry, /\* New: See your next steps\./ );
+	assert.match( entry, /\* \*\*Chat\*\*: \*New\*: See your next steps\./ );
 } );
 
 // Runs `input` in a throwaway repository with a fake `gh` on the PATH, so the
@@ -811,8 +811,8 @@ test( 'buildEntry uses the PR title instead of a Changelog line that looks like 
 	);
 	warn.mock.restore();
 	assert.doesNotMatch( entry, /evil|\]\(/ );
-	assert.match( entry, /\* New: Suggest next steps/ );
-	assert.match( entry, /\* New: Keep going\./ );
+	assert.match( entry, /\* \*\*Chat\*\*: \*New\*: Suggest next steps/ );
+	assert.match( entry, /\* \*\*General\*\*: \*New\*: Keep going\./ );
 	assert.equal( warn.mock.callCount(), 1 );
 } );
 
@@ -934,7 +934,7 @@ test( 'releaseDate writes the day the way the plugin page shows it', () => {
 	assert.equal( at( '2026-12-22T10:00:00Z' ), 'Dec 22nd, 2026' );
 } );
 
-test( 'draftSections keeps the area of each note and renders a short release flat', () => {
+test( 'draftSections keeps the area of each note and renders it area by area', () => {
 	const clean = checkAndCleanDraft(
 		'**New features**\n\n*Chat*\n\n* Chat one\n\n*Images*\n\n* Image one\n\n**Bug fixes**\n\n*SEO*\n\n* Fix one\n\n**Performance**\n\n* Speed one'
 	);
@@ -948,11 +948,11 @@ test( 'draftSections keeps the area of each note and renders a short release fla
 	} );
 	assert.equal(
 		renderEntry( '2.5.0', DAY, draftSections( clean ) ),
-		'= 2.5.0 =\nRelease Date: Dec 18th, 2026\n\n* New: Chat one\n* New: Image one\n* Fix: Fix one\n* Speed one'
+		'= 2.5.0 =\nRelease Date: Dec 18th, 2026\n\n* **Chat**: *New*: Chat one\n* **Images**: *New*: Image one\n* **SEO**: *Fix*: Fix one\n* **General**: Speed one'
 	);
 } );
 
-test( 'a release with more than 10 notes is listed area by area, one note per line', () => {
+test( 'every release is listed area by area, one note per line', () => {
 	const many = Array.from( { length: 9 }, ( _, i ) => ( {
 		note: `Chat note ${ i }`,
 		area: 'Chat',
@@ -977,9 +977,6 @@ test( 'a release with more than 10 notes is listed area by area, one note per li
 	} ).split( '\n' );
 	assert.equal( odd.length, 3 + 11 );
 	assert.ok( odd.includes( '* **General**: *New*: Odd' ) );
-	// Ten notes still make a flat list.
-	const ten = { 'New features': many.concat( { note: 'Ten', area: 'SEO' } ) };
-	assert.match( renderEntry( '2.5.0', DAY, ten ), /\n\* New: Chat note 0\n/ );
 } );
 
 test( 'the release stamps the date on an approved summary and keeps its text', () => {

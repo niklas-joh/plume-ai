@@ -70,6 +70,7 @@ function run( mode, env = {} ) {
 			DOCKER: fakeDocker( dir ),
 			DOCKER_LOG: log,
 			PULL_FIRST_PAUSE: '0',
+			PUSH_FIRST_PAUSE: '0',
 			GITHUB_REPOSITORY_OWNER: 'Niklas-Joh',
 			GITHUB_REPOSITORY: 'niklas-joh/plume-ai',
 			...env,

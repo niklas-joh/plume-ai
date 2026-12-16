@@ -24,7 +24,7 @@
 # the script tests instead of quietly bringing the Docker Hub pulls back.
 #
 # Environment (all optional): PULL_ATTEMPTS (5), PULL_FIRST_PAUSE (15, seconds, doubled after
-# each failure), MIRROR_REGISTRY (ghcr.io), DOCKER (docker), plus GITHUB_TOKEN, GITHUB_ACTOR,
+# each failure), PUSH_ATTEMPTS (3), PUSH_FIRST_PAUSE (10), MIRROR_REGISTRY (ghcr.io), DOCKER (docker), plus GITHUB_TOKEN, GITHUB_ACTOR,
 # GITHUB_REPOSITORY and GITHUB_REPOSITORY_OWNER, which GitHub Actions sets.
 
 set -uo pipefail
@@ -34,6 +34,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DOCKER="${DOCKER:-docker}"
 ATTEMPTS="${PULL_ATTEMPTS:-5}"
 FIRST_PAUSE="${PULL_FIRST_PAUSE:-15}"
+PUSH_ATTEMPTS="${PUSH_ATTEMPTS:-3}"
+PUSH_FIRST_PAUSE="${PUSH_FIRST_PAUSE:-10}"
 REGISTRY="${MIRROR_REGISTRY:-ghcr.io}"
 OWNER="${GITHUB_REPOSITORY_OWNER:-niklas-joh}"
 OWNER="${OWNER,,}"
@@ -87,7 +89,7 @@ pull_all() {
 		mirror="${REGISTRY}/${OWNER}/${name}"
 		# One try only: a missing copy is not worth waiting for, Docker Hub is the fallback.
 		if "${DOCKER}" pull --quiet "${mirror}" > /dev/null 2>&1 \
-			&& "${DOCKER}" tag "${mirror}" "${hub}"; then
+			&& "${DOCKER}" tag "${mirror}" "${hub}" > /dev/null; then
 			echo "${hub}: taken from ${mirror}"
 			continue
 		fi
@@ -134,7 +136,7 @@ mirror_all() {
 			echo "LABEL org.opencontainers.image.description=\"Copy of ${hub} for CI, refreshed daily. See .github/scripts/wp-env-images.sh.\""
 		} > "${dir}/Dockerfile"
 		if "${DOCKER}" build --quiet --tag "${mirror}" "${dir}" > /dev/null \
-			&& retry 3 10 "${DOCKER}" push --quiet "${mirror}" > /dev/null; then
+			&& retry "${PUSH_ATTEMPTS}" "${PUSH_FIRST_PAUSE}" "${DOCKER}" push --quiet "${mirror}" > /dev/null; then
 			echo "${hub}: copied to ${mirror} (from $("${DOCKER}" inspect --format '{{index .RepoDigests 0}}' "${hub}" 2> /dev/null || echo 'unknown digest'))"
 		else
 			echo "::error::Could not publish ${mirror}."

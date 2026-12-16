@@ -181,9 +181,12 @@ final class RunContext {
 	 * @param string              $tool    Tool name, for example `get_post_content`.
 	 * @param array<string,mixed> $args    Arguments.
 	 * @param string              $summary For a write: one plain sentence saying what would change. The tool's label is used when empty.
+	 * @param array<string,mixed> $facts   For a write: facts the step collected itself. `base_hash` is the version of the post
+	 *                                     (ToolExecutor::post_version()) when the step read it, so an edit is refused if the post changed since.
+	 *                                     Without it the version at this moment is used and the proposal is marked unverified.
 	 * @return array<string,mixed> A read gives the tool's result. A write gives `proposed` and `proposal_id`. A refusal gives `error`, which a model can read.
 	 */
-	public function call( string $tool, array $args, string $summary = '' ): array {
+	public function call( string $tool, array $args, string $summary = '', array $facts = [] ): array {
 		$this->registry ??= new ToolRegistry();
 		$ability          = $this->registry->ability( $tool );
 		$meta             = null === $ability ? [] : $ability->get_meta_item( 'plume' );
@@ -204,9 +207,9 @@ final class RunContext {
 		}
 
 		$summary = '' !== $summary ? $summary : ( null === $ability ? $tool : $ability->get_label() );
-		$id      = $this->store->add_proposal( $this->run_id(), $tool, $checked['args'], $summary );
+		$id      = $this->store->add_proposal( $this->run_id(), $tool, $checked['args'], $summary, ProposalApplier::context_for( $tool, $checked['args'], $facts ) );
 		if ( 0 === $id ) {
-			return [ 'error' => \__( 'The change could not be saved for review.', 'plume' ) ];
+			return [ 'error' => \__( 'The change could not be saved for review. It may be too long.', 'plume' ) ];
 		}
 
 		return [

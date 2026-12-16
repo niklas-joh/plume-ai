@@ -153,6 +153,54 @@ class AdminMenuTest extends TestCase {
 		$this->assertSame( [ 'plume', 'edit_posts', [ CalendarPage::class, 'render' ] ], $calendar );
 	}
 
+	// ── register() — Activity submenu ─────────────────────────────────────────
+
+	/**
+	 * The Activity screen (the review inbox) is not listed while nothing can produce proposals.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_leaves_out_activity_until_the_engine_has_been_used(): void {
+		$slugs = [];
+		$this->stub_free_tier();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$slugs ): void {
+				$slugs[] = $menu_slug;
+			}
+		);
+
+		AdminMenu::register();
+
+		$this->assertNotContains( 'plume-activity', $slugs );
+	}
+
+	/**
+	 * Once a run has been stored the entry is listed for everyone who can edit posts.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_lists_activity_once_the_engine_has_been_used(): void {
+		$activity = null;
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+		Functions\when( 'add_submenu_page' )->alias(
+			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = null ) use ( &$activity ): void {
+				if ( 'plume-activity' === $menu_slug ) {
+					$activity = [ $parent_slug, $capability, $callback ];
+				}
+			}
+		);
+
+		AdminMenu::register();
+
+		$this->assertSame( [ 'plume', 'edit_posts', [ \Plume\Admin\ActivityPage::class, 'render' ] ], $activity );
+	}
+
 	// ── register() — Usage submenu ────────────────────────────────────────────
 
 	/**

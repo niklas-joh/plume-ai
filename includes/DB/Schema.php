@@ -29,12 +29,14 @@ class Schema {
 	 * 2: messages.meta (JSON, e.g. the post actions a reply carries).
 	 * 3: messages usage columns (prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, credits_charged).
 	 * 4: the background run tables, plume_runs and plume_proposals.
+	 * 5: proposals record who decided and what came of it (context, result, decided_by, decided_at, error_code), plus the keys retention reads.
 	 *
 	 * @since 2.3.0
 	 * @since 2.4.0 Version 3 adds the messages usage columns.
 	 * @since NEXT_VERSION Version 4 adds the background run tables.
+	 * @since NEXT_VERSION Version 5 adds the proposal decision columns and the retention keys.
 	 */
-	public const DB_VERSION = 4;
+	public const DB_VERSION = 5;
 
 	/**
 	 * First DB_VERSION whose messages table has the usage columns.
@@ -178,7 +180,8 @@ class Schema {
             finished_at  DATETIME                 NULL DEFAULT NULL,
             PRIMARY KEY  (id),
             KEY status (status),
-            KEY user_id (user_id)
+            KEY user_id (user_id),
+            KEY finished_at (finished_at)
         ) {$charset};"
 		);
 
@@ -192,11 +195,17 @@ class Schema {
             tool       VARCHAR(64)     NOT NULL,
             args       LONGTEXT        NOT NULL,
             summary    TEXT                     NULL,
+            context    LONGTEXT                 NULL,
             status     VARCHAR(20)     NOT NULL DEFAULT 'waiting',
+            result     TEXT                     NULL,
+            error_code VARCHAR(40)     NOT NULL DEFAULT '',
+            decided_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            decided_at DATETIME                 NULL DEFAULT NULL,
             created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY  (id),
             KEY run_id (run_id),
-            KEY status (status)
+            KEY status_created (status, created_at),
+            KEY decided_at (decided_at)
         ) {$charset};"
 		);
 
@@ -210,6 +219,12 @@ class Schema {
 		// The same for the run tables: one column each shows the table was created.
 		foreach ( [ 'runs', 'proposals' ] as $table ) {
 			if ( ! self::has_column( $table, 'status' ) ) {
+				return false;
+			}
+		}
+		// Version 5 adds columns to a table that already exists, which dbDelta can fail to alter.
+		foreach ( [ 'context', 'result', 'error_code', 'decided_by', 'decided_at' ] as $column ) {
+			if ( ! self::has_column( 'proposals', $column ) ) {
 				return false;
 			}
 		}

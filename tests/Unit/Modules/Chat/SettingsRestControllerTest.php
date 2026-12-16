@@ -273,6 +273,89 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( '', $route['url'] );
     }
 
+    // ── GET /settings/connectors ──────────────────────────────────────────────
+
+    /**
+     * The route exists, takes no arguments and is for administrators only.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_connectors_route_is_registered_for_administrators_without_args(): void {
+        $routes = [];
+        Functions\when( 'register_rest_route' )->alias(
+            function( $ns, $route, $options ) use ( &$routes ) {
+                $routes[ $route ] = $options;
+            }
+        );
+        Functions\when( 'get_option' )->justReturn( [] );
+
+        $controller = new SettingsRestController();
+        $controller->register_routes();
+
+        $this->assertArrayHasKey( '/settings/connectors', $routes );
+        $route = $routes['/settings/connectors'];
+        $this->assertSame( \WP_REST_Server::READABLE, $route['methods'] );
+        $this->assertSame( [ $controller, 'check_permission' ], $route['permission_callback'] );
+        $this->assertArrayNotHasKey( 'args', $route );
+    }
+
+    /**
+     * The route hands back whatever the Connectors class reports, and nothing from the
+     * ordinary settings payload.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_connectors_route_returns_the_connectors_data(): void {
+        $payload = [
+            'present'   => true,
+            'url'       => 'https://example.test/wp-admin/options-connectors.php',
+            'providers' => [
+                'openai' => [
+                    'connected' => true,
+                    'source'    => 'env',
+                ],
+            ],
+        ];
+
+        $controller = new class( $payload ) extends SettingsRestController {
+            /** @param array<string,mixed> $payload What the double reports. */
+            public function __construct( private array $payload ) {}
+
+            protected function make_connectors(): \Plume\Providers\WordPressAi\Connectors {
+                $payload = $this->payload;
+                return new class( new \Plume\Providers\ProviderFactory( new \Plume\Settings\ProviderSettings() ), $payload ) extends \Plume\Providers\WordPressAi\Connectors {
+                    /** @param array<string,mixed> $payload What data() reports. */
+                    public function __construct( \Plume\Providers\ProviderFactory $factory, private array $payload ) {
+                        parent::__construct( $factory );
+                    }
+
+                    public function data(): array {
+                        return $this->payload;
+                    }
+                };
+            }
+        };
+
+        $this->assertSame( $payload, $controller->get_connectors( new \WP_REST_Request() )->data );
+    }
+
+    /**
+     * Loading the Settings screen never waits on a provider: `GET /settings` carries no
+     * Connectors state, so the route above is the only place that can ask.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_settings_payload_carries_no_connectors_state(): void {
+        Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_post_types' )->justReturn( [] );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
+        $data = $this->make_controller_with_tier( 'free' )->get_settings( new \WP_REST_Request() )->data;
+
+        $this->assertArrayNotHasKey( 'connectors', $data );
+    }
+
     // ── GET /settings — is_paid field ─────────────────────────────────────────
 
     private function make_controller_with_tier( string $tier ): SettingsRestController {

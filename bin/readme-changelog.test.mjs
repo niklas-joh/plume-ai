@@ -22,10 +22,14 @@ import {
 	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
+	releaseDate,
+	renderEntry,
+	stampReleaseDate,
 } from './readme-changelog.mjs';
 import {
 	checkAndCleanDraft,
 	collectItems,
+	draftSections,
 	formatItems,
 	parseSubject,
 	TITLE_TAG,
@@ -33,6 +37,9 @@ import {
 
 // Stands in for git when a test is not about commit messages.
 const noMessage = () => null;
+
+// A fixed day, so entries do not change with the clock.
+const DAY = 'Dec 18th, 2026';
 
 const CHANGELOG = `## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)
 
@@ -95,23 +102,14 @@ test( 'cleanBullet skips internal scopes', () => {
 
 test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 	assert.equal(
-		buildEntry( CHANGELOG, '1.2.0', noMessage ),
+		buildEntry( CHANGELOG, '1.2.0', noMessage, DAY ),
 		[
 			'= 1.2.0 =',
+			`Release Date: ${ DAY }`,
 			'',
-			'**New features**',
-			'',
-			'*Chat*',
-			'',
-			'* Suggest next steps',
-			'',
-			'*General*',
-			'',
-			'* Plain item without a scope',
-			'',
-			'**Bug fixes**',
-			'',
-			'* Keep the focus keyword field',
+			'* **Chat**: *New*: Suggest next steps',
+			'* **SEO**: *Fix*: Keep the focus keyword field',
+			'* **General**: *New*: Plain item without a scope',
 		].join( '\n' )
 	);
 } );
@@ -194,8 +192,8 @@ test( 'buildEntry publishes Performance Improvements as Performance', () => {
 	const changelog =
 		'## [1.3.0](https://x) (2026-12-01)\n\n### Performance Improvements\n\n* **seo:** load the overview faster ([#5](https://x/5)) ([ccc](https://x/c))\n';
 	assert.equal(
-		buildEntry( changelog, '1.3.0', noMessage ),
-		'= 1.3.0 =\n\n**Performance**\n\n* Load the overview faster'
+		buildEntry( changelog, '1.3.0', noMessage, DAY ),
+		`= 1.3.0 =\nRelease Date: ${ DAY }\n\n* **SEO**: Load the overview faster`
 	);
 } );
 
@@ -219,9 +217,12 @@ test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
 
 	const first = run( '1.2.0', readme, changelog );
 	assert.equal( first.status, 0 );
-	assert.match( first.stdout, /added 1\.2\.0/ );
+	assert.match( first.stdout, /updated readme\.txt for 1\.2\.0/ );
 	const written = readFileSync( readme, 'utf8' );
-	assert.match( written, /== Changelog ==\n\n= 1\.2\.0 =/ );
+	assert.match(
+		written,
+		/== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* \*\*[A-Za-z ]+\*\*: \*New\*: /
+	);
 
 	const second = run( '1.2.0', readme, changelog );
 	assert.equal( second.status, 0 );
@@ -281,26 +282,18 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 	const entry = buildEntry(
 		CHANGELOG,
 		'1.2.0',
-		( h ) => messages[ h ] ?? null
+		( h ) => messages[ h ] ?? null,
+		DAY
 	);
 	assert.equal(
 		entry,
 		[
 			'= 1.2.0 =',
+			`Release Date: ${ DAY }`,
 			'',
-			'**New features**',
-			'',
-			'*Chat*',
-			'',
-			'* Chat now suggests what to do next after it edits a post.',
-			'',
-			'*General*',
-			'',
-			'* Usage statistics now show which screen a request came from.',
-			'',
-			'**Bug fixes**',
-			'',
-			'* Keep the focus keyword field',
+			'* **Chat**: *New*: Chat now suggests what to do next after it edits a post.',
+			'* **SEO**: *Fix*: Keep the focus keyword field',
+			'* **General**: *New*: Usage statistics now show which screen a request came from.',
 		].join( '\n' )
 	);
 } );
@@ -544,7 +537,7 @@ test( 'formatItems is empty when nothing ships', () => {
 			'Bug fixes': { Chat: [ 'A' ] },
 			'New features': { Images: [ 'B' ], Chat: [ 'C', 'D' ] },
 		} ),
-		'**New features**\n\n*Chat*\n\n* C\n* D\n\n*Images*\n\n* B\n\n**Bug fixes**\n\n* A'
+		'**New features**\n\n*Chat*\n\n* C\n* D\n\n*Images*\n\n* B\n\n**Bug fixes**\n\n*Chat*\n\n* A'
 	);
 } );
 
@@ -580,11 +573,15 @@ test( 'checkAndCleanDraft rejects anything outside the layout', () => {
 test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves alone', () => {
 	const readme =
 		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
-	const entry = `= NEXT_VERSION =\n\n${ checkAndCleanDraft( '**Bug fixes**\n\n* Keep going' ) }`;
+	const entry = renderEntry(
+		'NEXT_VERSION',
+		'NEXT_DATE',
+		draftSections( checkAndCleanDraft( '**Bug fixes**\n\n* Keep going' ) )
+	);
 	const once = insertEntry( readme, entry, 'NEXT_VERSION' );
 	assert.match(
 		once,
-		/= NEXT_VERSION =\n\n\*\*Bug fixes\*\*\n\n\* Keep going\n\n= 2\.3\.0 =/
+		/= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n\* \*\*General\*\*: \*Fix\*: Keep going\n\n= 2\.3\.0 =/
 	);
 	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
 } );
@@ -698,7 +695,7 @@ test( 'buildEntry reads Changelog lines from the PR description, not the commit'
 		( hash ) =>
 			( { '0000001': 'Changelog: See your next steps.' } )[ hash ] ?? null
 	);
-	assert.match( entry, /\* See your next steps\./ );
+	assert.match( entry, /\* \*\*Chat\*\*: \*New\*: See your next steps\./ );
 } );
 
 // Runs `input` in a throwaway repository with a fake `gh` on the PATH, so the
@@ -766,7 +763,7 @@ test( 'input prints the Changelog lines read from the PRs', () => {
 	assert.equal( result.status, 0, result.stderr );
 	assert.equal(
 		result.stdout.trim(),
-		'**New features**\n\n* See more.\n\n**Bug fixes**\n\n* Keep titles short.'
+		'**New features**\n\n*Chat*\n\n* See more.\n\n**Bug fixes**\n\n*SEO*\n\n* Keep titles short.'
 	);
 } );
 
@@ -814,8 +811,8 @@ test( 'buildEntry uses the PR title instead of a Changelog line that looks like 
 	);
 	warn.mock.restore();
 	assert.doesNotMatch( entry, /evil|\]\(/ );
-	assert.match( entry, /\* Suggest next steps/ );
-	assert.match( entry, /\* Keep going\./ );
+	assert.match( entry, /\* \*\*Chat\*\*: \*New\*: Suggest next steps/ );
+	assert.match( entry, /\* \*\*General\*\*: \*New\*: Keep going\./ );
 	assert.equal( warn.mock.callCount(), 1 );
 } );
 
@@ -828,14 +825,14 @@ test( 'areaFor maps scopes to site-owner labels and falls back to General', () =
 	assert.equal( areaFor( undefined ), 'General' );
 } );
 
-test( 'formatItems puts General last and drops area lines when one area is left', () => {
+test( 'formatItems puts General last and keeps the area line when one area is left', () => {
 	assert.equal(
 		formatItems( { 'Bug fixes': { General: [ 'A' ], SEO: [ 'B' ] } } ),
 		'**Bug fixes**\n\n*SEO*\n\n* B\n\n*General*\n\n* A'
 	);
 	assert.equal(
 		formatItems( { 'Bug fixes': { SEO: [ 'A', 'B' ] } } ),
-		'**Bug fixes**\n\n* A\n* B'
+		'**Bug fixes**\n\n*SEO*\n\n* A\n* B'
 	);
 } );
 
@@ -876,7 +873,6 @@ test( 'checkAndCleanDraft accepts area lines and checks them', () => {
 		'**Bug fixes**\n\n*Chat*\n\n* A\n\n*Chat*\n\n* B',
 		'**Bug fixes**\n\n*Chat*\n\n*SEO*\n\n* A',
 		'**Bug fixes**\n\n* A\n\n*Chat*',
-		'**Bug fixes**\n\n*Chat*\n\n* A',
 		'**Bug fixes**\n\n* A\n\n*Chat*\n\n* B\n\n*SEO*\n\n* C',
 		'*Chat*\n\n* A',
 	] ) {
@@ -924,4 +920,93 @@ test( 'collectItems lists a repeated Changelog line once even across areas', () 
 		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
 	);
 	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
+} );
+
+test( 'releaseDate writes the day the way the plugin page shows it', () => {
+	const at = ( iso ) => releaseDate( new Date( iso ) );
+	assert.equal( at( '2026-11-30T10:00:00Z' ), 'Nov 30th, 2026' );
+	assert.equal( at( '2026-11-24T10:00:00Z' ), 'Nov 24th, 2026' );
+	assert.equal( at( '2026-11-12T10:00:00Z' ), 'Nov 12th, 2026' );
+	assert.equal( at( '2026-11-02T10:00:00Z' ), 'Nov 2nd, 2026' );
+	assert.equal( at( '2026-12-01T10:00:00Z' ), 'Dec 1st, 2026' );
+	assert.equal( at( '2026-12-03T10:00:00Z' ), 'Dec 3rd, 2026' );
+	assert.equal( at( '2026-12-11T10:00:00Z' ), 'Dec 11th, 2026' );
+	assert.equal( at( '2026-12-22T10:00:00Z' ), 'Dec 22nd, 2026' );
+} );
+
+test( 'draftSections keeps the area of each note and renders it area by area', () => {
+	const clean = checkAndCleanDraft(
+		'**New features**\n\n*Chat*\n\n* Chat one\n\n*Images*\n\n* Image one\n\n**Bug fixes**\n\n*SEO*\n\n* Fix one\n\n**Performance**\n\n* Speed one'
+	);
+	assert.deepEqual( draftSections( clean ), {
+		'New features': [
+			{ note: 'Chat one', area: 'Chat' },
+			{ note: 'Image one', area: 'Images' },
+		],
+		'Bug fixes': [ { note: 'Fix one', area: 'SEO' } ],
+		Performance: [ { note: 'Speed one', area: null } ],
+	} );
+	assert.equal(
+		renderEntry( '2.5.0', DAY, draftSections( clean ) ),
+		'= 2.5.0 =\nRelease Date: Dec 18th, 2026\n\n* **Chat**: *New*: Chat one\n* **Images**: *New*: Image one\n* **SEO**: *Fix*: Fix one\n* **General**: Speed one'
+	);
+} );
+
+test( 'every release is listed area by area, one note per line', () => {
+	const many = Array.from( { length: 9 }, ( _, i ) => ( {
+		note: `Chat note ${ i }`,
+		area: 'Chat',
+	} ) );
+	const sections = {
+		'Bug fixes': [ { note: 'Titles stay short', area: 'SEO' } ],
+		'New features': [ ...many, { note: 'Pick a style', area: 'Images' } ],
+		Performance: [ { note: 'Loads faster', area: null } ],
+	};
+	const lines = renderEntry( '2.5.0', DAY, sections ).split( '\n' );
+	assert.equal( lines[ 3 ], '* **Chat**: *New*: Chat note 0' );
+	assert.equal( lines[ 11 ], '* **Chat**: *New*: Chat note 8' );
+	assert.equal( lines[ 12 ], '* **Images**: *New*: Pick a style' );
+	assert.equal( lines[ 13 ], '* **SEO**: *Fix*: Titles stay short' );
+	assert.equal( lines[ 14 ], '* **General**: Loads faster' );
+	// An unknown area falls back to General instead of being dropped.
+	const odd = renderEntry( '2.5.0', DAY, {
+		'New features': many.concat(
+			{ note: 'Odd', area: 'Made up' },
+			{ note: 'Eleventh', area: 'SEO' }
+		),
+	} ).split( '\n' );
+	assert.equal( odd.length, 3 + 11 );
+	assert.ok( odd.includes( '* **General**: *New*: Odd' ) );
+} );
+
+test( 'the release stamps the date on an approved summary and keeps its text', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'readme-changelog-' ) );
+	const readme = join( dir, 'readme.txt' );
+	const changelog = join( dir, 'CHANGELOG.md' );
+	writeFileSync(
+		readme,
+		'== Changelog ==\n\n= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n* New: Hand checked.\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n'
+	);
+	writeFileSync( changelog, CHANGELOG );
+	const result = run( '1.2.0', readme, changelog );
+	assert.equal( result.status, 0 );
+	const written = readFileSync( readme, 'utf8' );
+	assert.doesNotMatch( written, /NEXT_DATE/ );
+	assert.match(
+		written,
+		/= NEXT_VERSION =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: Hand checked\./
+	);
+	assert.doesNotMatch( written, /Suggest next steps/ );
+	assert.equal( stampReleaseDate( 'no placeholder', DAY ), 'no placeholder' );
+} );
+
+test( 'checkAndCleanDraft rejects bullets that carry their own New: or Fix: label', () => {
+	assert.throws(
+		() => checkAndCleanDraft( '**Bug fixes**\n\n* Fix: Keep going' ),
+		/own New: or Fix: label/
+	);
+	assert.throws(
+		() => checkAndCleanDraft( '**New features**\n\n* New: Keep going' ),
+		/own New: or Fix: label/
+	);
 } );

@@ -13,6 +13,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { computeDiff } from '../../../shared/diff/computeDiff';
 import { storageGet, storageSet } from '../../utils/storage';
 import DiffView from './DiffView';
+import DraftView from './DraftView';
 import { buildRevisionMessage } from './revisionMessage';
 import MarkdownContent from '../../../shared/MarkdownContent';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
@@ -23,26 +24,36 @@ const MAX_WIDTH = 680;
 const DEFAULT_WIDTH = 460;
 
 /**
- * Slide-in review drawer for AI-proposed post update plans.
+ * Slide-in review drawer for AI-proposed post plans, new posts and updates.
  *
- * Shows a paragraph-level diff of the current post content vs the proposed
+ * For an update it shows a paragraph-level diff of the current post content vs the proposed
  * content, lets the user annotate specific passages, and supports requesting
  * a revision round-trip through the existing chat messages endpoint. The plan's
  * prose summary and the diff live in one scrolling view — the summary is a
  * collapsible section at the top of the diff.
  *
+ * For a new post it shows the whole draft as it will read (see DraftView), with
+ * the title, body and publish settings editable before it is created. Overall
+ * feedback and a revision round-trip work the same way for both.
+ *
  * State machine: reviewing (default) -> commenting -> loading -> reviewing (revised).
  *
  * @param {Object}   props
- * @param {Object}   props.plan               Pending plan object (`plan_type === 'update'`).
+ * @param {Object}   props.plan               Pending plan object (`plan_type` is 'update' or 'create').
  * @param {string}   props.plan.id            Plan ID used for the execute endpoint.
- * @param {number}   props.plan.post_id       Post being updated; content is fetched on mount.
- * @param {string}   props.plan.changes       Human-readable summary of proposed changes.
- * @param {string}   props.plan.new_content   AI-proposed content string.
+ * @param {number}   [props.plan.post_id]     Post being updated; content is fetched on mount (update plans).
+ * @param {string}   [props.plan.changes]     Human-readable summary of proposed changes (update plans).
+ * @param {string}   [props.plan.new_content] AI-proposed content string (update plans).
+ * @param {string}   [props.plan.title]       Proposed title (create plans).
+ * @param {string}   [props.plan.outline]     Short summary of the post (create plans).
+ * @param {string}   [props.plan.content]     Full post body in Markdown (create plans).
+ * @param {string}   [props.plan.post_status] Proposed publication status (create plans).
+ * @param {string}   [props.plan.post_type]   Post type (create plans).
+ * @param {boolean}  [props.plan.can_always_allow] Whether the signed-in user may allow this kind of change without asking (administrators). Shows the Always allow button.
  * @param {number}   props.convId             Active conversation ID for the revision request.
  * @param {string}   props.selectedProvider   Provider slug the user selected in chat; forwarded so the revision uses the same model.
  * @param {string}   props.selectedModel      Model slug the user selected in chat; forwarded with the revision request.
- * @param {Function} props.onApply            Called with `{ changes, editUrl, postId }` after a successful plan execution.
+ * @param {Function} props.onApply            Called with `{ changes, editUrl, postId, planType, postType, scheduledFor, allowedAlways }` after a successful plan execution.
  * @param {Function} props.onClose            Called when the drawer is dismissed.
  * @param {Function} props.onMessagesRefresh  Called after a revision round-trip so ChatApp reloads history.
  * @return {ReactElement}
@@ -72,6 +83,28 @@ export default function ReviewDrawer( {
 		() => parseInt( storageGet( DRAWER_WIDTH_KEY ), 10 ) || DEFAULT_WIDTH
 	);
 
+	// A new post is reviewed as a whole draft; an update as a diff.
+	const isCreate = currentPlan.plan_type !== 'update';
+
+	// A Contributor holds edit_posts but not publish_posts, so the server would
+	// reject a publish they were allowed to pick here. Offer only what they can do.
+	const canPublish =
+		window.plumeData?.publishCaps?.[ currentPlan.post_type ?? 'post' ] !==
+		false;
+	const [ draftTitle, setDraftTitle ] = useState( plan.title ?? '' );
+	const [ draftContent, setDraftContent ] = useState(
+		plan.content ?? plan.outline ?? ''
+	);
+	const [ draftStatus, setDraftStatus ] = useState(
+		plan.post_status || 'draft'
+	);
+	// A schedule is only ever chosen here, by the signed-in user, in the site's
+	// time zone (2026-12-24T09:30). The server checks the time and the permission.
+	const [ scheduledFor, setScheduledFor ] = useState( '' );
+	const [ isEditingDraft, setIsEditingDraft ] = useState( false );
+	const [ isApplying, setIsApplying ] = useState( false );
+	const scheduling = isCreate && draftStatus === 'future';
+
 	const closeButtonRef = useRef( null );
 	const drawerRef = useRef( null );
 	const resizingRef = useRef( false );
@@ -80,7 +113,11 @@ export default function ReviewDrawer( {
 	const commentIdRef = useRef( 0 );
 
 	// Fetch current post content on mount — post_id is stable for the drawer lifetime.
+	// A new post has nothing to compare with.
 	useEffect( () => {
+		if ( isCreate ) {
+			return;
+		}
 		apiFetch( {
 			path: `/wp/v2/posts/${ currentPlan.post_id }?context=edit`,
 		} )
@@ -94,6 +131,15 @@ export default function ReviewDrawer( {
 				setPostContent( '' );
 			} );
 	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
+
+	// A revised plan replaces the draft the person was looking at.
+	useEffect( () => {
+		setDraftTitle( currentPlan.title ?? '' );
+		setDraftContent( currentPlan.content ?? currentPlan.outline ?? '' );
+		setDraftStatus( currentPlan.post_status || 'draft' );
+		setScheduledFor( '' );
+		setIsEditingDraft( false );
+	}, [ currentPlan.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Recompute diff whenever source content or plan content changes.
 	useEffect( () => {
@@ -241,15 +287,19 @@ export default function ReviewDrawer( {
 	}
 
 	function handleClose() {
+		if ( busy ) {
+			return;
+		}
 		const hasSavedComments = comments.some( ( c ) => c.saved );
-		const isDirty = hasSavedComments || generalNote.trim().length > 0;
+		const isDirty =
+			hasSavedComments || generalNote.trim().length > 0 || draftEdited;
 		if ( isDirty ) {
 			// Native confirm is intentional for this destructive discard guard;
 			// the drawer has no modal layer of its own.
 			if (
 				// eslint-disable-next-line no-alert
 				! window.confirm(
-					__( 'Discard your comments and cancel?', 'plume' )
+					__( 'Discard your changes and cancel?', 'plume' )
 				)
 			) {
 				return;
@@ -263,25 +313,49 @@ export default function ReviewDrawer( {
 	// Apply logic
 	// -----------------------------------------------------------------------
 
-	async function handleApply() {
+	/**
+	 * Approve the plan, and optionally switch this kind of change to approve all.
+	 *
+	 * @param {boolean} alwaysAllow Also let the assistant make this kind of change without asking.
+	 */
+	async function handleApply( alwaysAllow = false ) {
 		setError( null );
+		setIsApplying( true );
+		const data = {
+			...( isCreate && {
+				title: draftTitle,
+				content: draftContent,
+				status: draftStatus,
+				post_date: scheduling ? scheduledFor : undefined,
+			} ),
+			...( alwaysAllow && { always_allow: true } ),
+		};
 		try {
 			const res = await apiFetch( {
 				path: `/plume/v1/plans/${ currentPlan.id }/execute`,
 				method: 'POST',
+				...( Object.keys( data ).length > 0 && { data } ),
 			} );
 			// onApply unmounts the drawer (ChatApp clears drawerPlan), so no
 			// explicit onClose() is needed here.
 			onApply( {
-				changes: currentPlan.changes,
+				changes: isCreate
+					? ( currentPlan.outline ?? draftTitle )
+					: currentPlan.changes,
 				editUrl: res.edit_url,
 				postId: res.post_id,
+				planType: isCreate ? 'create' : 'update',
+				postType: currentPlan.post_type ?? 'post',
+				scheduledFor: res.status === 'future' ? scheduledFor : '',
+				// Only say so when the server confirms it changed the list.
+				allowedAlways: alwaysAllow && !! res.permissions,
 			} );
 		} catch ( err ) {
 			setError(
 				err?.message ??
 					__( 'Something went wrong. Please try again.', 'plume' )
 			);
+			setIsApplying( false );
 		}
 	}
 
@@ -303,7 +377,14 @@ export default function ReviewDrawer( {
 		setDrawerState( 'loading' );
 		setError( null );
 
-		const message = buildRevisionMessage( savedComments, generalNote );
+		let message = buildRevisionMessage( savedComments, generalNote );
+		if ( isCreate && draftEdited ) {
+			// The assistant has not seen the person's own edits, so send them.
+			message += `\n\n${ __(
+				'My current version of the post, with my own edits:',
+				'plume'
+			) }\n\n# ${ draftTitle }\n\n${ draftContent }`;
+		}
 
 		try {
 			const res = await apiFetch( {
@@ -318,7 +399,11 @@ export default function ReviewDrawer( {
 				},
 			} );
 
-			if ( ! res.pending_plan ) {
+			if (
+				! res.pending_plan ||
+				( res.pending_plan.plan_type ?? 'create' ) !==
+					( currentPlan.plan_type ?? 'create' )
+			) {
 				throw new Error(
 					__(
 						'No revised plan was returned. Please try again.',
@@ -360,6 +445,19 @@ export default function ReviewDrawer( {
 		( b ) => b.removedText || b.addedText
 	).length;
 	const savedCommentCount = comments.filter( ( c ) => c.saved ).length;
+	const applyLabel = isCreate
+		? __( 'Create post', 'plume' )
+		: __( 'Apply update', 'plume' );
+	// A schedule needs a date, and a double click must not approve twice.
+	const applyBlocked = isApplying || ( scheduling && ! scheduledFor );
+	// Cancelling while a request is in flight could discard a plan that is
+	// being applied, or the revised plan on its way.
+	const busy = isApplying || drawerState === 'loading';
+	const draftEdited =
+		isCreate &&
+		( draftTitle !== ( currentPlan.title ?? '' ) ||
+			draftContent !==
+				( currentPlan.content ?? currentPlan.outline ?? '' ) );
 	const canRevise =
 		( savedCommentCount > 0 || generalNote.trim().length > 0 ) &&
 		unsavedBlockIds.size === 0;
@@ -387,7 +485,9 @@ export default function ReviewDrawer( {
 	);
 
 	function getDrawerTitle() {
-		return __( 'Review Update', 'plume' );
+		return isCreate
+			? __( 'Review New Post', 'plume' )
+			: __( 'Review Update', 'plume' );
 	}
 
 	const footerCommentCount = sprintf(
@@ -406,7 +506,11 @@ export default function ReviewDrawer( {
 			className="plume-review-drawer"
 			style={ { width: drawerWidth } }
 			role="complementary"
-			aria-label={ __( 'Review Update Drawer', 'plume' ) }
+			aria-label={
+				isCreate
+					? __( 'Review New Post Drawer', 'plume' )
+					: __( 'Review Update Drawer', 'plume' )
+			}
 		>
 			{ /* Resize handle — focusable separator follows the WAI-ARIA window
 			   splitter pattern, which is keyboard-operable via onKeyDown. */ }
@@ -443,7 +547,12 @@ export default function ReviewDrawer( {
 					</p>
 					{ drawerState === 'reviewing' && (
 						<p className="plume-review-drawer__subtitle">
-							{ reviewingSubtitle }
+							{ isCreate
+								? __(
+										'Read the whole post, change it if you like, then create it',
+										'plume'
+									)
+								: reviewingSubtitle }
 						</p>
 					) }
 					{ drawerState === 'commenting' && (
@@ -457,6 +566,7 @@ export default function ReviewDrawer( {
 					type="button"
 					className="plume-review-drawer__close"
 					onClick={ handleClose }
+					disabled={ busy }
 					aria-label={ __( 'Close drawer', 'plume' ) }
 				>
 					<X size={ 14 } />
@@ -465,7 +575,7 @@ export default function ReviewDrawer( {
 
 			{ /* Error banner */ }
 			{ error && (
-				<div className="plume-review-drawer__error">
+				<div className="plume-review-drawer__error" role="alert">
 					<span>{ error }</span>
 					{ drawerState === 'commenting' && (
 						<button
@@ -536,82 +646,108 @@ export default function ReviewDrawer( {
 			{ drawerState !== 'loading' && (
 				<>
 					{ /* Scrollable diff body */ }
-					<div className="plume-review-drawer__body">
-						{ postContent === null ? (
-							<div
-								className="plume-review-drawer__loading"
-								role="status"
-								aria-live="polite"
-							>
-								<Loader2 size={ 20 } className="plume-spin" />
-							</div>
-						) : (
-							<DiffView
-								blocks={ diffBlocks }
-								comments={ comments }
-								onAddComment={ handleAddComment }
-								onSaveComment={ handleSaveComment }
-								onDeleteComment={ handleDeleteComment }
-								onUnsavedChange={ handleUnsavedChange }
-								drawerState={ drawerState }
-								header={
-									currentPlan.changes ? (
-										<div
-											className={ `plume-review-drawer__summary${
-												summaryOpen
-													? ''
-													: ' plume-review-drawer__summary--collapsed'
-											}` }
-										>
+					{ isCreate ? (
+						<DraftView
+							plan={ currentPlan }
+							title={ draftTitle }
+							content={ draftContent }
+							status={ draftStatus }
+							scheduledFor={ scheduledFor }
+							isEditing={ isEditingDraft }
+							canPublish={ canPublish }
+							canSchedule={ canPublish }
+							onTitleChange={ setDraftTitle }
+							onContentChange={ setDraftContent }
+							onStatusChange={ setDraftStatus }
+							onScheduleChange={ setScheduledFor }
+						/>
+					) : (
+						<div className="plume-review-drawer__body">
+							{ postContent === null ? (
+								<div
+									className="plume-review-drawer__loading"
+									role="status"
+									aria-live="polite"
+								>
+									<Loader2
+										size={ 20 }
+										className="plume-spin"
+									/>
+								</div>
+							) : (
+								<DiffView
+									blocks={ diffBlocks }
+									comments={ comments }
+									onAddComment={ handleAddComment }
+									onSaveComment={ handleSaveComment }
+									onDeleteComment={ handleDeleteComment }
+									onUnsavedChange={ handleUnsavedChange }
+									drawerState={ drawerState }
+									header={
+										currentPlan.changes ? (
 											<div
-												className="plume-review-drawer__summary-header"
-												onClick={ () =>
-													setSummaryOpen(
-														( v ) => ! v
-													)
-												}
-												role="button"
-												tabIndex={ 0 }
-												onKeyDown={ ( e ) => {
-													if (
-														e.key === 'Enter' ||
-														e.key === ' '
-													) {
-														e.preventDefault();
+												className={ `plume-review-drawer__summary${
+													summaryOpen
+														? ''
+														: ' plume-review-drawer__summary--collapsed'
+												}` }
+											>
+												<div
+													className="plume-review-drawer__summary-header"
+													onClick={ () =>
 														setSummaryOpen(
 															( v ) => ! v
-														);
+														)
 													}
-												} }
-												aria-expanded={ summaryOpen }
-											>
-												<FileText size={ 12 } />
-												<span style={ { flex: 1 } }>
-													{ __(
-														'Summary of changes',
-														'plume'
+													role="button"
+													tabIndex={ 0 }
+													onKeyDown={ ( e ) => {
+														if (
+															e.key === 'Enter' ||
+															e.key === ' '
+														) {
+															e.preventDefault();
+															setSummaryOpen(
+																( v ) => ! v
+															);
+														}
+													} }
+													aria-expanded={
+														summaryOpen
+													}
+												>
+													<FileText size={ 12 } />
+													<span style={ { flex: 1 } }>
+														{ __(
+															'Summary of changes',
+															'plume'
+														) }
+													</span>
+													{ summaryOpen ? (
+														<ChevronUp
+															size={ 12 }
+														/>
+													) : (
+														<ChevronDown
+															size={ 12 }
+														/>
 													) }
-												</span>
-												{ summaryOpen ? (
-													<ChevronUp size={ 12 } />
-												) : (
-													<ChevronDown size={ 12 } />
+												</div>
+												{ summaryOpen && (
+													<MarkdownContent
+														content={
+															currentPlan.changes
+														}
+														className="plume-plan-summary"
+													/>
 												) }
 											</div>
-											{ summaryOpen && (
-												<MarkdownContent
-													content={
-														currentPlan.changes
-													}
-													className="plume-plan-summary"
-												/>
-											) }
-										</div>
-									) : null
-								}
-							/>
-						) }
-					</div>
+										) : null
+									}
+								/>
+							) }
+						</div>
+					) }
 
 					{ /* General feedback — available from reviewing too, so users can
 					   request a revision without first highlighting specific text */ }
@@ -642,14 +778,51 @@ export default function ReviewDrawer( {
 								<button
 									type="button"
 									className="plume-btn plume-btn--primary"
-									onClick={ handleApply }
+									onClick={ () => handleApply( false ) }
+									disabled={ applyBlocked }
 								>
-									{ __( 'Apply update', 'plume' ) }
+									{ isApplying && (
+										<Loader2
+											size={ 12 }
+											strokeWidth={ 1.5 }
+											className="plume-spinner"
+											aria-hidden="true"
+										/>
+									) }
+									{ applyLabel }
 								</button>
+								{ currentPlan.can_always_allow && (
+									<button
+										type="button"
+										className="plume-btn plume-btn--ghost"
+										onClick={ () => handleApply( true ) }
+										disabled={ applyBlocked }
+										title={ __(
+											'Approve this and let the assistant make this kind of change without asking from now on.',
+											'plume'
+										) }
+									>
+										{ __( 'Always allow', 'plume' ) }
+									</button>
+								) }
+								{ isCreate && (
+									<button
+										type="button"
+										className="plume-btn plume-btn--ghost"
+										onClick={ () =>
+											setIsEditingDraft( ( v ) => ! v )
+										}
+									>
+										{ isEditingDraft
+											? __( 'Done editing', 'plume' )
+											: __( 'Edit', 'plume' ) }
+									</button>
+								) }
 								<button
 									type="button"
 									className="plume-btn plume-btn--ghost"
 									onClick={ handleClose }
+									disabled={ busy }
 								>
 									{ __( 'Cancel', 'plume' ) }
 								</button>
@@ -670,6 +843,7 @@ export default function ReviewDrawer( {
 									type="button"
 									className="plume-btn plume-btn--ghost"
 									onClick={ handleClose }
+									disabled={ busy }
 								>
 									{ __( 'Cancel', 'plume' ) }
 								</button>

@@ -178,13 +178,14 @@ describe( 'MessageBubble post plan', () => {
 	let container;
 	let root;
 
+	// A plan of SEO details is the one plan that stays a card in the
+	// conversation; plans for a post open in the review drawer.
 	const createPlan = {
 		id: 'abc123',
-		plan_type: 'create',
-		title: 'Spring herbs',
-		outline: 'Basil, mint, chives.',
-		post_status: 'draft',
-		post_type: 'post',
+		plan_type: 'seo',
+		post_id: 7,
+		post_title: 'Spring herbs',
+		meta_title: 'Spring herbs guide',
 	};
 
 	beforeEach( () => {
@@ -224,6 +225,28 @@ describe( 'MessageBubble post plan', () => {
 			path: '/plume/v1/plans/abc123',
 			method: 'DELETE',
 		} );
+	} );
+
+	it( 'leaves a plan for a post to the review drawer, not a card', () => {
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Here is a plan.',
+						pending_plan: {
+							id: 'new12345',
+							plan_type: 'create',
+							title: 'Spring herbs',
+							outline: 'Basil, mint, chives.',
+						},
+					} }
+				/>
+			);
+		} );
+
+		expect( container.querySelector( '.plume-plan-card' ) ).toBeNull();
+		expect( container.textContent ).not.toContain( 'Spring herbs' );
 	} );
 
 	it( 'shows the SEO card, not the post card, for a plan of SEO details', () => {

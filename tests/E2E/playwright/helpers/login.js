@@ -66,6 +66,12 @@ async function wpLogin( page ) {
 			} ) ).observe( document.body, { childList: true, subtree: true, attributes: true, attributeFilter: [ 'disabled', 'class', 'type' ] } );
 		} );
 		window.addEventListener( 'load', () => d( 'load' ) );
+		[ 'input', 'change', 'focusin', 'reset', 'invalid' ].forEach( ( ev ) =>
+			document.addEventListener( ev, ( e ) => {
+				const el = /** @type {any} */ ( e.target );
+				d( ev + ' #' + ( el && el.id ) + ' len=' + ( el && typeof el.value === 'string' ? el.value.length : '-' ) );
+			}, true )
+		);
 		[ 'pointerdown', 'mousedown', 'mouseup', 'click' ].forEach( ( ev ) =>
 			document.addEventListener( ev, ( e ) => {
 				d( ev + ' target=' + desc( e.target ) );
@@ -76,7 +82,9 @@ async function wpLogin( page ) {
 
 	await page.goto( '/wp-login.php' );
 	await page.waitForSelector( '#user_login', { state: 'visible' } );
+	log.push( `${ ms() } FILL-USER` );
 	await page.fill( '#user_login', process.env.WP_TEST_USER ?? 'nj_agent' );
+	log.push( `${ ms() } FILL-PASS` );
 	await page.fill( '#user_pass', process.env.WP_TEST_PASS ?? '' );
 	log.push( `${ ms() } CLICK` );
 	await page.click( '#wp-submit' );
@@ -103,6 +111,11 @@ async function wpLogin( page ) {
 					btnHtml: btn ? btn.outerHTML.slice( 0, 200 ) : null,
 					userLen: u ? u.value.length : null,
 					passLen: p ? p.value.length : null,
+					inputs: [ ...document.querySelectorAll( '#loginform input, #loginform button' ) ].map(
+						( i ) => ( /** @type {any} */ ( i ).id + ':' + ( /** @type {any} */ ( i ).type ) + ':len=' + ( /** @type {any} */ ( i ).value || '' ).length + ( /** @type {any} */ ( i ).required ? ':required' : '' ) + ( i.isConnected ? '' : ':DETACHED' ) )
+					),
+					valid: /** @type {HTMLFormElement|null} */ ( document.getElementById( 'loginform' ) )?.checkValidity(),
+					pwdHtml: document.querySelector( '.wp-pwd' )?.outerHTML.slice( 0, 700 ),
 					active: document.activeElement ? document.activeElement.id : null,
 				};
 			} ) );

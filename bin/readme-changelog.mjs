@@ -166,7 +166,11 @@ export function releaseDate( date = new Date() ) {
 export const AREA_THRESHOLD = 10;
 
 /** Italic label for the grouped layout; Performance notes carry none. */
-const LABELS = { 'New features': '*New*: ', 'Bug fixes': '*Fix*: ', Performance: '' };
+const LABELS = {
+	'New features': '*New*: ',
+	'Bug fixes': '*Fix*: ',
+	Performance: '',
+};
 
 /**
  * Lays out one readme entry: version line, release date, then the notes.
@@ -186,7 +190,10 @@ export function renderEntry( version, date, sections ) {
 		( sections[ heading ] || [] ).map( ( n ) => ( {
 			heading,
 			note: typeof n === 'string' ? n : n.note,
-			area: ( typeof n === 'string' ? null : n.area ) || GENERAL_AREA,
+			area:
+				AREA_LABELS.find(
+					( a ) => a === ( typeof n === 'string' ? null : n.area )
+				) || GENERAL_AREA,
 		} ) )
 	);
 	if ( ! notes.length ) {

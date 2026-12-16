@@ -971,6 +971,15 @@ test( 'a release with more than 10 notes is listed area by area, one note per li
 	assert.equal( lines[ 12 ], '* **Images**: *New*: Pick a style' );
 	assert.equal( lines[ 13 ], '* **SEO**: *Fix*: Titles stay short' );
 	assert.equal( lines[ 14 ], '* **General**: Loads faster' );
+	// An unknown area falls back to General instead of being dropped.
+	const odd = renderEntry( '2.5.0', DAY, {
+		'New features': many.concat(
+			{ note: 'Odd', area: 'Made up' },
+			{ note: 'Eleventh', area: 'SEO' }
+		),
+	} ).split( '\n' );
+	assert.equal( odd.length, 3 + 11 );
+	assert.ok( odd.includes( '* **General**: *New*: Odd' ) );
 	// Ten notes still make a flat list.
 	const ten = { 'New features': many.concat( { note: 'Ten', area: 'SEO' } ) };
 	assert.match( renderEntry( '2.5.0', DAY, ten ), /\n\* New: Chat note 0\n/ );

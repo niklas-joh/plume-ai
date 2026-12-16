@@ -276,6 +276,73 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( button( 'Create post' ).disabled ).toBe( false );
 	} );
 
+	it( 'cannot be cancelled while the post is being created', async () => {
+		let finish;
+		apiFetch.mockImplementation(
+			() =>
+				new Promise( ( resolve ) => {
+					finish = () => resolve( result );
+				} )
+		);
+		await renderDrawer();
+		await act( async () => {
+			button( 'Create post' ).click();
+		} );
+
+		expect( button( 'Cancel' ).disabled ).toBe( true );
+		expect( button( 'Create post' ).disabled ).toBe( true );
+		await act( async () => {
+			finish();
+		} );
+		expect( onApply ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'asks before discarding the edits that were made by hand', async () => {
+		const confirm = jest
+			.spyOn( window, 'confirm' )
+			.mockReturnValue( false );
+		await renderDrawer();
+		await act( async () => {
+			button( 'Edit' ).click();
+		} );
+		await setValue( '#plume-draft-title', 'Better widgets' );
+		await act( async () => {
+			button( 'Cancel' ).click();
+		} );
+
+		expect( confirm ).toHaveBeenCalled();
+		expect( onClose ).not.toHaveBeenCalled();
+		confirm.mockRestore();
+	} );
+
+	it( 'sends the edited post along with a request for a revision', async () => {
+		apiFetch.mockResolvedValue( {
+			content: 'Revised.',
+			pending_plan: { ...plan, id: 'rev12345', title: 'Revised widgets' },
+		} );
+		await renderDrawer();
+		await act( async () => {
+			button( 'Edit' ).click();
+		} );
+		await setValue( '#plume-draft-title', 'Better widgets' );
+		await setValue(
+			'#plume-feedback-0',
+			'Make it shorter',
+			'HTMLTextAreaElement'
+		);
+		await act( async () => {
+			button( 'Request revision' ).click();
+		} );
+
+		const call = apiFetch.mock.calls.find( ( [ args ] ) =>
+			args.path.endsWith( '/messages' )
+		);
+		expect( call[ 0 ].data.content ).toContain( 'Make it shorter' );
+		expect( call[ 0 ].data.content ).toContain( '# Better widgets' );
+		// The revised draft replaces what was on screen.
+		expect( container.textContent ).toContain( 'Revised widgets' );
+	} );
+
 	it( 'discards the plan on the server when it is cancelled', async () => {
 		await renderDrawer();
 		await act( async () => {

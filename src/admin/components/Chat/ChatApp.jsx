@@ -1012,6 +1012,9 @@ export default function ChatApp() {
 
 				{ drawerPlan && (
 					<ReviewDrawer
+						// A different plan, from a new reply or another conversation,
+						// must start from its own draft, not the one on screen.
+						key={ drawerPlan.id }
 						plan={ drawerPlan }
 						convId={ activeConvId }
 						selectedProvider={ selectedProvider }

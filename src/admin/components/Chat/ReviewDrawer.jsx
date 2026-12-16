@@ -287,15 +287,19 @@ export default function ReviewDrawer( {
 	}
 
 	function handleClose() {
+		if ( busy ) {
+			return;
+		}
 		const hasSavedComments = comments.some( ( c ) => c.saved );
-		const isDirty = hasSavedComments || generalNote.trim().length > 0;
+		const isDirty =
+			hasSavedComments || generalNote.trim().length > 0 || draftEdited;
 		if ( isDirty ) {
 			// Native confirm is intentional for this destructive discard guard;
 			// the drawer has no modal layer of its own.
 			if (
 				// eslint-disable-next-line no-alert
 				! window.confirm(
-					__( 'Discard your comments and cancel?', 'plume' )
+					__( 'Discard your changes and cancel?', 'plume' )
 				)
 			) {
 				return;
@@ -373,7 +377,14 @@ export default function ReviewDrawer( {
 		setDrawerState( 'loading' );
 		setError( null );
 
-		const message = buildRevisionMessage( savedComments, generalNote );
+		let message = buildRevisionMessage( savedComments, generalNote );
+		if ( isCreate && draftEdited ) {
+			// The assistant has not seen the person's own edits, so send them.
+			message += `\n\n${ __(
+				'My current version of the post, with my own edits:',
+				'plume'
+			) }\n\n# ${ draftTitle }\n\n${ draftContent }`;
+		}
 
 		try {
 			const res = await apiFetch( {
@@ -388,7 +399,11 @@ export default function ReviewDrawer( {
 				},
 			} );
 
-			if ( ! res.pending_plan ) {
+			if (
+				! res.pending_plan ||
+				( res.pending_plan.plan_type ?? 'create' ) !==
+					( currentPlan.plan_type ?? 'create' )
+			) {
 				throw new Error(
 					__(
 						'No revised plan was returned. Please try again.',
@@ -435,6 +450,14 @@ export default function ReviewDrawer( {
 		: __( 'Apply update', 'plume' );
 	// A schedule needs a date, and a double click must not approve twice.
 	const applyBlocked = isApplying || ( scheduling && ! scheduleAt );
+	// Cancelling while a request is in flight could discard a plan that is
+	// being applied, or the revised plan on its way.
+	const busy = isApplying || drawerState === 'loading';
+	const draftEdited =
+		isCreate &&
+		( draftTitle !== ( currentPlan.title ?? '' ) ||
+			draftContent !==
+				( currentPlan.content ?? currentPlan.outline ?? '' ) );
 	const canRevise =
 		( savedCommentCount > 0 || generalNote.trim().length > 0 ) &&
 		unsavedBlockIds.size === 0;
@@ -543,6 +566,7 @@ export default function ReviewDrawer( {
 					type="button"
 					className="plume-review-drawer__close"
 					onClick={ handleClose }
+					disabled={ busy }
 					aria-label={ __( 'Close drawer', 'plume' ) }
 				>
 					<X size={ 14 } />
@@ -551,7 +575,7 @@ export default function ReviewDrawer( {
 
 			{ /* Error banner */ }
 			{ error && (
-				<div className="plume-review-drawer__error">
+				<div className="plume-review-drawer__error" role="alert">
 					<span>{ error }</span>
 					{ drawerState === 'commenting' && (
 						<button
@@ -757,15 +781,15 @@ export default function ReviewDrawer( {
 									onClick={ () => handleApply( false ) }
 									disabled={ applyBlocked }
 								>
-									{ isApplying ? (
+									{ isApplying && (
 										<Loader2
 											size={ 12 }
 											strokeWidth={ 1.5 }
 											className="plume-spinner"
+											aria-hidden="true"
 										/>
-									) : (
-										applyLabel
 									) }
+									{ applyLabel }
 								</button>
 								{ currentPlan.can_always_allow && (
 									<button
@@ -788,7 +812,6 @@ export default function ReviewDrawer( {
 										onClick={ () =>
 											setIsEditingDraft( ( v ) => ! v )
 										}
-										aria-pressed={ isEditingDraft }
 									>
 										{ isEditingDraft
 											? __( 'Done editing', 'plume' )
@@ -799,6 +822,7 @@ export default function ReviewDrawer( {
 									type="button"
 									className="plume-btn plume-btn--ghost"
 									onClick={ handleClose }
+									disabled={ busy }
 								>
 									{ __( 'Cancel', 'plume' ) }
 								</button>
@@ -819,6 +843,7 @@ export default function ReviewDrawer( {
 									type="button"
 									className="plume-btn plume-btn--ghost"
 									onClick={ handleClose }
+									disabled={ busy }
 								>
 									{ __( 'Cancel', 'plume' ) }
 								</button>

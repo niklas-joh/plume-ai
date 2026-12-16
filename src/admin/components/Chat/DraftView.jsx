@@ -1,6 +1,34 @@
 import { __ } from '@wordpress/i18n';
 import MarkdownContent from '../../../shared/MarkdownContent';
 
+const PROSE_TAGS = [
+	'h1',
+	'h2',
+	'h3',
+	'h4',
+	'h5',
+	'h6',
+	'p',
+	'br',
+	'hr',
+	'ul',
+	'ol',
+	'li',
+	'strong',
+	'em',
+	'del',
+	'a',
+	'blockquote',
+	'code',
+	'pre',
+	'table',
+	'thead',
+	'tbody',
+	'tr',
+	'th',
+	'td',
+];
+
 const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
 	publish: __( 'Published', 'plume' ),
@@ -99,9 +127,12 @@ export default function DraftView( {
 								{ plan.outline }
 							</p>
 						) }
+						{ /* Prose only: no images or styles, which could load from
+						    elsewhere or hide part of what is being approved. */ }
 						<MarkdownContent
 							content={ content }
 							className="plume-draft__content"
+							allowedTags={ PROSE_TAGS }
 						/>
 					</>
 				) }
@@ -145,6 +176,7 @@ export default function DraftView( {
 						<span>{ __( 'Publish on', 'plume' ) }</span>
 						<input
 							id="plume-draft-schedule"
+							required
 							type="datetime-local"
 							value={ scheduleAt }
 							onChange={ ( e ) =>

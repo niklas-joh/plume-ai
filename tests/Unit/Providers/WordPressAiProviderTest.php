@@ -177,6 +177,7 @@ class WordPressAiProviderTest extends TestCase {
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( 'is_wp_error' )->alias( static fn( $thing ) => $thing instanceof \WP_Error );
+		Functions\when( 'delete_option' )->justReturn( true );
 		Functions\when( 'wp_ai_client_prompt' )->alias(
 			static function ( $prompt = null ) {
 				ProviderBuilderDouble::$text_calls['prompt'] = $prompt;
@@ -347,6 +348,36 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
 		$this->assertSame( 422, $refusal['status'] );
 		$this->assertFalse( $refusal['retryable'] );
+	}
+
+	/** TP5b: a connection that has gone, or a key core's provider refused, clears the kept yes so the next request is not sent here; other failures do not. */
+	public function test_a_gone_connection_clears_the_kept_answer_and_other_failures_do_not(): void {
+		$cleared = 0;
+		Functions\when( 'delete_option' )->alias(
+			static function ( $name ) use ( &$cleared ): bool {
+				if ( ProviderFactory::AI_CLIENT_TEXT_OPTION === $name ) {
+					++$cleared;
+				}
+				return true;
+			}
+		);
+
+		ProviderBuilderDouble::$text_supported = false;
+		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->assertSame( 1, $cleared, 'not configured any more' );
+
+		ProviderBuilderDouble::$text_supported = true;
+		foreach ( [ 401, 403 ] as $status ) {
+			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_client_error', 'x', [ 'status' => $status ] );
+			$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		}
+		$this->assertSame( 3, $cleared, 'key refused' );
+
+		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_network_error', 'x', [ 'status' => 503 ] );
+		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_client_error', 'x', [ 'status' => 400 ] );
+		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->assertSame( 3, $cleared, 'a slow or bad request leaves the connection alone' );
 	}
 
 	/** TP6: core's errors become Plume's sentences, a timeout is never re-sent, and core's message never passes on. */

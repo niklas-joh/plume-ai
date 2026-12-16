@@ -859,15 +859,19 @@ class ProviderFactoryTest extends TestCase {
         }
     }
 
-    /** TX3: a metered plan is never diverted off the billed path, even when the AI Client could serve it. */
-    public function test_text_on_the_managed_route_stays_native_when_the_ai_client_is_available(): void {
-        foreach ( [ 'free', 'pro_managed' ] as $tier ) {
-            $store    = [];
-            $factory  = $this->make_text_factory( [], $tier, 'claude', $store );
-            $provider = $factory->make_default();
+    /** TX3: a connected provider outranks the managed credits, on every tier, and a site without one stays on the managed service. */
+    public function test_text_on_a_managed_site_takes_the_connected_provider_first(): void {
+        foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
+            $store = [];
+            $this->assertInstanceOf(
+                WordPressAiProvider::class,
+                $this->make_text_factory( [], $tier, 'claude', $store )->make_default(),
+                $tier
+            );
 
-            $this->assertInstanceOf( ClaudeProvider::class, $provider, $tier );
-            $this->assertSame( 0, $factory->probes, 'a managed site never pays for the probe' );
+            $store   = [];
+            $factory = $this->make_text_factory( [], $tier, 'claude', $store, false );
+            $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default(), "{$tier} with no connection" );
         }
     }
 

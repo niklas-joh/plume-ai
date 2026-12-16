@@ -129,6 +129,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * @param CompletionRequest $request The completion request.
 	 * @return CompletionResponse
 	 * @throws ProviderException When the request is not a one-shot text prompt, or the call fails.
+	 *                           The request is never re-sent to another provider.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
 		$message = $request->messages[0] ?? null;
@@ -151,14 +152,24 @@ final class WordPressAiProvider extends AbstractProvider {
 			);
 		}
 
-		$result = Client::generate_text(
-			$message['content'],
-			$request->system,
-			$request->temperature,
-			$request->max_tokens,
-			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
-			$request->model
-		);
+		try {
+			$result = Client::generate_text(
+				$message['content'],
+				$request->system,
+				$request->temperature,
+				$request->max_tokens,
+				HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
+				$request->model
+			);
+		} catch ( ProviderException $e ) {
+			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
+			// it sends the next request back to the managed service instead of failing again for
+			// up to five minutes. This request is not re-sent anywhere: see use_ai_client_for_text().
+			if ( 'ai_client_unavailable' === $e->get_error_code() || in_array( $e->get_http_status(), [ 401, 403 ], true ) ) {
+				delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
+			}
+			throw $e;
+		}
 
 		return ResultMapper::text_response( $result );
 	}

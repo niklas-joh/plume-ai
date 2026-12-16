@@ -84,7 +84,7 @@ class ProviderFactory {
 	 * @since NEXT_VERSION
 	 * @var string
 	 */
-	private const AI_CLIENT_TEXT_OPTION = 'plume_wp_ai_text_available';
+	public const AI_CLIENT_TEXT_OPTION = 'plume_wp_ai_text_available';
 
 	/**
 	 * Option that switches the text route off. `auto` (also what an unset option means) lets a
@@ -186,7 +186,7 @@ class ProviderFactory {
 
 		// Before the missing-key throw below, which fires first on exactly the keyless sites
 		// this route is for.
-		if ( $this->use_ai_client_for_text( $requested, $tier ) ) {
+		if ( $this->use_ai_client_for_text( $requested ) ) {
 			return $this->make_ai_client_provider( 'text' );
 		}
 
@@ -210,32 +210,36 @@ class ProviderFactory {
 	/**
 	 * Whether this text request should be written through the WordPress AI Client.
 	 *
-	 * Only a site that has nothing of Plume's to use and has connected a provider in WordPress
-	 * gets there. First match wins:
+	 * **A provider connected in WordPress comes first, for every tier** (owner decision, 16 Dec),
+	 * so a site that has one does not spend its monthly credits on text. Only an own API key
+	 * outranks it. First match wins:
 	 *
 	 * 1. `PLUME_FORCE_LOCAL_KEY_STORAGE` is defined: native, as for images.
 	 * 2. The text route option is not `auto`: native. This is the kill switch.
 	 * 3. The requested slug is not claude, openai or gemini: native. An allow-list, so Ollama and
 	 *    any stored garbage stay on `make()`, where an unknown slug still throws.
-	 * 4. The request is on the managed route: native, so a metered plan is never taken off the
-	 *    billed path.
-	 * 5. The site has an own key for any provider: native. Not only for the requested one, because
+	 * 4. The site has an own key for any provider: native. Not only for the requested one, because
 	 *    `resolve_text_slug()` documents that an own-key site is told which key is missing and is
 	 *    never silently given another provider, and prompts must not change destination either.
-	 * 6. The AI Client cannot write text right now: native.
+	 * 5. The AI Client cannot write text right now: native, which for a keyless site is the
+	 *    managed service, exactly as before.
+	 *
+	 * **What a failure does.** Once a request is routed here it is never re-sent to the managed
+	 * service. A fallback would send the prompt to a second destination and spend credits the
+	 * owner chose not to spend. A failure is shown to the person, and a connection that has gone
+	 * (no longer configured, or its key rejected) also clears the kept availability answer, so the
+	 * very next request is answered by the managed service instead of failing for five minutes.
 	 *
 	 * Chat never asks: it uses `make()`, which cannot return the AI Client provider.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $requested Requested provider slug, never empty.
-	 * @param string $tier      Site tier slug.
 	 * @return bool
 	 */
-	protected function use_ai_client_for_text( string $requested, string $tier ): bool {
+	protected function use_ai_client_for_text( string $requested ): bool {
 		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
 			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
 			&& in_array( $requested, self::PROXY_CAPABLE, true )
-			&& ! $this->is_managed_route( $requested, $tier )
 			&& ! $this->settings->has_any_key()
 			&& $this->ai_client_available( 'text' );
 	}

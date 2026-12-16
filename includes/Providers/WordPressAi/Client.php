@@ -241,7 +241,7 @@ final class Client {
 	public static function generate_text( string $prompt, string $system, float $temperature, int $max_tokens, int $timeout, string $model = '' ): object {
 		if ( ! self::is_text_available() ) {
 			throw self::failure(
-				__( 'The WordPress AI Client is not available on this site.', 'plume' ),
+				__( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
 				'ai_client_unavailable',
 				422
 			);

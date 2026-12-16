@@ -79,8 +79,7 @@ class ToolWireFormatTest extends TestCase {
 	}
 
 	/**
-	 * The previous shape minus `additionalProperties`, which Gemini rejects with a 400. The only
-	 * place a registered tool uses it is `meta_fields`, so it is removed there by name.
+	 * The previous shape minus `additionalProperties`, which Gemini rejects with a 400.
 	 *
 	 * @param array<int, array<string, mixed>> $canonical Canonical tools.
 	 * @return array<int, array<string, mixed>>
@@ -90,10 +89,8 @@ class ToolWireFormatTest extends TestCase {
 			[
 				'functionDeclarations' => array_map(
 					static function ( array $t ): array {
-						$properties = $t['parameters']['properties'] ?? [];
-						if ( is_array( $properties ) && isset( $properties['meta_fields'] ) ) {
-							unset( $properties['meta_fields']['additionalProperties'] );
-						}
+						$parameters = self::without_additional_properties( $t['parameters'] );
+						$properties = $parameters['properties'] ?? [];
 						return [
 							'name'        => $t['name'],
 							'description' => $t['description'],
@@ -108,6 +105,18 @@ class ToolWireFormatTest extends TestCase {
 				),
 			],
 		];
+	}
+
+	/**
+	 * @param array<int|string, mixed> $schema
+	 * @return array<int|string, mixed>
+	 */
+	private static function without_additional_properties( array $schema ): array {
+		unset( $schema['additionalProperties'] );
+		return array_map(
+			static fn( $value ) => is_array( $value ) ? self::without_additional_properties( $value ) : $value,
+			$schema
+		);
 	}
 
 	/**

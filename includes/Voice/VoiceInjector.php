@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Telemetry\Surface;
+
 /**
  * Builds AI system prompts by merging site-wide and per-user voice preferences.
  *
@@ -33,12 +35,37 @@ class VoiceInjector {
 	 * Build a system prompt combining voice preferences and a feature-specific instruction.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Accepts $post_id and $surface, and fills the language from the
+	 *                     site locale when nobody has chosen one.
 	 * @param string $feature_instruction Optional feature-specific instruction appended after the voice rules.
 	 * @param int    $user_id             User ID whose meta overrides site-level values; 0 means no user override.
+	 * @param int    $post_id             Post the text is for, for a per-post language override; 0 when there is none.
+	 * @param string $surface             Plugin screen the request came from (Surface::VALUES); the Ask Plume
+	 *                                    surface gets a match-the-source language rule instead of a plain one.
 	 * @return string System prompt string; always non-empty because the no-links guidance is always appended.
 	 */
-	public function build_system_prompt( string $feature_instruction = '', int $user_id = 0 ): string {
+	public function build_system_prompt( string $feature_instruction = '', int $user_id = 0, int $post_id = 0, string $surface = '' ): string {
 		$voice = $this->get_merged_voice( $user_id );
+
+		// The site locale is the default language, but a per-post override still beats
+		// a language the owner typed, so the resolver decides rather than this branch.
+		//
+		// Guarded here rather than at each call site: chat builds its prompt while a user
+		// turn is already stored and outside any try, and the generator builds it while
+		// assembling a request, so a third-party callback on plume_content_locale that
+		// throws would fatal and leave that turn orphaned. Falling back to the owner's own
+		// language, or to none, loses one sentence and nothing else.
+		try {
+			$resolved          = ContentLanguage::resolve( $post_id, '', (string) ( $voice['language'] ?? '' ) );
+			$voice['language'] = Surface::EDITOR_BLOCK === $surface
+				? $resolved->match_source_value()
+				: $resolved->voice_value();
+		} catch ( \Throwable $e ) {
+			// Cleaned the same way the resolver would have, so no path leaves an
+			// unbounded value in the language line.
+			$voice['language'] = ContentLanguage::clean( (string) ( $voice['language'] ?? '' ) );
+		}
+
 		$parts = [];
 
 		// Sanitising trims and collapses whitespace, so a whitespace-only field

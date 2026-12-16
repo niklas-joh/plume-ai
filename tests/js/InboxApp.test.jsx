@@ -178,6 +178,14 @@ describe( 'InboxApp', () => {
 		expect( container.querySelectorAll( 'li' ) ).toHaveLength( 1 );
 	} );
 
+	it( 'sends back the date it showed when approving a scheduled post', async () => {
+		waiting = [ item( 1, { scheduledFor: '2026-12-24T09:30' } ) ];
+		await mount();
+		await click( container.querySelectorAll( 'li' )[ 0 ].querySelector( 'button.plume-inbox__open' ).parentElement.parentElement.querySelectorAll( 'button' )[ 1 ] );
+		const approval = calls.find( ( c ) => c.path.endsWith( '/proposals/1/approve' ) );
+		expect( approval.data ).toEqual( { scheduledFor: '2026-12-24T09:30' } );
+	} );
+
 	it( 'rejects from the card', async () => {
 		await mount();
 		await click( button( 'Reject' ) );

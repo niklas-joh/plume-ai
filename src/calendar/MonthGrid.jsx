@@ -2,6 +2,7 @@ import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import CalendarPost from './CalendarPost';
+import CalendarProposal from './CalendarProposal';
 import { buildScheduleUrl } from '../shared/scheduleLink';
 import { formatCivil, nextWriteTime, weekdayHeaders } from './dateMath';
 
@@ -25,6 +26,7 @@ const CELL_LIMIT = 3;
  * @param {string}                 props.writeUrl   Generator URL, or '' when "Write a post" is not offered.
  * @param {Function}               props.onShowDay  `( iso ) => void`, opens the list on a day.
  * @param {?Object}                props.moves      Move controls, or null (see CalendarPost).
+ * @param {?Object}                 props.proposals  Controls for proposed posts (see CalendarProposal), or null.
  * @param {Function}               props.canDrop    `( iso ) => boolean`, whether the dragged post may land on a day.
  * @param {Function}               props.onDrop     `( iso ) => void`, moves the dragged post to a day.
  * @return {ReactElement} The table.
@@ -40,6 +42,7 @@ export default function MonthGrid( {
 	writeUrl,
 	onShowDay,
 	moves,
+	proposals,
 	canDrop,
 	onDrop,
 } ) {
@@ -169,15 +172,25 @@ export default function MonthGrid( {
 											<ul className="plume-calendar__posts">
 												{ posts
 													.slice( 0, CELL_LIMIT )
-													.map( ( post ) => (
-														<CalendarPost
-															key={ post.id }
-															post={ post }
-															nowMs={ nowMs }
-															moves={ moves }
-															draggable
-														/>
-													) ) }
+													.map( ( post ) =>
+														post.proposal ? (
+															<CalendarProposal
+																key={ post.id }
+																item={ post }
+																controls={
+																	proposals
+																}
+															/>
+														) : (
+															<CalendarPost
+																key={ post.id }
+																post={ post }
+																nowMs={ nowMs }
+																moves={ moves }
+																draggable
+															/>
+														)
+													) }
 											</ul>
 										) }
 										{ writeTime && (

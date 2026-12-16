@@ -109,6 +109,22 @@ final class InboxRestController {
 			]
 		);
 
+		\register_rest_route(
+			RestApi::API_NAMESPACE,
+			'/inbox/proposals/(?P<id>\d+)/reschedule',
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'reschedule' ],
+				'permission_callback' => [ self::class, 'check_permission' ],
+				'args'                => [
+					'scheduledFor' => [
+						'type'     => 'string',
+						'required' => true,
+					],
+				],
+			]
+		);
+
 		foreach ( [ 'approve', 'reject' ] as $action ) {
 			\register_rest_route(
 				RestApi::API_NAMESPACE,
@@ -117,6 +133,15 @@ final class InboxRestController {
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => [ self::class, $action ],
 					'permission_callback' => [ self::class, 'check_permission' ],
+					'args'                => 'approve' === $action
+						? [
+							// The date the person was shown for a scheduled post. When it is sent and has changed, nothing is applied.
+							'scheduledFor' => [
+								'type'     => 'string',
+								'required' => false,
+							],
+						]
+						: [],
 				]
 			);
 		}
@@ -196,8 +221,9 @@ final class InboxRestController {
 
 		// Reading a tainted or publishing proposal first is a screen convention, enforced only for bulk.
 		// A person who calls this route directly is still the approver, and the tool gate runs as them.
-		$user    = \get_current_user_id();
-		$applied = ( new ProposalApplier() )->apply( $id, $user );
+		$user     = \get_current_user_id();
+		$expected = $request->get_param( 'scheduledFor' );
+		$applied  = ( new ProposalApplier() )->apply( $id, $user, is_string( $expected ) ? $expected : null );
 		if ( isset( $applied['error'] ) ) {
 			return new WP_Error( $applied['code'], $applied['error'], [ 'status' => self::status_for( $applied['code'] ) ] );
 		}
@@ -233,6 +259,30 @@ final class InboxRestController {
 		}
 
 		$fresh = $store->proposal( $id );
+		return new WP_REST_Response( [ 'item' => null === $fresh ? null : ( new ProposalPresenter() )->present( $fresh, $user, false ) ] );
+	}
+
+	/**
+	 * POST /inbox/proposals/{id}/reschedule: move the date of a waiting scheduled post.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request Request with `scheduledFor`, a local date and time such as 2026-12-24T09:30.
+	 * @return WP_REST_Response|WP_Error `{ item }`.
+	 */
+	public static function reschedule( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id       = (int) $request->get_param( 'id' );
+		$proposal = self::visible( $id );
+		if ( $proposal instanceof WP_Error ) {
+			return $proposal;
+		}
+
+		$user  = \get_current_user_id();
+		$moved = ( new ProposalApplier() )->reschedule( $id, $user, $request->get_param( 'scheduledFor' ) );
+		if ( isset( $moved['error'] ) ) {
+			return new WP_Error( $moved['code'], $moved['error'], [ 'status' => self::status_for( $moved['code'] ) ] );
+		}
+
+		$fresh = ( new RunStore() )->proposal( $id );
 		return new WP_REST_Response( [ 'item' => null === $fresh ? null : ( new ProposalPresenter() )->present( $fresh, $user, false ) ] );
 	}
 
@@ -324,11 +374,14 @@ final class InboxRestController {
 	private static function status_for( string $code ): int {
 		return match ( $code ) {
 			ProposalApplier::CODE_NOT_FOUND                                       => 404,
-			ProposalApplier::CODE_REFUSED, ProposalApplier::CODE_PUBLISHING_OFF   => 403,
+			ProposalApplier::CODE_REFUSED,
+			ProposalApplier::CODE_PUBLISHING_OFF,
+			ProposalApplier::CODE_FORBIDDEN                                       => 403,
 			ProposalApplier::CODE_NOT_WAITING,
 			ProposalApplier::CODE_RUN_ENDED,
 			ProposalApplier::CODE_STALE,
 			ProposalApplier::CODE_ALREADY_TAKEN,
+			ProposalApplier::CODE_DATE_PASSED,
 			PlanApplier::CODE_STALE,
 			PlanApplier::CODE_POST_GONE                                           => 409,
 			default                                                               => 422,

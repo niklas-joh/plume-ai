@@ -46,6 +46,38 @@ final class ScheduleDate {
 		$now  = $now ?? time();
 		$lead = $lead ?? self::MIN_LEAD_SECONDS;
 
+		$read = self::read( $raw );
+		if ( isset( $read['error'] ) ) {
+			return $read;
+		}
+
+		if ( $read['timestamp'] < $now + $lead ) {
+			$minutes = (int) ceil( $lead / 60 );
+			return [
+				'error' => \sprintf(
+					/* translators: %d: minimum number of minutes in the future */
+					\_n(
+						'Choose a date and time at least %d minute in the future.',
+						'Choose a date and time at least %d minutes in the future.',
+						$minutes,
+						'plume'
+					),
+					$minutes
+				),
+			];
+		}
+
+		return $read;
+	}
+
+	/**
+	 * Read a local date and time without asking that it be ahead, so a date that has passed can be told apart from one that does not exist.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $raw Value such as `2026-12-24T09:30`, optionally with seconds.
+	 * @return array{post_date: string, post_date_gmt: string, timestamp: int}|array{error: string}
+	 */
+	public static function read( mixed $raw ): array {
 		if ( ! is_string( $raw ) ) {
 			return [ 'error' => \__( 'A date and time are required to schedule a post.', 'plume' ) ];
 		}
@@ -63,22 +95,6 @@ final class ScheduleDate {
 		// times that do not exist (the hour skipped when the clocks go forward).
 		if ( false === $local || $local->format( $format ) !== $value ) {
 			return [ 'error' => \__( 'That date and time do not exist.', 'plume' ) ];
-		}
-
-		if ( $local->getTimestamp() < $now + $lead ) {
-			$minutes = (int) ceil( $lead / 60 );
-			return [
-				'error' => \sprintf(
-					/* translators: %d: minimum number of minutes in the future */
-					\_n(
-						'Choose a date and time at least %d minute in the future.',
-						'Choose a date and time at least %d minutes in the future.',
-						$minutes,
-						'plume'
-					),
-					$minutes
-				),
-			];
 		}
 
 		return [

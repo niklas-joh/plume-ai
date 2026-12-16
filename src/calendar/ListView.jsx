@@ -1,6 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import CalendarPost from './CalendarPost';
+import CalendarProposal from './CalendarProposal';
 import { formatCivil } from './dateMath';
 
 /**
@@ -13,6 +14,7 @@ import { formatCivil } from './dateMath';
  * @param {number}                props.nowMs       Current time in milliseconds.
  * @param {string}                props.writeUrl    Generator URL, or '' when "Write a post" is not offered.
  * @param {?Object}               props.moves       Move controls, or null (see CalendarPost).
+ * @param {?Object}               props.proposals   Controls for proposed posts (see CalendarProposal), or null.
  * @return {ReactElement} The list, or an empty message.
  */
 export default function ListView( {
@@ -22,6 +24,7 @@ export default function ListView( {
 	nowMs,
 	writeUrl,
 	moves,
+	proposals,
 } ) {
 	const days = [ ...byDay.keys() ]
 		.filter( ( iso ) => iso.startsWith( monthPrefix ) )
@@ -50,14 +53,24 @@ export default function ListView( {
 						{ formatCivil( iso, getSettings().formats.date ) }
 					</h3>
 					<ul className="plume-calendar__posts">
-						{ byDay.get( iso ).map( ( post ) => (
-							<CalendarPost
-								key={ post.id }
-								post={ post }
-								nowMs={ nowMs }
-								moves={ moves }
-							/>
-						) ) }
+						{ byDay
+							.get( iso )
+							.map( ( post ) =>
+								post.proposal ? (
+									<CalendarProposal
+										key={ post.id }
+										item={ post }
+										controls={ proposals }
+									/>
+								) : (
+									<CalendarPost
+										key={ post.id }
+										post={ post }
+										nowMs={ nowMs }
+										moves={ moves }
+									/>
+								)
+							) }
 					</ul>
 				</section>
 			) ) }

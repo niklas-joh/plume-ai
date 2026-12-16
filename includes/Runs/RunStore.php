@@ -585,6 +585,22 @@ class RunStore {
 	}
 
 	/**
+	 * Replace the context of a proposal that is still waiting, for example to move its date.
+	 *
+	 * The caller reads the context and writes it back whole, so two writers at once leave the last one,
+	 * which is fine for the one key a scheduled post keeps there.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                 $id      Proposal id.
+	 * @param array<string,mixed> $context The whole new context.
+	 * @return bool Whether the proposal was still waiting and was changed.
+	 */
+	public function set_proposal_context( int $id, array $context ): bool {
+		$json = \wp_json_encode( $context );
+		return false !== $json && 1 === $this->update_proposal( $id, [ 'context' => $json ], self::PROPOSAL_WAITING );
+	}
+
+	/**
 	 * Reject a waiting proposal.
 	 *
 	 * @since NEXT_VERSION

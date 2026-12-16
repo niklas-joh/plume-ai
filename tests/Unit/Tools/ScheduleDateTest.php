@@ -89,4 +89,18 @@ class ScheduleDateTest extends TestCase {
 			'bad hour'   => [ '2026-12-24T25:30' ],
 		];
 	}
+
+	public function test_read_accepts_a_time_in_the_past_where_parse_refuses_it(): void {
+		$read = ScheduleDate::read( '2020-01-01T09:00' );
+
+		$this->assertSame( '2020-01-01 09:00:00', $read['post_date'] );
+		$this->assertArrayHasKey( 'error', ScheduleDate::parse( '2020-01-01T09:00' ) );
+	}
+
+	public function test_read_still_refuses_what_is_not_a_time_on_the_site_clock(): void {
+		$this->assertArrayHasKey( 'error', ScheduleDate::read( '2027-03-28T02:30' ), 'The hour the clocks skip.' );
+		$this->assertArrayHasKey( 'error', ScheduleDate::read( '2026-02-31T09:00' ) );
+		$this->assertArrayHasKey( 'error', ScheduleDate::read( 'tomorrow' ) );
+		$this->assertArrayHasKey( 'error', ScheduleDate::read( null ) );
+	}
 }

@@ -55,13 +55,17 @@ class CalendarPageTest extends TestCase {
 	 * @param string               $tier      Site tier option value ('' for none stored).
 	 * @param array<string, bool>  $modules   Stored plume_modules option.
 	 * @param mixed                $dismissed User meta value for the dismissal.
+	 * @param string               $inbox_used Stored `plume_inbox_used` option: '1' once a run has been stored.
 	 */
-	private function stub_user( array $caps, string $tier = 'free', array $modules = [], $dismissed = '' ): void {
+	private function stub_user( array $caps, string $tier = 'free', array $modules = [], $dismissed = '', string $inbox_used = '0' ): void {
 		Functions\when( 'current_user_can' )->alias( fn( $cap ) => in_array( $cap, $caps, true ) );
 		Functions\when( 'get_option' )->alias(
-			function ( string $key, $default = false ) use ( $tier, $modules ) {
+			function ( string $key, $default = false ) use ( $tier, $modules, $inbox_used ) {
 				if ( 'plume_site_tier' === $key && '' !== $tier ) {
 					return $tier;
+				}
+				if ( 'plume_inbox_used' === $key ) {
+					return $inbox_used;
 				}
 				return 'plume_modules' === $key ? $modules : $default;
 			}
@@ -94,6 +98,7 @@ class CalendarPageTest extends TestCase {
 					'minLeadMinutes' => 5,
 					'suggest'        => [ 'estimatedCredits' => 3 ],
 					'proBox'         => null,
+					'proposals'      => null,
 				],
 			],
 			CalendarPage::data()
@@ -314,5 +319,33 @@ class CalendarPageTest extends TestCase {
 
 		$this->expectException( \RuntimeException::class );
 		CalendarPage::render();
+	}
+
+	public function test_proposals_are_not_asked_for_while_no_run_has_ever_been_stored(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ] );
+
+		$this->assertNull( CalendarPage::data()['calendar']['proposals'] );
+	}
+
+	public function test_proposals_are_asked_for_once_the_inbox_is_in_use_by_someone_who_may_schedule(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'free', [], '', '1' );
+
+		$this->assertSame(
+			[ 'activityUrl' => 'http://example.test/wp-admin/admin.php?page=plume-activity' ],
+			CalendarPage::data()['calendar']['proposals']
+		);
+	}
+
+	public function test_a_contributor_is_not_shown_proposals(): void {
+		$this->stub_user( [ 'edit_posts' ], 'free', [], '', '1' );
+
+		$this->assertNull( CalendarPage::data()['calendar']['proposals'] );
+	}
+
+	public function test_proposals_follow_the_inbox_kill_switch(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], 'free', [], '', '1' );
+		\Brain\Monkey\Filters\expectApplied( 'plume_review_inbox_enabled' )->andReturn( false );
+
+		$this->assertNull( CalendarPage::data()['calendar']['proposals'] );
 	}
 }

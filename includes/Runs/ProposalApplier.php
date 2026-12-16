@@ -10,7 +10,9 @@ declare( strict_types=1 );
 namespace Plume\Runs;
 
 use Plume\Tools\PlanApplier;
+use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
+use Plume\Tools\ScheduleDate;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
 use Plume\Tools\ToolPermissions;
@@ -31,7 +33,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Only two tools can be applied, because only these carry everything a change needs:
  *  - `plan_post` creates a post. Title, content, status (draft, pending or publish), post type and
- *    meta fields come from the stored arguments. Nothing in them can choose a date.
+ *    meta fields come from the stored arguments. Nothing in them can choose a date. A date comes only
+ *    from the proposal's context (`scheduled_for`, a local date and time the skill's step collected),
+ *    and makes the post a scheduled one: status `future` at that time, whatever status the arguments named.
  *  - `submit_post_content` replaces the body of a post. The post's version when the run read it
  *    (`base_hash`) comes from the server, never from the stored arguments, and an edit with no
  *    version is not applied. Title, status and meta changes of an edit are not supported: a skill
@@ -101,6 +105,27 @@ final class ProposalApplier {
 	public const CODE_ALREADY_TAKEN = 'proposal_already_taken';
 
 	/**
+	 * The date a post was proposed for has passed, or is too close to schedule.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CODE_DATE_PASSED = 'proposal_date_passed';
+
+	/**
+	 * A date cannot be used: it does not exist on this site's clock, or it is too close or too far ahead to move a post to.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CODE_DATE_INVALID = 'proposal_date_invalid';
+
+	/**
+	 * The person may not publish or schedule this kind of post.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CODE_FORBIDDEN = 'proposal_forbidden';
+
+	/**
 	 * Statuses a created post may be given.
 	 *
 	 * @since NEXT_VERSION
@@ -132,10 +157,16 @@ final class ProposalApplier {
 	 * @since NEXT_VERSION
 	 * @param string              $tool  Tool name.
 	 * @param array<string,mixed> $args  Arguments the gate has cleaned.
-	 * @param array<string,mixed> $given Facts the skill's step collected itself: `base_hash`, the version of the post when it read it.
-	 * @return array<string,mixed> `post_id`, `base_hash` and `unverified_base` for an edit; empty for anything else.
+	 * @param array<string,mixed> $given Facts the skill's step collected itself: `base_hash`, the version of the post when it read it,
+	 *                                   and for a new post `scheduled_for`, the local date and time it is proposed for.
+	 * @return array<string,mixed> `post_id`, `base_hash` and `unverified_base` for an edit; `scheduled_for` for a new post that has a valid date; empty otherwise.
 	 */
 	public static function context_for( string $tool, array $args, array $given = [] ): array {
+		if ( 'plan_post' === $tool ) {
+			$read = ScheduleDate::read( $given['scheduled_for'] ?? null );
+			// Seconds are dropped: the screens and the picker work in whole minutes.
+			return isset( $read['post_date'] ) ? [ 'scheduled_for' => str_replace( ' ', 'T', substr( $read['post_date'], 0, 16 ) ) ] : [];
+		}
 		if ( 'submit_post_content' !== $tool ) {
 			return [];
 		}
@@ -200,20 +231,116 @@ final class ProposalApplier {
 			}
 		} elseif ( ToolPermissions::publishing_is_off( (string) $plan['post_status'] ) ) {
 			return $this->refusal( self::CODE_PUBLISHING_OFF, \__( 'Publishing is switched off in the Plume settings.', 'plume' ) );
+		} elseif ( 'future' === $plan['post_status'] ) {
+			$caps = PostTypeCaps::resolve( (string) $plan['post_type'] );
+			if ( null === $caps || ! \user_can( $approver_id, $caps['publish'] ) ) {
+				return $this->refusal( self::CODE_FORBIDDEN, \__( 'You are not allowed to schedule this kind of post.', 'plume' ) );
+			}
+			$date = ScheduleDate::parse( $plan['post_date'] );
+			if ( isset( $date['error'] ) ) {
+				return 'passed' === self::date_state( $proposal )
+					? $this->refusal( self::CODE_DATE_PASSED, \__( 'The date for this post has passed or is too close. Choose a new date, then approve it.', 'plume' ) )
+					: $this->refusal( self::CODE_DATE_INVALID, $date['error'] );
+			}
 		}
 
 		return null;
 	}
 
 	/**
+	 * The local date and time a proposal is for, or '' when it has none.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
+	 * @return string `YYYY-MM-DDTHH:mm`.
+	 */
+	public static function scheduled_for( array $proposal ): string {
+		return 'plan_post' === $proposal['tool'] ? (string) ( $proposal['context']['scheduled_for'] ?? '' ) : '';
+	}
+
+	/**
+	 * How a proposal's date stands now: '' when it has none or is fine, `passed` when it is in the past or
+	 * closer than a post may be scheduled, `invalid` when the time does not exist on the site's clock.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
+	 * @param int|null            $now      Unix time to measure from; defaults to now.
+	 * @return string
+	 */
+	public static function date_state( array $proposal, ?int $now = null ): string {
+		$date = self::scheduled_for( $proposal );
+		if ( '' === $date ) {
+			return '';
+		}
+		$read = ScheduleDate::read( $date );
+		if ( isset( $read['error'] ) ) {
+			return 'invalid';
+		}
+		return $read['timestamp'] < ( $now ?? time() ) + ScheduleDate::MIN_LEAD_SECONDS ? 'passed' : '';
+	}
+
+	/**
+	 * Move the date of a waiting scheduled post.
+	 *
+	 * Only a new post that already carries a date can be moved here, and only to a time far enough ahead.
+	 * It changes nothing but the stored date, so approving still goes through apply().
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $proposal_id Proposal id.
+	 * @param int   $user_id     The person moving it.
+	 * @param mixed $raw         Local date and time such as `2026-12-24T09:30`.
+	 * @return array{scheduled_for: string}|array{error: string, code: string}
+	 */
+	public function reschedule( int $proposal_id, int $user_id, mixed $raw ): array {
+		$proposal = $this->store->proposal( $proposal_id );
+		if ( null === $proposal ) {
+			return $this->error( $this->refusal( self::CODE_NOT_FOUND, \__( 'That change does not exist.', 'plume' ) ) );
+		}
+		if ( RunStore::PROPOSAL_WAITING !== $proposal['status'] ) {
+			return $this->error( $this->refusal( self::CODE_NOT_WAITING, \__( 'This change has already been decided.', 'plume' ) ) );
+		}
+		if ( '' === $proposal['run_status'] || \in_array( $proposal['run_status'], [ RunStore::CANCELLED, RunStore::FAILED ], true ) ) {
+			return $this->error( $this->refusal( self::CODE_RUN_ENDED, \__( 'The task that proposed this change was cancelled or did not finish, so its date cannot be changed.', 'plume' ) ) );
+		}
+		if ( '' === self::scheduled_for( $proposal ) ) {
+			return $this->error( $this->refusal( self::CODE_NOT_APPLICABLE, \__( 'This change has no date to move.', 'plume' ) ) );
+		}
+
+		$caps = PostTypeCaps::resolve( \sanitize_key( (string) ( $proposal['args']['post_type'] ?? 'post' ) ) );
+		if ( null === $caps || ! \user_can( $user_id, $caps['publish'] ) ) {
+			return $this->error( $this->refusal( self::CODE_FORBIDDEN, \__( 'You are not allowed to schedule this kind of post.', 'plume' ) ) );
+		}
+
+		$date = ScheduleDate::parse( $raw );
+		if ( isset( $date['error'] ) ) {
+			return $this->error( $this->refusal( self::CODE_DATE_INVALID, $date['error'] ) );
+		}
+
+		// A proposal expires a set time after it was made, so a date beyond that would vanish before its day.
+		$expires = (int) strtotime( $proposal['created_at'] . ' UTC' ) + RunRetention::proposal_expiry_seconds();
+		if ( $date['timestamp'] > $expires ) {
+			return $this->error( $this->refusal( self::CODE_DATE_INVALID, \__( 'That date is further ahead than a proposal is kept for waiting. Choose an earlier date.', 'plume' ) ) );
+		}
+
+		$context                  = (array) $proposal['context'];
+		$context['scheduled_for'] = str_replace( ' ', 'T', substr( $date['post_date'], 0, 16 ) );
+		if ( ! $this->store->set_proposal_context( $proposal_id, $context ) ) {
+			return $this->error( $this->refusal( self::CODE_NOT_WAITING, \__( 'This change has already been decided.', 'plume' ) ) );
+		}
+
+		return [ 'scheduled_for' => $context['scheduled_for'] ];
+	}
+
+	/**
 	 * Apply a proposal as a person.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int $proposal_id Proposal id.
-	 * @param int $approver_id The person applying it. The change is made as them.
+	 * @param int         $proposal_id   Proposal id.
+	 * @param int         $approver_id   The person applying it. The change is made as them.
+	 * @param string|null $expected_date The date the person was shown, for a scheduled post. When it is given and the stored date has changed since, nothing is applied, so nobody approves a date they did not see.
 	 * @return array{post_id: int, edit_url: string}|array{error: string, code: string} The post, or why not.
 	 */
-	public function apply( int $proposal_id, int $approver_id ): array {
+	public function apply( int $proposal_id, int $approver_id, ?string $expected_date = null ): array {
 		$proposal = $this->store->proposal( $proposal_id );
 		if ( null === $proposal ) {
 			return $this->error( $this->refusal( self::CODE_NOT_FOUND, \__( 'That change does not exist.', 'plume' ) ) );
@@ -223,12 +350,22 @@ final class ProposalApplier {
 		if ( null !== $blocked ) {
 			return $this->error( $blocked );
 		}
+		if ( $this->date_changed( $proposal, $expected_date ) ) {
+			return $this->error( $this->date_changed_refusal() );
+		}
 
 		// One statement takes the proposal and checks its run again, so two clicks or a cancel in between lose.
 		if ( ! $this->store->claim_proposal( $proposal_id, $approver_id ) ) {
 			return $this->error( $this->refusal( self::CODE_ALREADY_TAKEN, \__( 'Someone else has just decided this change, or the task that proposed it was cancelled.', 'plume' ) ) );
 		}
 
+		// Read again: a date moved after the first read must not be lost, and the plan is built from what is stored now.
+		$proposal = $this->store->proposal( $proposal_id ) ?? $proposal;
+		if ( $this->date_changed( $proposal, $expected_date ) ) {
+			// Moved between the check and the claim. Nothing was written, so it goes back to be decided again.
+			$this->store->release_proposal( $proposal_id, self::CODE_STALE, [ 'message' => $this->date_changed_refusal()['message'] ] );
+			return $this->error( $this->date_changed_refusal() );
+		}
 		$plan = $this->plan( $proposal );
 		try {
 			$result = $this->applier()->apply( (array) $plan, $approver_id );
@@ -296,6 +433,12 @@ final class ProposalApplier {
 			if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
 				$plan['meta_fields'] = $args['meta_fields'];
 			}
+			// A date from the server's own context makes this a scheduled post. The arguments never supply one.
+			$scheduled = self::scheduled_for( $proposal );
+			if ( '' !== $scheduled ) {
+				$plan['post_status'] = 'future';
+				$plan['post_date']   = $scheduled;
+			}
 			return $plan;
 		}
 
@@ -315,6 +458,28 @@ final class ProposalApplier {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the date stored now differs from the one the person was shown.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $proposal      A proposal as RunStore::proposal() returns it.
+	 * @param string|null         $expected_date The date shown, or null when the caller did not say.
+	 * @return bool
+	 */
+	private function date_changed( array $proposal, ?string $expected_date ): bool {
+		return null !== $expected_date && self::scheduled_for( $proposal ) !== $expected_date;
+	}
+
+	/**
+	 * The refusal for a date that moved after the person opened the change.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string}
+	 */
+	private function date_changed_refusal(): array {
+		return $this->refusal( self::CODE_STALE, \__( 'The date for this post was changed after you opened it. Open the change again to check it.', 'plume' ) );
 	}
 
 	/**

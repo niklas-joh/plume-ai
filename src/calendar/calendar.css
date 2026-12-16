@@ -287,3 +287,14 @@
 .plume-calendar__suggest {
 	margin-bottom: var(--space-3);
 }
+
+/* A post a background run proposes: dashed, so it reads as not yet real. */
+.plume-calendar__post--proposal {
+	padding-inline: var(--space-2);
+	border: 1px dashed var(--color-text-secondary);
+	border-radius: var(--radius-sm);
+}
+
+.plume-calendar__dialog {
+	max-width: 760px;
+}

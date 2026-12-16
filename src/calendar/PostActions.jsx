@@ -17,7 +17,7 @@ import {
  * @param {string} format Site time format, e.g. `g:i a`.
  * @return {boolean} True when it has an `a` or `A` that is not escaped.
  */
-const is12Hour = ( format ) =>
+export const is12Hour = ( format ) =>
 	/[aA]/.test( String( format ).replace( /\\./g, '' ) );
 
 /**
@@ -26,7 +26,7 @@ const is12Hour = ( format ) =>
  * @param {Date} date A day from the picker's calendar.
  * @return {string} `YYYY-MM-DD`.
  */
-const pickerDay = ( date ) =>
+export const pickerDay = ( date ) =>
 	[
 		date.getFullYear(),
 		String( date.getMonth() + 1 ).padStart( 2, '0' ),

@@ -1,4 +1,4 @@
-import { useCallback, useState } from '@wordpress/element';
+import { useCallback, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
@@ -26,6 +26,16 @@ export default function InboxApp( { inbox } ) {
 	const [ selected, setSelected ] = useState( [] );
 	const [ openId, setOpenId ] = useState( null );
 	const [ notice, setNotice ] = useState( null );
+	// The date each open panel showed, so approving never schedules a date moved since.
+	const shownDates = useRef( {} );
+	const load = useCallback(
+		async ( id ) => {
+			const item = await inbox.detail( id );
+			shownDates.current[ id ] = item?.scheduledFor ?? '';
+			return item;
+		},
+		[ inbox.detail ] // eslint-disable-line react-hooks/exhaustive-deps
+	);
 
 	const tell = useCallback( ( status, message, extra = {} ) => {
 		setNotice( { status, message, ...extra } );
@@ -51,7 +61,11 @@ export default function InboxApp( { inbox } ) {
 
 	const approve = async ( id, thenEdit = false ) => {
 		try {
-			const body = await inbox.approve( id );
+			const shown =
+				shownDates.current[ id ] ??
+				inbox.items.find( ( item ) => item.id === id )?.scheduledFor ??
+				'';
+			const body = await inbox.approve( id, shown );
 			if ( null === body ) {
 				return;
 			}
@@ -257,7 +271,7 @@ export default function InboxApp( { inbox } ) {
 			{ null !== openId && (
 				<ReviewPanel
 					id={ openId }
-					load={ inbox.detail }
+					load={ load }
 					busy={ Boolean( inbox.busy[ openId ] ) }
 					onApprove={ approve }
 					onApproveEdit={ ( id ) => approve( id, true ) }

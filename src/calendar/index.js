@@ -3,6 +3,7 @@ import apiFetch from '@wordpress/api-fetch';
 import CalendarApp from './CalendarApp';
 import '../styles/tokens.css';
 import '../styles/animations.css';
+import '../inbox/inbox.css';
 import './calendar.css';
 
 const { nonce } = window.plumeData ?? {};

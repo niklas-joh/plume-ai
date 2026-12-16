@@ -317,15 +317,51 @@ class ProviderFactory {
 	 * @return bool
 	 */
 	private function text_answer_is_recent_yes(): bool {
+		return true === $this->read_kept_text_answer( self::AI_CLIENT_TEXT_DISPLAY_TTL );
+	}
+
+	/**
+	 * Read the stored text availability answer when its shape is valid and within $ttl seconds old.
+	 *
+	 * Both `text_answer_is_recent_yes()` and `text_available_cached()` guard the same
+	 * option shape (`is_array` + `isset(at, ok)` + `is_int(at)` + `at <= now`), differing
+	 * only in the TTL constant used. This helper keeps the two readers in step.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $ttl Maximum age in seconds for the answer to be accepted.
+	 * @return bool|null The `ok` value when the answer is valid and within $ttl, or null otherwise.
+	 */
+	private function read_kept_text_answer( int $ttl ): ?bool {
 		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
 		$now  = time();
 
-		return is_array( $kept )
+		if (
+			is_array( $kept )
 			&& isset( $kept['at'], $kept['ok'] )
 			&& is_int( $kept['at'] )
 			&& $kept['at'] <= $now
-			&& $now - $kept['at'] < self::AI_CLIENT_TEXT_DISPLAY_TTL
-			&& (bool) $kept['ok'];
+			&& $now - $kept['at'] < $ttl
+		) {
+			return (bool) $kept['ok'];
+		}
+		return null;
+	}
+
+	/**
+	 * Where the default provider's one-shot text requests would be paid for.
+	 *
+	 * Reads `plume_default_provider`, normalises an empty value to `'claude'`, and delegates
+	 * to `text_route()`. Collapses the repeated slug-read + normalise dance in
+	 * `HomeSignals::connected()`, `CalendarSuggestionsRestController::text_route()` and
+	 * `CreditStatus::is_metered()`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tier Site tier slug.
+	 * @return string 'connected', 'managed' or 'own'.
+	 */
+	public function default_text_route( string $tier ): string {
+		$slug = (string) get_option( 'plume_default_provider', 'claude' );
+		return $this->text_route( '' === $slug ? 'claude' : $slug, $tier );
 	}
 
 	/**
@@ -470,17 +506,9 @@ class ProviderFactory {
 			return false;
 		}
 
-		$kept = get_option( self::AI_CLIENT_TEXT_OPTION, [] );
-		$now  = time();
-
-		if (
-			is_array( $kept )
-			&& isset( $kept['at'], $kept['ok'] )
-			&& is_int( $kept['at'] )
-			&& $kept['at'] <= $now
-			&& $now - $kept['at'] < self::AI_CLIENT_TEXT_TTL
-		) {
-			return (bool) $kept['ok'];
+		$answer = $this->read_kept_text_answer( self::AI_CLIENT_TEXT_TTL );
+		if ( null !== $answer ) {
+			return $answer;
 		}
 
 		$available = $this->probe_ai_client_text();

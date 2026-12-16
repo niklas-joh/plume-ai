@@ -114,11 +114,12 @@ final class CreditStatus {
 	private static function is_metered( bool $one_shot_text ): bool {
 		$tier    = TierManager::get_user_tier();
 		$factory = new ProviderFactory( new ProviderSettings() );
-		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
-		$slug    = '' === $slug ? 'claude' : $slug;
 
-		return $one_shot_text
-			? 'managed' === $factory->text_route( $slug, $tier )
-			: $factory->is_managed_route( $slug, $tier );
+		if ( $one_shot_text ) {
+			return 'managed' === $factory->default_text_route( $tier );
+		}
+
+		$slug = (string) get_option( 'plume_default_provider', 'claude' );
+		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, $tier );
 	}
 }

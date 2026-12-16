@@ -143,10 +143,9 @@ final class CalendarSuggestionsRestController {
 	 * @return string 'connected', 'managed' or 'own'.
 	 */
 	private static function text_route(): string {
-		$slug    = (string) get_option( 'plume_default_provider', 'claude' );
 		$factory = new ProviderFactory( new ProviderSettings() );
 
-		return $factory->text_route( '' === $slug ? 'claude' : $slug, TierManager::get_user_tier() );
+		return $factory->default_text_route( TierManager::get_user_tier() );
 	}
 
 	/**

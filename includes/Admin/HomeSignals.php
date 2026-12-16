@@ -112,9 +112,8 @@ final class HomeSignals {
 	 */
 	public static function connected( string $tier, ?ProviderFactory $factory = null ): bool {
 		$factory = $factory ?? new ProviderFactory( new ProviderSettings() );
-		$slug    = (string) \get_option( 'plume_default_provider', 'claude' );
 
-		return 'connected' === $factory->text_route( '' === $slug ? 'claude' : $slug, $tier );
+		return 'connected' === $factory->default_text_route( $tier );
 	}
 
 	/**

@@ -12,8 +12,8 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'assets/admin/plume-admin-widgets.css'
       - 'includes/**'
-      - 'assets/**'
       - 'plume.php'
       - 'composer.lock'
       - 'package-lock.json'
@@ -22,6 +22,7 @@ on:
       - 'playwright.config.visual.js'
       - '.github/scripts/pr-screenshots*'
       - '.github/actions/capture-screenshots/**'
+      - '.github/actions/setup-wp-env/**'
       - '.github/workflows/pr-screenshots.yml'
   pull_request:
     types: [closed]
@@ -42,7 +43,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'push'
       || (github.event_name == 'workflow_dispatch' && inputs.task == 'baseline'))
-    runs-on: ubuntu-latest   # must match the e2e job in pr-checks.yml
+    runs-on: ubuntu-latest   # must match the screenshots job in pr-checks.yml
     timeout-minutes: 20
     # Only the newest main matters.
     concurrency:
@@ -55,73 +56,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Set up the test site
+        id: site
+        uses: ./.github/actions/setup-wp-env
         with:
-          node-version: '24'
-          cache: 'npm'
-
-      # plume.php loads vendor/autoload.php unconditionally; without it the
-      # plugin fatals inside wp-env.
-      - name: Setup PHP
-        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
-        with:
-          php-version: '8.2'
-          tools: composer:v2
-          coverage: none
-
-      - name: Cache Composer deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Install npm dependencies
-        continue-on-error: true
-        run: npm ci --no-audit --no-fund
-
-      - name: Install Composer dependencies
-        continue-on-error: true
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      # Same cache key and install command as the e2e job. The font set can
-      # still differ from a PR run (a cache miss installs extra apt fonts);
-      # the fingerprint in manifest.json lets the PR comment flag that.
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-
-      - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        timeout-minutes: 5
-        run: npx playwright install --with-deps chromium
-
-      - name: Start wp-env
-        continue-on-error: true
-        run: npx wp-env start
-
-      - name: Wait for WordPress
-        id: wp_ready
-        continue-on-error: true
-        run: |
-          for i in {1..30}; do
-            if curl -fs http://localhost:8888 > /dev/null; then
-              echo "WordPress is up"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::warning::WordPress did not start within 60s; baseline not refreshed."
-          exit 1
+          tolerate-failures: 'true'
+          not-ready-message: WordPress did not start within 60s; baseline not refreshed.
 
       - name: Capture screenshots
         id: capture
-        if: ${{ steps.wp_ready.outcome == 'success' }}
+        if: ${{ steps.site.outputs.wp-ready == 'success' }}
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/capture-screenshots

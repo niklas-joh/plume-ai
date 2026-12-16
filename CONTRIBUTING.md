@@ -13,8 +13,21 @@
 composer install
 composer install --working-dir=plume-pro
 npm install
+npm run build              # compiles src/ into assets/ (not committed, see below)
 npx playwright install chromium
 ```
+
+### The compiled admin bundles are not committed
+
+`assets/` holds the compiled JavaScript and CSS (`assets/*/index.js`, `index.css` and so on). They
+are build output, so git ignores them and they never appear in a pull request. This also means two
+pull requests that touch the same screen no longer conflict in files nobody wrote by hand.
+
+- After cloning, run `npm run build`. After that the post-merge git hook (installed by `npm install`) rebuilds for you when a pull changes `src/`. Run `npm run build` yourself if you skipped the hook, and use `npm start` to rebuild as you edit.
+- Until you build, the plugin still loads but its admin screens have no scripts or styles.
+- The one hand-written file in `assets/`, `assets/admin/plume-admin-widgets.css`, is still committed.
+- CI builds the bundles before the end-to-end tests and the WordPress.org zip check. `release.yml` builds
+  them when it packages a release, so the WordPress.org zip always matches `src/`, and the zip check fails if a bundle is missing.
 
 > `npm install` also installs the pre-commit and pre-push git hooks automatically via the `prepare` script.
 
@@ -172,7 +185,7 @@ npm run test:e2e:report    # open the last HTML report
 
 ### PR screenshots (review aid)
 
-On every PR that touches the UI, CI captures each Plume screen at desktop (1440×900) and phone (390×844 @2×) size and posts a comment with a before/after table for the screens that changed against `main`. It is a review aid, not a pass/fail check: a failed capture only adds a warning.
+On every PR that touches the UI, CI captures each Plume screen at desktop size (1440×900), and the pages whose layout differs on a phone also at phone size (390×844 @2×), and posts a comment with a before/after table for the screens that changed against `main`. It is a review aid, not a pass/fail check: a failed capture only adds a warning. The capture runs in its own job beside the end-to-end tests, so it does not lengthen the slowest check.
 
 Run the same capture locally against wp-env:
 
@@ -183,9 +196,9 @@ npm run test:e2e:screens   # PNGs land in .artifacts/screenshots/ci/{desktop,pho
 
 - The setup step sets the wp-env site tier to `pro_managed`, marks onboarding as seen and turns off avatars, so the shots match CI. It never stores an API key.
 - Every `plume/v1` request is answered by a fixture and every other origin is blocked, so the capture never calls an AI provider. An unmocked Plume route fails that screen with `unmocked Plume route(s)` on purpose: add a fixture for it.
-- To add a screen, add an entry to `tests/E2E/playwright/visual/screens.json` and a matching capture in `screens.spec.js`.
+- To add a screen, add an entry to `tests/E2E/playwright/visual/screens.json` and a matching capture in `screens.spec.js`. A screen is captured at every viewport unless its entry has a `"viewports"` list (for example `[ "desktop" ]`); keep phone for screens whose layout really changes on a phone, because each extra image adds capture time.
 - Site-level admin notices are hidden and the WordPress version is masked, so they never show up as changes.
-- A screen counts as changed only when something a person could see differs. Differences of two levels or less, a sub-pixel shift of a thin border, and a few touching pixels that are faintly off (the edge of a letter rounding the other way) are treated as noise. The rules and limits are in `compareImages()` in `.github/scripts/pr-screenshots.mjs`.
+- A screen counts as changed only when something a person could see differs. Differences of two levels or less, a sub-pixel shift of a thin border, a few touching pixels that are faintly off (the edge of a letter rounding the other way), and the faint, balanced edge of a small curve such as an icon's circle drawing slightly differently on another runner processor are treated as noise. The rules and limits are in `compareImages()` in `.github/scripts/pr-screenshots.mjs`.
 - The gallery page linked from the comment outlines the changed areas on both images. Press `H` or use the Highlight button to hide the outlines.
 - Chromium runs with `--disable-skia-runtime-opts` and `--disable-lcd-text` (see `playwright.config.visual.js`), so text edges are drawn the same way on every runner processor and always in plain grey smoothing, never with coloured edges. The capture environment (runner image, fonts, Playwright, processor) is recorded with each baseline, and the comment says when it differs.
 - Images are stored on the CI-only `gh-pages` branch, under its `screenshots/` folder. Never merge it or base work on it.
@@ -196,8 +209,9 @@ Hooks are installed automatically by `npm install`:
 
 | Hook | When | What it does |
 |---|---|---|
-| pre-commit | Every commit | Builds assets if `src/` changed; runs PHPCS on staged PHP files |
+| pre-commit | Every commit | Runs PHPCS on staged PHP files |
 | pre-push | Every push | Full PHPCS + PHPStan pass |
+| post-merge, post-rewrite | After a pull | Runs `npm run build` when the pull changed `src/` or the build set-up; never fails the pull |
 
 ## Branch & PR Rules
 

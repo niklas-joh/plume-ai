@@ -152,4 +152,27 @@ class ProviderFactoryForceLocalTest extends TestCase {
 	public function test_force_local_does_not_change_the_vision_route(): void {
 		$this->assertSame( 'gemini', $this->make_factory( 'auto' )->resolve_vision_slug() );
 	}
+
+	/**
+	 * FL5: the constant keeps text native too, beating availability.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_force_local_keeps_text_native_even_when_the_ai_client_is_available(): void {
+		// Built first: make_factory() stubs get_option for the image tests, and the stub below must win.
+		$factory = $this->make_factory( false );
+
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_option' )->alias(
+			fn( $k, $d = null ) => match ( $k ) {
+				'plume_default_provider' => 'claude',
+				'plume_site_tier'        => 'pro_byok',
+				'plume_text_route'       => 'auto',
+				default                  => ( is_array( $d ) ? $d : '' ),
+			}
+		);
+
+		$this->assertNotInstanceOf( \Plume\Providers\WordPressAiProvider::class, $factory->make_default() );
+	}
 }

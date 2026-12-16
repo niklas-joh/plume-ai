@@ -82,7 +82,11 @@ export const PROXY_REQUESTS = Object.freeze( {
 			'tool_calls',
 			'is_new',
 		],
-		[ { name: 'surface', slot: 'blob10', type: 'STRING' } ]
+		[
+			{ name: 'surface', slot: 'blob10', type: 'STRING' },
+			{ name: 'upstream_error_type', slot: 'blob11', type: 'STRING' },
+			{ name: 'country', slot: 'blob12', type: 'STRING' },
+		]
 	),
 } );
 

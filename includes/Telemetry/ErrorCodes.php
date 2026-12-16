@@ -63,10 +63,15 @@ final class ErrorCodes {
 		'auth_failed'               => 'auth_invalid',
 		'not_registered'            => 'not_registered',
 		'site_unreachable'          => 'site_unreachable',
+		// A provider does not serve the region the site is hosted in. Without this line it reads
+		// as 'other', which hides the one fix: an own key.
+		'region_unsupported'        => 'unsupported',
 		'provider_unavailable'      => 'provider_unavailable',
 		// The WordPress AI Client cannot serve the request. Without this line its 422 reads as
 		// 'bad_request', which says the prompt was wrong.
 		'ai_client_unavailable'     => 'provider_unavailable',
+		// A request shape only the Plume service or an own key can serve, such as a tool call.
+		'ai_client_unsupported'     => 'unsupported',
 		'service_error'             => 'server_error',
 		'json_encode_failed'        => 'bad_request',
 		'http_request_failed'       => 'network',

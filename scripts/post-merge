@@ -1,0 +1,22 @@
+#!/bin/sh
+# Rebuild the admin bundles after a pull that changed what they are made from.
+# The bundles in assets/ are not committed (see .gitignore), so a pull that changes src/
+# would leave the admin screens out of date until someone runs `npm run build`.
+# Installed as post-merge and post-rewrite (a pull with rebase). It never fails the pull.
+
+# post-rewrite also runs after `git commit --amend`, which changes nothing to rebuild.
+[ "$1" = "amend" ] && exit 0
+# CI builds in its own step.
+[ "${CI}" = "true" ] && exit 0
+# No record of where HEAD was before the pull.
+git rev-parse -q --verify ORIG_HEAD > /dev/null 2>&1 || exit 0
+
+if git diff --name-only ORIG_HEAD HEAD | grep -qE '^(src/|assets/|package-lock\.json$|webpack\.config\.js$)'; then
+  if [ ! -d node_modules ]; then
+    echo "The admin bundles need rebuilding, but node_modules is missing. Run: npm install && npm run build"
+    exit 0
+  fi
+  echo "src/ or the build set-up changed, so running npm run build..."
+  npm run build || echo "npm run build failed. Run it yourself to see why."
+fi
+exit 0

@@ -15,9 +15,10 @@ npm run build # compiles src/ into assets/
 
 The compiled `assets/` bundles are build output and are **not committed** (`.gitignore`), so they
 never cause merge conflicts. Run `npm run build` after a fresh clone. After that the post-merge hook
-(`scripts/post-merge`, installed by `npm install`) rebuilds when a pull changes `src/`. CI builds them before the end-to-end tests, and `release.yml` builds them when it packages
-a release (`bin/check-wporg-zip.sh` fails the zip if one is missing). Never `git add -f` a bundle. The one hand-written file in
-`assets/`, `assets/admin/plume-admin-widgets.css`, stays committed.
+(`scripts/post-merge`, installed by `npm install`) rebuilds when a pull changes `src/`. CI builds
+them before the end-to-end tests, and `release.yml` builds them when it packages a release
+(`bin/check-wporg-zip.sh` fails the zip if one is missing). The one hand-written file in `assets/`,
+`assets/admin/plume-admin-widgets.css`, stays committed. Never `git add -f` a bundle.
 
 ### Cloud sessions: PHP tools and tests
 

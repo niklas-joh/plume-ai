@@ -81,7 +81,8 @@ jobs:
         continue-on-error: true
         run: npm ci --no-audit --no-fund
 
-      # The admin bundles are build output and are not committed.
+      # The admin bundles are build output and are not committed. This step does not fail the
+      # job (it is an advisory review aid), so a failed build gives a baseline without styles.
       - name: Build the admin bundles
         continue-on-error: true
         run: npm run build

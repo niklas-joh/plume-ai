@@ -459,6 +459,7 @@ export function parseChangelogEntries( message ) {
  * Thursday summary draft use routeNotes() instead, which also follows the Plan and
  * the files.
  *
+ * @deprecated No longer called by production code; kept for its own test suite only.
  * @param {string} message PR description.
  * @return {string[]|null} Notes to publish ([] for "none", or when every note is
  *                         for Plume Pro), or null when the description has no

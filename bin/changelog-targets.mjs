@@ -48,7 +48,7 @@ const FREE_SHIPPED = [
 	/^composer\.(?:json|lock)$/,
 ];
 
-/** GitHub lists at most this many files for a PR; a full list may be cut short. */
+/** GitHub lists at most this many files for a PR; a full list may be cut short. Keep in step with MAX_FILE_PAGES × 100 in pr-changelog.mjs. */
 const FILE_CAP = 3000;
 
 /**

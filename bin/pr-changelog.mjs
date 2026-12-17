@@ -165,7 +165,7 @@ export function createPrLookup( {
 	};
 }
 
-/** GitHub lists at most 3000 files for a PR, 100 a page. */
+/** GitHub lists at most 3000 files for a PR, 100 a page; keep in step with FILE_CAP in changelog-targets.mjs. */
 const MAX_FILE_PAGES = 30;
 
 /**

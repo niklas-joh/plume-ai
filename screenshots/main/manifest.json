@@ -1,11 +1,11 @@
 {
-  "sha": "4300b7ca5e7b4a8a426c9e54210ea0f0f811dff7",
-  "capturedAt": "2026-12-16T23:50:36.057Z",
+  "sha": "fdd48476c149caa6a2b178b20af539844fb1d8ac",
+  "capturedAt": "2026-12-17T12:06:47.529Z",
   "env": {
     "runnerImage": "ubuntu26-20261129.15.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "a5bece87c28e84bf"
+    "cpu": "2b06f5b6d725893d"
   },
   "files": {
     "desktop/dashboard.png": "b0cc72396e559b1d6750adc86af0b672110d68c86a2ef29bb805fd02d42ef46b",
@@ -43,7 +43,7 @@
     "desktop/usage.png": "f54ffdbc66a44959118db8fc37f3722c21fb594bdf5853c7b3de7c8f5b17ca33",
     "phone/usage.png": "694bc0a9271e846c728995fdb4cfe683258fec5c7d939b2fd3eebd1c87103a7b",
     "desktop/usage-breakdown.png": "f3e4b1a8f56e46b147a25fa401be2cb6036b5c4a4ac4516c1dfd85d407e2da6e",
-    "desktop/usage-byok.png": "a203bfffe7722402ac1bf78316deb36afd66d497845f9f3b00c5cfa150d7409e",
+    "desktop/usage-byok.png": "3e85aece32206ec9e3deb37484b4dd862cac2f0dc6a714e533d12ffa373d7c89",
     "desktop/upgrade.png": "54fdaa163ce2e657e14c9bfaa9a1da2e004f8c4f210b63c3582671127c4936d1",
     "phone/upgrade.png": "10b2406346d46f73bdfe1782b694bbac183cb0e7794d9c402ba4e2c62129acdc",
     "desktop/upgrade-out-of-credits.png": "41a574673b766498a63bfa59c95e4ea09a1a3b93ddd29374308746ebe2bbeaa8",
@@ -61,7 +61,7 @@
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
     "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
     "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
-    "phone/editor-ask-plume-error.png": "feab86986fe4f3ca1ec6f41cb7cd873b3b24240067f978b43b81c77ad9d84a7e",
+    "phone/editor-ask-plume-error.png": "3f35a660a957d8c87707d926293550e547c6ddc917721b8dc955fcf43b76aa51",
     "desktop/editor-ask-plume-out-of-credits.png": "cd7557e3d91586dfbcd08259040da74c3e5710994d3ca340c3963429b4bc39cd",
     "desktop/editor-ask-plume-message.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "desktop/editor-ask-plume-refine.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",

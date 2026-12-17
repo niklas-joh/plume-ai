@@ -219,6 +219,8 @@ class ToolRegistryTest extends TestCase {
 		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
 		$props = array_keys( $tools['plan_update']['parameters']['properties'] );
 
+		$this->assertContains( 'analysis', $props );
+		$this->assertContains( 'content', $props );
 		$this->assertSame( 'content', end( $props ) );
 		$this->assertLessThan( array_search( 'content', $props, true ), array_search( 'analysis', $props, true ) );
 		$this->assertStringContainsString( 'hyperlinks', $tools['plan_update']['parameters']['properties']['content']['description'] );

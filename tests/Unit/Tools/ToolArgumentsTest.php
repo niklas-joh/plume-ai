@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Tools;
 use PHPUnit\Framework\TestCase;
 use Plume\Tools\ToolArguments;
 
+/** @package Plume\Tests\Unit\Tools */
 class ToolArgumentsTest extends TestCase {
 
 	public function test_a_list_of_pairs_becomes_a_map(): void {

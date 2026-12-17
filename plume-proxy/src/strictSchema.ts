@@ -1,5 +1,3 @@
-// src/strictSchema.ts
-//
 // The strict form of a tool's parameter schema, for Anthropic's `strict: true`.
 //
 // A mirror of includes/Tools/StrictSchema.php and of the selection in

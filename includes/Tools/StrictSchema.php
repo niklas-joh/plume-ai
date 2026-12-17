@@ -122,7 +122,12 @@ final class StrictSchema {
 	 * @return array<string, mixed>|null Null when the node is outside the subset.
 	 */
 	private static function node( mixed $node, int &$optional, int $depth ): ?array {
-		if ( $depth > self::MAX_DEPTH || ! is_array( $node ) || ! is_string( $node['type'] ?? null ) || ! in_array( $node['type'], self::TYPES, true ) ) {
+		if (
+			$depth > self::MAX_DEPTH ||
+			! is_array( $node ) ||
+			! is_string( $node['type'] ?? null ) ||
+			! in_array( $node['type'], self::TYPES, true )
+		) {
 			return null;
 		}
 		foreach ( array_keys( $node ) as $keyword ) {

@@ -1,0 +1,87 @@
+<?php
+/**
+ * Guards the promise Plume Pro and other add-ons build background skills on.
+ *
+ * @package Plume\Tests\Unit\Runs
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Unit\Runs;
+
+use Brain\Monkey;
+use Brain\Monkey\Filters;
+use Brain\Monkey\Functions;
+use PHPUnit\Framework\TestCase;
+use Plume\Extension\Api;
+use Plume\Extension\Hooks;
+use Plume\Runs\RunContext;
+use Plume\Runs\RunEngine;
+use Plume\Runs\StepHandler;
+use Plume\Runs\StepResult;
+
+/**
+ * The engine must keep asking the filter the manifest names, and keep accepting only a StepHandler.
+ *
+ * @since NEXT_VERSION
+ */
+class BackgroundSkillContractTest extends TestCase {
+
+	protected function setUp(): void {
+		parent::setUp();
+		Monkey\setUp();
+		Functions\when( '__' )->returnArg();
+	}
+
+	protected function tearDown(): void {
+		Monkey\tearDown();
+		parent::tearDown();
+	}
+
+	/**
+	 * A skill that does nothing, for registering.
+	 *
+	 * @return StepHandler
+	 */
+	private function skill(): StepHandler {
+		return new class() implements StepHandler {
+			public function capability(): string {
+				return 'manage_options';
+			}
+
+			public function step( RunContext $context ): StepResult {
+				return StepResult::done( 'Done' );
+			}
+		};
+	}
+
+	public function test_the_engine_asks_the_promised_filter_and_drops_anything_that_is_not_a_step_handler(): void {
+		Filters\expectApplied( Hooks::BACKGROUND_SKILLS )
+			->once()
+			->with( [] )
+			->andReturn( [ 'not_a_handler' => new \stdClass() ] );
+		Functions\expect( 'as_enqueue_async_action' )->never();
+
+		$result = Api::start_background_run( 'not_a_handler', 1, 0 );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'unknown_skill', $result->get_error_code() );
+	}
+
+	public function test_has_handlers_is_true_only_for_a_registered_step_handler(): void {
+		$registered = [];
+		Functions\when( 'apply_filters' )->alias(
+			static function ( string $hook, $value ) use ( &$registered ) {
+				return Hooks::BACKGROUND_SKILLS === $hook ? $registered : $value;
+			}
+		);
+
+		$this->assertFalse( RunEngine::has_handlers() );
+
+		$registered = [ 'bad' => new \stdClass() ];
+		$this->assertFalse( RunEngine::has_handlers() );
+
+		$registered = [ 'pro_skill' => $this->skill() ];
+		$this->assertTrue( RunEngine::has_handlers() );
+	}
+}

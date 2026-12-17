@@ -52,9 +52,18 @@ class UsesOnlyManifestTest extends TestCase {
 	}
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
+		// Classes the manifest lists as contract classes (the background skill types) are part of the Extension API.
+		$contract = [];
+		foreach ( array_keys( self::manifest()['php']['contract_classes'] ?? [] ) as $class ) {
+			$contract[] = substr( $class, strlen( 'Plume\\' ) );
+		}
+
 		foreach ( self::sources() as $path => $source ) {
 			preg_match_all( '/\\\\?\bPlume\\\\([A-Za-z_\\\\]+)/', $source, $matches );
 			foreach ( $matches[1] as $reference ) {
+				if ( in_array( $reference, $contract, true ) ) {
+					continue;
+				}
 				$this->assertMatchesRegularExpression(
 					'/^(Pro|Extension)(\\\\|$)/',
 					$reference,

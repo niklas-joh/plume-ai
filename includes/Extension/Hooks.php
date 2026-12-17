@@ -43,4 +43,38 @@ final class Hooks {
 	 * @since NEXT_VERSION
 	 */
 	public const LICENCE_ACCOUNT_URL = 'plume_licence_account_url';
+
+	/**
+	 * Filter that lets an add-on register skills that run in the background.
+	 *
+	 * Argument: `array<string,StepHandler> $handlers`, skill slug to handler. Add your own slug
+	 * and an object that implements `Plume\Runs\StepHandler`; anything else is ignored. Start a run
+	 * with `Api::start_background_run()`. Capability: 'background.skills'.
+	 *
+	 * The contract, kept stable within one Api::VERSION_MAJOR (the classes and their public
+	 * methods are listed in `manifest.json` under `contract_classes`):
+	 *
+	 *  - A run is many short steps. Each step is one request: do a little, return
+	 *    `StepResult::next( $state )` with plain data to keep, or `done()` or `fail()`.
+	 *  - The budget is the most credits the run may spend. Report what a step spent with
+	 *    `RunContext::charge()` and stop when it returns 0. A run that spends none, on the site's
+	 *    own key or a connected provider, is bounded only by the step cap. The budget is a limit the
+	 *    skill reports against, not a cap Plume measures; only calls sent through the Plume managed
+	 *    service's background lane are capped by that service.
+	 *  - A skill changes the site only through proposals. `RunContext::call()` runs a read, and saves a
+	 *    write as a proposal that a person approves later; anything a tool does not say is a read
+	 *    counts as a write. This is the rule skills follow, not a sandbox: an add-on is trusted
+	 *    code on the site and may not call WordPress functions that write.
+	 *  - A run that has read text written by others (a comment, a web page) can only propose.
+	 *    Call `RunContext::taint()` for outside text that no tool already declares.
+	 *  - Every call goes through the same tool gate as chat, as the run's user, so a switched-off
+	 *    tool or a capability the user has lost is refused on every call.
+	 *
+	 * Not promised: the names and arguments of the tools a skill passes to `RunContext::call()`.
+	 * A tool that is gone gives an `error` result, never an exception, so treat an error as a
+	 * normal answer.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const BACKGROUND_SKILLS = 'plume_background_run_handlers';
 }

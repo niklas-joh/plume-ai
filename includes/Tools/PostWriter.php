@@ -27,6 +27,14 @@ use Plume\Content\ContentNormaliser;
 class PostWriter {
 
 	/**
+	 * Saves the post once the gates in this class have passed.
+	 *
+	 * @since NEXT_VERSION
+	 * @var PostSaver
+	 */
+	private PostSaver $saver;
+
+	/**
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.9.0
@@ -35,8 +43,10 @@ class PostWriter {
 	 */
 	public function __construct(
 		private ToolRegistry $registry,
-		private ContentNormaliser $normaliser = new ContentNormaliser(),
-	) {}
+		ContentNormaliser $normaliser = new ContentNormaliser(),
+	) {
+		$this->saver = new PostSaver( $normaliser );
+	}
 
 	/**
 	 * Create a new post or page.
@@ -78,7 +88,7 @@ class PostWriter {
 			return [ 'error' => 'A post title is required.' ];
 		}
 
-		$content = \wp_kses_post( $this->normaliser->normalise( (string) ( $args['content'] ?? '' ) ) );
+		$content = $this->saver->content( (string) ( $args['content'] ?? '' ) );
 		$status  = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending', 'future' ], true )
 			? ( $args['status'] ?? 'draft' )
 			: 'draft';
@@ -90,24 +100,19 @@ class PostWriter {
 			return [ 'error' => 'You are not allowed to publish this content.' ];
 		}
 
-		$post_data = [
-			'post_title'   => $title,
-			'post_content' => $content,
-			'post_status'  => $status,
-			'post_type'    => $post_type,
-			'post_author'  => $user_id,
-		];
-
+		$post_dates = [];
 		if ( 'future' === $status ) {
 			$parsed = ScheduleDate::parse( $args['post_date'] ?? null );
 			if ( isset( $parsed['error'] ) ) {
 				return [ 'error' => $parsed['error'] ];
 			}
-			$post_data['post_date']     = $parsed['post_date'];
-			$post_data['post_date_gmt'] = $parsed['post_date_gmt'];
+			$post_dates = [
+				'post_date'     => $parsed['post_date'],
+				'post_date_gmt' => $parsed['post_date_gmt'],
+			];
 		}
 
-		$post_id = \wp_insert_post( $post_data, true );
+		$post_id = $this->saver->insert( $title, $content, $status, $post_type, $user_id, $post_dates );
 
 		if ( \is_wp_error( $post_id ) ) {
 			return [ 'error' => $post_id->get_error_message() ];
@@ -173,7 +178,7 @@ class PostWriter {
 		}
 
 		if ( isset( $args['content'] ) ) {
-			$update_data['post_content'] = \wp_kses_post( $this->normaliser->normalise( (string) $args['content'] ) );
+			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
 		}
 
 		if ( isset( $args['status'] ) ) {

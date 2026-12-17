@@ -220,7 +220,7 @@ final class PlanMyWeekPage {
 	 */
 	private static function guard( string $action ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to do that.', 'plume-pro' ), '', [ 'response' => 403 ] );
+			wp_die( esc_html__( 'You do not have permission to use Plan my week.', 'plume-pro' ), '', [ 'response' => 403 ] );
 		}
 		check_admin_referer( $action );
 	}

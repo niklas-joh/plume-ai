@@ -130,9 +130,20 @@ class UsesOnlyManifestTest extends TestCase {
 			$this->markTestSkipped( 'This copy of Plume AI has no Extension API manifest.' );
 		}
 
+		// Symbols that arrived with a later capability. An older copy of Plume AI (the "Pro against released free"
+		// job) does not list them, and Pro only uses them when that capability is offered.
+		$later = [
+			'start_background_run' => 'background.skills',
+			'BACKGROUND_SKILLS'    => 'background.skills',
+		];
+		$has   = static fn( string $symbol ): bool => ! isset( $later[ $symbol ] ) || in_array( $later[ $symbol ], $manifest['capabilities'], true );
+
 		foreach ( self::sources() as $path => $source ) {
 			preg_match_all( '/\bApi::(?!class\b)([A-Za-z_]+)\s*(\()?/', $source, $calls, PREG_SET_ORDER );
 			foreach ( $calls as $call ) {
+				if ( ! $has( $call[1] ) ) {
+					continue;
+				}
 				if ( isset( $call[2] ) && '(' === $call[2] ) {
 					$this->assertArrayHasKey( $call[1], $manifest['php']['methods'], "{$path} calls Api::{$call[1]}(), which is not in the manifest." );
 				} else {
@@ -141,6 +152,9 @@ class UsesOnlyManifestTest extends TestCase {
 			}
 			preg_match_all( '/\bHooks::([A-Z_]+)/', $source, $hooks );
 			foreach ( $hooks[1] as $hook ) {
+				if ( ! $has( $hook ) ) {
+					continue;
+				}
 				$this->assertArrayHasKey( $hook, $manifest['php']['hooks'], "{$path} uses Hooks::{$hook}, which is not in the manifest." );
 			}
 		}

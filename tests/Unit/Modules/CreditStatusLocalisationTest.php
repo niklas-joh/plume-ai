@@ -74,12 +74,17 @@ class CreditStatusLocalisationTest extends TestCase {
 		);
 		Functions\when( 'get_post_type_object' )->justReturn(
 			(object) [
-				'cap' => (object) [
+				'cap'          => (object) [
 					'create_posts'  => 'edit_posts',
 					'publish_posts' => 'publish_posts',
 				],
+				'labels'       => (object) [ 'singular_name' => 'Page' ],
+				'show_in_rest' => true,
+				'rest_base'    => '',
 			]
 		);
+		// The Generator's content type list reads this for each allowed type besides post.
+		Functions\when( 'post_type_supports' )->justReturn( true );
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );
 		Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );

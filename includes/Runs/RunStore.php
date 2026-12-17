@@ -808,6 +808,107 @@ class RunStore {
 	}
 
 	/**
+	 * The runs of one skill that are in one of the given statuses, oldest first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $skill    Skill slug.
+	 * @param string[] $statuses Run statuses to include.
+	 * @return array<int,array{id:int,status:string,trigger_type:string,steps:int,created_at:string,started_at:string,error_code:string}>
+	 */
+	public function skill_runs( string $skill, array $statuses ): array {
+		global $wpdb;
+		if ( [] === $statuses ) {
+			return [];
+		}
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'SELECT id, status, trigger_type, steps, created_at, started_at, error_code FROM %i WHERE skill = %s AND status IN (' . $this->placeholders( $statuses, $wpdb ) . ') ORDER BY id ASC', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- The status list is built by placeholders() from prepared values.
+				Schema::table( 'runs' ),
+				$skill
+			),
+			ARRAY_A
+		);
+
+		return array_map(
+			static fn( array $row ): array => [
+				'id'           => (int) $row['id'],
+				'status'       => (string) $row['status'],
+				'trigger_type' => (string) $row['trigger_type'],
+				'steps'        => (int) $row['steps'],
+				'created_at'   => (string) $row['created_at'],
+				'started_at'   => (string) $row['started_at'],
+				'error_code'   => (string) $row['error_code'],
+			],
+			is_array( $rows ) ? $rows : []
+		);
+	}
+
+	/**
+	 * The newest run of a skill that was started by one kind of trigger, whatever its status.
+	 *
+	 * Runs cancelled as a duplicate (`superseded`) are skipped, because nobody stopped them. A person's Stop is
+	 * remembered only until retention prunes the cancelled row (90 days), after which the daily check queues the
+	 * next Monday again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $skill        Skill slug.
+	 * @param string $trigger_type now, at, schedule or event.
+	 * @return array{id:int,status:string,trigger_type:string,error_code:string}|null
+	 */
+	public function latest_run( string $skill, string $trigger_type ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'SELECT id, status, trigger_type, error_code FROM %i WHERE skill = %s AND trigger_type = %s AND NOT (status = %s AND error_code = %s) ORDER BY id DESC LIMIT 1',
+				Schema::table( 'runs' ),
+				$skill,
+				$trigger_type,
+				self::CANCELLED,
+				'superseded'
+			),
+			ARRAY_A
+		);
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+
+		return [
+			'id'           => (int) $row['id'],
+			'status'       => (string) $row['status'],
+			'trigger_type' => (string) $row['trigger_type'],
+			'error_code'   => (string) $row['error_code'],
+		];
+	}
+
+	/**
+	 * Whether a skill has a change waiting that a person could still approve.
+	 *
+	 * Counts only proposals of runs that are not cancelled or failed, because the applier refuses
+	 * those, so a proposal nobody can approve never blocks the skill.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $skill Skill slug.
+	 * @return bool
+	 */
+	public function has_waiting_proposal( string $skill ): bool {
+		global $wpdb;
+		$found = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'SELECT p.id FROM %i p INNER JOIN %i r ON r.id = p.run_id WHERE r.skill = %s AND p.status IN (%s, %s) AND r.status NOT IN (%s, %s) LIMIT 1',
+				Schema::table( 'proposals' ),
+				Schema::table( 'runs' ),
+				$skill,
+				self::PROPOSAL_WAITING,
+				self::PROPOSAL_APPROVED,
+				self::CANCELLED,
+				self::FAILED
+			)
+		);
+
+		return null !== $found && '' !== $found;
+	}
+
+	/**
 	 * Whether the engine has ever stored a run, so the menu and the housekeeping job know it is in use.
 	 *
 	 * @since NEXT_VERSION

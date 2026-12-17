@@ -26,6 +26,7 @@ class ActivityPageTest extends TestCase {
 	}
 
 	public function test_data_carries_the_nonce_and_the_bulk_limit(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
 		$data = ActivityPage::data();
 
 		$this->assertSame( 'nonce123', $data['nonce'] );
@@ -33,13 +34,21 @@ class ActivityPageTest extends TestCase {
 	}
 
 	public function test_data_nests_the_retention_days_as_an_int(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
 		$data = ActivityPage::data();
 
 		$this->assertSame( [ 'retentionDays' => 90 ], $data['activity'] );
-		$this->assertSame( [ 'nonce', 'inbox', 'activity' ], array_keys( $data ) );
+		$this->assertSame( [ 'nonce', 'inbox', 'activity', 'weeklyBriefing' ], array_keys( $data ) );
+	}
+
+	public function test_the_weekly_briefing_state_is_null_for_someone_who_cannot_manage_options(): void {
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'manage_options' !== $cap );
+
+		$this->assertNull( ActivityPage::data()['weeklyBriefing'] );
 	}
 
 	public function test_the_retention_days_follow_the_filter(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
 		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => 'plume_background_run_retention_days' === $hook ? '30' : $value );
 
 		$this->assertSame( [ 'retentionDays' => 30 ], ActivityPage::data()['activity'] );

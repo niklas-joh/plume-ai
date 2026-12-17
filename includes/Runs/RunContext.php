@@ -99,6 +99,16 @@ final class RunContext {
 	}
 
 	/**
+	 * What started the run: `now`, `at`, `schedule` or `event`.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public function trigger_type(): string {
+		return (string) ( $this->run['trigger_type'] ?? '' );
+	}
+
+	/**
 	 * Steps already finished, so the first step sees 0.
 	 *
 	 * @since NEXT_VERSION

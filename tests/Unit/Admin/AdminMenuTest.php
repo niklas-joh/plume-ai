@@ -25,6 +25,8 @@ class AdminMenuTest extends TestCase {
 		Monkey\setUp();
 		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 		Functions\when( '__' )->returnArg();
+		// The menu asks whether the person manages the site before it lists Activity. Tests that care say otherwise.
+		Functions\when( 'current_user_can' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {
@@ -233,6 +235,7 @@ class AdminMenuTest extends TestCase {
 	public function test_register_leaves_out_activity_until_the_engine_has_been_used(): void {
 		$slugs = [];
 		$this->stub_free_tier();
+		Functions\when( 'current_user_can' )->justReturn( false );
 		Functions\when( 'add_menu_page' )->justReturn( '' );
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$slugs ): void {
@@ -243,6 +246,36 @@ class AdminMenuTest extends TestCase {
 		AdminMenu::register();
 
 		$this->assertNotContains( 'plume-activity', $slugs );
+	}
+
+	/**
+	 * A skill that can run, before any run exists, is listed for an administrator, who can switch it on, and for nobody else.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_register_lists_activity_for_an_administrator_when_a_skill_can_run_but_not_for_an_editor(): void {
+		$handler = Mockery::mock( \Plume\Runs\StepHandler::class );
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_background_run_handlers' === $hook ? [ 'weekly-briefing' => $handler ] : $value );
+		$this->stub_free_tier();
+		$this->stub_waiting_count( 0 );
+		Functions\when( 'esc_html__' )->returnArg();
+		Functions\when( 'add_menu_page' )->justReturn( '' );
+
+		foreach ( [ true, false ] as $is_admin ) {
+			$slugs = [];
+			Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'manage_options' === $cap && $is_admin );
+			Functions\when( 'user_can' )->alias( static fn( $user, string $cap ): bool => 'edit_posts' === $cap );
+			Functions\when( 'add_submenu_page' )->alias(
+				function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$slugs ): void {
+					$slugs[] = $menu_slug;
+				}
+			);
+
+			AdminMenu::register();
+
+			$this->assertSame( $is_admin, in_array( 'plume-activity', $slugs, true ) );
+		}
 	}
 
 	/**

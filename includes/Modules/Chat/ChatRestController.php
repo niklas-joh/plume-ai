@@ -696,14 +696,26 @@ class ChatRestController {
 			// plan_update stages a draft awaiting its content on the previous iteration —
 			// restrict this iteration to submit_post_content only, so the model's full
 			// output-token budget goes to the post body instead of being shared with
-			// anything else. force_tool_use then guarantees it is what gets called.
-			$tools                = $force_submit_content
+			// anything else.
+			$tools = $force_submit_content
 				? $this->restrict_tools_to( $tools_full, [ 'submit_post_content' ] )
 				: $this->strip_single_use_tools( $tools_full, $tools_called );
+
+			// Forced tool choice is withdrawn on the newest Claude models, so on a Claude shaped
+			// history the tool is named in an instruction instead. null keeps forcing as before.
+			$request_messages = $messages;
+			$force_tool_use   = ! empty( $tools );
+			if ( $force_submit_content && $force_tool_use ) {
+				$named_messages = $this->named_tool_messages( $messages, $provider_slug, 'submit_post_content' );
+				if ( null !== $named_messages ) {
+					$request_messages = $named_messages;
+					$force_tool_use   = false;
+				}
+			}
 			$force_submit_content = false;
 
 			$req = new CompletionRequest(
-				messages:       $messages,
+				messages:       $request_messages,
 				system:         $system,
 				model:          $model,
 				metadata:       [
@@ -713,7 +725,7 @@ class ChatRestController {
 					'surface' => $surface,
 				],
 				tools:          $tools,
-				force_tool_use: ! empty( $tools ),
+				force_tool_use: $force_tool_use,
 				max_tokens:     8192,
 			);
 
@@ -1550,14 +1562,51 @@ class ChatRestController {
 	}
 
 	/**
+	 * The history for one request that names the tool the model must call, instead of forcing it.
+	 *
+	 * Returns null when the instruction is switched off or the history is not Claude shaped, and
+	 * the caller then forces the tool as it always did. The result is for that one request: it is
+	 * never stored, and the loop's own history stays without it, so the instruction is sent once
+	 * and never repeated after a later tool result.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $messages      Message history, ending with a tool exchange.
+	 * @param string                           $provider_slug Provider identifier the history is shaped for.
+	 * @param string                           $tool_name     Tool the model must call.
+	 * @return array<int, array<string, mixed>>|null
+	 */
+	private function named_tool_messages( array $messages, string $provider_slug, string $tool_name ): ?array {
+		// Cheapest test first, so a turn on another provider never reaches the filter.
+		$named = ToolInstruction::append( $messages, $provider_slug, ToolInstruction::for_tool( $tool_name ) );
+		if ( null === $named ) {
+			return null;
+		}
+
+		/**
+		 * Filters whether Plume names the tool in an instruction instead of forcing it.
+		 *
+		 * Return false to restore the forced tool choice and send no instruction. Read at most once
+		 * per turn, on the request that follows a staged draft.
+		 *
+		 * @since NEXT_VERSION
+		 * @param bool $enabled Whether the instruction replaces forcing. Default true.
+		 */
+		if ( ! \apply_filters( 'plume_chat_name_tool_instead_of_forcing', true ) ) {
+			return null;
+		}
+
+		return $named;
+	}
+
+	/**
 	 * Narrows the tool list down to only the named tools.
 	 *
-	 * Used to force the model to call submit_post_content on the iteration immediately
-	 * following a plan_update call that staged a draft (status 'awaiting_content'): since
-	 * force_tool_use requires calling *something*, narrowing the list to one tool guarantees
-	 * the model spends that iteration's full token budget on the post body instead of
-	 * anything else. The inverse of strip_single_use_tools: an allowlist
-	 * rather than a denylist.
+	 * Used to narrow the model to submit_post_content on the iteration immediately
+	 * following a plan_update call that staged a draft (status 'awaiting_content'), so the
+	 * model spends that iteration's full token budget on the post body instead of
+	 * anything else. The call itself is forced where the provider still allows it, and
+	 * named in an instruction where it does not (see named_tool_messages()). The inverse
+	 * of strip_single_use_tools: an allowlist rather than a denylist.
 	 *
 	 * @since 1.12.0
 	 * @param array<int, array<string, mixed>> $tools      Canonical tool list.

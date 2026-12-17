@@ -37,7 +37,7 @@ export const FAST_ATTEMPTS = 5;
 /** First retry delay in milliseconds; it doubles with each failed attempt. @since NEXT_VERSION */
 export const RETRY_BASE_MS = 30_000;
 
-/** Longest quick retry delay in milliseconds. @since NEXT_VERSION */
+/** Longest quick retry delay in milliseconds. Unreachable with current constants (largest quick delay is `RETRY_BASE_MS * 2 ** (FAST_ATTEMPTS - 1)` = 480 000 ms < this cap); kept as a guard against a future `FAST_ATTEMPTS` bump. @since NEXT_VERSION */
 export const RETRY_CAP_MS = 600_000;
 
 /** Retry delay for a parked row: six hours. @since NEXT_VERSION */
@@ -184,6 +184,7 @@ export class LicenceReconcileQueue extends DurableObject< Env > {
 		const tally = { done: 0, failed: 0, unreadable: 0 };
 		// One licence read per batch, however many of its installs are in it.
 		const readLicence = makeLicenceReader( this.env );
+		const pushes: Array< Promise< void > > = [];
 
 		for ( const row of due ) {
 			let result: ReconcileResult;
@@ -211,10 +212,12 @@ export class LicenceReconcileQueue extends DurableObject< Env > {
 			}
 			tally.done++;
 			if ( result.status !== 'no_site' && result.push ) {
-				// No ExecutionContext in an alarm, so the push is awaited. Its calls are in the batch size.
-				await pushTierUpdate( result.push.site_url, result.push.secret, result.push.tier );
+				pushes.push( pushTierUpdate( result.push.site_url, result.push.secret, result.push.tier ) );
 			}
 		}
+		// No ExecutionContext in an alarm, so pushes are awaited. Pushes are independent and ALARM_BATCH
+		// is small, so running them concurrently bounds the alarm to one backoff cycle instead of N.
+		await Promise.all( pushes );
 
 		const [ left ] = sql
 			.exec< { n: number; first: number | null } >( 'SELECT COUNT(*) AS n, MIN(next_try_at) AS first FROM pending' )

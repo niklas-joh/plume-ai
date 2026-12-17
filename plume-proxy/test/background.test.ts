@@ -635,6 +635,42 @@ describe( 'the in-flight guard', () => {
 		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
 	} );
 
+	it( 'releases the mark and charges nothing when the generator answers with no text', async () => {
+		const { env, points } = await setup();
+		vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation(
+				async () =>
+					new Response(
+						JSON.stringify( {
+							content: [ { type: 'text', text: '' } ],
+							stop_reason: 'max_tokens',
+							usage: { input_tokens: 2000, output_tokens: 4096 },
+						} ),
+						{ status: 200 }
+					)
+			)
+		);
+		const before = await peek( env, MONTH );
+		const res = await send(
+			env,
+			lane( laneBody( { feature: 'generator' } ) )
+		);
+		expect( res.status ).toBe( 502 );
+		expect( res.json.code ).toBe( 'empty_answer' );
+		expect( await peek( env, MONTH ) ).toEqual( before );
+		const point = points.at( -1 )!;
+		expect( point.blobs?.[ BLOB.LANE ] ).toBe( 'background' );
+		expect( point.blobs?.[ BLOB.OUTCOME ] ).toBe( 'empty_answer' );
+		expect( point.doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 0 );
+		// The in-flight mark is gone: the next call is not refused as busy.
+		stubClaude();
+		expect(
+			( await send( env, lane( laneBody( { feature: 'generator' } ) ) ) ).status
+		).toBe( 200 );
+	} );
+
 	it( 'releases the mark when the charge fails and still answers with the estimate', async () => {
 		const { env } = await setup();
 		stubClaude( 2000 );

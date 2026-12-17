@@ -14,7 +14,9 @@
 //   blob6   outcome      see ChatOutcome / RegisterOutcome
 //   blob7   error_code   upstream_<status> | validation | internal | verification reason |
 //                        usage_write_failed | cancelled (stream stopped by the client, status 200) |
-//                        upstream_stream (upstream failed after a stream was committed, status 503)
+//                        upstream_stream (upstream failed after a stream was committed, status 503) |
+//                        empty_answer (a generator or seo call answered with no text and no
+//                        tool call, status 502, not billed: credits_charged stays 0)
 //   blob8   site_ref     register only: first 12 hex chars of sha256(site_url)
 //   blob9   requested_provider  provider the client asked for (differs from blob3 when
 //                        a disabled provider is served by Claude, #1020); chat only
@@ -22,7 +24,9 @@
 //                        plugin did not say (older plugins); chat only
 //   blob11  upstream_error_type  what the provider called its refusal (Anthropic error.type,
 //                        OpenAI error.code, Gemini error.status), kept only when it is a plain
-//                        identifier, never the message; chat only, '' unless an upstream call failed
+//                        identifier, never the message; chat only, '' unless an upstream call failed.
+//                        On an empty_answer row it is Claude's stop_reason (for example max_tokens
+//                        or refusal), and double8 holds the output tokens the call spent.
 //   blob12  country      two capital letters from the Cloudflare edge for the calling server
 //                        (XX when Cloudflare does not know), '' when absent or malformed. For
 //                        reading only: nothing is decided by it. Never the IP address.
@@ -96,6 +100,15 @@ const BLOB_COUNT = 13;
 export const REGION_UNSUPPORTED_CODE = 'region_unsupported';
 
 /**
+ * Error code, response `code` and outcome label for a generator or seo call
+ * whose answer had no text. One value, so the metric, the response and the
+ * plugin cannot drift apart.
+ *
+ * @since NEXT_VERSION
+ */
+export const EMPTY_ANSWER_CODE = 'empty_answer';
+
+/**
  * The two letter country Cloudflare reports for the calling server, for
  * analytics only. Anything that is not two capital letters becomes ''. `XX`
  * (Cloudflare's "unknown") is kept: it is itself a useful reading.
@@ -142,6 +155,7 @@ export type ChatOutcome =
 	| 'bad_request'
 	| 'byok_blocked'
 	| 'region_unsupported'
+	| 'empty_answer'
 	| 'upstream_error'
 	| 'internal_error';
 
@@ -324,6 +338,11 @@ export function classifyChatOutcome(
 	// code before the BYOK mapping below.
 	if ( errorCode === REGION_UNSUPPORTED_CODE ) {
 		return 'region_unsupported';
+	}
+	// An answer with no text is answered 502, which would otherwise read as a
+	// generic internal error.
+	if ( errorCode === EMPTY_ANSWER_CODE ) {
+		return 'empty_answer';
 	}
 	switch ( status ) {
 		case 401:

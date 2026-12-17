@@ -79,6 +79,8 @@ final class ErrorCodes {
 		'http_no_url'               => 'network',
 		'http_request_not_executed' => 'network',
 		'invalid_response'          => 'invalid_response',
+		// The model answered with no text. Without this line it reads as 'other'.
+		'empty_answer'              => 'invalid_response',
 		'media_save_failed'         => 'media_error',
 		'image_unsupported'         => 'unsupported',
 		'tool_input_invalid'        => 'invalid_response',

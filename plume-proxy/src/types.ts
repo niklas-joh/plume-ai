@@ -220,6 +220,11 @@ export interface NormalizedUsage {
 export interface NormalizedResponse {
 	content: string;
 	usage: NormalizedUsage;
+	/**
+	 * Claude only: why the model stopped, as a plain identifier (for example
+	 * `max_tokens`). Read to log an answer with no text; never sent to the caller.
+	 */
+	stop_reason?: string;
 	tool_calls?: Array< {
 		id: string;
 		name: string;

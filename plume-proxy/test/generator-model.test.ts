@@ -207,14 +207,18 @@ describe( 'Generator on Claude Sonnet 5.5: a refusal on the stream', () => {
 		} );
 	} );
 
-	it( 'does not loop when the fallback declines as well', async () => {
+	it( 'does not loop when the fallback declines as well, and charges nothing for the empty reply', async () => {
 		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+		vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
 		const calls = stubUpstream( [ REFUSED_EARLY ] );
 		const env = await makeSite();
 		const events = await stream( env );
 		expect( calls ).toHaveLength( 2 );
 		expect( joined( events ) ).toBe( '' );
-		expect( names( events ).at( -1 ) ).toBe( 'done' );
+		// Two refusals leave no text: an error event, never `done`, and no charge.
+		expect( names( events ).at( -1 ) ).toBe( 'error' );
+		expect( names( events ) ).not.toContain( 'done' );
+		expect( await stored( env ) ).toBe( 0 );
 	} );
 
 	it( 'passes a refusal through once text has reached the client', async () => {

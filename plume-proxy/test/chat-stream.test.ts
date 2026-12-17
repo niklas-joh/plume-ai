@@ -750,6 +750,110 @@ describe( 'stream: exactly one metric per request', () => {
 	} );
 } );
 
+// ── An answer with no text ───────────────────────────────────────────────────
+
+// A generator stream that ends with no text is a failed call: an `error` event
+// instead of `done`, and no charge. The empty cases fail on the code before this
+// change (it sent `done` and billed the flat fee). Cases marked "regression
+// guard" pass before and after.
+describe( 'stream: an answer with no text ends in an error event and is not billed', () => {
+	const noText = [
+		claudeStart( 100 ),
+		claudeTextBlock,
+		{
+			data: {
+				type: 'message_delta',
+				delta: { stop_reason: 'max_tokens' },
+				usage: { output_tokens: 4096 },
+			},
+		} as SseOut,
+		{ data: { type: 'message_stop' } } as SseOut,
+	];
+
+	async function runEmpty( feature: string, prior = 3 ) {
+		vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
+		stubSse( msgs( noText ) );
+		const points: AnalyticsEngineDataPoint[] = [];
+		const env = await makeSite( { points, prior } );
+		const { ctx, flushWaitUntil } = makeCtx();
+		const events = await readSse(
+			await worker.fetch( chatRequest( { ...BASE, feature, stream: true } ), env, ctx )
+		);
+		await flushWaitUntil();
+		return { env, points, events };
+	}
+
+	it( 'generator: one error event, no done, total unchanged, one row naming the cause', async () => {
+		const { env, points, events } = await runEmpty( 'generator' );
+		expect( only( events, 'done' ) ).toHaveLength( 0 );
+		expect( only( events, 'error' ) ).toHaveLength( 1 );
+		expect( events.at( -1 )?.event ).toBe( 'error' );
+		expect( only( events, 'error' )[ 0 ].data.code ).toBe( 'empty_answer' );
+		expect( await stored( env ) ).toBe( 3 );
+
+		expect( points ).toHaveLength( 1 );
+		const dp = points[ 0 ];
+		expect( dp.doubles?.[ 0 ] ).toBe( 502 );
+		expect( dp.blobs?.[ 5 ] ).toBe( 'empty_answer' );
+		expect( dp.blobs?.[ 6 ] ).toBe( 'empty_answer' );
+		expect( dp.blobs?.[ 10 ] ).toBe( 'max_tokens' );
+		expect( dp.doubles?.[ 3 ] ).toBe( 0 );
+		expect( dp.doubles?.[ 7 ] ).toBe( 4096 );
+	} );
+
+	it( 'regression guard: a chat stream with no text is left as it was (billed)', async () => {
+		const { env, events } = await runEmpty( 'chat', 0 );
+		expect( only( events, 'done' ) ).toHaveLength( 1 );
+		expect( await stored( env ) ).toBeGreaterThan( 0 );
+	} );
+
+	it( 'regression guard: a generator stream with text still ends in done and is billed 10', async () => {
+		stubSse(
+			msgs( [
+				claudeStart( 100 ),
+				claudeTextBlock,
+				claudeText( 'A post.' ),
+				{
+					data: {
+						type: 'message_delta',
+						delta: { stop_reason: 'end_turn' },
+						usage: { output_tokens: 20 },
+					},
+				} as SseOut,
+				{ data: { type: 'message_stop' } } as SseOut,
+			] )
+		);
+		const env = await makeSite();
+		const { ctx, flushWaitUntil } = makeCtx();
+		const events = await readSse(
+			await worker.fetch( chatRequest( { ...BASE, feature: 'generator', stream: true } ), env, ctx )
+		);
+		await flushWaitUntil();
+		expect( only( events, 'error' ) ).toHaveLength( 0 );
+		expect( only( events, 'done' )[ 0 ].data.credits_charged ).toBe( GENERATOR_CREDITS );
+		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
+	} );
+
+	it( 'regression guard: a generator stream stopped while it has written only whitespace is still billed by tokens', async () => {
+		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+		stubSse(
+			msgs( [ claudeStart( 1000 ), claudeTextBlock, claudeText( ' \n' ) ] ),
+			{ hang: true }
+		);
+		const env = await makeSite();
+		const { ctx, flushWaitUntil } = makeCtx();
+		const res = await worker.fetch(
+			chatRequest( { ...BASE, feature: 'generator', stream: true } ),
+			env,
+			ctx
+		);
+		await readThenCancel( res, 2 );
+		await flushWaitUntil();
+		// A Stop is billed by tokens by design; only a finished call is checked.
+		expect( await stored( env ) ).toBeGreaterThan( 0 );
+	} );
+} );
+
 // ── Failures after commit ────────────────────────────────────────────────────
 
 describe( 'stream: failures after commit end with exactly one error event', () => {

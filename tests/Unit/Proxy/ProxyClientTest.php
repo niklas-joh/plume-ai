@@ -216,6 +216,40 @@ class ProxyClientTest extends TestCase {
 		];
 	}
 
+	/**
+	 * @dataProvider empty_answer_features
+	 */
+	public function test_chat_maps_a_502_empty_answer_to_its_own_neutral_error( string $feature ): void {
+		$this->stub_chat_response( 502, '{"error":"Raw developer text","code":"empty_answer"}' );
+
+		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], $feature );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'empty_answer', $result->get_error_code() );
+		// Neutral, because the SEO feature shares this answer with the Generator.
+		$this->assertSame( 'The AI model returned no text, so nothing was charged. Please try again.', $result->get_error_message() );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function empty_answer_features(): array {
+		return [
+			'generator' => [ 'generator' ],
+			'seo'       => [ 'seo' ],
+		];
+	}
+
+	public function test_chat_keeps_service_error_for_another_502(): void {
+		$this->stub_chat_response( 502, '{"error":"Bad gateway","code":"something_else"}' );
+
+		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'generator' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'service_error', $result->get_error_code() );
+		$this->assertSame( 'Bad gateway', $result->get_error_message() );
+	}
+
 	public function test_chat_keeps_the_worker_message_for_other_coded_500s(): void {
 		$this->stub_chat_response( 500, '{"error":"Internal proxy error","code":"something_else"}' );
 

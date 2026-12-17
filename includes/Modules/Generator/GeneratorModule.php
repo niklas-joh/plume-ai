@@ -277,8 +277,9 @@ class GeneratorModule {
 	 *                           credit_status (see CreditStatus::for_one_shot_text());
 	 *                           429 when the managed service's credits are exhausted; 502 on
 	 *                           other provider errors (code 'provider_error', or
-	 *                           'request_timeout' when the provider took too long); 500 on
-	 *                           unexpected errors.
+	 *                           'request_timeout' when the provider took too long; 'empty_answer'
+	 *                           when it returned no text, in which case no post is created);
+	 *                           500 on unexpected errors.
 	 */
 	public static function handle_generate( \WP_REST_Request $request ): \WP_REST_Response {
 		try {
@@ -299,7 +300,8 @@ class GeneratorModule {
 			// Usage logged by the provider layer: proxy for pro_managed, AbstractProvider::maybe_log() for pro_byok.
 			$body = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, false );
 			if ( $body instanceof \WP_Error ) {
-				return self::error_response( $body->get_error_message(), 'post_insert_failed', 500 );
+				[ $message, $code, $status ] = self::finalise_failure( $body );
+				return self::error_response( $message, $code, $status );
 			}
 
 			return new \WP_REST_Response( $body, 201 );
@@ -434,8 +436,9 @@ class GeneratorModule {
 			$partial = $response->partial;
 			$body    = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, $partial );
 			if ( $body instanceof \WP_Error ) {
-				$run->error( 'post_insert_failed', $body->get_error_message(), 500 );
-				return self::error_response( $body->get_error_message(), 'post_insert_failed', 500 );
+				[ $message, $code, $status ] = self::finalise_failure( $body );
+				$run->error( $code, $message, $status );
+				return self::error_response( $message, $code, $status );
 			}
 		} catch ( \Throwable $e ) {
 			[ $message, $code, $status ] = self::failure_for( $e );
@@ -460,7 +463,8 @@ class GeneratorModule {
 	 * @param string $wanted   Requested local schedule time, or '' when none was asked for.
 	 * @param int    $credits  Credits the call was charged.
 	 * @param bool   $partial  Whether the run was stopped before the provider finished.
-	 * @return array<string, mixed>|\WP_Error The response body, or the failure to insert the post.
+	 * @return array<string, mixed>|\WP_Error The response body, or the failure: `empty_answer` when
+	 *                                        the provider wrote no text, else the failure to insert the post.
 	 */
 	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial ): array|\WP_Error {
 		// Sanitised once, so the preview the browser shows is exactly what is stored.
@@ -486,6 +490,26 @@ class GeneratorModule {
 				'credit_status' => CreditStatus::for_one_shot_text(),
 				'status'        => 'draft',
 			];
+		}
+
+		// A finished run with no text is a failed call, not an empty post. This also covers an
+		// own key and a Worker that still charges for it, so the check cannot live only there.
+		if ( '' === trim( $content ) ) {
+			if ( $credits > 0 ) {
+				$message = sprintf(
+					// translators: %d is the number of credits the empty call used.
+					_n(
+						'The AI model returned no text, so no post was created. %d credit was used for this attempt. Please try again.',
+						'The AI model returned no text, so no post was created. %d credits were used for this attempt. Please try again.',
+						$credits,
+						'plume'
+					),
+					$credits
+				);
+			} else {
+				$message = self::no_text_message();
+			}
+			return new \WP_Error( 'empty_answer', $message );
 		}
 
 		// Create the post, as a draft unless it is scheduled.
@@ -531,6 +555,34 @@ class GeneratorModule {
 	}
 
 	/**
+	 * User-facing message when the provider returned no text and charged no credits.
+	 *
+	 * Extracted so the identical string in finalise() and failure_for() cannot drift.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Translated message.
+	 */
+	private static function no_text_message(): string {
+		return __( 'The AI model returned no text, so no post was created. Please try again.', 'plume' );
+	}
+
+	/**
+	 * Describe a failure of finalise() for the user, the same way on the JSON path and in a stream.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Error $error What finalise() returned.
+	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
+	 */
+	private static function finalise_failure( \WP_Error $error ): array {
+		// 502, as for any other failure of the model's answer; a failed insert stays a 500.
+		if ( 'empty_answer' === $error->get_error_code() ) {
+			return [ $error->get_error_message(), 'empty_answer', 502 ];
+		}
+
+		return [ $error->get_error_message(), 'post_insert_failed', 500 ];
+	}
+
+	/**
 	 * Describe a failure for the user, the same way on the JSON path and in a stream.
 	 *
 	 * @since NEXT_VERSION
@@ -545,6 +597,13 @@ class GeneratorModule {
 			if ( HttpTimeout::ERROR_CODE === $e->get_error_code() ) {
 				// 502, not 504: hosts and CDNs emit 504 themselves and may replace the JSON body.
 				return [ HttpTimeout::message(), HttpTimeout::ERROR_CODE, 502 ];
+			}
+
+			// The managed service answered with no text and charged nothing. Its message is
+			// already worded for that, so it is passed on with its own code.
+			if ( 'empty_answer' === $e->get_error_code() ) {
+				$message = '' !== $e->getMessage() ? $e->getMessage() : self::no_text_message();
+				return [ $message, 'empty_answer', 502 ];
 			}
 
 			$out_of_credits = 'rate_limit_exceeded' === $e->get_error_code();

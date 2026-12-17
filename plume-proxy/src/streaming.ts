@@ -41,6 +41,16 @@ export const REGION_UNSUPPORTED_TEXT =
 	'The managed service is not available in the region this site is hosted in.';
 
 /**
+ * Client-facing fallback text when a generator or seo call answered with no
+ * text. Neutral because both features share it. The plugin maps on `code` and
+ * shows its own translatable copy, so this is only read by an older plugin.
+ *
+ * @since NEXT_VERSION
+ */
+export const EMPTY_ANSWER_TEXT =
+	'The AI model returned no text, so nothing was charged. Please try again.';
+
+/**
  * Client-facing text of an unexpected Worker fault.
  *
  * @since NEXT_VERSION

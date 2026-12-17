@@ -3,12 +3,15 @@
 /**
  * Checks, before merge, where a pull request's `Changelog:` lines will go.
  *
- * A line can say which plugin page it is for (`Changelog (free|pro|both): ...`,
- * see bin/changelog-targets.mjs). Without a tag the files the PR changes decide,
- * and a PR that changes files from both plugins cannot be decided, so it must be
- * tagged. This check fails for exactly that and for a tag or line that cannot be
- * read. Everything else, including a missing line, is a warning only: missing
- * lines are warnings everywhere in this repo.
+ * Where a note goes is decided by, in order: a tag on the line
+ * (`Changelog (free|pro|both): ...`, an optional override), the PR's `Plan:` line
+ * (free, pro, both or internal), then the files the PR changes (see
+ * bin/changelog-targets.mjs). A PR with no Plan that changes files from both
+ * plugins cannot be decided, so its line must be tagged or the PR given a Plan.
+ * This check fails for exactly that, for a Plan value that is not one of the
+ * four, and for a tag or line that cannot be read. Everything else is a warning
+ * only, including a missing line and a missing Plan: missing lines are warnings
+ * everywhere in this repo, and a missing Plan keeps the older file rules.
  *
  * The PR is read live from GitHub (title, description, files) rather than from
  * the event payload, so a re-run never judges a stale description. Its text is
@@ -26,6 +29,7 @@ import { parseSubject } from './readme-changelog-draft.mjs';
 import { createPrFiles, ghApi, repoFromEnv } from './pr-changelog.mjs';
 import {
 	defaultTarget,
+	parsePlan,
 	resolveTarget,
 	safeFiles,
 	shipsInPro,
@@ -38,6 +42,13 @@ const WHERE = {
 	free: 'Plume AI',
 	pro: 'Plume Pro',
 	both: 'Plume AI and Plume Pro',
+};
+
+/** The signal that decided where a note goes, as the step summary names it. */
+const SIGNAL = {
+	tag: 'line tag',
+	plan: 'Plan line',
+	files: 'changed files',
 };
 
 /**
@@ -78,6 +89,14 @@ export function checkPr( { title, body, files } ) {
 	const subject = parseSubject( title || '' );
 	const releasing = Boolean( subject && RELEASING.includes( subject.type ) );
 	const parsed = parseChangelogEntries( body || '' );
+	const planResult = parsePlan( body || '' );
+	// An invalid Plan is an error and is then ignored, so the older rules still describe the PR.
+	const plan = planResult.plan;
+	if ( planResult.invalid !== null ) {
+		errors.push(
+			`The Plan value "${ clip( planResult.invalid, 40 ) }" is not valid. Use exactly one of free, pro, both or internal.`
+		);
+	}
 
 	for ( const line of parsed ? parsed.invalid : [] ) {
 		errors.push(
@@ -87,6 +106,7 @@ export function checkPr( { title, body, files } ) {
 		);
 	}
 	const entries = parsed ? parsed.entries : [];
+	let internalLine = false;
 	for ( const entry of entries ) {
 		if ( entry.badTag !== null ) {
 			errors.push(
@@ -96,17 +116,35 @@ export function checkPr( { title, body, files } ) {
 		}
 		const { target } = resolveTarget(
 			entry.tag,
-			entry.tag ? null : filesOf()
+			entry.tag || plan ? null : filesOf(),
+			plan
 		);
 		const excerpt = clip( entry.text, 60 );
 		if ( target === 'ambiguous' ) {
 			errors.push(
-				'This PR changes files that ship in both Plume AI and Plume Pro. Start the line with `Changelog (free):`, `Changelog (pro):` or `Changelog (both):`.'
+				'This PR changes files that ship in both Plume AI and Plume Pro. Set `Plan:` to free, pro or both, or start the line with `Changelog (free):`, `Changelog (pro):` or `Changelog (both):`.'
 			);
-			lines.push( `- needs a tag: ${ excerpt }` );
+			lines.push( `- needs a Plan or a tag: ${ excerpt }` );
 			continue;
 		}
-		lines.push( `- goes to ${ WHERE[ target ] }: ${ excerpt }` );
+		let signal = SIGNAL.files;
+		if ( entry.tag ) {
+			signal = SIGNAL.tag;
+		} else if ( plan ) {
+			signal = SIGNAL.plan;
+		}
+		if ( target === 'none' ) {
+			lines.push(
+				`- not published: ${ excerpt }`,
+				`  - decided by the ${ signal }, which says internal`
+			);
+			internalLine = true;
+			continue;
+		}
+		lines.push(
+			`- goes to ${ WHERE[ target ] }: ${ excerpt }`,
+			`  - decided by the ${ signal }`
+		);
 		if ( ( target === 'free' || target === 'both' ) && ! releasing ) {
 			warnings.push(
 				'Plume AI only reads Changelog lines from feat, fix and perf PRs, so this line will not be published there.'
@@ -119,21 +157,49 @@ export function checkPr( { title, body, files } ) {
 		}
 	}
 
+	if ( internalLine ) {
+		warnings.push(
+			'Plan says internal, so this Changelog line is not published. Change the Plan if site owners will notice this change, or use `Changelog: none`.'
+		);
+	}
+	// The owner may want `both`: the Plan says free, yet the PR also changes what Plume Pro ships.
+	if (
+		plan === 'free' &&
+		! entries.some( ( e ) => e.tag ) &&
+		( filesOf() || [] ).some( shipsInPro )
+	) {
+		warnings.push(
+			'Plan says free, but this PR also changes files that ship in Plume Pro. If a Pro capability changes too, set `Plan: both`, or tag the line.'
+		);
+	}
+
 	const lineGiven = parsed && ( entries.length || parsed.none );
 	if ( ! lineGiven && ! errors.length ) {
-		const changed = filesOf();
-		const target = defaultTarget( changed );
 		if ( releasing ) {
-			const where = {
-				pro: 'Plume Pro',
-				ambiguous:
-					'Plume AI (the files ship in both plugins, so tag a line to choose)',
-				free: 'Plume AI',
-			}[ target ];
+			const target = plan
+				? resolveTarget( null, null, plan ).target
+				: defaultTarget( filesOf() );
+			if ( target === 'none' ) {
+				warnings.push(
+					'No Changelog line, and Plan says internal, so nothing is published for this PR. Change the Plan if site owners will notice this change.'
+				);
+			} else {
+				const where = {
+					pro: 'Plume Pro',
+					both: 'Plume AI and Plume Pro',
+					ambiguous:
+						'Plume AI (the files ship in both plugins, so set a Plan or tag a line to choose)',
+					free: 'Plume AI',
+				}[ target ];
+				warnings.push(
+					`No Changelog line: the PR title will be used in the ${ where } readme. Add \`Changelog: <one line for site owners>\`, or \`Changelog: none\`.`
+				);
+			}
+		} else if ( plan === 'pro' || plan === 'both' ) {
 			warnings.push(
-				`No Changelog line: the PR title will be used in the ${ where } readme. Add \`Changelog: <one line for site owners>\`, or \`Changelog: none\`.`
+				'Plan says this PR is for Plume Pro but it has no Changelog line, so nothing is written for Plume Pro. Add `Changelog (pro): <one line>` or `Changelog: none`.'
 			);
-		} else if ( changed && changed.some( shipsInPro ) ) {
+		} else if ( ! plan && ( filesOf() || [] ).some( shipsInPro ) ) {
 			warnings.push(
 				'This PR changes Plume Pro files but has no Changelog line, so nothing is written for Plume Pro. Add `Changelog (pro): <one line>` or `Changelog: none`.'
 			);

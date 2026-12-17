@@ -1007,6 +1007,9 @@ class ChatRestController {
 
 			case TerminalGuard::NONE:
 				return $unchanged;
+
+			// REWRITE_CLAIM and OFFER_UPDATE need no action here: they change the reply text
+			// only, which the tail below applies to every decision.
 		}
 
 		if ( $decision['text'] !== $final_response->content ) {

@@ -86,7 +86,8 @@ final class ProseDraft {
 	 * @return bool
 	 */
 	public static function looks_like_article( string $text ): bool {
-		$plain = (string) preg_replace( '/<[^>]*>/u', ' ', $text );
+		// Bound the tag match so a very long reply full of unclosed '<' cannot make the scan quadratic.
+		$plain = (string) preg_replace( '/<[^>]{0,500}>/u', ' ', $text );
 		$words = self::count_words( $plain );
 		if ( 0 === $words ) {
 			return false;

@@ -56,6 +56,9 @@ final class TerminalGuard {
 	 * @param bool     $has_pending_plan   Whether the loop produced a plan awaiting approval.
 	 * @param bool     $applied_plan       Whether the loop applied a plan.
 	 * @param bool     $live_pending_plan  Whether the conversation already has a live plan on its card.
+	 *                                     False also means "not looked up": the controller reads this
+	 *                                     only for a completed turn that staged nothing, which is the
+	 *                                     only branch of decide() that consults it.
 	 * @param string   $post_type_hint     'post' or 'page'.
 	 * @return array{status: string, draft_staged: bool, text: string, intent: string, plan_tool_called: bool, plan_staged: bool, live_pending_plan: bool, create_offered: bool, update_offered: bool, post_type_hint: string}
 	 */

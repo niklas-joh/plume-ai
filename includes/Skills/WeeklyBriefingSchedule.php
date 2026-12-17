@@ -312,7 +312,7 @@ final class WeeklyBriefingSchedule {
 
 		return [
 			'enabled'   => $settings['enabled'],
-			'running'   => $settings['enabled'] && [] !== $this->active(),
+			'running'   => $settings['enabled'] && [] !== $this->active( array_column( $upcoming, 'id' ) ),
 			'stopped'   => $settings['enabled'] && ! $upcoming && null !== $latest && RunStore::CANCELLED === $latest['status'],
 			'nextRunAt' => $next,
 			'route'     => ( new ProviderFactory( new ProviderSettings() ) )->default_text_route( TierManager::get_user_tier() ),
@@ -378,10 +378,11 @@ final class WeeklyBriefingSchedule {
 	 * Runs being prepared now: running, or queued for a next step or started by a person.
 	 *
 	 * @since NEXT_VERSION
+	 * @param int[]|null $upcoming_ids Run ids already known to be upcoming; computed when null.
 	 * @return array<int,array{id:int,status:string,trigger_type:string,steps:int,created_at:string,started_at:string,error_code:string}>
 	 */
-	private function active(): array {
-		$upcoming = array_column( $this->upcoming(), 'id' );
+	private function active( ?array $upcoming_ids = null ): array {
+		$upcoming = $upcoming_ids ?? array_column( $this->upcoming(), 'id' );
 
 		return array_values(
 			array_filter(

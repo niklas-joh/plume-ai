@@ -433,7 +433,7 @@ Defaults, in `src/credits.ts`, the same on every plan except the two Pro figures
 
 | Limit | Value |
 |---|---|
-| Monthly pool per site | 80 credits, 300 on `pro_managed` |
+| Monthly pool per site | 80 credits, 240 on `pro_managed` |
 | One run | 20 credits, 60 on `pro_managed` |
 | Distinct run ids a month | 30 (a run is counted when a call in it is charged, so a call that fails uses up no run) |
 | Request body | 32 KB (checked on `Content-Length` and while reading, so a chunked body is cut off at the limit) |
@@ -442,7 +442,7 @@ Defaults, in `src/credits.ts`, the same on every plan except the two Pro figures
 | Model | The plan's default, never a dearer one, and Claude only |
 | Calls in flight | One per site, expiring after 180 seconds |
 
-The Pro figures are sized for "Plan my week" at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas) together with the weekly briefing: 56 credits a week, 280 across five Sundays. Change the pool and that cap together. The tier is read from the Worker's own record at each call, and the month's total carries across a change of tier, so a site lowered to free after using more than 80 credits is refused until the month turns, and a run already going is held to the free 20 credit cap.
+The Pro figures are sized for "Plan my week" at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas) across a month with five Sundays: 43 credits a week, 215 in the month, with 25 to spare. Change the pool and that cap together. The tier is read from the Worker's own record at each call, and the month's total carries across a change of tier, so a site lowered to free after using more than 80 credits is refused until the month turns, and a run already going is held to the free 20 credit cap.
 
 `stream: true` is ignored. A pool that is used up refuses the call and never falls back to the
 interactive allowance, and an empty interactive allowance never stops background calls.

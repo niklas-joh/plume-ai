@@ -73,15 +73,16 @@ export const BACKGROUND_MAX_BODY_BYTES = 32_768;
 export const BACKGROUND_INFLIGHT_SECONDS = 180;
 
 /**
- * Pro's larger background pool. 300 credits carries Plume Pro's "Plan my week"
+ * Pro's larger background pool. 240 credits carries Plume Pro's "Plan my week"
  * at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas,
- * so 43) together with the weekly briefing (about 13), 56 a week or 280 across
- * a month with five Sundays. Change the pool and that cap together.
+ * so 43 a week) across a month with five Sundays (215), with 25 to spare. The
+ * default of 3 posts a week needs 144 a month, so most sites use well under the
+ * pool. Change the pool and that cap together.
  * The run cap of 60 fits one week of 4 posts with room for the ideas.
  *
  * @since NEXT_VERSION
  */
-export const BACKGROUND_PRO_MONTHLY_CREDITS = 300;
+export const BACKGROUND_PRO_MONTHLY_CREDITS = 240;
 export const BACKGROUND_PRO_RUN_CREDITS = 60;
 
 /**

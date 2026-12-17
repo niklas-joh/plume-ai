@@ -293,21 +293,21 @@ describe( 'a served background call', () => {
 		expect( getBackgroundLimits( 'pro_byok' ) ).toEqual( free );
 		expect( getBackgroundLimits( 'pro_managed' ) ).toEqual( {
 			...free,
-			monthlyCredits: 300,
+			monthlyCredits: 240,
 			runCredits: 60,
 		} );
-		expect( BACKGROUND_PRO_MONTHLY_CREDITS ).toBe( 300 );
+		expect( BACKGROUND_PRO_MONTHLY_CREDITS ).toBe( 240 );
 		expect( BACKGROUND_PRO_RUN_CREDITS ).toBe( 60 );
 		const { env, points } = await setup( { tier: 'pro_managed' } );
 		stubClaude();
 		await send( env, lane() );
-		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 300 );
+		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 240 );
 	} );
 
-	it( 'lets a pro_managed site use its larger pool, and refuses at 300', async () => {
+	it( 'lets a pro_managed site use its larger pool, and refuses at 240', async () => {
 		const { env } = await setup( { tier: 'pro_managed' } );
 		stubClaude();
-		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 299 );
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 239 );
 		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
 		const refused = await send( env, lane() );
 		expect( refused.status ).toBe( 429 );
@@ -1008,7 +1008,7 @@ describe( 'GET /v1/config background block', () => {
 
 	it.each( [
 		[ 'free', 80, 20 ],
-		[ 'pro_managed', 300, 60 ],
+		[ 'pro_managed', 240, 60 ],
 	] as const )(
 		'reports the lane and its amounts on %s',
 		async ( tier, monthly, run ) => {

@@ -333,6 +333,42 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function plan_post( array $args, int $user_id ): array {
+		$plan_data = $this->build_create_plan( $args, $user_id );
+		if ( isset( $plan_data['error'] ) ) {
+			return $plan_data;
+		}
+
+		$requested = $this->clamp_plan_status(
+			\in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending' ], true ) ? $args['status'] ?? 'draft' : 'draft',
+			$plan_data['post_type'],
+			$user_id
+		);
+		$refusal   = $this->refuse_publish_if_never( $requested );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
+		$plan_data['post_status'] = $requested;
+
+		if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
+			$plan_data['meta_fields'] = $args['meta_fields'];
+		}
+
+		return $this->store_plan( $plan_data, $user_id );
+	}
+
+	/**
+	 * Validate the arguments of a new post and build its plan data.
+	 *
+	 * One sequence shared by plan_post() and stage_prose_post(), so the two cannot drift.
+	 * The status is a placeholder: each caller sets the one it is entitled to.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args    Tool arguments: title, post_type, content and outline.
+	 * @param int   $user_id WordPress user ID performing the call.
+	 * @return array ['error' => string], or the plan data (plan_type, title, outline, content, post_type, post_status).
+	 */
+	private function build_create_plan( array $args, int $user_id ): array {
 		$title = \sanitize_text_field( $args['title'] ?? '' );
 		if ( '' === $title ) {
 			return [ 'error' => 'A post title is required.' ];
@@ -357,30 +393,50 @@ class ToolExecutor {
 			return [ 'error' => 'The full post content (content) is required.' ];
 		}
 
-		$requested = $this->clamp_plan_status(
-			\in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending' ], true ) ? $args['status'] ?? 'draft' : 'draft',
-			$post_type,
-			$user_id
-		);
-		$refusal   = $this->refuse_publish_if_never( $requested );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-
-		$plan_data = [
+		return [
 			'plan_type'   => 'create',
 			'title'       => $title,
 			'outline'     => \sanitize_textarea_field( $args['outline'] ?? '' ),
 			'content'     => $content,
 			'post_type'   => $post_type,
-			'post_status' => $requested,
+			'post_status' => 'draft',
 		];
+	}
 
-		if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
-			$plan_data['meta_fields'] = $args['meta_fields'];
+	/**
+	 * Stage a post the model wrote as plain chat text, as a draft plan that waits on the card.
+	 *
+	 * Used by the chat's terminal state guard when a post arrived as prose instead of a plan_post
+	 * call. It persists the plan and never reaches the permission list auto apply, because the plan
+	 * comes from a guess about the reply, not from a deliberate tool call. The status is always draft.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title     Post title.
+	 * @param string $markdown  Post body as Markdown.
+	 * @param string $post_type Post type the user asked for.
+	 * @param int    $user_id   WordPress user ID who owns the plan.
+	 * @return array|null The pending plan, or null when plan_post is unavailable or the user may not create it.
+	 */
+	public function stage_prose_post( string $title, string $markdown, string $post_type, int $user_id ): ?array {
+		if ( ! $this->registry->is_available( 'plan_post' ) ) {
+			return null;
 		}
 
-		return $this->store_plan( $plan_data, $user_id );
+		$plan_data = $this->build_create_plan(
+			[
+				'title'     => $title,
+				'post_type' => $post_type,
+				'content'   => $markdown,
+			],
+			$user_id
+		);
+		if ( isset( $plan_data['error'] ) ) {
+			return null;
+		}
+
+		$plan_data['post_status'] = 'draft';
+
+		return $this->persist_plan( $plan_data, $user_id );
 	}
 
 	/**
@@ -610,12 +666,8 @@ class ToolExecutor {
 	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval', or the applied change with 'status' => 'applied'.
 	 */
 	private function store_plan( array $data, int $user_id ): array {
-		$id             = \substr( \wp_generate_uuid4(), 0, 8 );
-		$data['id']     = $id;
-		$data['status'] = 'pending_approval';
-		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-		$data['can_always_allow'] = \user_can( $user_id, 'manage_options' );
-		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
+		$data = $this->persist_plan( $data, $user_id );
+		$id   = $data['id'];
 
 		$is_update = 'update' === ( $data['plan_type'] ?? 'create' );
 		$action    = ToolPermissions::action_for_plan( $data );
@@ -642,6 +694,28 @@ class ToolExecutor {
 			'post_id'   => (int) $applied['post_id'],
 			'title'     => $data['new_title'] ?? $data['title'] ?? '',
 		];
+	}
+
+	/**
+	 * Write a plan to its user-scoped transient, waiting for approval, and return the populated data.
+	 *
+	 * Holds no reference to the permission list or the applier, so a caller that uses it
+	 * cannot reach auto apply.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $data    Plan fields (must not include 'id' or 'status').
+	 * @param int   $user_id WordPress user ID who owns the plan.
+	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval'.
+	 */
+	private function persist_plan( array $data, int $user_id ): array {
+		$id             = \substr( \wp_generate_uuid4(), 0, 8 );
+		$data['id']     = $id;
+		$data['status'] = 'pending_approval';
+		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
+		$data['can_always_allow'] = \user_can( $user_id, 'manage_options' );
+		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
+
+		return $data;
 	}
 
 	/**

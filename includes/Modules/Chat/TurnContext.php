@@ -26,6 +26,7 @@ final class TurnContext {
 	 * Resolve the turn once, then pass it around.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Carries the plan intent and the context post.
 	 * @param int                                              $conv_id         Conversation ID.
 	 * @param int                                              $user_id         Current user.
 	 * @param int                                              $user_message_id Stored user message.
@@ -36,6 +37,8 @@ final class TurnContext {
 	 * @param string                                           $surface         Plugin screen, for usage statistics.
 	 * @param string                                           $system          System prompt.
 	 * @param array<int, array{role: string, content: string}> $messages     Provider history including the new user turn.
+	 * @param string                                           $plan_intent     'create', 'update' or '' from PlanGuard::intent() on the latest user message.
+	 * @param int                                              $context_post_id Post the chat is attached to, or 0.
 	 */
 	public function __construct(
 		public readonly int $conv_id,
@@ -48,5 +51,7 @@ final class TurnContext {
 		public readonly string $surface,
 		public readonly string $system,
 		public readonly array $messages,
+		public readonly string $plan_intent = '',
+		public readonly int $context_post_id = 0,
 	) {}
 }

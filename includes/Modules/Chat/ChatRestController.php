@@ -605,6 +605,9 @@ class ChatRestController {
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
 		}
 
+		// Read from the latest user message only, never the history, so an old request cannot trigger a correction.
+		$plan_intent = $is_text_edit ? '' : PlanGuard::intent( (string) $content, $context_post_id );
+
 		return new TurnContext(
 			conv_id:         $conv_id,
 			user_id:         $user_id,
@@ -616,6 +619,8 @@ class ChatRestController {
 			surface:         $surface,
 			system:          $system,
 			messages:        $messages,
+			plan_intent:     $plan_intent,
+			context_post_id: $context_post_id,
 		);
 	}
 
@@ -880,6 +885,18 @@ class ChatRestController {
 			$turn_status    = TurnResult::STEP_LIMIT;
 		}
 
+		[ $final_response, $pending_plan, $turn_status, $guard_actions ] = $this->guard_terminal_state(
+			$context,
+			$final_response,
+			$pending_plan,
+			$applied_plan,
+			$draft_staged,
+			$tools_called,
+			$tools_full,
+			$turn_status
+		);
+		array_push( $post_actions, ...$guard_actions );
+
 		return new TurnResult(
 			final_response:     $final_response,
 			pending_plan:       $pending_plan,
@@ -892,6 +909,148 @@ class ChatRestController {
 			cache_read_tokens:  $cache_read_total,
 			cache_write_tokens: $cache_write_total,
 		);
+	}
+
+	/**
+	 * Correct a turn that ended in a wrong state, once, after the loop.
+	 *
+	 * Sits after the loop, not inside it, so every exit (bare text, chat_response, step limit,
+	 * credit limit) is covered once and no provider call is added. It discards a draft that never
+	 * received its body, replaces a claim that a plan was staged when none was, and stages a post
+	 * that arrived as prose so it reaches the review drawer.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnContext                      $context        What prepare_turn() resolved.
+	 * @param CompletionResponse               $final_response The reply the loop ended with.
+	 * @param array<string, mixed>|null        $pending_plan   Plan awaiting approval, if any.
+	 * @param bool                             $applied_plan   Whether the loop applied a plan.
+	 * @param bool                             $draft_staged   Whether a draft still waits for its content.
+	 * @param string[]                         $tools_called   Tool names that ran this turn.
+	 * @param array<int, array<string, mixed>> $tools_full     Tools offered this turn.
+	 * @param string                           $turn_status    A TurnResult status constant.
+	 * @return array{0: CompletionResponse, 1: array<string, mixed>|null, 2: string, 3: array<int, array<string, mixed>>} Reply, pending plan, status and extra post actions.
+	 */
+	private function guard_terminal_state(
+		TurnContext $context,
+		CompletionResponse $final_response,
+		?array $pending_plan,
+		bool $applied_plan,
+		bool $draft_staged,
+		array $tools_called,
+		array $tools_full,
+		string $turn_status
+	): array {
+		$unchanged = [ $final_response, $pending_plan, $turn_status, [] ];
+
+		/**
+		 * Filters whether Plume checks how a chat turn ended and corrects it.
+		 *
+		 * Return false to restore the plain behaviour: the reply and any staged draft are left as the loop produced them.
+		 *
+		 * @since NEXT_VERSION
+		 * @param bool $enabled Whether the terminal state guard runs. Default true.
+		 */
+		if ( ! \apply_filters( 'plume_chat_terminal_guard', true ) ) {
+			return $unchanged;
+		}
+
+		$user_id = $context->user_id;
+
+		$offered = array_map( static fn( array $tool ): string => (string) ( $tool['name'] ?? '' ), $tools_full );
+
+		// Only the branches that read it pay for the two transient reads: a completed turn
+		// that staged nothing, with a plan tool on offer. Every other turn passes false.
+		$live_pending_plan = TurnResult::COMPLETE === $turn_status
+			&& ! $draft_staged
+			&& null === $pending_plan
+			&& ! $applied_plan
+			&& [] !== array_intersect( [ 'plan_post', 'plan_update' ], $offered )
+			&& $this->has_live_pending_plan( $user_id, $context->conv_id );
+
+		$post_type_hint = PlanGuard::post_type_hint( $this->latest_user_message( $context->messages ) );
+		$facts          = TerminalGuard::facts(
+			$turn_status,
+			$draft_staged,
+			$final_response->content,
+			$context->plan_intent,
+			$tools_called,
+			$offered,
+			null !== $pending_plan,
+			$applied_plan,
+			$live_pending_plan,
+			$post_type_hint
+		);
+
+		$decision = TerminalGuard::decide( $facts );
+		$actions  = [];
+
+		switch ( $decision['action'] ) {
+			case TerminalGuard::DISCARD_DRAFT:
+				$this->tool_executor->discard_staged_draft( $user_id );
+				break;
+
+			case TerminalGuard::STAGE_PROSE:
+				$parts = ProseDraft::split( $final_response->content );
+				$plan  = $this->tool_executor->stage_prose_post( $parts['title'], $parts['body'], $post_type_hint, $user_id );
+				// Anything but a plan waiting on the card, including an applied result, is a refusal.
+				if ( ! is_array( $plan ) || 'pending_approval' !== ( $plan['status'] ?? '' ) ) {
+					return $unchanged;
+				}
+				$pending_plan = $plan;
+				$action       = ChatPostActions::from_tool_result( 'plan_post', $plan );
+				if ( null !== $action ) {
+					$actions[] = $action;
+				}
+				break;
+
+			case TerminalGuard::NONE:
+				return $unchanged;
+
+			// REWRITE_CLAIM and OFFER_UPDATE need no action here: they change the reply text
+			// only, which the tail below applies to every decision.
+		}
+
+		if ( $decision['text'] !== $final_response->content ) {
+			$final_response = $final_response->with_text( $decision['text'] );
+		}
+
+		return [ $final_response, $pending_plan, $turn_status, $actions ];
+	}
+
+	/**
+	 * The text of the latest user message in a provider history.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{role: string, content: string}> $messages Provider history including the new user turn.
+	 * @return string
+	 */
+	private function latest_user_message( array $messages ): string {
+		for ( $i = count( $messages ) - 1; $i >= 0; $i-- ) {
+			if ( 'user' === ( $messages[ $i ]['role'] ?? '' ) ) {
+				return $messages[ $i ]['content'];
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the conversation has a plan that is still waiting on the card.
+	 *
+	 * The pointer lives an hour and is only cleared when get_pending_plan() reads it, so a
+	 * bare pointer can be stale after a plan was approved or dismissed. A live plan needs the
+	 * pointer and the plan transient. Deletes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id WordPress user ID who owns the conversation.
+	 * @param int $conv_id Conversation record ID.
+	 * @return bool
+	 */
+	private function has_live_pending_plan( int $user_id, int $conv_id ): bool {
+		$plan_id = \get_transient( self::conv_pending_plan_key( $user_id, $conv_id ) );
+		if ( ! is_string( $plan_id ) || '' === $plan_id ) {
+			return false;
+		}
+		return false !== \get_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
 	}
 
 	/**

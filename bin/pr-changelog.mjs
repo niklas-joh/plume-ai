@@ -5,7 +5,7 @@
  * so the `Changelog:` lines that site owners read live in the PR description and
  * nowhere in git. Everything that needs them (the release summary and the
  * release's own readme.txt step) reads them through this one helper, and then
- * parses them with `parseChangelogLines` in `bin/readme-changelog.mjs`.
+ * routes them with `routeNotes` in `bin/readme-changelog.mjs`.
  *
  * How a commit is matched to its PR:
  *   1. The squash subject ends in "(#1234)": fetch that PR, and accept it only if

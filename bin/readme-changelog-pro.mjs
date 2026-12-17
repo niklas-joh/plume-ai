@@ -32,18 +32,12 @@ import {
 	LINKISH,
 	cleanBullet,
 	insertEntry,
-	parseChangelogEntries,
 	renderProEntry,
+	routeNotes,
 } from './readme-changelog.mjs';
 import { parseSubject } from './readme-changelog-draft.mjs';
 import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
-import {
-	parsePlan,
-	reaches,
-	resolveTarget,
-	safeFiles,
-	titleReaches,
-} from './changelog-targets.mjs';
+import { safeFiles } from './changelog-targets.mjs';
 
 /** Readme heading for each releasing commit type; any other type lands under New features. */
 const HEADINGS = {
@@ -150,66 +144,20 @@ export function collectProNotes( commits, lookup, filesOf, warn = () => {} ) {
 		const parsed = parseSubject( subject );
 		const heading =
 			( parsed && HEADINGS[ parsed.type ] ) || DEFAULT_HEADING;
-		const result = parseChangelogEntries( pr.body );
-		const planResult = parsePlan( pr.body );
-		const { plan } = planResult;
-		if ( planResult.invalid !== null ) {
-			warn(
-				`#${ pr.number } has a Plan line that is not valid, so it is ignored and the changed files decide`
-			);
-		}
-		if ( result ) {
-			result.invalid.forEach( () =>
-				warn(
-					`#${ pr.number } has a Changelog line that is not valid, so it is ignored`
-				)
-			);
-		}
-		if ( result && ( result.entries.length || result.none ) ) {
-			let notes = [];
-			for ( const entry of result.entries ) {
-				if ( entry.badTag !== null ) {
-					warn(
-						`#${ pr.number } has a Changelog line with the unknown tag "${ entry.badTag }", so it is treated as untagged`
-					);
-				}
-				const { target } = resolveTarget(
-					entry.tag,
-					entry.tag || plan ? null : filesOf( pr.number ),
-					plan
-				);
-				if ( reaches( target, 'pro' ) ) {
-					notes.push( entry.text );
-				}
-			}
-			// As for the Plume AI readme: nothing in a PR description is checked
-			// once the PR has merged, so a note that could render as a link or
-			// address is replaced by the PR title (when it has a usable one).
-			if ( notes.some( ( n ) => LINKISH.test( n ) ) ) {
-				warn(
-					`#${ pr.number } has a Changelog line that looks like a link or address, so the PR title is used instead`
-				);
-				const title = titleNote( parsed );
-				notes = title ? [ title ] : [];
-			}
-			notes.forEach( ( n ) => add( heading, n ) );
-			continue;
-		}
-		// No usable line: a feat, fix or perf PR is Plume Pro's to describe when its
-		// Plan says pro or both, or, with no Plan, when it changes just Plume Pro
-		// files. The Plume AI readme follows the same rule for its side (see
-		// buildEntry()), so each title lands in the readme or readmes it is for.
-		// Cheap checks first, so the files are only read for a PR that could ship.
-		const title = titleNote( parsed );
-		if (
-			title &&
-			titleReaches( 'pro', plan, () => filesOf( pr.number ) )
-		) {
+		const route = routeNotes( {
+			body: pr.body,
+			side: 'pro',
+			filesOf: () => filesOf( pr.number ),
+			title: () => titleNote( parsed ),
+			label: `#${ pr.number }`,
+			warn,
+		} );
+		if ( route.fromTitle ) {
 			warn(
 				`#${ pr.number } is for Plume Pro and has no Changelog line, so its PR title is used`
 			);
-			add( heading, title );
 		}
+		route.notes.forEach( ( n ) => add( heading, n ) );
 	}
 	return { sections };
 }

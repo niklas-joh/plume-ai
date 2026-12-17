@@ -25,6 +25,7 @@ import {
 	upstreamErrorType,
 } from './providers';
 import {
+	EMPTY_ANSWER_TEXT,
 	INTERNAL_ERROR_TEXT,
 	PROVIDER_UNAVAILABLE_TEXT,
 	REGION_UNSUPPORTED_TEXT,
@@ -43,6 +44,7 @@ import { handleLicenceLink } from './freemius/link';
 import { handleEvents } from './events';
 import {
 	buildChatDataPoint,
+	EMPTY_ANSWER_CODE,
 	errorCodeFromThrown,
 	newChatMetric,
 	normaliseSurface,
@@ -1132,6 +1134,21 @@ async function handleChatProxyInner(
 			metric.upstreamMs = Date.now() - upstreamStart;
 		}
 
+		// Before settleCharge(), the only path that adds to the running total, so a
+		// reply with no text costs nothing. Returned directly, so handleChatProxy()
+		// still records the row with status 502.
+		if ( isEmptyTextAnswer( prep, normalized ) ) {
+			markEmptyAnswer( prep, normalized, metric );
+			await releaseBackground( env, prep );
+			return {
+				response: jsonResponse(
+					{ error: EMPTY_ANSWER_TEXT, code: EMPTY_ANSWER_CODE },
+					502
+				),
+				deferredMetric: false,
+			};
+		}
+
 		const responseData = await settleCharge( prep, normalized, metric, env );
 		return { response: jsonResponse( responseData ), deferredMetric: false };
 	} catch ( error ) {
@@ -1446,6 +1463,60 @@ function rawContributionFor(
 }
 
 /**
+ * Whether a finished generator or seo call answered with nothing to use: no
+ * text and no tool call. Chat is left out on purpose: a tool-call turn with
+ * empty text is normal there, and it is billed by tokens, which is real spend.
+ *
+ * @since NEXT_VERSION
+ * @param {PreparedChat}       prep       Prepared call.
+ * @param {NormalizedResponse} normalized Normalised upstream reply.
+ * @return {boolean} True when the call must not be billed.
+ */
+function isEmptyTextAnswer(
+	prep: PreparedChat,
+	normalized: NormalizedResponse
+): boolean {
+	return (
+		( prep.feature === 'generator' || prep.feature === 'seo' ) &&
+		normalized.content.trim() === '' &&
+		( normalized.tool_calls?.length ?? 0 ) === 0
+	);
+}
+
+/**
+ * Record why a call answered with no text, so the next occurrence names its
+ * cause (`max_tokens`, `refusal`, ...). Credits stay at 0. Logs identifiers and
+ * counts only, never the prompt or the reply.
+ *
+ * @since NEXT_VERSION
+ * @param {PreparedChat}       prep       Prepared call.
+ * @param {NormalizedResponse} normalized Normalised upstream reply.
+ * @param {ChatMetric}         metric     Metric to fill.
+ * @return {void}
+ */
+function markEmptyAnswer(
+	prep: PreparedChat,
+	normalized: NormalizedResponse,
+	metric: ChatMetric
+): void {
+	metric.errorCode = EMPTY_ANSWER_CODE;
+	metric.upstreamErrorType = normalized.stop_reason ?? '';
+	metric.inputTokens = normalized.usage.input_tokens;
+	metric.outputTokens = normalized.usage.output_tokens;
+	metric.cacheReadTokens = normalized.usage.cache_read_input_tokens ?? 0;
+	metric.cacheWriteTokens = normalized.usage.cache_creation_input_tokens ?? 0;
+	// eslint-disable-next-line no-console
+	console.warn( EMPTY_ANSWER_CODE, {
+		feature: prep.feature,
+		model: prep.route.model,
+		provider: prep.route.provider,
+		stop_reason: normalized.stop_reason,
+		output_tokens: normalized.usage.output_tokens,
+		input_tokens: normalized.usage.input_tokens,
+	} );
+}
+
+/**
  * Bill a finished (or cancelled) upstream call and build the response body.
  * The single billing path for both JSON and streamed replies, so a completed
  * stream is charged exactly what the same JSON request would be.
@@ -1669,7 +1740,7 @@ function openUpstreamStream(
 const CREDITS_EVENT_INTERVAL_MS = 1000;
 
 type Settlement = {
-	kind: StreamOutcome[ 'kind' ] | 'settle_failed';
+	kind: StreamOutcome[ 'kind' ] | 'settle_failed' | 'empty';
 	body?: Record< string, unknown >;
 };
 
@@ -1714,6 +1785,14 @@ function buildSseResponse(
 				} );
 				recordOnce( o.code === 'upstream_stream' ? 503 : 500 );
 				return { kind: 'error' };
+			}
+			// A cancelled stream is not checked: a Stop before any text is billed by
+			// tokens by design.
+			if ( o.kind === 'complete' && isEmptyTextAnswer( prep, o.final ) ) {
+				markEmptyAnswer( prep, o.final, metric );
+				await releaseBackground( env, prep );
+				recordOnce( 502 );
+				return { kind: 'empty' };
 			}
 			const cancelled = o.kind === 'cancelled';
 			const body = await settleCharge( prep, o.final, metric, env, {
@@ -1786,6 +1865,17 @@ function buildSseResponse(
 				const { kind, body: done } = await settlement;
 				if ( kind === 'error' || terminalSent ) {
 					// The streamer already sent the single `error` event.
+					return;
+				}
+				// Before the `done` check: this outcome has no body, and would
+				// otherwise fall through to `internal_error`.
+				if ( kind === 'empty' ) {
+					controller.enqueue(
+						encode( 'error', {
+							code: EMPTY_ANSWER_CODE,
+							error: EMPTY_ANSWER_TEXT,
+						} )
+					);
 					return;
 				}
 				if ( done ) {

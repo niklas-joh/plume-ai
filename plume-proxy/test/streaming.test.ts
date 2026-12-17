@@ -48,6 +48,41 @@ async function feed( acc: Accumulator, text: string ): Promise< WireEvent[] > {
 	return events;
 }
 
+describe( 'parseClaudeResult stop_reason', () => {
+	const usage = { input_tokens: 5, output_tokens: 3 };
+
+	it( 'carries a plain stop_reason on a text reply', () => {
+		expect(
+			parseClaudeResult( {
+				content: [ { type: 'text', text: 'hi' } ],
+				stop_reason: 'end_turn',
+				usage,
+			} ).stop_reason
+		).toBe( 'end_turn' );
+	} );
+
+	it( 'carries it on a tool-call reply too', () => {
+		const parsed = parseClaudeResult( {
+			content: [ { type: 'tool_use', id: 't1', name: 'x', input: {} } ],
+			stop_reason: 'tool_use',
+			usage,
+		} );
+		expect( parsed.tool_calls ).toHaveLength( 1 );
+		expect( parsed.stop_reason ).toBe( 'tool_use' );
+	} );
+
+	it( 'leaves it out when absent or not a plain identifier', () => {
+		expect( parseClaudeResult( { content: [], usage } ) ).not.toHaveProperty(
+			'stop_reason'
+		);
+		for ( const stop_reason of [ 'has space', 'a'.repeat( 65 ), 7, null ] ) {
+			expect(
+				parseClaudeResult( { content: [], stop_reason, usage } )
+			).not.toHaveProperty( 'stop_reason' );
+		}
+	} );
+} );
+
 describe( 'parseSse', () => {
 	it( 'handles CRLF, comments, multi-line data and a trailing message without a blank line', async () => {
 		const text =

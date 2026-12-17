@@ -220,4 +220,119 @@ class GeneratorModuleTest extends IntegrationTestCase {
 		$this->assertSame( 'provider_error', $data['code'], 'Error response must carry a machine-readable code.' );
 		$this->assertSame( $data['error'], $data['message'], 'Error response must carry the text under message too.' );
 	}
+
+	/**
+	 * A reply with no text, or only whitespace, must not become an empty post.
+	 *
+	 * Fails before the change: the endpoint answered 201 and saved a blank draft.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider empty_content_provider
+	 * @param string $content What the provider returned as text.
+	 * @return void
+	 */
+	public function test_generate_creates_no_post_when_the_model_returns_no_text( string $content ): void {
+		$this->set_user_tier( self::$editor_user_id, 'free' );
+		wp_set_current_user( self::$editor_user_id );
+
+		$this->mock_http_with_claude_fixture(
+			[
+				'content'         => $content,
+				'usage'           => [
+					'input_tokens'  => 120,
+					'output_tokens' => 4096,
+				],
+				'credits_charged' => 0,
+			]
+		);
+
+		$title  = 'Empty Answer Title ' . wp_generate_uuid4();
+		$before = wp_count_posts( 'post' );
+
+		$response = $this->rest_do( 'POST', '/plume/v1/generate', [ 'title' => $title ] );
+
+		$this->assertSame( 502, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'empty_answer', $data['code'] );
+		$this->assertSame( 'The AI model returned no text, so no post was created. Please try again.', $data['error'] );
+		$this->assertSame( [], get_posts( [ 'title' => $title, 'post_status' => 'any', 'fields' => 'ids' ] ), 'No post may exist for the failed call.' );
+		$this->assertEquals( $before, wp_count_posts( 'post' ), 'The number of posts must not change.' );
+	}
+
+	/**
+	 * Replies with no usable text.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{0: string}>
+	 */
+	public static function empty_content_provider(): array {
+		return [
+			'empty string'    => [ '' ],
+			'whitespace only' => [ " \n\t " ],
+		];
+	}
+
+	/**
+	 * A Worker that answers 502 `empty_answer` ends as the same error, with no post.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_generate_passes_on_the_worker_empty_answer_error(): void {
+		$this->set_user_tier( self::$editor_user_id, 'free' );
+		wp_set_current_user( self::$editor_user_id );
+
+		$worker = static function () {
+			return [
+				'headers'  => [ 'content-type' => 'application/json' ],
+				'body'     => wp_json_encode(
+					[
+						'error' => 'The AI model returned no text, so nothing was charged. Please try again.',
+						'code'  => 'empty_answer',
+					]
+				),
+				'response' => [ 'code' => 502, 'message' => 'Bad Gateway' ],
+				'cookies'  => [],
+			];
+		};
+		add_filter( 'pre_http_request', $worker, 5, 3 );
+
+		$title    = 'Worker Empty Answer ' . wp_generate_uuid4();
+		$response = $this->rest_do( 'POST', '/plume/v1/generate', [ 'title' => $title ] );
+
+		remove_filter( 'pre_http_request', $worker, 5 );
+
+		$this->assertSame( 502, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'empty_answer', $data['code'] );
+		$this->assertStringContainsString( 'nothing was charged', $data['error'] );
+		$this->assertSame( [], get_posts( [ 'title' => $title, 'post_status' => 'any', 'fields' => 'ids' ] ) );
+	}
+
+	/**
+	 * Regression guard: a normal reply still creates its draft (passes before and after).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_generate_still_creates_a_post_for_a_reply_with_text(): void {
+		$this->set_user_tier( self::$editor_user_id, 'free' );
+		wp_set_current_user( self::$editor_user_id );
+
+		$this->mock_http_with_claude_fixture(
+			[
+				'content'         => '<p>Some real text.</p>',
+				'usage'           => [
+					'input_tokens'  => 10,
+					'output_tokens' => 10,
+				],
+				'credits_charged' => 10,
+			]
+		);
+
+		$response = $this->rest_do( 'POST', '/plume/v1/generate', [ 'title' => 'Still Works ' . wp_generate_uuid4() ] );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertGreaterThan( 0, $response->get_data()['post_id'] );
+	}
 }

@@ -446,11 +446,19 @@ export function parseClaudeResult(
 		( b ) => b.type === 'tool_use' && b.id && b.name
 	);
 	const textContent = textBlock?.text ?? '';
+	// Kept so an answer with no text can be logged with its cause. Only a plain
+	// identifier is carried, so nothing else can reach the logs.
+	const stopReason =
+		typeof result.stop_reason === 'string' &&
+		/^[A-Za-z0-9_]{1,64}$/.test( result.stop_reason )
+			? result.stop_reason
+			: undefined;
 
 	if ( toolBlocks.length > 0 ) {
 		return {
 			content: textContent,
 			usage,
+			...( stopReason ? { stop_reason: stopReason } : {} ),
 			tool_calls: toolBlocks.map( ( b ) => ( {
 				id: b.id as string,
 				name: b.name as string,
@@ -462,6 +470,7 @@ export function parseClaudeResult(
 	return {
 		content: textContent,
 		usage,
+		...( stopReason ? { stop_reason: stopReason } : {} ),
 	};
 }
 

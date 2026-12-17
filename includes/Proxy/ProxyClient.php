@@ -222,6 +222,9 @@ class ProxyClient {
 		$error = $reader->error();
 		if ( null !== $error ) {
 			// Unbilled by the Worker. The Worker's own text is never shown.
+			if ( 'empty_answer' === $error['code'] ) {
+				return self::map_failure( 502, [ 'code' => 'empty_answer' ] );
+			}
 			return self::map_failure( 'provider_unavailable' === $error['code'] ? 503 : 500, [ 'code' => 'provider_unavailable' === $error['code'] ? 'provider_unavailable' : 'internal_error' ] );
 		}
 
@@ -385,6 +388,12 @@ class ProxyClient {
 			|| ( 500 === $code && 'Internal proxy error' === ( $body['error'] ?? '' ) && ! isset( $body['code'] ) )
 		) {
 			return new WP_Error( 'provider_unavailable', __( 'This AI model is temporarily unavailable. Please try again later or choose another model.', 'plume' ) );
+		}
+
+		// The model returned no text. The Worker charged nothing, and the wording stays neutral
+		// because SEO shares this guard with the Generator.
+		if ( 502 === $code && 'empty_answer' === ( $body['code'] ?? '' ) ) {
+			return new WP_Error( 'empty_answer', __( 'The AI model returned no text, so nothing was charged. Please try again.', 'plume' ) );
 		}
 
 		// A fault in the Worker itself: keep the generic service_error code but never show the

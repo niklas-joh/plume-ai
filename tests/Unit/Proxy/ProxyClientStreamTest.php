@@ -356,8 +356,20 @@ class ProxyClientStreamTest extends TestCase {
 		return [
 			'provider_unavailable' => [ 'provider_unavailable', 'provider_unavailable' ],
 			'internal_error'       => [ 'internal_error', 'service_error' ],
+			'empty_answer'         => [ 'empty_answer', 'empty_answer' ],
 			'something new'        => [ 'brand_new_code', 'service_error' ],
 		];
+	}
+
+	public function test_an_empty_answer_event_says_nothing_was_charged(): void {
+		StreamingHttpFake::install(
+			self::sse( [ [ 'start', [ 'model' => 'm' ] ], [ 'error', [ 'code' => 'empty_answer', 'error' => 'Raw developer text' ] ] ] )
+		);
+
+		$result = $this->stream( 'generator' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'The AI model returned no text, so nothing was charged. Please try again.', $result->get_error_message() );
 	}
 
 	public function test_a_connection_that_ends_without_a_terminal_event_is_an_error(): void {

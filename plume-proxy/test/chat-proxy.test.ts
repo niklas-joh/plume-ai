@@ -16,6 +16,7 @@ import {
 	SEO_CREDITS,
 	IMAGE_CREDITS,
 } from '../src/credits';
+import { BLOB, DOUBLE } from '../src/metrics';
 import type { SiteRecord, ToolParam } from '../src/types';
 
 afterEach( () => {
@@ -2776,12 +2777,14 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 		expect( json.credits_charged ).toBe( 1 );
 	} );
 
-	it( 'does not loop when the fallback refuses too', async () => {
+	it( 'does not loop when the fallback refuses too, and charges nothing for the empty reply', async () => {
+		vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
 		const { sent, status, json } = await run( 'seo', [ refused, refused ] );
-		expect( status ).toBe( 200 );
+		// Two refusals leave no text, which is an empty answer, not a billed one.
+		expect( status ).toBe( 502 );
 		expect( sent ).toHaveLength( 2 );
-		expect( json.content ).toBe( '' );
-		expect( json.credits_charged ).toBe( 1 );
+		expect( json.code ).toBe( 'empty_answer' );
+		expect( json ).not.toHaveProperty( 'credits_charged' );
 	} );
 
 	it( 'does not retry a refusal on a model with no fallback', async () => {
@@ -2800,5 +2803,167 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 		} );
 		expect( JSON.stringify( log.mock.calls ) ).not.toContain( 'secret explanation' );
 		log.mockRestore();
+	} );
+} );
+
+// A generator or SEO call whose answer has no text is a failed call: no credits
+// are charged and the Worker records why. The empty cases fail on the code
+// before this change (it answered 200 and billed the flat fee). The cases marked
+// "regression guard" pass before and after: they pin what must stay billed.
+describe( 'an answer with no text is not billed', () => {
+	const PROMPT = 'PROMPT_marker_for_empty_answer';
+
+	function claudeJson( content: unknown[], stopReason: string | undefined, output = 4096 ) {
+		return new Response(
+			JSON.stringify( {
+				content,
+				...( stopReason ? { stop_reason: stopReason } : {} ),
+				usage: { input_tokens: 120, output_tokens: output },
+			} ),
+			{ status: 200 }
+		);
+	}
+
+	async function runFeature(
+		feature: string,
+		reply: () => Response,
+		prior = 3
+	) {
+		const points: AnalyticsEngineDataPoint[] = [];
+		const env = makeEnv( {
+			PLUME_METRICS: {
+				writeDataPoint: ( dp: AnalyticsEngineDataPoint ) => {
+					points.push( dp );
+				},
+			} as unknown as AnalyticsEngineDataset,
+		} );
+		await env.USAGE_KV.put(
+			`site:${ TEST_TOKEN }`,
+			JSON.stringify( {
+				site_url: 'https://example.com',
+				tier: 'free',
+				created_at: Date.now(),
+			} )
+		);
+		await env.USAGE_KV.put(
+			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
+			String( prior )
+		);
+		vi.stubGlobal( 'fetch', vi.fn().mockImplementation( async () => reply() ) );
+		const response = await worker.fetch(
+			makeChatRequest(
+				JSON.stringify( {
+					messages: [ { role: 'user', content: PROMPT } ],
+					provider: 'claude',
+					feature,
+				} )
+			),
+			env
+		);
+		return {
+			env,
+			points,
+			status: response.status,
+			json: ( await response.json() ) as Record< string, unknown >,
+		};
+	}
+
+	it( 'generator: 502 empty_answer, total unchanged, one row naming the cause', async () => {
+		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		const { env, points, status, json } = await runFeature( 'generator', () =>
+			claudeJson( [ { type: 'text', text: '' } ], 'max_tokens' )
+		);
+		expect( status ).toBe( 502 );
+		expect( json.code ).toBe( 'empty_answer' );
+		expect( json ).not.toHaveProperty( 'credits_charged' );
+		expect( json ).not.toHaveProperty( 'content' );
+		expect( await getStoredUsage( env ) ).toBe( 3 );
+
+		expect( points ).toHaveLength( 1 );
+		const dp = points[ 0 ];
+		expect( dp.doubles?.[ DOUBLE.HTTP_STATUS ] ).toBe( 502 );
+		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'empty_answer' );
+		expect( dp.blobs?.[ BLOB.ERROR_CODE ] ).toBe( 'empty_answer' );
+		expect( dp.blobs?.[ BLOB.UPSTREAM_ERROR_TYPE ] ).toBe( 'max_tokens' );
+		expect( dp.blobs?.[ BLOB.FEATURE ] ).toBe( 'generator' );
+		expect( dp.doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 0 );
+		expect( dp.doubles?.[ DOUBLE.OUTPUT_TOKENS ] ).toBe( 4096 );
+
+		// One structured warning, with identifiers and counts only.
+		const call = warn.mock.calls.find( ( c ) => c[ 0 ] === 'empty_answer' );
+		expect( call?.[ 1 ] ).toMatchObject( {
+			feature: 'generator',
+			stop_reason: 'max_tokens',
+			output_tokens: 4096,
+			input_tokens: 120,
+		} );
+		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( PROMPT );
+	} );
+
+	it( 'generator: a whitespace-only answer is empty too', async () => {
+		const { env, status, json } = await runFeature( 'generator', () =>
+			claudeJson( [ { type: 'text', text: ' \n\t ' } ], 'end_turn', 5 )
+		);
+		expect( status ).toBe( 502 );
+		expect( json.code ).toBe( 'empty_answer' );
+		expect( await getStoredUsage( env ) ).toBe( 3 );
+	} );
+
+	it( 'generator: a reply with no content blocks at all is empty', async () => {
+		const { env, status, json } = await runFeature( 'generator', () =>
+			claudeJson( [], undefined, 0 )
+		);
+		expect( status ).toBe( 502 );
+		expect( json.code ).toBe( 'empty_answer' );
+		expect( await getStoredUsage( env ) ).toBe( 3 );
+	} );
+
+	it( 'seo: the same, 502 and the total unchanged', async () => {
+		const { env, points, status, json } = await runFeature( 'seo', () =>
+			claudeJson( [ { type: 'text', text: '' } ], 'max_tokens', 512 )
+		);
+		expect( status ).toBe( 502 );
+		expect( json.code ).toBe( 'empty_answer' );
+		expect( await getStoredUsage( env ) ).toBe( 3 );
+		expect( points[ 0 ].blobs?.[ BLOB.OUTCOME ] ).toBe( 'empty_answer' );
+		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 0 );
+	} );
+
+	it( 'regression guard: a generator answer with text is still billed the flat fee', async () => {
+		const { env, status, json } = await runFeature( 'generator', () =>
+			claudeJson( [ { type: 'text', text: 'A post.' } ], 'end_turn', 800 ),
+			0
+		);
+		expect( status ).toBe( 200 );
+		expect( json.content ).toBe( 'A post.' );
+		expect( json.credits_charged ).toBe( GENERATOR_CREDITS );
+		expect( await getStoredUsage( env ) ).toBe( GENERATOR_CREDITS );
+	} );
+
+	it( 'regression guard: a chat turn with empty text and a tool call is still billed', async () => {
+		const { env, status, json } = await runFeature(
+			'chat',
+			() =>
+				claudeJson(
+					[ { type: 'tool_use', id: 't1', name: 'get_post_content', input: {} } ],
+					'tool_use',
+					50
+				),
+			0
+		);
+		expect( status ).toBe( 200 );
+		expect( json.content ).toBe( '' );
+		expect( json.tool_calls ).toHaveLength( 1 );
+		expect( await getStoredUsage( env ) ).toBeGreaterThan( 0 );
+	} );
+
+	it( 'regression guard: chat with empty text and no tool call is left as it was (billed)', async () => {
+		const { env, status } = await runFeature(
+			'chat',
+			() => claudeJson( [ { type: 'text', text: '' } ], 'end_turn', 50 ),
+			0
+		);
+		expect( status ).toBe( 200 );
+		expect( await getStoredUsage( env ) ).toBeGreaterThan( 0 );
 	} );
 } );

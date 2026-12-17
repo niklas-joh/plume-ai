@@ -11,11 +11,14 @@ namespace Plume\Proxy;
 
 use WP_Error;
 use Plume\Providers\HttpTimeout;
+use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\StreamControl;
 use Plume\Providers\Streaming\SseParser;
 use Plume\Providers\Streaming\StreamingHttp;
+use Plume\Runs\BackgroundScope;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
+use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -94,7 +97,7 @@ class ProxyClient {
 		}
 
 		$response = wp_remote_post(
-			TierConfig::get_proxy_url() . '/v1/chat',
+			TierConfig::get_proxy_url() . $request['path'],
 			[
 				'headers' => self::request_headers( $request['token'] ),
 				'body'    => $request['body'],
@@ -112,12 +115,12 @@ class ProxyClient {
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		$body = json_decode( wp_remote_retrieve_body( $response ), true ) ?? [];
 
-		$failure = self::map_failure( $code, $body );
+		$failure = self::map_failure( $code, $body, $request['background'] );
 		if ( null !== $failure ) {
 			return $failure;
 		}
 
-		self::record_success( $body, $feature, $request['user_id'] );
+		self::record_success( $body, $feature, $request['user_id'], $request['background'] );
 
 		return $body;
 	}
@@ -153,6 +156,11 @@ class ProxyClient {
 	 * @return array<string, mixed>|WP_Error The `done` body, or a partial body after a stop.
 	 */
 	public static function chat_stream( array $messages, string $feature, array $options, string $provider, callable $on_event, ?StreamControl $control = null, ?callable $on_commit = null ): array|WP_Error {
+		// The background lane never streams.
+		if ( BackgroundScope::active() ) {
+			return self::background_unavailable();
+		}
+
 		$request = self::build_request( $messages, $feature, $options, $provider, true );
 		if ( $request instanceof WP_Error ) {
 			return $request;
@@ -260,7 +268,7 @@ class ProxyClient {
 	 * @param array<string, mixed>                        $options  See chat().
 	 * @param string                                      $provider Provider slug.
 	 * @param bool                                        $stream   Whether to add the `stream` field. Only chat_stream() passes true.
-	 * @return array{token: string, user_id: int, body: string, timeout: int}|WP_Error
+	 * @return array{token: string, user_id: int, body: string, timeout: int, path: string, background: bool}|WP_Error
 	 */
 	private static function build_request( array $messages, string $feature, array $options, string $provider, bool $stream ): array|WP_Error {
 		$token = SiteRegistration::get_site_token();
@@ -278,6 +286,14 @@ class ProxyClient {
 			// src/admin/components/Chat/ChatApp.jsx; site_unreachable is deliberately
 			// NOT in that set, so it surfaces immediately instead of being retried.
 			return SiteRegistration::get_unavailable_error();
+		}
+
+		// Inside a background run the call goes to the lane's own address, never to /v1/chat. That is the
+		// flag: an old Worker has no such address and answers 404, which spends nothing. And nothing is sent
+		// at all unless the Worker has said the lane is on.
+		$background = BackgroundScope::active();
+		if ( $background && ! ManagedCatalogue::background( TierManager::get_user_tier() ) ) {
+			return self::background_unavailable();
 		}
 
 		$payload = [
@@ -307,7 +323,11 @@ class ProxyClient {
 		if ( '' !== $surface && self::shares_usage_stats() ) {
 			$payload['surface'] = $surface;
 		}
-		if ( $stream ) {
+		if ( $background ) {
+			// The Worker takes the run as text and never reads a "background" field.
+			$payload['run_id'] = (string) BackgroundScope::run_id();
+		}
+		if ( $stream && ! $background ) {
 			$payload['stream'] = true;
 		}
 
@@ -317,12 +337,24 @@ class ProxyClient {
 		}
 
 		return [
-			'token'   => (string) $token,
-			'user_id' => get_current_user_id(),
-			'body'    => $body_json,
+			'token'      => (string) $token,
+			'user_id'    => get_current_user_id(),
+			'body'       => $body_json,
 			// A client-side setting: deliberately not part of the payload sent to the Worker.
-			'timeout' => HttpTimeout::resolve( (int) ( $options['timeout'] ?? 0 ), PLUME_HTTP_TIMEOUT ),
+			'timeout'    => HttpTimeout::resolve( (int) ( $options['timeout'] ?? 0 ), PLUME_HTTP_TIMEOUT ),
+			'path'       => $background ? '/v1/chat/background' : '/v1/chat',
+			'background' => $background,
 		];
+	}
+
+	/**
+	 * The error for a background call that cannot be made, with the plugin's own words.
+	 *
+	 * @param string $code Error code, one of the Worker's `background_*` codes.
+	 * @return WP_Error
+	 */
+	private static function background_unavailable( string $code = 'background_unavailable' ): WP_Error {
+		return new WP_Error( $code, __( 'Plume\'s background allowance could not be used just now.', 'plume' ) );
 	}
 
 	/**
@@ -346,14 +378,25 @@ class ProxyClient {
 	 *
 	 * Shared by chat() and chat_stream() so the two cannot drift.
 	 *
-	 * @param int                  $code HTTP status code.
-	 * @param array<string, mixed> $body Decoded JSON body ([] when it was not JSON).
+	 * @param int                  $code       HTTP status code.
+	 * @param array<string, mixed> $body       Decoded JSON body ([] when it was not JSON).
+	 * @param bool                 $background Whether the call was made to the background lane.
 	 * @return WP_Error|null Null for a 2xx status.
 	 */
-	private static function map_failure( int $code, array $body ): ?WP_Error {
+	private static function map_failure( int $code, array $body, bool $background = false ): ?WP_Error {
+		if ( $background ) {
+			$refusal = self::map_background_refusal( $code, $body );
+			if ( null !== $refusal ) {
+				return $refusal;
+			}
+		}
+
 		if ( 429 === $code ) {
 			// The Worker's site-wide total (#1107): a limit reached by another author shows here too.
-			UsageTracker::record_site_used( $body['used'] ?? null, $body['credits_month'] ?? null );
+			// Never from the background lane, whose figures are not the credits a person spends.
+			if ( ! $background ) {
+				UsageTracker::record_site_used( $body['used'] ?? null, $body['credits_month'] ?? null );
+			}
 			return new WP_Error( 'rate_limit_exceeded', __( 'Monthly usage limit reached.', 'plume' ) );
 		}
 
@@ -411,17 +454,47 @@ class ProxyClient {
 	}
 
 	/**
+	 * A refusal from the background lane, mapped on the Worker's `code` and never on its text.
+	 *
+	 * A 404 is a Worker that has no lane (an older one, after a rollback). A body code starting
+	 * `background_` is the lane's own refusal. Anything else returns null and takes the ordinary
+	 * mapping, so a plain outage keeps its usual wording.
+	 *
+	 * @param int                  $code HTTP status code.
+	 * @param array<string, mixed> $body Decoded JSON body.
+	 * @return WP_Error|null Null when the ordinary mapping should decide.
+	 */
+	private static function map_background_refusal( int $code, array $body ): ?WP_Error {
+		$worker_code = is_string( $body['code'] ?? null ) ? $body['code'] : '';
+		if ( 0 === strpos( $worker_code, 'background_' ) ) {
+			return self::background_unavailable( $worker_code );
+		}
+		if ( 404 === $code ) {
+			return self::background_unavailable();
+		}
+		return null;
+	}
+
+	/**
 	 * Record what a successful reply cost.
 	 *
-	 * @param array<string, mixed> $body    The reply body (JSON, or a stream's `done`).
-	 * @param string               $feature Feature tag.
-	 * @param int                  $user_id User the call is for.
+	 * @param array<string, mixed> $body       The reply body (JSON, or a stream's `done`).
+	 * @param string               $feature    Feature tag.
+	 * @param int                  $user_id    User the call is for.
+	 * @param bool                 $background Whether the call was made to the background lane.
 	 * @return void
 	 */
-	private static function record_success( array $body, string $feature, int $user_id ): void {
+	private static function record_success( array $body, string $feature, int $user_id, bool $background = false ): void {
 		// A call went through, so whatever refused the region before no longer does. One read
 		// on the usual path; a write only after a refusal.
 		RegionRefusal::clear_if_flagged();
+
+		// A background call spends from its own pool. Neither the per-user log nor the site-wide
+		// figure may ever see it, whatever the reply carries, or the credit meters would be wrong.
+		// The run counts `credits_charged` itself.
+		if ( $background ) {
+			return;
+		}
 
 		// Chat credits are logged once, as an accumulated sum across all agentic-loop
 		// iterations, by ChatRestController::send_message() after the loop completes

@@ -104,14 +104,26 @@ describe( 'WeeklyBriefingPanel', () => {
 		).toBe( false );
 	} );
 
-	it( 'hints about the managed route but never disables the switch from it', async () => {
+	it( 'tells a managed site the included service writes it, with no figure and no old warning', async () => {
 		await mount( state( { route: 'managed' } ) );
-		expect(
-			container.querySelector( '[data-status="info"]' ).textContent
-		).toContain( 'AI key of your own' );
+		const text = container.textContent;
+		expect( text ).toContain( 'small monthly allowance for background work' );
+		expect( text ).toContain( 'kept apart from your credits' );
+		expect( text ).not.toContain( 'billed to your own provider account' );
+		expect( text ).not.toContain( 'included credits are not used' );
+		expect( text ).not.toMatch( /\d+ credits/ );
+		expect( container.querySelector( '[data-status="info"]' ) ).toBeNull();
 		expect( container.querySelector( '[role="switch"]' ).disabled ).toBe(
 			false
 		);
+	} );
+
+	it( 'keeps the own provider wording off the managed route', async () => {
+		await mount( state( { route: 'own' } ) );
+		expect( container.textContent ).toContain(
+			'billed to your own provider account'
+		);
+		expect( container.textContent ).not.toContain( 'monthly allowance' );
 	} );
 
 	it( 'shows why it was switched off', async () => {

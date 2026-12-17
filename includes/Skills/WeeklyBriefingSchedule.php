@@ -199,7 +199,7 @@ final class WeeklyBriefingSchedule {
 			}
 		}
 
-		$run_id = $this->engine->start( WeeklyBriefing::SLUG, $settings['user_id'], 0, 'schedule', 'weekly', max( 0, $this->next_monday() - time() ) );
+		$run_id = $this->engine->start( WeeklyBriefing::SLUG, $settings['user_id'], WeeklyBriefing::RUN_BUDGET, 'schedule', 'weekly', max( 0, $this->next_monday() - time() ) );
 		if ( $run_id instanceof \WP_Error ) {
 			// Only a person who can no longer publish ends the briefing. A hiccup in the queue leaves the switch alone.
 			if ( 'forbidden' === $run_id->get_error_code() ) {
@@ -237,7 +237,7 @@ final class WeeklyBriefingSchedule {
 			return new \WP_Error( 'weekly_briefing_busy', \__( 'A briefing was only just started. Please wait a couple of minutes before starting another.', 'plume' ) );
 		}
 
-		return $this->engine->start( WeeklyBriefing::SLUG, $user_id, 0, 'now', 'manual' );
+		return $this->engine->start( WeeklyBriefing::SLUG, $user_id, WeeklyBriefing::RUN_BUDGET, 'now', 'manual' );
 	}
 
 	/**

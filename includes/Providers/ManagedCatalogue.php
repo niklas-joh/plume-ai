@@ -39,7 +39,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The `streaming` flag follows the same chain but fails closed: it is true only when the
  * Worker sends the boolean `true`. A missing key (old Worker), another type, a failed fetch,
  * an unregistered site, the pro_byok tier and a cache entry written before the flag existed
- * all read false.
+ * all read false. The `background` flag, which says whether the Worker's background lane is on,
+ * follows the same rule: only `background.lane` set to the boolean `true` counts.
  *
  * @since 2.1.0
  */
@@ -102,7 +103,8 @@ final class ManagedCatalogue {
 	 * @since 2.1.0
 	 * @param string $tier Tier slug.
 	 * @since 2.4.0 Carries `streaming`.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool}
+	 * @since NEXT_VERSION Carries `background`.
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool, background?: bool}
 	 */
 	public static function get( string $tier ): array {
 		if ( 'pro_byok' === $tier ) {
@@ -112,6 +114,7 @@ final class ManagedCatalogue {
 				'models'            => [],
 				'default_models'    => [],
 				'streaming'         => false,
+				'background'        => false,
 			];
 		}
 
@@ -146,6 +149,23 @@ final class ManagedCatalogue {
 	 */
 	public static function streaming( string $tier ): bool {
 		return true === ( self::get( $tier )['streaming'] ?? false );
+	}
+
+	/**
+	 * Whether the Worker's background lane is on for a tier.
+	 *
+	 * Fails closed like streaming(): true only when `/v1/config` reported `background.lane` as the
+	 * boolean `true`. A missing block (an older Worker), another type, a failed fetch, an
+	 * unregistered site, the pro_byok tier and a cache entry written before the flag existed all read
+	 * false. It is the first of two protections for a new plugin on an old Worker: nothing is sent
+	 * unless it is true, and the lane has its own address, which an old Worker answers with a 404.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tier Tier slug.
+	 * @return bool
+	 */
+	public static function background( string $tier ): bool {
+		return true === ( self::get( $tier )['background'] ?? false );
 	}
 
 	/**
@@ -204,7 +224,8 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 * @since 2.4.0 Carries `streaming`, always false.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool}
+	 * @since NEXT_VERSION Carries `background`, always false.
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool}
 	 */
 	private static function fallback(): array {
 		return [
@@ -212,6 +233,7 @@ final class ManagedCatalogue {
 			'models'            => [],
 			'default_models'    => [],
 			'streaming'         => false,
+			'background'        => false,
 		];
 	}
 
@@ -234,15 +256,17 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 * @since 2.4.0 Reads `streaming` strictly: only the boolean true counts.
+	 * @since NEXT_VERSION Reads `background.lane` strictly in the same way.
 	 * @param array<string, mixed>|null $body Decoded /v1/config body, or null on failure.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool}|null
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool}|null
 	 *         Null when the body is missing or `enabled_providers` is present but not a list.
 	 */
 	private static function parse( ?array $body ): ?array {
 		if ( null === $body ) {
 			return null;
 		}
-		$streaming = true === ( $body['streaming'] ?? false );
+		$streaming  = true === ( $body['streaming'] ?? false );
+		$background = is_array( $body['background'] ?? null ) && true === ( $body['background']['lane'] ?? false );
 
 		// An absent key means an old Worker (today's behaviour: every provider is routed);
 		// a present key of the wrong type is a broken body, not an old Worker.
@@ -252,6 +276,7 @@ final class ManagedCatalogue {
 				'models'            => [],
 				'default_models'    => self::sanitise_default_models( $body['default_models'] ?? null ),
 				'streaming'         => $streaming,
+				'background'        => $background,
 			];
 		}
 		if ( ! is_array( $body['enabled_providers'] ) ) {
@@ -270,6 +295,7 @@ final class ManagedCatalogue {
 			'models'            => self::sanitise_models( $body['models'] ?? null, $enabled ),
 			'default_models'    => self::sanitise_default_models( $body['default_models'] ?? null ),
 			'streaming'         => $streaming,
+			'background'        => $background,
 		];
 	}
 

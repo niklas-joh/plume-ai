@@ -14,6 +14,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Runs;
 
 use Plume\DB\Schema;
+use Plume\Runs\BackgroundScope;
 use Plume\Runs\RunContext;
 use Plume\Runs\RunEngine;
 use Plume\Runs\RunRetention;
@@ -115,6 +116,42 @@ class RunEngineTest extends IntegrationTestCase {
 			}
 		}
 		return (array) $this->store->get( $run_id );
+	}
+
+	/**
+	 * Every step runs inside the background scope for its own run, so a skill cannot forget the flag, and the scope
+	 * is gone afterwards, also when the step throws.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_step_runs_in_the_background_scope_and_it_ends_with_the_step(): void {
+		$seen = [];
+		$this->skill(
+			'scoped',
+			static function () use ( &$seen ): StepResult {
+				$seen[] = [ BackgroundScope::active(), BackgroundScope::run_id() ];
+				return StepResult::done( 'Done' );
+			}
+		);
+		$this->skill(
+			'throws',
+			static function () use ( &$seen ): StepResult {
+				$seen[] = [ BackgroundScope::active(), BackgroundScope::run_id() ];
+				throw new \RuntimeException( 'boom' );
+			}
+		);
+
+		$this->assertFalse( BackgroundScope::active() );
+		$first = $this->engine->start( 'scoped', self::$editor_user_id, 0 );
+		$this->engine->run_step( (int) $first );
+		$this->assertFalse( BackgroundScope::active() );
+
+		$second = $this->engine->start( 'throws', self::$editor_user_id, 0 );
+		$this->engine->run_step( (int) $second );
+		$this->assertFalse( BackgroundScope::active(), 'cleared in the finally, even when the step throws' );
+
+		$this->assertSame( [ [ true, (int) $first ], [ true, (int) $second ] ], $seen );
 	}
 
 	/**

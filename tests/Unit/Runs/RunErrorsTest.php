@@ -51,6 +51,11 @@ class RunErrorsTest extends TestCase {
 				'unexpected_charge' => 'unexpected_charge',
 				'proposal_refused'  => 'proposal_refused',
 				'queue_lost'        => 'queue_lost',
+				'background_budget_exhausted' => 'background_budget_exhausted',
+				'background_run_limit' => 'background_run_limit',
+				'background_runs_limit' => 'background_runs_limit',
+				'background_busy'   => 'background_busy',
+				'background_unavailable' => 'background_unavailable',
 			]
 		);
 	}
@@ -96,5 +101,17 @@ class RunErrorsTest extends TestCase {
 				$this->assertStringNotContainsString( "\u{2014}", $part );
 			}
 		}
+	}
+
+	public function test_the_background_sentences_name_no_amount_and_unexpected_charge_is_unchanged(): void {
+		foreach ( [ 'background_budget_exhausted', 'background_run_limit', 'background_runs_limit', 'background_busy', 'background_unavailable' ] as $code ) {
+			foreach ( RunErrors::describe( $code ) as $part ) {
+				$this->assertSame( 0, preg_match( '/\d/', $part ), $code . ' must not name a figure' );
+			}
+		}
+		$this->assertSame(
+			'The request was charged, which a background run should never be.',
+			RunErrors::describe( 'unexpected_charge' )['message']
+		);
 	}
 }

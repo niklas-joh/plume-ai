@@ -9,9 +9,10 @@ import { useWeeklyBriefing } from './useWeeklyBriefing';
  * The weekly briefing card at the top of Activity.
  *
  * Off by default. Switching it on asks the server whether the text would be written on an AI key of the
- * site's own or a provider connected in WordPress, and the server answers with a plain sentence when it would not.
- * The switch is never disabled from a guess: the site's route can change without anyone visiting this
- * screen, so the server decides, and the notice here is only a hint. There is no upgrade text on this card.
+ * site's own, a provider connected in WordPress or Plume's included service, and the server answers with a
+ * plain sentence when it cannot. The switch is never disabled from a guess: the site's route can change
+ * without anyone visiting this screen, so the server decides. There is no upgrade text on this card, and no
+ * figure: the included service is a small monthly allowance for background work, kept apart from credits.
  *
  * @param {Object}  props
  * @param {?Object} props.initial The state the page was given, or null (the card is then not shown).
@@ -37,6 +38,8 @@ export default function WeeklyBriefingPanel( { initial } ) {
 			'polite'
 		);
 	};
+
+	const managed = 'managed' === state.route;
 
 	let status = '';
 	if ( state.enabled && state.running ) {
@@ -67,10 +70,15 @@ export default function WeeklyBriefingPanel( { initial } ) {
 				) }
 			</p>
 			<p className="plume-weekly-briefing__disclosure">
-				{ __(
-					'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to your AI provider, then the title it chose to write the post. That is two requests a week, billed to your own provider account, and "Run it now" makes the same two.',
-					'plume'
-				) }
+				{ managed
+					? __(
+							'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to the Plume service, then the title it chose to write the post. That is two requests a week, paid from a small monthly allowance for background work that is kept apart from your credits, and "Run it now" makes the same two.',
+							'plume'
+						)
+					: __(
+							'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to your AI provider, then the title it chose to write the post. That is two requests a week, billed to your own provider account, and "Run it now" makes the same two.',
+							'plume'
+						) }
 			</p>
 			<ToggleControl
 				__nextHasNoMarginBottom
@@ -79,14 +87,6 @@ export default function WeeklyBriefingPanel( { initial } ) {
 				disabled={ busy }
 				onChange={ change }
 			/>
-			{ ! state.enabled && 'managed' === state.route && (
-				<Notice status="info" isDismissible={ false }>
-					{ __(
-						"This needs an AI key of your own, or a provider connected in WordPress. Plume's included credits are not used for background work yet.",
-						'plume'
-					) }
-				</Notice>
-			) }
 			{ ! state.enabled && state.offReason && (
 				<Notice status="warning" isDismissible={ false }>
 					{ state.offReason }

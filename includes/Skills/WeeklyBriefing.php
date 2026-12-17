@@ -15,6 +15,7 @@ use Plume\Content\ProviderFailure;
 use Plume\Content\SiteCalendar;
 use Plume\Modules\Generator\GeneratorModule;
 use Plume\Providers\CompletionRequest;
+use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
@@ -24,6 +25,7 @@ use Plume\Runs\RunStore;
 use Plume\Runs\StepHandler;
 use Plume\Runs\StepResult;
 use Plume\Settings\ProviderSettings;
+use Plume\Tiers\TierManager;
 use Plume\Tools\ToolPermissions;
 use Plume\Voice\SiteVoice;
 use Plume\Voice\VoiceInjector;
@@ -47,10 +49,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Nothing is scheduled or published here. The only write is a proposal that a person reads and approves.
  * The day is a fact this class computes, never something the model chooses.
  *
- * **Money.** The Worker has no background lane yet, so a managed credit cannot be capped or kept apart from
- * the credits a person spends by hand. The skill therefore runs only when text goes to the site's own key,
- * Ollama or a provider connected in WordPress, decided by key and never by plan, and decided again in every
- * step that calls a provider, because a connection can go between steps.
+ * **Money.** Text goes to the site's own key, Ollama or a provider connected in WordPress when it has one,
+ * and none of that costs Plume anything. A site with none of them is served by Plume's managed service
+ * through the Worker's background lane: a small monthly allowance kept apart from the credits a person
+ * spends by hand, with a limit for every run. The route is decided by key, never by plan, and again in every
+ * step that calls a provider, because a connection can go between steps. When the lane is not on, or the
+ * Worker is an old one, the week is skipped with a plain sentence and nothing is sent.
  *
  * @since NEXT_VERSION
  */
@@ -153,53 +157,94 @@ final class WeeklyBriefing implements StepHandler {
 	}
 
 	/**
-	 * Whether text would go to a place the site owner pays for, not to Plume's metered service.
+	 * Credits one run may spend from the Worker's background allowance.
 	 *
-	 * Decided by key, never by plan: a provider connected in WordPress, Ollama, or a provider the site has its own
-	 * key for. Everything else, including an own-key site that has no key for its default provider, would reach
-	 * the managed service.
+	 * The same figure as the Worker's per-run limit, pinned by a test, so a run stops here before the
+	 * Worker has to refuse it. A run on an own, Ollama or connected route spends none of it.
 	 *
 	 * @since NEXT_VERSION
-	 * @param ProviderInterface $provider The provider a request would use.
-	 * @return bool
 	 */
-	public function uses_site_key( ProviderInterface $provider ): bool {
-		$settings = $this->settings ??= new ProviderSettings();
-
-		return $provider instanceof WordPressAiProvider
-			|| 'ollama' === $provider->get_slug()
-			|| $settings->has_key( $provider->get_slug() );
-	}
+	public const RUN_BUDGET = 20;
 
 	/**
-	 * The text provider, when it is one the site owner pays for.
+	 * Decide where text would go, and whether the briefing may run on that route.
 	 *
-	 * Builds it the way a real request does, which can ask the WordPress AI Client whether it can write text.
-	 * So it belongs in a background step and in the request that switches the briefing on, never on a page load.
+	 * Builds the provider the way a real request does, which can ask the WordPress AI Client whether it can write
+	 * text. So it belongs in a background step and in the request that switches the briefing on, never on a page load.
+	 *
+	 * - Own route: a provider connected in WordPress, Ollama, or a provider the site has a key for. Plume is not paid.
+	 * - Managed route: Claude through the Plume service, which needs the Worker's background lane to be on.
+	 * - Anything else is skipped with a sentence: no provider, or a Pro site with its own keys and none for this
+	 *   provider (the Worker refuses it), or the lane is off.
 	 *
 	 * @since NEXT_VERSION
-	 * @return ProviderInterface|null Null when text would use Plume's own credits, or no provider can be built.
+	 * @return array{provider: ?ProviderInterface, managed: bool, skip: string} The provider and the route, or the sentence for a site that cannot run it.
 	 */
-	public function own_provider(): ?ProviderInterface {
-		$this->factory ??= new ProviderFactory( $this->settings ??= new ProviderSettings() );
+	public function resolve(): array {
+		$settings      = $this->settings ??= new ProviderSettings();
+		$this->factory ??= new ProviderFactory( $settings );
 
 		try {
 			$provider = $this->factory->make_default();
 		} catch ( ProviderException ) {
-			return null;
+			return [
+				'provider' => null,
+				'managed'  => false,
+				'skip'     => self::no_provider_message(),
+			];
 		}
 
-		return $this->uses_site_key( $provider ) ? $provider : null;
+		$slug = $provider->get_slug();
+		$tier = TierManager::get_user_tier();
+		if ( $this->factory->is_managed_route( $slug, $tier ) ) {
+			// The lane serves Claude only, and only when the Worker has said it is on. Nothing is sent otherwise.
+			if ( 'claude' !== $slug || ! ManagedCatalogue::background( $tier ) ) {
+				return [
+					'provider' => null,
+					'managed'  => false,
+					'skip'     => self::lane_unavailable_message(),
+				];
+			}
+			return [
+				'provider' => $provider,
+				'managed'  => true,
+				'skip'     => '',
+			];
+		}
+
+		if ( $provider instanceof WordPressAiProvider || 'ollama' === $slug || $settings->has_key( $slug ) ) {
+			return [
+				'provider' => $provider,
+				'managed'  => false,
+				'skip'     => '',
+			];
+		}
+
+		return [
+			'provider' => null,
+			'managed'  => false,
+			'skip'     => self::no_provider_message(),
+		];
 	}
 
 	/**
-	 * The sentence for a site that has no provider the skill may use.
+	 * The sentence for a site that has no provider the skill can use.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string
 	 */
 	public static function no_provider_message(): string {
-		return \__( 'The weekly briefing needs an AI key of your own, or a provider connected in WordPress. Plume\'s included credits are not used for background work yet.', 'plume' );
+		return \__( 'The weekly briefing needs an AI key of your own for the provider this site uses, Ollama, or a provider connected in WordPress.', 'plume' );
+	}
+
+	/**
+	 * The sentence for a site that would use Plume's included service, when that cannot be used for background work.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function lane_unavailable_message(): string {
+		return \__( 'Plume\'s included service is not available for background work on this site right now, so no post was proposed. It tries again next week. You can also add an AI key of your own or connect a provider in WordPress.', 'plume' );
 	}
 
 	/**
@@ -226,8 +271,9 @@ final class WeeklyBriefing implements StepHandler {
 		if ( ToolPermissions::publishing_is_off( 'future' ) ) {
 			return StepResult::done( $line . ' ' . \__( 'Scheduling posts is switched off in the Plume settings, so no post was proposed.', 'plume' ) );
 		}
-		if ( null === $this->own_provider() ) {
-			return StepResult::done( $line . ' ' . self::no_provider_message() );
+		$route = $this->resolve();
+		if ( null === $route['provider'] ) {
+			return StepResult::done( $line . ' ' . $route['skip'] );
 		}
 
 		$from = ( new \DateTimeImmutable( 'now', \wp_timezone() ) )->modify( '+' . self::DAYS_AHEAD . ' days' )->format( 'Y-m-d' );
@@ -255,9 +301,10 @@ final class WeeklyBriefing implements StepHandler {
 	private function idea( RunContext $context ): StepResult {
 		$state    = $context->state();
 		$day      = (string) ( $state['day'] ?? '' );
-		$provider = $this->own_provider();
+		$route    = $this->resolve();
+		$provider = $route['provider'];
 		if ( null === $provider ) {
-			return StepResult::done( (string) ( $state['line'] ?? '' ) . ' ' . self::no_provider_message() );
+			return StepResult::done( (string) ( $state['line'] ?? '' ) . ' ' . $route['skip'] );
 		}
 
 		$voice = ( new VoiceInjector() )->build_system_prompt( 'Post ideas for a publishing calendar', $context->user_id() );
@@ -275,10 +322,13 @@ final class WeeklyBriefing implements StepHandler {
 		}
 
 		if ( $result['credits'] > 0 ) {
-			// Spent on a route that was meant to cost Plume nothing. Stop before the dearer call.
 			$context->charge( $result['credits'] );
-			( $this->schedule ??= new WeeklyBriefingSchedule() )->stop_after_charge( $context->run_id() );
-			return StepResult::fail( 'unexpected_charge' );
+			if ( ! $route['managed'] ) {
+				// Spent on a route that was meant to cost Plume nothing. Stop before the dearer call.
+				( $this->schedule ??= new WeeklyBriefingSchedule() )->stop_after_charge( $context->run_id() );
+				return StepResult::fail( 'unexpected_charge' );
+			}
+			// On Plume's included service a charge is the normal case. The run's limit and the Worker's allowance cap it.
 		}
 		if ( [] === $result['ideas'] ) {
 			return StepResult::fail( 'idea_unreadable' );
@@ -308,9 +358,10 @@ final class WeeklyBriefing implements StepHandler {
 		$day      = (string) ( $state['day'] ?? '' );
 		$title    = (string) ( $state['title'] ?? '' );
 		$reason   = (string) ( $state['reason'] ?? '' );
-		$provider = $this->own_provider();
+		$route    = $this->resolve();
+		$provider = $route['provider'];
 		if ( null === $provider ) {
-			return StepResult::done( $line . ' ' . self::no_provider_message() );
+			return StepResult::done( $line . ' ' . $route['skip'] );
 		}
 
 		$voice = SiteVoice::get();
@@ -341,9 +392,14 @@ final class WeeklyBriefing implements StepHandler {
 		}
 
 		// A charge after the post is written is reported, but the paid post is still saved below.
-		$charged = $response->credits_charged;
+		// A charge on a route that should cost Plume nothing switches the briefing off. On Plume's included
+		// service it is the normal case and is only counted.
+		$charged    = $response->credits_charged;
+		$unexpected = $charged > 0 && ! $route['managed'];
 		if ( $charged > 0 ) {
 			$context->charge( $charged );
+		}
+		if ( $unexpected ) {
 			// Never a second week of it: the switch goes off and what is queued is cancelled.
 			( $this->schedule ??= new WeeklyBriefingSchedule() )->stop_after_charge( $context->run_id() );
 		}
@@ -381,7 +437,7 @@ final class WeeklyBriefing implements StepHandler {
 			$when
 		);
 
-		if ( $charged > 0 ) {
+		if ( $unexpected ) {
 			$text .= ' ' . \__( 'The weekly briefing was switched off because your AI provider reported a charge.', 'plume' );
 		}
 

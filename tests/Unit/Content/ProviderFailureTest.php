@@ -64,4 +64,28 @@ class ProviderFailureTest extends TestCase {
 		$this->assertSame( 500, $other[2] );
 		$this->assertStringNotContainsString( 'boom', $other[0], 'An unexpected error never shows its text.' );
 	}
+
+	/**
+	 * @dataProvider lane_codes
+	 * @param string $code   The lane's code.
+	 * @param int    $status Status the failure is described with.
+	 */
+	public function test_describe_passes_the_background_lane_codes_on( string $code, int $status ): void {
+		$e = new ProviderException( 'Plume text', 'claude', 0, [], null, $code );
+
+		$this->assertSame( [ 'Plume text', $code, $status ], ProviderFailure::describe( $e ) );
+	}
+
+	/**
+	 * @return array<string, array{string, int}>
+	 */
+	public static function lane_codes(): array {
+		return [
+			'allowance used up' => [ 'background_budget_exhausted', 429 ],
+			'run limit'         => [ 'background_run_limit', 429 ],
+			'runs limit'        => [ 'background_runs_limit', 429 ],
+			'busy'              => [ 'background_busy', 503 ],
+			'unavailable'       => [ 'background_unavailable', 503 ],
+		];
+	}
 }

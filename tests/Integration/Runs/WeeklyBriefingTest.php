@@ -13,6 +13,9 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Runs;
 
 use Plume\DB\Schema;
+use Plume\Providers\ManagedCatalogue;
+use Plume\Proxy\SiteRegistration;
+use Plume\Runs\BackgroundScope;
 use Plume\Runs\ProposalApplier;
 use Plume\Runs\RunEngine;
 use Plume\Runs\RunStore;
@@ -20,6 +23,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Skills\WeeklyBriefing;
 use Plume\Skills\WeeklyBriefingSchedule;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tiers\UsageTracker;
 use Plume\Tools\ToolPermissions;
 
 /**
@@ -104,6 +108,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		delete_option( ToolPermissions::OPTION );
 		delete_option( 'plume_inbox_used' );
 		delete_option( WeeklyBriefingSchedule::LOCK_OPTION );
+		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
 		remove_all_filters( 'plume_background_run_handlers' );
 		parent::tear_down();
 	}
@@ -158,7 +163,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$run = $this->store->get( $ids[0] );
 		$this->assertSame( 'weekly', $run['trigger_ref'] );
 		$this->assertSame( $this->admin, $run['user_id'] );
-		$this->assertSame( 0, $run['budget'] );
+		$this->assertSame( WeeklyBriefing::RUN_BUDGET, $run['budget'] );
 		$this->assertEqualsWithDelta( $this->schedule->next_monday(), as_next_scheduled_action( RunEngine::STEP_HOOK, [ $ids[0] ], RunEngine::GROUP ), 5 );
 	}
 
@@ -246,7 +251,8 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A provider with no key of its own would reach Plume's credits: nothing is called, nothing proposed, the chain goes on.
+	 * A provider with no key of its own would go through Plume's service, which has no background lane here (no Worker
+	 * has said so): nothing is called, nothing proposed, the chain goes on.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -259,10 +265,205 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$run = $this->finish( $first );
 
 		$this->assertSame( 'done', $run['status'] );
-		$this->assertStringContainsString( WeeklyBriefing::no_provider_message(), $run['summary'] );
+		$this->assertStringContainsString( WeeklyBriefing::lane_unavailable_message(), $run['summary'] );
 		$this->assertSame( [], $this->text_factory->provider->calls );
 		$this->assertCount( 0, $this->store->proposals( $first ) );
 		$this->assertCount( 1, $this->upcoming(), 'a skipped week does not end the chain' );
+	}
+
+	/**
+	 * Make the cached catalogue say the Worker's background lane is on, as `/v1/config` does.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	private function lane_on(): void {
+		set_transient(
+			ManagedCatalogue::TRANSIENT_PREFIX . 'free',
+			[
+				'enabled_providers' => [ 'claude' ],
+				'models'            => [],
+				'default_models'    => [],
+				'streaming'         => false,
+				'background'        => true,
+			],
+			HOUR_IN_SECONDS
+		);
+	}
+
+	/**
+	 * A site with no key runs on Plume's service when the lane is on: every call is inside the run's scope, every
+	 * charge is counted and never switches the briefing off, and one proposal is saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_managed_site_runs_the_briefing_on_the_lane_and_a_charge_is_normal(): void {
+		$this->lane_on();
+		$this->schedule->enable( $this->admin );
+		$claude          = new FakeTextProvider( 'claude' );
+		$claude->credits = 3;
+		$this->text_factory->provider = $claude;
+		$first = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+
+		$this->assertSame( 'done', $run['status'] );
+		$this->assertSame( 6, $run['spent'], 'both calls are counted against the run' );
+		$this->assertSame( [ 'chat', 'generator' ], $claude->calls );
+		$this->assertSame( [ $first, $first ], $claude->scope, 'every call ran inside the run scope' );
+		$this->assertFalse( BackgroundScope::active(), 'and the scope ended with the step' );
+		$this->assertStringContainsString( 'Proposed "Winter gardening tips" for ', $run['summary'] );
+		$this->assertStringNotContainsString( 'switched off', $run['summary'] );
+		$this->assertTrue( $this->schedule->enabled(), 'a managed charge never switches the briefing off' );
+		$this->assertCount( 1, $this->store->proposals( $first ) );
+		$this->assertCount( 1, $this->upcoming() );
+	}
+
+	/**
+	 * The allowance being used up ends the run with the Worker's code and proposes nothing. Next Monday is still queued.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_used_up_allowance_fails_the_run_with_its_code_and_proposes_nothing(): void {
+		$this->lane_on();
+		$this->schedule->enable( $this->admin );
+		$claude             = new FakeTextProvider( 'claude' );
+		$claude->mode       = 'error';
+		$claude->error_code = 'background_budget_exhausted';
+		$this->text_factory->provider = $claude;
+		$first = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+
+		$this->assertSame( 'failed', $run['status'] );
+		$this->assertSame( 'background_budget_exhausted', $run['error_code'] );
+		$this->assertCount( 0, $this->store->proposals( $first ) );
+		$this->assertTrue( $this->schedule->enabled() );
+		$this->assertCount( 1, $this->upcoming(), 'it tries again next Monday' );
+	}
+
+	/**
+	 * A charge on a connected or own route is still a surprise: the old rule stays for them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_charge_on_an_own_route_still_switches_the_briefing_off(): void {
+		$this->schedule->enable( $this->admin );
+		$this->provider->credits   = 2;
+		$this->provider->charge_on = 'generator';
+		$first                     = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+
+		$this->assertStringContainsString( 'switched off because your AI provider reported a charge', $run['summary'] );
+		$this->assertFalse( $this->schedule->enabled() );
+	}
+
+	/**
+	 * The real path: the Claude provider with no key calls the lane's address, sends the run number, spends from the
+	 * run, and leaves the credit meters a person reads exactly as they were, whatever the reply carries.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_real_managed_path_posts_to_the_lane_and_leaves_the_meters_alone(): void {
+		$this->lane_on();
+		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
+		update_option( 'plume_default_provider', 'claude' );
+		$sent = [];
+		$mock = function ( $pre, $args, $url ) use ( &$sent ) {
+			if ( ! str_contains( (string) $url, '/v1/chat/background' ) ) {
+				return $pre;
+			}
+			$body   = json_decode( (string) $args['body'], true );
+			$sent[] = [ $url, $body ];
+			$text   = 'generator' === $body['feature'] ? "## Start with the soil\n\nWrite about soil." : '';
+			if ( 'chat' === $body['feature'] ) {
+				preg_match( '/\d{4}-\d{2}-\d{2}/', (string) ( $body['messages'][0]['content'] ?? '' ), $day );
+				$text = (string) wp_json_encode( [ [ 'date' => $day[0] ?? '', 'title' => 'Winter gardening tips', 'category' => '', 'reason' => 'Fits.' ] ] );
+			}
+			return [
+				'headers'  => [],
+				'body'     => (string) wp_json_encode(
+					[
+						'content'         => $text,
+						'model'           => 'claude-sonnet-4-6',
+						'usage'           => [ 'input_tokens' => 10, 'output_tokens' => 10 ],
+						'credits_charged' => 4,
+						'credits_used'    => 999,
+						'credits_month'   => gmdate( 'Y-m' ),
+					]
+				),
+				'response' => [ 'code' => 200, 'message' => 'OK' ],
+				'cookies'  => [],
+				'filename' => null,
+			];
+		};
+		add_filter( 'pre_http_request', $mock, 10, 3 );
+		$skill = new WeeklyBriefing( new \Plume\Providers\ProviderFactory( new ProviderSettings() ), new ProviderSettings(), $this->store, $this->schedule );
+		remove_all_filters( 'plume_background_run_handlers' );
+		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => [ WeeklyBriefing::SLUG => $skill ] + $handlers );
+		$this->schedule->enable( $this->admin );
+		$first = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+		remove_filter( 'pre_http_request', $mock, 10 );
+
+		$this->assertSame( 'done', $run['status'], (string) $run['summary'] );
+		$this->assertCount( 2, $sent, 'exactly two calls, both to the lane' );
+		foreach ( $sent as [ $url, $body ] ) {
+			$this->assertStringEndsWith( '/v1/chat/background', (string) $url );
+			$this->assertSame( (string) $first, $body['run_id'] );
+			$this->assertArrayNotHasKey( 'stream', $body );
+		}
+		$this->assertSame( 8, $run['spent'] );
+		$this->assertSame( [], get_option( UsageTracker::SITE_USED_OPTION, [] ), 'the site-wide credit figure was never written' );
+		$this->assertCount( 1, $this->store->proposals( $first ) );
+		delete_option( SiteRegistration::OPTION_TOKEN );
+		delete_option( 'plume_default_provider' );
+	}
+
+	/**
+	 * An old Worker (a 404 from the lane address) spends nothing and fails the run safely.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_old_worker_fails_safe_with_no_spend(): void {
+		$this->lane_on();
+		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
+		update_option( 'plume_default_provider', 'claude' );
+		$mock = static function ( $pre, $args, $url ) {
+			if ( ! str_contains( (string) $url, '/v1/chat' ) ) {
+				return $pre;
+			}
+			return [
+				'headers'  => [],
+				'body'     => '{"error":"Not found"}',
+				'response' => [ 'code' => 404, 'message' => 'Not Found' ],
+				'cookies'  => [],
+				'filename' => null,
+			];
+		};
+		add_filter( 'pre_http_request', $mock, 10, 3 );
+		$skill = new WeeklyBriefing( new \Plume\Providers\ProviderFactory( new ProviderSettings() ), new ProviderSettings(), $this->store, $this->schedule );
+		remove_all_filters( 'plume_background_run_handlers' );
+		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => [ WeeklyBriefing::SLUG => $skill ] + $handlers );
+		$this->schedule->enable( $this->admin );
+		$first = $this->upcoming()[0];
+
+		$run = $this->finish( $first );
+		remove_filter( 'pre_http_request', $mock, 10 );
+
+		$this->assertSame( 'failed', $run['status'] );
+		$this->assertSame( 'background_unavailable', $run['error_code'] );
+		$this->assertSame( 0, $run['spent'] );
+		$this->assertCount( 0, $this->store->proposals( $first ) );
+		delete_option( SiteRegistration::OPTION_TOKEN );
+		delete_option( 'plume_default_provider' );
 	}
 
 	/**

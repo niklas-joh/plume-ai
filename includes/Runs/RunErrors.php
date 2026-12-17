@@ -109,6 +109,26 @@ final class RunErrors {
 				\__( 'The request was charged, which a background run should never be.', 'plume' ),
 				\__( 'It stopped. Nothing was proposed.', 'plume' )
 			),
+			'background_budget_exhausted' => self::pair(
+				\__( 'Plume\'s monthly allowance for background work is used up.', 'plume' ),
+				\__( 'It starts again at the beginning of next month. Your own credits for chat and writing are untouched, and the briefing tries again next week.', 'plume' )
+			),
+			'background_run_limit'        => self::pair(
+				\__( 'This run used up its limit and stopped.', 'plume' ),
+				\__( 'Anything it prepared is under Needs your review.', 'plume' )
+			),
+			'background_runs_limit'       => self::pair(
+				\__( 'There were too many background runs this month.', 'plume' ),
+				\__( 'Try again next month.', 'plume' )
+			),
+			'background_busy'             => self::pair(
+				\__( 'Another background request was still running.', 'plume' ),
+				\__( 'Try again in a few minutes.', 'plume' )
+			),
+			'background_unavailable'      => self::pair(
+				\__( 'Background work with Plume\'s included service is not available on this site right now.', 'plume' ),
+				\__( 'Try again later, or use an AI key of your own or a provider connected in WordPress.', 'plume' )
+			),
 			'proposal_refused'    => self::pair(
 				\__( 'The post could not be saved for your review.', 'plume' ),
 				\__( 'Check that you may publish posts and that scheduling is switched on in the Plume settings.', 'plume' )

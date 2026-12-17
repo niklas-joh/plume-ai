@@ -103,8 +103,8 @@ final class WeeklyBriefingRestController {
 	/**
 	 * Switch the briefing on or off.
 	 *
-	 * Switching on asks the real question, whether the text would be written on an AI key of the site's own or a
-	 * provider connected in WordPress, which can cost one round trip to that provider. It is a person's own
+	 * Switching on asks the real question, whether the text would be written on an AI key of the site's own, a
+	 * provider connected in WordPress or Plume's included service, which can cost one round trip to that provider. It is a person's own
 	 * action, so that is fine here, and not on the page load.
 	 *
 	 * @since NEXT_VERSION
@@ -119,8 +119,9 @@ final class WeeklyBriefingRestController {
 			return new WP_REST_Response( $schedule->state(), 200 );
 		}
 
-		if ( null === ( new WeeklyBriefing() )->own_provider() ) {
-			return self::error_response( WeeklyBriefing::no_provider_message(), 'weekly_briefing_no_provider', 422 );
+		$route = ( new WeeklyBriefing() )->resolve();
+		if ( null === $route['provider'] ) {
+			return self::error_response( $route['skip'], 'weekly_briefing_no_provider', 422 );
 		}
 
 		$enabled = $schedule->enable( \get_current_user_id() );

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { getErrorMessage } from '../shared/errors';
 import Preview from './Preview';
+import { usedText } from './activityText';
 
 /**
  * The full proposal, beside the list: what would change, why the run proposed it and what it cost.
@@ -80,17 +81,7 @@ export default function ReviewPanel( {
 					<p className="plume-inbox__meta-line">
 						{ item.run.skill }
 						{ item.run.spent > 0 &&
-							' · ' +
-								sprintf(
-									/* translators: %d: credits the task spent. */
-									_n(
-										'%d credit used',
-										'%d credits used',
-										item.run.spent,
-										'plume'
-									),
-									item.run.spent
-								) }
+							' · ' + usedText( item.run.spent ) }
 					</p>
 					{ item.reason && (
 						<p>

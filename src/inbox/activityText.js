@@ -1,4 +1,4 @@
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { dateI18n, getSettings } from '@wordpress/date';
 
 /**
@@ -43,22 +43,6 @@ export function runsOnText( iso ) {
 }
 
 /**
- * The most credits an upcoming run may spend.
- *
- * A limit of zero is a limit, not "no limit": the run stops as soon as it spends anything.
- *
- * @param {number} budget The run's credit limit.
- * @return {string} "Credit limit: 20". It says what the limit is and promises nothing about what the run spends.
- */
-export function limitText( budget ) {
-	return sprintf(
-		/* translators: %d: the credit limit set for the run. */
-		__( 'Credit limit: %d', 'plume' ),
-		budget
-	);
-}
-
-/**
  * Where a run that is under way has got to.
  *
  * @param {{status: string, steps: number}} run A run from the activity route.
@@ -83,41 +67,27 @@ export function stepText( run ) {
 }
 
 /**
- * Credits a run that is under way has spent, against its limit.
+ * What a run that is under way has used.
  *
- * @param {{spent: number, budget: number}} run A run from the activity route.
- * @return {string} "7 of 20 credits", or "7 credits used" when the run has no credit limit.
+ * Never a figure. A run spends from Plume's allowance for background work, which is kept apart from
+ * the credits a person spends by hand, so a number here would sit next to the wrong meter.
+ *
+ * @param {{spent: number}} run A run from the activity route.
+ * @return {string} "No credits used", or a sentence naming the background allowance.
  */
 export function creditsText( run ) {
-	if ( 0 === run.budget ) {
-		return usedText( run.spent );
-	}
-	return sprintf(
-		/* translators: 1: credits spent so far, 2: the run's credit limit. */
-		_n(
-			'%1$d of %2$d credit',
-			'%1$d of %2$d credits',
-			run.budget,
-			'plume'
-		),
-		run.spent,
-		run.budget
-	);
+	return usedText( run.spent );
 }
 
 /**
- * Credits a finished run used.
+ * What a finished run used.
  *
- * @param {number} spent Credits spent.
- * @return {string} "7 credits used" or "No credits used".
+ * @param {number} spent Credits the run reported as spent.
+ * @return {string} "No credits used", or a sentence naming the background allowance. Never a figure.
  */
 export function usedText( spent ) {
 	if ( 0 === spent ) {
 		return __( 'No credits used', 'plume' );
 	}
-	return sprintf(
-		/* translators: %d: credits the run used. */
-		_n( '%d credit used', '%d credits used', spent, 'plume' ),
-		spent
-	);
+	return __( "Used Plume's background allowance", 'plume' );
 }

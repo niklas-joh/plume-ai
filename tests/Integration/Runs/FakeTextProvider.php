@@ -15,6 +15,7 @@ use Plume\Providers\GeneratedImage;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
 use Plume\Providers\StreamControl;
+use Plume\Runs\BackgroundScope;
 
 /**
  * Answers the calendar idea prompt with one idea and every other prompt with a short Markdown post.
@@ -52,6 +53,20 @@ class FakeTextProvider implements ProviderInterface {
 	public string $mode = 'ok';
 
 	/**
+	 * The code a call throws when the mode is `error`, for example a refusal from the background lane.
+	 *
+	 * @var string
+	 */
+	public string $error_code = '';
+
+	/**
+	 * The run id the background scope held at each call, 0 when it was off.
+	 *
+	 * @var int[]
+	 */
+	public array $scope = [];
+
+	/**
 	 * Build the provider.
 	 *
 	 * @since NEXT_VERSION
@@ -70,6 +85,10 @@ class FakeTextProvider implements ProviderInterface {
 	public function complete( CompletionRequest $request ): CompletionResponse {
 		$feature       = (string) ( $request->metadata['feature'] ?? '' );
 		$this->calls[] = $feature;
+		$this->scope[] = BackgroundScope::run_id();
+		if ( 'error' === $this->mode ) {
+			throw new ProviderException( 'Refused', $this->slug, 0, [], null, $this->error_code );
+		}
 		$credits       = ( '' === $this->charge_on || $feature === $this->charge_on ) ? $this->credits : 0;
 		if ( 'rate_limit' === $this->mode ) {
 			throw new ProviderException( 'Slow down', $this->slug, 429, [], null, 'rate_limit_exceeded' );

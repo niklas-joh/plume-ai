@@ -205,11 +205,14 @@ final class RunEngine {
 		$context  = new RunContext( $run, $this->store );
 		$previous = \get_current_user_id();
 		\wp_set_current_user( $run['user_id'] );
+		// Every managed request in the step goes to the Worker's background lane, whatever the skill does.
+		BackgroundScope::enter( (int) $run['id'] );
 		try {
 			$result = $handler->step( $context );
 		} catch ( \Throwable ) {
 			$result = StepResult::fail( 'step_exception' );
 		} finally {
+			BackgroundScope::leave();
 			\wp_set_current_user( $previous );
 		}
 

@@ -242,13 +242,25 @@ internal: `ci`, `docs` and so on), but names it in a warning and at the top of t
 PR, so you see the gap where you can act on it. To fix one, edit the description of the PR on
 GitHub, even after it has merged, then run **Release summary** with "redraft" ticked.
 
-A line can say which plugin page it is for: `Changelog (free):`, `Changelog (pro):` or
-`Changelog (both):` (see "Which readme" in `.claude/CLAUDE.md`). Without a tag the files the PR
-changes decide: only Plume Pro files means Plume Pro, anything else means Plume AI, and a PR that
-changes files from both plugins must tag its lines. The `Changelog target` job in `pr-title.yml`
-checks this on every PR and fails only for a tag it cannot read or an untagged line on a PR that
-changes both plugins. A line with no usable tag at release time is treated as untagged, with a
-warning in the run.
+Three signals decide which plugin page a note goes to, in this order (see "Which readme" in
+`.claude/CLAUDE.md`):
+
+1. A tag on the line, `Changelog (free):`, `Changelog (pro):` or `Changelog (both):`. It is an optional
+   override for the mixed case and always wins.
+2. The PR's `Plan:` line: `free` goes to Plume AI, `pro` to Plume Pro, `both` to both pages and `internal` to
+   neither, so an internal PR publishes nothing. The line sits in the `## Plan and social` section that the
+   PR template change adds. The Plan also decides where the plain PR title goes for a `feat`, `fix` or `perf`
+   PR that has no Changelog line.
+3. The files the PR changes, only when there is no Plan line (or it is blank, invalid, or on a PR merged
+   before it existed): only Plume Pro files means Plume Pro, anything else means Plume AI, and a PR that
+   changes files from both plugins must have a Plan or a tag.
+
+The `Changelog target` job in `pr-title.yml` checks this on every PR. It fails for a tag or a `Plan:` value
+it cannot read, and for an untagged line on a PR with no Plan that changes both plugins. It warns, and does
+not fail, for `Plan: internal` with a filled Changelog line and for `Plan: free` on a PR that changes Plume
+Pro files. A missing Plan line is not an error. The step summary says where each note goes and which signal
+decided it. A line with no usable tag, or a Plan that cannot be read, at release time is treated as absent,
+with a warning in the run.
 
 To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
@@ -263,8 +275,8 @@ and are synced on every deploy.
 release `bin/readme-changelog-pro.mjs` adds an entry for that version, built from the PRs merged since the
 previous release tag (passed in by semantic-release as `lastRelease.gitTag`). It takes the `Changelog (pro):`
 and `Changelog (both):` lines of a PR of any type, so a `chore(pro)` PR counts, plus untagged lines on a PR
-that changes only Plume Pro files. A `feat`, `fix` or `perf` PR that changes only Plume Pro files and has no
-line contributes its plain title. The entry is a version line and bold `New features`, `Bug fixes` and
+whose Plan is `pro` or `both` (or, with no Plan, that changes only Plume Pro files). A `feat`, `fix` or `perf`
+PR with no line contributes its plain title under the same rule. The entry is a version line and bold `New features`, `Bug fixes` and
 `Performance` headings with plain bullets: no release date, no areas and no `New` or `Fix` labels.
 
 - A release with no Plume Pro notes adds nothing to the Plume Pro readme, so its top entry stays at the older
@@ -275,6 +287,8 @@ line contributes its plain title. The entry is a version line and bold `New feat
 - The step never fails a release. A GitHub problem, a missing tag or any other error is a warning in the
   release log and leaves the file as it is.
 - The Thursday release summary still drafts `readme.txt` only, and leaves `Changelog (pro):` lines out of it.
+  It cannot see the Plan line yet, so it does not use it; Plan based routing for the summary comes in a later
+  change.
   The Merge Gate's hold after a summary is tied to `readme.txt` as well.
 
 ### Manual deploy / testing

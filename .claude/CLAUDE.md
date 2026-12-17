@@ -147,15 +147,29 @@ Examples (before, then after):
 
 Changes site owners will not notice (refactors, tests, internal tooling) get `Changelog: none`.
 
-**Which readme.** A line goes to the Plume AI page (`readme.txt`), the Plume Pro page (`plume-pro/readme.txt`)
-or both. Say which with a tag: `Changelog (free): ...`, `Changelog (pro): ...` or `Changelog (both): ...`
-(any case; `Changelog: none` takes no tag). A line with no tag goes to Plume AI, unless the PR changes only
-files that ship in Plume Pro (`plume-pro/includes`, `assets`, `src`, `languages` and `plume-pro.php`), and then
-it goes to Plume Pro. A PR that changes files from both plugins must tag its lines, and the `Changelog target`
-check in `pr-title.yml` fails without a tag. Write `(both)` for a free feature that Plume Pro sites also get,
-and `(pro)` for a free-plugin change that only feeds a Pro feature. Plume Pro lines are read from a PR of any
-type, so a `chore(pro)` PR that changes what Plume Pro gives still needs a `Changelog (pro):` line. The Plume AI
-page reads only `feat`, `fix` and `perf` PRs. The check warns, and does not fail, for a missing line.
+**Which readme.** A note goes to the Plume AI page (`readme.txt`), the Plume Pro page (`plume-pro/readme.txt`),
+both, or neither. Three signals decide, in this order:
+
+1. **A tag on the line**, an optional override for a PR that mixes plugins: `Changelog (free): ...`,
+   `Changelog (pro): ...` or `Changelog (both): ...` (any case; `Changelog: none` takes no tag).
+2. **The PR's `Plan:` line**, which the `## Plan and social` section of the PR template adds (a separate
+   template change; until it lands a PR may still write the line by hand). Its value is exactly one of `free`
+   (Plume AI), `pro` (Plume Pro), `both` (both pages) or `internal` (neither: nothing a site owner would notice,
+   so the note is not published). The Plan also decides where the plain PR title goes when a `feat`, `fix` or
+   `perf` PR has no Changelog line.
+3. **The changed files**, only for a PR with no Plan line, a blank one or one merged before it existed: a line
+   with no tag goes to Plume AI, unless the PR changes only files that ship in Plume Pro (`plume-pro/includes`,
+   `assets`, `src`, `languages` and `plume-pro.php`), and then it goes to Plume Pro. A PR with no Plan that changes
+   files from both plugins is ambiguous: it needs a Plan or a tagged line, and the `Changelog target` check in
+   `pr-title.yml` fails without one.
+
+Set the Plan to `both` for a free feature that Plume Pro sites also get, and tag a single line `(pro)` for a
+free-plugin change that only feeds a Pro feature while the rest of the PR is free. Plume Pro lines are read from
+a PR of any type, so a `chore(pro)` PR that changes what Plume Pro gives still needs a Changelog line, either
+`Changelog (pro):` or a `Plan: pro` with a plain `Changelog:` line. The Plume AI page reads only `feat`, `fix`
+and `perf` PRs. The check fails for a `Plan:` value that is not one of the four, and warns, without failing, for
+a missing line, for `Plan: internal` with a filled line, and for `Plan: free` on a PR that changes Plume Pro
+files. A missing Plan line is not an error.
 
 ### PR flow: draft, checks, ready, checks, merge
 

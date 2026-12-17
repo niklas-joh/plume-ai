@@ -1,0 +1,5 @@
+# A Clearer Introduction
+
+Here is a tighter version of your introduction. It opens with the reader's problem, names the benefit in the first sentence, and removes the repeated phrases that slowed the original down.
+
+Readers who have struggled with slow pages will recognise the problem at once, and the rest of the post shows how to fix it in an afternoon without touching any code.

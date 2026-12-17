@@ -1,0 +1,11 @@
+# Why Site Speed Matters for Your Visitors
+
+A slow page costs you readers before they have read a single word. Most people decide within a few seconds whether to stay, and a page that hesitates gives them a reason to leave. Speed is the quiet part of every good first impression, and worth getting right.
+
+Search engines notice as well. Faster pages are easier to crawl and tend to hold visitors for longer, which supports your rankings over time. A small improvement in loading time often does more for traffic than another round of keyword tweaks.
+
+The good news is that the biggest gains are usually simple. Compress your images, remove plugins you no longer use, and choose hosting that matches the size of your audience. Test the result on a real phone, because that is where most of your readers are.
+
+Caching deserves a mention too. A cache keeps a ready copy of each page, so your server does not rebuild it for every visitor, and most hosts offer one with a single switch in the dashboard, so it costs you almost no effort at all.
+
+Finally, measure before and after each change. Keep a short note of what you tried and how the numbers moved, so that every improvement builds on the last one instead of guessing again.

@@ -1,0 +1,345 @@
+<?php
+/**
+ * Reads what a chat message asks for and what a reply claims, without calling a model.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+namespace Plume\Modules\Chat;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Pure helpers behind the terminal state guard: the request classifier and the claim guard.
+ *
+ * The signal is structural on purpose. It reads the user's latest message and the reply
+ * text with regular expressions, so it spends no credits, gives the same answer every time
+ * and can be unit tested. It depends on nothing but `__()`, so the plain PHP verifier can
+ * load it.
+ *
+ * Documented false negatives (each returns '' and nothing is corrected): a follow up with
+ * no verb such as "Yes, go ahead" or "Do it"; "Make me a post"; "Turn this into a post";
+ * "Could this intro be tighter?"; the review chip prompt with no post attached; every
+ * non English phrasing; and "Write a post about images", because the image exclusion wins.
+ *
+ * @since NEXT_VERSION
+ */
+final class PlanGuard {
+
+	/**
+	 * How many characters of the message are scanned, so a pasted post body is never read.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SCAN_LENGTH = 300;
+
+	/**
+	 * Words that open a question, which is never a request to change something.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const EXCLUDE_START = '/^(?:how|what|why|which|when|where|who|is|are|does|do|did|should|would)\b/iu';
+
+	/**
+	 * Phrases and topics that mean the user is asking for information or another feature.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const EXCLUDE_ANYWHERE = '/\b(?:explain|tell me|walk me through|what is|what are|how (?:do|to|can|should|would)|why (?:is|does|do)|seo|meta description|featured image|images?|alt text|summar(?:ise|ize))\b/iu';
+
+	/**
+	 * Verbs that ask for a change to existing text.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const UPDATE_VERB = '/\b(?:edit|update|revise|rewrite|rework|rename|improve|improvements?|polish|proofread|tighten|shorten|lengthen|expand|rephrase|reword|simplify|fix|tidy)\b/iu';
+
+	/**
+	 * "Make it better" style requests.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const UPDATE_MAKE = '/\bmake\b.{0,30}?\b(?:better|clearer|shorter|longer|punchier|more concise)\b/iu';
+
+	/**
+	 * Nouns that say the text being changed is a post.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const UPDATE_SUBJECT = '/\b(?:post|page|article|draft|intro|introduction|conclusion|paragraph|headline|title)\b/iu';
+
+	/**
+	 * A negation that turns an update verb into "do not".
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const NEGATION = '/\b(?:don\'t|don’t|do not|no need to|without)\b/iu';
+
+	/**
+	 * "Write a new post" style requests. Capture 1 is the noun.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const CREATE = '/\b(?:write|draft|compose|create|generate)\b[^\n]{0,40}?\b(?:a|an|new|another)\b(?:\W+\w+){0,3}?\W+(post|article|page)\b/iu';
+
+	/**
+	 * Words before a claim that make the sentence a promise or a condition, not a claim.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const LEAD_IN = '/(?:\b(?:once|when|after|if|until|as soon as|will|should|can|whenever)\b|[\'’]ll\b)/iu';
+
+	/**
+	 * Claims that are always eligible. Each needs a completion or awaiting construction.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const CLAIMS_TIER_ONE = [
+		'/(?:awaiting|waiting).{0,60}review (?:panel|drawer)/iu',
+		'/review (?:panel|drawer).{0,60}(?:awaiting|waiting)/iu',
+		'/(?:now open|is open).{0,60}review (?:panel|drawer)/iu',
+		'/review (?:panel|drawer).{0,60}(?:now open|is open)/iu',
+		'/(?:has|have) been (?:submitted|staged).{0,60}(?:plan|update|changes)/iu',
+		'/(?:plan|update|changes).{0,60}(?:has|have) been (?:submitted|staged)/iu',
+		'/(?:I\'ve|I’ve|I have) (?:just )?(?:submitted|staged).{0,60}(?:plan|update|changes)/iu',
+		'/(?:plan|update|changes).{0,60}(?:I\'ve|I’ve|I have) (?:just )?(?:submitted|staged)/iu',
+		'/submitted.{0,40}(?:plan|update).{0,40}for (?:your )?review/iu',
+	];
+
+	/**
+	 * Claims that count only when the user's message asked for a plan.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const CLAIMS_TIER_TWO = [
+		'/awaiting (?:your )?review/iu',
+	];
+
+	/**
+	 * Splits a reply into sentences and keeps the separators.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SENTENCE_SPLIT = '/((?<=[.!?])\s+|\n+)/u';
+
+	/**
+	 * Say whether a message asks to create or to update a post.
+	 *
+	 * Reads only the first 300 characters, so a pasted post body is never mistaken for a request.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message         The user's latest message.
+	 * @param int    $context_post_id Post the chat is attached to, or 0.
+	 * @return string 'update', 'create' or '' when the message is not a clear request.
+	 */
+	public static function intent( string $message, int $context_post_id ): string {
+		$scan = trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
+		if ( '' === $scan ) {
+			return '';
+		}
+
+		if ( 1 === preg_match( self::EXCLUDE_START, $scan )
+			|| 1 === preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
+			return '';
+		}
+
+		$verb_at = self::first_update_verb( $scan );
+		$update  = false;
+		if ( null !== $verb_at
+			&& ( $context_post_id > 0 || 1 === preg_match( self::UPDATE_SUBJECT, $scan ) ) ) {
+			// A negation before the verb ("don't rewrite the post") cancels the whole request.
+			if ( 1 === preg_match( self::NEGATION, $scan, $negation, PREG_OFFSET_CAPTURE ) && $negation[0][1] < $verb_at ) {
+				return '';
+			}
+			$update = true;
+		}
+
+		$create = 1 === preg_match( self::CREATE, $scan );
+
+		if ( $update && $create ) {
+			return $context_post_id > 0 ? 'update' : 'create';
+		}
+		if ( $update ) {
+			return 'update';
+		}
+		return $create ? 'create' : '';
+	}
+
+	/**
+	 * The post type a create request names, so a page request is not staged as a post.
+	 *
+	 * Only passes on the noun the user wrote. It adds no page tool and no page specific rule.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message The user's latest message.
+	 * @return string 'page' when the request names a page, otherwise 'post'.
+	 */
+	public static function post_type_hint( string $message ): string {
+		$scan = mb_substr( $message, 0, self::SCAN_LENGTH );
+		if ( 1 === preg_match( self::CREATE, $scan, $m ) && 'page' === strtolower( $m[1] ) ) {
+			return 'page';
+		}
+		return 'post';
+	}
+
+	/**
+	 * Whether a reply says a plan was staged or is waiting for review.
+	 *
+	 * Every pattern needs a completion or awaiting construction, so a bare mention of a tool
+	 * name or of the review panel never matches. A sentence is skipped when a conditional
+	 * or future lead-in comes before the claim in that same sentence.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text            The reply text.
+	 * @param bool   $intent_detected Whether the user's message asked for a plan; unlocks the weaker pattern.
+	 * @return bool
+	 */
+	public static function claims_staged( string $text, bool $intent_detected ): bool {
+		foreach ( self::sentences( $text ) as $part ) {
+			if ( $part['is_sentence'] && self::sentence_claims( $part['text'], $intent_detected ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Remove the sentences that claim a plan was staged and keep the rest.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text            The reply text.
+	 * @param bool   $intent_detected Whether the user's message asked for a plan.
+	 * @return string The reply without the flagged sentences, trimmed.
+	 */
+	public static function strip_claims( string $text, bool $intent_detected ): string {
+		$out         = '';
+		$skip_spacer = false;
+		foreach ( self::sentences( $text ) as $part ) {
+			if ( $part['is_sentence'] ) {
+				if ( self::sentence_claims( $part['text'], $intent_detected ) ) {
+					$skip_spacer = true;
+					continue;
+				}
+				$skip_spacer = false;
+				$out        .= $part['text'];
+				continue;
+			}
+			if ( $skip_spacer ) {
+				$skip_spacer = false;
+				continue;
+			}
+			$out .= $part['text'];
+		}
+		return trim( $out );
+	}
+
+	/**
+	 * Notice for a change that was prepared but whose new text never arrived (case 1a).
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function staged_unfinished_notice(): string {
+		return \__( 'I prepared the change, but I could not write the new text, so nothing has been saved and nothing is waiting for your review. Please try again.', 'plume' );
+	}
+
+	/**
+	 * Notice for a reply that claimed a plan nobody staged (case 1b).
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function failure_notice(): string {
+		return \__( 'I could not prepare the changes for your review this time, so nothing has been staged. Please try again, or name the post and tell me what to change.', 'plume' );
+	}
+
+	/**
+	 * Line added after a post that arrived as plain text and was staged (case 1c, create).
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function prose_staged_line(): string {
+		return \__( 'The post came back as plain text, so I have put it in the review panel for you to check. Nothing has been saved to your site yet.', 'plume' );
+	}
+
+	/**
+	 * Line added after a rewrite that arrived as plain text (case 1c, update).
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function offer_update_line(): string {
+		return \__( 'I have not changed your post. If you would like this as an update to review, say so and I will prepare it.', 'plume' );
+	}
+
+	/**
+	 * Byte offset of the earliest update verb in the scan, or null when there is none.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $scan The scanned part of the message.
+	 * @return int|null
+	 */
+	private static function first_update_verb( string $scan ): ?int {
+		$offsets = [];
+		foreach ( [ self::UPDATE_VERB, self::UPDATE_MAKE ] as $pattern ) {
+			if ( 1 === preg_match( $pattern, $scan, $m, PREG_OFFSET_CAPTURE ) ) {
+				$offsets[] = $m[0][1];
+			}
+		}
+		return [] === $offsets ? null : min( $offsets );
+	}
+
+	/**
+	 * Split a reply into sentences and the separators between them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text The reply text.
+	 * @return array<int, array{text: string, is_sentence: bool}>
+	 */
+	private static function sentences( string $text ): array {
+		$pieces = preg_split( self::SENTENCE_SPLIT, $text, -1, PREG_SPLIT_DELIM_CAPTURE );
+		if ( false === $pieces ) {
+			return [];
+		}
+		$parts = [];
+		foreach ( $pieces as $i => $piece ) {
+			// With DELIM_CAPTURE the odd positions are the separators.
+			$parts[] = [
+				'text'        => $piece,
+				'is_sentence' => 0 === $i % 2,
+			];
+		}
+		return $parts;
+	}
+
+	/**
+	 * Whether one sentence makes a claim that is not vetoed by an earlier lead-in.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $sentence        One sentence.
+	 * @param bool   $intent_detected Whether the weaker patterns are eligible.
+	 * @return bool
+	 */
+	private static function sentence_claims( string $sentence, bool $intent_detected ): bool {
+		$patterns = $intent_detected
+			? array_merge( self::CLAIMS_TIER_ONE, self::CLAIMS_TIER_TWO )
+			: self::CLAIMS_TIER_ONE;
+
+		foreach ( $patterns as $pattern ) {
+			if ( 1 !== preg_match( $pattern, $sentence, $m, PREG_OFFSET_CAPTURE ) ) {
+				continue;
+			}
+			// A lead-in after the claim does not veto it, only one before it.
+			$before = substr( $sentence, 0, $m[0][1] );
+			if ( 1 === preg_match( self::LEAD_IN, $before ) ) {
+				continue;
+			}
+			return true;
+		}
+		return false;
+	}
+}

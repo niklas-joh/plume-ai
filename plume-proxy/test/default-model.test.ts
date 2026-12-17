@@ -121,10 +121,11 @@ describe( 'free plan chat uses Sonnet', () => {
 } );
 
 describe( 'per-feature default model', () => {
-	const HAIKU = 'claude-haiku-4-5-20251001';
+	// SEO runs on Haiku 5.5; chat still offers Haiku 4.5 (a saved model choice must keep working).
+	const HAIKU = 'claude-haiku-5-5';
 	const SONNET = 'claude-sonnet-4-6';
 
-	it( 'compiles seo to Claude Haiku and nothing else', () => {
+	it( 'compiles seo to Claude Haiku 5.5 and nothing else', () => {
 		expect( FEATURE_DEFAULT_MODELS ).toEqual( { seo: { claude: HAIKU } } );
 	} );
 

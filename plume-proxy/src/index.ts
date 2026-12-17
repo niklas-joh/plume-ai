@@ -14,6 +14,8 @@ import {
 	SiteTier,
 } from './types';
 import {
+	CLAUDE_HAIKU_4_5,
+	CLAUDE_HAIKU_5_5,
 	callClaude,
 	callGemini,
 	callOpenAI,
@@ -130,7 +132,10 @@ export const DEFAULT_ENABLED_PROVIDERS: readonly Provider[] = [ 'claude' ];
  */
 export const FALLBACK_PROVIDER: Provider = 'claude';
 
-const CLAUDE_HAIKU = 'claude-haiku-4-5-20251001';
+// Haiku 4.5 stays on the chat list so a saved choice keeps working. The one-shot
+// SEO feature runs on Claude Haiku 5.5 (CLAUDE_HAIKU_5_5, providers.ts) through
+// FEATURE_DEFAULT_MODELS; chat moves only once its forced tool call is checked
+// on the new model.
 const CLAUDE_SONNET = 'claude-sonnet-4-6';
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
@@ -143,7 +148,7 @@ export const DEFAULT_TIER_MODELS: Record<
 > = {
 	claude: {
 		free: [ CLAUDE_SONNET ],
-		pro_managed: [ CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS ],
+		pro_managed: [ CLAUDE_HAIKU_4_5, CLAUDE_SONNET, CLAUDE_OPUS ],
 	},
 	openai: {
 		free: [ 'gpt-6-luna' ],
@@ -193,15 +198,24 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 export const FEATURE_DEFAULT_MODELS: Partial<
 	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
 > = {
-	seo: { claude: CLAUDE_HAIKU },
+	seo: { claude: CLAUDE_HAIKU_5_5 },
 };
 
 // Fallback token weights — relative cost multipliers applied to raw token counts
 // before computing credits, so quota enforcement is provider/model-agnostic.
-// Weights track list input price relative to Claude Haiku 4.5 ($1/MTok), so a
-// sub-Haiku model gets a fractional weight (gpt-6-luna: $0.10/MTok → 0.1).
+// Weights were set from list input price relative to Claude Haiku 4.5 ($1/MTok),
+// so a sub-Haiku model got a fractional weight (gpt-6-luna: $0.10/MTok → 0.1).
+// They are what a site owner is charged in credits, not what the call costs us,
+// so a price drop does not move them: Claude Haiku 5.5 ($0.10/MTok) stays at 1
+// and the saving is margin. Lowering a weight gives customers more for their
+// credits and is the owner's decision, never a side effect of a model move.
+// The Claude 5.x models also count the same text as about 30% more tokens, and
+// chat credits are charged per token, so a chat model moved to one of them at
+// an unchanged weight would charge about 30% more credits for the same turn.
+// Haiku 5.5 only answers flat-fee SEO, so it is not affected today.
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
-	[ CLAUDE_HAIKU ]: 1,
+	[ CLAUDE_HAIKU_4_5 ]: 1,
+	[ CLAUDE_HAIKU_5_5 ]: 1,
 	[ CLAUDE_SONNET ]: 3,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,
@@ -216,8 +230,14 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 // are the two Claude models own-key sites already force today, so the managed
 // route can only match behaviour that is known to work. Any other model stays
 // off until it is checked on the dev Worker and added through KV.
+//
+// Never add a Claude 5.5 Sonnet or Opus id here or through KV: they answer a
+// forced tool choice with a 400, and sanitiseToolChoiceModels() below accepts
+// any id, so every chat call would fail instead of degrading. The plugin's own
+// ClaudeProvider sets tool_choice with no model check either, so those ids must
+// stay out of Pro's selectable chat models too.
 export const DEFAULT_TOOL_CHOICE_MODELS: readonly string[] = [
-	CLAUDE_HAIKU,
+	CLAUDE_HAIKU_4_5,
 	CLAUDE_SONNET,
 ];
 

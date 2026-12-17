@@ -2572,6 +2572,7 @@ describe( 'native provider routing (permanent, #1020)', () => {
 // outcome, while the weight helper keeps the pure billing tests model-agnostic.
 describe( 'free plan model routing end to end', () => {
 	const HAIKU = 'claude-haiku-4-5-20251001';
+	const HAIKU_5_5 = 'claude-haiku-5-5';
 	const SONNET = 'claude-sonnet-4-6';
 
 	/**
@@ -2624,10 +2625,10 @@ describe( 'free plan model routing end to end', () => {
 	}
 
 	it.each( [ 'free', 'pro_managed' ] as const )(
-		'%s: seo with no model is answered by Haiku and charged exactly the flat credit',
+		'%s: seo with no model is answered by Haiku 5.5 and charged exactly the flat credit',
 		async ( tier ) => {
 			const result = await run( tier, 'seo', undefined );
-			expect( result.upstreamModel ).toBe( HAIKU );
+			expect( result.upstreamModel ).toBe( HAIKU_5_5 );
 			expect( result.charged ).toBe( SEO_CREDITS );
 			expect( result.charged ).toBe( 1 );
 			expect( result.stored ).toBe( SEO_CREDITS );
@@ -2658,5 +2659,145 @@ describe( 'free plan model routing end to end', () => {
 		const result = await run( 'pro_managed', 'chat', HAIKU );
 		expect( result.upstreamModel ).toBe( HAIKU );
 		expect( result.charged ).toBe( 1 );
+	} );
+} );
+
+// Claude Haiku 5.5 thinks unless told not to, and Haiku 4.5 (which it replaces
+// for SEO) never did. SEO is capped at 512 tokens, so thinking would eat the
+// answer and be billed as output. A refusal is a normal 200 reply from the
+// newer model's safeguards, so SEO retries it once on Haiku 4.5.
+describe( 'Claude Haiku 5.5 on the SEO route', () => {
+	const HAIKU = 'claude-haiku-4-5-20251001';
+	const HAIKU_5_5 = 'claude-haiku-5-5';
+	const SONNET = 'claude-sonnet-4-6';
+
+	const ok = ( text: string ) =>
+		new Response(
+			JSON.stringify( {
+				content: [ { type: 'text', text } ],
+				usage: { input_tokens: 100, output_tokens: 10 },
+			} ),
+			{ status: 200 }
+		);
+	const refused = () =>
+		new Response(
+			JSON.stringify( {
+				content: [],
+				stop_reason: 'refusal',
+				stop_details: {
+					type: 'refusal',
+					category: 'cyber',
+					explanation: 'secret explanation',
+				},
+				usage: { input_tokens: 100, output_tokens: 0 },
+			} ),
+			{ status: 200 }
+		);
+
+	/**
+	 * Run one request and return every body the Worker sent upstream.
+	 *
+	 * @param {string}                   feature   Request feature.
+	 * @param {Array<() => Response>}    replies   Upstream replies, in call order.
+	 * @param {string}                   [model]   Model the caller named.
+	 * @param {SiteRecord['tier']}       [tier]    Site tier.
+	 * @return {Promise<object>} The bodies sent, the HTTP status and the JSON reply.
+	 */
+	async function run(
+		feature: string,
+		replies: Array< () => Response >,
+		model?: string,
+		tier: SiteRecord[ 'tier' ] = 'free'
+	) {
+		const env = await makeEnvWithSiteToken( tier );
+		const sent: Array< Record< string, unknown > > = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation( async ( _url: string, init: RequestInit ) => {
+				sent.push( JSON.parse( init.body as string ) );
+				const reply = replies[ Math.min( sent.length, replies.length ) - 1 ];
+				return reply();
+			} )
+		);
+		const response = await worker.fetch(
+			makeChatRequest(
+				JSON.stringify( {
+					messages: [ { role: 'user', content: 'Hello' } ],
+					provider: 'claude',
+					feature,
+					...( model ? { model } : {} ),
+				} )
+			),
+			env
+		);
+		return {
+			sent,
+			status: response.status,
+			json: ( await response.json() ) as Record< string, unknown >,
+		};
+	}
+
+	it( 'turns thinking off for SEO, as Haiku 4.5 always ran', async () => {
+		const { sent } = await run( 'seo', [ () => ok( 'meta' ) ] );
+		expect( sent ).toHaveLength( 1 );
+		expect( sent[ 0 ].model ).toBe( HAIKU_5_5 );
+		expect( sent[ 0 ].thinking ).toEqual( { type: 'disabled' } );
+	} );
+
+	it( 'sends no thinking setting to the models chat uses today', async () => {
+		const sonnet = await run( 'chat', [ () => ok( 'hi' ) ], SONNET );
+		expect( sonnet.sent[ 0 ].model ).toBe( SONNET );
+		expect( sonnet.sent[ 0 ] ).not.toHaveProperty( 'thinking' );
+		// Pro Managed may still choose Haiku 4.5 in chat, and it is served as asked.
+		const haiku = await run( 'chat', [ () => ok( 'hi' ) ], HAIKU, 'pro_managed' );
+		expect( haiku.sent[ 0 ].model ).toBe( HAIKU );
+		expect( haiku.sent[ 0 ] ).not.toHaveProperty( 'thinking' );
+	} );
+
+	it( 'sends no temperature, prefill or forced tool choice, which Haiku 5.5 rejects or ignores', async () => {
+		const { sent } = await run( 'seo', [ () => ok( 'meta' ) ] );
+		for ( const key of [ 'temperature', 'top_p', 'top_k', 'tool_choice' ] ) {
+			expect( sent[ 0 ] ).not.toHaveProperty( key );
+		}
+		const messages = sent[ 0 ].messages as Array< { role: string } >;
+		expect( messages[ messages.length - 1 ].role ).toBe( 'user' );
+	} );
+
+	it( 'retries a refusal once on Haiku 4.5 and charges the flat credit once', async () => {
+		const { sent, status, json } = await run( 'seo', [
+			refused,
+			() => ok( 'a meta description' ),
+		] );
+		expect( status ).toBe( 200 );
+		expect( sent.map( ( b ) => b.model ) ).toEqual( [ HAIKU_5_5, HAIKU ] );
+		expect( sent[ 1 ] ).not.toHaveProperty( 'thinking' );
+		expect( json.content ).toBe( 'a meta description' );
+		expect( json.credits_charged ).toBe( 1 );
+	} );
+
+	it( 'does not loop when the fallback refuses too', async () => {
+		const { sent, status, json } = await run( 'seo', [ refused, refused ] );
+		expect( status ).toBe( 200 );
+		expect( sent ).toHaveLength( 2 );
+		expect( json.content ).toBe( '' );
+		expect( json.credits_charged ).toBe( 1 );
+	} );
+
+	it( 'does not retry a refusal on a model with no fallback', async () => {
+		const { sent } = await run( 'chat', [ refused ], SONNET );
+		expect( sent ).toHaveLength( 1 );
+	} );
+
+	it( 'logs the refusal category and nothing about the request or reply', async () => {
+		const log = vi.spyOn( console, 'log' ).mockImplementation( () => {} );
+		await run( 'seo', [ refused, () => ok( 'x' ) ] );
+		const call = log.mock.calls.find( ( c ) => c[ 0 ] === 'claude_refusal_fallback' );
+		expect( call?.[ 1 ] ).toEqual( {
+			from: HAIKU_5_5,
+			to: HAIKU,
+			category: 'cyber',
+		} );
+		expect( JSON.stringify( log.mock.calls ) ).not.toContain( 'secret explanation' );
+		log.mockRestore();
 	} );
 } );

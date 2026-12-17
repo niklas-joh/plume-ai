@@ -82,6 +82,109 @@ async function captureUpgrade( { page, baseURL, testInfo }, id, ready ) {
 }
 
 /**
+ * Turns on background runs: sets the cookie that makes the visual-state
+ * mu-plugin register a background skill, which is what puts Activity in the menu and
+ * switches on the Calendar's proposals. Call after prepare(), before the first navigation.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          baseURL Site origin.
+ * @return {Promise<void>}
+ */
+async function enableBackgroundRuns( page, baseURL ) {
+	await page.context().addCookies( [
+		{
+			name: 'plume_visual_runs',
+			value: '1',
+			url: new URL( baseURL ).origin,
+		},
+	] );
+}
+
+/**
+ * GET /plume/v1/inbox/proposals mock, read by Activity and by the Calendar's proposals.
+ *
+ * @param {Object} body Response body.
+ * @return {Object} Router handler for prepare().
+ */
+const inboxHandler = ( body ) => ( {
+	method: 'GET',
+	route: /^\/inbox\/proposals$/,
+	reply: json( 200, body ),
+} );
+
+/**
+ * Captures one Activity tab. The tab is chosen by the address, so only that tab asks for runs.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id       Screen id.
+ * @param {string}                                    tab      review, upcoming, running or history.
+ * @param {Object}                                    inbox    Body for the review inbox.
+ * @param {?Object}                                   runs     Body for the runs route, or null for the review tab.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureActivity(
+	{ page, baseURL, testInfo },
+	id,
+	tab,
+	inbox,
+	runs,
+	ready
+) {
+	const handlers = [ inboxHandler( inbox ) ];
+	if ( runs ) {
+		handlers.push( {
+			method: 'GET',
+			route: /^\/activity\/runs$/,
+			reply: json( 200, runs ),
+		} );
+	}
+	const log = await prepare( page, { baseURL, handlers } );
+	await enableBackgroundRuns( page, baseURL );
+	await page.goto( `${ ADMIN }plume-activity&tab=${ tab }` );
+	await ready( page );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
+ * Captures the Calendar for January 2026 (the visual clock stands at the 15th).
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id        Screen id.
+ * @param {boolean}                                   proposals Whether background runs propose posts.
+ * @return {Promise<void>}
+ */
+async function captureCalendar( { page, baseURL, testInfo }, id, proposals ) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: proposals ? [ inboxHandler( fx.INBOX_PROPOSALS ) ] : [],
+		postLists: { posts: fx.CALENDAR_POSTS, pages: [] },
+	} );
+	if ( proposals ) {
+		await enableBackgroundRuns( page, baseURL );
+	}
+	await page.goto( `${ ADMIN }plume-calendar` );
+	await expect( page.locator( '.plume-calendar__grid' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await expect(
+		page.getByText( 'Twelve weeknight recipes' ).first()
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	if ( proposals ) {
+		await expect(
+			page.getByText( 'Five winter soups worth making twice' ).first()
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+	}
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Chat mocks shared by every chat state; `messageReply` decides the state.
  *
  * @param {?Object} messageReply Response for POST …/messages, or null for none.
@@ -1282,6 +1385,75 @@ const CAPTURE = {
 		json( 429, fx.OUT_OF_CREDITS ),
 		( popover ) => popover.locator( '.plume-out-of-credits-banner' )
 	),
+
+	async calendar( args ) {
+		await captureCalendar( args, 'calendar', false );
+	},
+
+	async 'calendar-proposals'( args ) {
+		await captureCalendar( args, 'calendar-proposals', true );
+	},
+
+	async 'activity-review'( args ) {
+		await captureActivity(
+			args,
+			'activity-review',
+			'review',
+			fx.INBOX_PROPOSALS,
+			null,
+			async ( page ) => {
+				await expect( page.locator( '.plume-inbox__card' ) ).toHaveCount(
+					2,
+					{ timeout: READY_TIMEOUT }
+				);
+			}
+		);
+	},
+
+	async 'activity-upcoming'( args ) {
+		await captureActivity(
+			args,
+			'activity-upcoming',
+			'upcoming',
+			fx.INBOX_EMPTY,
+			fx.RUNS_UPCOMING,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-activity__row' )
+				).toHaveCount( 1, { timeout: READY_TIMEOUT } );
+			}
+		);
+	},
+
+	async 'activity-running'( args ) {
+		await captureActivity(
+			args,
+			'activity-running',
+			'running',
+			fx.INBOX_EMPTY,
+			fx.RUNS_RUNNING,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-activity__row' )
+				).toHaveCount( 1, { timeout: READY_TIMEOUT } );
+			}
+		);
+	},
+
+	async 'activity-history'( args ) {
+		await captureActivity(
+			args,
+			'activity-history',
+			'history',
+			fx.INBOX_EMPTY,
+			fx.RUNS_HISTORY,
+			async ( page ) => {
+				await expect(
+					page.locator( '.plume-activity__row' )
+				).toHaveCount( 2, { timeout: READY_TIMEOUT } );
+			}
+		);
+	},
 
 	async 'palette-admin'( { page, baseURL, testInfo } ) {
 		// Aborted so index.php reaches network idle:

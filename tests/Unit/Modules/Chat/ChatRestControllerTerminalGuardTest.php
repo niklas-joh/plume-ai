@@ -67,6 +67,9 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->justReturn( 'claude' );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
+		// An applied plan builds post actions, which prime the post cache before reading each post.
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
 		Functions\when( 'get_transient' )->alias(
 			fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : ( $this->transients[ (string) $key ] ?? false )
 		);

@@ -922,14 +922,14 @@ class ChatRestController {
 	 * that arrived as prose so it reaches the review drawer.
 	 *
 	 * @since NEXT_VERSION
-	 * @param TurnContext               $context        What prepare_turn() resolved.
-	 * @param CompletionResponse        $final_response The reply the loop ended with.
-	 * @param array<string, mixed>|null $pending_plan   Plan awaiting approval, if any.
-	 * @param bool                      $applied_plan   Whether the loop applied a plan.
-	 * @param bool                      $draft_staged   Whether a draft still waits for its content.
-	 * @param string[]                  $tools_called   Tool names that ran this turn.
-	 * @param array<int, array<string, mixed>> $tools_full Tools offered this turn.
-	 * @param string                    $turn_status    A TurnResult status constant.
+	 * @param TurnContext                      $context        What prepare_turn() resolved.
+	 * @param CompletionResponse               $final_response The reply the loop ended with.
+	 * @param array<string, mixed>|null        $pending_plan   Plan awaiting approval, if any.
+	 * @param bool                             $applied_plan   Whether the loop applied a plan.
+	 * @param bool                             $draft_staged   Whether a draft still waits for its content.
+	 * @param string[]                         $tools_called   Tool names that ran this turn.
+	 * @param array<int, array<string, mixed>> $tools_full     Tools offered this turn.
+	 * @param string                           $turn_status    A TurnResult status constant.
 	 * @return array{0: CompletionResponse, 1: array<string, mixed>|null, 2: string, 3: array<int, array<string, mixed>>} Reply, pending plan, status and extra post actions.
 	 */
 	private function guard_terminal_state(
@@ -1029,7 +1029,7 @@ class ChatRestController {
 	private function latest_user_message( array $messages ): string {
 		for ( $i = count( $messages ) - 1; $i >= 0; $i-- ) {
 			if ( 'user' === ( $messages[ $i ]['role'] ?? '' ) ) {
-				return (string) ( $messages[ $i ]['content'] ?? '' );
+				return $messages[ $i ]['content'];
 			}
 		}
 		return '';

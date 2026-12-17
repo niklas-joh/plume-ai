@@ -17,6 +17,32 @@ Example: "Changelog: See when your monthly credits reset, and get a warning befo
 -->
 Changelog:
 
+## Plan and social
+
+<!--
+Plan: write exactly one of free, pro, both or internal.
+  free:     a capability in the free plugin, available to everyone on WordPress.org.
+  pro:      code or a capability that lives in plume-pro/ and is sold as Plume Pro.
+  both:     a free change that also adds or changes a Pro capability (for example a
+            free hook plus a Pro feature that uses it).
+  internal: nothing a site owner would notice (refactor, tests, CI, docs).
+When the plan was a feature plan, the answer must follow the Free or Pro verdict from
+the monetisation strategist (step 2b). For any other PR, use the changed files: anything
+under plume-pro/ is pro. An upsell screen in the free plugin that only describes Pro is free.
+-->
+Plan:
+
+<!--
+Social: write "none", or one plain sentence giving the angle for a social post: what a
+site owner can now do and why they would care.
+Only for changes that ship to site owners, never for roadmap or work that is not merged.
+Use British English, no en or em dashes, no jargon, and no class, file or setting names.
+The tone rules are the same as for the Changelog line. If the Changelog line is "none",
+write "none" here too. Do not hype: describe what works.
+Example: "Schedule a generated post for later, straight from the editor."
+-->
+Social:
+
 ## Test plan
 
 <!-- How you checked it works. -->

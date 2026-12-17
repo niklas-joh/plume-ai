@@ -1,0 +1,114 @@
+<?php
+/**
+ * The "Already bought Plume Pro?" card on the Plan & Usage screen.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Admin;
+
+use Plume\Extension\Hooks;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Tells a buyer where the licence key goes and where to manage the subscription.
+ *
+ * Plume AI carries no Freemius software and installs nothing, so this card is plain
+ * text and links. It never locks a feature and never shows a notice. Whether Plume Pro is
+ * active is learned from the `plume_licence_account_url` filter, which Plume Pro answers
+ * with the address of its own licence page. Nothing is requested from PHP: the links
+ * open only when an administrator follows them, and carry nothing about the site.
+ *
+ * @since NEXT_VERSION
+ */
+final class LicencePanel {
+
+	/**
+	 * The Freemius customer portal for Plume Pro buyers (subscription, downloads, invoices).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PORTAL_URL = 'https://customers.freemius.com/store/23302/';
+
+	/**
+	 * The Freemius licence recovery page: a buyer enters their email address and is sent the key.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const RECOVERY_URL = 'https://dashboard.freemius.com/license-recovery/47394/plume-pro/';
+
+	/**
+	 * Print the card.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function render(): void {
+		$account_url = self::account_url();
+		?>
+		<div class="card plume-upgrade-card plume-licence-card">
+			<?php if ( '' !== $account_url ) : ?>
+				<h2><?php esc_html_e( 'Your Plume Pro licence', 'plume' ); ?></h2>
+				<p><?php esc_html_e( 'Plume Pro is active on this site.', 'plume' ); ?></p>
+				<div class="plume-upgrade-actions">
+					<a href="<?php echo esc_url( $account_url ); ?>" class="button">
+						<?php esc_html_e( 'Enter or change your licence key', 'plume' ); ?>
+					</a>
+				</div>
+			<?php else : ?>
+				<h2><?php esc_html_e( 'Already bought Plume Pro?', 'plume' ); ?></h2>
+				<ol>
+					<li>
+						<?php esc_html_e( 'Find your download and licence key in your purchase email.', 'plume' ); ?>
+						<?php echo self::external_link( self::RECOVERY_URL, __( 'Lost it? Get your key by email', 'plume' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					</li>
+					<li><?php esc_html_e( 'Install the download under Plugins, Add New Plugin, Upload Plugin, then activate it.', 'plume' ); ?></li>
+					<li><?php esc_html_e( 'Plume Pro asks for your licence key after you activate it.', 'plume' ); ?></li>
+				</ol>
+			<?php endif; ?>
+			<p>
+				<?php echo self::external_link( self::PORTAL_URL, __( 'Manage your subscription, downloads and invoices', 'plume' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+			</p>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Where Plume Pro's own licence page is, or '' when Plume Pro is not active.
+	 *
+	 * Only an address inside this site's admin is accepted, so a stray filter callback can
+	 * never turn the button into a link to another site.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private static function account_url(): string {
+		$url = apply_filters( Hooks::LICENCE_ACCOUNT_URL, '' );
+		if ( ! is_string( $url ) || '' === $url ) {
+			return '';
+		}
+		return str_starts_with( $url, admin_url() ) ? $url : '';
+	}
+
+	/**
+	 * A link to another site, opened in a new tab and announced as such.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $url   Address to open.
+	 * @param string $label Visible text, already translated.
+	 * @return string Escaped HTML.
+	 */
+	private static function external_link( string $url, string $label ): string {
+		return sprintf(
+			'<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s<span class="screen-reader-text"> %3$s</span></a>',
+			esc_url( $url ),
+			esc_html( $label ),
+			esc_html__( '(opens in a new tab)', 'plume' )
+		);
+	}
+}

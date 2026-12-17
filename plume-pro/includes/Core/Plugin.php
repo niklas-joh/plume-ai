@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Core;
 
+use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
 
@@ -47,6 +48,9 @@ final class Plugin {
 			self::on_plume_loaded();
 		}
 		add_action( 'plugins_loaded', [ Compat::class, 'maybe_notice' ], 20 );
+		// Added before the compatibility check, like the Freemius licence pages themselves: a
+		// customer must be able to reach their licence even when Pro's features do not start.
+		add_filter( Compat::LICENCE_ACCOUNT_URL_HOOK, [ Freemius::class, 'licence_page_url' ] );
 	}
 
 	/**

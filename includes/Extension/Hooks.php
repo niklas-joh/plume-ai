@@ -31,4 +31,16 @@ final class Hooks {
 	 * @since 2.4.0
 	 */
 	public const LOADED = 'plume_loaded';
+
+	/**
+	 * Filter that tells Plume AI where an add-on's own licence page is.
+	 *
+	 * An add-on that sells a licence returns the full address of its licence or account
+	 * page inside wp-admin; Plume AI then shows a button to it on the Plan & Usage screen.
+	 * Plume AI ignores an address outside the site's admin. Argument: `string $url`, which starts as an empty string.
+	 * Capability: 'licence.account'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LICENCE_ACCOUNT_URL = 'plume_licence_account_url';
 }

@@ -42,7 +42,8 @@ if [[ -n "$PATH_HITS" ]]; then
 fi
 
 # 2. Freemius SDK and Plume Pro signatures in file contents.
-# Allowed: checkout.freemius.com links and the word "Freemius" in prose.
+# Allowed: checkout.freemius.com, customers.freemius.com and dashboard.freemius.com links,
+# and the word "Freemius" in prose.
 # CHANGELOG.md is skipped: it quotes pull request titles, not code.
 SIGNATURES=(
     'fs_dynamic_init'

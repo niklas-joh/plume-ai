@@ -123,6 +123,33 @@ class TierStatusPageTest extends TestCase {
 		$this->assertSame( '', $output );
 	}
 
+	// ── Licence card ──────────────────────────────────────────────────────────
+
+	/**
+	 * @dataProvider provide_tiers
+	 * @param string $tier Tier to render.
+	 */
+	public function test_render_shows_the_licence_card_on_every_tier( string $tier ): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( $tier, true );
+
+		ob_start();
+		TierStatusPage::render();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Already bought Plume Pro?', $output );
+		$this->assertStringContainsString( 'https://customers.freemius.com/store/23302/', $output );
+	}
+
+	/** @return array<string, array{string}> */
+	public static function provide_tiers(): array {
+		return [
+			'free'        => [ 'free' ],
+			'pro_managed' => [ 'pro_managed' ],
+			'pro_byok'    => [ 'pro_byok' ],
+		];
+	}
+
 	// ── Proxy connection status row ───────────────────────────────────────────
 
 	public function test_render_shows_connected_status_when_registered(): void {

@@ -94,6 +94,7 @@ class UsesOnlyManifestTest extends TestCase {
 
 		$hook_names = array_column( $manifest['php']['hooks'], 'name' );
 		$this->assertContains( Compat::LOADED_HOOK, $hook_names );
+		$this->assertContains( Compat::LICENCE_ACCOUNT_URL_HOOK, $hook_names );
 		foreach ( Compat::REQUIRED_CAPABILITIES as $capability ) {
 			$this->assertContains( $capability, $manifest['capabilities'], "Pro needs '{$capability}', which Plume AI does not list." );
 		}

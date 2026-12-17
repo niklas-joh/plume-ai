@@ -118,6 +118,26 @@ final class Freemius {
 	}
 
 	/**
+	 * Where this site's licence page is, for Plume AI's "Already bought Plume Pro?" card.
+	 *
+	 * Answers the filter Plume AI offers (Compat::LICENCE_ACCOUNT_URL_HOOK). Before the
+	 * licence is activated there is no Account page yet, so the address is the activation
+	 * screen where the key is entered; afterwards it is the Account page. Never empty while
+	 * the SDK runs, which is how Plume AI knows that Plume Pro is active.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $url The address another callback already gave, or ''. Ignored.
+	 * @return string The licence page address, or '' while the SDK is not started.
+	 */
+	public static function licence_page_url( $url = '' ): string {
+		$fs = self::instance();
+		if ( null === $fs ) {
+			return is_string( $url ) ? $url : '';
+		}
+		return $fs->is_activation_mode() ? $fs->get_activation_url() : $fs->get_account_url();
+	}
+
+	/**
 	 * Whether this site has the Freemius product id and public key.
 	 *
 	 * @since 2.4.0

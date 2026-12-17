@@ -287,6 +287,14 @@ function resolveSystemText( system: ProxyRequest[ 'system' ] ): string {
 export const CLAUDE_HAIKU_5_5 = 'claude-haiku-5-5';
 
 /**
+ * Claude Haiku 4.5: retained on the chat allow-list so a saved model choice
+ * keeps working, and used as the refusal fallback for Claude Haiku 5.5.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
+
+/**
  * Newer models that decline some requests the model before them answered
  * (Anthropic's safeguards reply `stop_reason: "refusal"` with HTTP 200), mapped
  * to the model that answers such a request instead. The Worker has never had to
@@ -296,7 +304,7 @@ export const CLAUDE_HAIKU_5_5 = 'claude-haiku-5-5';
  * @since NEXT_VERSION
  */
 const REFUSAL_FALLBACK_MODELS: Readonly< Record< string, string > > = {
-	[ CLAUDE_HAIKU_5_5 ]: 'claude-haiku-4-5-20251001',
+	[ CLAUDE_HAIKU_5_5 ]: CLAUDE_HAIKU_4_5,
 };
 
 /**

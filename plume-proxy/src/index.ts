@@ -14,6 +14,7 @@ import {
 	SiteTier,
 } from './types';
 import {
+	CLAUDE_HAIKU_4_5,
 	CLAUDE_HAIKU_5_5,
 	callClaude,
 	callGemini,
@@ -126,7 +127,6 @@ export const FALLBACK_PROVIDER: Provider = 'claude';
 // SEO feature runs on Claude Haiku 5.5 (CLAUDE_HAIKU_5_5, providers.ts) through
 // FEATURE_DEFAULT_MODELS; chat moves only once its forced tool call is checked
 // on the new model.
-const CLAUDE_HAIKU = 'claude-haiku-4-5-20251001';
 const CLAUDE_SONNET = 'claude-sonnet-4-6';
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
@@ -139,7 +139,7 @@ export const DEFAULT_TIER_MODELS: Record<
 > = {
 	claude: {
 		free: [ CLAUDE_SONNET ],
-		pro_managed: [ CLAUDE_HAIKU, CLAUDE_SONNET, CLAUDE_OPUS ],
+		pro_managed: [ CLAUDE_HAIKU_4_5, CLAUDE_SONNET, CLAUDE_OPUS ],
 	},
 	openai: {
 		free: [ 'gpt-6-luna' ],
@@ -205,7 +205,7 @@ export const FEATURE_DEFAULT_MODELS: Partial<
 // an unchanged weight would charge about 30% more credits for the same turn.
 // Haiku 5.5 only answers flat-fee SEO, so it is not affected today.
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
-	[ CLAUDE_HAIKU ]: 1,
+	[ CLAUDE_HAIKU_4_5 ]: 1,
 	[ CLAUDE_HAIKU_5_5 ]: 1,
 	[ CLAUDE_SONNET ]: 3,
 	[ CLAUDE_OPUS ]: 5,
@@ -222,7 +222,7 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 // route can only match behaviour that is known to work. Any other model stays
 // off until it is checked on the dev Worker and added through KV.
 export const DEFAULT_TOOL_CHOICE_MODELS: readonly string[] = [
-	CLAUDE_HAIKU,
+	CLAUDE_HAIKU_4_5,
 	CLAUDE_SONNET,
 ];
 

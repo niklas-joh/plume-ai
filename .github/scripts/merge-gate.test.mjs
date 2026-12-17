@@ -529,6 +529,21 @@ test( 'the release summary prompt is a sensitive path', () => {
 	}
 } );
 
+test( 'a Plume Pro readme with a NEXT_VERSION entry also counts as pending notes', () => {
+	assert.equal(
+		hasPendingReleaseNotes(
+			'== Changelog ==\n\n= NEXT_VERSION =\n\n**New features**\n\n* x\n\n= 2.4.0 =\n'
+		),
+		true
+	);
+	assert.equal(
+		hasPendingReleaseNotes(
+			'== Changelog ==\n\n= 2.4.0 =\n\n**New features**\n'
+		),
+		false
+	);
+} );
+
 test( 'the release changelog scripts are sensitive paths, their tests are not', () => {
 	for ( const f of [
 		'bin/readme-changelog.mjs',

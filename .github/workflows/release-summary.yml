@@ -85,7 +85,11 @@ jobs:
           if grep -qE '^= NEXT_VERSION =[[:space:]]*$' plume-pro/readme.txt; then
             echo "::notice::plume-pro/readme.txt already has a summary entry; no Plume Pro notes are drafted."
           else
-            GAPS_FILE="$RUNNER_TEMP/gaps-pro.txt" node bin/readme-changelog-draft.mjs input --pro > release-summary-input-pro.md
+            # A failed Plume Pro read must not lose a good Plume AI draft: skip Pro, say so.
+            GAPS_FILE="$RUNNER_TEMP/gaps-pro.txt" node bin/readme-changelog-draft.mjs input --pro > release-summary-input-pro.md || {
+              echo "::warning::The Plume Pro notes could not be read, so only Plume AI is drafted. Run Release summary again to add them."
+              rm -f release-summary-input-pro.md "$RUNNER_TEMP/gaps-pro.txt"
+            }
           fi
           # An empty input means nothing to write for that readme; remove it so the model never sees it.
           free=false

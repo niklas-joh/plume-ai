@@ -71,8 +71,11 @@ async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
 async function captureUpgrade( { page, baseURL, testInfo }, id, ready ) {
 	const log = await prepare( page, { baseURL, serverState: id } );
 	await page.goto( `${ ADMIN }plume-upgrade` );
+	// The page can hold more than one card (the licence card sits beside the
+	// upgrade card), and a locator that matches several fails in strict mode.
+	// Waiting for the first one is enough: `ready()` checks the rest.
 	await expect(
-		page.locator( '#plume-upgrade .plume-upgrade-card' )
+		page.locator( '#plume-upgrade .plume-upgrade-card' ).first()
 	).toBeVisible( { timeout: READY_TIMEOUT } );
 	await ready( page );
 	await shoot( page, testInfo, log, { id } );

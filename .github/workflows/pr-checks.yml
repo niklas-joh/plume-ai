@@ -690,7 +690,7 @@ jobs:
     needs: screenshots
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request'
-          && needs.screenshots.outputs.screenshots == 'true'
+          && needs.screenshots.result != 'skipped'
           && github.event.pull_request.head.repo.full_name == github.repository
           && github.actor != 'dependabot[bot]' }}
     permissions:
@@ -743,8 +743,24 @@ jobs:
         with:
           header: pr-screenshots
           path: ${{ steps.publish.outputs.comment_path }}
-          # No changes: only refresh an existing comment, never open a new one.
-          only_update: ${{ steps.publish.outputs.changed_count == '0' }}
+          # No changes and no failed shot: only refresh an existing comment, never
+          # open a new one. A failed shot always gets a comment, so a broken
+          # capture is never mistaken for "no visual changes".
+          only_update: ${{ steps.publish.outputs.needs_comment != 'true' }}
+
+      # The screenshots could not be downloaded, tested or compared (WordPress did not
+      # start, or every shot failed). Say so on the PR: silence would read as "nothing changed".
+      - name: Report that the screenshots could not be compared
+        if: ${{ !cancelled() && steps.publish.outcome != 'success' }}
+        continue-on-error: true
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: pr-screenshots
+          message: |
+            ## Screenshots: review aid (not a pass/fail check)
+
+            > [!WARNING]
+            > The screenshots for this commit could not be captured or compared. See the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). This is not a test failure.
 
   # ── Vitest: Full proxy unit test suite ────────────────────────────────────
   # Runs the complete plume-proxy test suite (auth, webhook, tierSync,

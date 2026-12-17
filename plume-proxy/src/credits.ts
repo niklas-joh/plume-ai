@@ -78,6 +78,8 @@ export const BACKGROUND_INFLIGHT_SECONDS = 180;
  * so 43) together with the weekly briefing (about 13), 56 a week or 280 across
  * a month with five Sundays. Change the pool and that cap together.
  * The run cap of 60 fits one week of 4 posts with room for the ideas.
+ *
+ * @since NEXT_VERSION
  */
 export const BACKGROUND_PRO_MONTHLY_CREDITS = 300;
 export const BACKGROUND_PRO_RUN_CREDITS = 60;

@@ -242,6 +242,37 @@ final class ToolAbilities {
 	}
 
 	/**
+	 * Full schema definition for a meta_fields parameter.
+	 *
+	 * Both plan_post and plan_update share an identical items shape; only the outer
+	 * description differs. This helper avoids duplicating the items block in both tools.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $description Outer description for this tool's context.
+	 * @return array<string, mixed>
+	 */
+	private static function meta_fields_schema( string $description ): array {
+		return [
+			'type'        => 'array',
+			'description' => $description,
+			'items'       => [
+				'type'       => 'object',
+				'properties' => [
+					'key'   => [
+						'type'        => 'string',
+						'description' => 'The meta key.',
+					],
+					'value' => [
+						'type'        => 'string',
+						'description' => 'The meta value, as text.',
+					],
+				],
+				'required'   => [ 'key', 'value' ],
+			],
+		];
+	}
+
+	/**
 	 * The ten tools.
 	 *
 	 * Each entry: `name` (tool name), `label`, `category`, `description` and `parameters`
@@ -409,11 +440,7 @@ final class ToolAbilities {
 							'type'        => 'string',
 							'description' => 'Post type (e.g. post, page, product). Must be in the site\'s allowed post types.',
 						],
-						'meta_fields' => [
-							'type'                 => 'object',
-							'description'          => 'Optional post meta key/value pairs to set (e.g. {"_price":"9.99","_sku":"ABC"}). String values only.',
-							'additionalProperties' => [ 'type' => 'string' ],
-						],
+						'meta_fields' => self::meta_fields_schema( 'Optional post meta to set, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"},{"key":"_sku","value":"ABC"}]). Values are text.' ),
 					],
 					'required'   => [ 'analysis', 'title', 'content' ],
 				],
@@ -459,11 +486,7 @@ final class ToolAbilities {
 							'enum'        => [ 'draft', 'publish', 'pending' ],
 							'description' => 'New publication status, if changing.',
 						],
-						'meta_fields' => [
-							'type'                 => 'object',
-							'description'          => 'Optional post meta key/value pairs to update (e.g. {"_price":"9.99"}). String values only.',
-							'additionalProperties' => [ 'type' => 'string' ],
-						],
+						'meta_fields' => self::meta_fields_schema( 'Optional post meta to update, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"}]). Values are text.' ),
 					],
 					'required'   => [ 'analysis', 'post_id', 'changes' ],
 				],

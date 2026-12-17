@@ -320,6 +320,48 @@ class ToolGateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Post meta arrives as a list of key and value pairs and passes the gate.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_meta_fields_as_key_and_value_pairs_pass_the_gate(): void {
+		$result = $this->gate->check(
+			'plan_post',
+			[
+				'title'       => 'T',
+				'content'     => 'C',
+				'meta_fields' => [ [ 'key' => '_price', 'value' => '9.99' ] ],
+			],
+			self::$editor_user_id
+		);
+
+		$this->assertArrayHasKey( 'args', $result );
+		$this->assertSame( [ [ 'key' => '_price', 'value' => '9.99' ] ], $result['args']['meta_fields'] );
+	}
+
+	/**
+	 * A pair with no value is refused, so the model can correct it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_meta_pair_without_a_value_is_refused(): void {
+		$result = $this->gate->check(
+			'plan_post',
+			[
+				'title'       => 'T',
+				'content'     => 'C',
+				'meta_fields' => [ [ 'key' => '_price' ] ],
+			],
+			self::$editor_user_id
+		);
+
+		$this->assertArrayHasKey( 'error', $result );
+		$this->assertSame( ToolGate::CODE_INVALID_ARGUMENTS, $result['code'] );
+	}
+
+	/**
 	 * A plan call without the chat-bubble sentence is still accepted.
 	 *
 	 * @since NEXT_VERSION

@@ -160,11 +160,14 @@ describe( 'handleChatProxy', () => {
 		expect( sentTools[ 0 ] ).toEqual( {
 			name: 'get_post_content',
 			description: 'Get post content',
+			// Strict tool use: the schema is closed and the tool is marked strict.
 			input_schema: {
 				type: 'object',
 				properties: { post_id: { type: 'integer' } },
 				required: [ 'post_id' ],
+				additionalProperties: false,
 			},
+			strict: true,
 			cache_control: { type: 'ephemeral' },
 		} );
 	} );
@@ -2557,7 +2560,14 @@ describe( 'native provider routing (permanent, #1020)', () => {
 					{
 						name: mockTool.name,
 						description: mockTool.description,
-						input_schema: mockTool.parameters,
+						// The tool is sent in its strict form, nothing else changes.
+						input_schema: {
+							type: 'object',
+							required: [ 'post_id' ],
+							properties: { post_id: { type: 'integer' } },
+							additionalProperties: false,
+						},
+						strict: true,
 						cache_control: { type: 'ephemeral' },
 					},
 				],

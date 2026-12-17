@@ -174,7 +174,23 @@ npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice"
 npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --remote   # or put the value without the field
 ```
 
-The dev Worker has its own KV namespace, so repeat the command with `--env dev` to try it there first.
+### Strict tool definitions
+
+Claude chat requests send each tool with `strict: true` and a closed schema (`additionalProperties: false`),
+so Anthropic guarantees the model's arguments match the schema (`src/strictSchema.ts`, a mirror of the
+plugin's `StrictSchema` class, both tested against `tests/fixtures/strict-tools.json`). A tool that uses
+anything outside the supported subset, or that would pass Anthropic's limits (20 strict tools, 24 optional
+parameters), is sent as a plain tool. **It is on by default, so there is nothing to set.** The `strict_tools`
+field in `config:models` is only the kill switch: set it to `false` and the Worker sends plain tool
+definitions within about a minute, with no deploy. Any value that is not exactly `true` also turns it off,
+and so does a `config:models` value that is not valid JSON. A `strict` flag in the request body is never
+read as "on".
+
+```bash
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"strict_tools":false}' --preview false --remote
+```
+
+The dev Worker has its own KV namespace, so repeat either command with `--env dev` to try it there first.
 
 ## Blocking a site (`config:blocklist`)
 

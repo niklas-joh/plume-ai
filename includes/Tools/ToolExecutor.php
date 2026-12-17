@@ -350,8 +350,9 @@ class ToolExecutor {
 
 		$plan_data['post_status'] = $requested;
 
-		if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
-			$plan_data['meta_fields'] = $args['meta_fields'];
+		$meta_fields = ToolArguments::meta_fields( $args['meta_fields'] ?? null );
+		if ( ! empty( $meta_fields ) ) {
+			$plan_data['meta_fields'] = $meta_fields;
 		}
 
 		return $this->store_plan( $plan_data, $user_id );
@@ -500,8 +501,9 @@ class ToolExecutor {
 			$plan_data['new_title'] = \sanitize_text_field( $args['new_title'] );
 		}
 
-		if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
-			$plan_data['meta_fields'] = $args['meta_fields'];
+		$meta_fields = ToolArguments::meta_fields( $args['meta_fields'] ?? null );
+		if ( ! empty( $meta_fields ) ) {
+			$plan_data['meta_fields'] = $meta_fields;
 		}
 
 		\set_transient( self::draft_transient_key( $user_id ), $plan_data, 5 * MINUTE_IN_SECONDS );

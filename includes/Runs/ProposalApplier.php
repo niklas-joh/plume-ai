@@ -13,6 +13,7 @@ use Plume\Tools\PlanApplier;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ScheduleDate;
+use Plume\Tools\ToolArguments;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
 use Plume\Tools\ToolPermissions;
@@ -444,8 +445,9 @@ final class ProposalApplier {
 				'post_status' => \in_array( $status, self::CREATE_STATUSES, true ) ? $status : 'draft',
 				'post_type'   => \sanitize_key( (string) ( $args['post_type'] ?? 'post' ) ),
 			];
-			if ( ! empty( $args['meta_fields'] ) && is_array( $args['meta_fields'] ) ) {
-				$plan['meta_fields'] = $args['meta_fields'];
+			$meta_fields = ToolArguments::meta_fields( $args['meta_fields'] ?? null );
+			if ( ! empty( $meta_fields ) ) {
+				$plan['meta_fields'] = $meta_fields;
 			}
 			// A date from the server's own context makes this a scheduled post. The arguments never supply one.
 			$scheduled = self::scheduled_for( $proposal );

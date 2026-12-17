@@ -5,6 +5,7 @@
 // streaming path (src/streaming.ts), so a streamed reply is parsed by exactly
 // the same code as a JSON one ("parity by construction").
 
+import { strictForms } from './strictSchema';
 import type {
 	Env,
 	NormalizedResponse,
@@ -195,10 +196,18 @@ export function isRegionRefusal( status: number, body: unknown ): boolean {
 // Anthropic caches everything up to and including the tool carrying cache_control
 // as a single prefix, so marking only the last tool covers the whole array.
 function toClaudeTools( tools: ToolParam[], stream: boolean ) {
+	// Strict tools get the strict form of their schema, so the API guarantees the
+	// arguments match. A tool outside the subset, or past Anthropic's limits, goes
+	// as before. The switch is decided upstream by withStrictTools(), which sets
+	// `strict: false` on every tool; a client's own value is never read as "on".
+	const strict = tools.some( ( t ) => t.strict === false )
+		? new Map< number, Record< string, unknown > >()
+		: strictForms( tools );
 	return tools.map( ( t, i ) => ( {
 		name: t.name,
 		description: t.description,
-		input_schema: t.parameters,
+		input_schema: strict.get( i ) ?? t.parameters,
+		...( strict.has( i ) ? { strict: true } : {} ),
 		...( stream && EAGER_STREAM_TOOLS.includes( t.name )
 			? { eager_input_streaming: true }
 			: {} ),
@@ -221,9 +230,9 @@ function toOpenAITools( tools: ToolParam[] ) {
 
 // Gemini's function-declaration Schema is a restricted OpenAPI subset — it
 // rejects unknown keywords with a 400 rather than ignoring them. Strips
-// `additionalProperties` (used elsewhere for open string-keyed maps like
-// meta_fields, valid JSON Schema that Claude/OpenAI accept) recursively, since
-// it can appear at any depth in a tool's nested parameter properties.
+// `additionalProperties` (which Claude and OpenAI accept, and which a tool from
+// another add-on may use to close its objects) recursively, since it can appear
+// at any depth in a tool's nested parameter properties.
 function stripGeminiUnsupportedKeywords( schema: unknown ): unknown {
 	if ( Array.isArray( schema ) ) {
 		return schema.map( stripGeminiUnsupportedKeywords );

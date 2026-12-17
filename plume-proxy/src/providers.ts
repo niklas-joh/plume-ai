@@ -280,6 +280,38 @@ function resolveSystemText( system: ProxyRequest[ 'system' ] ): string {
 // ── Claude ───────────────────────────────────────────────────────────────────
 
 /**
+ * Claude Haiku 5.5: the current Haiku, answering the one-shot SEO feature.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_HAIKU_5_5 = 'claude-haiku-5-5';
+
+/**
+ * Newer models that decline some requests the model before them answered
+ * (Anthropic's safeguards reply `stop_reason: "refusal"` with HTTP 200), mapped
+ * to the model that answers such a request instead. The Worker has never had to
+ * handle a refusal on the models it serves today, so a model is added to this
+ * list only with its fallback, and a refusal is retried once, never looped.
+ *
+ * @since NEXT_VERSION
+ */
+const REFUSAL_FALLBACK_MODELS: Readonly< Record< string, string > > = {
+	[ CLAUDE_HAIKU_5_5 ]: 'claude-haiku-4-5-20251001',
+};
+
+/**
+ * Models that think by default when a request does not say. Claude Haiku 4.5
+ * never did, and a short one-shot answer (SEO caps at 512 tokens) must not have
+ * its budget spent on thinking that is billed as output, so those calls turn
+ * thinking off. Chat is left to the model's own default.
+ *
+ * @since NEXT_VERSION
+ */
+const THINKING_ON_BY_DEFAULT: ReadonlySet< string > = new Set( [
+	CLAUDE_HAIKU_5_5,
+] );
+
+/**
  * Build the Anthropic Messages API request.
  *
  * @since NEXT_VERSION
@@ -305,6 +337,9 @@ export function buildClaudeRequest(
 	};
 	if ( body.system ) {
 		claudeBody.system = body.system;
+	}
+	if ( body.feature !== 'chat' && THINKING_ON_BY_DEFAULT.has( resolvedModel ) ) {
+		claudeBody.thinking = { type: 'disabled' };
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		claudeBody.tools = toClaudeTools( body.tools, stream );
@@ -390,7 +425,24 @@ export function parseClaudeResult(
 }
 
 /**
+ * The category Anthropic gave a refusal, or null when it gave none or gave
+ * something that is not plain text, so nothing else can reach the logs.
+ *
+ * @since NEXT_VERSION
+ * @param {Record<string, unknown>} result Parsed Messages API reply.
+ * @return {string|null} Category such as "cyber", or null.
+ */
+function refusalCategory( result: Record< string, unknown > ): string | null {
+	const category = ( result.stop_details as { category?: unknown } | null )
+		?.category;
+	return typeof category === 'string' ? category.slice( 0, 40 ) : null;
+}
+
+/**
  * Call Claude without streaming.
+ *
+ * A model listed in REFUSAL_FALLBACK_MODELS that refuses the request is retried
+ * once on its fallback, so the caller gets an answer rather than empty text.
  *
  * @since NEXT_VERSION
  * @param {ProxyRequest} body             Proxy request.
@@ -405,14 +457,33 @@ export async function callClaude(
 	clampedMaxTokens: number,
 	env: Env
 ): Promise< NormalizedResponse > {
-	const { url, init } = buildClaudeRequest(
-		body,
-		resolvedModel,
-		clampedMaxTokens,
-		env
-	);
-	const response = await fetch( url, init );
-	const result = ( await response.json() ) as Record< string, unknown >;
+	const send = async (
+		model: string
+	): Promise< { response: Response; result: Record< string, unknown > } > => {
+		const { url, init } = buildClaudeRequest(
+			body,
+			model,
+			clampedMaxTokens,
+			env
+		);
+		const response = await fetch( url, init );
+		return {
+			response,
+			result: ( await response.json() ) as Record< string, unknown >,
+		};
+	};
+
+	let { response, result } = await send( resolvedModel );
+	const fallback = REFUSAL_FALLBACK_MODELS[ resolvedModel ];
+	if ( response.ok && result.stop_reason === 'refusal' && fallback ) {
+		// Category only: never the prompt or the reply.
+		console.log( 'claude_refusal_fallback', {
+			from: resolvedModel,
+			to: fallback,
+			category: refusalCategory( result ),
+		} );
+		( { response, result } = await send( fallback ) );
+	}
 	if ( ! response.ok ) {
 		throw upstreamHttpError( 'Claude API error', response.status, result );
 	}

@@ -79,10 +79,20 @@ by Claude with the tier's default Claude model. See
 ### Per-feature default model
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
-default model. Today it holds one entry: SEO uses Claude Haiku 4.5 on both
+default model. Today it holds one entry: SEO uses Claude Haiku 5.5 on both
 managed plans, so free chat can be Sonnet only while SEO stays on the cheaper
 model. SEO is billed a flat credit whatever model answers, so no credit amount
 changes.
+
+Claude Haiku 5.5 thinks unless a request says otherwise, which Haiku 4.5 never
+did, so the Worker sends `thinking: { type: "disabled" }` to it for every
+feature except chat. Without that, SEO's 512 token cap could be spent on
+thinking that is billed as output. Its safeguards can also decline a request
+(HTTP 200, `stop_reason: "refusal"`), which the older model never did, so
+`callClaude` retries a refusal once on Haiku 4.5 (`REFUSAL_FALLBACK_MODELS` in
+`providers.ts`) and logs only the category. Add a model to that map only
+together with its fallback. The streaming path has no such retry, so a model
+with an entry there must not serve a streamed feature yet.
 
 A request picks its model in this order: a requested model that is on the
 tier allow-list, then the feature default for the provider that serves the

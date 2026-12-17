@@ -74,6 +74,40 @@ class PostWriterTest extends TestCase {
 	// create()
 	// -------------------------------------------------------------------------
 
+	public function test_create_sanitises_the_content_once_and_sends_exactly_these_fields(): void {
+		$this->grant_capabilities( [ 'edit_posts' ] );
+		$kses_calls = 0;
+		Functions\when( 'wp_kses_post' )->alias(
+			static function ( $html ) use ( &$kses_calls ) {
+				++$kses_calls;
+				return $html;
+			}
+		);
+		Functions\when( 'has_blocks' )->justReturn( true );
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/edit' );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		$sent = [];
+		Functions\when( 'wp_insert_post' )->alias(
+			static function ( array $data ) use ( &$sent ) {
+				$sent = $data;
+				return 123;
+			}
+		);
+
+		$result = $this->make_writer()->create( [ 'title' => 'T', 'content' => "<!-- wp:paragraph -->\n<p>Body.</p>\n<!-- /wp:paragraph -->" ], 5 );
+
+		$this->assertSame( 123, $result['post_id'] );
+		ksort( $sent );
+		$this->assertSame( [ 'post_author', 'post_content', 'post_status', 'post_title', 'post_type' ], array_keys( $sent ), 'A draft sends no date.' );
+		$this->assertSame( 5, $sent['post_author'] );
+		$this->assertSame( 'draft', $sent['post_status'] );
+		$this->assertSame( 'post', $sent['post_type'] );
+		$this->assertSame( 1, $kses_calls, 'The content is sanitised exactly once.' );
+	}
+
 	public function test_create_returns_error_when_write_tools_disabled(): void {
 		Functions\when( 'get_option' )->alias( static fn( $key, $default = null ) =>
 			'plume_enable_write_tools' === $key ? false : $default

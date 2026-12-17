@@ -42,9 +42,10 @@ export const TIERS = [ 't0', 't1', 't2' ];
 
 // While a release summary PR (release-summary.yml) waits for the owner, PRs that
 // would change the release notes are held, so the summary cannot go stale. The
-// hold continues after he merges it, for as long as readme.txt on main still has
-// the `= NEXT_VERSION =` heading, which the release renames. Remove the label
-// from the PR, or close it, to lift the first part; run the release to lift the second.
+// hold continues after he merges it, for as long as readme.txt or plume-pro/readme.txt
+// on main still has the `= NEXT_VERSION =` heading, which the release renames. Remove
+// the label from the PR, or close it, to lift the first part; run the release to lift
+// the second.
 export const RELEASE_HOLD_LABEL = 'release-pending';
 
 /**
@@ -172,6 +173,12 @@ export const SENSITIVE = [
 	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
 		why: 'release summary prompt and checker',
+	},
+	{
+		// These scripts run inside the release job, where the release token
+		// exists, and decide what the plugin pages say. Tests are not listed.
+		re: /^bin\/(readme-changelog|readme-changelog-pro|pr-changelog|changelog-targets|check-changelog-target)\.mjs$/,
+		why: 'release changelog scripts',
 	},
 	{
 		re: /(^|\/)Licensing\/|freemius/i,
@@ -628,10 +635,10 @@ async function mergePr( repo, pr ) {
 }
 
 /**
- * Whether readme.txt carries an approved release summary the release has not
- * used yet: the release renames the `= NEXT_VERSION =` heading.
+ * Whether a readme (readme.txt or plume-pro/readme.txt) carries an approved release
+ * summary the release has not used yet: the release renames the `= NEXT_VERSION =` heading.
  *
- * @param {string} readme readme.txt contents.
+ * @param {string} readme Readme contents.
  * @return {boolean} True while the heading is still there.
  */
 export function hasPendingReleaseNotes( readme ) {
@@ -660,11 +667,16 @@ async function releaseHold( repo, number ) {
 	if ( held ) {
 		return `#${ held.number } awaits the owner`;
 	}
-	const file = await gh( `/repos/${ repo }/contents/readme.txt?ref=main` );
-	const readme = Buffer.from( file.content, 'base64' ).toString( 'utf8' );
-	return hasPendingReleaseNotes( readme )
-		? 'approved, waiting for the release'
-		: null;
+	// Plume AI and Plume Pro each have a readme the summary can write, so an
+	// approved entry in either one holds merges until the release uses it.
+	for ( const path of [ 'readme.txt', 'plume-pro/readme.txt' ] ) {
+		const file = await gh( `/repos/${ repo }/contents/${ path }?ref=main` );
+		const readme = Buffer.from( file.content, 'base64' ).toString( 'utf8' );
+		if ( hasPendingReleaseNotes( readme ) ) {
+			return 'approved, waiting for the release';
+		}
+	}
+	return null;
 }
 
 // The gate's own latest commit status on a commit, if it has posted one.

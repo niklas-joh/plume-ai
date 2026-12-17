@@ -27,6 +27,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tools\PostSaver;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ScheduleDate;
 
@@ -468,7 +469,8 @@ class GeneratorModule {
 	 */
 	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial ): array|\WP_Error {
 		// Sanitised once, so the preview the browser shows is exactly what is stored.
-		$content = \wp_kses_post( ( new \Plume\Content\ContentNormaliser() )->normalise( $markdown ) );
+		$saver   = new PostSaver();
+		$content = $saver->content( $markdown );
 
 		if ( $partial ) {
 			$wanted = '';
@@ -512,20 +514,8 @@ class GeneratorModule {
 			return new \WP_Error( 'empty_answer', $message );
 		}
 
-		// Create the post, as a draft unless it is scheduled.
-		$post_data = [
-			'post_title'   => \sanitize_text_field( $title ),
-			'post_content' => $content,
-			'post_status'  => $status,
-			'post_author'  => \get_current_user_id(),
-			'post_type'    => 'post',
-		];
-		if ( 'future' === $status ) {
-			$post_data['post_date']     = $outcome['post_dates']['post_date'];
-			$post_data['post_date_gmt'] = $outcome['post_dates']['post_date_gmt'];
-		}
-
-		$post_id = \wp_insert_post( $post_data, true );
+		// Create the post, as a draft unless it is scheduled. The Generator writes posts only.
+		$post_id = $saver->insert( \sanitize_text_field( $title ), $content, $status, 'post', \get_current_user_id(), $outcome['post_dates'] );
 
 		if ( \is_wp_error( $post_id ) ) {
 			return $post_id;

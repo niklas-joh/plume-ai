@@ -113,7 +113,7 @@ export async function backgroundConfigBlock(
 	if ( tier === 'pro_byok' ) {
 		return null;
 	}
-	const limits = getBackgroundLimits();
+	const limits = getBackgroundLimits( tier );
 	return {
 		lane: await backgroundAvailable( env ),
 		monthly_credits: limits.monthlyCredits,

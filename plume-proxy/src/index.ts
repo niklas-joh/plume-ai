@@ -1241,7 +1241,7 @@ async function prepareChat(
 	// For reading in analytics only; nothing is decided by the country.
 	metric.country = requestCountry( request );
 
-	const limits = getBackgroundLimits();
+	const limits = getBackgroundLimits( auth.tier );
 	const maxBodyBytes = background ? limits.maxBodyBytes : MAX_BODY_BYTES;
 	const rawLength = request.headers.get( 'Content-Length' );
 	// A header that is not a plain count cannot be trusted to bound the read, so

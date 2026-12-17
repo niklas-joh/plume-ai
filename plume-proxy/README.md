@@ -420,7 +420,7 @@ npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"
 ## Background lane (`POST /v1/chat/background`)
 
 Unattended work (the weekly briefing, scheduled agents) uses the managed service from its own
-flat monthly pool, kept apart from the credits a site spends by hand. **The address is the
+monthly pool, kept apart from the credits a site spends by hand. **The address is the
 flag.** `/v1/chat` never reads a `background` field, so nothing a plugin forgets or fakes can
 move a call between pools. An older Worker has no such route and answers 404, which spends
 nothing.
@@ -429,18 +429,20 @@ Same body as `/v1/chat` plus `run_id` (a string of 1 to 40 characters from `A-Z 
 The reply is today's reply with `credits_charged`, and **without** `credits_used` and
 `credits_month`, because the plugin stores those as the site-wide interactive figure.
 
-Defaults, in `src/credits.ts` and the same on every plan (changing one is a deploy):
+Defaults, in `src/credits.ts`, the same on every plan except the two Pro figures below (changing one is a deploy):
 
 | Limit | Value |
 |---|---|
-| Monthly pool per site | 80 credits |
-| One run | 20 credits |
+| Monthly pool per site | 80 credits, 300 on `pro_managed` |
+| One run | 20 credits, 60 on `pro_managed` |
 | Distinct run ids a month | 30 (a run is counted when a call in it is charged, so a call that fails uses up no run) |
 | Request body | 32 KB (checked on `Content-Length` and while reading, so a chunked body is cut off at the limit) |
 | Output tokens | 4,096 |
 | Features | `chat` and `generator` only |
 | Model | The plan's default, never a dearer one, and Claude only |
 | Calls in flight | One per site, expiring after 180 seconds |
+
+The Pro figures are sized for "Plan my week" at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas) together with the weekly briefing: 56 credits a week, 280 across five Sundays. Change the pool and that cap together. The tier is read from the Worker's own record at each call, and the month's total carries across a change of tier, so a site lowered to free after using more than 80 credits is refused until the month turns, and a run already going is held to the free 20 credit cap.
 
 `stream: true` is ignored. A pool that is used up refuses the call and never falls back to the
 interactive allowance, and an empty interactive allowance never stops background calls.

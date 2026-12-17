@@ -10,6 +10,8 @@ import {
 	BACKGROUND_MAX_BODY_BYTES,
 	BACKGROUND_MAX_TOKENS,
 	BACKGROUND_MONTHLY_CREDITS,
+	BACKGROUND_PRO_MONTHLY_CREDITS,
+	BACKGROUND_PRO_RUN_CREDITS,
 	BACKGROUND_RUN_CREDITS,
 	getBackgroundLimits,
 } from '../src/credits';
@@ -277,20 +279,98 @@ describe( 'a served background call', () => {
 		expect( ( await peek( env, MONTH ) ).pool ).toBeGreaterThan( 0 );
 	} );
 
-	it( 'is flat across plans: the limits are one object and a pro_managed site gets the same pool', async () => {
-		expect( getBackgroundLimits() ).toEqual( {
+	it( 'gives every plan the same limits except the pool and run cap of pro_managed', async () => {
+		const free = {
 			monthlyCredits: 80,
 			runCredits: 20,
 			runsPerMonth: 30,
 			maxTokens: 4096,
 			maxBodyBytes: 32768,
 			inflightSeconds: 180,
+		};
+		expect( getBackgroundLimits() ).toEqual( free );
+		expect( getBackgroundLimits( 'free' ) ).toEqual( free );
+		expect( getBackgroundLimits( 'pro_byok' ) ).toEqual( free );
+		expect( getBackgroundLimits( 'pro_managed' ) ).toEqual( {
+			...free,
+			monthlyCredits: 300,
+			runCredits: 60,
 		} );
-		expect( getBackgroundLimits.length ).toBe( 0 );
+		expect( BACKGROUND_PRO_MONTHLY_CREDITS ).toBe( 300 );
+		expect( BACKGROUND_PRO_RUN_CREDITS ).toBe( 60 );
 		const { env, points } = await setup( { tier: 'pro_managed' } );
 		stubClaude();
 		await send( env, lane() );
-		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 80 );
+		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 300 );
+	} );
+
+	it( 'lets a pro_managed site use its larger pool, and refuses at 300', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		stubClaude();
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 299 );
+		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
+		const refused = await send( env, lane() );
+		expect( refused.status ).toBe( 429 );
+		expect( refused.json.code ).toBe( 'background_budget_exhausted' );
+	} );
+
+	it( 'refuses a free site at its own 80 credit pool even with the same history', async () => {
+		const { env } = await setup( { tier: 'free' } );
+		stubClaude();
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 80 );
+		const refused = await send( env, lane() );
+		expect( refused.status ).toBe( 429 );
+		expect( refused.json.code ).toBe( 'background_budget_exhausted' );
+	} );
+
+	it( 'gives a pro_managed run 60 credits: six generator posts, then the run cap', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		const fetchMock = stubClaude();
+		const generator = () => lane( laneBody( { feature: 'generator' } ) );
+		for ( let i = 0; i < 6; i++ ) {
+			expect( ( await send( env, generator() ) ).status ).toBe( 200 );
+		}
+		const seventh = await send( env, generator() );
+		expect( seventh.status ).toBe( 429 );
+		expect( seventh.json.code ).toBe( 'background_run_limit' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 6 );
+	} );
+
+	it( 'reads the tier at each call: a site lowered to free after using 100 is refused until the month turns', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		stubClaude();
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 100 );
+		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
+		const record: SiteRecord = {
+			site_url: 'https://example.com',
+			tier: 'free',
+			created_at: Date.now(),
+			tier_sync_secret: 'a'.repeat( 64 ),
+		};
+		await env.USAGE_KV.put( `site:${ TOKEN }`, JSON.stringify( record ) );
+		const refused = await send( env, lane() );
+		expect( refused.status ).toBe( 429 );
+		expect( refused.json.code ).toBe( 'background_budget_exhausted' );
+	} );
+
+	it( 'caps a run in flight at the free 20 once the site is lowered to free', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		const fetchMock = stubClaude();
+		const generator = () => lane( laneBody( { feature: 'generator' } ) );
+		for ( let i = 0; i < 2; i++ ) {
+			expect( ( await send( env, generator() ) ).status ).toBe( 200 );
+		}
+		const record: SiteRecord = {
+			site_url: 'https://example.com',
+			tier: 'free',
+			created_at: Date.now(),
+			tier_sync_secret: 'a'.repeat( 64 ),
+		};
+		await env.USAGE_KV.put( `site:${ TOKEN }`, JSON.stringify( record ) );
+		const third = await send( env, generator() );
+		expect( third.status ).toBe( 429 );
+		expect( third.json.code ).toBe( 'background_run_limit' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 2 );
 	} );
 
 	it( 'refuses a pro_byok site as the interactive route does', async () => {
@@ -926,14 +1006,17 @@ describe( 'GET /v1/config background block', () => {
 			} )
 		);
 
-	it.each( [ 'free', 'pro_managed' ] as const )(
+	it.each( [
+		[ 'free', 80, 20 ],
+		[ 'pro_managed', 300, 60 ],
+	] as const )(
 		'reports the lane and its amounts on %s',
-		async ( tier ) => {
+		async ( tier, monthly, run ) => {
 			const { env } = await setup( { tier } );
 			expect( ( await config( env ) ).json.background ).toEqual( {
 				lane: true,
-				monthly_credits: 80,
-				run_credits: 20,
+				monthly_credits: monthly,
+				run_credits: run,
 			} );
 		}
 	);

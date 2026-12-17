@@ -44,8 +44,9 @@ export function getCreditLimit( tier: SiteTier ): number | null {
 /**
  * Limits for the background lane (`POST /v1/chat/background`), which pays for
  * unattended work out of its own monthly pool, never the interactive allowance.
- * Flat: the same on every plan. These are defaults awaiting the owner's
- * confirmation; changing one is a deploy.
+ * The pool is the same for every plan except `pro_managed`, which gets a larger
+ * one (see `getBackgroundLimits`). These are defaults in code; changing one is
+ * a deploy.
  *
  * @since NEXT_VERSION
  */
@@ -72,16 +73,33 @@ export const BACKGROUND_MAX_BODY_BYTES = 32_768;
 export const BACKGROUND_INFLIGHT_SECONDS = 180;
 
 /**
- * The background lane's limits. Takes no argument on purpose: the pool is flat
- * on every plan. A per-plan pool is the later Pro lever and would change here.
+ * Pro's larger background pool. 300 credits carries Plume Pro's "Plan my week"
+ * at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas,
+ * so 43) together with the weekly briefing (about 13), 56 a week or 280 across
+ * a month with five Sundays. Change the pool and that cap together.
+ * The run cap of 60 fits one week of 4 posts with room for the ideas.
+ */
+export const BACKGROUND_PRO_MONTHLY_CREDITS = 300;
+export const BACKGROUND_PRO_RUN_CREDITS = 60;
+
+/**
+ * The background lane's limits for a plan. Everything is the same on every plan
+ * except the pool and the per-run cap, which `pro_managed` gets larger. A site
+ * that is lowered to free (refund, expiry) is read as free on its next call.
+ * The month's total carries across the change, so a site that has already used
+ * more than the free pool is refused until the month turns.
  *
  * @since NEXT_VERSION
- * @return {BackgroundLimits} The one flat set of limits.
+ * @param {SiteTier} [tier] Site tier from the Worker's own record. Anything but `pro_managed` gets the free limits.
+ * @return {BackgroundLimits} The limits for that tier.
  */
-export function getBackgroundLimits(): BackgroundLimits {
+export function getBackgroundLimits( tier?: SiteTier ): BackgroundLimits {
+	const pro = tier === 'pro_managed';
 	return {
-		monthlyCredits: BACKGROUND_MONTHLY_CREDITS,
-		runCredits: BACKGROUND_RUN_CREDITS,
+		monthlyCredits: pro
+			? BACKGROUND_PRO_MONTHLY_CREDITS
+			: BACKGROUND_MONTHLY_CREDITS,
+		runCredits: pro ? BACKGROUND_PRO_RUN_CREDITS : BACKGROUND_RUN_CREDITS,
 		runsPerMonth: BACKGROUND_RUNS_PER_MONTH,
 		maxTokens: BACKGROUND_MAX_TOKENS,
 		maxBodyBytes: BACKGROUND_MAX_BODY_BYTES,

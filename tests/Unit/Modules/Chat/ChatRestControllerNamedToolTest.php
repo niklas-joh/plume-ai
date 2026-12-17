@@ -212,7 +212,8 @@ class ChatRestControllerNamedToolTest extends TestCase {
 
 	/** The text blocks of a request's last message, as the model would read them. */
 	private function trailing_text( CompletionRequest $request ): string {
-		$last = end( $request->messages );
+		$messages = $request->messages;
+		$last     = end( $messages );
 		$out  = '';
 		foreach ( is_array( $last['content'] ?? null ) ? $last['content'] : [] as $block ) {
 			if ( 'text' === ( $block['type'] ?? '' ) ) {
@@ -236,7 +237,8 @@ class ChatRestControllerNamedToolTest extends TestCase {
 		$this->assertFalse( $second->force_tool_use );
 		$this->assertSame( [ 'submit_post_content' ], array_column( $second->tools, 'name' ), 'The tool list is still narrowed.' );
 
-		$last = end( $second->messages );
+		$messages = $second->messages;
+		$last     = end( $messages );
 		$this->assertSame( 'user', $last['role'] );
 		$this->assertSame( 'tool_result', $last['content'][0]['type'], 'The tool result stays first.' );
 		$text = $this->trailing_text( $second );

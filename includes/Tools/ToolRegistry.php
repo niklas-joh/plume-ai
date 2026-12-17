@@ -31,6 +31,18 @@ class ToolRegistry {
 	public const SINGLE_USE_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
+	 * Tools the chat never offers the model, though they stay registered and runnable.
+	 *
+	 * `submit_post_content` is a WordPress ability that stored review inbox proposals and
+	 * other software use. Chat edits carry the post body in `plan_update`, so offering
+	 * a second way to write the same body would only invite two calls.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	public const NOT_OFFERED_IN_CHAT = [ 'submit_post_content' ];
+
+	/**
 	 * Reason code: the tool writes and the site has switched writing off.
 	 *
 	 * @since 2.4.0

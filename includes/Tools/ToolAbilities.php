@@ -461,7 +461,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'plan_update',
-				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately — do NOT send a chat_response first to ask permission or share your review, and do NOT include the rewritten post body here. In a single call provide: analysis (your conversational review of the post — this IS your message to the user), post_id, and changes (a human-readable summary for the approval card). Immediately after this call returns, you MUST call submit_post_content with the complete rewritten post body — it is the only tool available to you on that next turn. Do not call chat_response for this flow.',
+				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately, and do NOT send a chat_response first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), and content (the complete rewritten post body in Markdown). Do not call chat_response for this flow. Do not call plan_update again.',
 				'parameters'      => [
 					'type'       => 'object',
 					'properties' => [
@@ -487,8 +487,13 @@ final class ToolAbilities {
 							'description' => 'New publication status, if changing.',
 						],
 						'meta_fields' => self::meta_fields_schema( 'Optional post meta to update, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"}]). Values are text.' ),
+						// Last on purpose: the reply (analysis) streams to the person first, then the long body.
+						'content'     => [
+							'type'        => 'string',
+							'description' => 'The complete rewritten post body, applied when the user approves. Must be the full post, not a diff or a partial snippet. Write it in Markdown; it is converted to WordPress blocks automatically when applied. ' . self::NO_LINKS_CONTENT_HINT . ' If links already exist in the post, keep them unless asked to remove or change them.',
+						],
 					],
-					'required'   => [ 'analysis', 'post_id', 'changes' ],
+					'required'   => [ 'analysis', 'post_id', 'changes', 'content' ],
 				],
 				'capability'      => 'edit_posts',
 				'label'           => \__( 'Propose a post update', 'plume' ),
@@ -499,20 +504,22 @@ final class ToolAbilities {
 				'personal_data'   => false,
 				'untrusted_input' => false,
 				'output'          => [
-					'status'  => [ 'type' => 'string' ],
-					'post_id' => [ 'type' => 'integer' ],
-					'error'   => [ 'type' => 'string' ],
+					'id'        => [ 'type' => 'string' ],
+					'status'    => [ 'type' => 'string' ],
+					'plan_type' => [ 'type' => 'string' ],
+					'post_id'   => [ 'type' => 'integer' ],
+					'error'     => [ 'type' => 'string' ],
 				],
 			],
 			[
 				'name'            => 'submit_post_content',
-				'description'     => 'Submit the complete rewritten post body for the update you just proposed via plan_update. Call this immediately after plan_update returns — it is the only tool you can call on this turn. Write the full post content in Markdown, not a diff or partial snippet; the entire response budget for this turn is reserved for it, so do not add commentary — the analysis you already gave in plan_update is shown to the user as your message.',
+				'description'     => 'Propose a complete rewritten body for an existing post, for user approval. Chat edits use plan_update, which carries the body itself. This tool is for background runs and other software that already know the post and have only the new body. Write the full post content in Markdown, not a diff or partial snippet.',
 				'parameters'      => [
 					'type'       => 'object',
 					'properties' => [
 						'post_id' => [
 							'type'        => 'integer',
-							'description' => 'The ID of the post being updated — must match the post_id given to plan_update.',
+							'description' => 'The ID of the post being updated.',
 						],
 						'content' => [
 							'type'        => 'string',

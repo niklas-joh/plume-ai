@@ -113,7 +113,7 @@ class ToolRegistryTest extends TestCase {
 		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
 
 		$this->assertSame( [ 'analysis', 'title', 'content' ], $tools['plan_post']['parameters']['required'] );
-		$this->assertSame( [ 'analysis', 'post_id', 'changes' ], $tools['plan_update']['parameters']['required'] );
+		$this->assertSame( [ 'analysis', 'post_id', 'changes', 'content' ], $tools['plan_update']['parameters']['required'] );
 	}
 
 	public function test_get_site_info_has_no_properties_and_encodes_as_an_object(): void {
@@ -210,10 +210,23 @@ class ToolRegistryTest extends TestCase {
 		$this->assertContains( 'plan_post', $names );
 	}
 
+	public function test_plan_update_carries_the_post_body_as_its_last_argument(): void {
+		// One call: the reply (analysis) streams first, the long body last. The spike on #1403
+		// showed the split saved only about 150 words of output room, and the cap is the limit.
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
+		$props = array_keys( $tools['plan_update']['parameters']['properties'] );
+
+		$this->assertSame( 'content', end( $props ) );
+		$this->assertLessThan( array_search( 'content', $props, true ), array_search( 'analysis', $props, true ) );
+		$this->assertStringContainsString( 'hyperlinks', $tools['plan_update']['parameters']['properties']['content']['description'] );
+		$this->assertStringNotContainsString( 'submit_post_content', $tools['plan_update']['description'] );
+	}
+
 	public function test_plan_update_no_longer_accepts_new_content_directly(): void {
-		// new_content moved to submit_post_content so a single completion never has to
-		// share its output-token budget between a short summary and a potentially large
-		// post body — see the class docblock on ToolExecutor::plan_update().
+		// The body is `content`, as on plan_post. `new_content` is the stored plan's own field.
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 

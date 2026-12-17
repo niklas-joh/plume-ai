@@ -779,6 +779,48 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( [ 'status' => 'awaiting_content', 'post_id' => 5 ], $result );
 	}
 
+	/**
+	 * Run plan_update and return the plan it stored.
+	 *
+	 * @param mixed $meta_fields The `meta_fields` argument.
+	 * @return array<string,mixed> The stored plan.
+	 */
+	private function stored_plan_update_for( mixed $meta_fields ): array {
+		$stored = [];
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'get_post' )->alias(
+			static fn( int $id ): object => (object) [
+				'ID'           => $id,
+				'post_type'    => 'post',
+				'post_title'   => 'Title',
+				'post_content' => 'Body',
+			]
+		);
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored = $value;
+				return true;
+			}
+		);
+
+		$args = [ 'post_id' => 5, 'changes' => 'Updated' ];
+		if ( null !== $meta_fields ) {
+			$args['meta_fields'] = $meta_fields;
+		}
+		$this->make_executor()->execute( 'plan_update', $args, 1 );
+
+		return $stored;
+	}
+
+	public function test_plan_update_stores_meta_sent_as_key_and_value_pairs_as_a_map(): void {
+		$plan = $this->stored_plan_update_for( [ [ 'key' => '_price', 'value' => '9.99' ], [ 'key' => 'sku', 'value' => 'ABC' ] ] );
+
+		$this->assertSame( [ '_price' => '9.99', 'sku' => 'ABC' ], $plan['meta_fields'] );
+	}
+
 	// -------------------------------------------------------------------------
 	// submit_post_content
 	// -------------------------------------------------------------------------

@@ -78,7 +78,8 @@ class ManifestTest extends TestCase {
 	}
 
 	/**
-	 * Public methods a contract class lists, in the manifest's format. A listed method that is missing or not public is left out, so the comparison fails.
+	 * Public methods a contract class lists, in the manifest's format.
+	 * A listed method that is missing or not public is left out, so the comparison fails.
 	 *
 	 * @param ReflectionClass $class   Class to describe.
 	 * @param string[]        $listed  Method names the manifest lists.
@@ -177,7 +178,7 @@ class ManifestTest extends TestCase {
 		$this->assertSame( Hooks::BACKGROUND_SKILLS, $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );
 
 		$classes = $manifest['php']['contract_classes'] ?? [];
-		$this->assertSame(
+		$this->assertEqualsCanonicalizing(
 			[ StepHandler::class, StepResult::class, RunContext::class ],
 			array_keys( $classes ),
 			'The background skill contract classes changed. Change the capability list too.'
@@ -239,7 +240,7 @@ class ManifestTest extends TestCase {
 			$this->assertSame( $hook, $current['php']['hooks'][ $constant ], "Hook {$constant} changed." );
 		}
 
-		$grown = [];
+		$additions_to_existing = [];
 		foreach ( $released['php']['contract_classes'] ?? [] as $name => $entry ) {
 			$this->assertArrayHasKey( $name, $current['php']['contract_classes'] ?? [], "Contract class {$name} was removed." );
 			$now = $current['php']['contract_classes'][ $name ];
@@ -251,17 +252,17 @@ class ManifestTest extends TestCase {
 				$this->assertSame( $signature, $now['methods'][ $method ] ?? null, "{$name}::{$method}() was removed or changed its signature." );
 			}
 			foreach ( array_keys( array_diff_key( $now['methods'], $entry['methods'] ) ) as $method ) {
-				$grown[ "{$name}::{$method}" ] = true;
+				$additions_to_existing[ "{$name}::{$method}" ] = true;
 			}
 			foreach ( array_diff( $now['constants'], $entry['constants'] ) as $constant ) {
-				$grown[ "{$name}::{$constant}" ] = true;
+				$additions_to_existing[ "{$name}::{$constant}" ] = true;
 			}
 		}
 
 		$added = array_diff_key( $current['php']['methods'], $released['php']['methods'] )
 			+ array_diff_key( $current['php']['hooks'], $released['php']['hooks'] )
 			+ array_diff_key( $current['php']['contract_classes'] ?? [], $released['php']['contract_classes'] ?? [] )
-			+ $grown;
+			+ $additions_to_existing;
 		if ( [] !== $added ) {
 			$this->assertNotEmpty(
 				array_diff( $current['capabilities'], $released['capabilities'] ),

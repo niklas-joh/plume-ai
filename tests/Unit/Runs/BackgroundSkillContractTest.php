@@ -45,7 +45,7 @@ class BackgroundSkillContractTest extends TestCase {
 	 * @return StepHandler
 	 */
 	private function skill(): StepHandler {
-		return new class() implements StepHandler {
+		return new class implements StepHandler {
 			public function capability(): string {
 				return 'manage_options';
 			}

@@ -248,6 +248,54 @@ class GeneratorPostTypeTest extends TestCase {
 		$this->assertArrayNotHasKey( 'enum', $arg, 'The allowed list is an option, so it is checked at request time.' );
 	}
 
+	public function test_a_page_is_saved_as_a_page_on_the_one_shot_path(): void {
+		$this->options['plume_default_provider']   = 'claude';
+		$this->options['plume_site_token']         = 'site-token';
+		$this->options['plume_allowed_post_types'] = [ 'post', 'page' ];
+
+		$inserted = [];
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'get_bloginfo' )->justReturn( 'Test Site' );
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $v, $f = 0 ) => json_encode( $v, $f ) );
+		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'apply_filters' )->alias( static fn( $h, $v ) => $v );
+		Functions\when( 'wp_remote_get' )->justReturn( new \WP_Error( 'http_request_failed', 'unreachable' ) );
+		Functions\when( 'wp_remote_post' )->justReturn(
+			[
+				'response' => [ 'code' => 200 ],
+				'body'     => json_encode(
+					[
+						'content'         => 'Page body.',
+						'credits_charged' => 1,
+						'model'           => 'claude-sonnet-4-6',
+						'usage'           => [ 'input_tokens' => 10, 'output_tokens' => 20 ],
+					]
+				),
+			]
+		);
+		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
+		Functions\when( 'wp_remote_retrieve_body' )->alias( static fn( $r ) => $r['body'] );
+		Functions\when( 'has_blocks' )->justReturn( false );
+		Functions\when( 'wp_kses_post' )->returnArg();
+		Functions\when( 'wp_insert_post' )->alias(
+			function ( array $data ) use ( &$inserted ) {
+				$inserted[] = $data;
+				return 99;
+			}
+		);
+		Functions\when( 'get_edit_post_link' )->justReturn( 'http://localhost/wp-admin/post.php?post=99&action=edit' );
+
+		$response = GeneratorModule::handle_generate( $this->request( 'page' ) );
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertSame( 'page', $response->data['post_type'] );
+		$this->assertSame( 'page', $inserted[0]['post_type'] );
+	}
+
 	// ── the prompt ────────────────────────────────────────────────────────────
 
 	public function test_the_post_prompt_is_the_same_with_or_without_the_type_argument(): void {

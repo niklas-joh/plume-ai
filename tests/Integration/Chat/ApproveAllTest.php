@@ -261,16 +261,15 @@ class ApproveAllTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Stage an update plan for a post, the way the chat does in two tool calls.
+	 * Stage an update plan for a post, the way the chat does in one tool call.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Post the plan rewrites.
-	 * @return array Tool result of the second call.
+	 * @return array Tool result of the call.
 	 */
 	private function update_post( int $post_id ): array {
 		$executor = new ToolExecutor( new ToolRegistry() );
-		$executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro' ], self::$editor_user_id );
-		return $executor->execute( 'submit_post_content', [ 'post_id' => $post_id, 'content' => 'Rewritten body.' ], self::$editor_user_id );
+		return $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro', 'content' => 'Rewritten body.' ], self::$editor_user_id );
 	}
 
 	/**
@@ -337,8 +336,7 @@ class ApproveAllTest extends IntegrationTestCase {
 	public function test_always_allow_cannot_flip_never_to_allow_for_a_live_post(): void {
 		$post_id  = self::factory()->post->create( [ 'post_status' => 'publish', 'post_content' => 'Original.' ] );
 		$executor = new ToolExecutor( new ToolRegistry() );
-		$executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tidy' ], self::$administrator_user_id );
-		$plan = $executor->execute( 'submit_post_content', [ 'post_id' => $post_id, 'content' => 'Rewritten body.' ], self::$administrator_user_id );
+		$plan     = $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tidy', 'content' => 'Rewritten body.' ], self::$administrator_user_id );
 		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
 		wp_set_current_user( self::$administrator_user_id );
 		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );

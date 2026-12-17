@@ -64,7 +64,7 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 		wp_set_current_user( self::$editor_user_id );
 		$tools = ToolWireFormat::claude( ( new ToolRegistry() )->get_available() );
 
-		$this->assertGreaterThanOrEqual( 10, count( $tools ), 'The whole tool list is offered.' );
+		$this->assertGreaterThanOrEqual( 9, count( $tools ), 'The whole tool list chat offers.' );
 		foreach ( $tools as $tool ) {
 			$this->assertTrue( $tool['strict'] ?? false, $tool['name'] . ' is strict.' );
 		}

@@ -249,7 +249,7 @@ class ToolWireFormatTest extends TestCase {
 		$this->assertSame( [ 'type' => 'object', 'additionalProperties' => [ 'type' => 'string' ] ], json_decode( json_encode( $wire[1]['input_schema']['properties']['map'] ), true ) );
 	}
 
-	public function test_strict_tool_definitions_keep_eager_input_streaming_on_the_same_four_tools(): void {
+	public function test_strict_tool_definitions_keep_eager_input_streaming_on_the_offered_streaming_tools(): void {
 		$provider = new ClaudeProvider( 'sk-ant-test' );
 		$method   = new \ReflectionMethod( $provider, 'build_body' );
 		$request  = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ], tools: $this->canonical( 'full' ) );
@@ -259,7 +259,8 @@ class ToolWireFormatTest extends TestCase {
 		$strict = array_column( array_filter( $body['tools'], static fn( array $t ): bool => ! empty( $t['strict'] ) ), 'name' );
 
 		sort( $eager );
-		$this->assertSame( [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ], $eager );
+		// submit_post_content is on the provider's list but chat no longer offers it, so it is not in the body.
+		$this->assertSame( [ 'chat_response', 'plan_post', 'plan_update' ], $eager );
 		$this->assertSame( array_column( $body['tools'], 'name' ), $strict, 'Every tool is strict as well.' );
 	}
 

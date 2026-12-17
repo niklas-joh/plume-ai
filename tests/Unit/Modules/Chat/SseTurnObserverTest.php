@@ -142,7 +142,7 @@ class SseTurnObserverTest extends TestCase {
 			'get_pages'           => 'Looking through your pages…',
 			'get_site_info'       => 'Checking your site settings…',
 			'plan_post'           => 'Drafting a new post…',
-			'plan_update'         => 'Planning the changes…',
+			'plan_update'         => 'Writing the revised post…',
 			'submit_post_content' => 'Writing the revised post…',
 			'generate_seo_meta'   => 'Writing SEO details…',
 			'something_new'       => 'Working…',

@@ -441,23 +441,62 @@ class ToolExecutor {
 	}
 
 	/**
-	 * Stage a pending post-update plan awaiting its full content.
+	 * Propose an update to an existing post, with its full new body, in one call.
 	 *
-	 * Deliberately does not accept the rewritten post body: a single completion
-	 * that has to emit a short analysis/summary alongside a potentially large post
-	 * body shares one fixed output-token budget between them, so any post long
-	 * enough to matter risks the body being cut off mid-generation while the
-	 * short fields survive untouched. Splitting the body into its own dedicated
-	 * completion (via submit_post_content, forced as the only available tool on
-	 * the next agentic-loop iteration) gives it the full budget to itself instead.
+	 * The analysis, the summary for the card and the whole body arrive together, as they do for
+	 * plan_post. An earlier shape split the body into a second call so it would not share an
+	 * output budget with the short fields, but that saved only about 150 words, and the limit that
+	 * matters is the cap on the whole reply, which is the same either way (#1403).
 	 *
-	 * @since 1.12.0 Removed new_content; stages a draft instead of the final plan.
+	 * @since NEXT_VERSION Carries the new body itself; the staged draft and the second call are gone.
+	 * @since 1.12.0 Removed new_content; staged a draft instead of the final plan.
 	 * @since 1.0.0
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
 	private function plan_update( array $args, int $user_id ): array {
+		$plan_data = $this->build_update_plan( $args, $user_id, true );
+		if ( isset( $plan_data['error'] ) ) {
+			return $plan_data;
+		}
+
+		return $this->store_plan( $plan_data, $user_id );
+	}
+
+	/**
+	 * Propose a complete new body for an existing post, for callers that have no summary to give.
+	 *
+	 * Reached by background runs and other software through the ability. Chat edits use
+	 * plan_update, which carries the body itself. The summary shown on the card is optional here.
+	 *
+	 * @since NEXT_VERSION Stands alone; it no longer completes a staged plan_update.
+	 * @since 1.12.0
+	 * @param array $args    Tool arguments from the AI provider.
+	 * @param int   $user_id WordPress user ID performing the call.
+	 * @return array
+	 */
+	private function submit_post_content( array $args, int $user_id ): array {
+		$plan_data = $this->build_update_plan( $args, $user_id, false );
+		if ( isset( $plan_data['error'] ) ) {
+			return $plan_data;
+		}
+
+		return $this->store_plan( $plan_data, $user_id );
+	}
+
+	/**
+	 * Validate the arguments of a post update and build its plan data.
+	 *
+	 * One sequence shared by plan_update() and submit_post_content(), so the two cannot drift.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args             Tool arguments: post_id, changes, content, and optionally new_title, status and meta_fields.
+	 * @param int   $user_id          WordPress user ID performing the call.
+	 * @param bool  $changes_required Whether a description of the changes must be given.
+	 * @return array ['error' => string], or the plan data (plan_type, post_id, post_type, base_hash, changes, new_content, post_status and any title or meta).
+	 */
+	private function build_update_plan( array $args, int $user_id, bool $changes_required ): array {
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => 'A valid post_id is required.' ];
@@ -473,8 +512,17 @@ class ToolExecutor {
 		}
 
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );
-		if ( '' === $changes ) {
+		if ( '' === $changes && $changes_required ) {
 			return [ 'error' => 'A description of changes is required.' ];
+		}
+
+		$new_content = \wp_kses_post( $args['content'] ?? '' );
+		if ( '' === $new_content ) {
+			return [ 'error' => 'The full updated post content (content) is required.' ];
+		}
+
+		if ( '' === $changes ) {
+			$changes = \__( 'Updated the post content.', 'plume' );
 		}
 
 		$requested = $this->clamp_plan_status(
@@ -494,6 +542,7 @@ class ToolExecutor {
 			// The version of the post the rewrite is built on. Approval refuses the plan if the post has changed since.
 			'base_hash'   => self::post_version( $post ),
 			'changes'     => $changes,
+			'new_content' => $new_content,
 			'post_status' => $requested,
 		];
 
@@ -506,44 +555,7 @@ class ToolExecutor {
 			$plan_data['meta_fields'] = $meta_fields;
 		}
 
-		\set_transient( self::draft_transient_key( $user_id ), $plan_data, 5 * MINUTE_IN_SECONDS );
-
-		return [
-			'status'  => 'awaiting_content',
-			'post_id' => $post_id,
-		];
-	}
-
-	/**
-	 * Complete a staged plan_update by attaching the full rewritten post body.
-	 *
-	 * @since 1.12.0
-	 * @param array $args    Tool arguments from the AI provider.
-	 * @param int   $user_id WordPress user ID performing the call.
-	 * @return array
-	 */
-	private function submit_post_content( array $args, int $user_id ): array {
-		$post_id = \absint( $args['post_id'] ?? 0 );
-		if ( 0 === $post_id ) {
-			return [ 'error' => 'A valid post_id is required.' ];
-		}
-
-		$draft_key = self::draft_transient_key( $user_id );
-		$plan_data = \get_transient( $draft_key );
-		if ( false === $plan_data || ( $plan_data['post_id'] ?? 0 ) !== $post_id ) {
-			return [ 'error' => 'No pending update found for this post. Call plan_update first.' ];
-		}
-
-		$new_content = \wp_kses_post( $args['content'] ?? '' );
-		if ( '' === $new_content ) {
-			return [ 'error' => 'The updated post content is required.' ];
-		}
-
-		\delete_transient( $draft_key );
-
-		$plan_data['new_content'] = $new_content;
-
-		return $this->store_plan( $plan_data, $user_id );
+		return $plan_data;
 	}
 
 	/**
@@ -609,36 +621,6 @@ class ToolExecutor {
 	 */
 	public static function post_version( object $post ): string {
 		return \md5( $post->post_title . "\0" . $post->post_content );
-	}
-
-	/**
-	 * Delete a user's staged plan_update draft, if any.
-	 *
-	 * Used when the user stops a Chat turn between plan_update and submit_post_content:
-	 * no plan is created, so the draft must not linger for the next turn.
-	 *
-	 * @since 2.4.0
-	 * @param int $user_id WordPress user ID who owns the draft.
-	 * @return void
-	 */
-	public function discard_staged_draft( int $user_id ): void {
-		\delete_transient( self::draft_transient_key( $user_id ) );
-	}
-
-	/**
-	 * Returns the WordPress transient key for a user's in-flight plan_update draft.
-	 *
-	 * Single-slot per user — only one agentic loop runs per user request, so a
-	 * new plan_update call safely overwrites any prior, unclaimed draft. The
-	 * short TTL only needs to outlive the current request's remaining loop
-	 * iterations, not a full user-approval window like the final plan transient.
-	 *
-	 * @since 1.12.0
-	 * @param int $user_id WordPress user ID who owns the draft.
-	 * @return string
-	 */
-	private static function draft_transient_key( int $user_id ): string {
-		return "plume_plan_draft_{$user_id}";
 	}
 
 	/**

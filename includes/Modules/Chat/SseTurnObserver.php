@@ -144,7 +144,7 @@ final class SseTurnObserver implements TurnObserver {
 			case 'plan_post':
 				return __( 'Drafting a new post…', 'plume' );
 			case 'plan_update':
-				return __( 'Planning the changes…', 'plume' );
+				return __( 'Writing the revised post…', 'plume' );
 			case 'submit_post_content':
 				return __( 'Writing the revised post…', 'plume' );
 			case 'generate_seo_meta':

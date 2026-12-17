@@ -50,7 +50,7 @@ class ChatPostActionsTest extends TestCase {
 		);
 		$this->assertSame(
 			[ 'action' => 'post_updated', 'post_id' => 9 ],
-			ChatPostActions::from_tool_result( 'submit_post_content', [ 'id' => 'abc', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 9 ] )
+			ChatPostActions::from_tool_result( 'plan_update', [ 'id' => 'abc', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 9 ] )
 		);
 	}
 

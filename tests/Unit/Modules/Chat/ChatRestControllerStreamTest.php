@@ -108,14 +108,14 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->tool_executor->method( 'execute' )->willReturnCallback(
 			function ( string $name ) {
 				$this->executed[] = $name;
-				if ( 'plan_post' === $name ) {
+				if ( in_array( $name, [ 'plan_post', 'plan_update' ], true ) ) {
 					return [
 						'status'    => 'pending_approval',
 						'id'        => 'plan-1',
-						'plan_type' => 'new',
+						'plan_type' => 'plan_post' === $name ? 'new' : 'update',
 					];
 				}
-				return 'plan_update' === $name ? [ 'status' => 'awaiting_content' ] : [ 'ok' => true ];
+				return [ 'ok' => true ];
 			}
 		);
 
@@ -329,20 +329,19 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 'on_done', end( $names ) );
 	}
 
-	public function test_submit_post_content_reports_word_progress(): void {
+	public function test_a_plan_update_body_is_never_shown_as_reply_text(): void {
 		$this->send(
 			$this->controller(
 				$this->streaming_provider(
 					[
-						[ $this->tool_events( 'submit_post_content', [ 'post_id' => 4, 'content' => 'one two three four' ] ), $this->response( 'chat_response', [ 'message' => 'x' ] ) ],
+						[ $this->tool_events( 'plan_update', [ 'analysis' => 'Tighter.', 'post_id' => 4, 'changes' => 'x', 'content' => 'one two three four' ] ), $this->response( 'plan_update', [ 'analysis' => 'Tighter.', 'post_id' => 4, 'changes' => 'x', 'content' => 'one two three four' ] ) ],
 					]
 				)
 			)
 		);
-		$progress = array_values( array_filter( $this->observer->events, static fn( $e ) => 'on_step_progress' === $e[0] ) );
-		$this->assertNotEmpty( $progress );
-		$this->assertSame( 4, end( $progress )[3] );
-		$this->assertNotContains( 'on_text_delta', $this->observer->names(), 'The post body is never shown as reply text.' );
+		$deltas = implode( '', array_column( array_filter( $this->observer->events, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 ) );
+		$this->assertSame( 'Tighter.', $deltas, 'Only the analysis streams as the reply, never the post body.' );
+		$this->assertNotContains( 'on_step_progress', $this->observer->names() );
 	}
 
 	// ── Stop (spec §6) ────────────────────────────────────────────────────────
@@ -386,20 +385,18 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 'stopped', end( $this->observer->events )[2] );
 	}
 
-	public function test_stop_after_plan_update_discards_the_draft_and_keeps_the_analysis(): void {
-		$this->observer = new StopAfterPolls( 1, false );
-		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
+	public function test_a_plan_update_with_its_body_ends_the_turn_with_its_analysis(): void {
 		$provider = $this->streaming_provider(
 			[
-				[ [], $this->response( 'plan_update', [ 'post_id' => 4, 'analysis' => 'Tighten the intro.', 'changes' => [] ] ) ],
-				[ [], $this->response( 'submit_post_content', [ 'post_id' => 4, 'content' => 'never' ] ) ],
+				[ [], $this->response( 'plan_update', [ 'post_id' => 4, 'analysis' => 'Tighten the intro.', 'changes' => 'Shorter intro.', 'content' => 'New body.' ] ) ],
+				[ [], $this->response( 'chat_response', [ 'message' => 'never' ] ) ],
 			]
 		);
 
 		$response = $this->send( $this->controller( $provider ) );
 
 		$this->assertSame( 'Tighten the intro.', $response->data['content'] );
-		$this->assertNull( $response->data['pending_plan'] );
+		$this->assertSame( 'plan-1', $response->data['pending_plan']['id'] );
 		$this->assertSame( [ 'plan_update' ], $this->executed );
 	}
 
@@ -424,7 +421,6 @@ class ChatRestControllerStreamTest extends TestCase {
 
 	public function test_a_partial_tool_call_is_never_executed(): void {
 		$this->observer = new StopAfterPolls( 1 );
-		$this->tool_executor->expects( $this->never() )->method( 'discard_staged_draft' );
 		$provider = $this->streaming_provider(
 			[ [ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ] ) ] ]
 		);

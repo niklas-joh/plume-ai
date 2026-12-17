@@ -113,7 +113,7 @@ class ToolRegistryTest extends TestCase {
 		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
 
 		$this->assertSame( [ 'analysis', 'title', 'content' ], $tools['plan_post']['parameters']['required'] );
-		$this->assertSame( [ 'analysis', 'post_id', 'changes' ], $tools['plan_update']['parameters']['required'] );
+		$this->assertSame( [ 'analysis', 'post_id', 'changes', 'content' ], $tools['plan_update']['parameters']['required'] );
 	}
 
 	public function test_get_site_info_has_no_properties_and_encodes_as_an_object(): void {
@@ -155,7 +155,7 @@ class ToolRegistryTest extends TestCase {
 		$this->assertNotContains( 'update_post', $names );
 		$this->assertContains( 'plan_post', $names );
 		$this->assertContains( 'plan_update', $names );
-		$this->assertContains( 'submit_post_content', $names );
+		$this->assertNotContains( 'submit_post_content', $names, 'Chat edits carry the body in plan_update.' );
 	}
 
 	/**
@@ -210,10 +210,25 @@ class ToolRegistryTest extends TestCase {
 		$this->assertContains( 'plan_post', $names );
 	}
 
+	public function test_plan_update_carries_the_post_body_as_its_last_argument(): void {
+		// One call: the reply (analysis) streams first, the long body last. The spike on #1403
+		// showed the split saved only about 150 words of output room, and the cap is the limit.
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
+		$props = array_keys( $tools['plan_update']['parameters']['properties'] );
+
+		$this->assertContains( 'analysis', $props );
+		$this->assertContains( 'content', $props );
+		$this->assertSame( 'content', end( $props ) );
+		$this->assertLessThan( array_search( 'content', $props, true ), array_search( 'analysis', $props, true ) );
+		$this->assertStringContainsString( 'hyperlinks', $tools['plan_update']['parameters']['properties']['content']['description'] );
+		$this->assertStringNotContainsString( 'submit_post_content', $tools['plan_update']['description'] );
+	}
+
 	public function test_plan_update_no_longer_accepts_new_content_directly(): void {
-		// new_content moved to submit_post_content so a single completion never has to
-		// share its output-token budget between a short summary and a potentially large
-		// post body — see the class docblock on ToolExecutor::plan_update().
+		// The body is `content`, as on plan_post. `new_content` is the stored plan's own field.
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
@@ -229,20 +244,18 @@ class ToolRegistryTest extends TestCase {
 		$this->assertNotContains( 'new_content', $by_name['plan_update']['parameters']['required'] );
 	}
 
-	public function test_submit_post_content_requires_post_id_and_content(): void {
+	public function test_submit_post_content_stays_registered_but_chat_does_not_offer_it(): void {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_available();
 
-		$by_name = [];
-		foreach ( $tools as $tool ) {
-			$by_name[ $tool['name'] ] = $tool;
-		}
+		$this->assertSame( [ 'submit_post_content' ], ToolRegistry::NOT_OFFERED_IN_CHAT );
+		$this->assertNotContains( 'submit_post_content', array_column( $registry->get_available(), 'name' ) );
+		$this->assertContains( 'submit_post_content', array_map( static fn( $t ) => $t->name, $registry->get_all() ) );
+		$this->assertTrue( $registry->is_available( 'submit_post_content' ), 'A run or another plugin can still use it.' );
 
-		$this->assertArrayHasKey( 'submit_post_content', $by_name );
-		$schema = $by_name['submit_post_content']['parameters'];
+		$schema = $registry->find( 'submit_post_content' )->parameters;
 		$this->assertArrayHasKey( 'post_id', $schema['properties'] );
 		$this->assertArrayHasKey( 'content', $schema['properties'] );
 		$this->assertSame( [ 'post_id', 'content' ], $schema['required'] );
@@ -301,15 +314,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
-		$registry = new ToolRegistry();
-		$tools    = $registry->get_available();
-
-		$by_name = [];
-		foreach ( $tools as $tool ) {
-			$by_name[ $tool['name'] ] = $tool;
-		}
-
-		$description = $by_name['submit_post_content']['parameters']['properties']['content']['description'];
+		$description = ( new ToolRegistry() )->find( 'submit_post_content' )->parameters['properties']['content']['description'];
 		$this->assertStringContainsString( 'hyperlinks', $description );
 		$this->assertStringContainsString( 'explicitly', $description );
 	}

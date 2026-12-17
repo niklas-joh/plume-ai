@@ -24,7 +24,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class TerminalGuard {
 
 	public const NONE          = 'none';
-	public const DISCARD_DRAFT = 'discard_draft';
 	public const REWRITE_CLAIM = 'rewrite_claim';
 	public const STAGE_PROSE   = 'stage_prose';
 	public const OFFER_UPDATE  = 'offer_update';
@@ -48,7 +47,6 @@ final class TerminalGuard {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string   $status             A TurnResult status constant.
-	 * @param bool     $draft_staged       Whether a draft is waiting for content that never came.
 	 * @param string   $text               The final reply text.
 	 * @param string   $intent             'create', 'update' or '' from PlanGuard::intent().
 	 * @param string[] $tools_called       Names of the tools that ran this turn.
@@ -60,11 +58,10 @@ final class TerminalGuard {
 	 *                                     only for a completed turn that staged nothing, which is the
 	 *                                     only branch of decide() that consults it.
 	 * @param string   $post_type_hint     'post' or 'page'.
-	 * @return array{status: string, draft_staged: bool, text: string, intent: string, plan_tool_called: bool, plan_staged: bool, live_pending_plan: bool, create_offered: bool, update_offered: bool, post_type_hint: string}
+	 * @return array{status: string, text: string, intent: string, plan_tool_called: bool, plan_staged: bool, live_pending_plan: bool, create_offered: bool, update_offered: bool, post_type_hint: string}
 	 */
 	public static function facts(
 		string $status,
-		bool $draft_staged,
 		string $text,
 		string $intent,
 		array $tools_called,
@@ -76,7 +73,6 @@ final class TerminalGuard {
 	): array {
 		return [
 			'status'            => $status,
-			'draft_staged'      => $draft_staged,
 			'text'              => $text,
 			'intent'            => $intent,
 			'plan_tool_called'  => [] !== array_intersect( self::PLAN_TOOLS, $tools_called ),
@@ -92,7 +88,7 @@ final class TerminalGuard {
 	 * Decide what to do with a finished turn. The first matching row wins.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array{status: string, draft_staged: bool, text: string, intent: string, plan_tool_called: bool, plan_staged: bool, live_pending_plan: bool, create_offered: bool, update_offered: bool, post_type_hint: string} $facts From facts().
+	 * @param array{status: string, text: string, intent: string, plan_tool_called: bool, plan_staged: bool, live_pending_plan: bool, create_offered: bool, update_offered: bool, post_type_hint: string} $facts From facts().
 	 * @return array{action: string, text: string} One of the action constants, and the reply text to use.
 	 */
 	public static function decide( array $facts ): array {
@@ -103,26 +99,8 @@ final class TerminalGuard {
 			'text'   => $text,
 		];
 
-		// Stop already discards its own draft.
+		// A Stop creates no plan, so there is nothing to correct.
 		if ( TurnResult::STOPPED === $status ) {
-			return $none;
-		}
-
-		// 1a: a draft that never received its body. The step limit and credit limit texts are
-		// Plume's own constants, so 1b and 1c cannot apply to them.
-		if ( $facts['draft_staged'] ) {
-			if ( TurnResult::COMPLETE === $status || TurnResult::STEP_LIMIT === $status ) {
-				return [
-					'action' => self::DISCARD_DRAFT,
-					'text'   => PlanGuard::staged_unfinished_notice(),
-				];
-			}
-			if ( TurnResult::CREDIT_LIMIT === $status ) {
-				return [
-					'action' => self::DISCARD_DRAFT,
-					'text'   => $text . "\n\n" . PlanGuard::staged_unfinished_notice(),
-				];
-			}
 			return $none;
 		}
 

@@ -82,6 +82,7 @@ class PlanGuardTest extends TestCase {
 	public function test_negation_returns_empty(): void {
 		$this->assertSame( '', PlanGuard::intent( "Don't rewrite the post, just tell me what you think", 5 ) );
 		$this->assertSame( '', PlanGuard::intent( "Don't rewrite the post, I like it", 5 ) );
+		$this->assertSame( '', PlanGuard::intent( "Don't make this post better", 5 ) );
 	}
 
 	public function test_context_post_alone_is_not_a_request(): void {

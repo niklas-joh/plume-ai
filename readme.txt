@@ -138,6 +138,30 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+Release Date: NEXT_DATE
+
+* **Chat**: *New*: Give every post a final read before it goes live: see it in full beside the chat, then adjust the title, text or publish date right there.
+* **Chat**: *New*: Pick how Plume handles SEO: tell it to ask before it writes titles and descriptions, then read and edit each one on a card before it goes live.
+* **Chat**: *Fix*: See the posts Plume writes in the review panel, with a clear message when a change needs another attempt.
+* **Post Generator**: *New*: Watch your post appear word by word as Plume writes it, and press Stop at any point to save what you have as a draft.
+* **Post Generator**: *Fix*: Keep your credits for genuine results: when the AI returns no text, Plume creates no post and does not count it against your monthly allowance.
+* **Dashboard**: *New*: Discover a Plume home screen built around your next step: ask for what you need, follow set-up steps that mark themselves done, and reach your favourite tools in a click.
+* **AI services**: *New*: Create posts, SEO text and ideas through any AI provider you have already connected in WordPress, and save your Plume credits for other work.
+* **AI services**: *Fix*: See clearly that writing through your connected WordPress AI provider does not use your Plume credits, shown on the Calendar, the Generator and the home screen.
+* **AI services**: *Fix*: Chat and create posts using your own Gemini key.
+* **AI services**: *Fix*: Ask Plume to edit a post and see its proposed changes ready for your review.
+* **Settings**: *New*: Bring all your AI connections into one view: see which providers WordPress already has set up right beside your API keys in Settings.
+* **Settings**: *New*: Take full control of what Plume does on your site: set each kind of change to Never, Always ask or Approve all, and grant permission right on the approval card.
+* **Settings**: *Fix*: See what Plume may do on your site in a clear table, with Settings content organised under its tabs.
+* **Plume Pro**: *New*: Manage your Plume Pro subscription from one place: find or update your licence key, and handle your billing from the Plan and Usage screen.
+* **General**: *New*: Get every draft, chat reply, SEO detail and image description in your site's language, with your chosen voice still leading the tone.
+* **General**: *New*: See a clear message and an option to use your own API key when your hosting region is not covered by the managed service.
+* **General**: *New*: Take charge of your schedule: drag posts to a new day on the calendar, adjust a date and time, send a post back to drafts, or publish a missed post right away.
+* **General**: *New*: See all your posts on a calendar by day, spot any that missed their publish time, and start a new post for any free day.
+* **General**: *Fix*: See what Plume Pro adds on the Upgrade screen and in the setup wizard, including a larger monthly allowance.
+* **General**: *Fix*: See exactly what Plume Pro adds: a larger monthly allowance and access to the larger models on the Plume managed service.
+
 = 2.4.0 =
 
 **New features**

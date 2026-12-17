@@ -121,7 +121,7 @@ describe( 'free plan chat uses Sonnet', () => {
 } );
 
 describe( 'per-feature default model', () => {
-	// SEO runs on the current Haiku; chat's Haiku 4.5 is a different id on purpose.
+	// SEO runs on Haiku 5.5; chat still offers Haiku 4.5 (a saved model choice must keep working).
 	const HAIKU = 'claude-haiku-5-5';
 	const SONNET = 'claude-sonnet-4-6';
 

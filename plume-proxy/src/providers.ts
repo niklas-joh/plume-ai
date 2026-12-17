@@ -315,7 +315,7 @@ const REFUSAL_FALLBACK_MODELS: Readonly< Record< string, string > > = {
  *
  * @since NEXT_VERSION
  */
-const THINKING_ON_BY_DEFAULT: ReadonlySet< string > = new Set( [
+const DEFAULT_THINKING_MODELS: ReadonlySet< string > = new Set( [
 	CLAUDE_HAIKU_5_5,
 ] );
 
@@ -346,7 +346,7 @@ export function buildClaudeRequest(
 	if ( body.system ) {
 		claudeBody.system = body.system;
 	}
-	if ( body.feature !== 'chat' && THINKING_ON_BY_DEFAULT.has( resolvedModel ) ) {
+	if ( body.feature !== 'chat' && DEFAULT_THINKING_MODELS.has( resolvedModel ) ) {
 		claudeBody.thinking = { type: 'disabled' };
 	}
 	if ( body.tools && body.tools.length > 0 ) {

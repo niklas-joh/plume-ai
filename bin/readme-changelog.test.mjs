@@ -404,10 +404,12 @@ test( 'a wrapped Changelog note has no line breaks, stops at rules and links, an
 		'https://claude.ai/x',
 		'Changelog:',
 		'Risk:T1',
+		'Plan: free',
+		'Social: none',
 	] ) {
 		const out = parseChangelogLines( `Changelog: A\n${ stop }\nafter` );
 		assert.ok(
-			! /after|---|quote|step|claude\.ai|Risk/.test(
+			! /after|---|quote|step|claude\.ai|Risk|free|none/.test(
 				out ? out[ 0 ] : ''
 			),
 			stop

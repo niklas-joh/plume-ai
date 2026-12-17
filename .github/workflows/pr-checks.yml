@@ -757,7 +757,7 @@ jobs:
         with:
           header: pr-screenshots
           message: |
-            ## Screenshots: review aid (not a pass/fail check)
+            ## Screenshots — review aid (not a pass/fail check)
 
             > [!WARNING]
             > The screenshots for this commit could not be captured or compared. See the [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). This is not a test failure.

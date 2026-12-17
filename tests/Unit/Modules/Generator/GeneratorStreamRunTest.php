@@ -201,9 +201,25 @@ class GeneratorStreamRunTest extends TestCase {
 		$this->assertSame( [ 'post_author', 'post_content', 'post_status', 'post_title', 'post_type' ], array_keys( $saved ), 'A draft sends no date.' );
 		$this->assertSame( 9, $saved['post_author'] );
 		$this->assertSame( 'draft', $saved['post_status'] );
-		$this->assertSame( 'post', $saved['post_type'], 'The Generator writes posts only.' );
+		$this->assertSame( 'post', $saved['post_type'], 'Defaults to saving as a post.' );
 		$this->assertSame( 'Ten tips for better sleep', $saved['post_title'] );
 		$this->assertSame( 1, $kses_calls, 'The content is sanitised exactly once.' );
+	}
+
+	public function test_a_page_job_is_saved_as_a_page_and_the_done_event_says_so(): void {
+		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello world' ] ), [ 'post_type' => 'page' ] ), $this->run_object() );
+
+		$this->assertSame( 'page', $this->inserted[0]['post_type'] );
+		$done = $this->frames()[2]['data'];
+		$this->assertSame( 'page', $done['post_type'] );
+		$this->assertSame( 77, $done['post_id'] );
+	}
+
+	public function test_a_job_with_no_type_is_still_saved_as_a_post(): void {
+		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello world' ] ) ), $this->run_object() );
+
+		$this->assertSame( 'post', $this->inserted[0]['post_type'] );
+		$this->assertSame( 'post', $this->frames()[2]['data']['post_type'] );
 	}
 
 	public function test_the_generator_saves_a_post_when_the_write_tools_setting_is_off(): void {

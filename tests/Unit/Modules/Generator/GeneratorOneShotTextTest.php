@@ -98,6 +98,10 @@ class GeneratorOneShotTextTest extends TestCase {
 				if ( 'plume_wp_ai_text_available' === $key ) {
 					return $kept;
 				}
+				// No extra content types, so the form list holds only the post entry.
+				if ( 'plume_allowed_post_types' === $key ) {
+					return [];
+				}
 				return $default;
 			}
 		);

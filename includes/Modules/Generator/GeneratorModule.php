@@ -31,6 +31,7 @@ use Plume\Tiers\TierManager;
 use Plume\Tools\PostSaver;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ScheduleDate;
+use Plume\Tools\ToolRegistry;
 
 /**
  * Registers the post-generator admin assets and REST route.
@@ -144,6 +145,8 @@ class GeneratorModule {
 			'flowUrls'      => AdminMenu::flow_urls(),
 			// Hides the schedule choice for a user who may not publish; plan and credits play no part.
 			'canSchedule'   => self::can_schedule(),
+			// The content types this person may write from the form, `post` first.
+			'postTypes'     => self::form_post_types(),
 			'siteTimezone'  => \wp_timezone_string(),
 			// Whether to ask for a streamed draft (see StreamingCapability::for_client()).
 			'streaming'     => StreamingCapability::for_client(),
@@ -157,11 +160,119 @@ class GeneratorModule {
 	 * the user's capability, never on plan or credits.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Takes the content type, `post` by default, so a page is judged by its own capability.
+	 * @param string $post_type Post type slug.
 	 * @return bool
 	 */
-	public static function can_schedule(): bool {
-		$caps = PostTypeCaps::resolve( 'post' );
+	public static function can_schedule( string $post_type = 'post' ): bool {
+		$caps = PostTypeCaps::resolve( $post_type );
 		return null !== $caps && \current_user_can( $caps['publish'] );
+	}
+
+	/**
+	 * The content types the current person may write from the Generator form.
+	 *
+	 * Posts are always offered, exactly as before. The other types are the ones the site owner
+	 * allows for Plume (the same setting chat reads), narrowed to the types the person may
+	 * create. The server checks a request against the same rules (see resolve_post_type()), so
+	 * the form and the route cannot disagree. It is not tied to the chat write-tools switch:
+	 * that switch guards tools a model chooses to call, and here a person asks for one piece
+	 * of content by pressing a button.
+	 *
+	 * @since NEXT_VERSION
+	 * @return list<array{slug: string, label: string, restBase: string, canSchedule: bool}>
+	 */
+	public static function form_post_types(): array {
+		$types = [
+			[
+				'slug'        => 'post',
+				'label'       => __( 'Post', 'plume' ),
+				'restBase'    => 'posts',
+				'canSchedule' => self::can_schedule(),
+			],
+		];
+
+		foreach ( self::extra_allowed_types() as $slug ) {
+			$object = self::writable_type_object( $slug );
+			$caps   = PostTypeCaps::resolve( $slug );
+			if ( null === $object || null === $caps || ! \current_user_can( $caps['create'] ) ) {
+				continue;
+			}
+
+			$types[] = [
+				'slug'        => $slug,
+				'label'       => (string) $object->labels->singular_name,
+				'restBase'    => is_string( $object->rest_base ) && '' !== $object->rest_base ? $object->rest_base : $slug,
+				'canSchedule' => \current_user_can( $caps['publish'] ),
+			];
+		}
+
+		return $types;
+	}
+
+	/**
+	 * The allowed post types other than `post`, as clean unique slugs.
+	 *
+	 * @since NEXT_VERSION
+	 * @return list<string>
+	 */
+	private static function extra_allowed_types(): array {
+		$slugs = [];
+		foreach ( ( new ToolRegistry() )->allowed_post_types() as $slug ) {
+			if ( ! is_string( $slug ) ) {
+				continue;
+			}
+			$slug = \sanitize_key( $slug );
+			if ( '' !== $slug && 'post' !== $slug ) {
+				$slugs[ $slug ] = $slug;
+			}
+		}
+
+		return array_values( $slugs );
+	}
+
+	/**
+	 * The post type object for a type the Generator can write, or null when it cannot.
+	 *
+	 * Shared by the form list and the route so they agree. A type must be registered, appear in
+	 * the REST API (the editor, the delete button and the previews need that) and support the
+	 * editor, because a type with no editor cannot hold a written body. Public types such as
+	 * media fail the last test.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug Post type slug.
+	 * @return \WP_Post_Type|null
+	 */
+	private static function writable_type_object( string $slug ): ?\WP_Post_Type {
+		$object = \get_post_type_object( $slug );
+		if ( null === $object || empty( $object->show_in_rest ) || ! \post_type_supports( $slug, 'editor' ) ) {
+			return null;
+		}
+
+		return $object;
+	}
+
+	/**
+	 * Check a requested content type for the Generator.
+	 *
+	 * `post` needs nothing more than the route's own capability check. Any other type must be in
+	 * the allowed list and be writable (400 otherwise), and the person must be allowed to create it (403).
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $post_type Requested post type slug, never 'post'.
+	 * @return \WP_REST_Response|null The rejection to return, or null when the type is fine.
+	 */
+	private static function validate_post_type( string $post_type ): ?\WP_REST_Response {
+		if ( ! in_array( $post_type, self::extra_allowed_types(), true ) || null === self::writable_type_object( $post_type ) ) {
+			return self::error_response( __( 'This content type cannot be written with the Generator.', 'plume' ), 'rest_invalid_param', 400 );
+		}
+
+		$caps = PostTypeCaps::resolve( $post_type );
+		if ( null === $caps || ! \current_user_can( $caps['create'] ) ) {
+			return self::error_response( __( 'You are not allowed to create this type of content.', 'plume' ), 'rest_cannot_create', 403 );
+		}
+
+		return null;
 	}
 
 	/**
@@ -245,6 +356,13 @@ class GeneratorModule {
 						'default'           => 'medium',
 						'enum'              => [ 'short', 'medium', 'long' ],
 					],
+					// The content type to write. Checked in build_request() against the allowed types and the person's capabilities.
+					'post_type'   => [
+						'type'              => 'string',
+						'required'          => false,
+						'sanitize_callback' => 'sanitize_key',
+						'default'           => 'post',
+					],
 					'surface'     => Surface::rest_arg(),
 					// Local date and time in the site's time zone, such as 2026-12-24T09:30.
 					'schedule_at' => [
@@ -274,6 +392,9 @@ class GeneratorModule {
 	 * @since NEXT_VERSION With `Accept: text/event-stream` the draft is streamed as server-sent
 	 *                     events (see stream_generate()); the schedule checks above keep their JSON
 	 *                     status. Without the header the response is unchanged.
+	 * @since NEXT_VERSION Accepts `post_type` (default `post`) to write another allowed type, such as a
+	 *                     page; the response then carries `post_type`. A type that is not allowed is 400
+	 *                     'rest_invalid_param', and one the person may not create is 403 'rest_cannot_create'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response 201 on success with post_id, edit_url, content, credits_used and
 	 *                           credit_status (see CreditStatus::for_one_shot_text());
@@ -300,7 +421,7 @@ class GeneratorModule {
 
 			$response = $job['provider']->complete( $job['request'] );
 			// Usage logged by the provider layer: proxy for pro_managed, AbstractProvider::maybe_log() for pro_byok.
-			$body = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, false );
+			$body = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, false, $job['post_type'] );
 			if ( $body instanceof \WP_Error ) {
 				[ $message, $code, $status ] = self::finalise_failure( $body );
 				return self::error_response( $message, $code, $status );
@@ -317,12 +438,12 @@ class GeneratorModule {
 	/**
 	 * Check the request and build the provider call, without calling the provider.
 	 *
-	 * The schedule is checked here, before any provider call, so a request that cannot be
-	 * scheduled never spends credits (and never opens a stream).
+	 * The content type and the schedule are checked here, before any provider call, so a request
+	 * that cannot be written or scheduled never spends credits (and never opens a stream).
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_REST_Request $request Incoming REST request.
-	 * @return array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest}|\WP_REST_Response
+	 * @return array{title: string, wanted: string, post_type: string, provider: ProviderInterface, request: CompletionRequest}|\WP_REST_Response
 	 *         The call to make, or the rejection to return as is.
 	 * @throws ProviderException When no provider can be built.
 	 */
@@ -333,9 +454,21 @@ class GeneratorModule {
 		$length   = $request->get_param( 'length' );
 		$surface  = $request->get_param( 'surface' );
 
+		// A missing value means a post. The route's own check (edit_posts) covers posts.
+		$post_type = (string) $request->get_param( 'post_type' );
+		if ( '' === $post_type ) {
+			$post_type = 'post';
+		}
+		if ( 'post' !== $post_type ) {
+			$rejection = self::validate_post_type( $post_type );
+			if ( null !== $rejection ) {
+				return $rejection;
+			}
+		}
+
 		$wanted = trim( (string) $request->get_param( 'schedule_at' ) );
 		if ( '' !== $wanted ) {
-			if ( ! self::can_schedule() ) {
+			if ( ! self::can_schedule( $post_type ) ) {
 				return self::error_response( __( 'You are not allowed to publish this content.', 'plume' ), 'rest_cannot_publish', 403 );
 			}
 
@@ -345,7 +478,7 @@ class GeneratorModule {
 			}
 		}
 
-		$prompt = self::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length );
+		$prompt = self::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length, $post_type );
 
 		$factory  = new ProviderFactory( new ProviderSettings() );
 		$provider = $factory->make_default();
@@ -372,10 +505,11 @@ class GeneratorModule {
 		);
 
 		return [
-			'title'    => (string) $title,
-			'wanted'   => $wanted,
-			'provider' => $provider,
-			'request'  => $req,
+			'title'     => (string) $title,
+			'wanted'    => $wanted,
+			'post_type' => $post_type,
+			'provider'  => $provider,
+			'request'   => $req,
 		];
 	}
 
@@ -385,19 +519,36 @@ class GeneratorModule {
 	 * Public so a background skill writes its post with the same words the Generator uses.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $title    Post title.
-	 * @param string $keywords Keywords to include, or ''.
-	 * @param string $tone     Tone of voice.
-	 * @param string $length   short, medium or long. Anything else is medium.
+	 * @param string $title     Post title.
+	 * @param string $keywords  Keywords to include, or ''.
+	 * @param string $tone      Tone of voice.
+	 * @param string $length    short, medium or long. Anything else is medium.
+	 * @param string $post_type Content type: `page` is written as a standing page, any other
+	 *                          type except `post` as a piece of site content. The wording for a
+	 *                          post is unchanged.
 	 * @return string
 	 */
-	public static function build_prompt( string $title, string $keywords, string $tone, string $length ): string {
+	public static function build_prompt( string $title, string $keywords, string $tone, string $length, string $post_type = 'post' ): string {
 		$length_map = [
 			'short'  => '300–500',
 			'medium' => '600–900',
 			'long'   => '1200–1800',
 		];
 		$word_count = $length_map[ $length ] ?? '600–900';
+
+		if ( 'post' !== $post_type ) {
+			$is_page = 'page' === $post_type;
+			$range   = str_replace( '–', ' to ', $word_count );
+
+			return 'Write a complete ' . ( $is_page ? 'web page' : 'piece of website content' ) . " for a website, with the following specifications:\n\n"
+				. "Title: {$title}\n"
+				. ( '' !== $keywords ? "Keywords to include: {$keywords}\n" : '' )
+				. "Tone: {$tone}\n"
+				. "Length: approximately {$range} words\n\n"
+				. 'Write it in Markdown. Use ## for main section headings and ### for sub-headings. '
+				. ( $is_page ? 'This is a standing page of the website, not a dated blog entry. ' : '' )
+				. 'Return only the body, with no title, no preamble and no code fence around it.';
+		}
 
 		return "Write a complete blog post with the following specifications:\n\n"
 			. "Title: {$title}\n"
@@ -420,7 +571,7 @@ class GeneratorModule {
 	 * Public so a test can hand it a run that does not exit; the route calls it from handle_generate().
 	 *
 	 * @since NEXT_VERSION
-	 * @phpstan-param array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest} $job
+	 * @phpstan-param array{title: string, wanted: string, post_type?: string, provider: ProviderInterface, request: CompletionRequest} $job
 	 * @param array<string, mixed> $job Result of build_request().
 	 * @param GeneratorStreamRun   $run The run presenting the events.
 	 * @return \WP_REST_Response|null The response (never reached in production, where the stream
@@ -452,7 +603,7 @@ class GeneratorModule {
 			// The response, not the streamed events, is authoritative. It is partial only
 			// when Stop cut the call off, so a Stop that arrived too late is a complete run.
 			$partial = $response->partial;
-			$body    = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, $partial );
+			$body    = self::finalise( $response->content, $job['title'], $job['wanted'], $response->credits_charged, $partial, $job['post_type'] ?? 'post' );
 			if ( $body instanceof \WP_Error ) {
 				[ $message, $code, $status ] = self::finalise_failure( $body );
 				$run->error( $code, $message, $status );
@@ -476,15 +627,16 @@ class GeneratorModule {
 	 * no post: `post_id` and `edit_url` are null.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $markdown Markdown the provider wrote.
-	 * @param string $title    Post title from the brief.
-	 * @param string $wanted   Requested local schedule time, or '' when none was asked for.
-	 * @param int    $credits  Credits the call was charged.
-	 * @param bool   $partial  Whether the run was stopped before the provider finished.
+	 * @param string $markdown  Markdown the provider wrote.
+	 * @param string $title     Post title from the brief.
+	 * @param string $wanted    Requested local schedule time, or '' when none was asked for.
+	 * @param int    $credits   Credits the call was charged.
+	 * @param bool   $partial   Whether the run was stopped before the provider finished.
+	 * @param string $post_type Post type to save, already checked in build_request(). Defaults to `post`.
 	 * @return array<string, mixed>|\WP_Error The response body, or the failure: `empty_answer` when
 	 *                                        the provider wrote no text, else the failure to insert the post.
 	 */
-	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial ): array|\WP_Error {
+	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial, string $post_type = 'post' ): array|\WP_Error {
 		// Sanitised once, so the preview the browser shows is exactly what is stored.
 		$saver   = new PostSaver();
 		$content = $saver->content( $markdown );
@@ -508,6 +660,7 @@ class GeneratorModule {
 				'credits_used'  => $credits,
 				'credit_status' => CreditStatus::for_one_shot_text(),
 				'status'        => 'draft',
+				'post_type'     => $post_type,
 			];
 		}
 
@@ -531,8 +684,8 @@ class GeneratorModule {
 			return new \WP_Error( 'empty_answer', $message );
 		}
 
-		// Create the post, as a draft unless it is scheduled. The Generator writes posts only.
-		$post_id = $saver->insert( \sanitize_text_field( $title ), $content, $status, 'post', \get_current_user_id(), $outcome['post_dates'] );
+		// Create the post, as a draft unless it is scheduled. The type was allowed in build_request().
+		$post_id = $saver->insert( \sanitize_text_field( $title ), $content, $status, $post_type, \get_current_user_id(), $outcome['post_dates'] );
 
 		if ( \is_wp_error( $post_id ) ) {
 			return $post_id;
@@ -546,6 +699,7 @@ class GeneratorModule {
 			// The provider layer has already logged this request's credits.
 			'credit_status' => CreditStatus::for_one_shot_text(),
 			'status'        => $status,
+			'post_type'     => $post_type,
 		];
 		if ( 'future' === $status ) {
 			$body['scheduled_for'] = \wp_date(

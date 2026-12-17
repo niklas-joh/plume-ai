@@ -146,6 +146,11 @@ if ( ! class_exists( 'WP_REST_Server' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WP_Post_Type' ) ) {
+	#[\AllowDynamicProperties]
+	class WP_Post_Type {}
+}
+
 if ( ! function_exists( 'rest_ensure_response' ) ) {
 	function rest_ensure_response( $data ) { return new \WP_REST_Response( $data ); }
 }

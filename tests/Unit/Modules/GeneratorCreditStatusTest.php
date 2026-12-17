@@ -74,14 +74,17 @@ class GeneratorCreditStatusTest extends TestCase {
 				'wp_timezone_string'         => 'UTC',
 			]
 		);
-		Functions\when( 'get_post_type_object' )->justReturn(
-			(object) [
-				'cap' => (object) [
-					'create_posts'  => 'edit_posts',
-					'publish_posts' => 'publish_posts',
-				],
-			]
-		);
+		$post_type = new \WP_Post_Type();
+		$post_type->cap          = (object) [
+			'create_posts'  => 'edit_posts',
+			'publish_posts' => 'publish_posts',
+		];
+		$post_type->labels       = (object) [ 'singular_name' => 'Page' ];
+		$post_type->show_in_rest = true;
+		$post_type->rest_base    = '';
+		Functions\when( 'get_post_type_object' )->justReturn( $post_type );
+		// The Generator's content type list reads this for each allowed type besides post.
+		Functions\when( 'post_type_supports' )->justReturn( true );
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );
 		Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );

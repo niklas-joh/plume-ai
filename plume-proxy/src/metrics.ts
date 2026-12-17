@@ -26,6 +26,13 @@
 //   blob12  country      two capital letters from the Cloudflare edge for the calling server
 //                        (XX when Cloudflare does not know), '' when absent or malformed. For
 //                        reading only: nothing is decided by it. Never the IP address.
+//   blob13  lane         '' (interactive) | background. On a background row that reached the
+//                        gate, double4 is the credits charged from the background pool, and
+//                        double5 and double6 are the pool used after and the monthly pool
+//                        amount, NOT the interactive allowance. Pre-gate refusals (400
+//                        background_run_required / background_feature_unsupported /
+//                        background_bad_request and the provider-not-Claude 503) leave
+//                        those three fields at 0 because no pool read occurred.
 //   double1 http_status
 //   double2 latency_ms
 //   double3 upstream_ms
@@ -56,6 +63,7 @@ export const BLOB = {
 	SURFACE: 9,
 	UPSTREAM_ERROR_TYPE: 10,
 	COUNTRY: 11,
+	LANE: 12,
 } as const;
 
 /** Zero-based positions inside `doubles`. @since NEXT_VERSION */
@@ -76,7 +84,7 @@ export const DOUBLE = {
 
 const MAX_INDEX_BYTES = 96;
 const MAX_BLOB_BYTES = 128;
-const BLOB_COUNT = 12;
+const BLOB_COUNT = 13;
 
 /**
  * Error code and response `code` for a call the provider refused because of
@@ -180,6 +188,8 @@ export interface ChatMetric {
 	upstreamErrorType: string;
 	/** Two letter country of the calling server; '' when unknown. */
 	country: string;
+	/** `background` for the background lane, '' for the interactive address. */
+	lane: string;
 	model: string;
 	tier: SiteTier | '';
 	errorCode: string;
@@ -210,6 +220,7 @@ export function newChatMetric(): ChatMetric {
 		surface: '',
 		upstreamErrorType: '',
 		country: '',
+		lane: '',
 		model: '',
 		tier: '',
 		errorCode: '',
@@ -389,6 +400,7 @@ export function buildChatDataPoint(
 	blobs[ BLOB.ERROR_CODE ] = blob( m.errorCode );
 	blobs[ BLOB.UPSTREAM_ERROR_TYPE ] = blob( m.upstreamErrorType );
 	blobs[ BLOB.COUNTRY ] = blob( m.country );
+	blobs[ BLOB.LANE ] = blob( m.lane );
 	doubles[ DOUBLE.HTTP_STATUS ] = num( m.status );
 	doubles[ DOUBLE.LATENCY_MS ] = num( m.latencyMs );
 	doubles[ DOUBLE.UPSTREAM_MS ] = num( m.upstreamMs );

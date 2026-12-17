@@ -42,6 +42,54 @@ export function getCreditLimit( tier: SiteTier ): number | null {
 }
 
 /**
+ * Limits for the background lane (`POST /v1/chat/background`), which pays for
+ * unattended work out of its own monthly pool, never the interactive allowance.
+ * Flat: the same on every plan. These are defaults awaiting the owner's
+ * confirmation; changing one is a deploy.
+ *
+ * @since NEXT_VERSION
+ */
+export interface BackgroundLimits {
+	/** Credits in each site's monthly background pool. */
+	monthlyCredits: number;
+	/** Credits one run may spend before further calls in it are refused. */
+	runCredits: number;
+	/** Distinct run ids a site may open in a month. */
+	runsPerMonth: number;
+	/** Output tokens one call may ask for. */
+	maxTokens: number;
+	/** Largest request body in bytes. */
+	maxBodyBytes: number;
+	/** Seconds after which an in-flight call no longer blocks the next one. */
+	inflightSeconds: number;
+}
+
+export const BACKGROUND_MONTHLY_CREDITS = 80;
+export const BACKGROUND_RUN_CREDITS = 20;
+export const BACKGROUND_RUNS_PER_MONTH = 30;
+export const BACKGROUND_MAX_TOKENS = 4096;
+export const BACKGROUND_MAX_BODY_BYTES = 32_768;
+export const BACKGROUND_INFLIGHT_SECONDS = 180;
+
+/**
+ * The background lane's limits. Takes no argument on purpose: the pool is flat
+ * on every plan. A per-plan pool is the later Pro lever and would change here.
+ *
+ * @since NEXT_VERSION
+ * @return {BackgroundLimits} The one flat set of limits.
+ */
+export function getBackgroundLimits(): BackgroundLimits {
+	return {
+		monthlyCredits: BACKGROUND_MONTHLY_CREDITS,
+		runCredits: BACKGROUND_RUN_CREDITS,
+		runsPerMonth: BACKGROUND_RUNS_PER_MONTH,
+		maxTokens: BACKGROUND_MAX_TOKENS,
+		maxBodyBytes: BACKGROUND_MAX_BODY_BYTES,
+		inflightSeconds: BACKGROUND_INFLIGHT_SECONDS,
+	};
+}
+
+/**
  * Weighted tokens that map to a single chat credit. Deliberately mirrors the
  * free-tier MAX_TOKENS (2_000) in index.ts so the relationship between the
  * per-call token cap and one credit is explicit and tunable in one place.

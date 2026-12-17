@@ -60,7 +60,16 @@ import {
 	IMAGE_CREDITS,
 	MONTHLY_CREDIT_LIMITS,
 	chargedCredits,
+	getBackgroundLimits,
 } from './credits';
+import {
+	backgroundChecks,
+	backgroundConfigBlock,
+	readBodyLimited,
+	requireCounterEnv,
+	unavailable,
+	type BackgroundCode,
+} from './background';
 // TEMPORARY(#1020): Claude substitution of disabled providers.
 // On removal: delete this import together with src/substitution.ts.
 import { substituteRoute, toClaudeRequest } from './substitution';
@@ -522,6 +531,15 @@ export default {
 			return handleChatProxy( request, env, ctx );
 		}
 
+		// The background lane: the address is the flag (see background.ts). An
+		// older Worker has no such route and answers 404, which spends nothing.
+		if ( pathname === '/v1/chat/background' ) {
+			if ( request.method !== 'POST' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleChatProxy( request, env, ctx, 'background' );
+		}
+
 		if ( pathname === '/v1/events' ) {
 			if ( request.method !== 'POST' ) {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
@@ -624,6 +642,7 @@ async function handleConfig(
 			enabled_providers: null,
 			models: null,
 			streaming: true,
+			background: await backgroundConfigBlock( env, auth.tier ),
 		} );
 	}
 
@@ -635,6 +654,7 @@ async function handleConfig(
 		enabled_providers: getServedProviders( auth.tier, cfg ),
 		models: getServedModels( auth.tier, cfg ),
 		streaming: true,
+		background: await backgroundConfigBlock( env, auth.tier ),
 	} );
 }
 
@@ -919,9 +939,14 @@ async function handleDevSetUsage(
 async function handleChatProxy(
 	request: Request,
 	env: Env,
-	ctx?: ExecutionContext
+	ctx?: ExecutionContext,
+	lane: ChatLane = 'interactive'
 ): Promise< Response > {
 	const metric = newChatMetric();
+	// Set before anything can refuse, so every exit of the lane is a marked row.
+	if ( lane === 'background' ) {
+		metric.lane = 'background';
+	}
 	let recorded = false;
 	const recordOnce = ( status: number ): void => {
 		if ( recorded ) {
@@ -944,7 +969,8 @@ async function handleChatProxy(
 		env,
 		metric,
 		recordOnce,
-		ctx
+		ctx,
+		lane
 	);
 	if ( ! deferredMetric ) {
 		recordOnce( response.status );
@@ -958,7 +984,24 @@ async function handleChatProxy(
  *
  * @since NEXT_VERSION
  */
+type ChatLane = 'interactive' | 'background';
+
+/**
+ * Mark of a background call that has passed the gate: the month the gate read,
+ * the run, and the token that clears the in-flight row. Never logged, put in a
+ * metric or returned to the caller.
+ *
+ * @since NEXT_VERSION
+ */
+interface BackgroundMark {
+	month: string;
+	run: string;
+	token: string;
+}
+
 interface PreparedChat {
+	/** Set only for a background call that passed the gate. */
+	background?: BackgroundMark;
 	body: ProxyRequest;
 	feature: ProxyRequest[ 'feature' ];
 	siteToken: string;
@@ -980,19 +1023,26 @@ async function handleChatProxyInner(
 	env: Env,
 	metric: ChatMetric,
 	recordOnce: ( status: number ) => void,
-	ctx?: ExecutionContext
+	ctx?: ExecutionContext,
+	lane: ChatLane = 'interactive'
 ): Promise< { response: Response; deferredMetric: boolean } > {
+	// Outside the try so the catch can release a background call's in-flight
+	// mark whatever step threw after the gate.
+	let marked: PreparedChat | null = null;
 	try {
-		const prep = await prepareChat( request, env, metric );
+		const prep = await prepareChat( request, env, metric, lane );
 		if ( prep instanceof Response ) {
 			return { response: prep, deferredMetric: false };
 		}
+		marked = prep;
 
 		// `ctx` is always present in production; only a test or a misconfigured
 		// caller lacks it, and then the reply falls back to JSON.
+		// A background call ignores `stream`: it always takes the JSON exit.
 		if (
 			prep.body.stream === true &&
 			ctx &&
+			! prep.background &&
 			STREAMABLE_FEATURES.includes( prep.feature )
 		) {
 			const upstreamStart = Date.now();
@@ -1051,6 +1101,9 @@ async function handleChatProxyInner(
 		const responseData = await settleCharge( prep, normalized, metric, env );
 		return { response: jsonResponse( responseData ), deferredMetric: false };
 	} catch ( error ) {
+		if ( marked ) {
+			await releaseBackground( env, marked );
+		}
 		return {
 			response: chatErrorResponse( error, metric ),
 			deferredMetric: false,
@@ -1072,8 +1125,10 @@ async function handleChatProxyInner(
 async function prepareChat(
 	request: Request,
 	env: Env,
-	metric: ChatMetric
+	metric: ChatMetric,
+	lane: ChatLane = 'interactive'
 ): Promise< Response | PreparedChat > {
+	const background = lane === 'background';
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
 		return jsonResponse( { error: 'Unauthorised' }, 401 );
@@ -1086,15 +1141,30 @@ async function prepareChat(
 	// For reading in analytics only; nothing is decided by the country.
 	metric.country = requestCountry( request );
 
-	const contentLength = Number(
-		request.headers.get( 'Content-Length' ) ?? 0
-	);
-	if ( contentLength > MAX_BODY_BYTES ) {
+	const limits = getBackgroundLimits();
+	const maxBodyBytes = background ? limits.maxBodyBytes : MAX_BODY_BYTES;
+	const rawLength = request.headers.get( 'Content-Length' );
+	// A header that is not a plain count cannot be trusted to bound the read, so
+	// the lane refuses it instead of treating it as 0.
+	if ( background && rawLength !== null && ! /^\d{1,12}$/.test( rawLength.trim() ) ) {
+		return jsonResponse( { error: 'Invalid Content-Length' }, 400 );
+	}
+	const contentLength = Number( rawLength ?? 0 );
+	if ( contentLength > maxBodyBytes ) {
 		return jsonResponse( { error: 'Request too large' }, 413 );
 	}
 
-	const bodyText = await request.text();
-	if ( new TextEncoder().encode( bodyText ).length > MAX_BODY_BYTES ) {
+	// The lane reads through a counter that stops at the limit, because a
+	// chunked body has no Content-Length and `text()` would buffer all of it.
+	const bodyText = background
+		? await readBodyLimited( request, maxBodyBytes )
+		: await request.text();
+	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
+	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
+	if (
+		bodyText === null ||
+		new TextEncoder().encode( bodyText ).length > maxBodyBytes
+	) {
 		return jsonResponse( { error: 'Request too large' }, 413 );
 	}
 
@@ -1133,38 +1203,61 @@ async function prepareChat(
 
 	const effectiveTier = tier as ProxyTier;
 
-	const rateLimitCheck = await checkRateLimit(
-		siteToken,
-		effectiveTier,
-		env
-	);
-	metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
-	metric.creditLimit = rateLimitCheck.limit;
-	if ( ! rateLimitCheck.allowed ) {
-		return jsonResponse(
-			{
-				error: 'Rate limit exceeded',
-				// used is the raw (unrounded) running total internally; round up
-				// for display so this doesn't surface a fractional credit count.
-				used: Math.ceil( rateLimitCheck.used ),
-				limit: rateLimitCheck.limit,
-				// The month `used` belongs to, so the plugin can store it as the
-				// site-wide figure without guessing (#1107).
-				credits_month: rateLimitCheck.month,
-			},
-			429
-		);
+	// The lane never reads the interactive allowance: its own gate runs last.
+	let rateLimitCheck: RateLimitCheck;
+	if ( background ) {
+		const refusal = await backgroundChecks( body, env );
+		if ( refusal ) {
+			return backgroundRefusal( metric, refusal );
+		}
+		rateLimitCheck = {
+			allowed: true,
+			used: 0,
+			limit: limits.monthlyCredits,
+			month: '',
+		};
+	} else {
+		rateLimitCheck = await checkRateLimit( siteToken, effectiveTier, env );
+		metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
+		metric.creditLimit = rateLimitCheck.limit;
+		if ( ! rateLimitCheck.allowed ) {
+			return jsonResponse(
+				{
+					error: 'Rate limit exceeded',
+					// used is the raw (unrounded) running total internally; round up
+					// for display so this doesn't surface a fractional credit count.
+					used: Math.ceil( rateLimitCheck.used ),
+					limit: rateLimitCheck.limit,
+					// The month `used` belongs to, so the plugin can store it as the
+					// site-wide figure without guessing (#1107).
+					credits_month: rateLimitCheck.month,
+				},
+				429
+			);
+		}
 	}
 
 	const cfg = await getModelConfig( env );
-	const route = resolveChatRoute( provider, effectiveTier, cfg, model, feature );
+	// The lane names no model, so the plan's default answers: never a dearer one.
+	const route = resolveChatRoute(
+		provider,
+		effectiveTier,
+		cfg,
+		background ? undefined : model,
+		feature
+	);
 	// Record what was actually served (the provider can be substituted, #1020).
 	metric.provider = route.provider;
 	metric.requestedProvider = route.requestedProvider;
 	metric.model = route.model;
+	// The lane's cost ceilings assume Claude, so it serves nothing else.
+	if ( background && route.provider !== 'claude' ) {
+		return backgroundRefusal( metric, unavailable() );
+	}
 	const clampedMaxTokens = Math.min(
 		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
-		MAX_TOKENS[ effectiveTier ]
+		MAX_TOKENS[ effectiveTier ],
+		background ? limits.maxTokens : Infinity
 	);
 
 	let upstreamBody = body;
@@ -1187,7 +1280,37 @@ async function prepareChat(
 	// never forward one the plugin sent while the switch is off.
 	upstreamBody = withToolChoice( upstreamBody, cfg, route.model );
 
+	// The gate is last: nothing after it can fail, and nothing before it marks
+	// anything in flight. The month is read here, once, and travels with the call.
+	let mark: BackgroundMark | undefined;
+	if ( background ) {
+		const month = getCurrentMonth();
+		const runId = body.run_id as string;
+		const gate = await counterFor(
+			requireCounterEnv( env ),
+			siteToken
+		).backgroundOpen( month, runId, limits );
+		// Pool figures, never the interactive allowance, on every lane row.
+		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
+		metric.creditLimit = limits.monthlyCredits;
+		if ( ! gate.ok ) {
+			return backgroundRefusal( metric, {
+				status: 429,
+				code: gate.code,
+				error: 'Background allowance limit reached',
+			} );
+		}
+		mark = { month, run: runId, token: gate.token };
+		rateLimitCheck = {
+			allowed: true,
+			used: gate.poolUsed,
+			limit: limits.monthlyCredits,
+			month,
+		};
+	}
+
 	return {
+		background: mark,
 		body,
 		feature,
 		siteToken,
@@ -1197,6 +1320,54 @@ async function prepareChat(
 		clampedMaxTokens,
 		upstreamBody,
 	};
+}
+
+/**
+ * Answer a background lane refusal and note its code on the metric row.
+ *
+ * @since NEXT_VERSION
+ * @param {ChatMetric}                                              metric  Metric receiving the code.
+ * @param {{status: number, code: BackgroundCode, error: string}}  refusal The refusal.
+ * @return {Response} JSON response with `error` and `code`.
+ */
+function backgroundRefusal(
+	metric: ChatMetric,
+	refusal: { status: number; code: BackgroundCode; error: string }
+): Response {
+	metric.errorCode = refusal.code;
+	return jsonResponse(
+		{ error: refusal.error, code: refusal.code },
+		refusal.status
+	);
+}
+
+/**
+ * Clear a background call's in-flight mark by its token. Never throws and logs
+ * the error name only, so a failing release cannot hide the original error.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}          env  Worker environment.
+ * @param {PreparedChat} prep Prepared call.
+ * @return {Promise<void>}
+ */
+async function releaseBackground(
+	env: Env,
+	prep: PreparedChat
+): Promise< void > {
+	if ( ! prep.background ) {
+		return;
+	}
+	try {
+		await counterFor(
+			requireCounterEnv( env ),
+			prep.siteToken
+		).backgroundRelease( prep.background.token );
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'background: release failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
 }
 
 /**
@@ -1296,15 +1467,26 @@ async function settleCharge(
 	// carry key or payload detail.
 	let usageSaved = true;
 	try {
-		( { creditsCharged, total: totalAfter } = await recordUsage(
-			siteToken,
-			rawContribution,
-			previousRawTotal,
-			env,
-			{ feature, isAction: countsAsAction( feature, body.messages ) }
-		) );
+		if ( prep.background ) {
+			// The lane charges its own pool in the month the gate read and never
+			// touches the interactive allowance.
+			const { month, run, token } = prep.background;
+			( { creditsCharged, total: totalAfter } = await counterFor(
+				requireCounterEnv( env ),
+				siteToken
+			).backgroundCharge( month, run, token, rawContribution ) );
+		} else {
+			( { creditsCharged, total: totalAfter } = await recordUsage(
+				siteToken,
+				rawContribution,
+				previousRawTotal,
+				env,
+				{ feature, isAction: countsAsAction( feature, body.messages ) }
+			) );
+		}
 	} catch ( error ) {
 		usageSaved = false;
+		await releaseBackground( env, prep );
 		metric.errorCode = 'usage_write_failed';
 		// eslint-disable-next-line no-console
 		console.error( 'usage: write failed', {
@@ -1327,7 +1509,9 @@ async function settleCharge(
 	// and the plugin then ignores this stale-month figure. Left out when the
 	// write failed: the plugin keeps rising values only, so an unsaved total
 	// would stick for the rest of the month.
-	if ( usageSaved ) {
+	// Left out of a background reply: the plugin stores these as the site-wide
+	// interactive figure, and a pool figure there would corrupt the meters.
+	if ( usageSaved && ! prep.background ) {
 		responseData.credits_used = metric.creditsUsedAfter;
 		responseData.credits_month = rateLimitCheck.month;
 	}

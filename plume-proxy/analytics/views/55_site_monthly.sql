@@ -7,6 +7,9 @@
 -- Sites that turned off managed-service statistics (#1076) are absent; register-only
 -- sites are not counted as managed.
 -- Counts are SUM(_sample_interval) and sums are weighted (R3).
+-- Background lane rows (lane = 'background') are left out of every managed column, so
+-- credits, tokens and errors keep meaning the interactive allowance; read them from
+-- plume_product.proxy_requests by lane.
 -- Phase 3 adds revenue here (and a paid stage to funnel_daily).
 -- requires: plume_product.proxy_requests
 CREATE OR REPLACE VIEW `{{PROJECT}}.plume_product.site_monthly` AS
@@ -21,6 +24,7 @@ WITH managed AS (
   FROM `{{PROJECT}}.plume_product.proxy_requests`
   WHERE site_key IS NOT NULL
     AND event = 'chat'
+    AND IFNULL(lane, '') = ''
   GROUP BY 1, 2
 )
 SELECT

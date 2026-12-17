@@ -1,6 +1,6 @@
 <?php
 /**
- * A text provider a test controls, for the weekly briefing.
+ * A text provider a test controls, for background drafting.
  *
  * @package Plume\Tests\Integration\Runs
  */

@@ -381,7 +381,7 @@ class GeneratorModule {
 	/**
 	 * The instruction that asks the provider to write a post.
 	 *
-	 * Public so the weekly briefing skill writes its post with the same words the Generator uses.
+	 * Public so a background skill writes its post with the same words the Generator uses.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $title    Post title.

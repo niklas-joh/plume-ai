@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Turns a failed provider call into a message, an error code and an HTTP status.
  *
- * Shared by the calendar ideas route and the weekly briefing skill, so a background run does not
+ * Shared by the calendar ideas route and background drafting, so a background run does not
  * depend on a REST controller for the same mapping.
  *
  * @since NEXT_VERSION

@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reads the site facts the calendar ideas are built from: which days are taken, the busiest
  * categories and the latest public titles.
  *
- * Shared by the calendar ideas route and the weekly briefing skill, so both see the site the same way.
+ * Shared by the calendar ideas route and background drafting, so both see the site the same way.
  *
  * @since NEXT_VERSION
  */

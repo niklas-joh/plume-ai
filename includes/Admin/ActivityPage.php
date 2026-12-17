@@ -16,7 +16,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Runs\Inbox;
 use Plume\Runs\InboxRestController;
 use Plume\Runs\RunRetention;
-use Plume\Skills\WeeklyBriefingSchedule;
 
 /**
  * Renders the Plume Activity screen: "Needs your review", Upcoming, Running now and History.
@@ -86,10 +85,8 @@ class ActivityPage {
 	 * scalars to strings. `inbox` carries `bulkLimit` (most proposals one bulk request decides) and
 	 * `activity` carries `retentionDays` (days finished runs are kept, for the note under History).
 	 *
-	 * `weeklyBriefing` is the state of the weekly briefing switch for someone who manages the site, and null for anyone else.
-	 *
 	 * @since NEXT_VERSION
-	 * @return array{nonce: string, inbox: array{bulkLimit: int}, activity: array{retentionDays: int}, weeklyBriefing: array<string,mixed>|null}
+	 * @return array{nonce: string, inbox: array{bulkLimit: int}, activity: array{retentionDays: int}}
 	 */
 	public static function data(): array {
 		return [
@@ -100,8 +97,6 @@ class ActivityPage {
 			'activity' => [
 				'retentionDays' => RunRetention::retention_days(),
 			],
-			// Nested, so its booleans survive wp_localize_script().
-			'weeklyBriefing' => \current_user_can( 'manage_options' ) ? ( new WeeklyBriefingSchedule() )->state() : null,
 		];
 	}
 }

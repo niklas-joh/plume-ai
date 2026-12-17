@@ -256,7 +256,7 @@ class AdminMenuTest extends TestCase {
 	 */
 	public function test_register_lists_activity_for_an_administrator_when_a_skill_can_run_but_not_for_an_editor(): void {
 		$handler = Mockery::mock( \Plume\Runs\StepHandler::class );
-		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_background_run_handlers' === $hook ? [ 'weekly-briefing' => $handler ] : $value );
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_background_run_handlers' === $hook ? [ 'a-skill' => $handler ] : $value );
 		$this->stub_free_tier();
 		$this->stub_waiting_count( 0 );
 		Functions\when( 'esc_html__' )->returnArg();

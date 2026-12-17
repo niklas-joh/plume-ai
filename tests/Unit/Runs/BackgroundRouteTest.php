@@ -1,13 +1,13 @@
 <?php
 /**
- * Unit tests for the weekly briefing skill.
+ * Unit tests for the route a background text request takes.
  *
- * @package Plume\Tests\Unit\Skills
+ * @package Plume\Tests\Unit\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Skills;
+namespace Plume\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
@@ -18,15 +18,15 @@ use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
 use Plume\Providers\WordPressAiProvider;
+use Plume\Runs\BackgroundRoute;
 use Plume\Settings\ProviderSettings;
-use Plume\Skills\WeeklyBriefing;
 
 /**
- * Where the weekly briefing's text goes, and when it may run there.
+ * Where a background skill's text goes, and when it may go there.
  *
- * The steps themselves run on a real WordPress in tests/Integration/Runs/WeeklyBriefingTest.php.
+ * The calls themselves run on a real WordPress in tests/Integration/Runs/BackgroundDraftingTest.php.
  */
-class WeeklyBriefingTest extends TestCase {
+class BackgroundRouteTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -107,12 +107,8 @@ class WeeklyBriefingTest extends TestCase {
 		);
 	}
 
-	public function test_it_needs_the_right_to_publish_because_it_proposes_a_scheduled_post(): void {
-		$this->assertSame( 'publish_posts', ( new WeeklyBriefing() )->capability() );
-	}
-
 	public function test_a_provider_with_a_key_of_its_own_is_an_own_route_that_costs_plume_nothing(): void {
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'openai' ) ), $this->settings( [ 'openai' ] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'openai' ) ), $this->settings( [ 'openai' ] ) );
 
 		$route = $skill->resolve();
 
@@ -122,7 +118,7 @@ class WeeklyBriefingTest extends TestCase {
 	}
 
 	public function test_ollama_runs_on_the_owners_own_server(): void {
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'ollama' ) ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'ollama' ) ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
@@ -133,7 +129,7 @@ class WeeklyBriefingTest extends TestCase {
 	public function test_a_provider_connected_in_wordpress_is_an_own_route(): void {
 		// The class is final, and the check needs only its type and its slug.
 		$connected = ( new \ReflectionClass( WordPressAiProvider::class ) )->newInstanceWithoutConstructor();
-		$skill = new WeeklyBriefing( $this->factory( $connected ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $connected ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
@@ -143,7 +139,7 @@ class WeeklyBriefingTest extends TestCase {
 
 	public function test_a_site_with_no_key_runs_on_plumes_service_when_the_lane_is_on(): void {
 		$this->lane( true );
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
@@ -154,65 +150,58 @@ class WeeklyBriefingTest extends TestCase {
 
 	public function test_a_site_with_no_key_is_skipped_with_a_plain_sentence_when_the_lane_is_off(): void {
 		$this->lane( false );
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( WeeklyBriefing::lane_unavailable_message(), $route['skip'] );
+		$this->assertSame( BackgroundRoute::lane_unavailable_message(), $route['skip'] );
 	}
 
 	public function test_an_old_worker_or_an_unreachable_one_means_no_lane(): void {
 		// The default in setUp(): no cached catalogue, no token, so the fallback entry reads false.
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
 
 		$this->assertNull( $skill->resolve()['provider'] );
 	}
 
 	public function test_the_lane_serves_claude_only(): void {
 		$this->lane( true );
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'openai' ), [ 'openai' ] ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'openai' ), [ 'openai' ] ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( WeeklyBriefing::lane_unavailable_message(), $route['skip'] );
+		$this->assertSame( BackgroundRoute::lane_unavailable_message(), $route['skip'] );
 	}
 
 	public function test_a_bring_your_own_key_site_with_no_key_is_told_to_add_one_and_never_reaches_plume(): void {
 		// The Worker refuses a Pro BYOK site, so this is not a managed route and no lane is asked about.
 		$this->lane( true );
-		$skill = new WeeklyBriefing( $this->factory( $this->provider( 'claude' ), [] ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( $this->provider( 'claude' ), [] ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( WeeklyBriefing::no_provider_message(), $route['skip'] );
+		$this->assertSame( BackgroundRoute::no_provider_message(), $route['skip'] );
 	}
 
 	public function test_a_missing_key_error_is_the_same_skip(): void {
-		$skill = new WeeklyBriefing( $this->factory( null ), $this->settings( [] ) );
+		$skill = new BackgroundRoute( $this->factory( null ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( WeeklyBriefing::no_provider_message(), $route['skip'] );
-	}
-
-	public function test_the_run_budget_is_the_workers_per_run_limit(): void {
-		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
-
-		$this->assertSame( 1, preg_match( '/BACKGROUND_RUN_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
-		$this->assertSame( (int) $m[1], WeeklyBriefing::RUN_BUDGET );
+		$this->assertSame( BackgroundRoute::no_provider_message(), $route['skip'] );
 	}
 
 	public function test_the_sentences_make_no_promise_about_credits_and_use_no_dashes_or_figures(): void {
-		foreach ( [ WeeklyBriefing::no_provider_message(), WeeklyBriefing::lane_unavailable_message(), WeeklyBriefing::lane_off_message() ] as $message ) {
-			$this->assertStringNotContainsString( 'not used for background work yet', $message );
+		foreach ( [ BackgroundRoute::no_provider_message(), BackgroundRoute::lane_unavailable_message() ] as $message ) {
 			$this->assertStringNotContainsString( "\u{2014}", $message );
 			$this->assertStringNotContainsString( "\u{2013}", $message );
+			$this->assertStringNotContainsString( 'briefing', strtolower( $message ) );
 			$this->assertSame( 0, preg_match( '/\d/', $message ) );
 		}
-		$this->assertStringContainsString( 'AI key of your own', WeeklyBriefing::no_provider_message() );
+		$this->assertStringContainsString( 'AI key of your own', BackgroundRoute::no_provider_message() );
 	}
 }

@@ -5,7 +5,6 @@ import Screen from '../shared/Screen';
 import PageHeader from '../shared/PageHeader';
 import InboxApp from './InboxApp';
 import RunsTab from './RunsTab';
-import WeeklyBriefingPanel from './WeeklyBriefingPanel';
 import { useInbox } from './useInbox';
 
 const TAB_NAMES = [ 'review', 'upcoming', 'running', 'history' ];
@@ -70,9 +69,6 @@ export default function ActivityApp() {
 				/>
 			}
 		>
-			<WeeklyBriefingPanel
-				initial={ window.plumeData?.weeklyBriefing ?? null }
-			/>
 			<TabPanel
 				tabs={ tabs }
 				className="plume-activity-tabs"

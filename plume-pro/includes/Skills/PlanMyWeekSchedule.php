@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * WordPress cron runs a single event per week, and each run arms the next one before it starts, so a
  * run that fails can never stop the schedule. WP-Cron fires when someone visits the site, so Sunday
- * evening is a preference and not a promise. The event is checked on every page load (`init`) and put
+ * evening is a preference and not a promise. The event is checked on every admin or cron request and put
  * back when it is missing, and removed when Plan my week is switched off or Plume Pro is deactivated.
  *
  * Starting a run is only ever done for a person the site owner chose, never for one a request supplied.
@@ -129,6 +129,9 @@ final class PlanMyWeekSchedule {
 	 * @return void
 	 */
 	public static function heal(): void {
+		if ( ! is_admin() && ! wp_doing_cron() ) {
+			return;
+		}
 		$scheduled = false !== wp_next_scheduled( self::HOOK );
 		if ( PlanMyWeekSettings::enabled() && ! $scheduled ) {
 			self::arm();

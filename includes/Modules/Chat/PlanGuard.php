@@ -237,16 +237,6 @@ final class PlanGuard {
 	}
 
 	/**
-	 * Notice for a change that was prepared but whose new text never arrived (case 1a).
-	 *
-	 * @since NEXT_VERSION
-	 * @return string
-	 */
-	public static function staged_unfinished_notice(): string {
-		return \__( 'I prepared the change, but I could not write the new text, so nothing has been saved and nothing is waiting for your review. Please try again.', 'plume' );
-	}
-
-	/**
 	 * Notice for a reply that claimed a plan nobody staged (case 1b).
 	 *
 	 * @since NEXT_VERSION

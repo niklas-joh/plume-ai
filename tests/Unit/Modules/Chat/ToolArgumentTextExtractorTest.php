@@ -84,7 +84,7 @@ class ToolArgumentTextExtractorTest extends TestCase {
 		$this->assertSame( 'message', ToolArgumentTextExtractor::field_for( 'chat_response' ) );
 		$this->assertSame( 'analysis', ToolArgumentTextExtractor::field_for( 'plan_post' ) );
 		$this->assertSame( 'analysis', ToolArgumentTextExtractor::field_for( 'plan_update' ) );
-		$this->assertSame( 'content', ToolArgumentTextExtractor::field_for( 'submit_post_content' ) );
+		$this->assertNull( ToolArgumentTextExtractor::field_for( 'submit_post_content' ), 'No tool reports a word count any more.' );
 		$this->assertNull( ToolArgumentTextExtractor::field_for( 'get_post_content' ) );
 		$this->assertTrue( ToolArgumentTextExtractor::is_display_tool( 'plan_update' ) );
 		$this->assertFalse( ToolArgumentTextExtractor::is_display_tool( 'submit_post_content' ) );

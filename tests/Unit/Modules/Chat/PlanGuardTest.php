@@ -162,7 +162,6 @@ class PlanGuardTest extends TestCase {
 	}
 
 	public function test_strings_are_the_agreed_wording(): void {
-		$this->assertSame( 'I prepared the change, but I could not write the new text, so nothing has been saved and nothing is waiting for your review. Please try again.', PlanGuard::staged_unfinished_notice() );
 		$this->assertSame( 'I could not prepare the changes for your review this time, so nothing has been staged. Please try again, or name the post and tell me what to change.', PlanGuard::failure_notice() );
 		$this->assertSame( 'The post came back as plain text, so I have put it in the review panel for you to check. Nothing has been saved to your site yet.', PlanGuard::prose_staged_line() );
 		$this->assertSame( 'I have not changed your post. If you would like this as an update to review, say so and I will prepare it.', PlanGuard::offer_update_line() );

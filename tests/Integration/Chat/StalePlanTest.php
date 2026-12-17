@@ -21,7 +21,7 @@ use Plume\Tools\ToolRegistry;
 class StalePlanTest extends IntegrationTestCase {
 
 	/**
-	 * Stage an update plan for a post, the way the chat does in two tool calls.
+	 * Stage an update plan for a post, the way the chat does in one tool call.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Post the plan rewrites.
@@ -29,8 +29,7 @@ class StalePlanTest extends IntegrationTestCase {
 	 */
 	private function stage_update_plan( int $post_id ): array {
 		$executor = new ToolExecutor( new ToolRegistry() );
-		$executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro' ], self::$editor_user_id );
-		return $executor->execute( 'submit_post_content', [ 'post_id' => $post_id, 'content' => 'Rewritten body.' ], self::$editor_user_id );
+		return $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro', 'content' => 'Rewritten body.' ], self::$editor_user_id );
 	}
 
 	/**

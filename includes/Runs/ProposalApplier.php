@@ -40,7 +40,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  - `submit_post_content` replaces the body of a post. The post's version when the run read it
  *    (`base_hash`) comes from the server, never from the stored arguments, and an edit with no
  *    version is not applied. Title, status and meta changes of an edit are not supported: a skill
- *    proposes the rewritten body alone, and a `plan_update` proposal (its staging step) is not applicable.
+ *    proposes the rewritten body alone. A `plan_update` proposal is not applicable here either: it
+ *    carries a summary and optional title and status changes that this applier does not apply.
  * Any other proposal can be read and rejected but not applied here yet.
  *
  * A post created from a proposal belongs to the person who approved it, as PostWriter sets it.

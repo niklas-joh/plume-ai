@@ -52,7 +52,7 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	private array $tool_results = [];
 
 	/** @var string[] */
-	private array $offered = [ 'plan_post', 'plan_update', 'submit_post_content', 'get_post_content', 'chat_response' ];
+	private array $offered = [ 'plan_post', 'plan_update', 'get_post_content', 'chat_response' ];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -217,86 +217,21 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		return $done[2];
 	}
 
-	/** A plan_update that stages a draft, as the real executor answers it. */
-	private function stage_draft_script(): array {
-		$this->tool_results['plan_update'] = [ 'status' => 'awaiting_content', 'plan_type' => 'update' ];
-		return [ $this->tool_call( 'plan_update', [ 'post_id' => 224, 'analysis' => 'The analysis.' ] ) ];
-	}
-
 	// -------------------------------------------------------------------------
-	// 1a: a staged draft that never received its body
+	// An edit is one call: the plan arrives with its body, there is no staged draft to finish
 	// -------------------------------------------------------------------------
 
-	public function test_1a_bare_text_after_awaiting_content(): void {
-		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
-
-		$body = $this->send( 'Improve the wording of post ID 224.', array_merge( $this->stage_draft_script(), [ $this->text( 'Here is my analysis.' ) ] ) );
-
-		$this->assertNull( $body['pending_plan'] );
-		$this->assertSame( PlanGuard::staged_unfinished_notice(), $body['content'] );
-		$this->assertSame( 2, $this->provider_calls );
-	}
-
-	public function test_1a_chat_response_after_awaiting_content(): void {
-		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
+	public function test_one_plan_update_call_stages_the_plan_and_ends_the_turn(): void {
+		$this->tool_results['plan_update'] = [ 'id' => 'abc12345', 'status' => 'pending_approval', 'plan_type' => 'update', 'post_id' => 224 ];
 
 		$body = $this->send(
 			'Improve the wording of post ID 224.',
-			array_merge( $this->stage_draft_script(), [ $this->tool_call( 'chat_response', [ 'message' => 'Here is my analysis.' ] ) ] )
-		);
-
-		$this->assertNull( $body['pending_plan'] );
-		$this->assertSame( PlanGuard::staged_unfinished_notice(), $body['content'] );
-		$this->assertSame( 2, $this->provider_calls );
-	}
-
-	public function test_1a_step_limit_after_awaiting_content(): void {
-		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
-		$this->tool_results['get_post_content'] = [ 'content' => 'Body' ];
-
-		$script = [
-			$this->tool_call( 'get_post_content', [ 'post_id' => 224 ] ),
-			$this->tool_call( 'get_post_content', [ 'post_id' => 224 ] ),
-			$this->tool_call( 'get_post_content', [ 'post_id' => 224 ] ),
-			$this->tool_call( 'get_post_content', [ 'post_id' => 224 ] ),
-			$this->tool_call( 'plan_update', [ 'post_id' => 224 ] ),
-		];
-		$this->tool_results['plan_update'] = [ 'status' => 'awaiting_content', 'plan_type' => 'update' ];
-
-		$body = $this->send( 'Improve the wording of post ID 224.', $script );
-
-		$this->assertSame( 'step_limit', $this->turn_status() );
-		$this->assertSame( PlanGuard::staged_unfinished_notice(), $body['content'] );
-		$this->assertSame( 5, $this->provider_calls );
-	}
-
-	public function test_1a_credit_limit_after_awaiting_content(): void {
-		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
-
-		$script = array_merge(
-			$this->stage_draft_script(),
-			[ new ProviderException( 'Monthly usage limit reached.', 'claude', 0, [], null, 'rate_limit_exceeded' ) ]
-		);
-		$body   = $this->send( 'Improve the wording of post ID 224.', $script );
-
-		$this->assertSame( 'credit_limit', $this->turn_status() );
-		$this->assertStringStartsWith( "I've reached this turn's usage limit", $body['content'] );
-		$this->assertStringEndsWith( PlanGuard::staged_unfinished_notice(), $body['content'] );
-		$this->assertSame( 2, $this->provider_calls );
-	}
-
-	public function test_1a_happy_path_still_works(): void {
-		$this->tool_executor->expects( $this->never() )->method( 'discard_staged_draft' );
-		$this->tool_results['submit_post_content'] = [ 'id' => 'abc12345', 'status' => 'pending_approval', 'plan_type' => 'update', 'post_id' => 224 ];
-
-		$body = $this->send(
-			'Improve the wording of post ID 224.',
-			array_merge( $this->stage_draft_script(), [ $this->tool_call( 'submit_post_content', [ 'post_id' => 224, 'content' => 'New body.' ] ) ] )
+			[ $this->tool_call( 'plan_update', [ 'post_id' => 224, 'analysis' => 'The analysis.', 'changes' => 'Tighter intro.', 'content' => 'New body.' ] ) ]
 		);
 
 		$this->assertSame( 'abc12345', $body['pending_plan']['id'] );
 		$this->assertSame( 'The analysis.', $body['content'] );
-		$this->assertSame( 2, $this->provider_calls );
+		$this->assertSame( 1, $this->provider_calls );
 	}
 
 	// -------------------------------------------------------------------------
@@ -321,19 +256,15 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	}
 
 	public function test_1b_does_not_fire_when_a_plan_was_applied(): void {
-		$this->tool_results['plan_update']         = [ 'status' => 'awaiting_content', 'plan_type' => 'update' ];
-		$this->tool_results['submit_post_content'] = [ 'id' => 'abc12345', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 224 ];
-		$this->tool_executor->expects( $this->never() )->method( 'discard_staged_draft' );
+		$this->tool_results['plan_update'] = [ 'id' => 'abc12345', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 224 ];
 
 		$body = $this->send(
 			'Improve the wording of post ID 224.',
-			[
-				$this->tool_call( 'plan_update', [ 'post_id' => 224, 'analysis' => "I've updated the post." ] ),
-				$this->tool_call( 'submit_post_content', [ 'post_id' => 224, 'content' => 'New body.' ] ),
-			]
+			[ $this->tool_call( 'plan_update', [ 'post_id' => 224, 'analysis' => "I've updated the post.", 'content' => 'New body.' ] ) ]
 		);
 
 		$this->assertSame( "I've updated the post.", $body['content'] );
+		$this->assertSame( 1, $this->provider_calls );
 	}
 
 	public function test_1b_does_not_fire_with_a_live_pending_plan_but_does_with_a_stale_pointer(): void {
@@ -455,12 +386,11 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		$this->assertNull( $body['pending_plan'] );
 	}
 
-	public function test_a_stop_turn_discards_the_draft_exactly_once(): void {
+	public function test_a_stop_between_calls_ends_the_turn_as_stopped_and_stages_nothing(): void {
 		$this->observer->stop = true;
-		$this->tool_executor->expects( $this->once() )->method( 'discard_staged_draft' )->with( 1 );
-		$this->tool_results['plan_update'] = [ 'status' => 'awaiting_content', 'plan_type' => 'update' ];
+		$this->tool_results['plan_update'] = [ 'error' => 'A description of changes is required.' ];
 
-		// Stop is polled before the second call, so the draft staged by the first is discarded by the Stop path.
+		// Stop is polled before the second call, so the turn ends as stopped with no plan.
 		$provider = $this->provider( [ $this->tool_call( 'plan_update', [ 'post_id' => 224, 'analysis' => 'The analysis.' ] ), $this->text( 'Never reached.' ) ] );
 		$request = new \WP_REST_Request( 'POST' );
 		$request->set_url_params( [ 'id' => '10' ] );
@@ -519,7 +449,6 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 
 	public function test_kill_switch_filter_false_restores_todays_behaviour(): void {
 		Monkey\Filters\expectApplied( 'plume_chat_terminal_guard' )->once()->andReturn( false );
-		$this->tool_executor->expects( $this->never() )->method( 'discard_staged_draft' );
 		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
 
 		$claim = $this->send( 'Improve the wording of this post.', [ $this->text( "I've submitted the plan for your review." ) ], 224 );

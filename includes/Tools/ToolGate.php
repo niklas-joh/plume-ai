@@ -22,6 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  1. The tool exists.
  *  2. The tool is available on this site now (write tools on, module on). This is the
  *     same rule that decides which tools are offered, see ToolRegistry::unavailable_reason().
+ *     Tools in ToolRegistry::NOT_OFFERED_IN_CHAT are the one difference: chat does not offer
+ *     them, but a run or another plugin may still have them run.
  *  3. The user holds the capability the tool declares, checked by the tool's ability.
  *  4. The arguments fit the tool's own schema. Core's REST validator checks types, enums
  *     and required fields; numbers outside a declared minimum or maximum are brought back

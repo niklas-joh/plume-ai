@@ -155,7 +155,7 @@ class ToolRegistryTest extends TestCase {
 		$this->assertNotContains( 'update_post', $names );
 		$this->assertContains( 'plan_post', $names );
 		$this->assertContains( 'plan_update', $names );
-		$this->assertContains( 'submit_post_content', $names );
+		$this->assertNotContains( 'submit_post_content', $names, 'Chat edits carry the body in plan_update.' );
 	}
 
 	/**
@@ -244,20 +244,18 @@ class ToolRegistryTest extends TestCase {
 		$this->assertNotContains( 'new_content', $by_name['plan_update']['parameters']['required'] );
 	}
 
-	public function test_submit_post_content_requires_post_id_and_content(): void {
+	public function test_submit_post_content_stays_registered_but_chat_does_not_offer_it(): void {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
 		$registry = new ToolRegistry();
-		$tools    = $registry->get_available();
 
-		$by_name = [];
-		foreach ( $tools as $tool ) {
-			$by_name[ $tool['name'] ] = $tool;
-		}
+		$this->assertSame( [ 'submit_post_content' ], ToolRegistry::NOT_OFFERED_IN_CHAT );
+		$this->assertNotContains( 'submit_post_content', array_column( $registry->get_available(), 'name' ) );
+		$this->assertContains( 'submit_post_content', array_map( static fn( $t ) => $t->name, $registry->get_all() ) );
+		$this->assertTrue( $registry->is_available( 'submit_post_content' ), 'A run or another plugin can still use it.' );
 
-		$this->assertArrayHasKey( 'submit_post_content', $by_name );
-		$schema = $by_name['submit_post_content']['parameters'];
+		$schema = $registry->find( 'submit_post_content' )->parameters;
 		$this->assertArrayHasKey( 'post_id', $schema['properties'] );
 		$this->assertArrayHasKey( 'content', $schema['properties'] );
 		$this->assertSame( [ 'post_id', 'content' ], $schema['required'] );
@@ -316,15 +314,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
-		$registry = new ToolRegistry();
-		$tools    = $registry->get_available();
-
-		$by_name = [];
-		foreach ( $tools as $tool ) {
-			$by_name[ $tool['name'] ] = $tool;
-		}
-
-		$description = $by_name['submit_post_content']['parameters']['properties']['content']['description'];
+		$description = ( new ToolRegistry() )->find( 'submit_post_content' )->parameters['properties']['content']['description'];
 		$this->assertStringContainsString( 'hyperlinks', $description );
 		$this->assertStringContainsString( 'explicitly', $description );
 	}

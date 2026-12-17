@@ -193,6 +193,26 @@ class ToolGateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A tool chat does not offer can still run, for a background run or another plugin.
+	 *
+	 * This is the one place the offer list and the gate differ on purpose (NOT_OFFERED_IN_CHAT).
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_tool_chat_does_not_offer_still_passes_the_gate_with_writing_on(): void {
+		update_option( 'plume_enable_write_tools', true );
+
+		$offered = array_column( $this->registry->get_available(), 'name' );
+		$this->assertContains( 'plan_update', $offered );
+		$this->assertNotContains( 'submit_post_content', $offered );
+		$this->assertTrue( $this->registry->is_available( 'submit_post_content' ) );
+
+		$result = $this->gate->check( 'submit_post_content', [ 'post_id' => 1, 'content' => 'C' ], self::$editor_user_id );
+		$this->assertArrayHasKey( 'args', $result, $result['error'] ?? '' );
+	}
+
+	/**
 	 * SEO written from chat is refused while writing is off, and the post is left alone.
 	 *
 	 * This is the gap in #1392: generate_seo_meta wrote with no write-setting check.
@@ -306,6 +326,7 @@ class ToolGateTest extends IntegrationTestCase {
 			[
 				'post_id'     => 5,
 				'changes'     => 'Tighten the intro',
+				'content'     => 'The tightened post.',
 				'new_title'   => null,
 				'status'      => '',
 				'meta_fields' => null,
@@ -408,6 +429,7 @@ class ToolGateTest extends IntegrationTestCase {
 				'analysis' => 'A',
 				'post_id'  => 1,
 				'changes'  => 'C',
+				'content'  => 'C',
 			],
 			'submit_post_content' => [
 				'post_id' => 1,

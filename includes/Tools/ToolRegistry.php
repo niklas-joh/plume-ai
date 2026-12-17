@@ -125,9 +125,11 @@ class ToolRegistry {
 	 * Each tool is `name`, `description` and `parameters` (a JSON schema object). A
 	 * provider turns the list into its own wire format when it sends (ToolWireFormat).
 	 * Write tools are omitted when the plume_enable_write_tools option is falsy,
-	 * and module tools (TOOL_MODULES) when their module is disabled.
+	 * and module tools (TOOL_MODULES) when their module is disabled. Tools in
+	 * NOT_OFFERED_IN_CHAT are never offered, though they stay registered and runnable.
 	 *
 	 * @since NEXT_VERSION Replaces get_for_provider(); one shape for every provider.
+	 * @since NEXT_VERSION Leaves out NOT_OFFERED_IN_CHAT.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public function get_available(): array {
@@ -137,7 +139,8 @@ class ToolRegistry {
 
 		$tools = array_filter(
 			$this->tools,
-			fn( ToolDefinition $tool ): bool => null === $this->unavailable_reason( $tool, $write_enabled, $modules )
+			fn( ToolDefinition $tool ): bool => ! in_array( $tool->name, self::NOT_OFFERED_IN_CHAT, true )
+				&& null === $this->unavailable_reason( $tool, $write_enabled, $modules )
 		);
 
 		return array_map(
@@ -215,7 +218,9 @@ class ToolRegistry {
 	 * The single rule behind both halves of the same question: which tools the
 	 * model is offered (get_available) and which a call may run (ToolGate). A
 	 * model can name a tool it was never offered, for example from an earlier
-	 * turn, so running must apply the same rule as offering.
+	 * turn, so running must apply the same rule as offering. The one deliberate
+	 * difference is NOT_OFFERED_IN_CHAT: those tools can run (a background run or
+	 * another plugin may call them) but chat never offers them.
 	 *
 	 * @since 2.4.0
 	 * @param ToolDefinition                  $tool          Tool to check.

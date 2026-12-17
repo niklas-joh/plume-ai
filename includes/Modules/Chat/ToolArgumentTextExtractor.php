@@ -39,11 +39,13 @@ final class ToolArgumentTextExtractor {
 	/**
 	 * Tools whose field is only counted in words, for `step.progress`.
 	 *
+	 * Empty since a chat edit carries its body in plan_update and nothing shows the count. The
+	 * mechanism is kept for the next long argument; see the follow-up in the PR that emptied it.
+	 *
 	 * @since 2.4.0
+	 * @var array<string, string>
 	 */
-	public const PROGRESS_FIELDS = [
-		'submit_post_content' => 'content',
-	];
+	public const PROGRESS_FIELDS = [];
 
 	private const START       = 0;
 	private const KEY_OR_END  = 1;

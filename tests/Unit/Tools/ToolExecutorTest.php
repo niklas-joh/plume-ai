@@ -731,52 +731,71 @@ class ToolExecutorTest extends TestCase {
 		$this->assertStringContainsString( 'changes', strtolower( $result['error'] ) );
 	}
 
-	public function test_plan_update_stages_draft_and_returns_awaiting_content(): void {
-		// plan_update no longer accepts new_content — it stages a draft transient and
-		// returns 'awaiting_content' so the agentic loop forces submit_post_content next,
-		// giving the (potentially large) post body its own dedicated token budget.
+	/**
+	 * Stub what a post update plan reads from WordPress, and record every transient written.
+	 *
+	 * @param array<string,mixed> $stored Receives each transient written, by key.
+	 */
+	private function stub_update_plan( array &$stored ): void {
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
-		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => $v );
-		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'wp_generate_uuid4' )->justReturn( 'abcd1234-5678-90ab-cdef-000000000000' );
 		Functions\when( 'get_post' )->alias(
 			static fn( int $id ): object => (object) [
 				'ID'           => $id,
 				'post_type'    => 'post',
+				'post_status'  => 'draft',
 				'post_title'   => 'Title',
 				'post_content' => 'Body',
 			]
 		);
-		Functions\expect( 'set_transient' )
-			->once()
-			->with(
-				'plume_plan_draft_1',
-				[
-					'plan_type'   => 'update',
-					'post_id'     => 5,
-					'post_type'   => 'post',
-					// The version of the post the plan was built on, checked again on approval.
-					'base_hash'   => md5( "Title\0Body" ),
-					'changes'     => 'Made the intro punchier',
-					'post_status' => '',
-					'new_title'   => 'Improved Title',
-				],
-				5 * MINUTE_IN_SECONDS
-			)
-			->andReturn( true );
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+	}
 
-		$executor = $this->make_executor();
-		$result   = $executor->execute(
+	public function test_plan_update_returns_error_when_content_missing(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+
+		$result = $this->make_executor()->execute( 'plan_update', [ 'post_id' => 5, 'changes' => 'Made the intro punchier' ], 1 );
+
+		$this->assertArrayHasKey( 'error', $result );
+		$this->assertStringContainsString( 'content', strtolower( $result['error'] ) );
+		$this->assertSame( [], $stored, 'Nothing is staged without a body.' );
+	}
+
+	public function test_plan_update_stages_the_whole_plan_in_one_call(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+
+		$result = $this->make_executor()->execute(
 			'plan_update',
 			[
 				'post_id'   => 5,
 				'changes'   => 'Made the intro punchier',
 				'new_title' => 'Improved Title',
+				'content'   => 'Full updated post body',
 			],
 			1
 		);
 
-		$this->assertSame( [ 'status' => 'awaiting_content', 'post_id' => 5 ], $result );
+		$this->assertSame( 'pending_approval', $result['status'] );
+		$this->assertSame( 'abcd1234', $result['id'] );
+		$this->assertSame( 'update', $result['plan_type'] );
+		$this->assertSame( 5, $result['post_id'] );
+		$this->assertSame( 'Full updated post body', $result['new_content'] );
+		$this->assertSame( 'Made the intro punchier', $result['changes'] );
+		$this->assertSame( 'Improved Title', $result['new_title'] );
+		// The version of the post the plan was built on, checked again on approval.
+		$this->assertSame( md5( "Title\0Body" ), $result['base_hash'] );
+		$this->assertSame( [ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ], array_keys( $stored ), 'One plan transient, and no draft.' );
 	}
 
 	/**
@@ -787,32 +806,15 @@ class ToolExecutorTest extends TestCase {
 	 */
 	private function stored_plan_update_for( mixed $meta_fields ): array {
 		$stored = [];
-		Functions\when( 'user_can' )->justReturn( true );
-		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
-		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => (string) $v );
-		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => (string) $v );
-		Functions\when( 'get_post' )->alias(
-			static fn( int $id ): object => (object) [
-				'ID'           => $id,
-				'post_type'    => 'post',
-				'post_title'   => 'Title',
-				'post_content' => 'Body',
-			]
-		);
-		Functions\when( 'set_transient' )->alias(
-			static function ( string $key, $value ) use ( &$stored ): bool {
-				$stored = $value;
-				return true;
-			}
-		);
+		$this->stub_update_plan( $stored );
 
-		$args = [ 'post_id' => 5, 'changes' => 'Updated' ];
+		$args = [ 'post_id' => 5, 'changes' => 'Updated', 'content' => 'New body' ];
 		if ( null !== $meta_fields ) {
 			$args['meta_fields'] = $meta_fields;
 		}
 		$this->make_executor()->execute( 'plan_update', $args, 1 );
 
-		return $stored;
+		return (array) end( $stored );
 	}
 
 	public function test_plan_update_stores_meta_sent_as_key_and_value_pairs_as_a_map(): void {
@@ -822,68 +824,30 @@ class ToolExecutorTest extends TestCase {
 	}
 
 	// -------------------------------------------------------------------------
-	// submit_post_content
+	// submit_post_content: stands alone, for background runs and other software
 	// -------------------------------------------------------------------------
 
-	public function test_submit_post_content_returns_error_when_no_draft_found(): void {
-		Functions\when( 'user_can' )->justReturn( true );
-		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
-		Functions\when( 'get_transient' )->justReturn( false );
-
-		$executor = $this->make_executor();
-		$result   = $executor->execute( 'submit_post_content', [ 'post_id' => 5, 'content' => 'Body' ], 1 );
-
-		$this->assertArrayHasKey( 'error', $result );
-		$this->assertStringContainsString( 'plan_update', $result['error'] );
-	}
-
-	public function test_submit_post_content_returns_error_when_post_id_mismatches_draft(): void {
-		Functions\when( 'user_can' )->justReturn( true );
-		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
-		Functions\when( 'get_transient' )->justReturn( [ 'post_id' => 9, 'changes' => 'x' ] );
-
-		$executor = $this->make_executor();
-		$result   = $executor->execute( 'submit_post_content', [ 'post_id' => 5, 'content' => 'Body' ], 1 );
-
-		$this->assertArrayHasKey( 'error', $result );
-	}
-
 	public function test_submit_post_content_returns_error_when_content_missing(): void {
-		Functions\when( 'user_can' )->justReturn( true );
-		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
-		Functions\when( 'get_transient' )->justReturn( [ 'post_id' => 5, 'changes' => 'x' ] );
-		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => $v );
+		$stored = [];
+		$this->stub_update_plan( $stored );
 
-		$executor = $this->make_executor();
-		$result   = $executor->execute( 'submit_post_content', [ 'post_id' => 5 ], 1 );
+		$result = $this->make_executor()->execute( 'submit_post_content', [ 'post_id' => 5 ], 1 );
 
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertStringContainsString( 'content', strtolower( $result['error'] ) );
 	}
 
-	public function test_submit_post_content_merges_draft_and_finalises_plan(): void {
-		Functions\when( 'user_can' )->justReturn( true );
-		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
-		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => $v );
-		Functions\when( 'wp_generate_uuid4' )->justReturn( 'abcd1234-5678-90ab-cdef-000000000000' );
-		Functions\when( 'get_transient' )->justReturn( [
-			'plan_type'   => 'update',
-			'post_id'     => 5,
-			'changes'     => 'Made the intro punchier',
-			'new_title'   => 'Improved Title',
-			'post_status' => '',
-		] );
-		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_draft_1' );
-		Functions\when( 'set_transient' )->justReturn( true );
+	public function test_submit_post_content_stages_an_update_plan_without_a_prior_plan_update(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+		Functions\when( '__' )->returnArg();
 
-		$executor = $this->make_executor();
-		$result   = $executor->execute( 'submit_post_content', [ 'post_id' => 5, 'content' => 'Full updated post body' ], 1 );
+		$result = $this->make_executor()->execute( 'submit_post_content', [ 'post_id' => 5, 'content' => 'Full updated post body' ], 1 );
 
-		$this->assertArrayHasKey( 'new_content', $result );
-		$this->assertSame( 'Full updated post body', $result['new_content'] );
-		$this->assertArrayHasKey( 'new_title', $result );
-		$this->assertSame( 'Improved Title', $result['new_title'] );
 		$this->assertSame( 'pending_approval', $result['status'] );
+		$this->assertSame( 'update', $result['plan_type'] );
+		$this->assertSame( 'Full updated post body', $result['new_content'] );
+		$this->assertSame( 'Updated the post content.', $result['changes'], 'A summary is optional here and gets a plain default.' );
 	}
 
 	public function test_plan_post_ignores_analysis_field_in_stored_plan(): void {
@@ -993,12 +957,6 @@ class ToolExecutorTest extends TestCase {
 
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertStringContainsString( 'permissions', strtolower( $result['error'] ) );
-	}
-
-	public function test_discard_staged_draft_deletes_the_users_draft(): void {
-		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_draft_7' );
-		$this->make_executor()->discard_staged_draft( 7 );
-		$this->addToAssertionCount( 1 );
 	}
 
 	// -------------------------------------------------------------------------

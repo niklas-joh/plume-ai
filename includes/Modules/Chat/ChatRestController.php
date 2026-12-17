@@ -665,7 +665,6 @@ class ChatRestController {
 		$pending_plan_message     = '';
 		$tools_called             = [];
 		$post_actions             = [];
-		$force_submit_content     = false;
 		$credits_accumulated      = 0;
 		$prompt_tokens_total      = 0;
 		$completion_tokens_total  = 0;
@@ -682,8 +681,6 @@ class ChatRestController {
 		$streamed_reply   = '';
 		$stopped          = false;
 		$stopped_response = null;
-		// plan_update staged a draft that submit_post_content has not consumed yet.
-		$draft_staged = false;
 
 		while ( $iteration < $max_iterations ) {
 			++$iteration;
@@ -693,29 +690,10 @@ class ChatRestController {
 				break;
 			}
 
-			// plan_update stages a draft awaiting its content on the previous iteration —
-			// restrict this iteration to submit_post_content only, so the model's full
-			// output-token budget goes to the post body instead of being shared with
-			// anything else.
-			$tools = $force_submit_content
-				? $this->restrict_tools_to( $tools_full, [ 'submit_post_content' ] )
-				: $this->strip_single_use_tools( $tools_full, $tools_called );
-
-			// Forced tool choice is withdrawn on the newest Claude models, so on a Claude shaped
-			// history the tool is named in an instruction instead. null keeps forcing as before.
-			$request_messages = $messages;
-			$force_tool_use   = ! empty( $tools );
-			if ( $force_submit_content && $force_tool_use ) {
-				$named_messages = $this->named_tool_messages( $messages, $provider_slug, 'submit_post_content' );
-				if ( null !== $named_messages ) {
-					$request_messages = $named_messages;
-					$force_tool_use   = false;
-				}
-			}
-			$force_submit_content = false;
+			$tools = $this->strip_single_use_tools( $tools_full, $tools_called );
 
 			$req = new CompletionRequest(
-				messages:       $request_messages,
+				messages:       $messages,
 				system:         $system,
 				model:          $model,
 				metadata:       [
@@ -725,7 +703,7 @@ class ChatRestController {
 					'surface' => $surface,
 				],
 				tools:          $tools,
-				force_tool_use: $force_tool_use,
+				force_tool_use: ! empty( $tools ),
 				max_tokens:     8192,
 			);
 
@@ -814,25 +792,15 @@ class ChatRestController {
 				}
 
 				$status = $result['status'] ?? '';
-				if ( 'awaiting_content' === $status ) {
-					// plan_update staged a draft — narrow the next iteration to submit_post_content
-					// (forced, or named in an instruction) so the model's full budget goes to the
-					// post body, not shared reasoning.
-					$force_submit_content = true;
-					$draft_staged         = true;
-				} elseif ( 'pending_approval' === $status ) {
+				if ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
-					$draft_staged = false;
 				} elseif ( 'applied' === $status ) {
 					// The site's permission list let the assistant make this change itself:
 					// there is no card, and the change shows as a post action on the reply.
 					$applied_plan = true;
-					$draft_staged = false;
 				}
 
-				// submit_post_content's own input has no `analysis` field — the one captured
-				// on plan_update's earlier awaiting_content call is deliberately preserved.
-				if ( in_array( $status, [ 'awaiting_content', 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
+				if ( in_array( $status, [ 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
 					$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
 				}
 			}
@@ -868,15 +836,8 @@ class ChatRestController {
 		}
 
 		if ( $stopped ) {
-			// Stopped before replying, or during plan_update / submit_post_content: no plan
-			// is created, and a staged draft would otherwise wait for the next turn.
-			if ( $draft_staged ) {
-				$this->tool_executor->discard_staged_draft( $user_id );
-			}
+			// Stopped before replying, or while a plan was being written: no plan is created.
 			$reply = $streamed_reply;
-			if ( $draft_staged && '' !== $pending_plan_message ) {
-				$reply = $pending_plan_message;
-			}
 			if ( '' === trim( $reply ) ) {
 				$reply = __( 'Stopped before replying.', 'plume' );
 			}
@@ -903,7 +864,6 @@ class ChatRestController {
 			$final_response,
 			$pending_plan,
 			$applied_plan,
-			$draft_staged,
 			$tools_called,
 			$tools_full,
 			$turn_status
@@ -928,16 +888,14 @@ class ChatRestController {
 	 * Correct a turn that ended in a wrong state, once, after the loop.
 	 *
 	 * Sits after the loop, not inside it, so every exit (bare text, chat_response, step limit,
-	 * credit limit) is covered once and no provider call is added. It discards a draft that never
-	 * received its body, replaces a claim that a plan was staged when none was, and stages a post
-	 * that arrived as prose so it reaches the review drawer.
+	 * credit limit) is covered once and no provider call is added. It replaces a claim that a plan
+	 * was staged when none was, and stages a post that arrived as prose so it reaches the review drawer.
 	 *
 	 * @since NEXT_VERSION
 	 * @param TurnContext                      $context        What prepare_turn() resolved.
 	 * @param CompletionResponse               $final_response The reply the loop ended with.
 	 * @param array<string, mixed>|null        $pending_plan   Plan awaiting approval, if any.
 	 * @param bool                             $applied_plan   Whether the loop applied a plan.
-	 * @param bool                             $draft_staged   Whether a draft still waits for its content.
 	 * @param string[]                         $tools_called   Tool names that ran this turn.
 	 * @param array<int, array<string, mixed>> $tools_full     Tools offered this turn.
 	 * @param string                           $turn_status    A TurnResult status constant.
@@ -948,7 +906,6 @@ class ChatRestController {
 		CompletionResponse $final_response,
 		?array $pending_plan,
 		bool $applied_plan,
-		bool $draft_staged,
 		array $tools_called,
 		array $tools_full,
 		string $turn_status
@@ -958,7 +915,7 @@ class ChatRestController {
 		/**
 		 * Filters whether Plume checks how a chat turn ended and corrects it.
 		 *
-		 * Return false to restore the plain behaviour: the reply and any staged draft are left as the loop produced them.
+		 * Return false to restore the plain behaviour: the reply is left as the loop produced it.
 		 *
 		 * @since NEXT_VERSION
 		 * @param bool $enabled Whether the terminal state guard runs. Default true.
@@ -974,7 +931,6 @@ class ChatRestController {
 		// Only the branches that read it pay for the two transient reads: a completed turn
 		// that staged nothing, with a plan tool on offer. Every other turn passes false.
 		$live_pending_plan = TurnResult::COMPLETE === $turn_status
-			&& ! $draft_staged
 			&& null === $pending_plan
 			&& ! $applied_plan
 			&& [] !== array_intersect( [ 'plan_post', 'plan_update' ], $offered )
@@ -983,7 +939,6 @@ class ChatRestController {
 		$post_type_hint = PlanGuard::post_type_hint( $this->latest_user_message( $context->messages ) );
 		$facts          = TerminalGuard::facts(
 			$turn_status,
-			$draft_staged,
 			$final_response->content,
 			$context->plan_intent,
 			$tools_called,
@@ -998,10 +953,6 @@ class ChatRestController {
 		$actions  = [];
 
 		switch ( $decision['action'] ) {
-			case TerminalGuard::DISCARD_DRAFT:
-				$this->tool_executor->discard_staged_draft( $user_id );
-				break;
-
 			case TerminalGuard::STAGE_PROSE:
 				$parts = ProseDraft::split( $final_response->content );
 				$plan  = $this->tool_executor->stage_prose_post( $parts['title'], $parts['body'], $post_type_hint, $user_id );
@@ -1071,7 +1022,7 @@ class ChatRestController {
 	 *
 	 * Reply text, and the text field of chat_response / plan_post / plan_update while its
 	 * arguments stream, go to on_text_delta() and are appended to $streamed_reply.
-	 * submit_post_content reports its word count through on_step_progress(). The returned
+	 * Any other tool argument is never shown. The returned
 	 * response, never the streamed events, decides what the turn does next: for Gemini and
 	 * OpenAI a reply with text next to a tool call streams text that the response does not hold.
 	 *
@@ -1558,67 +1509,6 @@ class ChatRestController {
 			array_filter(
 				$tools,
 				static fn( array $t ): bool => ! in_array( $t['name'] ?? '', $single_use, true )
-			)
-		);
-	}
-
-	/**
-	 * The history for one request that names the tool the model must call, instead of forcing it.
-	 *
-	 * Returns null when the instruction is switched off or the history is not Claude shaped, and
-	 * the caller then forces the tool as it always did. The result is for that one request: it is
-	 * never stored, and the loop's own history stays without it, so the instruction is sent once
-	 * and never repeated after a later tool result.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array<int, array<string, mixed>> $messages      Message history, ending with a tool exchange.
-	 * @param string                           $provider_slug Provider identifier the history is shaped for.
-	 * @param string                           $tool_name     Tool the model must call.
-	 * @return array<int, array<string, mixed>>|null
-	 */
-	private function named_tool_messages( array $messages, string $provider_slug, string $tool_name ): ?array {
-		// Cheapest test first, so a turn on another provider never reaches the filter.
-		$named = ToolInstruction::append( $messages, $provider_slug, ToolInstruction::for_tool( $tool_name ) );
-		if ( null === $named ) {
-			return null;
-		}
-
-		/**
-		 * Filters whether Plume names the tool in an instruction instead of forcing it.
-		 *
-		 * Return false to restore the forced tool choice and send no instruction. Read at most once
-		 * per turn, on the request that follows a staged draft.
-		 *
-		 * @since NEXT_VERSION
-		 * @param bool $enabled Whether the instruction replaces forcing. Default true.
-		 */
-		if ( ! \apply_filters( 'plume_chat_name_tool_instead_of_forcing', true ) ) {
-			return null;
-		}
-
-		return $named;
-	}
-
-	/**
-	 * Narrows the tool list down to only the named tools.
-	 *
-	 * Used to narrow the model to submit_post_content on the iteration immediately
-	 * following a plan_update call that staged a draft (status 'awaiting_content'), so the
-	 * model spends that iteration's full token budget on the post body instead of
-	 * anything else. The call itself is forced where the provider still allows it, and
-	 * named in an instruction where it does not (see named_tool_messages()). The inverse
-	 * of strip_single_use_tools: an allowlist rather than a denylist.
-	 *
-	 * @since 1.12.0
-	 * @param array<int, array<string, mixed>> $tools      Canonical tool list.
-	 * @param string[]                         $keep_names Tool names to keep.
-	 * @return array<int, array<string, mixed>> Filtered tool list.
-	 */
-	private function restrict_tools_to( array $tools, array $keep_names ): array {
-		return array_values(
-			array_filter(
-				$tools,
-				static fn( array $t ): bool => in_array( $t['name'] ?? '', $keep_names, true )
 			)
 		);
 	}

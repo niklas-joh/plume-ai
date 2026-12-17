@@ -41,7 +41,6 @@ class TerminalGuardTest extends TestCase {
 		$args = array_merge(
 			[
 				'status'             => TurnResult::COMPLETE,
-				'draft_staged'       => false,
 				'text'               => 'Hello.',
 				'intent'             => '',
 				'tools_called'       => [],
@@ -61,7 +60,7 @@ class TerminalGuardTest extends TestCase {
 	}
 
 	public function test_stopped_status_is_never_touched(): void {
-		$result = $this->decide( [ 'status' => TurnResult::STOPPED, 'draft_staged' => true, 'text' => 'Partial' ] );
+		$result = $this->decide( [ 'status' => TurnResult::STOPPED, 'text' => 'Partial' ] );
 		$this->assertSame( [ 'action' => 'none', 'text' => 'Partial' ], $result );
 	}
 
@@ -89,31 +88,12 @@ class TerminalGuardTest extends TestCase {
 	}
 
 	public function test_facts_passes_status_text_intent_and_hint_through_unchanged(): void {
-		$facts = $this->facts( [ 'status' => TurnResult::STEP_LIMIT, 'text' => 'T', 'intent' => 'create', 'post_type_hint' => 'page', 'live_pending_plan' => true, 'draft_staged' => true ] );
+		$facts = $this->facts( [ 'status' => TurnResult::STEP_LIMIT, 'text' => 'T', 'intent' => 'create', 'post_type_hint' => 'page', 'live_pending_plan' => true ] );
 		$this->assertSame( 'step_limit', $facts['status'] );
 		$this->assertSame( 'T', $facts['text'] );
 		$this->assertSame( 'create', $facts['intent'] );
 		$this->assertSame( 'page', $facts['post_type_hint'] );
 		$this->assertTrue( $facts['live_pending_plan'] );
-		$this->assertTrue( $facts['draft_staged'] );
-	}
-
-	public function test_1a_complete_replaces_text_with_the_notice(): void {
-		$result = $this->decide( [ 'draft_staged' => true, 'text' => 'Here is my analysis.' ] );
-		$this->assertSame( 'discard_draft', $result['action'] );
-		$this->assertSame( PlanGuard::staged_unfinished_notice(), $result['text'] );
-	}
-
-	public function test_1a_step_limit_replaces_the_step_limit_sentence(): void {
-		$result = $this->decide( [ 'status' => TurnResult::STEP_LIMIT, 'draft_staged' => true, 'text' => 'The assistant reached the maximum number of steps.' ] );
-		$this->assertSame( 'discard_draft', $result['action'] );
-		$this->assertSame( PlanGuard::staged_unfinished_notice(), $result['text'] );
-	}
-
-	public function test_1a_credit_limit_keeps_the_credit_sentence_and_appends_the_notice(): void {
-		$result = $this->decide( [ 'status' => TurnResult::CREDIT_LIMIT, 'draft_staged' => true, 'text' => 'Usage limit reached.' ] );
-		$this->assertSame( 'discard_draft', $result['action'] );
-		$this->assertSame( "Usage limit reached.\n\n" . PlanGuard::staged_unfinished_notice(), $result['text'] );
 	}
 
 	public function test_1c_create_stages_and_keeps_the_text_with_the_create_line(): void {
@@ -147,7 +127,6 @@ class TerminalGuardTest extends TestCase {
 			'tool not offered'      => [ [ 'offered_tool_names' => [ 'chat_response' ] ] ],
 			'not article shaped'    => [ [ 'text' => 'A short answer.' ] ],
 			'status not complete'   => [ [ 'status' => TurnResult::STEP_LIMIT ] ],
-			'draft staged'          => [ [ 'draft_staged' => true ] ],
 		];
 	}
 
@@ -205,9 +184,8 @@ class TerminalGuardTest extends TestCase {
 		}
 	}
 
-	public function test_precedence_1a_beats_1c_beats_1b(): void {
+	public function test_precedence_1c_beats_1b(): void {
 		$text = $this->fixture( 'prose-create-article' ) . "\n\nI've submitted the plan for your review.";
-		$this->assertSame( 'discard_draft', $this->decide( [ 'draft_staged' => true, 'intent' => 'create', 'text' => $text ] )['action'] );
 		$this->assertSame( 'stage_prose', $this->decide( [ 'intent' => 'create', 'text' => $text ] )['action'] );
 		$this->assertSame( 'rewrite_claim', $this->decide( [ 'intent' => '', 'text' => $text ] )['action'] );
 	}

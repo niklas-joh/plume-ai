@@ -2517,11 +2517,9 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( $pending, $response->data['pending_plan'] );
     }
 
-    public function test_send_message_uses_analysis_as_content_when_plan_update_includes_it(): void {
-        // plan_update stages a draft (status: awaiting_content, no new_content accepted) on
-        // iteration 1; the loop must force submit_post_content on iteration 2 and surface the
-        // analysis captured on iteration 1 as the final reply once submit_post_content lands
-        // the real pending_approval plan.
+    public function test_send_message_uses_analysis_as_content_when_plan_update_carries_the_body(): void {
+        // One plan_update call carries the analysis, the summary and the whole new body. It
+        // stages the pending plan in the same iteration, and its analysis is the final reply.
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_option' )->justReturn( 'claude' );
@@ -2541,10 +2539,7 @@ class ChatRestControllerTest extends TestCase {
             'analysis' => $analysis_text,
             'post_id'  => 7,
             'changes'  => 'Tightened intro, added CTA',
-        ];
-        $submit_input       = [
-            'post_id' => 7,
-            'content' => 'Full updated body.',
+            'content'  => 'Full updated body.',
         ];
 
         $plan_update_response = new CompletionResponse(
@@ -2560,19 +2555,6 @@ class ChatRestControllerTest extends TestCase {
             tool_call:         [ 'id' => 'tu_1', 'name' => 'plan_update', 'arguments' => $plan_update_input ],
         );
 
-        $submit_response = new CompletionResponse(
-            content:           '',
-            model:             'claude-3-5-sonnet',
-            prompt_tokens:     10,
-            completion_tokens: 5,
-            raw:               [
-                'content' => [
-                    [ 'type' => 'tool_use', 'id' => 'tu_2', 'name' => 'submit_post_content', 'input' => $submit_input ],
-                ],
-            ],
-            tool_call:         [ 'id' => 'tu_2', 'name' => 'submit_post_content', 'arguments' => $submit_input ],
-        );
-
         $pending = [
             'id'          => 'def45678',
             'status'      => 'pending_approval',
@@ -2585,27 +2567,22 @@ class ChatRestControllerTest extends TestCase {
 
         $this->tool_registry->method( 'get_available' )->willReturn( [
             [ 'name' => 'plan_update' ],
-            [ 'name' => 'submit_post_content' ],
         ] );
 
         $executed = [];
-        $this->tool_executor->expects( $this->exactly( 2 ) )
+        $this->tool_executor->expects( $this->once() )
             ->method( 'execute' )
-            ->willReturnCallback( function ( string $name, array $args, int $user_id ) use ( &$executed, $plan_update_input, $submit_input, $pending ): array {
+            ->willReturnCallback( function ( string $name, array $args, int $user_id ) use ( &$executed, $plan_update_input, $pending ): array {
                 $executed[] = $name;
-                if ( 'plan_update' === $name ) {
-                    $this->assertSame( $plan_update_input, $args );
-                    return [ 'status' => 'awaiting_content', 'post_id' => 7 ];
-                }
-                $this->assertSame( 'submit_post_content', $name );
-                $this->assertSame( $submit_input, $args );
+                $this->assertSame( 'plan_update', $name );
+                $this->assertSame( $plan_update_input, $args );
                 return $pending;
             } );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
         $provider_mock->method( 'supports_tools' )->willReturn( true );
-        $provider_mock->method( 'complete' )->willReturnOnConsecutiveCalls( $plan_update_response, $submit_response );
+        $provider_mock->method( 'complete' )->willReturn( $plan_update_response );
 
         $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
 
@@ -2624,11 +2601,10 @@ class ChatRestControllerTest extends TestCase {
         $response = $controller->send_message( $request );
 
         $this->assertSame( 200, $response->get_status() );
-        $this->assertSame( [ 'plan_update', 'submit_post_content' ], $executed );
-        $this->assertSame( $analysis_text, $response->data['content'], 'analysis captured on the plan_update iteration must be preserved as the final reply' );
+        $this->assertSame( [ 'plan_update' ], $executed );
+        $this->assertSame( $analysis_text, $response->data['content'], 'the analysis of the one call is the final reply' );
         $this->assertSame( $pending, $response->data['pending_plan'] );
-        $this->assertContains( 'plan_update', $response->data['tools_called'] );
-        $this->assertContains( 'submit_post_content', $response->data['tools_called'] );
+        $this->assertSame( [ 'plan_update' ], $response->data['tools_called'] );
     }
 
     public function test_send_message_uses_analysis_as_content_when_plan_post_includes_it(): void {
@@ -3402,31 +3378,6 @@ class ChatRestControllerTest extends TestCase {
         $result = $this->call_strip_single_use_tools( $tools, [ 'get_recent_posts' ] );
 
         $this->assertCount( 2, $result );
-    }
-
-    // ── restrict_tools_to ────────────────────────────────────────────────────
-
-    /**
-     * Call the private restrict_tools_to method via reflection.
-     */
-    private function call_restrict_tools_to( array $tools, array $keep_names ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'restrict_tools_to' );
-        $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $tools, $keep_names );
-    }
-
-    public function test_restrict_tools_to_keeps_only_the_named_tool(): void {
-        $tools = [
-            [ 'name' => 'plan_update', 'description' => '...' ],
-            [ 'name' => 'submit_post_content', 'description' => '...' ],
-            [ 'name' => 'get_site_info', 'description' => '...' ],
-        ];
-
-        $result = $this->call_restrict_tools_to( $tools, [ 'submit_post_content' ] );
-
-        $this->assertCount( 1, $result );
-        $this->assertSame( 'submit_post_content', $result[0]['name'] );
     }
 
     // ── Managed provider catalogue (#1020) ────────────────────────────────────

@@ -16,14 +16,32 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The answer a skill's step gives the engine: go on, finish, or fail.
  *
+ * Extension API contract class (capability 'background.skills'): the constants and the three
+ * constructors are listed in `includes/Extension/manifest.json` and may not change within an API major.
+ *
  * @since NEXT_VERSION
  */
 final class StepResult {
 
+	/**
+	 * Queue another step.
+	 *
+	 * @since NEXT_VERSION
+	 */
 	public const NEXT = 'next';
 
+	/**
+	 * Finish the run.
+	 *
+	 * @since NEXT_VERSION
+	 */
 	public const DONE = 'done';
 
+	/**
+	 * End the run as failed.
+	 *
+	 * @since NEXT_VERSION
+	 */
 	public const FAIL = 'fail';
 
 	/**

@@ -16,6 +16,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * One skill's code for a background run, registered with the `plume_background_run_handlers` filter.
  *
+ * Extension API contract class (capability 'background.skills'): add-ons implement it, so its
+ * methods are listed in `includes/Extension/manifest.json` and may not change within an API major.
+ * The rules a skill follows are on `Hooks::BACKGROUND_SKILLS`.
+ *
  * @since NEXT_VERSION
  */
 interface StepHandler {

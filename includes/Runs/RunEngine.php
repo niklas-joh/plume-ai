@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Runs;
 
+use Plume\Extension\Hooks;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -388,10 +390,12 @@ final class RunEngine {
 		/**
 		 * The handlers of the skills that may run in the background, keyed by skill slug.
 		 *
+		 * Part of the Extension API (capability 'background.skills'): the name is Hooks::BACKGROUND_SKILLS.
+		 *
 		 * @since NEXT_VERSION
 		 * @param array<string,mixed> $handlers Slug to StepHandler. Anything else is ignored.
 		 */
-		$handlers = \apply_filters( 'plume_background_run_handlers', [] );
+		$handlers = \apply_filters( Hooks::BACKGROUND_SKILLS, [] );
 		return array_filter( (array) $handlers, static fn( $handler ): bool => $handler instanceof StepHandler );
 	}
 }

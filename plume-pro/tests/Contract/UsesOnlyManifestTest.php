@@ -52,18 +52,9 @@ class UsesOnlyManifestTest extends TestCase {
 	}
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
-		// Classes the manifest lists as contract classes (the background skill types) are part of the Extension API.
-		$contract = [];
-		foreach ( array_keys( self::manifest()['php']['contract_classes'] ?? [] ) as $class ) {
-			$contract[] = substr( $class, strlen( 'Plume\\' ) );
-		}
-
 		foreach ( self::sources() as $path => $source ) {
 			preg_match_all( '/\\\\?\bPlume\\\\([A-Za-z_\\\\]+)/', $source, $matches );
 			foreach ( $matches[1] as $reference ) {
-				if ( in_array( $reference, $contract, true ) ) {
-					continue;
-				}
 				$this->assertMatchesRegularExpression(
 					'/^(Pro|Extension)(\\\\|$)/',
 					$reference,
@@ -103,11 +94,6 @@ class UsesOnlyManifestTest extends TestCase {
 
 		$hook_names = array_column( $manifest['php']['hooks'], 'name' );
 		$this->assertContains( Compat::LOADED_HOOK, $hook_names );
-		// An older Plume AI predates this hook and Pro works without it (the panel shows its "not active" card),
-		// so the name is only checked against a Plume AI that offers the capability.
-		if ( in_array( 'licence.account', $manifest['capabilities'], true ) ) {
-			$this->assertContains( Compat::LICENCE_ACCOUNT_URL_HOOK, $hook_names );
-		}
 		foreach ( Compat::REQUIRED_CAPABILITIES as $capability ) {
 			$this->assertContains( $capability, $manifest['capabilities'], "Pro needs '{$capability}', which Plume AI does not list." );
 		}

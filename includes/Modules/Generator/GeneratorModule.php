@@ -217,10 +217,8 @@ class GeneratorModule {
 	 * @return list<string>
 	 */
 	private static function extra_allowed_types(): array {
-		$slugs   = [];
-		$allowed = ( new ToolRegistry() )->allowed_post_types();
-		// A developer filter can return anything, so a bad value means no extra types.
-		foreach ( is_array( $allowed ) ? $allowed : [] as $slug ) {
+		$slugs = [];
+		foreach ( ( new ToolRegistry() )->allowed_post_types() as $slug ) {
 			if ( ! is_string( $slug ) ) {
 				continue;
 			}

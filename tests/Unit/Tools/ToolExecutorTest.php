@@ -154,6 +154,57 @@ class ToolExecutorTest extends TestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// plan_post: meta_fields in either shape
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Run plan_post and return the plan it stored.
+	 *
+	 * @param mixed $meta_fields The `meta_fields` argument.
+	 * @return array<string,mixed> The stored plan.
+	 */
+	private function stored_plan_for( mixed $meta_fields ): array {
+		$stored = [];
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );
+		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => (string) $v );
+		Functions\when( 'wp_generate_uuid4' )->justReturn( 'abcdef12-0000-0000-0000-000000000000' );
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored = $value;
+				return true;
+			}
+		);
+
+		$args = [ 'title' => 'Tea', 'content' => '# Body' ];
+		if ( null !== $meta_fields ) {
+			$args['meta_fields'] = $meta_fields;
+		}
+		$this->make_executor()->execute( 'plan_post', $args, 1 );
+
+		return $stored;
+	}
+
+	public function test_plan_post_stores_meta_sent_as_key_and_value_pairs_as_a_map(): void {
+		$plan = $this->stored_plan_for( [ [ 'key' => '_price', 'value' => '9.99' ], [ 'key' => 'sku', 'value' => 'ABC' ] ] );
+
+		$this->assertSame( [ '_price' => '9.99', 'sku' => 'ABC' ], $plan['meta_fields'] );
+	}
+
+	public function test_plan_post_still_stores_meta_sent_as_the_earlier_map(): void {
+		$plan = $this->stored_plan_for( [ '_price' => '9.99' ] );
+
+		$this->assertSame( [ '_price' => '9.99' ], $plan['meta_fields'] );
+	}
+
+	public function test_plan_post_stores_no_meta_when_none_is_usable(): void {
+		$this->assertArrayNotHasKey( 'meta_fields', $this->stored_plan_for( null ) );
+		$this->assertArrayNotHasKey( 'meta_fields', $this->stored_plan_for( [] ) );
+		$this->assertArrayNotHasKey( 'meta_fields', $this->stored_plan_for( [ [ 'key' => '', 'value' => 'x' ] ] ) );
+	}
+
+	// -------------------------------------------------------------------------
 	// get_recent_posts
 	// -------------------------------------------------------------------------
 

@@ -24,10 +24,12 @@ final class ToolArguments {
 	 * Post meta from a tool call, as the key to value map a plan stores.
 	 *
 	 * The tools ask for a list of `{ key, value }` pairs, because a strict schema cannot
-	 * describe a map with arbitrary keys. The earlier shape, a map, is still read, because
-	 * plans and background proposals saved before the change hold it. A list is told from
-	 * a map by every item being an array with a string `key` and a string `value`, so a
-	 * map whose own keys happen to be "key" and "value" stays a map.
+	 * describe a map with arbitrary keys. The earlier shape, a map, is still read here for
+	 * callers that reach the tool code below the gate (ToolGate validates against the pairs
+	 * schema, so a model that sends a map is asked to correct it). A list is told from a map
+	 * by every item being an array with a string `key` and a string `value`, so a map whose
+	 * own keys happen to be "key" and "value" stays a map. A map keeps only its text and
+	 * number values.
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $raw The `meta_fields` argument.
@@ -38,7 +40,7 @@ final class ToolArguments {
 			return [];
 		}
 		if ( ! array_is_list( $raw ) ) {
-			return $raw;
+			return array_filter( $raw, 'is_scalar' );
 		}
 
 		$map = [];

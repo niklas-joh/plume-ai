@@ -230,9 +230,9 @@ function toOpenAITools( tools: ToolParam[] ) {
 
 // Gemini's function-declaration Schema is a restricted OpenAPI subset — it
 // rejects unknown keywords with a 400 rather than ignoring them. Strips
-// `additionalProperties` (used elsewhere for open string-keyed maps like
-// meta_fields, valid JSON Schema that Claude/OpenAI accept) recursively, since
-// it can appear at any depth in a tool's nested parameter properties.
+// `additionalProperties` (which Claude and OpenAI accept, and which a tool from
+// another add-on may use to close its objects) recursively, since it can appear
+// at any depth in a tool's nested parameter properties.
 function stripGeminiUnsupportedKeywords( schema: unknown ): unknown {
 	if ( Array.isArray( schema ) ) {
 		return schema.map( stripGeminiUnsupportedKeywords );

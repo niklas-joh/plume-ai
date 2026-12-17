@@ -9,6 +9,9 @@
 /** Most strict tools one request may carry (Anthropic's limit). */
 export const MAX_STRICT_TOOLS = 20;
 
+/** Deepest nesting of objects and arrays made strict. Deeper schemas are sent plain. */
+export const MAX_STRICT_DEPTH = 8;
+
 /** Most optional parameters across every strict tool in one request (Anthropic's limit). */
 export const MAX_STRICT_OPTIONAL = 24;
 
@@ -62,8 +65,13 @@ function shown( value: unknown ): string {
 	return String( value );
 }
 
-function convert( node: unknown, count: { optional: number } ): Json | null {
+function convert(
+	node: unknown,
+	count: { optional: number },
+	depth: number
+): Json | null {
 	if (
+		depth > MAX_STRICT_DEPTH ||
 		! isObject( node ) ||
 		typeof node.type !== 'string' ||
 		! TYPES.includes( node.type )
@@ -97,7 +105,7 @@ function convert( node: unknown, count: { optional: number } ): Json | null {
 	}
 
 	if ( node.type === 'array' ) {
-		const items = convert( node.items, count );
+		const items = convert( node.items, count, depth + 1 );
 		if ( items === null ) {
 			return null;
 		}
@@ -111,10 +119,11 @@ function convert( node: unknown, count: { optional: number } ): Json | null {
 		) {
 			return null;
 		}
-		const properties: Json = {};
+		// A null prototype keeps a property called __proto__ an ordinary key.
+		const properties: Json = Object.create( null );
 		const source = isObject( node.properties ) ? node.properties : {};
 		for ( const [ name, property ] of Object.entries( source ) ) {
-			const converted = convert( property, count );
+			const converted = convert( property, count, depth + 1 );
 			if ( converted === null ) {
 				return null;
 			}
@@ -154,7 +163,8 @@ export function deriveStrictSchema(
 					required: parameters.required ?? [],
 			  }
 			: null,
-		count
+		count,
+		0
 	);
 	if ( schema === null || schema.type !== 'object' ) {
 		return null;

@@ -50,6 +50,14 @@ final class StrictSchema {
 	public const MAX_OPTIONAL = 24;
 
 	/**
+	 * Deepest nesting of objects and arrays made strict. Deeper schemas are sent plain.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const MAX_DEPTH = 8;
+
+	/**
 	 * Keywords the strict form keeps.
 	 *
 	 * @since NEXT_VERSION
@@ -94,7 +102,7 @@ final class StrictSchema {
 	 */
 	public static function derive( array $schema ): ?array {
 		$optional = 0;
-		$strict   = self::node( $schema, $optional );
+		$strict   = self::node( $schema, $optional, 0 );
 		if ( null === $strict || 'object' !== ( $strict['type'] ?? '' ) ) {
 			return null;
 		}
@@ -110,10 +118,11 @@ final class StrictSchema {
 	 * @since NEXT_VERSION
 	 * @param mixed $node     A schema node.
 	 * @param int   $optional Running count of optional parameters.
+	 * @param int   $depth    Nesting level of this node, 0 for the top.
 	 * @return array<string, mixed>|null Null when the node is outside the subset.
 	 */
-	private static function node( mixed $node, int &$optional ): ?array {
-		if ( ! is_array( $node ) || ! is_string( $node['type'] ?? null ) || ! in_array( $node['type'], self::TYPES, true ) ) {
+	private static function node( mixed $node, int &$optional, int $depth ): ?array {
+		if ( $depth > self::MAX_DEPTH || ! is_array( $node ) || ! is_string( $node['type'] ?? null ) || ! in_array( $node['type'], self::TYPES, true ) ) {
 			return null;
 		}
 		foreach ( array_keys( $node ) as $keyword ) {
@@ -136,7 +145,7 @@ final class StrictSchema {
 		}
 
 		if ( 'array' === $node['type'] ) {
-			$items = self::node( $node['items'] ?? null, $optional );
+			$items = self::node( $node['items'] ?? null, $optional, $depth + 1 );
 			if ( null === $items ) {
 				return null;
 			}
@@ -149,7 +158,7 @@ final class StrictSchema {
 			}
 			$properties = [];
 			foreach ( (array) ( $node['properties'] ?? [] ) as $name => $property ) {
-				$converted = self::node( $property, $optional );
+				$converted = self::node( $property, $optional, $depth + 1 );
 				if ( null === $converted ) {
 					return null;
 				}

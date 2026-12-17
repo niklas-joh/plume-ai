@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { strictForms } from '../src/strictSchema';
 import { sanitiseStrictTools, withStrictTools } from '../src/index';
-import { buildClaudeRequest } from '../src/providers';
+import { buildClaudeRequest, buildGeminiRequest } from '../src/providers';
 import { makeCfg } from './helpers/model-config';
 import type { Env, ProxyRequest } from '../src/types';
 
@@ -94,5 +94,25 @@ describe( 'strict_tools switch', () => {
 		for ( const v of [ false, null, 'true', 1, 0, {} ] ) {
 			expect( sanitiseStrictTools( v ) ).toBe( false );
 		}
+	} );
+} );
+
+describe( 'meta_fields as key and value pairs on other providers', () => {
+	const pairsTool = fixture.cases[ 0 ].tools[ 0 ];
+	const body = {
+		messages: [ { role: 'user', content: 'hi' } ],
+		tools: [ { name: pairsTool.name, description: 'd', parameters: pairsTool.parameters } ],
+	} as unknown as ProxyRequest;
+
+	it( 'Gemini keeps the pair fields and drops only additionalProperties', () => {
+		const { init } = buildGeminiRequest( body, 'gemini-3.1-flash-lite', 100, {
+			GEMINI_API_KEY: 'k',
+		} as unknown as Env );
+		const sent = JSON.parse( init.body as string );
+		const meta =
+			sent.tools[ 0 ].functionDeclarations[ 0 ].parameters.properties.meta_fields;
+		expect( Object.keys( meta.items.properties ).sort() ).toEqual( [ 'key', 'value' ] );
+		expect( meta.items.required ).toEqual( [ 'key', 'value' ] );
+		expect( JSON.stringify( sent.tools ) ).not.toContain( 'additionalProperties' );
 	} );
 } );

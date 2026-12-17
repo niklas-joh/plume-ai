@@ -19,6 +19,10 @@ class ToolArgumentsTest extends TestCase {
 		$this->assertSame( [ '_price' => '9.99' ], ToolArguments::meta_fields( [ '_price' => '9.99' ] ) );
 	}
 
+	public function test_the_earlier_map_keeps_only_scalar_values(): void {
+		$this->assertSame( [ 'a' => 'x', 'n' => 5 ], ToolArguments::meta_fields( [ 'a' => 'x', 'bad' => [ 'y' ], 'n' => 5 ] ) );
+	}
+
 	public function test_a_map_whose_keys_are_key_and_value_stays_a_map(): void {
 		$this->assertSame( [ 'key' => 'k', 'value' => 'v' ], ToolArguments::meta_fields( [ 'key' => 'k', 'value' => 'v' ] ) );
 	}

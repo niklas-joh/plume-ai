@@ -845,6 +845,105 @@
 				1,
 				2
 			]
+		},
+		{
+			"name": "a schema nested deeper than eight levels stays plain",
+			"tools": [
+				{
+					"name": "deep",
+					"parameters": {
+						"properties": {
+							"n": {
+								"type": "object",
+								"properties": {
+									"n": {
+										"type": "object",
+										"properties": {
+											"n": {
+												"type": "object",
+												"properties": {
+													"n": {
+														"type": "object",
+														"properties": {
+															"n": {
+																"type": "object",
+																"properties": {
+																	"n": {
+																		"type": "object",
+																		"properties": {
+																			"n": {
+																				"type": "object",
+																				"properties": {
+																					"n": {
+																						"type": "object",
+																						"properties": {
+																							"n": {
+																								"type": "object",
+																								"properties": {
+																									"n": {
+																										"type": "object",
+																										"properties": {
+																											"n": {
+																												"type": "string"
+																											}
+																										},
+																										"required": [
+																											"n"
+																										]
+																									}
+																								},
+																								"required": [
+																									"n"
+																								]
+																							}
+																						},
+																						"required": [
+																							"n"
+																						]
+																					}
+																				},
+																				"required": [
+																					"n"
+																				]
+																			}
+																		},
+																		"required": [
+																			"n"
+																		]
+																	}
+																},
+																"required": [
+																	"n"
+																]
+															}
+														},
+														"required": [
+															"n"
+														]
+													}
+												},
+												"required": [
+													"n"
+												]
+											}
+										},
+										"required": [
+											"n"
+										]
+									}
+								},
+								"required": [
+									"n"
+								]
+							}
+						},
+						"required": []
+					}
+				}
+			],
+			"expected": [
+				null
+			]
 		}
 	]
 }

@@ -16,6 +16,8 @@ import {
 import {
 	CLAUDE_HAIKU_4_5,
 	CLAUDE_HAIKU_5_5,
+	CLAUDE_SONNET_4_6,
+	CLAUDE_SONNET_5_5,
 	callClaude,
 	callGemini,
 	callOpenAI,
@@ -133,10 +135,10 @@ export const DEFAULT_ENABLED_PROVIDERS: readonly Provider[] = [ 'claude' ];
 export const FALLBACK_PROVIDER: Provider = 'claude';
 
 // Haiku 4.5 stays on the chat list so a saved choice keeps working. The one-shot
-// SEO feature runs on Claude Haiku 5.5 (CLAUDE_HAIKU_5_5, providers.ts) through
-// FEATURE_DEFAULT_MODELS; chat moves only once its forced tool call is checked
-// on the new model.
-const CLAUDE_SONNET = 'claude-sonnet-4-6';
+// SEO feature runs on Claude Haiku 5.5 and the Generator on Claude Sonnet 5.5
+// (providers.ts) through FEATURE_DEFAULT_MODELS; chat moves only once its forced
+// tool call is checked on the new model, because Sonnet 5.5 refuses one.
+const CLAUDE_SONNET = CLAUDE_SONNET_4_6;
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
 // Fallback model lists used when no config:models entry exists in USAGE_KV.
@@ -190,16 +192,24 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 };
 
 // Model used when a request names no model, for features that should not follow
-// the chat default. SEO is billed a flat credit whatever model answers, so the
-// cheaper model costs the same to the customer and less to run. Compiled only
-// (not overridable through KV). It is looked up by the provider that serves the
-// request and deliberately bypasses the chat allow-list, so Haiku stays out of
-// the free chat dropdown. If a model here is retired, SEO needs a deploy.
+// the chat default. SEO and the Generator are billed a flat credit whatever
+// model answers, so the cheaper model costs the same to the customer and less
+// to run. Compiled only (not overridable through KV). It is looked up by the
+// provider that serves the request and deliberately bypasses the chat
+// allow-list, so these models stay out of the chat dropdown. If a model here
+// is retired, the feature needs a deploy.
 export const FEATURE_DEFAULT_MODELS: Partial<
 	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
 > = {
 	seo: { claude: CLAUDE_HAIKU_5_5 },
+	generator: { claude: CLAUDE_SONNET_5_5 },
 };
+
+// Features whose model the Worker chooses, whatever the client asked for. The
+// Generator has no model picker, and every plugin release so far sends
+// claude-sonnet-4-6, so honouring the request would keep the old model until
+// each site updates. Chat is not listed: its model is the site owner's choice.
+const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator' ];
 
 // Fallback token weights — relative cost multipliers applied to raw token counts
 // before computing credits, so quota enforcement is provider/model-agnostic.
@@ -217,6 +227,10 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	[ CLAUDE_HAIKU_4_5 ]: 1,
 	[ CLAUDE_HAIKU_5_5 ]: 1,
 	[ CLAUDE_SONNET ]: 3,
+	// Answers the flat-fee Generator only, so only a stopped draft is billed by
+	// tokens (capped at the flat fee). Claude 5.x counts about 30% more tokens
+	// for the same text, so 3 / 1.3 keeps what a stopped draft cost on Sonnet 4.6.
+	[ CLAUDE_SONNET_5_5 ]: 2.3,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,
 	'gpt-6-sol': 2,
@@ -1258,13 +1272,17 @@ async function prepareChat(
 	}
 
 	const cfg = await getModelConfig( env );
+	// A request that carries tools never takes a feature's own model: the models
+	// chosen that way (Claude Sonnet 5.5) refuse a forced tool choice and expect
+	// their thinking blocks back, which this Worker does not keep.
+	const modelFeature = body.tools && body.tools.length > 0 ? undefined : feature;
 	// The lane names no model, so the plan's default answers: never a dearer one.
 	const route = resolveChatRoute(
 		provider,
 		effectiveTier,
 		cfg,
 		background ? undefined : model,
-		feature
+		modelFeature
 	);
 	// Record what was actually served (the provider can be substituted, #1020).
 	metric.provider = route.provider;
@@ -1933,8 +1951,10 @@ export function getModelForTier(
  * Pick the served model from a pre-resolved allow-list, so callers that already
  * hold the list (resolveChatRoute) do not recompute it (#1022).
  *
- * Order: a requested model on the tier allow-list, then the feature default for
- * the provider that serves the request, then the tier default.
+ * Order: the feature default when the Worker chooses that feature's model
+ * (WORKER_CHOOSES_MODEL), then a requested model on the tier allow-list, then
+ * the feature default for the provider that serves the request, then the tier
+ * default.
  *
  * @param {Provider}  provider         Provider slug that serves the request.
  * @param {ProxyTier} tier             Resolved proxy tier.
@@ -1959,12 +1979,19 @@ function pickModel(
 			{ status: 400, isValidationError: true }
 		);
 	}
-	if ( requestedModel && allowed.includes( requestedModel ) ) {
-		return requestedModel;
-	}
 	const featureDefault = feature
 		? FEATURE_DEFAULT_MODELS[ feature ]?.[ provider ]
 		: undefined;
+	if (
+		featureDefault &&
+		feature &&
+		WORKER_CHOOSES_MODEL.includes( feature )
+	) {
+		return featureDefault;
+	}
+	if ( requestedModel && allowed.includes( requestedModel ) ) {
+		return requestedModel;
+	}
 	if ( featureDefault ) {
 		return featureDefault;
 	}

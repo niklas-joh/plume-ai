@@ -79,28 +79,41 @@ by Claude with the tier's default Claude model. See
 ### Per-feature default model
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
-default model. Today it holds one entry: SEO uses Claude Haiku 5.5 on both
-managed plans, so free chat can be Sonnet only while SEO stays on the cheaper
-model. SEO is billed a flat credit whatever model answers, so no credit amount
-changes.
+default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
+Claude Sonnet 5.5, both on every managed plan, so free chat can stay on Sonnet
+4.6 while these features run on cheaper models. Both are billed a flat credit
+whatever model answers, so no credit amount changes.
 
-Claude Haiku 5.5 thinks unless a request says otherwise, which Haiku 4.5 never
-did, so the Worker sends `thinking: { type: "disabled" }` to it for every
-feature except chat. Without that, SEO's 512 token cap could be spent on
-thinking that is billed as output. Its safeguards can also decline a request
-(HTTP 200, `stop_reason: "refusal"`), which the older model never did, so
-`callClaude` retries a refusal once on Haiku 4.5 (`REFUSAL_FALLBACK_MODELS` in
-`providers.ts`) and logs only the category. Add a model to that map only
-together with its fallback. The streaming path has no such retry, so a model
-with an entry there must not serve a streamed feature yet.
+The Generator has no model picker and every plugin release asks for Sonnet 4.6,
+so `WORKER_CHOOSES_MODEL` makes the Worker's choice win over the request for
+that feature. Sites get the new model without updating the plugin.
 
-A request picks its model in this order: a requested model that is on the
-tier allow-list, then the feature default for the provider that serves the
-request, then the tier default. The feature default bypasses the chat
-allow-list on purpose, and `GET /v1/config` is resolved without a feature, so
-`default_models` and `models` keep describing chat. The table is compiled and
-not overridable through the `config:models` KV key, so changing it needs a
-deploy.
+Both models think unless a request says otherwise, which the models they
+replace never did, so the Worker turns thinking down for every feature except
+chat: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
+answers `disabled` with a 400 (`NON_CHAT_THINKING` in `providers.ts`). Without
+that, a token cap could be spent on thinking that is billed as output. Their
+safeguards can also decline a request (HTTP 200, `stop_reason: "refusal"`),
+which the older models never did. A refusal is retried once on the older model
+(`REFUSAL_FALLBACK_MODELS` in `providers.ts`: Haiku 5.5 to Haiku 4.5, Sonnet 5.5
+to Sonnet 4.6) and only the category is logged. On a stream the retry happens
+only when the refusal arrives before the first text or tool call
+(`peekForRefusal` in `streaming.ts`), because after that the client has already
+seen part of the reply. Add a model to that map only together with its fallback.
+
+Sonnet 5.5 answers a forced tool choice with a 400. It must never serve chat or
+any request that carries tools: keep its id out of `DEFAULT_TOOL_CHOICE_MODELS`,
+out of KV `tool_choice_models` and out of every chat allow-list. A test pins the
+allow-lists, and a request that carries tools never takes a feature's own model,
+so a Generator call with tools is served by the tier default.
+
+A request picks its model in this order: the feature default when the Worker
+chooses that feature's model, then a requested model that is on the tier
+allow-list, then the feature default for the provider that serves the request,
+then the tier default. The feature default bypasses the chat allow-list on
+purpose, and `GET /v1/config` is resolved without a feature, so `default_models`
+and `models` keep describing chat. The table is compiled and not overridable
+through the `config:models` KV key, so changing it needs a deploy.
 
 ## KV hotfix procedure (model weights)
 

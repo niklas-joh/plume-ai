@@ -16,6 +16,8 @@ import {
 	parseClaudeResult,
 	parseGeminiResult,
 	parseOpenAIResult,
+	refusalCategory,
+	refusalFallbackModel,
 	upstreamHttpError,
 	type UpstreamRequest,
 } from './providers';
@@ -362,6 +364,7 @@ export class ClaudeAccumulator implements Accumulator {
 	private cacheWrite = 0;
 	private cacheRead = 0;
 	private stopReason: unknown = null;
+	private stopDetails: unknown = null;
 	private readonly blocks = new Map< number, ClaudeBlock >();
 	private replyTextIndex: number | null = null;
 	private toolCount = 0;
@@ -370,6 +373,16 @@ export class ClaudeAccumulator implements Accumulator {
 	 * @param {string} model Served model, reported in `start`.
 	 */
 	constructor( private readonly model: string ) {}
+
+	/** True once the stream has said the model declined the request. */
+	get refused(): boolean {
+		return this.stopReason === 'refusal';
+	}
+
+	/** The category Anthropic gave the refusal (plain text only), or null. */
+	get refusalCategory(): string | null {
+		return refusalCategory( this.stopDetails );
+	}
 
 	push( msg: SseMessage ): WireEvent[] {
 		const data = parseJson( msg.data );
@@ -382,9 +395,14 @@ export class ClaudeAccumulator implements Accumulator {
 			case 'content_block_delta':
 				return this.onDelta( data );
 			case 'message_delta': {
-				const delta = data.delta as { stop_reason?: unknown } | undefined;
+				const delta = data.delta as
+					| { stop_reason?: unknown; stop_details?: unknown }
+					| undefined;
 				if ( delta?.stop_reason !== undefined ) {
 					this.stopReason = delta.stop_reason;
+				}
+				if ( delta?.stop_details !== undefined ) {
+					this.stopDetails = delta.stop_details;
 				}
 				this.takeUsage( data.usage );
 				return [];
@@ -1107,19 +1125,99 @@ export async function callClaudeStream(
 	maxTokens: number,
 	env: Env
 ): Promise< UpstreamStream > {
-	const request = buildClaudeRequest( body, resolvedModel, maxTokens, env, {
-		stream: true,
-	} );
-	const open = await openStream( request, 'Claude API error' );
+	const build = ( model: string ): UpstreamRequest =>
+		buildClaudeRequest( body, model, maxTokens, env, { stream: true } );
+	let served = resolvedModel;
+	let request = build( served );
+	let open = await openStream( request, 'Claude API error' );
+
+	const fallback = refusalFallbackModel( resolvedModel );
+	if ( fallback ) {
+		const peeked = await peekForRefusal( open, resolvedModel );
+		if ( peeked.refusal ) {
+			// Category only: never the prompt or the reply.
+			// eslint-disable-next-line no-console
+			console.log( 'claude_refusal_fallback', {
+				from: resolvedModel,
+				to: fallback,
+				category: peeked.refusal.category,
+				stream: true,
+			} );
+			served = fallback;
+			request = build( served );
+			open = await openStream( request, 'Claude API error' );
+		} else {
+			open = { ...open, body: peeked.body };
+		}
+	}
+
 	return createUpstreamStream( {
 		...open,
-		acc: new ClaudeAccumulator( resolvedModel ),
-		model: resolvedModel,
+		acc: new ClaudeAccumulator( served ),
+		model: served,
 		startFirst: false,
 		cancelMode: 'abort',
 		fallbackInput: fallbackInputTokens( request ),
 		maxTokens,
 	} );
+}
+
+/**
+ * Watch the start of a Claude stream for a refusal, without consuming it.
+ *
+ * A model that declines a request usually does so before it writes anything, so
+ * the stream ends with `stop_reason: "refusal"` and no text. The body is split
+ * in two: one half is read here until the first text or tool call (the point
+ * after which something would have reached the client, so a retry is no longer
+ * possible) or until the stream ends; the other half is returned untouched for
+ * the real reader. A refusal after the first text passes through as it does for
+ * any model, because the client has already seen part of the reply.
+ *
+ * A read error here is left for the real reader to report, so this never
+ * throws.
+ *
+ * @since NEXT_VERSION
+ * @param {{ body: ReadableStream<Uint8Array>; abort: AbortController }} open  Open upstream.
+ * @param {string} model Served model id.
+ * @return {Promise<{ body: ReadableStream<Uint8Array>; refusal: { category: string|null }|null }>}
+ *         The body to read, and the refusal when the model declined before any output.
+ */
+async function peekForRefusal(
+	open: { body: ReadableStream< Uint8Array >; abort: AbortController },
+	model: string
+): Promise< {
+	body: ReadableStream< Uint8Array >;
+	refusal: { category: string | null } | null;
+} > {
+	const [ watched, body ] = open.body.tee();
+	const scratch = new ClaudeAccumulator( model );
+	let reader: SseReader | null = null;
+	try {
+		reader = new SseReader( watched );
+		for (;;) {
+			const msg = await reader.next();
+			if ( msg === null ) {
+				break;
+			}
+			const wire = scratch.push( msg );
+			const output = wire.some(
+				( ev ) => ev.event === 'text' || ev.event === 'tool_start'
+			);
+			if ( output || scratch.ended ) {
+				break;
+			}
+		}
+	} catch {
+		// The real reader meets the same error and reports it.
+	} finally {
+		void reader?.cancel().catch( () => undefined );
+	}
+	if ( scratch.refused ) {
+		open.abort.abort();
+		void body.cancel().catch( () => undefined );
+		return { body, refusal: { category: scratch.refusalCategory } };
+	}
+	return { body, refusal: null };
 }
 
 /**

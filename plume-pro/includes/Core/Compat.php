@@ -32,8 +32,8 @@ final class Compat {
 	public const LOADED_HOOK = 'plume_loaded';
 
 	/**
-	 * The filter Plume AI asks for the address of an add-on's licence page
-	 * (Plume\Extension\Hooks::LICENCE_ACCOUNT_URL).
+	 * The filter Plume AI asks for the address of an add-on's licence page (the
+	 * LICENCE_ACCOUNT_URL hook constant in Plume AI's Extension API).
 	 *
 	 * Kept as a string for the same reason as LOADED_HOOK: this file loads before Plume AI's
 	 * autoloader exists, and Plume AI may not be active at all.

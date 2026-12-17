@@ -20,6 +20,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 = Why choose Plume Pro =
 
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
+* **Plan my week**: switch it on and, every Sunday evening, or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, from one to four a week. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
@@ -35,6 +36,8 @@ You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro
 **Freemius** (`api.freemius.com`, `wp.freemius.com`): activates your Plume Pro licence and delivers updates. When you activate a licence, Plume Pro sends Freemius the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards it reports whether Plume Pro is active, deactivated or uninstalled. This lets you manage where the licence is used and makes sure updates only go to sites you authorise. "Diagnostic info" (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
 **Plume managed service** (`plume-proxy.plumewp.workers.dev`): after activation, Plume Pro sends the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius and apply the Pro allowance. It checks again once a day and whenever the licence changes. If the site is not yet registered with the service, it is registered first (see the Plume AI readme). [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
+
+**Your text provider** (the Plume managed service above, an API key you added, or a provider connected in WordPress): if you switch on Plan my week, Plume Pro asks Plume AI once a week, and when you press Plan now, to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as it does when you write a post yourself. Plume Pro keeps only its own settings on your site, and every post waits as a proposal until you approve it.
 
 == Frequently Asked Questions ==
 
@@ -53,6 +56,10 @@ Yes. Plume AI still works with your own Anthropic, OpenAI, Google Gemini or Olla
 = How does my licence reach the managed service? =
 
 When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
+
+= How does Plan my week work? =
+
+Open Plan my week under the Plume AI menu and switch it on. Every Sunday evening by your site's clock, or soon after, Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. You can also press Plan now at any time.
 
 = Where do I manage my licence? =
 

@@ -12,6 +12,8 @@ namespace Plume\Pro\Core;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
+use Plume\Pro\Skills\PlanMyWeekSchedule;
+use Plume\Pro\Skills\Skills;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -51,6 +53,9 @@ final class Plugin {
 		// Added before the compatibility check, like the Freemius licence pages themselves: a
 		// customer must be able to reach their licence even when Pro's features do not start.
 		add_filter( Compat::LICENCE_ACCOUNT_URL_HOOK, [ Freemius::class, 'licence_page_url' ] );
+		// The same hook register_deactivation_hook() adds, written out so it needs no function that a
+		// unit test would have to stub. Removes the weekly planning event when Plume Pro is switched off.
+		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ PlanMyWeekSchedule::class, 'disarm' ] );
 	}
 
 	/**
@@ -85,6 +90,7 @@ final class Plugin {
 
 		PrivacyPolicy::register();
 		ManagedLink::register();
+		Skills::register();
 	}
 
 	/**

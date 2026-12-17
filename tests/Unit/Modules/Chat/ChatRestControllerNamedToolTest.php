@@ -101,10 +101,6 @@ class ChatRestControllerNamedToolTest extends TestCase {
 	// Helpers
 	// -------------------------------------------------------------------------
 
-	private function fixture( string $name ): string {
-		return trim( (string) file_get_contents( dirname( __DIR__, 3 ) . '/fixtures/chat-terminal-guard/' . $name . '.txt' ) );
-	}
-
 	private function controller( string $user_message, ProviderInterface $provider ): ChatRestController {
 		Functions\when( 'get_current_user_id' )->justReturn( $this->user_id );
 

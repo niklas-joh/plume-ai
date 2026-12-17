@@ -815,8 +815,9 @@ class ChatRestController {
 
 				$status = $result['status'] ?? '';
 				if ( 'awaiting_content' === $status ) {
-					// plan_update staged a draft — force submit_post_content next iteration
-					// so the model's full budget goes to the post body, not shared reasoning.
+					// plan_update staged a draft — narrow the next iteration to submit_post_content
+					// (forced, or named in an instruction) so the model's full budget goes to the
+					// post body, not shared reasoning.
 					$force_submit_content = true;
 					$draft_staged         = true;
 				} elseif ( 'pending_approval' === $status ) {

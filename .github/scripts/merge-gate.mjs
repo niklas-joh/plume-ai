@@ -105,9 +105,9 @@ const QUALITY_CHECKS_IGNORED = [
 	/^\.github\/ISSUE_TEMPLATE\//,
 ];
 
-// Jobs of pr-checks.yml that run on every PR that is ready for review. Plugin
-// Check and Lighthouse skip while the PR is a draft (the gate never merges a
-// draft), so the run made when it is marked ready must have run and passed them.
+// Jobs of pr-checks.yml that run on every PR that is ready for review. Lighthouse
+// skips while the PR is a draft (the gate never merges a draft), so the run made
+// when it is marked ready must have run and passed it. Plugin Check runs on drafts too.
 const QUALITY_CHECKS_ALWAYS = [
 	/^Detect file changes$/,
 	/^Security . Dependency Audit$/,

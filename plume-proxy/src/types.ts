@@ -1,5 +1,6 @@
 // src/types.ts
 
+import type { LicenceReconcileQueue } from './freemius/reconcileQueue';
 import type { RegistrationQuota } from './registrationQuota';
 import type { UsageCounter } from './usageCounter';
 
@@ -70,6 +71,13 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	REGISTRATION_QUOTA?: DurableObjectNamespace< RegistrationQuota >;
+	/**
+	 * Durable Object namespace holding, per Freemius licence, the sites still to re-check after an
+	 * event. Optional: an absent binding keeps the old cut at MAX_INSTALLS_PER_EVENT.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	LICENCE_RECONCILE?: DurableObjectNamespace< LicenceReconcileQueue >;
 	/**
 	 * Secret that signs registration challenges and keys the quota's IP hashes.
 	 * Missing or shorter than 32 characters: both registration endpoints answer 503.

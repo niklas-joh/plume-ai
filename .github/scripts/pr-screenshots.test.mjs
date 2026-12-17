@@ -16,6 +16,7 @@ import {
 	isPng,
 	diffShots,
 	isChangedRow,
+	countMissing,
 	filesToPush,
 	rawUrl,
 	escapeText,
@@ -172,6 +173,19 @@ test( 'diffShots classifies changed, new, unchanged and missing', () => {
 		'desktop/chat.png',
 		'desktop/chat-reply.png',
 	] );
+} );
+
+test( 'countMissing counts every shot the capture failed to produce', () => {
+	assert.equal( countMissing( [] ), 0 );
+	assert.equal(
+		countMissing( [
+			{ cells: { desktop: 'unchanged', phone: 'unchanged' } },
+			{ cells: { desktop: 'changed', phone: 'missing' } },
+			{ cells: { desktop: 'missing', phone: 'missing' } },
+			{ cells: { desktop: 'new' } },
+		] ),
+		3
+	);
 } );
 
 test( 'diffShots without a baseline marks every captured screen new', () => {

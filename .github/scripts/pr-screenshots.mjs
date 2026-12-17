@@ -1046,6 +1046,25 @@ export function isChangedRow( row ) {
 }
 
 /**
+ * Counts the screens this capture failed to produce (viewports marked `missing`).
+ *
+ * A failed shot is a gap in the review aid, and it must reach the PR even when
+ * nothing else changed, or a broken capture looks the same as "no visual changes".
+ *
+ * @param {Array<{cells: Record<string, string>}>} rows Diff rows.
+ * @return {number} Number of missing shots.
+ */
+export function countMissing( rows ) {
+	let missing = 0;
+	for ( const row of rows ) {
+		missing += Object.values( row.cells ).filter(
+			( s ) => s === 'missing'
+		).length;
+	}
+	return missing;
+}
+
+/**
  * Lists the files the PR must push: only changed or new screens.
  *
  * @param {Array<{id: string, cells: Record<string, string>}>} rows Diff rows.
@@ -2156,12 +2175,17 @@ async function cmdPublishPr() {
 	fs.writeFileSync( commentPath, markdown );
 
 	const changedCount = rows.filter( isChangedRow ).length;
+	const missingCount = countMissing( rows );
 	console.log(
-		`PR screenshots: ${ changedCount } changed screen(s), ${ toPush.length } file(s) pushed.`
+		`PR screenshots: ${ changedCount } changed screen(s), ${ missingCount } not captured, ${ toPush.length } file(s) pushed.`
 	);
 	setOutputs( {
 		skip: 'false',
 		changed_count: changedCount,
+		missing_count: missingCount,
+		// A comment is opened for a change or for a failed shot. With neither,
+		// only an existing comment is refreshed, so a quiet PR stays quiet.
+		needs_comment: changedCount > 0 || missingCount > 0 ? 'true' : 'false',
 		comment_path: commentPath,
 	} );
 }

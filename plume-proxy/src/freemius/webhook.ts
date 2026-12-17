@@ -9,7 +9,7 @@ import {
 	normaliseFreemiusId,
 	type FreemiusApiResult,
 } from './api';
-import { MAX_INSTALLS_PER_EVENT, readLicenceIndex, reconcileInstall, type ReconcileResult } from './link';
+import { MAX_INSTALLS_PER_EVENT, makeLicenceReader, readLicenceIndex, reconcileInstall, type ReconcileResult } from './link';
 import { pushTierUpdate } from '../tierSync';
 
 /** Largest webhook body accepted, in bytes. Freemius events are a few KB. */
@@ -358,6 +358,9 @@ export async function handleFreemiusWebhook(
 /**
  * Link mode: re-check every site that linked the install or licence an event names.
  *
+ * The first MAX_INSTALLS_PER_EVENT installs are checked here; the rest go to the licence's
+ * LicenceReconcileQueue, which drains them by alarm.
+ *
  * Answers 502 when Freemius (or storage) failed for some install, after checking the rest, so
  * Freemius retries the event (it is safe to repeat). A licence date that cannot be read is
  * counted and answered 200, because a retry would fail the same way. Nothing is logged but
@@ -388,18 +391,28 @@ async function reconcileEvent(
 			targets.add( id );
 		}
 	}
-	const ids = [ ...targets ].slice( 0, MAX_INSTALLS_PER_EVENT );
+	const all = [ ...targets ];
+	const ids = all.slice( 0, MAX_INSTALLS_PER_EVENT );
+	const rest = all.slice( MAX_INSTALLS_PER_EVENT );
+
+	// Hand the rest over before the inline work, so a crash during it still leaves them queued. A
+	// failed hand-over does not stop the inline batch; the event then answers 502 so Freemius retries.
+	let queued = 0;
+	let enqueueFailed = false;
+	if ( rest.length > 0 && licenceId && env.LICENCE_RECONCILE ) {
+		try {
+			await env.LICENCE_RECONCILE.get( env.LICENCE_RECONCILE.idFromName( licenceId ) ).enqueue( rest );
+			queued = rest.length;
+		} catch ( error ) {
+			enqueueFailed = true;
+			console.error( 'freemius_reconcile', { outcome: 'enqueue_failed', error: error instanceof Error ? error.name : 'unknown' } );
+		}
+	}
+	// Without the queue binding the rest are cut, as before the queue existed.
+	const truncated = rest.length > 0 && ! env.LICENCE_RECONCILE;
 
 	// One licence is read once per event, however many of its installs are re-checked.
-	const licences = new Map< string, Promise< FreemiusApiResult > >();
-	const readLicence = ( id: string ): Promise< FreemiusApiResult > => {
-		let read = licences.get( id );
-		if ( ! read ) {
-			read = getLicense( id, env );
-			licences.set( id, read );
-		}
-		return read;
-	};
+	const readLicence = makeLicenceReader( env );
 
 	const counts = { raised: 0, lowered: 0, unchanged: 0, no_site: 0, failed: 0, unreadable: 0 };
 	for ( const id of ids ) {
@@ -424,19 +437,22 @@ async function reconcileEvent(
 			}
 		}
 	}
-	if ( targets.size > ids.length ) {
+	if ( truncated ) {
 		// A live site may sit past the cut behind dead installs; the warning makes that visible.
 		console.warn( 'freemius_webhook', { ...summary, outcome: 'installs_truncated', installs: targets.size, checked: ids.length } );
+	} else if ( queued > 0 ) {
+		console.log( 'freemius_webhook', { ...summary, outcome: 'installs_queued', installs: targets.size, checked: ids.length, queued } );
 	}
 	console.log( 'freemius_webhook', {
 		...summary,
 		outcome: 'link_reconciled',
 		installs: ids.length,
-		truncated: targets.size > ids.length,
+		truncated,
+		queued,
 		...counts,
 	} );
-	if ( counts.failed > 0 ) {
+	if ( counts.failed > 0 || enqueueFailed ) {
 		return jsonResponse( { error: 'freemius_unavailable' }, 502 );
 	}
-	return jsonResponse( { ok: true, mode: 'link', ...counts } );
+	return jsonResponse( { ok: true, mode: 'link', queued, ...counts } );
 }

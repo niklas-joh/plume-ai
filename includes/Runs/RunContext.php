@@ -33,6 +33,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  - A tainted run, one that has read text written by others, can only ever propose. Today
  *    no run acts at all; the rule is recorded now so acting cannot be added without it.
  *
+ * Extension API contract class (capability 'background.skills'): `state()`, `charge()`, `remaining()`,
+ * `taint()` and `call()` are listed in `includes/Extension/manifest.json` and may not change within
+ * an API major. Everything else, including the constructor, `run_id()`, `user_id()`, `steps()`,
+ * `is_tainted()` and `charged()`, belongs to the engine and is not promised.
+ *
  * @since NEXT_VERSION
  */
 final class RunContext {

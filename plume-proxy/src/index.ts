@@ -221,6 +221,12 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 // are the two Claude models own-key sites already force today, so the managed
 // route can only match behaviour that is known to work. Any other model stays
 // off until it is checked on the dev Worker and added through KV.
+//
+// Never add a Claude 5.5 Sonnet or Opus id here or through KV: they answer a
+// forced tool choice with a 400, and sanitiseToolChoiceModels() below accepts
+// any id, so every chat call would fail instead of degrading. The plugin's own
+// ClaudeProvider sets tool_choice with no model check either, so those ids must
+// stay out of Pro's selectable chat models too.
 export const DEFAULT_TOOL_CHOICE_MODELS: readonly string[] = [
 	CLAUDE_HAIKU_4_5,
 	CLAUDE_SONNET,

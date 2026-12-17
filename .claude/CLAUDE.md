@@ -111,7 +111,7 @@ lower a tier, and that the stricter instruction wins when two conflict.
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
 - Include a short summary and a test plan in the PR body.
-- Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR,
+- Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR, and for any PR that changes what Plume Pro gives,
   using the rules in "Writing the Changelog line" below. Write `Changelog: none` when site owners will not
   notice the change. The squash commit holds only the PR title, so the release summary reads these lines from
   the PR description on GitHub (`bin/pr-changelog.mjs`) and copies them to the WordPress.org changelog in
@@ -146,6 +146,16 @@ Examples (before, then after):
 | `Changelog: Replace retired OpenAI models.` | `Changelog: Keep writing with OpenAI and choose from the current models.` |
 
 Changes site owners will not notice (refactors, tests, internal tooling) get `Changelog: none`.
+
+**Which readme.** A line goes to the Plume AI page (`readme.txt`), the Plume Pro page (`plume-pro/readme.txt`)
+or both. Say which with a tag: `Changelog (free): ...`, `Changelog (pro): ...` or `Changelog (both): ...`
+(any case; `Changelog: none` takes no tag). A line with no tag goes to Plume AI, unless the PR changes only
+files that ship in Plume Pro (`plume-pro/includes`, `assets`, `src`, `languages` and `plume-pro.php`), and then
+it goes to Plume Pro. A PR that changes files from both plugins must tag its lines, and the `Changelog target`
+check in `pr-title.yml` fails without a tag. Write `(both)` for a free feature that Plume Pro sites also get,
+and `(pro)` for a free-plugin change that only feeds a Pro feature. Plume Pro lines are read from a PR of any
+type, so a `chore(pro)` PR that changes what Plume Pro gives still needs a `Changelog (pro):` line. The Plume AI
+page reads only `feat`, `fix` and `perf` PRs. The check warns, and does not fail, for a missing line.
 
 ### PR flow: draft, checks, ready, checks, merge
 

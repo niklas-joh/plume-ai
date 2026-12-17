@@ -242,12 +242,40 @@ internal: `ci`, `docs` and so on), but names it in a warning and at the top of t
 PR, so you see the gap where you can act on it. To fix one, edit the description of the PR on
 GitHub, even after it has merged, then run **Release summary** with "redraft" ticked.
 
+A line can say which plugin page it is for: `Changelog (free):`, `Changelog (pro):` or
+`Changelog (both):` (see "Which readme" in `.claude/CLAUDE.md`). Without a tag the files the PR
+changes decide: only Plume Pro files means Plume Pro, anything else means Plume AI, and a PR that
+changes files from both plugins must tag its lines. The `Changelog target` job in `pr-title.yml`
+checks this on every PR and fails only for a tag it cannot read or an untagged line on a PR that
+changes both plugins. A line with no usable tag at release time is treated as untagged, with a
+warning in the run.
+
 To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
 leaves it alone and semantic-release renames the heading to the real version.
 The same heading works in Upgrade Notice. Plugin page images live in `wp-org-assets/`
 (icons, banners, `screenshot-N.png` matching the readme's Screenshots captions)
 and are synced on every deploy.
+
+### Plume Pro readme
+
+`plume-pro/readme.txt` has its own Changelog tab. Free and Pro share one version number, so on every
+release `bin/readme-changelog-pro.mjs` adds an entry for that version, built from the PRs merged since the
+previous release tag (passed in by semantic-release as `lastRelease.gitTag`). It takes the `Changelog (pro):`
+and `Changelog (both):` lines of a PR of any type, so a `chore(pro)` PR counts, plus untagged lines on a PR
+that changes only Plume Pro files. A `feat`, `fix` or `perf` PR that changes only Plume Pro files and has no
+line contributes its plain title. The entry is a version line and bold `New features`, `Bug fixes` and
+`Performance` headings with plain bullets: no release date, no areas and no `New` or `Fix` labels.
+
+- A release with no Plume Pro notes adds nothing to the Plume Pro readme, so its top entry stays at the older
+  version.
+- A hand-written `= NEXT_VERSION =` entry, or an entry for the version, in `plume-pro/readme.txt` is left
+  alone, as for `readme.txt`. Never leave a hand-written `= NEXT_VERSION =` entry on `main`: it would win over
+  the generated one at every release. Put the line in the PR description instead.
+- The step never fails a release. A GitHub problem, a missing tag or any other error is a warning in the
+  release log and leaves the file as it is.
+- The Thursday release summary still drafts `readme.txt` only, and leaves `Changelog (pro):` lines out of it.
+  The Merge Gate's hold after a summary is tied to `readme.txt` as well.
 
 ### Manual deploy / testing
 
@@ -318,7 +346,7 @@ the entry uses the `NEXT_VERSION` heading rather than a file named after the ver
 | File | Trigger | Purpose |
 |---|---|---|
 | `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint |
-| `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title |
+| `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
 | `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
 | `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
 | `freemius-upload.yml` | Called by `release.yml`, or `workflow_dispatch` | Uploads the Pro zip to Freemius (can rebuild it from a tag) |

@@ -174,6 +174,12 @@ export const SENSITIVE = [
 		why: 'release summary prompt and checker',
 	},
 	{
+		// These scripts run inside the release job, where the release token
+		// exists, and decide what the plugin pages say. Tests are not listed.
+		re: /^bin\/(readme-changelog|readme-changelog-pro|pr-changelog|changelog-targets|check-changelog-target)\.mjs$/,
+		why: 'release changelog scripts',
+	},
+	{
 		re: /(^|\/)Licensing\/|freemius/i,
 		why: 'licensing / payment provider',
 	},

@@ -72,17 +72,15 @@ class CreditStatusLocalisationTest extends TestCase {
 				'wp_timezone_string'         => 'UTC',
 			]
 		);
-		Functions\when( 'get_post_type_object' )->justReturn(
-			(object) [
-				'cap'          => (object) [
-					'create_posts'  => 'edit_posts',
-					'publish_posts' => 'publish_posts',
-				],
-				'labels'       => (object) [ 'singular_name' => 'Page' ],
-				'show_in_rest' => true,
-				'rest_base'    => '',
-			]
-		);
+		$post_type = new \WP_Post_Type();
+		$post_type->cap          = (object) [
+			'create_posts'  => 'edit_posts',
+			'publish_posts' => 'publish_posts',
+		];
+		$post_type->labels       = (object) [ 'singular_name' => 'Page' ];
+		$post_type->show_in_rest = true;
+		$post_type->rest_base    = '';
+		Functions\when( 'get_post_type_object' )->justReturn( $post_type );
 		// The Generator's content type list reads this for each allowed type besides post.
 		Functions\when( 'post_type_supports' )->justReturn( true );
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );

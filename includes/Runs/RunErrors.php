@@ -106,7 +106,7 @@ final class RunErrors {
 				\__( 'Try again later.', 'plume' )
 			),
 			'unexpected_charge'           => self::pair(
-				\__( 'The request was charged, which a background run should never be.', 'plume' ),
+				\__( 'Plume stopped this run because your AI provider reported a charge, which a background run should never cause.', 'plume' ),
 				\__( 'It stopped. Nothing was proposed.', 'plume' )
 			),
 			'background_budget_exhausted' => self::pair(

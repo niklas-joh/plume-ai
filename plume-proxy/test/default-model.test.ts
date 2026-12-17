@@ -124,9 +124,45 @@ describe( 'per-feature default model', () => {
 	// SEO runs on Haiku 5.5; chat still offers Haiku 4.5 (a saved model choice must keep working).
 	const HAIKU = 'claude-haiku-5-5';
 	const SONNET = 'claude-sonnet-4-6';
+	const SONNET_5_5 = 'claude-sonnet-5-5';
 
-	it( 'compiles seo to Claude Haiku 5.5 and nothing else', () => {
-		expect( FEATURE_DEFAULT_MODELS ).toEqual( { seo: { claude: HAIKU } } );
+	it( 'compiles seo to Claude Haiku 5.5, the generator to Sonnet 5.5 and nothing else', () => {
+		expect( FEATURE_DEFAULT_MODELS ).toEqual( {
+			seo: { claude: HAIKU },
+			generator: { claude: SONNET_5_5 },
+		} );
+	} );
+
+	it( 'never offers Sonnet 5.5 on a chat allow-list, which would let it take a forced tool choice', () => {
+		for ( const tiers of Object.values( DEFAULT_TIER_MODELS ) ) {
+			for ( const list of Object.values( tiers ) ) {
+				expect( list ).not.toContain( SONNET_5_5 );
+			}
+		}
+	} );
+
+	it.each( [ 'free', 'pro_managed' ] as const )(
+		'the generator is answered by Sonnet 5.5 on %s, whatever model it names',
+		( tier ) => {
+			for ( const requested of [ undefined, SONNET, 'claude-opus-4-6', 'gpt-6-sol' ] ) {
+				expect(
+					getModelForTier(
+						'claude',
+						tier,
+						DEFAULT_TIER_MODELS,
+						requested,
+						'generator'
+					)
+				).toBe( SONNET_5_5 );
+			}
+		}
+	);
+
+	it( 'the generator on another provider keeps that provider\'s own model', () => {
+		const cfg = makeCfg( [ 'claude', 'openai' ], DEFAULT_TIER_MODELS );
+		expect(
+			resolveChatRoute( 'openai', 'free', cfg, undefined, 'generator' ).model
+		).toBe( 'gpt-6-luna' );
 	} );
 
 	it.each( [ 'free', 'pro_managed' ] as const )(
@@ -138,7 +174,7 @@ describe( 'per-feature default model', () => {
 		}
 	);
 
-	it.each( [ 'chat', 'generator', 'images' ] as const )(
+	it.each( [ 'chat', 'images' ] as const )(
 		'%s with no model keeps the tier default',
 		( feature ) => {
 			expect(

@@ -2635,9 +2635,9 @@ describe( 'free plan model routing end to end', () => {
 		}
 	);
 
-	it( 'free: generator naming Sonnet is answered by Sonnet and charged the flat generator credits', async () => {
+	it( 'free: generator naming Sonnet 4.6 is answered by Sonnet 5.5 and charged the flat generator credits', async () => {
 		const result = await run( 'free', 'generator', SONNET );
-		expect( result.upstreamModel ).toBe( SONNET );
+		expect( result.upstreamModel ).toBe( 'claude-sonnet-5-5' );
 		expect( result.charged ).toBe( GENERATOR_CREDITS );
 		expect( result.charged ).toBe( 10 );
 	} );

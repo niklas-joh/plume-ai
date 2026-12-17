@@ -295,6 +295,25 @@ export const CLAUDE_HAIKU_5_5 = 'claude-haiku-5-5';
 export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
 
 /**
+ * Claude Sonnet 5.5: the current Sonnet, answering the Generator.
+ *
+ * It answers a forced tool choice with a 400, so it never serves a request that
+ * carries tools: keep this id out of DEFAULT_TOOL_CHOICE_MODELS, out of any KV
+ * `tool_choice_models` list and out of every chat allow-list.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_SONNET_5_5 = 'claude-sonnet-5-5';
+
+/**
+ * Claude Sonnet 4.6: the chat model, and the refusal fallback for Claude
+ * Sonnet 5.5.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_SONNET_4_6 = 'claude-sonnet-4-6';
+
+/**
  * Newer models that decline some requests the model before them answered
  * (Anthropic's safeguards reply `stop_reason: "refusal"` with HTTP 200), mapped
  * to the model that answers such a request instead. The Worker has never had to
@@ -305,19 +324,33 @@ export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
  */
 const REFUSAL_FALLBACK_MODELS: Readonly< Record< string, string > > = {
 	[ CLAUDE_HAIKU_5_5 ]: CLAUDE_HAIKU_4_5,
+	[ CLAUDE_SONNET_5_5 ]: CLAUDE_SONNET_4_6,
 };
 
 /**
- * Models that think by default when a request does not say. Claude Haiku 4.5
- * never did, and a short one-shot answer (SEO caps at 512 tokens) must not have
- * its budget spent on thinking that is billed as output, so those calls turn
- * thinking off. Chat is left to the model's own default.
+ * The model that answers when `model` refuses a request, if it has one.
+ *
+ * @since NEXT_VERSION
+ * @param {string} model Served model id.
+ * @return {string|undefined} Fallback model id, or undefined.
+ */
+export function refusalFallbackModel( model: string ): string | undefined {
+	return REFUSAL_FALLBACK_MODELS[ model ];
+}
+
+/**
+ * Models that think by default when a request does not say, with the setting
+ * that turns it off. Claude Haiku 4.5 never thought, and a short one-shot answer
+ * must not have its budget spent on thinking that is billed as output, so calls
+ * outside chat send this. Claude Sonnet 5.5 answers `disabled` with a 400:
+ * `between_tools` is its lowest setting. Chat is left to the model's own default.
  *
  * @since NEXT_VERSION
  */
-const DEFAULT_THINKING_MODELS: ReadonlySet< string > = new Set( [
-	CLAUDE_HAIKU_5_5,
-] );
+const NON_CHAT_THINKING: Readonly< Record< string, { type: string } > > = {
+	[ CLAUDE_HAIKU_5_5 ]: { type: 'disabled' },
+	[ CLAUDE_SONNET_5_5 ]: { type: 'between_tools' },
+};
 
 /**
  * Build the Anthropic Messages API request.
@@ -346,8 +379,8 @@ export function buildClaudeRequest(
 	if ( body.system ) {
 		claudeBody.system = body.system;
 	}
-	if ( body.feature !== 'chat' && DEFAULT_THINKING_MODELS.has( resolvedModel ) ) {
-		claudeBody.thinking = { type: 'disabled' };
+	if ( body.feature !== 'chat' && NON_CHAT_THINKING[ resolvedModel ] ) {
+		claudeBody.thinking = { ...NON_CHAT_THINKING[ resolvedModel ] };
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		claudeBody.tools = toClaudeTools( body.tools, stream );
@@ -437,12 +470,11 @@ export function parseClaudeResult(
  * something that is not plain text, so nothing else can reach the logs.
  *
  * @since NEXT_VERSION
- * @param {Record<string, unknown>} result Parsed Messages API reply.
+ * @param {unknown} stopDetails The reply's `stop_details`, if any.
  * @return {string|null} Category such as "cyber", or null.
  */
-function refusalCategory( result: Record< string, unknown > ): string | null {
-	const category = ( result.stop_details as { category?: unknown } | null )
-		?.category;
+export function refusalCategory( stopDetails: unknown ): string | null {
+	const category = ( stopDetails as { category?: unknown } | null )?.category;
 	return typeof category === 'string' ? category.slice( 0, 40 ) : null;
 }
 
@@ -482,13 +514,13 @@ export async function callClaude(
 	};
 
 	let { response, result } = await send( resolvedModel );
-	const fallback = REFUSAL_FALLBACK_MODELS[ resolvedModel ];
+	const fallback = refusalFallbackModel( resolvedModel );
 	if ( response.ok && result.stop_reason === 'refusal' && fallback ) {
 		// Category only: never the prompt or the reply.
 		console.log( 'claude_refusal_fallback', {
 			from: resolvedModel,
 			to: fallback,
-			category: refusalCategory( result ),
+			category: refusalCategory( result.stop_details ),
 		} );
 		( { response, result } = await send( fallback ) );
 	}

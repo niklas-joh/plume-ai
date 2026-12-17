@@ -303,7 +303,7 @@ describe( 'a served background call', () => {
 
 describe( 'model, size, feature and stream rules', () => {
 	it.each( [ 'free', 'pro_managed' ] as const )(
-		'serves Sonnet for chat and generator on %s, even when Opus is asked for',
+		'serves Sonnet 4.6 for chat and Sonnet 5.5 for the generator on %s, even when Opus is asked for',
 		async ( tier ) => {
 			const { env } = await setup( { tier } );
 			const mock = stubClaude();
@@ -314,10 +314,33 @@ describe( 'model, size, feature and stream rules', () => {
 			);
 			expect( upstreamBodies( mock ).map( ( b ) => b.model ) ).toEqual( [
 				SONNET,
-				SONNET,
+				'claude-sonnet-5-5',
 			] );
 		}
 	);
+
+	it( 'keeps a generator call that carries tools on Sonnet 4.6, which Sonnet 5.5 cannot serve', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		const mock = stubClaude();
+		await send(
+			env,
+			lane(
+				laneBody( {
+					feature: 'generator',
+					tools: [
+						{
+							name: 'write',
+							description: 'Write',
+							input_schema: { type: 'object', properties: {} },
+						},
+					],
+				} )
+			)
+		);
+		const [ upstream ] = upstreamBodies( mock );
+		expect( upstream.model ).toBe( SONNET );
+		expect( upstream ).not.toHaveProperty( 'thinking' );
+	} );
 
 	it( 'clamps max_tokens to the lane cap', async () => {
 		const { env } = await setup( { tier: 'pro_managed' } );

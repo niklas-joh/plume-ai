@@ -658,9 +658,9 @@ describe( 'stream: Q1 — a stopped generator is billed by tokens, at most 10 cr
 	}
 
 	it( 'small output → the token-weighted amount', async () => {
-		// Sonnet weight 3: (100 + 10) × 3 / 2000 = 0.165
+		// Sonnet 5.5 weight 2.3 (3 / 1.3, as it counts 30% more tokens): (100 + 10) × 2.3 / 2000
 		const { env, charged } = await cancelGenerator( 100, 40, 0 );
-		expect( await stored( env ) ).toBeCloseTo( 0.165, 10 );
+		expect( await stored( env ) ).toBeCloseTo( 0.12650, 10 );
 		expect( charged ).toBe( 1 );
 	} );
 

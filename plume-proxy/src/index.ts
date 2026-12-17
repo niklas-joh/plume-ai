@@ -230,7 +230,6 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	// Answers the flat-fee Generator only, so only a stopped draft is billed by
 	// tokens (capped at the flat fee). Claude 5.x counts about 30% more tokens
 	// for the same text, so 3 / 1.3 keeps what a stopped draft cost on Sonnet 4.6.
-	// Customer-facing: a change from here is the owner's decision.
 	[ CLAUDE_SONNET_5_5 ]: 2.3,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,

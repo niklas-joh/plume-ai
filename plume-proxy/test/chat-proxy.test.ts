@@ -2574,6 +2574,7 @@ describe( 'free plan model routing end to end', () => {
 	const HAIKU = 'claude-haiku-4-5-20251001';
 	const HAIKU_5_5 = 'claude-haiku-5-5';
 	const SONNET = 'claude-sonnet-4-6';
+	const SONNET_5_5 = 'claude-sonnet-5-5';
 
 	/**
 	 * Run one request through the Worker with a stubbed upstream.
@@ -2637,7 +2638,7 @@ describe( 'free plan model routing end to end', () => {
 
 	it( 'free: generator naming Sonnet 4.6 is answered by Sonnet 5.5 and charged the flat generator credits', async () => {
 		const result = await run( 'free', 'generator', SONNET );
-		expect( result.upstreamModel ).toBe( 'claude-sonnet-5-5' );
+		expect( result.upstreamModel ).toBe( SONNET_5_5 );
 		expect( result.charged ).toBe( GENERATOR_CREDITS );
 		expect( result.charged ).toBe( 10 );
 	} );

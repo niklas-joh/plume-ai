@@ -1134,7 +1134,6 @@ export async function callClaudeStream(
 	const fallback = refusalFallbackModel( resolvedModel );
 	if ( fallback ) {
 		const peeked = await peekForRefusal( open, resolvedModel );
-		open = { ...open, body: peeked.body };
 		if ( peeked.refusal ) {
 			// Category only: never the prompt or the reply.
 			// eslint-disable-next-line no-console
@@ -1147,6 +1146,8 @@ export async function callClaudeStream(
 			served = fallback;
 			request = build( served );
 			open = await openStream( request, 'Claude API error' );
+		} else {
+			open = { ...open, body: peeked.body };
 		}
 	}
 

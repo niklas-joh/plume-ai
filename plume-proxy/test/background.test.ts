@@ -20,6 +20,7 @@ const TOKEN =
 	'bbbb1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222';
 const MONTH = currentMonthKey();
 const SONNET = 'claude-sonnet-4-6';
+const SONNET_5_5 = 'claude-sonnet-5-5';
 
 afterEach( () => {
 	vi.useRealTimers();
@@ -314,7 +315,7 @@ describe( 'model, size, feature and stream rules', () => {
 			);
 			expect( upstreamBodies( mock ).map( ( b ) => b.model ) ).toEqual( [
 				SONNET,
-				'claude-sonnet-5-5',
+				SONNET_5_5,
 			] );
 		}
 	);

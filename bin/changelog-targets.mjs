@@ -104,6 +104,12 @@ export function parsePlan( message ) {
 		if ( ! raw ) {
 			continue;
 		}
+		// Agents have long written "Plan: /path/to/plan.md" in PR descriptions
+		// to point at a plan file. That is not a routing value, so it is skipped
+		// like a blank line instead of failing the check.
+		if ( /^(?:~|\.{0,2}\/)|\.md$/i.test( raw ) ) {
+			continue;
+		}
 		const value = raw.replace( /\.$/, '' ).trim().toLowerCase();
 		if ( PLANS.includes( value ) ) {
 			return { plan: value, invalid: null };

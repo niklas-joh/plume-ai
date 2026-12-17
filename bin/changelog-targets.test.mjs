@@ -436,3 +436,18 @@ test( 'every top-level path the Pro zip ships has a rule', () => {
 		assert.equal( shipsInPro( `plume-pro/${ sample }` ), true, item );
 	}
 } );
+
+test( 'parsePlan skips a Plan line that points at a plan file', () => {
+	assert.deepEqual(
+		parsePlan( '- Plan: /mnt/project-files/wave-plans/x/PLAN.md' ),
+		{ plan: null, invalid: null }
+	);
+	assert.deepEqual( parsePlan( 'Plan: docs/plan.md\nPlan: pro' ), {
+		plan: 'pro',
+		invalid: null,
+	} );
+	assert.deepEqual( parsePlan( 'Plan: paid' ), {
+		plan: null,
+		invalid: 'paid',
+	} );
+} );

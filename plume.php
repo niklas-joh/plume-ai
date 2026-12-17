@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Plume AI - Write and Design
  * Plugin URI:        https://wpaimind.com
- * Description:       AI-powered writing, image generation, and content design tools for WordPress.
+ * Description:       AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
  * Version:           2.4.0
  * Requires at least: 6.9
  * Requires PHP:      8.1

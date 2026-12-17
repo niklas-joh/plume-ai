@@ -26,7 +26,7 @@ msgstr ""
 
 #. Description of the plugin
 #: plume.php
-msgid "AI-powered writing, image generation, and content design tools for WordPress."
+msgid "AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default."
 msgstr ""
 
 #. Author of the plugin

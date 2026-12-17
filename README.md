@@ -6,7 +6,7 @@
 [![WordPress plugin version](https://img.shields.io/wordpress/plugin/v/plume)](https://wordpress.org/plugins/plume/)
 [![WordPress plugin rating](https://img.shields.io/wordpress/plugin/stars/plume)](https://wordpress.org/plugins/plume/#reviews)
 
-AI-powered writing, image generation and content design tools for WordPress.
+AI-powered writing, image generation and content design tools for WordPress. Plume writes in your site's language by default.
 
 Plume AI brings an AI writing and design assistant into your WordPress dashboard and block editor. Draft posts, polish copy, write SEO metadata and create featured images without leaving WordPress.
 

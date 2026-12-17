@@ -281,20 +281,50 @@ export const LINKISH =
 /** A wrapped note never grows past this many characters. */
 const MAX_NOTE = 400;
 
+/** A line that starts a new Changelog line, tagged or not. Ends a wrapped note. */
+const CHANGELOG_START = /^\s*(?:[-*]\s+)?changelog\s*[(:]/i;
+
+/** A complete Changelog line: group 1 is the tag when there are brackets, group 2 the note. */
+const CHANGELOG_LINE =
+	/^\s*(?:[-*]\s+)?changelog(?:\s*\(\s*([^)]*?)\s*\))?\s*:[ \t]*(.*?)\s*$/i;
+
+/** The words that mean "no note for this PR". */
+const NONE = /^(none|n\/a|-)\.?$/i;
+
+/** Control, invisible and line separator characters; see parseChangelogEntries(). */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
+
 /**
- * Reads the `Changelog:` lines from a PR description.
+ * @typedef {Object} ChangelogEntry
+ * @property {string}  text   Encoded, capped note text, first letter in upper case.
+ * @property {?('free'|'pro'|'both')} tag Explicit target, or null when untagged or when the tag is invalid.
+ * @property {?string} badTag Raw tag text (invisible characters removed, 20 characters at most) when the
+ *                            tag is not free, pro or both; null otherwise. The note is then treated as untagged.
+ */
+
+/**
+ * Reads the `Changelog:` lines from a PR description, with the plugin page each
+ * one is meant for (`Changelog (pro): ...`, see bin/changelog-targets.mjs).
+ *
+ * A line that starts `Changelog (` but does not fit (no colon, nested brackets),
+ * and a tagged "none" (write `Changelog: none` instead), go to `invalid`, so the
+ * PR check can name them. They never become notes, and they end a wrapped note.
  *
  * @param {string} message PR description.
- * @return {string[]|null} Notes to publish ([] for "none"), or null when the
- *                         description has no filled-in Changelog line.
+ * @return {?{entries: ChangelogEntry[], invalid: string[], none: boolean}} null when the description has no
+ *         filled-in Changelog line and nothing invalid. Otherwise `entries` holds the notes ([] when there
+ *         are none left), `invalid` the offending lines (invisible characters removed, 80 characters at
+ *         most) and `none` is true when a plain `Changelog: none` was seen.
  */
-export function parseChangelogLines( message ) {
+export function parseChangelogEntries( message ) {
 	const encode = ( t ) =>
 		t
 			.replace( /&/g, '&amp;' )
 			.replace( /</g, '&lt;' )
 			.replace( />/g, '&gt;' );
 	const notes = [];
+	const invalid = [];
+	let none = false;
 	// HTML comments hold the PR template's instructions, never notes. Lines
 	// inside or touching a comment are skipped whole rather than cut out of
 	// the text, so no partial "<!--" can survive into readme.txt.
@@ -315,55 +345,103 @@ export function parseChangelogLines( message ) {
 		}
 		// A note wrapped onto the next line (editors and tools wrap long PR
 		// text) continues until a blank line, heading, bullet or new note.
+		// CONTINUATION_STOP ends it at "Changelog:"; CHANGELOG_START also
+		// ends it at "Changelog (pro):", which has a space before the bracket.
 		if (
 			open &&
 			/^\s*\S/.test( line ) &&
 			! CONTINUATION_STOP.test( line ) &&
-			notes[ notes.length - 1 ].length < MAX_NOTE
+			! CHANGELOG_START.test( line ) &&
+			notes[ notes.length - 1 ].text.length < MAX_NOTE
 		) {
 			// Control, invisible and line separator characters (a lone CR, NEL,
 			// U+2028) become spaces, so a note can never carry a line break.
-			const text = encode( line.trim() ).replace(
-				/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu,
-				' '
-			);
-			notes[ notes.length - 1 ] =
-				`${ notes[ notes.length - 1 ] } ${ text }`
-					.slice( 0, MAX_NOTE )
-					.trim();
+			const text = encode( line.trim() ).replace( INVISIBLE, ' ' );
+			const last = notes[ notes.length - 1 ];
+			last.text = `${ last.text } ${ text }`.slice( 0, MAX_NOTE ).trim();
 			continue;
 		}
 		open = false;
-		const match = line.match(
-			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
-		);
-		if ( match && match[ 1 ] ) {
+		const match = line.match( CHANGELOG_LINE );
+		if ( ! match ) {
+			if ( CHANGELOG_START.test( line ) ) {
+				invalid.push(
+					line.replace( INVISIBLE, '' ).trim().slice( 0, 80 )
+				);
+			}
+			continue;
+		}
+		if ( match[ 2 ] ) {
 			// Notes are plain text: encode < and > rather than trying to strip
 			// tags, which a crafted note can always slip past. "Credits < 10"
 			// still reads correctly on the plugin page, and no markup survives.
 			// Invisible and line break characters become spaces and the length is
 			// capped, as for a wrapped line: a PR description can be edited by its
 			// author after it has merged, so it is untrusted text.
-			const note = encode( match[ 1 ] )
-				.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' )
+			const text = encode( match[ 2 ] )
+				.replace( INVISIBLE, ' ' )
 				.slice( 0, MAX_NOTE )
 				.trim();
-			if ( note ) {
-				notes.push( note );
-				// "none" never continues, so text after it cannot hide it.
-				open = ! /^(none|n\/a|-)\.?$/i.test( note );
+			if ( ! text ) {
+				continue;
 			}
+			const isNone = NONE.test( text );
+			if ( match[ 1 ] !== undefined && isNone ) {
+				invalid.push(
+					line.replace( INVISIBLE, '' ).trim().slice( 0, 80 )
+				);
+				continue;
+			}
+			if ( isNone ) {
+				// "none" never continues, so text after it cannot hide it.
+				none = true;
+				continue;
+			}
+			const raw = match[ 1 ] === undefined ? null : match[ 1 ].toLowerCase();
+			const valid = [ 'free', 'pro', 'both' ].includes( raw );
+			notes.push( {
+				text: capitalise( text ),
+				tag: valid ? raw : null,
+				badTag:
+					raw === null || valid
+						? null
+						: match[ 1 ].replace( INVISIBLE, '' ).slice( 0, 20 ),
+			} );
+			open = true;
 		}
 	}
-	if ( ! notes.length ) {
+	if ( ! notes.length && ! invalid.length && ! none ) {
 		return null;
 	}
-	if ( notes.every( ( n ) => /^(none|n\/a|-)\.?$/i.test( n ) ) ) {
-		return [];
+	return { entries: notes, invalid, none };
+}
+
+/**
+ * Reads the `Changelog:` lines of a PR description that belong in the Plume AI
+ * readme: untagged, `(free)` and `(both)` lines.
+ *
+ * This reader cannot see which files a PR changes, so an untagged line counts as
+ * Plume AI here. That keeps the Thursday summary draft correct for explicit tags
+ * without the draft script knowing about targets; path-based defaults apply at
+ * release time (see buildEntry()).
+ *
+ * @param {string} message PR description.
+ * @return {string[]|null} Notes to publish ([] for "none", or when every note is
+ *                         for Plume Pro), or null when the description has no
+ *                         usable Changelog line.
+ */
+export function parseChangelogLines( message ) {
+	const parsed = parseChangelogEntries( message );
+	if ( ! parsed ) {
+		return null;
 	}
-	return notes
-		.filter( ( n ) => ! /^(none|n\/a|-)\.?$/i.test( n ) )
-		.map( capitalise );
+	// Only invalid lines: the same as no line, so the PR title is used.
+	if ( ! parsed.entries.length && ! parsed.none ) {
+		return null;
+	}
+	return parsed.entries
+		.filter( ( e ) => e.tag !== 'pro' )
+		.map( ( e ) => e.text );
 }
 
 /**

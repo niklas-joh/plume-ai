@@ -19,6 +19,7 @@ import {
 	areaFor,
 	capitalise,
 	cleanBullet,
+	parseChangelogEntries,
 	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
@@ -1008,5 +1009,189 @@ test( 'checkAndCleanDraft rejects bullets that carry their own New: or Fix: labe
 	assert.throws(
 		() => checkAndCleanDraft( '**New features**\n\n* New: Keep going' ),
 		/own New: or Fix: label/
+	);
+} );
+
+// Changelog targets: `Changelog (free|pro|both): text` picks the plugin page.
+
+const entriesOf = ( body ) => parseChangelogEntries( body );
+const pair = ( e ) => [ e.text, e.tag ];
+
+test( 'parseChangelogEntries reads the tag of each line', () => {
+	const body = [
+		'Changelog: Plain note.',
+		'Changelog (free): Free note.',
+		'Changelog (pro): Pro note.',
+		'Changelog (both): Shared note.',
+	].join( '\n' );
+	const result = entriesOf( body );
+	assert.deepEqual( result.entries.map( pair ), [
+		[ 'Plain note.', null ],
+		[ 'Free note.', 'free' ],
+		[ 'Pro note.', 'pro' ],
+		[ 'Shared note.', 'both' ],
+	] );
+	assert.deepEqual( result.invalid, [] );
+	assert.ok( result.entries.every( ( e ) => e.badTag === null ) );
+} );
+
+test( 'parseChangelogEntries accepts any case, spacing and a list bullet', () => {
+	const body = [
+		'changelog ( PRO ) : lower case.',
+		'- CHANGELOG(Both): With a bullet.',
+		'* Changelog   (  free  ):   Spaced out.',
+	].join( '\n' );
+	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
+		[ 'Lower case.', 'pro' ],
+		[ 'With a bullet.', 'both' ],
+		[ 'Spaced out.', 'free' ],
+	] );
+} );
+
+test( 'parseChangelogEntries: null for no filled-in line, [] for none, an empty tagged line is unfilled', () => {
+	assert.equal( entriesOf( 'fix(seo): a title only' ), null );
+	assert.equal( entriesOf( 'Changelog:\n' ), null );
+	assert.equal( entriesOf( 'Changelog (pro):\n' ), null );
+	assert.deepEqual( entriesOf( 'x\nChangelog: none' ).entries, [] );
+	assert.deepEqual( entriesOf( 'x\nChangelog: none' ).invalid, [] );
+} );
+
+test( 'a tagged none is invalid and says nothing for the release', () => {
+	for ( const body of [
+		'Changelog (pro): none',
+		'Changelog (free): None.',
+		'Changelog (both): n/a',
+		'Changelog (paid): none',
+	] ) {
+		const result = entriesOf( body );
+		assert.deepEqual( result.entries, [], body );
+		assert.equal( result.invalid.length, 1, body );
+		assert.match( result.invalid[ 0 ], /none|n\/a/i, body );
+	}
+	// It does not hide a real line next to it.
+	const both = entriesOf( 'Changelog (pro): none\nChangelog: Real note.' );
+	assert.deepEqual( both.entries.map( pair ), [ [ 'Real note.', null ] ] );
+	assert.equal( both.invalid.length, 1 );
+} );
+
+test( 'an unknown tag keeps the note as untagged and names the bad tag', () => {
+	for ( const raw of [ 'paid', 'pro, free', '' ] ) {
+		const result = entriesOf( `Changelog (${ raw }): A note.` );
+		assert.deepEqual( result.entries.map( pair ), [ [ 'A note.', null ] ] );
+		assert.equal( result.entries[ 0 ].badTag, raw );
+		assert.deepEqual( result.invalid, [] );
+	}
+} );
+
+test( 'a bad tag is shortened and loses control characters', () => {
+	const result = entriesOf(
+		`Changelog (${ 'x'.repeat( 40 ) }\u0007\u200b): A note.`
+	);
+	assert.equal( result.entries[ 0 ].badTag, 'x'.repeat( 20 ) );
+	const odd = entriesOf( 'Changelog (a\u0007b): A note.' );
+	assert.equal( odd.entries[ 0 ].badTag, 'ab' );
+} );
+
+test( 'a Changelog ( line with no colon is reported, even when it is the only line', () => {
+	const result = entriesOf( 'x\n\nChangelog (pro) Shows a thing.' );
+	assert.deepEqual( result.entries, [] );
+	assert.deepEqual( result.invalid, [ 'Changelog (pro) Shows a thing.' ] );
+	const nested = entriesOf( 'Changelog (pro (x)): A note.' );
+	assert.equal( nested.invalid.length, 1 );
+} );
+
+test( 'an invalid line is capped, cleaned, and ends a wrapped note above it', () => {
+	const body = [
+		'Changelog: First note',
+		`Changelog (pro) ${ 'y'.repeat( 200 ) }\u0007`,
+		'later text that is not part of anything',
+	].join( '\n' );
+	const result = entriesOf( body );
+	assert.deepEqual( result.entries.map( pair ), [ [ 'First note', null ] ] );
+	assert.equal( result.invalid.length, 1 );
+	assert.ok( result.invalid[ 0 ].length <= 80 );
+	assert.doesNotMatch( result.invalid[ 0 ], /\u0007/ );
+} );
+
+test( 'a tagged Changelog line right after a wrapped note starts a new note', () => {
+	const body = [
+		'Changelog: A long note that wraps',
+		'Changelog (pro): Second note.',
+		'Changelog (both) : Third note.',
+	].join( '\n' );
+	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
+		[ 'A long note that wraps', null ],
+		[ 'Second note.', 'pro' ],
+		[ 'Third note.', 'both' ],
+	] );
+} );
+
+test( 'a wrapped tagged note keeps its tag; a tagged none never continues', () => {
+	assert.deepEqual(
+		entriesOf( 'Changelog (pro): Starts here\nand carries on' ).entries.map(
+			pair
+		),
+		[ [ 'Starts here and carries on', 'pro' ] ]
+	);
+	assert.deepEqual(
+		entriesOf( 'Changelog (pro): none\nsome more text' ).entries,
+		[]
+	);
+} );
+
+test( 'a tag inside an HTML comment is ignored', () => {
+	const body = [
+		'<!--',
+		'Changelog (pro): Example in the template.',
+		'-->',
+		'Changelog: Real.',
+	].join( '\n' );
+	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
+		[ 'Real.', null ],
+	] );
+	assert.equal(
+		entriesOf( '<!-- Changelog (pro): an example -->\n' ),
+		null
+	);
+} );
+
+test( 'tagged notes are encoded and capped like untagged ones', () => {
+	const result = entriesOf(
+		`Changelog (pro): Credits < 10 <b>&\u200b${ 'z'.repeat( 500 ) }`
+	);
+	assert.match( result.entries[ 0 ].text, /^Credits &lt; 10 &lt;b&gt;&amp; z+$/ );
+	assert.ok( result.entries[ 0 ].text.length <= 400 );
+} );
+
+test( 'parseChangelogLines keeps notes for Plume AI: untagged, free and both, never pro', () => {
+	const body = [
+		'Changelog: One.',
+		'Changelog (free): Two.',
+		'Changelog (pro): Three.',
+		'Changelog (both): Four.',
+		'Changelog (paid): Five.',
+	].join( '\n' );
+	assert.deepEqual( parseChangelogLines( body ), [
+		'One.',
+		'Two.',
+		'Four.',
+		'Five.',
+	] );
+} );
+
+test( 'parseChangelogLines gives [] when every note is for Plume Pro, so the title is not used', () => {
+	assert.deepEqual( parseChangelogLines( 'Changelog (pro): Only pro.' ), [] );
+	assert.deepEqual(
+		parseChangelogLines( 'Changelog (pro): A.\nChangelog (pro): B.' ),
+		[]
+	);
+} );
+
+test( 'parseChangelogLines treats a body with only invalid lines as having no line', () => {
+	assert.equal( parseChangelogLines( 'Changelog (pro) Shows a thing.' ), null );
+	assert.equal( parseChangelogLines( 'Changelog (pro): none' ), null );
+	assert.deepEqual(
+		parseChangelogLines( 'Changelog (pro) text\nChangelog: none' ),
+		[]
 	);
 } );

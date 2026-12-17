@@ -2776,9 +2776,11 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 	} );
 
 	it( 'does not loop when the fallback refuses too', async () => {
-		const { sent, status } = await run( 'seo', [ refused, refused ] );
+		const { sent, status, json } = await run( 'seo', [ refused, refused ] );
 		expect( status ).toBe( 200 );
 		expect( sent ).toHaveLength( 2 );
+		expect( json.content ).toBe( '' );
+		expect( json.credits_charged ).toBe( 1 );
 	} );
 
 	it( 'does not retry a refusal on a model with no fallback', async () => {

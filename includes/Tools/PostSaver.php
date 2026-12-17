@@ -46,11 +46,11 @@ final class PostSaver {
 	 * security boundary, as ContentNormaliser's contract says.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $markdown Markdown, HTML or block markup written by the model.
+	 * @param string $model_output Markdown, HTML or block markup written by the model.
 	 * @return string Sanitised content, ready for post_content.
 	 */
-	public function content( string $markdown ): string {
-		return \wp_kses_post( $this->normaliser->normalise( $markdown ) );
+	public function content( string $model_output ): string {
+		return \wp_kses_post( $this->normaliser->normalise( $model_output ) );
 	}
 
 	/**

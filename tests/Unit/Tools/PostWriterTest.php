@@ -91,8 +91,9 @@ class PostWriterTest extends TestCase {
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		$sent = [];
 		Functions\when( 'wp_insert_post' )->alias(
-			static function ( array $data ) use ( &$sent ) {
+			static function ( array $data, bool $wp_error = false ) use ( &$sent ) {
 				$sent = $data;
+				\PHPUnit\Framework\Assert::assertTrue( $wp_error, 'wp_insert_post() must be called with $wp_error = true.' );
 				return 123;
 			}
 		);

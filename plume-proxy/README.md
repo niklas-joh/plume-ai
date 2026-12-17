@@ -890,7 +890,10 @@ A failing row backs off on its own (1, 2, 4, 8 minutes, then every 6 hours) and 
 because a check failed; only after 7 days is it removed, with a `gave_up` error log. Install ids and
 counts are all it stores or logs. The binding and the `v3` migration are in `wrangler.toml`
 (top level and `[env.dev]`) and apply with the normal deploy. To roll back, stop `reconcileEvent`
-calling the queue and set `MAX_INSTALLS_PER_EVENT` back to 6; never edit an applied migration tag.
+calling the queue and set `MAX_INSTALLS_PER_EVENT` back to 6; keep the class export and never edit
+an applied migration tag (removing the class needs a new migration with `deleted_classes`). A new
+event for a licence makes its parked rows due at once. A tier push that fails all its attempts is
+not retried, as on the inline path; the site's own daily link check picks the change up.
 - Install 404 and address changes lower a site here, where the route only refuses (403). The dev
   Worker run must confirm that a deleted install answers 404 and a healthy one never does.
 

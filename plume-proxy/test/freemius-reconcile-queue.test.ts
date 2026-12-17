@@ -311,6 +311,29 @@ describe( 'licence reconcile queue', () => {
 			expect( gaveUp ).toHaveLength( 1 );
 		} );
 
+		it( 'makes a parked row due again when a new event arrives', async () => {
+			const world = await makeWorld( 6 );
+			vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
+			world.installs[ installId( 0 ) ] = 500;
+			await send( world, cancelAll( world ) );
+			for ( let i = 0; i < FAST_ATTEMPTS; i++ ) {
+				vi.setSystemTime( Math.max( Date.now(), world.queue.alarmAt( QUEUE ) as number ) );
+				await world.queue.runAlarm( QUEUE );
+			}
+			expect( ( world.queue.alarmAt( QUEUE ) as number ) - Date.now() ).toBe( PARKED_RETRY_MS );
+
+			// Freemius recovers and sends another event for the licence.
+			world.installs[ installId( 0 ) ] = installJson( installId( 0 ), siteUrl( 0 ) );
+			await send( world, cancelAll( world ) );
+
+			expect( ( world.queue.alarmAt( QUEUE ) as number ) - Date.now() ).toBeLessThanOrEqual( NEXT_BATCH_MS );
+			// The very next alarm handles it, not one six hours later.
+			vi.setSystemTime( world.queue.alarmAt( QUEUE ) as number );
+			await world.queue.runAlarm( QUEUE );
+			expect( ( await readSite( world, 0 ) ).tier ).toBe( 'free' );
+			expect( await world.queue.pendingCount( QUEUE ) ).toBe( 0 );
+		} );
+
 		it( 'catches a KV write limit inside an alarm batch and retries the row', async () => {
 			const world = await makeWorld( 6 );
 			vi.spyOn( console, 'error' ).mockImplementation( () => undefined );

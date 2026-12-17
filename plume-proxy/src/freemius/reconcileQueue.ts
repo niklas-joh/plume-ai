@@ -112,7 +112,13 @@ export class LicenceReconcileQueue extends DurableObject< Env > {
 					break;
 				}
 				const id = normaliseFreemiusId( raw );
-				if ( ! id || known.has( id ) ) {
+				if ( ! id ) {
+					continue;
+				}
+				if ( known.has( id ) ) {
+					// A new event means Freemius has news, so a row parked after an outage is due
+					// again now rather than at its six-hour retry. Its attempt count is kept.
+					sql.exec( 'UPDATE pending SET next_try_at = ? WHERE install_id = ? AND next_try_at > ?', now, id, now );
 					continue;
 				}
 				sql.exec( 'INSERT OR IGNORE INTO pending (install_id, enqueued_at, next_try_at) VALUES (?, ?, ?)', id, now, now );

@@ -109,6 +109,9 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		delete_option( 'plume_inbox_used' );
 		delete_option( WeeklyBriefingSchedule::LOCK_OPTION );
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
+		delete_option( SiteRegistration::OPTION_TOKEN );
+		delete_option( 'plume_default_provider' );
+		delete_option( UsageTracker::SITE_USED_OPTION );
 		remove_all_filters( 'plume_background_run_handlers' );
 		parent::tear_down();
 	}
@@ -422,8 +425,6 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$this->assertSame( 8, $run['spent'] );
 		$this->assertSame( [], get_option( UsageTracker::SITE_USED_OPTION, [] ), 'the site-wide credit figure was never written' );
 		$this->assertCount( 1, $this->store->proposals( $first ) );
-		delete_option( SiteRegistration::OPTION_TOKEN );
-		delete_option( 'plume_default_provider' );
 	}
 
 	/**
@@ -462,8 +463,27 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 		$this->assertSame( 'background_unavailable', $run['error_code'] );
 		$this->assertSame( 0, $run['spent'] );
 		$this->assertCount( 0, $this->store->proposals( $first ) );
-		delete_option( SiteRegistration::OPTION_TOKEN );
-		delete_option( 'plume_default_provider' );
+	}
+
+	/**
+	 * A site with no key can switch the briefing on when the lane is on, and is refused with a plain sentence when it is not.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_managed_site_can_switch_it_on_only_when_the_lane_is_on(): void {
+		update_option( 'plume_default_provider', 'claude' );
+		$on = new \WP_REST_Request( 'POST', '/plume/v1/weekly-briefing' );
+		$on->set_param( 'enabled', true );
+
+		$refused = rest_do_request( $on );
+		$this->assertSame( 422, $refused->get_status() );
+		$this->assertSame( WeeklyBriefing::lane_unavailable_message(), $refused->get_data()['message'] ?? $refused->get_data()['error'] ?? '' );
+
+		$this->lane_on();
+		$accepted = rest_do_request( $on );
+		$this->assertSame( 200, $accepted->get_status() );
+		$this->assertTrue( $accepted->get_data()['enabled'] );
 	}
 
 	/**

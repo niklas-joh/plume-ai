@@ -213,6 +213,16 @@ class ProxyClientBackgroundTest extends TestCase {
 		];
 	}
 
+	public function test_an_unknown_background_code_becomes_the_general_unavailable_code(): void {
+		$this->catalogue( true );
+		$this->reply( 503, [ 'code' => 'background_' . str_repeat( 'x', 80 ) ] );
+
+		BackgroundScope::enter( 42 );
+		$result = ProxyClient::chat( self::MESSAGES, 'generator' );
+
+		$this->assertSame( 'background_unavailable', $result->get_error_code() );
+	}
+
 	public function test_a_429_with_no_code_in_the_scope_does_not_move_the_site_figure(): void {
 		$this->catalogue( true );
 		$this->meters_must_stay_still();

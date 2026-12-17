@@ -40,6 +40,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 class ProxyClient {
 
 	/**
+	 * The refusal codes the Worker's background lane answers with.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const BACKGROUND_CODES = [
+		'background_run_required',
+		'background_feature_unsupported',
+		'background_bad_request',
+		'background_unavailable',
+		'background_budget_exhausted',
+		'background_run_limit',
+		'background_runs_limit',
+		'background_busy',
+	];
+
+	/**
 	 * Option holding whether the site shares usage statistics with the managed service.
 	 *
 	 * @since 2.3.0
@@ -467,7 +484,9 @@ class ProxyClient {
 	private static function map_background_refusal( int $code, array $body ): ?WP_Error {
 		$worker_code = is_string( $body['code'] ?? null ) ? $body['code'] : '';
 		if ( 0 === strpos( $worker_code, 'background_' ) ) {
-			return self::background_unavailable( $worker_code );
+			// Only the codes the Worker documents are kept. Anything else that merely looks like one is the
+			// generic "not available", so no unchecked text is ever stored as a run's error code.
+			return self::background_unavailable( in_array( $worker_code, self::BACKGROUND_CODES, true ) ? $worker_code : 'background_unavailable' );
 		}
 		if ( 404 === $code ) {
 			return self::background_unavailable();

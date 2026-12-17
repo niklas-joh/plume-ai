@@ -160,7 +160,8 @@ final class WeeklyBriefing implements StepHandler {
 	 * Credits one run may spend from the Worker's background allowance.
 	 *
 	 * The same figure as the Worker's per-run limit, pinned by a test, so a run stops here before the
-	 * Worker has to refuse it. A run on an own, Ollama or connected route spends none of it.
+	 * Worker has to refuse it. A run on an own, Ollama or connected route carries the number too but spends
+	 * none of it, so every run starts with the same budget and a change of route between Mondays cannot stop one.
 	 *
 	 * @since NEXT_VERSION
 	 */

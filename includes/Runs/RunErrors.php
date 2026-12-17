@@ -111,11 +111,11 @@ final class RunErrors {
 			),
 			'background_budget_exhausted' => self::pair(
 				\__( 'Plume\'s monthly allowance for background work is used up.', 'plume' ),
-				\__( 'It starts again at the beginning of next month. Your own credits for chat and writing are untouched, and the briefing tries again next week.', 'plume' )
+				\__( 'It starts again at the beginning of next month. Your own credits for chat and writing are untouched, and the briefing keeps trying each week.', 'plume' )
 			),
 			'background_run_limit'        => self::pair(
 				\__( 'This run used up its limit and stopped.', 'plume' ),
-				\__( 'Anything it prepared is under Needs your review.', 'plume' )
+				\__( 'If it prepared anything, it is under Needs your review.', 'plume' )
 			),
 			'background_runs_limit'       => self::pair(
 				\__( 'There were too many background runs this month.', 'plume' ),

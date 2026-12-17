@@ -35,12 +35,8 @@ final class ProviderFailure {
 	private const BACKGROUND_LIMIT_CODES = [ 'background_budget_exhausted', 'background_run_limit', 'background_runs_limit' ];
 
 	/**
-	 * Describe a failure for the person, as the Generator does.
-	 *
-	 * The Generator's own method is private, so this repeats its three outcomes: out of credits
-	 * (429, so the screen shows the out-of-credits notice), a timeout, and any other provider
-	 * error. A provider's own status, such as a missing key, is passed on, and so is a refusal from
-	 * the Worker's background lane.
+	 * Describe a failure for the person: timeout, credit exhaustion, background-lane refusal,
+	 * and any other provider error.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \Throwable $e What went wrong.

@@ -210,6 +210,26 @@ export function renderEntry( version, date, sections ) {
 	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
 }
 
+/** Headings of a Plume Pro entry, in display order. */
+const PRO_HEADINGS = [ 'New features', 'Bug fixes', 'Performance' ];
+
+/**
+ * Lays out one entry of the Plume Pro readme: version line, then the notes under
+ * bold headings as flat bullets. Unlike the Plume AI readme it has no release
+ * date, no area lines and no `*New*:` labels.
+ *
+ * @param {string}                  version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
+ * @param {Object<string,string[]>} sections Notes (plain text, no bullet) by heading (New features, Bug fixes, Performance).
+ * @return {string} Entry text, or "" when there are no notes.
+ */
+export function renderProEntry( version, sections ) {
+	const blocks = PRO_HEADINGS.filter( ( h ) => sections[ h ]?.length ).map(
+		( h ) =>
+			`**${ h }**\n\n${ sections[ h ].map( ( n ) => `* ${ n }` ).join( '\n' ) }`
+	);
+	return blocks.length ? `= ${ version } =\n\n${ blocks.join( '\n\n' ) }` : '';
+}
+
 /**
  * Swaps the date placeholder in readme.txt for a real date.
  *

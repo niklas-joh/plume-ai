@@ -18,7 +18,8 @@
  * title is used. A line may name the plugin page it is for
  * (`Changelog (pro): ...`); this readme takes the Plume AI lines, and
  * bin/readme-changelog-pro.mjs writes plume-pro/readme.txt. Without a tag
- * the files the PR changes decide (see bin/changelog-targets.mjs).
+ * the PR's `Plan:` line decides, and without one the files the PR changes
+ * decide (see bin/changelog-targets.mjs).
  *
  * If readme.txt already has an entry for the version, or a hand-written
  * `= NEXT_VERSION =` entry, nothing is changed.
@@ -31,10 +32,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 import {
-	defaultTarget,
+	parsePlan,
 	reaches,
 	resolveTarget,
 	safeFiles,
+	titleReaches,
 } from './changelog-targets.mjs';
 
 /** CHANGELOG.md section headings to publish, and their readme labels. */
@@ -463,6 +465,8 @@ export function parseChangelogEntries( message ) {
  *                         usable Changelog line.
  */
 export function parseChangelogLines( message ) {
+	// Plan-based routing for the Thursday summary comes in a later change: this
+	// reader cannot see the PR's `Plan:` line either, and only drops pro-tagged lines.
 	const parsed = parseChangelogEntries( message );
 	if ( ! parsed ) {
 		return null;
@@ -607,10 +611,12 @@ export function prDescriptionReader( lookup ) {
 /**
  * Builds the readme.txt entry for a version from CHANGELOG.md.
  *
- * Only the lines meant for Plume AI are written: untagged lines (unless the PR
- * changes only Plume Pro files), `(free)` and `(both)`. A PR whose lines are all
- * for Plume Pro writes nothing here and does not fall back to its title, and
- * neither does a PR with no line whose files are only Plume Pro's.
+ * Only the lines meant for Plume AI are written. A tag on the line decides, then
+ * the PR's `Plan:` line (`free` and `both` come here, `pro` and `internal` do not),
+ * then, for a PR with no Plan, the files it changes (untagged lines unless the PR
+ * changes only Plume Pro files). A PR whose lines are all for Plume Pro or internal
+ * writes nothing here and does not fall back to its title, and neither does a PR
+ * with no line whose Plan or files say it is not Plume AI's.
  *
  * @param {string}                         changelog     Full CHANGELOG.md contents.
  * @param {string}                         version       Release version, e.g. "2.3.0".
@@ -662,6 +668,15 @@ export function buildEntry(
 			const short = hash ? hash.slice( 0, 7 ) : '';
 			const message = hash ? readMessage( hash ) : null;
 			const parsed = message ? parseChangelogEntries( message ) : null;
+			const planResult = message
+				? parsePlan( message )
+				: { plan: null, invalid: null };
+			const { plan } = planResult;
+			if ( planResult.invalid !== null ) {
+				console.warn(
+					`readme-changelog: the Plan line in ${ short } is not valid, so it is ignored and the changed files decide`
+				);
+			}
 			// The files are read once per bullet, and only when a decision needs them.
 			let files;
 			const filesOf = () =>
@@ -688,8 +703,14 @@ export function buildEntry(
 					}
 					const { target } = resolveTarget(
 						entry.tag,
-						entry.tag ? null : filesOf()
+						entry.tag || plan ? null : filesOf(),
+						plan
 					);
+					if ( target === 'none' && ! entry.tag ) {
+						console.warn(
+							`readme-changelog: ${ short } has Plan: internal, so its Changelog line is not published`
+						);
+					}
 					if ( ! reaches( target, 'free' ) ) {
 						continue;
 					}
@@ -708,17 +729,17 @@ export function buildEntry(
 					console.warn(
 						`readme-changelog: a Changelog line in ${ short } looks like a link or address; using the PR title instead`
 					);
-					const text =
-						defaultTarget( filesOf() ) === 'pro'
-							? null
-							: cleanBullet( line );
+					const text = titleReaches( 'free', plan, filesOf )
+						? cleanBullet( line )
+						: null;
 					notes = text ? [ text ] : [];
 				}
 				notes.forEach( ( n ) => add( line, n ) );
 				continue;
 			}
-			// No usable line: the cleaned-up title, unless the PR is Plume Pro's.
-			if ( defaultTarget( filesOf() ) === 'pro' ) {
+			// No usable line: the cleaned-up title, unless the PR is not Plume AI's
+			// (its Plan says pro or internal, or without a Plan its files are only Plume Pro's).
+			if ( ! titleReaches( 'free', plan, filesOf ) ) {
 				continue;
 			}
 			const text = cleanBullet( line );

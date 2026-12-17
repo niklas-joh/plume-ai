@@ -6,9 +6,11 @@
  * The Plume Pro page on the plugin screen shows the Changelog tab of
  * plume-pro/readme.txt. Its notes come from the `Changelog (pro):` and
  * `Changelog (both):` lines of the PRs merged since the previous release, whatever
- * the PR type (a `chore(pro)` PR counts), plus untagged lines on PRs that change
- * only Plume Pro files (see bin/changelog-targets.mjs). A feat, fix or perf PR
- * that changes only Plume Pro files and has no line contributes its plain title.
+ * the PR type (a `chore(pro)` PR counts), plus untagged lines on PRs whose `Plan:`
+ * line says `pro` or `both`, or, with no Plan line, that change only Plume Pro
+ * files (see bin/changelog-targets.mjs). A feat, fix or perf PR with no line
+ * contributes its plain title when its Plan says `pro` or `both`, or, with no
+ * Plan, when it changes only Plume Pro files.
  *
  * This is the safety net for the release, like bin/readme-changelog.mjs is for
  * readme.txt. It runs from `.releaserc.json` and must never fail a release:
@@ -36,10 +38,11 @@ import {
 import { parseSubject } from './readme-changelog-draft.mjs';
 import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 import {
-	defaultTarget,
+	parsePlan,
 	reaches,
 	resolveTarget,
 	safeFiles,
+	titleReaches,
 } from './changelog-targets.mjs';
 
 /** Readme heading for each releasing commit type; any other type lands under New features. */
@@ -118,7 +121,8 @@ function titleNote( parsed ) {
  * @param {{sha: string, subject: string}[]} commits  Commits since the last release.
  * @param {Function}                         lookup   `( {sha, subject} ) => ?{number, body}`, see bin/pr-changelog.mjs.
  * @param {Function}                         filesOf  `( prNumber ) => ?string[]`; null when unknown (then Plume AI).
- *                                                    Only called for a line with no tag, or a PR with no line.
+ *                                                    Only called for a PR with no Plan line, and then only for a line
+ *                                                    with no tag, or a PR with no line.
  * @param {Function}                         [warn]   Receives a one line message for each problem worth naming.
  * @return {{sections: Object<string,string[]>}} Notes by readme heading (New features, Bug fixes, Performance).
  */
@@ -146,6 +150,13 @@ export function collectProNotes( commits, lookup, filesOf, warn = () => {} ) {
 		const heading =
 			( parsed && HEADINGS[ parsed.type ] ) || DEFAULT_HEADING;
 		const result = parseChangelogEntries( pr.body );
+		const planResult = parsePlan( pr.body );
+		const { plan } = planResult;
+		if ( planResult.invalid !== null ) {
+			warn(
+				`#${ pr.number } has a Plan line that is not valid, so it is ignored and the changed files decide`
+			);
+		}
 		if ( result ) {
 			result.invalid.forEach( () =>
 				warn(
@@ -163,7 +174,8 @@ export function collectProNotes( commits, lookup, filesOf, warn = () => {} ) {
 				}
 				const { target } = resolveTarget(
 					entry.tag,
-					entry.tag ? null : filesOf( pr.number )
+					entry.tag || plan ? null : filesOf( pr.number ),
+					plan
 				);
 				if ( reaches( target, 'pro' ) ) {
 					notes.push( entry.text );
@@ -182,14 +194,18 @@ export function collectProNotes( commits, lookup, filesOf, warn = () => {} ) {
 			notes.forEach( ( n ) => add( heading, n ) );
 			continue;
 		}
-		// No usable line: only a feat, fix or perf PR that changes just Plume Pro
-		// files is Plume Pro's to describe. The Plume AI readme takes every other
-		// PR (see buildEntry()), so each title lands in exactly one readme.
+		// No usable line: a feat, fix or perf PR is Plume Pro's to describe when its
+		// Plan says pro or both, or, with no Plan, when it changes just Plume Pro
+		// files. The Plume AI readme follows the same rule for its side (see
+		// buildEntry()), so each title lands in the readme or readmes it is for.
 		// Cheap checks first, so the files are only read for a PR that could ship.
 		const title = titleNote( parsed );
-		if ( title && defaultTarget( filesOf( pr.number ) ) === 'pro' ) {
+		if (
+			title &&
+			titleReaches( 'pro', plan, () => filesOf( pr.number ) )
+		) {
 			warn(
-				`#${ pr.number } changes only Plume Pro files and has no Changelog line, so its PR title is used`
+				`#${ pr.number } is for Plume Pro and has no Changelog line, so its PR title is used`
 			);
 			add( heading, title );
 		}

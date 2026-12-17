@@ -38,6 +38,12 @@ class_name = "UsageCounter"
 name = "REGISTRATION_QUOTA"
 class_name = "RegistrationQuota"
 
+# Per-licence queue that re-checks the sites of a Freemius licence beyond the first few
+# an event handles itself (Workers Free allows 50 subrequests per invocation).
+[[durable_objects.bindings]]
+name = "LICENCE_RECONCILE"
+class_name = "LicenceReconcileQueue"
+
 # Migrations are not inherited by environments, so [env.dev] repeats this.
 # Append new tags only: never edit, reorder or remove an applied tag.
 [[migrations]]
@@ -47,6 +53,10 @@ new_sqlite_classes = ["UsageCounter"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["RegistrationQuota"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["LicenceReconcileQueue"]
 
 [[analytics_engine_datasets]]
 binding = "PLUME_METRICS"
@@ -198,6 +208,10 @@ class_name = "UsageCounter"
 name = "REGISTRATION_QUOTA"
 class_name = "RegistrationQuota"
 
+[[env.dev.durable_objects.bindings]]
+name = "LICENCE_RECONCILE"
+class_name = "LicenceReconcileQueue"
+
 [[env.dev.migrations]]
 tag = "v1"
 new_sqlite_classes = ["UsageCounter"]
@@ -205,6 +219,10 @@ new_sqlite_classes = ["UsageCounter"]
 [[env.dev.migrations]]
 tag = "v2"
 new_sqlite_classes = ["RegistrationQuota"]
+
+[[env.dev.migrations]]
+tag = "v3"
+new_sqlite_classes = ["LicenceReconcileQueue"]
 
 [[env.dev.analytics_engine_datasets]]
 binding = "PLUME_METRICS"

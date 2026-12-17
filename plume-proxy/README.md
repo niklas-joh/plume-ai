@@ -850,8 +850,9 @@ first. Then, for each handled event, it works out which sites to look at and re-
 
 - An install event names an install. A licence event names a licence, and the Worker finds that
   licence's installs in `freemius:license:{id}`, a JSON list of install ids written when a site
-  links (a new install is one extra KV write; daily checks write nothing). Up to 6 installs per
-  event are re-checked, newest first.
+  links (a new install is one extra KV write; daily checks write nothing). The list keeps the
+  newest 50 installs. The first `MAX_INSTALLS_PER_EVENT`, newest first, are re-checked within the event itself. The rest
+  go to that licence's queue (the `LICENCE_RECONCILE` Durable Object, see below).
 - Nothing in the event decides anything. Each install and licence is read again from Freemius (one
   licence read per event) and judged by the same code as the link route, so the two cannot disagree.
 - Only an install a site has already linked through the route is touched
@@ -875,9 +876,23 @@ first. Then, for each handled event, it works out which sites to look at and re-
 - Link mode without `FREEMIUS_LINK_ENABLED` and the API token behaves as shadow and logs
   `link_not_enabled`. Sites linked before the webhook was switched on are not in the licence list,
   so a licence event does not reach them. Installs that have gone (reinstalls, moves) stay in the list
-  until it holds 20, so a live site of a 5-site licence can sit past the 6-install cut behind dead
-  ones; a warning (`installs_truncated`) is logged when that happens. An unparseable site record is
+  until it holds 50. If the `LICENCE_RECONCILE` binding is missing, installs past the first 3 are
+  cut and a warning (`installs_truncated`) is logged. Sites past the newest 50 installs of one
+  licence are only re-checked by their own daily link check. An unparseable site record is
   skipped and logged, not retried, so one bad record cannot make Freemius back off.
+
+**Licence queue.** A Workers Free invocation may make 50 subrequests (KV calls count) and one
+install can cost 11, so a licence of 20 sites cannot be re-checked in one event. The event checks
+the first 3 installs and hands the rest to `LicenceReconcileQueue`, one Durable Object per licence
+id, before it starts. An alarm then re-checks `ALARM_BATCH` rows at a time, about two seconds apart. Each row is read from Freemius fresh, so repeats and overlap are safe.
+A failing row backs off on its own (1, 2, 4, 8 minutes, then every 6 hours) and is never dropped
+because a check failed; only after 7 days is it removed, with a `gave_up` error log. Install ids and
+counts are all it stores or logs. The binding and the `v3` migration are in `wrangler.toml`
+(top level and `[env.dev]`) and apply with the normal deploy. To roll back, stop `reconcileEvent`
+calling the queue and restore `MAX_INSTALLS_PER_EVENT` to its previous value; keep the class export and never edit
+an applied migration tag (removing the class needs a new migration with `deleted_classes`). A new
+event for a licence makes its parked rows due at once. A tier push that fails all its attempts is
+not retried, as on the inline path; the site's own daily link check picks the change up.
 - Install 404 and address changes lower a site here, where the route only refuses (403). The dev
   Worker run must confirm that a deleted install answers 404 and a healthy one never does.
 

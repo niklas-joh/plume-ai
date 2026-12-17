@@ -391,15 +391,42 @@ async function claimInstall(
 	return 'ok';
 }
 
-/** Most installs one licence is remembered with. Plume Pro sells 1, 3 and 5 sites, so this is generous. */
-const MAX_INDEXED_INSTALLS = 20;
+/**
+ * Most installs one licence is remembered with. Plume Pro sells 1 site (annual and monthly), 5 sites
+ * and 20 sites. 50 lets a 20 site licence keep its live sites through about 30 reinstalls or moves.
+ * Dead ids are cheap to re-check (one or two KV reads, no Freemius call), so the larger list is
+ * affordable. Sites past the newest 50 are only re-checked by their own daily link check.
+ */
+export const MAX_INDEXED_INSTALLS = 50;
 
 /**
- * Most installs a single webhook event re-checks. Each costs about six subrequests (KV reads and
- * writes count) and a Workers Free request may make 50. Plume Pro sells 1, 3 and 5 sites, so
- * this is a ceiling buyers do not meet.
+ * Most installs a single webhook invocation re-checks itself; the rest of a licence is handed to the
+ * licence's reconcile queue. Workers Free allows 50 subrequests per invocation and KV calls count.
+ * One install costs at most 11 in the worst case: 6 own KV calls, 2 Freemius reads (api.ts retries a
+ * 5xx once) and 3 tier push attempts. Three installs plus the index read, the hand-over and two
+ * licence reads come to 37, which leaves headroom. Plume Pro sells 1, 5 and 20 sites.
  */
-export const MAX_INSTALLS_PER_EVENT = 6;
+export const MAX_INSTALLS_PER_EVENT = 3;
+
+/**
+ * A licence reader that asks Freemius once per licence id, however many installs share it. Callers
+ * create one per event (or per queue batch), so a licence is read once and never held across events.
+ *
+ * @since NEXT_VERSION
+ * @param {Env} env Worker env.
+ * @return {Function} Reader that returns the same promise for the same licence id.
+ */
+export function makeLicenceReader( env: Env ): ( id: string ) => Promise< FreemiusApiResult > {
+	const licences = new Map< string, Promise< FreemiusApiResult > >();
+	return ( id: string ): Promise< FreemiusApiResult > => {
+		let read = licences.get( id );
+		if ( ! read ) {
+			read = getLicense( id, env );
+			licences.set( id, read );
+		}
+		return read;
+	};
+}
 
 /**
  * Remember that an install belongs to a licence: `freemius:license:{id}` holds a JSON list of

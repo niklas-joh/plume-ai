@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildEntry, renderProEntry } from './readme-changelog.mjs';
 import { buildProEntry, collectProNotes } from './readme-changelog-pro.mjs';
+import { TITLE_TAG } from './readme-changelog-draft.mjs';
 
 const PRO_FILES = [ 'plume-pro/includes/Licensing/Freemius.php' ];
 const FREE_FILES = [ 'includes/Chat/Handler.php' ];
@@ -345,6 +346,290 @@ test( 'a (both) line appears in the Plume AI entry and in the Plume Pro entry', 
 	);
 	assert.match( free, /Works in both plugins\./ );
 	assert.match( pro, /Works in both plugins\./ );
+} );
+
+// The Plan line routes notes in both builders. One PR, run through the Plume AI
+// builder and the Plume Pro builder, with the files and the warnings recorded.
+function bothBuilders( { type = 'feat', body, files = FREE_FILES } ) {
+	const changelog = [
+		'## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)',
+		'',
+		`### ${
+			{ feat: 'New Features', fix: 'Bug Fixes' }[ type ] || 'New Features'
+		}`,
+		'',
+		'* **chat:** the plain title ([#1](https://example.com/issues/1)) ([0000001](https://example.com/commit/0000001))',
+		'',
+	].join( '\n' );
+	const asked = [];
+	const warnings = [];
+	const free = buildEntry(
+		changelog,
+		'1.2.0',
+		() => body,
+		'Dec 18th, 2026',
+		() => {
+			asked.push( 'free' );
+			return files;
+		}
+	);
+	const pro = buildProEntry(
+		[
+			{
+				sha: '0000001',
+				subject: `${ type }(chat): the plain title (#1)`,
+			},
+		],
+		'1.2.0',
+		() => ( { number: 1, body } ),
+		() => {
+			asked.push( 'pro' );
+			return files;
+		},
+		( m ) => warnings.push( m )
+	);
+	return { free: free || '', pro, asked, warnings };
+}
+
+const where = ( r, text ) => [
+	r.free.includes( text ),
+	r.pro.includes( text ),
+];
+
+test( 'Plan routes an untagged line: free to Plume AI, pro to Plume Pro, both to both, internal to neither', () => {
+	for ( const [ plan, expected ] of [
+		[ 'free', [ true, false ] ],
+		[ 'pro', [ false, true ] ],
+		[ 'both', [ true, true ] ],
+		[ 'internal', [ false, false ] ],
+	] ) {
+		const r = bothBuilders( {
+			body: `Changelog: A routed note.\nPlan: ${ plan }`,
+		} );
+		assert.deepEqual( where( r, 'A routed note.' ), expected, plan );
+		// The plan decides, so the files are never read.
+		assert.deepEqual( r.asked, [], plan );
+	}
+} );
+
+test( 'Plan beats the files, in both builders', () => {
+	// Pro-only files with Plan: free, free-only files with Plan: pro, and files from both plugins.
+	for ( const [ plan, files, expected ] of [
+		[ 'free', PRO_FILES, [ true, false ] ],
+		[ 'pro', FREE_FILES, [ false, true ] ],
+		[ 'pro', BOTH_FILES, [ false, true ] ],
+		[ 'both', FREE_FILES, [ true, true ] ],
+		[ 'internal', BOTH_FILES, [ false, false ] ],
+	] ) {
+		const r = bothBuilders( {
+			body: `Changelog: A routed note.\nPlan: ${ plan }`,
+			files,
+		} );
+		assert.deepEqual( where( r, 'A routed note.' ), expected, plan );
+	}
+} );
+
+test( 'a tag on the line beats the Plan, even for an internal Plan', () => {
+	for ( const [ tag, plan, expected ] of [
+		[ 'pro', 'free', [ false, true ] ],
+		[ 'free', 'pro', [ true, false ] ],
+		[ 'both', 'internal', [ true, true ] ],
+		[ 'pro', 'internal', [ false, true ] ],
+	] ) {
+		const r = bothBuilders( {
+			body: `Changelog (${ tag }): A routed note.\nPlan: ${ plan }`,
+		} );
+		assert.deepEqual( where( r, 'A routed note.' ), expected, tag + plan );
+	}
+	// In a mixed PR the tagged line goes where it says and the untagged one follows the Plan.
+	const r = bothBuilders( {
+		body: [
+			'Changelog (pro): The Pro half.',
+			'Changelog: The free half.',
+			'Plan: free',
+		].join( '\n' ),
+	} );
+	assert.deepEqual( where( r, 'The Pro half.' ), [ false, true ] );
+	assert.deepEqual( where( r, 'The free half.' ), [ true, false ] );
+} );
+
+test( 'files decide only when there is no Plan, a blank Plan or an invalid one', () => {
+	for ( const plan of [
+		'',
+		'Plan:',
+		'Plan: sometimes',
+		'<!-- Plan: pro -->',
+	] ) {
+		const r = bothBuilders( {
+			body: `Changelog: A routed note.\n${ plan }`,
+			files: PRO_FILES,
+		} );
+		assert.deepEqual( where( r, 'A routed note.' ), [ false, true ], plan );
+		assert.ok( r.asked.length > 0, plan );
+	}
+	// Files from both plugins and no Plan: Plume AI only, as before.
+	const mixed = bothBuilders( {
+		body: 'Changelog: A routed note.',
+		files: BOTH_FILES,
+	} );
+	assert.deepEqual( where( mixed, 'A routed note.' ), [ true, false ] );
+} );
+
+test( 'an invalid Plan is named in a warning at release time', () => {
+	const r = bothBuilders( {
+		body: 'Changelog: A routed note.\nPlan: sometimes',
+	} );
+	assert.ok(
+		r.warnings.some( ( w ) =>
+			/#1 has a Plan line that is not valid/.test( w )
+		)
+	);
+	const clean = bothBuilders( {
+		body: 'Changelog: A routed note.\nPlan: free',
+	} );
+	assert.deepEqual( clean.warnings, [] );
+} );
+
+test( 'the title fallback follows the Plan in both builders and never carries the draft marker', () => {
+	for ( const [ plan, files, expected ] of [
+		[ 'free', PRO_FILES, [ true, false ] ],
+		[ 'pro', FREE_FILES, [ false, true ] ],
+		[ 'both', FREE_FILES, [ true, true ] ],
+		[ 'internal', FREE_FILES, [ false, false ] ],
+		[ 'internal', PRO_FILES, [ false, false ] ],
+		// No Plan, a blank Plan or an invalid one: the files, as before.
+		[ null, PRO_FILES, [ false, true ] ],
+		[ null, FREE_FILES, [ true, false ] ],
+		[ null, BOTH_FILES, [ true, false ] ],
+		[ 'blank', PRO_FILES, [ false, true ] ],
+		[ 'nonsense', FREE_FILES, [ true, false ] ],
+	] ) {
+		let body = 'No line.';
+		if ( plan === 'blank' ) {
+			body = 'No line.\nPlan:';
+		} else if ( plan === 'nonsense' ) {
+			body = 'No line.\nPlan: nonsense';
+		} else if ( plan ) {
+			body = `No line.\nPlan: ${ plan }`;
+		}
+		const r = bothBuilders( { body, files } );
+		assert.deepEqual(
+			where( r, 'plain title' ).map( Boolean ),
+			expected,
+			`${ plan } ${ files[ 0 ] }`
+		);
+		assert.ok( ! r.free.includes( TITLE_TAG ), 'free has no marker' );
+		assert.ok( ! r.pro.includes( TITLE_TAG ), 'pro has no marker' );
+		assert.ok( ! r.free.includes( '[from the PR' ), plan );
+		assert.ok( ! r.pro.includes( '[from the PR' ), plan );
+	}
+} );
+
+test( 'a title fallback with Changelog: none stays out of both readmes whatever the Plan', () => {
+	for ( const plan of [ 'free', 'pro', 'both', 'internal' ] ) {
+		const r = bothBuilders( { body: `Changelog: none\nPlan: ${ plan }` } );
+		assert.deepEqual( where( r, 'plain title' ), [ false, false ], plan );
+	}
+} );
+
+test( 'a note that looks like a link falls back to the title where the Plan sends it', () => {
+	for ( const [ plan, expected ] of [
+		[ 'free', [ true, false ] ],
+		[ 'pro', [ false, true ] ],
+		[ 'both', [ true, true ] ],
+		[ 'internal', [ false, false ] ],
+	] ) {
+		const r = bothBuilders( {
+			body: `Changelog: Visit evil.example now.\nPlan: ${ plan }`,
+		} );
+		assert.deepEqual( where( r, 'evil.example' ), [ false, false ], plan );
+		assert.deepEqual( where( r, 'plain title' ), expected, plan );
+	}
+} );
+
+// Every Plan value with every kind of PR: the title lands in the readme or readmes
+// the Plan names, and nowhere else.
+const PLAN_CASES = [
+	[ 'feat', 'chat', 'free', FREE_FILES, 'free' ],
+	[ 'fix', 'seo', 'free', PRO_FILES, 'free' ],
+	[ 'feat', 'chat', 'pro', FREE_FILES, 'pro' ],
+	[ 'fix', 'pro', 'pro', PRO_FILES, 'pro' ],
+	[ 'feat', 'chat', 'both', FREE_FILES, 'both' ],
+	[ 'perf', 'chat', 'both', BOTH_FILES, 'both' ],
+	[ 'feat', 'chat', 'internal', PRO_FILES, 'neither' ],
+	[ 'fix', 'chat', 'internal', FREE_FILES, 'neither' ],
+	[ 'feat', 'ci', 'both', FREE_FILES, 'neither' ],
+	[ 'fix', 'proxy', 'pro', PRO_FILES, 'neither' ],
+	[ 'feat', 'chat', null, BOTH_FILES, 'free' ],
+	[ 'feat', 'chat', null, PRO_FILES, 'pro' ],
+];
+
+test( 'every title fallback lands in the readme or readmes its Plan names', () => {
+	const headings = {
+		feat: 'New Features',
+		fix: 'Bug Fixes',
+		perf: 'Performance Improvements',
+	};
+	// Commit hashes must be hexadecimal for CHANGELOG.md bullets to link to them.
+	const hash = ( i ) => `${ ( i + 10 ).toString( 16 ) }00000${ i }`;
+	const prs = {};
+	const commits = [];
+	const bullets = {
+		'New Features': [],
+		'Bug Fixes': [],
+		'Performance Improvements': [],
+	};
+	PLAN_CASES.forEach( ( [ type, scope, plan, files ], i ) => {
+		const n = i + 1;
+		prs[ hash( i ) ] = {
+			number: n,
+			body: plan ? `No line.\n\nPlan: ${ plan }` : 'No line.',
+			files,
+		};
+		commits.push( {
+			sha: hash( i ),
+			subject: `${ type }(${ scope }): title number ${ n } (#${ n })`,
+		} );
+		bullets[ headings[ type ] ].push(
+			`* **${ scope }:** title number ${ n } ([#${ n }](https://example.com/issues/${ n })) ([${ hash( i ) }](https://example.com/commit/${ hash( i ) }))`
+		);
+	} );
+	const changelog = [
+		'## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)',
+		...Object.entries( bullets ).flatMap( ( [ h, b ] ) => [
+			'',
+			`### ${ h }`,
+			'',
+			...b,
+		] ),
+		'',
+	].join( '\n' );
+	const free =
+		buildEntry(
+			changelog,
+			'1.2.0',
+			( h ) => prs[ h ].body,
+			'Dec 18th, 2026',
+			( h ) => prs[ h ].files
+		) || '';
+	const pro = buildProEntry(
+		commits,
+		'1.2.0',
+		( { sha } ) => ( { number: prs[ sha ].number, body: prs[ sha ].body } ),
+		( n ) => prs[ hash( n - 1 ) ].files
+	);
+	PLAN_CASES.forEach( ( [ , , , , side ], i ) => {
+		const text = new RegExp( `[Tt]itle number ${ i + 1 }\\b` );
+		assert.deepEqual(
+			[ text.test( free ), text.test( pro ) ],
+			[
+				side === 'free' || side === 'both',
+				side === 'pro' || side === 'both',
+			],
+			`case ${ i + 1 }: ${ PLAN_CASES[ i ].slice( 0, 4 ).join( '/' ) } ${ side }`
+		);
+	} );
+	assert.ok( ! free.includes( TITLE_TAG ) && ! pro.includes( TITLE_TAG ) );
 } );
 
 // The command line, with a fake `gh` and a throwaway repository.

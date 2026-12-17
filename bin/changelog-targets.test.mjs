@@ -4,13 +4,16 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from './pr-changelog.mjs';
 import {
+	PLANS,
 	TARGETS,
 	defaultTarget,
+	parsePlan,
 	reaches,
 	resolveTarget,
 	safeFiles,
 	shipsInFree,
 	shipsInPro,
+	titleReaches,
 } from './changelog-targets.mjs';
 
 test( 'TARGETS lists the three tags an author can write', () => {
@@ -180,6 +183,197 @@ test( 'reaches: both reaches both sides, ambiguous reaches free only', () => {
 	assert.equal( reaches( 'both', 'pro' ), true );
 	assert.equal( reaches( 'ambiguous', 'free' ), true );
 	assert.equal( reaches( 'ambiguous', 'pro' ), false );
+} );
+
+test( 'PLANS lists the four values a Plan line may hold', () => {
+	assert.deepEqual( PLANS, [ 'free', 'pro', 'both', 'internal' ] );
+} );
+
+test( 'parsePlan reads each value, in any case, with a bullet, spaces or a full stop', () => {
+	for ( const [ body, plan ] of [
+		[ 'Plan: free', 'free' ],
+		[ 'Plan: pro', 'pro' ],
+		[ 'Plan: both', 'both' ],
+		[ 'Plan: internal', 'internal' ],
+		[ 'PLAN: Free', 'free' ],
+		[ 'plan:PRO', 'pro' ],
+		[ '- Plan: both', 'both' ],
+		[ '* Plan: internal', 'internal' ],
+		[ '   Plan :   free   ', 'free' ],
+		[ 'Plan: free.', 'free' ],
+		[ 'Plan: Internal. ', 'internal' ],
+		[ '## Plan and social\n\nPlan: pro\nSocial: none', 'pro' ],
+		[ 'Plan: free\r\nSocial: none', 'free' ],
+	] ) {
+		assert.deepEqual(
+			parsePlan( body ),
+			{ plan, invalid: null },
+			JSON.stringify( body )
+		);
+	}
+} );
+
+test( 'parsePlan finds nothing when the line is absent or blank', () => {
+	for ( const body of [
+		'',
+		null,
+		undefined,
+		'No plan here.',
+		'Plan:',
+		'Plan:   ',
+		'- Plan:',
+		'Test plan: run it',
+		'The Plan: free is in the middle',
+	] ) {
+		assert.deepEqual(
+			parsePlan( body ),
+			{ plan: null, invalid: null },
+			String( body )
+		);
+	}
+} );
+
+test( 'parsePlan skips HTML comments, so the template examples never count', () => {
+	const template = [
+		'## Plan and social',
+		'<!-- Plan: free, pro, both or internal.',
+		'Plan: pro',
+		'-->',
+		'Plan:',
+		'<!-- one line comment, Plan: both -->',
+		'Social:',
+	].join( '\n' );
+	assert.deepEqual( parsePlan( template ), { plan: null, invalid: null } );
+	assert.deepEqual( parsePlan( `${ template }\nPlan: internal` ), {
+		plan: 'internal',
+		invalid: null,
+	} );
+	// A line that touches a comment is skipped whole, as for Changelog lines.
+	assert.deepEqual( parsePlan( 'Plan: free <!-- note -->' ), {
+		plan: null,
+		invalid: null,
+	} );
+	// An unclosed comment hides the rest of the description.
+	assert.deepEqual( parsePlan( '<!-- never closed\nPlan: free' ), {
+		plan: null,
+		invalid: null,
+	} );
+} );
+
+test( 'parsePlan reports any other text as invalid, two values included', () => {
+	for ( const [ body, invalid ] of [
+		[ 'Plan: paid', 'paid' ],
+		[ 'Plan: free or pro', 'free or pro' ],
+		[ 'Plan: free, pro', 'free, pro' ],
+		[ 'Plan: free pro', 'free pro' ],
+		[ 'Plan: free/pro', 'free/pro' ],
+		[ 'Plan: none', 'none' ],
+		[ 'Plan: [free]', '[free]' ],
+		[ 'Plan: free..', 'free..' ],
+	] ) {
+		assert.deepEqual( parsePlan( body ), { plan: null, invalid }, body );
+	}
+} );
+
+test( 'parsePlan: the first filled line wins, blank lines before it are skipped', () => {
+	assert.equal( parsePlan( 'Plan: free\nPlan: pro' ).plan, 'free' );
+	assert.equal( parsePlan( 'Plan:\nPlan: pro\nPlan: free' ).plan, 'pro' );
+	// A first filled line that is invalid is not rescued by a later valid one.
+	assert.deepEqual( parsePlan( 'Plan: nope\nPlan: free' ), {
+		plan: null,
+		invalid: 'nope',
+	} );
+	assert.deepEqual( parsePlan( 'Plan: free\nPlan: nope' ), {
+		plan: 'free',
+		invalid: null,
+	} );
+} );
+
+test( 'parsePlan cuts invalid text to 40 characters and removes control characters', () => {
+	const r = parsePlan(
+		`Plan: ::error::bo\u0007om\u001b[31m\u202e ${ 'x'.repeat( 100 ) }`
+	);
+	assert.equal( r.plan, null );
+	assert.ok( r.invalid.length <= 40, r.invalid );
+	assert.doesNotMatch(
+		r.invalid,
+		/[\u0000-\u0009\u000b-\u001f\u007f\u202e]/
+	);
+	assert.equal(
+		parsePlan( `Plan: ${ 'y'.repeat( 500 ) }` ).invalid.length,
+		40
+	);
+} );
+
+test( 'resolveTarget: a tag beats the Plan, the Plan beats the files, the files come last', () => {
+	const proFiles = [ 'plume-pro/includes/A.php' ];
+	const mixed = [ 'includes/A.php', 'plume-pro/includes/B.php' ];
+	assert.deepEqual( resolveTarget( 'free', proFiles, 'pro' ), {
+		target: 'free',
+		explicit: true,
+	} );
+	assert.deepEqual( resolveTarget( 'pro', null, 'internal' ), {
+		target: 'pro',
+		explicit: true,
+	} );
+	for ( const [ plan, target ] of [
+		[ 'free', 'free' ],
+		[ 'pro', 'pro' ],
+		[ 'both', 'both' ],
+		[ 'internal', 'none' ],
+	] ) {
+		// The files are ignored, even ones that would be ambiguous.
+		assert.deepEqual( resolveTarget( null, mixed, plan ), {
+			target,
+			explicit: false,
+		} );
+		assert.deepEqual( resolveTarget( null, proFiles, plan ), {
+			target,
+			explicit: false,
+		} );
+	}
+	assert.deepEqual( resolveTarget( null, proFiles, null ), {
+		target: 'pro',
+		explicit: false,
+	} );
+	assert.deepEqual( resolveTarget( null, mixed, null ), {
+		target: 'ambiguous',
+		explicit: false,
+	} );
+} );
+
+test( 'reaches: none (an internal PR) reaches neither page', () => {
+	assert.equal( reaches( 'none', 'free' ), false );
+	assert.equal( reaches( 'none', 'pro' ), false );
+} );
+
+test( 'titleReaches follows the Plan, and the files only without one', () => {
+	const noFiles = () => {
+		throw new Error( 'files must not be read when there is a Plan' );
+	};
+	for ( const [ plan, free, pro ] of [
+		[ 'free', true, false ],
+		[ 'pro', false, true ],
+		[ 'both', true, true ],
+		[ 'internal', false, false ],
+	] ) {
+		assert.equal( titleReaches( 'free', plan, noFiles ), free, plan );
+		assert.equal( titleReaches( 'pro', plan, noFiles ), pro, plan );
+	}
+	const files = ( list ) => () => list;
+	assert.equal(
+		titleReaches( 'pro', null, files( [ 'plume-pro/includes/A.php' ] ) ),
+		true
+	);
+	assert.equal(
+		titleReaches( 'free', null, files( [ 'plume-pro/includes/A.php' ] ) ),
+		false
+	);
+	assert.equal( titleReaches( 'free', null, files( null ) ), true );
+	assert.equal( titleReaches( 'pro', null, files( null ) ), false );
+	const mixed = files( [ 'includes/A.php', 'plume-pro/includes/B.php' ] );
+	assert.equal( titleReaches( 'free', null, mixed ), true );
+	assert.equal( titleReaches( 'pro', null, mixed ), false );
 } );
 
 test( 'safeFiles gives the files, and null with one warning per PR on an ApiError', () => {

@@ -61,12 +61,12 @@ final class PostSaver {
 	 * caller must pass both dates, because core publishes a scheduled post with no date at once.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string                                            $title      Post title, already sanitised.
-	 * @param string                                            $content    Content from content().
-	 * @param string                                            $status     Post status, already allowed.
-	 * @param string                                            $post_type  Post type, already allowed.
-	 * @param int                                               $author     User who becomes the author.
-	 * @param array<string, string>                             $post_dates `post_date` and `post_date_gmt`; used only when $status is `future`.
+	 * @param string                $title      Post title, already sanitised.
+	 * @param string                $content    Content from content().
+	 * @param string                $status     Post status, already allowed.
+	 * @param string                $post_type  Post type, already allowed.
+	 * @param int                   $author     User who becomes the author.
+	 * @param array<string, string> $post_dates `post_date` and `post_date_gmt`; used only when $status is `future`.
 	 * @return int|\WP_Error The new post ID, or exactly what wp_insert_post() returned on failure.
 	 */
 	public function insert( string $title, string $content, string $status, string $post_type, int $author, array $post_dates = [] ): int|\WP_Error {

@@ -141,6 +141,11 @@ class UsesOnlyManifestTest extends TestCase {
 			}
 			preg_match_all( '/\bHooks::([A-Z_]+)/', $source, $hooks );
 			foreach ( $hooks[1] as $hook ) {
+				// BACKGROUND_SKILLS is only used by skills guarded by the background.skills capability,
+				// so skip it when the released Plume AI predates that capability.
+				if ( 'BACKGROUND_SKILLS' === $hook && ! in_array( 'background.skills', $manifest['capabilities'], true ) ) {
+					continue;
+				}
 				$this->assertArrayHasKey( $hook, $manifest['php']['hooks'], "{$path} uses Hooks::{$hook}, which is not in the manifest." );
 			}
 		}

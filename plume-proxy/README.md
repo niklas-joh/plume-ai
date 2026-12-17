@@ -851,7 +851,7 @@ first. Then, for each handled event, it works out which sites to look at and re-
 - An install event names an install. A licence event names a licence, and the Worker finds that
   licence's installs in `freemius:license:{id}`, a JSON list of install ids written when a site
   links (a new install is one extra KV write; daily checks write nothing). The list keeps the
-  newest 50 installs. The first 3, newest first, are re-checked within the event itself. The rest
+  newest 50 installs. The first `MAX_INSTALLS_PER_EVENT`, newest first, are re-checked within the event itself. The rest
   go to that licence's queue (the `LICENCE_RECONCILE` Durable Object, see below).
 - Nothing in the event decides anything. Each install and licence is read again from Freemius (one
   licence read per event) and judged by the same code as the link route, so the two cannot disagree.
@@ -884,13 +884,12 @@ first. Then, for each handled event, it works out which sites to look at and re-
 **Licence queue.** A Workers Free invocation may make 50 subrequests (KV calls count) and one
 install can cost 11, so a licence of 20 sites cannot be re-checked in one event. The event checks
 the first 3 installs and hands the rest to `LicenceReconcileQueue`, one Durable Object per licence
-id, before it starts. An alarm then re-checks 3 rows at a time, about two seconds apart, so 20 sites
-finish in about 12 seconds. Each row is read from Freemius fresh, so repeats and overlap are safe.
+id, before it starts. An alarm then re-checks `ALARM_BATCH` rows at a time, about two seconds apart. Each row is read from Freemius fresh, so repeats and overlap are safe.
 A failing row backs off on its own (1, 2, 4, 8 minutes, then every 6 hours) and is never dropped
 because a check failed; only after 7 days is it removed, with a `gave_up` error log. Install ids and
 counts are all it stores or logs. The binding and the `v3` migration are in `wrangler.toml`
 (top level and `[env.dev]`) and apply with the normal deploy. To roll back, stop `reconcileEvent`
-calling the queue and set `MAX_INSTALLS_PER_EVENT` back to 6; keep the class export and never edit
+calling the queue and restore `MAX_INSTALLS_PER_EVENT` to its previous value; keep the class export and never edit
 an applied migration tag (removing the class needs a new migration with `deleted_classes`). A new
 event for a licence makes its parked rows due at once. A tier push that fails all its attempts is
 not retried, as on the inline path; the site's own daily link check picks the change up.

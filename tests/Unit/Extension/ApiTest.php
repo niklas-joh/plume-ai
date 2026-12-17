@@ -41,6 +41,7 @@ class ApiTest extends TestCase {
 		$this->assertTrue( Api::supports( 'licence.link' ) );
 		$this->assertTrue( Api::supports( 'registration.ensure' ) );
 		$this->assertTrue( Api::supports( 'tier.sync' ) );
+		$this->assertTrue( Api::supports( 'background.skills' ) );
 		$this->assertFalse( Api::supports( 'seo.snapshot' ) );
 		$this->assertFalse( Api::supports( '' ) );
 	}
@@ -83,5 +84,17 @@ class ApiTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'not_registered', $result->get_error_code() );
+	}
+
+	public function test_start_background_run_reports_an_unknown_skill(): void {
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => $value );
+		Functions\expect( 'as_enqueue_async_action' )->never();
+		Functions\expect( 'as_schedule_single_action' )->never();
+
+		$result = Api::start_background_run( 'no_such_skill', 1, 0 );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'unknown_skill', $result->get_error_code() );
 	}
 }

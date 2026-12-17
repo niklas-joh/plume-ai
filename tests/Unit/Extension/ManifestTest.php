@@ -12,6 +12,9 @@ namespace Plume\Tests\Unit\Extension;
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
 use Plume\Extension\Hooks;
+use Plume\Runs\RunContext;
+use Plume\Runs\StepHandler;
+use Plume\Runs\StepResult;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -49,7 +52,11 @@ class ManifestTest extends TestCase {
 		$params = [];
 		foreach ( $method->getParameters() as $param ) {
 			$type     = $param->hasType() ? (string) $param->getType() . ' ' : '';
-			$default  = $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '';
+			$default  = '';
+			if ( $param->isDefaultValueAvailable() ) {
+				$value   = $param->getDefaultValue();
+				$default = ' = ' . ( [] === $value ? '[]' : var_export( $value, true ) );
+			}
 			$params[] = $type . '$' . $param->getName() . $default;
 		}
 		$return = $method->hasReturnType() ? ': ' . (string) $method->getReturnType() : '';
@@ -65,6 +72,25 @@ class ManifestTest extends TestCase {
 		$methods = [];
 		foreach ( ( new ReflectionClass( Api::class ) )->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 			$methods[ $method->getName() ] = self::signature( $method );
+		}
+		ksort( $methods );
+		return $methods;
+	}
+
+	/**
+	 * Public methods a contract class lists, in the manifest's format.
+	 * A listed method that is missing or not public is left out, so the comparison fails.
+	 *
+	 * @param ReflectionClass $class   Class to describe.
+	 * @param string[]        $listed  Method names the manifest lists.
+	 * @return array<string, string>
+	 */
+	private static function contract_methods( ReflectionClass $class, array $listed ): array {
+		$methods = [];
+		foreach ( $listed as $name ) {
+			if ( $class->hasMethod( $name ) && $class->getMethod( $name )->isPublic() ) {
+				$methods[ $name ] = self::signature( $class->getMethod( $name ) );
+			}
 		}
 		ksort( $methods );
 		return $methods;
@@ -141,6 +167,49 @@ class ManifestTest extends TestCase {
 	}
 
 	/**
+	 * The classes an add-on implements or receives (background skills) are listed with their public
+	 * signatures, and the code must match. The filter that registers them is covered by test_hooks_match_the_manifest().
+	 */
+	public function test_contract_classes_match_the_manifest(): void {
+		$manifest = self::manifest();
+		$this->assertContains( 'background.skills', $manifest['capabilities'] );
+		$this->assertArrayHasKey( 'BACKGROUND_SKILLS', $manifest['php']['hooks'] );
+		$this->assertSame( 'plume_background_run_handlers', $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );
+		$this->assertSame( Hooks::BACKGROUND_SKILLS, $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );
+
+		$classes = $manifest['php']['contract_classes'] ?? [];
+		$this->assertEqualsCanonicalizing(
+			[ StepHandler::class, StepResult::class, RunContext::class ],
+			array_keys( $classes ),
+			'The background skill contract classes changed. Change the capability list too.'
+		);
+
+		foreach ( $classes as $name => $entry ) {
+			$this->assertTrue( class_exists( $name ) || interface_exists( $name ), "{$name} does not exist." );
+			$reflection = new ReflectionClass( $name );
+			$this->assertSame( $reflection->isInterface() ? 'interface' : 'class', $entry['kind'], "{$name} changed kind." );
+
+			$methods = $entry['methods'];
+			ksort( $methods );
+			$this->assertSame( $methods, self::contract_methods( $reflection, array_keys( $methods ) ), "{$name}: a listed method is missing or its signature differs from manifest.json." );
+
+			foreach ( $entry['constants'] as $constant ) {
+				$this->assertTrue( $reflection->hasConstant( $constant ), "{$name}::{$constant} is missing." );
+			}
+		}
+
+		// Every method of the handler interface is part of what an add-on must implement.
+		$interface = array_map( static fn( ReflectionMethod $m ): string => $m->getName(), ( new ReflectionClass( StepHandler::class ) )->getMethods() );
+		sort( $interface );
+		$this->assertSame( $interface, array_keys( $classes[ StepHandler::class ]['methods'] ), 'StepHandler gained or lost a method that the manifest does not list.' );
+
+		// A fourth kind of result would be one an add-on does not know how to handle.
+		$kinds = ( new ReflectionClass( StepResult::class ) )->getConstants();
+		ksort( $kinds );
+		$this->assertSame( [ 'DONE', 'FAIL', 'NEXT' ], array_keys( $kinds ) );
+	}
+
+	/**
 	 * Within one API major, nothing released may be removed or changed, and anything
 	 * added must come with a new capability so add-ons can test for it.
 	 */
@@ -171,8 +240,29 @@ class ManifestTest extends TestCase {
 			$this->assertSame( $hook, $current['php']['hooks'][ $constant ], "Hook {$constant} changed." );
 		}
 
+		$additions_to_existing = [];
+		foreach ( $released['php']['contract_classes'] ?? [] as $name => $entry ) {
+			$this->assertArrayHasKey( $name, $current['php']['contract_classes'] ?? [], "Contract class {$name} was removed." );
+			$now = $current['php']['contract_classes'][ $name ];
+			$this->assertSame( $entry['kind'], $now['kind'], "Contract class {$name} changed kind." );
+			foreach ( $entry['constants'] as $constant ) {
+				$this->assertContains( $constant, $now['constants'], "{$name}::{$constant} was removed." );
+			}
+			foreach ( $entry['methods'] as $method => $signature ) {
+				$this->assertSame( $signature, $now['methods'][ $method ] ?? null, "{$name}::{$method}() was removed or changed its signature." );
+			}
+			foreach ( array_keys( array_diff_key( $now['methods'], $entry['methods'] ) ) as $method ) {
+				$additions_to_existing[ "{$name}::{$method}" ] = true;
+			}
+			foreach ( array_diff( $now['constants'], $entry['constants'] ) as $constant ) {
+				$additions_to_existing[ "{$name}::{$constant}" ] = true;
+			}
+		}
+
 		$added = array_diff_key( $current['php']['methods'], $released['php']['methods'] )
-			+ array_diff_key( $current['php']['hooks'], $released['php']['hooks'] );
+			+ array_diff_key( $current['php']['hooks'], $released['php']['hooks'] )
+			+ array_diff_key( $current['php']['contract_classes'] ?? [], $released['php']['contract_classes'] ?? [] )
+			+ $additions_to_existing;
 		if ( [] !== $added ) {
 			$this->assertNotEmpty(
 				array_diff( $current['capabilities'], $released['capabilities'] ),

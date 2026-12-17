@@ -200,11 +200,12 @@ still running.**
 
 What runs on a draft. The fast checks run on every push, draft or not: PHPCS, PHPUnit (free and
 Pro), JS and CSS lint, the PR title, PHPStan, PHP Compat, the PHP integration tests, Semgrep, the
-dependency audit, the zip guard and the proxy tests. These skip while the PR is a draft and run
-once it is marked ready, then on every later push: `WP Plugin Check`, `Lighthouse`, `E2E` and the
+dependency audit, the zip guard, the proxy tests and `WP Plugin Check`, so its report can be read
+before the PR is marked ready. These skip while the PR is a draft and run
+once it is marked ready, then on every later push: `Lighthouse`, `E2E` and the
 screenshots. `Real Integration` also waits for ready. After that it runs on a push only while the PR has no passing run yet, and not after two red runs in a row. The Claude review and the auto-fix that follows it still start
-when the PR opens, draft or not, so the bot's fixes land before anyone reviews. Plugin Check and
-screenshot comments therefore appear only after the PR is ready. `Real Integration` spends real
+when the PR opens, draft or not, so the bot's fixes land before anyone reviews. The Plugin Check
+comment appears on the draft, and the screenshot comment only after the PR is ready. `Real Integration` spends real
 credits, so do not turn a PR back into a draft and mark it ready again unless you must: each
 `ready_for_review` runs it again. A run cancelled by an early push is made up on the next push, and a
 red one is tested again after the fix. A red slow check after ready needs a fix push, and that push runs the

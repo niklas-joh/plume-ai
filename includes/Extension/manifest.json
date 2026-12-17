@@ -1,6 +1,7 @@
 {
 	"api_major": 1,
 	"capabilities": [
+		"background.skills",
 		"licence.account",
 		"licence.link",
 		"registration.ensure",
@@ -16,10 +17,18 @@
 			"ensure_registered": "ensure_registered(): ?WP_Error",
 			"link_licence": "link_licence(string $install_id, string $license_id = ''): WP_Error|array",
 			"site_token": "site_token(): string",
+			"start_background_run": "start_background_run(string $skill, int $user_id, int $budget, int $delay = 0): WP_Error|int",
 			"supports": "supports(string $capability): bool",
 			"sync_tier": "sync_tier(): WP_Error|string"
 		},
 		"hooks": {
+			"BACKGROUND_SKILLS": {
+				"name": "plume_background_run_handlers",
+				"type": "filter",
+				"args": [
+					"array $handlers"
+				]
+			},
 			"LICENCE_ACCOUNT_URL": {
 				"name": "plume_licence_account_url",
 				"type": "filter",
@@ -33,6 +42,40 @@
 				"args": [
 					"string $version"
 				]
+			}
+		},
+		"contract_classes": {
+			"Plume\\Runs\\StepHandler": {
+				"kind": "interface",
+				"constants": [],
+				"methods": {
+					"capability": "capability(): string",
+					"step": "step(Plume\\Runs\\RunContext $context): Plume\\Runs\\StepResult"
+				}
+			},
+			"Plume\\Runs\\StepResult": {
+				"kind": "class",
+				"constants": [
+					"DONE",
+					"FAIL",
+					"NEXT"
+				],
+				"methods": {
+					"done": "done(string $summary, array $state = []): self",
+					"fail": "fail(string $code): self",
+					"next": "next(array $state): self"
+				}
+			},
+			"Plume\\Runs\\RunContext": {
+				"kind": "class",
+				"constants": [],
+				"methods": {
+					"call": "call(string $tool, array $args, string $summary = '', array $facts = []): array",
+					"charge": "charge(int $credits): int",
+					"remaining": "remaining(): int",
+					"state": "state(): array",
+					"taint": "taint(): void"
+				}
 			}
 		}
 	}

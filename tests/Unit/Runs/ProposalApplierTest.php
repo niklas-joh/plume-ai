@@ -79,6 +79,24 @@ class ProposalApplierTest extends TestCase {
 		);
 	}
 
+	public function test_meta_fields_sent_as_key_and_value_pairs_become_the_stored_map(): void {
+		$plan = $this->applier()->plan(
+			$this->proposal(
+				'plan_post',
+				[
+					'title'       => 'Hello',
+					'content'     => '# Body',
+					'meta_fields' => [
+						[ 'key' => '_price', 'value' => '9.99' ],
+						[ 'key' => 'sku', 'value' => 'ABC' ],
+					],
+				]
+			)
+		);
+
+		$this->assertSame( [ '_price' => '9.99', 'sku' => 'ABC' ], $plan['meta_fields'] );
+	}
+
 	public function test_a_status_outside_the_allowed_three_becomes_a_draft(): void {
 		foreach ( [ 'future', 'private', 'trash', '' ] as $status ) {
 			$plan = $this->applier()->plan( $this->proposal( 'plan_post', [ 'title' => 'T', 'content' => 'C', 'status' => $status ] ) );

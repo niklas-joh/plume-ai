@@ -410,9 +410,22 @@ final class ToolAbilities {
 							'description' => 'Post type (e.g. post, page, product). Must be in the site\'s allowed post types.',
 						],
 						'meta_fields' => [
-							'type'                 => 'object',
-							'description'          => 'Optional post meta key/value pairs to set (e.g. {"_price":"9.99","_sku":"ABC"}). String values only.',
-							'additionalProperties' => [ 'type' => 'string' ],
+							'type'        => 'array',
+							'description' => 'Optional post meta to set, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"},{"key":"_sku","value":"ABC"}]). Values are text.',
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'key'   => [
+										'type'        => 'string',
+										'description' => 'The meta key.',
+									],
+									'value' => [
+										'type'        => 'string',
+										'description' => 'The meta value, as text.',
+									],
+								],
+								'required'   => [ 'key', 'value' ],
+							],
 						],
 					],
 					'required'   => [ 'analysis', 'title', 'content' ],
@@ -460,9 +473,22 @@ final class ToolAbilities {
 							'description' => 'New publication status, if changing.',
 						],
 						'meta_fields' => [
-							'type'                 => 'object',
-							'description'          => 'Optional post meta key/value pairs to update (e.g. {"_price":"9.99"}). String values only.',
-							'additionalProperties' => [ 'type' => 'string' ],
+							'type'        => 'array',
+							'description' => 'Optional post meta to update, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"}]). Values are text.',
+							'items'       => [
+								'type'       => 'object',
+								'properties' => [
+									'key'   => [
+										'type'        => 'string',
+										'description' => 'The meta key.',
+									],
+									'value' => [
+										'type'        => 'string',
+										'description' => 'The meta value, as text.',
+									],
+								],
+								'required'   => [ 'key', 'value' ],
+							],
 						],
 					],
 					'required'   => [ 'analysis', 'post_id', 'changes' ],

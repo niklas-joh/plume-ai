@@ -5,6 +5,7 @@
 // streaming path (src/streaming.ts), so a streamed reply is parsed by exactly
 // the same code as a JSON one ("parity by construction").
 
+import { strictForms } from './strictSchema';
 import type {
 	Env,
 	NormalizedResponse,
@@ -195,10 +196,18 @@ export function isRegionRefusal( status: number, body: unknown ): boolean {
 // Anthropic caches everything up to and including the tool carrying cache_control
 // as a single prefix, so marking only the last tool covers the whole array.
 function toClaudeTools( tools: ToolParam[], stream: boolean ) {
+	// Strict tools get the strict form of their schema, so the API guarantees the
+	// arguments match. A tool outside the subset, or past Anthropic's limits, goes
+	// as before. The switch is decided upstream by withStrictTools(), which sets
+	// `strict: false` on every tool; a client's own value is never read as "on".
+	const strict = tools.some( ( t ) => t.strict === false )
+		? new Map< number, Record< string, unknown > >()
+		: strictForms( tools );
 	return tools.map( ( t, i ) => ( {
 		name: t.name,
 		description: t.description,
-		input_schema: t.parameters,
+		input_schema: strict.get( i ) ?? t.parameters,
+		...( strict.has( i ) ? { strict: true } : {} ),
 		...( stream && EAGER_STREAM_TOOLS.includes( t.name )
 			? { eager_input_streaming: true }
 			: {} ),

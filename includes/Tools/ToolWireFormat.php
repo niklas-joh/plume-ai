@@ -26,6 +26,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class ToolWireFormat {
 
 	/**
+	 * Tools that are made strict first when a request is near Anthropic's limits.
+	 *
+	 * Plume's own chat and plan tools. The same four as ClaudeProvider::EAGER_INPUT_TOOLS.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const PRIORITY_TOOLS = [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ];
+
+	/**
 	 * The JSON schema object for a tool's parameters.
 	 *
 	 * An empty `properties` list becomes an empty object so it encodes as `{}`, never `[]`.
@@ -45,19 +55,83 @@ final class ToolWireFormat {
 	/**
 	 * Format tools for the Anthropic Claude API.
 	 *
+	 * Each tool whose schema fits the strict subset is sent with `strict: true` and the strict
+	 * form of its schema (see StrictSchema), so the API guarantees the arguments match. A tool
+	 * outside the subset, or one that would break Anthropic's per request limits, is sent as
+	 * before. The filter `plume_strict_tools` turns this off for every tool.
+	 *
 	 * @since NEXT_VERSION
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function claude( array $tools ): array {
-		return array_map(
-			static fn( array $tool ): array => [
+		$tools  = array_values( $tools );
+		$strict = self::strict_forms( $tools );
+
+		$wire = [];
+		foreach ( $tools as $i => $tool ) {
+			$entry = [
 				'name'         => $tool['name'],
 				'description'  => $tool['description'] ?? '',
 				'input_schema' => self::schema( $tool['parameters'] ?? [] ),
-			],
-			array_values( $tools )
-		);
+			];
+			if ( isset( $strict[ $i ] ) ) {
+				$entry['input_schema'] = $strict[ $i ];
+				$entry['strict']       = true;
+			}
+			$wire[] = $entry;
+		}
+		return $wire;
+	}
+
+	/**
+	 * The strict schema for each tool that gets one, keyed by its position in the list.
+	 *
+	 * Tools are taken in priority order, so a Pro or third party tool can never push a chat
+	 * tool out of strict mode when a limit is reached. The order of the sent list is unchanged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $tools Canonical tools.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function strict_forms( array $tools ): array {
+		/**
+		 * Filters whether Claude tool definitions are sent with `strict: true`.
+		 *
+		 * On by default. Return false to send the tools as plain definitions, which is the
+		 * kill switch if a provider change makes strict schemas fail.
+		 *
+		 * @since NEXT_VERSION
+		 * @param bool $enabled Whether to send strict tool definitions.
+		 */
+		if ( true !== \apply_filters( 'plume_strict_tools', true ) ) {
+			return [];
+		}
+
+		$priority = [];
+		$rest     = [];
+		foreach ( $tools as $i => $tool ) {
+			if ( in_array( $tool['name'] ?? '', self::PRIORITY_TOOLS, true ) ) {
+				$priority[] = $i;
+			} else {
+				$rest[] = $i;
+			}
+		}
+
+		$forms    = [];
+		$optional = 0;
+		foreach ( array_merge( $priority, $rest ) as $i ) {
+			if ( count( $forms ) >= StrictSchema::MAX_TOOLS ) {
+				break;
+			}
+			$derived = StrictSchema::derive( self::schema( $tools[ $i ]['parameters'] ?? [] ) );
+			if ( null === $derived || $optional + $derived['optional'] > StrictSchema::MAX_OPTIONAL ) {
+				continue;
+			}
+			$optional   += $derived['optional'];
+			$forms[ $i ] = $derived['schema'];
+		}
+		return $forms;
 	}
 
 	/**

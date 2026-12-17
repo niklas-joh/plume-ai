@@ -272,6 +272,22 @@ export function sanitiseForceToolChoice( value: unknown ): boolean {
 }
 
 /**
+ * Normalise a KV `strict_tools` value.
+ *
+ * Strict tool definitions are on by default, so the owner has nothing to switch
+ * on. An absent key or exactly `true` leaves them on. Anything else (`false`,
+ * but also a string, a number or `null`) turns them off, so a mistyped kill
+ * switch fails closed and the managed route reverts to plain tool definitions.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value Raw `strict_tools` value from KV.
+ * @return {boolean} True if tools may be sent with `strict: true`.
+ */
+export function sanitiseStrictTools( value: unknown ): boolean {
+	return value === undefined || value === true;
+}
+
+/**
  * Normalise a KV `tool_choice_models` value: only an array of non-empty strings
  * is accepted, anything else gives the compiled default.
  *
@@ -303,6 +319,7 @@ export function sanitiseToolChoiceModels( value: unknown ): string[] {
  */
 async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 	let forceToolChoice = true;
+	let strictTools = true;
 	try {
 		const raw = await env.USAGE_KV.get( 'config:models' );
 		if ( raw ) {
@@ -328,6 +345,7 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 				forceToolChoice: sanitiseForceToolChoice(
 					parsed.force_tool_choice
 				),
+				strictTools: sanitiseStrictTools( parsed.strict_tools ),
 				toolChoiceModels: sanitiseToolChoiceModels(
 					parsed.tool_choice_models
 				),
@@ -337,12 +355,14 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 		// Corrupt or unreadable KV entry: fall through to defaults, but never leave
 		// forced tool choice on, since the entry may be a kill switch with a typo.
 		forceToolChoice = false;
+		strictTools = false;
 	}
 	return {
 		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders: sanitiseEnabledProviders( undefined ),
 		forceToolChoice,
+		strictTools,
 		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }
@@ -439,6 +459,35 @@ export function withToolChoice(
 		body.tools.length > 0 &&
 		cfg.toolChoiceModels.includes( model );
 	return allowed ? { ...rest, tool_choice: 'any' } : rest;
+}
+
+/**
+ * Copy of the request with every tool's `strict` flag decided by config alone.
+ *
+ * When the `strict_tools` switch is on (the default) any `strict` a client sent
+ * is removed and the Claude builder decides per tool. When it is off, every tool
+ * is marked `strict: false`, which the builder reads as "send plain definitions".
+ * The input is not changed.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest}        body Request about to go upstream.
+ * @param {ResolvedModelConfig} cfg  Resolved model config.
+ * @return {ProxyRequest} Request with `strict` decided.
+ */
+export function withStrictTools(
+	body: ProxyRequest,
+	cfg: ResolvedModelConfig
+): ProxyRequest {
+	if ( ! Array.isArray( body.tools ) || body.tools.length === 0 ) {
+		return body;
+	}
+	return {
+		...body,
+		tools: body.tools.map( ( tool ) => {
+			const { strict: _client, ...rest } = tool;
+			return cfg.strictTools ? rest : { ...rest, strict: false };
+		} ),
+	};
 }
 
 /**
@@ -1317,6 +1366,7 @@ async function prepareChat(
 	// model are both known. The request builders only map this field, so they can
 	// never forward one the plugin sent while the switch is off.
 	upstreamBody = withToolChoice( upstreamBody, cfg, route.model );
+	upstreamBody = withStrictTools( upstreamBody, cfg );
 
 	// The gate is last: nothing after it can fail, and nothing before it marks
 	// anything in flight. The month is read here, once, and travels with the call.

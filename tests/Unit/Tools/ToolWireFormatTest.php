@@ -153,10 +153,114 @@ class ToolWireFormatTest extends TestCase {
 	// Formatters
 	// -------------------------------------------------------------------------
 
+	/**
+	 * Switch the strict tool definitions off, as a site owner can with the `plume_strict_tools` filter.
+	 */
+	private function strict_tools_off(): void {
+		Functions\when( 'apply_filters' )->alias( static fn( string $tag, $value ) => 'plume_strict_tools' === $tag ? false : $value );
+	}
+
 	/** @dataProvider tool_sets */
-	public function test_claude_format_matches_the_previous_wire_shape( string $which ): void {
+	public function test_claude_format_matches_the_previous_wire_shape_with_strict_off( string $which ): void {
+		$this->strict_tools_off();
 		$canonical = $this->canonical( $which );
 		$this->same_json( $this->legacy_claude( $canonical ), ToolWireFormat::claude( $canonical ) );
+	}
+
+	/**
+	 * Every key anywhere in a value.
+	 *
+	 * @param mixed $value Decoded JSON.
+	 * @return string[]
+	 */
+	private function all_keys( $value ): array {
+		$keys = [];
+		foreach ( (array) $value as $key => $inner ) {
+			$keys[] = (string) $key;
+			if ( is_array( $inner ) || is_object( $inner ) ) {
+				$keys = array_merge( $keys, $this->all_keys( $inner ) );
+			}
+		}
+		return $keys;
+	}
+
+	public function test_every_tool_plume_offers_is_sent_to_claude_as_strict(): void {
+		$canonical = $this->canonical( 'full' );
+		$wire      = json_decode( json_encode( ToolWireFormat::claude( $canonical ) ), true );
+
+		$this->assertCount( count( $canonical ), $wire );
+		foreach ( $wire as $i => $tool ) {
+			$this->assertTrue( $tool['strict'] ?? false, $tool['name'] . ' is strict' );
+			$this->assertSame( $canonical[ $i ]['name'], $tool['name'] );
+			$this->assertSame( $canonical[ $i ]['description'], $tool['description'] );
+			$this->assertFalse( $tool['input_schema']['additionalProperties'], $tool['name'] . ' is closed' );
+
+			$keys = $this->all_keys( $tool['input_schema'] );
+			foreach ( [ 'minimum', 'maximum', 'default', 'minItems', 'maxItems', 'oneOf', 'anyOf' ] as $keyword ) {
+				$this->assertNotContains( $keyword, $keys, $tool['name'] . ' carries no ' . $keyword );
+			}
+		}
+	}
+
+	public function test_a_strict_object_is_closed_at_every_depth(): void {
+		$wire = json_decode( json_encode( ToolWireFormat::claude( $this->canonical( 'full' ) ) ), true );
+		$plan = array_values( array_filter( $wire, static fn( array $t ): bool => 'plan_post' === $t['name'] ) )[0];
+
+		$this->assertFalse( $plan['input_schema']['properties']['meta_fields']['items']['additionalProperties'] );
+		$this->assertSame( [ 'key', 'value' ], $plan['input_schema']['properties']['meta_fields']['items']['required'] );
+	}
+
+	public function test_the_range_and_default_of_an_argument_move_into_its_description(): void {
+		$wire  = json_decode( json_encode( ToolWireFormat::claude( $this->canonical( 'full' ) ) ), true );
+		$posts = array_values( array_filter( $wire, static fn( array $t ): bool => 'get_recent_posts' === $t['name'] ) )[0];
+
+		$this->assertStringContainsString( '(1–20)', $posts['input_schema']['properties']['count']['description'] );
+		$this->assertStringContainsString( 'Defaults to 5.', $posts['input_schema']['properties']['count']['description'] );
+	}
+
+	public function test_the_canonical_schema_keeps_its_ranges_for_the_gate(): void {
+		$canonical = $this->canonical( 'full' );
+		ToolWireFormat::claude( $canonical );
+		$posts = array_values( array_filter( $canonical, static fn( array $t ): bool => 'get_recent_posts' === $t['name'] ) )[0];
+
+		$this->assertSame( 20, $posts['parameters']['properties']['count']['maximum'] );
+	}
+
+	public function test_the_filter_turns_strict_off_for_every_tool(): void {
+		$this->strict_tools_off();
+		$wire = json_decode( json_encode( ToolWireFormat::claude( $this->canonical( 'full' ) ) ), true );
+
+		foreach ( $wire as $tool ) {
+			$this->assertArrayNotHasKey( 'strict', $tool );
+			$this->assertArrayNotHasKey( 'additionalProperties', $tool['input_schema'] );
+		}
+	}
+
+	public function test_a_tool_outside_the_strict_subset_is_sent_plain_beside_strict_ones(): void {
+		$open = [
+			'name'        => 'open_map',
+			'description' => 'Takes any keys.',
+			'parameters'  => [ 'properties' => [ 'map' => [ 'type' => 'object', 'additionalProperties' => [ 'type' => 'string' ] ] ], 'required' => [] ],
+		];
+		$wire = ToolWireFormat::claude( array_merge( $this->canonical( 'one' ), [ $open ] ) );
+
+		$this->assertTrue( $wire[0]['strict'] );
+		$this->assertArrayNotHasKey( 'strict', $wire[1] );
+		$this->assertSame( [ 'type' => 'object', 'additionalProperties' => [ 'type' => 'string' ] ], json_decode( json_encode( $wire[1]['input_schema']['properties']['map'] ), true ) );
+	}
+
+	public function test_strict_tool_definitions_keep_eager_input_streaming_on_the_same_four_tools(): void {
+		$provider = new ClaudeProvider( 'sk-ant-test' );
+		$method   = new \ReflectionMethod( $provider, 'build_body' );
+		$request  = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ], tools: $this->canonical( 'full' ) );
+
+		$body   = json_decode( json_encode( $method->invoke( $provider, $request, true ) ), true );
+		$eager  = array_column( array_filter( $body['tools'], static fn( array $t ): bool => ! empty( $t['eager_input_streaming'] ) ), 'name' );
+		$strict = array_column( array_filter( $body['tools'], static fn( array $t ): bool => ! empty( $t['strict'] ) ), 'name' );
+
+		sort( $eager );
+		$this->assertSame( [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ], $eager );
+		$this->assertSame( array_column( $body['tools'], 'name' ), $strict, 'Every tool is strict as well.' );
 	}
 
 	/** @dataProvider tool_sets */
@@ -217,7 +321,8 @@ class ToolWireFormatTest extends TestCase {
 	// -------------------------------------------------------------------------
 
 	/** @dataProvider tool_sets */
-	public function test_claude_own_key_body_matches_the_previous_body( string $which ): void {
+	public function test_claude_own_key_body_matches_the_previous_body_with_strict_off( string $which ): void {
+		$this->strict_tools_off();
 		$canonical = $this->canonical( $which );
 		$provider  = new ClaudeProvider( 'sk-ant-test' );
 		$method    = new \ReflectionMethod( $provider, 'build_body' );

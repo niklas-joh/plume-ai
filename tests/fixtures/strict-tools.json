@@ -1,0 +1,850 @@
+{
+	"comment": "Shared by tests/Unit/Tools/StrictSchemaTest.php and plume-proxy/test/strict-schema.test.ts. A case has `expected` (the strict schema per tool, null for a tool that stays plain) or `strict_indexes` (which tools become strict).",
+	"cases": [
+		{
+			"name": "plan tool: pairs, enum, stripped numeric and default keywords",
+			"tools": [
+				{
+					"name": "plan_post",
+					"parameters": {
+						"type": "object",
+						"properties": {
+							"analysis": {
+								"type": "string",
+								"description": "Why."
+							},
+							"status": {
+								"type": "string",
+								"enum": [
+									"draft",
+									"publish"
+								],
+								"description": "Status.",
+								"default": "draft"
+							},
+							"count": {
+								"type": "integer",
+								"description": "How many.",
+								"minimum": 1,
+								"maximum": 20,
+								"default": 5
+							},
+							"meta_fields": {
+								"type": "array",
+								"description": "Meta pairs.",
+								"items": {
+									"type": "object",
+									"properties": {
+										"key": {
+											"type": "string",
+											"description": "k"
+										},
+										"value": {
+											"type": "string",
+											"description": "v"
+										}
+									},
+									"required": [
+										"key",
+										"value"
+									]
+								}
+							}
+						},
+						"required": [
+							"analysis"
+						]
+					}
+				}
+			],
+			"expected": [
+				{
+					"type": "object",
+					"properties": {
+						"analysis": {
+							"type": "string",
+							"description": "Why."
+						},
+						"status": {
+							"type": "string",
+							"enum": [
+								"draft",
+								"publish"
+							],
+							"description": "Status. Defaults to draft."
+						},
+						"count": {
+							"type": "integer",
+							"description": "How many. Defaults to 5."
+						},
+						"meta_fields": {
+							"type": "array",
+							"description": "Meta pairs.",
+							"items": {
+								"type": "object",
+								"properties": {
+									"key": {
+										"type": "string",
+										"description": "k"
+									},
+									"value": {
+										"type": "string",
+										"description": "v"
+									}
+								},
+								"required": [
+									"key",
+									"value"
+								],
+								"additionalProperties": false
+							}
+						}
+					},
+					"required": [
+						"analysis"
+					],
+					"additionalProperties": false
+				}
+			]
+		},
+		{
+			"name": "a tool with no parameters is strict with empty properties",
+			"tools": [
+				{
+					"name": "get_site_info",
+					"parameters": {
+						"properties": [],
+						"required": []
+					}
+				}
+			],
+			"expected": [
+				{
+					"type": "object",
+					"properties": {},
+					"required": [],
+					"additionalProperties": false
+				}
+			]
+		},
+		{
+			"name": "open map, unknown keyword, type array, missing type: tool stays plain",
+			"tools": [
+				{
+					"name": "open_map",
+					"parameters": {
+						"properties": {
+							"m": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string"
+								}
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "one_of",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string",
+								"pattern": "^a"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "union",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "no_type",
+					"parameters": {
+						"properties": {
+							"x": {
+								"description": "anything"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "any_of",
+					"parameters": {
+						"properties": {
+							"x": {
+								"anyOf": [
+									{
+										"type": "string"
+									},
+									{
+										"type": "integer"
+									}
+								]
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "array_no_items",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "array"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "fine",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "boolean",
+								"description": "Flag."
+							}
+						},
+						"required": [
+							"x"
+						]
+					}
+				}
+			],
+			"expected": [
+				null,
+				null,
+				null,
+				null,
+				null,
+				null,
+				{
+					"type": "object",
+					"properties": {
+						"x": {
+							"type": "boolean",
+							"description": "Flag."
+						}
+					},
+					"required": [
+						"x"
+					],
+					"additionalProperties": false
+				}
+			]
+		},
+		{
+			"name": "nested objects are closed at every depth and unknown required names are dropped",
+			"tools": [
+				{
+					"name": "nested",
+					"parameters": {
+						"properties": {
+							"a": {
+								"type": "object",
+								"properties": {
+									"b": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"b",
+									"zzz"
+								]
+							}
+						},
+						"required": [
+							"a",
+							"ghost"
+						]
+					}
+				}
+			],
+			"expected": [
+				{
+					"type": "object",
+					"properties": {
+						"a": {
+							"type": "object",
+							"properties": {
+								"b": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"b"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"a"
+					],
+					"additionalProperties": false
+				}
+			]
+		},
+		{
+			"name": "twenty-one tools: the twenty first priority tool is strict and the last plain tool is not",
+			"tools": [
+				{
+					"name": "t0",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t1",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t2",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t3",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t4",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t5",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t6",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t7",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t8",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t9",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t10",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t11",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t12",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t13",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t14",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t15",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t16",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t17",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t18",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "t19",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "plan_post",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				}
+			],
+			"strict_indexes": [
+				0,
+				1,
+				2,
+				3,
+				4,
+				5,
+				6,
+				7,
+				8,
+				9,
+				10,
+				11,
+				12,
+				13,
+				14,
+				15,
+				16,
+				17,
+				18,
+				20
+			]
+		},
+		{
+			"name": "optional parameter limit is 24 across strict tools, priority tools first",
+			"tools": [
+				{
+					"name": "a",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							},
+							"p5": {
+								"type": "string"
+							},
+							"p6": {
+								"type": "string"
+							},
+							"p7": {
+								"type": "string"
+							},
+							"p8": {
+								"type": "string"
+							},
+							"p9": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "b",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							},
+							"p5": {
+								"type": "string"
+							},
+							"p6": {
+								"type": "string"
+							},
+							"p7": {
+								"type": "string"
+							},
+							"p8": {
+								"type": "string"
+							},
+							"p9": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "c",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							},
+							"p5": {
+								"type": "string"
+							},
+							"p6": {
+								"type": "string"
+							},
+							"p7": {
+								"type": "string"
+							},
+							"p8": {
+								"type": "string"
+							},
+							"p9": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "chat_response",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							},
+							"p5": {
+								"type": "string"
+							},
+							"p6": {
+								"type": "string"
+							},
+							"p7": {
+								"type": "string"
+							},
+							"p8": {
+								"type": "string"
+							},
+							"p9": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				}
+			],
+			"strict_indexes": [
+				0,
+				3
+			]
+		},
+		{
+			"name": "a later small tool still fits under the optional limit",
+			"tools": [
+				{
+					"name": "a",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							},
+							"p5": {
+								"type": "string"
+							},
+							"p6": {
+								"type": "string"
+							},
+							"p7": {
+								"type": "string"
+							},
+							"p8": {
+								"type": "string"
+							},
+							"p9": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "b",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							},
+							"p5": {
+								"type": "string"
+							},
+							"p6": {
+								"type": "string"
+							},
+							"p7": {
+								"type": "string"
+							},
+							"p8": {
+								"type": "string"
+							},
+							"p9": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "small",
+					"parameters": {
+						"properties": {
+							"x": {
+								"type": "string"
+							},
+							"y": {
+								"type": "string"
+							},
+							"z": {
+								"type": "string"
+							},
+							"w": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				},
+				{
+					"name": "big",
+					"parameters": {
+						"properties": {
+							"p0": {
+								"type": "string"
+							},
+							"p1": {
+								"type": "string"
+							},
+							"p2": {
+								"type": "string"
+							},
+							"p3": {
+								"type": "string"
+							},
+							"p4": {
+								"type": "string"
+							}
+						},
+						"required": []
+					}
+				}
+			],
+			"strict_indexes": [
+				0,
+				1,
+				2
+			]
+		}
+	]
+}

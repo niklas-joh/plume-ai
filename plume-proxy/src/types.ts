@@ -185,6 +185,11 @@ export interface ToolParam {
 		properties: Record< string, unknown >;
 		required?: string[];
 	};
+	/**
+	 * Set to `false` by the Worker, from config only, when strict tool use is
+	 * switched off. A value the client sends never turns strict on.
+	 */
+	strict?: boolean;
 }
 
 /**
@@ -340,6 +345,14 @@ export interface ModelConfig {
 	 */
 	force_tool_choice?: boolean;
 	/**
+	 * Kill switch for strict tool definitions on the managed Claude route. On by
+	 * default: absent or exactly `true` leaves it on, and any other value
+	 * (`false` included) turns it off.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	strict_tools?: boolean;
+	/**
 	 * Models allowed to receive a forced tool choice. Absent or not an array
 	 * gives the compiled default (DEFAULT_TOOL_CHOICE_MODELS in index.ts).
 	 *
@@ -361,6 +374,8 @@ export interface ResolvedModelConfig {
 	enabledProviders: Provider[];
 	/** Whether forced tool choice may be sent upstream at all; on unless KV turns it off. */
 	forceToolChoice: boolean;
+	/** Whether Claude tool definitions are sent with `strict: true`; on unless KV turns it off. */
+	strictTools: boolean;
 	/** Models that may receive a forced tool choice when the switch is on. */
 	toolChoiceModels: string[];
 }

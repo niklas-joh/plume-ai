@@ -21,6 +21,7 @@ export function makeCfg(
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders,
 		forceToolChoice: true,
+		strictTools: true,
 		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }

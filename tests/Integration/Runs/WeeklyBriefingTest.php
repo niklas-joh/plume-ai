@@ -478,7 +478,7 @@ class WeeklyBriefingTest extends IntegrationTestCase {
 
 		$refused = rest_do_request( $on );
 		$this->assertSame( 422, $refused->get_status() );
-		$this->assertSame( WeeklyBriefing::lane_unavailable_message(), $refused->get_data()['message'] ?? $refused->get_data()['error'] ?? '' );
+		$this->assertSame( WeeklyBriefing::lane_off_message(), $refused->get_data()['message'] );
 
 		$this->lane_on();
 		$accepted = rest_do_request( $on );

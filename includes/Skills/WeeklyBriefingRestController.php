@@ -121,7 +121,9 @@ final class WeeklyBriefingRestController {
 
 		$route = ( new WeeklyBriefing() )->resolve();
 		if ( null === $route['provider'] ) {
-			return self::error_response( $route['skip'], 'weekly_briefing_no_provider', 422 );
+			// Nothing runs when the switch is refused, so the sentence must not say a week was skipped.
+			$message = WeeklyBriefing::lane_unavailable_message() === $route['skip'] ? WeeklyBriefing::lane_off_message() : $route['skip'];
+			return self::error_response( $message, 'weekly_briefing_no_provider', 422 );
 		}
 
 		$enabled = $schedule->enable( \get_current_user_id() );

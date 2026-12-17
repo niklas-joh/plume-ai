@@ -207,7 +207,7 @@ class WeeklyBriefingTest extends TestCase {
 	}
 
 	public function test_the_sentences_make_no_promise_about_credits_and_use_no_dashes_or_figures(): void {
-		foreach ( [ WeeklyBriefing::no_provider_message(), WeeklyBriefing::lane_unavailable_message() ] as $message ) {
+		foreach ( [ WeeklyBriefing::no_provider_message(), WeeklyBriefing::lane_unavailable_message(), WeeklyBriefing::lane_off_message() ] as $message ) {
 			$this->assertStringNotContainsString( 'not used for background work yet', $message );
 			$this->assertStringNotContainsString( "\u{2014}", $message );
 			$this->assertStringNotContainsString( "\u{2013}", $message );

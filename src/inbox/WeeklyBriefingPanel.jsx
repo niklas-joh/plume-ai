@@ -76,7 +76,7 @@ export default function WeeklyBriefingPanel( { initial } ) {
 							'plume'
 						)
 					: __(
-							'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to your AI provider, then the title it chose to write the post. That is two requests a week, billed to your own provider account, and "Run it now" makes the same two.',
+							'Each week Plume sends your category names, the titles of your recent public posts and your writing voice settings to your AI provider, then the title it chose to write the post. That is two requests a week, billed to your own provider account, and "Run it now" makes the same two. If your site has no provider of its own when it runs, the Plume service writes it instead, from a small monthly allowance for background work.',
 							'plume'
 						) }
 			</p>

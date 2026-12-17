@@ -123,7 +123,7 @@ describe( 'WeeklyBriefingPanel', () => {
 		expect( container.textContent ).toContain(
 			'billed to your own provider account'
 		);
-		expect( container.textContent ).not.toContain( 'monthly allowance' );
+		expect( container.textContent ).not.toContain( 'paid from a small monthly allowance' );
 	} );
 
 	it( 'shows why it was switched off', async () => {

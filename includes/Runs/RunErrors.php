@@ -42,7 +42,7 @@ final class RunErrors {
 				\__( 'Nothing was applied to your site. Try again, and check that your site\'s database is working.', 'plume' )
 			),
 			'budget_reached'    => self::pair(
-				\__( 'It used up its credit limit and stopped.', 'plume' ),
+				\__( 'It used up its limit and stopped.', 'plume' ),
 				\__( 'Anything it prepared is under Needs your review.', 'plume' )
 			),
 			'step_limit'        => self::pair(
@@ -111,7 +111,7 @@ final class RunErrors {
 			),
 			'background_budget_exhausted' => self::pair(
 				\__( 'Plume\'s monthly allowance for background work is used up.', 'plume' ),
-				\__( 'It starts again at the beginning of next month. Your own credits for chat and writing are untouched, and the briefing keeps trying each week.', 'plume' )
+				\__( 'It starts again at the beginning of next month. Your Plume credits for chat and writing are untouched, and the briefing keeps trying each week.', 'plume' )
 			),
 			'background_run_limit'        => self::pair(
 				\__( 'This run used up its limit and stopped.', 'plume' ),

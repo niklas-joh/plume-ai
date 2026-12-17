@@ -249,6 +249,16 @@ final class WeeklyBriefing implements StepHandler {
 	}
 
 	/**
+	 * The sentence shown when someone tries to switch the briefing on and Plume's included service cannot do it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function lane_off_message(): string {
+		return \__( 'Plume\'s included service cannot do background work on this site right now, so the weekly briefing stays off. You can also add an AI key of your own or connect a provider in WordPress.', 'plume' );
+	}
+
+	/**
 	 * Step one: count, queue next Monday, and decide whether to go on.
 	 *
 	 * @since NEXT_VERSION
@@ -323,13 +333,14 @@ final class WeeklyBriefing implements StepHandler {
 		}
 
 		if ( $result['credits'] > 0 ) {
-			$context->charge( $result['credits'] );
 			if ( ! $route['managed'] ) {
-				// Spent on a route that was meant to cost Plume nothing. Stop before the dearer call.
+				// Reported on a route that was meant to cost Plume nothing. It is not counted against Plume's
+				// allowance, because it was not taken from it. Stop before the dearer call.
 				( $this->schedule ??= new WeeklyBriefingSchedule() )->stop_after_charge( $context->run_id() );
 				return StepResult::fail( 'unexpected_charge' );
 			}
 			// On Plume's included service a charge is the normal case. The run's limit and the Worker's allowance cap it.
+			$context->charge( $result['credits'] );
 		}
 		if ( [] === $result['ideas'] ) {
 			return StepResult::fail( 'idea_unreadable' );
@@ -397,7 +408,7 @@ final class WeeklyBriefing implements StepHandler {
 		// service it is the normal case and is only counted.
 		$charged    = $response->credits_charged;
 		$unexpected = $charged > 0 && ! $route['managed'];
-		if ( $charged > 0 ) {
+		if ( $charged > 0 && $route['managed'] ) {
 			$context->charge( $charged );
 		}
 		if ( $unexpected ) {

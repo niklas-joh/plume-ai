@@ -85,6 +85,13 @@ final class PlanMyWeek implements StepHandler {
 	public const LOCK_LIFETIME = 1500;
 
 	/**
+	 * Length of the random token used to identify a lock.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LOCK_TOKEN_LENGTH = 12;
+
+	/**
 	 * Transient: set by the "Plan now" button just before it starts a run, so that run is known to be a
 	 * person's own and is not retried or held back by a pause.
 	 *
@@ -191,7 +198,7 @@ final class PlanMyWeek implements StepHandler {
 		if ( ! $this->is_licensed() ) {
 			return StepResult::done( __( 'Your Plume Pro licence is not active, so no posts were planned.', 'plume-pro' ) );
 		}
-		$token = wp_generate_password( 12, false );
+		$token = wp_generate_password( self::LOCK_TOKEN_LENGTH, false );
 		if ( ! self::take_lock( $token ) ) {
 			return StepResult::done( __( 'Another planning run is already going, so this one stopped.', 'plume-pro' ) );
 		}
@@ -222,7 +229,8 @@ final class PlanMyWeek implements StepHandler {
 	 */
 	private function ideas( RunContext $context, array $state ): StepResult {
 		$token  = (string) ( $state['token'] ?? '' );
-		$result = $context->ideas( array_map( 'strval', (array) ( $state['days'] ?? [] ) ) );
+		$wanted = array_map( 'strval', (array) ( $state['days'] ?? [] ) );
+		$result = $context->ideas( $wanted );
 
 		if ( isset( $result['error'] ) ) {
 			return $this->stopped( $state, 0, 0, (string) $result['error'], (string) ( $result['message'] ?? '' ) );
@@ -230,17 +238,16 @@ final class PlanMyWeek implements StepHandler {
 
 		// The days are the calendar's. An idea for a day that was not asked for, or a second idea for a day, is dropped, so a
 		// run never writes more posts than it asked for and never dates one on a day that was not free.
-		$wanted = array_map( 'strval', (array) ( $state['days'] ?? [] ) );
-		$ideas  = [];
+		$ideas = [];
 		foreach ( (array) ( $result['ideas'] ?? [] ) as $idea ) {
-			$day = (string) $idea['day'];
+			$day = (string) ( $idea['day'] ?? '' );
 			if ( ! in_array( $day, $wanted, true ) || isset( $ideas[ $day ] ) ) {
 				continue;
 			}
 			$ideas[ $day ] = [
 				'day'    => $day,
-				'title'  => (string) $idea['title'],
-				'reason' => (string) $idea['reason'],
+				'title'  => (string) ( $idea['title'] ?? '' ),
+				'reason' => (string) ( $idea['reason'] ?? '' ),
 			];
 		}
 		$ideas = array_values( $ideas );
@@ -420,7 +427,7 @@ final class PlanMyWeek implements StepHandler {
 	 * @return StepResult
 	 */
 	private function finish( string $token, string $summary ): StepResult {
-		if ( '' !== $token && 0 === strpos( (string) get_option( self::LOCK, '' ), $token . ':' ) ) {
+		if ( '' !== $token && str_starts_with( (string) get_option( self::LOCK, '' ), $token . ':' ) ) {
 			delete_option( self::LOCK );
 		}
 

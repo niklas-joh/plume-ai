@@ -63,11 +63,11 @@ describe( 'columns contract', () => {
 		expect( bySlot( EVENTS.slots ) ).toEqual( expected( 'install_id', EVENT_BLOB, EVENT_DOUBLE ) );
 	} );
 
-	it( 'appends the surface, upstream_error_type and country slots after the doubles, in that order', () => {
+	it( 'appends the upstream_error_type, country and lane slots after the doubles, in that order', () => {
 		expect( PROXY_REQUESTS.slots.slice( -3 ) ).toEqual( [
-			{ name: 'surface', slot: 'blob10', type: 'STRING' },
 			{ name: 'upstream_error_type', slot: 'blob11', type: 'STRING' },
 			{ name: 'country', slot: 'blob12', type: 'STRING' },
+			{ name: 'lane', slot: 'blob13', type: 'STRING' },
 		] );
 	} );
 
@@ -90,7 +90,7 @@ describe( 'columns contract', () => {
 			'site_key', 'event', 'feature', 'provider', 'model', 'tier', 'outcome', 'error_code', 'site_ref',
 			'requested_provider', 'http_status', 'latency_ms', 'upstream_ms', 'credits_charged', 'credits_used_after',
 			'credit_limit', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'tool_calls', 'is_new',
-			'surface', 'upstream_error_type', 'country',
+			'surface', 'upstream_error_type', 'country', 'lane',
 		] );
 		expect( bigQuerySchema( EVENTS ).map( ( f ) => f.name ) ).toEqual( [
 			'received_at', 'received_date', '_sample_interval', 'loaded_at',

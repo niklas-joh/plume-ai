@@ -36,6 +36,12 @@ describe( 'toBigQueryRow', () => {
 		expect( row.surface ).toBe( 'editor_chat' );
 	} );
 
+	it( 'carries the lane: NULL for an interactive row, background for the lane', () => {
+		expect( toBigQueryRow( PROXY_REQUESTS, metrics[ 0 ], ctx() ).lane ).toBeNull();
+		const row = toBigQueryRow( PROXY_REQUESTS, { ...metrics[ 0 ], blob13: 'background' }, ctx() );
+		expect( row.lane ).toBe( 'background' );
+	} );
+
 	it( 'turns empty strings into NULL', () => {
 		const row = toBigQueryRow( PROXY_REQUESTS, metrics[ 1 ], ctx() );
 		expect( row.site_key ).toBeNull();

@@ -140,12 +140,29 @@ describe( 'data point builders', () => {
 		expect( BLOB.SURFACE ).toBe( 9 );
 		expect( BLOB.UPSTREAM_ERROR_TYPE ).toBe( 10 );
 		expect( BLOB.COUNTRY ).toBe( 11 );
-		expect( dp.blobs ).toHaveLength( 12 );
+		expect( BLOB.LANE ).toBe( 12 );
+		expect( dp.blobs ).toHaveLength( 13 );
+		expect( dp.blobs?.[ BLOB.LANE ] ).toBe( '' );
 		expect( dp.blobs?.[ BLOB.MODEL ] ).toBe( 'm' );
 		expect( dp.blobs?.[ BLOB.TIER ] ).toBe( 'free' );
 		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'ok' );
 		expect( dp.doubles ).toEqual( [ 200, 55, 7, 2, 9, 100, 11, 12, 13, 14, 3, 0 ] );
 		expect( DOUBLE.IS_NEW ).toBe( 11 );
+	} );
+
+	it( 'marks a background row in the lane slot and leaves positions 0 to 11 where they were', () => {
+		const lane = buildChatDataPoint( {
+			...newChatMetric(),
+			status: 200,
+			latencyMs: 1,
+			lane: 'background',
+			feature: 'chat',
+			country: 'DE',
+		} );
+		expect( lane.blobs?.[ BLOB.LANE ] ).toBe( 'background' );
+		expect( lane.blobs?.[ BLOB.FEATURE ] ).toBe( 'chat' );
+		expect( lane.blobs?.[ BLOB.COUNTRY ] ).toBe( 'DE' );
+		expect( newChatMetric().lane ).toBe( '' );
 	} );
 
 	it( 'coerces NaN/undefined numbers to 0', () => {
@@ -174,7 +191,8 @@ describe( 'data point builders', () => {
 		expect( dp.blobs?.[ BLOB.OUTCOME ] ).toBe( 'registered' );
 		expect( dp.blobs?.[ BLOB.SITE_REF ] ).toBe( 'abc123def456' );
 		expect( dp.blobs?.[ BLOB.SURFACE ] ).toBe( '' );
-		expect( dp.blobs ).toHaveLength( 12 );
+		expect( dp.blobs ).toHaveLength( 13 );
+		expect( dp.blobs?.[ BLOB.LANE ] ).toBe( '' );
 		expect( dp.doubles?.[ DOUBLE.IS_NEW ] ).toBe( 1 );
 		expect( dp.doubles?.[ DOUBLE.HTTP_STATUS ] ).toBe( 201 );
 	} );

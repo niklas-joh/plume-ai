@@ -507,7 +507,7 @@ class GeneratorModule {
 					$credits
 				);
 			} else {
-				$message = __( 'The AI model returned no text, so no post was created. Please try again.', 'plume' );
+				$message = self::no_text_message();
 			}
 			return new \WP_Error( 'empty_answer', $message );
 		}
@@ -555,6 +555,18 @@ class GeneratorModule {
 	}
 
 	/**
+	 * User-facing message when the provider returned no text and charged no credits.
+	 *
+	 * Extracted so the identical string in finalise() and failure_for() cannot drift.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Translated message.
+	 */
+	private static function no_text_message(): string {
+		return __( 'The AI model returned no text, so no post was created. Please try again.', 'plume' );
+	}
+
+	/**
 	 * Describe a failure of finalise() for the user, the same way on the JSON path and in a stream.
 	 *
 	 * @since NEXT_VERSION
@@ -590,7 +602,7 @@ class GeneratorModule {
 			// The managed service answered with no text and charged nothing. Its message is
 			// already worded for that, so it is passed on with its own code.
 			if ( 'empty_answer' === $e->get_error_code() ) {
-				$message = '' !== $e->getMessage() ? $e->getMessage() : __( 'The AI model returned no text, so no post was created. Please try again.', 'plume' );
+				$message = '' !== $e->getMessage() ? $e->getMessage() : self::no_text_message();
 				return [ $message, 'empty_answer', 502 ];
 			}
 

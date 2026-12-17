@@ -1,6 +1,7 @@
 {
 	"api_major": 1,
 	"capabilities": [
+		"licence.account",
 		"licence.link",
 		"registration.ensure",
 		"tier.sync"
@@ -19,6 +20,13 @@
 			"sync_tier": "sync_tier(): WP_Error|string"
 		},
 		"hooks": {
+			"LICENCE_ACCOUNT_URL": {
+				"name": "plume_licence_account_url",
+				"type": "filter",
+				"args": [
+					"string $url"
+				]
+			},
 			"LOADED": {
 				"name": "plume_loaded",
 				"type": "action",

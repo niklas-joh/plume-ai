@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Core\Compat;
 use Plume\Pro\Core\Plugin;
+use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\PrivacyPolicy;
 
 /**
@@ -44,6 +45,18 @@ class PluginTest extends TestCase {
 		$this->assertSame( 20, has_action( 'plugins_loaded', [ Compat::class, 'maybe_notice' ] ) );
 		$this->assertNotFalse( has_action( 'init', [ Plugin::class, 'load_textdomain' ] ) );
 		$this->assertFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
+	}
+
+	/**
+	 * The licence page must stay reachable when Plume AI is old or missing, so the filter is
+	 * registered by boot() itself, not when the compatibility check passes.
+	 */
+	public function test_boot_offers_the_licence_page_to_plume_ai_whatever_the_compatibility_check_says(): void {
+		Functions\when( 'did_action' )->justReturn( 0 );
+
+		Plugin::boot();
+
+		$this->assertNotFalse( has_filter( Compat::LICENCE_ACCOUNT_URL_HOOK, [ Freemius::class, 'licence_page_url' ] ) );
 	}
 
 	public function test_boot_starts_at_once_when_plume_already_loaded(): void {

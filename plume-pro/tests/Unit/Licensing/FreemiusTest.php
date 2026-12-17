@@ -122,6 +122,30 @@ class FreemiusTest extends TestCase {
 		$this->assertDoesNotMatchRegularExpression( '/sk_[A-Za-z0-9]{10,}/', $source );
 	}
 
+	public function test_the_licence_page_is_empty_while_the_sdk_is_not_started_and_keeps_an_earlier_answer(): void {
+		$this->assertSame( '', Freemius::licence_page_url() );
+		$this->assertSame( 'https://example.test/other', Freemius::licence_page_url( 'https://example.test/other' ) );
+		$this->assertSame( '', Freemius::licence_page_url( null ) );
+	}
+
+	/**
+	 * Before activation there is no Account page, so the address must lead to the screen where
+	 * the key is entered; afterwards it is the Account page.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_licence_page_is_the_activation_screen_until_a_licence_is_active(): void {
+		eval( 'class Freemius { public static $activation = true; public function add_filter( $tag, $callback ) {} public function add_action( $tag, $callback ) {} public function is_activation_mode() { return self::$activation; } public function get_activation_url() { return "https://example.test/wp-admin/admin.php?page=plume-pro"; } public function get_account_url() { return "https://example.test/wp-admin/admin.php?page=plume-pro-account"; } }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the SDK class.
+		$this->start_sdk();
+
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-pro', Freemius::licence_page_url() );
+
+		\Freemius::$activation = false;
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-pro-account', Freemius::licence_page_url() );
+	}
+
 	public function test_privacy_defaults_and_uninstall_are_applied_to_the_sdk(): void {
 		$fs = new class() {
 			/** @var array<string, mixed> */

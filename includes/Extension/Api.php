@@ -46,6 +46,7 @@ final class Api {
 	 * @var string[]
 	 */
 	public const CAPABILITIES = [
+		'licence.account',
 		'licence.link',
 		'registration.ensure',
 		'tier.sync',

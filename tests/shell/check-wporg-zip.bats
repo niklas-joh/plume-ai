@@ -41,6 +41,14 @@ make_zip() {
   [[ "$output" == *"OK"* ]]
 }
 
+@test "passes the customer portal and licence recovery links in code (the Plan and Usage card may link out)" {
+  printf '<?php\n$a = "https://customers.freemius.com/store/23302/";\n$b = "https://dashboard.freemius.com/license-recovery/47394/plume-pro/";\n' > "$WORK/plume/includes/link.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"OK"* ]]
+}
+
 @test "fails when the zip contains a plume-pro folder" {
   mkdir -p "$WORK/plume/plume-pro"
   printf 'x' > "$WORK/plume/plume-pro/readme.txt"

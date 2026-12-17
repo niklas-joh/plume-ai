@@ -85,6 +85,7 @@ class TierStatusPage {
 	 * @since 2.3.0 Uses the shared page header and screen layout, and adds a "Credits reset" row.
 	 * @since 2.4.0 Shows what this month produced on this site under the credits meter.
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
+	 * @since NEXT_VERSION Adds the "Already bought Plume Pro?" card.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -185,6 +186,7 @@ class TierStatusPage {
 						</a>
 					</p>
 					<?php endif; ?>
+					<?php LicencePanel::render(); ?>
 				</div>
 			</div>
 		</div>

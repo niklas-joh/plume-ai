@@ -475,8 +475,185 @@ const onboardingGaps = ( { total = 18, seo = 7 } = {} ) => ( {
 	},
 } );
 
+/**
+ * One post as the calendar reads it (`GET /wp/v2/posts?context=edit`). A draft whose
+ * date equals its modified time counts as undated, so it sits in the drafts tray.
+ *
+ * @param {number} id       Post id.
+ * @param {string} title    Title.
+ * @param {string} status   publish, future or draft.
+ * @param {string} date     Site-local `YYYY-MM-DDTHH:mm:ss`.
+ * @param {string} modified Site-local modified time.
+ * @return {Object} Post.
+ */
+const calendarPost = ( id, title, status, date, modified = UPDATED ) => ( {
+	id,
+	status,
+	title: { raw: title, rendered: title },
+	date,
+	date_gmt: date,
+	modified,
+	link: `http://localhost:8888/?p=${ id }`,
+} );
+
+// The visual clock stands at 2026-01-15, so these fill January 2026.
+const CALENDAR_POSTS = [
+	calendarPost( 31, 'Twelve weeknight recipes', 'publish', '2026-01-06T09:00:00' ),
+	calendarPost( 32, 'Our favourite pantry staples', 'publish', '2026-01-09T09:00:00' ),
+	calendarPost( 33, 'How we test every recipe', 'draft', '2026-01-13T09:00:00' ),
+	calendarPost( 34, 'Spring menu preview', 'future', '2026-01-20T09:00:00' ),
+	calendarPost( 35, 'Meet the team', 'future', '2026-01-27T09:00:00' ),
+	// Undated: date equals modified, so it is listed in the drafts tray and not on the grid.
+	calendarPost( 36, 'Notes for a winter soup post', 'draft', '2026-01-12T08:00:00', '2026-01-12T08:00:00' ),
+];
+
+/**
+ * One proposal as `GET /plume/v1/inbox/proposals` presents it.
+ *
+ * @param {Object} over Fields to change.
+ * @return {Object} Proposal.
+ */
+const inboxProposal = ( over ) => ( {
+	id: 1,
+	tool: 'plan_post',
+	kind: 'new_post',
+	summary: 'Write a post',
+	title: '',
+	scheduledFor: '',
+	canSchedule: true,
+	datePassed: false,
+	status: 'waiting',
+	createdAt: '2026-01-14T07:00:00Z',
+	decidedAt: '',
+	reason: '',
+	run: {
+		id: 5,
+		skill: 'Weekly Briefing',
+		status: 'done',
+		spent: 0,
+		tainted: false,
+	},
+	unverifiedBase: false,
+	needsSingleReview: false,
+	canApply: true,
+	blockedReason: '',
+	lastError: '',
+	result: { postId: 0, editUrl: '', message: '' },
+	...over,
+} );
+
+const INBOX_PROPOSALS = {
+	items: [
+		inboxProposal( {
+			id: 41,
+			summary: 'Write a post about winter soups',
+			title: 'Five winter soups worth making twice',
+			scheduledFor: '2026-01-22T09:00',
+		} ),
+		inboxProposal( {
+			id: 42,
+			summary: 'Write a post about pantry staples',
+			title: 'The pantry staples we never run out of',
+			scheduledFor: '2026-01-29T09:00',
+		} ),
+	],
+	total: 2,
+};
+
+const INBOX_EMPTY = { items: [], total: 0 };
+
+/**
+ * One run as `GET /plume/v1/activity/runs` presents it.
+ *
+ * @param {Object} over Fields to change.
+ * @return {Object} Run.
+ */
+const activityRun = ( over ) => ( {
+	id: 1,
+	skill: 'weekly-briefing',
+	label: 'Weekly Briefing',
+	ownerName: '',
+	status: 'done',
+	triggerType: 'schedule',
+	createdAt: '2026-01-12T07:00:00Z',
+	startedAt: '2026-01-12T07:00:00Z',
+	finishedAt: '',
+	nextRunAt: '',
+	due: false,
+	steps: 0,
+	spent: 0,
+	budget: 0,
+	summary: '',
+	outcome: '',
+	errors: [],
+	links: [],
+	moreLinks: 0,
+	canStop: false,
+	...over,
+} );
+
+const RUNS_UPCOMING = {
+	items: [
+		activityRun( {
+			id: 51,
+			status: 'queued',
+			startedAt: '',
+			nextRunAt: '2026-01-19T07:00:00Z',
+		} ),
+	],
+	total: 1,
+	queueAvailable: true,
+};
+
+const RUNS_RUNNING = {
+	items: [
+		activityRun( {
+			id: 52,
+			status: 'running',
+			startedAt: '2026-01-15T09:58:00Z',
+			steps: 2,
+			spent: 3,
+			budget: 20,
+			canStop: true,
+		} ),
+	],
+	total: 1,
+	queueAvailable: true,
+};
+
+const RUNS_HISTORY = {
+	items: [
+		activityRun( {
+			id: 53,
+			finishedAt: '2026-01-12T07:02:00Z',
+			steps: 4,
+			spent: 6,
+			budget: 20,
+			summary: 'Looked at 12 posts and found two worth a refresh.',
+			outcome: 'Proposed 2 changes: 1 approved and 1 rejected.',
+		} ),
+		activityRun( {
+			id: 54,
+			status: 'failed',
+			createdAt: '2026-01-05T07:00:00Z',
+			startedAt: '2026-01-05T07:00:00Z',
+			finishedAt: '2026-01-05T07:01:00Z',
+			steps: 1,
+			outcome: 'Stopped by an error.',
+		} ),
+	],
+	total: 2,
+	queueAvailable: true,
+};
+
 module.exports = {
 	FIXED_NOW,
+	CALENDAR_POSTS,
+	INBOX_PROPOSALS,
+	INBOX_EMPTY,
+	RUNS_UPCOMING,
+	RUNS_RUNNING,
+	RUNS_HISTORY,
 	ONBOARDING_DASHBOARD,
 	ONBOARDING_REPLY,
 	ONBOARDING_OUT_OF_CREDITS,

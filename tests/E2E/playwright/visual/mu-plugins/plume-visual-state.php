@@ -78,6 +78,45 @@ const STATES = [
 	],
 ];
 
+/*
+ * Activity and the Calendar's proposed posts. The Activity menu entry is listed only once a skill
+ * can run in the background (Inbox::listed()), and nothing registers one on a fresh site, so the
+ * screen would not exist. The cookie `plume_visual_runs` registers a handler that is never run:
+ * every Plume REST call the screens make is mocked by the browser. It is its own cookie so it can
+ * sit beside a `plume_visual_state` one, and it is inert outside a `local` admin request.
+ */
+if ( 'local' === wp_get_environment_type() && is_admin() && isset( $_COOKIE['plume_visual_runs'] ) ) {
+	add_filter(
+		'plume_background_run_handlers',
+		static function ( $handlers ) {
+			$handlers = (array) $handlers;
+			// The anonymous class is built when the filter runs, once the plugin's classes exist.
+			$handlers['weekly-briefing'] = new class() implements \Plume\Runs\StepHandler {
+				/**
+				 * Capability needed to run the skill.
+				 *
+				 * @return string
+				 */
+				public function capability(): string {
+					return 'edit_posts';
+				}
+
+				/**
+				 * Never called: the capture mocks every run request.
+				 *
+				 * @param \Plume\Runs\RunContext $context Run context.
+				 * @return \Plume\Runs\StepResult
+				 * @throws \LogicException Always.
+				 */
+				public function step( \Plume\Runs\RunContext $context ): \Plume\Runs\StepResult {
+					throw new \LogicException( 'The visual fixture handler never runs.' );
+				}
+			};
+			return $handlers;
+		}
+	);
+}
+
 if ( 'local' !== wp_get_environment_type() || ! is_admin() || ! isset( $_COOKIE['plume_visual_state'] ) ) {
 	return;
 }

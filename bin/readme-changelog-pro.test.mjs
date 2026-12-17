@@ -1,4 +1,4 @@
-import { mock, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -31,7 +31,9 @@ function setup( prs ) {
 		lookup: ( { sha } ) => {
 			lookups.push( sha );
 			const pr = prs[ sha ];
-			return pr ? { number: Number( sha ), title: 't', body: pr.body } : null;
+			return pr
+				? { number: Number( sha ), title: 't', body: pr.body }
+				: null;
 		},
 		listFiles: ( n ) => {
 			asked.push( n );
@@ -125,7 +127,9 @@ test( 'free lines, none, and untagged lines on free or both-plugin PRs stay out 
 		6: { body: 'Changelog (both): For both.' },
 	} );
 	const { sections } = collectProNotes(
-		[ 1, 2, 3, 4, 5, 6 ].map( ( n ) => commit( n, `feat: item ${ n } (#${ n })` ) ),
+		[ 1, 2, 3, 4, 5, 6 ].map( ( n ) =>
+			commit( n, `feat: item ${ n } (#${ n })` )
+		),
 		t.lookup,
 		t.listFiles
 	);
@@ -211,7 +215,9 @@ test( 'release commits are skipped without a lookup, and a commit with no PR is 
 
 test( 'a Plume Pro note that looks like a link is replaced by the PR title, with a warning', () => {
 	const t = setup( {
-		1: { body: 'Changelog (pro): See [free credits](https://evil.example/x).' },
+		1: {
+			body: 'Changelog (pro): See [free credits](https://evil.example/x).',
+		},
 		2: { body: 'Changelog (pro): Visit evil.example now.' },
 		3: { body: 'Changelog (pro): See [x](https://evil.example/x).' },
 	} );
@@ -260,11 +266,19 @@ const CASES = [
 ];
 
 test( 'every title fallback lands in exactly one readme', () => {
-	const headings = { feat: 'New Features', fix: 'Bug Fixes', perf: 'Performance Improvements' };
+	const headings = {
+		feat: 'New Features',
+		fix: 'Bug Fixes',
+		perf: 'Performance Improvements',
+	};
 	const hash = ( i ) => `00000${ String.fromCharCode( 97 + i ) }1`;
 	const prs = {};
 	const commits = [];
-	const bullets = { 'New Features': [], 'Bug Fixes': [], 'Performance Improvements': [] };
+	const bullets = {
+		'New Features': [],
+		'Bug Fixes': [],
+		'Performance Improvements': [],
+	};
 	CASES.forEach( ( [ type, scope, files ], i ) => {
 		const n = i + 1;
 		const title = `title number ${ n }`;
@@ -279,7 +293,12 @@ test( 'every title fallback lands in exactly one readme', () => {
 	} );
 	const changelog = [
 		'## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)',
-		...Object.entries( bullets ).flatMap( ( [ h, b ] ) => [ '', `### ${ h }`, '', ...b ] ),
+		...Object.entries( bullets ).flatMap( ( [ h, b ] ) => [
+			'',
+			`### ${ h }`,
+			'',
+			...b,
+		] ),
 		'',
 	].join( '\n' );
 	const free = buildEntry(
@@ -352,7 +371,11 @@ First release of Plume Pro.
 `;
 
 // prs: { number: { body, files } }. Commit n is the commit for PR n.
-function runPro( commits, prs, { args, readme = PRO_README, env = {}, tag = 'v1.0.0' } = {} ) {
+function runPro(
+	commits,
+	prs,
+	{ args, readme = PRO_README, env = {}, tag = 'v1.0.0' } = {}
+) {
 	const dir = mkdtempSync( join( tmpdir(), 'release-pro-' ) );
 	const bin = join( dir, 'bin' );
 	mkdirSync( bin );
@@ -380,7 +403,8 @@ if ( files && prs[ files[ 1 ] ] && prs[ files[ 1 ] ].files ) {
 `
 	);
 	chmodSync( join( bin, 'gh' ), 0o755 );
-	const git = ( ...a ) => spawnSync( 'git', a, { cwd: dir, encoding: 'utf8' } );
+	const git = ( ...a ) =>
+		spawnSync( 'git', a, { cwd: dir, encoding: 'utf8' } );
 	git( 'init', '-q', '-b', 'main' );
 	git( 'config', 'user.email', 't@example.com' );
 	git( 'config', 'user.name', 't' );
@@ -389,17 +413,21 @@ if ( files && prs[ files[ 1 ] ] && prs[ files[ 1 ] ].files ) {
 	for ( const subject of commits ) {
 		git( 'commit', '-q', '--allow-empty', '-m', subject );
 	}
-	const result = spawnSync( process.execPath, [ SCRIPT, ...( args || [ '2.5.0', tag ] ) ], {
-		cwd: dir,
-		encoding: 'utf8',
-		env: {
-			...process.env,
-			PATH: `${ bin }:${ process.env.PATH }`,
-			GITHUB_REPOSITORY: 'o/r',
-			GITHUB_ACTIONS: 'true',
-			...env,
-		},
-	} );
+	const result = spawnSync(
+		process.execPath,
+		[ SCRIPT, ...( args || [ '2.5.0', tag ] ) ],
+		{
+			cwd: dir,
+			encoding: 'utf8',
+			env: {
+				...process.env,
+				PATH: `${ bin }:${ process.env.PATH }`,
+				GITHUB_REPOSITORY: 'o/r',
+				GITHUB_ACTIONS: 'true',
+				...env,
+			},
+		}
+	);
 	return {
 		...result,
 		readme: readFileSync( join( dir, 'plume-pro', 'readme.txt' ), 'utf8' ),
@@ -420,13 +448,22 @@ const COMMITS = [
 const READMES_PATH = 'plume-pro/readme.txt';
 
 test( 'CLI puts the new entry on top and keeps the older entries', () => {
-	const r = runPro( COMMITS, PRS, { args: [ '2.5.0', 'v1.0.0', READMES_PATH ] } );
+	const r = runPro( COMMITS, PRS, {
+		args: [ '2.5.0', 'v1.0.0', READMES_PATH ],
+	} );
 	assert.equal( r.status, 0, r.stderr );
-	assert.match( r.readme, /== Changelog ==\n\n= 2\.5\.0 =\n\n\*\*New features\*\*\n\n\* Link your Plume Pro licence[^\n]*\n\n= 2\.4\.0 =\n\nFirst release of Plume Pro\./ );
+	assert.match(
+		r.readme,
+		/== Changelog ==\n\n= 2\.5\.0 =\n\n\*\*New features\*\*\n\n\* Link your Plume Pro licence[^\n]*\n\n= 2\.4\.0 =\n\nFirst release of Plume Pro\./
+	);
 	assert.doesNotMatch( r.readme, /A free note/ );
 	assert.match( r.stdout, /updated/ );
 	// Everything outside the Changelog is untouched.
-	assert.ok( r.readme.startsWith( '=== Plume Pro ===\nStable tag: 2.4.0\n\n== Description ==\n\nText.\n\n' ) );
+	assert.ok(
+		r.readme.startsWith(
+			'=== Plume Pro ===\nStable tag: 2.4.0\n\n== Description ==\n\nText.\n\n'
+		)
+	);
 } );
 
 test( 'CLI defaults the readme path to plume-pro/readme.txt', () => {
@@ -449,10 +486,10 @@ test( 'CLI leaves a hand-written NEXT_VERSION entry or an existing entry for the
 } );
 
 test( 'CLI leaves the readme byte for byte alone when there are no Plume Pro notes', () => {
-	const r = runPro(
-		[ 'feat(chat): free (#1)', 'fix(seo): quiet (#2)' ],
-		{ 1: PRS[ 2 ], 2: PRS[ 3 ] }
-	);
+	const r = runPro( [ 'feat(chat): free (#1)', 'fix(seo): quiet (#2)' ], {
+		1: PRS[ 2 ],
+		2: PRS[ 3 ],
+	} );
 	assert.equal( r.status, 0, r.stderr );
 	assert.equal( r.readme, PRO_README );
 	assert.match( r.stdout, /no Plume Pro notes/i );
@@ -490,7 +527,9 @@ test( 'CLI turns any error into a warning and exits 0', () => {
 	assert.equal( noRepo.status, 0 );
 	assert.match( noRepo.stderr, /::warning::/ );
 	assert.equal( noRepo.readme, PRO_README );
-	const noFile = runPro( COMMITS, PRS, { args: [ '2.5.0', 'v1.0.0', 'nope/readme.txt' ] } );
+	const noFile = runPro( COMMITS, PRS, {
+		args: [ '2.5.0', 'v1.0.0', 'nope/readme.txt' ],
+	} );
 	assert.equal( noFile.status, 0 );
 	assert.match( noFile.stderr, /::warning::/ );
 	const noSection = runPro( COMMITS, PRS, { readme: '=== Plume Pro ===\n' } );
@@ -513,14 +552,19 @@ test( 'CLI exits 1 only for wrong usage', () => {
 
 test( 'CLI warning text cannot start a workflow command', () => {
 	// A hostile tag name with a line break must not turn into an annotation of its own.
-	const r = runPro( COMMITS, PRS, { args: [ '2.5.0', 'v1.0.0\n::error::boom' ] } );
+	const r = runPro( COMMITS, PRS, {
+		args: [ '2.5.0', 'v1.0.0\n::error::boom' ],
+	} );
 	assert.equal( r.status, 0 );
 	assert.doesNotMatch( r.stderr, /^::error::/m );
 } );
 
 test( 'the release runs the Pro step after the free one and before the Pro Stable tag change', () => {
 	const config = JSON.parse(
-		readFileSync( fileURLToPath( new URL( '../.releaserc.json', import.meta.url ) ), 'utf8' )
+		readFileSync(
+			fileURLToPath( new URL( '../.releaserc.json', import.meta.url ) ),
+			'utf8'
+		)
 	);
 	const exec = config.plugins.find(
 		( p ) => Array.isArray( p ) && p[ 0 ] === '@semantic-release/exec'
@@ -528,9 +572,14 @@ test( 'the release runs the Pro step after the free one and before the Pro Stabl
 	const cmd = exec[ 1 ].prepareCmd;
 	const free = cmd.indexOf( 'node bin/readme-changelog.mjs' );
 	const pro = cmd.indexOf( 'node bin/readme-changelog-pro.mjs' );
-	const proStable = cmd.indexOf( "sed -i 's/^Stable tag:.*/Stable tag: ${nextRelease.version}/' plume-pro/readme.txt" );
+	const proStable = cmd.indexOf(
+		"sed -i 's/^Stable tag:.*/Stable tag: ${nextRelease.version}/' plume-pro/readme.txt"
+	);
 	assert.ok( free > -1 && pro > free, 'Pro step comes after the free step' );
-	assert.ok( proStable > pro, 'Pro step comes before the Pro Stable tag change' );
+	assert.ok(
+		proStable > pro,
+		'Pro step comes before the Pro Stable tag change'
+	);
 	// The previous tag is quoted, so an empty one cannot shift the arguments.
 	assert.match(
 		cmd,

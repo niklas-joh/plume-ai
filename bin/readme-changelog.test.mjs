@@ -1151,17 +1151,17 @@ test( 'a tag inside an HTML comment is ignored', () => {
 	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
 		[ 'Real.', null ],
 	] );
-	assert.equal(
-		entriesOf( '<!-- Changelog (pro): an example -->\n' ),
-		null
-	);
+	assert.equal( entriesOf( '<!-- Changelog (pro): an example -->\n' ), null );
 } );
 
 test( 'tagged notes are encoded and capped like untagged ones', () => {
 	const result = entriesOf(
 		`Changelog (pro): Credits < 10 <b>&\u200b${ 'z'.repeat( 500 ) }`
 	);
-	assert.match( result.entries[ 0 ].text, /^Credits &lt; 10 &lt;b&gt;&amp; z+$/ );
+	assert.match(
+		result.entries[ 0 ].text,
+		/^Credits &lt; 10 &lt;b&gt;&amp; z+$/
+	);
 	assert.ok( result.entries[ 0 ].text.length <= 400 );
 } );
 
@@ -1190,7 +1190,10 @@ test( 'parseChangelogLines gives [] when every note is for Plume Pro, so the tit
 } );
 
 test( 'parseChangelogLines treats a body with only invalid lines as having no line', () => {
-	assert.equal( parseChangelogLines( 'Changelog (pro) Shows a thing.' ), null );
+	assert.equal(
+		parseChangelogLines( 'Changelog (pro) Shows a thing.' ),
+		null
+	);
 	assert.equal( parseChangelogLines( 'Changelog (pro): none' ), null );
 	assert.deepEqual(
 		parseChangelogLines( 'Changelog (pro) text\nChangelog: none' ),
@@ -1253,12 +1256,13 @@ test( 'free and both lines go to the Plume AI readme; untagged lines still do', 
 
 test( 'a PR with a pro line and a free line writes only the free one', () => {
 	const { entry } = buildFree( {
-		'0000001':
-			'Changelog (pro): For Pro.\nChangelog (free): For everyone.',
+		'0000001': 'Changelog (pro): For Pro.\nChangelog (free): For everyone.',
 		'0000003': 'Changelog: none',
 		'0000005': 'Changelog: none',
 	} );
-	assert.deepEqual( bulletsOf( entry ), [ '* **Chat**: *New*: For everyone.' ] );
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: For everyone.',
+	] );
 } );
 
 test( 'a PR with a line only for Plume Pro does not fall back to its title in Plume AI', () => {
@@ -1314,7 +1318,9 @@ test( 'an untagged line on a PR that changes both plugins is kept, with a warnin
 		},
 		{ '0000001': BOTH_FILES }
 	);
-	assert.deepEqual( bulletsOf( entry ), [ '* **Chat**: *New*: Shared thing.' ] );
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: Shared thing.',
+	] );
 	assert.equal( warnings.length, 1 );
 	assert.match( warnings[ 0 ], /0000001/ );
 	assert.match( warnings[ 0 ], /both/i );
@@ -1382,7 +1388,8 @@ test( 'an invalid line is ignored with a warning, and the PR title is used when 
 } );
 
 test( 'a linkish free note is replaced by the title, but never for a PR whose files are Plume Pro only', () => {
-	const linkish = 'Changelog (free): See [free credits](https://evil.example/x).';
+	const linkish =
+		'Changelog (free): See [free credits](https://evil.example/x).';
 	const some = buildFree(
 		{
 			'0000001': linkish,

@@ -23,11 +23,7 @@ import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LINKISH, parseChangelogEntries } from './readme-changelog.mjs';
 import { parseSubject } from './readme-changelog-draft.mjs';
-import {
-	createPrFiles,
-	ghApi,
-	repoFromEnv,
-} from './pr-changelog.mjs';
+import { createPrFiles, ghApi, repoFromEnv } from './pr-changelog.mjs';
 import {
 	defaultTarget,
 	resolveTarget,
@@ -77,7 +73,8 @@ export function checkPr( { title, body, files } ) {
 	const warnings = [];
 	const lines = [];
 	let cached;
-	const filesOf = () => ( cached === undefined ? ( cached = files() ) : cached );
+	const filesOf = () =>
+		cached === undefined ? ( cached = files() ) : cached;
 	const subject = parseSubject( title || '' );
 	const releasing = Boolean( subject && RELEASING.includes( subject.type ) );
 	const parsed = parseChangelogEntries( body || '' );
@@ -127,12 +124,12 @@ export function checkPr( { title, body, files } ) {
 		const changed = filesOf();
 		const target = defaultTarget( changed );
 		if ( releasing ) {
-			const where =
-				target === 'pro'
-					? 'Plume Pro'
-					: target === 'ambiguous'
-						? 'Plume AI (the files ship in both plugins, so tag a line to choose)'
-						: 'Plume AI';
+			const where = {
+				pro: 'Plume Pro',
+				ambiguous:
+					'Plume AI (the files ship in both plugins, so tag a line to choose)',
+				free: 'Plume AI',
+			}[ target ];
 			warnings.push(
 				`No Changelog line: the PR title will be used in the ${ where } readme. Add \`Changelog: <one line for site owners>\`, or \`Changelog: none\`.`
 			);

@@ -40,7 +40,11 @@ test( 'a tagged line passes and the summary says where it goes', () => {
 		[ 'pro', /Plume Pro/ ],
 		[ 'both', /Plume AI and Plume Pro/ ],
 	] ) {
-		const r = check( 'feat(pro): x', `Changelog (${ tag }): A note.`, BOTH_FILES );
+		const r = check(
+			'feat(pro): x',
+			`Changelog (${ tag }): A note.`,
+			BOTH_FILES
+		);
 		assert.deepEqual( r.errors, [], tag );
 		assert.match( r.lines.join( '\n' ), where, tag );
 	}
@@ -116,7 +120,9 @@ test( 'a PR that changes Plume Pro files but has no line warns that nothing is w
 	assert.match( r.warnings[ 0 ], /Plume Pro/ );
 	assert.match( r.warnings[ 0 ], /Changelog \(pro\)/ );
 	// Files that do not ship in Plume Pro (tests, docs) do not.
-	const tests = check( 'test(pro): x', 'No line.', [ 'plume-pro/tests/A.php' ] );
+	const tests = check( 'test(pro): x', 'No line.', [
+		'plume-pro/tests/A.php',
+	] );
 	assert.deepEqual( tests.warnings, [] );
 } );
 
@@ -133,7 +139,10 @@ test( 'a free line on a PR that is not feat, fix or perf warns that it will not 
 } );
 
 test( 'a note that looks like a link warns that the title will be used instead', () => {
-	const r = check( 'feat(pro): x', 'Changelog (pro): See [it](https://evil.example/x).' );
+	const r = check(
+		'feat(pro): x',
+		'Changelog (pro): See [it](https://evil.example/x).'
+	);
 	assert.deepEqual( r.errors, [] );
 	assert.equal( r.warnings.length, 1 );
 	assert.match( r.warnings[ 0 ], /link/ );
@@ -151,7 +160,10 @@ test( 'the summary line shows at most 60 characters of a note and no markdown', 
 	const line = r.lines[ 0 ];
 	assert.doesNotMatch( line, /[[\]()`*|<>]/ );
 	assert.ok( line.length < 100, line );
-	assert.doesNotMatch( line, /long long long long long long long long long long long long long long long/ );
+	assert.doesNotMatch(
+		line,
+		/long long long long long long long long long long long long long long long/
+	);
 } );
 
 test( 'hostile text produces only sanitised messages', () => {
@@ -215,7 +227,13 @@ if ( files && prs[ files[ 1 ] ] && prs[ files[ 1 ] ].files ) {
 
 test( 'CLI passes a PR with a clear target and writes the step summary', () => {
 	const r = runCli(
-		{ 5: { title: 'chore(pro): x', body: 'Changelog: A note.', files: PRO_FILES } },
+		{
+			5: {
+				title: 'chore(pro): x',
+				body: 'Changelog: A note.',
+				files: PRO_FILES,
+			},
+		},
 		{ env: { PR_NUMBER: '5' } }
 	);
 	assert.equal( r.status, 0, r.stderr );
@@ -225,7 +243,13 @@ test( 'CLI passes a PR with a clear target and writes the step summary', () => {
 
 test( 'CLI fails with an error annotation for an ambiguous untagged line', () => {
 	const r = runCli(
-		{ 5: { title: 'feat: x', body: 'Changelog: A note.', files: BOTH_FILES } },
+		{
+			5: {
+				title: 'feat: x',
+				body: 'Changelog: A note.',
+				files: BOTH_FILES,
+			},
+		},
 		{ env: { PR_NUMBER: '5' } }
 	);
 	assert.equal( r.status, 1 );
@@ -289,7 +313,9 @@ test( 'CLI keeps hostile PR text out of the annotations', () => {
 
 test( 'the PR title workflow runs the check on every PR event, with no skips', () => {
 	const yml = readFileSync(
-		fileURLToPath( new URL( '../.github/workflows/pr-title.yml', import.meta.url ) ),
+		fileURLToPath(
+			new URL( '../.github/workflows/pr-title.yml', import.meta.url )
+		),
 		'utf8'
 	)
 		// The header comment names what must never be added.

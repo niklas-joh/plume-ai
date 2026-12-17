@@ -201,9 +201,12 @@ test( 'safeFiles gives the files, and null with one warning per PR on an ApiErro
 } );
 
 test( 'safeFiles rethrows anything that is not an ApiError', () => {
-	const files = safeFiles( () => {
-		throw new TypeError( 'bug' );
-	}, () => {} );
+	const files = safeFiles(
+		() => {
+			throw new TypeError( 'bug' );
+		},
+		() => {}
+	);
 	assert.throws( () => files( 1 ), TypeError );
 } );
 

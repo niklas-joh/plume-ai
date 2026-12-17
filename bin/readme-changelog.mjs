@@ -29,11 +29,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
-	createPrFiles,
-	createPrLookup,
-	repoFromEnv,
-} from './pr-changelog.mjs';
+import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 import {
 	defaultTarget,
 	reaches,
@@ -227,7 +223,9 @@ export function renderProEntry( version, sections ) {
 		( h ) =>
 			`**${ h }**\n\n${ sections[ h ].map( ( n ) => `* ${ n }` ).join( '\n' ) }`
 	);
-	return blocks.length ? `= ${ version } =\n\n${ blocks.join( '\n\n' ) }` : '';
+	return blocks.length
+		? `= ${ version } =\n\n${ blocks.join( '\n\n' ) }`
+		: '';
 }
 
 /**
@@ -430,7 +428,8 @@ export function parseChangelogEntries( message ) {
 				none = true;
 				continue;
 			}
-			const raw = match[ 1 ] === undefined ? null : match[ 1 ].toLowerCase();
+			const raw =
+				match[ 1 ] === undefined ? null : match[ 1 ].toLowerCase();
 			const valid = [ 'free', 'pro', 'both' ].includes( raw );
 			notes.push( {
 				text: capitalise( text ),
@@ -676,7 +675,8 @@ export function buildEntry(
 					)
 				);
 			}
-			const lineGiven = parsed && ( parsed.entries.length || parsed.none );
+			const lineGiven =
+				parsed && ( parsed.entries.length || parsed.none );
 			if ( lineGiven ) {
 				// The author's own notes win, even under an internal scope.
 				let notes = [];

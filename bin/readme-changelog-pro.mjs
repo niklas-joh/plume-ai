@@ -34,11 +34,7 @@ import {
 	renderProEntry,
 } from './readme-changelog.mjs';
 import { parseSubject } from './readme-changelog-draft.mjs';
-import {
-	createPrFiles,
-	createPrLookup,
-	repoFromEnv,
-} from './pr-changelog.mjs';
+import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 import {
 	defaultTarget,
 	reaches,
@@ -147,11 +143,14 @@ export function collectProNotes( commits, lookup, filesOf, warn = () => {} ) {
 		}
 		seen.add( pr.number );
 		const parsed = parseSubject( subject );
-		const heading = ( parsed && HEADINGS[ parsed.type ] ) || DEFAULT_HEADING;
+		const heading =
+			( parsed && HEADINGS[ parsed.type ] ) || DEFAULT_HEADING;
 		const result = parseChangelogEntries( pr.body );
 		if ( result ) {
 			result.invalid.forEach( () =>
-				warn( `#${ pr.number } has a Changelog line that is not valid, so it is ignored` )
+				warn(
+					`#${ pr.number } has a Changelog line that is not valid, so it is ignored`
+				)
 			);
 		}
 		if ( result && ( result.entries.length || result.none ) ) {
@@ -233,14 +232,17 @@ function main( [ version, tag = '', readmePath = 'plume-pro/readme.txt' ] ) {
 		}
 		const original = readFileSync( readmePath, 'utf8' );
 		// A hand-written or approved entry wins; say so before asking GitHub anything.
-		if ( insertEntry( original, `= ${ version } =`, version ) === original ) {
+		if (
+			insertEntry( original, `= ${ version } =`, version ) === original
+		) {
 			console.log(
 				`readme-changelog-pro: ${ readmePath } already has an entry for ${ version }`
 			);
 			return 0;
 		}
 		const repo = repoFromEnv();
-		const warn = ( m ) => report( 'warning', `readme-changelog-pro: ${ m }` );
+		const warn = ( m ) =>
+			report( 'warning', `readme-changelog-pro: ${ m }` );
 		const entry = buildProEntry(
 			listCommits( tag ),
 			version,

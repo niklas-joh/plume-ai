@@ -240,5 +240,8 @@ test( 'createPrFiles lets an ApiError through and asks again next time', () => {
 	assert.throws( () => listFiles( 5 ), ApiError );
 	assert.equal( api.calls.length, 2 );
 	// A 404 is an error too: an unknown PR has no file list.
-	assert.throws( () => listFiles( 9 ), ( e ) => e.status === 404 );
+	assert.throws(
+		() => listFiles( 9 ),
+		( e ) => e.status === 404
+	);
 } );

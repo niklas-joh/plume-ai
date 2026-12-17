@@ -289,13 +289,9 @@ PR with no line contributes its plain title under the same rule. The entry is a 
 - The Thursday release summary drafts this readme too (see "Release summary"), routing each note by the same
   three signals as the release: the tag, then the Plan, then the files. The release step is the fallback for a
   week with no approved summary.
-  Known limit: the Merge Gate's hold after a summary reads only `readme.txt`. In a week whose notes are all for
-  Plume Pro there is no `= NEXT_VERSION =` entry in `readme.txt`, so once the summary PR is merged the hold lifts
-  while the Plume Pro entry is still waiting for the release. A PR that ships and merges in that gap is missing
-  from the Plume Pro entry, which the release leaves alone, and a Plume AI note from that PR goes out without
-  having been reviewed. Merge the summary PR just before the release runs in such a week. Extending the hold in
-  `hasPendingReleaseNotes` (`merge-gate.mjs`) to `plume-pro/readme.txt` would close the gap; it is a separate
-  change because that file is on the gate's sensitive list.
+  The Merge Gate's hold after an approved summary covers both readmes: it lasts while `readme.txt` or
+  `plume-pro/readme.txt` on main still has a `= NEXT_VERSION =` entry, so a week with only Plume Pro notes holds
+  shipping PRs until the release uses it.
 - Descriptions are read when the release runs, and an author can still edit one after the merge. A `Plan:` line
   or a tag therefore decides where a note goes up to that moment, as the note text already did. Notes stay
   plain text and are checked for links either way.

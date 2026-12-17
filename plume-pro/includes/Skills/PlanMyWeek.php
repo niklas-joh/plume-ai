@@ -240,14 +240,14 @@ final class PlanMyWeek implements StepHandler {
 		// run never writes more posts than it asked for and never dates one on a day that was not free.
 		$ideas = [];
 		foreach ( (array) ( $result['ideas'] ?? [] ) as $idea ) {
-			$day = (string) ( $idea['day'] ?? '' );
+			$day = (string) $idea['day'];
 			if ( ! in_array( $day, $wanted, true ) || isset( $ideas[ $day ] ) ) {
 				continue;
 			}
 			$ideas[ $day ] = [
 				'day'    => $day,
-				'title'  => (string) ( $idea['title'] ?? '' ),
-				'reason' => (string) ( $idea['reason'] ?? '' ),
+				'title'  => (string) $idea['title'],
+				'reason' => (string) $idea['reason'],
 			];
 		}
 		$ideas = array_values( $ideas );

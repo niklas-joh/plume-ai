@@ -184,39 +184,43 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 		);
 		$this->assertSame( 200, $reply['status'], $reply['body'] );
 
-		$json = '';
+		// A model may make more than one call in a turn, each in its own content block.
+		$calls = [];
 		foreach ( explode( "\n", $reply['body'] ) as $line ) {
 			if ( ! str_starts_with( $line, 'data: ' ) ) {
 				continue;
 			}
 			$event = json_decode( substr( $line, 6 ), true );
 			if ( 'content_block_delta' === ( $event['type'] ?? '' ) && 'input_json_delta' === ( $event['delta']['type'] ?? '' ) ) {
-				$json .= $event['delta']['partial_json'];
+				$calls[ $event['index'] ] = ( $calls[ $event['index'] ] ?? '' ) . $event['delta']['partial_json'];
 			}
 		}
-
-		$args = json_decode( $json, true );
-		$this->assertIsArray( $args, 'The joined fragments are valid JSON: ' . $json );
+		$this->assertNotEmpty( $calls, 'The model called plan_post: ' . $reply['body'] );
 
 		$schema = $tools[0]['input_schema'];
-		foreach ( $schema['required'] as $required ) {
-			$this->assertArrayHasKey( $required, $args, "{$required} is present." );
-		}
-		foreach ( array_keys( $args ) as $key ) {
-			$this->assertArrayHasKey( $key, (array) $schema['properties'], "{$key} is a declared property." );
-		}
-		$this->assertIsString( $args['title'] );
-		$this->assertIsString( $args['content'] );
-		if ( isset( $args['status'] ) ) {
-			$this->assertContains( $args['status'], [ 'draft', 'publish', 'pending' ] );
-		}
-		$this->assertIsArray( $args['meta_fields'] ?? [], 'meta_fields is a list of pairs.' );
-		foreach ( $args['meta_fields'] ?? [] as $pair ) {
-			$keys = array_keys( $pair );
-			sort( $keys );
-			$this->assertSame( [ 'key', 'value' ], $keys );
-			$this->assertIsString( $pair['key'] );
-			$this->assertIsString( $pair['value'] );
+		foreach ( $calls as $json ) {
+			$args = json_decode( $json, true );
+			$this->assertIsArray( $args, 'The joined fragments are valid JSON: ' . $json );
+
+			foreach ( $schema['required'] as $required ) {
+				$this->assertArrayHasKey( $required, $args, "{$required} is present." );
+			}
+			foreach ( array_keys( $args ) as $key ) {
+				$this->assertArrayHasKey( $key, (array) $schema['properties'], "{$key} is a declared property." );
+			}
+			$this->assertIsString( $args['title'] );
+			$this->assertIsString( $args['content'] );
+			if ( isset( $args['status'] ) ) {
+				$this->assertContains( $args['status'], [ 'draft', 'publish', 'pending' ] );
+			}
+			$this->assertIsArray( $args['meta_fields'] ?? [], 'meta_fields is a list of pairs.' );
+			foreach ( $args['meta_fields'] ?? [] as $pair ) {
+				$keys = array_keys( $pair );
+				sort( $keys );
+				$this->assertSame( [ 'key', 'value' ], $keys );
+				$this->assertIsString( $pair['key'] );
+				$this->assertIsString( $pair['value'] );
+			}
 		}
 	}
 }

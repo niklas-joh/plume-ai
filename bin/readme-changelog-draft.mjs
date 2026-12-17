@@ -199,8 +199,7 @@ export function formatItems( groups, { flat = false } = {} ) {
 			( h ) =>
 				`**${ h }**\n\n${
 					flat
-						? Object.values( groups[ h ] )
-								.flat()
+						? AREA_LABELS.flatMap( ( l ) => groups[ h ][ l ] || [] )
 								.map( ( n ) => `* ${ n }` )
 								.join( '\n' )
 						: renderByArea( groups[ h ], true )

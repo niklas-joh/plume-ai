@@ -290,6 +290,12 @@ PR with no line contributes its plain title under the same rule. The entry is a 
   It cannot see the Plan line yet, so it does not use it; Plan based routing for the summary comes in a later
   change.
   The Merge Gate's hold after a summary is tied to `readme.txt` as well.
+- Descriptions are read when the release runs, and an author can still edit one after the merge. A `Plan:` line
+  or a tag therefore decides where a note goes up to that moment, as the note text already did. Notes stay
+  plain text and are checked for links either way.
+- When GitHub cannot list the files of a PR that has no tag and no Plan, or the PR changes files that ship in
+  both plugins, an untagged line goes to `readme.txt` with a warning in the log, as it did before targets
+  existed. Set a Plan on the PR to avoid depending on that.
 
 ### Manual deploy / testing
 

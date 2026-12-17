@@ -777,7 +777,7 @@ test( 'CLI leaves the readme byte for byte alone when there are no Plume Pro not
 	} );
 	assert.equal( r.status, 0, r.stderr );
 	assert.equal( r.readme, PRO_README );
-	assert.match( r.stdout, /no Plume Pro notes/i );
+	assert.match( r.stderr, /no Plume Pro notes/i );
 } );
 
 test( 'CLI leaves the readme alone and exits 0 when the range is empty', () => {

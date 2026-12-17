@@ -60,6 +60,11 @@ const SIGNAL = {
  * @return {string} Plain excerpt.
  */
 function clip( text, length ) {
+	// Anything that could render as a link, an address or a mention is hidden
+	// rather than shown, because GitHub renders the step summary as markdown.
+	if ( LINKISH.test( text ) ) {
+		return 'link-like text hidden';
+	}
 	return text
 		.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' )
 		.replace( /[[\]()`*_|<>#:!]/g, ' ' )

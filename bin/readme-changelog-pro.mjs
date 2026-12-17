@@ -112,7 +112,8 @@ function titleNote( parsed ) {
 		return null;
 	}
 	const text = cleanBullet( `* ${ parsed.title }` );
-	return text ? encode( text ) : null;
+	// The title is reviewed in git, but the Plume Pro page takes no links either.
+	return text && ! LINKISH.test( text ) ? encode( text ) : null;
 }
 
 /**
@@ -267,8 +268,9 @@ function main( [ version, tag = '', readmePath = 'plume-pro/readme.txt' ] ) {
 			warn
 		);
 		if ( ! entry ) {
-			console.log(
-				`readme-changelog-pro: no Plume Pro notes for ${ version }, ${ readmePath } unchanged`
+			report(
+				'warning',
+				`readme-changelog-pro: no Plume Pro notes for ${ version }, ${ readmePath } unchanged. If this release changes Plume Pro, set a Plan or a Changelog (pro) line on its pull requests.`
 			);
 			return 0;
 		}

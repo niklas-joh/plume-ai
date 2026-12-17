@@ -48,6 +48,20 @@ class PlanMyWeekScheduleTest extends TestCase {
 	private bool $supported = true;
 
 	/**
+	 * Whether the request is an admin one.
+	 *
+	 * @var bool
+	 */
+	private bool $admin_request = true;
+
+	/**
+	 * Whether the request is WP-Cron.
+	 *
+	 * @var bool
+	 */
+	private bool $cron_request = false;
+
+	/**
 	 * Users who may publish.
 	 *
 	 * @var int[]
@@ -70,6 +84,8 @@ class PlanMyWeekScheduleTest extends TestCase {
 		$this->site = new FakeSite();
 		$self       = $this;
 
+		Functions\when( 'is_admin' )->alias( static fn() => $self->admin_request );
+		Functions\when( 'wp_doing_cron' )->alias( static fn() => $self->cron_request );
 		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'Europe/Luxembourg' ) );
 		Functions\when( 'wp_schedule_single_event' )->alias(
 			static function ( int $when, string $hook ) use ( $self ) {
@@ -177,6 +193,18 @@ class PlanMyWeekScheduleTest extends TestCase {
 		PlanMyWeekSettings::set_enabled( false, 0 );
 		PlanMyWeekSchedule::heal();
 		$this->assertArrayNotHasKey( PlanMyWeekSchedule::HOOK, $this->cron );
+	}
+
+	public function test_heal_does_nothing_on_a_front_end_request(): void {
+		PlanMyWeekSettings::set_enabled( true, 7 );
+		$this->admin_request = false;
+
+		PlanMyWeekSchedule::heal();
+		$this->assertArrayNotHasKey( PlanMyWeekSchedule::HOOK, $this->cron, 'No database work for a visitor.' );
+
+		$this->cron_request = true;
+		PlanMyWeekSchedule::heal();
+		$this->assertCount( 1, $this->cron[ PlanMyWeekSchedule::HOOK ], 'A cron request repairs it.' );
 	}
 
 	public function test_register_hooks_the_event_and_the_repair(): void {

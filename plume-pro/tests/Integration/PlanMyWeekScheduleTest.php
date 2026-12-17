@@ -24,6 +24,7 @@ use Plume\Pro\Skills\Skills;
 class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 
 	public function tear_down(): void {
+		unset( $GLOBALS['current_screen'] );
 		PlanMyWeekSchedule::disarm();
 		delete_option( PlanMyWeekSettings::ENABLED );
 		delete_option( PlanMyWeekSettings::PER_WEEK );
@@ -60,6 +61,7 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 	}
 
 	public function test_heal_puts_a_missing_event_back_and_disarm_removes_it(): void {
+		set_current_screen( 'dashboard' );
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		PlanMyWeekSettings::set_enabled( true, $admin );
 		$this->assertFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );

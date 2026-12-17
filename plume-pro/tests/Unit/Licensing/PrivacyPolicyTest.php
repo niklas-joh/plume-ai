@@ -58,6 +58,21 @@ class PrivacyPolicyTest extends TestCase {
 		}
 	}
 
+	public function test_text_names_the_weekly_drafting_and_what_it_sends(): void {
+		$text = PrivacyPolicy::text();
+
+		foreach ( [
+			'Plan my week',
+			'once a week',
+			'category names, recent post titles and writing voice settings',
+			'the text provider the site already uses',
+			'which user switched it on',
+			'waits as a proposal until a person approves it',
+		] as $needle ) {
+			$this->assertStringContainsString( $needle, $text );
+		}
+	}
+
 	public function test_text_has_no_en_or_em_dashes(): void {
 		$this->assertDoesNotMatchRegularExpression( '/[\x{2013}\x{2014}]/u', PrivacyPolicy::text() );
 	}

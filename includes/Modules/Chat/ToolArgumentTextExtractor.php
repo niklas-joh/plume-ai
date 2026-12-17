@@ -36,17 +36,6 @@ final class ToolArgumentTextExtractor {
 		'plan_update'   => 'analysis',
 	];
 
-	/**
-	 * Tools whose field is only counted in words, for `step.progress`.
-	 *
-	 * Empty since a chat edit carries its body in plan_update and nothing shows the count. The
-	 * mechanism is kept for the next long argument; see the follow-up in the PR that emptied it.
-	 *
-	 * @since 2.4.0
-	 * @var array<string, string>
-	 */
-	public const PROGRESS_FIELDS = [];
-
 	private const START       = 0;
 	private const KEY_OR_END  = 1;
 	private const IN_KEY      = 2;
@@ -145,7 +134,7 @@ final class ToolArgumentTextExtractor {
 	 * @return string|null
 	 */
 	public static function field_for( string $tool ): ?string {
-		return self::DISPLAY_FIELDS[ $tool ] ?? self::PROGRESS_FIELDS[ $tool ] ?? null;
+		return self::DISPLAY_FIELDS[ $tool ] ?? null;
 	}
 
 	/**

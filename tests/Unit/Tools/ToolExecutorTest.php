@@ -5,8 +5,11 @@ namespace Plume\Tests\Unit\Tools;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Plume\Tools\PlanApplier;
+use Plume\Tools\PostWriter;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -49,9 +52,10 @@ class ToolExecutorTest extends TestCase {
 	// Helpers
 	// -------------------------------------------------------------------------
 
-	private function make_executor( array $allowed_post_types = [ 'post', 'page' ], ?array $gate_answer = null ): ToolExecutor {
+	private function make_executor( array $allowed_post_types = [ 'post', 'page' ], ?array $gate_answer = null, bool $plan_post_available = true, ?PlanApplier $applier = null ): ToolExecutor {
 		$registry = $this->createMock( ToolRegistry::class );
 		$registry->method( 'allowed_post_types' )->willReturn( $allowed_post_types );
+		$registry->method( 'is_available' )->willReturn( $plan_post_available );
 		// The abilities are real (see tests/Helpers/wp-abilities-stubs.php); only the post types are set here.
 		$registry->method( 'ability' )->willReturnCallback( static fn( string $name ) => ( new ToolRegistry() )->ability( $name ) );
 
@@ -68,7 +72,7 @@ class ToolExecutorTest extends TestCase {
 			}
 		};
 
-		return new ToolExecutor( $registry, $gate );
+		return new ToolExecutor( $registry, $gate, $applier );
 	}
 
 	// -------------------------------------------------------------------------
@@ -902,5 +906,151 @@ class ToolExecutorTest extends TestCase {
 		Functions\expect( 'delete_transient' )->once()->with( 'plume_plan_draft_7' );
 		$this->make_executor()->discard_staged_draft( 7 );
 		$this->addToAssertionCount( 1 );
+	}
+
+	// -------------------------------------------------------------------------
+	// Staging a post that arrived as prose (the chat terminal state guard)
+	// -------------------------------------------------------------------------
+
+	/** Stub the WordPress helpers every plan path calls. */
+	private function stub_plan_helpers( array $capabilities = [ 'edit_posts', 'edit_pages' ] ): void {
+		$this->grant_capabilities( $capabilities );
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => $v );
+		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => $v );
+		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => $v );
+		Functions\when( 'wp_generate_uuid4' )->justReturn( 'abcd1234-5678-90ab-cdef-000000000000' );
+	}
+
+	public function test_stage_prose_post_stores_a_pending_draft_plan(): void {
+		$this->stub_plan_helpers();
+		$stored = [];
+		Functions\when( 'set_transient' )->alias(
+			static function ( string $key, $value ) use ( &$stored ) {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+
+		$plan = $this->make_executor()->stage_prose_post( 'Why speed matters', "Body.\n\nMore.", 'post', 7 );
+
+		$this->assertIsArray( $plan );
+		$this->assertSame( 'pending_approval', $plan['status'] );
+		$this->assertSame( 'create', $plan['plan_type'] );
+		$this->assertSame( 'draft', $plan['post_status'] );
+		$this->assertSame( 'abcd1234', $plan['id'] );
+		$this->assertCount( 1, $stored );
+		$this->assertArrayHasKey( 'plume_plan_7_abcd1234', $stored );
+	}
+
+	public function test_stage_prose_post_never_auto_applies_even_when_the_permission_list_allows(): void {
+		$this->stub_plan_helpers();
+		Functions\when( 'set_transient' )->justReturn( true );
+		$options = [];
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default = false ) use ( &$options ) {
+				$options[] = $key;
+				return ToolPermissions::OPTION === $key ? [ 'create_post' => 'allow' ] : $default;
+			}
+		);
+		// PlanApplier is final, so it is built for real around a writer that must never be reached.
+		$writer = $this->createMock( PostWriter::class );
+		$writer->expects( $this->never() )->method( 'create' );
+		$applier = new PlanApplier( $writer );
+
+		$plan = $this->make_executor( [ 'post', 'page' ], null, true, $applier )->stage_prose_post( 'Title', 'Body text.', 'post', 1 );
+
+		$this->assertSame( 'pending_approval', $plan['status'] );
+		$this->assertNotContains( ToolPermissions::OPTION, $options, 'The permission list is never consulted.' );
+	}
+
+	/** @return array<string, array{0: string, 1: string[], 2: bool}> */
+	public static function create_capability_provider(): array {
+		return [
+			'post with edit_posts only'  => [ 'post', [ 'edit_posts' ], true ],
+			'post with edit_pages only'  => [ 'post', [ 'edit_pages' ], false ],
+			'page with edit_pages only'  => [ 'page', [ 'edit_pages' ], true ],
+			'page with edit_posts only'  => [ 'page', [ 'edit_posts' ], false ],
+		];
+	}
+
+	/**
+	 * @dataProvider create_capability_provider
+	 * @param string[] $capabilities Capabilities the user holds.
+	 */
+	public function test_stage_prose_post_checks_the_create_capability_for_each_post_type( string $post_type, array $capabilities, bool $staged ): void {
+		$this->stub_plan_helpers( $capabilities );
+		Functions\when( 'set_transient' )->justReturn( true );
+
+		$plan = $this->make_executor()->stage_prose_post( 'Title', 'Body text.', $post_type, 1 );
+
+		$staged ? $this->assertIsArray( $plan ) : $this->assertNull( $plan );
+	}
+
+	public function test_stage_prose_post_refuses_a_user_who_cannot_create(): void {
+		$this->stub_plan_helpers( [] );
+		Functions\expect( 'set_transient' )->never();
+
+		$this->assertNull( $this->make_executor()->stage_prose_post( 'Title', 'Body text.', 'post', 1 ) );
+	}
+
+	public function test_stage_prose_post_refuses_a_post_type_not_in_the_allow_list(): void {
+		$this->stub_plan_helpers();
+		Functions\expect( 'set_transient' )->never();
+
+		$this->assertNull( $this->make_executor( [ 'post' ] )->stage_prose_post( 'Title', 'Body text.', 'page', 1 ) );
+	}
+
+	public function test_stage_prose_post_returns_null_when_plan_post_is_unavailable(): void {
+		$this->stub_plan_helpers();
+		Functions\expect( 'set_transient' )->never();
+
+		$this->assertNull( $this->make_executor( [ 'post', 'page' ], null, false )->stage_prose_post( 'Title', 'Body text.', 'post', 1 ) );
+	}
+
+	public function test_stage_prose_post_returns_null_for_empty_content_or_title(): void {
+		$this->stub_plan_helpers();
+		Functions\expect( 'set_transient' )->never();
+		$executor = $this->make_executor();
+
+		$this->assertNull( $executor->stage_prose_post( '', 'Body text.', 'post', 1 ) );
+		$this->assertNull( $executor->stage_prose_post( 'Title', '', 'post', 1 ) );
+	}
+
+	public function test_store_plan_still_auto_applies_when_the_permission_list_allows(): void {
+		$this->stub_plan_helpers();
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => ToolPermissions::OPTION === $key ? [ 'create_post' => 'allow' ] : $default
+		);
+		$writer = $this->createMock( PostWriter::class );
+		$writer->expects( $this->once() )->method( 'create' )->willReturn( [ 'post_id' => 55 ] );
+		$applier = new PlanApplier( $writer );
+
+		$result = $this->make_executor( [ 'post', 'page' ], null, true, $applier )->execute(
+			'plan_post',
+			[ 'title' => 'Widgets', 'content' => 'Full body.' ],
+			1
+		);
+
+		$this->assertSame( 'applied', $result['status'] );
+		$this->assertSame( 55, $result['post_id'] );
+	}
+
+	public function test_plan_post_errors_and_plan_data_are_unchanged_by_the_shared_helper(): void {
+		$this->stub_plan_helpers( [ 'edit_posts' ] );
+		Functions\when( 'set_transient' )->justReturn( true );
+		$executor = $this->make_executor( [ 'post' ] );
+
+		$this->assertSame( [ 'error' => 'A post title is required.' ], $executor->execute( 'plan_post', [ 'content' => 'x' ], 1 ) );
+		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => 'x', 'post_type' => 'page' ], 1 ) );
+		$this->assertSame( [ 'error' => 'The full post content (content) is required.' ], $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => '' ], 1 ) );
+
+		$result = $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => 'Body', 'outline' => 'Out' ], 1 );
+		$this->assertSame(
+			[ 'plan_type', 'title', 'outline', 'content', 'post_type', 'post_status', 'id', 'status', 'can_always_allow' ],
+			array_keys( $result )
+		);
 	}
 }

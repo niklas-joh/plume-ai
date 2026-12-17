@@ -126,7 +126,7 @@ final class Freemius {
 	 * the SDK runs, which is how Plume AI knows that Plume Pro is active.
 	 *
 	 * @since NEXT_VERSION
-	 * @param mixed $url The address another callback already gave, or ''. Ignored.
+	 * @param mixed $url The address another callback already gave, or ''. Returned unchanged when the SDK is not running.
 	 * @return string The licence page address, or '' while the SDK is not started.
 	 */
 	public static function licence_page_url( $url = '' ): string {

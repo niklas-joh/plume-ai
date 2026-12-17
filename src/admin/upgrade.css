@@ -24,8 +24,8 @@
 	max-width: 600px;
 }
 
+/* Sits under another card (or the API keys link), which has no bottom margin. */
 .plume-licence-card {
-	/* Sits under another card (or the API keys link), which has no bottom margin. */
 	margin-top: 16px;
 }
 

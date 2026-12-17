@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+/* eslint-disable no-console -- CLI script: its log lines show in the workflow run. */
+/**
+ * Checks, before merge, where a pull request's `Changelog:` lines will go.
+ *
+ * A line can say which plugin page it is for (`Changelog (free|pro|both): ...`,
+ * see bin/changelog-targets.mjs). Without a tag the files the PR changes decide,
+ * and a PR that changes files from both plugins cannot be decided, so it must be
+ * tagged. This check fails for exactly that and for a tag or line that cannot be
+ * read. Everything else, including a missing line, is a warning only: missing
+ * lines are warnings everywhere in this repo.
+ *
+ * The PR is read live from GitHub (title, description, files) rather than from
+ * the event payload, so a re-run never judges a stale description. Its text is
+ * untrusted: it never reaches a shell, and only a short, markdown-free excerpt
+ * is printed.
+ *
+ * Usage: PR_NUMBER=123 GITHUB_REPOSITORY=owner/name node bin/check-changelog-target.mjs
+ * Needs `gh` with a token that can read pull requests (GH_TOKEN).
+ */
+
+import { appendFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { LINKISH, parseChangelogEntries } from './readme-changelog.mjs';
+import { parseSubject } from './readme-changelog-draft.mjs';
+import {
+	createPrFiles,
+	ghApi,
+	repoFromEnv,
+} from './pr-changelog.mjs';
+import {
+	defaultTarget,
+	resolveTarget,
+	safeFiles,
+	shipsInPro,
+} from './changelog-targets.mjs';
+
+/** Commit types the Plume AI readme reads. */
+const RELEASING = [ 'feat', 'fix', 'perf' ];
+
+const WHERE = {
+	free: 'Plume AI',
+	pro: 'Plume Pro',
+	both: 'Plume AI and Plume Pro',
+};
+
+/**
+ * Cuts untrusted text down to a short excerpt with no markdown, so it is safe
+ * in an annotation, in the step summary and in a log.
+ *
+ * @param {string} text   Text from a PR.
+ * @param {number} length Longest result, in characters.
+ * @return {string} Plain excerpt.
+ */
+function clip( text, length ) {
+	return text
+		.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' )
+		.replace( /[[\]()`*_|<>#:!]/g, ' ' )
+		.replace( /\s+/g, ' ' )
+		.trim()
+		.slice( 0, length );
+}
+
+/**
+ * Judges one pull request.
+ *
+ * @param {Object}   pr
+ * @param {string}   pr.title PR title.
+ * @param {string}   pr.body  PR description.
+ * @param {Function} pr.files `() => ?string[]`: the files the PR changes, null when unknown. Called
+ *                            at most once, and only when the answer depends on it.
+ * @return {{errors: string[], warnings: string[], lines: string[]}} Failures, warnings, and one
+ *         summary line per note saying where it goes.
+ */
+export function checkPr( { title, body, files } ) {
+	const errors = [];
+	const warnings = [];
+	const lines = [];
+	let cached;
+	const filesOf = () => ( cached === undefined ? ( cached = files() ) : cached );
+	const subject = parseSubject( title || '' );
+	const releasing = Boolean( subject && RELEASING.includes( subject.type ) );
+	const parsed = parseChangelogEntries( body || '' );
+
+	for ( const line of parsed ? parsed.invalid : [] ) {
+		errors.push(
+			/:\s*(none|n\/a|-)\.?\s*$/i.test( line )
+				? 'A Changelog line with a tag cannot say "none". Use `Changelog: none` instead.'
+				: `This Changelog line is not understood: "${ clip( line, 40 ) }". Write \`Changelog: text\` or \`Changelog (free|pro|both): text\`.`
+		);
+	}
+	const entries = parsed ? parsed.entries : [];
+	for ( const entry of entries ) {
+		if ( entry.badTag !== null ) {
+			errors.push(
+				`The Changelog tag "${ clip( entry.badTag, 20 ) }" is not valid. Use free, pro or both.`
+			);
+			continue;
+		}
+		const { target } = resolveTarget(
+			entry.tag,
+			entry.tag ? null : filesOf()
+		);
+		const excerpt = clip( entry.text, 60 );
+		if ( target === 'ambiguous' ) {
+			errors.push(
+				'This PR changes files that ship in both Plume AI and Plume Pro. Start the line with `Changelog (free):`, `Changelog (pro):` or `Changelog (both):`.'
+			);
+			lines.push( `- needs a tag: ${ excerpt }` );
+			continue;
+		}
+		lines.push( `- goes to ${ WHERE[ target ] }: ${ excerpt }` );
+		if ( ( target === 'free' || target === 'both' ) && ! releasing ) {
+			warnings.push(
+				'Plume AI only reads Changelog lines from feat, fix and perf PRs, so this line will not be published there.'
+			);
+		}
+		if ( LINKISH.test( entry.text ) ) {
+			warnings.push(
+				'A Changelog line looks like a link or address, so the release would use the PR title instead. Write plain text.'
+			);
+		}
+	}
+
+	const lineGiven = parsed && ( entries.length || parsed.none );
+	if ( ! lineGiven && ! errors.length ) {
+		const changed = filesOf();
+		const target = defaultTarget( changed );
+		if ( releasing ) {
+			const where =
+				target === 'pro'
+					? 'Plume Pro'
+					: target === 'ambiguous'
+						? 'Plume AI (the files ship in both plugins, so tag a line to choose)'
+						: 'Plume AI';
+			warnings.push(
+				`No Changelog line: the PR title will be used in the ${ where } readme. Add \`Changelog: <one line for site owners>\`, or \`Changelog: none\`.`
+			);
+		} else if ( changed && changed.some( shipsInPro ) ) {
+			warnings.push(
+				'This PR changes Plume Pro files but has no Changelog line, so nothing is written for Plume Pro. Add `Changelog (pro): <one line>` or `Changelog: none`.'
+			);
+		}
+	}
+	if ( ! lines.length && ! errors.length ) {
+		lines.push( 'No readme notes from this PR.' );
+	}
+	return { errors, warnings, lines };
+}
+
+/**
+ * Prints a message the way the workflow log shows it: as an annotation in
+ * Actions, as plain text elsewhere. Control characters are removed first.
+ *
+ * @param {'error'|'warning'|'notice'} level   Annotation level.
+ * @param {string}                     message One line.
+ */
+function report( level, message ) {
+	const line = message.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' );
+	console.error(
+		process.env.GITHUB_ACTIONS === 'true' ? `::${ level }::${ line }` : line
+	);
+}
+
+function main( env = process.env ) {
+	const number = env.PR_NUMBER || '';
+	if ( ! number ) {
+		console.log( 'No pull request to check (this run is not for a PR).' );
+		return 0;
+	}
+	if ( ! /^\d+$/.test( number ) ) {
+		report( 'error', 'PR_NUMBER must be a pull request number.' );
+		return 1;
+	}
+	let pr;
+	let repo;
+	try {
+		repo = repoFromEnv( env );
+		pr = ghApi( `repos/${ repo }/pulls/${ number }` );
+	} catch ( e ) {
+		report(
+			'error',
+			`Could not read pull request #${ number } (${ e.message }). Re-run the check.`
+		);
+		return 1;
+	}
+	const warn = ( m ) => report( 'warning', `Changelog target: ${ m }` );
+	const listFiles = safeFiles( createPrFiles( { repo } ), warn );
+	const { errors, warnings, lines } = checkPr( {
+		title: pr.title || '',
+		body: pr.body || '',
+		files: () => listFiles( Number( number ) ),
+	} );
+	errors.forEach( ( m ) => report( 'error', m ) );
+	warnings.forEach( ( m ) => report( 'warning', m ) );
+	if ( env.GITHUB_STEP_SUMMARY ) {
+		appendFileSync(
+			env.GITHUB_STEP_SUMMARY,
+			`### Changelog target\n\n${ lines.join( '\n' ) }\n`
+		);
+	}
+	lines.forEach( ( l ) => console.log( l ) );
+	return errors.length ? 1 : 0;
+}
+
+if ( process.argv[ 1 ] === fileURLToPath( import.meta.url ) ) {
+	process.exitCode = main();
+}

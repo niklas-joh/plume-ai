@@ -170,9 +170,10 @@ async function captureCalendar( { page, baseURL, testInfo }, id, proposals ) {
 		await enableBackgroundRuns( page, baseURL );
 	}
 	await page.goto( `${ ADMIN }plume-calendar` );
-	await expect( page.locator( '.plume-calendar__grid' ) ).toBeVisible( {
-		timeout: READY_TIMEOUT,
-	} );
+	// The phone opens the list view, the desktop the month grid.
+	await expect(
+		page.locator( '.plume-calendar__grid, .plume-calendar__list' ).first()
+	).toBeVisible( { timeout: READY_TIMEOUT } );
 	await expect(
 		page.getByText( 'Twelve weeknight recipes' ).first()
 	).toBeVisible( { timeout: READY_TIMEOUT } );

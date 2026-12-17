@@ -1,6 +1,7 @@
 {
 	"api_major": 1,
 	"capabilities": [
+		"background.drafting",
 		"background.skills",
 		"licence.account",
 		"licence.link",
@@ -72,6 +73,9 @@
 				"methods": {
 					"call": "call(string $tool, array $args, string $summary = '', array $facts = []): array",
 					"charge": "charge(int $credits): int",
+					"draft": "draft(string $title, string $angle = ''): array",
+					"free_days": "free_days(int $max): array",
+					"ideas": "ideas(array $days): array",
 					"remaining": "remaining(): int",
 					"state": "state(): array",
 					"taint": "taint(): void"

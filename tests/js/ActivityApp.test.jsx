@@ -261,7 +261,7 @@ describe( 'ActivityApp', () => {
 			} );
 		} );
 
-		it( 'shows the run time in the site zone, the limit and who it is for', async () => {
+		it( 'shows the run time in the site zone and who it is for', async () => {
 			pages.upcoming.items = [
 				run( 1, { nextRunAt: '2026-12-21T09:00:00Z', ownerName: 'Sam Editor' } ),
 			];
@@ -271,7 +271,6 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain(
 				'Runs on Monday 21 December 2026 at 01:00'
 			);
-			expect( container.textContent ).toContain( 'Credit limit: 20' );
 			expect( container.textContent ).toContain( 'For Sam Editor' );
 			expect( container.querySelector( 'time' ).getAttribute( 'datetime' ) ).toBe(
 				'2026-12-21T09:00:00Z'
@@ -295,13 +294,12 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain( 'Time not available' );
 		} );
 
-		it( 'states a credit limit of zero as a limit, without promising anything', async () => {
-			pages.upcoming.items = [ run( 1, { budget: 0 } ) ];
-			pages.upcoming.total = 1;
+		it( 'shows no credit figure on an upcoming run, whatever its limit', async () => {
+			pages.upcoming.items = [ run( 1, { budget: 20 } ), run( 2, { budget: 0 } ) ];
+			pages.upcoming.total = 2;
 			await mount( '?tab=upcoming' );
-			expect( container.textContent ).toContain( 'Credit limit: 0' );
-			expect( container.textContent ).not.toContain( 'Spends no credits' );
-			expect( container.textContent ).not.toContain( 'own API key' );
+			expect( container.textContent ).not.toContain( 'Credit limit' );
+			expect( container.textContent ).not.toMatch( /\d+ credits?/ );
 		} );
 
 		it( 'shows one notice when the queue is not available', async () => {
@@ -370,7 +368,8 @@ describe( 'ActivityApp', () => {
 			await mount( '?tab=running' );
 			expect( container.textContent ).toContain( 'Started 16 December 2026 at 09:00' );
 			expect( container.textContent ).toContain( 'Step 3' );
-			expect( container.textContent ).toContain( '7 of 20 credits' );
+			expect( container.textContent ).toContain( "Used Plume's background allowance" );
+			expect( container.textContent ).not.toContain( '7 of 20' );
 			expect( container.querySelector( 'button[aria-label="Stop Weekly briefing"]' ) ).not.toBeNull();
 		} );
 
@@ -548,7 +547,8 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain( 'Finished 16 December 2026 at 09:05' );
 			expect( container.textContent ).toContain( 'Reviewed the site and left 3 suggestions.' );
 			expect( container.textContent ).toContain( 'Proposed 3 changes: 2 approved and 1 rejected.' );
-			expect( container.textContent ).toContain( '7 credits used' );
+			expect( container.textContent ).toContain( "Used Plume's background allowance" );
+			expect( container.textContent ).not.toContain( '7 credits' );
 			expect( container.querySelector( '.plume-badge--complete' ).textContent ).toBe( 'Finished' );
 			expect( button( 'Stop' ) ).toBeUndefined();
 			expect( button( 'Cancel' ) ).toBeUndefined();

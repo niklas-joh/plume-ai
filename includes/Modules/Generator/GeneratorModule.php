@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Content\ProviderFailure;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\HttpTimeout;
@@ -49,7 +50,7 @@ class GeneratorModule {
 	 * @since 2.2.0
 	 * @var int
 	 */
-	private const MAX_OUTPUT_TOKENS = 4096;
+	public const MAX_OUTPUT_TOKENS = 4096;
 
 	/**
 	 * HTTP timeout in seconds for one generation request.
@@ -62,7 +63,7 @@ class GeneratorModule {
 	 * @since 2.2.0
 	 * @var int
 	 */
-	private const REQUEST_TIMEOUT = 120;
+	public const REQUEST_TIMEOUT = 120;
 
 	/**
 	 * Seconds of grace time kept for content generation before re-validating the schedule.
@@ -344,20 +345,7 @@ class GeneratorModule {
 			}
 		}
 
-		$length_map = [
-			'short'  => '300–500',
-			'medium' => '600–900',
-			'long'   => '1200–1800',
-		];
-		$word_count = $length_map[ $length ] ?? '600–900';
-
-		$prompt = "Write a complete blog post with the following specifications:\n\n"
-			. "Title: {$title}\n"
-			. ( $keywords ? "Keywords to include: {$keywords}\n" : '' )
-			. "Tone: {$tone}\n"
-			. "Length: approximately {$word_count} words\n\n"
-			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
-			. 'Return only the post body — no title, no preamble, no code fence around the post.';
+		$prompt = self::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length );
 
 		$factory  = new ProviderFactory( new ProviderSettings() );
 		$provider = $factory->make_default();
@@ -389,6 +377,35 @@ class GeneratorModule {
 			'provider' => $provider,
 			'request'  => $req,
 		];
+	}
+
+	/**
+	 * The instruction that asks the provider to write a post.
+	 *
+	 * Public so a background skill writes its post with the same words the Generator uses.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title    Post title.
+	 * @param string $keywords Keywords to include, or ''.
+	 * @param string $tone     Tone of voice.
+	 * @param string $length   short, medium or long. Anything else is medium.
+	 * @return string
+	 */
+	public static function build_prompt( string $title, string $keywords, string $tone, string $length ): string {
+		$length_map = [
+			'short'  => '300–500',
+			'medium' => '600–900',
+			'long'   => '1200–1800',
+		];
+		$word_count = $length_map[ $length ] ?? '600–900';
+
+		return "Write a complete blog post with the following specifications:\n\n"
+			. "Title: {$title}\n"
+			. ( '' !== $keywords ? "Keywords to include: {$keywords}\n" : '' )
+			. "Tone: {$tone}\n"
+			. "Length: approximately {$word_count} words\n\n"
+			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
+			. 'Return only the post body — no title, no preamble, no code fence around the post.';
 	}
 
 	/**
@@ -580,37 +597,18 @@ class GeneratorModule {
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */
 	private static function failure_for( \Throwable $e ): array {
-		if ( $e instanceof ProviderException ) {
-			// Provider messages are written for the user (out of credits, missing key,
-			// site still connecting), so they are passed on. Credit exhaustion keeps
-			// its own code and status so the wizard can show the out-of-credits notice.
-			if ( HttpTimeout::ERROR_CODE === $e->get_error_code() ) {
-				// 502, not 504: hosts and CDNs emit 504 themselves and may replace the JSON body.
-				return [ HttpTimeout::message(), HttpTimeout::ERROR_CODE, 502 ];
-			}
-
-			// The managed service answered with no text and charged nothing. Its message is
-			// already worded for that, so it is passed on with its own code.
-			if ( 'empty_answer' === $e->get_error_code() ) {
-				$message = '' !== $e->getMessage() ? $e->getMessage() : self::no_text_message();
-				return [ $message, 'empty_answer', 502 ];
-			}
-
-			$out_of_credits = 'rate_limit_exceeded' === $e->get_error_code();
-			$message        = '' !== $e->getMessage() ? $e->getMessage() : __( 'Provider error. Please try again later.', 'plume' );
-			return [
-				$message,
-				$out_of_credits ? 'rate_limit_exceeded' : 'provider_error',
-				$out_of_credits ? 429 : 502,
-			];
+		// Generator-specific: the managed service answered with no text and charged nothing.
+		// Its message is already worded for that, so it is passed on with its own code.
+		if ( $e instanceof ProviderException && 'empty_answer' === $e->get_error_code() ) {
+			$message = '' !== $e->getMessage() ? $e->getMessage() : self::no_text_message();
+			return [ $message, 'empty_answer', 502 ];
 		}
 
-		if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+		if ( ! ( $e instanceof ProviderException ) && defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
 			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 			\error_log( '[Plume][Generator] ' . get_class( $e ) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() );
 		}
-		// An unexpected exception's text is for developers (and the debug log
-		// above), not for the person waiting for a draft.
-		return [ __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 ];
+
+		return ProviderFailure::describe( $e );
 	}
 }

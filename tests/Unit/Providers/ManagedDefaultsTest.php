@@ -69,6 +69,7 @@ class ManagedDefaultsTest extends TestCase {
 			'models'            => [],
 			'default_models'    => $defaults,
 			'streaming'         => false,
+			'background'        => false,
 		];
 	}
 
@@ -83,6 +84,7 @@ class ManagedDefaultsTest extends TestCase {
 			'models'            => [],
 			'default_models'    => [],
 			'streaming'         => false,
+			'background'        => false,
 		];
 	}
 

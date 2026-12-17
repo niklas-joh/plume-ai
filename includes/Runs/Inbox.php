@@ -40,16 +40,21 @@ final class Inbox {
 	}
 
 	/**
-	 * Whether the Activity menu entry is worth listing: a skill can run in the background, or a run has been stored.
+	 * Whether the Activity menu entry is worth listing: a run has been stored, or the person can switch a skill on.
 	 *
-	 * Nothing starts a run yet, so an entry that would always be empty is not shown. A stored run keeps
-	 * it listed after a skill's plugin is deactivated, so waiting proposals stay reachable.
+	 * A stored run keeps the entry listed after a skill's plugin is deactivated, so waiting proposals stay
+	 * reachable. A skill that can run but has not run yet is listed for an administrator only, who is the one
+	 * who can switch it on, so an editor does not get an empty screen on a site that never opts in.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
 	 */
 	public static function listed(): bool {
-		return self::enabled() && ( ( new RunStore() )->in_use() || RunEngine::has_handlers() );
+		if ( ! self::enabled() ) {
+			return false;
+		}
+
+		return ( new RunStore() )->in_use() || ( \current_user_can( 'manage_options' ) && RunEngine::has_handlers() );
 	}
 
 	/**

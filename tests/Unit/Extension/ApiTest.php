@@ -42,6 +42,7 @@ class ApiTest extends TestCase {
 		$this->assertTrue( Api::supports( 'registration.ensure' ) );
 		$this->assertTrue( Api::supports( 'tier.sync' ) );
 		$this->assertTrue( Api::supports( 'background.skills' ) );
+		$this->assertTrue( Api::supports( 'background.drafting' ) );
 		$this->assertFalse( Api::supports( 'seo.snapshot' ) );
 		$this->assertFalse( Api::supports( '' ) );
 	}

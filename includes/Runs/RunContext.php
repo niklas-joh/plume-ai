@@ -33,9 +33,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  - A tainted run, one that has read text written by others, can only ever propose. Today
  *    no run acts at all; the rule is recorded now so acting cannot be added without it.
  *
- * Extension API contract class (capability 'background.skills'): `state()`, `charge()`, `remaining()`,
- * `taint()` and `call()` are listed in `includes/Extension/manifest.json` and may not change within
- * an API major. Everything else, including the constructor, `run_id()`, `user_id()`, `steps()`,
+ * Extension API contract class. `state()`, `charge()`, `remaining()`, `taint()` and `call()` (capability
+ * 'background.skills') and `free_days()`, `ideas()` and `draft()` (capability 'background.drafting', frozen:
+ * a later method gets a capability of its own) are listed in `includes/Extension/manifest.json` and may not
+ * change within an API major. Everything else, including the constructor, `run_id()`, `user_id()`, `steps()`,
  * `is_tainted()` and `charged()`, belongs to the engine and is not promised.
  *
  * @since NEXT_VERSION
@@ -71,16 +72,25 @@ final class RunContext {
 	private ?ToolExecutor $executor = null;
 
 	/**
+	 * Drafting helpers, built when first used.
+	 *
+	 * @var BackgroundDrafting|null
+	 */
+	private ?BackgroundDrafting $drafting = null;
+
+	/**
 	 * Build the context for one step.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string,mixed> $run      The run row, as RunStore::get() returns it.
-	 * @param RunStore            $store    Where the run and its proposals are kept.
-	 * @param ToolRegistry|null   $registry Tools. Built when omitted.
+	 * @param array<string,mixed>     $run      The run row, as RunStore::get() returns it.
+	 * @param RunStore                $store    Where the run and its proposals are kept.
+	 * @param ToolRegistry|null       $registry Tools. Built when omitted.
+	 * @param BackgroundDrafting|null $drafting Drafting helpers. Built when omitted.
 	 */
-	public function __construct( private array $run, private RunStore $store, ?ToolRegistry $registry = null ) {
+	public function __construct( private array $run, private RunStore $store, ?ToolRegistry $registry = null, ?BackgroundDrafting $drafting = null ) {
 		$this->tainted  = (bool) ( $run['tainted'] ?? false );
 		$this->registry = $registry;
+		$this->drafting = $drafting;
 	}
 
 	/**
@@ -169,6 +179,72 @@ final class RunContext {
 		$this->tainted = true;
 		// Saved now, so a step that dies later still leaves the run marked.
 		$this->store->update( $this->run_id(), [ 'tainted' => 1 ] );
+	}
+
+	/**
+	 * Free civil days in the next week, starting two days ahead.
+	 *
+	 * Capability 'background.drafting'. A day is taken when a post is on the calendar for it or a dated
+	 * proposal is waiting for a decision.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $max Most days to return, 1 to 7.
+	 * @return string[] Civil dates (`Y-m-d`), earliest first.
+	 */
+	public function free_days( int $max ): array {
+		return ( $this->drafting ??= new BackgroundDrafting() )->free_days( $this->user_id(), $max );
+	}
+
+	/**
+	 * One post idea for each day given, in one call to the text provider.
+	 *
+	 * Capability 'background.drafting'. Plume chooses the route (the managed service, an own key, Ollama or a
+	 * provider connected in WordPress), gathers the site's recent titles, categories and voice, and reports any
+	 * credits it spent to the run. A failure the provider reports comes back as an `error`; call it only from a
+	 * step of the run it belongs to, otherwise it is refused.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $days Civil dates (`Y-m-d`), at most seven.
+	 * @return array{ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string} Ideas, or an error code with a sentence for the person.
+	 */
+	public function ideas( array $days ): array {
+		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
+	}
+
+	/**
+	 * Write one post in the site's voice.
+	 *
+	 * Capability 'background.drafting'. Plume chooses the route and reports any credits it spent to the run.
+	 * On the managed service the call is refused, and nothing is sent, when fewer credits than a post costs are
+	 * left in the run. A failure the provider reports comes back as an `error`; call it only from a step of the
+	 * run it belongs to, otherwise it is refused.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title Post title.
+	 * @param string $angle What the post should cover. Optional.
+	 * @return array{content?: string, unexpected_charge?: bool, error?: string, message?: string} The post, or an error code with a sentence for the person.
+	 *         `unexpected_charge` is true when a route that should cost nothing reported a charge: the skill should stop.
+	 */
+	public function draft( string $title, string $angle = '' ): array {
+		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
+	}
+
+	/**
+	 * Report the credits of a drafting result and strip the bookkeeping from it.
+	 *
+	 * Credits are counted against the run only when they came from Plume's allowance, as `charge()` is for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $result What BackgroundDrafting returned.
+	 * @return array<string,mixed>
+	 */
+	private function shape( array $result ): array {
+		if ( ! empty( $result['managed'] ) && (int) $result['credits'] > 0 ) {
+			$this->charge( (int) $result['credits'] );
+		}
+		unset( $result['credits'], $result['managed'] );
+
+		return $result;
 	}
 
 	/**

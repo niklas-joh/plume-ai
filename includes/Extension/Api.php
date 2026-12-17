@@ -47,6 +47,7 @@ final class Api {
 	 * @var string[]
 	 */
 	public const CAPABILITIES = [
+		'background.drafting',
 		'background.skills',
 		'licence.account',
 		'licence.link',

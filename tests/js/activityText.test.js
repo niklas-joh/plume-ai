@@ -7,7 +7,6 @@ import { setSettings } from '@wordpress/date';
 import {
 	creditsText,
 	dateTimeText,
-	limitText,
 	runsOnText,
 	stepText,
 	usedText,
@@ -44,17 +43,6 @@ describe( 'activityText', () => {
 		);
 	} );
 
-	describe( 'limitText', () => {
-		it( 'says up to N credits, singular and plural', () => {
-			expect( limitText( 1 ) ).toBe( 'Credit limit: 1' );
-			expect( limitText( 20 ) ).toBe( 'Credit limit: 20' );
-		} );
-
-		it( 'says a limit of zero spends no credits, never "your own key"', () => {
-			expect( limitText( 0 ) ).toBe( 'Credit limit: 0' );
-		} );
-	} );
-
 	describe( 'stepText', () => {
 		it( 'counts the step a running run is on', () => {
 			expect( stepText( { status: 'running', steps: 2 } ) ).toBe(
@@ -76,28 +64,22 @@ describe( 'activityText', () => {
 	} );
 
 	describe( 'creditsText', () => {
-		it( 'shows credits spent against the limit', () => {
+		it( 'never shows a figure, because a run spends from the background allowance', () => {
 			expect( creditsText( { spent: 7, budget: 20 } ) ).toBe(
-				'7 of 20 credits'
+				"Used Plume's background allowance"
 			);
-			expect( creditsText( { spent: 0, budget: 1 } ) ).toBe(
-				'0 of 1 credit'
-			);
-		} );
-
-		it( 'shows what a run with a limit of zero has used', () => {
-			expect( creditsText( { spent: 0, budget: 0 } ) ).toBe(
+			expect( creditsText( { spent: 0, budget: 20 } ) ).toBe(
 				'No credits used'
 			);
-			expect( creditsText( { spent: 3, budget: 0 } ) ).toBe(
-				'3 credits used'
+			expect( creditsText( { spent: 3, budget: 0 } ) ).not.toMatch(
+				/\d/
 			);
 		} );
 	} );
 
-	it( 'says what a finished run used', () => {
+	it( 'says what a finished run used, without a number', () => {
 		expect( usedText( 0 ) ).toBe( 'No credits used' );
-		expect( usedText( 1 ) ).toBe( '1 credit used' );
-		expect( usedText( 7 ) ).toBe( '7 credits used' );
+		expect( usedText( 1 ) ).toBe( "Used Plume's background allowance" );
+		expect( usedText( 7 ) ).toBe( "Used Plume's background allowance" );
 	} );
 } );

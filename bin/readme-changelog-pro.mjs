@@ -24,7 +24,6 @@
  * this point the new tag does not exist yet, so the range is exactly this release.
  */
 
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -35,7 +34,11 @@ import {
 	renderProEntry,
 	routeNotes,
 } from './readme-changelog.mjs';
-import { parseSubject } from './readme-changelog-draft.mjs';
+import {
+	listCommits,
+	parseSubject,
+	report,
+} from './readme-changelog-draft.mjs';
 import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
 import { safeFiles } from './changelog-targets.mjs';
 
@@ -48,43 +51,6 @@ const HEADINGS = {
 
 /** Readme heading used when the commit type is not feat, fix or perf. */
 const DEFAULT_HEADING = 'New features';
-
-/**
- * Prints a message the way the release log shows it: as an annotation in
- * Actions, as plain text elsewhere. Control characters are removed first, so
- * text from a tag or a PR cannot start a workflow command of its own.
- *
- * @param {'error'|'warning'} level   Annotation level.
- * @param {string}            message One line.
- */
-function report( level, message ) {
-	const line = message.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' );
-	console.error(
-		process.env.GITHUB_ACTIONS === 'true' ? `::${ level }::${ line }` : line
-	);
-}
-
-/**
- * Lists the commits since a tag, newest first.
- *
- * @param {string} tag Previous release tag, already checked.
- * @return {{sha: string, subject: string}[]} Commits in `tag..HEAD`.
- */
-export function listCommits( tag ) {
-	const log = execFileSync(
-		'git',
-		[ 'log', '--format=%H%x1f%s%x1e', `${ tag }..HEAD`, '--' ],
-		{ encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ] }
-	);
-	return log
-		.split( '\x1e' )
-		.map( ( c ) => c.trim() )
-		.filter( Boolean )
-		.map( ( c ) => {
-			const [ sha, subject = '' ] = c.split( '\x1f' );
-			return { sha, subject };
-		} );
-}
 
 const encode = ( t ) =>
 	t.replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ).replace( />/g, '&gt;' );

@@ -4,7 +4,7 @@
  * Prepares and applies the AI-written release summary (the readme.txt
  * Changelog entry that the owner reviews before a release).
  *
- *   node bin/readme-changelog-draft.mjs input [since-tag]
+ *   node bin/readme-changelog-draft.mjs input [since-tag] [--pro]
  *       Prints what changed since the last release, one `Changelog:` note per
  *       item, grouped like the readme (New features, Bug fixes, Performance).
  *       The notes are read from each merged PR's description on GitHub, because
@@ -14,11 +14,20 @@
  *       Its number also goes to the file in GAPS_FILE, when that is set, so the
  *       review PR can name it. Write `Changelog: none` if site owners will not
  *       notice the change.
- *   node bin/readme-changelog-draft.mjs apply <draft.md> [readme.txt]
+ *       Where a note goes follows the release: the tag on the line, then the PR's
+ *       `Plan:` line, then the files the PR changes (see "Which readme" in
+ *       .claude/CLAUDE.md). Without `--pro` the notes are the Plume AI ones
+ *       (readme.txt), grouped by area. With `--pro` they are the Plume Pro ones
+ *       (plume-pro/readme.txt) from a PR of any type, in a flat list.
+ *   node bin/readme-changelog-draft.mjs apply [--pro] <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
  *       readme.txt, with a "Release Date" line, grouped by area, with New or Fix on
  *       each line. The release leaves a hand-written NEXT_VERSION entry alone
  *       and renames it to the real version and date (see bin/readme-changelog.mjs).
+ *       With `--pro` the draft must have no area lines, and the entry goes into
+ *       plume-pro/readme.txt in its own layout (no date, no labels). When that
+ *       readme already has a `= NEXT_VERSION =` entry it is left alone and the
+ *       command exits 0.
  *
  * Commit bodies and PR text are untrusted input to the model, and its output is
  * untrusted text for the plugin page, so `apply` accepts only a fixed layout.
@@ -31,15 +40,18 @@ import {
 	AREA_LABELS,
 	capitalise,
 	DATE_PLACEHOLDER,
+	GENERAL_AREA,
 	INTERNAL_SCOPES,
 	LINKISH,
 	areaFor,
 	insertEntry,
-	parseChangelogLines,
 	renderByArea,
 	renderEntry,
+	renderProEntry,
+	routeNotes,
 } from './readme-changelog.mjs';
-import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
+import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
+import { safeFiles } from './changelog-targets.mjs';
 
 /** Releasing commit types, and the readme heading each one lands under. */
 const HEADINGS = {
@@ -47,6 +59,9 @@ const HEADINGS = {
 	fix: 'Bug fixes',
 	perf: 'Performance',
 };
+
+/** Heading for a Plume Pro note from any other commit type: the author wrote the line on purpose. */
+const DEFAULT_HEADING = 'New features';
 
 /** Marks a note that is only a PR title; the summary prompt tells the model to reword it. */
 export const TITLE_TAG = '[from the PR title, so reword it for site owners]';
@@ -69,27 +84,54 @@ export function parseSubject( subject ) {
 /**
  * Items a release would carry, from commit subjects and the PRs behind them.
  *
+ * Each note is routed as the release routes it (see routeNotes() in
+ * bin/readme-changelog.mjs): the tag on the line, then the PR's Plan line, then the
+ * files the PR changes. A note that looks like a link or address never reaches the
+ * result as written: the PR title (tagged for rewording) takes its place when the
+ * PR may have one, and otherwise it is left out, with a warning.
+ *
  * @param {{sha: string, subject: string}[]} commits Commits since the last release, newest first.
  * @param {Function} lookup `( {sha, subject} ) => ?{number, title, body}`, see bin/pr-changelog.mjs.
- * @return {{groups: Object<string,Object<string,string[]>>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[]}}
+ * @param {Object}   [options]
+ * @param {'free'|'pro'} [options.side]   `free` (default) lists the Plume AI notes of feat, fix and perf PRs, by area.
+ *                                        `pro` lists the Plume Pro notes of a PR of any type, with no areas.
+ * @param {Function} [options.filesOf]    `( prNumber ) => ?string[]`, the files a PR changes; null when unknown (then
+ *                                        Plume AI). Only called when a decision needs it.
+ * @param {Function} [options.warn]       Receives one line per problem worth naming (an unreadable line, an unknown tag).
+ * @return {{groups: Object<string,Object<string,string[]>>, missing: {number: number, subject: string}[], unmapped: {sha: string, subject: string}[], ambiguous: {number: number, subject: string}[]}}
  *         Notes by readme heading, then by area (empty when nothing ships); PRs that would ship
- *         with no `Changelog:` line, which are also in the groups under their title;
- *         releasing commits that belong to no PR.
+ *         with no `Changelog:` line, which are also in the groups under their title; releasing
+ *         commits that belong to no PR; PRs whose untagged line went to Plume AI only because
+ *         their files ship in both plugins.
  */
-export function collectItems( commits, lookup ) {
+export function collectItems(
+	commits,
+	lookup,
+	{ side = 'free', filesOf = () => null, warn = () => {} } = {}
+) {
 	const groups = {};
 	const missing = [];
 	const unmapped = [];
+	const ambiguous = [];
 	const seen = new Set();
 	for ( const { sha, subject } of commits ) {
 		const parsed = parseSubject( subject );
-		const heading = parsed && HEADINGS[ parsed.type ];
-		if ( ! heading ) {
+		const releasing = Boolean( parsed && HEADINGS[ parsed.type ] );
+		// Plume AI reads only the releasing types, as CHANGELOG.md does. A Plume
+		// Pro note can sit on a PR of any type (a chore(pro) PR, say), so every
+		// commit is looked up there; the release commit never has a PR.
+		if (
+			side === 'free' ? ! releasing : /^chore\(release\)/.test( subject )
+		) {
 			continue;
 		}
+		const heading =
+			( releasing && HEADINGS[ parsed.type ] ) || DEFAULT_HEADING;
 		const pr = lookup( { sha, subject } );
 		if ( ! pr ) {
-			unmapped.push( { sha, subject } );
+			if ( releasing ) {
+				unmapped.push( { sha, subject } );
+			}
 			continue;
 		}
 		// One PR can reach main as more than one commit; read it once.
@@ -97,30 +139,48 @@ export function collectItems( commits, lookup ) {
 			continue;
 		}
 		seen.add( pr.number );
-		const notes = parseChangelogLines( pr.body );
-		if ( ! notes ) {
-			if ( ! INTERNAL_SCOPES.has( parsed.scope.toLowerCase() ) ) {
-				missing.push( { number: pr.number, subject } );
-				const byArea = ( groups[ heading ] ||= {} );
-				const bullet = `${ capitalise( parsed.title ) } ${ TITLE_TAG }`;
-				const listed = new Set( Object.values( byArea ).flat() );
-				if ( ! listed.has( bullet ) ) {
-					( byArea[ areaFor( parsed.scope ) ] ||= [] ).push( bullet );
+		const scope = parsed ? parsed.scope.toLowerCase() : '';
+		const route = routeNotes( {
+			body: pr.body,
+			side,
+			filesOf: () => filesOf( pr.number ),
+			// The title is only the stand-in for a missing line, so the model is told to reword it.
+			title: ( reason ) => {
+				if (
+					! parsed ||
+					INTERNAL_SCOPES.has( scope ) ||
+					( side === 'pro' && ! releasing )
+				) {
+					return null;
 				}
-			}
-			continue;
+				const text = capitalise( parsed.title );
+				// A title that replaces a link-like note must not look like one itself.
+				return reason === 'link' && LINKISH.test( text )
+					? null
+					: `${ text } ${ TITLE_TAG }`;
+			},
+			label: `#${ pr.number }`,
+			warn,
+		} );
+		if ( route.ambiguous ) {
+			ambiguous.push( { number: pr.number, subject } );
 		}
-		if ( notes.length ) {
+		if ( route.fromTitle ) {
+			missing.push( { number: pr.number, subject } );
+		}
+		if ( route.notes.length ) {
 			const byArea = ( groups[ heading ] ||= {} );
 			// Two PRs can carry the same line; list it once under the heading.
 			const listed = new Set( Object.values( byArea ).flat() );
-			const fresh = notes.filter( ( n ) => ! listed.has( n ) );
+			const fresh = route.notes.filter( ( n ) => ! listed.has( n ) );
 			if ( fresh.length ) {
-				( byArea[ areaFor( parsed.scope ) ] ||= [] ).push( ...fresh );
+				( byArea[
+					side === 'pro' ? GENERAL_AREA : areaFor( parsed.scope )
+				] ||= [] ).push( ...fresh );
 			}
 		}
 	}
-	return { groups, missing, unmapped };
+	return { groups, missing, unmapped, ambiguous };
 }
 
 /**
@@ -128,12 +188,24 @@ export function collectItems( commits, lookup ) {
  * two or more areas, with one note per bullet.
  *
  * @param {Object<string,Object<string,string[]>>} groups Notes by readme heading and area.
+ * @param {Object}  [options]
+ * @param {boolean} [options.flat] List each heading's notes as plain bullets, with no area lines (Plume Pro).
  * @return {string} Markdown, empty when there are no notes.
  */
-export function formatItems( groups ) {
+export function formatItems( groups, { flat = false } = {} ) {
 	return Object.values( HEADINGS )
 		.filter( ( h ) => groups[ h ] )
-		.map( ( h ) => `**${ h }**\n\n${ renderByArea( groups[ h ], true ) }` )
+		.map(
+			( h ) =>
+				`**${ h }**\n\n${
+					flat
+						? Object.values( groups[ h ] )
+								.flat()
+								.map( ( n ) => `* ${ n }` )
+								.join( '\n' )
+						: renderByArea( groups[ h ], true )
+				}`
+		)
 		.join( '\n\n' );
 }
 
@@ -159,9 +231,14 @@ const BANNED =
  * anything that could pass for a readme heading.
  *
  * @param {string} draft Text the model wrote.
+ * @param {Object}  [options]
+ * @param {boolean} [options.areas] Whether area lines (`*Chat*`) are allowed. The Plume Pro draft is flat, so it passes false.
  * @return {string} Clean entry body, without the version heading.
  */
-export function checkAndCleanDraft( draft ) {
+export function checkAndCleanDraft(
+	draft,
+	{ areas: areasAllowed = true } = {}
+) {
 	// A lone CR must be seen before CRLF is folded; then compatibility forms
 	// (fullwidth letters and the like) are folded so the checks below see them.
 	const raw = draft.replace( /\r\n/g, '\n' );
@@ -229,6 +306,11 @@ export function checkAndCleanDraft( draft ) {
 			out.push( line );
 		} else if ( heading && /^\*[^*\s][^*]*\*$/.test( line ) ) {
 			// An area line such as "*Chat*": known labels only, once per heading.
+			if ( ! areasAllowed ) {
+				throw new Error(
+					`This draft has no area lines: ${ line.slice( 0, 80 ) }`
+				);
+			}
 			const label = line.slice( 1, -1 );
 			if ( ! areas.has( label ) || seenAreas.has( label ) ) {
 				throw new Error( `Unexpected or repeated area: ${ line }` );
@@ -316,21 +398,47 @@ function git( ...args ) {
 }
 
 /**
+ * Lists the commits since a tag, newest first.
+ *
+ * @param {string} tag Release tag to count from.
+ * @return {{sha: string, subject: string}[]} Commits in `tag..HEAD`.
+ */
+export function listCommits( tag ) {
+	const log = execFileSync(
+		'git',
+		[ 'log', '--format=%H%x1f%s%x1e', `${ tag }..HEAD`, '--' ],
+		{ encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'pipe' ] }
+	);
+	return log
+		.split( '\x1e' )
+		.map( ( c ) => c.trim() )
+		.filter( Boolean )
+		.map( ( c ) => {
+			const [ sha, subject = '' ] = c.split( '\x1f' );
+			return { sha, subject };
+		} );
+}
+
+/**
  * Prints a message the way the workflow log shows it: as an annotation in
  * Actions, as plain text elsewhere. Control characters are removed first, so
  * text from a PR title cannot start a workflow command of its own.
  *
- * @param {'error'|'warning'} level   Annotation level.
- * @param {string}            message One line.
+ * @param {'error'|'warning'|'notice'} level   Annotation level.
+ * @param {string}                     message One line.
  */
-function report( level, message ) {
+export function report( level, message ) {
 	const line = message.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' );
 	console.error(
 		process.env.GITHUB_ACTIONS === 'true' ? `::${ level }::${ line }` : line
 	);
 }
 
-function main( [ cmd, a, b ] ) {
+function main( argv ) {
+	// `--pro` picks the Plume Pro page (plume-pro/readme.txt) for both commands.
+	const args = argv.filter( ( x ) => x !== '--pro' );
+	const pro = args.length !== argv.length;
+	const [ cmd, a, b ] = args;
 	if ( cmd === 'input' ) {
 		const tag =
 			a ||
@@ -341,23 +449,19 @@ function main( [ cmd, a, b ] ) {
 				'--match',
 				'v[0-9]*'
 			).trim();
-		const log = git(
-			'log',
-			'--format=%H%x1f%s%x1e',
-			`${ tag }..HEAD`,
-			'--'
-		);
-		const commits = log
-			.split( '\x1e' )
-			.map( ( c ) => c.trim() )
-			.filter( Boolean )
-			.map( ( c ) => {
-				const [ sha, subject = '' ] = c.split( '\x1f' );
-				return { sha, subject };
-			} );
+		const repo = repoFromEnv();
 		const { groups, missing, unmapped } = collectItems(
-			commits,
-			createPrLookup( { repo: repoFromEnv() } )
+			listCommits( tag ),
+			createPrLookup( { repo } ),
+			{
+				side: pro ? 'pro' : 'free',
+				// The files are read like the PR descriptions: with PR_READ_TOKEN
+				// when it is set, else the token `gh` finds (GH_TOKEN in Actions).
+				filesOf: safeFiles( createPrFiles( { repo } ), ( m ) =>
+					report( 'warning', m )
+				),
+				warn: ( m ) => report( 'warning', m ),
+			}
 		);
 		for ( const { sha, subject } of unmapped ) {
 			report(
@@ -368,7 +472,7 @@ function main( [ cmd, a, b ] ) {
 		for ( const { number, subject } of missing ) {
 			report(
 				'warning',
-				`#${ number } "${ subject }" has no Changelog line in its description, so its PR title is used.`
+				`#${ number } "${ subject }" has no Changelog line in its description, so its PR title is used${ pro ? ' for Plume Pro' : '' }.`
 			);
 		}
 		if ( missing.length ) {
@@ -383,22 +487,40 @@ function main( [ cmd, a, b ] ) {
 				);
 			}
 		}
-		const text = formatItems( groups );
+		const text = formatItems( groups, { flat: pro } );
 		if ( text ) {
 			console.log( text );
 		}
 		return 0;
 	}
 	if ( cmd === 'apply' && a ) {
-		const readmePath = b || 'readme.txt';
+		const readmePath = b || ( pro ? 'plume-pro/readme.txt' : 'readme.txt' );
 		const readme = readFileSync( readmePath, 'utf8' );
-		const entry = renderEntry(
-			'NEXT_VERSION',
-			DATE_PLACEHOLDER,
-			draftSections( checkAndCleanDraft( readFileSync( a, 'utf8' ) ) )
-		);
+		const clean = checkAndCleanDraft( readFileSync( a, 'utf8' ), {
+			areas: ! pro,
+		} );
+		const sections = draftSections( clean );
+		const entry = pro
+			? renderProEntry(
+					'NEXT_VERSION',
+					Object.fromEntries(
+						Object.entries( sections ).map( ( [ h, notes ] ) => [
+							h,
+							notes.map( ( n ) => n.note ),
+						] )
+					)
+				)
+			: renderEntry( 'NEXT_VERSION', DATE_PLACEHOLDER, sections );
 		const updated = insertEntry( readme, entry, 'NEXT_VERSION' );
 		if ( updated === readme ) {
+			// Plume Pro's readme has had a hand-written entry here before, so leaving
+			// it is not a failure; the release keeps the file as it is either way.
+			if ( pro ) {
+				console.log(
+					`${ readmePath } already has a summary for this release, leaving it`
+				);
+				return 0;
+			}
 			console.error( 'readme.txt already has an entry for this release' );
 			return 1;
 		}
@@ -406,7 +528,7 @@ function main( [ cmd, a, b ] ) {
 		return 0;
 	}
 	console.error(
-		'Usage: readme-changelog-draft.mjs input [tag] | apply <draft.md> [readme.txt]'
+		'Usage: readme-changelog-draft.mjs input [tag] [--pro] | apply [--pro] <draft.md> [readme.txt]'
 	);
 	return 1;
 }

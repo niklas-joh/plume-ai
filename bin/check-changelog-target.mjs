@@ -25,7 +25,7 @@
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LINKISH, parseChangelogEntries } from './readme-changelog.mjs';
-import { parseSubject } from './readme-changelog-draft.mjs';
+import { parseSubject, report } from './readme-changelog-draft.mjs';
 import { createPrFiles, ghApi, repoFromEnv } from './pr-changelog.mjs';
 import {
 	defaultTarget,
@@ -214,20 +214,6 @@ export function checkPr( { title, body, files } ) {
 		lines.push( 'No readme notes from this PR.' );
 	}
 	return { errors, warnings, lines };
-}
-
-/**
- * Prints a message the way the workflow log shows it: as an annotation in
- * Actions, as plain text elsewhere. Control characters are removed first.
- *
- * @param {'error'|'warning'|'notice'} level   Annotation level.
- * @param {string}                     message One line.
- */
-function report( level, message ) {
-	const line = message.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' );
-	console.error(
-		process.env.GITHUB_ACTIONS === 'true' ? `::${ level }::${ line }` : line
-	);
 }
 
 function main( env = process.env ) {

@@ -6,6 +6,12 @@ name: PR title
 # (an edit used to cancel a run in flight). The job name is the one the merge gate
 # waits for (REQUIRED_CHECKS in .github/scripts/merge-gate.mjs).
 #
+# The file holds two jobs, and both must always run: the title check above, and a
+# check that the PR's `Changelog:` lines name a readme (Plume AI or Plume Pro) when
+# the files cannot decide. Only the title job is in REQUIRED_CHECKS; the Merge Gate
+# also waits for every other check run on the head commit, so the second one holds a
+# merge while it runs or fails.
+#
 # Never add `paths-ignore` or an `if:` here: every new commit needs a result of its
 # own, and a skipped run would replace an earlier failure for the same check name.
 
@@ -41,3 +47,27 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: echo "$PR_TITLE" | npx commitlint
+
+  changelog-target:
+    name: Changelog target
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The file's top level grants contents only; reading the PR and its files needs this too.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      # No `npm ci`: the script has no dependencies.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Check where the Changelog line goes
+        # The PR is read from the API by number, never passed in as text, so a hostile
+        # title or description cannot reach the shell.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node bin/check-changelog-target.mjs

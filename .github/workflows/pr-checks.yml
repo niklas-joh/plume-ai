@@ -93,9 +93,10 @@ jobs:
               - '.github/scripts/freemius-upload*'
               - '.github/workflows/freemius-upload.yml'
             readme_changelog:
-              - 'bin/readme-changelog*'
-              - 'bin/pr-changelog*'
+              - 'bin/*changelog*'
               - '.releaserc.json'
+              # The Changelog target check's test reads this file.
+              - '.github/workflows/pr-title.yml'
 
   # ── Auto-fix status script unit tests (dependency-free, seconds) ───────────
   autofix-status-tests:
@@ -148,7 +149,8 @@ jobs:
           node-version: '24'
 
       - name: Run readme-changelog tests
-        run: node --test bin/readme-changelog.test.mjs bin/pr-changelog.test.mjs
+        # Every test file in bin/, so a new one cannot be left out of CI.
+        run: node --test bin/*.test.mjs
 
   # ── Cloud: PHPStan ──────────────────────────────────────────────────────────
   phpstan:

@@ -15,7 +15,11 @@
  * `Changelog:` lines there (see .github/pull_request_template.md) replace the
  * PR title with plain notes for site owners, one item per line;
  * `Changelog: none` leaves the PR out. Without such a line the cleaned-up
- * title is used.
+ * title is used. A line may name the plugin page it is for
+ * (`Changelog (pro): ...`); this readme takes the Plume AI lines, and
+ * bin/readme-changelog-pro.mjs writes plume-pro/readme.txt. Without a tag
+ * the PR's `Plan:` line decides, and without one the files the PR changes
+ * decide (see bin/changelog-targets.mjs).
  *
  * If readme.txt already has an entry for the version, or a hand-written
  * `= NEXT_VERSION =` entry, nothing is changed.
@@ -26,7 +30,14 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createPrLookup, repoFromEnv } from './pr-changelog.mjs';
+import { createPrFiles, createPrLookup, repoFromEnv } from './pr-changelog.mjs';
+import {
+	parsePlan,
+	reaches,
+	resolveTarget,
+	safeFiles,
+	titleReaches,
+} from './changelog-targets.mjs';
 
 /** CHANGELOG.md section headings to publish, and their readme labels. */
 const SECTIONS = {
@@ -197,6 +208,28 @@ export function renderEntry( version, date, sections ) {
 	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
 }
 
+/** Headings of a Plume Pro entry, in display order. */
+const PRO_HEADINGS = [ 'New features', 'Bug fixes', 'Performance' ];
+
+/**
+ * Lays out one entry of the Plume Pro readme: version line, then the notes under
+ * bold headings as flat bullets. Unlike the Plume AI readme it has no release
+ * date, no area lines and no `*New*:` labels.
+ *
+ * @param {string}                  version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
+ * @param {Object<string,string[]>} sections Notes (plain text, no bullet) by heading (New features, Bug fixes, Performance).
+ * @return {string} Entry text, or "" when there are no notes.
+ */
+export function renderProEntry( version, sections ) {
+	const blocks = PRO_HEADINGS.filter( ( h ) => sections[ h ]?.length ).map(
+		( h ) =>
+			`**${ h }**\n\n${ sections[ h ].map( ( n ) => `* ${ n }` ).join( '\n' ) }`
+	);
+	return blocks.length
+		? `= ${ version } =\n\n${ blocks.join( '\n\n' ) }`
+		: '';
+}
+
 /**
  * Swaps the date placeholder in readme.txt for a real date.
  *
@@ -281,20 +314,50 @@ export const LINKISH =
 /** A wrapped note never grows past this many characters. */
 const MAX_NOTE = 400;
 
+/** A line that starts a new Changelog line, tagged or not. Ends a wrapped note. */
+const CHANGELOG_START = /^\s*(?:[-*]\s+)?changelog\s*[(:]/i;
+
+/** A complete Changelog line: group 1 is the tag when there are brackets, group 2 the note. */
+const CHANGELOG_LINE =
+	/^\s*(?:[-*]\s+)?changelog(?:\s*\(\s*([^)]*?)\s*\))?\s*:[ \t]*(.*?)\s*$/i;
+
+/** The words that mean "no note for this PR". */
+const NONE = /^(none|n\/a|-)\.?$/i;
+
+/** Control, invisible and line separator characters; see parseChangelogEntries(). */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
+
 /**
- * Reads the `Changelog:` lines from a PR description.
+ * @typedef {Object} ChangelogEntry
+ * @property {string}  text   Encoded, capped note text, first letter in upper case.
+ * @property {?('free'|'pro'|'both')} tag Explicit target, or null when untagged or when the tag is invalid.
+ * @property {?string} badTag Raw tag text (invisible characters removed, 20 characters at most) when the
+ *                            tag is not free, pro or both; null otherwise. The note is then treated as untagged.
+ */
+
+/**
+ * Reads the `Changelog:` lines from a PR description, with the plugin page each
+ * one is meant for (`Changelog (pro): ...`, see bin/changelog-targets.mjs).
+ *
+ * A line that starts `Changelog (` but does not fit (no colon, nested brackets),
+ * and a tagged "none" (write `Changelog: none` instead), go to `invalid`, so the
+ * PR check can name them. They never become notes, and they end a wrapped note.
  *
  * @param {string} message PR description.
- * @return {string[]|null} Notes to publish ([] for "none"), or null when the
- *                         description has no filled-in Changelog line.
+ * @return {?{entries: ChangelogEntry[], invalid: string[], none: boolean}} null when the description has no
+ *         filled-in Changelog line and nothing invalid. Otherwise `entries` holds the notes ([] when there
+ *         are none left), `invalid` the offending lines (invisible characters removed, 80 characters at
+ *         most) and `none` is true when a plain `Changelog: none` was seen.
  */
-export function parseChangelogLines( message ) {
+export function parseChangelogEntries( message ) {
 	const encode = ( t ) =>
 		t
 			.replace( /&/g, '&amp;' )
 			.replace( /</g, '&lt;' )
 			.replace( />/g, '&gt;' );
 	const notes = [];
+	const invalid = [];
+	let none = false;
 	// HTML comments hold the PR template's instructions, never notes. Lines
 	// inside or touching a comment are skipped whole rather than cut out of
 	// the text, so no partial "<!--" can survive into readme.txt.
@@ -315,55 +378,106 @@ export function parseChangelogLines( message ) {
 		}
 		// A note wrapped onto the next line (editors and tools wrap long PR
 		// text) continues until a blank line, heading, bullet or new note.
+		// CONTINUATION_STOP ends it at "Changelog:"; CHANGELOG_START also
+		// ends it at "Changelog (pro):", which has a space before the bracket.
 		if (
 			open &&
 			/^\s*\S/.test( line ) &&
 			! CONTINUATION_STOP.test( line ) &&
-			notes[ notes.length - 1 ].length < MAX_NOTE
+			! CHANGELOG_START.test( line ) &&
+			notes[ notes.length - 1 ].text.length < MAX_NOTE
 		) {
 			// Control, invisible and line separator characters (a lone CR, NEL,
 			// U+2028) become spaces, so a note can never carry a line break.
-			const text = encode( line.trim() ).replace(
-				/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu,
-				' '
-			);
-			notes[ notes.length - 1 ] =
-				`${ notes[ notes.length - 1 ] } ${ text }`
-					.slice( 0, MAX_NOTE )
-					.trim();
+			const text = encode( line.trim() ).replace( INVISIBLE, ' ' );
+			const last = notes[ notes.length - 1 ];
+			last.text = `${ last.text } ${ text }`.slice( 0, MAX_NOTE ).trim();
 			continue;
 		}
 		open = false;
-		const match = line.match(
-			/^\s*(?:[-*]\s+)?changelog:[ \t]*(.*?)\s*$/i
-		);
-		if ( match && match[ 1 ] ) {
+		const match = line.match( CHANGELOG_LINE );
+		if ( ! match ) {
+			if ( CHANGELOG_START.test( line ) ) {
+				invalid.push(
+					line.replace( INVISIBLE, '' ).trim().slice( 0, 80 )
+				);
+			}
+			continue;
+		}
+		if ( match[ 2 ] ) {
 			// Notes are plain text: encode < and > rather than trying to strip
 			// tags, which a crafted note can always slip past. "Credits < 10"
 			// still reads correctly on the plugin page, and no markup survives.
 			// Invisible and line break characters become spaces and the length is
 			// capped, as for a wrapped line: a PR description can be edited by its
 			// author after it has merged, so it is untrusted text.
-			const note = encode( match[ 1 ] )
-				.replace( /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ' )
+			const text = encode( match[ 2 ] )
+				.replace( INVISIBLE, ' ' )
 				.slice( 0, MAX_NOTE )
 				.trim();
-			if ( note ) {
-				notes.push( note );
-				// "none" never continues, so text after it cannot hide it.
-				open = ! /^(none|n\/a|-)\.?$/i.test( note );
+			if ( ! text ) {
+				continue;
 			}
+			const isNone = NONE.test( text );
+			if ( match[ 1 ] !== undefined && isNone ) {
+				invalid.push(
+					line.replace( INVISIBLE, '' ).trim().slice( 0, 80 )
+				);
+				continue;
+			}
+			if ( isNone ) {
+				// "none" never continues, so text after it cannot hide it.
+				none = true;
+				continue;
+			}
+			const raw =
+				match[ 1 ] === undefined ? null : match[ 1 ].toLowerCase();
+			const valid = [ 'free', 'pro', 'both' ].includes( raw );
+			notes.push( {
+				text: capitalise( text ),
+				tag: valid ? raw : null,
+				badTag:
+					raw === null || valid
+						? null
+						: match[ 1 ].replace( INVISIBLE, '' ).slice( 0, 20 ),
+			} );
+			open = true;
 		}
 	}
-	if ( ! notes.length ) {
+	if ( ! notes.length && ! invalid.length && ! none ) {
 		return null;
 	}
-	if ( notes.every( ( n ) => /^(none|n\/a|-)\.?$/i.test( n ) ) ) {
-		return [];
+	return { entries: notes, invalid, none };
+}
+
+/**
+ * Reads the `Changelog:` lines of a PR description that belong in the Plume AI
+ * readme: untagged, `(free)` and `(both)` lines.
+ *
+ * This reader cannot see which files a PR changes, so an untagged line counts as
+ * Plume AI here. That keeps the Thursday summary draft correct for explicit tags
+ * without the draft script knowing about targets; path-based defaults apply at
+ * release time (see buildEntry()).
+ *
+ * @param {string} message PR description.
+ * @return {string[]|null} Notes to publish ([] for "none", or when every note is
+ *                         for Plume Pro), or null when the description has no
+ *                         usable Changelog line.
+ */
+export function parseChangelogLines( message ) {
+	// Plan-based routing for the Thursday summary comes in a later change: this
+	// reader cannot see the PR's `Plan:` line either, and only drops pro-tagged lines.
+	const parsed = parseChangelogEntries( message );
+	if ( ! parsed ) {
+		return null;
 	}
-	return notes
-		.filter( ( n ) => ! /^(none|n\/a|-)\.?$/i.test( n ) )
-		.map( capitalise );
+	// Only invalid lines: the same as no line, so the PR title is used.
+	if ( ! parsed.entries.length && ! parsed.none ) {
+		return null;
+	}
+	return parsed.entries
+		.filter( ( e ) => e.tag !== 'pro' )
+		.map( ( e ) => e.text );
 }
 
 /**
@@ -399,54 +513,124 @@ export function gitCommit( hash ) {
 }
 
 /**
- * Returns a reader that gives the PR description behind a commit, or null.
+ * @typedef {Object} PrSource
+ * @property {(hash: string) => ?string}   readMessage Gives the PR description behind a commit, or null.
+ * @property {(hash: string) => ?string[]} readFiles   Gives the files that PR changes, or null when unknown.
+ */
+
+/**
+ * Returns readers for the PR description and the changed files behind a commit.
  *
  * A release must never fail because GitHub could not be reached, so a failed
  * lookup logs a warning and returns null (the PR title is used instead). After
  * one failure it stops asking, so a broken connection cannot stall the release.
+ * The files are only read when the caller asks, and the same breaker applies.
  *
- * @param {Function} [lookup] `( {sha, subject} ) => ?{body}`; defaults to GitHub through `gh`.
- * @return {(hash: string) => string|null} Reads a PR description from a commit hash.
+ * @param {Function} [lookup]    `( {sha, subject} ) => ?{number, body}`; defaults to GitHub through `gh`.
+ * @param {Function} [listFiles] `( prNumber ) => string[]`, may throw ApiError; defaults to GitHub through `gh`.
+ * @return {PrSource} Readers that share one lookup and one breaker.
  */
-export function prDescriptionReader( lookup ) {
+export function prSource( lookup, listFiles ) {
 	let find = lookup;
+	let list = listFiles;
 	let broken = false;
-	return ( hash ) => {
-		if ( broken ) {
-			return null;
+	let filesBroken = false;
+	const found = new Map(); // Commit hash to PR, so the files need no second lookup.
+	const warn = ( message ) =>
+		console.warn( `readme-changelog: ${ message }` );
+	let filesOf;
+	const readPr = ( hash ) => {
+		if ( found.has( hash ) ) {
+			return found.get( hash );
 		}
 		const commit = gitCommit( hash );
 		if ( ! commit ) {
 			return null;
 		}
-		try {
-			find ||= createPrLookup( { repo: repoFromEnv() } );
-			const pr = find( commit );
-			return pr ? pr.body : null;
-		} catch ( e ) {
-			broken = true;
-			console.warn(
-				`readme-changelog: could not read pull requests (${ e.message }); using PR titles instead`
-			);
-			return null;
-		}
+		find ||= createPrLookup( { repo: repoFromEnv() } );
+		const pr = find( commit );
+		found.set( hash, pr );
+		return pr;
 	};
+	return {
+		readMessage( hash ) {
+			if ( broken ) {
+				return null;
+			}
+			try {
+				const pr = readPr( hash );
+				return pr ? pr.body : null;
+			} catch ( e ) {
+				broken = true;
+				warn(
+					`could not read pull requests (${ e.message }); using PR titles instead`
+				);
+				return null;
+			}
+		},
+		readFiles( hash ) {
+			if ( broken || filesBroken ) {
+				return null;
+			}
+			try {
+				const pr = readPr( hash );
+				if ( ! pr ) {
+					return null;
+				}
+				list ||= createPrFiles( { repo: repoFromEnv() } );
+				filesOf ||= safeFiles( ( n ) => {
+					try {
+						return list( n );
+					} catch ( e ) {
+						filesBroken = true;
+						throw e;
+					}
+				}, warn );
+				return filesOf( pr.number );
+			} catch ( e ) {
+				filesBroken = true;
+				warn(
+					`could not read pull request files (${ e.message }); treating them as Plume AI`
+				);
+				return null;
+			}
+		},
+	};
+}
+
+/**
+ * Returns a reader that gives the PR description behind a commit, or null.
+ *
+ * @param {Function} [lookup] `( {sha, subject} ) => ?{body}`; defaults to GitHub through `gh`.
+ * @return {(hash: string) => string|null} Reads a PR description from a commit hash.
+ */
+export function prDescriptionReader( lookup ) {
+	return prSource( lookup ).readMessage;
 }
 
 /**
  * Builds the readme.txt entry for a version from CHANGELOG.md.
  *
+ * Only the lines meant for Plume AI are written. A tag on the line decides, then
+ * the PR's `Plan:` line (`free` and `both` come here, `pro` and `internal` do not),
+ * then, for a PR with no Plan, the files it changes (untagged lines unless the PR
+ * changes only Plume Pro files). A PR whose lines are all for Plume Pro or internal
+ * writes nothing here and does not fall back to its title, and neither does a PR
+ * with no line whose Plan or files say it is not Plume AI's.
+ *
  * @param {string}                         changelog     Full CHANGELOG.md contents.
  * @param {string}                         version       Release version, e.g. "2.3.0".
  * @param {(hash: string) => string|null} [readMessage] Returns the PR description for a commit; defaults to GitHub.
  * @param {string}                         [date]        Release date text; defaults to today.
+ * @param {(hash: string) => ?string[]}   [readFiles]    Returns the files the PR changes, null when unknown (then Plume AI).
  * @return {string|null} Entry text (starting "= x.y.z ="), or null if nothing user-facing.
  */
 export function buildEntry(
 	changelog,
 	version,
 	readMessage = prDescriptionReader(),
-	date = releaseDate()
+	date = releaseDate(),
+	readFiles = () => null
 ) {
 	const heading = new RegExp(
 		`^##+ \\[?${ escapeRegExp( version ) }\\]?[ (].*$`,
@@ -481,20 +665,81 @@ export function buildEntry(
 		}
 		if ( label && line.startsWith( '* ' ) ) {
 			const hash = bulletCommit( line );
+			const short = hash ? hash.slice( 0, 7 ) : '';
 			const message = hash ? readMessage( hash ) : null;
-			let notes = message ? parseChangelogLines( message ) : null;
-			// Nothing in a PR description is checked once the PR has merged, and
-			// the author can still edit it. A note that could render as a link or
-			// address is not published as written; the PR title is used instead.
-			if ( notes && notes.some( ( n ) => LINKISH.test( n ) ) ) {
+			const parsed = message ? parseChangelogEntries( message ) : null;
+			const planResult = message
+				? parsePlan( message )
+				: { plan: null, invalid: null };
+			const { plan } = planResult;
+			if ( planResult.invalid !== null ) {
 				console.warn(
-					`readme-changelog: a Changelog line in ${ hash.slice( 0, 7 ) } looks like a link or address; using the PR title instead`
+					`readme-changelog: the Plan line in ${ short } is not valid, so it is ignored and the changed files decide`
 				);
-				notes = null;
 			}
-			if ( notes ) {
+			// The files are read once per bullet, and only when a decision needs them.
+			let files;
+			const filesOf = () =>
+				files === undefined
+					? ( files = hash ? readFiles( hash ) : null )
+					: files;
+			if ( parsed ) {
+				parsed.invalid.forEach( () =>
+					console.warn(
+						`readme-changelog: a Changelog line in ${ short } is not valid, so it is ignored`
+					)
+				);
+			}
+			const lineGiven =
+				parsed && ( parsed.entries.length || parsed.none );
+			if ( lineGiven ) {
 				// The author's own notes win, even under an internal scope.
+				let notes = [];
+				for ( const entry of parsed.entries ) {
+					if ( entry.badTag !== null ) {
+						console.warn(
+							`readme-changelog: a Changelog line in ${ short } has the unknown tag "${ entry.badTag }", so it is treated as untagged`
+						);
+					}
+					const { target } = resolveTarget(
+						entry.tag,
+						entry.tag || plan ? null : filesOf(),
+						plan
+					);
+					if ( target === 'none' && ! entry.tag ) {
+						console.warn(
+							`readme-changelog: ${ short } has Plan: internal, so its Changelog line is not published`
+						);
+					}
+					if ( ! reaches( target, 'free' ) ) {
+						continue;
+					}
+					if ( ! entry.tag && target === 'ambiguous' ) {
+						console.warn(
+							`readme-changelog: ${ short } changes files that ship in both Plume AI and Plume Pro and its Changelog line has no tag, so it goes to Plume AI`
+						);
+					}
+					notes.push( entry.text );
+				}
+				// Nothing in a PR description is checked once the PR has merged, and
+				// the author can still edit it. A note that could render as a link or
+				// address is not published as written; the PR title is used instead,
+				// unless the PR's files are only Plume Pro's.
+				if ( notes.some( ( n ) => LINKISH.test( n ) ) ) {
+					console.warn(
+						`readme-changelog: a Changelog line in ${ short } looks like a link or address; using the PR title instead`
+					);
+					const text = titleReaches( 'free', plan, filesOf )
+						? cleanBullet( line )
+						: null;
+					notes = text ? [ text ] : [];
+				}
 				notes.forEach( ( n ) => add( line, n ) );
+				continue;
+			}
+			// No usable line: the cleaned-up title, unless the PR is not Plume AI's
+			// (its Plan says pro or internal, or without a Plan its files are only Plume Pro's).
+			if ( ! titleReaches( 'free', plan, filesOf ) ) {
 				continue;
 			}
 			const text = cleanBullet( line );
@@ -580,13 +825,15 @@ function main( argv ) {
 	}
 	const date = releaseDate();
 	const original = readFileSync( readmePath, 'utf8' );
+	const source = prSource();
 	// An approved summary carries a date placeholder; give it today's date first.
 	let readme = stampReleaseDate( original, date );
 	const entry = buildEntry(
 		readFileSync( changelogPath, 'utf8' ),
 		version,
-		undefined,
-		date
+		source.readMessage,
+		date,
+		source.readFiles
 	);
 	if ( entry ) {
 		readme = insertEntry( readme, entry, version );

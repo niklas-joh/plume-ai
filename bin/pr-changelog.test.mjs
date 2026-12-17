@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	ApiError,
+	createPrFiles,
 	createPrLookup,
 	prNumberFromSubject,
 	repoFromEnv,
@@ -163,4 +164,84 @@ test( 'an empty PR description comes back as an empty string', () => {
 	const api = fakeApi( { 'repos/o/r/pulls/7': pr( 7, { body: null } ) } );
 	const lookup = createPrLookup( { repo: 'o/r', api } );
 	assert.equal( lookup( { sha: SHA, subject: 'feat: a (#7)' } ).body, '' );
+} );
+
+const filesPath = ( number, page ) =>
+	`repos/o/r/pulls/${ number }/files?per_page=100&page=${ page }`;
+const fileList = ( prefix, count ) =>
+	Array.from( { length: count }, ( _, i ) => ( {
+		filename: `${ prefix }${ i }.php`,
+	} ) );
+
+test( 'createPrFiles reads one short page and returns the paths', () => {
+	const api = fakeApi( {
+		[ filesPath( 5, 1 ) ]: [
+			{ filename: 'includes/A.php' },
+			{ filename: 'plume-pro/includes/B.php' },
+		],
+	} );
+	const listFiles = createPrFiles( { repo: 'o/r', api } );
+	assert.deepEqual( listFiles( 5 ), [
+		'includes/A.php',
+		'plume-pro/includes/B.php',
+	] );
+	assert.deepEqual( api.calls, [ filesPath( 5, 1 ) ] );
+} );
+
+test( 'createPrFiles follows pages until a short one', () => {
+	const api = fakeApi( {
+		[ filesPath( 5, 1 ) ]: fileList( 'a/', 100 ),
+		[ filesPath( 5, 2 ) ]: fileList( 'b/', 3 ),
+	} );
+	const files = createPrFiles( { repo: 'o/r', api } )( 5 );
+	assert.equal( files.length, 103 );
+	assert.deepEqual( api.calls, [ filesPath( 5, 1 ), filesPath( 5, 2 ) ] );
+} );
+
+test( 'createPrFiles stops after 30 pages', () => {
+	const routes = {};
+	for ( let page = 1; page <= 31; page++ ) {
+		routes[ filesPath( 5, page ) ] = fileList( `p${ page }/`, 100 );
+	}
+	const api = fakeApi( routes );
+	const files = createPrFiles( { repo: 'o/r', api } )( 5 );
+	assert.equal( files.length, 3000 );
+	assert.equal( api.calls.length, 30 );
+} );
+
+test( 'createPrFiles asks once per PR', () => {
+	const api = fakeApi( { [ filesPath( 5, 1 ) ]: [ { filename: 'a.php' } ] } );
+	const listFiles = createPrFiles( { repo: 'o/r', api } );
+	assert.equal( listFiles( 5 ), listFiles( 5 ) );
+	assert.equal( api.calls.length, 1 );
+} );
+
+test( 'createPrFiles lists both names of a renamed file', () => {
+	const api = fakeApi( {
+		[ filesPath( 5, 1 ) ]: [
+			{
+				filename: 'plume-pro/tests/New.php',
+				previous_filename: 'plume-pro/includes/Old.php',
+			},
+		],
+	} );
+	assert.deepEqual( createPrFiles( { repo: 'o/r', api } )( 5 ), [
+		'plume-pro/tests/New.php',
+		'plume-pro/includes/Old.php',
+	] );
+} );
+
+test( 'createPrFiles lets an ApiError through and asks again next time', () => {
+	const api = fakeApi( {
+		[ filesPath( 5, 1 ) ]: new ApiError( 'boom', 500 ),
+	} );
+	const listFiles = createPrFiles( { repo: 'o/r', api } );
+	assert.throws( () => listFiles( 5 ), ApiError );
+	assert.throws( () => listFiles( 5 ), ApiError );
+	assert.equal( api.calls.length, 2 );
+	// A 404 is an error too: an unknown PR has no file list.
+	assert.throws(
+		() => listFiles( 9 ),
+		( e ) => e.status === 404
+	);
 } );

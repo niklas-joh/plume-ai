@@ -13,12 +13,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
 	prDescriptionReader,
+	prSource,
 	buildEntry,
 	bulletCommit,
 	bulletScope,
 	areaFor,
 	capitalise,
 	cleanBullet,
+	parseChangelogEntries,
 	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
@@ -26,6 +28,7 @@ import {
 	renderEntry,
 	stampReleaseDate,
 } from './readme-changelog.mjs';
+import { ApiError } from './pr-changelog.mjs';
 import {
 	checkAndCleanDraft,
 	collectItems,
@@ -1011,4 +1014,451 @@ test( 'checkAndCleanDraft rejects bullets that carry their own New: or Fix: labe
 		() => checkAndCleanDraft( '**New features**\n\n* New: Keep going' ),
 		/own New: or Fix: label/
 	);
+} );
+
+// Changelog targets: `Changelog (free|pro|both): text` picks the plugin page.
+
+const entriesOf = ( body ) => parseChangelogEntries( body );
+const pair = ( e ) => [ e.text, e.tag ];
+
+test( 'parseChangelogEntries reads the tag of each line', () => {
+	const body = [
+		'Changelog: Plain note.',
+		'Changelog (free): Free note.',
+		'Changelog (pro): Pro note.',
+		'Changelog (both): Shared note.',
+	].join( '\n' );
+	const result = entriesOf( body );
+	assert.deepEqual( result.entries.map( pair ), [
+		[ 'Plain note.', null ],
+		[ 'Free note.', 'free' ],
+		[ 'Pro note.', 'pro' ],
+		[ 'Shared note.', 'both' ],
+	] );
+	assert.deepEqual( result.invalid, [] );
+	assert.ok( result.entries.every( ( e ) => e.badTag === null ) );
+} );
+
+test( 'parseChangelogEntries accepts any case, spacing and a list bullet', () => {
+	const body = [
+		'changelog ( PRO ) : lower case.',
+		'- CHANGELOG(Both): With a bullet.',
+		'* Changelog   (  free  ):   Spaced out.',
+	].join( '\n' );
+	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
+		[ 'Lower case.', 'pro' ],
+		[ 'With a bullet.', 'both' ],
+		[ 'Spaced out.', 'free' ],
+	] );
+} );
+
+test( 'parseChangelogEntries: null for no filled-in line, [] for none, an empty tagged line is unfilled', () => {
+	assert.equal( entriesOf( 'fix(seo): a title only' ), null );
+	assert.equal( entriesOf( 'Changelog:\n' ), null );
+	assert.equal( entriesOf( 'Changelog (pro):\n' ), null );
+	assert.deepEqual( entriesOf( 'x\nChangelog: none' ).entries, [] );
+	assert.deepEqual( entriesOf( 'x\nChangelog: none' ).invalid, [] );
+} );
+
+test( 'a tagged none is invalid and says nothing for the release', () => {
+	for ( const body of [
+		'Changelog (pro): none',
+		'Changelog (free): None.',
+		'Changelog (both): n/a',
+		'Changelog (paid): none',
+	] ) {
+		const result = entriesOf( body );
+		assert.deepEqual( result.entries, [], body );
+		assert.equal( result.invalid.length, 1, body );
+		assert.match( result.invalid[ 0 ], /none|n\/a/i, body );
+	}
+	// It does not hide a real line next to it.
+	const both = entriesOf( 'Changelog (pro): none\nChangelog: Real note.' );
+	assert.deepEqual( both.entries.map( pair ), [ [ 'Real note.', null ] ] );
+	assert.equal( both.invalid.length, 1 );
+} );
+
+test( 'an unknown tag keeps the note as untagged and names the bad tag', () => {
+	for ( const raw of [ 'paid', 'pro, free', '' ] ) {
+		const result = entriesOf( `Changelog (${ raw }): A note.` );
+		assert.deepEqual( result.entries.map( pair ), [ [ 'A note.', null ] ] );
+		assert.equal( result.entries[ 0 ].badTag, raw );
+		assert.deepEqual( result.invalid, [] );
+	}
+} );
+
+test( 'a bad tag is shortened and loses control characters', () => {
+	const result = entriesOf(
+		`Changelog (${ 'x'.repeat( 40 ) }\u0007\u200b): A note.`
+	);
+	assert.equal( result.entries[ 0 ].badTag, 'x'.repeat( 20 ) );
+	const odd = entriesOf( 'Changelog (a\u0007b): A note.' );
+	assert.equal( odd.entries[ 0 ].badTag, 'ab' );
+} );
+
+test( 'a Changelog ( line with no colon is reported, even when it is the only line', () => {
+	const result = entriesOf( 'x\n\nChangelog (pro) Shows a thing.' );
+	assert.deepEqual( result.entries, [] );
+	assert.deepEqual( result.invalid, [ 'Changelog (pro) Shows a thing.' ] );
+	const nested = entriesOf( 'Changelog (pro (x)): A note.' );
+	assert.equal( nested.invalid.length, 1 );
+} );
+
+test( 'an invalid line is capped, cleaned, and ends a wrapped note above it', () => {
+	const body = [
+		'Changelog: First note',
+		`Changelog (pro) ${ 'y'.repeat( 200 ) }\u0007`,
+		'later text that is not part of anything',
+	].join( '\n' );
+	const result = entriesOf( body );
+	assert.deepEqual( result.entries.map( pair ), [ [ 'First note', null ] ] );
+	assert.equal( result.invalid.length, 1 );
+	assert.ok( result.invalid[ 0 ].length <= 80 );
+	assert.doesNotMatch( result.invalid[ 0 ], /\u0007/ );
+} );
+
+test( 'a tagged Changelog line right after a wrapped note starts a new note', () => {
+	const body = [
+		'Changelog: A long note that wraps',
+		'Changelog (pro): Second note.',
+		'Changelog (both) : Third note.',
+	].join( '\n' );
+	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
+		[ 'A long note that wraps', null ],
+		[ 'Second note.', 'pro' ],
+		[ 'Third note.', 'both' ],
+	] );
+} );
+
+test( 'a wrapped tagged note keeps its tag; a tagged none never continues', () => {
+	assert.deepEqual(
+		entriesOf( 'Changelog (pro): Starts here\nand carries on' ).entries.map(
+			pair
+		),
+		[ [ 'Starts here and carries on', 'pro' ] ]
+	);
+	assert.deepEqual(
+		entriesOf( 'Changelog (pro): none\nsome more text' ).entries,
+		[]
+	);
+} );
+
+test( 'a tag inside an HTML comment is ignored', () => {
+	const body = [
+		'<!--',
+		'Changelog (pro): Example in the template.',
+		'-->',
+		'Changelog: Real.',
+	].join( '\n' );
+	assert.deepEqual( entriesOf( body ).entries.map( pair ), [
+		[ 'Real.', null ],
+	] );
+	assert.equal( entriesOf( '<!-- Changelog (pro): an example -->\n' ), null );
+} );
+
+test( 'tagged notes are encoded and capped like untagged ones', () => {
+	const result = entriesOf(
+		`Changelog (pro): Credits < 10 <b>&\u200b${ 'z'.repeat( 500 ) }`
+	);
+	assert.match(
+		result.entries[ 0 ].text,
+		/^Credits &lt; 10 &lt;b&gt;&amp; z+$/
+	);
+	assert.ok( result.entries[ 0 ].text.length <= 400 );
+} );
+
+test( 'parseChangelogLines keeps notes for Plume AI: untagged, free and both, never pro', () => {
+	const body = [
+		'Changelog: One.',
+		'Changelog (free): Two.',
+		'Changelog (pro): Three.',
+		'Changelog (both): Four.',
+		'Changelog (paid): Five.',
+	].join( '\n' );
+	assert.deepEqual( parseChangelogLines( body ), [
+		'One.',
+		'Two.',
+		'Four.',
+		'Five.',
+	] );
+} );
+
+test( 'parseChangelogLines gives [] when every note is for Plume Pro, so the title is not used', () => {
+	assert.deepEqual( parseChangelogLines( 'Changelog (pro): Only pro.' ), [] );
+	assert.deepEqual(
+		parseChangelogLines( 'Changelog (pro): A.\nChangelog (pro): B.' ),
+		[]
+	);
+} );
+
+test( 'parseChangelogLines treats a body with only invalid lines as having no line', () => {
+	assert.equal(
+		parseChangelogLines( 'Changelog (pro) Shows a thing.' ),
+		null
+	);
+	assert.equal( parseChangelogLines( 'Changelog (pro): none' ), null );
+	assert.deepEqual(
+		parseChangelogLines( 'Changelog (pro) text\nChangelog: none' ),
+		[]
+	);
+} );
+
+// Free readme: lines are filtered by target when the entry is built.
+
+const PRO_FILES = [ 'plume-pro/includes/Licensing/Foo.php' ];
+const FREE_FILES = [ 'includes/Chat/Foo.php' ];
+const BOTH_FILES = [ ...PRO_FILES, ...FREE_FILES ];
+
+// Builds the 1.2.0 entry from PR bodies and file lists keyed by the commit hash.
+// Warnings are collected, not printed.
+function buildFree( messages, files = {} ) {
+	const warn = mock.method( console, 'warn', () => {} );
+	try {
+		const entry = buildEntry(
+			CHANGELOG,
+			'1.2.0',
+			( h ) => messages[ h ] ?? null,
+			DAY,
+			( h ) => files[ h ] ?? null
+		);
+		return {
+			entry,
+			warnings: warn.mock.calls.map( ( c ) => c.arguments[ 0 ] ),
+		};
+	} finally {
+		warn.mock.restore();
+	}
+}
+
+const bulletsOf = ( entry ) =>
+	entry ? entry.split( '\n' ).filter( ( l ) => l.startsWith( '* ' ) ) : [];
+
+test( 'a (pro) line is not written to the Plume AI readme, and its PR gets no title there', () => {
+	const { entry } = buildFree( {
+		'0000001': 'Changelog (pro): Plume Pro sites see a licence link.',
+		'0000003': 'Changelog: none',
+		'0000005': 'Changelog: none',
+	} );
+	assert.equal( entry, null );
+} );
+
+test( 'free and both lines go to the Plume AI readme; untagged lines still do', () => {
+	const { entry, warnings } = buildFree( {
+		'0000001': 'Changelog (free): A free note.',
+		'0000003': 'Changelog (both): A shared note.',
+		'0000005': 'Changelog: A plain note.',
+	} );
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: A free note.',
+		'* **SEO**: *Fix*: A plain note.',
+		'* **General**: *New*: A shared note.',
+	] );
+	assert.deepEqual( warnings, [] );
+} );
+
+test( 'a PR with a pro line and a free line writes only the free one', () => {
+	const { entry } = buildFree( {
+		'0000001': 'Changelog (pro): For Pro.\nChangelog (free): For everyone.',
+		'0000003': 'Changelog: none',
+		'0000005': 'Changelog: none',
+	} );
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: For everyone.',
+	] );
+} );
+
+test( 'a PR with a line only for Plume Pro does not fall back to its title in Plume AI', () => {
+	const { entry } = buildFree(
+		{
+			'0000001': 'Changelog (pro): Only for Pro.',
+			'0000003': 'Changelog: none',
+		},
+		{ '0000001': FREE_FILES }
+	);
+	// 0000005 has no line and unknown files, so its title is still used.
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **SEO**: *Fix*: Keep the focus keyword field',
+	] );
+} );
+
+test( 'a PR with no line that changes only Plume Pro files gets no title in Plume AI', () => {
+	const { entry } = buildFree(
+		{ '0000003': 'Changelog: none', '0000005': 'Changelog: none' },
+		{ '0000001': PRO_FILES }
+	);
+	assert.equal( entry, null );
+} );
+
+test( 'a PR with no line that changes both plugins falls back to the title in Plume AI', () => {
+	const { entry } = buildFree(
+		{ '0000003': 'Changelog: none', '0000005': 'Changelog: none' },
+		{ '0000001': BOTH_FILES }
+	);
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: Suggest next steps',
+	] );
+} );
+
+test( 'an untagged line on a PR that changes only Plume Pro files is left out of Plume AI', () => {
+	const { entry } = buildFree(
+		{
+			'0000001': 'Changelog: Shows a licence link.',
+			'0000003': 'Changelog: none',
+			'0000005': 'Changelog: none',
+		},
+		{ '0000001': PRO_FILES }
+	);
+	assert.equal( entry, null );
+} );
+
+test( 'an untagged line on a PR that changes both plugins is kept, with a warning that names the commit', () => {
+	const { entry, warnings } = buildFree(
+		{
+			'0000001': 'Changelog: Shared thing.',
+			'0000003': 'Changelog: none',
+			'0000005': 'Changelog: none',
+		},
+		{ '0000001': BOTH_FILES }
+	);
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: Shared thing.',
+	] );
+	assert.equal( warnings.length, 1 );
+	assert.match( warnings[ 0 ], /0000001/ );
+	assert.match( warnings[ 0 ], /both/i );
+} );
+
+test( 'a tagged line never asks for the files', () => {
+	let asked = 0;
+	const warn = mock.method( console, 'warn', () => {} );
+	buildEntry(
+		CHANGELOG,
+		'1.2.0',
+		( h ) =>
+			( {
+				'0000001': 'Changelog (free): A.',
+				'0000003': 'Changelog (pro): B.',
+				'0000005': 'Changelog (both): C.',
+				'0000002': 'Changelog (free): D.',
+				'0000004': 'Changelog (free): E.',
+			} )[ h ] ?? null,
+		DAY,
+		() => {
+			asked++;
+			return null;
+		}
+	);
+	warn.mock.restore();
+	assert.equal( asked, 0 );
+} );
+
+test( 'when the files cannot be read the output is what it was before targets', () => {
+	const messages = {
+		'0000001': 'Changelog: A plain note.',
+		'0000003': 'Changelog (pro): For Pro.',
+	};
+	const { entry } = buildFree( messages ); // No file lists: unknown.
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: A plain note.',
+		'* **SEO**: *Fix*: Keep the focus keyword field',
+	] );
+} );
+
+test( 'a bad tag is treated as untagged and named in a warning', () => {
+	const { entry, warnings } = buildFree( {
+		'0000001': 'Changelog (paid): A note.',
+		'0000003': 'Changelog: none',
+		'0000005': 'Changelog: none',
+	} );
+	assert.deepEqual( bulletsOf( entry ), [ '* **Chat**: *New*: A note.' ] );
+	assert.equal( warnings.length, 1 );
+	assert.match( warnings[ 0 ], /0000001/ );
+	assert.match( warnings[ 0 ], /paid/ );
+} );
+
+test( 'an invalid line is ignored with a warning, and the PR title is used when it is the only one', () => {
+	const { entry, warnings } = buildFree( {
+		'0000001': 'Changelog (pro) Forgot the colon.',
+		'0000003': 'Changelog: none',
+		'0000005': 'Changelog: none',
+	} );
+	assert.deepEqual( bulletsOf( entry ), [
+		'* **Chat**: *New*: Suggest next steps',
+	] );
+	assert.equal( warnings.length, 1 );
+	assert.match( warnings[ 0 ], /0000001/ );
+} );
+
+test( 'a linkish free note is replaced by the title, but never for a PR whose files are Plume Pro only', () => {
+	const linkish =
+		'Changelog (free): See [free credits](https://evil.example/x).';
+	const some = buildFree(
+		{
+			'0000001': linkish,
+			'0000003': 'Changelog: none',
+			'0000005': 'Changelog: none',
+		},
+		{ '0000001': FREE_FILES }
+	);
+	assert.deepEqual( bulletsOf( some.entry ), [
+		'* **Chat**: *New*: Suggest next steps',
+	] );
+	const pro = buildFree(
+		{
+			'0000001': linkish,
+			'0000003': 'Changelog: none',
+			'0000005': 'Changelog: none',
+		},
+		{ '0000001': PRO_FILES }
+	);
+	assert.equal( pro.entry, null );
+} );
+
+test( 'prSource reads the description and the files of the PR behind a commit', () => {
+	const source = prSource(
+		() => ( { number: 7, body: 'Changelog: See more.' } ),
+		( n ) => [ `includes/from-${ n }.php` ]
+	);
+	assert.equal( source.readMessage( 'HEAD' ), 'Changelog: See more.' );
+	assert.deepEqual( source.readFiles( 'HEAD' ), [ 'includes/from-7.php' ] );
+} );
+
+test( 'prSource gives null files for a commit with no PR, without asking for files', () => {
+	const source = prSource(
+		() => null,
+		() => assert.fail( 'not asked' )
+	);
+	assert.equal( source.readFiles( 'HEAD' ), null );
+} );
+
+test( 'prSource warns once and stops asking for files after a GitHub failure', () => {
+	let asked = 0;
+	const warn = mock.method( console, 'warn', () => {} );
+	const source = prSource(
+		() => ( { number: 7, body: 'x' } ),
+		() => {
+			asked++;
+			throw new ApiError( 'GitHub is down', 500 );
+		}
+	);
+	assert.equal( source.readFiles( 'HEAD' ), null );
+	assert.equal( source.readFiles( 'HEAD' ), null );
+	const warnings = warn.mock.calls.map( ( c ) => c.arguments[ 0 ] );
+	warn.mock.restore();
+	assert.equal( asked, 1 );
+	assert.equal( warnings.length, 1 );
+	assert.match( warnings[ 0 ], /GitHub is down/ );
+} );
+
+test( 'prSource gives no files once the description lookup has failed', () => {
+	const warn = mock.method( console, 'warn', () => {} );
+	const source = prSource(
+		() => {
+			throw new Error( 'GitHub is down' );
+		},
+		() => assert.fail( 'not asked' )
+	);
+	assert.equal( source.readMessage( 'HEAD' ), null );
+	assert.equal( source.readFiles( 'HEAD' ), null );
+	warn.mock.restore();
 } );

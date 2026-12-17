@@ -64,12 +64,6 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
-= NEXT_VERSION =
-
-**New features**
-
-* Link your Plume Pro licence to the Plume managed service automatically, so the larger allowance can follow your licence with no extra steps.
-
 = 2.4.0 =
 
 First release of Plume Pro.

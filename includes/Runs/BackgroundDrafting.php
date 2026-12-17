@@ -70,6 +70,20 @@ final class BackgroundDrafting {
 	private const MAX_DAYS = 7;
 
 	/**
+	 * Longest title and angle sent, in characters, so a caller cannot make one request dear.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_TITLE_CHARS = 200;
+
+	/**
+	 * Longest angle sent, in characters.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_ANGLE_CHARS = 500;
+
+	/**
 	 * Inject the collaborators. Built when first needed.
 	 *
 	 * @since NEXT_VERSION
@@ -94,7 +108,7 @@ final class BackgroundDrafting {
 	public function free_days( int $user_id, int $max ): array {
 		$max  = max( 1, min( self::WINDOW_DAYS, $max ) );
 		$from = ( new \DateTimeImmutable( 'now', \wp_timezone() ) )->modify( '+' . self::DAYS_AHEAD . ' days' )->format( 'Y-m-d' );
-		$busy = array_merge( SiteCalendar::occupied_days( $user_id, $from ), $this->waiting_days() );
+		$busy = array_merge( SiteCalendar::occupied_days( $user_id, $from ), $this->waiting_days( $user_id ) );
 
 		return PostIdeas::empty_days( $busy, $from, self::WINDOW_DAYS, $max );
 	}
@@ -103,18 +117,26 @@ final class BackgroundDrafting {
 	 * One call to the text provider for post ideas, one per day given.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int      $user_id The person the run acts as.
-	 * @param string[] $days    Civil dates (`Y-m-d`) to fill.
+	 * @param int      $user_id   The person the run acts as.
+	 * @param int      $run_id    The run asking. It must be the run whose step is executing.
+	 * @param string[] $days      Civil dates (`Y-m-d`) to fill.
+	 * @param int      $remaining Credits left in the run's budget. A managed call is refused, with no request, when none are left.
 	 * @return array{ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string, credits: int, managed: bool}
 	 */
-	public function ideas( int $user_id, array $days ): array {
+	public function ideas( int $user_id, int $run_id, array $days, int $remaining ): array {
 		$days  = array_slice( array_values( array_filter( array_map( 'strval', $days ), static fn ( string $day ): bool => 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ) ), 0, self::MAX_DAYS );
-		$route = $this->route()->resolve();
-		if ( [] === $days ) {
-			return $this->failed( 'idea_unreadable', 0, $route['managed'] );
+		if ( ! $this->in_scope( $run_id ) ) {
+			return $this->out_of_scope();
 		}
+		if ( [] === $days ) {
+			return $this->failed( 'idea_unreadable', 0, false );
+		}
+		$route = $this->route()->resolve();
 		if ( null === $route['provider'] ) {
 			return $this->skipped( $route['skip'] );
+		}
+		if ( $route['managed'] && $remaining < 1 ) {
+			return $this->failed( 'background_run_limit', 0, true );
 		}
 
 		$voice = ( new VoiceInjector() )->build_system_prompt( 'Post ideas for a publishing calendar', $user_id );
@@ -160,12 +182,18 @@ final class BackgroundDrafting {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int    $user_id   The person the run acts as.
+	 * @param int    $run_id    The run asking. It must be the run whose step is executing.
 	 * @param string $title     Post title.
 	 * @param string $angle     What the post should cover, or ''.
 	 * @param int    $remaining Credits left in the run's budget. A managed call is refused, with no request, when too few are left.
 	 * @return array{content?: string, unexpected_charge?: bool, error?: string, message?: string, credits: int, managed: bool}
 	 */
-	public function draft( int $user_id, string $title, string $angle, int $remaining ): array {
+	public function draft( int $user_id, int $run_id, string $title, string $angle, int $remaining ): array {
+		if ( ! $this->in_scope( $run_id ) ) {
+			return $this->out_of_scope();
+		}
+		$title = PostIdeas::clip( $title, self::MAX_TITLE_CHARS );
+		$angle = PostIdeas::clip( $angle, self::MAX_ANGLE_CHARS );
 		$route = $this->route()->resolve();
 		if ( null === $route['provider'] ) {
 			return $this->skipped( $route['skip'] );
@@ -221,11 +249,14 @@ final class BackgroundDrafting {
 	 * Days that a dated proposal is waiting on.
 	 *
 	 * @since NEXT_VERSION
+	 * @param int $user_id The person the run acts as.
 	 * @return string[]
 	 */
-	private function waiting_days(): array {
+	private function waiting_days( int $user_id ): array {
 		$days = [];
-		foreach ( $this->store()->proposals_for_review( null, true, 1, 100 )['items'] as $proposal ) {
+		// The calendar is site wide for someone who may edit others' posts, and their own otherwise, as on the grid.
+		$owner = \user_can( $user_id, 'edit_others_posts' ) ? null : $user_id;
+		foreach ( $this->store()->proposals_for_review( $owner, true, 1, 100 )['items'] as $proposal ) {
 			$when = ProposalApplier::scheduled_for( $proposal );
 			if ( 1 === preg_match( '/^(\d{4}-\d{2}-\d{2})T/', $when, $match ) ) {
 				$days[] = $match[1];
@@ -233,6 +264,30 @@ final class BackgroundDrafting {
 		}
 
 		return $days;
+	}
+
+	/**
+	 * Whether the step of the run asking is the one executing, so a request always goes through the background lane.
+	 *
+	 * A skill that keeps its context and calls it later, outside a step, would otherwise reach the ordinary route and
+	 * spend the person's own credits.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $run_id The run asking.
+	 * @return bool
+	 */
+	private function in_scope( int $run_id ): bool {
+		return BackgroundScope::active() && BackgroundScope::run_id() === $run_id;
+	}
+
+	/**
+	 * The refusal for a call made outside the run's own step.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{error: string, message: string, credits: int, managed: bool}
+	 */
+	private function out_of_scope(): array {
+		return $this->failed( 'background_unavailable', 0, false );
 	}
 
 	/**

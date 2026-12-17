@@ -114,16 +114,6 @@ final class RunContext {
 	}
 
 	/**
-	 * What started the run: `now`, `at`, `schedule` or `event`.
-	 *
-	 * @since NEXT_VERSION
-	 * @return string
-	 */
-	public function trigger_type(): string {
-		return (string) ( $this->run['trigger_type'] ?? '' );
-	}
-
-	/**
 	 * Steps already finished, so the first step sees 0.
 	 *
 	 * @since NEXT_VERSION
@@ -210,14 +200,15 @@ final class RunContext {
 	 *
 	 * Capability 'background.drafting'. Plume chooses the route (the managed service, an own key, Ollama or a
 	 * provider connected in WordPress), gathers the site's recent titles, categories and voice, and reports any
-	 * credits it spent to the run. Never throws.
+	 * credits it spent to the run. A failure the provider reports comes back as an `error`; call it only from a
+	 * step of the run it belongs to, otherwise it is refused.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string[] $days Civil dates (`Y-m-d`), at most seven.
 	 * @return array{ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string} Ideas, or an error code with a sentence for the person.
 	 */
 	public function ideas( array $days ): array {
-		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->ideas( $this->user_id(), $days ) );
+		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
 	}
 
 	/**
@@ -225,7 +216,8 @@ final class RunContext {
 	 *
 	 * Capability 'background.drafting'. Plume chooses the route and reports any credits it spent to the run.
 	 * On the managed service the call is refused, and nothing is sent, when fewer credits than a post costs are
-	 * left in the run. Never throws.
+	 * left in the run. A failure the provider reports comes back as an `error`; call it only from a step of the
+	 * run it belongs to, otherwise it is refused.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $title Post title.
@@ -234,7 +226,7 @@ final class RunContext {
 	 *         `unexpected_charge` is true when a route that should cost nothing reported a charge: the skill should stop.
 	 */
 	public function draft( string $title, string $angle = '' ): array {
-		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->draft( $this->user_id(), $title, $angle, $this->remaining() ) );
+		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
 	}
 
 	/**

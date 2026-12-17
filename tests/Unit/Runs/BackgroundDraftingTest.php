@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Providers\ProviderInterface;
 use Plume\Runs\BackgroundDrafting;
 use Plume\Runs\BackgroundRoute;
+use Plume\Runs\BackgroundScope;
 
 /**
  * Refusals that must happen before any request is made. The calls themselves run on a real WordPress in
@@ -27,9 +28,11 @@ class BackgroundDraftingTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( '__' )->returnArg();
+		BackgroundScope::enter( 7 );
 	}
 
 	protected function tearDown(): void {
+		BackgroundScope::leave();
 		Monkey\tearDown();
 		Mockery::close();
 		parent::tearDown();
@@ -66,7 +69,7 @@ class BackgroundDraftingTest extends TestCase {
 		$provider = Mockery::mock( ProviderInterface::class );
 		$provider->shouldNotReceive( 'complete' );
 
-		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->draft( 1, 'A title', '', BackgroundDrafting::DRAFT_CREDITS - 1 );
+		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->draft( 1, 7, 'A title', '', BackgroundDrafting::DRAFT_CREDITS - 1 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'content', $result );
@@ -76,8 +79,8 @@ class BackgroundDraftingTest extends TestCase {
 	public function test_a_site_with_no_route_gets_the_routes_own_sentence_and_nothing_is_sent(): void {
 		$drafting = new BackgroundDrafting( $this->route( null, false ) );
 
-		$draft = $drafting->draft( 1, 'A title', '', 100 );
-		$ideas = $drafting->ideas( 1, [ '2026-12-24' ] );
+		$draft = $drafting->draft( 1, 7, 'A title', '', 100 );
+		$ideas = $drafting->ideas( 1, 7, [ '2026-12-24' ], 20 );
 
 		foreach ( [ $draft, $ideas ] as $result ) {
 			$this->assertSame( 'background_unavailable', $result['error'] );
@@ -89,8 +92,33 @@ class BackgroundDraftingTest extends TestCase {
 		$provider = Mockery::mock( ProviderInterface::class );
 		$provider->shouldNotReceive( 'complete' );
 
-		$result = ( new BackgroundDrafting( $this->route( $provider, false ) ) )->ideas( 1, [ 'tomorrow', '24/12/2026', '' ] );
+		$result = ( new BackgroundDrafting( $this->route( $provider, false ) ) )->ideas( 1, 7, [ 'tomorrow', '24/12/2026', '' ], 20 );
 
 		$this->assertSame( 'idea_unreadable', $result['error'] );
+	}
+
+	public function test_a_call_outside_its_own_step_is_refused_and_nothing_is_sent(): void {
+		$provider = Mockery::mock( ProviderInterface::class );
+		$provider->shouldNotReceive( 'complete' );
+		$drafting = new BackgroundDrafting( $this->route( $provider, true ) );
+
+		// Another run's step is executing, and then none at all.
+		foreach ( [ 8, 7 ] as $asking ) {
+			if ( 7 === $asking ) {
+				BackgroundScope::leave();
+			}
+			$this->assertSame( 'background_unavailable', $drafting->draft( 1, $asking, 'A title', '', 100 )['error'] );
+			$this->assertSame( 'background_unavailable', $drafting->ideas( 1, $asking, [ '2026-12-24' ], 100 )['error'] );
+		}
+		BackgroundScope::enter( 7 );
+	}
+
+	public function test_ideas_on_plumes_service_are_refused_with_no_request_when_the_run_has_nothing_left(): void {
+		$provider = Mockery::mock( ProviderInterface::class );
+		$provider->shouldNotReceive( 'complete' );
+
+		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->ideas( 1, 7, [ '2026-12-24' ], 0 );
+
+		$this->assertSame( 'background_run_limit', $result['error'] );
 	}
 }

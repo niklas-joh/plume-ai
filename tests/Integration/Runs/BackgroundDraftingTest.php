@@ -63,6 +63,13 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	private int $admin;
 
 	/**
+	 * Scopes entered by context(), left again in tear_down().
+	 *
+	 * @var int
+	 */
+	private int $scopes = 0;
+
+	/**
 	 * Build the store, a fake provider and an administrator.
 	 *
 	 * @since NEXT_VERSION
@@ -86,6 +93,9 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function tear_down(): void {
+		for ( ; $this->scopes > 0; $this->scopes-- ) {
+			BackgroundScope::leave();
+		}
 		delete_option( 'plume_inbox_used' );
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
 		delete_option( SiteRegistration::OPTION_TOKEN );
@@ -106,6 +116,10 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	private function context( int $budget = 20 ): RunContext {
 		$run_id   = $this->store->create( 'drafting-probe', $this->admin, $budget, 'manual', '' );
 		$drafting = new BackgroundDrafting( new BackgroundRoute( $this->text_factory, new ProviderSettings() ), $this->store );
+
+		// Inside the run's own step, as the engine sets it up.
+		BackgroundScope::enter( $run_id );
+		$this->scopes++;
 
 		return new RunContext( (array) $this->store->get( $run_id ), $this->store, null, $drafting );
 	}

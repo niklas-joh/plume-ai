@@ -233,6 +233,26 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A queued run whose skill is no longer registered, for example because an add-on was deactivated, ends as failed
+	 * with its own code instead of waiting for ever or throwing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_queued_run_whose_skill_is_gone_fails_gracefully(): void {
+		$this->skill( 'addon', static fn(): StepResult => StepResult::done( 'x' ) );
+		$run_id = $this->engine->start( 'addon', self::$editor_user_id, 0 );
+		$this->assertIsInt( $run_id );
+
+		unset( $this->handlers['addon'] );
+		$this->engine->run_step( $run_id );
+
+		$run = (array) $this->store->get( $run_id );
+		$this->assertSame( RunStore::FAILED, $run['status'] );
+		$this->assertSame( 'unknown_skill', $run['error_code'] );
+	}
+
+	/**
 	 * Spending the budget stops the run, and a run that spends nothing is held by the step cap.
 	 *
 	 * @since NEXT_VERSION

@@ -128,7 +128,7 @@ final class ProseDraft {
 
 		// The first non blank line decides the title.
 		$first = '';
-		$i     = 0;
+		$i     = 0; // Defined before the loop so $i is available if the loop body never executes.
 		foreach ( $lines as $i => $line ) {
 			if ( '' !== trim( $line ) ) {
 				$first = trim( $line );

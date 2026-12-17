@@ -895,9 +895,7 @@ class ChatRestController {
 			$tools_full,
 			$turn_status
 		);
-		foreach ( $guard_actions as $guard_action ) {
-			$post_actions[] = $guard_action;
-		}
+		array_push( $post_actions, ...$guard_actions );
 
 		return new TurnResult(
 			final_response:     $final_response,
@@ -969,8 +967,8 @@ class ChatRestController {
 			&& [] !== array_intersect( [ 'plan_post', 'plan_update' ], $offered )
 			&& $this->has_live_pending_plan( $user_id, $context->conv_id );
 
-		$hint  = PlanGuard::post_type_hint( $this->latest_user_message( $context->messages ) );
-		$facts = TerminalGuard::facts(
+		$post_type_hint = PlanGuard::post_type_hint( $this->latest_user_message( $context->messages ) );
+		$facts          = TerminalGuard::facts(
 			$turn_status,
 			$draft_staged,
 			$final_response->content,
@@ -980,7 +978,7 @@ class ChatRestController {
 			null !== $pending_plan,
 			$applied_plan,
 			$live_pending_plan,
-			$hint
+			$post_type_hint
 		);
 
 		$decision = TerminalGuard::decide( $facts );
@@ -993,7 +991,7 @@ class ChatRestController {
 
 			case TerminalGuard::STAGE_PROSE:
 				$parts = ProseDraft::split( $final_response->content );
-				$plan  = $this->tool_executor->stage_prose_post( $parts['title'], $parts['body'], $hint, $user_id );
+				$plan  = $this->tool_executor->stage_prose_post( $parts['title'], $parts['body'], $post_type_hint, $user_id );
 				// Anything but a plan waiting on the card, including an applied result, is a refusal.
 				if ( ! is_array( $plan ) || 'pending_approval' !== ( $plan['status'] ?? '' ) ) {
 					return $unchanged;

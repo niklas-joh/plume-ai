@@ -243,7 +243,7 @@ class GeneratorModule {
 	 * @param string $slug Post type slug.
 	 * @return \WP_Post_Type|null
 	 */
-	private static function writable_type_object( string $slug ): ?object {
+	private static function writable_type_object( string $slug ): ?\WP_Post_Type {
 		$object = \get_post_type_object( $slug );
 		if ( null === $object || empty( $object->show_in_rest ) || ! \post_type_supports( $slug, 'editor' ) ) {
 			return null;
@@ -262,7 +262,7 @@ class GeneratorModule {
 	 * @param string $post_type Requested post type slug, never 'post'.
 	 * @return \WP_REST_Response|null The rejection to return, or null when the type is fine.
 	 */
-	private static function resolve_post_type( string $post_type ): ?\WP_REST_Response {
+	private static function validate_post_type( string $post_type ): ?\WP_REST_Response {
 		if ( ! in_array( $post_type, self::extra_allowed_types(), true ) || null === self::writable_type_object( $post_type ) ) {
 			return self::error_response( __( 'This content type cannot be written with the Generator.', 'plume' ), 'rest_invalid_param', 400 );
 		}
@@ -460,7 +460,7 @@ class GeneratorModule {
 			$post_type = 'post';
 		}
 		if ( 'post' !== $post_type ) {
-			$rejection = self::resolve_post_type( $post_type );
+			$rejection = self::validate_post_type( $post_type );
 			if ( null !== $rejection ) {
 				return $rejection;
 			}

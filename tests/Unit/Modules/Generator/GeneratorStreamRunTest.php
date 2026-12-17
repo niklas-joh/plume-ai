@@ -201,7 +201,7 @@ class GeneratorStreamRunTest extends TestCase {
 		$this->assertSame( [ 'post_author', 'post_content', 'post_status', 'post_title', 'post_type' ], array_keys( $saved ), 'A draft sends no date.' );
 		$this->assertSame( 9, $saved['post_author'] );
 		$this->assertSame( 'draft', $saved['post_status'] );
-		$this->assertSame( 'post', $saved['post_type'], 'The Generator writes posts only.' );
+		$this->assertSame( 'post', $saved['post_type'], 'Defaults to saving as a post.' );
 		$this->assertSame( 'Ten tips for better sleep', $saved['post_title'] );
 		$this->assertSame( 1, $kses_calls, 'The content is sanitised exactly once.' );
 	}

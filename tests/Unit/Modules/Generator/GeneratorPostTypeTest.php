@@ -72,15 +72,15 @@ class GeneratorPostTypeTest extends TestCase {
 					return null;
 				}
 				[ $label, $base, $create, $publish, $rest ] = $types[ $slug ];
-				return (object) [
-					'cap'          => (object) [
-						'create_posts'  => $create,
-						'publish_posts' => $publish,
-					],
-					'labels'       => (object) [ 'singular_name' => $label ],
-					'show_in_rest' => $rest,
-					'rest_base'    => $base,
+				$obj               = new \WP_Post_Type();
+				$obj->cap          = (object) [
+					'create_posts'  => $create,
+					'publish_posts' => $publish,
 				];
+				$obj->labels       = (object) [ 'singular_name' => $label ];
+				$obj->show_in_rest = $rest;
+				$obj->rest_base    = $base;
+				return $obj;
 			}
 		);
 		// Everything supports the editor except media, as in core.

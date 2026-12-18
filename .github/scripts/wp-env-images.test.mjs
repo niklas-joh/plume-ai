@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 const ROOT = join( HERE, '..', '..' );
@@ -263,16 +264,54 @@ test(
 			join( WP_ENV, 'lib/runtime/docker/docker-config.js' ),
 			'utf8'
 		);
-		// Every image: line must be one the script copies, or one wp-env never starts here
-		// (phpMyAdmin is pulled by `compose pull`, where a failure is tolerated, and is
-		// never started).
-		const images = new Set(
-			[ ...compose.matchAll( /image:\s*'([^']+)'/g ) ].map(
-				( m ) => m[ 1 ]
-			)
+
+		// Every `image:` in the compose file is one of two kinds: a literal name, or the
+		// database image, which wp-env works out from the `mariadbVersion` setting. Any
+		// other form is an image this script knows nothing about, so it fails here.
+		const all = [ ...compose.matchAll( /\bimage:\s*/g ) ].length;
+		const literals = [ ...compose.matchAll( /\bimage:\s*'([^']+)'/g ) ].map(
+			( m ) => m[ 1 ]
 		);
-		images.delete( 'phpmyadmin' );
-		assert.deepEqual( [ ...images ], [ 'mariadb:lts' ] );
+		const database = [
+			...compose.matchAll( /\bimage:\s*dbEnv\.getMariaDBImage\(/g ),
+		].length;
+		assert.equal(
+			literals.length + database,
+			all,
+			'an image: line has a form this test does not know'
+		);
+		// One database image for the development site and one for the tests site.
+		assert.equal( database, 2 );
+		// phpMyAdmin is only started when it is switched on, and a failed pull of it is
+		// tolerated, so the script does not copy it. Nothing else may be a literal.
+		assert.deepEqual(
+			literals.filter( ( name ) => name !== 'phpmyadmin' ),
+			[]
+		);
+
+		// The database image is `mariadb:<version>`. The script copies `mariadb:lts`, which
+		// is what wp-env uses unless `mariadbVersion` (or WP_ENV_MARIADB_VERSION) says
+		// otherwise, so check both the default and that this repo sets none.
+		const dbEnv = createRequire( import.meta.url )(
+			join( WP_ENV, 'lib/config/db-env.js' )
+		);
+		assert.equal( dbEnv.getMariaDBImage( null ), 'mariadb:lts' );
+		const config = JSON.parse(
+			readFileSync( join( ROOT, '.wp-env.json' ), 'utf8' )
+		);
+		assert.equal(
+			config.mariadbVersion,
+			undefined,
+			'.wp-env.json sets mariadbVersion, so wp-env no longer uses mariadb:lts'
+		);
+		assert.equal(
+			Object.values( config.env ?? {} ).some(
+				( e ) => e?.mariadbVersion
+			),
+			false,
+			'an environment in .wp-env.json sets mariadbVersion'
+		);
+
 		assert.match( dockerfiles, /FROM wordpress\$\{ phpVersion \}/ );
 		assert.match( dockerfiles, /FROM wordpress:cli\$\{ phpVersion \}/ );
 		assert.match(

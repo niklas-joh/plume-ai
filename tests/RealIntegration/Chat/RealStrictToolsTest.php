@@ -169,8 +169,8 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 
 		$reply = $this->messages(
 			[
-				'model'       => 'claude-sonnet-4-6',
-				'max_tokens'  => 1500,
+				'model'       => self::CHEAP_MODEL,
+				'max_tokens'  => 800,
 				'stream'      => true,
 				'tool_choice' => [ 'type' => 'tool', 'name' => 'plan_post' ],
 				'messages'    => [
@@ -185,7 +185,8 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 		$this->assertSame( 200, $reply['status'], $reply['body'] );
 
 		// A model may make more than one call in a turn, each in its own content block.
-		$calls = [];
+		$calls       = [];
+		$stop_reason = null;
 		foreach ( explode( "\n", $reply['body'] ) as $line ) {
 			if ( ! str_starts_with( $line, 'data: ' ) ) {
 				continue;
@@ -194,8 +195,12 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 			if ( 'content_block_delta' === ( $event['type'] ?? '' ) && 'input_json_delta' === ( $event['delta']['type'] ?? '' ) ) {
 				$calls[ $event['index'] ] = ( $calls[ $event['index'] ] ?? '' ) . $event['delta']['partial_json'];
 			}
+			if ( 'message_delta' === ( $event['type'] ?? '' ) ) {
+				$stop_reason = $event['delta']['stop_reason'] ?? null;
+			}
 		}
 		$this->assertNotEmpty( $calls, 'The model called plan_post: ' . $reply['body'] );
+		$this->assertSame( 'tool_use', $stop_reason, 'Stream ended cleanly (not truncated by max_tokens): ' . $reply['body'] );
 
 		$schema = $tools[0]['input_schema'];
 		foreach ( $calls as $json ) {

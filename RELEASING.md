@@ -58,8 +58,8 @@ They are chained so that they cannot drift apart without the run saying so:
 5. If semantic-release crashes after it made the draft (for example in its closing comment
    step), the run only warns and carries on.
 
-`release-alert.yml` also watches **WordPress.org Deploy** and the manual **Upload Pro zip**
-runs, closes its issue when that workflow next succeeds, and posts to Slack if the repository
+`release-alert.yml` also watches **WordPress.org Deploy** and the **Upload Pro zip** runs
+(the one the Release run starts, and any started by hand), closes its issue when that workflow next succeeds, and posts to Slack if the repository
 secret `RELEASE_ALERT_SLACK_WEBHOOK` is set. The one failure it cannot prevent is the final
 WordPress.org push itself failing after the Worker and Pro are out. That is the safe order (the
 Worker and Pro are ahead, never behind), and the alert tells you to re-run it.
@@ -132,9 +132,11 @@ from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as
 ### Uploading it to Freemius
 
 This happens by itself, as a job of the same **Release** run. After semantic-release has made a
-new version, the `upload-pro` job calls `freemius-upload.yml`, which takes the `plume-pro-zip`
-artifact from that run, checks the zip, uploads it to Freemius product 47394, and sets the new
-version to **Released** so licence holders get the update. A Friday with nothing to publish makes
+new version, the `upload-pro` job starts `freemius-upload.yml` and waits for it. That workflow
+rebuilds the Pro zip from the release tag, checks it, uploads it to Freemius product 47394, and sets
+the new version to **Released** so licence holders get the update. It is started with a dispatch
+and not called as a sub-workflow, because the `freemius` environment's token does not reach a
+called workflow. A Friday with nothing to publish makes
 no zip, and the job is skipped.
 
 - **Where the token lives.** The job runs in the `freemius` GitHub environment, which holds
@@ -156,7 +158,8 @@ no zip, and the job is skipped.
 - **Retries.** The upload is tried up to three times, a minute apart, before the job fails.
 - **If it still fails.** The Release run turns red and the WordPress.org publish does not happen
   (see "One release, three places" above). Fix the cause, then use **Re-run failed jobs** on
-  that Release run.
+  that Release run. Two alert issues can open, one for Release and one for the upload; both close
+  when the next run succeeds.
 - **Rebuilding a zip.** The Release run always rebuilds the zip from the release tag before it
   uploads it. To do that by hand, for example for a version that is not on Freemius yet, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
   tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
@@ -407,7 +410,7 @@ on a temporary copy of a readme.
 | `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
 | `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
 | `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
-| `freemius-upload.yml` | Called by `release.yml`, or `workflow_dispatch` | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
+| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or `workflow_dispatch` by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
 | `wporg-deploy.yml` | Stable release published | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |
 | `claude-code-review.yml` | PR opened/updated | Automated code review |

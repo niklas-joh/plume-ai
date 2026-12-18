@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Docker Desktop (running)
-- Node.js 20+
+- Node.js 24.18+ (the local WordPress environment needs 22.13 or newer, and its helper packages ask for 24.18)
 - PHP 8.2+
 - Composer 2+
 

@@ -19,8 +19,10 @@
 # mirror: pull each image from Docker Hub (with the same retries) and push it to ghcr.io under
 #         the repository owner. Needs GITHUB_TOKEN with `packages: write`.
 #
-# The list below is what @wordpress/env builds its containers from. The test next to this file
-# checks it against the installed @wordpress/env, so a version bump that changes an image fails
+# The list below is what @wordpress/env builds its containers from: the database image (its
+# default MariaDB version, `lts`, unless .wp-env.json sets mariadbVersion) and the WordPress and
+# WP-CLI images for the PHP version in .wp-env.json. The test next to this file checks it against
+# the @wordpress/env version in package-lock.json, so a version bump that changes an image fails
 # the script tests instead of quietly bringing the Docker Hub pulls back.
 #
 # Environment (all optional): PULL_ATTEMPTS (5), PULL_FIRST_PAUSE (15, seconds, doubled after

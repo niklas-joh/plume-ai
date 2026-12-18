@@ -1,3 +1,4 @@
+import { useMemo } from '@wordpress/element';
 import { useSelect } from '@wordpress/data';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
@@ -75,7 +76,7 @@ export default function SeoPanel() {
 		};
 	} );
 
-	const wordCount = countWords( content );
+	const wordCount = useMemo( () => countWords( content ), [ content ] );
 	const hasTitle = title.length >= 30 && title.length <= 60;
 	const hasExcerpt = excerpt.length > 0;
 	const goodLength = wordCount >= 300;

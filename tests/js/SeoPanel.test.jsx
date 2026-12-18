@@ -89,7 +89,7 @@ describe( 'SeoPanel', () => {
 	it( 'counts the words in block markup, not the tags', async () => {
 		// 299 words, each wrapped in a tag whose attributes hold more spaces.
 		// If tag text were counted, the total would pass the 300 word check.
-		const markup = '<p class="a b c d">word</p>'.repeat( 299 );
+		const markup = Array( 299 ).fill( '<p class="a b c d">word</p>' ).join( ' ' );
 		setEditorState( { title: '', content: markup, excerpt: '' } );
 
 		await act( async () => {

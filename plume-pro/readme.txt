@@ -25,7 +25,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 
 = Getting Plume Pro =
 
-Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it and enter your licence. You will find where to enter it, and how to manage your subscription, on the Plan and Usage screen in Plume AI.
+Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it. On the Plan and Usage screen in Plume AI you can enter your licence key and manage your subscription.
 
 You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro/). Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
 

@@ -31,7 +31,7 @@ class RealSeoTest extends RealIntegrationTestCase {
 	/** @since 1.8.0 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		self::skip_without_api_key();
+		self::skip_without_credential();
 	}
 
 	/** @since 1.8.0 */

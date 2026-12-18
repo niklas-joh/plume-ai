@@ -45,7 +45,7 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		self::skip_without_api_key();
+		self::skip_without_credential();
 	}
 
 	/**

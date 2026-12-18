@@ -31,9 +31,10 @@ use Plume\Tools\ToolWireFormat;
  */
 class ClaudeProvider extends AbstractProvider {
 
-	private const API_BASE      = 'https://api.anthropic.com/v1';
-	private const API_VERSION   = '2023-06-01';
-	private const DEFAULT_MODEL = 'claude-sonnet-4-6';
+	private const API_BASE            = 'https://api.anthropic.com/v1';
+	public const  API_VERSION         = '2023-06-01';
+	public const  ACCESS_TOKEN_PREFIX = 'sk-ant-oat';
+	private const DEFAULT_MODEL       = 'claude-sonnet-4-6';
 	// English text averages ~4 chars/token; Anthropic's minimum cacheable prompt is 2,048 tokens.
 	private const CACHE_MIN_CHARS = 8_192;
 
@@ -427,7 +428,7 @@ class ClaudeProvider extends AbstractProvider {
 	protected function auth_headers(): array {
 		// A short-lived access token from Anthropic workload identity federation
 		// (used by CI) goes in a bearer header. Normal API keys keep using x-api-key.
-		if ( str_starts_with( $this->api_key, 'sk-ant-oat' ) ) {
+		if ( str_starts_with( $this->api_key, self::ACCESS_TOKEN_PREFIX ) ) {
 			return [
 				'authorization'     => 'Bearer ' . $this->api_key,
 				'anthropic-version' => self::API_VERSION,

@@ -14,6 +14,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\RealIntegration;
 
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Providers\ClaudeProvider;
 use Plume\Tiers\TierManager;
 use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
@@ -50,11 +51,11 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	 */
 	protected static function anthropic_headers(): array {
 		$credential = self::anthropic_credential();
-		$auth       = str_starts_with( $credential, 'sk-ant-oat' )
+		$auth       = str_starts_with( $credential, ClaudeProvider::ACCESS_TOKEN_PREFIX )
 			? [ 'authorization' => 'Bearer ' . $credential ]
 			: [ 'x-api-key' => $credential ];
 		return $auth + [
-			'anthropic-version' => '2023-06-01',
+			'anthropic-version' => ClaudeProvider::API_VERSION,
 			'content-type'      => 'application/json',
 		];
 	}
@@ -66,7 +67,7 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	 *
 	 * @since 1.8.0
 	 */
-	protected static function skip_without_api_key(): void {
+	protected static function skip_without_credential(): void {
 		if ( '' === self::anthropic_credential() ) {
 			self::markTestSkipped( 'Neither ANTHROPIC_ACCESS_TOKEN nor CLAUDE_API_KEY is set, skipping real API tests.' );
 		}

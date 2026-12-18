@@ -490,7 +490,8 @@ input tokens and $15 per million output tokens (checked against Anthropic's pric
 2026). If the default moves to a cheaper model, such as Sonnet 5.5 at $2 and $10, the cost falls by
 about a third while a call still costs the same credits. Keep a spend alert on the Anthropic account
 next to this switch. `config:models` can change the lane's model and weights without a
-deploy, which moves its cost ceiling. One extra KV read happens per background call.
+deploy, which moves its cost ceiling. One extra KV read happens per background call and per
+`/v1/config` call.
 
 ### Batch jobs (`POST /v1/chat/background/jobs`, `GET /v1/chat/background/jobs/{id}`)
 

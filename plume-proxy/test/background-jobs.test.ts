@@ -883,3 +883,43 @@ describe( 'review findings', () => {
 		expect( anthropic.reads() ).toHaveLength( first );
 	} );
 } );
+
+describe( 'a poll before the gap', () => {
+	it( 'never asks Anthropic, for a pending job or a settled one', async () => {
+		const { env, anthropic } = await setup();
+		const jobId = await open( env );
+		anthropic.succeed( batchIdOf() );
+		advance( GAP_MS );
+		expect( ( await poll( env, jobId ) ).json.state ).toBe( 'succeeded' );
+		const reads = anthropic.reads().length;
+		for ( let i = 0; i < 5; i++ ) {
+			const res = await poll( env, jobId );
+			expect( res.json.state ).toBe( 'succeeded' );
+			expect( res.json.credits_charged ).toBeGreaterThan( 0 );
+		}
+		expect( anthropic.reads() ).toHaveLength( reads );
+	} );
+
+	it( 'leaves a job that is still being submitted alone', async () => {
+		const { env } = await setup();
+		const counter = counterOf( env );
+		const opened = await counter.jobOpen(
+			{
+				month: MONTH,
+				run: 'run-1',
+				feature: 'chat',
+				model: 'claude-sonnet-4-6',
+				provider: 'claude',
+				reserved: 27,
+			},
+			getBackgroundLimits(),
+			3,
+			10,
+			Date.now()
+		);
+		const jobId = opened.ok ? opened.jobId : '';
+		const res = await poll( env, jobId );
+		expect( res.json.state ).toBe( 'pending' );
+		expect( ( await counter.jobGet( jobId ) )?.state ).toBe( 'submitting' );
+	} );
+} );

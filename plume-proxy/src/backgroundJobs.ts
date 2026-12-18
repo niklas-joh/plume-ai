@@ -450,18 +450,22 @@ export async function sweepStaleJobs(
 			ctx.siteToken
 		).jobsStale( Date.now() - BATCH_STALE_HOURS * MS_PER_HOUR );
 		const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
-		for ( const row of stale ) {
-			// The same poll gap as a plugin poll, so a stuck job is not asked
-			// about on every submit.
-			const claim = await stub.jobClaimPoll(
-				row.job_id,
-				Date.now(),
-				BATCH_POLL_SECONDS * 1000
-			);
-			if ( claim.found && claim.claim ) {
-				await collectJob( env, claim.row, ctx );
-			}
-		}
+		// All stale jobs at once (a site has at most three), so the wait before
+		// the new job is one Anthropic round trip, not one per job. Each goes
+		// through the same poll gap as a plugin poll, so a stuck job is not asked
+		// about on every submit.
+		await Promise.allSettled(
+			stale.map( async ( row ) => {
+				const claim = await stub.jobClaimPoll(
+					row.job_id,
+					Date.now(),
+					BATCH_POLL_SECONDS * 1000
+				);
+				if ( claim.found && claim.claim ) {
+					await collectJob( env, claim.row, ctx );
+				}
+			} )
+		);
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
 		console.error( 'background job: sweep failed', {
@@ -507,9 +511,17 @@ export async function pollJob(
 		return notFound();
 	}
 	const { row } = claim;
-	if ( ! claim.claim && row.state === 'pending' ) {
-		// Too soon to ask Anthropic again.
-		return jsonResponse( { state: 'pending', retry_after: claim.retryAfter } );
+	if ( ! claim.claim && row.state !== 'released' ) {
+		// Too soon to ask Anthropic again, for any live or settled job: the
+		// stored state, no upstream call. A settled job's reply is fetched
+		// again only by a poll after the gap (it is never stored here).
+		return jsonResponse( {
+			state: row.state === 'settled' ? 'succeeded' : 'pending',
+			...( row.state === 'settled'
+				? { credits_charged: row.credits }
+				: {} ),
+			retry_after: claim.retryAfter,
+		} );
 	}
 	const outcome = await collectJob( env, row, ctx );
 	return jsonResponse( outcomeBody( outcome ) );

@@ -3,7 +3,7 @@
  * Real integration tests for the chat feature.
  *
  * Makes live Anthropic API calls via the Pro-BYOK path.
- * SKIPPED when CLAUDE_API_KEY is absent.
+ * SKIPPED when no Anthropic credential is available.
  *
  * Cost: ~$0.0003/run (claude-haiku-4-5-20251001, minimal prompts).
  *

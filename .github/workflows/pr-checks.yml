@@ -855,6 +855,11 @@ jobs:
     name: Real Integration — live Anthropic API
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Job level, so the rest of the workflow gets no token. id-token lets this job
+    # ask GitHub for an identity token to swap for a short-lived Anthropic token.
+    permissions:
+      contents: read
+      id-token: write
     needs: [changes, real-integration-check]
     # `!cancelled()` because the check job is skipped on every event but a push.
     # If it fails, `needed` is empty and the run goes ahead.
@@ -914,6 +919,53 @@ jobs:
           npx wp-env run tests-wordpress -- php \
             /var/www/html/wp-content/plugins/plume-ai/tests/phpunit10-compat.php
 
+      - name: Get a short-lived Anthropic token (workload identity federation)
+        # https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions
+        # Needs the repository variables ANTHROPIC_FEDERATION_RULE_ID,
+        # ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID and
+        # ANTHROPIC_WORKSPACE_ID. If they are missing, or the exchange fails
+        # (a fork PR gets no identity token), the CLAUDE_API_KEY secret is used.
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+        run: |
+          set -uo pipefail
+          if [[ -z "${ANTHROPIC_FEDERATION_RULE_ID}" || -z "${ANTHROPIC_ORGANIZATION_ID}" || -z "${ANTHROPIC_SERVICE_ACCOUNT_ID}" ]]; then
+            echo "::notice::Anthropic federation variables are not set, using CLAUDE_API_KEY."
+            exit 0
+          fi
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            echo "::notice::No GitHub identity token is available (fork PR?), using CLAUDE_API_KEY."
+            exit 0
+          fi
+          jwt=$(curl -fsS -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://api.anthropic.com" | jq -r .value) || jwt=""
+          if [[ -z "$jwt" || "$jwt" == "null" ]]; then
+            echo "::warning::Could not get a GitHub identity token, using CLAUDE_API_KEY."
+            exit 0
+          fi
+          echo "::add-mask::${jwt}"
+          body=$(jq -n \
+            --arg assertion "$jwt" \
+            --arg rule "$ANTHROPIC_FEDERATION_RULE_ID" \
+            --arg org "$ANTHROPIC_ORGANIZATION_ID" \
+            --arg sa "$ANTHROPIC_SERVICE_ACCOUNT_ID" \
+            --arg ws "$ANTHROPIC_WORKSPACE_ID" \
+            '{grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: $assertion,
+              federation_rule_id: $rule, organization_id: $org, service_account_id: $sa}
+              + (if $ws == "" then {} else {workspace_id: $ws} end)')
+          token=$(curl -fsS https://api.anthropic.com/v1/oauth/token \
+            -H "content-type: application/json" -d "$body" | jq -r .access_token) || token=""
+          if [[ -z "$token" || "$token" == "null" ]]; then
+            echo "::warning::Anthropic token exchange failed, using CLAUDE_API_KEY. Check the authentication history in the Claude Console."
+            exit 0
+          fi
+          echo "::add-mask::${token}"
+          echo "ANTHROPIC_ACCESS_TOKEN=${token}" >> "$GITHUB_ENV"
+          echo "Using a short-lived Anthropic token from workload identity federation."
+
       - name: Run real integration tests
         # Secrets are expanded on the host by the GitHub Actions runner before
         # the string is passed to Docker — they never appear in CI logs.
@@ -921,12 +973,14 @@ jobs:
         # we cd to the plugin directory explicitly before running phpunit.
         env:
           CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+          ANTHROPIC_ACCESS_TOKEN: ${{ env.ANTHROPIC_ACCESS_TOKEN }}
           PLUME_CI_SITE_TOKEN: ${{ secrets.PLUME_CI_SITE_TOKEN }}
           PLUME_PROXY_URL: ${{ secrets.PLUME_PROXY_URL }}
         run: |
           npx wp-env run tests-wordpress -- bash -c "
             cd /var/www/html/wp-content/plugins/plume-ai
             CLAUDE_API_KEY='${CLAUDE_API_KEY}' \
+            ANTHROPIC_ACCESS_TOKEN='${ANTHROPIC_ACCESS_TOKEN}' \
             PLUME_CI_SITE_TOKEN='${PLUME_CI_SITE_TOKEN}' \
             PLUME_PROXY_URL='${PLUME_PROXY_URL}' \
             vendor/bin/phpunit \

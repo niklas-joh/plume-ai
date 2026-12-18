@@ -716,4 +716,20 @@ class ClaudeProviderTest extends TestCase {
 
 		$this->assertSame( [ $message ], $captured['messages'] );
 	}
+
+	public function test_auth_headers_send_api_keys_as_x_api_key(): void {
+		$provider = new class( 'sk-ant-api03-abc' ) extends ClaudeProvider {
+			public function headers(): array { return $this->auth_headers(); }
+		};
+		$this->assertSame( 'sk-ant-api03-abc', $provider->headers()['x-api-key'] );
+		$this->assertArrayNotHasKey( 'authorization', $provider->headers() );
+	}
+
+	public function test_auth_headers_send_federation_access_tokens_as_bearer(): void {
+		$provider = new class( 'sk-ant-oat01-abc' ) extends ClaudeProvider {
+			public function headers(): array { return $this->auth_headers(); }
+		};
+		$this->assertSame( 'Bearer sk-ant-oat01-abc', $provider->headers()['authorization'] );
+		$this->assertArrayNotHasKey( 'x-api-key', $provider->headers() );
+	}
 }

@@ -254,9 +254,11 @@ For the real-integration job in `pr-checks.yml` to run live API calls, these mus
 
 | Secret | Description |
 |---|---|
-| `CLAUDE_API_KEY` | Anthropic API key for live API calls in the `real-integration` job |
+| `CLAUDE_API_KEY` | Anthropic API key for live API calls in the `real-integration` job. Fallback when keyless sign-in below is not set up |
 | `PLUME_CI_SITE_TOKEN` | Site token for proxy authentication in the `real-integration` job |
 | `PLUME_PROXY_URL` | Proxy endpoint URL used by the `real-integration` job |
+
+Keyless alternative: add the repository variables `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` (Settings, Secrets and variables, Actions, Variables). The job then swaps its GitHub identity token for a short-lived Anthropic token and no API key is needed. See the [Anthropic guide](https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions).
 
 ### Analytics export
 

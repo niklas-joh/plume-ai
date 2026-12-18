@@ -24,15 +24,51 @@ use Plume\Settings\ProviderSettings;
 abstract class RealIntegrationTestCase extends IntegrationTestCase {
 
 	/**
-	 * Skip if CLAUDE_API_KEY env var is absent.
+	 * The Anthropic credential for live calls.
+	 *
+	 * Prefers ANTHROPIC_ACCESS_TOKEN, the short-lived token that CI gets from
+	 * workload identity federation, and falls back to the CLAUDE_API_KEY secret.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Credential, or an empty string when neither is set.
+	 */
+	protected static function anthropic_credential(): string {
+		$token = getenv( 'ANTHROPIC_ACCESS_TOKEN' ) ?: '';
+		if ( '' !== $token ) {
+			return $token;
+		}
+		return getenv( 'CLAUDE_API_KEY' ) ?: '';
+	}
+
+	/**
+	 * Request headers for a direct Anthropic Messages API call.
+	 *
+	 * An access token goes in a bearer header, an API key in x-api-key.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Header name => value.
+	 */
+	protected static function anthropic_headers(): array {
+		$credential = self::anthropic_credential();
+		$auth       = str_starts_with( $credential, 'sk-ant-oat' )
+			? [ 'authorization' => 'Bearer ' . $credential ]
+			: [ 'x-api-key' => $credential ];
+		return $auth + [
+			'anthropic-version' => '2023-06-01',
+			'content-type'      => 'application/json',
+		];
+	}
+
+	/**
+	 * Skip if no Anthropic credential is available.
 	 *
 	 * Call from setUpBeforeClass() in test classes that need real Anthropic calls.
 	 *
 	 * @since 1.8.0
 	 */
 	protected static function skip_without_api_key(): void {
-		if ( '' === ( getenv( 'CLAUDE_API_KEY' ) ?: '' ) ) {
-			self::markTestSkipped( 'CLAUDE_API_KEY not set — skipping real API tests.' );
+		if ( '' === self::anthropic_credential() ) {
+			self::markTestSkipped( 'Neither ANTHROPIC_ACCESS_TOKEN nor CLAUDE_API_KEY is set, skipping real API tests.' );
 		}
 	}
 
@@ -48,11 +84,11 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	}
 
 	/**
-	 * Configure the site and user for the Pro-BYOK tier with a real Anthropic API key.
+	 * Configure the site and user for the Pro-BYOK tier with a real Anthropic credential.
 	 *
 	 * Sets the site-level tier option to pro_byok, removes the HMAC secret so
 	 * is_site_tier_verified() passes for this unregistered test install, stores
-	 * the CLAUDE_API_KEY env var via ProviderSettings so the Claude provider can
+	 * the Anthropic credential via ProviderSettings so the Claude provider can
 	 * make live API calls, and applies the matching user-level tier meta so the
 	 * per-user tier resolution is consistent with activate_free_tier.
 	 *
@@ -68,7 +104,7 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 		update_option( TierManager::SITE_OPTION, 'pro_byok', false );
 		delete_option( SiteRegistration::OPTION_SECRET );
 		// Store the real API key so the Claude provider can call the Anthropic API directly.
-		( new ProviderSettings() )->set_api_key( 'claude', getenv( 'CLAUDE_API_KEY' ) ?: '' );
+		( new ProviderSettings() )->set_api_key( 'claude', self::anthropic_credential() );
 	}
 
 	/**

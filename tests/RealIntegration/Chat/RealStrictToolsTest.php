@@ -9,7 +9,7 @@
  * Worker must produce (the shared fixture), so the Worker's TypeScript mirror is proven
  * against the real API without a workflow change.
  *
- * A skipped run (no CLAUDE_API_KEY) proves nothing.
+ * A skipped run (no Anthropic credential) proves nothing.
  *
  * Cost: a few cents per run (three tiny requests per model and one streamed plan call).
  *
@@ -83,11 +83,7 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 			'https://api.anthropic.com/v1/messages',
 			[
 				'timeout' => 90,
-				'headers' => [
-					'x-api-key'         => getenv( 'CLAUDE_API_KEY' ),
-					'anthropic-version' => '2023-06-01',
-					'content-type'      => 'application/json',
-				],
+				'headers' => self::anthropic_headers(),
 				'body'    => wp_json_encode( $body ),
 			]
 		);

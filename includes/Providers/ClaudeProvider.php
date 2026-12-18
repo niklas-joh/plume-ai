@@ -425,6 +425,14 @@ class ClaudeProvider extends AbstractProvider {
 	 * @return array<string, string> Header name => value.
 	 */
 	protected function auth_headers(): array {
+		// A short-lived access token from Anthropic workload identity federation
+		// (used by CI) goes in a bearer header. Normal API keys keep using x-api-key.
+		if ( str_starts_with( $this->api_key, 'sk-ant-oat' ) ) {
+			return [
+				'authorization'     => 'Bearer ' . $this->api_key,
+				'anthropic-version' => self::API_VERSION,
+			];
+		}
 		return [
 			'x-api-key'         => $this->api_key,
 			'anthropic-version' => self::API_VERSION,

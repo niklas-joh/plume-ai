@@ -3,7 +3,7 @@
  * Real integration tests for the content generator feature.
  *
  * Makes live Anthropic API calls via the Pro-BYOK path.
- * SKIPPED when CLAUDE_API_KEY is absent.
+ * SKIPPED when no Anthropic credential is available.
  *
  * Cost: ~$0.0005/run (claude-haiku-4-5-20251001, short post generation).
  *

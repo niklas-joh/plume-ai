@@ -11,7 +11,7 @@
  * form), so the schema proven here is the schema that ships. `max_tokens` is 6,000, the cap
  * the Worker applies to managed chat on the free plan, which is the case that binds.
  *
- * A skipped run (no CLAUDE_API_KEY) proves nothing.
+ * A skipped run (no Anthropic credential) proves nothing.
  *
  * Cost: about 50 cents per run (eight streamed calls of up to about 5,400 output tokens).
  *
@@ -154,11 +154,7 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 			'https://api.anthropic.com/v1/messages',
 			[
 				'timeout' => 300,
-				'headers' => [
-					'x-api-key'         => getenv( 'CLAUDE_API_KEY' ),
-					'anthropic-version' => '2023-06-01',
-					'content-type'      => 'application/json',
-				],
+				'headers' => self::anthropic_headers(),
 				'body'    => wp_json_encode( $body ),
 			]
 		);

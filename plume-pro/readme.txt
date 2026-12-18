@@ -80,7 +80,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 
 `api.freemius.com`, `wp.freemius.com`
 
-* **Used for:** Activating your Plume Pro licence and delivering updates.
+* **Used for:** Activating your Plume Pro licence and delivering updates. This lets you manage where the licence is used and makes sure updates only go to sites you authorise.
 * **Sent, and when:** When you activate a licence, the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards, whether Plume Pro is active, deactivated or uninstalled. Diagnostic info (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters.
 * **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
@@ -98,4 +98,4 @@ The Plume managed service above, an API key you added, or a provider connected i
 
 * **Used for:** Plan my week, if you switch it on.
 * **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps only its own settings on your site, and every post waits as a proposal until you approve it.
-* **Links:** The terms and privacy policy of the provider your site uses.
+* **Links:** The terms and privacy policy of the provider your site uses. For the managed service, Anthropic, OpenAI and Gemini, see the links in the Plume AI readme.

@@ -30,6 +30,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { escapeRegExp } from './readme-changelog.mjs';
 
 const USAGE =
 	'Usage: node bin/stamp-changelog-heading.mjs [--date YYYY-MM-DD] <version> <readme>...';
@@ -79,9 +80,8 @@ function isRealDate( value ) {
  * @return {{text: string, changed: boolean}} Updated contents, and whether anything changed.
  */
 export function stampHeading( text, version, date ) {
-	const hasChangelog = /^== Changelog ==[ \t]*\r?$/m.test( text );
 	const entryHeading = new RegExp(
-		`^= (NEXT_VERSION|${ version.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }) =[ \\t\\r]*$`
+		`^= (NEXT_VERSION|${ escapeRegExp( version ) }) =[ \\t\\r]*$`
 	);
 	const lines = text.split( '\n' );
 	const out = [];
@@ -111,7 +111,7 @@ export function stampHeading( text, version, date ) {
 			continue;
 		}
 		const cr = line.endsWith( '\r' ) ? '\r' : '';
-		const dated = hasChangelog && inChangelog;
+		const dated = inChangelog;
 		if ( heading[ 1 ] !== 'NEXT_VERSION' && ! dated ) {
 			// A plain version heading outside the Changelog is not ours.
 			out.push( line );

@@ -24,9 +24,7 @@ import {
 	parseChangelogLines,
 	insertEntry,
 	MAX_ENTRIES,
-	releaseDate,
 	renderEntry,
-	stampReleaseDate,
 } from './readme-changelog.mjs';
 import { ApiError } from './pr-changelog.mjs';
 import {
@@ -40,9 +38,6 @@ import {
 
 // Stands in for git when a test is not about commit messages.
 const noMessage = () => null;
-
-// A fixed day, so entries do not change with the clock.
-const DAY = 'Dec 18th, 2026';
 
 const CHANGELOG = `## [1.2.0](https://example.com/compare/v1.1.0...v1.2.0) (2026-11-27)
 
@@ -105,10 +100,9 @@ test( 'cleanBullet skips internal scopes', () => {
 
 test( 'buildEntry keeps user-facing sections and drops internal items', () => {
 	assert.equal(
-		buildEntry( CHANGELOG, '1.2.0', noMessage, DAY ),
+		buildEntry( CHANGELOG, '1.2.0', noMessage ),
 		[
 			'= 1.2.0 =',
-			`Release Date: ${ DAY }`,
 			'',
 			'* **Chat**: *New*: Suggest next steps',
 			'* **SEO**: *Fix*: Keep the focus keyword field',
@@ -195,8 +189,8 @@ test( 'buildEntry publishes Performance Improvements as Performance', () => {
 	const changelog =
 		'## [1.3.0](https://x) (2026-12-01)\n\n### Performance Improvements\n\n* **seo:** load the overview faster ([#5](https://x/5)) ([ccc](https://x/c))\n';
 	assert.equal(
-		buildEntry( changelog, '1.3.0', noMessage, DAY ),
-		`= 1.3.0 =\nRelease Date: ${ DAY }\n\n* **SEO**: Load the overview faster`
+		buildEntry( changelog, '1.3.0', noMessage ),
+		`= 1.3.0 =\n\n* **SEO**: Load the overview faster`
 	);
 } );
 
@@ -224,7 +218,7 @@ test( 'CLI writes the entry once, then leaves readme.txt alone', () => {
 	const written = readFileSync( readme, 'utf8' );
 	assert.match(
 		written,
-		/== Changelog ==\n\n= 1\.2\.0 =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* \*\*[A-Za-z ]+\*\*: \*New\*: /
+		/== Changelog ==\n\n= 1\.2\.0 =\n\n\* \*\*[A-Za-z ]+\*\*: \*New\*: /
 	);
 
 	const second = run( '1.2.0', readme, changelog );
@@ -285,14 +279,12 @@ test( 'buildEntry prefers Changelog lines, honours none, and falls back to the t
 	const entry = buildEntry(
 		CHANGELOG,
 		'1.2.0',
-		( h ) => messages[ h ] ?? null,
-		DAY
+		( h ) => messages[ h ] ?? null
 	);
 	assert.equal(
 		entry,
 		[
 			'= 1.2.0 =',
-			`Release Date: ${ DAY }`,
 			'',
 			'* **Chat**: *New*: Chat now suggests what to do next after it edits a post.',
 			'* **SEO**: *Fix*: Keep the focus keyword field',
@@ -580,13 +572,12 @@ test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves
 		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
 	const entry = renderEntry(
 		'NEXT_VERSION',
-		'NEXT_DATE',
 		draftSections( checkAndCleanDraft( '**Bug fixes**\n\n* Keep going' ) )
 	);
 	const once = insertEntry( readme, entry, 'NEXT_VERSION' );
 	assert.match(
 		once,
-		/= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n\* \*\*General\*\*: \*Fix\*: Keep going\n\n= 2\.3\.0 =/
+		/= NEXT_VERSION =\n\n\* \*\*General\*\*: \*Fix\*: Keep going\n\n= 2\.3\.0 =/
 	);
 	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
 } );
@@ -927,18 +918,6 @@ test( 'collectItems lists a repeated Changelog line once even across areas', () 
 	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
 } );
 
-test( 'releaseDate writes the day the way the plugin page shows it', () => {
-	const at = ( iso ) => releaseDate( new Date( iso ) );
-	assert.equal( at( '2026-11-30T10:00:00Z' ), 'Nov 30th, 2026' );
-	assert.equal( at( '2026-11-24T10:00:00Z' ), 'Nov 24th, 2026' );
-	assert.equal( at( '2026-11-12T10:00:00Z' ), 'Nov 12th, 2026' );
-	assert.equal( at( '2026-11-02T10:00:00Z' ), 'Nov 2nd, 2026' );
-	assert.equal( at( '2026-12-01T10:00:00Z' ), 'Dec 1st, 2026' );
-	assert.equal( at( '2026-12-03T10:00:00Z' ), 'Dec 3rd, 2026' );
-	assert.equal( at( '2026-12-11T10:00:00Z' ), 'Dec 11th, 2026' );
-	assert.equal( at( '2026-12-22T10:00:00Z' ), 'Dec 22nd, 2026' );
-} );
-
 test( 'draftSections keeps the area of each note and renders it area by area', () => {
 	const clean = checkAndCleanDraft(
 		'**New features**\n\n*Chat*\n\n* Chat one\n\n*Images*\n\n* Image one\n\n**Bug fixes**\n\n*SEO*\n\n* Fix one\n\n**Performance**\n\n* Speed one'
@@ -952,8 +931,8 @@ test( 'draftSections keeps the area of each note and renders it area by area', (
 		Performance: [ { note: 'Speed one', area: null } ],
 	} );
 	assert.equal(
-		renderEntry( '2.5.0', DAY, draftSections( clean ) ),
-		'= 2.5.0 =\nRelease Date: Dec 18th, 2026\n\n* **Chat**: *New*: Chat one\n* **Images**: *New*: Image one\n* **SEO**: *Fix*: Fix one\n* **General**: Speed one'
+		renderEntry( '2.5.0', draftSections( clean ) ),
+		'= 2.5.0 =\n\n* **Chat**: *New*: Chat one\n* **Images**: *New*: Image one\n* **SEO**: *Fix*: Fix one\n* **General**: Speed one'
 	);
 } );
 
@@ -967,42 +946,49 @@ test( 'every release is listed area by area, one note per line', () => {
 		'New features': [ ...many, { note: 'Pick a style', area: 'Images' } ],
 		Performance: [ { note: 'Loads faster', area: null } ],
 	};
-	const lines = renderEntry( '2.5.0', DAY, sections ).split( '\n' );
-	assert.equal( lines[ 3 ], '* **Chat**: *New*: Chat note 0' );
-	assert.equal( lines[ 11 ], '* **Chat**: *New*: Chat note 8' );
-	assert.equal( lines[ 12 ], '* **Images**: *New*: Pick a style' );
-	assert.equal( lines[ 13 ], '* **SEO**: *Fix*: Titles stay short' );
-	assert.equal( lines[ 14 ], '* **General**: Loads faster' );
+	const lines = renderEntry( '2.5.0', sections ).split( '\n' );
+	assert.equal( lines[ 2 ], '* **Chat**: *New*: Chat note 0' );
+	assert.equal( lines[ 10 ], '* **Chat**: *New*: Chat note 8' );
+	assert.equal( lines[ 11 ], '* **Images**: *New*: Pick a style' );
+	assert.equal( lines[ 12 ], '* **SEO**: *Fix*: Titles stay short' );
+	assert.equal( lines[ 13 ], '* **General**: Loads faster' );
 	// An unknown area falls back to General instead of being dropped.
-	const odd = renderEntry( '2.5.0', DAY, {
+	const odd = renderEntry( '2.5.0', {
 		'New features': many.concat(
 			{ note: 'Odd', area: 'Made up' },
 			{ note: 'Eleventh', area: 'SEO' }
 		),
 	} ).split( '\n' );
-	assert.equal( odd.length, 3 + 11 );
+	assert.equal( odd.length, 2 + 11 );
 	assert.ok( odd.includes( '* **General**: *New*: Odd' ) );
 } );
 
-test( 'the release stamps the date on an approved summary and keeps its text', () => {
+test( 'the release leaves an approved NEXT_VERSION summary and its text alone', () => {
 	const dir = mkdtempSync( join( tmpdir(), 'readme-changelog-' ) );
 	const readme = join( dir, 'readme.txt' );
 	const changelog = join( dir, 'CHANGELOG.md' );
-	writeFileSync(
-		readme,
-		'== Changelog ==\n\n= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n* New: Hand checked.\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n'
-	);
+	const approved =
+		'== Changelog ==\n\n= NEXT_VERSION =\n\n* New: Hand checked.\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
+	writeFileSync( readme, approved );
 	writeFileSync( changelog, CHANGELOG );
 	const result = run( '1.2.0', readme, changelog );
 	assert.equal( result.status, 0 );
-	const written = readFileSync( readme, 'utf8' );
-	assert.doesNotMatch( written, /NEXT_DATE/ );
-	assert.match(
-		written,
-		/= NEXT_VERSION =\nRelease Date: [A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}\n\n\* New: Hand checked\./
+	// The heading is renamed and dated later, by bin/stamp-changelog-heading.mjs.
+	assert.equal( readFileSync( readme, 'utf8' ), approved );
+} );
+
+test( 'insertEntry sees a dated heading as an existing entry', () => {
+	const readme =
+		'== Changelog ==\n\n= 2.5.0 - 2026-12-18 =\n\n* Note.\n\n= 2.4.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
+	assert.equal(
+		insertEntry( readme, '= 2.5.0 =\n\n* New note.', '2.5.0' ),
+		readme
 	);
-	assert.doesNotMatch( written, /Suggest next steps/ );
-	assert.equal( stampReleaseDate( 'no placeholder', DAY ), 'no placeholder' );
+	// A different version is still inserted.
+	assert.notEqual(
+		insertEntry( readme, '= 2.6.0 =\n\n* New note.', '2.6.0' ),
+		readme
+	);
 } );
 
 test( 'checkAndCleanDraft rejects bullets that carry their own New: or Fix: label', () => {
@@ -1218,7 +1204,6 @@ function buildFree( messages, files = {} ) {
 			CHANGELOG,
 			'1.2.0',
 			( h ) => messages[ h ] ?? null,
-			DAY,
 			( h ) => files[ h ] ?? null
 		);
 		return {
@@ -1342,7 +1327,6 @@ test( 'a tagged line never asks for the files', () => {
 				'0000002': 'Changelog (free): D.',
 				'0000004': 'Changelog (free): E.',
 			} )[ h ] ?? null,
-		DAY,
 		() => {
 			asked++;
 			return null;

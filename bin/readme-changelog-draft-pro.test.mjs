@@ -712,7 +712,7 @@ test( 'apply still fails on a Plume AI readme that already has an entry, as befo
 	const dir = mkdtempSync( join( tmpdir(), 'apply-free-' ) );
 	const existing = README.replace(
 		'= 2.4.0 =\n\n**New',
-		'= NEXT_VERSION =\nRelease Date: NEXT_DATE\n\n* **General**: *New*: x\n\n= 2.4.0 =\n\n**New'
+		'= NEXT_VERSION =\n\n* **General**: *New*: x\n\n= 2.4.0 =\n\n**New'
 	);
 	writeFileSync( join( dir, 'readme.txt' ), existing );
 	writeFileSync(

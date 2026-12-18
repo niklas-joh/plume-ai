@@ -21,11 +21,11 @@
  *       (plume-pro/readme.txt) from a PR of any type, in a flat list.
  *   node bin/readme-changelog-draft.mjs apply [--pro] <draft.md> [readme.txt]
  *       Checks the AI's draft and inserts it as a `= NEXT_VERSION =` entry in
- *       readme.txt, with a "Release Date" line, grouped by area, with New or Fix on
- *       each line. The release leaves a hand-written NEXT_VERSION entry alone
- *       and renames it to the real version and date (see bin/readme-changelog.mjs).
+ *       readme.txt, grouped by area, with New or Fix on each line. The release
+ *       leaves a hand-written NEXT_VERSION entry alone and renames its heading
+ *       to the real version and date (see bin/stamp-changelog-heading.mjs).
  *       With `--pro` the draft must have no area lines, and the entry goes into
- *       plume-pro/readme.txt in its own layout (no date, no labels). When that
+ *       plume-pro/readme.txt in its own layout (no labels). When that
  *       readme already has a `= NEXT_VERSION =` entry it is left alone and the
  *       command exits 0.
  *
@@ -39,7 +39,6 @@ import { fileURLToPath } from 'node:url';
 import {
 	AREA_LABELS,
 	capitalise,
-	DATE_PLACEHOLDER,
 	GENERAL_AREA,
 	INTERNAL_SCOPES,
 	LINKISH,
@@ -509,7 +508,7 @@ function main( argv ) {
 						] )
 					)
 				)
-			: renderEntry( 'NEXT_VERSION', DATE_PLACEHOLDER, sections );
+			: renderEntry( 'NEXT_VERSION', sections );
 		const updated = insertEntry( readme, entry, 'NEXT_VERSION' );
 		if ( updated === readme ) {
 			// Plume Pro's readme has had a hand-written entry here before, so leaving

@@ -210,9 +210,10 @@ export async function backgroundConfigBlock(
 		return null;
 	}
 	const limits = getBackgroundLimits();
+	const switches = await readLaneSwitches( env );
 	return {
-		lane: await backgroundAvailable( env ),
-		batch: await batchAvailable( env ),
+		lane: switches.lane,
+		batch: switches.batch,
 		monthly_credits: limits.monthlyCredits,
 		run_credits: limits.runCredits,
 	};

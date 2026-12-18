@@ -69,6 +69,9 @@ const OVERDUE_EXTRA_HOURS = 1;
 /** Hours past the stale mark after which a job Anthropic cannot be reached about is released. */
 const UNREADABLE_EXTRA_HOURS = 72;
 
+/** Milliseconds in one hour. */
+const MS_PER_HOUR = 3_600_000;
+
 /**
  * Whether a value is a job id this Worker could have issued.
  *
@@ -216,12 +219,12 @@ export async function collectJob(
 	const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
 	const overdue =
 		Date.now() - row.created_at >
-		( BATCH_STALE_HOURS + OVERDUE_EXTRA_HOURS ) * 3_600_000;
+		( BATCH_STALE_HOURS + OVERDUE_EXTRA_HOURS ) * MS_PER_HOUR;
 	// Trouble reaching Anthropic (not an answer from it) releases a job only
 	// after days, so a short outage can never turn a paid reply into a loss.
 	const unreadable =
 		Date.now() - row.created_at >
-		( BATCH_STALE_HOURS + UNREADABLE_EXTRA_HOURS ) * 3_600_000;
+		( BATCH_STALE_HOURS + UNREADABLE_EXTRA_HOURS ) * MS_PER_HOUR;
 	const pending: JobOutcome = {
 		state: 'pending',
 		retryAfter: BATCH_POLL_SECONDS,
@@ -322,7 +325,7 @@ export async function collectJob(
 		};
 	}
 	if (
-		( row.feature === 'generator' || row.feature === 'seo' ) &&
+		row.feature === 'generator' &&
 		normalized.content.trim() === '' &&
 		( normalized.tool_calls?.length ?? 0 ) === 0
 	) {
@@ -445,7 +448,7 @@ export async function sweepStaleJobs(
 		const stale = await counterFor(
 			requireCounterEnv( env ),
 			ctx.siteToken
-		).jobsStale( Date.now() - BATCH_STALE_HOURS * 3_600_000 );
+		).jobsStale( Date.now() - BATCH_STALE_HOURS * MS_PER_HOUR );
 		const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
 		for ( const row of stale ) {
 			// The same poll gap as a plugin poll, so a stuck job is not asked
@@ -504,15 +507,9 @@ export async function pollJob(
 		return notFound();
 	}
 	const { row } = claim;
-	if ( ! claim.claim && row.state !== 'released' ) {
-		// Too soon to ask Anthropic again: the stored state, no upstream call.
-		return jsonResponse( {
-			state: row.state === 'settled' ? 'succeeded' : 'pending',
-			...( row.state === 'settled'
-				? { credits_charged: row.credits }
-				: {} ),
-			retry_after: claim.retryAfter,
-		} );
+	if ( ! claim.claim && row.state === 'pending' ) {
+		// Too soon to ask Anthropic again.
+		return jsonResponse( { state: 'pending', retry_after: claim.retryAfter } );
 	}
 	const outcome = await collectJob( env, row, ctx );
 	return jsonResponse( outcomeBody( outcome ) );

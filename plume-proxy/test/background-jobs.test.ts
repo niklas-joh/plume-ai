@@ -281,7 +281,7 @@ async function poll( env: Env, jobId: string, token = TOKEN ) {
 	return send( env, pollRequest( jobId, token ) );
 }
 
-const batchIdOf = ( anthropic: Harness[ 'anthropic' ], n = 1 ) =>
+const batchIdOf = ( n = 1 ) =>
 	`msgbatch_test${ n }`;
 
 describe( 'submitting a job', () => {
@@ -313,7 +313,7 @@ describe( 'submitting a job', () => {
 			} );
 		}
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ), { text: 'Secret reply text' } );
+		anthropic.succeed( batchIdOf(), { text: 'Secret reply text' } );
 		advance( GAP_MS );
 		await poll( env, jobId );
 		const row = await counterOf( env ).jobGet( jobId );
@@ -350,7 +350,7 @@ describe( 'submitting a job', () => {
 	it( 'never touches the interactive allowance', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		await poll( env, jobId );
 		expect( await counterOf( env ).read( TOKEN, MONTH ) ).toBe( 0 );
@@ -427,7 +427,7 @@ describe( 'what a job reserves and how many may wait', () => {
 		const { env, anthropic } = await setup();
 		await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', 75 );
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ), { stop: 'refusal' } );
+		anthropic.succeed( batchIdOf(), { stop: 'refusal' } );
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'refused' );
@@ -460,7 +460,7 @@ describe( 'collecting a job', () => {
 	it( 'settles a finished job once, for the credits the synchronous route would charge', async () => {
 		const { env, anthropic, points } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ), { input: 2000, output: 400 } );
+		anthropic.succeed( batchIdOf(), { input: 2000, output: 400 } );
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'succeeded' );
@@ -490,7 +490,7 @@ describe( 'collecting a job', () => {
 	it( 'charges a generator job its flat fee', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env, jobBody( { feature: 'generator' } ) );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
 		expect( res.json.credits_charged ).toBe( 10 );
@@ -499,7 +499,7 @@ describe( 'collecting a job', () => {
 	it( 'charges once however many polls arrive together', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		const results = await Promise.all(
 			Array.from( { length: 20 }, () => poll( env, jobId ) )
@@ -529,7 +529,7 @@ describe( 'collecting a job', () => {
 	it( 'lets a settled job be collected again without charging again', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		await poll( env, jobId );
 		advance( GAP_MS );
@@ -545,7 +545,7 @@ describe( 'collecting a job', () => {
 	it( 'answers expired, with the stored credits and no new charge, once Anthropic has dropped the result', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		await poll( env, jobId );
 		anthropic.forget();
@@ -565,7 +565,7 @@ describe( 'collecting a job', () => {
 		async ( _name, line, state ) => {
 			const { env, anthropic } = await setup();
 			const jobId = await open( env );
-			anthropic.finish( batchIdOf( anthropic ), line );
+			anthropic.finish( batchIdOf(), line );
 			advance( GAP_MS );
 			const res = await poll( env, jobId );
 			expect( res.json.state ).toBe( state );
@@ -579,7 +579,7 @@ describe( 'collecting a job', () => {
 	it( 'charges nothing for a refusal and for an empty generator answer', async () => {
 		const { env, anthropic } = await setup();
 		const refused = await open( env );
-		anthropic.succeed( batchIdOf( anthropic, 1 ), { stop: 'refusal', text: '' } );
+		anthropic.succeed( batchIdOf( 1 ), { stop: 'refusal', text: '' } );
 		advance( GAP_MS );
 		expect( ( await poll( env, refused ) ).json.state ).toBe( 'refused' );
 
@@ -587,7 +587,7 @@ describe( 'collecting a job', () => {
 			env,
 			jobBody( { feature: 'generator', run_id: 'run-2' } )
 		);
-		anthropic.succeed( batchIdOf( anthropic, 2 ), { text: '   ' } );
+		anthropic.succeed( batchIdOf( 2 ), { text: '   ' } );
 		advance( GAP_MS );
 		const res = await poll( env, empty );
 		expect( res.json.state ).toBe( 'failed' );
@@ -607,7 +607,7 @@ describe( 'collecting a job', () => {
 		advance( GAP_MS );
 		expect( ( await poll( env, jobId ) ).json.state ).toBe( 'pending' );
 		anthropic.failStatus( null );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		anthropic.failResults( 500 );
 		advance( GAP_MS );
 		expect( ( await poll( env, jobId ) ).json.state ).toBe( 'pending' );
@@ -620,7 +620,7 @@ describe( 'collecting a job', () => {
 		const { env, anthropic } = await setup();
 		vi.setSystemTime( new Date( Date.UTC( 2031, 0, 31, 23, 59, 0 ) ) );
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		vi.setSystemTime( new Date( Date.UTC( 2031, 1, 1, 0, 5, 0 ) ) );
 		await poll( env, jobId );
 		const counter = counterOf( env );
@@ -635,7 +635,7 @@ describe( 'jobs left alone', () => {
 	it( 'settles a finished job nobody collected, on the same site next submit', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( 25 * 3_600_000 );
 		await open( env, jobBody( { run_id: 'run-2' } ) );
 		const row = await counterOf( env ).jobGet( jobId );
@@ -746,7 +746,7 @@ describe( 'the batch switch', () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
 		await env.USAGE_KV.put( 'config:background', '{"batch":false}' );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'succeeded' );
@@ -779,7 +779,7 @@ describe( 'review findings', () => {
 		const { env, anthropic } = await setup();
 		for ( let i = 1; i <= BATCH_UNCHARGED_LIMIT; i++ ) {
 			const jobId = await open( env );
-			anthropic.succeed( batchIdOf( anthropic, i ), { stop: 'refusal' } );
+			anthropic.succeed( batchIdOf( i ), { stop: 'refusal' } );
 			advance( GAP_MS );
 			expect( ( await poll( env, jobId ) ).json.state ).toBe( 'refused' );
 		}
@@ -794,7 +794,7 @@ describe( 'review findings', () => {
 		const { env, anthropic } = await setup();
 		for ( let i = 1; i <= BATCH_UNCHARGED_LIMIT; i++ ) {
 			const jobId = await open( env );
-			anthropic.finish( batchIdOf( anthropic, i ), { type: 'errored' } );
+			anthropic.finish( batchIdOf( i ), { type: 'errored' } );
 			advance( GAP_MS );
 			expect( ( await poll( env, jobId ) ).json.state ).toBe( 'failed' );
 		}
@@ -804,7 +804,7 @@ describe( 'review findings', () => {
 	it( 'gives every call to Anthropic a time limit', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ) );
+		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		await poll( env, jobId );
 		const calls = ( fetch as unknown as ReturnType< typeof vi.fn > ).mock
@@ -845,7 +845,7 @@ describe( 'review findings', () => {
 	it( 'does not give a free reply when the job was released while its result was being read', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
-		anthropic.succeed( batchIdOf( anthropic ), { text: 'Free reply?' } );
+		anthropic.succeed( batchIdOf(), { text: 'Free reply?' } );
 		anthropic.onResults( async () => {
 			await counterOf( env ).jobRelease( jobId, 'expired' );
 		} );

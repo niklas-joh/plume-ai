@@ -50,40 +50,6 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 * [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, will run Plume's background jobs as features that need them arrive. It is a library for plugins, the same one WooCommerce uses.
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
 
-== External services ==
-
-Plume AI connects to the following services. Nothing is sent until you use an AI feature, finish the setup wizard or turn on usage sharing.
-
-**Plume managed service** (`plume-proxy.plumewp.workers.dev`). Used for Chat, the Post generator and AI SEO when no API key of your own is set, except that the Post generator and AI SEO use an AI provider connected in WordPress 7.0 or later instead when there is one (see below). The first time you use one of these (or finish the setup wizard with the managed option), it receives your site URL to register the site and assign its plan. With each request, it receives your prompt and the content you send (including a small copy of the post's featured image when AI SEO writes its alt text), forwards it to the AI provider for the model you chose and returns the response. Message content is not stored beyond the request. For each request and registration attempt, the service also records usage statistics: your site's domain (including any path in the site URL, recorded only for successful registrations and for requests from registered sites), your plan, the feature used and the plugin screen it was used from (for example the editor sidebar or the Chat screen), the AI provider and model, token counts, credits used, response time, and whether the request succeeded or failed. Registration attempts that fail (an invalid challenge, too many attempts, a failed verification or a site the service declines) record no domain. A failed verification, or a registration from a site the service declines, records only a short hashed reference derived from the site URL (the first 12 characters of its SHA-256 hash, called `site_ref`) and the failure reason or the outcome. Prompts, responses, API keys and user details are never part of these statistics. Your IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and understand usage to improve the product. They are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. You can turn these statistics off with "Share managed-service request statistics" in Plume AI → Settings → Features. The setting applies to requests and registrations from the moment you turn it off; statistics already recorded (for example from the site's first registration) are kept as described above. Credit counting continues, because the service still needs it to apply your plan's limits. Site records needed to run the service are kept while the site stays registered. When an add-on that runs background tasks, such as Plume Pro, is switched on and the site has no API key of its own and no AI provider connected in WordPress, the service does that work from a separate monthly allowance for background work. Those requests carry one extra item, a number that identifies the run and nothing else. To apply the allowance, the service keeps a monthly total for your site and, for the last three months, a short list of those run numbers with what each used, plus a short marker while a request is running. It keeps no prompt, no response and no post content for this, and the usage statistics mark these requests as background. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
-
-**Plume usage statistics (optional)** (`plume-proxy.plumewp.workers.dev/v1/events`). Only when you choose "Share statistics" during setup or on the Plume dashboard, or turn on "Share usage statistics with Plume" in Plume AI → Settings → Features.
-
-The plugin then sends, about once an hour in the background, statistics with a random install ID and without your site address:
-
-* plugin, WordPress and PHP versions, site language and plan;
-* which AI provider types are set up (never keys);
-* which setup steps were viewed or completed;
-* clicks on upgrade links (where in the plugin);
-* clicks on suggested next steps, the dashboard content summary and Plume commands (which step, and where in the plugin);
-* a daily check-in, and deactivation;
-* for each AI request: the time, feature and the plugin screen it was used from, provider, a known model name (custom and Ollama models are sent as "custom"), whether it used the managed service, your own key or Ollama, success or a fixed error category, HTTP status, response time, retry count, token or image counts, and a random ID per request group. Token counts for managed-service requests are left out while "Share managed-service request statistics" is off.
-
-Prompts, content, post titles, API keys, user names, email addresses and error messages are never sent. **The statistics do not include your site address, and Plume does not combine them with the managed service's records for your site.** The managed service itself still receives your site address to register the site and provide the service (see above). Your IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics.
-
-The statistics are used to find where setup or AI requests fail, which features are used and how installs use Plume over time. They are kept with Cloudflare for up to 90 days and copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Turning sharing off stops sending immediately and deletes the install ID and any statistics not yet sent; statistics already sent are kept. [Privacy policy](https://wpaimind.com/privacy-policy).
-
-**Anthropic (Claude)**: receives your prompts and content when you use a Claude model, directly with your own key or through the managed service. When Claude is the default AI provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture. [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy).
-
-**OpenAI**: receives your prompts and content when you use an OpenAI model, and your image prompts when OpenAI is your image provider (sent directly with your own key). When OpenAI is the default AI provider or the image provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture, directly with your own key or through the managed service. [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
-
-**Google Gemini**: receives your prompts and content when you use a Gemini model, and your image prompts when Gemini is your image provider (sent directly with your own key). When Gemini is the default AI provider or the image provider, AI SEO also sends a small copy of the post's featured image so the alt text describes the picture, directly with your own key or through the managed service. [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
-
-**The AI provider connected in WordPress**: when you choose Automatic for the image provider and WordPress 7.0 or later has an AI provider set up under Settings → Connectors, Plume asks WordPress to generate images and WordPress sends your image prompt to that provider, using the credentials WordPress holds. Plume never sees or stores those credentials, and the request does not go through the Plume managed service. To decide whether this is possible, Plume asks WordPress whether a provider can make images, and WordPress may then ask that provider for its list of models; no content of yours is part of that request, and Plume keeps the answer for five minutes. If your site has no API key of its own, the text Plume writes for you (posts, SEO text and image prompt ideas) goes to that provider in the same way instead of through the Plume managed service, and does not use your Plume credits. Plume asks WordPress whether a provider can write text; chat does not use it. Ask your developer to set the option plume_text_route to native to switch this off. The provider's own terms and privacy policy apply, and they depend on which provider you connected. Plume installs no plugin and adds no provider. If you want to set one up, Plume's Images and Settings screens link to the Connectors screen, which offers providers from WordPress.org and installs one only when you ask.
-
-**Freemius** (`checkout.freemius.com`, `customers.freemius.com` and `dashboard.freemius.com`): handles the checkout, the customer portal and licence recovery for the separate Plume Pro add-on. You only reach them by following a link on the Upgrade screen (Get Plume Pro) or the Plan & Usage screen (manage your subscription, downloads and invoices, or get your licence key by email), and Plume sends nothing about your site or your account with any of these links. Payment is handled by Freemius, and the plugin never stores payment details. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
-
-**Ollama** runs on infrastructure you control (default `http://localhost:11434`). No data leaves your network unless you point it at a remote server.
-
 == Installation ==
 
 1. In your WordPress admin, go to **Plugins → Add New Plugin** and search for **Plume AI**.
@@ -231,3 +197,64 @@ Earlier development history: [CHANGELOG.md on GitHub](https://github.com/niklas-
 
 = 2.0.0 =
 First WordPress.org release. Usage now uses monthly credits, all features are available on every plan, and the [plume_chat] shortcode has been removed.
+
+== External services ==
+
+Plume AI connects to the services below only when you use an AI feature, finish the setup wizard, or turn on usage sharing. The longer explanation, including how long statistics are kept, is in the [Plume privacy policy](https://wpaimind.com/privacy-policy.html).
+
+= Plume managed service =
+
+`plume-proxy.plumewp.workers.dev`
+
+* **Used for:** Chat, the Post generator and AI SEO when you have no API key of your own. If an AI provider is connected in WordPress 7.0 or later, the Post generator and AI SEO use that instead (see below). Add-ons that run background tasks, such as Plume Pro, use it from a separate monthly allowance when the site has no API key of its own and no AI provider connected in WordPress.
+* **Sent, and when:** The first time you use it, or when you finish setup with the managed option, your site URL, to register the site and assign its plan. With each request, your prompt and the content you send, including a small copy of the featured image when AI SEO writes alt text. The service passes this to the AI provider for the model you chose and does not keep message content beyond the request. Background tasks add a number that identifies the run and nothing else. To apply the monthly background allowance, the service keeps a monthly total for your site and, for three months, a short list of those run numbers with what each used, plus a short marker while a request runs. It keeps no prompt, response or post content for this.
+* **Recorded:** For each request and registration attempt, your site's domain (including any path in the site URL; recorded only for successful registrations and for requests from registered sites), the two-letter country Cloudflare reports for your server (never the IP address), plan, feature, screen, AI provider and model, token counts, credits used, response time and whether it worked. A failed verification or a declined registration records no domain, only a short hashed reference (`site_ref`, the first 12 characters of the SHA-256 hash of the site URL) and the reason. Other failed attempts record neither. Never prompts, responses, API keys or user details. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and improve the product. Background requests are marked as such.
+* **Kept:** With Cloudflare for up to 90 days, then copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Site records needed to run the service are kept while the site stays registered. Cloudflare processes your IP address, and the network it belongs to, to deliver requests and limit abuse, and it may appear in Cloudflare's short-lived request logs, but it is not recorded in the statistics.
+* **Your choice:** Turn off "Share managed-service request statistics" under Plume AI → Settings → Features. It applies from the moment you turn it off, and statistics already recorded (for example from the site's first registration) are kept. Credit counting continues, because your plan's limits need it.
+* **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
+
+= Plume usage statistics (optional) =
+
+`plume-proxy.plumewp.workers.dev/v1/events`
+
+* **Used for:** Finding where setup or AI requests fail and which features are used.
+* **Sent, and when:** Only if you choose "Share statistics" during setup or on the Plume dashboard, or turn on "Share usage statistics with Plume" under Plume AI → Settings → Features. Then about once an hour, under a random install ID: plugin, WordPress and PHP versions, site language and plan, which kinds of AI provider are set up (never keys), which setup steps were viewed or completed, clicks on upgrade links, suggested next steps, the dashboard content summary and Plume commands (and which step and where in the plugin), a daily check-in and deactivation, and for each AI request the time, feature, screen, provider, model name (custom and Ollama models are sent as "custom"), whether it used the managed service, your own key or Ollama, success or a fixed error category, HTTP status, response time, retry count, token or image counts and a random ID per request group. Managed-service token counts are left out while "Share managed-service request statistics" is off. Never your site address, prompts, content, post titles, API keys, names, email addresses or error messages. Plume does not combine these statistics with the managed service's records for your site.
+* **Kept:** With Cloudflare for up to 90 days, then copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Your IP address is processed by Cloudflare to deliver each request and limit abuse, and it may appear in Cloudflare's short-lived request logs, but it is not recorded in the statistics.
+* **Your choice:** Turning sharing off stops sending at once and deletes the install ID and anything not yet sent. Statistics already sent are kept as above.
+* **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
+
+= Anthropic (Claude) =
+
+* **Used for:** Writing with a Claude model, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use a Claude model. When Claude is your default AI provider, AI SEO also sends a small copy of the featured image so the alt text describes it.
+* **Links:** [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy).
+
+= OpenAI =
+
+* **Used for:** Writing with an OpenAI model, and creating images when OpenAI is your image provider (images are sent directly with your own key).
+* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Links:** [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
+
+= Google Gemini =
+
+* **Used for:** Writing with a Gemini model, and creating images when Gemini is your image provider (images are sent directly with your own key).
+* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Links:** [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
+
+= The AI provider connected in WordPress =
+
+* **Used for:** Images when you choose Automatic as the image provider, and, if your site has no API key of its own, the text Plume writes for you (posts, SEO text and image prompt ideas). Chat does not use it. It needs WordPress 7.0 or later with a provider set up under Settings → Connectors.
+* **Sent, and when:** Your prompt goes to WordPress, which sends it to that provider with the credentials WordPress holds. Plume never sees them, the request does not go through the managed service, and it does not use Plume credits. To check that a provider can do the job, Plume asks WordPress, which may ask the provider for its list of models. None of your content is part of that, and Plume keeps the answer for five minutes. Ask your developer to set the option `plume_text_route` to `native` to turn off text routing.
+* **Links:** The provider you connected sets its own terms and privacy policy. Plume installs no plugin and adds no provider.
+
+= Freemius (checkout and customer portal) =
+
+`checkout.freemius.com`, `customers.freemius.com`, `dashboard.freemius.com`
+
+* **Used for:** Checkout, the customer portal and licence recovery for the separate Plume Pro add-on. Payment is handled by Freemius, and the plugin never stores payment details.
+* **Sent, and when:** Only if you follow a link on the Upgrade screen (Get Plume Pro) or the Plan & Usage screen (manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
+* **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
+
+= Ollama =
+
+Runs on infrastructure you control (default `http://localhost:11434`). No data leaves your network unless you point it at a remote server.

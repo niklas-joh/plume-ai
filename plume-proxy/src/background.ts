@@ -18,6 +18,7 @@
 import {
 	GENERATOR_CREDITS,
 	getBackgroundLimits,
+	TOKENS_PER_CREDIT,
 	type BackgroundLimits,
 } from './credits';
 import type { Env, SiteTier, ProxyRequest } from './types';
@@ -39,13 +40,23 @@ export const BATCH_POLL_SECONDS = 180;
 export const BATCH_STALE_HOURS = 24;
 
 /**
- * Credits the worst chat call on the lane can cost: 13,600 input token
- * equivalents plus 4,096 output tokens at weight 3 (about 26.5). Above the run
- * cap, so a chat job reserves the run cap instead.
+ * Token equivalents (input plus output, before the model's weight) of the worst
+ * chat call on the lane: 13,600 for the largest body plus the 4,096 output cap.
+ * A chat job reserves this many tokens at its own model's weight, so the pool
+ * can end past its limit by one call and no more.
  *
  * @since NEXT_VERSION
  */
-export const BATCH_WORST_CHAT_CREDITS = 27;
+export const BATCH_WORST_CHAT_TOKENS = 17_696;
+
+/**
+ * Jobs a site may have refused or answered empty in a month. Anthropic bills
+ * the tokens of such a job and the site is charged nothing, so without a cap a
+ * site could keep sending prompts that are refused at Plume's cost.
+ *
+ * @since NEXT_VERSION
+ */
+export const BATCH_UNCHARGED_LIMIT = 10;
 
 const RUN_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -64,6 +75,7 @@ export type BackgroundCode =
 	| 'background_runs_limit'
 	| 'background_busy'
 	| 'background_jobs_limit'
+	| 'background_unbilled_limit'
 	| 'background_batch_unavailable'
 	| 'background_job_not_found';
 
@@ -159,21 +171,19 @@ async function readLaneSwitches(
 
 /**
  * Credits a background batch job holds back from the pool and its run while it
- * is pending: the generator's flat fee, and for chat the worst call, capped at
- * the run's own limit (a chat call can cost more than a whole run is allowed).
+ * is pending: the generator's flat fee, and for chat the worst call at the
+ * job's own model weight (a chat call can cost more than a whole run is
+ * allowed, and the pool must still have room for it).
  *
  * @since NEXT_VERSION
- * @param {string}           feature `chat` or `generator`.
- * @param {BackgroundLimits} limits  The lane's limits.
+ * @param {string} feature `chat` or `generator`.
+ * @param {number} weight  The job model's token weight.
  * @return {number} Credits to reserve.
  */
-export function jobReservation(
-	feature: string,
-	limits: BackgroundLimits
-): number {
+export function jobReservation( feature: string, weight: number ): number {
 	return feature === 'generator'
 		? GENERATOR_CREDITS
-		: Math.min( limits.runCredits, BATCH_WORST_CHAT_CREDITS );
+		: Math.ceil( ( BATCH_WORST_CHAT_TOKENS * weight ) / TOKENS_PER_CREDIT );
 }
 
 /**

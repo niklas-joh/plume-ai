@@ -44,6 +44,7 @@ import {
 	buildClaudeParams,
 	parseClaudeResult,
 	refusalCategory,
+	upstreamHttpError,
 } from './providers';
 import type {
 	Env,
@@ -64,6 +65,9 @@ const JOB_ID_PATTERN =
 
 /** Hours past the stale mark after which a job that cannot be read is released. */
 const OVERDUE_EXTRA_HOURS = 1;
+
+/** Hours past the stale mark after which a job Anthropic cannot be reached about is released. */
+const UNREADABLE_EXTRA_HOURS = 72;
 
 /**
  * Whether a value is a job id this Worker could have issued.
@@ -150,11 +154,14 @@ export async function submitJob(
 	} finally {
 		metric.upstreamMs = Date.now() - start;
 	}
-	await counterFor( requireCounterEnv( env ), job.siteToken ).jobAttach(
-		job.jobId,
-		batchId,
-		Date.now()
-	);
+	const attached = await counterFor(
+		requireCounterEnv( env ),
+		job.siteToken
+	).jobAttach( job.jobId, batchId, Date.now() );
+	if ( ! attached ) {
+		// The job was released while Anthropic took the batch: nothing can collect it.
+		throw upstreamHttpError( 'Claude batch error', 503, {} );
+	}
 	return jsonResponse(
 		{
 			job_id: job.jobId,
@@ -163,6 +170,26 @@ export async function submitJob(
 		},
 		202
 	);
+}
+
+/**
+ * How a job that was released without charge reads to the plugin.
+ *
+ * @since NEXT_VERSION
+ * @param {BackgroundJobRow} row A released job.
+ * @return {JobOutcome} The stored outcome, with no credits charged.
+ */
+function releasedOutcome( row: BackgroundJobRow ): JobOutcome {
+	const known = {
+		refused: [ 'refused', 'job_refused' ],
+		expired: [ 'expired', 'job_expired' ],
+		empty: [ 'failed', EMPTY_ANSWER_CODE ],
+	} as const;
+	const [ state, code ] = known[ row.outcome as keyof typeof known ] ?? [
+		'failed',
+		'job_failed',
+	];
+	return { state, code, creditsCharged: 0 } as JobOutcome;
 }
 
 /**
@@ -190,6 +217,11 @@ export async function collectJob(
 	const overdue =
 		Date.now() - row.created_at >
 		( BATCH_STALE_HOURS + OVERDUE_EXTRA_HOURS ) * 3_600_000;
+	// Trouble reaching Anthropic (not an answer from it) releases a job only
+	// after days, so a short outage can never turn a paid reply into a loss.
+	const unreadable =
+		Date.now() - row.created_at >
+		( BATCH_STALE_HOURS + UNREADABLE_EXTRA_HOURS ) * 3_600_000;
 	const pending: JobOutcome = {
 		state: 'pending',
 		retryAfter: BATCH_POLL_SECONDS,
@@ -209,16 +241,7 @@ export async function collectJob(
 	};
 
 	if ( row.state === 'released' ) {
-		const known = {
-			refused: [ 'refused', 'job_refused' ],
-			expired: [ 'expired', 'job_expired' ],
-			empty: [ 'failed', EMPTY_ANSWER_CODE ],
-		} as const;
-		const [ state, code ] = known[ row.outcome as keyof typeof known ] ?? [
-			'failed',
-			'job_failed',
-		];
-		return { state, code, creditsCharged: 0 } as JobOutcome;
+		return releasedOutcome( row );
 	}
 	if ( row.batch_id === null ) {
 		return release( 'failed', 'job_not_submitted' );
@@ -246,7 +269,7 @@ export async function collectJob(
 				  }
 				: release( 'expired', 'job_expired' );
 		}
-		return overdue && row.state === 'pending'
+		return unreadable && row.state === 'pending'
 			? release( 'expired', 'job_expired' )
 			: pending;
 	}
@@ -324,6 +347,11 @@ export async function collectJob(
 			name: ( error as { name?: unknown } )?.name,
 		} );
 		return pending;
+	}
+	if ( ! settled.settled && settled.state === 'released' ) {
+		// A sweep released the job while this poll held its reply: no charge, so no reply.
+		const fresh = await stub.jobGet( row.job_id );
+		return fresh === null ? pending : releasedOutcome( fresh );
 	}
 	if ( settled.settled ) {
 		recordJobRow( env, ctx, row, {
@@ -418,8 +446,18 @@ export async function sweepStaleJobs(
 			requireCounterEnv( env ),
 			ctx.siteToken
 		).jobsStale( Date.now() - BATCH_STALE_HOURS * 3_600_000 );
+		const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
 		for ( const row of stale ) {
-			await collectJob( env, row, ctx );
+			// The same poll gap as a plugin poll, so a stuck job is not asked
+			// about on every submit.
+			const claim = await stub.jobClaimPoll(
+				row.job_id,
+				Date.now(),
+				BATCH_POLL_SECONDS * 1000
+			);
+			if ( claim.found && claim.claim ) {
+				await collectJob( env, claim.row, ctx );
+			}
 		}
 	} catch ( error ) {
 		// eslint-disable-next-line no-console

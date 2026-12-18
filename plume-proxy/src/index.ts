@@ -76,6 +76,7 @@ import {
 	backgroundChecks,
 	backgroundConfigBlock,
 	BATCH_PENDING_LIMIT,
+	BATCH_UNCHARGED_LIMIT,
 	BATCH_POLL_SECONDS,
 	jobReservation,
 	readBodyLimited,
@@ -1443,10 +1444,14 @@ async function prepareChat(
 					feature,
 					model: route.model,
 					provider: route.provider,
-					reserved: jobReservation( feature, limits ),
+					reserved: jobReservation(
+						feature,
+						cfg.tokenWeights[ route.model ] ?? 1
+					),
 				},
 				limits,
 				BATCH_PENDING_LIMIT,
+				BATCH_UNCHARGED_LIMIT,
 				Date.now()
 			);
 			gate = opened.ok

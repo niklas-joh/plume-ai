@@ -132,6 +132,7 @@ export type JobGate =
 				| 'background_run_limit'
 				| 'background_runs_limit'
 				| 'background_jobs_limit'
+				| 'background_unbilled_limit'
 			>;
 			poolUsed: number;
 	  };
@@ -527,8 +528,10 @@ export class UsageCounter extends DurableObject< Env > {
 	/**
 	 * The job gate: reserve credits for one background batch job. Refuses, in
 	 * this order, when the pool (charged plus held) is used up, the run (charged
-	 * plus held) is at its cap, a new run would be one too many for the month, or
-	 * the site already has `pendingLimit` live jobs. When it passes it writes the
+	 * plus held) is at its cap, a new run would be one too many for the month,
+	 * the site already has `pendingLimit` live jobs, or the month already holds
+	 * `unchargedLimit` jobs that were refused or answered empty (Anthropic bills
+	 * those and the site is charged nothing). When it passes it writes the
 	 * job row as `submitting`. A `submitting` row older than the in-flight expiry
 	 * is released first, so a crashed submit cannot hold credits for ever.
 	 *
@@ -539,6 +542,7 @@ export class UsageCounter extends DurableObject< Env > {
 	 * @param {object}           job          Job facts: month, run, feature, model, provider, reserved credits.
 	 * @param {BackgroundLimits} limits       The lane's limits.
 	 * @param {number}           pendingLimit Live jobs a site may have.
+	 * @param {number}           unchargedLimit Refused or empty jobs a site may have in a month.
 	 * @param {number}           now          Current time in milliseconds.
 	 * @return {Promise<JobGate>} Pass with a job id, or a refusal code.
 	 */
@@ -553,6 +557,7 @@ export class UsageCounter extends DurableObject< Env > {
 		},
 		limits: BackgroundLimits,
 		pendingLimit: number,
+		unchargedLimit: number,
 		now: number
 	): Promise< JobGate > {
 		const sql = this.ctx.storage.sql;
@@ -606,6 +611,18 @@ export class UsageCounter extends DurableObject< Env > {
 		if ( live >= pendingLimit ) {
 			return { ok: false, code: 'background_jobs_limit', poolUsed };
 		}
+		const unbilled =
+			sql
+				.exec< { n: number } >(
+					`SELECT COUNT(*) AS n FROM background_jobs
+					WHERE month = ? AND state = 'released'
+						AND outcome IN ('refused', 'empty')`,
+					month
+				)
+				.toArray()[ 0 ]?.n ?? 0;
+		if ( unbilled >= unchargedLimit ) {
+			return { ok: false, code: 'background_unbilled_limit', poolUsed };
+		}
 		const jobId = crypto.randomUUID();
 		sql.exec(
 			`INSERT INTO background_jobs
@@ -631,9 +648,22 @@ export class UsageCounter extends DurableObject< Env > {
 	 * @param {string} jobId   Job id.
 	 * @param {string} batchId Anthropic's batch id.
 	 * @param {number} now     Current time in milliseconds (the first poll waits from here).
-	 * @return {Promise<void>}
+	 * @return {Promise<boolean>} True when the job is now pending, false when it was no longer `submitting` (released while Anthropic was slow to answer).
 	 */
-	async jobAttach( jobId: string, batchId: string, now: number ): Promise< void > {
+	async jobAttach(
+		jobId: string,
+		batchId: string,
+		now: number
+	): Promise< boolean > {
+		const row = this.ctx.storage.sql
+			.exec< { state: string } >(
+				'SELECT state FROM background_jobs WHERE job_id = ?',
+				jobId
+			)
+			.toArray()[ 0 ];
+		if ( row?.state !== 'submitting' ) {
+			return false;
+		}
 		this.ctx.storage.sql.exec(
 			`UPDATE background_jobs SET state = 'pending', batch_id = ?, last_poll = ?
 			WHERE job_id = ? AND state = 'submitting'`,
@@ -641,6 +671,7 @@ export class UsageCounter extends DurableObject< Env > {
 			now,
 			jobId
 		);
+		return true;
 	}
 
 	/**
@@ -734,12 +765,17 @@ export class UsageCounter extends DurableObject< Env > {
 	 * @since NEXT_VERSION
 	 * @param {string} jobId Job id.
 	 * @param {number} raw   Raw credit units to add.
-	 * @return {Promise<{settled: boolean, creditsCharged: number, total: number}>} Whether this call charged, the credits charged, and the pool total after (0 when nothing was charged).
+	 * @return {Promise<{settled: boolean, creditsCharged: number, total: number, state: string}>} Whether this call charged, the credits charged, the pool total after (0 when nothing was charged), and the job's state (`missing` for an unknown id).
 	 */
 	async jobSettle(
 		jobId: string,
 		raw: number
-	): Promise< { settled: boolean; creditsCharged: number; total: number } > {
+	): Promise< {
+		settled: boolean;
+		creditsCharged: number;
+		total: number;
+		state: string;
+	} > {
 		const sql = this.ctx.storage.sql;
 		const row = sql
 			.exec< BackgroundJobRow >(
@@ -752,6 +788,7 @@ export class UsageCounter extends DurableObject< Env > {
 				settled: false,
 				creditsCharged: row?.credits ?? 0,
 				total: 0,
+				state: row?.state ?? 'missing',
 			};
 		}
 		const previousTotal =
@@ -784,7 +821,12 @@ export class UsageCounter extends DurableObject< Env > {
 		sql.exec( 'DELETE FROM background WHERE month < ?', cutoff );
 		sql.exec( 'DELETE FROM background_runs WHERE month < ?', cutoff );
 		sql.exec( 'DELETE FROM background_jobs WHERE month < ?', cutoff );
-		return { settled: true, creditsCharged, total: previousTotal + raw };
+		return {
+			settled: true,
+			creditsCharged,
+			total: previousTotal + raw,
+			state: 'settled',
+		};
 	}
 
 	/**

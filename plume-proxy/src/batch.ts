@@ -26,6 +26,10 @@ const BATCH_ID_PATTERN = /^msgbatch_[A-Za-z0-9]{1,64}$/;
 /** Largest results body read, far above one capped reply. */
 const MAX_RESULT_BYTES = 2_000_000;
 
+/** Longest the Worker waits for Anthropic, per call, in milliseconds. A hung call must not outlast the job's in-flight mark. */
+const CREATE_TIMEOUT_MS = 30_000;
+const READ_TIMEOUT_MS = 20_000;
+
 /**
  * Where a batch is in its life, as far as the Worker cares.
  *
@@ -82,6 +86,7 @@ export async function createBatch(
 		body: JSON.stringify( {
 			requests: [ { custom_id: jobId, params } ],
 		} ),
+		signal: AbortSignal.timeout( CREATE_TIMEOUT_MS ),
 	} );
 	const body = ( await response.json().catch( () => ( {} ) ) ) as {
 		id?: unknown;
@@ -117,6 +122,7 @@ export async function retrieveBatch(
 	const response = await fetch( `${ BATCHES_URL }/${ batchId }`, {
 		method: 'GET',
 		headers: headers( env ),
+		signal: AbortSignal.timeout( READ_TIMEOUT_MS ),
 	} );
 	const body = ( await response.json().catch( () => ( {} ) ) ) as {
 		processing_status?: unknown;
@@ -153,14 +159,16 @@ export async function fetchJobResult(
 	const response = await fetch( `${ BATCHES_URL }/${ batchId }/results`, {
 		method: 'GET',
 		headers: headers( env ),
+		signal: AbortSignal.timeout( READ_TIMEOUT_MS ),
 	} );
 	if ( ! response.ok ) {
 		throw upstreamHttpError( 'Claude batch error', response.status, {} );
 	}
-	const text = await response.text();
-	if ( text.length > MAX_RESULT_BYTES ) {
+	const bytes = await response.arrayBuffer();
+	if ( bytes.byteLength > MAX_RESULT_BYTES ) {
 		return { type: 'errored' };
 	}
+	const text = new TextDecoder().decode( bytes );
 	for ( const line of text.split( '\n' ) ) {
 		if ( line.trim() === '' ) {
 			continue;

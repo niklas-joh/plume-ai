@@ -6,7 +6,11 @@ import { makeCounterNamespace } from './helpers/counter-mock';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
-import { rawCreditsFor } from '../src/credits';
+import { getBackgroundLimits, rawCreditsFor } from '../src/credits';
+import {
+	BATCH_UNCHARGED_LIMIT,
+	jobReservation,
+} from '../src/background';
 import type { Env, SiteRecord } from '../src/types';
 
 const TOKEN =
@@ -47,6 +51,7 @@ function fakeAnthropic() {
 	let failStatus: number | null = null;
 	let failResults: number | null = null;
 	let gone = false;
+	let beforeResults: ( () => Promise< void > ) | null = null;
 
 	const handler = async (
 		input: RequestInfo | URL,
@@ -88,6 +93,7 @@ function fakeAnthropic() {
 			return json( { error: { type: 'not_found_error' } }, 404 );
 		}
 		if ( match[ 2 ] ) {
+			await beforeResults?.();
 			if ( failResults !== null ) {
 				return json( {}, failResults );
 			}
@@ -154,6 +160,10 @@ function fakeAnthropic() {
 		},
 		forget() {
 			gone = true;
+		},
+		/** Run something just before the results are read, as a parallel caller would. */
+		onResults( fn: ( () => Promise< void > ) | null ) {
+			beforeResults = fn;
 		},
 		posts() {
 			return calls.filter( ( c ) => c.method === 'POST' );
@@ -354,7 +364,10 @@ describe( 'submitting a job', () => {
 		anthropic.failCreate( null );
 		// The slot and the reserved credits came back: three more jobs fit.
 		for ( let i = 0; i < 3; i++ ) {
-			await open( env, jobBody( { run_id: `run-${ i }` } ) );
+			await open(
+				env,
+				jobBody( { feature: 'generator', run_id: `run-${ i }` } )
+			);
 		}
 	} );
 } );
@@ -362,17 +375,24 @@ describe( 'submitting a job', () => {
 describe( 'what a job reserves and how many may wait', () => {
 	it( 'refuses a fourth pending job with background_jobs_limit', async () => {
 		const { env } = await setup();
+		// Generator jobs hold 10 credits each, so the pool is not what stops the fourth.
 		for ( let i = 0; i < 3; i++ ) {
-			await open( env, jobBody( { run_id: `run-${ i }` } ) );
+			await open(
+				env,
+				jobBody( { feature: 'generator', run_id: `run-${ i }` } )
+			);
 		}
-		const res = await submit( env, jobBody( { run_id: 'run-9' } ) );
+		const res = await submit(
+			env,
+			jobBody( { feature: 'generator', run_id: 'run-9' } )
+		);
 		expect( res.status ).toBe( 429 );
 		expect( res.json.code ).toBe( 'background_jobs_limit' );
 	} );
 
 	it( 'counts held credits as spent for jobs and for synchronous calls alike', async () => {
 		const { env } = await setup();
-		// 75 of 80 charged, so one chat job (20 held) still fits, a second does not.
+		// 75 of 80 charged, so one chat job (27 held) still fits, a second does not.
 		await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', 75 );
 		await open( env );
 		const second = await submit( env, jobBody( { run_id: 'run-2' } ) );
@@ -731,5 +751,135 @@ describe( 'the batch switch', () => {
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'succeeded' );
 		expect( res.json.credits_charged ).toBe( 4 );
+	} );
+} );
+
+describe( 'review findings', () => {
+	it( 'reserves the worst call at the job model weight', () => {
+		expect( jobReservation( 'chat', 3 ) ).toBe( 27 );
+		expect( jobReservation( 'chat', 5 ) ).toBe( 45 );
+		expect( jobReservation( 'generator', 5 ) ).toBe( 10 );
+	} );
+
+	it.each( [
+		[ 54, 'background_budget_exhausted' ],
+		[ 52, undefined ],
+	] )(
+		'with %s of 80 charged a second chat job is refused by the pool only when 27 more would not fit',
+		async ( charged, code ) => {
+			const { env } = await setup();
+			await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', charged );
+			await open( env );
+			const second = await submit( env, jobBody( { run_id: 'run-2' } ) );
+			expect( second.json.code ).toBe( code );
+		}
+	);
+
+	it( 'stops a site that keeps sending prompts that are refused or answered empty', async () => {
+		const { env, anthropic } = await setup();
+		for ( let i = 1; i <= BATCH_UNCHARGED_LIMIT; i++ ) {
+			const jobId = await open( env );
+			anthropic.succeed( batchIdOf( anthropic, i ), { stop: 'refusal' } );
+			advance( GAP_MS );
+			expect( ( await poll( env, jobId ) ).json.state ).toBe( 'refused' );
+		}
+		const res = await submit( env );
+		expect( res.status ).toBe( 429 );
+		expect( res.json.code ).toBe( 'background_unbilled_limit' );
+		// Another site is not affected.
+		await open( env, jobBody(), OTHER_TOKEN );
+	} );
+
+	it( 'does not count expired or errored jobs towards that cap', async () => {
+		const { env, anthropic } = await setup();
+		for ( let i = 1; i <= BATCH_UNCHARGED_LIMIT; i++ ) {
+			const jobId = await open( env );
+			anthropic.finish( batchIdOf( anthropic, i ), { type: 'errored' } );
+			advance( GAP_MS );
+			expect( ( await poll( env, jobId ) ).json.state ).toBe( 'failed' );
+		}
+		await open( env );
+	} );
+
+	it( 'gives every call to Anthropic a time limit', async () => {
+		const { env, anthropic } = await setup();
+		const jobId = await open( env );
+		anthropic.succeed( batchIdOf( anthropic ) );
+		advance( GAP_MS );
+		await poll( env, jobId );
+		const calls = ( fetch as unknown as ReturnType< typeof vi.fn > ).mock
+			.calls as [ string, RequestInit ][];
+		const batchCalls = calls.filter( ( [ url ] ) => url.includes( '/batches' ) );
+		expect( batchCalls.length ).toBeGreaterThanOrEqual( 3 );
+		for ( const [ , init ] of batchCalls ) {
+			expect( init.signal ).toBeInstanceOf( AbortSignal );
+		}
+	} );
+
+	it( 'reports a job that was released before its batch could be attached', async () => {
+		const { env } = await setup();
+		const counter = counterOf( env );
+		const opened = await counter.jobOpen(
+			{
+				month: MONTH,
+				run: 'run-1',
+				feature: 'chat',
+				model: 'claude-sonnet-4-6',
+				provider: 'claude',
+				reserved: 27,
+			},
+			getBackgroundLimits(),
+			3,
+			10,
+			Date.now()
+		);
+		expect( opened.ok ).toBe( true );
+		const jobId = opened.ok ? opened.jobId : '';
+		await counter.jobAbort( jobId );
+		expect( await counter.jobAttach( jobId, 'msgbatch_late', Date.now() ) ).toBe(
+			false
+		);
+		expect( ( await counter.jobGet( jobId) )?.state ).toBe( 'released' );
+	} );
+
+	it( 'does not give a free reply when the job was released while its result was being read', async () => {
+		const { env, anthropic } = await setup();
+		const jobId = await open( env );
+		anthropic.succeed( batchIdOf( anthropic ), { text: 'Free reply?' } );
+		anthropic.onResults( async () => {
+			await counterOf( env ).jobRelease( jobId, 'expired' );
+		} );
+		advance( GAP_MS );
+		const res = await poll( env, jobId );
+		expect( res.json.state ).toBe( 'expired' );
+		expect( res.json.credits_charged ).toBe( 0 );
+		expect( JSON.stringify( res.json ) ).not.toContain( 'Free reply?' );
+		expect(
+			( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).pool
+		).toBe( 0 );
+	} );
+
+	it( 'keeps a job pending through a day of trouble reaching Anthropic and releases it only after days', async () => {
+		const { env, anthropic } = await setup();
+		const jobId = await open( env );
+		anthropic.failStatus( 503 );
+		advance( 30 * 3_600_000 );
+		expect( ( await poll( env, jobId ) ).json.state ).toBe( 'pending' );
+		advance( 100 * 3_600_000 );
+		const res = await poll( env, jobId );
+		expect( res.json.state ).toBe( 'expired' );
+		expect( res.json.credits_charged ).toBe( 0 );
+	} );
+
+	it( 'asks Anthropic about an abandoned job at most once per poll gap, however often the site submits', async () => {
+		const { env, anthropic } = await setup();
+		await open( env );
+		advance( 24.5 * 3_600_000 );
+		await open( env, jobBody( { run_id: 'run-2', feature: 'generator' } ) );
+		const first = anthropic.reads().length;
+		expect( first ).toBeGreaterThanOrEqual( 1 );
+		advance( 1_000 );
+		await open( env, jobBody( { run_id: 'run-3', feature: 'generator' } ) );
+		expect( anthropic.reads() ).toHaveLength( first );
 	} );
 } );

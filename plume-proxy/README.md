@@ -511,23 +511,32 @@ Anthropic promises 24 hours; a batch past that expires and costs nothing.
   call costs directly (owner decision, 18 Dec 2026). The saving is Plume's. A refused, errored,
   cancelled, expired or empty answer charges nothing.
 * **Reservations.** A pending job holds credits against the pool and its run: 10 for a generator
-  job, 20 for a chat job (the worst chat call is above a whole run). Both gates count them, so a
-  synchronous call and a job cannot spend the same credits. At most three jobs are pending per
-  site. A call or job can still end past the pool by one call, as before; a synchronous call in
-  flight holds no reservation, so the worst overshoot is a little more than one call.
+  job, and for a chat job the worst call at the job model's own weight (27 credits on Sonnet 4.6,
+  more than a whole run, so the pool is what it is held against). Both gates count them, so a
+  synchronous call and a job cannot spend the same credits, and the pool can end past its limit
+  by one call, as before. A synchronous call in flight holds no reservation, so the worst
+  overshoot is a little more than one call. At most three jobs are pending per site.
+* **Jobs that cost Plume and not the site.** Anthropic bills the tokens of a refused or empty
+  answer and the site is charged nothing, so a site may have at most `BATCH_UNCHARGED_LIMIT` (10)
+  of them a month; the next submit answers `429 background_unbilled_limit`. Expired, errored and
+  cancelled batches are not billed by Anthropic and do not count.
 * **Polling.** At most one status call to Anthropic per job every 180 seconds, enforced in the
   site's Durable Object. A poll sooner answers the stored state with `retry_after` and makes no
-  upstream call. A trouble reaching Anthropic (429, 5xx, timeout) answers `pending` and never
-  fails, expires or releases a job. A settled job can be collected again until Anthropic drops the
+  upstream call. A trouble reaching Anthropic (429, 5xx, timeout, each call limited to 20 to 30
+  seconds) answers `pending` and never fails or expires a job on its own; only an answer from
+  Anthropic does, or three days of nothing but trouble past the 24 hours. A settled job can be collected again until Anthropic drops the
   result (29 days) and is not charged again.
 * **Abandoned jobs.** A job still pending after 24 hours gets one last check on the same site's
-  next submit and is charged if its batch succeeded, otherwise released. A job that cannot be read
-  for an hour more is released as expired.
+  next submit (at most one check per 180 seconds, like any poll) and is charged if its batch
+  succeeded, otherwise released. A job Anthropic still reports as running an hour after its 24 hour
+  limit is released as expired. There is no cron: a site that never submits or polls again leaves
+  at most three finished batches uncharged, about $0.15 once.
 * **Content.** The Durable Object row (table `background_jobs`) holds ids, feature, model, month,
   run and credit figures only. The reply is fetched from Anthropic when collected and never
   stored. A job id is a random UUID and is looked up only in the caller's own counter, so another
   site's id answers 404 `background_job_not_found`.
-* **Refusals.** As the lane, plus `429 background_jobs_limit` and `503 background_batch_unavailable`.
+* **Refusals.** As the lane, plus `429 background_jobs_limit`, `429 background_unbilled_limit` and
+  `503 background_batch_unavailable`.
   Anthropic's refusal fallback does not exist in a batch, so a `refused` job is simply not charged.
 * **Usage events.** `blob13` (`lane`) is `background_batch` on batch rows: one at submit (202,
   no credits), one when the job settles or is released, none for a pending poll. The credit views
@@ -545,7 +554,7 @@ npx wrangler kv key delete config:background --binding USAGE_KV --remote --previ
 ```
 
 At batch prices the pool spent at the worst rate costs about $0.40 a site-month, plus up to one
-call's overshoot (estimates, to be read as ceilings). Anthropic keeps batch requests and results
+call's overshoot, so $0.45 to $0.50 depending on the model (estimates, to be read as ceilings). Anthropic keeps batch requests and results
 for 29 days and the Batch API is not eligible for zero data retention (the account is on standard
 retention, the owner confirmed on 18 Dec 2026). The batch rate limit (1,000 requests a minute on
 the Start tier, shared by all batch calls) allows about 1,000 pending jobs polled at the minimum

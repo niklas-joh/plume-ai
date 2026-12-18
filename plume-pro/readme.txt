@@ -25,7 +25,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 
 = Getting Plume Pro =
 
-Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it and enter your licence.
+Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it. On the Plan and Usage screen in Plume AI you can enter your licence key and manage your subscription.
 
 You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro/). Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
 
@@ -69,6 +69,7 @@ The two plugins are released together, so they carry the same version number. Pl
 
 * Plan a week of posts: Plume drafts a post for each free day on your calendar and leaves it in your review inbox to approve.
 * Link your Plume Pro licence to the Plume managed service automatically, so the larger allowance can follow your licence with no extra steps.
+* See where to enter and manage your Plume Pro licence: the Plan and Usage screen in Plume AI now tells you where the licence key goes and links to your subscription.
 
 = 2.4.0 =
 

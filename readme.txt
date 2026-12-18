@@ -110,6 +110,7 @@ Release Date: NEXT_DATE
 * **Chat**: *New*: Give every post a final read before it goes live: see it in full beside the chat, then adjust the title, text or publish date right there.
 * **Chat**: *New*: Pick how Plume handles SEO: tell it to ask before it writes titles and descriptions, then read and edit each one on a card before it goes live.
 * **Chat**: *Fix*: See the posts Plume writes in the review panel, with a clear message when a change needs another attempt.
+* **Chat**: *Fix*: Rely on Chat to finish every request cleanly: a reply always completes cleanly, and a post that arrives as plain text still reaches the review panel.
 * **Post Generator**: *New*: Watch your post appear word by word as Plume writes it, and press Stop at any point to save what you have as a draft.
 * **Post Generator**: *Fix*: Keep your credits for genuine results: when the AI returns no text, Plume creates no post and does not count it against your monthly allowance.
 * **Dashboard**: *New*: Discover a Plume home screen built around your next step: ask for what you need, follow set-up steps that mark themselves done, and reach your favourite tools in a click.

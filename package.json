@@ -68,9 +68,6 @@
     "eslint": {
       "minimatch": "^11.0.8"
     },
-    "@wordpress/env": {
-      "simple-git": "^4.0.2"
-    },
     "test-exclude": {
       "minimatch": "^11.0.8"
     }

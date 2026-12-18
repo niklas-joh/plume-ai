@@ -52,7 +52,7 @@ class RealChatTest extends RealIntegrationTestCase {
 			[
 				'content'  => 'Reply with only the word "pong". Nothing else.',
 				'provider' => 'claude',
-				'model'    => 'claude-haiku-4-5-20251001',
+				'model'    => self::CHEAP_MODEL,
 			]
 		);
 
@@ -84,7 +84,7 @@ class RealChatTest extends RealIntegrationTestCase {
 			[
 				'content'  => 'Say "ok".',
 				'provider' => 'claude',
-				'model'    => 'claude-haiku-4-5-20251001',
+				'model'    => self::CHEAP_MODEL,
 			]
 		);
 
@@ -116,7 +116,7 @@ class RealChatTest extends RealIntegrationTestCase {
 			[
 				'content'  => 'My secret number is 77. Acknowledge with just "ack".',
 				'provider' => 'claude',
-				'model'    => 'claude-haiku-4-5-20251001',
+				'model'    => self::CHEAP_MODEL,
 			]
 		);
 		$first_data = $first->get_data();
@@ -140,7 +140,7 @@ class RealChatTest extends RealIntegrationTestCase {
 			[
 				'content'  => 'Looking at the messages above in this conversation, what number did I give you at the start? Reply with just the number.',
 				'provider' => 'claude',
-				'model'    => 'claude-haiku-4-5-20251001',
+				'model'    => self::CHEAP_MODEL,
 			]
 		);
 

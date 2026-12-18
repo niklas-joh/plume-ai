@@ -24,6 +24,16 @@ use Plume\Settings\ProviderSettings;
 abstract class RealIntegrationTestCase extends IntegrationTestCase {
 
 	/**
+	 * The cheapest Claude model, for tests whose result does not depend on the model.
+	 *
+	 * Use it wherever a test only needs "a real reply came back". Keep a production
+	 * model only in a test that is about that model.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	protected const CHEAP_MODEL = 'claude-haiku-5-5';
+
+	/**
 	 * Skip if CLAUDE_API_KEY env var is absent.
 	 *
 	 * Call from setUpBeforeClass() in test classes that need real Anthropic calls.

@@ -44,6 +44,7 @@ jobs:
       js: ${{ steps.filter.outputs.js }}
       e2e: ${{ steps.filter.outputs.e2e }}
       proxy: ${{ steps.filter.outputs.proxy }}
+      live_api: ${{ steps.filter.outputs.live_api }}
       autofix: ${{ steps.filter.outputs.autofix }}
       readme_changelog: ${{ steps.filter.outputs.readme_changelog }}
     steps:
@@ -84,6 +85,19 @@ jobs:
             proxy:
               - 'plume-proxy/**'
               - '.github/workflows/analytics-export.yml'
+            # Only the files that build, send or check a live Anthropic call.
+            # Real Integration runs for these, for the `run-live-tests` label or
+            # by hand. Keep this narrow: each run spends real credits.
+            live_api:
+              - 'includes/Providers/**'
+              - 'includes/Proxy/**'
+              - 'includes/Tools/**'
+              - 'includes/Modules/Chat/**'
+              - 'includes/Modules/Seo/**'
+              - 'includes/Modules/Generator/**'
+              - 'plume-proxy/src/**'
+              - 'tests/RealIntegration/**'
+              - 'phpunit-real-integration.xml.dist'
             autofix:
               - '.github/scripts/autofix-status*'
               - '.github/scripts/wp-env-images*'
@@ -797,11 +811,15 @@ jobs:
   # Tier-gating tests need no secrets — they run unconditionally.
   #
   # Each run spends real credits against the CI site token's monthly Worker-side
-  # quota (free tier = 100/month), and the token was getting exhausted after
-  # ~8 pushes/month, so it does not run on every push. It skips while the PR is a
-  # draft. It runs when a PR is opened, reopened or marked ready, and on a push
-  # only when the PR has no passing run yet: the job below looks at the PR's
-  # earlier commits. So a run cancelled by an early push is made up, and a red
+  # quota (free tier = 100/month) and real Anthropic credits, so it runs only
+  # when it can tell us something. It skips while the PR is a draft. It runs when
+  # a PR changes a file that builds, sends or checks a live Anthropic call (the
+  # `live_api` filter above), when the PR carries the `run-live-tests` label, or
+  # by hand from the Actions tab (workflow_dispatch). Adding the label does not
+  # start a run by itself: it takes effect on the next push or when the PR is
+  # marked ready. When it does run, it runs when a PR is opened, reopened or marked
+  # ready, and on a push only when the PR has no passing run yet: the job below
+  # looks at the PR's earlier commits. So a run cancelled by an early push is made up, and a red
   # run is tested again after the fix, while a green one is not repeated. After two
   # red runs in a row it stops, so a cause outside the PR (an empty token, a Worker
   # outage) cannot drain the credits push by push; re-run the check by hand then.
@@ -812,7 +830,8 @@ jobs:
     needs: changes
     if: >-
       ${{ github.event.action == 'synchronize' && !github.event.pull_request.draft
-          && (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true') }}
+          && (needs.changes.outputs.live_api == 'true'
+              || contains(github.event.pull_request.labels.*.name, 'run-live-tests')) }}
     permissions:
       contents: read
       checks: read
@@ -860,7 +879,9 @@ jobs:
     # If it fails, `needed` is empty and the run goes ahead.
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success'
-          && (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true')
+          && (github.event_name == 'workflow_dispatch'
+              || needs.changes.outputs.live_api == 'true'
+              || contains(github.event.pull_request.labels.*.name, 'run-live-tests'))
           && !github.event.pull_request.draft
           && (github.event.action != 'synchronize' || needs.real-integration-check.outputs.needed != 'false') }}
     steps:

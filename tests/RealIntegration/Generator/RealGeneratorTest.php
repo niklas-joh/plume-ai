@@ -53,7 +53,7 @@ class RealGeneratorTest extends RealIntegrationTestCase {
 				'tone'     => 'professional',
 				'length'   => 'short',
 				'provider' => 'claude',
-				'model'    => 'claude-haiku-4-5-20251001',
+				'model'    => self::CHEAP_MODEL,
 			]
 		);
 

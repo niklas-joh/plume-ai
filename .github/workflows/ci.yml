@@ -6,6 +6,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
+# Read-only token by default. Jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 # Only a push (synchronize) cancels an older run. Marking a PR ready, or reopening
 # it, queues behind a run still in flight: cancelling it would leave check runs on
 # the same commit cancelled, and a cancelled matrix job keeps its unexpanded

@@ -85,4 +85,19 @@ describe( 'SeoPanel', () => {
 			'3/3'
 		);
 	} );
+
+	it( 'counts the words in block markup, not the tags', async () => {
+		// 299 words, each wrapped in a tag whose attributes hold more spaces.
+		// If tag text were counted, the total would pass the 300 word check.
+		const markup = '<p class="a b c d">word</p>'.repeat( 299 );
+		setEditorState( { title: '', content: markup, excerpt: '' } );
+
+		await act( async () => {
+			root.render( <SeoPanel /> );
+		} );
+
+		expect( container.querySelector( '.plume-seo-panel__score' ).textContent ).toBe(
+			'0/3'
+		);
+	} );
 } );

@@ -227,21 +227,66 @@ jobs:
           workingDirectory: plume-proxy
           command: deploy --env="" # explicit empty string targets top-level env; omitting it triggers a warning when named envs exist
 
-  # Upload the Plume Pro zip to Freemius. Runs in this run, so a failure here is a failure of the
-  # whole Release run and holds back the WordPress.org publish below. The upload is safe to
-  # repeat (see .github/scripts/freemius-upload.sh), and the called workflow retries it.
+  # Upload the Plume Pro zip to Freemius. This job starts freemius-upload.yml and waits for it, so a
+  # failure there is a failure of this whole run and holds back the WordPress.org publish below.
+  # It is started with a dispatch, not `uses:`, because a job that calls a workflow cannot name the
+  # `freemius` environment, and that environment's secret reached the called job empty (run
+  # 50300741895). The upload is safe to repeat (see .github/scripts/freemius-upload.sh), so
+  # "Re-run failed jobs" simply starts it again. This job runs no repository code and holds no secret.
   upload-pro:
     name: Upload Pro to Freemius
     needs: release
     if: ${{ needs.release.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    # The upload workflow allows 20 minutes to build and 30 to upload.
+    timeout-minutes: 75
     permissions:
+      actions: write # to start freemius-upload.yml
       contents: read
-      actions: read
-    uses: ./.github/workflows/freemius-upload.yml
-    with:
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       # Always rebuilt from the tag, so it also works when this run made no zip (a run that is
       # finishing an earlier draft) and uses the exact files that were released.
-      tag: ${{ needs.release.outputs.tag }}
+      TAG: ${{ needs.release.outputs.tag }}
+      # Unique per run and attempt, so the run started here can be told from any other.
+      CALLER: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Start the Freemius upload and wait for it
+        id: upload
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected release tag '${TAG}'."; exit 1; }
+          # A minute of slack, because the runner's clock may differ a little from GitHub's. The
+          # run name is unique per run and attempt, so an earlier run cannot be picked up by mistake.
+          started=$(date -u -d '60 seconds ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run freemius-upload.yml --ref main -f "tag=${TAG}" -f "caller=${CALLER}"
+          title="Upload Pro zip to Freemius (${CALLER})"
+          id=""
+          for _ in $(seq 1 30); do
+            sleep 10
+            id=$(gh run list --workflow freemius-upload.yml --branch main --event workflow_dispatch \
+              --created ">=${started}" --json databaseId,displayTitle --limit 20 \
+              | jq -r --arg t "$title" '[.[] | select(.displayTitle == $t)][0].databaseId // empty')
+            [[ -z "$id" ]] || break
+          done
+          [[ -n "$id" ]] || { echo "::error::The Freemius upload run did not appear within 5 minutes."; exit 1; }
+          echo "run_id=${id}" >> "$GITHUB_OUTPUT"
+          echo "Freemius upload run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${id}"
+          # Poll until it has finished: a failed watch call alone must not count as a failed upload.
+          while [[ "$(gh run view "$id" --json status --jq .status)" != "completed" ]]; do
+            sleep 30
+          done
+          conclusion=$(gh run view "$id" --json conclusion --jq .conclusion)
+          [[ "$conclusion" == "success" ]] || { echo "::error::The Freemius upload finished as '${conclusion}'. See the run linked above."; exit 1; }
+
+      # If this job is cancelled or times out, do not leave the upload running on its own, because
+      # it could release Pro while WordPress.org is still held back. A repeat is safe.
+      - name: Stop the upload if this job did not finish
+        if: ${{ always() && steps.upload.outputs.run_id != '' && steps.upload.outcome != 'success' }}
+        env:
+          UPLOAD_RUN: ${{ steps.upload.outputs.run_id }}
+        run: gh run cancel "$UPLOAD_RUN" || true
 
   # The last step, on purpose. semantic-release leaves the GitHub release as a DRAFT, and
   # wporg-deploy.yml only starts when a release is published. So WordPress.org gets the new

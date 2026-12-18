@@ -85,18 +85,40 @@ jobs:
             proxy:
               - 'plume-proxy/**'
               - '.github/workflows/analytics-export.yml'
-            # Only the files that build, send or check a live Anthropic call.
-            # Real Integration runs for these, for the `run-live-tests` label or
-            # by hand. Keep this narrow: each run spends real credits.
+            # The hot path: whatever shapes what a user sends to the AI, how it
+            # is sent, or what comes back and is shown or applied. That covers
+            # chat messages and tools, prompts, providers, the proxy, the Worker,
+            # the screens that drive them (chat, plan drawer, editor, generator,
+            # SEO, images, inbox) and Plume Pro skills. It leaves out settings
+            # screens, billing, telemetry, styling and docs. Real Integration runs
+            # for these, for the `run-live-tests` label or by hand. Each run
+            # spends real credits, so add a path only when a change there can
+            # alter an AI request or its result.
             live_api:
               - 'includes/Providers/**'
               - 'includes/Proxy/**'
               - 'includes/Rest/**'
               - 'includes/Tiers/**'
               - 'includes/Tools/**'
+              - 'includes/Voice/**'
+              - 'includes/Runs/**'
+              - 'includes/Content/**'
+              - 'includes/Core/RestApi.php'
               - 'includes/Modules/Chat/**'
-              - 'includes/Modules/Seo/**'
+              - 'includes/Modules/Editor/**'
               - 'includes/Modules/Generator/**'
+              - 'includes/Modules/Images/**'
+              - 'includes/Modules/Seo/**'
+              - 'includes/Modules/Concerns/**'
+              - 'plume-pro/includes/Skills/**'
+              - 'src/admin/components/**'
+              - 'src/editor/**'
+              - 'src/generator/**'
+              - 'src/seo/**'
+              - 'src/images/**'
+              - 'src/inbox/**'
+              - 'src/commands/**'
+              - 'src/shared/**'
               - 'plume-proxy/src/**'
               - 'tests/RealIntegration/**'
               - 'phpunit-real-integration.xml.dist'
@@ -815,7 +837,7 @@ jobs:
   # Each run spends real credits against the CI site token's monthly Worker-side
   # quota (free tier = 100/month) and real Anthropic credits, so it runs only
   # when it can tell us something. It skips while the PR is a draft. It runs when
-  # a PR changes a file that builds, sends or checks a live Anthropic call (the
+  # a PR changes the hot path for what users send to the AI (the
   # `live_api` filter above), when the PR carries the `run-live-tests` label, or
   # by hand from the Actions tab (workflow_dispatch). Adding the label does not
   # start a run by itself: it takes effect on the next push or when the PR is

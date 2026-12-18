@@ -835,18 +835,22 @@ jobs:
   # Tier-gating tests need no secrets — they run unconditionally.
   #
   # Each run spends real credits against the CI site token's monthly Worker-side
-  # quota (free tier = 100/month) and real Anthropic credits, so it runs only
-  # when it can tell us something. It skips while the PR is a draft. It runs when
-  # a PR changes the hot path for what users send to the AI (the
-  # `live_api` filter above), when the PR carries the `run-live-tests` label, or
-  # by hand from the Actions tab (workflow_dispatch). Adding the label does not
-  # start a run by itself: it takes effect on the next push or when the PR is
-  # marked ready. When it does run, it runs when a PR is opened, reopened or marked
-  # ready, and on a push only when the PR has no passing run yet: the job below
-  # looks at the PR's earlier commits. So a run cancelled by an early push is made up, and a red
-  # run is tested again after the fix, while a green one is not repeated. After two
-  # red runs in a row it stops, so a cause outside the PR (an empty token, a Worker
-  # outage) cannot drain the credits push by push; re-run the check by hand then.
+  # quota (free tier = 100/month) and real Anthropic credits, so it only runs
+  # when it can tell us something. It skips while the PR is a draft.
+  #
+  # It is eligible when a PR changes the hot path for what users send to the AI
+  # (the `live_api` filter above), when the PR carries the `run-live-tests`
+  # label, or when started by hand from the Actions tab (workflow_dispatch).
+  # Adding the label does not start a run by itself: it takes effect on the next
+  # push or when the PR is marked ready.
+  #
+  # An eligible PR is tested when it is opened, reopened or marked ready. On a
+  # push it is tested only if the PR has no passing run yet: the job below looks
+  # at the PR's earlier commits. So a run cancelled by an early push is made up,
+  # and a red run is tested again after the fix, while a green one is not
+  # repeated. After two red runs in a row it stops, so a cause outside the PR
+  # (an empty token, a Worker outage) cannot drain the credits push by push;
+  # re-run the check by hand then.
   real-integration-check:
     name: Real Integration — is a run needed
     runs-on: ubuntu-latest

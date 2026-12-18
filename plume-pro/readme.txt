@@ -2,7 +2,7 @@
 Contributors: niklasjohansson
 Tags: ai, writing, seo, content
 Requires at least: 6.9
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 2.5.0
 Requires PHP: 8.1
 Requires Plugins: plume

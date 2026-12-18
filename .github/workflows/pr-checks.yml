@@ -921,21 +921,16 @@ jobs:
 
       - name: Get a short-lived Anthropic token (workload identity federation)
         # https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions
-        # Needs the repository variables ANTHROPIC_FEDERATION_RULE_ID,
-        # ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID and
-        # ANTHROPIC_WORKSPACE_ID. If they are missing, or the exchange fails
-        # (a fork PR gets no identity token), the CLAUDE_API_KEY secret is used.
+        # The IDs below name the federation rule, they are not secrets. If the
+        # exchange fails (a fork PR gets no identity token, or the rule is
+        # changed), the CLAUDE_API_KEY secret is used instead.
         env:
-          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_01GcHRnbQyuk3Hkf26CyY5Vy
+          ANTHROPIC_ORGANIZATION_ID: 0625fa04-30d0-4e48-b4c5-39391c39e84a
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01KWNfC3UXVWWuYHF3yhAyNK
+          ANTHROPIC_WORKSPACE_ID: wrkspc_01HbqcuW2M955CTuKRjambN2
         run: |
           set -uo pipefail
-          if [[ -z "${ANTHROPIC_FEDERATION_RULE_ID}" || -z "${ANTHROPIC_ORGANIZATION_ID}" || -z "${ANTHROPIC_SERVICE_ACCOUNT_ID}" ]]; then
-            echo "::notice::Anthropic federation variables are not set, using CLAUDE_API_KEY."
-            exit 0
-          fi
           if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
             echo "::notice::No GitHub identity token is available (fork PR?), using CLAUDE_API_KEY."
             exit 0

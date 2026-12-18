@@ -554,7 +554,10 @@ npx wrangler kv key delete config:background --binding USAGE_KV --remote --previ
 ```
 
 At batch prices the pool spent at the worst rate costs about $0.40 a site-month, plus up to one
-call's overshoot, so $0.45 to $0.50 depending on the model (estimates, to be read as ceilings). Anthropic keeps batch requests and results
+call's overshoot, so $0.45 to $0.50 depending on the model. Refused or empty jobs, which Anthropic bills
+and the site does not pay for, add up to about $0.6 (Sonnet) or $1.0 (Opus) a site-month at the
+cap of ten (plus the three that may be pending), so the whole ceiling is about $1.1 to $1.5
+(estimates, to be read as ceilings; the same site's synchronous ceiling is about $0.92 to $1.7). Anthropic keeps batch requests and results
 for 29 days and the Batch API is not eligible for zero data retention (the account is on standard
 retention, the owner confirmed on 18 Dec 2026). The batch rate limit (1,000 requests a minute on
 the Start tier, shared by all batch calls) allows about 1,000 pending jobs polled at the minimum

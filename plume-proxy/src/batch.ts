@@ -164,6 +164,9 @@ export async function fetchJobResult(
 	if ( ! response.ok ) {
 		throw upstreamHttpError( 'Claude batch error', response.status, {} );
 	}
+	if ( Number( response.headers.get( 'content-length' ) ) > MAX_RESULT_BYTES ) {
+		return { type: 'errored' };
+	}
 	const bytes = await response.arrayBuffer();
 	if ( bytes.byteLength > MAX_RESULT_BYTES ) {
 		return { type: 'errored' };

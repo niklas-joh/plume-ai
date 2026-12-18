@@ -206,8 +206,7 @@ export function renderProEntry( version, sections ) {
  * @param {string} s Text to escape.
  * @return {string} The text with regular expression characters escaped.
  */
-export const escapeRegExp = ( s ) =>
-	s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
+export const escapeRegExp = ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
 
 /**
  * Upper-cases the first character, so every note starts with a capital.

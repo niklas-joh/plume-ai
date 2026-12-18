@@ -42,7 +42,7 @@ class ProxyClient {
 	/**
 	 * The refusal codes the Worker's background lane answers with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const BACKGROUND_CODES = [

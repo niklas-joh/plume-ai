@@ -25,14 +25,14 @@ use Plume\Content\ContentNormaliser;
  * capability, or looks at the allowed post types. Each caller decides who may write
  * what, and passes resolved values in.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PostSaver {
 
 	/**
 	 * Build the saver.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param ContentNormaliser $normaliser Converts the model's Markdown to block markup.
 	 */
 	public function __construct(
@@ -45,7 +45,7 @@ final class PostSaver {
 	 * The text is normalised to blocks first and wp_kses_post() runs last, so it stays the
 	 * security boundary, as ContentNormaliser's contract says.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $model_output Markdown, HTML or block markup written by the model.
 	 * @return string Sanitised content, ready for post_content.
 	 */
@@ -60,7 +60,7 @@ final class PostSaver {
 	 * or allowed post types: the caller owns all of that. When the status is `future` the
 	 * caller must pass both dates, because core publishes a scheduled post with no date at once.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string                $title      Post title, already sanitised.
 	 * @param string                $content    Content from content().
 	 * @param string                $status     Post status, already allowed.

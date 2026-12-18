@@ -24,14 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * older Plume AI would lose its larger allowance. With the check here, an older Plume AI simply
  * has no Plan my week yet.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class Skills {
 
 	/**
 	 * The capabilities Plan my week needs: the skill contract and the drafting methods.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const PLAN_MY_WEEK_CAPABILITIES = [ 'background.skills', 'background.drafting' ];
@@ -39,7 +39,7 @@ final class Skills {
 	/**
 	 * Register every skill the installed Plume AI can run. Call once Plume AI has loaded and the compatibility check passed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -53,7 +53,7 @@ final class Skills {
 	/**
 	 * Whether the installed Plume AI offers what Plan my week uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function plan_my_week_available(): bool {

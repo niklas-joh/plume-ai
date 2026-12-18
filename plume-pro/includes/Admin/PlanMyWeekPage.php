@@ -24,35 +24,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * checks the person's capability first, then the nonce, then cleans each field it reads. The person
  * a run acts as is always the logged in person, never a field of the form.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PlanMyWeekPage {
 
 	/**
 	 * Page slug, under the Plume menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const SLUG = 'plume-plan-week';
 
 	/**
 	 * The `admin-post.php` action that saves the settings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const ACTION_SAVE = 'plume_pro_plan_week_save';
 
 	/**
 	 * The `admin-post.php` action behind the "Plan now" button.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const ACTION_NOW = 'plume_pro_plan_week_now';
 
 	/**
 	 * Hook the menu entry and the two form handlers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -64,7 +64,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Add the page under the Plume menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function add_menu(): void {
@@ -81,7 +81,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Save the switch and the number of posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function handle_save(): void {
@@ -111,7 +111,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Start a run now, as the person who pressed the button.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function handle_now(): void {
@@ -124,7 +124,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Draw the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function render(): void {
@@ -189,7 +189,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Print the notice for the last action, chosen from a fixed list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	private static function render_notice(): void {
@@ -214,7 +214,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Refuse anyone who may not manage the site, then refuse a request without its nonce.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $action The nonce action.
 	 * @return void
 	 */
@@ -228,7 +228,7 @@ final class PlanMyWeekPage {
 	/**
 	 * Go back to the page with a notice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $result One of the keys of render_notice().
 	 * @return void
 	 */

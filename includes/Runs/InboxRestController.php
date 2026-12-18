@@ -28,14 +28,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * answers 404, as if it did not exist, because the ids can be counted. Approving applies the change
  * as the person approving, through ProposalApplier, which checks everything again.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class InboxRestController {
 
 	/**
 	 * Most proposals one bulk request decides: each approval writes a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const BULK_LIMIT = 10;
@@ -43,7 +43,7 @@ final class InboxRestController {
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -152,7 +152,7 @@ final class InboxRestController {
 	/**
 	 * Whether the inbox is on and the person may write posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return true|WP_Error
 	 */
 	public static function check_permission(): bool|WP_Error {
@@ -168,7 +168,7 @@ final class InboxRestController {
 	/**
 	 * GET /inbox/proposals.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response `{ items, total, totalPages }`.
 	 */
@@ -195,7 +195,7 @@ final class InboxRestController {
 	/**
 	 * GET /inbox/proposals/{id}: one proposal with its full preview.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
@@ -210,7 +210,7 @@ final class InboxRestController {
 	/**
 	 * POST /inbox/proposals/{id}/approve.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error `{ item, postId, editUrl }`.
 	 */
@@ -243,7 +243,7 @@ final class InboxRestController {
 	/**
 	 * POST /inbox/proposals/{id}/reject.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error `{ item }`.
 	 */
@@ -267,7 +267,7 @@ final class InboxRestController {
 	/**
 	 * POST /inbox/proposals/{id}/reschedule: move the date of a waiting scheduled post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request with `scheduledFor`, a local date and time such as 2026-12-24T09:30.
 	 * @return WP_REST_Response|WP_Error `{ item }`.
 	 */
@@ -294,7 +294,7 @@ final class InboxRestController {
 	 * Approving skips a proposal that has to be read first (it came from a run that read other
 	 * people's text, it makes a post public, or it changes a live post). Rejecting never skips.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response `{ results: [ { id, outcome, message } ] }`, outcome being applied, rejected, skipped or error.
 	 */
@@ -337,7 +337,7 @@ final class InboxRestController {
 	/**
 	 * A proposal the current person may see, or the 404 for one they may not or that does not exist.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id Proposal id.
 	 * @return array<string,mixed>|WP_Error
 	 */
@@ -352,7 +352,7 @@ final class InboxRestController {
 	/**
 	 * One entry of a bulk answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $id      Proposal id.
 	 * @param string $outcome applied, rejected, skipped or error.
 	 * @param string $message Plain sentence, or ''.
@@ -369,7 +369,7 @@ final class InboxRestController {
 	/**
 	 * The HTTP status for a refusal code.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $code A ProposalApplier or PlanApplier code.
 	 * @return int
 	 */

@@ -26,42 +26,42 @@ use Plume\Providers\ProviderInterface;
  * their post counts, and the titles of the latest published posts, plus the dates to fill
  * and the voice settings the Generator also uses. Titles are marked as data, not instructions.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PostIdeas {
 
 	/**
 	 * Days looked at, starting tomorrow. Today keeps the calendar's own "Write a post" link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const WINDOW_DAYS = 14;
 
 	/**
 	 * Most ideas asked for in one go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_SUGGESTIONS = 7;
 
 	/**
 	 * Output-token ceiling for the reply. Seven short ideas fit in well under this.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_OUTPUT_TOKENS = 700;
 
 	/**
 	 * Seconds to wait for the provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const REQUEST_TIMEOUT = 45;
 
 	/**
 	 * Input caps, so the estimate above holds whatever the site holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_CATEGORIES  = 20;
 	public const MAX_TITLES      = 20;
@@ -71,7 +71,7 @@ final class PostIdeas {
 	/**
 	 * Longest idea title and reason kept from the reply.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_IDEA_TITLE_CHARS  = 120;
 	public const MAX_IDEA_REASON_CHARS = 140;
@@ -82,7 +82,7 @@ final class PostIdeas {
 	 * Works on civil dates (`Y-m-d`) only, so a site's time zone or a daylight saving change
 	 * cannot move a day.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string[] $occupied Civil dates that already have a post.
 	 * @param string   $from     First day of the window (`Y-m-d`), normally tomorrow on the site clock.
 	 * @param int      $window   Days in the window.
@@ -112,7 +112,7 @@ final class PostIdeas {
 	/**
 	 * Cut a string to a length in characters, without splitting a multibyte character.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text        Text to cut.
 	 * @param int    $limit       Most characters to keep.
 	 * @param bool   $single_line Whether to put the text on one line first, so a title or category name
@@ -128,7 +128,7 @@ final class PostIdeas {
 	/**
 	 * The instruction sent to the provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int, array{name: string, count: int}> $categories Category names with post counts.
 	 * @param string[]                                    $titles     Titles of the latest published posts.
 	 * @param string[]                                    $days       Civil dates to fill.
@@ -164,7 +164,7 @@ final class PostIdeas {
 	 * Keeps an idea only if its date is one that was asked for and not yet used, and its title
 	 * is not empty once tags are stripped. A category that is not a known name becomes empty.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string   $raw        The reply text.
 	 * @param string[] $days       Civil dates that were asked for.
 	 * @param string[] $categories Known category names.
@@ -223,7 +223,7 @@ final class PostIdeas {
 	 *
 	 * One call, no retry: a retry after an unreadable reply would charge twice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param ProviderInterface                           $provider   The site's text provider.
 	 * @param string                                      $system     System prompt (the site's voice), already clipped.
 	 * @param array<int, array{name: string, count: int}> $categories Category names with post counts.

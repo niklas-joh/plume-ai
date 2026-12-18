@@ -110,7 +110,7 @@ class DashboardPage {
 	 *                      adds creditStatus and settingsUrl; omits the seo/images URLs of disabled modules;
 	 *                      adds flowUrls.
 	 * @since 2.4.0 Adds homeActions, the visible actions and their categories.
-	 * @since NEXT_VERSION Adds home: the action led layout switch, the ranking signals and the person's home preferences.
+	 * @since 2.5.0 Adds home: the action led layout switch, the ranking signals and the person's home preferences.
 	 * @return array<string, mixed> Associative array of localised dashboard data.
 	 */
 	private static function get_dashboard_data(): array {

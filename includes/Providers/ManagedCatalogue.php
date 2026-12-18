@@ -103,7 +103,7 @@ final class ManagedCatalogue {
 	 * @since 2.1.0
 	 * @param string $tier Tier slug.
 	 * @since 2.4.0 Carries `streaming`.
-	 * @since NEXT_VERSION Carries `background`.
+	 * @since 2.5.0 Carries `background`.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool, background?: bool}
 	 */
 	public static function get( string $tier ): array {
@@ -160,7 +160,7 @@ final class ManagedCatalogue {
 	 * false. It is the first of two protections for a new plugin on an old Worker: nothing is sent
 	 * unless it is true, and the lane has its own address, which an old Worker answers with a 404.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $tier Tier slug.
 	 * @return bool
 	 */
@@ -224,7 +224,7 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 * @since 2.4.0 Carries `streaming`, always false.
-	 * @since NEXT_VERSION Carries `background`, always false.
+	 * @since 2.5.0 Carries `background`, always false.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool}
 	 */
 	private static function fallback(): array {
@@ -256,7 +256,7 @@ final class ManagedCatalogue {
 	 *
 	 * @since 2.1.0
 	 * @since 2.4.0 Reads `streaming` strictly: only the boolean true counts.
-	 * @since NEXT_VERSION Reads `background.lane` strictly in the same way.
+	 * @since 2.5.0 Reads `background.lane` strictly in the same way.
 	 * @param array<string, mixed>|null $body Decoded /v1/config body, or null on failure.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool}|null
 	 *         Null when the body is missing or `enabled_providers` is present but not a list.

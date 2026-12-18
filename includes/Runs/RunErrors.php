@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (StepResult::fail()), so the set is not closed. A code this class does not know gets a general
  * sentence, and the raw code is never shown to a site owner.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RunErrors {
 
 	/**
 	 * What a person reads for a code.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $code A run's or a proposal's `error_code`.
 	 * @return array{message: string, next: string} What happened, and what to do about it.
 	 */
@@ -143,7 +143,7 @@ final class RunErrors {
 	/**
 	 * Name the two parts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $message What happened.
 	 * @param string $next    What to do about it.
 	 * @return array{message: string, next: string}

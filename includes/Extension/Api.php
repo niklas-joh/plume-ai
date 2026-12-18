@@ -136,7 +136,7 @@ final class Api {
 	 * or a provider connected in WordPress is bounded by the step cap and the budget it reports.
 	 * A negative budget or delay counts as 0. An add-on is trusted code on the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $skill   Skill slug, as registered with the filter.
 	 * @param int    $user_id The user the run acts as. Must hold the skill's capability.
 	 * @param int    $budget  Most credits the run may spend. 0 for a run that spends none.

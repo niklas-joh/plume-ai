@@ -35,7 +35,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Accepts the gate every call passes through; one is built from the registry when omitted.
-	 * @since NEXT_VERSION Also accepts the plan applier, used when the site's permission list lets the assistant apply a change itself; built from the registry when omitted.
+	 * @since 2.5.0 Also accepts the plan applier, used when the site's permission list lets the assistant apply a change itself; built from the registry when omitted.
 	 * @param ToolRegistry     $registry The tool registry instance.
 	 * @param ToolGate|null    $gate     Gate that decides whether a call may run.
 	 * @param PlanApplier|null $applier  Applies a plan when the permission list allows it.
@@ -58,7 +58,7 @@ class ToolExecutor {
 	 *
 	 * @since 2.3.0 Accepts `$surface`.
 	 * @since 2.4.0 Calls are checked by ToolGate before they run.
-	 * @since NEXT_VERSION The tool runs through its ability.
+	 * @since 2.5.0 The tool runs through its ability.
 	 * @param string $tool_name  Registered tool name.
 	 * @param array  $args       Arguments from the AI provider.
 	 * @param int    $user_id    WordPress user ID performing the call.
@@ -99,7 +99,7 @@ class ToolExecutor {
 	 * permission and the input by then, and execute() has run the gate for chat calls.
 	 * Do not call it from anywhere else: it would skip every check.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $tool_name Tool name.
 	 * @param array<string,mixed> $args      Cleaned arguments.
 	 * @param int                 $user_id   WordPress user the call runs as.
@@ -364,7 +364,7 @@ class ToolExecutor {
 	 * One sequence shared by plan_post() and stage_prose_post(), so the two cannot drift.
 	 * The status is a placeholder: each caller sets the one it is entitled to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $args    Tool arguments: title, post_type, content and outline.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array ['error' => string], or the plan data (plan_type, title, outline, content, post_type, post_status).
@@ -411,7 +411,7 @@ class ToolExecutor {
 	 * call. It persists the plan and never reaches the permission list auto apply, because the plan
 	 * comes from a guess about the reply, not from a deliberate tool call. The status is always draft.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $title     Post title.
 	 * @param string $markdown  Post body as Markdown.
 	 * @param string $post_type Post type the user asked for.
@@ -448,7 +448,7 @@ class ToolExecutor {
 	 * output budget with the short fields, but that saved only about 150 words, and the limit that
 	 * matters is the cap on the whole reply, which is the same either way (#1403).
 	 *
-	 * @since NEXT_VERSION Carries the new body itself; the staged draft and the second call are gone.
+	 * @since 2.5.0 Carries the new body itself; the staged draft and the second call are gone.
 	 * @since 1.12.0 Removed new_content; staged a draft instead of the final plan.
 	 * @since 1.0.0
 	 * @param array $args    Tool arguments from the AI provider.
@@ -470,7 +470,7 @@ class ToolExecutor {
 	 * Reached by background runs and other software through the ability. Chat edits use
 	 * plan_update, which carries the body itself. The summary shown on the card is optional here.
 	 *
-	 * @since NEXT_VERSION Stands alone; it no longer completes a staged plan_update.
+	 * @since 2.5.0 Stands alone; it no longer completes a staged plan_update.
 	 * @since 1.12.0
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
@@ -490,7 +490,7 @@ class ToolExecutor {
 	 *
 	 * One sequence shared by plan_update() and submit_post_content(), so the two cannot drift.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $args             Tool arguments: post_id, changes, content, and optionally new_title, status and meta_fields.
 	 * @param int   $user_id          WordPress user ID performing the call.
 	 * @param bool  $changes_required Whether a description of the changes must be given.
@@ -644,7 +644,7 @@ class ToolExecutor {
 	 * without asking, the plan is applied at once and the result has status 'applied'.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Applies the plan itself when the permission list allows it.
+	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
 	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval', or the applied change with 'status' => 'applied'.
@@ -686,7 +686,7 @@ class ToolExecutor {
 	 * Holds no reference to the permission list or the applier, so a caller that uses it
 	 * cannot reach auto apply.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
 	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval'.
@@ -707,7 +707,7 @@ class ToolExecutor {
 	 *
 	 * The tool stays available for drafts, so this is checked per call, on the status the model asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $status Status the plan would leave the post in, or '' when unchanged.
 	 * @return array|null ['error' => string] to hand back to the model, or null when the status is fine.
 	 */
@@ -721,7 +721,7 @@ class ToolExecutor {
 	/**
 	 * The applier that turns a plan into a change, built on first use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return PlanApplier
 	 */
 	private function plan_applier(): PlanApplier {
@@ -736,7 +736,7 @@ class ToolExecutor {
 	 * once from the create and update modes, and the answer for SEO details is already known
 	 * to be "ask" when this runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param object              $post     Post the details are for (a WP_Post).
 	 * @param array<string,mixed> $seo_data Result of SeoModule::generate_for_post().
 	 * @param int                 $user_id  WordPress user ID who owns the plan.
@@ -773,7 +773,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$surface`; returns an error while the SEO module is disabled.
-	 * @since NEXT_VERSION Stages the metadata for approval instead of applying it when the site's permission list says to ask.
+	 * @since 2.5.0 Stages the metadata for approval instead of applying it when the site's permission list says to ask.
 	 * @since 2.4.0 Accepts the `describe_image` argument; the result adds `skipped`
 	 *                     (fields not saved, with a reason code) and `alt_text_source`. No longer
 	 *                     adds the token count to the local credit counter.

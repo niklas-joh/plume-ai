@@ -366,7 +366,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	 * called, so a tool-less request never carries it. The Worker decides whether to pass it on
 	 * (switch and model allow-list), and an older Worker ignores the field.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array<string, string>
 	 */

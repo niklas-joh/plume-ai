@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * have read text written by other people, only through a sanitiser. The text of the current post
  * is included only for a person who may edit that post now, whoever the run was for.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ProposalPresenter {
 
 	/**
 	 * Build the presenter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param ProposalApplier $applier Says whether a proposal can be applied.
 	 */
 	public function __construct( private ProposalApplier $applier = new ProposalApplier() ) {}
@@ -37,7 +37,7 @@ final class ProposalPresenter {
 	/**
 	 * One proposal as the screen reads it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @param int                 $viewer   The person looking at it.
 	 * @param bool                $detail   Include the preview, which carries the full text.
@@ -95,7 +95,7 @@ final class ProposalPresenter {
 	 * True for a run that read text written by other people, for anything that makes a post public and
 	 * for a change to a post that is already live. Bulk approval skips these.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed>      $proposal A proposal as RunStore::proposal() returns it.
 	 * @param array<string,mixed>|null $plan     Its plan, or null when it has none.
 	 * @return bool
@@ -114,7 +114,7 @@ final class ProposalPresenter {
 	/**
 	 * The full text of what would change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed>      $proposal A proposal as RunStore::proposal() returns it.
 	 * @param array<string,mixed>|null $plan     Its plan.
 	 * @param int                      $viewer   The person looking at it.
@@ -155,7 +155,7 @@ final class ProposalPresenter {
 	/**
 	 * The meta fields a new post would get, as key and value pairs of text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $plan A create plan.
 	 * @return array<string,string>
 	 */
@@ -172,7 +172,7 @@ final class ProposalPresenter {
 	/**
 	 * Whether a person holds the publish capability of the post type a dated proposal is for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @param int                 $viewer   The person.
 	 * @return bool
@@ -184,7 +184,7 @@ final class ProposalPresenter {
 	/**
 	 * What came of a decided proposal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @return array{postId: int, editUrl: string, message: string}
 	 */
@@ -200,7 +200,7 @@ final class ProposalPresenter {
 	/**
 	 * A word for the kind of change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @return string new_post, edit or other.
 	 */
@@ -215,7 +215,7 @@ final class ProposalPresenter {
 	/**
 	 * A skill's slug as a name a person can read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $slug Skill slug.
 	 * @return string
 	 */
@@ -226,7 +226,7 @@ final class ProposalPresenter {
 	/**
 	 * A stored UTC time as an ISO 8601 string the browser can read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $utc Time as the tables store it.
 	 * @return string
 	 */

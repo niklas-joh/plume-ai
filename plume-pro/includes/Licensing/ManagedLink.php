@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the allowance; this class only passes on the install and licence numbers, through the
  * free plugin, which is the only code that holds the site token.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ManagedLink {
 
@@ -38,21 +38,21 @@ final class ManagedLink {
 	/**
 	 * Transient that holds back the screen-load check for a day after one that reached the service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const TRANSIENT = 'plume_pro_link_done';
 
 	/**
 	 * Transient that holds back the screen-load check for an hour after a failure.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const FAILURE_TRANSIENT = 'plume_pro_link_failed';
 
 	/**
 	 * Option holding the last answer, for the Account page and support: a reason code, or 'linked'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const OPTION_STATUS = 'plume_pro_link_status';
 
@@ -66,7 +66,7 @@ final class ManagedLink {
 	/**
 	 * Hook the checks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -86,7 +86,7 @@ final class ManagedLink {
 	 * event or for any other user it just clears the holds, so the next administrator's visit
 	 * to a Plume screen checks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function on_licence_change(): void {
@@ -101,7 +101,7 @@ final class ManagedLink {
 	/**
 	 * Check once a day when an administrator loads a Plume admin screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param object|null $screen The screen being loaded (a WP_Screen).
 	 * @return void
 	 */
@@ -121,7 +121,7 @@ final class ManagedLink {
 	/**
 	 * Whether this request may talk to the service: an administrator in the dashboard.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	private static function may_run(): bool {
@@ -140,7 +140,7 @@ final class ManagedLink {
 	 * together. `PlumeScreenIdsTest` fails in both test suites when the registered menu
 	 * slugs stop matching.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $screen_id Screen id from WP_Screen::$id.
 	 * @return bool
 	 */
@@ -152,7 +152,7 @@ final class ManagedLink {
 	/**
 	 * The install and licence numbers from the SDK's site object.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $site The SDK's FS_Site, or null before the site is activated.
 	 * @return array{0: string, 1: string}|null Install id and licence id ('' when none), or null
 	 *         when the site has no usable install id.
@@ -182,7 +182,7 @@ final class ManagedLink {
 	 * cannot link licences (Plume Pro's compatibility notice already says to update it), or
 	 * when a check already ran in this request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{linked: bool, tier: string, reason: string}|WP_Error|null Null when there was nothing to do.
 	 */
 	public static function run(): array|WP_Error|null {
@@ -205,7 +205,7 @@ final class ManagedLink {
 	 * allowance (so a buyer whose licence Freemius has not shown yet is not stuck for a day), and a
 	 * day when the service is switched off, which only the owner can fix.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array{0: string, 1: string} $ids Install id and licence id.
 	 * @return array{linked: bool, tier: string, reason: string}|WP_Error
 	 */
@@ -240,7 +240,7 @@ final class ManagedLink {
 	/**
 	 * Make a code from the service or an error safe to store: lower-case key characters, 64 at most.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $code Raw code.
 	 * @return string The code, or 'unknown' when nothing usable is left.
 	 */

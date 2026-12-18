@@ -235,7 +235,7 @@ class SeoModule {
 	 * @since 2.3.0 Accepts $surface.
 	 * @since 2.4.0 Accepts $describe_image; returns alt_text_source and has_featured_image,
 	 *                     and tokens_used covers both calls when the image provider was asked.
-	 * @since NEXT_VERSION All four values are written in the resolved content language
+	 * @since 2.5.0 All four values are written in the resolved content language
 	 *                     (see ContentLanguage), on every path rather than the alt text alone.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
@@ -361,7 +361,7 @@ class SeoModule {
 	 * Build the SEO prompt with the given instruction for the alt_text key.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Accepts $language_sentence, so all four values are written in
+	 * @since 2.5.0 Accepts $language_sentence, so all four values are written in
 	 *                     the resolved language on every path, image or no image.
 	 * @param string $title             Post title.
 	 * @param string $excerpt           Current excerpt.
@@ -387,7 +387,7 @@ class SeoModule {
 	 * The alt text instructions shared by both ways of sending the image.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the finished language sentence instead of a locale code.
+	 * @since 2.5.0 Takes the finished language sentence instead of a locale code.
 	 * @param string $title    Post title to name for context, or '' when the prompt already has it.
 	 * @param string $sentence Sentence naming the language to write in, or '' to say nothing.
 	 * @return string

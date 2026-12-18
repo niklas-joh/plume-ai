@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.4.0
+Stable tag: 2.5.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -104,8 +104,8 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
-= NEXT_VERSION =
-Release Date: NEXT_DATE
+= 2.5.0 =
+Release Date: Dec 18th, 2026
 
 * **Chat**: *New*: Give every post a final read before it goes live: see it in full beside the chat, then adjust the title, text or publish date right there.
 * **Chat**: *New*: Pick how Plume handles SEO: tell it to ask before it writes titles and descriptions, then read and edit each one on a card before it goes live.

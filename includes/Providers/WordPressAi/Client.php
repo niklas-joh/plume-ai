@@ -89,7 +89,7 @@ final class Client {
 	 * so one answer cannot stand in for the other. It may cost a request to the provider, so the
 	 * factory keeps the answer, and `generate_text()` asks again before any paid call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function is_text_available(): bool {
@@ -118,7 +118,7 @@ final class Client {
 	 * request fails first. Callers keep the answer (see `Connectors`) and never ask from a
 	 * cron or a front-end request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $connector_id Core's connector id, such as 'openai'.
 	 * @return bool
 	 */
@@ -228,7 +228,7 @@ final class Client {
 	 * The model is a preference, not a pin (see `generate_image()`), and an empty `$system`,
 	 * `$model` or a non-positive `$timeout` is left to core.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $prompt      The user prompt.
 	 * @param string $system      System instruction, or ''.
 	 * @param float  $temperature Sampling temperature.
@@ -310,7 +310,7 @@ final class Client {
 	 * written for a developer and able to carry a model id, a URL or prompt text.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the kind of request, so a text failure does not talk about images.
+	 * @since 2.5.0 Takes the kind of request, so a text failure does not talk about images.
 	 * @param \WP_Error $error The error core returned.
 	 * @param string    $kind  'image' or 'text'.
 	 * @return ProviderException

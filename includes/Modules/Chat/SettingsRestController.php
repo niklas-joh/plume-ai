@@ -122,7 +122,7 @@ class SettingsRestController {
 	 * writes one option (the answers, kept for a minute and not autoloaded), takes no
 	 * arguments and returns booleans and an enum only, never a key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -324,7 +324,7 @@ class SettingsRestController {
 	/**
 	 * The permission list as rows for the Settings screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<int,array{action:string,label:string,description:string,mode:string}>
 	 */
 	private function tool_permission_rows(): array {
@@ -372,7 +372,7 @@ class SettingsRestController {
 	/**
 	 * Factory method for Connectors, overridable in tests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return Connectors
 	 */
 	protected function make_connectors(): Connectors {

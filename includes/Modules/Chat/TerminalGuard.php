@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and the plain PHP verifier runs the same derivation as the controller. It never calls a
  * model and never touches WordPress; the controller carries out the action it returns.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class TerminalGuard {
 
@@ -31,21 +31,21 @@ final class TerminalGuard {
 	/**
 	 * Tools that count as the model having tried to stage a plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const PLAN_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
 	 * Longest remainder, in characters, after which a reply counts as claim only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const CLAIM_ONLY_MAX = 40;
 
 	/**
 	 * Build the facts the decision reads from the values the tool loop already holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string   $status             A TurnResult status constant.
 	 * @param string   $text               The final reply text.
 	 * @param string   $intent             'create', 'update' or '' from PlanGuard::intent().
@@ -87,7 +87,7 @@ final class TerminalGuard {
 	/**
 	 * Decide what to do with a finished turn. The first matching row wins.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array{status: string, text: string, intent: string, plan_tool_called: bool, plan_staged: bool, live_pending_plan: bool, create_offered: bool, update_offered: bool, post_type_hint: string} $facts From facts().
 	 * @return array{action: string, text: string} One of the action constants, and the reply text to use.
 	 */

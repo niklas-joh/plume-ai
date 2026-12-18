@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * expires and prunes them, deletes them with a deleted user, and RunPrivacy exports and erases
  * them; both go through the methods at the end of this class.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 class RunStore {
 
@@ -45,56 +45,56 @@ class RunStore {
 	/**
 	 * Waiting for a person to decide.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_WAITING = 'waiting';
 
 	/**
 	 * Claimed by someone, being applied right now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_APPROVED = 'approved';
 
 	/**
 	 * Approved and made.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_APPLIED = 'applied';
 
 	/**
 	 * Turned down by a person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_REJECTED = 'rejected';
 
 	/**
 	 * Nobody decided in time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_EXPIRED = 'expired';
 
 	/**
 	 * Approved, but could not be made.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_FAILED = 'failed';
 
 	/**
 	 * Statuses of a proposal nobody needs to decide any more.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const PROPOSAL_DECIDED = [ 'applied', 'rejected', 'expired', 'failed' ];
 
 	/**
 	 * Statuses of a run that has stopped for good (nothing resumes a paused one).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const RUN_ENDED = [ 'done', 'failed', 'cancelled', 'stopped', 'paused' ];
 
@@ -102,28 +102,28 @@ class RunStore {
 	 * Option set once the engine has stored a run, so the menu and the housekeeping job know it is in use.
 	 * Autoloaded: it is one character and read on every admin page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const USED_OPTION = 'plume_inbox_used';
 
 	/**
 	 * Most characters of text a proposal may carry, so the person approves what they were shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_PROPOSAL_CHARS = 200000;
 
 	/**
 	 * Most applied proposals returned for a page of runs, so the result set stays bounded.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_APPLIED_LINKS = 200;
 
 	/**
 	 * Add a queued run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $skill        Skill slug.
 	 * @param int    $user_id      The user the run acts as.
 	 * @param int    $budget       Most credits the run may spend.
@@ -158,7 +158,7 @@ class RunStore {
 	/**
 	 * One run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id Run id.
 	 * @return array{id:int,skill:string,trigger_type:string,trigger_ref:string,user_id:int,status:string,tainted:bool,budget:int,spent:int,steps:int,state:array<string,mixed>,error_code:string,summary:string}|null
 	 */
@@ -193,7 +193,7 @@ class RunStore {
 	 * The first claim also records when the run started. Later steps keep that time, so Activity can say
 	 * when a run began rather than when it was created.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id Run id.
 	 * @return bool Whether this caller now holds the run.
 	 */
@@ -215,7 +215,7 @@ class RunStore {
 	/**
 	 * Change columns of a run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int                 $id          Run id.
 	 * @param array<string,mixed> $fields      Column values: ints and strings only. `state` may be an array.
 	 * @param string|null         $only_if_now Change the row only while it has this status, so a run that was
@@ -242,7 +242,7 @@ class RunStore {
 	/**
 	 * End a run, unless it has ended already.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id Run id.
 	 * @return bool Whether the run was live and is now cancelled.
 	 */
@@ -266,7 +266,7 @@ class RunStore {
 	/**
 	 * Record a change a run wants to make. It stays waiting until a person decides.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int                 $run_id  Run id.
 	 * @param string              $tool    Tool name, as the gate knows it.
 	 * @param array<string,mixed> $args    Arguments the gate has cleaned. May hold personal data and text written
@@ -307,7 +307,7 @@ class RunStore {
 	/**
 	 * The proposals of a run, oldest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @return array<int,array<string,mixed>> Rows as proposal() returns them.
 	 */
@@ -321,7 +321,7 @@ class RunStore {
 	/**
 	 * One proposal with the facts of its run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id Proposal id.
 	 * @return array<string,mixed>|null See proposal_from_row(); null when it does not exist.
 	 */
@@ -334,7 +334,7 @@ class RunStore {
 	/**
 	 * Proposals for the review screen, newest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
 	 * @param bool     $waiting  True for the proposals waiting for a decision, false for the ones already decided.
 	 * @param int      $page     Page, from 1.
@@ -366,7 +366,7 @@ class RunStore {
 	 * Waiting and being applied, over the same runs as proposals_for_review(), so the menu badge and the
 	 * inbox total cannot drift apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
 	 * @return int
 	 */
@@ -385,7 +385,7 @@ class RunStore {
 	 *  - history: any status in RUN_ENDED.
 	 * A status outside the known ones is in no tab. Never selects `state`, which can be large.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string   $view     upcoming, running or history. Anything else finds nothing.
 	 * @param int|null $owner_id Only runs acting as this user, or null for every run.
 	 * @param int      $page     Page, from 1.
@@ -449,7 +449,7 @@ class RunStore {
 	/**
 	 * What became of the proposals of some runs: how many are in each status, and why some failed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
 	 * @return array<int,array{counts: array<string,int>, codes: string[]}> By run id; a run with no proposals has no entry.
 	 */
@@ -485,7 +485,7 @@ class RunStore {
 	 *
 	 * At most 200 rows in all, oldest first, so a page of runs can never read an unbounded result.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
 	 * @return array<int,array{id:int,run_id:int,summary:string,result:array<string,mixed>}>
 	 */
@@ -515,7 +515,7 @@ class RunStore {
 	 * Take a waiting proposal to apply it. Only one caller can win, and only while its run has not been
 	 * cancelled or failed, so a step that was still running when the run was cancelled cannot get a change applied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id          Proposal id.
 	 * @param int $approver_id The user applying it.
 	 * @return bool Whether this caller now holds the proposal.
@@ -542,7 +542,7 @@ class RunStore {
 	/**
 	 * Record the outcome of a claimed proposal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int                 $id         Proposal id.
 	 * @param string              $status     PROPOSAL_APPLIED or PROPOSAL_FAILED.
 	 * @param string              $error_code Why it failed, or ''.
@@ -562,7 +562,7 @@ class RunStore {
 	 * Give a claimed proposal back, because applying it was refused before anything was written. Another
 	 * approver can then still decide it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int                 $id         Proposal id.
 	 * @param string              $error_code Why it was refused.
 	 * @param array<string,mixed> $result     `message`.
@@ -590,7 +590,7 @@ class RunStore {
 	 * The caller reads the context and writes it back whole, so two writers at once leave the last one,
 	 * which is fine for the one key a scheduled post keeps there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int                 $id      Proposal id.
 	 * @param array<string,mixed> $context The whole new context.
 	 * @return bool Whether the proposal was still waiting and was changed.
@@ -603,7 +603,7 @@ class RunStore {
 	/**
 	 * Reject a waiting proposal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $id         Proposal id.
 	 * @param int $decider_id The user rejecting it.
 	 * @return bool Whether it was waiting and is now rejected.
@@ -623,7 +623,7 @@ class RunStore {
 	 * A claim older than the cut-off was interrupted (a timeout, a fatal error). It becomes `failed`, never
 	 * `waiting`, because the change may already have been made and applying it twice would duplicate a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $expire_before    Waiting proposals created before this UTC time expire.
 	 * @param string $interrupt_before Claims taken before this UTC time are failed.
 	 * @return int Rows changed.
@@ -647,7 +647,7 @@ class RunStore {
 	 * and has no proposal that is waiting, being applied or decided since then, together with its proposals. Proposals with no
 	 * run are swept too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $before UTC time.
 	 * @param int    $limit  Most rows of each kind in this batch.
 	 * @return int Rows deleted, so the caller can run another batch while it equals a full batch.
@@ -684,7 +684,7 @@ class RunStore {
 	/**
 	 * Ids of the runs a user has that are not over yet, so they can be cancelled before the user goes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id User id.
 	 * @return int[]
 	 */
@@ -696,7 +696,7 @@ class RunStore {
 	/**
 	 * Delete every run a user had, with their proposals, and forget that the user decided anything.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id User id.
 	 * @return int Runs deleted.
 	 */
@@ -716,7 +716,7 @@ class RunStore {
 	 * inside a longer one (`bob@x.com` in `rbob@x.com`) also matches. Over-deleting is the safe side for an erase
 	 * request, and a post-filter would break the paging, so it is left as it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $user_id User id, or 0 when no account has that email.
 	 * @param string $email   Email address.
 	 * @param int    $limit   Most ids.
@@ -748,7 +748,7 @@ class RunStore {
 	/**
 	 * What the data export lists for some runs: no run state and no proposal text beyond the summary.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
 	 * @return array<int,array{id:int,user_id:int,skill:string,status:string,spent:int,created_at:string,summary:string,proposals:array<int,array{summary:string,status:string,created_at:string}>}>
 	 */
@@ -788,7 +788,7 @@ class RunStore {
 	/**
 	 * Forget who decided proposals, for a person who asked to be erased.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id User id.
 	 * @return void
 	 */
@@ -799,7 +799,7 @@ class RunStore {
 	/**
 	 * Delete runs and their proposals, whatever state they are in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
 	 * @return int Runs deleted.
 	 */
@@ -810,7 +810,7 @@ class RunStore {
 	/**
 	 * Whether the engine has ever stored a run, so the menu and the housekeeping job know it is in use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public function in_use(): bool {
@@ -820,7 +820,7 @@ class RunStore {
 	/**
 	 * The current time as the tables store it, in UTC.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public function now(): string {
@@ -830,7 +830,7 @@ class RunStore {
 	/**
 	 * Remember that the engine has been used. Autoloaded, one character.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	private function mark_used(): void {
@@ -841,7 +841,7 @@ class RunStore {
 	/**
 	 * The WHERE of the review list, already prepared, so the list and the count read the same rows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param bool     $waiting  True for the proposals waiting for a decision, false for the ones already decided.
 	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
 	 * @return string Uses the aliases `p` (proposals) and `r` (runs).
@@ -860,7 +860,7 @@ class RunStore {
 	/**
 	 * Ids as a comma separated list that is safe in SQL, or '' for none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int[] $ids Ids.
 	 * @return string
 	 */
@@ -871,7 +871,7 @@ class RunStore {
 	/**
 	 * Turn a proposal row into the shape the rest of the plugin reads.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $row Row, with the run columns when it was joined.
 	 * @return array<string,mixed>
 	 */
@@ -904,7 +904,7 @@ class RunStore {
 	/**
 	 * Change columns of a proposal, only while it has a status.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int                 $id          Proposal id.
 	 * @param array<string,mixed> $fields      Column values.
 	 * @param string              $only_if_now Status it must have.
@@ -924,7 +924,7 @@ class RunStore {
 	/**
 	 * Change columns of every row of a table that matches.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $table  Logical table name.
 	 * @param array<string,mixed> $fields Column values.
 	 * @param array<string,mixed> $where  Column values the row must have.
@@ -939,7 +939,7 @@ class RunStore {
 	/**
 	 * Read a column of ids.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $sql A prepared SELECT of one id column.
 	 * @return int[]
 	 */
@@ -951,7 +951,7 @@ class RunStore {
 	/**
 	 * Delete rows by id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $table Full table name.
 	 * @param int[]  $ids   Ids.
 	 * @return int Rows deleted.
@@ -968,7 +968,7 @@ class RunStore {
 	/**
 	 * Delete runs with their proposals.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
 	 * @return int Rows deleted.
 	 */
@@ -985,7 +985,7 @@ class RunStore {
 	/**
 	 * `%s, %s, ...` for a list of strings, already prepared.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string[] $values Values.
 	 * @param \wpdb    $wpdb   Database.
 	 * @return string

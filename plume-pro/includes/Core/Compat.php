@@ -38,7 +38,7 @@ final class Compat {
 	 * Kept as a string for the same reason as LOADED_HOOK: this file loads before Plume AI's
 	 * autoloader exists, and Plume AI may not be active at all.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const LICENCE_ACCOUNT_URL_HOOK = 'plume_licence_account_url';
 

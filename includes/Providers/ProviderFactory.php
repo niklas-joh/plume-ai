@@ -69,7 +69,7 @@ class ProviderFactory {
 	/**
 	 * How long the text availability answer is kept, in seconds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	private const AI_CLIENT_TEXT_TTL = 5 * MINUTE_IN_SECONDS;
@@ -81,7 +81,7 @@ class ProviderFactory {
 	 * screen never does. One day keeps the home screen right for someone who writes every day, and
 	 * it bounds how long a disconnected provider can still read as free (see text_route()).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	private const AI_CLIENT_TEXT_DISPLAY_TTL = DAY_IN_SECONDS;
@@ -93,7 +93,7 @@ class ProviderFactory {
 	 * `_transient_plume_*` rows, and that file is on the Merge Gate's sensitive list, so a new
 	 * transient would make this change T2. Written without autoload.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const AI_CLIENT_TEXT_OPTION = 'plume_wp_ai_text_available';
@@ -104,7 +104,7 @@ class ProviderFactory {
 	 * value, `native` by convention, keeps text on Plume's own providers. There is no screen for
 	 * it: it is the kill switch, set with `wp option update plume_text_route native`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const TEXT_ROUTE_OPTION = 'plume_text_route';
@@ -185,7 +185,7 @@ class ProviderFactory {
 	 *
 	 * @since 1.0.0
 	 * @since 2.1.0 Resolves a managed-disabled default at runtime.
-	 * @since NEXT_VERSION Can return the WordPress AI Client provider (see use_ai_client_for_text()).
+	 * @since 2.5.0 Can return the WordPress AI Client provider (see use_ai_client_for_text()).
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'provider_key_missing' when the site has its own
 	 *                           key for some provider but none for the stored default,
@@ -244,7 +244,7 @@ class ProviderFactory {
 	 *
 	 * Chat never asks: it uses `make()`, which cannot return the AI Client provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $requested Requested provider slug, never empty.
 	 * @return bool
 	 */
@@ -259,7 +259,7 @@ class ProviderFactory {
 	 * Steps 1 to 4 of `use_ai_client_for_text()`, kept in one place so the screens that tell the
 	 * person what a request costs (`text_route()`) and the request itself cannot drift apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $requested Requested provider slug, never empty.
 	 * @return bool
 	 */
@@ -295,7 +295,7 @@ class ProviderFactory {
 	 * sends that request to the managed service. Only the wording and the low credits hint lag. The
 	 * credit limit and the real route are decided per request and are not affected.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $slug Provider slug, never empty.
 	 * @param string $tier Site tier slug.
 	 * @return string 'connected', 'managed' or 'own'.
@@ -313,7 +313,7 @@ class ProviderFactory {
 	 *
 	 * Reads the option only. Never writes it and never asks core.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	private function text_answer_is_recent_yes(): bool {
@@ -327,7 +327,7 @@ class ProviderFactory {
 	 * option shape (`is_array` + `isset(at, ok)` + `is_int(at)` + `at <= now`), differing
 	 * only in the TTL constant used. This helper keeps the two readers in step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $ttl Maximum age in seconds for the answer to be accepted.
 	 * @return bool|null The `ok` value when the answer is valid and within $ttl, or null otherwise.
 	 */
@@ -354,7 +354,7 @@ class ProviderFactory {
 	 * to `text_route()`. Collapses the repeated slug-read + normalise dance in
 	 * `HomeSignals::writes_through_connected_provider()` and `CreditStatus::is_metered()`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $tier Site tier slug.
 	 * @return string 'connected', 'managed' or 'own'.
 	 */
@@ -463,7 +463,7 @@ class ProviderFactory {
 	 * routing rows that need it, without a constructor change.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Answers for `'text'` too.
+	 * @since 2.5.0 Answers for `'text'` too.
 	 * @param string $capability Capability to test: 'image' or 'text'.
 	 * @return bool
 	 */
@@ -497,7 +497,7 @@ class ProviderFactory {
 	 * everyone is sent the native route for up to five minutes. That fails closed, and
 	 * `Client::generate_text()` asks again before any paid call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	private function text_available_cached(): bool {
@@ -555,7 +555,7 @@ class ProviderFactory {
 	/**
 	 * Ask core, uncached, whether the AI Client can write text. See `probe_ai_client_image()`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	protected function probe_ai_client_text(): bool {
@@ -584,7 +584,7 @@ class ProviderFactory {
 	 * convenience.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the capability.
+	 * @since 2.5.0 Takes the capability.
 	 * @param string $capability 'image' or 'text'.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' while the AI Client

@@ -20,28 +20,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * owner typed into Voice, then the site locale. One copy of that order, used by
  * every caller, so no surface can drift from the others.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ContentLanguage {
 
 	/**
 	 * Filter name for a per-post language override on every feature.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const FILTER = 'plume_content_locale';
 
 	/**
 	 * Longest filter return that may reach a prompt, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const MAX_LENGTH = 100;
 
 	/**
 	 * Which language this piece of generated text should be written in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $post_id        Post the text is for; 0 when there is none.
 	 * @param string $feature        `seo` makes the SEO-only filter fire first; nothing else reads it.
 	 * @param string $voice_language The language this caller's owner has chosen, from the Voice
@@ -74,7 +74,7 @@ final class ContentLanguage {
 	/**
 	 * The locale after both filters have had their say.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $post_id     Post the text is for; 0 when there is none.
 	 * @param string $feature     Calling feature; `seo` fires the SEO-only filter first.
 	 * @param string $site_locale Locale to start from, that is get_locale().
@@ -98,7 +98,7 @@ final class ContentLanguage {
 			 * AI Client path, where no image is ever sent.
 			 *
 			 * @since 2.4.0
-			 * @since NEXT_VERSION The return value is sanitised and capped, a language
+			 * @since 2.5.0 The return value is sanitised and capped, a language
 			 *                     name rather than the locale code reaches the prompt,
 			 *                     a return equal to get_locale() loses to a Voice
 			 *                     language, and the filter fires on paths that send no image.
@@ -120,7 +120,7 @@ final class ContentLanguage {
 		 * The return value is sanitised with sanitize_text_field() and cut to 100
 		 * characters before it can reach a prompt.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 *
 		 * @param string $locale  Locale code, by default get_locale().
 		 * @param int    $post_id Post the text is for; 0 when there is none.
@@ -138,7 +138,7 @@ final class ContentLanguage {
 	 * Public so a caller that has to skip the resolver, such as VoiceInjector when a
 	 * filter callback throws, can still hold the same guarantee.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $value Value to clean.
 	 * @return string Cleaned value, which may be empty.
 	 */
@@ -149,7 +149,7 @@ final class ContentLanguage {
 	/**
 	 * Clean a filter's return value, keeping a locale there whatever it gave back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $value    Whatever the filter gave back.
 	 * @param string $fallback Value to use when nothing is left, that is the site locale.
 	 * @return string
@@ -166,7 +166,7 @@ final class ContentLanguage {
 	 * `de-DE` on a `de_DE` site is the same language written another way, so it is
 	 * not an override. A value that is not a locale at all can only match itself.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $a First code.
 	 * @param string $b Second code.
 	 * @return bool
@@ -178,7 +178,7 @@ final class ContentLanguage {
 	/**
 	 * A locale code reduced to the form two spellings of it share.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $value Locale code, or something a filter returned instead.
 	 * @return string
 	 */

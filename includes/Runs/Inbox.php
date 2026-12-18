@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Who may see a proposal, and whether the inbox is on or worth listing.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class Inbox {
 
@@ -26,14 +26,14 @@ final class Inbox {
 	 * With it off there is no menu entry and no route answers. Retention and the privacy tools stay
 	 * on, because they protect data, and so do the proposals already stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
 		/**
 		 * Switch the review inbox off. It is on by default and nothing needs to turn it on.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param bool $enabled Whether the inbox is on. Default true.
 		 */
 		return false !== \apply_filters( 'plume_review_inbox_enabled', true );
@@ -46,7 +46,7 @@ final class Inbox {
 	 * reachable. A skill that can run but has not run yet is listed for an administrator only, who is the one
 	 * who can switch it on, so an editor does not get an empty screen on a site that never opts in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function listed(): bool {
@@ -60,7 +60,7 @@ final class Inbox {
 	/**
 	 * Whether a person may see, approve or reject a proposal: it is one of their runs, or they manage the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @param int                 $user_id  The person.
 	 * @return bool
@@ -77,7 +77,7 @@ final class Inbox {
 	 * `edit_posts` is refused. It does not ask for the skill's own capability: stopping only reduces
 	 * activity, and an administrator must be able to stop a run of a skill they could not start.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $run     A run with at least its `user_id`.
 	 * @param int                 $user_id The person.
 	 * @return bool
@@ -90,7 +90,7 @@ final class Inbox {
 	/**
 	 * How many changes wait for a person to decide, for the badge on the menu.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id The person.
 	 * @return int
 	 */
@@ -101,7 +101,7 @@ final class Inbox {
 	/**
 	 * Which runs a person's list covers: their own, or null (all) for someone who manages the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id The person.
 	 * @return int|null
 	 */

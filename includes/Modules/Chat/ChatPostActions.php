@@ -79,7 +79,7 @@ final class ChatPostActions {
 	 * which every response goes through.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Maps an applied plan to post_created or post_updated.
+	 * @since 2.5.0 Maps an applied plan to post_created or post_updated.
 	 * @param string              $tool   Tool name.
 	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
 	 * @return array{action:string,post_id:int}|null The action, or null when the call changed no post.

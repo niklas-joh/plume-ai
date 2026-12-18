@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Shared by the calendar ideas route and background drafting, so both see the site the same way.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class SiteCalendar {
 
@@ -29,7 +29,7 @@ final class SiteCalendar {
 	 * A draft with no date of its own sits in the drafts tray, not on a day, so it does not
 	 * count. Someone who may not edit others' posts sees only their own, as on the grid.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $user_id Current user.
 	 * @param string $from    First day of the window (`Y-m-d`).
 	 * @return string[]
@@ -70,7 +70,7 @@ final class SiteCalendar {
 	/**
 	 * Whether a draft or pending post has no date of its own: the rule the calendar's tray uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_Post $post Post from the query.
 	 * @return bool
 	 */
@@ -86,7 +86,7 @@ final class SiteCalendar {
 	/**
 	 * The site's busiest categories with their post counts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<int, array{name: string, count: int}>
 	 */
 	public static function categories(): array {
@@ -117,7 +117,7 @@ final class SiteCalendar {
 	/**
 	 * Titles of the latest published posts. Public content only, never drafts or private posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string[]
 	 */
 	public static function recent_titles(): array {

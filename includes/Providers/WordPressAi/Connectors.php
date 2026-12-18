@@ -35,7 +35,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * for an administrator's screen, never a cron or a front-end request. A person who has
  * just connected a provider can therefore see the old answer for up to a minute.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 class Connectors {
 
@@ -44,7 +44,7 @@ class Connectors {
 	 *
 	 * Ollama has no connector, so it is absent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var array<string,string>
 	 */
 	public const PROVIDERS = [
@@ -61,7 +61,7 @@ class Connectors {
 	 * sensitive list, so a transient would need an uninstall change for no benefit. Saved
 	 * with autoload off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const CACHE_OPTION = 'plume_wp_ai_connected';
@@ -73,7 +73,7 @@ class Connectors {
 	 * that a person back from the Connectors screen sees what they did. It is not a
 	 * promise that the answer is live.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	private const CACHE_TTL = 60;
@@ -82,7 +82,7 @@ class Connectors {
 	 * Inject the factory, whose `ai_client_present()` is the one test seam for "does this
 	 * site have the AI Client".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param ProviderFactory $factory Factory that knows whether the AI Client is there.
 	 */
 	public function __construct( private readonly ProviderFactory $factory ) {}
@@ -95,7 +95,7 @@ class Connectors {
 	 * else is asked. `url` is Core's Connectors screen, or '' for someone who cannot open it.
 	 * `source` is '' unless the provider is connected.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{present: bool, url: string, providers: array<string,array{connected: bool, source: string}>}
 	 */
 	public function data(): array {
@@ -131,7 +131,7 @@ class Connectors {
 	 * strictly and a malformed one is ignored, so nothing but a fresh, well-formed answer
 	 * is ever trusted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string,bool>
 	 */
 	private function connected(): array {
@@ -161,7 +161,7 @@ class Connectors {
 	/**
 	 * The stored answers, if they are well formed and still fresh.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $stored Whatever the option holds.
 	 * @param int   $now    Current Unix time.
 	 * @return array<string,bool>|null Null when there is nothing trustworthy to use.
@@ -193,7 +193,7 @@ class Connectors {
 	 * Its own method so the tests answer for core without defining a global function or
 	 * class that would outlive the test. Only `connected()` should call it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */
@@ -213,7 +213,7 @@ class Connectors {
 	 * `connectors` means "configured, and not from the server": a key saved on core's
 	 * Connectors screen, or a registry authenticated some other way.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $connector_id Core's connector id.
 	 * @return string 'env', 'constant' or 'connectors'.
 	 */
@@ -245,7 +245,7 @@ class Connectors {
 	 * Its own method so the tests can name the variable and constant without stubbing
 	 * `wp_get_connectors()`, whose Brain Monkey stub would outlive the test.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $connector_id Core's connector id.
 	 * @return array<mixed>
 	 */
@@ -263,7 +263,7 @@ class Connectors {
 	/**
 	 * Whether a name is a plain upper case identifier, safe to look up as it stands.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $name Candidate environment variable or constant name.
 	 * @return bool
 	 */

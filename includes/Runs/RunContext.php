@@ -39,7 +39,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * change within an API major. Everything else, including the constructor, `run_id()`, `user_id()`, `steps()`,
  * `is_tainted()` and `charged()`, belongs to the engine and is not promised.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RunContext {
 
@@ -81,7 +81,7 @@ final class RunContext {
 	/**
 	 * Build the context for one step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed>     $run      The run row, as RunStore::get() returns it.
 	 * @param RunStore                $store    Where the run and its proposals are kept.
 	 * @param ToolRegistry|null       $registry Tools. Built when omitted.
@@ -96,7 +96,7 @@ final class RunContext {
 	/**
 	 * The run id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public function run_id(): int {
@@ -106,7 +106,7 @@ final class RunContext {
 	/**
 	 * The user the run acts as.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public function user_id(): int {
@@ -116,7 +116,7 @@ final class RunContext {
 	/**
 	 * Steps already finished, so the first step sees 0.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public function steps(): int {
@@ -126,7 +126,7 @@ final class RunContext {
 	/**
 	 * What the last step kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string,mixed>
 	 */
 	public function state(): array {
@@ -136,7 +136,7 @@ final class RunContext {
 	/**
 	 * Report credits this step spent, for example the charge a provider call returned.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $credits Credits spent. Negative values are ignored.
 	 * @return int Credits left in the budget, never below 0. Stop when it reaches 0.
 	 */
@@ -148,7 +148,7 @@ final class RunContext {
 	/**
 	 * Credits left in the budget.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public function remaining(): int {
@@ -158,7 +158,7 @@ final class RunContext {
 	/**
 	 * Credits this step has reported. The engine adds them to the run's total.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public function charged(): int {
@@ -169,7 +169,7 @@ final class RunContext {
 	 * Mark the run as having read outside text. Call it for anything a tool does not already
 	 * declare, such as a competitor's page or a search result. It cannot be undone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public function taint(): void {
@@ -187,7 +187,7 @@ final class RunContext {
 	 * Capability 'background.drafting'. A day is taken when a post is on the calendar for it or a dated
 	 * proposal is waiting for a decision.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $max Most days to return, 1 to 7.
 	 * @return string[] Civil dates (`Y-m-d`), earliest first.
 	 */
@@ -203,7 +203,7 @@ final class RunContext {
 	 * credits it spent to the run. A failure the provider reports comes back as an `error`; call it only from a
 	 * step of the run it belongs to, otherwise it is refused.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string[] $days Civil dates (`Y-m-d`), at most seven.
 	 * @return array{ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string} Ideas, or an error code with a sentence for the person.
 	 */
@@ -219,7 +219,7 @@ final class RunContext {
 	 * left in the run. A failure the provider reports comes back as an `error`; call it only from a step of the
 	 * run it belongs to, otherwise it is refused.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $title Post title.
 	 * @param string $angle What the post should cover. Optional.
 	 * @return array{content?: string, unexpected_charge?: bool, error?: string, message?: string} The post, or an error code with a sentence for the person.
@@ -234,7 +234,7 @@ final class RunContext {
 	 *
 	 * Credits are counted against the run only when they came from Plume's allowance, as `charge()` is for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $result What BackgroundDrafting returned.
 	 * @return array<string,mixed>
 	 */
@@ -250,7 +250,7 @@ final class RunContext {
 	/**
 	 * Whether the run has read outside text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public function is_tainted(): bool {
@@ -260,7 +260,7 @@ final class RunContext {
 	/**
 	 * Call a tool as the run's user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $tool    Tool name, for example `get_post_content`.
 	 * @param array<string,mixed> $args    Arguments.
 	 * @param string              $summary For a write: one plain sentence saying what would change. The tool's label is used when empty.
@@ -315,7 +315,7 @@ final class RunContext {
 	/**
 	 * Why a date a step wants to give a new post cannot be saved, or null when it can.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $tool  Tool name.
 	 * @param array<string,mixed> $args  Arguments the gate has cleaned.
 	 * @param mixed               $raw   The `scheduled_for` the step gave.

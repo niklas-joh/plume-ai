@@ -30,63 +30,63 @@ use Plume\Voice\VoiceInjector;
  * Every result says which credits the call was charged and whether they came from Plume's allowance,
  * so the run context can report them.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class BackgroundDrafting {
 
 	/**
 	 * Days from today to the first day that may be proposed, so there is time to read it first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const DAYS_AHEAD = 2;
 
 	/**
 	 * Days looked at for a free one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const WINDOW_DAYS = 7;
 
 	/**
 	 * What the managed service charges for one generated post, in credits. Pinned to the Worker by a test.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const DRAFT_CREDITS = 10;
 
 	/**
 	 * Sampling temperature for a post, the same as the Generator uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const TEMPERATURE = 0.7;
 
 	/**
 	 * Most days one call to ideas() looks at.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const MAX_DAYS = 7;
 
 	/**
 	 * Longest title and angle sent, in characters, so a caller cannot make one request dear.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const MAX_TITLE_CHARS = 200;
 
 	/**
 	 * Longest angle sent, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const MAX_ANGLE_CHARS = 500;
 
 	/**
 	 * Inject the collaborators. Built when first needed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param BackgroundRoute|null $route Decides where text goes.
 	 * @param RunStore|null        $store Reads proposals waiting for a decision.
 	 */
@@ -100,7 +100,7 @@ final class BackgroundDrafting {
 	 *
 	 * A day is taken when a post is on the calendar for it or a dated proposal is waiting for a decision.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id The person the run acts as.
 	 * @param int $max     Most days to return. Clamped to 1 to 7.
 	 * @return string[] `Y-m-d`, earliest first.
@@ -116,7 +116,7 @@ final class BackgroundDrafting {
 	/**
 	 * One call to the text provider for post ideas, one per day given.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int      $user_id   The person the run acts as.
 	 * @param int      $run_id    The run asking. It must be the run whose step is executing.
 	 * @param string[] $days      Civil dates (`Y-m-d`) to fill.
@@ -180,7 +180,7 @@ final class BackgroundDrafting {
 	/**
 	 * Write one post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $user_id   The person the run acts as.
 	 * @param int    $run_id    The run asking. It must be the run whose step is executing.
 	 * @param string $title     Post title.
@@ -248,7 +248,7 @@ final class BackgroundDrafting {
 	/**
 	 * Days that a dated proposal is waiting on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id The person the run acts as.
 	 * @return string[]
 	 */
@@ -272,7 +272,7 @@ final class BackgroundDrafting {
 	 * A skill that keeps its context and calls it later, outside a step, would otherwise reach the ordinary route and
 	 * spend the person's own credits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id The run asking.
 	 * @return bool
 	 */
@@ -283,7 +283,7 @@ final class BackgroundDrafting {
 	/**
 	 * The refusal for a call made outside the run's own step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{error: string, message: string, credits: int, managed: bool}
 	 */
 	private function out_of_scope(): array {
@@ -293,7 +293,7 @@ final class BackgroundDrafting {
 	/**
 	 * A failure, worded for the person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $code    Stored error code.
 	 * @param int    $credits Credits charged before it failed.
 	 * @param bool   $managed Whether those credits came from Plume's allowance.
@@ -313,7 +313,7 @@ final class BackgroundDrafting {
 	/**
 	 * No usable route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $reason Sentence for the person.
 	 * @return array{error: string, message: string, credits: int, managed: bool}
 	 */
@@ -329,7 +329,7 @@ final class BackgroundDrafting {
 	/**
 	 * The route, built when first used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return BackgroundRoute
 	 */
 	private function route(): BackgroundRoute {
@@ -339,7 +339,7 @@ final class BackgroundDrafting {
 	/**
 	 * The store, built when first used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return RunStore
 	 */
 	private function store(): RunStore {

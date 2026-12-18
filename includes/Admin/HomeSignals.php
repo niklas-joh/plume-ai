@@ -29,14 +29,14 @@ use Plume\Voice\SiteVoice;
  * provider. How many posts lack SEO fields or a featured image comes from the content gaps
  * route the screen already reads. Ranking itself happens in the browser (homeMoves.js).
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class HomeSignals {
 
 	/**
 	 * Fewest recorded actions before a measured average is trusted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MIN_ACTIONS = 3;
 
@@ -46,7 +46,7 @@ final class HomeSignals {
 	 * On by default. Return false from the `plume_home_action_led` filter to bring back the
 	 * earlier layout (content briefing and directory).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function action_led(): bool {
@@ -56,7 +56,7 @@ final class HomeSignals {
 	/**
 	 * Signals for the current user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{canManage: bool, canAsk: bool, voiceSet: bool, posts: array{publish: int, draft: int, future: int, daysSincePublished: int|null}, meter: string, connected: bool, creditsLeft: int|null, resetAt: string, averages: array<string, float|null>, voiceUrl: string, proBox: array{upgradeUrl: string}|null}
 	 */
 	public static function data(): array {
@@ -87,7 +87,7 @@ final class HomeSignals {
 	 *
 	 * The same test the low credits banner uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string               $tier    The site's stored tier.
 	 * @param ProviderFactory|null $factory Factory to use; a new one is built when omitted.
 	 * @return string 'managed' or 'own'.
@@ -107,7 +107,7 @@ final class HomeSignals {
 	 * writing moves only. Reads the answer a real request last kept and never asks core, see
 	 * ProviderFactory::text_route().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string               $tier    The site's stored tier.
 	 * @param ProviderFactory|null $factory Factory to ask; a new one is built when omitted. Pass the
 	 *                                      one from data() to avoid building a second instance.
@@ -122,7 +122,7 @@ final class HomeSignals {
 	/**
 	 * Whether the site voice has any text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	private static function voice_is_set(): bool {
@@ -137,7 +137,7 @@ final class HomeSignals {
 	/**
 	 * Post counts and the age of the newest published post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{publish: int, draft: int, future: int, daysSincePublished: int|null}
 	 */
 	private static function posts(): array {
@@ -174,7 +174,7 @@ final class HomeSignals {
 	 * recorded actions is null, and the screen then says "uses credits" without a number
 	 * rather than guess one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array{months: list<array{features: array<string, array{credits: int, actions: int}>}>}|null $breakdown From UsageBreakdown::get_cached().
 	 * @return array<string, float|null> Feature => credits per action, for `seo`, `images` and `generator`.
 	 */
@@ -199,7 +199,7 @@ final class HomeSignals {
 	 * screen needs `manage_options`, and a paid site already has Pro. The tier is read from
 	 * the stored site option, with no request to the Worker.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param bool   $can_manage Whether the current user may manage options.
 	 * @param string $tier       The site's stored tier.
 	 * @return array{upgradeUrl: string}|null

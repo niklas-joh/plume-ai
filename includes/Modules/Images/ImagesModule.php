@@ -668,7 +668,7 @@ class ImagesModule {
 	 * prompt plus alt text for the image.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION The alt text is asked for in the resolved content language
+	 * @since 2.5.0 The alt text is asked for in the resolved content language
 	 *                     (see ContentLanguage); the image prompt stays in English.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {prompt, alt_text}, or an error body.

@@ -46,91 +46,91 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A post created from a proposal belongs to the person who approved it, as PostWriter sets it.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ProposalApplier {
 
 	/**
 	 * No such proposal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_NOT_FOUND = 'proposal_not_found';
 
 	/**
 	 * Already decided.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_NOT_WAITING = 'proposal_not_waiting';
 
 	/**
 	 * The run that made it was cancelled or failed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_RUN_ENDED = 'proposal_run_ended';
 
 	/**
 	 * This kind of proposal cannot be applied from the inbox.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_NOT_APPLICABLE = 'proposal_not_applicable';
 
 	/**
 	 * The post changed after the run read it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_STALE = 'proposal_stale';
 
 	/**
 	 * Publishing is switched off for this person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_PUBLISHING_OFF = 'proposal_publishing_off';
 
 	/**
 	 * The tool layer refused the change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_REFUSED = 'proposal_refused';
 
 	/**
 	 * Someone else decided it first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_ALREADY_TAKEN = 'proposal_already_taken';
 
 	/**
 	 * The date a post was proposed for has passed, or is too close to schedule.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_DATE_PASSED = 'proposal_date_passed';
 
 	/**
 	 * A date cannot be used: it does not exist on this site's clock, or it is too close or too far ahead to move a post to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_DATE_INVALID = 'proposal_date_invalid';
 
 	/**
 	 * The person may not publish or schedule this kind of post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE_FORBIDDEN = 'proposal_forbidden';
 
 	/**
 	 * Statuses a created post may be given.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const CREATE_STATUSES = [ 'draft', 'pending', 'publish' ];
@@ -138,7 +138,7 @@ final class ProposalApplier {
 	/**
 	 * Tools that can be applied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const APPLICABLE_TOOLS = [ 'plan_post', 'submit_post_content' ];
@@ -146,7 +146,7 @@ final class ProposalApplier {
 	/**
 	 * Build the applier.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunStore          $store    Where proposals are kept.
 	 * @param ToolRegistry|null $registry Tools. Built when omitted.
 	 * @param PlanApplier|null  $applier  Writes the change. Built when omitted.
@@ -156,7 +156,7 @@ final class ProposalApplier {
 	/**
 	 * What the server knows about a change when a run proposes it, saved beside the model's arguments.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $tool  Tool name.
 	 * @param array<string,mixed> $args  Arguments the gate has cleaned.
 	 * @param array<string,mixed> $given Facts the skill's step collected itself: `base_hash`, the version of the post when it read it,
@@ -193,7 +193,7 @@ final class ProposalApplier {
 	 * Runs every check apply() runs before it takes the proposal, so the screen can show the
 	 * reason beside a disabled button.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal    A proposal as RunStore::proposal() returns it.
 	 * @param int                 $approver_id The person who would apply it.
 	 * @return array{code: string, message: string}|null
@@ -254,7 +254,7 @@ final class ProposalApplier {
 	 *
 	 * One rule for the proposer's gate, the reschedule check and the calendar, so they cannot drift apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $args    Tool arguments. Only `post_type` is read, and it defaults to `post`.
 	 * @param int                 $user_id The person.
 	 * @return bool False for an unknown post type.
@@ -267,7 +267,7 @@ final class ProposalApplier {
 	/**
 	 * The local date and time a proposal is for, or '' when it has none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @return string `YYYY-MM-DDTHH:mm`.
 	 */
@@ -279,7 +279,7 @@ final class ProposalApplier {
 	 * How a proposal's date stands now: '' when it has none or is fine, `passed` when it is in the past or
 	 * closer than a post may be scheduled, `invalid` when the time does not exist on the site's clock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @param int|null            $now      Unix time to measure from; defaults to now.
 	 * @return string
@@ -302,7 +302,7 @@ final class ProposalApplier {
 	 * Only a new post that already carries a date can be moved here, and only to a time far enough ahead.
 	 * It changes nothing but the stored date, so approving still goes through apply().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int   $proposal_id Proposal id.
 	 * @param int   $user_id     The person moving it.
 	 * @param mixed $raw         Local date and time such as `2026-12-24T09:30`.
@@ -350,7 +350,7 @@ final class ProposalApplier {
 	/**
 	 * Apply a proposal as a person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int         $proposal_id   Proposal id.
 	 * @param int         $approver_id   The person applying it. The change is made as them.
 	 * @param string|null $expected_date The date the person was shown, for a scheduled post. When it is given and the stored date has changed since, nothing is applied, so nobody approves a date they did not see.
@@ -425,7 +425,7 @@ final class ProposalApplier {
 	 * Anything else a model put in the arguments is ignored, and the server's own values (the
 	 * plan type, the post's version) replace rather than merge.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @return array<string,mixed>|null Null when the proposal lacks what the change needs.
 	 */
@@ -480,7 +480,7 @@ final class ProposalApplier {
 	/**
 	 * Whether the date stored now differs from the one the person was shown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal      A proposal as RunStore::proposal() returns it.
 	 * @param string|null         $expected_date The date shown, or null when the caller did not say.
 	 * @return bool
@@ -492,7 +492,7 @@ final class ProposalApplier {
 	/**
 	 * The refusal for a date that moved after the person opened the change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{code: string, message: string}
 	 */
 	private function date_changed_refusal(): array {
@@ -502,7 +502,7 @@ final class ProposalApplier {
 	/**
 	 * A refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $code    Stable code.
 	 * @param string $message Plain sentence.
 	 * @return array{code: string, message: string}
@@ -517,7 +517,7 @@ final class ProposalApplier {
 	/**
 	 * A refusal in the shape apply() returns.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array{code: string, message: string} $refusal The refusal.
 	 * @return array{error: string, code: string}
 	 */
@@ -531,7 +531,7 @@ final class ProposalApplier {
 	/**
 	 * Tools, built on first use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return ToolRegistry
 	 */
 	private function registry(): ToolRegistry {
@@ -542,7 +542,7 @@ final class ProposalApplier {
 	/**
 	 * The applier, built on first use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return PlanApplier
 	 */
 	private function applier(): PlanApplier {

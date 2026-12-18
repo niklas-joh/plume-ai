@@ -125,7 +125,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * final 422, which `ProviderException::is_retryable()` does not accept, rather than being
 	 * quietly flattened into something the caller did not ask for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return CompletionResponse
 	 * @throws ProviderException When the request is not a one-shot text prompt, or the call fails.

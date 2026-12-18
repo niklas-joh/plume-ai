@@ -29,7 +29,7 @@ class PostWriter {
 	/**
 	 * Saves the post once the gates in this class have passed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var PostSaver
 	 */
 	private PostSaver $saver;

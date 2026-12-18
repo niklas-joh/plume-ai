@@ -80,7 +80,7 @@ final class StreamingCapability {
 	 * The client decides whether to ask (it knows the site's remembered verdict); the
 	 * server honours any explicit ask unless streaming is switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return bool
 	 */

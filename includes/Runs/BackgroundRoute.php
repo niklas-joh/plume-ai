@@ -34,14 +34,14 @@ use Plume\Tiers\TierManager;
  * Builds the provider the way a real request does, which can ask the WordPress AI Client whether it can
  * write text. So it belongs in a background step, never on a page load.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 class BackgroundRoute {
 
 	/**
 	 * Inject the collaborators. Built when first needed, so constructing the route costs nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param ProviderFactory|null  $factory  Builds the text provider.
 	 * @param ProviderSettings|null $settings Reads which providers have a key.
 	 */
@@ -53,7 +53,7 @@ class BackgroundRoute {
 	/**
 	 * Decide where text would go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{provider: ?ProviderInterface, managed: bool, skip: string} The provider and the route, or the sentence for a site that cannot do background text.
 	 */
 	public function resolve(): array {
@@ -94,7 +94,7 @@ class BackgroundRoute {
 	/**
 	 * The sentence for a site that has no provider background work can use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public static function no_provider_message(): string {
@@ -104,7 +104,7 @@ class BackgroundRoute {
 	/**
 	 * The sentence for a site that would use Plume's included service, when that cannot be used for background work.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public static function lane_unavailable_message(): string {
@@ -114,7 +114,7 @@ class BackgroundRoute {
 	/**
 	 * A route that cannot be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $reason The sentence for the person.
 	 * @return array{provider: null, managed: false, skip: string}
 	 */

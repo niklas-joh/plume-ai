@@ -26,49 +26,49 @@ if ( ! defined( 'ABSPATH' ) ) {
  * other's last change. That is accepted: the data is a convenience, and a lost pin or
  * count costs one click to redo.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class HomePrefs {
 
 	/**
 	 * User meta key. Starts with `plume_`, so uninstall.php already removes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const META = 'plume_home_prefs';
 
 	/**
 	 * Most entries kept in each list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_ITEMS = 40;
 
 	/**
 	 * How long a hidden next move stays hidden, in days. Mirrored in homeMoves.js.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const SNOOZE_DAYS = 14;
 
 	/**
 	 * How long a hide is remembered, in days. Longer than the snooze, then it is dropped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const KEEP_DAYS = 30;
 
 	/**
 	 * Largest use count kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const MAX_USES = 1000000;
 
 	/**
 	 * Register WordPress hooks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -78,7 +78,7 @@ final class HomePrefs {
 	/**
 	 * Register the meta so core's users route accepts it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register_meta(): void {
@@ -122,7 +122,7 @@ final class HomePrefs {
 	 * Core's users route has already checked `edit_user` for the request. This repeats
 	 * the check so the meta cannot be written by any other path for another user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param bool   $allowed   Whether the meta is already allowed (unused).
 	 * @param string $meta_key  Meta key (unused).
 	 * @param int    $object_id User the meta belongs to.
@@ -135,7 +135,7 @@ final class HomePrefs {
 	/**
 	 * The value for a person who has done nothing yet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{pinned: string[], uses: array<string, int>, dismissed: array<string, int>, setupHidden: bool, proDismissed: bool}
 	 */
 	public static function defaults(): array {
@@ -151,7 +151,7 @@ final class HomePrefs {
 	/**
 	 * The stored value for a user, always in the full shape.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id User id.
 	 * @return array{pinned: string[], uses: array<string, int>, dismissed: array<string, int>, setupHidden: bool, proDismissed: bool}
 	 */
@@ -165,7 +165,7 @@ final class HomePrefs {
 	 * Ids must look like Plume action ids, lists are capped, counts are bounded and a hide
 	 * older than the keep window is dropped, so nothing a client sends can grow the row.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $value Value from the REST request or the database.
 	 * @return array{pinned: string[], uses: array<string, int>, dismissed: array<string, int>, setupHidden: bool, proDismissed: bool}
 	 */
@@ -218,7 +218,7 @@ final class HomePrefs {
 	/**
 	 * Whether a string looks like an action or move id: lower case words joined by dashes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $id Candidate id.
 	 * @return bool
 	 */

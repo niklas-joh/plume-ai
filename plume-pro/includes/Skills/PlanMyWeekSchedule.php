@@ -26,35 +26,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Starting a run is only ever done for a person the site owner chose, never for one a request supplied.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PlanMyWeekSchedule {
 
 	/**
 	 * The cron event that starts a weekly run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const HOOK = 'plume_pro_plan_week';
 
 	/**
 	 * Day of the week the run starts on, as PHP counts it (0 is Sunday).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const WEEKDAY = 0;
 
 	/**
 	 * Hour of the day, on the site's clock, the run starts at.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const HOUR = 18;
 
 	/**
 	 * Seconds a scheduled run waits before its one retry, when another background task held the service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const RETRY_DELAY = 1800;
 
@@ -62,14 +62,14 @@ final class PlanMyWeekSchedule {
 	 * How long the "this run is a person's own" and "this run is the retry" flags stay valid, in seconds.
 	 * Long enough for the run to start, short enough that a flag a run never read cannot colour a later one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const FLAG_LIFETIME = 7200;
 
 	/**
 	 * Hook the event and the repair.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -80,7 +80,7 @@ final class PlanMyWeekSchedule {
 	/**
 	 * The next Sunday 18:00 on the site's clock that is after the given moment.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int|null $now Unix time to count from. Now when omitted.
 	 * @return int Unix time.
 	 */
@@ -100,7 +100,7 @@ final class PlanMyWeekSchedule {
 	/**
 	 * Put exactly one future event in place, when Plan my week is on. Otherwise remove it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function arm(): void {
@@ -114,7 +114,7 @@ final class PlanMyWeekSchedule {
 	/**
 	 * Remove every pending event.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function disarm(): void {
@@ -125,7 +125,7 @@ final class PlanMyWeekSchedule {
 	 * Repair the schedule: an event missing while Plan my week is on is put back, and one left behind
 	 * after it was switched off is removed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function heal(): void {
@@ -143,7 +143,7 @@ final class PlanMyWeekSchedule {
 	/**
 	 * The weekly event: arm the next one first, then start this week's run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function fire(): void {
@@ -158,7 +158,7 @@ final class PlanMyWeekSchedule {
 	 * everything the skill uses. A scheduled run also stands down while planning is paused. The licence is
 	 * checked by the run's first step, so a lapsed site sees why in Activity.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param bool     $manual  True when a person pressed the button, which ends a pause.
 	 * @param int|null $user_id The person the run acts as. The person who switched Plan my week on when omitted.
 	 *                          The caller chooses it and never takes it from a request.
@@ -197,7 +197,7 @@ final class PlanMyWeekSchedule {
 	/**
 	 * Ask for one more run, half an hour from now, after a scheduled run found the service busy.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool Whether a retry was queued.
 	 */
 	public static function queue_retry(): bool {
@@ -221,7 +221,7 @@ final class PlanMyWeekSchedule {
 	 * (manage the site) plus the right to publish the posts it proposes. Checked again on every scheduled
 	 * start, so someone who has since lost either right does not keep it going.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id The person.
 	 * @return bool
 	 */

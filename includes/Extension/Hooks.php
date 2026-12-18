@@ -40,7 +40,7 @@ final class Hooks {
 	 * Plume AI ignores an address outside the site's admin. Argument: `string $url`, which starts as an empty string.
 	 * Capability: 'licence.account'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const LICENCE_ACCOUNT_URL = 'plume_licence_account_url';
 
@@ -74,7 +74,7 @@ final class Hooks {
 	 * A tool that is gone gives an `error` result, never an exception, so treat an error as a
 	 * normal answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const BACKGROUND_SKILLS = 'plume_background_run_handlers';
 }

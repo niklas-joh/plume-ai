@@ -24,28 +24,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * with the address of its own licence page. Nothing is requested from PHP: the links
  * open only when an administrator follows them, and carry nothing about the site.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class LicencePanel {
 
 	/**
 	 * The Freemius customer portal for Plume Pro buyers (subscription, downloads, invoices).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const PORTAL_URL = 'https://customers.freemius.com/store/23302/';
 
 	/**
 	 * The Freemius licence recovery page: a buyer enters their email address and is sent the key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const RECOVERY_URL = 'https://dashboard.freemius.com/license-recovery/47394/plume-pro/';
 
 	/**
 	 * Print the card.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function render(): void {
@@ -84,7 +84,7 @@ final class LicencePanel {
 	 * Only an address inside this site's admin is accepted, so a stray filter callback can
 	 * never turn the button into a link to another site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	private static function account_url(): string {
@@ -98,7 +98,7 @@ final class LicencePanel {
 	/**
 	 * A link to another site, opened in a new tab and announced as such.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $url   Address to open.
 	 * @param string $label Visible text, already translated.
 	 * @return string Escaped HTML.

@@ -52,7 +52,7 @@ final class CreditStatus {
 	 * credits, so it must not warn that they are running out. Chat is not one-shot text and keeps
 	 * using for_user().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int|null $user_id Defaults to the current user.
 	 * @return array{percent_used:int, is_low:bool, reset_at:string}|null Null when the site has no credit limit (pro_byok).
 	 */
@@ -77,7 +77,7 @@ final class CreditStatus {
 	/**
 	 * Build the status for a usage summary.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string, mixed> $usage         Summary from UsageTracker::get_usage(); reads `used` and `limit`.
 	 * @param bool                 $one_shot_text True for a screen that only writes one-shot text.
 	 * @return array{percent_used:int, is_low:bool, reset_at:string}|null Null when the site has no credit limit (pro_byok).
@@ -107,7 +107,7 @@ final class CreditStatus {
 	 * already true. text_route() reads kept answers only, so it never asks core or the Worker.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Takes whether the screen only writes one-shot text.
+	 * @since 2.5.0 Takes whether the screen only writes one-shot text.
 	 * @param bool $one_shot_text True for one-shot text, which a connected WordPress provider can write for free.
 	 * @return bool False for an own-key or Ollama default, and for one-shot text written through a connected provider.
 	 */

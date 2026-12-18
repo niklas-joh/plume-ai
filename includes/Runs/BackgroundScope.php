@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * It is a stack so a nested enter and its leave cannot end the outer scope.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class BackgroundScope {
 
 	/**
 	 * Run ids, innermost last.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int[]
 	 */
 	private static array $stack = [];
@@ -37,7 +37,7 @@ final class BackgroundScope {
 	/**
 	 * Start a scope for a run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id The run taking a step.
 	 * @return void
 	 */
@@ -48,7 +48,7 @@ final class BackgroundScope {
 	/**
 	 * End the innermost scope. Does nothing when there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function leave(): void {
@@ -58,7 +58,7 @@ final class BackgroundScope {
 	/**
 	 * Whether code is running inside a background run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function active(): bool {
@@ -68,7 +68,7 @@ final class BackgroundScope {
 	/**
 	 * The innermost run id, or 0 when no run is taking a step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public static function run_id(): int {

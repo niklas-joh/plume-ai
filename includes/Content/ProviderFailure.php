@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Shared by the calendar ideas route and background drafting, so a background run does not
  * depend on a REST controller for the same mapping.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ProviderFailure {
 
 	/**
 	 * Background lane codes that mean an allowance or a limit is used up.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const BACKGROUND_LIMIT_CODES = [ 'background_budget_exhausted', 'background_run_limit', 'background_runs_limit' ];
@@ -38,7 +38,7 @@ final class ProviderFailure {
 	 * Describe a failure for the person: timeout, credit exhaustion, background-lane refusal,
 	 * and any other provider error.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \Throwable $e What went wrong.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */

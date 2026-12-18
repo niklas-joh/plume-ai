@@ -39,21 +39,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * chosen by Plume AI inside `RunContext::ideas()` and `draft()`. This class never sees a provider
  * or a key, and it reports no credits itself: Plume AI reports them to the run.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PlanMyWeek implements StepHandler {
 
 	/**
 	 * The skill's slug, as runs are stored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const SLUG = 'plan-my-week';
 
 	/**
 	 * Local time of day each proposed post is scheduled for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const POST_TIME = '09:00';
 
@@ -61,7 +61,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Credits one run may spend: four posts at 10 credits and the ideas at about 3, with room to spare.
 	 * The Worker's Pro run limit is the same figure.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const RUN_BUDGET = 60;
 
@@ -72,7 +72,7 @@ final class PlanMyWeek implements StepHandler {
 	 * by the run budget and the service's one call at a time. A lock older than LOCK_LIFETIME is ignored, so a run the engine ended without letting this
 	 * class finish (budget reached, capability lost) cannot block the next one for long.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const LOCK = 'plume_pro_plan_week_lock';
 
@@ -80,14 +80,14 @@ final class PlanMyWeek implements StepHandler {
 	 * Seconds a lock holds. Longer than a run takes, and shorter than the half hour before a retry, so a
 	 * retry is never blocked by a run that died.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const LOCK_LIFETIME = 1500;
 
 	/**
 	 * Length of the random token used to identify a lock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const LOCK_TOKEN_LENGTH = 12;
 
@@ -95,14 +95,14 @@ final class PlanMyWeek implements StepHandler {
 	 * Transient: set by the "Plan now" button just before it starts a run, so that run is known to be a
 	 * person's own and is not retried or held back by a pause.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MANUAL = 'plume_pro_plan_week_manual';
 
 	/**
 	 * Transient: set when a scheduled run has asked for its one retry, so the retry is not retried.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const RETRY = 'plume_pro_plan_week_retry';
 
@@ -116,7 +116,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Build the skill.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param callable|null $licensed Returns whether the licence is paid and active. Defaults to the Freemius check.
 	 */
 	public function __construct( ?callable $licensed = null ) {
@@ -126,7 +126,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Register the skill with the background run engine.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -145,7 +145,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * A person must be able to publish posts, because each post it proposes is a scheduled one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public function capability(): string {
@@ -155,7 +155,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Do the next step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunContext $context The run.
 	 * @return StepResult
 	 */
@@ -173,7 +173,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Step one: the checks, the lock and the free days.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunContext $context The run.
 	 * @return StepResult
 	 */
@@ -222,7 +222,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Step two: one idea for each free day.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunContext          $context The run.
 	 * @param array<string,mixed> $state   What step one kept.
 	 * @return StepResult
@@ -271,7 +271,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Step three, repeated: write the next post and save it as a proposal dated on its day.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunContext          $context The run.
 	 * @param array<string,mixed> $state   What the last step kept.
 	 * @return StepResult
@@ -353,7 +353,7 @@ final class PlanMyWeek implements StepHandler {
 	 * End the run because a request failed, keeping any posts already saved, and ask for one retry when the
 	 * service was busy and the run was a scheduled one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $state   The run's state.
 	 * @param int                 $saved   Posts saved so far.
 	 * @param int                 $planned Posts planned.
@@ -386,7 +386,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * The sentence for a run that switched planning off because a route that should be free reported a cost.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	private static function charge_notice(): string {
@@ -396,7 +396,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Take the lock, unless a run younger than LOCK_LIFETIME holds it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $token This run's token.
 	 * @return bool Whether this run now holds the lock.
 	 */
@@ -421,7 +421,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Release the lock and end the run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $token   The run's lock token.
 	 * @param string $summary One plain sentence.
 	 * @return StepResult
@@ -437,7 +437,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * What a run planned, in one sentence.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $saved   Posts saved.
 	 * @param int $planned Posts it set out to write.
 	 * @return string
@@ -465,7 +465,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Plume's Worker stays the authority for money: it reads the tier from its own record at every call.
 	 * This check only stops a lapsed site from starting weekly runs that the Worker would then refuse.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	private function is_licensed(): bool {

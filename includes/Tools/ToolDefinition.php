@@ -22,7 +22,7 @@ final class ToolDefinition {
 	 * Create a tool definition.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts `$action`.
+	 * @since 2.5.0 Accepts `$action`.
 	 * @param string      $name                 Tool name used by the AI provider (snake_case).
 	 * @param string      $description          Human-readable description sent to the provider.
 	 * @param array       $parameters           JSON Schema object describing the tool's parameters.

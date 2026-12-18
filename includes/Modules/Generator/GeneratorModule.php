@@ -128,7 +128,7 @@ class GeneratorModule {
 	 * GeneratorPage localises the same script handle after enqueue_assets() and wins, so
 	 * both call this, and a new key is added in one place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string, mixed>
 	 */
 	public static function script_data(): array {
@@ -271,7 +271,7 @@ class GeneratorModule {
 	 * @since 2.4.0 Accepts `schedule_at` to schedule the post instead of saving a draft;
 	 *                     the response then carries `status` and `scheduled_for`, and `schedule_missed`
 	 *                     when the time passed while the post was being written.
-	 * @since NEXT_VERSION With `Accept: text/event-stream` the draft is streamed as server-sent
+	 * @since 2.5.0 With `Accept: text/event-stream` the draft is streamed as server-sent
 	 *                     events (see stream_generate()); the schedule checks above keep their JSON
 	 *                     status. Without the header the response is unchanged.
 	 * @param \WP_REST_Request $request Incoming REST request.
@@ -320,7 +320,7 @@ class GeneratorModule {
 	 * The schedule is checked here, before any provider call, so a request that cannot be
 	 * scheduled never spends credits (and never opens a stream).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest}|\WP_REST_Response
 	 *         The call to make, or the rejection to return as is.
@@ -384,7 +384,7 @@ class GeneratorModule {
 	 *
 	 * Public so a background skill writes its post with the same words the Generator uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $title    Post title.
 	 * @param string $keywords Keywords to include, or ''.
 	 * @param string $tone     Tone of voice.
@@ -419,7 +419,7 @@ class GeneratorModule {
 	 *
 	 * Public so a test can hand it a run that does not exit; the route calls it from handle_generate().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @phpstan-param array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest} $job
 	 * @param array<string, mixed> $job Result of build_request().
 	 * @param GeneratorStreamRun   $run The run presenting the events.
@@ -475,7 +475,7 @@ class GeneratorModule {
 	 * half-written post must not go live on its own. A partial run that wrote nothing makes
 	 * no post: `post_id` and `edit_url` are null.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $markdown Markdown the provider wrote.
 	 * @param string $title    Post title from the brief.
 	 * @param string $wanted   Requested local schedule time, or '' when none was asked for.
@@ -566,7 +566,7 @@ class GeneratorModule {
 	 *
 	 * Extracted so the identical string in finalise() and failure_for() cannot drift.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Translated message.
 	 */
 	private static function no_text_message(): string {
@@ -576,7 +576,7 @@ class GeneratorModule {
 	/**
 	 * Describe a failure of finalise() for the user, the same way on the JSON path and in a stream.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_Error $error What finalise() returned.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */
@@ -592,7 +592,7 @@ class GeneratorModule {
 	/**
 	 * Describe a failure for the user, the same way on the JSON path and in a stream.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \Throwable $e What went wrong.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */

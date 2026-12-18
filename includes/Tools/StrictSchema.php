@@ -29,14 +29,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The managed Worker keeps a mirror of this class in `plume-proxy/src/strictSchema.ts`.
  * Both are tested against `tests/fixtures/strict-tools.json`, so change them together.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class StrictSchema {
 
 	/**
 	 * Most strict tools one request may carry (Anthropic's limit).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const MAX_TOOLS = 20;
@@ -44,7 +44,7 @@ final class StrictSchema {
 	/**
 	 * Most optional parameters, counted across every strict tool in one request (Anthropic's limit).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const MAX_OPTIONAL = 24;
@@ -52,7 +52,7 @@ final class StrictSchema {
 	/**
 	 * Deepest nesting of objects and arrays made strict. Deeper schemas are sent plain.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const MAX_DEPTH = 8;
@@ -60,7 +60,7 @@ final class StrictSchema {
 	/**
 	 * Keywords the strict form keeps.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const ALLOWED = [ 'type', 'properties', 'required', 'items', 'enum', 'description', 'additionalProperties' ];
@@ -69,7 +69,7 @@ final class StrictSchema {
 	 * Keywords that strict does not enforce. They are dropped from the strict form.
 	 * ToolGate still enforces the numeric ones from the canonical schema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const STRIPPED = [
@@ -88,7 +88,7 @@ final class StrictSchema {
 	/**
 	 * Types a property may have.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const TYPES = [ 'object', 'array', 'string', 'integer', 'number', 'boolean' ];
@@ -96,7 +96,7 @@ final class StrictSchema {
 	/**
 	 * The strict form of a tool's parameter schema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string, mixed> $schema Object schema, as ToolWireFormat::schema() builds it.
 	 * @return array{schema: array<string, mixed>, optional: int}|null Null when the schema is outside the strict subset.
 	 */
@@ -115,7 +115,7 @@ final class StrictSchema {
 	/**
 	 * Convert one schema node, counting optional parameters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $node     A schema node.
 	 * @param int   $optional Running count of optional parameters.
 	 * @param int   $depth    Nesting level of this node, 0 for the top.

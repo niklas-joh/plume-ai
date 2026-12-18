@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * methods are listed in `includes/Extension/manifest.json` and may not change within an API major.
  * The rules a skill follows are on `Hooks::BACKGROUND_SKILLS`.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 interface StepHandler {
 
 	/**
 	 * The capability the run's user must hold, checked when the run starts and before every step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public function capability(): string;
@@ -37,7 +37,7 @@ interface StepHandler {
 	 *
 	 * Reach the site only through RunContext::call(), which applies the safety rules.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunContext $context The run, its saved state and the way to call tools.
 	 * @return StepResult
 	 */

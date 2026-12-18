@@ -159,7 +159,7 @@ Release Date: NEXT_DATE
 * **General**: *New*: See a clear message and an option to use your own API key when your hosting region is not covered by the managed service.
 * **General**: *New*: Take charge of your schedule: drag posts to a new day on the calendar, adjust a date and time, send a post back to drafts, or publish a missed post right away.
 * **General**: *New*: See all your posts on a calendar by day, spot any that missed their publish time, and start a new post for any free day.
-* **General**: *Fix*: See what Plume Pro adds on the Upgrade screen and in the setup wizard: a larger monthly allowance and access to the larger models on the Plume managed service.
+* **General**: *Fix*: See what Plume Pro adds on the Upgrade screen and in the setup wizard: a larger monthly allowance.
 
 = 2.4.0 =
 

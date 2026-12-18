@@ -474,7 +474,10 @@ test( 'accepts HTTP 201 from Freemius as a good upload, then releases it', () =>
 	const dir = setup( { postCode: 201 } );
 	const r = run( dir, makeZip( dir ) );
 	assert.equal( r.status, 0, r.all );
-	assert.ok( r.calls.some( ( c ) => c.startsWith( 'PUT' ) ), r.all );
+	assert.ok(
+		r.calls.some( ( c ) => c.startsWith( 'PUT' ) ),
+		r.all
+	);
 	assert.match( r.summary, /set it to \*\*released\*\*/ );
 } );
 

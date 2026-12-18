@@ -362,24 +362,23 @@ const NON_CHAT_THINKING: Readonly< Record< string, { type: string } > > = {
 };
 
 /**
- * Build the Anthropic Messages API request.
+ * The Messages API parameters for one Claude call: the body of a direct request
+ * and the `params` of a batch request, so the two can never drift. Never sets
+ * `stream` unless asked, which a batch must not.
  *
  * @since NEXT_VERSION
  * @param {ProxyRequest} body          Proxy request (possibly substituted).
  * @param {string}       resolvedModel Served model id.
  * @param {number}       maxTokens     Clamped max tokens.
- * @param {Env}          env           Worker environment.
- * @param {BuildOptions} [opts]        Build options.
- * @return {UpstreamRequest} Request to send.
+ * @param {boolean}      [stream]      Whether the request streams.
+ * @return {Record<string, unknown>} Request parameters.
  */
-export function buildClaudeRequest(
+export function buildClaudeParams(
 	body: ProxyRequest,
 	resolvedModel: string,
 	maxTokens: number,
-	env: Env,
-	opts: BuildOptions = {}
-): UpstreamRequest {
-	const stream = opts.stream === true;
+	stream = false
+): Record< string, unknown > {
 	const claudeBody: Record< string, unknown > = {
 		model: resolvedModel,
 		max_tokens: maxTokens,
@@ -400,6 +399,33 @@ export function buildClaudeRequest(
 	if ( stream ) {
 		claudeBody.stream = true;
 	}
+	return claudeBody;
+}
+
+/**
+ * Build the Anthropic Messages API request.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest} body          Proxy request (possibly substituted).
+ * @param {string}       resolvedModel Served model id.
+ * @param {number}       maxTokens     Clamped max tokens.
+ * @param {Env}          env           Worker environment.
+ * @param {BuildOptions} [opts]        Build options.
+ * @return {UpstreamRequest} Request to send.
+ */
+export function buildClaudeRequest(
+	body: ProxyRequest,
+	resolvedModel: string,
+	maxTokens: number,
+	env: Env,
+	opts: BuildOptions = {}
+): UpstreamRequest {
+	const claudeBody = buildClaudeParams(
+		body,
+		resolvedModel,
+		maxTokens,
+		opts.stream === true
+	);
 	return {
 		url: 'https://api.anthropic.com/v1/messages',
 		init: {

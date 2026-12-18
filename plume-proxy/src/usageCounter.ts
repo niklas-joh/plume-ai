@@ -92,6 +92,59 @@ export type BackgroundGate =
 			poolUsed: number;
 	  };
 
+/**
+ * One background batch job as the counter stores it. Holds identifiers and
+ * credit figures only: never the prompt, the reply or the batch's own error
+ * text. `state` is `submitting`, `pending`, `settled` (charged) or `released`
+ * (nothing charged, `outcome` says why).
+ *
+ * @since NEXT_VERSION
+ */
+export interface BackgroundJobRow extends Record< string, SqlStorageValue > {
+	job_id: string;
+	month: string;
+	run: string;
+	feature: string;
+	model: string;
+	provider: string;
+	state: string;
+	outcome: string;
+	batch_id: string | null;
+	reserved: number;
+	created_at: number;
+	last_poll: number;
+	credits: number;
+}
+
+/**
+ * Answer of the job gate: a pass carries the new job id, a refusal the code the
+ * lane answers 429 with.
+ *
+ * @since NEXT_VERSION
+ */
+export type JobGate =
+	| { ok: true; jobId: string; poolUsed: number }
+	| {
+			ok: false;
+			code: Extract<
+				BackgroundCode,
+				| 'background_budget_exhausted'
+				| 'background_run_limit'
+				| 'background_runs_limit'
+				| 'background_jobs_limit'
+			>;
+			poolUsed: number;
+	  };
+
+/**
+ * Answer of a poll claim: whether this caller may ask Anthropic now.
+ *
+ * @since NEXT_VERSION
+ */
+export type PollClaim =
+	| { found: false }
+	| { found: true; claim: boolean; retryAfter: number; row: BackgroundJobRow };
+
 interface UsageRow extends Record< string, SqlStorageValue > {
 	total: number;
 	breakdown: string | null;
@@ -128,6 +181,26 @@ export class UsageCounter extends DurableObject< Env > {
 				run TEXT NOT NULL,
 				spent REAL NOT NULL,
 				PRIMARY KEY ( month, run )
+			)`
+		);
+		// Background batch jobs: one row per job, no content. A pending job holds
+		// `reserved` credits against the pool and its run until it settles or is
+		// released, so a synchronous call and a job cannot spend the same credits.
+		ctx.storage.sql.exec(
+			`CREATE TABLE IF NOT EXISTS background_jobs (
+				job_id TEXT PRIMARY KEY,
+				month TEXT NOT NULL,
+				run TEXT NOT NULL,
+				feature TEXT NOT NULL,
+				model TEXT NOT NULL,
+				provider TEXT NOT NULL,
+				state TEXT NOT NULL,
+				outcome TEXT NOT NULL DEFAULT '',
+				batch_id TEXT,
+				reserved REAL NOT NULL,
+				created_at INTEGER NOT NULL,
+				last_poll INTEGER NOT NULL DEFAULT 0,
+				credits INTEGER NOT NULL DEFAULT 0
 			)`
 		);
 		ctx.storage.sql.exec(
@@ -274,14 +347,18 @@ export class UsageCounter extends DurableObject< Env > {
 			)
 			.toArray()[ 0 ];
 		const runUsed = runRow?.spent ?? 0;
+		// Credits held by pending batch jobs count as spent, so a synchronous call
+		// cannot spend what a job is about to.
+		const poolHeld = this.heldCredits( month );
+		const runHeld = this.heldCredits( month, run );
 
-		if ( poolUsed >= limits.monthlyCredits ) {
+		if ( poolUsed + poolHeld >= limits.monthlyCredits ) {
 			return { ok: false, code: 'background_budget_exhausted', poolUsed };
 		}
-		if ( runRow !== undefined && runUsed >= limits.runCredits ) {
+		if ( runUsed + runHeld >= limits.runCredits ) {
 			return { ok: false, code: 'background_run_limit', poolUsed };
 		}
-		if ( runRow === undefined ) {
+		if ( runRow === undefined && runHeld === 0 ) {
 			const count =
 				sql
 					.exec< { n: number } >(
@@ -419,6 +496,344 @@ export class UsageCounter extends DurableObject< Env > {
 			'DELETE FROM background_inflight WHERE token = ?',
 			token
 		);
+	}
+
+	/**
+	 * Credits held back by live (submitting or pending) batch jobs in a month,
+	 * for the whole pool or for one run. Read-only.
+	 *
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @param {string} [run] Run id, to count one run only.
+	 * @return {number} Reserved credits.
+	 */
+	private heldCredits( month: string, run?: string ): number {
+		const sql = this.ctx.storage.sql;
+		const cursor =
+			run === undefined
+				? sql.exec< { held: number | null } >(
+						`SELECT SUM(reserved) AS held FROM background_jobs
+						WHERE month = ? AND state IN ('submitting', 'pending')`,
+						month
+				  )
+				: sql.exec< { held: number | null } >(
+						`SELECT SUM(reserved) AS held FROM background_jobs
+						WHERE month = ? AND run = ? AND state IN ('submitting', 'pending')`,
+						month,
+						run
+				  );
+		return cursor.toArray()[ 0 ]?.held ?? 0;
+	}
+
+	/**
+	 * The job gate: reserve credits for one background batch job. Refuses, in
+	 * this order, when the pool (charged plus held) is used up, the run (charged
+	 * plus held) is at its cap, a new run would be one too many for the month, or
+	 * the site already has `pendingLimit` live jobs. When it passes it writes the
+	 * job row as `submitting`. A `submitting` row older than the in-flight expiry
+	 * is released first, so a crashed submit cannot hold credits for ever.
+	 *
+	 * Check and write happen with no `await` between them, as the file header
+	 * requires. Never reads or writes the interactive `usage` table.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {object}           job          Job facts: month, run, feature, model, provider, reserved credits.
+	 * @param {BackgroundLimits} limits       The lane's limits.
+	 * @param {number}           pendingLimit Live jobs a site may have.
+	 * @param {number}           now          Current time in milliseconds.
+	 * @return {Promise<JobGate>} Pass with a job id, or a refusal code.
+	 */
+	async jobOpen(
+		job: {
+			month: string;
+			run: string;
+			feature: string;
+			model: string;
+			provider: string;
+			reserved: number;
+		},
+		limits: BackgroundLimits,
+		pendingLimit: number,
+		now: number
+	): Promise< JobGate > {
+		const sql = this.ctx.storage.sql;
+		sql.exec(
+			`UPDATE background_jobs SET state = 'released', outcome = 'failed'
+			WHERE state = 'submitting' AND created_at < ?`,
+			now - limits.inflightSeconds * 1000
+		);
+		const { month, run } = job;
+		const poolUsed =
+			sql
+				.exec< { total: number } >(
+					'SELECT total FROM background WHERE month = ?',
+					month
+				)
+				.toArray()[ 0 ]?.total ?? 0;
+		const runRow = sql
+			.exec< { spent: number } >(
+				'SELECT spent FROM background_runs WHERE month = ? AND run = ?',
+				month,
+				run
+			)
+			.toArray()[ 0 ];
+		const runHeld = this.heldCredits( month, run );
+
+		if ( poolUsed + this.heldCredits( month ) >= limits.monthlyCredits ) {
+			return { ok: false, code: 'background_budget_exhausted', poolUsed };
+		}
+		if ( ( runRow?.spent ?? 0 ) + runHeld >= limits.runCredits ) {
+			return { ok: false, code: 'background_run_limit', poolUsed };
+		}
+		if ( runRow === undefined && runHeld === 0 ) {
+			const count =
+				sql
+					.exec< { n: number } >(
+						'SELECT COUNT(*) AS n FROM background_runs WHERE month = ?',
+						month
+					)
+					.toArray()[ 0 ]?.n ?? 0;
+			if ( count >= limits.runsPerMonth ) {
+				return { ok: false, code: 'background_runs_limit', poolUsed };
+			}
+		}
+		const live =
+			sql
+				.exec< { n: number } >(
+					`SELECT COUNT(*) AS n FROM background_jobs
+					WHERE state IN ('submitting', 'pending')`
+				)
+				.toArray()[ 0 ]?.n ?? 0;
+		if ( live >= pendingLimit ) {
+			return { ok: false, code: 'background_jobs_limit', poolUsed };
+		}
+		const jobId = crypto.randomUUID();
+		sql.exec(
+			`INSERT INTO background_jobs
+				(job_id, month, run, feature, model, provider, state, reserved, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, 'submitting', ?, ?)`,
+			jobId,
+			month,
+			run,
+			job.feature,
+			job.model,
+			job.provider,
+			job.reserved,
+			now
+		);
+		return { ok: true, jobId, poolUsed };
+	}
+
+	/**
+	 * Record the batch Anthropic created for a job, which makes it `pending`.
+	 * Only a `submitting` row changes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} jobId   Job id.
+	 * @param {string} batchId Anthropic's batch id.
+	 * @param {number} now     Current time in milliseconds (the first poll waits from here).
+	 * @return {Promise<void>}
+	 */
+	async jobAttach( jobId: string, batchId: string, now: number ): Promise< void > {
+		this.ctx.storage.sql.exec(
+			`UPDATE background_jobs SET state = 'pending', batch_id = ?, last_poll = ?
+			WHERE job_id = ? AND state = 'submitting'`,
+			batchId,
+			now,
+			jobId
+		);
+	}
+
+	/**
+	 * Release a job that never reached Anthropic. Only a `submitting` row
+	 * changes, so a live job can never be released by a late error.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} jobId Job id.
+	 * @return {Promise<void>}
+	 */
+	async jobAbort( jobId: string ): Promise< void > {
+		this.ctx.storage.sql.exec(
+			`UPDATE background_jobs SET state = 'released', outcome = 'failed'
+			WHERE job_id = ? AND state = 'submitting'`,
+			jobId
+		);
+	}
+
+	/**
+	 * Read one job, without changing anything.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} jobId Job id.
+	 * @return {Promise<BackgroundJobRow|null>} The row, or null when this site has no such job.
+	 */
+	async jobGet( jobId: string ): Promise< BackgroundJobRow | null > {
+		return (
+			this.ctx.storage.sql
+				.exec< BackgroundJobRow >(
+					'SELECT * FROM background_jobs WHERE job_id = ?',
+					jobId
+				)
+				.toArray()[ 0 ] ?? null
+		);
+	}
+
+	/**
+	 * Ask whether the caller may talk to Anthropic about a job now. The poll time
+	 * is written here, before the caller's first `await`, so parallel polls of
+	 * one job cannot all pass. A released job never needs Anthropic.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} jobId    Job id.
+	 * @param {number} now      Current time in milliseconds.
+	 * @param {number} minGapMs Fewest milliseconds between two claims.
+	 * @return {Promise<PollClaim>} Not found, or the row with the verdict.
+	 */
+	async jobClaimPoll(
+		jobId: string,
+		now: number,
+		minGapMs: number
+	): Promise< PollClaim > {
+		// Read and write with no `await` between them (see the file header).
+		const row = this.ctx.storage.sql
+			.exec< BackgroundJobRow >(
+				'SELECT * FROM background_jobs WHERE job_id = ?',
+				jobId
+			)
+			.toArray()[ 0 ];
+		if ( row === undefined ) {
+			return { found: false };
+		}
+		if ( row.state === 'released' ) {
+			return { found: true, claim: false, retryAfter: 0, row };
+		}
+		const wait = row.last_poll + minGapMs - now;
+		if ( row.state === 'submitting' || wait > 0 ) {
+			return {
+				found: true,
+				claim: false,
+				retryAfter: Math.max( 1, Math.ceil( Math.max( wait, 0 ) / 1000 ) ),
+				row,
+			};
+		}
+		this.ctx.storage.sql.exec(
+			'UPDATE background_jobs SET last_poll = ? WHERE job_id = ?',
+			now,
+			jobId
+		);
+		return { found: true, claim: true, retryAfter: 0, row };
+	}
+
+	/**
+	 * Charge a finished job to the pool and its run, once. In one block it flips
+	 * the row from `pending` to `settled` only if it is still `pending`, adds the
+	 * units to the pool and the run of the month the gate read, and stores the
+	 * whole credits charged. A second call changes nothing and returns the stored
+	 * figure. The money is charged whatever the kill switch says: Anthropic has
+	 * been paid.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} jobId Job id.
+	 * @param {number} raw   Raw credit units to add.
+	 * @return {Promise<{settled: boolean, creditsCharged: number, total: number}>} Whether this call charged, the credits charged, and the pool total after (0 when nothing was charged).
+	 */
+	async jobSettle(
+		jobId: string,
+		raw: number
+	): Promise< { settled: boolean; creditsCharged: number; total: number } > {
+		const sql = this.ctx.storage.sql;
+		const row = sql
+			.exec< BackgroundJobRow >(
+				'SELECT * FROM background_jobs WHERE job_id = ?',
+				jobId
+			)
+			.toArray()[ 0 ];
+		if ( row === undefined || row.state !== 'pending' ) {
+			return {
+				settled: false,
+				creditsCharged: row?.credits ?? 0,
+				total: 0,
+			};
+		}
+		const previousTotal =
+			sql
+				.exec< { total: number } >(
+					'SELECT total FROM background WHERE month = ?',
+					row.month
+				)
+				.toArray()[ 0 ]?.total ?? 0;
+		const creditsCharged = chargedCredits( previousTotal, raw );
+		sql.exec(
+			`INSERT INTO background (month, total) VALUES (?, ?)
+			ON CONFLICT(month) DO UPDATE SET total = excluded.total`,
+			row.month,
+			previousTotal + raw
+		);
+		sql.exec(
+			`INSERT INTO background_runs (month, run, spent) VALUES (?, ?, ?)
+			ON CONFLICT(month, run) DO UPDATE SET spent = background_runs.spent + excluded.spent`,
+			row.month,
+			row.run,
+			raw
+		);
+		sql.exec(
+			`UPDATE background_jobs SET state = 'settled', credits = ? WHERE job_id = ?`,
+			creditsCharged,
+			jobId
+		);
+		const cutoff = recentMonthKeys( new Date() ).at( -1 ) ?? row.month;
+		sql.exec( 'DELETE FROM background WHERE month < ?', cutoff );
+		sql.exec( 'DELETE FROM background_runs WHERE month < ?', cutoff );
+		sql.exec( 'DELETE FROM background_jobs WHERE month < ?', cutoff );
+		return { settled: true, creditsCharged, total: previousTotal + raw };
+	}
+
+	/**
+	 * Release a job without charging it, and give its reserved credits back.
+	 * Only a live row changes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} jobId   Job id.
+	 * @param {string} outcome Why: `failed`, `refused`, `empty` or `expired`.
+	 * @return {Promise<boolean>} True when this call released it, false when it was not live.
+	 */
+	async jobRelease( jobId: string, outcome: string ): Promise< boolean > {
+		const sql = this.ctx.storage.sql;
+		const live = sql
+			.exec< { state: string } >(
+				`SELECT state FROM background_jobs
+				WHERE job_id = ? AND state IN ('submitting', 'pending')`,
+				jobId
+			)
+			.toArray()[ 0 ];
+		if ( live === undefined ) {
+			return false;
+		}
+		sql.exec(
+			'UPDATE background_jobs SET state = ?, outcome = ? WHERE job_id = ?',
+			'released',
+			outcome,
+			jobId
+		);
+		return true;
+	}
+
+	/**
+	 * Pending jobs created before the cut-off, oldest first, at most ten, for
+	 * the one last check before a stale job is released.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {number} cutoffMs Jobs created before this time (milliseconds).
+	 * @return {Promise<BackgroundJobRow[]>} Stale pending rows.
+	 */
+	async jobsStale( cutoffMs: number ): Promise< BackgroundJobRow[] > {
+		return this.ctx.storage.sql
+			.exec< BackgroundJobRow >(
+				`SELECT * FROM background_jobs
+				WHERE state = 'pending' AND created_at < ?
+				ORDER BY created_at LIMIT 10`,
+				cutoffMs
+			)
+			.toArray();
 	}
 
 	private row( month: string ): UsageRow | undefined {

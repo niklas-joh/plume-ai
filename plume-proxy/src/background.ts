@@ -15,7 +15,11 @@
  * @since NEXT_VERSION
  */
 
-import { getBackgroundLimits } from './credits';
+import {
+	GENERATOR_CREDITS,
+	getBackgroundLimits,
+	type BackgroundLimits,
+} from './credits';
 import type { Env, SiteTier, ProxyRequest } from './types';
 import type { CounterEnv } from './usageStore';
 
@@ -24,6 +28,24 @@ export const BACKGROUND_CONFIG_KEY = 'config:background';
 
 /** Features the lane serves. Flat or size-blind features such as `seo` and `images` are left out. @since NEXT_VERSION */
 export const BACKGROUND_FEATURES: readonly string[] = [ 'chat', 'generator' ];
+
+/** Pending background batch jobs a site may have at once. @since NEXT_VERSION */
+export const BATCH_PENDING_LIMIT = 3;
+
+/** Fewest seconds between two status calls to Anthropic for one job. @since NEXT_VERSION */
+export const BATCH_POLL_SECONDS = 180;
+
+/** Hours after which a pending job is checked one last time and then released. @since NEXT_VERSION */
+export const BATCH_STALE_HOURS = 24;
+
+/**
+ * Credits the worst chat call on the lane can cost: 13,600 input token
+ * equivalents plus 4,096 output tokens at weight 3 (about 26.5). Above the run
+ * cap, so a chat job reserves the run cap instead.
+ *
+ * @since NEXT_VERSION
+ */
+export const BATCH_WORST_CHAT_CREDITS = 27;
 
 const RUN_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -40,7 +62,10 @@ export type BackgroundCode =
 	| 'background_budget_exhausted'
 	| 'background_run_limit'
 	| 'background_runs_limit'
-	| 'background_busy';
+	| 'background_busy'
+	| 'background_jobs_limit'
+	| 'background_batch_unavailable'
+	| 'background_job_not_found';
 
 /**
  * Whether a value is a usable run id: a string of 1 to 40 characters from
@@ -69,13 +94,46 @@ export function isValidRunId( value: unknown ): value is string {
  * @return {Promise<boolean>} True when the lane is on.
  */
 export async function backgroundAvailable( env: Env ): Promise< boolean > {
+	return ( await readLaneSwitches( env ) ).lane;
+}
+
+/**
+ * Whether the lane may take background batch jobs right now: the lane is on
+ * and `config:background` does not set `batch` to anything but `true`. Fails
+ * closed exactly as the lane does, and is the one helper behind both the job
+ * address's 503 and `/v1/config`'s `batch` flag. Never throws.
+ *
+ * Only submitting is switched off: a job already submitted keeps being
+ * collected and charged, so a kill switch can never strand paid work.
+ *
+ * @since NEXT_VERSION
+ * @param {Env} env Worker environment.
+ * @return {Promise<boolean>} True when new batch jobs are accepted.
+ */
+export async function batchAvailable( env: Env ): Promise< boolean > {
+	return ( await readLaneSwitches( env ) ).batch;
+}
+
+/**
+ * Read `config:background` once and answer both switches. Fails closed: a KV
+ * read error, unparseable JSON, a value that is not an object, `enabled` set to
+ * anything but `true`, or `batch` set to anything but `true` switches off.
+ *
+ * @since NEXT_VERSION
+ * @param {Env} env Worker environment.
+ * @return {Promise<{lane: boolean, batch: boolean}>} The two switches.
+ */
+async function readLaneSwitches(
+	env: Env
+): Promise< { lane: boolean; batch: boolean } > {
+	const off = { lane: false, batch: false };
 	if ( env.USAGE_COUNTER === undefined ) {
-		return false;
+		return off;
 	}
 	try {
 		const raw = await env.USAGE_KV.get( BACKGROUND_CONFIG_KEY );
 		if ( raw === null ) {
-			return true;
+			return { lane: true, batch: true };
 		}
 		const parsed: unknown = JSON.parse( raw );
 		if (
@@ -83,13 +141,39 @@ export async function backgroundAvailable( env: Env ): Promise< boolean > {
 			parsed === null ||
 			Array.isArray( parsed )
 		) {
-			return false;
+			return off;
 		}
-		const { enabled } = parsed as { enabled?: unknown };
-		return enabled === undefined || enabled === true;
+		const { enabled, batch } = parsed as {
+			enabled?: unknown;
+			batch?: unknown;
+		};
+		const lane = enabled === undefined || enabled === true;
+		return {
+			lane,
+			batch: lane && ( batch === undefined || batch === true ),
+		};
 	} catch {
-		return false;
+		return off;
 	}
+}
+
+/**
+ * Credits a background batch job holds back from the pool and its run while it
+ * is pending: the generator's flat fee, and for chat the worst call, capped at
+ * the run's own limit (a chat call can cost more than a whole run is allowed).
+ *
+ * @since NEXT_VERSION
+ * @param {string}           feature `chat` or `generator`.
+ * @param {BackgroundLimits} limits  The lane's limits.
+ * @return {number} Credits to reserve.
+ */
+export function jobReservation(
+	feature: string,
+	limits: BackgroundLimits
+): number {
+	return feature === 'generator'
+		? GENERATOR_CREDITS
+		: Math.min( limits.runCredits, BATCH_WORST_CHAT_CREDITS );
 }
 
 /**
@@ -107,6 +191,7 @@ export async function backgroundConfigBlock(
 	tier: SiteTier
 ): Promise< {
 	lane: boolean;
+	batch: boolean;
 	monthly_credits: number;
 	run_credits: number;
 } | null > {
@@ -116,6 +201,7 @@ export async function backgroundConfigBlock(
 	const limits = getBackgroundLimits();
 	return {
 		lane: await backgroundAvailable( env ),
+		batch: await batchAvailable( env ),
 		monthly_credits: limits.monthlyCredits,
 		run_credits: limits.runCredits,
 	};
@@ -126,13 +212,15 @@ export async function backgroundConfigBlock(
  * them spends or marks anything.
  *
  * @since NEXT_VERSION
- * @param {ProxyRequest} body Parsed request body.
- * @param {Env}          env  Worker environment.
+ * @param {ProxyRequest} body  Parsed request body.
+ * @param {Env}          env   Worker environment.
+ * @param {boolean}      batch Whether the call is a batch job submit, which also needs the batch switch on.
  * @return {Promise<{status: number, code: BackgroundCode, error: string} | null>} A refusal, or null to carry on.
  */
 export async function backgroundChecks(
 	body: ProxyRequest,
-	env: Env
+	env: Env,
+	batch = false
 ): Promise< { status: number; code: BackgroundCode; error: string } | null > {
 	if ( ! isValidRunId( body.run_id ) ) {
 		return {
@@ -161,8 +249,16 @@ export async function backgroundChecks(
 			error: 'max_tokens must be a positive whole number',
 		};
 	}
-	if ( ! ( await backgroundAvailable( env ) ) ) {
+	const switches = await readLaneSwitches( env );
+	if ( ! switches.lane ) {
 		return unavailable();
+	}
+	if ( batch && ! switches.batch ) {
+		return {
+			status: 503,
+			code: 'background_batch_unavailable',
+			error: 'Background batch jobs are not available right now',
+		};
 	}
 	return null;
 }

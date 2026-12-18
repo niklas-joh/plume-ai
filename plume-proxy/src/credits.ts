@@ -1,6 +1,12 @@
 // src/credits.ts
 
-import { Provider, ProxyTier, SiteTier } from './types';
+import type {
+	NormalizedUsage,
+	Provider,
+	ProxyRequest,
+	ProxyTier,
+	SiteTier,
+} from './types';
 
 export const GENERATOR_CREDITS = 10;
 
@@ -19,6 +25,21 @@ export function generatorCancelCreditUnits( rawTokenUnits: number ): number {
 }
 export const SEO_CREDITS = 1;
 export const IMAGE_CREDITS = 15;
+
+/**
+ * Flat per-call credit cost for the features that are not token weighted. Chat
+ * is the exception and is priced by its tokens (see rawCreditsFor()).
+ *
+ * @since NEXT_VERSION
+ */
+export const FLAT_FEATURE_CREDITS: Record<
+	Exclude< ProxyRequest[ 'feature' ], 'chat' >,
+	number
+> = {
+	generator: GENERATOR_CREDITS,
+	seo: SEO_CREDITS,
+	images: IMAGE_CREDITS,
+};
 
 /**
  * Monthly credit allowance per metered tier. The Worker is authoritative —
@@ -219,4 +240,50 @@ export function chargedCredits(
 		Math.ceil( previousRawTotal + rawContribution ) -
 		Math.ceil( previousRawTotal )
 	);
+}
+
+/**
+ * Raw (unrounded) credit units one finished call adds to a running total.
+ *
+ * The one place a call's price is worked out, for the synchronous route, the
+ * streamed route and the background batch jobs alike, so a batch call can never
+ * be charged differently from the same call made directly. Chat is token
+ * weighted; other features are flat. A cancelled generator stream is billed by
+ * its tokens, never above the flat fee (owner decision Q1).
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest['feature']} feature      Feature the call was made for.
+ * @param {NormalizedUsage}         usage        Usage to bill.
+ * @param {string}                  model        Served model id.
+ * @param {Provider}                provider     Served provider.
+ * @param {Record<string, number>}  tokenWeights Resolved per-model token weights.
+ * @param {boolean}                 cancelled    Whether the stream was cancelled.
+ * @return {number} Raw credit units.
+ */
+export function rawCreditsFor(
+	feature: ProxyRequest[ 'feature' ],
+	usage: NormalizedUsage,
+	model: string,
+	provider: Provider,
+	tokenWeights: Record< string, number >,
+	cancelled: boolean
+): number {
+	const tokenUnits = (): number =>
+		rawChatCreditUnits(
+			usage.input_tokens,
+			usage.output_tokens,
+			tokenWeights[ model ] ?? 1,
+			{
+				provider,
+				cacheWriteTokens: usage.cache_creation_input_tokens,
+				cacheReadTokens: usage.cache_read_input_tokens,
+			}
+		);
+	if ( feature === 'chat' ) {
+		return tokenUnits();
+	}
+	if ( cancelled && feature === 'generator' ) {
+		return generatorCancelCreditUnits( tokenUnits() );
+	}
+	return FLAT_FEATURE_CREDITS[ feature ];
 }

@@ -551,6 +551,7 @@ test( 'the release changelog scripts are sensitive paths, their tests are not', 
 		'bin/pr-changelog.mjs',
 		'bin/changelog-targets.mjs',
 		'bin/check-changelog-target.mjs',
+		'bin/stamp-changelog-heading.mjs',
 	] ) {
 		const v = run( { files: [ f ] } );
 		assert.equal( v.state, 'failure', f );
@@ -558,6 +559,10 @@ test( 'the release changelog scripts are sensitive paths, their tests are not', 
 	}
 	const v = run( { files: [ 'bin/changelog-targets.test.mjs' ] } );
 	assert.doesNotMatch( v.description, /T2 required/ );
+	const stampTest = run( {
+		files: [ 'bin/stamp-changelog-heading.test.mjs' ],
+	} );
+	assert.doesNotMatch( stampTest.description, /T2 required/ );
 } );
 
 test( 'an approved release summary is spotted by its NEXT_VERSION heading', () => {

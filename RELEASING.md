@@ -264,8 +264,9 @@ with a warning in the run.
 
 To replace the generated text for a whole release, add your own notes
 under a `= NEXT_VERSION =` heading in the Changelog section: the script then
-leaves it alone and semantic-release renames the heading to the real version.
-The same heading works in Upgrade Notice. Plugin page images live in `wp-org-assets/`
+leaves it alone and the release renames the heading to the real version and the release
+date (see "Release date in the heading" below). The same heading works in Upgrade Notice, where only
+the version is written. Plugin page images live in `wp-org-assets/`
 (icons, banners, `screenshot-N.png` matching the readme's Screenshots captions)
 and are synced on every deploy.
 
@@ -277,7 +278,7 @@ previous release tag (passed in by semantic-release as `lastRelease.gitTag`). It
 and `Changelog (both):` lines of a PR of any type, so a `chore(pro)` PR counts, plus untagged lines on a PR
 whose Plan is `pro` or `both` (or, with no Plan, that changes only Plume Pro files). A `feat`, `fix` or `perf`
 PR with no line contributes its plain title under the same rule. The entry is a version line and bold `New features`, `Bug fixes` and
-`Performance` headings with plain bullets: no release date, no areas and no `New` or `Fix` labels.
+`Performance` headings with plain bullets: no area lines and no `New` or `Fix` labels. Its heading gets the release date like the Plume AI one.
 
 - A release with no Plume Pro notes adds nothing to the Plume Pro readme, so its top entry stays at the older
   version.
@@ -326,11 +327,11 @@ So the review comes first and the release follows it:
    `Held: release summary ...` and merge within about ten minutes of the hold lifting. `release.yml`
    does nothing, and skips the Worker deploy, while the PR is open (it only leaves a warning in the run).
 3. **You approve** by merging the PR, or **ask for changes** by editing `readme.txt` on its
-   branch or commenting `@claude` on it. When you edit by hand, keep the `Release Date: NEXT_DATE` line as it is: the release fills in the date. To start over, run the workflow with "redraft" ticked.
+   branch or commenting `@claude` on it. To start over, run the workflow with "redraft" ticked.
    To drop the summary and release with the generated notes, close the PR.
 4. **Finish the release** with **Run workflow** on Release straight after you merge, or wait for the
-   next Friday run. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames it
-   to the version, which lifts the hold. If you must release without it, delete that entry from
+   next Friday run. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames its heading
+   to the version and date, which lifts the hold. If you must release without it, delete that entry from
    `readme.txt` on `main`. This is also the way out if the release finds nothing to release after you
    merged the summary.
 
@@ -357,7 +358,7 @@ exists:
 | Input | Draft | Readme | Notes |
 |---|---|---|---|
 | `release-summary-input.md` | `release-summary-draft.md` | `readme.txt` (Plume AI) | `feat`, `fix` and `perf` PRs, grouped by area |
-| `release-summary-input-pro.md` | `release-summary-draft-pro.md` | `plume-pro/readme.txt` (Plume Pro) | A PR of any type, flat, no areas, no dates, no labels |
+| `release-summary-input-pro.md` | `release-summary-draft-pro.md` | `plume-pro/readme.txt` (Plume Pro) | A PR of any type, flat, no areas, no labels |
 
 Each note goes where the release would put it: the tag on the line, then the PR's `Plan:` line, then the files
 the PR changes (see "Which readme" in `.claude/CLAUDE.md`). A `Plan: internal` PR is in neither input, and a
@@ -370,18 +371,33 @@ refuses area lines. The Plume Pro input is skipped while `plume-pro/readme.txt` 
 `= NEXT_VERSION =` entry, because the release would leave a new one alone. A week with notes for only one
 readme drafts only that one, and the review PR changes only the files that have a draft.
 
-Each readme entry is a version line, a `Release Date:` line (for example "Dec 18th, 2026") and a list
+Each readme entry is a version line and a list
 grouped by area (Chat, SEO, Images and so on, in the order of `AREAS` in `bin/readme-changelog.mjs`, then
 General), one note per line, such as `**Chat**: *New*: Message`. Features carry `*New*`, bug fixes `*Fix*`,
 and performance notes carry no label. The writer (AI draft or the release's own fallback) sorts notes by the heading
-they come under, so the labels cannot be missed or invented. The draft carries the placeholder `NEXT_DATE`,
-and the release swaps it for the day it runs. The readme carries no PR links, since site owners do not need
+they come under, so the labels cannot be missed or invented. The draft carries no date: the release
+writes it into the heading. The readme carries no PR links, since site owners do not need
 them. The GitHub Release page keeps the linked PR and commit for each change. Older entries in `readme.txt`
 keep their earlier layout.
 
 The summary changes the WordPress.org changelog only. `CHANGELOG.md` and the GitHub Release page
 are still generated from the commits. The version is not known until the release runs, which is why
 the entry uses the `NEXT_VERSION` heading rather than a file named after the version.
+
+### Release date in the heading
+
+`bin/stamp-changelog-heading.mjs` runs near the end of the release's prepare step. It gives the new
+entry in both `readme.txt` and `plume-pro/readme.txt` the version and the release date, for example
+`= 2.5.0 - 2026-12-18 =`. The entry has either the `= NEXT_VERSION =` heading (an approved summary
+wrote it) or the plain `= 2.5.0 =` heading (the release wrote it from the commits). The date is the UTC
+day the prepare step runs, in ISO form, and both readmes get the same one. Only the Changelog section is
+dated: a `= NEXT_VERSION =` heading under Upgrade Notice becomes the plain version, because WordPress.org
+reads versions there. A readme with no heading to stamp is fine and is only logged, as in a week with no
+Plume Pro notes. A readme that cannot be read or written stops the release before anything is published,
+because it would otherwise go out with its placeholder heading; the same goes for a hand-edited
+placeholder heading the script cannot match. A leftover `Release Date: NEXT_DATE`
+line from an older summary draft is removed. Running the script again changes nothing. To try it, run `node bin/stamp-changelog-heading.mjs --date 2026-12-18 2.5.0 <readme>`
+on a temporary copy of a readme.
 
 ## Workflows in use
 

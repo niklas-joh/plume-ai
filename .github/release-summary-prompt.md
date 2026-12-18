@@ -21,10 +21,11 @@ in a pull request before the release goes out, so write it as final copy.
    person do. Write the draft for Plume AI (`release-summary-draft.md`) only when `release-summary-input.md`
    exists, and the one for Plume Pro only when `release-summary-input-pro.md` exists.
 
-The plugin page shows the release date and a list that the script lays out for you after your draft is
-checked, grouped by area with one note per line. Features are marked New, bug fixes are marked Fix and
-performance notes carry no mark, all decided by the heading you put a note under. So never write `New:`,
-`Fix:`, a date or a version number yourself, and put every note under the right heading.
+The plugin page shows a list that the script lays out for you after your draft is checked, grouped by
+area with one note per line (the release writes the date into the heading). Features are marked New, bug
+fixes are marked Fix and performance notes carry no mark, all decided by the heading you put a note under.
+So never write `New:`, `Fix:`, a date or a version number yourself, and put every note under the right
+heading.
 
 Rules for your edit of each note:
 

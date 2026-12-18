@@ -306,7 +306,6 @@ test( 'every title fallback lands in exactly one readme', () => {
 		changelog,
 		'1.2.0',
 		( h ) => prs[ h ].body,
-		'Dec 18th, 2026',
 		( h ) => prs[ h ].files
 	);
 	const pro = buildProEntry(
@@ -337,7 +336,7 @@ test( 'a (both) line appears in the Plume AI entry and in the Plume Pro entry', 
 		'',
 	].join( '\n' );
 	const body = 'Changelog (both): Works in both plugins.';
-	const free = buildEntry( changelog, '1.2.0', () => body, 'Dec 18th, 2026' );
+	const free = buildEntry( changelog, '1.2.0', () => body );
 	const pro = buildProEntry(
 		[ { sha: '0000001', subject: 'feat(chat): shared (#1)' } ],
 		'1.2.0',
@@ -367,7 +366,6 @@ function bothBuilders( { type = 'feat', body, files = FREE_FILES } ) {
 		changelog,
 		'1.2.0',
 		() => body,
-		'Dec 18th, 2026',
 		() => {
 			asked.push( 'free' );
 			return files;
@@ -609,7 +607,6 @@ test( 'every title fallback lands in the readme or readmes its Plan names', () =
 			changelog,
 			'1.2.0',
 			( h ) => prs[ h ].body,
-			'Dec 18th, 2026',
 			( h ) => prs[ h ].files
 		) || '';
 	const pro = buildProEntry(
@@ -757,8 +754,12 @@ test( 'CLI defaults the readme path to plume-pro/readme.txt', () => {
 	assert.match( r.readme, /= 2\.5\.0 =/ );
 } );
 
-test( 'CLI leaves a hand-written NEXT_VERSION entry or an existing entry for the version alone', () => {
-	for ( const heading of [ '= NEXT_VERSION =', '= 2.5.0 =' ] ) {
+test( 'CLI leaves a hand-written NEXT_VERSION entry or an existing (plain or dated) entry for the version alone', () => {
+	for ( const heading of [
+		'= NEXT_VERSION =',
+		'= 2.5.0 =',
+		'= 2.5.0 - 2026-12-18 =',
+	] ) {
 		const readme = PRO_README.replace(
 			'= 2.4.0 =',
 			`${ heading }\n\n**New features**\n\n* By hand.\n\n= 2.4.0 =`

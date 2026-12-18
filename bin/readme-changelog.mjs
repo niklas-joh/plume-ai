@@ -21,8 +21,9 @@
  * the PR's `Plan:` line decides, and without one the files the PR changes
  * decide (see bin/changelog-targets.mjs).
  *
- * If readme.txt already has an entry for the version, or a hand-written
- * `= NEXT_VERSION =` entry, nothing is changed.
+ * If readme.txt already has an entry for the version (dated or not), or a
+ * hand-written `= NEXT_VERSION =` entry, nothing is changed. The release date
+ * goes into the heading later, by bin/stamp-changelog-heading.mjs.
  *
  * Usage: node bin/readme-changelog.mjs <version> [readme.txt] [CHANGELOG.md]
  */
@@ -134,38 +135,6 @@ export const FOOTER_PREFIX = 'Earlier development history:';
 /** How many versions to keep in readme.txt; older ones stay in CHANGELOG.md. */
 export const MAX_ENTRIES = 10;
 
-/** Placeholder the summary draft carries; the release swaps it for the real date. */
-export const DATE_PLACEHOLDER = 'NEXT_DATE';
-
-/**
- * Writes a date the way the plugin page shows it, e.g. "Dec 18th, 2026" (UTC).
- *
- * @param {Date} [date] Day to write; defaults to today.
- * @return {string} Date text.
- */
-export function releaseDate( date = new Date() ) {
-	const months = [
-		'Jan',
-		'Feb',
-		'Mar',
-		'Apr',
-		'May',
-		'Jun',
-		'Jul',
-		'Aug',
-		'Sep',
-		'Oct',
-		'Nov',
-		'Dec',
-	];
-	const day = date.getUTCDate();
-	const suffix =
-		day % 100 >= 11 && day % 100 <= 13
-			? 'th'
-			: ( { 1: 'st', 2: 'nd', 3: 'rd' }[ day % 10 ] ?? 'th' );
-	return `${ months[ date.getUTCMonth() ] } ${ day }${ suffix }, ${ date.getUTCFullYear() }`;
-}
-
 /** Italic label in front of each note; Performance notes carry none. */
 const LABELS = {
 	'New features': '*New*: ',
@@ -174,17 +143,17 @@ const LABELS = {
 };
 
 /**
- * Lays out one readme entry: version line, release date, then the notes
- * area by area, one note per line, such as `**Chat**: *New*: Message`.
+ * Lays out one readme entry: version line, then the notes area by area,
+ * one note per line, such as `**Chat**: *New*: Message`. The release date is
+ * not written here: bin/stamp-changelog-heading.mjs puts it in the heading.
  * Areas follow AREA_LABELS (General last); within an area notes run New,
  * Fix, then improvements. A note with no known area goes under General.
  *
  * @param {string}                                         version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
- * @param {string}                                         date     Release date text, or the placeholder.
  * @param {Object<string,Array<string|{note:string,area:?string}>>} sections Notes by readme heading (New features, Bug fixes, Performance); an area is optional.
  * @return {string} Entry text, or "" when there are no notes.
  */
-export function renderEntry( version, date, sections ) {
+export function renderEntry( version, sections ) {
 	const notes = Object.keys( LABELS ).flatMap( ( heading ) =>
 		( sections[ heading ] || [] ).map( ( n ) => {
 			const area = typeof n === 'string' ? null : n.area;
@@ -205,7 +174,7 @@ export function renderEntry( version, date, sections ) {
 				( n ) => `* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
 			)
 	);
-	return `= ${ version } =\nRelease Date: ${ date }\n\n${ bullets.join( '\n' ) }`;
+	return `= ${ version } =\n\n${ bullets.join( '\n' ) }`;
 }
 
 /** Headings of a Plume Pro entry, in display order. */
@@ -213,8 +182,9 @@ const PRO_HEADINGS = [ 'New features', 'Bug fixes', 'Performance' ];
 
 /**
  * Lays out one entry of the Plume Pro readme: version line, then the notes under
- * bold headings as flat bullets. Unlike the Plume AI readme it has no release
- * date, no area lines and no `*New*:` labels.
+ * bold headings as flat bullets. Unlike the Plume AI readme it has no area
+ * lines and no `*New*:` labels. Both readmes get the release date in the
+ * heading from bin/stamp-changelog-heading.mjs.
  *
  * @param {string}                  version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
  * @param {Object<string,string[]>} sections Notes (plain text, no bullet) by heading (New features, Bug fixes, Performance).
@@ -228,20 +198,6 @@ export function renderProEntry( version, sections ) {
 	return blocks.length
 		? `= ${ version } =\n\n${ blocks.join( '\n\n' ) }`
 		: '';
-}
-
-/**
- * Swaps the date placeholder in readme.txt for a real date.
- *
- * @param {string} readme Full readme.txt contents.
- * @param {string} date   Release date text.
- * @return {string} Updated contents (unchanged when there is no placeholder).
- */
-export function stampReleaseDate( readme, date ) {
-	return readme.replace(
-		new RegExp( `^Release Date: ${ DATE_PLACEHOLDER }[ \\t]*$`, 'm' ),
-		`Release Date: ${ date }`
-	);
 }
 
 const escapeRegExp = ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' );
@@ -748,7 +704,6 @@ export function routeNotes( {
  * @param {string}                         changelog     Full CHANGELOG.md contents.
  * @param {string}                         version       Release version, e.g. "2.3.0".
  * @param {(hash: string) => string|null} [readMessage] Returns the PR description for a commit; defaults to GitHub.
- * @param {string}                         [date]        Release date text; defaults to today.
  * @param {(hash: string) => ?string[]}   [readFiles]    Returns the files the PR changes, null when unknown (then Plume AI).
  * @return {string|null} Entry text (starting "= x.y.z ="), or null if nothing user-facing.
  */
@@ -756,7 +711,6 @@ export function buildEntry(
 	changelog,
 	version,
 	readMessage = prDescriptionReader(),
-	date = releaseDate(),
 	readFiles = () => null
 ) {
 	const heading = new RegExp(
@@ -805,7 +759,7 @@ export function buildEntry(
 		}
 	}
 
-	return renderEntry( version, date, sections ) || null;
+	return renderEntry( version, sections ) || null;
 }
 
 /**
@@ -828,7 +782,7 @@ export function insertEntry( readme, entry, version ) {
 	const body = readme.slice( bodyStart, bodyEnd );
 
 	const existing = new RegExp(
-		`^= (?:${ escapeRegExp( version ) }|NEXT_VERSION) =\\s*$`,
+		`^= (?:${ escapeRegExp( version ) }|NEXT_VERSION)(?: - \\d{4}-\\d{2}-\\d{2})? =\\s*$`,
 		'm'
 	);
 	if ( existing.test( body ) ) {
@@ -879,16 +833,13 @@ function main( argv ) {
 		);
 		return 1;
 	}
-	const date = releaseDate();
 	const original = readFileSync( readmePath, 'utf8' );
 	const source = prSource();
-	// An approved summary carries a date placeholder; give it today's date first.
-	let readme = stampReleaseDate( original, date );
+	let readme = original;
 	const entry = buildEntry(
 		readFileSync( changelogPath, 'utf8' ),
 		version,
 		source.readMessage,
-		date,
 		source.readFiles
 	);
 	if ( entry ) {

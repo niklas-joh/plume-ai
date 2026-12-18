@@ -360,6 +360,38 @@ A plan that is none of these is not a feature plan: a fix that restores intended
 
 ---
 
+## Roadmap board
+
+The roadmap lives on one GitHub Project (v2), "Plume roadmap", owned by `niklas-joh` and private:
+https://github.com/users/niklas-joh/projects/6 . It spans this repo and `plume-social`, so it is
+not a repo-level project.
+
+- **Ideas are draft items, never issues.** A draft turns into an issue only when work on it starts
+  (Convert to issue in the item panel), so the history stays on the card. Issues that are already
+  open sit on the board as linked items. Review nits, bugs and `code-review` issues do not belong on it.
+- **Fields.** Status (`Idea`, `Next`, `Now`, `Done`; new items start in `Idea`), Code repo
+  (`plume-ai`, `plume-social`, `other`; "Repo" is a reserved name in GitHub Projects), Plan (`free`,
+  `pro`, `both`, `internal`, the same meaning as the `Plan:` line in the PR template), Source (free
+  text: who said it, when, with a link), and Target (a month, or `No estimate`).
+- **Now holds at most three items**, matching the three threads allowed at once.
+- **Target is an estimate, not a promise.** It comes from the observed pace of merged PRs and from
+  how often the owner has to act on T2 work. Use `No estimate` when something waits on a decision,
+  on another piece of work or on an external factor, and say what it waits on in the item.
+- **Who does what.** The Chief of Staff project curates the board (weekly focus, retrospectives).
+  This project captures ideas, because that is where the owner has them. Claude projects cannot
+  message each other, so the board is what joins them. A strategy issue is still only a proposal
+  until the owner approves that week's plan, so it sits in `Idea` until then.
+- **Cloud sessions cannot write to the board.** The session token has no project scopes, and
+  GraphQL and the user-projects REST route are refused. Capture through the owner's signed-in
+  browser or a Remote Control session, with his go-ahead. Otherwise note the idea in project memory
+  (`roadmap-capture.md`) for the next session that can reach the board.
+- **Browser tips.** In the bottom "Add item" bar, Enter creates an issue (cancel the dialog), so
+  press Cmd+Return to create a draft. Turn "Show hierarchy" off in the table view, or sub-issues
+  of a tracking issue are hidden. Date cells do not accept typed input, which is why Target is a
+  single select.
+
+---
+
 ## Writing PRs and messages
 
 - Refer to PRs by number (`#1234`), never by internal plan labels such as `S1` or `E2`. The

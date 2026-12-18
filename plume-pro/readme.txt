@@ -71,6 +71,13 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+**New features**
+
+* Plan a week of posts: Plume drafts a post for each free day on your calendar and leaves it in your review inbox to approve.
+* Link your Plume Pro licence to the Plume managed service automatically, so the larger allowance can follow your licence with no extra steps.
+
 = 2.4.0 =
 
 First release of Plume Pro.

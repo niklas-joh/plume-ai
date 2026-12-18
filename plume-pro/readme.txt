@@ -31,14 +31,6 @@ You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro
 
 [Terms of Service](https://wpaimind.com/terms-of-service.html).
 
-== External services ==
-
-**Freemius** (`api.freemius.com`, `wp.freemius.com`): activates your Plume Pro licence and delivers updates. When you activate a licence, Plume Pro sends Freemius the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards it reports whether Plume Pro is active, deactivated or uninstalled. This lets you manage where the licence is used and makes sure updates only go to sites you authorise. "Diagnostic info" (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
-
-**Plume managed service** (`plume-proxy.plumewp.workers.dev`): after activation, Plume Pro sends the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius and apply the Pro allowance. It checks again once a day and whenever the licence changes. If the site is not yet registered with the service, it is registered first (see the Plume AI readme). [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
-
-**Your text provider** (the Plume managed service above, an API key you added, or a provider connected in WordPress): if you switch on Plan my week, Plume Pro asks Plume AI once a week, and when you press Plan now, to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as it does when you write a post yourself. Plume Pro keeps only its own settings on your site, and every post waits as a proposal until you approve it.
-
 == Frequently Asked Questions ==
 
 = Does Plume Pro work without Plume AI? =
@@ -79,3 +71,31 @@ First release of Plume Pro.
 
 * Activate your Plume Pro licence and receive updates in your dashboard.
 * Manage your licence, sites and renewals from the Account page under the Plume AI menu.
+
+== External services ==
+
+Plume Pro connects to the services below. The longer explanation is in the [Plume privacy policy](https://wpaimind.com/privacy-policy.html), and the Plume AI readme covers the services Plume AI itself uses.
+
+= Freemius =
+
+`api.freemius.com`, `wp.freemius.com`
+
+* **Used for:** Activating your Plume Pro licence and delivering updates.
+* **Sent, and when:** When you activate a licence, the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards, whether Plume Pro is active, deactivated or uninstalled. Diagnostic info (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters.
+* **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
+
+= Plume managed service =
+
+`plume-proxy.plumewp.workers.dev`
+
+* **Used for:** Confirming your licence and applying the Pro allowance.
+* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme).
+* **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
+
+= Your text provider =
+
+The Plume managed service above, an API key you added, or a provider connected in WordPress.
+
+* **Used for:** Plan my week, if you switch it on.
+* **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps only its own settings on your site, and every post waits as a proposal until you approve it.
+* **Links:** The terms and privacy policy of the provider your site uses.

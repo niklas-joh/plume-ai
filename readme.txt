@@ -200,7 +200,7 @@ First WordPress.org release. Usage now uses monthly credits, all features are av
 
 == External services ==
 
-Plume AI connects to the services below, and only when you use a feature that needs them. Nothing is sent until you use an AI feature, finish the setup wizard or turn on usage sharing. The longer explanation, including how long statistics are kept, is in the [Plume privacy policy](https://wpaimind.com/privacy-policy.html).
+Plume AI connects to the services below only when you use an AI feature, finish the setup wizard, or turn on usage sharing. The longer explanation, including how long statistics are kept, is in the [Plume privacy policy](https://wpaimind.com/privacy-policy.html).
 
 = Plume managed service =
 

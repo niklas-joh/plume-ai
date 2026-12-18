@@ -71,7 +71,7 @@ function makeZip(
 
 // Puts a pretend curl first on PATH. It logs the arguments and the auth file it was given,
 // then answers from a script: GET returns `list` (or `pages[offset]`), POST returns `post`,
-// PUT returns `put`.
+// PUT returns `put`, and GET tags/latest.json?type=X returns `latest[X]` (a 404 when absent).
 function setup( {
 	list = { tags: [] },
 	pages = {},
@@ -80,6 +80,7 @@ function setup( {
 	postCode = 200,
 	put = { id: 99, version: '2.3.0', release_mode: 'released' },
 	putCode = 200,
+	latest = {},
 } = {} ) {
 	const dir = mkdtempSync( join( tmpdir(), 'fsup-' ) );
 	const bin = join( dir, 'bin' );
@@ -87,6 +88,12 @@ function setup( {
 	writeFileSync( join( dir, 'list.json' ), JSON.stringify( list ) );
 	writeFileSync( join( dir, 'put.json' ), JSON.stringify( put ) );
 	writeFileSync( join( dir, 'post.json' ), JSON.stringify( post ) );
+	for ( const [ type, body ] of Object.entries( latest ) ) {
+		writeFileSync(
+			join( dir, `latest-${ type }.json` ),
+			JSON.stringify( body )
+		);
+	}
 	for ( const [ offset, body ] of Object.entries( pages ) ) {
 		writeFileSync(
 			join( dir, `list-${ offset }.json` ),
@@ -114,6 +121,10 @@ echo "$method $url" >> "${ dir }/calls.log"
 cat "$auth" > "${ dir }/auth.seen"
 if [[ "$method" == POST ]]; then cp "${ dir }/post.json" "$out"; printf '${ postCode }'
 elif [[ "$method" == PUT ]]; then cp "${ dir }/put.json" "$out"; printf '${ putCode }'
+elif [[ "$url" == *tags/latest.json* ]]; then
+  type="\${url##*type=}"
+  if [[ -f "${ dir }/latest-$type.json" ]]; then cp "${ dir }/latest-$type.json" "$out"; printf '200'
+  else echo '{"error":{"type":"NotFound","message":"No deployment","code":"not_found"}}' > "$out"; printf '404'; fi
 else
   off="\${url##*offset=}"
   if [[ -f "${ dir }/list-$off.json" ]]; then cp "${ dir }/list-$off.json" "$out"; else cp "${ dir }/list.json" "$out"; fi
@@ -449,4 +460,119 @@ test( 'treats a matching version with no release mode as already uploaded', () =
 		[ 'GET' ]
 	);
 	assert.match( r.all, /already on Freemius \(release mode: unknown\)/ );
+} );
+
+const DUPLICATE = {
+	error: {
+		type: 'invalid_parameter',
+		message: 'Deployment: Product version 2.3.0 already exists.',
+		code: 'duplicate_plugin_version',
+	},
+};
+
+test( 'accepts HTTP 201 from Freemius as a good upload, then releases it', () => {
+	const dir = setup( { postCode: 201 } );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.ok(
+		r.calls.some( ( c ) => c.startsWith( 'PUT' ) ),
+		r.all
+	);
+	assert.match( r.summary, /set it to \*\*released\*\*/ );
+} );
+
+test( 'finds a pending version the list missed after a duplicate error, and releases it', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: DUPLICATE,
+		latest: { pending: { id: 77, version: '2.3.0' } },
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.ok(
+		r.calls.includes(
+			'PUT https://api.freemius.com/v1/products/47394/tags/77.json'
+		),
+		r.all
+	);
+	assert.equal( r.calls.filter( ( c ) => c.startsWith( 'POST' ) ).length, 1 );
+	assert.match( r.summary, /already uploaded and pending/ );
+} );
+
+test( 'leaves a duplicate pending version alone when released is switched off', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: DUPLICATE,
+		latest: { pending: { id: 77, version: '2.3.0' } },
+	} );
+	const r = run( dir, makeZip( dir ), { release: 'false' } );
+	assert.equal( r.status, 0, r.all );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'PUT' ) ) );
+} );
+
+test( 'does nothing to a duplicate version that is already released', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: DUPLICATE,
+		latest: {
+			all: { id: 77, version: '2.3.0', release_mode: 'released' },
+		},
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'PUT' ) ) );
+	assert.match( r.summary, /release mode \*\*released\*\*/ );
+} );
+
+test( 'fails with the dashboard step when a duplicate version cannot be found at all', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: DUPLICATE,
+		latest: { all: { id: 80, version: '9.9.9', release_mode: 'released' } },
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /set 2\.3\.0 to Released/ );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'PUT' ) ) );
+} );
+
+test( 'a different 400 from the upload is still a failure', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: {
+			error: { type: 'invalid_parameter', message: 'Nope', code: 'bad' },
+		},
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.notEqual( r.status, 0 );
+	assert.match( r.all, /upload failed with HTTP 400/ );
+	assert.ok( ! r.calls.some( ( c ) => c.includes( 'latest.json' ) ) );
+} );
+
+test( 'falls back to the latest of any kind when the latest pending is another version', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: DUPLICATE,
+		latest: {
+			pending: { id: 90, version: '9.9.9' },
+			all: { id: 77, version: '2.3.0', release_mode: 'beta' },
+		},
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.ok( ! r.calls.some( ( c ) => c.startsWith( 'PUT' ) ) );
+	assert.match( r.summary, /release mode \*\*beta\*\*/ );
+} );
+
+test( 'prints an odd release mode from the API as unknown', () => {
+	const dir = setup( {
+		postCode: 400,
+		post: DUPLICATE,
+		latest: {
+			all: { id: 77, version: '2.3.0', release_mode: 'x\ny::error::z' },
+		},
+	} );
+	const r = run( dir, makeZip( dir ) );
+	assert.equal( r.status, 0, r.all );
+	assert.match( r.summary, /release mode \*\*unknown\*\*/ );
 } );

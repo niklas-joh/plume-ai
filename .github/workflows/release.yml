@@ -266,15 +266,24 @@ jobs:
           for _ in $(seq 1 30); do
             sleep 10
             id=$(gh run list --workflow freemius-upload.yml --branch main --event workflow_dispatch \
-              --created ">=${started}" --json databaseId,displayTitle --limit 20 \
+              --created ">=${started}" --json databaseId,displayTitle --limit 50 \
               | jq -r --arg t "$title" '[.[] | select(.displayTitle == $t)][0].databaseId // empty')
             [[ -z "$id" ]] || break
           done
           [[ -n "$id" ]] || { echo "::error::The Freemius upload run did not appear within 5 minutes."; exit 1; }
           echo "run_id=${id}" >> "$GITHUB_OUTPUT"
           echo "Freemius upload run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${id}"
-          # Poll until it has finished: a failed watch call alone must not count as a failed upload.
-          while [[ "$(gh run view "$id" --json status --jq .status)" != "completed" ]]; do
+          # Poll until it has finished. One failed status call must not count as a failed upload, but
+          # ten in a row (about five minutes) means gh cannot reach GitHub, so stop with a clear message.
+          errors=0
+          while true; do
+            if status=$(gh run view "$id" --json status --jq .status 2> /dev/null); then
+              errors=0
+              [[ "$status" != "completed" ]] || break
+            else
+              errors=$(( errors + 1 ))
+              [[ "$errors" -lt 10 ]] || { echo "::error::Could not read the Freemius upload run's status ${errors} times in a row. Check the run linked above."; exit 1; }
+            fi
             sleep 30
           done
           conclusion=$(gh run view "$id" --json conclusion --jq .conclusion)
@@ -292,7 +301,7 @@ jobs:
           if [[ -z "$UPLOAD_RUN" ]]; then
             title="Upload Pro zip to Freemius (${CALLER})"
             UPLOAD_RUN=$(gh run list --workflow freemius-upload.yml --branch main --event workflow_dispatch \
-              --limit 20 --json databaseId,displayTitle \
+              --limit 50 --json databaseId,displayTitle \
               | jq -r --arg t "$title" '[.[] | select(.displayTitle == $t)][0].databaseId // empty') || true
           fi
           [[ -z "$UPLOAD_RUN" ]] || gh run cancel "$UPLOAD_RUN" || true

@@ -170,7 +170,7 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 		$reply = $this->messages(
 			[
 				'model'       => self::CHEAP_MODEL,
-				'max_tokens'  => 600,
+				'max_tokens'  => 800,
 				'stream'      => true,
 				'tool_choice' => [ 'type' => 'tool', 'name' => 'plan_post' ],
 				'messages'    => [

@@ -91,6 +91,8 @@ jobs:
             live_api:
               - 'includes/Providers/**'
               - 'includes/Proxy/**'
+              - 'includes/Rest/**'
+              - 'includes/Tiers/**'
               - 'includes/Tools/**'
               - 'includes/Modules/Chat/**'
               - 'includes/Modules/Seo/**'

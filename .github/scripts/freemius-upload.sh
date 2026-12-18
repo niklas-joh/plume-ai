@@ -134,6 +134,10 @@ handle_existing() {
     exit 0
 }
 
+# The id and release mode of whatever is in $WORK/body.json.
+body_id() { jq -r '.id // empty' "$WORK/body.json"; }
+body_mode() { jq -r '.release_mode // "unknown"' "$WORK/body.json"; }
+
 # True when the latest deployment of the given kind (pending or all) is this version. The body
 # is left in $WORK/body.json. Any other answer counts as "not this version".
 latest_is_this_version() {
@@ -148,10 +152,10 @@ latest_is_this_version() {
 recover_from_duplicate() {
     echo "::warning::Freemius says ${VERSION} already exists, although the version list did not show it. Looking for it directly."
     if latest_is_this_version pending; then
-        handle_existing pending "$(jq -r '.id // empty' "$WORK/body.json")"
+        handle_existing pending "$(body_id)"
     fi
     if latest_is_this_version all; then
-        handle_existing "$(jq -r '.release_mode // "unknown"' "$WORK/body.json")" "$(jq -r '.id // empty' "$WORK/body.json")"
+        handle_existing "$(body_mode)" "$(body_id)"
     fi
     fail "Freemius says ${VERSION} already exists but did not show it. In the Freemius dashboard (Plume Pro, Deployment) set ${VERSION} to Released, then run this again."
 }

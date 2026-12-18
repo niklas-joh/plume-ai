@@ -286,10 +286,12 @@ PR with no line contributes its plain title under the same rule. The entry is a 
   the generated one at every release. Put the line in the PR description instead.
 - The step never fails a release. A GitHub problem, a missing tag or any other error is a warning in the
   release log and leaves the file as it is.
-- The Thursday release summary still drafts `readme.txt` only, and leaves `Changelog (pro):` lines out of it.
-  It cannot see the Plan line yet, so it does not use it; Plan based routing for the summary comes in a later
-  change.
-  The Merge Gate's hold after a summary is tied to `readme.txt` as well.
+- The Thursday release summary drafts this readme too (see "Release summary"), routing each note by the same
+  three signals as the release: the tag, then the Plan, then the files. The release step is the fallback for a
+  week with no approved summary.
+  The Merge Gate's hold after an approved summary covers both readmes: it lasts while `readme.txt` or
+  `plume-pro/readme.txt` on main still has a `= NEXT_VERSION =` entry, so a week with only Plume Pro notes holds
+  shipping PRs until the release uses it.
 - Descriptions are read when the release runs, and an author can still edit one after the merge. A `Plan:` line
   or a tag therefore decides where a note goes up to that moment, as the note text already did. Notes stay
   plain text and are checked for links either way.
@@ -315,8 +317,9 @@ So the review comes first and the release follows it:
    reads every `Changelog:` line merged since the last tag from the PR descriptions
    (`bin/readme-changelog-draft.mjs`; a PR with no line is named in the run log and in the review PR),
    asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
-   that adds a `= NEXT_VERSION =` entry to `readme.txt`. It is labelled `release-pending`,
-   `risk:t2` and `needs-owner`. Nothing is drafted when nothing user-facing has merged.
+   that adds a `= NEXT_VERSION =` entry to `readme.txt` and, when there are notes for Plume Pro, to
+   `plume-pro/readme.txt`. It is labelled `release-pending`, `risk:t2` and `needs-owner`. Nothing is
+   drafted when nothing user-facing has merged.
 2. **While that PR is open, and after you merge it until the release runs**, the Merge Gate holds PRs
    whose title is `feat`, `fix`, `perf` or a breaking change (`shipsInRelease` in `merge-gate.mjs`), so
    the summary cannot go stale. Other PRs (docs, tests, CI, refactors) merge as usual. Held PRs show
@@ -347,6 +350,25 @@ Good to know:
 - The draft is checked before it reaches `readme.txt`: plain text only, no links, and none of the
   wording the writing rules rule out. A draft that fails the check fails the workflow run, and
   nothing is opened. Run the workflow again to try once more.
+
+Two drafts, one review PR. The script writes two input files, and the model writes a draft for each one that
+exists:
+
+| Input | Draft | Readme | Notes |
+|---|---|---|---|
+| `release-summary-input.md` | `release-summary-draft.md` | `readme.txt` (Plume AI) | `feat`, `fix` and `perf` PRs, grouped by area |
+| `release-summary-input-pro.md` | `release-summary-draft-pro.md` | `plume-pro/readme.txt` (Plume Pro) | A PR of any type, flat, no areas, no dates, no labels |
+
+Each note goes where the release would put it: the tag on the line, then the PR's `Plan:` line, then the files
+the PR changes (see "Which readme" in `.claude/CLAUDE.md`). A `Plan: internal` PR is in neither input, and a
+PR whose notes are all for the other page is left out of this one. A PR that changes files from both plugins,
+with no Plan and no tag, is drafted for Plume AI only, with a warning. A PR with no line is named in the log
+and in the review PR, whichever readme its title is drafted for. Notes that look like a link or address never reach
+either input: the PR title stands in for them (for the model to reword), or they are left out, with a warning.
+Both drafts pass the same checks (size limit, secret scan, fixed layout, wording rules); `apply --pro` also
+refuses area lines. The Plume Pro input is skipped while `plume-pro/readme.txt` on `main` already holds a
+`= NEXT_VERSION =` entry, because the release would leave a new one alone. A week with notes for only one
+readme drafts only that one, and the review PR changes only the files that have a draft.
 
 Each readme entry is a version line, a `Release Date:` line (for example "Dec 18th, 2026") and a list
 grouped by area (Chat, SEO, Images and so on, in the order of `AREAS` in `bin/readme-changelog.mjs`, then

@@ -454,19 +454,19 @@ export function parseChangelogEntries( message ) {
  * Reads the `Changelog:` lines of a PR description that belong in the Plume AI
  * readme: untagged, `(free)` and `(both)` lines.
  *
- * This reader cannot see which files a PR changes, so an untagged line counts as
- * Plume AI here. That keeps the Thursday summary draft correct for explicit tags
- * without the draft script knowing about targets; path-based defaults apply at
- * release time (see buildEntry()).
+ * This reader sees only the description, not the PR's `Plan:` line or its files,
+ * so an untagged line counts as Plume AI here. The release (buildEntry()) and the
+ * Thursday summary draft use routeNotes() instead, which also follows the Plan and
+ * the files.
  *
+ * @deprecated No longer called by production code; kept for its own test suite only.
  * @param {string} message PR description.
  * @return {string[]|null} Notes to publish ([] for "none", or when every note is
  *                         for Plume Pro), or null when the description has no
  *                         usable Changelog line.
  */
 export function parseChangelogLines( message ) {
-	// Plan-based routing for the Thursday summary comes in a later change: this
-	// reader cannot see the PR's `Plan:` line either, and only drops pro-tagged lines.
+	// Only drops pro-tagged lines; the Plan line and the files are routeNotes()'s job.
 	const parsed = parseChangelogEntries( message );
 	if ( ! parsed ) {
 		return null;
@@ -609,6 +609,133 @@ export function prDescriptionReader( lookup ) {
 }
 
 /**
+ * @typedef {Object} Route
+ * @property {string[]} notes       Note text for the page asked for (may be empty).
+ * @property {boolean}  line        True when the PR has a usable Changelog line, `Changelog: none` included.
+ * @property {boolean}  fromTitle   True when the PR has no line and `notes` is its plain title.
+ * @property {boolean}  linkReplaced True when a note that looks like a link was replaced by the title (or, with no
+ *                                  usable title, left out).
+ * @property {boolean}  ambiguous   True when an untagged note went to Plume AI only because the files ship in both plugins.
+ */
+
+/**
+ * Decides which of a PR's notes belong on one plugin page. This is the one place
+ * that turns a PR description, its Plan line and its files into notes, so the
+ * release (readme.txt and plume-pro/readme.txt) and the Thursday summary route
+ * a note the same way. The order is: the tag on the line, then the PR's `Plan:`
+ * line, then the changed files (see bin/changelog-targets.mjs).
+ *
+ * - A line that is not for this page is left out, and so is its PR's title: a PR
+ *   whose lines are all for the other page, or `internal`, writes nothing here.
+ * - A PR with no usable line gets its plain title, when `title()` has one and the
+ *   Plan or the files say the PR is for this page (titleReaches()).
+ * - Nothing in a PR description is checked once the PR has merged, so a note that
+ *   could render as a link or address is replaced by the title, or left out.
+ *
+ * The files are read through `filesOf`, once at most, and only when a decision
+ * needs them: a tagged line never does.
+ *
+ * @param {Object}                          options
+ * @param {string}                          options.body    PR description ("" when unknown).
+ * @param {'free'|'pro'}                    options.side    The plugin page the notes are for.
+ * @param {() => ?string[]}                 options.filesOf Reads the files the PR changes; null when unknown (then Plume AI).
+ * @param {( reason: 'none'|'link' ) => ?string} [options.title] The plain title as a note, or null when the PR has none to
+ *                                          give (internal scope, a type that is not described). `none` is asked for a PR with
+ *                                          no line, `link` when it replaces a note that looks like a link.
+ * @param {string}                          [options.label] How warnings name the PR, e.g. "#12" or a short hash.
+ * @param {( message: string ) => void}     [options.warn]  Receives one line per problem worth naming.
+ * @return {Route} What the page gets.
+ */
+export function routeNotes( {
+	body,
+	side,
+	filesOf,
+	title = () => null,
+	label = 'a pull request',
+	warn = () => {},
+} ) {
+	let files;
+	const readFiles = () =>
+		files === undefined ? ( files = filesOf() ) : files;
+	const parsed = parseChangelogEntries( body || '' );
+	const planResult = parsePlan( body || '' );
+	const { plan } = planResult;
+	if ( planResult.invalid !== null ) {
+		warn(
+			`${ label } has a Plan line that is not valid, so it is ignored and the changed files decide`
+		);
+	}
+	if ( parsed ) {
+		parsed.invalid.forEach( () =>
+			warn(
+				`${ label } has a Changelog line that is not valid, so it is ignored`
+			)
+		);
+	}
+	const route = {
+		notes: [],
+		line: Boolean( parsed && ( parsed.entries.length || parsed.none ) ),
+		fromTitle: false,
+		linkReplaced: false,
+		ambiguous: false,
+	};
+	if ( route.line ) {
+		// The author's own notes win, even under an internal scope.
+		for ( const entry of parsed.entries ) {
+			if ( entry.badTag !== null ) {
+				warn(
+					`${ label } has a Changelog line with the unknown tag "${ entry.badTag }", so it is treated as untagged`
+				);
+			}
+			const { target } = resolveTarget(
+				entry.tag,
+				entry.tag || plan ? null : readFiles(),
+				plan
+			);
+			// Plume AI's pass names these, so the release log does not say it twice.
+			if ( side === 'free' && target === 'none' && ! entry.tag ) {
+				warn(
+					`${ label } has Plan: internal, so its Changelog line is not published`
+				);
+			}
+			if ( ! reaches( target, side ) ) {
+				continue;
+			}
+			if ( side === 'free' && ! entry.tag && target === 'ambiguous' ) {
+				route.ambiguous = true;
+				warn(
+					`${ label } changes files that ship in both Plume AI and Plume Pro and its Changelog line has no tag, so it goes to Plume AI`
+				);
+			}
+			route.notes.push( entry.text );
+		}
+		if ( route.notes.some( ( n ) => LINKISH.test( n ) ) ) {
+			// Plume AI also keeps the title off a PR whose files are only Plume
+			// Pro's, even for a line tagged (free). The Plume Pro page has always
+			// taken the title for a note the author sent to it, so it skips that check.
+			const text =
+				( side === 'pro' || titleReaches( side, plan, readFiles ) ) &&
+				title( 'link' );
+			route.linkReplaced = true;
+			warn(
+				`${ label } has a Changelog line that looks like a link or address, so ${ text ? 'the PR title is used instead' : 'it is left out' }`
+			);
+			route.notes = text ? [ text ] : [];
+		}
+		return route;
+	}
+	// No usable line: the plain title, unless the PR is not for this page (its
+	// Plan says so or, with no Plan, its files do). The cheap check comes first,
+	// so the files are only read for a PR that could use its title.
+	const text = title( 'none' );
+	if ( text && titleReaches( side, plan, readFiles ) ) {
+		route.notes = [ text ];
+		route.fromTitle = true;
+	}
+	return route;
+}
+
+/**
  * Builds the readme.txt entry for a version from CHANGELOG.md.
  *
  * Only the lines meant for Plume AI are written. A tag on the line decides, then
@@ -665,87 +792,16 @@ export function buildEntry(
 		}
 		if ( label && line.startsWith( '* ' ) ) {
 			const hash = bulletCommit( line );
-			const short = hash ? hash.slice( 0, 7 ) : '';
 			const message = hash ? readMessage( hash ) : null;
-			const parsed = message ? parseChangelogEntries( message ) : null;
-			const planResult = message
-				? parsePlan( message )
-				: { plan: null, invalid: null };
-			const { plan } = planResult;
-			if ( planResult.invalid !== null ) {
-				console.warn(
-					`readme-changelog: the Plan line in ${ short } is not valid, so it is ignored and the changed files decide`
-				);
-			}
-			// The files are read once per bullet, and only when a decision needs them.
-			let files;
-			const filesOf = () =>
-				files === undefined
-					? ( files = hash ? readFiles( hash ) : null )
-					: files;
-			if ( parsed ) {
-				parsed.invalid.forEach( () =>
-					console.warn(
-						`readme-changelog: a Changelog line in ${ short } is not valid, so it is ignored`
-					)
-				);
-			}
-			const lineGiven =
-				parsed && ( parsed.entries.length || parsed.none );
-			if ( lineGiven ) {
-				// The author's own notes win, even under an internal scope.
-				let notes = [];
-				for ( const entry of parsed.entries ) {
-					if ( entry.badTag !== null ) {
-						console.warn(
-							`readme-changelog: a Changelog line in ${ short } has the unknown tag "${ entry.badTag }", so it is treated as untagged`
-						);
-					}
-					const { target } = resolveTarget(
-						entry.tag,
-						entry.tag || plan ? null : filesOf(),
-						plan
-					);
-					if ( target === 'none' && ! entry.tag ) {
-						console.warn(
-							`readme-changelog: ${ short } has Plan: internal, so its Changelog line is not published`
-						);
-					}
-					if ( ! reaches( target, 'free' ) ) {
-						continue;
-					}
-					if ( ! entry.tag && target === 'ambiguous' ) {
-						console.warn(
-							`readme-changelog: ${ short } changes files that ship in both Plume AI and Plume Pro and its Changelog line has no tag, so it goes to Plume AI`
-						);
-					}
-					notes.push( entry.text );
-				}
-				// Nothing in a PR description is checked once the PR has merged, and
-				// the author can still edit it. A note that could render as a link or
-				// address is not published as written; the PR title is used instead,
-				// unless the PR's files are only Plume Pro's.
-				if ( notes.some( ( n ) => LINKISH.test( n ) ) ) {
-					console.warn(
-						`readme-changelog: a Changelog line in ${ short } looks like a link or address; using the PR title instead`
-					);
-					const text = titleReaches( 'free', plan, filesOf )
-						? cleanBullet( line )
-						: null;
-					notes = text ? [ text ] : [];
-				}
-				notes.forEach( ( n ) => add( line, n ) );
-				continue;
-			}
-			// No usable line: the cleaned-up title, unless the PR is not Plume AI's
-			// (its Plan says pro or internal, or without a Plan its files are only Plume Pro's).
-			if ( ! titleReaches( 'free', plan, filesOf ) ) {
-				continue;
-			}
-			const text = cleanBullet( line );
-			if ( text ) {
-				add( line, text );
-			}
+			const { notes } = routeNotes( {
+				body: message || '',
+				side: 'free',
+				filesOf: () => ( hash ? readFiles( hash ) : null ),
+				title: () => cleanBullet( line ),
+				label: hash ? `commit ${ hash.slice( 0, 7 ) }` : 'a bullet',
+				warn: ( m ) => console.warn( `readme-changelog: ${ m }` ),
+			} );
+			notes.forEach( ( n ) => add( line, n ) );
 		}
 	}
 

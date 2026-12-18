@@ -100,4 +100,20 @@ describe( 'SeoPanel', () => {
 			'0/3'
 		);
 	} );
+
+	it( 'does not count broken or nested tags as words', async () => {
+		// 299 real words, plus fragments that a single regular expression pass
+		// leaves behind. Counting any of them would reach the 300 word check.
+		const words = Array( 299 ).fill( 'word' ).join( ' ' );
+		const markup = `<scr<b>ipt>${ words }</scr</b>ipt><<p>>`;
+		setEditorState( { title: '', content: markup, excerpt: '' } );
+
+		await act( async () => {
+			root.render( <SeoPanel /> );
+		} );
+
+		expect( container.querySelector( '.plume-seo-panel__score' ).textContent ).toBe(
+			'0/3'
+		);
+	} );
 } );

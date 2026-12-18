@@ -283,10 +283,19 @@ jobs:
       # If this job is cancelled or times out, do not leave the upload running on its own, because
       # it could release Pro while WordPress.org is still held back. A repeat is safe.
       - name: Stop the upload if this job did not finish
-        if: ${{ always() && steps.upload.outputs.run_id != '' && steps.upload.outcome != 'success' }}
+        if: ${{ always() && steps.upload.outcome != 'success' && steps.upload.outcome != 'skipped' }}
         env:
           UPLOAD_RUN: ${{ steps.upload.outputs.run_id }}
-        run: gh run cancel "$UPLOAD_RUN" || true
+        run: |
+          set -uo pipefail
+          # If the run was started but never found, look for it once more by its unique name.
+          if [[ -z "$UPLOAD_RUN" ]]; then
+            title="Upload Pro zip to Freemius (${CALLER})"
+            UPLOAD_RUN=$(gh run list --workflow freemius-upload.yml --branch main --event workflow_dispatch \
+              --limit 20 --json databaseId,displayTitle \
+              | jq -r --arg t "$title" '[.[] | select(.displayTitle == $t)][0].databaseId // empty') || true
+          fi
+          [[ -z "$UPLOAD_RUN" ]] || gh run cancel "$UPLOAD_RUN" || true
 
   # The last step, on purpose. semantic-release leaves the GitHub release as a DRAFT, and
   # wporg-deploy.yml only starts when a release is published. So WordPress.org gets the new

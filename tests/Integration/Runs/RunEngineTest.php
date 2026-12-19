@@ -795,6 +795,8 @@ class RunEngineTest extends IntegrationTestCase {
 	private function step_with_notes( string $skill, array $notes, array $row = [], int $budget = 20 ): array {
 		$run_id = $this->engine->start( $skill, self::$editor_user_id, $budget );
 		$this->assertIsInt( $run_id );
+		// start() queued the first step at once. The test takes that step by hand, so only what the step queues is left to look at.
+		as_unschedule_all_actions( RunEngine::STEP_HOOK, [ $run_id ], RunEngine::GROUP );
 		$state = [] === $notes ? [] : [ '__plume_engine' => $notes ];
 		$this->store->update( $run_id, array_merge( [ 'state' => $state ], $row ) );
 		$this->engine->run_step( $run_id );

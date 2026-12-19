@@ -69,6 +69,13 @@ final class Hooks {
 	 *    Call `RunContext::taint()` for outside text that no tool already declares.
 	 *  - Every call goes through the same tool gate as chat, as the run's user, so a switched-off
 	 *    tool or a capability the user has lost is refused on every call.
+	 *  - A step may wait for a batch job (capability 'background.batch'). On the Plume managed service,
+	 *    `RunContext::submit_ideas()` or `submit_draft()` sends the work as a job at half the credits and
+	 *    returns only its id; keep the id in your state and return `StepResult::wait( $state, $retry_after )`.
+	 *    Plume runs the same step again later, and `collect_ideas()` or `collect_draft()` gives the result.
+	 *    A wait does not count as a step, and a run waits at most 26 hours in a row. Where a job is not
+	 *    available the submit says `use_sync`, and the skill uses `ideas()` or `draft()` as before. Check
+	 *    `Api::supports( 'background.batch' )` before you call any of these: an older Plume AI has none.
 	 *
 	 * Not promised: the names and arguments of the tools a skill passes to `RunContext::call()`.
 	 * A tool that is gone gives an `error` result, never an exception, so treat an error as a

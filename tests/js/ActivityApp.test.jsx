@@ -387,6 +387,26 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain( 'Waiting to start' );
 		} );
 
+		it( 'says a run that waits for results is waiting for them, in place of its step, and shows no figure', async () => {
+			pages.running = {
+				items: [
+					running( 1, { status: 'queued', steps: 1, waiting: true, spent: 0, label: 'Waits' } ),
+					running( 2, { status: 'queued', steps: 2, waiting: false, spent: 0, label: 'Between' } ),
+				],
+				total: 2,
+				queueAvailable: true,
+			};
+			await mount( '?tab=running' );
+			const [ first, second ] = container.querySelectorAll( '.plume-activity__row' );
+			expect( first.textContent ).toContain(
+				'Waiting for results, usually under an hour and at most about a day'
+			);
+			expect( first.textContent ).not.toContain( 'Waiting for step' );
+			expect( first.textContent ).not.toMatch( /\d+ credits?/ );
+			expect( second.textContent ).toContain( 'Waiting for step 3' );
+			expect( second.textContent ).not.toContain( 'Waiting for results' );
+		} );
+
 		it( 'shows what a run with no credit limit has used', async () => {
 			pages.running = { items: [ running( 1, { budget: 0, spent: 0 } ) ], total: 1, queueAvailable: true };
 			await mount( '?tab=running' );

@@ -204,10 +204,20 @@ class ManifestTest extends TestCase {
 		sort( $interface );
 		$this->assertSame( $interface, array_keys( $classes[ StepHandler::class ]['methods'] ), 'StepHandler gained or lost a method that the manifest does not list.' );
 
-		// A fourth kind of result would be one an add-on does not know how to handle.
+		// Add-ons create results and only the engine reads them, so a new kind does not break an add-on built
+		// before it. WAIT came with the capability 'background.batch', which is what tells an add-on it exists.
 		$kinds = ( new ReflectionClass( StepResult::class ) )->getConstants();
 		ksort( $kinds );
-		$this->assertSame( [ 'DONE', 'FAIL', 'NEXT' ], array_keys( $kinds ) );
+		$this->assertSame( [ 'DONE', 'FAIL', 'NEXT', 'WAIT' ], array_keys( $kinds ) );
+		$this->assertContains( 'background.batch', $manifest['capabilities'], 'StepResult::WAIT and wait() belong to background.batch.' );
+
+		// A batch method without its capability would reach an add-on that cannot test for it.
+		foreach ( array_keys( $classes[ RunContext::class ]['methods'] ) as $method ) {
+			if ( 0 === strpos( $method, 'submit_' ) || 0 === strpos( $method, 'collect_' ) ) {
+				$this->assertContains( 'background.batch', $manifest['capabilities'], "RunContext::{$method}() needs the capability 'background.batch'." );
+			}
+		}
+		$this->assertArrayHasKey( 'wait', $classes[ StepResult::class ]['methods'] );
 	}
 
 	/**

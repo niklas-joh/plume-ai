@@ -135,6 +135,7 @@ final class RunPresenter {
 			'finishedAt'  => $this->iso( (string) $row['finished_at'] ),
 			'nextRunAt'   => $next['at'],
 			'due'         => $next['due'],
+			'waiting'     => $this->is_waiting( $row, $view ),
 			'steps'       => (int) $row['steps'],
 			'spent'       => (int) $row['spent'],
 			'budget'      => (int) $row['budget'],
@@ -170,6 +171,27 @@ final class RunPresenter {
 			'at'  => '',
 			'due' => true === $found,
 		];
+	}
+
+	/**
+	 * Whether a run is waiting for batch results: queued after a step, with its next step due at a later time.
+	 *
+	 * A normal next step is queued to run at once, so only a wait has a future time. Only the Running tab asks
+	 * (one Action Scheduler lookup per row, on a paged and short list). Upcoming runs have not started and
+	 * History runs have ended.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $row  A row of RunStore::runs_for_activity().
+	 * @param string              $view upcoming, running or history.
+	 * @return bool
+	 */
+	private function is_waiting( array $row, string $view ): bool {
+		if ( 'running' !== $view || RunStore::QUEUED !== $row['status'] || (int) $row['steps'] < 1 ) {
+			return false;
+		}
+		$next = $this->next_run( (int) $row['id'] );
+
+		return '' !== $next['at'] && ! $next['due'];
 	}
 
 	/**

@@ -148,6 +148,48 @@ class PlanMyWeekScheduleTest extends TestCase {
 		$this->assertSame( '18:00', ( new \DateTimeImmutable( '@' . $expected ) )->setTimezone( new \DateTimeZone( 'Europe/Luxembourg' ) )->format( 'H:i' ) );
 	}
 
+	public function test_the_next_time_follows_a_chosen_day_and_hour(): void {
+		PlanMyWeekSettings::set_day( 3 );
+		PlanMyWeekSettings::set_hour( 7 );
+
+		// Wednesday 23 December 2026 is the next Wednesday after Friday 18 December.
+		$this->assertSame( self::lux( '2026-12-23 07:00' ), PlanMyWeekSchedule::next_time( self::lux( '2026-12-18 12:00' ) ) );
+		$this->assertSame( self::lux( '2026-12-23 07:00' ), PlanMyWeekSchedule::next_time( self::lux( '2026-12-23 06:59' ) ), 'Wednesday, just before.' );
+		$this->assertSame( self::lux( '2026-12-30 07:00' ), PlanMyWeekSchedule::next_time( self::lux( '2026-12-23 07:00' ) ), 'At the moment itself it is a week later.' );
+		$this->assertSame( self::lux( '2026-12-30 07:00' ), PlanMyWeekSchedule::next_time( self::lux( '2026-12-23 20:00' ) ), 'Wednesday, after the hour.' );
+	}
+
+	public function test_a_saturday_midnight_choice_is_the_last_moment_of_the_week(): void {
+		PlanMyWeekSettings::set_day( 6 );
+		PlanMyWeekSettings::set_hour( 0 );
+
+		$this->assertSame( self::lux( '2026-12-19 00:00' ), PlanMyWeekSchedule::next_time( self::lux( '2026-12-18 23:59' ) ) );
+		$this->assertSame( self::lux( '2026-12-26 00:00' ), PlanMyWeekSchedule::next_time( self::lux( '2026-12-19 00:00' ) ) );
+	}
+
+	public function test_an_hour_that_does_not_exist_is_moved_on_for_that_one_night_only(): void {
+		// The clocks go forward at 02:00 on Sunday 28 March 2027 in Luxembourg, so 02:00 that night does not exist.
+		PlanMyWeekSettings::set_hour( 2 );
+		$local = static fn( int $t ): string => ( new \DateTimeImmutable( '@' . $t ) )->setTimezone( new \DateTimeZone( 'Europe/Luxembourg' ) )->format( 'D H:i' );
+
+		$this->assertSame( 'Sun 03:00', $local( PlanMyWeekSchedule::next_time( self::lux( '2027-03-27 09:00' ) ) ) );
+
+		// A Wednesday in the same week is not touched by the change, whatever day it is counted from.
+		PlanMyWeekSettings::set_day( 3 );
+		$this->assertSame( 'Wed 02:00', $local( PlanMyWeekSchedule::next_time( self::lux( '2027-03-28 12:00' ) ) ) );
+		$this->assertSame( self::lux( '2027-03-31 02:00' ), PlanMyWeekSchedule::next_time( self::lux( '2027-03-28 12:00' ) ) );
+	}
+
+	public function test_an_hour_that_happens_twice_runs_once(): void {
+		// The clocks go back at 03:00 on Sunday 25 October 2026, so 02:00 to 02:59 happens twice that night.
+		PlanMyWeekSettings::set_hour( 2 );
+
+		$run = PlanMyWeekSchedule::next_time( self::lux( '2026-10-24 09:00' ) );
+
+		$this->assertSame( self::lux( '2026-10-25 02:00' ), $run );
+		$this->assertSame( self::lux( '2026-11-01 02:00' ), PlanMyWeekSchedule::next_time( $run ), 'The next one is a week later, never the repeat an hour on.' );
+	}
+
 	public function test_the_time_follows_the_sites_own_timezone(): void {
 		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'America/New_York' ) );
 		$ny = ( new \DateTimeImmutable( '2026-12-20 18:00', new \DateTimeZone( 'America/New_York' ) ) )->getTimestamp();

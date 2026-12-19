@@ -60,6 +60,20 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		$this->assertCount( 1, array_filter( (array) _get_cron_array(), static fn( $events ) => isset( $events[ PlanMyWeekSchedule::HOOK ] ) ), 'Arming twice leaves one event.' );
 	}
 
+	public function test_arming_follows_the_chosen_day_and_hour(): void {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		PlanMyWeekSettings::set_enabled( true, $admin );
+		PlanMyWeekSettings::set_day( 3 );
+		PlanMyWeekSettings::set_hour( 7 );
+
+		PlanMyWeekSchedule::arm();
+
+		$when  = wp_next_scheduled( PlanMyWeekSchedule::HOOK );
+		$local = ( new \DateTimeImmutable( '@' . $when ) )->setTimezone( wp_timezone() );
+		$this->assertSame( '3', $local->format( 'w' ) );
+		$this->assertSame( '07:00', $local->format( 'H:i' ) );
+	}
+
 	public function test_heal_puts_a_missing_event_back_and_disarm_removes_it(): void {
 		set_current_screen( 'dashboard' );
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
@@ -88,12 +102,14 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 	public function test_uninstalling_removes_the_options_and_the_event(): void {
 		PlanMyWeekSettings::set_enabled( true, 1 );
 		PlanMyWeekSettings::set_per_week( 2 );
+		PlanMyWeekSettings::set_day( 3 );
+		PlanMyWeekSettings::set_hour( 7 );
 		PlanMyWeekSettings::set_paused( 'Paused.' );
 		PlanMyWeekSchedule::arm();
 
 		Plugin::uninstall();
 
-		foreach ( [ PlanMyWeekSettings::ENABLED, PlanMyWeekSettings::PER_WEEK, PlanMyWeekSettings::USER, PlanMyWeekSettings::PAUSED ] as $name ) {
+		foreach ( [ PlanMyWeekSettings::ENABLED, PlanMyWeekSettings::PER_WEEK, PlanMyWeekSettings::DAY, PlanMyWeekSettings::HOUR, PlanMyWeekSettings::USER, PlanMyWeekSettings::PAUSED ] as $name ) {
 			$this->assertFalse( get_option( $name, false ), "{$name} should be gone." );
 		}
 		$this->assertFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );

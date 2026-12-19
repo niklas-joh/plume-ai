@@ -187,7 +187,7 @@ final class PlanMyWeekPage {
 							</select>
 							<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the site's time zone, for example Europe/Luxembourg. */ __( 'On your site\'s clock (%s). Plume plans the seven days that start two days after it runs.', 'plume-pro' ), wp_timezone_string() ) ); ?></p>
 							<?php if ( false !== $next ) : ?>
-								<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the date and time of the next planned run. */ __( 'Next plan: %s', 'plume-pro' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $next ) ) ); ?></p>
+								<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the date and time of the next planned run. */ __( 'Next plan: %s, or soon after.', 'plume-pro' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $next ) ) ); ?></p>
 							<?php endif; ?>
 						</td>
 					</tr>

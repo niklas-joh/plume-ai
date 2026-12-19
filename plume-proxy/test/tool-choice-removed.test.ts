@@ -31,12 +31,6 @@ const TOOL: ToolParam = {
 	parameters: { type: 'object', properties: {} },
 };
 
-const SERVED_MODEL: Record< FixtureProvider, string > = {
-	claude: 'claude-sonnet-4-6',
-	openai: 'gpt-6-luna',
-	gemini: 'gemini-3.1-flash-lite',
-};
-
 async function makeSiteEnv( kvConfig?: Record< string, unknown > ) {
 	const env = makeEnv();
 	const record: SiteRecord = {

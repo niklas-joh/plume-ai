@@ -63,8 +63,8 @@ curl -s http://localhost:8787/v1/chat | jq .
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Sonnet 4.6, GPT-6 Luna, Gemini 3.1 Flash-Lite |
-| pro_managed | 500 | Claude Haiku 4.5 / Sonnet 4.6 / Opus 4.6, GPT-6 Sol, Gemini 3.6 Flash |
+| free | 100 | Claude Sonnet 5.5 / Haiku 5.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
+| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5, GPT-6 Sol, Gemini 3.6 Flash |
 | pro_byok | — | bypasses proxy entirely |
 
 Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
@@ -80,17 +80,17 @@ by Claude with the tier's default Claude model. See
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
 default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
-Claude Sonnet 5.5, both on every managed plan, so free chat can stay on Sonnet
-4.6 while these features run on cheaper models. Both are billed a flat credit
-whatever model answers, so no credit amount changes.
+Claude Sonnet 5.5, both on every managed plan. Both are billed a flat credit
+whatever model answers, so no credit amount changes. Chat answers on Sonnet 5.5
+by default too, and bills by token (below).
 
 The Generator has no model picker and every plugin release asks for Sonnet 4.6,
 so `WORKER_CHOOSES_MODEL` makes the Worker's choice win over the request for
 that feature. Sites get the new model without updating the plugin.
 
 Both models think unless a request says otherwise, which the models they
-replace never did, so the Worker turns thinking down for every feature except
-chat: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
+replace never did, so the Worker turns thinking down on every request, chat
+included: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
 answers `disabled` with a 400 (`MODEL_THINKING` in `providers.ts`). Without
 that, a token cap could be spent on thinking that is billed as output. Their
 safeguards can also decline a request (HTTP 200, `stop_reason: "refusal"`),
@@ -110,10 +110,14 @@ is. A reply without thinking has no such field. For chat on this model the Worke
 sends `thinking: {"type": "between_tools"}` and `output_config: {"effort": "medium"}`
 (`CHAT_EFFORT` in `providers.ts`); the effort is the same on every request,
 because Anthropic answers a differing effort mid conversation with a 400. Chat is
-still not served by it: keep its id out of every chat allow-list until the move,
-with its credit weight, is decided. A test pins the allow-lists, and a request
-that carries tools never takes a feature's own model, so a Generator call with
-tools is served by the tier default.
+served by it by default: it is on both chat allow-lists and is the default model
+on both managed plans, and Pro keeps Sonnet 4.6 on its list so a saved choice
+works. Haiku 5.5 is the other free chat choice: chat sends it `thinking: {"type": "disabled"}`
+(`MODEL_THINKING`), so it has no thinking blocks to give back. Weights are per model:
+Sonnet 5.5 is 2.1 and Haiku 5.5 is 0.1, so a chat turn uses fewer credits than on Sonnet 4.6 (Sonnet 4.6 stays 3, Haiku 4.5
+stays 1; a flat fee feature never reads the weight). A test pins the
+allow-lists, and a request that carries tools never takes a feature's own model, so a
+Generator call with tools is served by the tier default.
 
 A request picks its model in this order: the feature default when the Worker
 chooses that feature's model, then a requested model that is on the tier

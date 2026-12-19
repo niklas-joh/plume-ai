@@ -21,7 +21,6 @@ import type { Env, SiteRecord } from '../src/types';
 const TOKEN =
 	'bbbb1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222';
 const MONTH = currentMonthKey();
-const SONNET = 'claude-sonnet-4-6';
 const SONNET_5_5 = 'claude-sonnet-5-5';
 
 afterEach( () => {
@@ -208,7 +207,7 @@ describe( 'the background address and its marking', () => {
 describe( 'a served background call', () => {
 	it( 'charges only the pool and leaves the interactive allowance alone', async () => {
 		const { env, points } = await setup();
-		stubClaude( 2000 ); // 2,000 input tokens on Sonnet: 3 credits
+		stubClaude( 2000 ); // 2,000 input tokens on Sonnet 5.5 (weight 2.1): 2.1 credits, billed as 3
 		const res = await send( env, lane() );
 
 		expect( res.status ).toBe( 200 );
@@ -217,9 +216,10 @@ describe( 'a served background call', () => {
 		expect( res.json ).not.toHaveProperty( 'credits_month' );
 		expect( await env.USAGE_KV.get( usageKey( TOKEN, MONTH ) ) ).toBeNull();
 		expect( await counterOf( env ).read( TOKEN, MONTH ) ).toBe( 0 );
+		// The pool holds the raw 2.1, which is what is billed from.
 		expect( await peek( env, MONTH, 'run-1' ) ).toEqual( {
-			pool: 3,
-			run: 3,
+			pool: 2.1,
+			run: 2.1,
 		} );
 		// Pool figures, not the interactive allowance, on the event.
 		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 3 );
@@ -395,7 +395,7 @@ describe( 'a served background call', () => {
 
 describe( 'model, size, feature and stream rules', () => {
 	it.each( [ 'pro_managed' ] as const )(
-		'serves Sonnet 4.6 for chat and Sonnet 5.5 for the generator on %s, even when Opus is asked for',
+		'serves Sonnet 5.5 for chat and for the generator on %s, even when Opus is asked for',
 		async ( tier ) => {
 			const { env } = await setup( { tier } );
 			const mock = stubClaude();
@@ -405,13 +405,13 @@ describe( 'model, size, feature and stream rules', () => {
 				lane( laneBody( { feature: 'generator', run_id: 'run-2' } ) )
 			);
 			expect( upstreamBodies( mock ).map( ( b ) => b.model ) ).toEqual( [
-				SONNET,
+				SONNET_5_5,
 				SONNET_5_5,
 			] );
 		}
 	);
 
-	it( 'keeps a generator call that carries tools on Sonnet 4.6, which Sonnet 5.5 cannot serve', async () => {
+	it( 'serves a generator call that carries tools on the chat default, Sonnet 5.5 (no chat effort, as the feature is not chat)', async () => {
 		const { env } = await setup( { tier: 'pro_managed' } );
 		const mock = stubClaude();
 		await send(
@@ -430,8 +430,11 @@ describe( 'model, size, feature and stream rules', () => {
 			)
 		);
 		const [ upstream ] = upstreamBodies( mock );
-		expect( upstream.model ).toBe( SONNET );
-		expect( upstream ).not.toHaveProperty( 'thinking' );
+		// A request with tools never takes the feature's own model; it takes the
+		// chat default, Sonnet 5.5. Only a chat feature sends the chat effort.
+		expect( upstream.model ).toBe( SONNET_5_5 );
+		expect( upstream ).toMatchObject( { thinking: { type: 'between_tools' } } );
+		expect( upstream ).not.toHaveProperty( 'output_config' );
 	} );
 
 	it( 'clamps max_tokens to the lane cap', async () => {
@@ -840,7 +843,7 @@ describe( 'the in-flight guard', () => {
 		gates[ 0 ]();
 		expect( ( await slow ).status ).toBe( 200 );
 		const stub = counterOf( env );
-		expect( ( await stub.backgroundRead( '2026-12', 'slow' ) ).pool ).toBe( 3 );
+		expect( ( await stub.backgroundRead( '2026-12', 'slow' ) ).pool ).toBe( 2.1 );
 		expect( ( await stub.backgroundRead( '2026-12', 'slow' ) ).inflight ).toBe( true );
 		expect( ( await send( env, lane( laneBody( { run_id: 'third' } ) ) ) ).json.code ).toBe(
 			'background_busy'
@@ -848,7 +851,8 @@ describe( 'the in-flight guard', () => {
 
 		gates[ 1 ]();
 		expect( ( await newer ).status ).toBe( 200 );
-		expect( ( await stub.backgroundRead( '2026-12', 'newer' ) ).pool ).toBe( 6 );
+		// Two calls of 2.1 raw. Added one at a time, as the pool does.
+		expect( ( await stub.backgroundRead( '2026-12', 'newer' ) ).pool ).toBe( 2.1 + 2.1 );
 		expect( ( await stub.backgroundRead( '2026-12', 'newer' ) ).inflight ).toBe( false );
 	} );
 
@@ -938,7 +942,7 @@ describe( 'the month the gate read', () => {
 			} )
 		);
 		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
-		expect( await peek( env, '2026-11', 'run-1' ) ).toEqual( { pool: 3, run: 3 } );
+		expect( await peek( env, '2026-11', 'run-1' ) ).toEqual( { pool: 2.1, run: 2.1 } );
 		expect( ( await counterOf( env ).backgroundRead( '2026-11', 'run-1' ) ).inflight ).toBe( false );
 		expect( ( await peek( env, '2026-12', 'other' ) ).pool ).toBe( 0 );
 		// The mark was cleared, so the next call is not busy.

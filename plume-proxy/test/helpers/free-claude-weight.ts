@@ -33,6 +33,6 @@ export function rawFreeClaudeUnits( tokens: number ): number {
  * @return {number} Input tokens that produce those units.
  */
 export function freeClaudeTokensFor( units: number ): number {
-	// Exact only when units * 2000 is divisible by FREE_CLAUDE_WEIGHT (currently 1, 3, or 5).
+	// Exact only when units * 2000 is divisible by FREE_CLAUDE_WEIGHT (true of 1, 2, 3 and 5; a weight such as 2.3 rounds to a whole token).
 	return Math.round( ( units * 2000 ) / FREE_CLAUDE_WEIGHT );
 }

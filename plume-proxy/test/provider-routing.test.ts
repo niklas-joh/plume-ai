@@ -104,7 +104,7 @@ describe( 'resolveChatRoute (native)', () => {
 		expect( resolveChatRoute( 'claude', 'free', makeCfg() ) ).toMatchObject( {
 			requestedProvider: 'claude',
 			provider: 'claude',
-			model: 'claude-sonnet-4-6',
+			model: 'claude-sonnet-5-5',
 		} );
 	} );
 
@@ -112,7 +112,7 @@ describe( 'resolveChatRoute (native)', () => {
 		expect(
 			resolveChatRoute( 'claude', 'free', makeCfg(), 'claude-opus-4-6' )
 				.model
-		).toBe( 'claude-sonnet-4-6' );
+		).toBe( 'claude-sonnet-5-5' );
 		expect(
 			resolveChatRoute(
 				'claude',
@@ -121,6 +121,21 @@ describe( 'resolveChatRoute (native)', () => {
 				'claude-opus-4-6'
 			).model
 		).toBe( 'claude-opus-4-6' );
+	} );
+
+	it( 'answers a requested Sonnet 4.6 with Sonnet 5.5 on free, and serves it on pro_managed', () => {
+		expect(
+			resolveChatRoute( 'claude', 'free', makeCfg(), 'claude-sonnet-4-6' )
+				.model
+		).toBe( 'claude-sonnet-5-5' );
+		expect(
+			resolveChatRoute(
+				'claude',
+				'pro_managed',
+				makeCfg(),
+				'claude-sonnet-4-6'
+			).model
+		).toBe( 'claude-sonnet-4-6' );
 	} );
 
 	it( 'serves an enabled provider natively', () => {
@@ -152,7 +167,7 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 		expect( resolveChatRoute( 'openai', 'free', makeCfg() ) ).toEqual( {
 			requestedProvider: 'openai',
 			provider: 'claude',
-			model: 'claude-sonnet-4-6',
+			model: 'claude-sonnet-5-5',
 			substituted: true,
 		} );
 	} );
@@ -163,7 +178,7 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 		).toEqual( {
 			requestedProvider: 'gemini',
 			provider: 'claude',
-			model: 'claude-sonnet-4-6',
+			model: 'claude-sonnet-5-5',
 			substituted: true,
 		} );
 	} );
@@ -171,11 +186,11 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 	it( 'ignores a non-Claude requested model (OpenAIProvider always sends gpt-6-sol)', () => {
 		expect(
 			resolveChatRoute( 'openai', 'free', makeCfg(), 'gpt-6-sol' ).model
-		).toBe( 'claude-sonnet-4-6' );
+		).toBe( 'claude-sonnet-5-5' );
 		expect(
 			resolveChatRoute( 'openai', 'pro_managed', makeCfg(), 'gpt-6-sol' )
 				.model
-		).toBe( 'claude-sonnet-4-6' );
+		).toBe( 'claude-sonnet-5-5' );
 	} );
 
 	it( 'throws the tagged 400 for a disabled provider when Claude has no models to substitute', () => {

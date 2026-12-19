@@ -163,7 +163,11 @@ export interface SseMessage {
  * @since NEXT_VERSION
  */
 export class SseReader {
-	private readonly reader: ReadableStreamDefaultReader< string >;
+	private readonly reader: ReadableStreamDefaultReader< Uint8Array >;
+	// Decoding here, not through a TextDecoderStream, saves a stream hop per
+	// upstream chunk. Stream mode keeps a multi-byte character that is split
+	// across two chunks intact.
+	private readonly decoder = new TextDecoder();
 	private buffer = '';
 	private event: string | undefined;
 	private data: string[] = [];
@@ -175,10 +179,7 @@ export class SseReader {
 	 * @param {ReadableStream<Uint8Array>} body Upstream body.
 	 */
 	constructor( body: ReadableStream< Uint8Array > ) {
-		// TextDecoderStream keeps a multi-byte character split across chunks intact.
-		this.reader = body
-			.pipeThrough( new TextDecoderStream() as unknown as ReadableWritablePair< string, Uint8Array > )
-			.getReader();
+		this.reader = body.getReader();
 	}
 
 	/**
@@ -206,7 +207,7 @@ export class SseReader {
 			if ( this.done ) {
 				return null;
 			}
-			let chunk: ReadableStreamReadResult< string >;
+			let chunk: ReadableStreamReadResult< Uint8Array >;
 			try {
 				chunk = await this.reader.read();
 			} catch {
@@ -214,13 +215,15 @@ export class SseReader {
 			}
 			if ( chunk.done ) {
 				this.done = true;
+				// Flushes a character the last chunk left half sent.
+				this.buffer += this.decoder.decode();
 				if ( this.buffer !== '' ) {
 					this.line( this.buffer );
 					this.buffer = '';
 				}
 				this.dispatch();
 			} else {
-				this.feed( chunk.value );
+				this.feed( this.decoder.decode( chunk.value, { stream: true } ) );
 			}
 		}
 		return this.queue.shift() ?? null;

@@ -459,6 +459,36 @@ describe( 'stream: wire format', () => {
 	} );
 } );
 
+describe( 'stream: a failure while writing the reply still ends the upstream call', () => {
+	it( 'a throw in the credits estimate aborts upstream and bills the call as cancelled', async () => {
+		let clock = 1_000_000;
+		vi.spyOn( Date, 'now' ).mockImplementation( () => clock );
+		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+		const calls = stubSse(
+			msgs( claudeSseMessages( { texts: [ 'abcde'.repeat( 12 ) ], tools: [], input: 4000, output: 900 } ) ),
+			{ onPull: () => ( clock += 400 ), hang: true }
+		);
+		// Throws once, for the periodic credits event; the cancel bill reads it again.
+		const estimate = vi
+			.spyOn( ClaudeAccumulator.prototype, 'partialUsage' )
+			.mockImplementationOnce( () => {
+				throw new Error( 'boom' );
+			} );
+		const env = await makeSite( { prior: 0 } );
+		const { ctx, flushWaitUntil } = makeCtx();
+		const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
+		try {
+			await readSse( res );
+		} catch {
+			// The reply errors; what matters is that the upstream call is released.
+		}
+		await flushWaitUntil();
+		expect( estimate ).toHaveBeenCalled();
+		expect( calls[ 0 ].signal.aborted ).toBe( true );
+		expect( await stored( env ) ).toBeGreaterThan( 0 );
+	} );
+} );
+
 // ── Cancel ───────────────────────────────────────────────────────────────────
 
 describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {

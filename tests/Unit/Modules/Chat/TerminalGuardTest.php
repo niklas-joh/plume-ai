@@ -117,6 +117,51 @@ class TerminalGuardTest extends TestCase {
 		$this->assertSame( $article . "\n\n" . PlanGuard::offer_update_line(), $result['text'] );
 	}
 
+	/**
+	 * The intent as the controller computes it for a message with no post attached.
+	 */
+	private function intent_for( string $message ): string {
+		$intent = PlanGuard::intent( $message, 0 );
+		return '' === $intent ? PlanGuard::intent_other_language( $message ) : $intent;
+	}
+
+	public function test_measured_topic_ideas_for_the_first_prompt_are_not_staged_as_a_post(): void {
+		$prompt = 'Help me write a new blog post. What topic should we start with?';
+		foreach ( [ 'measured-create-topic-ideas', 'measured-create-clarifying-questions', 'measured-loose-list' ] as $name ) {
+			$result = $this->decide( [ 'intent' => $this->intent_for( $prompt ), 'text' => $this->fixture( $name ) ] );
+			$this->assertNotSame( 'stage_prose', $result['action'], $name );
+		}
+	}
+
+	public function test_measured_topic_ideas_in_german_and_swedish_are_not_staged_even_with_a_create_intent(): void {
+		// The strongest case: the request was recognised, so only the shape of the reply can stop a draft.
+		foreach ( [ 'measured-create-topic-ideas-de', 'measured-create-topic-ideas-sv' ] as $name ) {
+			$result = $this->decide( [ 'intent' => 'create', 'text' => $this->fixture( $name ) ] );
+			$this->assertNotSame( 'stage_prose', $result['action'], $name );
+		}
+	}
+
+	public function test_a_german_post_written_as_chat_text_is_staged(): void {
+		$intent = $this->intent_for( 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.' );
+		$this->assertSame( 'create', $intent );
+		$result = $this->decide( [ 'intent' => $intent, 'text' => $this->fixture( 'measured-post-de-short' ) ] );
+		$this->assertSame( 'stage_prose', $result['action'] );
+	}
+
+	public function test_an_explanation_and_a_review_are_shaped_like_posts_but_the_intent_keeps_them_out(): void {
+		$explain = $this->decide( [ 'intent' => $this->intent_for( 'Erkläre mir, wie Caching funktioniert' ), 'text' => $this->fixture( 'measured-explanation-de' ) ] );
+		$this->assertSame( 'none', $explain['action'] );
+		$review = $this->decide( [ 'intent' => $this->intent_for( 'Review post ID 22 and suggest readability improvements' ), 'text' => $this->fixture( 'measured-update-review-analysis' ) ] );
+		$this->assertNotSame( 'stage_prose', $review['action'] );
+	}
+
+	public function test_a_german_create_request_switches_on_the_weaker_claim_rewrite(): void {
+		$intent = $this->intent_for( 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.' );
+		$text   = 'Ich habe etwas vorbereitet. It is awaiting your review.';
+		$this->assertNotSame( 'none', $this->decide( [ 'intent' => $intent, 'text' => $text ] )['action'] );
+		$this->assertSame( 'none', $this->decide( [ 'intent' => '', 'text' => $text ] )['action'] );
+	}
+
 	/** @return array<string, array{0: array<string, mixed>}> */
 	public static function rule_flip_provider(): array {
 		return [

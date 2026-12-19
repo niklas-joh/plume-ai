@@ -24,34 +24,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class ProseDraft {
 
 	/**
-	 * Fewest words a reply with a Markdown heading needs to count as a post.
+	 * Fewest prose words a reply needs to count as a post.
 	 *
-	 * Provisional: to be set from the figures the baseline run in
-	 * /mnt/project-files/wave-plans/tool-call-reliability/baseline-run.md produces, never from a guess.
+	 * Set from replies measured on Claude Sonnet 4.6 for #1604 (fixtures `measured-*.txt` in
+	 * `tests/fixtures/chat-terminal-guard/`). Topic ideas and clarifying questions held 53 to 80
+	 * prose words, real posts 313 to 382. Measured on one model, so a value for that model, not a proof.
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 */
-	public const MIN_WORDS_WITH_HEADING = 40;
+	public const MIN_PROSE_WORDS = 150;
 
 	/**
-	 * Fewest words a reply with no heading needs to count as a post.
+	 * Fewest prose paragraphs a reply needs to count as a post.
 	 *
-	 * Provisional: to be set from the figures the baseline run in
-	 * /mnt/project-files/wave-plans/tool-call-reliability/baseline-run.md produces, never from a guess.
+	 * Set from the same measurements: real posts held 8 and 9, topic ideas 1 to 3 (which the
+	 * word count already rejects).
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 */
-	public const MIN_WORDS_LONG = 150;
+	public const MIN_PROSE_PARAGRAPHS = 3;
 
 	/**
-	 * Fewest paragraphs a reply with no heading needs to count as a post.
+	 * Fewest words a run of prose lines needs to count as a paragraph.
 	 *
-	 * Provisional: to be set from the figures the baseline run in
-	 * /mnt/project-files/wave-plans/tool-call-reliability/baseline-run.md produces, never from a guess.
-	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 */
-	public const MIN_PARAGRAPHS = 3;
+	public const MIN_PARAGRAPH_WORDS = 15;
+
+	/**
+	 * Longest reply measured, in characters. A longer reply is measured on its first part.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_INPUT = 60000;
 
 	/**
 	 * Longest lead-in or trailing question that is dropped, in characters.
@@ -77,27 +82,74 @@ final class ProseDraft {
 	/**
 	 * Whether a reply is shaped like a post rather than a conversational answer.
 	 *
-	 * Either a Markdown heading and enough words, or enough words and enough paragraphs.
-	 * Length alone never qualifies. A malformed (invalid UTF-8) reply counts as zero words,
-	 * so nothing is staged.
+	 * Counts prose only: words on lines that are not a heading, list item (or its indented
+	 * continuation, also after blank lines), table row, rule, blockquote, indented code or fenced
+	 * code. A post needs enough prose words in enough prose paragraphs. Headings are not tested,
+	 * because every post and every list of ideas measured had them. A lazy continuation line (an
+	 * unindented line directly after a list item) is read as prose. A post made mostly of list
+	 * items scores low and is not recognised, which is a miss, never a false draft. A malformed
+	 * (invalid UTF-8) reply returns false, so nothing is staged.
 	 *
 	 * @since 2.5.0
 	 * @param string $text The reply text.
 	 * @return bool
 	 */
 	public static function looks_like_article( string $text ): bool {
+		// mb_substr() quietly swaps invalid bytes for '?', so check the bytes first and fail closed.
+		if ( 1 !== preg_match( '//u', $text ) ) {
+			return false;
+		}
+		$capped = mb_substr( $text, 0, self::MAX_INPUT );
 		// Bound the tag match so a very long reply full of unclosed '<' cannot make the scan quadratic.
-		$plain = (string) preg_replace( '/<[^>]{0,500}>/u', ' ', $text );
-		$words = self::count_words( $plain );
-		if ( 0 === $words ) {
+		$plain = preg_replace( '/<[^>]{0,500}>/u', ' ', $capped );
+		if ( null === $plain ) {
+			return false;
+		}
+		$lines = preg_split( '/\R/u', $plain );
+		if ( false === $lines ) {
 			return false;
 		}
 
-		if ( 1 === preg_match( '/^\s{0,3}#{1,6}\s+\S/mu', $plain ) && $words >= self::MIN_WORDS_WITH_HEADING ) {
-			return true;
-		}
+		$words      = 0;
+		$paragraphs = 0;
+		$run        = 0;
+		$in_code    = false;
+		$in_list    = false;
 
-		return $words >= self::MIN_WORDS_LONG && self::count_paragraphs( $plain ) >= self::MIN_PARAGRAPHS;
+		foreach ( $lines as $line ) {
+			if ( 1 === preg_match( '/^\s{0,3}(?:```|~~~)/u', $line ) ) {
+				$in_code     = ! $in_code;
+				$paragraphs += $run >= self::MIN_PARAGRAPH_WORDS ? 1 : 0;
+				$run         = 0;
+				continue;
+			}
+			if ( $in_code || '' === trim( $line ) ) {
+				$paragraphs += $run >= self::MIN_PARAGRAPH_WORDS ? 1 : 0;
+				$run         = 0;
+				continue;
+			}
+
+			$is_list_item = 1 === preg_match( '/^\s*(?:[-*+]|\d{1,3}[.)])\s+\S/u', $line );
+			$continues    = $in_list && ! $is_list_item && 1 === preg_match( '/^(?:\s{2,}|\t)/u', $line );
+			if ( $is_list_item ) {
+				$in_list = true;
+			} elseif ( ! $continues ) {
+				$in_list = false;
+			}
+
+			if ( $is_list_item || $continues || self::is_non_prose_line( $line ) ) {
+				$paragraphs += $run >= self::MIN_PARAGRAPH_WORDS ? 1 : 0;
+				$run         = 0;
+				continue;
+			}
+
+			$line_words = self::count_words( $line );
+			$words     += $line_words;
+			$run       += $line_words;
+		}
+		$paragraphs += $run >= self::MIN_PARAGRAPH_WORDS ? 1 : 0;
+
+		return $words >= self::MIN_PROSE_WORDS && $paragraphs >= self::MIN_PROSE_PARAGRAPHS;
 	}
 
 	/**
@@ -184,20 +236,14 @@ final class ProseDraft {
 	}
 
 	/**
-	 * Count blank line separated blocks that hold at least one word.
+	 * Whether a line is a heading, rule, table row, blockquote or indented code.
 	 *
-	 * @since 2.5.0
-	 * @param string $text Text with inline HTML already removed.
-	 * @return int
+	 * @since NEXT_VERSION
+	 * @param string $line One line.
+	 * @return bool
 	 */
-	private static function count_paragraphs( string $text ): int {
-		$count = 0;
-		foreach ( self::blocks( $text ) as $block ) {
-			if ( self::count_words( $block ) > 0 ) {
-				++$count;
-			}
-		}
-		return $count;
+	private static function is_non_prose_line( string $line ): bool {
+		return 1 === preg_match( '/^(?:\s{0,3}#{1,6}\s|\s{0,3}([-*_])(?:\s*\1){2,}\s*$|\s*\||\s{0,3}>|(?: {4}|\t))/u', $line );
 	}
 
 	/**

@@ -1,0 +1,85 @@
+Ich antworte gerne auf Deutsch, aber ich möchte darauf hinweisen, dass alle Inhalte auf dieser Website auf **Britischem Englisch** verfasst werden – das gilt auch für Blogbeiträge und andere Publikationen.
+
+---
+
+## Wie funktioniert Caching in WordPress?
+
+Caching ist eine Technik, bei der Daten temporär gespeichert werden, damit sie bei zukünftigen Anfragen schneller bereitgestellt werden können. In WordPress gibt es mehrere Ebenen des Cachings:
+
+---
+
+### 1. Page Caching (Seiten-Cache)
+
+Wenn ein Besucher eine WordPress-Seite aufruft, führt WordPress normalerweise folgende Schritte aus:
+
+1. PHP-Code wird ausgeführt
+2. Eine Datenbankabfrage wird gestartet
+3. HTML wird dynamisch generiert
+4. Das HTML wird an den Browser gesendet
+
+**Mit Page Caching** wird das fertige HTML beim ersten Aufruf gespeichert. Alle folgenden Besucher erhalten direkt diese gespeicherte HTML-Datei – ohne PHP-Ausführung und Datenbankabfragen. Das reduziert die Ladezeit erheblich.
+
+Beliebte Plugins dafür: **WP Super Cache**, **W3 Total Cache**, **LiteSpeed Cache**
+
+---
+
+### 2. Object Caching (Objekt-Cache)
+
+WordPress hat ein eingebautes Object-Caching-System. Es speichert die Ergebnisse von Datenbankabfragen temporär im Arbeitsspeicher, sodass dieselbe Abfrage nicht mehrfach ausgeführt werden muss – zumindest innerhalb eines einzelnen Seitenaufrufs.
+
+Mit einem **persistenten Object Cache** (z. B. via **Redis** oder **Memcached**) bleiben diese Daten auch über mehrere Seitenaufrufe hinweg erhalten. Das ist besonders bei großen, datenbankintensiven Websites sehr wirkungsvoll.
+
+---
+
+### 3. Transients
+
+WordPress bietet die **Transients API** – eine Möglichkeit, Daten mit einer Ablaufzeit in der Datenbank (oder im Object Cache) zu speichern. Entwickler nutzen Transients, um teure API-Aufrufe oder komplexe Berechnungen zwischenzuspeichern.
+
+```php
+// Daten speichern (für 12 Stunden)
+set_transient( 'my_data', $data, 12 * HOUR_IN_SECONDS );
+
+// Daten abrufen
+$data = get_transient( 'my_data' );
+```
+
+---
+
+### 4. Browser Caching
+
+Über HTTP-Header (z. B. `Cache-Control`, `Expires`) kann WordPress (bzw. der Webserver) dem Browser mitteilen, wie lange er statische Dateien wie Bilder, CSS und JavaScript lokal speichern soll. So müssen diese Dateien bei einem erneuten Besuch nicht erneut heruntergeladen werden.
+
+---
+
+### 5. CDN-Caching (Content Delivery Network)
+
+Ein CDN speichert statische Inhalte auf Servern weltweit. Besucher erhalten die Dateien vom geografisch nächstgelegenen Server, was die Ladezeit zusätzlich verkürzt. Dienste wie **Cloudflare** oder **BunnyCDN** lassen sich gut mit WordPress kombinieren.
+
+---
+
+### Wann sollte der Cache geleert werden?
+
+Der Cache sollte in folgenden Situationen geleert werden:
+
+- Nach der Veröffentlichung oder Aktualisierung eines Beitrags
+- Nach einer Plugin- oder Theme-Änderung
+- Nach einer WordPress-Kernanpassung
+- Wenn Besucher veraltete Inhalte sehen
+
+---
+
+### Zusammenfassung
+
+| Cache-Typ | Was wird gespeichert? | Wo? |
+|---|---|---|
+| Page Cache | Fertiges HTML | Festplatte / RAM |
+| Object Cache | Datenbankergebnisse | RAM (Redis/Memcached) |
+| Transients | Beliebige Daten mit Ablaufzeit | Datenbank / RAM |
+| Browser Cache | Statische Dateien | Browser |
+| CDN Cache | Statische Dateien | Externe Server weltweit |
+
+Caching ist eine der effektivsten Maßnahmen zur Performance-Optimierung in WordPress – und in den meisten Fällen lässt sie sich mit wenig Aufwand einrichten.
+
+---
+
+Möchtest du, dass ich einen **Blogbeitrag auf Englisch** zu diesem Thema erstelle?

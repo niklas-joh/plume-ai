@@ -299,6 +299,37 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		$this->assertSame( 1, $this->provider_calls );
 	}
 
+	public function test_1c_a_german_request_for_a_post_written_as_text_stages_it(): void {
+		$article = $this->fixture( 'measured-post-de-short' );
+		$this->tool_executor->expects( $this->once() )->method( 'stage_prose_post' )
+			->with( $this->isType( 'string' ), $this->isType( 'string' ), 'post', 1 )
+			->willReturn( self::PLAN_PENDING );
+
+		$body = $this->send( 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.', [ $this->text( $article ) ] );
+
+		$this->assertSame( 'abc12345', $body['pending_plan']['id'] );
+		$this->assertSame( $article . "\n\n" . PlanGuard::prose_staged_line(), $body['content'] );
+	}
+
+	public function test_1c_the_first_prompt_with_a_list_of_topic_ideas_stages_nothing(): void {
+		$ideas = $this->fixture( 'measured-create-topic-ideas' );
+		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
+
+		$body = $this->send( 'Help me write a new blog post. What topic should we start with?', [ $this->text( $ideas ) ] );
+
+		$this->assertSame( $ideas, $body['content'] );
+		$this->assertEmpty( $body['pending_plan'] ?? null );
+	}
+
+	public function test_1c_a_german_request_does_nothing_when_the_kill_switch_is_off(): void {
+		Monkey\Filters\expectApplied( 'plume_chat_terminal_guard' )->once()->andReturn( false );
+		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
+
+		$article = $this->fixture( 'measured-post-de-short' );
+		$body    = $this->send( 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.', [ $this->text( $article ) ] );
+		$this->assertSame( $article, $body['content'] );
+	}
+
 	public function test_1c_create_article_via_chat_response(): void {
 		$article = $this->fixture( 'prose-create-article' );
 		$this->tool_executor->expects( $this->once() )->method( 'stage_prose_post' )->willReturn( self::PLAN_PENDING );

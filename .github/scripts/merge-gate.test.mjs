@@ -99,7 +99,15 @@ test( 'sensitive paths require T2', () => {
 		'uninstall.php',
 		'.releaserc.json',
 		'plume-pro/includes/Licensing/Freemius.php',
+		'plume-pro/includes/Licensing/ManagedLink.php',
+		'plume-pro/includes/Licensing/PrivacyPolicy.php',
+		'plume-pro/includes/Core/Compat.php',
+		'plume-pro/plume-pro.php',
 		'plume-pro/composer.json',
+		'plume-pro/composer.lock',
+		'plume-pro/readme.txt',
+		'plume-pro/uninstall.php',
+		'plume-pro/tests/Unit/Licensing/FreemiusTest.php',
 		'includes/Licensing/LicenceCheck.php',
 		'plume-proxy/src/webhooks/freemius.ts',
 		'.claude/CLAUDE.md',
@@ -128,6 +136,36 @@ test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
 	] ) {
 		assert.equal( run( { files: [ f ] } ).state, 'success', f );
 	}
+} );
+
+test( 'routine Plume Pro feature code can be T1 and merge itself', () => {
+	for ( const f of [
+		'plume-pro/includes/Skills/PlanMyWeek.php',
+		'plume-pro/includes/Skills/Skills.php',
+		'plume-pro/includes/Admin/PlanMyWeekPage.php',
+		'plume-pro/includes/Core/Plugin.php',
+		'plume-pro/tests/Unit/Skills/PlanMyWeekTest.php',
+		'plume-pro/languages/plume-pro.pot',
+		'plume-pro/assets/img/plume-pro-icon.png',
+	] ) {
+		const v = run( { files: [ f ] } );
+		assert.equal( v.state, 'success', f );
+		assert.equal( v.tier, 't1', f );
+	}
+} );
+
+test( 'a Plume Pro change that also touches a gated path is still T2', () => {
+	const v = run( {
+		files: [
+			'plume-pro/includes/Skills/PlanMyWeek.php',
+			'plume-pro/includes/Core/Compat.php',
+		],
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match(
+		v.description,
+		/T2 required: plume-pro\/includes\/Core\/Compat\.php/
+	);
 } );
 
 test( 'T2 and needs-owner are held, never auto-merged', () => {

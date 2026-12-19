@@ -241,8 +241,11 @@ final class PlanMyWeek implements StepHandler {
 		delete_transient( self::MANUAL );
 		delete_transient( self::RETRY );
 
+		// A person who pressed Plan overnight was promised a notice, so every way their run can end leaves one.
+		$notify = $manual && ! $sync;
+
 		if ( ! PlanMyWeekSettings::enabled() ) {
-			return StepResult::done( __( 'Plan my week is switched off, so nothing was planned.', 'plume-pro' ) );
+			return $this->ended( __( 'Plan my week is switched off, so nothing was planned.', 'plume-pro' ), $notify );
 		}
 		if ( $manual ) {
 			// A person pressing the button has seen the pause, so it ends here.
@@ -251,16 +254,16 @@ final class PlanMyWeek implements StepHandler {
 			return StepResult::done( PlanMyWeekSettings::paused() );
 		}
 		if ( ! $this->is_licensed() ) {
-			return StepResult::done( __( 'Your Plume Pro licence is not active, so no posts were planned.', 'plume-pro' ) );
+			return $this->ended( __( 'Your Plume Pro licence is not active, so no posts were planned.', 'plume-pro' ), $notify );
 		}
 		$token = wp_generate_password( self::LOCK_TOKEN_LENGTH, false );
 		if ( ! self::take_lock( $token ) ) {
-			return StepResult::done( __( 'Another planning run is already going, so this one stopped.', 'plume-pro' ) );
+			return $this->ended( __( 'Another planning run is already going, so this one stopped.', 'plume-pro' ), $notify );
 		}
 
 		$days = $context->free_days( PlanMyWeekSettings::per_week() );
 		if ( [] === $days ) {
-			return $this->finish( $token, __( 'Your calendar is full for the next week, so no posts were planned.', 'plume-pro' ) );
+			return $this->finish( $token, __( 'Your calendar is full for the next week, so no posts were planned.', 'plume-pro' ), $notify ? [ 'sync' => false ] : null );
 		}
 
 		return StepResult::next(
@@ -291,23 +294,22 @@ final class PlanMyWeek implements StepHandler {
 			return StepResult::done( self::taken_over_notice() );
 		}
 
+		// A job that was sent is always collected, whatever the installed Plume AI offers now, so it is never asked for twice.
 		$result = null;
-		if ( $this->may_batch( $state ) ) {
-			$job = (string) ( $state['job'] ?? '' );
-			if ( '' === $job ) {
-				$sent = $context->submit_ideas( $wanted );
-				if ( ! empty( $sent['use_sync'] ) ) {
-					$state['direct'] = true;
-				} else {
-					return $this->after_submit( $state, $sent );
-				}
+		$job    = (string) ( $state['job'] ?? '' );
+		if ( '' !== $job ) {
+			$got = $context->collect_ideas( $job, $wanted );
+			if ( $this->still_waiting( $got ) ) {
+				return $this->wait_again( $state, $got );
+			}
+			unset( $state['job'] );
+			$result = $got;
+		} elseif ( $this->may_batch( $state ) ) {
+			$sent = $context->submit_ideas( $wanted );
+			if ( ! empty( $sent['use_sync'] ) ) {
+				$state['direct'] = true;
 			} else {
-				$got = $context->collect_ideas( $job, $wanted );
-				if ( $this->still_waiting( $got ) ) {
-					return $this->wait_again( $state, $got );
-				}
-				unset( $state['job'] );
-				$result = $got;
+				return $this->after_submit( $state, $sent );
 			}
 		}
 		$result ??= $context->ideas( $wanted );
@@ -380,16 +382,16 @@ final class PlanMyWeek implements StepHandler {
 		$day    = (string) ( $idea['day'] ?? '' );
 		$draft  = null;
 		$job    = (string) ( $state['job'] ?? '' );
-		$wanted = $this->may_batch( $state );
 
-		if ( $wanted && '' !== $job ) {
+		// A job that was sent is always collected, whatever the installed Plume AI offers now.
+		if ( '' !== $job ) {
 			$got = $context->collect_draft( $job );
 			if ( $this->still_waiting( $got ) ) {
 				return $this->wait_again( $state, $got );
 			}
 			unset( $state['job'] );
 			$draft = $got;
-		} elseif ( $wanted ) {
+		} elseif ( $this->may_batch( $state ) ) {
 			$sent = $context->submit_draft( $title, $angle );
 			if ( ! empty( $sent['use_sync'] ) ) {
 				$state['direct'] = true;
@@ -456,6 +458,22 @@ final class PlanMyWeek implements StepHandler {
 		$state['collects'] = 0;
 
 		return StepResult::next( $state );
+	}
+
+	/**
+	 * End a run before it began, leaving a note for the person when they were promised one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $summary One plain sentence.
+	 * @param bool   $notify  Whether to leave a note.
+	 * @return StepResult
+	 */
+	private function ended( string $summary, bool $notify ): StepResult {
+		if ( $notify ) {
+			PlanMyWeekNotice::record( $summary );
+		}
+
+		return StepResult::done( $summary );
 	}
 
 	/**

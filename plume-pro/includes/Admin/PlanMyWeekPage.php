@@ -227,7 +227,7 @@ final class PlanMyWeekPage {
 		$notices = [
 			'saved'             => [ 'success', __( 'Saved.', 'plume-pro' ) ],
 			'started'           => [ 'success', __( 'Planning has started. See Activity for the result.', 'plume-pro' ) ],
-			'started_overnight' => [ 'success', __( 'Planning has started. If it runs in the background it usually finishes within a few hours. You will see a notice here when it is done, and Activity shows its progress.', 'plume-pro' ) ],
+			'started_overnight' => [ 'success', __( 'Planning has started. If it runs in the background it usually finishes within a few hours. You will see a notice here when it is done, and Activity shows its progress and anything that stops it.', 'plume-pro' ) ],
 			'busy'              => [ 'warning', __( 'A plan may already be under way. See Activity for its progress.', 'plume-pro' ) ],
 			'refused'           => [ 'error', __( 'Planning could not start. Check that Plan my week is switched on, that your Plume Pro licence is active and that you can publish posts.', 'plume-pro' ) ],
 			'forbidden'         => [ 'error', __( 'Only someone who can publish posts can switch Plan my week on.', 'plume-pro' ) ],

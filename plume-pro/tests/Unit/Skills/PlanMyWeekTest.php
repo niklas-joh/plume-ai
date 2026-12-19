@@ -725,4 +725,74 @@ class PlanMyWeekTest extends TestCase {
 		$this->step( $this->skill(), $this->ideating( [ 'sync' => true ] ) );
 		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options );
 	}
+
+	public function test_a_full_calendar_leaves_a_note_for_a_person_who_pressed_plan_overnight_only(): void {
+		$this->site->free_days = [];
+
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->step( $this->skill() );
+		$this->assertStringContainsString( 'calendar is full', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+
+		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+		$this->site->transients[ PlanMyWeek::MANUAL ] = 'now';
+		$this->step( $this->skill() );
+		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'Plan now waits for its answer.' );
+
+		$this->step( $this->skill() );
+		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'The Sunday run does not nag when the calendar is full.' );
+	}
+
+	public function test_every_early_end_of_a_plan_overnight_press_leaves_a_note(): void {
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->step( $this->skill( false ) );
+		$this->assertStringContainsString( 'licence is not active', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+
+		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->site->options[ PlanMyWeek::LOCK ]      = 'other:' . time();
+		$this->step( $this->skill() );
+		$this->assertStringContainsString( 'already going', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+	}
+
+	public function test_a_job_that_was_sent_is_still_collected_if_batch_is_no_longer_offered(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->batch          = false;
+		$this->site->collect_drafts = [ [ 'content' => 'Body' ] ];
+
+		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job() ] ) );
+
+		$this->assertSame( 1, $this->site->count( 'collect_draft' ) );
+		$this->assertSame( 0, $this->site->count( 'draft' ), 'Never paid twice.' );
+		$this->assertSame( StepResult::NEXT, $result->kind );
+
+		$this->site->collect_ideas = [ [ 'pending' => true, 'retry_after' => 180 ] ];
+		$waiting                   = $this->step( $this->skill(), $this->ideating( [ 'job' => $this->job() ] ) );
+		$this->assertSame( StepResult::WAIT, $waiting->kind );
+		$this->assertSame( 0, $this->site->count( 'ideas' ) );
+	}
+
+	public function test_a_use_sync_answer_in_the_write_stage_writes_the_post_the_usual_way(): void {
+		FakeSite::skip_unless_batch();
+
+		$result = $this->step( $this->skill(), $this->writing() );
+
+		$this->assertSame( 1, $this->site->count( 'submit_draft' ) );
+		$this->assertSame( 1, $this->site->count( 'draft' ) );
+		$this->assertSame( StepResult::NEXT, $result->kind );
+		$this->assertTrue( $result->state['direct'] );
+		$this->assertSame( 1, $result->state['saved'] );
+	}
+
+	public function test_trouble_fetching_a_post_waits_again_and_a_run_keeps_what_it_saved(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_drafts = [ [ 'error' => 'background_unavailable', 'message' => 'Not now.' ] ];
+
+		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job(), 'next' => 1, 'saved' => 1 ] ) );
+
+		$this->assertSame( StepResult::WAIT, $result->kind );
+		$this->assertSame( $this->job(), $result->state['job'] );
+		$this->assertSame( 1, $result->state['collects'] );
+		$this->assertSame( 1, $result->state['saved'] );
+		$this->assertSame( 0, $this->site->count( 'call' ) );
+	}
 }

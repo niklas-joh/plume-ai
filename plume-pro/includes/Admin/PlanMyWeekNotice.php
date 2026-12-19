@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Admin;
 
-use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\Licensing\ManagedLink;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -122,7 +122,7 @@ final class PlanMyWeekNotice {
 		}
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		$id     = null !== $screen ? (string) $screen->id : '';
-		if ( 'dashboard' !== $id && ! str_contains( $id, Freemius::PARENT_MENU ) ) {
+		if ( 'dashboard' !== $id && ! ManagedLink::is_plume_screen( $id ) ) {
 			return;
 		}
 		$note = self::current();

@@ -376,12 +376,12 @@ final class PlanMyWeek implements StepHandler {
 			return $this->finish( $token, $this->summary( $saved, count( $ideas ) ), $state );
 		}
 
-		$idea   = (array) $ideas[ $index ];
-		$title  = (string) ( $idea['title'] ?? '' );
-		$angle  = (string) ( $idea['reason'] ?? '' );
-		$day    = (string) ( $idea['day'] ?? '' );
-		$draft  = null;
-		$job    = (string) ( $state['job'] ?? '' );
+		$idea  = (array) $ideas[ $index ];
+		$title = (string) ( $idea['title'] ?? '' );
+		$angle = (string) ( $idea['reason'] ?? '' );
+		$day   = (string) ( $idea['day'] ?? '' );
+		$draft = null;
+		$job   = (string) ( $state['job'] ?? '' );
 
 		// A job that was sent is always collected, whatever the installed Plume AI offers now.
 		if ( '' !== $job ) {
@@ -546,8 +546,9 @@ final class PlanMyWeek implements StepHandler {
 	 */
 	private function wait_again( array $state, array $got ): StepResult {
 		if ( isset( $got['error'] ) ) {
-			$state['collects'] = (int) ( $state['collects'] ?? 0 ) + 1;
-			if ( $state['collects'] > self::MAX_COLLECT_ERRORS ) {
+			if ( (int) ( $state['collects'] ?? 0 ) < self::MAX_COLLECT_ERRORS ) {
+				$state['collects'] = (int) ( $state['collects'] ?? 0 ) + 1;
+			} else {
 				return $this->stopped( $state, (int) ( $state['saved'] ?? 0 ), count( (array) ( $state['ideas'] ?? [] ) ), (string) $got['error'], (string) ( $got['message'] ?? '' ) );
 			}
 		} else {

@@ -559,9 +559,9 @@ npx wrangler kv key delete config:background --binding USAGE_KV --remote --previ
 At batch prices a pool spent at the worst rate costs about $0.80 a site-month, the same as the
 synchronous lane, because a batch credit buys twice the work. Plus up to one job's overshoot
 ($0.05 on Sonnet, $0.085 at weight 5) that is $0.85 to $0.90. Refused or empty jobs, which
-Anthropic bills and the site does not pay for, add up to about $0.6 (Sonnet) or $1.0 (Opus) a
+Anthropic bills and the site does not pay for, add up to about $0.65 (Sonnet) or $1.1 (Opus) a
 site-month at the cap of ten (plus the three that may be pending), so the whole ceiling is about
-$1.5 to $1.9 (estimates, to be read as ceilings; the same site's synchronous ceiling is about
+$1.5 to $2.0 (estimates, to be read as ceilings; the same site's synchronous ceiling is about
 $0.92 to $1.7). Typical use stays far under the pool, so the saving is the customers' headroom
 and not a lower bill. Anthropic keeps batch requests and results
 for 29 days and the Batch API is not eligible for zero data retention (the account is on standard

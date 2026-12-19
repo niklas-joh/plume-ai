@@ -51,6 +51,13 @@ class UsesOnlyManifestTest extends TestCase {
 		return is_array( $data ) ? $data : null;
 	}
 
+	/**
+	 * RunContext methods that exist only with the `background.batch` capability.
+	 *
+	 * @var string[]
+	 */
+	private const BATCH_METHODS = [ 'submit_ideas', 'collect_ideas', 'submit_draft', 'collect_draft' ];
+
 	public function test_references_only_pro_extension_and_manifest_contract_namespaces(): void {
 		$manifest = self::manifest();
 		$contract = is_array( $manifest['php']['contract_classes'] ?? null ) ? array_keys( $manifest['php']['contract_classes'] ) : null;
@@ -88,16 +95,26 @@ class UsesOnlyManifestTest extends TestCase {
 			$this->markTestSkipped( 'This copy of Plume AI does not list contract classes in its manifest.' );
 		}
 
+		// Plan my week uses the batch methods only when `Api::supports( 'background.batch' )`. A copy of Plume AI
+		// without that capability does not list them, and the skill never calls them there.
+		$has_batch = in_array( 'background.batch', $manifest['capabilities'] ?? [], true );
+
 		foreach ( self::sources() as $path => $source ) {
 			// Static calls and constants on the contract classes, such as StepResult::done().
 			preg_match_all( '/\bStepResult::(?!class\b)([A-Za-z_]+)\s*(\()?/', $source, $uses, PREG_SET_ORDER );
 			foreach ( $uses as $use ) {
+				if ( 'wait' === $use[1] && ! $has_batch ) {
+					continue;
+				}
 				$list = '(' === ( $use[2] ?? '' ) ? array_keys( $contract['Plume\\Runs\\StepResult']['methods'] ) : $contract['Plume\\Runs\\StepResult']['constants'];
 				$this->assertContains( $use[1], $list, "{$path} uses StepResult::{$use[1]}, which is not in the manifest." );
 			}
 			// Methods called on the RunContext a step is handed.
 			preg_match_all( '/\$context->([a-z_]+)\s*\(/', $source, $calls );
 			foreach ( $calls[1] as $method ) {
+				if ( in_array( $method, self::BATCH_METHODS, true ) && ! $has_batch ) {
+					continue;
+				}
 				$this->assertArrayHasKey( $method, $contract['Plume\\Runs\\RunContext']['methods'], "{$path} calls RunContext::{$method}(), which is not in the manifest." );
 			}
 		}

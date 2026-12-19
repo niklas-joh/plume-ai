@@ -47,6 +47,7 @@ final class Skills {
 			PlanMyWeek::register();
 			PlanMyWeekSchedule::register();
 			\Plume\Pro\Admin\PlanMyWeekPage::register();
+			\Plume\Pro\Admin\PlanMyWeekNotice::register();
 		}
 	}
 

@@ -162,9 +162,11 @@ final class PlanMyWeekSchedule {
 	 * @param bool     $manual  True when a person pressed the button, which ends a pause.
 	 * @param int|null $user_id The person the run acts as. The person who switched Plan my week on when omitted.
 	 *                          The caller chooses it and never takes it from a request.
+	 * @param bool     $sync    True when the person chose Plan now: every request is made straight away, at full
+	 *                          credits, and never as a batch job. Only a manual run can ask for it.
 	 * @return int|WP_Error The run id, or why no run was started.
 	 */
-	public static function start_run( bool $manual, ?int $user_id = null ) {
+	public static function start_run( bool $manual, ?int $user_id = null, bool $sync = false ) {
 		if ( ! PlanMyWeekSettings::enabled() ) {
 			return new WP_Error( 'plan_week_off', __( 'Plan my week is switched off.', 'plume-pro' ) );
 		}
@@ -184,7 +186,7 @@ final class PlanMyWeekSchedule {
 		}
 
 		if ( $manual ) {
-			set_transient( PlanMyWeek::MANUAL, '1', self::FLAG_LIFETIME );
+			set_transient( PlanMyWeek::MANUAL, $sync ? 'now' : '1', self::FLAG_LIFETIME );
 		}
 		$run = Api::start_background_run( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, 0 );
 		if ( is_wp_error( $run ) ) {

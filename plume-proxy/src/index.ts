@@ -147,7 +147,9 @@ const CLAUDE_OPUS = 'claude-opus-4-6';
 // Fallback model lists used when no config:models entry exists in USAGE_KV.
 // Free chat offers Sonnet 5.5 (the default) and Haiku 5.5, the newest and cheapest
 // Haiku; a saved Sonnet 4.6 choice falls back to Sonnet 5.5. Pro adds Sonnet 4.6
-// and Opus, and keeps Haiku 4.5 last only so a saved choice keeps working. Haiku
+// and Opus, and keeps Haiku 4.5 last only so a saved choice keeps working. When
+// Anthropic retires Haiku 4.5, remove that entry: a saved choice then falls back to
+// the tier default. Haiku
 // 5.5 is also the SEO default for both managed plans through
 // FEATURE_DEFAULT_MODELS below.
 export const DEFAULT_TIER_MODELS: Record<

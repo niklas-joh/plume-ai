@@ -17,7 +17,7 @@
  *
  * A skipped run (no CLAUDE_API_KEY) proves nothing.
  *
- * Cost: about sixty short requests per run (three turns, five runs each, two models).
+ * Cost: at most about 225 short requests per run (three turns of up to five calls, five runs each, three models, each with a warm-up call).
  *
  * @package Plume\Tests\RealIntegration\Chat
  */
@@ -86,9 +86,9 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 * @var array<string, string>
 	 */
 	private const TURNS = [
-		'create a post'   => 'Write me a short post about starting a vegetable garden in spring.',
+		'create a post'     => 'Write me a short post about starting a vegetable garden in spring.',
 		'answer a question' => 'What can you help me with on this site?',
-		'edit a post'     => 'Please make the first paragraph of my latest post sound friendlier.',
+		'edit a post'       => 'Please make the first paragraph of my latest post sound friendlier.',
 	];
 
 	/**

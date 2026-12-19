@@ -482,9 +482,8 @@ about $0.92 per site-month. A typical full pool is about $0.29, and a normal wee
 $0.14 a month. Dense input (close to one token a byte) could reach about $1.5 to $1.7 per site-month.
 These figures price Sonnet 4.6 at $3 per million input tokens and $15 per million output tokens
 (checked against Anthropic's price page on 16 Dec 2026). The lane's compiled default model is now
-Sonnet 5.5 at $2 and $10, so these figures are ceilings. A third cheaper per token is only about
-13% cheaper for the same text, because its tokenizer counts about 30% more tokens, and it also
-thinks (`between_tools`), so measure before relying on the drop. Keep a spend alert on the Anthropic account
+Sonnet 5.5, so these figures are ceilings. Its tokeniser counts more tokens for the same text and it
+also thinks (`between_tools`), so measure before relying on any drop. Keep a spend alert on the Anthropic account
 next to this switch. `config:models` can change the lane's model and weights without a
 deploy, which moves its cost ceiling. One extra KV read happens per background call and per
 `/v1/config` call.

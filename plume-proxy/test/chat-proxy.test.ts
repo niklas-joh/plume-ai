@@ -1137,7 +1137,7 @@ describe( 'handleChatProxy', () => {
 
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
-		// KV holds the raw total (2,000 tokens at weight 2.3 = 2.3 credits); the
+		// KV holds the raw total (2,000 tokens at weight 2 = 2 credits); the
 		// billed amount is that rounded up to a whole credit.
 		expect( stored ).toBe( rawFreeClaudeUnits( 2000 ) );
 		expect( stored ).toBe( rawChatCreditUnits( 1000, 1000, FREE_CLAUDE_WEIGHT ) );

@@ -269,7 +269,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 					$this->thinking_settings( $model )
 				)
 			);
-			$this->assertSame( 200, $reply['status'], $model . ' call ' . $call . ' answered ' . $reply['status'] . ' (' . (string) ( $reply['json']['error']['type'] ?? 'no error type' ) . ')' );
+			$this->assertSame( 200, $reply['status'], $model . ' call ' . $call . ' answered ' . $reply['status'] . ' (' . (string) ( $reply['json']['error']['type'] ?? 'no error type' ) . ': ' . substr( (string) ( $reply['json']['error']['message'] ?? '' ), 0, 200 ) . ')' );
 
 			$usage                 = (array) ( $reply['json']['usage'] ?? [] );
 			$total['calls']       += 1;
@@ -287,6 +287,13 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 			$this->assertContains( $stop, [ 'end_turn', 'tool_use' ], $model . ' stopped with ' . $stop );
 
 			$content = array_values( (array) ( $reply['json']['content'] ?? [] ) );
+			foreach ( $content as $i => $block ) {
+				// A tool called with no arguments comes back as `{}`, which decodes to an empty array
+				// and would be sent back as `[]`, which the API refuses as the input of a tool call.
+				if ( 'tool_use' === ( $block['type'] ?? '' ) && [] === ( $block['input'] ?? null ) ) {
+					$content[ $i ]['input'] = (object) [];
+				}
+			}
 			$results = [];
 			$last    = false;
 			foreach ( $content as $block ) {

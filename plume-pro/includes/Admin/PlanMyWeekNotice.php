@@ -147,7 +147,7 @@ final class PlanMyWeekNotice {
 			esc_url( admin_url( 'admin.php?page=plume-activity' ) ),
 			esc_html__( 'See Activity', 'plume-pro' ),
 			esc_url( $dismiss ),
-			esc_html__( 'Dismiss', 'plume-pro' )
+			esc_html__( 'Hide this note', 'plume-pro' )
 		);
 	}
 

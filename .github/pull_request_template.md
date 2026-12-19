@@ -3,10 +3,10 @@
 <!--
 What changes and why. This repository is public, so write only what a stranger may read:
 no quotes from chat, no project, thread, message or card ids, no internal paths or thread links,
-no persona verdicts, no account of how a decision was made, and no financial figures.
-Assumptions state the technical assumption only. To record an owner approval, write
-"Owner approved this change on <date>" and nothing more. Rules: .claude/CLAUDE.md,
-"This repository is public".
+no persona verdicts, no account of how a decision was made, no personal data and no
+financial figures.
+Assumptions state the technical assumption only. Do not mention owner approval, even to
+say that it exists. Rules: .claude/CLAUDE.md, "This repository is public".
 -->
 
 ## Changelog

@@ -1898,7 +1898,7 @@ function buildSseResponse(
 					const { done, value: ev } = await eventReader.read();
 					if ( clientGone ) {
 						// The client left while this read was waiting; the bill is settled
-						// by the cancel, and a closed stream takes no more events.
+						// by the cancel, and no further pull calls will be made.
 						return;
 					}
 					if ( ! done ) {
@@ -1968,6 +1968,8 @@ function buildSseResponse(
 				return eventReader.cancel( reason );
 			},
 		},
+		// highWaterMark: 0 — no internal queuing; pull is called only when the HTTP
+		// layer requests bytes, keeping backpressure purely upstream-driven.
 		{ highWaterMark: 0 }
 	);
 

@@ -401,7 +401,7 @@ npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"
 
 ## Background lane (`POST /v1/chat/background`)
 
-Unattended work (the weekly briefing, scheduled agents) uses the managed service from its own
+Unattended work (Plume Pro's Plan my week, scheduled agents) uses the managed service from its own
 monthly pool, kept apart from the credits a site spends by hand. **The address is the
 flag.** `/v1/chat` never reads a `background` field, so nothing a plugin forgets or fakes can
 move a call between pools. An older Worker has no such route and answers 404, which spends

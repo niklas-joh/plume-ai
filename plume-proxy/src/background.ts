@@ -3,7 +3,7 @@
 /**
  * Helpers for the background lane, `POST /v1/chat/background`.
  *
- * The lane lets unattended work (a weekly briefing, a scheduled agent) use the
+ * The lane lets unattended work (Plume Pro's Plan my week, a scheduled agent) use the
  * managed service from its own monthly pool, kept apart from the credits a
  * site spends by hand. The address is the flag: the interactive route never
  * reads a `background` field, so nothing a plugin forgets or fakes can move a

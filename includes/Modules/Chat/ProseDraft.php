@@ -56,7 +56,7 @@ final class ProseDraft {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const MAX_INPUT = 60000;
+	private const MAX_INPUT_CHARS = 60000;
 
 	/**
 	 * Longest lead-in or trailing question that is dropped, in characters.
@@ -99,7 +99,7 @@ final class ProseDraft {
 		if ( 1 !== preg_match( '//u', $text ) ) {
 			return false;
 		}
-		$capped = mb_substr( $text, 0, self::MAX_INPUT );
+		$capped = mb_substr( $text, 0, self::MAX_INPUT_CHARS );
 		// Bound the tag match so a very long reply full of unclosed '<' cannot make the scan quadratic.
 		$plain = preg_replace( '/<[^>]{0,500}>/u', ' ', $capped );
 		if ( null === $plain ) {

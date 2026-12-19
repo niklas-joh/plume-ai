@@ -205,6 +205,7 @@ class PlanGuardTest extends TestCase {
 			'Hur skriver jag ett blogginlägg?',
 			'Översätt inlägget',
 			'Skapa en ny sida',
+			'Skriv en ny sida',
 			// Not these languages, or no request.
 			'Write a post about caching',
 			'',

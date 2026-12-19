@@ -165,7 +165,7 @@ final class PlanGuard {
 	 * @return string 'update', 'create' or '' when the message is not a clear request.
 	 */
 	public static function intent( string $message, int $context_post_id ): string {
-		$scan = trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
+		$scan = self::scan_message( $message );
 		if ( '' === $scan ) {
 			return '';
 		}
@@ -211,7 +211,7 @@ final class PlanGuard {
 	 * @return string 'create' or ''.
 	 */
 	public static function intent_other_language( string $message ): string {
-		$scan = trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
+		$scan = self::scan_message( $message );
 		if ( '' === $scan
 			|| 0 !== preg_match( self::EXCLUDE_START, $scan )
 			|| 0 !== preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
@@ -328,6 +328,17 @@ final class PlanGuard {
 	 */
 	public static function offer_update_line(): string {
 		return \__( 'I have not changed your post. If you would like this as an update to review, say so and I will prepare it.', 'plume' );
+	}
+
+	/**
+	 * Trim the first SCAN_LENGTH characters of a message, so only the request is read.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message The user's latest message.
+	 * @return string
+	 */
+	private static function scan_message( string $message ): string {
+		return trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
 	}
 
 	/**

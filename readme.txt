@@ -212,7 +212,7 @@ First release on WordPress.org.
 
 * Chat assistant, Post generator, AI SEO and AI images, all available on every plan.
 * Usage is measured in monthly credits: Free includes 100, Pro Managed 500. Your own API key removes the limit on any plan.
-* Choose your provider and model on every plan: Anthropic Claude, OpenAI, Google Gemini or self-hosted Ollama.
+* Choose your provider and model with your own API key on every plan: Anthropic Claude, OpenAI, Google Gemini or self-hosted Ollama. Without a key, the Plume managed service offers a choice of Claude models for your plan.
 * Removed the 30-day trial and the front-end `[plume_chat]` shortcode. Admin and editor tools are unaffected.
 
 Earlier development history: [CHANGELOG.md on GitHub](https://github.com/niklas-joh/plume-ai/blob/main/CHANGELOG.md).

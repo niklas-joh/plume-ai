@@ -539,6 +539,99 @@ class ClaudeProviderTest extends TestCase {
 		$this->assertArrayNotHasKey( 'tools', $body );
 	}
 
+	/**
+	 * The request body an own-key call sends for a model, feature and transport.
+	 *
+	 * @param string      $model     Model id.
+	 * @param string|null $feature   Feature in the request metadata; null leaves it out.
+	 * @param bool        $streaming Whether the body is for a streaming call.
+	 * @return array<string, mixed>
+	 */
+	private function body_for( string $model, ?string $feature = 'chat', bool $streaming = false ): array {
+		$provider = new ClaudeProvider( 'sk-ant-test' );
+		$method   = new \ReflectionMethod( $provider, 'build_body' );
+		$request  = new CompletionRequest(
+			[ [ 'role' => 'user', 'content' => 'hi' ] ],
+			model: $model,
+			metadata: null === $feature ? [] : [ 'feature' => $feature ],
+		);
+		return $method->invoke( $provider, $request, $streaming );
+	}
+
+	public function test_own_key_model_list_offers_the_5_5_models(): void {
+		$provider = new ClaudeProvider( 'sk-ant-test' );
+
+		$this->assertSame( 'Claude Sonnet 5.5', $provider->get_models()['claude-sonnet-5-5'] );
+		$this->assertSame( 'Claude Haiku 5.5', $provider->get_models()['claude-haiku-5-5'] );
+		$this->assertArrayHasKey( 'claude-sonnet-4-6', $provider->get_models(), 'Models already offered stay offered' );
+		$this->assertArrayHasKey( 'claude-haiku-4-5-20251001', $provider->get_models() );
+		$this->assertArrayHasKey( 'claude-opus-4-6', $provider->get_models() );
+		$this->assertSame( 'claude-sonnet-4-6', $provider->get_default_model(), 'The default does not move' );
+	}
+
+	public function test_sonnet_5_5_chat_body_thinks_between_tools_at_a_constant_effort(): void {
+		$body = $this->body_for( 'claude-sonnet-5-5', 'chat' );
+
+		$this->assertSame( [ 'type' => 'between_tools' ], $body['thinking'] );
+		$this->assertSame( [ 'effort' => 'medium' ], $body['output_config'] );
+		$this->assertArrayNotHasKey( 'tool_choice', $body );
+	}
+
+	public function test_sonnet_5_5_body_without_a_feature_is_chat(): void {
+		$body = $this->body_for( 'claude-sonnet-5-5', null );
+
+		$this->assertSame( [ 'effort' => 'medium' ], $body['output_config'] );
+	}
+
+	public function test_sonnet_5_5_one_shot_body_thinks_between_tools_without_an_effort(): void {
+		foreach ( [ 'seo', 'generator', 'images' ] as $feature ) {
+			$body = $this->body_for( 'claude-sonnet-5-5', $feature );
+
+			$this->assertSame( [ 'type' => 'between_tools' ], $body['thinking'], $feature );
+			$this->assertArrayNotHasKey( 'output_config', $body, $feature );
+		}
+	}
+
+	public function test_haiku_5_5_body_turns_thinking_off_for_every_feature(): void {
+		foreach ( [ 'chat', 'seo', 'generator' ] as $feature ) {
+			$body = $this->body_for( 'claude-haiku-5-5', $feature );
+
+			$this->assertSame( [ 'type' => 'disabled' ], $body['thinking'], $feature );
+			$this->assertArrayNotHasKey( 'output_config', $body, $feature );
+		}
+	}
+
+	public function test_streaming_body_carries_the_same_thinking_settings(): void {
+		$sonnet = $this->body_for( 'claude-sonnet-5-5', 'chat', true );
+		$haiku  = $this->body_for( 'claude-haiku-5-5', 'chat', true );
+
+		$this->assertSame( [ 'type' => 'between_tools' ], $sonnet['thinking'] );
+		$this->assertSame( [ 'effort' => 'medium' ], $sonnet['output_config'] );
+		$this->assertSame( [ 'type' => 'disabled' ], $haiku['thinking'] );
+	}
+
+	/**
+	 * @dataProvider older_models
+	 */
+	public function test_older_models_keep_the_request_body_they_always_had( string $model ): void {
+		$body = $this->body_for( $model, 'chat' );
+
+		$this->assertArrayNotHasKey( 'thinking', $body );
+		$this->assertArrayNotHasKey( 'output_config', $body );
+		$this->assertSame( [ 'model', 'max_tokens', 'messages' ], array_keys( $body ) );
+	}
+
+	/**
+	 * @return array<string, array{0: string}>
+	 */
+	public static function older_models(): array {
+		return [
+			'opus 4.6'   => [ 'claude-opus-4-6' ],
+			'sonnet 4.6' => [ 'claude-sonnet-4-6' ],
+			'haiku 4.5'  => [ 'claude-haiku-4-5-20251001' ],
+		];
+	}
+
 	public function test_complete_parses_cache_tokens_in_response(): void {
 		Functions\when( 'wp_remote_post' )->justReturn( [
 			'response' => [ 'code' => 200 ],

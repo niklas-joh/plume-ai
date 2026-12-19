@@ -31,9 +31,11 @@ use Plume\Tools\ToolWireFormat;
  */
 class ClaudeProvider extends AbstractProvider {
 
-	private const API_BASE      = 'https://api.anthropic.com/v1';
-	private const API_VERSION   = '2023-06-01';
-	private const DEFAULT_MODEL = 'claude-sonnet-4-6';
+	private const API_BASE         = 'https://api.anthropic.com/v1';
+	private const API_VERSION      = '2023-06-01';
+	private const DEFAULT_MODEL    = 'claude-sonnet-4-6';
+	private const MODEL_SONNET_5_5 = 'claude-sonnet-5-5';
+	private const MODEL_HAIKU_5_5  = 'claude-haiku-5-5';
 	// English text averages ~4 chars/token; Anthropic's minimum cacheable prompt is 2,048 tokens.
 	private const CACHE_MIN_CHARS = 8_192;
 
@@ -51,16 +53,55 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * Selectable model ids mapped to display labels.
 	 *
-	 * Mirrors TIER_MODELS in plume-proxy/src/index.ts — update both when adding models.
-	 * Public and read-only so ModelLabels can resolve a human name from one source.
+	 * The list for a site's own key. It is not the managed list, which the Worker
+	 * decides (TIER_MODELS in plume-proxy/src/index.ts), so adding a model here
+	 * needs no Worker change. Public and read-only so ModelLabels can resolve a
+	 * human name from one source.
 	 *
 	 * @since 2.2.0 Visibility widened from private to public.
+	 * @since NEXT_VERSION Added Claude Sonnet 5.5 and Claude Haiku 5.5.
 	 * @var array<string, string>
 	 */
 	public const MODELS = [
 		'claude-opus-4-6'           => 'Claude Opus 4.6',
+		self::MODEL_SONNET_5_5      => 'Claude Sonnet 5.5',
 		'claude-sonnet-4-6'         => 'Claude Sonnet 4.6',
+		self::MODEL_HAIKU_5_5       => 'Claude Haiku 5.5',
 		'claude-haiku-4-5-20251001' => 'Claude Haiku 4.5',
+	];
+
+	/**
+	 * Models that think when a request does not say, with the setting that turns it
+	 * off or down.
+	 *
+	 * Mirrors MODEL_THINKING in plume-proxy/src/providers.ts, so a call with an own
+	 * key sends what the managed route sends. Claude Sonnet 5.5 answers `disabled`
+	 * with a 400, so `between_tools` (its lowest setting) is what it gets, and its
+	 * thinking blocks come back in the reply and are given back with the tool
+	 * results (ChatRestController::append_tool_exchange()). Claude Haiku 5.5 takes
+	 * `disabled`, so it has none to give back. Any model not named here is left to
+	 * its own default, so its request body is unchanged.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, array{type: string}>
+	 */
+	private const MODEL_THINKING = [
+		self::MODEL_SONNET_5_5 => [ 'type' => 'between_tools' ],
+		self::MODEL_HAIKU_5_5  => [ 'type' => 'disabled' ],
+	];
+
+	/**
+	 * Effort level chat sends for a model that thinks.
+	 *
+	 * Mirrors CHAT_EFFORT in plume-proxy/src/providers.ts. It is the same on every
+	 * request to that model, because Anthropic answers an effort that differs from
+	 * one message to the next of a conversation with a 400.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, string>
+	 */
+	private const CHAT_EFFORT = [
+		self::MODEL_SONNET_5_5 => 'medium',
 	];
 
 	/**
@@ -463,6 +504,7 @@ class ClaudeProvider extends AbstractProvider {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Added $streaming.
+	 * @since NEXT_VERSION Adds the thinking (and, for chat, effort) setting of Claude Sonnet 5.5 and Claude Haiku 5.5.
 	 * @param CompletionRequest $request   The completion request.
 	 * @param bool              $streaming Whether the body is for a streaming request (adds eager_input_streaming).
 	 * @return array
@@ -475,6 +517,14 @@ class ClaudeProvider extends AbstractProvider {
 		];
 		if ( '' !== $request->system ) {
 			$body['system'] = $this->build_system_field( $request->system );
+		}
+		if ( isset( self::MODEL_THINKING[ $body['model'] ] ) ) {
+			$body['thinking'] = self::MODEL_THINKING[ $body['model'] ];
+		}
+		// A request that names no feature is chat, as on the managed route.
+		$feature = (string) ( $request->metadata['feature'] ?? 'chat' );
+		if ( 'chat' === $feature && isset( self::CHAT_EFFORT[ $body['model'] ] ) ) {
+			$body['output_config'] = [ 'effort' => self::CHAT_EFFORT[ $body['model'] ] ];
 		}
 		if ( ! empty( $request->tools ) ) {
 			// The request carries the canonical list; turn it into Claude's wire format here.

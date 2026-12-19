@@ -104,7 +104,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	protected function setUp(): void {
+	public function setUp(): void {
 		parent::setUp();
 		update_option( 'plume_enable_write_tools', true );
 		wp_set_current_user( self::$editor_user_id );

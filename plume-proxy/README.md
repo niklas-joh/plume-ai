@@ -459,7 +459,7 @@ Rows older than three months are deleted on write. `/dev/reset-usage` and `/dev/
 not touch these tables, and the dev Worker has no pool reset, so a dev site that spends its
 pool waits for the next month.
 
-Usage events carry `blob13` (`lane`, `background`) on every lane row, refusals included. On
+Usage events carry `blob13` (`lane`, `background`, or `background_batch` for batch jobs) on every lane row, refusals included. On
 those rows `credits_charged`, `credits_used_after` and `credit_limit` are the pool's figures.
 The two BigQuery views that sum credits leave lane rows out. Sites that send `X-Plume-No-Stats`
 leave no event, so for them the Durable Object is the only record of background spend and the
@@ -492,6 +492,82 @@ about a third while a call still costs the same credits. Keep a spend alert on t
 next to this switch. `config:models` can change the lane's model and weights without a
 deploy, which moves its cost ceiling. One extra KV read happens per background call and per
 `/v1/config` call.
+
+### Batch jobs (`POST /v1/chat/background/jobs`, `GET /v1/chat/background/jobs/{id}`)
+
+Work that can wait (a weekly briefing, a draft for a post due days later) can run on Anthropic's
+Message Batches API at half the price. Anthropic charges the batch price whatever a batch's
+size, so each job is sent as a batch of one: no collector, no cron, no stored prompt. Claude only.
+
+`POST` takes the same body as the synchronous lane (same checks, same 32 KB, same 4,096 output
+tokens, `stream` ignored) and answers `202 { "job_id", "state": "pending", "retry_after": 180 }`.
+`GET` collects it. States: `pending` (with `retry_after`), `succeeded` (the lane's usual reply
+fields: `content`, `usage`, `credits_charged`, `model`, `tool_calls`), `refused`, `failed` or
+`expired` (with `code` and `credits_charged: 0`). A batch finishes in under an hour as a rule and
+Anthropic promises 24 hours; a batch past that expires and costs nothing.
+
+* **Credits.** A job is charged once, when its batch has succeeded, with the function the
+  synchronous route uses (`rawCreditsFor`) times `BATCH_CREDIT_FACTOR` (0.5, in `src/credits.ts`),
+  so a batch call costs a site half of what the same call costs directly, the generator's flat fee
+  included (5 instead of 10). Anthropic's batch price is exactly half the normal price for every
+  Claude model, so the whole saving goes to the site (owner decision, 19 Dec 2026, replacing the
+  same-credits choice of 18 Dec). If the batch discount ever changes, that one number changes. A
+  refused, errored, cancelled, expired or empty answer charges nothing.
+* **Reservations.** A pending job holds credits against the pool and its run: the flat fee for a generator
+  job times the factor (5), and for a chat job half the worst call at the job model's own weight (14
+  credits on Sonnet 4.6, 23 at weight 5). Both gates count them, so a
+  synchronous call and a job cannot spend the same credits, and the pool can end past its limit
+  by one call, as before. A synchronous call in flight holds no reservation, so the worst
+  overshoot is a little more than one call. At most three jobs are pending per site.
+* **Jobs that cost Plume and not the site.** Anthropic bills the tokens of a refused or empty
+  answer and the site is charged nothing, so a site may have at most `BATCH_UNCHARGED_LIMIT` (10)
+  of them a month; the next submit answers `429 background_unbilled_limit`. Expired, errored and
+  cancelled batches are not billed by Anthropic and do not count.
+* **Polling.** At most one status call to Anthropic per job every 180 seconds, enforced in the
+  site's Durable Object. A poll sooner answers the stored state with `retry_after` and makes no
+  upstream call. A trouble reaching Anthropic (429, 5xx, timeout, each call limited to 20 to 30
+  seconds) answers `pending` and never fails or expires a job on its own; only an answer from
+  Anthropic does, or three days of nothing but trouble past the 24 hours. A settled job can be collected again until Anthropic drops the
+  result (29 days) and is not charged again.
+* **Abandoned jobs.** A job still pending after 24 hours gets one last check on the same site's
+  next submit (at most one check per 180 seconds, like any poll) and is charged if its batch
+  succeeded, otherwise released. A job Anthropic still reports as running an hour after its 24 hour
+  limit is released as expired. There is no cron: a site that never submits or polls again leaves
+  at most three finished batches uncharged, about $0.15 once.
+* **Content.** The Durable Object row (table `background_jobs`) holds ids, feature, model, month,
+  run and credit figures only. The reply is fetched from Anthropic when collected and never
+  stored. A job id is a random UUID and is looked up only in the caller's own counter, so another
+  site's id answers 404 `background_job_not_found`.
+* **Refusals.** As the lane, plus `429 background_jobs_limit`, `429 background_unbilled_limit` and
+  `503 background_batch_unavailable`.
+  Anthropic's refusal fallback does not exist in a batch, so a `refused` job is simply not charged.
+* **Usage events.** `blob13` (`lane`) is `background_batch` on batch rows: one at submit (202,
+  no credits), one when the job settles or is released, none for a pending poll. The credit views
+  keep only `lane = ''`, so these rows are left out of them like the lane's.
+
+Switching only batch off: `config:background` takes `{"batch":false}` (it fails closed like
+`enabled`: any other value of `batch`, unparseable JSON or a KV error switches batch off).
+Submitting then answers 503 `background_batch_unavailable` and `/v1/config` says
+`background.batch: false`; the synchronous lane keeps working, and jobs already submitted are
+still collected and charged.
+
+```bash
+npx wrangler kv key put config:background '{"batch":false}' --binding USAGE_KV --remote --preview false
+npx wrangler kv key delete config:background --binding USAGE_KV --remote --preview false   # back on
+```
+
+At batch prices a pool spent at the worst rate costs about $0.80 a site-month, the same as the
+synchronous lane, because a batch credit buys twice the work. Plus up to one job's overshoot
+($0.05 on Sonnet, $0.085 at weight 5) that is $0.85 to $0.90. Refused or empty jobs, which
+Anthropic bills and the site does not pay for, add up to about $0.65 (Sonnet) or $1.1 (Opus) a
+site-month at the cap of ten (plus the three that may be pending), so the whole ceiling is about
+$1.5 to $2.0 (estimates, to be read as ceilings; the same site's synchronous ceiling is about
+$0.92 to $1.7). Typical use stays far under the pool, so the saving is the customers' headroom
+and not a lower bill. Anthropic keeps batch requests and results
+for 29 days and the Batch API is not eligible for zero data retention (the account is on standard
+retention, the owner confirmed on 18 Dec 2026). The batch rate limit (1,000 requests a minute on
+the Start tier, shared by all batch calls) allows about 1,000 pending jobs polled at the minimum
+rate; the minimum gap is `BATCH_POLL_SECONDS` in `src/background.ts`.
 
 ## `GET /v1/config`
 

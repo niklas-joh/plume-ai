@@ -30,7 +30,8 @@
 //   blob12  country      two capital letters from the Cloudflare edge for the calling server
 //                        (XX when Cloudflare does not know), '' when absent or malformed. For
 //                        reading only: nothing is decided by it. Never the IP address.
-//   blob13  lane         '' (interactive) | background. On a background row that reached the
+//   blob13  lane         '' (interactive) | background | background_batch (a batch job, see
+//                        backgroundJobs.ts). On a background row that reached the
 //                        gate, double4 is the credits charged from the background pool, and
 //                        double5 and double6 are the pool used after and the monthly pool
 //                        amount, NOT the interactive allowance. Pre-gate refusals (400
@@ -202,7 +203,7 @@ export interface ChatMetric {
 	upstreamErrorType: string;
 	/** Two letter country of the calling server; '' when unknown. */
 	country: string;
-	/** `background` for the background lane, '' for the interactive address. */
+	/** `background` or `background_batch` for the background lane, '' for the interactive address. */
 	lane: string;
 	model: string;
 	tier: SiteTier | '';

@@ -58,19 +58,27 @@ import {
 import { verifyHmac } from './signature';
 import { jsonResponse } from './http';
 import {
-	rawChatCreditUnits,
-	generatorCancelCreditUnits,
+	rawCreditsFor,
 	getCreditLimit,
-	GENERATOR_CREDITS,
-	SEO_CREDITS,
-	IMAGE_CREDITS,
 	MONTHLY_CREDIT_LIMITS,
 	chargedCredits,
 	getBackgroundLimits,
 } from './credits';
 import {
+	isJobId,
+	pollJob,
+	submitJob,
+	sweepStaleJobs,
+	BATCH_LANE,
+	type JobContext,
+} from './backgroundJobs';
+import {
 	backgroundChecks,
 	backgroundConfigBlock,
+	BATCH_PENDING_LIMIT,
+	BATCH_UNCHARGED_LIMIT,
+	BATCH_POLL_SECONDS,
+	jobReservation,
 	readBodyLimited,
 	requireCounterEnv,
 	unavailable,
@@ -98,20 +106,6 @@ export { RegistrationQuota } from './registrationQuota';
 export { LicenceReconcileQueue } from './freemius/reconcileQueue';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
-
-// Flat per-call credit cost for non-chat features. Chat is special-cased
-// (token-weighted) in handleChatProxy; everything else is a fixed lookup.
-// Any new path that charges these (e.g. a future /v1/images) must go through
-// updateUsage() with a `charge`, the single write point for the total and the
-// #860 breakdown.
-const FLAT_FEATURE_CREDITS: Record<
-	Exclude< ProxyRequest[ 'feature' ], 'chat' >,
-	number
-> = {
-	generator: GENERATOR_CREDITS,
-	seo: SEO_CREDITS,
-	images: IMAGE_CREDITS,
-};
 
 /** Every provider the Worker knows about. Iterate this instead of re-listing the triple. */
 const ALL_PROVIDERS: Provider[] = [ 'claude', 'openai', 'gemini' ];
@@ -626,6 +620,22 @@ export default {
 			return handleChatProxy( request, env, ctx, 'background' );
 		}
 
+		// Background batch jobs (see backgroundJobs.ts): submit with POST, collect
+		// with GET. An older Worker answers 404 here, which spends nothing.
+		if ( pathname === '/v1/chat/background/jobs' ) {
+			if ( request.method !== 'POST' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleChatProxy( request, env, ctx, 'background_job' );
+		}
+		const jobPath = /^\/v1\/chat\/background\/jobs\/([^/]{1,64})$/.exec( pathname );
+		if ( jobPath ) {
+			if ( request.method !== 'GET' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleJobPoll( request, env, jobPath[ 1 ] );
+		}
+
 		if ( pathname === '/v1/events' ) {
 			if ( request.method !== 'POST' ) {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
@@ -1032,6 +1042,8 @@ async function handleChatProxy(
 	// Set before anything can refuse, so every exit of the lane is a marked row.
 	if ( lane === 'background' ) {
 		metric.lane = 'background';
+	} else if ( lane === 'background_job' ) {
+		metric.lane = BATCH_LANE;
 	}
 	let recorded = false;
 	const recordOnce = ( status: number ): void => {
@@ -1070,7 +1082,7 @@ async function handleChatProxy(
  *
  * @since NEXT_VERSION
  */
-type ChatLane = 'interactive' | 'background';
+type ChatLane = 'interactive' | 'background' | 'background_job';
 
 /**
  * Mark of a background call that has passed the gate: the month the gate read,
@@ -1082,7 +1094,10 @@ type ChatLane = 'interactive' | 'background';
 interface BackgroundMark {
 	month: string;
 	run: string;
+	/** The in-flight token, or the job id for a batch job. */
 	token: string;
+	/** True for a batch job: its token is a job id, not an in-flight mark. */
+	job?: boolean;
 }
 
 interface PreparedChat {
@@ -1121,6 +1136,23 @@ async function handleChatProxyInner(
 			return { response: prep, deferredMetric: false };
 		}
 		marked = prep;
+
+		// A batch job is sent to Anthropic as a batch of one and answered 202; its
+		// reply is collected later through `handleJobPoll()`.
+		if ( prep.background?.job ) {
+			const response = await submitJob(
+				env,
+				{
+					siteToken: prep.siteToken,
+					jobId: prep.background.token,
+					model: prep.route.model,
+					upstreamBody: prep.upstreamBody,
+					clampedMaxTokens: prep.clampedMaxTokens,
+				},
+				metric
+			);
+			return { response, deferredMetric: false };
+		}
 
 		// `ctx` is always present in production; only a test or a misconfigured
 		// caller lacks it, and then the reply falls back to JSON.
@@ -1229,7 +1261,8 @@ async function prepareChat(
 	metric: ChatMetric,
 	lane: ChatLane = 'interactive'
 ): Promise< Response | PreparedChat > {
-	const background = lane === 'background';
+	const background = lane !== 'interactive';
+	const job = lane === 'background_job';
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
 		return jsonResponse( { error: 'Unauthorised' }, 401 );
@@ -1307,7 +1340,7 @@ async function prepareChat(
 	// The lane never reads the interactive allowance: its own gate runs last.
 	let rateLimitCheck: RateLimitCheck;
 	if ( background ) {
-		const refusal = await backgroundChecks( body, env );
+		const refusal = await backgroundChecks( body, env, job );
 		if ( refusal ) {
 			return backgroundRefusal( metric, refusal );
 		}
@@ -1392,10 +1425,41 @@ async function prepareChat(
 	if ( background ) {
 		const month = getCurrentMonth();
 		const runId = body.run_id as string;
-		const gate = await counterFor(
-			requireCounterEnv( env ),
-			siteToken
-		).backgroundOpen( month, runId, limits );
+		const counter = counterFor( requireCounterEnv( env ), siteToken );
+		let gate;
+		if ( job ) {
+			// Jobs the site abandoned get their one last check first, so credits
+			// held by a forgotten job are not held for ever.
+			await sweepStaleJobs( env, {
+				request,
+				siteToken,
+				siteUrl: auth.site_url,
+				tier: auth.tier,
+				weights: cfg.tokenWeights,
+			} );
+			const opened = await counter.jobOpen(
+				{
+					month,
+					run: runId,
+					feature,
+					model: route.model,
+					provider: route.provider,
+					reserved: jobReservation(
+						feature,
+						cfg.tokenWeights[ route.model ] ?? 1
+					),
+				},
+				limits,
+				BATCH_PENDING_LIMIT,
+				BATCH_UNCHARGED_LIMIT,
+				Date.now()
+			);
+			gate = opened.ok
+				? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
+				: opened;
+		} else {
+			gate = await counter.backgroundOpen( month, runId, limits );
+		}
 		// Pool figures, never the interactive allowance, on every lane row.
 		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
 		metric.creditLimit = limits.monthlyCredits;
@@ -1406,7 +1470,7 @@ async function prepareChat(
 				error: 'Background allowance limit reached',
 			} );
 		}
-		mark = { month, run: runId, token: gate.token };
+		mark = { month, run: runId, token: gate.token, ...( job ? { job } : {} ) };
 		rateLimitCheck = {
 			allowed: true,
 			used: gate.poolUsed,
@@ -1464,10 +1528,13 @@ async function releaseBackground(
 		return;
 	}
 	try {
-		await counterFor(
-			requireCounterEnv( env ),
-			prep.siteToken
-		).backgroundRelease( prep.background.token );
+		const counter = counterFor( requireCounterEnv( env ), prep.siteToken );
+		if ( prep.background.job ) {
+			// Only a job that never reached Anthropic is released here.
+			await counter.jobAbort( prep.background.token );
+		} else {
+			await counter.backgroundRelease( prep.background.token );
+		}
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
 		console.error( 'background: release failed', {
@@ -1493,24 +1560,14 @@ function rawContributionFor(
 	usage: NormalizedUsage,
 	cancelled: boolean
 ): number {
-	const tokenUnits = (): number =>
-		rawChatCreditUnits(
-			usage.input_tokens,
-			usage.output_tokens,
-			prep.cfg.tokenWeights[ prep.route.model ] ?? 1,
-			{
-				provider: prep.route.provider,
-				cacheWriteTokens: usage.cache_creation_input_tokens,
-				cacheReadTokens: usage.cache_read_input_tokens,
-			}
-		);
-	if ( prep.feature === 'chat' ) {
-		return tokenUnits();
-	}
-	if ( cancelled && prep.feature === 'generator' ) {
-		return generatorCancelCreditUnits( tokenUnits() );
-	}
-	return FLAT_FEATURE_CREDITS[ prep.feature ];
+	return rawCreditsFor(
+		prep.feature,
+		usage,
+		prep.route.model,
+		prep.route.provider,
+		prep.cfg.tokenWeights,
+		cancelled
+	);
 }
 
 /**
@@ -1679,6 +1736,69 @@ async function settleCharge(
 		responseData.tool_calls = normalized.tool_calls;
 	}
 	return responseData;
+}
+
+/**
+ * Answer `GET /v1/chat/background/jobs/{id}`: authenticate, then hand the job to
+ * `pollJob()`. A pending poll writes no analytics row. The kill switch does not
+ * stop collecting, so a job already submitted is always settled.
+ *
+ * @since NEXT_VERSION
+ * @param {Request} request Incoming request.
+ * @param {Env}     env     Worker environment.
+ * @param {string}  jobId   Job id from the address.
+ * @return {Promise<Response>} The job's state as JSON.
+ */
+async function handleJobPoll(
+	request: Request,
+	env: Env,
+	jobId: string
+): Promise< Response > {
+	const auth = await authenticateRequest( request, env );
+	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
+		return jsonResponse( { error: 'Unauthorised' }, 401 );
+	}
+	if ( auth.tier === 'pro_byok' ) {
+		return jsonResponse(
+			{ error: 'BYOK tier must call Anthropic directly' },
+			403
+		);
+	}
+	if ( env.USAGE_COUNTER === undefined ) {
+		return jsonResponse(
+			{
+				error: 'Background requests are not available right now',
+				code: 'background_unavailable',
+			},
+			503
+		);
+	}
+	if ( ! isJobId( jobId ) ) {
+		return jsonResponse(
+			{ error: 'No such background job', code: 'background_job_not_found' },
+			404
+		);
+	}
+	const cfg = await getModelConfig( env );
+	const ctx: JobContext = {
+		request,
+		siteToken: auth.site_token,
+		siteUrl: auth.site_url,
+		tier: auth.tier,
+		weights: cfg.tokenWeights,
+	};
+	try {
+		return await pollJob( env, jobId, ctx );
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'background job: poll failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+		return jsonResponse( {
+			state: 'pending',
+			retry_after: BATCH_POLL_SECONDS,
+		} );
+	}
 }
 
 /**

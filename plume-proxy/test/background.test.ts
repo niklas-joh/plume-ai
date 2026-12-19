@@ -932,6 +932,7 @@ describe( 'GET /v1/config background block', () => {
 			const { env } = await setup( { tier } );
 			expect( ( await config( env ) ).json.background ).toEqual( {
 				lane: true,
+				batch: true,
 				monthly_credits: 80,
 				run_credits: 20,
 			} );

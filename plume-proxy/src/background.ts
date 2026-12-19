@@ -16,6 +16,7 @@
  */
 
 import {
+	BATCH_CREDIT_FACTOR,
 	GENERATOR_CREDITS,
 	getBackgroundLimits,
 	TOKENS_PER_CREDIT,
@@ -172,8 +173,9 @@ async function readLaneSwitches(
 
 /**
  * Credits a background batch job holds back from the pool and its run while it
- * is pending: the generator's flat fee, and for chat the worst call at the
- * job's own model weight (a chat call can cost more than a whole run is
+ * is pending: what its worst case would be charged. A generator job holds its
+ * flat fee and a chat job holds the worst call at the job model's weight, both
+ * times the batch credit factor (a chat call can cost more than a whole run is
  * allowed, and the pool must still have room for it).
  *
  * @since NEXT_VERSION
@@ -182,9 +184,11 @@ async function readLaneSwitches(
  * @return {number} Credits to reserve.
  */
 export function jobReservation( feature: string, weight: number ): number {
-	return feature === 'generator'
-		? GENERATOR_CREDITS
-		: Math.ceil( ( BATCH_WORST_CHAT_TOKENS * weight ) / TOKENS_PER_CREDIT );
+	const worst =
+		feature === 'generator'
+			? GENERATOR_CREDITS
+			: ( BATCH_WORST_CHAT_TOKENS * weight ) / TOKENS_PER_CREDIT;
+	return Math.ceil( worst * BATCH_CREDIT_FACTOR );
 }
 
 /**

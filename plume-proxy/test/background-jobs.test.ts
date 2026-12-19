@@ -6,7 +6,11 @@ import { makeCounterNamespace } from './helpers/counter-mock';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
-import { getBackgroundLimits, rawCreditsFor } from '../src/credits';
+import {
+	BATCH_CREDIT_FACTOR,
+	getBackgroundLimits,
+	rawCreditsFor,
+} from '../src/credits';
 import {
 	BATCH_UNCHARGED_LIMIT,
 	jobReservation,
@@ -392,7 +396,7 @@ describe( 'what a job reserves and how many may wait', () => {
 
 	it( 'counts held credits as spent for jobs and for synchronous calls alike', async () => {
 		const { env } = await setup();
-		// 75 of 80 charged, so one chat job (27 held) still fits, a second does not.
+		// 75 of 80 charged, so one chat job (14 held) still fits, a second does not.
 		await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', 75 );
 		await open( env );
 		const second = await submit( env, jobBody( { run_id: 'run-2' } ) );
@@ -415,10 +419,10 @@ describe( 'what a job reserves and how many may wait', () => {
 
 	it( 'holds a run to its cap with pending jobs counted', async () => {
 		const { env } = await setup();
-		// A generator job holds 10 credits and a run may spend 20.
-		await open( env, jobBody( { feature: 'generator' } ) );
-		await open( env, jobBody( { feature: 'generator' } ) );
-		const third = await submit( env, jobBody( { feature: 'generator' } ) );
+		// A chat job holds 14 credits and a run may spend 20: a second fits, a third does not.
+		await open( env );
+		await open( env );
+		const third = await submit( env );
 		expect( third.status ).toBe( 429 );
 		expect( third.json.code ).toBe( 'background_run_limit' );
 	} );
@@ -457,7 +461,7 @@ describe( 'collecting a job', () => {
 		expect( points ).toHaveLength( 1 );
 	} );
 
-	it( 'settles a finished job once, for the credits the synchronous route would charge', async () => {
+	it( 'settles a finished job once, for half the credits the synchronous route would charge', async () => {
 		const { env, anthropic, points } = await setup();
 		const jobId = await open( env );
 		anthropic.succeed( batchIdOf(), { input: 2000, output: 400 } );
@@ -473,11 +477,13 @@ describe( 'collecting a job', () => {
 			{ 'claude-sonnet-4-6': 3 },
 			false
 		);
+		// The synchronous route would charge 3.6; a batch job charges half of that.
 		expect( expected ).toBeCloseTo( 3.6 );
-		expect( res.json.credits_charged ).toBe( 4 );
+		expect( BATCH_CREDIT_FACTOR ).toBe( 0.5 );
+		expect( res.json.credits_charged ).toBe( 2 );
 		const read = await counterOf( env ).backgroundRead( MONTH, 'run-1' );
-		expect( read.pool ).toBeCloseTo( 3.6 );
-		expect( read.run ).toBeCloseTo( 3.6 );
+		expect( read.pool ).toBeCloseTo( 1.8 );
+		expect( read.run ).toBeCloseTo( 1.8 );
 
 		// One row at submit (202, no credits) and one at settlement.
 		expect( points ).toHaveLength( 2 );
@@ -487,13 +493,13 @@ describe( 'collecting a job', () => {
 		expect( points[ 1 ].blobs?.[ BLOB.LANE ] ).toBe( 'background_batch' );
 	} );
 
-	it( 'charges a generator job its flat fee', async () => {
+	it( 'charges a generator job half its flat fee', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env, jobBody( { feature: 'generator' } ) );
 		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
-		expect( res.json.credits_charged ).toBe( 10 );
+		expect( res.json.credits_charged ).toBe( 5 );
 	} );
 
 	it( 'charges once however many polls arrive together', async () => {
@@ -508,7 +514,7 @@ describe( 'collecting a job', () => {
 			results.filter( ( r ) => r.json.content !== undefined )
 		).toHaveLength( 1 );
 		const read = await counterOf( env ).backgroundRead( MONTH, 'run-1' );
-		expect( read.pool ).toBeCloseTo( 3.6 );
+		expect( read.pool ).toBeCloseTo( 1.8 );
 	} );
 
 	it( 'settles directly at most once, even called twice', async () => {
@@ -536,10 +542,10 @@ describe( 'collecting a job', () => {
 		const again = await poll( env, jobId );
 		expect( again.json.state ).toBe( 'succeeded' );
 		expect( again.json.content ).toBe( 'Hello there' );
-		expect( again.json.credits_charged ).toBe( 4 );
+		expect( again.json.credits_charged ).toBe( 2 );
 		expect(
 			( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).pool
-		).toBeCloseTo( 3.6 );
+		).toBeCloseTo( 1.8 );
 	} );
 
 	it( 'answers expired, with the stored credits and no new charge, once Anthropic has dropped the result', async () => {
@@ -552,7 +558,7 @@ describe( 'collecting a job', () => {
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'expired' );
-		expect( res.json.credits_charged ).toBe( 4 );
+		expect( res.json.credits_charged ).toBe( 2 );
 	} );
 
 	it.each( [
@@ -625,7 +631,7 @@ describe( 'collecting a job', () => {
 		await poll( env, jobId );
 		const counter = counterOf( env );
 		expect( ( await counter.backgroundRead( '2031-01', 'run-1' ) ).pool ).toBeCloseTo(
-			3.6
+			1.8
 		);
 		expect( ( await counter.backgroundRead( '2031-02', 'run-1' ) ).pool ).toBe( 0 );
 	} );
@@ -642,7 +648,7 @@ describe( 'jobs left alone', () => {
 		expect( row?.state ).toBe( 'settled' );
 		expect(
 			( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).pool
-		).toBeCloseTo( 3.6 );
+		).toBeCloseTo( 1.8 );
 	} );
 
 	it( 'releases a job whose batch never finished, once it is well past 24 hours', async () => {
@@ -750,22 +756,23 @@ describe( 'the batch switch', () => {
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'succeeded' );
-		expect( res.json.credits_charged ).toBe( 4 );
+		expect( res.json.credits_charged ).toBe( 2 );
 	} );
 } );
 
 describe( 'review findings', () => {
 	it( 'reserves the worst call at the job model weight', () => {
-		expect( jobReservation( 'chat', 3 ) ).toBe( 27 );
-		expect( jobReservation( 'chat', 5 ) ).toBe( 45 );
-		expect( jobReservation( 'generator', 5 ) ).toBe( 10 );
+		// Half of the worst synchronous call (26.5 and 44.2 credits), rounded up.
+		expect( jobReservation( 'chat', 3 ) ).toBe( 14 );
+		expect( jobReservation( 'chat', 5 ) ).toBe( 23 );
+		expect( jobReservation( 'generator', 5 ) ).toBe( 5 );
 	} );
 
 	it.each( [
-		[ 54, 'background_budget_exhausted' ],
-		[ 52, undefined ],
+		[ 66, 'background_budget_exhausted' ],
+		[ 64, undefined ],
 	] )(
-		'with %s of 80 charged a second chat job is refused by the pool only when 27 more would not fit',
+		'with %s of 80 charged a second chat job is refused by the pool only when 14 more would not fit',
 		async ( charged, code ) => {
 			const { env } = await setup();
 			await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', charged );
@@ -826,7 +833,7 @@ describe( 'review findings', () => {
 				feature: 'chat',
 				model: 'claude-sonnet-4-6',
 				provider: 'claude',
-				reserved: 27,
+				reserved: 14,
 			},
 			getBackgroundLimits(),
 			3,
@@ -910,7 +917,7 @@ describe( 'a poll before the gap', () => {
 				feature: 'chat',
 				model: 'claude-sonnet-4-6',
 				provider: 'claude',
-				reserved: 27,
+				reserved: 14,
 			},
 			getBackgroundLimits(),
 			3,

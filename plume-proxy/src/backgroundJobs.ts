@@ -29,7 +29,11 @@ import {
 	type BackgroundCode,
 } from './background';
 import { createBatch, fetchJobResult, retrieveBatch } from './batch';
-import { getBackgroundLimits, rawCreditsFor } from './credits';
+import {
+	BATCH_CREDIT_FACTOR,
+	getBackgroundLimits,
+	rawCreditsFor,
+} from './credits';
 import { jsonResponse } from './http';
 import {
 	buildChatDataPoint,
@@ -332,14 +336,16 @@ export async function collectJob(
 		return release( 'empty', EMPTY_ANSWER_CODE );
 	}
 
-	const raw = rawCreditsFor(
-		row.feature as ProxyRequest[ 'feature' ],
-		normalized.usage,
-		row.model,
-		row.provider as Provider,
-		ctx.weights,
-		false
-	);
+	// The same credits as the synchronous route, times the batch factor.
+	const raw =
+		rawCreditsFor(
+			row.feature as ProxyRequest[ 'feature' ],
+			normalized.usage,
+			row.model,
+			row.provider as Provider,
+			ctx.weights,
+			false
+		) * BATCH_CREDIT_FACTOR;
 	let settled;
 	try {
 		settled = await stub.jobSettle( row.job_id, raw );

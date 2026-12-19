@@ -507,12 +507,15 @@ fields: `content`, `usage`, `credits_charged`, `model`, `tool_calls`), `refused`
 Anthropic promises 24 hours; a batch past that expires and costs nothing.
 
 * **Credits.** A job is charged once, when its batch has succeeded, with the function the
-  synchronous route uses (`rawCreditsFor`), so a batch call costs a site exactly what the same
-  call costs directly (owner decision, 18 Dec 2026). The saving is Plume's. A refused, errored,
-  cancelled, expired or empty answer charges nothing.
-* **Reservations.** A pending job holds credits against the pool and its run: 10 for a generator
-  job, and for a chat job the worst call at the job model's own weight (27 credits on Sonnet 4.6,
-  more than a whole run, so the pool is what it is held against). Both gates count them, so a
+  synchronous route uses (`rawCreditsFor`) times `BATCH_CREDIT_FACTOR` (0.5, in `src/credits.ts`),
+  so a batch call costs a site half of what the same call costs directly, the generator's flat fee
+  included (5 instead of 10). Anthropic's batch price is exactly half the normal price for every
+  Claude model, so the whole saving goes to the site (owner decision, 19 Dec 2026, replacing the
+  same-credits choice of 18 Dec). If the batch discount ever changes, that one number changes. A
+  refused, errored, cancelled, expired or empty answer charges nothing.
+* **Reservations.** A pending job holds credits against the pool and its run: the flat fee for a generator
+  job times the factor (5), and for a chat job half the worst call at the job model's own weight (14
+  credits on Sonnet 4.6, 23 at weight 5). Both gates count them, so a
   synchronous call and a job cannot spend the same credits, and the pool can end past its limit
   by one call, as before. A synchronous call in flight holds no reservation, so the worst
   overshoot is a little more than one call. At most three jobs are pending per site.
@@ -553,11 +556,14 @@ npx wrangler kv key put config:background '{"batch":false}' --binding USAGE_KV -
 npx wrangler kv key delete config:background --binding USAGE_KV --remote --preview false   # back on
 ```
 
-At batch prices the pool spent at the worst rate costs about $0.40 a site-month, plus up to one
-call's overshoot, so $0.45 to $0.50 depending on the model. Refused or empty jobs, which Anthropic bills
-and the site does not pay for, add up to about $0.6 (Sonnet) or $1.0 (Opus) a site-month at the
-cap of ten (plus the three that may be pending), so the whole ceiling is about $1.1 to $1.5
-(estimates, to be read as ceilings; the same site's synchronous ceiling is about $0.92 to $1.7). Anthropic keeps batch requests and results
+At batch prices a pool spent at the worst rate costs about $0.80 a site-month, the same as the
+synchronous lane, because a batch credit buys twice the work. Plus up to one job's overshoot
+($0.05 on Sonnet, $0.085 at weight 5) that is $0.85 to $0.90. Refused or empty jobs, which
+Anthropic bills and the site does not pay for, add up to about $0.6 (Sonnet) or $1.0 (Opus) a
+site-month at the cap of ten (plus the three that may be pending), so the whole ceiling is about
+$1.5 to $1.9 (estimates, to be read as ceilings; the same site's synchronous ceiling is about
+$0.92 to $1.7). Typical use stays far under the pool, so the saving is the customers' headroom
+and not a lower bill. Anthropic keeps batch requests and results
 for 29 days and the Batch API is not eligible for zero data retention (the account is on standard
 retention, the owner confirmed on 18 Dec 2026). The batch rate limit (1,000 requests a minute on
 the Start tier, shared by all batch calls) allows about 1,000 pending jobs polled at the minimum

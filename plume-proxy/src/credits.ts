@@ -42,6 +42,19 @@ export const FLAT_FEATURE_CREDITS: Record<
 };
 
 /**
+ * What a background batch job is charged, as a share of the same call on the
+ * synchronous route. Anthropic's Message Batches API costs exactly half the
+ * normal price for every Claude model, on input and output, so a batch job
+ * passes the whole saving on to the site (owner decision, 19 Dec 2026): the
+ * credits are the synchronous credits times this factor, for token-priced chat
+ * and for the generator's flat fee alike. If Anthropic ever changes the batch
+ * discount, this is the one number to change.
+ *
+ * @since NEXT_VERSION
+ */
+export const BATCH_CREDIT_FACTOR = 0.5;
+
+/**
  * Monthly credit allowance per metered tier. The Worker is authoritative —
  * the plugin fetches this via GET /v1/config rather than re-declaring it in
  * PHP, so the two never drift (see issue #867).

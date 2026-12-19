@@ -176,13 +176,13 @@ final class PlanMyWeekPage {
 							<label for="plume-pro-plan-week-day" class="screen-reader-text"><?php echo esc_html__( 'Day of the week', 'plume-pro' ); ?></label>
 							<select id="plume-pro-plan-week-day" name="day">
 								<?php foreach ( range( 0, 6 ) as $option ) : ?>
-									<option value="<?php echo esc_attr( $option ); ?>" <?php selected( $day, $option ); ?>><?php echo esc_html( self::day_label( $option ) ); ?></option>
+									<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $day, $option ); ?>><?php echo esc_html( self::day_label( $option ) ); ?></option>
 								<?php endforeach; ?>
 							</select>
 							<label for="plume-pro-plan-week-hour" class="screen-reader-text"><?php echo esc_html__( 'Time of day', 'plume-pro' ); ?></label>
 							<select id="plume-pro-plan-week-hour" name="hour">
 								<?php foreach ( range( 0, 23 ) as $option ) : ?>
-									<option value="<?php echo esc_attr( $option ); ?>" <?php selected( $hour, $option ); ?>><?php echo esc_html( self::hour_label( $option ) ); ?></option>
+									<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $hour, $option ); ?>><?php echo esc_html( self::hour_label( $option ) ); ?></option>
 								<?php endforeach; ?>
 							</select>
 							<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the site's time zone, for example Europe/Luxembourg. */ __( 'On your site\'s clock (%s). Plume plans the seven days that start two days after it runs.', 'plume-pro' ), wp_timezone_string() ) ); ?></p>

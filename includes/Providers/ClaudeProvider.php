@@ -31,9 +31,11 @@ use Plume\Tools\ToolWireFormat;
  */
 class ClaudeProvider extends AbstractProvider {
 
-	private const API_BASE      = 'https://api.anthropic.com/v1';
-	private const API_VERSION   = '2023-06-01';
-	private const DEFAULT_MODEL = 'claude-sonnet-4-6';
+	private const API_BASE         = 'https://api.anthropic.com/v1';
+	private const API_VERSION      = '2023-06-01';
+	private const DEFAULT_MODEL    = 'claude-sonnet-4-6';
+	private const MODEL_SONNET_5_5 = 'claude-sonnet-5-5';
+	private const MODEL_HAIKU_5_5  = 'claude-haiku-5-5';
 	// English text averages ~4 chars/token; Anthropic's minimum cacheable prompt is 2,048 tokens.
 	private const CACHE_MIN_CHARS = 8_192;
 
@@ -62,9 +64,9 @@ class ClaudeProvider extends AbstractProvider {
 	 */
 	public const MODELS = [
 		'claude-opus-4-6'           => 'Claude Opus 4.6',
-		'claude-sonnet-5-5'         => 'Claude Sonnet 5.5',
+		self::MODEL_SONNET_5_5      => 'Claude Sonnet 5.5',
 		'claude-sonnet-4-6'         => 'Claude Sonnet 4.6',
-		'claude-haiku-5-5'          => 'Claude Haiku 5.5',
+		self::MODEL_HAIKU_5_5       => 'Claude Haiku 5.5',
 		'claude-haiku-4-5-20251001' => 'Claude Haiku 4.5',
 	];
 
@@ -84,8 +86,8 @@ class ClaudeProvider extends AbstractProvider {
 	 * @var array<string, array{type: string}>
 	 */
 	private const MODEL_THINKING = [
-		'claude-sonnet-5-5' => [ 'type' => 'between_tools' ],
-		'claude-haiku-5-5'  => [ 'type' => 'disabled' ],
+		self::MODEL_SONNET_5_5 => [ 'type' => 'between_tools' ],
+		self::MODEL_HAIKU_5_5  => [ 'type' => 'disabled' ],
 	];
 
 	/**
@@ -99,7 +101,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * @var array<string, string>
 	 */
 	private const CHAT_EFFORT = [
-		'claude-sonnet-5-5' => 'medium',
+		self::MODEL_SONNET_5_5 => 'medium',
 	];
 
 	/**

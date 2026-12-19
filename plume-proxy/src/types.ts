@@ -233,6 +233,17 @@ export interface NormalizedResponse {
 	 * `max_tokens`). Read to log an answer with no text; never sent to the caller.
 	 */
 	stop_reason?: string;
+	/**
+	 * Claude only, and only on a reply that has both tool calls and thinking
+	 * blocks: the assistant turn as the model produced it (`thinking`,
+	 * `redacted_thinking`, non-empty `text` and `tool_use` blocks, in order). A model
+	 * that thinks (Claude Sonnet 5.5) expects these blocks back, unchanged, with
+	 * the tool results, so the plugin sends this as the assistant message of the
+	 * next call instead of rebuilding it from `tool_calls`.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	assistant_content?: Array< Record< string, unknown > >;
 	tool_calls?: Array< {
 		id: string;
 		name: string;
@@ -293,7 +304,11 @@ export interface ProxyRequest {
  */
 export interface MessageParam {
 	role: 'user' | 'assistant' | 'model' | 'tool' | 'system';
-	/** Plain text, or Claude content blocks (text/tool_use/tool_result). */
+	/**
+	 * Plain text, or Claude content blocks (text/tool_use/tool_result, and the
+	 * thinking/redacted_thinking blocks of an assistant turn, which pass through to
+	 * Claude unchanged).
+	 */
 	content?: string | Array< Record< string, unknown > >;
 	/**
 	 * Pre-built Gemini-native parts (functionCall/functionResponse) for tool-exchange

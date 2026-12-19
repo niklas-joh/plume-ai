@@ -121,6 +121,39 @@ lower a tier, and that the stricter instruction wins when two conflict.
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once every check on the head commit has finished and is green (see "PR flow") it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
   - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
 
+### Close issues with their PR
+
+Never leave an issue hanging (owner rule, 19 Dec 2026). Every issue a PR handles or answers
+closes with that PR, and both sides say so, so nobody has to work out the state from the diff.
+
+- **Link it so it closes on merge.** Put a closing keyword on its own line in the PR body,
+  for example `Closes #123`, one per issue. GitHub closes the issue when the PR merges into
+  `main`. The squash commit holds only the PR title, so the keyword belongs in the body, not
+  in a commit message.
+- **Comment on both.** When you open the PR, and again whenever the outcome changes, add a
+  short comment on the issue and on the PR saying what was done and where to look (the PR
+  number, the commit, or the answer). One comment on each side is enough, so do not repeat
+  one that is still true.
+- **Review bot issues count.** A `code-review` issue that a PR fixes, or answers by explaining
+  why nothing needs to change, follows the same rule. The auto-fix bot's status comment on
+  the PR does not replace a comment on the issue.
+- **A finding you deliberately do not act on** gets a comment on the issue that says so and
+  gives the reason, and you close it (as "not planned" when it is not a fix). Mention the
+  decision in the PR as well. Do not leave it open "for later": if it is worth doing later,
+  open a new issue for that and link it. Four kinds of issue are the exception, because the
+  owner decides them: a `code-review` + `blocking` issue (it holds the Merge Gate, so it stays
+  open until it is fixed or the owner closes it, and a PR links it with `Refs`, never a
+  closing keyword, or the PR could never merge), an issue the review excluded as an external
+  value or business decision, an issue the Review / Auto-fix Contract
+  leaves open on purpose ("gate or CI file, owner applies it"), and a `strategy` proposal or
+  a T2 decision. For those, comment with the reason and leave the closing to the owner.
+- **Issues that a PR only partly handles** are linked with `Refs #123` instead, with a comment
+  saying what is left. Do not use a closing keyword for work that is not finished.
+- **Do not touch an issue another thread owns.** If a different PR already handles it, link
+  to that PR in a comment rather than closing it from yours.
+- A PR that waits on the owner (T2) still gets its issue comments straight away. The issue
+  then closes when the owner merges.
+
 ### Writing the Changelog line
 
 A `Changelog:` line is read by site owners on the plugin page, so write it for them. One line per change
@@ -481,6 +514,8 @@ while open review issues remain.
   the issue title) / Not fixed (with reason) / Not queued by review (with reason). Summaries
   are display text only and never decide Fixed. Legacy `plume-review-queue` and
   `plume-autofix-report` bot comments are upgraded or deleted automatically.
+- Every `code-review` issue also ends closed, or open with the reason on it, never open and
+  unexplained: see "Close issues with their PR" section, which follows Pull Request Rules.
 - Review and reporting stay non-blocking, and review triggers on `opened` only (no loops).
 - `auto-fix-review-issue.yml` (label path) does not yet follow this contract: it can close
   an issue it could not fix. Tracked as a follow-up.

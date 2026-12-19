@@ -138,7 +138,7 @@ describe( 'chat with the Durable Object counter', () => {
 		// A weight that is not exact in binary makes 40 * each differ from the
 		// running sum in the last digits, so add one call at a time, the way the
 		// counter does, and the comparison stays exact whatever the weight. A lost
-		// call (a whole 0.5 credits at Sonnet 5.5's weight of 2.0) still shows.
+		// call (0.525 credits at Sonnet 5.5's weight of 2.1) still shows.
 		let expectedTotal = 0;
 		for ( let i = 0; i < 40; i++ ) {
 			expectedTotal += rawFreeClaudeUnits( 500 );

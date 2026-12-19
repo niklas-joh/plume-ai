@@ -46,8 +46,8 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 */
 	private const WEIGHT = [
 		self::OLD_MODEL        => 3.0,
-		self::NEW_MODEL        => 2.0,
-		self::CHEAP_CHAT_MODEL => 0.2,
+		self::NEW_MODEL        => 2.1,
+		self::CHEAP_CHAT_MODEL => 0.1,
 	];
 
 	/**

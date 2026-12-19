@@ -167,10 +167,13 @@ describe( 'Generator on Claude Sonnet 5.5: the request', () => {
 		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
 	} );
 
-	it( 'weights a stopped draft at 2.0, below what Sonnet 4.6 cost for the same text (5.x counts about 30% more tokens, so 3 / 1.3 would be about 2.3)', () => {
-		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBe( 2 );
+	it( 'weights a stopped draft at 2.1, below what Sonnet 4.6 cost for the same text (5.x counts about 30% more tokens, so 3 / 1.3 would be about 2.3)', () => {
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBe( 2.1 );
 		// The owner passes the cheaper model's saving on to the customer: the same
 		// text costs fewer credits than the 4.6 weight, with the 30% extra counted.
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBeLessThan(
+			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ]
+		);
 		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] * 1.3 ).toBeLessThan(
 			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ]
 		);

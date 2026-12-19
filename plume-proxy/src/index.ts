@@ -241,15 +241,16 @@ const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator'
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	[ CLAUDE_HAIKU_4_5 ]: 1,
 	// Answers chat (billed by token) and flat-fee SEO (weight unused). Its price
-	// per token is a tenth of Sonnet 5.5's, so this weight passes most of that
-	// saving on to the customer.
-	[ CLAUDE_HAIKU_5_5 ]: 0.2,
+	// per token is a tenth of Sonnet 5.5's, so this weight passes the saving on to
+	// the customer while keeping our margin per credit where it was (owner, 19 Dec 2026).
+	[ CLAUDE_HAIKU_5_5 ]: 0.1,
 	[ CLAUDE_SONNET_4_6 ]: 3,
 	// Answers chat and the flat-fee Generator (only a stopped draft is billed by
 	// tokens there, capped at the flat fee). 3 / 1.3 would keep what a turn cost on
-	// Sonnet 4.6 for the same text; 2.0 passes the measured saving of the cheaper
-	// model on to the customer (owner, 19 Dec 2026).
-	[ CLAUDE_SONNET_5_5 ]: 2.0,
+	// Sonnet 4.6 for the same text; 2.1 passes the measured saving of the cheaper
+	// model on to the customer while keeping our margin per credit where it was
+	// (owner, 19 Dec 2026).
+	[ CLAUDE_SONNET_5_5 ]: 2.1,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,
 	'gpt-6-sol': 2,

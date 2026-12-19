@@ -205,23 +205,23 @@ describe( 'the background address and its marking', () => {
 describe( 'a served background call', () => {
 	it( 'charges only the pool and leaves the interactive allowance alone', async () => {
 		const { env, points } = await setup();
-		stubClaude( 2000 ); // 2,000 input tokens on Sonnet 5.5: 2 credits, billed as 2
+		stubClaude( 2000 ); // 2,000 input tokens on Sonnet 5.5 (weight 2.1): 2.1 credits, billed as 3
 		const res = await send( env, lane() );
 
 		expect( res.status ).toBe( 200 );
-		expect( res.json.credits_charged ).toBe( 2 );
+		expect( res.json.credits_charged ).toBe( 3 );
 		expect( res.json ).not.toHaveProperty( 'credits_used' );
 		expect( res.json ).not.toHaveProperty( 'credits_month' );
 		expect( await env.USAGE_KV.get( usageKey( TOKEN, MONTH ) ) ).toBeNull();
 		expect( await counterOf( env ).read( TOKEN, MONTH ) ).toBe( 0 );
-		// The pool holds the raw 2, which is what is billed from.
+		// The pool holds the raw 2.1, which is what is billed from.
 		expect( await peek( env, MONTH, 'run-1' ) ).toEqual( {
-			pool: 2,
-			run: 2,
+			pool: 2.1,
+			run: 2.1,
 		} );
 		// Pool figures, not the interactive allowance, on the event.
-		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 2 );
-		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_USED_AFTER ] ).toBe( 2 );
+		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 3 );
+		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_USED_AFTER ] ).toBe( 3 );
 		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe(
 			BACKGROUND_MONTHLY_CREDITS
 		);
@@ -701,7 +701,7 @@ describe( 'the in-flight guard', () => {
 		const logged = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
 		const res = await send( failing, lane() );
 		expect( res.status ).toBe( 200 );
-		expect( res.json.credits_charged ).toBe( 2 );
+		expect( res.json.credits_charged ).toBe( 3 );
 		expect( logged ).toHaveBeenCalledWith( 'usage: write failed', {
 			name: 'Error',
 		} );
@@ -749,7 +749,7 @@ describe( 'the in-flight guard', () => {
 		gates[ 0 ]();
 		expect( ( await slow ).status ).toBe( 200 );
 		const stub = counterOf( env );
-		expect( ( await stub.backgroundRead( '2026-12', 'slow' ) ).pool ).toBe( 2 );
+		expect( ( await stub.backgroundRead( '2026-12', 'slow' ) ).pool ).toBe( 2.1 );
 		expect( ( await stub.backgroundRead( '2026-12', 'slow' ) ).inflight ).toBe( true );
 		expect( ( await send( env, lane( laneBody( { run_id: 'third' } ) ) ) ).json.code ).toBe(
 			'background_busy'
@@ -757,8 +757,8 @@ describe( 'the in-flight guard', () => {
 
 		gates[ 1 ]();
 		expect( ( await newer ).status ).toBe( 200 );
-		// Two calls of 2 raw. Added one at a time, as the pool does.
-		expect( ( await stub.backgroundRead( '2026-12', 'newer' ) ).pool ).toBe( 2 + 2 );
+		// Two calls of 2.1 raw. Added one at a time, as the pool does.
+		expect( ( await stub.backgroundRead( '2026-12', 'newer' ) ).pool ).toBe( 2.1 + 2.1 );
 		expect( ( await stub.backgroundRead( '2026-12', 'newer' ) ).inflight ).toBe( false );
 	} );
 
@@ -848,7 +848,7 @@ describe( 'the month the gate read', () => {
 			} )
 		);
 		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
-		expect( await peek( env, '2026-11', 'run-1' ) ).toEqual( { pool: 2, run: 2 } );
+		expect( await peek( env, '2026-11', 'run-1' ) ).toEqual( { pool: 2.1, run: 2.1 } );
 		expect( ( await counterOf( env ).backgroundRead( '2026-11', 'run-1' ) ).inflight ).toBe( false );
 		expect( ( await peek( env, '2026-12', 'other' ) ).pool ).toBe( 0 );
 		// The mark was cleared, so the next call is not busy.

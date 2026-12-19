@@ -71,6 +71,48 @@ final class FakeSite {
 	public array $drafts = [ [ 'content' => 'Body' ] ];
 
 	/**
+	 * Whether the installed Plume AI offers `background.batch`.
+	 *
+	 * @var bool
+	 */
+	public bool $batch = true;
+
+	/**
+	 * Whether this copy of Plume AI has the batch methods at all.
+	 *
+	 * @var bool
+	 */
+	public bool $has_batch_methods = false;
+
+	/**
+	 * What submit_ideas() returns, one answer per call, the last one repeating. A real batch job answers with `job`.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	public array $submit_ideas = [ [ 'use_sync' => true ] ];
+
+	/**
+	 * What submit_draft() returns, one answer per call, the last one repeating.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	public array $submit_drafts = [ [ 'use_sync' => true ] ];
+
+	/**
+	 * What collect_ideas() returns, one answer per call, the last one repeating.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	public array $collect_ideas = [ [ 'pending' => true, 'retry_after' => 180 ] ];
+
+	/**
+	 * What collect_draft() returns, one answer per call, the last one repeating.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	public array $collect_drafts = [ [ 'pending' => true, 'retry_after' => 180 ] ];
+
+	/**
 	 * What call() returns, one answer per call, the last one repeating.
 	 *
 	 * @var array<int,array<string,mixed>>
@@ -93,6 +135,17 @@ final class FakeSite {
 	public static function skip_unless_contract(): void {
 		if ( ! interface_exists( \Plume\Runs\StepHandler::class ) || ! class_exists( RunContext::class ) ) {
 			\PHPUnit\Framework\TestCase::markTestSkipped( 'This copy of Plume AI predates the background skill contract.' );
+		}
+	}
+
+	/**
+	 * Skip a test of the batch path when the copy of Plume AI under test predates `background.batch`.
+	 *
+	 * @return void
+	 */
+	public static function skip_unless_batch(): void {
+		if ( ! class_exists( RunContext::class ) || ! method_exists( RunContext::class, 'submit_ideas' ) ) {
+			\PHPUnit\Framework\TestCase::markTestSkipped( 'This copy of Plume AI predates batch jobs.' );
 		}
 	}
 
@@ -138,6 +191,7 @@ final class FakeSite {
 			}
 		);
 		Functions\when( 'wp_generate_password' )->justReturn( 'token123' );
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $value ) => trim( strip_tags( (string) $value ) ) );
 		Functions\when( 'is_wp_error' )->alias( static fn( $value ) => $value instanceof \WP_Error );
 
 		if ( ! class_exists( RunContext::class ) ) {
@@ -168,6 +222,42 @@ final class FakeSite {
 				$self->calls[] = [ 'draft', [ $title, $angle ] ];
 				return $self->next_answer( $self->drafts, 'draft' );
 			}
+		);
+		$self->has_batch_methods = method_exists( RunContext::class, 'submit_ideas' );
+		$self->batch             = $self->has_batch_methods;
+		if ( $self->has_batch_methods ) {
+			\Patchwork\redefine(
+				RunContext::class . '::submit_ideas',
+				function ( array $days ) use ( $self ) {
+					$self->calls[] = [ 'submit_ideas', [ $days ] ];
+					return $self->next_answer( $self->submit_ideas, 'submit_ideas' );
+				}
+			);
+			\Patchwork\redefine(
+				RunContext::class . '::submit_draft',
+				function ( string $title, string $angle = '' ) use ( $self ) {
+					$self->calls[] = [ 'submit_draft', [ $title, $angle ] ];
+					return $self->next_answer( $self->submit_drafts, 'submit_draft' );
+				}
+			);
+			\Patchwork\redefine(
+				RunContext::class . '::collect_ideas',
+				function ( string $job, array $days ) use ( $self ) {
+					$self->calls[] = [ 'collect_ideas', [ $job, $days ] ];
+					return $self->next_answer( $self->collect_ideas, 'collect_ideas' );
+				}
+			);
+			\Patchwork\redefine(
+				RunContext::class . '::collect_draft',
+				function ( string $job ) use ( $self ) {
+					$self->calls[] = [ 'collect_draft', [ $job ] ];
+					return $self->next_answer( $self->collect_drafts, 'collect_draft' );
+				}
+			);
+		}
+		\Patchwork\redefine(
+			\Plume\Extension\Api::class . '::supports',
+			static fn( string $capability ): bool => 'background.batch' === $capability ? $self->batch : true
 		);
 		\Patchwork\redefine(
 			RunContext::class . '::call',

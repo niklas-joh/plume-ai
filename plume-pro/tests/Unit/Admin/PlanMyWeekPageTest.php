@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
 use Plume\Pro\Admin\PlanMyWeekPage;
+use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
 use Plume\Pro\Tests\Unit\Skills\FakeSite;
@@ -293,7 +294,82 @@ class PlanMyWeekPageTest extends TestCase {
 
 		$this->assertSame( [ PlanMyWeekPage::ACTION_NOW ], $this->nonces );
 		$this->assertSame( [ [ 'plan-my-week', 5, 60, 0 ] ], $this->started );
+		$this->assertStringEndsWith( 'plan_week=started_overnight', $url );
+		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::MANUAL ], 'Overnight is the default.' );
+	}
+
+	public function test_plan_now_asks_for_every_answer_straight_away_only_when_chosen(): void {
+		PlanMyWeekSettings::set_enabled( true, 3 );
+		$_POST = [ 'when' => 'now' ];
+
+		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
+
+		$this->assertSame( 'now', $this->site->transients[ PlanMyWeek::MANUAL ] );
 		$this->assertStringEndsWith( 'plan_week=started', $url );
+	}
+
+	/**
+	 * @dataProvider unknown_choices
+	 *
+	 * @param mixed $choice What the request sent.
+	 */
+	public function test_anything_but_now_means_overnight( $choice ): void {
+		PlanMyWeekSettings::set_enabled( true, 3 );
+		$_POST = [ 'when' => $choice ];
+
+		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
+
+		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::MANUAL ] );
+		$this->assertStringEndsWith( 'plan_week=started_overnight', $url );
+	}
+
+	/**
+	 * @return array<string,array{0:mixed}>
+	 */
+	public static function unknown_choices(): array {
+		return [
+			'empty'     => [ '' ],
+			'unknown'   => [ 'tonight' ],
+			'a list'    => [ [ 'now' ] ],
+			'overnight' => [ 'overnight' ],
+		];
+	}
+
+	public function test_plan_now_is_refused_on_the_server_while_a_plan_is_under_way(): void {
+		PlanMyWeekSettings::set_enabled( true, 3 );
+		$this->site->options[ PlanMyWeek::LOCK ] = 'other:' . time();
+
+		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
+
+		$this->assertSame( [], $this->started );
+		$this->assertStringEndsWith( 'plan_week=busy', $url );
+	}
+
+	public function test_a_site_without_batch_gets_one_button_and_the_old_message(): void {
+		PlanMyWeekSettings::set_enabled( true, 3 );
+		\Patchwork\redefine( Api::class . '::supports', static fn( string $capability ) => 'background.batch' !== $capability );
+
+		$html = $this->page();
+		$this->assertStringNotContainsString( 'value="overnight"', $html );
+		$this->assertSame( 1, substr_count( $html, 'name="when"' ) );
+
+		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
+		$this->assertStringEndsWith( 'plan_week=started', $url );
+	}
+
+	public function test_a_site_with_batch_gets_both_buttons_and_both_are_disabled_while_planning(): void {
+		PlanMyWeekSettings::set_enabled( true, 3 );
+
+		$html = $this->page();
+		$this->assertStringContainsString( 'name="when" value="overnight"', $html );
+		$this->assertStringContainsString( 'name="when" value="now"', $html );
+		$this->assertStringContainsString( 'Plan overnight (recommended)', $html );
+		$this->assertStringNotContainsString( 'disabled', $html );
+
+		$this->site->options[ PlanMyWeek::LOCK ] = 'other:' . time();
+		$busy                                    = $this->page();
+		$this->assertSame( 2, substr_count( $busy, 'disabled="disabled"' ) );
+		$this->assertStringContainsString( 'may already be under way', $busy );
 	}
 
 	public function test_plan_now_when_switched_off_starts_nothing_and_says_so(): void {
@@ -428,5 +504,8 @@ class PlanMyWeekPageTest extends TestCase {
 
 		$_GET = [ 'plan_week' => 'started' ];
 		$this->assertStringContainsString( 'Planning has started. See Activity', $this->page() );
+
+		$_GET = [ 'plan_week' => 'started_overnight' ];
+		$this->assertStringContainsString( 'You will see a notice here when it is done', $this->page() );
 	}
 }

@@ -51,7 +51,7 @@ When you activate your licence, Plume Pro tells the Plume managed service which 
 
 = How does Plan my week work? =
 
-Open Plan my week under the Plume AI menu and switch it on. Every week, on the day and at the time you choose on that page (Sunday at 6 pm by your site's clock unless you change it), or soon after, Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. You can also press Plan now at any time.
+Open Plan my week under the Plume AI menu and switch it on. Every week, on the day and at the time you choose on that page (Sunday at 6 pm by your site's clock unless you change it), or soon after, Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. The weekly plan runs in the background, usually finishing within a few hours, and a notice tells you when your posts are ready. You can also plan at any time: Plan overnight is the default and uses less of your included allowance, and Plan now waits for the answers and uses more.
 
 = Where do I manage my licence? =
 

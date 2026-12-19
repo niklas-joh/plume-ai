@@ -450,7 +450,349 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertStringContainsString( 'already going', $second->text );
 	}
 
-	public function test_the_lock_is_shorter_than_the_wait_before_a_retry(): void {
-		$this->assertLessThan( \Plume\Pro\Skills\PlanMyWeekSchedule::RETRY_DELAY, PlanMyWeek::LOCK_LIFETIME );
+	public function test_the_lock_outlives_the_longest_wait_between_two_steps(): void {
+		// An hour, and up to ten per cent more, with room for a late WP-Cron.
+		$this->assertGreaterThan( (int) ( 3600 * 1.1 ) * 1.5, PlanMyWeek::LOCK_LIFETIME );
+	}
+
+	public function test_every_step_of_the_owning_run_refreshes_its_lock(): void {
+		$this->site->options[ PlanMyWeek::LOCK ] = 'token123:' . ( time() - 5000 );
+		$this->assertTrue( PlanMyWeek::is_planning(), 'A lock refreshed 5000 seconds ago still holds.' );
+
+		$this->step( $this->skill(), $this->writing() );
+
+		$this->assertGreaterThanOrEqual( time() - 2, (int) substr( $this->site->options[ PlanMyWeek::LOCK ], -10 ) );
+		$this->assertStringStartsWith( 'token123:', $this->site->options[ PlanMyWeek::LOCK ] );
+	}
+
+	public function test_a_late_run_never_writes_over_another_runs_lock_and_stops(): void {
+		$this->site->options[ PlanMyWeek::LOCK ] = 'newer:' . time();
+
+		$result = $this->step( $this->skill(), $this->writing() );
+
+		$this->assertSame( StepResult::DONE, $result->kind );
+		$this->assertStringContainsString( 'took over', $result->text );
+		$this->assertSame( 0, $this->site->count( 'draft' ) );
+		$this->assertSame( 0, $this->site->count( 'submit_draft' ) );
+		$this->assertStringStartsWith( 'newer:', $this->site->options[ PlanMyWeek::LOCK ] );
+	}
+
+	public function test_a_run_whose_lock_has_gone_takes_it_again(): void {
+		$this->step( $this->skill(), $this->writing() );
+
+		$this->assertStringStartsWith( 'token123:', $this->site->options[ PlanMyWeek::LOCK ] );
+	}
+
+	private function job(): string {
+		return '123e4567-e89b-12d3-a456-426614174000';
+	}
+
+	/**
+	 * State of a run that is ready to ask for its ideas.
+	 *
+	 * @param array<string,mixed> $extra Values to add or replace.
+	 * @return array<string,mixed>
+	 */
+	private function ideating( array $extra = [] ): array {
+		return array_merge( [ 'stage' => 'ideas', 'token' => 'token123', 'days' => [ '2026-12-21' ], 'manual' => false, 'retried' => false, 'sync' => false ], $extra );
+	}
+
+	public function test_gather_remembers_a_plan_now_press(): void {
+		$this->site->free_days                       = [ '2026-12-21' ];
+		$this->site->transients[ PlanMyWeek::MANUAL ] = 'now';
+
+		$result = $this->step( $this->skill() );
+
+		$this->assertTrue( $result->state['sync'] );
+		$this->assertTrue( $result->state['manual'] );
+	}
+
+	public function test_the_overnight_press_and_the_schedule_are_not_sync_runs(): void {
+		$this->site->free_days                       = [ '2026-12-21' ];
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+
+		$this->assertFalse( $this->step( $this->skill() )->state['sync'] );
+	}
+
+	public function test_ideas_are_sent_as_a_batch_job_and_the_run_waits_with_the_job_kept(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->submit_ideas = [ [ 'job' => $this->job(), 'retry_after' => 180 ] ];
+
+		$result = $this->step( $this->skill(), $this->ideating() );
+
+		$this->assertSame( StepResult::WAIT, $result->kind );
+		$this->assertSame( 180, $result->delay );
+		$this->assertSame( $this->job(), $result->state['job'] );
+		$this->assertSame( 'ideas', $result->state['stage'] );
+		$this->assertSame( 0, $this->site->count( 'ideas' ), 'Nothing is asked for twice.' );
+	}
+
+	public function test_a_job_that_is_not_ready_keeps_the_run_waiting_with_the_same_state(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_ideas = [ [ 'pending' => true, 'retry_after' => 900 ] ];
+		$state                     = $this->ideating( [ 'job' => $this->job() ] );
+
+		$result = $this->step( $this->skill(), $state );
+
+		$this->assertSame( StepResult::WAIT, $result->kind );
+		$this->assertSame( 900, $result->delay );
+		$this->assertSame( $state['job'], $result->state['job'] );
+		$this->assertSame( [ $this->job(), [ '2026-12-21' ] ], $this->site->args( 'collect_ideas' ) );
+		$this->assertSame( 0, $this->site->count( 'submit_ideas' ) );
+	}
+
+	public function test_collected_ideas_go_on_as_before_and_the_job_is_dropped(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_ideas = [ [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ] ];
+
+		$result = $this->step( $this->skill(), $this->ideating( [ 'job' => $this->job() ] ) );
+
+		$this->assertSame( StepResult::NEXT, $result->kind );
+		$this->assertSame( 'write', $result->state['stage'] );
+		$this->assertArrayNotHasKey( 'job', $result->state );
+		$this->assertSame( 0, $result->state['collects'] );
+	}
+
+	public function test_a_final_collect_error_stops_the_run_and_never_asks_again_the_synchronous_way(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_ideas = [ [ 'error' => 'background_job_refused', 'message' => 'The AI model declined this request.' ] ];
+
+		$result = $this->step( $this->skill(), $this->ideating( [ 'job' => $this->job() ] ) );
+
+		$this->assertSame( StepResult::DONE, $result->kind );
+		$this->assertStringContainsString( 'declined', $result->text );
+		$this->assertSame( 0, $this->site->count( 'ideas' ) );
+		$this->assertSame( 0, $this->site->count( 'draft' ) );
+	}
+
+	public function test_trouble_fetching_a_result_waits_again_then_stops_after_three(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_ideas = [ [ 'error' => 'background_unavailable', 'message' => 'Not now.' ] ];
+		$state                     = $this->ideating( [ 'job' => $this->job() ] );
+
+		for ( $i = 1; $i <= PlanMyWeek::MAX_COLLECT_ERRORS; $i++ ) {
+			$result = $this->step( $this->skill(), $state );
+			$this->assertSame( StepResult::WAIT, $result->kind, "Try $i waits." );
+			$this->assertSame( $this->job(), $result->state['job'] );
+			$state = $result->state;
+		}
+		$last = $this->step( $this->skill(), $state );
+
+		$this->assertSame( StepResult::DONE, $last->kind );
+		$this->assertStringContainsString( 'Not now.', $last->text );
+		$this->assertSame( 0, $this->site->count( 'ideas' ) );
+	}
+
+	public function test_use_sync_asks_the_usual_way_in_the_same_step_and_stays_direct(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
+
+		$result = $this->step( $this->skill(), $this->ideating() );
+
+		$this->assertSame( 1, $this->site->count( 'submit_ideas' ) );
+		$this->assertSame( 1, $this->site->count( 'ideas' ) );
+		$this->assertSame( StepResult::NEXT, $result->kind );
+		$this->assertTrue( $result->state['direct'] );
+
+		$this->step( $this->skill(), $this->writing( [ 'direct' => true ] ) );
+		$this->assertSame( 0, $this->site->count( 'submit_draft' ), 'A direct run does not try a batch again.' );
+		$this->assertSame( 1, $this->site->count( 'draft' ) );
+	}
+
+	public function test_a_use_sync_answer_is_never_shown_to_the_person(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
+
+		$result = $this->step( $this->skill(), $this->ideating() );
+
+		$this->assertStringNotContainsString( 'use_sync', json_encode( [ $result->kind, $result->text, $result->state ] ) );
+		$this->assertSame( '', $result->text );
+	}
+
+	public function test_without_background_batch_nothing_is_ever_submitted(): void {
+		$this->site->batch = false;
+		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
+
+		$this->step( $this->skill(), $this->ideating() );
+		$this->step( $this->skill(), $this->writing() );
+
+		$this->assertSame( 0, $this->site->count( 'submit_ideas' ) );
+		$this->assertSame( 0, $this->site->count( 'submit_draft' ) );
+		$this->assertSame( 1, $this->site->count( 'ideas' ) );
+		$this->assertSame( 1, $this->site->count( 'draft' ) );
+	}
+
+	public function test_plan_now_never_submits(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
+
+		$this->step( $this->skill(), $this->ideating( [ 'sync' => true ] ) );
+		$this->step( $this->skill(), $this->writing( [ 'sync' => true ] ) );
+
+		$this->assertSame( 0, $this->site->count( 'submit_ideas' ) );
+		$this->assertSame( 0, $this->site->count( 'submit_draft' ) );
+	}
+
+	public function test_a_post_is_sent_waited_for_then_saved_before_the_next_is_sent(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->submit_drafts  = [ [ 'job' => $this->job(), 'retry_after' => 180 ] ];
+		$this->site->collect_drafts = [ [ 'pending' => true, 'retry_after' => 180 ], [ 'content' => 'Body' ] ];
+
+		$sent = $this->step( $this->skill(), $this->writing() );
+		$this->assertSame( StepResult::WAIT, $sent->kind );
+		$this->assertSame( $this->job(), $sent->state['job'] );
+		$this->assertSame( 0, $this->site->count( 'call' ), 'Nothing saved yet.' );
+
+		$pending = $this->step( $this->skill(), $sent->state );
+		$this->assertSame( StepResult::WAIT, $pending->kind );
+		$this->assertSame( 0, $this->site->count( 'call' ) );
+
+		$saved = $this->step( $this->skill(), $pending->state );
+		$this->assertSame( StepResult::NEXT, $saved->kind );
+		$this->assertSame( 1, $this->site->count( 'call' ) );
+		$this->assertSame( 'Body', $this->site->args( 'call' )[1]['content'] );
+		$this->assertSame( 1, $saved->state['saved'] );
+		$this->assertSame( 1, $saved->state['next'] );
+		$this->assertArrayNotHasKey( 'job', $saved->state );
+		$this->assertSame( 0, $this->site->count( 'draft' ) );
+		$this->assertSame( 1, $this->site->count( 'submit_draft' ), 'The next post is sent in the next step.' );
+	}
+
+	public function test_a_failed_collected_draft_keeps_the_posts_already_saved(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_drafts = [ [ 'error' => 'post_empty', 'message' => 'The model gave no text.' ] ];
+
+		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job(), 'next' => 1, 'saved' => 1 ] ) );
+
+		$this->assertSame( StepResult::DONE, $result->kind );
+		$this->assertStringContainsString( 'Proposed 1 of 2 posts', $result->text );
+		$this->assertSame( 0, $this->site->count( 'draft' ) );
+	}
+
+	public function test_three_waiting_jobs_wait_and_retry_three_times_then_stop_without_paying_full_price(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->submit_ideas = [ [ 'error' => 'background_jobs_limit', 'message' => 'Too many.' ] ];
+		$state                    = $this->ideating( [ 'manual' => true ] );
+
+		for ( $i = 1; $i <= PlanMyWeek::MAX_SUBMITS; $i++ ) {
+			$result = $this->step( $this->skill(), $state );
+			$this->assertSame( StepResult::WAIT, $result->kind );
+			$this->assertSame( $i, $result->state['submits'] );
+			$state = $result->state;
+		}
+		$last = $this->step( $this->skill(), $state );
+
+		$this->assertSame( StepResult::DONE, $last->kind );
+		$this->assertStringContainsString( 'Too many.', $last->text );
+		$this->assertSame( 0, $this->site->count( 'ideas' ), 'No silent fall back to the full price route.' );
+	}
+
+	public function test_a_scheduled_run_with_nothing_saved_is_retried_once_when_the_service_holds_three_jobs(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->submit_ideas = [ [ 'error' => 'background_jobs_limit', 'message' => 'Too many.' ] ];
+		$started                  = [];
+		\Patchwork\redefine(
+			Api::class . '::start_background_run',
+			static function ( string $skill, int $user, int $budget, int $delay = 0 ) use ( &$started ) {
+				$started[] = $delay;
+				return 56;
+			}
+		);
+
+		$result = $this->step( $this->skill(), $this->ideating( [ 'submits' => PlanMyWeek::MAX_SUBMITS ] ) );
+
+		$this->assertSame( [ 1800 ], $started );
+		$this->assertStringContainsString( 'try again in 30 minutes', $result->text );
+	}
+
+	public function test_any_other_submit_error_stops_the_run_and_never_asks_the_usual_way(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->submit_ideas = [ [ 'error' => 'background_job_pending', 'message' => 'A request from this run was still waiting.' ] ];
+
+		$result = $this->step( $this->skill(), $this->ideating() );
+
+		$this->assertSame( StepResult::DONE, $result->kind );
+		$this->assertSame( 0, $this->site->count( 'ideas' ) );
+	}
+
+	public function test_a_run_that_ends_leaves_a_note_unless_the_person_chose_plan_now(): void {
+		$this->site->ideas                       = [ 'ideas' => [] ];
+		$this->site->options[ PlanMyWeek::LOCK ] = 'token123:' . time();
+		$this->step( $this->skill(), $this->ideating() );
+		$this->assertSame( 'No post ideas could be read, so no posts were planned.', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+
+		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+		$this->step( $this->skill(), $this->ideating( [ 'sync' => true ] ) );
+		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options );
+	}
+
+	public function test_a_full_calendar_leaves_a_note_for_a_person_who_pressed_plan_overnight_only(): void {
+		$this->site->free_days = [];
+
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->step( $this->skill() );
+		$this->assertStringContainsString( 'calendar is full', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+
+		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+		$this->site->transients[ PlanMyWeek::MANUAL ] = 'now';
+		$this->step( $this->skill() );
+		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'Plan now waits for its answer.' );
+
+		$this->step( $this->skill() );
+		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'The Sunday run does not nag when the calendar is full.' );
+	}
+
+	public function test_every_early_end_of_a_plan_overnight_press_leaves_a_note(): void {
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->step( $this->skill( false ) );
+		$this->assertStringContainsString( 'licence is not active', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+
+		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->site->options[ PlanMyWeek::LOCK ]      = 'other:' . time();
+		$this->step( $this->skill() );
+		$this->assertStringContainsString( 'already going', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+	}
+
+	public function test_a_job_that_was_sent_is_still_collected_if_batch_is_no_longer_offered(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->batch          = false;
+		$this->site->collect_drafts = [ [ 'content' => 'Body' ] ];
+
+		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job() ] ) );
+
+		$this->assertSame( 1, $this->site->count( 'collect_draft' ) );
+		$this->assertSame( 0, $this->site->count( 'draft' ), 'Never paid twice.' );
+		$this->assertSame( StepResult::NEXT, $result->kind );
+
+		$this->site->collect_ideas = [ [ 'pending' => true, 'retry_after' => 180 ] ];
+		$waiting                   = $this->step( $this->skill(), $this->ideating( [ 'job' => $this->job() ] ) );
+		$this->assertSame( StepResult::WAIT, $waiting->kind );
+		$this->assertSame( 0, $this->site->count( 'ideas' ) );
+	}
+
+	public function test_a_use_sync_answer_in_the_write_stage_writes_the_post_the_usual_way(): void {
+		FakeSite::skip_unless_batch();
+
+		$result = $this->step( $this->skill(), $this->writing() );
+
+		$this->assertSame( 1, $this->site->count( 'submit_draft' ) );
+		$this->assertSame( 1, $this->site->count( 'draft' ) );
+		$this->assertSame( StepResult::NEXT, $result->kind );
+		$this->assertTrue( $result->state['direct'] );
+		$this->assertSame( 1, $result->state['saved'] );
+	}
+
+	public function test_trouble_fetching_a_post_waits_again_and_a_run_keeps_what_it_saved(): void {
+		FakeSite::skip_unless_batch();
+		$this->site->collect_drafts = [ [ 'error' => 'background_unavailable', 'message' => 'Not now.' ] ];
+
+		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job(), 'next' => 1, 'saved' => 1 ] ) );
+
+		$this->assertSame( StepResult::WAIT, $result->kind );
+		$this->assertSame( $this->job(), $result->state['job'] );
+		$this->assertSame( 1, $result->state['collects'] );
+		$this->assertSame( 1, $result->state['saved'] );
+		$this->assertSame( 0, $this->site->count( 'call' ) );
 	}
 }

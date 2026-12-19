@@ -9,7 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Admin;
 
+use Plume\Extension\Api;
 use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
 
@@ -119,7 +121,11 @@ final class PlanMyWeekPage {
 	}
 
 	/**
-	 * Start a run now, as the person who pressed the button.
+	 * Start a run, as the person who pressed a button.
+	 *
+	 * Plan overnight (the default, and what anything unexpected means) lets the run wait for batch results at
+	 * half the credits. Plan now asks for every answer straight away. A plan that is already under way is refused
+	 * here, whatever the page showed.
 	 *
 	 * @since 2.5.0
 	 * @return void
@@ -127,8 +133,19 @@ final class PlanMyWeekPage {
 	public static function handle_now(): void {
 		self::guard( self::ACTION_NOW );
 
-		$run = PlanMyWeekSchedule::start_run( true, get_current_user_id() );
-		self::back( is_wp_error( $run ) ? 'refused' : 'started' );
+		if ( PlanMyWeek::is_planning() ) {
+			self::back( 'busy' );
+		}
+
+		$when = isset( $_POST['when'] ) && is_string( $_POST['when'] ) ? sanitize_key( wp_unslash( $_POST['when'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
+		$sync = 'now' === ( in_array( $when, [ 'overnight', 'now' ], true ) ? $when : 'overnight' );
+
+		$run = PlanMyWeekSchedule::start_run( true, get_current_user_id(), $sync );
+		if ( is_wp_error( $run ) ) {
+			self::back( 'refused' );
+		}
+
+		self::back( ! $sync && Api::supports( 'background.batch' ) ? 'started_overnight' : 'started' );
 	}
 
 	/**
@@ -145,6 +162,8 @@ final class PlanMyWeekPage {
 		$enabled  = PlanMyWeekSettings::enabled();
 		$per_week = PlanMyWeekSettings::per_week();
 		$paused   = PlanMyWeekSettings::paused();
+		$batch    = Api::supports( 'background.batch' );
+		$planning = PlanMyWeek::is_planning();
 		$day      = PlanMyWeekSettings::day();
 		$hour     = PlanMyWeekSettings::hour();
 		$next     = $enabled ? wp_next_scheduled( PlanMyWeekSchedule::HOOK ) : false;
@@ -202,14 +221,26 @@ final class PlanMyWeekPage {
 				<?php submit_button( __( 'Save changes', 'plume-pro' ) ); ?>
 			</form>
 
-			<h2><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></h2>
-			<p><?php echo esc_html__( 'Plan the coming week straight away. It takes a few minutes, and the posts appear in your review inbox.', 'plume-pro' ); ?></p>
+			<h2><?php echo esc_html__( 'Plan this week', 'plume-pro' ); ?></h2>
+			<?php if ( $planning ) : ?>
+				<p><?php echo esc_html__( 'A plan may already be under way. See Activity for its progress. If it was stopped, you can plan again within two hours.', 'plume-pro' ); ?></p>
+			<?php else : ?>
+				<p><?php echo esc_html__( 'Plan the coming week once, outside the weekly schedule. The posts appear in your review inbox.', 'plume-pro' ); ?></p>
+			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_NOW ); ?>" />
 				<?php wp_nonce_field( self::ACTION_NOW ); ?>
-				<?php submit_button( __( 'Plan now', 'plume-pro' ), 'secondary', 'submit', false, $enabled ? [] : [ 'disabled' => 'disabled' ] ); ?>
+				<?php $off = ! $enabled || $planning ? ' disabled="disabled"' : ''; ?>
+				<?php if ( $batch ) : ?>
+					<button type="submit" name="when" value="overnight" class="button button-primary"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan overnight (recommended)', 'plume-pro' ); ?></button>
+					<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
+					<p class="description"><?php echo esc_html__( 'Overnight starts straight away and runs in the background. It uses less of your included allowance and usually finishes within a few hours. Plan now waits for the answers, takes a few minutes and uses more of your allowance. Sites that use their own AI key always plan straight away.', 'plume-pro' ); ?></p>
+				<?php else : ?>
+					<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
+					<p class="description"><?php echo esc_html__( 'It takes a few minutes, and the posts appear in your review inbox.', 'plume-pro' ); ?></p>
+				<?php endif; ?>
 				<?php if ( ! $enabled ) : ?>
-					<span class="description"><?php echo esc_html__( 'Switch Plan my week on first.', 'plume-pro' ); ?></span>
+					<p class="description"><?php echo esc_html__( 'Switch Plan my week on first.', 'plume-pro' ); ?></p>
 				<?php endif; ?>
 			</form>
 
@@ -268,10 +299,12 @@ final class PlanMyWeekPage {
 	 */
 	private static function render_notice(): void {
 		$notices = [
-			'saved'     => [ 'success', __( 'Saved.', 'plume-pro' ) ],
-			'started'   => [ 'success', __( 'Planning has started. See Activity for the result.', 'plume-pro' ) ],
-			'refused'   => [ 'error', __( 'Planning could not start. Check that Plan my week is switched on, that your Plume Pro licence is active and that you can publish posts.', 'plume-pro' ) ],
-			'forbidden' => [ 'error', __( 'Only someone who can publish posts can switch Plan my week on.', 'plume-pro' ) ],
+			'saved'             => [ 'success', __( 'Saved.', 'plume-pro' ) ],
+			'started'           => [ 'success', __( 'Planning has started. See Activity for the result.', 'plume-pro' ) ],
+			'started_overnight' => [ 'success', __( 'Planning has started. If it runs in the background it usually finishes within a few hours. You will see a notice here when it is done, and Activity shows its progress and anything that stops it.', 'plume-pro' ) ],
+			'busy'              => [ 'warning', __( 'A plan may already be under way. See Activity for its progress.', 'plume-pro' ) ],
+			'refused'           => [ 'error', __( 'Planning could not start. Check that Plan my week is switched on, that your Plume Pro licence is active and that you can publish posts.', 'plume-pro' ) ],
+			'forbidden'         => [ 'error', __( 'Only someone who can publish posts can switch Plan my week on.', 'plume-pro' ) ],
 		];
 
 		$key = isset( $_GET['plan_week'] ) ? sanitize_key( wp_unslash( (string) $_GET['plan_week'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Chooses a fixed message, changes nothing.

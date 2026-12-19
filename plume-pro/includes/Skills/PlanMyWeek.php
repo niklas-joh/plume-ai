@@ -9,7 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Skills;
 
+use Plume\Extension\Api;
 use Plume\Extension\Hooks;
+use Plume\Pro\Admin\PlanMyWeekNotice;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Runs\RunContext;
 use Plume\Runs\StepHandler;
@@ -34,6 +36,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  2. `ideas`: one request for one idea per day.
  *  3. `write`: one post a step, each saved as a proposal before the next is written, so a run that
  *     stops part way keeps what it already paid for.
+ *
+ * Unless a person chose "Plan now", each request goes to Plume's background service as a batch job at
+ * half the credits: the step sends it, then waits (`StepResult::wait()`) and collects it in a later
+ * step. A run holds one job at a time. Where a batch is not available (an own key, a provider connected
+ * in WordPress, an older Plume AI) Plume AI answers `use_sync` and the same step makes the request
+ * straight away, as before. A job that was sent is never repeated through the synchronous route, so no
+ * request is paid twice.
  *
  * The route (Plume's included service, an own key, Ollama or a provider connected in WordPress) is
  * chosen by Plume AI inside `RunContext::ideas()` and `draft()`. This class never sees a provider
@@ -77,12 +86,55 @@ final class PlanMyWeek implements StepHandler {
 	public const LOCK = 'plume_pro_plan_week_lock';
 
 	/**
-	 * Seconds a lock holds. Longer than a run takes, and shorter than the half hour before a retry, so a
-	 * retry is never blocked by a run that died.
+	 * Seconds a lock holds after the owning run last refreshed it. Every step of a run refreshes it, and the
+	 * longest gap Plume AI leaves between two steps of a waiting run is about 66 minutes (an hour and up to ten
+	 * per cent), so a live run keeps its lock. A run the engine ends without letting this class finish (Stop, the
+	 * person removed, 26 hours without a result) frees its lock after this long. A site that WP-Cron visits more than
+	 * this late could start a second run; that is bounded by the run budget, one waiting job per run and the
+	 * service's three waiting jobs per site, and a day that already holds a proposal is not planned twice.
 	 *
 	 * @since 2.5.0
 	 */
-	public const LOCK_LIFETIME = 1500;
+	public const LOCK_LIFETIME = 7200;
+
+	/**
+	 * Most times a run waits and tries again to send a job because the service already holds three for this site.
+	 * The count is for the whole run, so a week cannot spend its steps on retries.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_SUBMITS = 3;
+
+	/**
+	 * Most times a run waits and asks again after a result could not be fetched for a reason that may pass.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_COLLECT_ERRORS = 3;
+
+	/**
+	 * Seconds to wait before sending a job again when the service holds three already. The engine keeps this
+	 * between three minutes and an hour.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SUBMIT_RETRY_SECONDS = 180;
+
+	/**
+	 * Codes of a collected result that end the job for good. Any other trouble fetching a result may pass, and
+	 * the job stays outstanding, so it is asked about again.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	public const FINAL_COLLECT_CODES = [
+		'background_job_not_found',
+		'background_job_refused',
+		'background_job_expired',
+		'background_job_failed',
+		'idea_unreadable',
+		'post_empty',
+	];
 
 	/**
 	 * Length of the random token used to identify a lock.
@@ -92,8 +144,9 @@ final class PlanMyWeek implements StepHandler {
 	public const LOCK_TOKEN_LENGTH = 12;
 
 	/**
-	 * Transient: set by the "Plan now" button just before it starts a run, so that run is known to be a
-	 * person's own and is not retried or held back by a pause.
+	 * Transient: set by the Plan overnight and Plan now buttons just before they start a run, so that run is
+	 * known to be a person's own and is not retried or held back by a pause. The value is '1' for a run that may
+	 * wait for batch results and 'now' for one that must ask for every answer straight away.
 	 *
 	 * @since 2.5.0
 	 */
@@ -181,13 +234,18 @@ final class PlanMyWeek implements StepHandler {
 		// Both flags are site wide, set just before a run is queued, and read once by the next run to get here.
 		// A button press while a retry is waiting can take the retry's flag. That costs at most one extra
 		// retry, bounded by the service's one call at a time and its monthly run limit.
-		$manual  = false !== get_transient( self::MANUAL );
+		$flag    = get_transient( self::MANUAL );
+		$manual  = false !== $flag;
+		$sync    = 'now' === $flag;
 		$retried = false !== get_transient( self::RETRY );
 		delete_transient( self::MANUAL );
 		delete_transient( self::RETRY );
 
+		// A person who pressed Plan overnight was promised a notice, so every way their run can end leaves one.
+		$notify = $manual && ! $sync;
+
 		if ( ! PlanMyWeekSettings::enabled() ) {
-			return StepResult::done( __( 'Plan my week is switched off, so nothing was planned.', 'plume-pro' ) );
+			return $this->ended( __( 'Plan my week is switched off, so nothing was planned.', 'plume-pro' ), $notify );
 		}
 		if ( $manual ) {
 			// A person pressing the button has seen the pause, so it ends here.
@@ -196,16 +254,16 @@ final class PlanMyWeek implements StepHandler {
 			return StepResult::done( PlanMyWeekSettings::paused() );
 		}
 		if ( ! $this->is_licensed() ) {
-			return StepResult::done( __( 'Your Plume Pro licence is not active, so no posts were planned.', 'plume-pro' ) );
+			return $this->ended( __( 'Your Plume Pro licence is not active, so no posts were planned.', 'plume-pro' ), $notify );
 		}
 		$token = wp_generate_password( self::LOCK_TOKEN_LENGTH, false );
 		if ( ! self::take_lock( $token ) ) {
-			return StepResult::done( __( 'Another planning run is already going, so this one stopped.', 'plume-pro' ) );
+			return $this->ended( __( 'Another planning run is already going, so this one stopped.', 'plume-pro' ), $notify );
 		}
 
 		$days = $context->free_days( PlanMyWeekSettings::per_week() );
 		if ( [] === $days ) {
-			return $this->finish( $token, __( 'Your calendar is full for the next week, so no posts were planned.', 'plume-pro' ) );
+			return $this->finish( $token, __( 'Your calendar is full for the next week, so no posts were planned.', 'plume-pro' ), $notify ? [ 'sync' => false ] : null );
 		}
 
 		return StepResult::next(
@@ -215,22 +273,46 @@ final class PlanMyWeek implements StepHandler {
 				'days'    => $days,
 				'manual'  => $manual,
 				'retried' => $retried,
+				'sync'    => $sync,
 			]
 		);
 	}
 
 	/**
-	 * Step two: one idea for each free day.
+	 * Step two: one idea for each free day. On a batch run this step sends the request and the next ones collect it.
 	 *
 	 * @since 2.5.0
 	 * @param RunContext          $context The run.
-	 * @param array<string,mixed> $state   What step one kept.
+	 * @param array<string,mixed> $state   What the last step kept.
 	 * @return StepResult
 	 */
 	private function ideas( RunContext $context, array $state ): StepResult {
 		$token  = (string) ( $state['token'] ?? '' );
 		$wanted = array_map( 'strval', (array) ( $state['days'] ?? [] ) );
-		$result = $context->ideas( $wanted );
+
+		if ( ! self::keep_lock( $token ) ) {
+			return StepResult::done( self::taken_over_notice() );
+		}
+
+		// A job that was sent is always collected, whatever the installed Plume AI offers now, so it is never asked for twice.
+		$result = null;
+		$job    = (string) ( $state['job'] ?? '' );
+		if ( '' !== $job ) {
+			$got = $context->collect_ideas( $job, $wanted );
+			if ( $this->still_waiting( $got ) ) {
+				return $this->wait_again( $state, $got );
+			}
+			unset( $state['job'] );
+			$result = $got;
+		} elseif ( $this->may_batch( $state ) ) {
+			$sent = $context->submit_ideas( $wanted );
+			if ( ! empty( $sent['use_sync'] ) ) {
+				$state['direct'] = true;
+			} else {
+				return $this->after_submit( $state, $sent );
+			}
+		}
+		$result ??= $context->ideas( $wanted );
 
 		if ( isset( $result['error'] ) ) {
 			return $this->stopped( $state, 0, 0, (string) $result['error'], (string) ( $result['message'] ?? '' ) );
@@ -252,24 +334,29 @@ final class PlanMyWeek implements StepHandler {
 		}
 		$ideas = array_values( $ideas );
 		if ( [] === $ideas ) {
-			return $this->finish( $token, __( 'No post ideas could be read, so no posts were planned.', 'plume-pro' ) );
+			return $this->finish( $token, __( 'No post ideas could be read, so no posts were planned.', 'plume-pro' ), $state );
 		}
 
 		return StepResult::next(
 			[
-				'stage'   => 'write',
-				'token'   => $token,
-				'ideas'   => $ideas,
-				'next'    => 0,
-				'saved'   => 0,
-				'manual'  => (bool) ( $state['manual'] ?? false ),
-				'retried' => (bool) ( $state['retried'] ?? false ),
+				'stage'    => 'write',
+				'token'    => $token,
+				'ideas'    => $ideas,
+				'next'     => 0,
+				'saved'    => 0,
+				'manual'   => (bool) ( $state['manual'] ?? false ),
+				'retried'  => (bool) ( $state['retried'] ?? false ),
+				'sync'     => (bool) ( $state['sync'] ?? false ),
+				'direct'   => (bool) ( $state['direct'] ?? false ),
+				'submits'  => (int) ( $state['submits'] ?? 0 ),
+				'collects' => 0,
 			]
 		);
 	}
 
 	/**
-	 * Step three, repeated: write the next post and save it as a proposal dated on its day.
+	 * Step three, repeated: write the next post and save it as a proposal dated on its day. On a batch run a post
+	 * takes two or more steps: one sends it, the next collect it, and the one that collects it also saves it.
 	 *
 	 * @since 2.5.0
 	 * @param RunContext          $context The run.
@@ -282,15 +369,38 @@ final class PlanMyWeek implements StepHandler {
 		$index = (int) ( $state['next'] ?? 0 );
 		$saved = (int) ( $state['saved'] ?? 0 );
 
+		if ( ! self::keep_lock( $token ) ) {
+			return StepResult::done( self::taken_over_notice() );
+		}
 		if ( ! isset( $ideas[ $index ] ) ) {
-			return $this->finish( $token, $this->summary( $saved, count( $ideas ) ) );
+			return $this->finish( $token, $this->summary( $saved, count( $ideas ) ), $state );
 		}
 
 		$idea  = (array) $ideas[ $index ];
 		$title = (string) ( $idea['title'] ?? '' );
+		$angle = (string) ( $idea['reason'] ?? '' );
 		$day   = (string) ( $idea['day'] ?? '' );
+		$draft = null;
+		$job   = (string) ( $state['job'] ?? '' );
 
-		$draft = $context->draft( $title, (string) ( $idea['reason'] ?? '' ) );
+		// A job that was sent is always collected, whatever the installed Plume AI offers now.
+		if ( '' !== $job ) {
+			$got = $context->collect_draft( $job );
+			if ( $this->still_waiting( $got ) ) {
+				return $this->wait_again( $state, $got );
+			}
+			unset( $state['job'] );
+			$draft = $got;
+		} elseif ( $this->may_batch( $state ) ) {
+			$sent = $context->submit_draft( $title, $angle );
+			if ( ! empty( $sent['use_sync'] ) ) {
+				$state['direct'] = true;
+			} else {
+				return $this->after_submit( $state, $sent );
+			}
+		}
+		$draft ??= $context->draft( $title, $angle );
+
 		if ( isset( $draft['error'] ) ) {
 			return $this->stopped( $state, $saved, count( $ideas ), (string) $draft['error'], (string) ( $draft['message'] ?? '' ) );
 		}
@@ -298,9 +408,9 @@ final class PlanMyWeek implements StepHandler {
 		$proposed = $context->call(
 			'plan_post',
 			[
-				'analysis' => '' !== (string) ( $idea['reason'] ?? '' ) ? (string) $idea['reason'] : $title,
+				'analysis' => '' !== $angle ? $angle : $title,
 				'title'    => $title,
-				'outline'  => (string) ( $idea['reason'] ?? '' ),
+				'outline'  => $angle,
 				'content'  => (string) ( $draft['content'] ?? '' ),
 				'status'   => 'draft',
 			],
@@ -332,7 +442,7 @@ final class PlanMyWeek implements StepHandler {
 				__( 'Plume could not save a post for review: %s', 'plume-pro' ),
 				$reason
 			);
-			return $this->finish( $token, $charged ? $text . ' ' . self::charge_notice() : $text );
+			return $this->finish( $token, $charged ? $text . ' ' . self::charge_notice() : $text, $state );
 		}
 
 		++$saved;
@@ -340,13 +450,112 @@ final class PlanMyWeek implements StepHandler {
 		if ( $charged ) {
 			// A route that should cost Plume nothing reported a charge. The post is saved. Never a second week of it.
 			PlanMyWeekSettings::set_enabled( false, 0 );
-			return $this->finish( $token, $this->summary( $saved, count( $ideas ) ) . ' ' . self::charge_notice() );
+			return $this->finish( $token, $this->summary( $saved, count( $ideas ) ) . ' ' . self::charge_notice(), $state );
 		}
 
-		$state['next']  = $index + 1;
-		$state['saved'] = $saved;
+		$state['next']     = $index + 1;
+		$state['saved']    = $saved;
+		$state['collects'] = 0;
 
 		return StepResult::next( $state );
+	}
+
+	/**
+	 * End a run before it began, leaving a note for the person when they were promised one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $summary One plain sentence.
+	 * @param bool   $notify  Whether to leave a note.
+	 * @return StepResult
+	 */
+	private function ended( string $summary, bool $notify ): StepResult {
+		if ( $notify ) {
+			PlanMyWeekNotice::record( $summary );
+		}
+
+		return StepResult::done( $summary );
+	}
+
+	/**
+	 * Whether this step may send its request as a batch job: the installed Plume AI offers it, the person did not
+	 * choose Plan now, and no earlier request of this run came back as one to make straight away (`direct`: an own
+	 * key, a provider connected in WordPress). Plume AI still decides, per request, whether a batch is possible.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $state The run's state.
+	 * @return bool
+	 */
+	private function may_batch( array $state ): bool {
+		return empty( $state['sync'] ) && empty( $state['direct'] ) && Api::supports( 'background.batch' );
+	}
+
+	/**
+	 * What to do with the answer of a submit that did not say `use_sync`: wait for the job, wait and send again
+	 * when the service already holds three jobs for this site, or stop. A job that was sent is never repeated
+	 * through the synchronous route.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $state The run's state.
+	 * @param array<string,mixed> $sent  What submit_ideas() or submit_draft() answered.
+	 * @return StepResult
+	 */
+	private function after_submit( array $state, array $sent ): StepResult {
+		$job = (string) ( $sent['job'] ?? '' );
+		if ( '' !== $job ) {
+			$state['job'] = $job;
+
+			return StepResult::wait( $state, (int) ( $sent['retry_after'] ?? self::SUBMIT_RETRY_SECONDS ) );
+		}
+
+		$code = (string) ( $sent['error'] ?? '' );
+		if ( 'background_jobs_limit' === $code && (int) ( $state['submits'] ?? 0 ) < self::MAX_SUBMITS ) {
+			$state['submits'] = (int) ( $state['submits'] ?? 0 ) + 1;
+
+			return StepResult::wait( $state, self::SUBMIT_RETRY_SECONDS );
+		}
+
+		return $this->stopped( $state, (int) ( $state['saved'] ?? 0 ), count( (array) ( $state['ideas'] ?? [] ) ), $code, (string) ( $sent['message'] ?? '' ) );
+	}
+
+	/**
+	 * Whether a collected result says the job is not ready, or could not be fetched for a reason that may pass.
+	 *
+	 * A trouble that is not final leaves the job outstanding in Plume AI, and asking again is only a poll, so it
+	 * costs nothing. After MAX_COLLECT_ERRORS of them in a row the run stops, because the answer may never come.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $got What collect_ideas() or collect_draft() answered.
+	 * @return bool
+	 */
+	private function still_waiting( array $got ): bool {
+		if ( ! empty( $got['pending'] ) ) {
+			return true;
+		}
+
+		return isset( $got['error'] ) && ! in_array( (string) $got['error'], self::FINAL_COLLECT_CODES, true );
+	}
+
+	/**
+	 * Wait again for the job the state holds, at the pace Plume AI asked for. A fetch that failed counts, and
+	 * after MAX_COLLECT_ERRORS in a row the run stops.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $state The run's state, which keeps its job.
+	 * @param array<string,mixed> $got   What collect_ideas() or collect_draft() answered.
+	 * @return StepResult
+	 */
+	private function wait_again( array $state, array $got ): StepResult {
+		if ( isset( $got['error'] ) ) {
+			if ( (int) ( $state['collects'] ?? 0 ) < self::MAX_COLLECT_ERRORS ) {
+				$state['collects'] = (int) ( $state['collects'] ?? 0 ) + 1;
+			} else {
+				return $this->stopped( $state, (int) ( $state['saved'] ?? 0 ), count( (array) ( $state['ideas'] ?? [] ) ), (string) $got['error'], (string) ( $got['message'] ?? '' ) );
+			}
+		} else {
+			$state['collects'] = 0;
+		}
+
+		return StepResult::wait( $state, (int) ( $got['retry_after'] ?? self::SUBMIT_RETRY_SECONDS ) );
 	}
 
 	/**
@@ -371,16 +580,16 @@ final class PlanMyWeek implements StepHandler {
 			$text .= ' ' . self::charge_notice();
 		}
 
-		if ( 'background_busy' === $code && empty( $state['manual'] ) && empty( $state['retried'] ) && 0 === $saved ) {
+		if ( in_array( $code, [ 'background_busy', 'background_jobs_limit' ], true ) && empty( $state['manual'] ) && empty( $state['retried'] ) && 0 === $saved ) {
 			$queued = PlanMyWeekSchedule::queue_retry();
 			if ( $queued ) {
-				return $this->finish( $token, __( 'Plume was busy with another background task, so it will try again in 30 minutes.', 'plume-pro' ) );
+				return $this->finish( $token, __( 'Plume was busy with another background task, so it will try again in 30 minutes.', 'plume-pro' ), $state );
 			}
 		}
 
 		$lead = $saved > 0 ? $this->summary( $saved, $planned ) . ' ' . __( 'It then stopped.', 'plume-pro' ) : __( 'No posts were planned.', 'plume-pro' );
 
-		return $this->finish( $token, $lead . ' ' . $text );
+		return $this->finish( $token, $lead . ' ' . $text, $state );
 	}
 
 	/**
@@ -394,7 +603,7 @@ final class PlanMyWeek implements StepHandler {
 	}
 
 	/**
-	 * Take the lock, unless a run younger than LOCK_LIFETIME holds it.
+	 * Take the lock, unless a run that refreshed it within LOCK_LIFETIME holds it.
 	 *
 	 * @since 2.5.0
 	 * @param string $token This run's token.
@@ -406,29 +615,87 @@ final class PlanMyWeek implements StepHandler {
 			return true;
 		}
 
-		$held = (string) get_option( self::LOCK, '' );
-		$when = (int) substr( $held, (int) strrpos( $held, ':' ) + 1 );
-		if ( $when > time() - self::LOCK_LIFETIME ) {
+		if ( self::is_planning() ) {
 			return false;
 		}
 
 		// An old lock from a run that never finished. Clear it and try once more, so two late runs still cannot both win.
+		// A small gap remains between the delete and the add, which the run budget and the service's limits bound.
 		delete_option( self::LOCK );
 
 		return (bool) add_option( self::LOCK, $value, '', false );
 	}
 
 	/**
+	 * Keep the lock for the run that holds it, at the start of each of its steps.
+	 *
+	 * Writes only when the held lock is this run's own. A lock that has gone (it aged out and nobody took it) is
+	 * taken again. A lock another run now holds means this run is late and must stop without writing anything.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $token This run's token.
+	 * @return bool Whether this run still holds the lock.
+	 */
+	private static function keep_lock( string $token ): bool {
+		if ( '' === $token ) {
+			return false;
+		}
+
+		$held  = (string) get_option( self::LOCK, '' );
+		$value = $token . ':' . time();
+		if ( str_starts_with( $held, $token . ':' ) ) {
+			update_option( self::LOCK, $value, false );
+
+			return true;
+		}
+
+		return '' === $held && (bool) add_option( self::LOCK, $value, '', false );
+	}
+
+	/**
+	 * Whether a run that refreshed the lock within LOCK_LIFETIME is planning now.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function is_planning(): bool {
+		$held = (string) get_option( self::LOCK, '' );
+		if ( '' === $held ) {
+			return false;
+		}
+		$when = (int) substr( $held, (int) strrpos( $held, ':' ) + 1 );
+
+		return $when > time() - self::LOCK_LIFETIME;
+	}
+
+	/**
+	 * The sentence for a run that found another run holding the lock.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private static function taken_over_notice(): string {
+		return __( 'Another planning run took over, so this one stopped.', 'plume-pro' );
+	}
+
+	/**
 	 * Release the lock and end the run.
 	 *
+	 * A run a person started or the schedule started, other than a Plan now run, also leaves a short note for
+	 * the Plan my week screens, because it may have finished long after it began.
+	 *
 	 * @since 2.5.0
-	 * @param string $token   The run's lock token.
-	 * @param string $summary One plain sentence.
+	 * @param string                   $token   The run's lock token.
+	 * @param string                   $summary One plain sentence.
+	 * @param array<string,mixed>|null $state   The run's state, or null before the run has any.
 	 * @return StepResult
 	 */
-	private function finish( string $token, string $summary ): StepResult {
+	private function finish( string $token, string $summary, ?array $state = null ): StepResult {
 		if ( '' !== $token && str_starts_with( (string) get_option( self::LOCK, '' ), $token . ':' ) ) {
 			delete_option( self::LOCK );
+		}
+		if ( null !== $state && empty( $state['sync'] ) ) {
+			PlanMyWeekNotice::record( $summary );
 		}
 
 		return StepResult::done( $summary );

@@ -170,8 +170,8 @@ final class PlanGuard {
 			return '';
 		}
 
-		if ( 1 === preg_match( self::EXCLUDE_START, $scan )
-			|| 1 === preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
+		if ( 0 !== preg_match( self::EXCLUDE_START, $scan )
+			|| 0 !== preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
 			return '';
 		}
 

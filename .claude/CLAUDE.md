@@ -435,6 +435,45 @@ not a repo-level project.
 - Never mention the owner's local test environments or staging sites in PR descriptions or
   messages.
 
+### This repository is public: keep internal discussion out of GitHub
+
+Everything an agent writes to GitHub is readable by anyone and can be copied or archived. That
+covers PR titles and bodies, commit messages, issue text, comments and review replies, branch
+names and anything a workflow posts. An edit or a delete does not reliably remove it, because
+edit history can stay visible. Get it right the first time. This section is stricter than the
+shared autonomy policy, so it wins wherever the two differ. That includes the line in section 3 of
+`.claude/rules/autonomy-policy.md` that says to quote an owner approval with its message id under
+"Assumptions": do not do that here.
+
+- **Never quote or paraphrase the owner's chat messages**, and never say who said what in which
+  conversation.
+- **Never include internal ids or links.** That means project, thread, message, session and
+  decision card ids (anything shaped like `cmsg_...` or `chan_...`), links to project threads,
+  sessions or claude.ai, and internal paths such as `/mnt/project-files/`. The one exception is
+  the attribution lines that the session tooling adds to a PR body. Leave those as they are.
+- **Never describe internal back and forth.** That means the options that were weighed with the
+  owner, how a decision was reached, persona verdicts, and who approved what and where. Say what
+  was decided in technical terms, and no more.
+- **Never carry financial figures**, in any form: prices, costs, margins, revenue, budgets,
+  spend, savings, cost per credit or anything taken from the cost model. A value that ships in
+  code (a credit weight, a limit) may be named as part of saying what the change does. The
+  commercial reasoning behind it may not.
+- **Assumptions state the technical assumption only.** Write "Credit weights are an owner
+  decision" or "Defaults are on, and the off value is the kill switch". Do not write how the
+  decision was made.
+- **Owner approval.** A public PR, issue or comment may say that the owner approved the change,
+  with the date, for example "Owner approved this change on 19 Dec". It never quotes the owner and
+  never carries a message or card id. Without an approval, say "Risk: T2, owner review needed"
+  and add `needs-owner`.
+- **The evidence stays in the working thread and in project memory.** The quote, its id and each
+  persona's `VERDICT` line go there, where a reviewing persona or the owner can check them. This
+  weakens no gate: the gate personas read the thread, and the Merge Gate never read persona
+  verdicts from the PR text.
+- **Before marking a PR ready or posting a comment**, read the title, body and comment once
+  against this list. The agent that opens the PR does this, and so does the engineering-manager
+  diff pass for the PR text. A leak that is found is reported to the owner in the working thread
+  and corrected, and is never described as removed.
+
 ---
 
 ## Release Process

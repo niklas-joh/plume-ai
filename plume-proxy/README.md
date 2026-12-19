@@ -63,8 +63,8 @@ curl -s http://localhost:8787/v1/chat | jq .
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Sonnet 4.6, GPT-6 Luna, Gemini 3.1 Flash-Lite |
-| pro_managed | 500 | Claude Haiku 4.5 / Sonnet 4.6 / Opus 4.6, GPT-6 Sol, Gemini 3.6 Flash |
+| free | 100 | Claude Sonnet 5.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
+| pro_managed | 500 | Claude Haiku 4.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6, GPT-6 Sol, Gemini 3.6 Flash |
 | pro_byok | — | bypasses proxy entirely |
 
 Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
@@ -80,9 +80,9 @@ by Claude with the tier's default Claude model. See
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
 default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
-Claude Sonnet 5.5, both on every managed plan, so free chat can stay on Sonnet
-4.6 while these features run on cheaper models. Both are billed a flat credit
-whatever model answers, so no credit amount changes.
+Claude Sonnet 5.5, both on every managed plan. Both are billed a flat credit
+whatever model answers, so no credit amount changes. Chat answers on Sonnet 5.5
+by default too, and bills by token (below).
 
 The Generator has no model picker and every plugin release asks for Sonnet 4.6,
 so `WORKER_CHOOSES_MODEL` makes the Worker's choice win over the request for
@@ -110,10 +110,12 @@ is. A reply without thinking has no such field. For chat on this model the Worke
 sends `thinking: {"type": "between_tools"}` and `output_config: {"effort": "medium"}`
 (`CHAT_EFFORT` in `providers.ts`); the effort is the same on every request,
 because Anthropic answers a differing effort mid conversation with a 400. Chat is
-still not served by it: keep its id out of every chat allow-list until the move,
-with its credit weight, is decided. A test pins the allow-lists, and a request
-that carries tools never takes a feature's own model, so a Generator call with
-tools is served by the tier default.
+served by it by default: it is on both chat allow-lists and is the default model
+on both managed plans, and Pro keeps Sonnet 4.6 on its list so a saved choice
+works. Its credit weight (2.3, which is 3 divided by the 30% more tokens that
+the Claude 5 tokenizer counts) is unchanged by the move. A test pins the
+allow-lists, and a request that carries tools never takes a feature's own model, so a
+Generator call with tools is served by the tier default.
 
 A request picks its model in this order: the feature default when the Worker
 chooses that feature's model, then a requested model that is on the tier
@@ -475,10 +477,11 @@ is the number of sites times the figures here (estimates, to be read as ceilings
 Pool spent at the worst rate on ordinary text, plus the one-call overshoot the in-flight guard allows:
 about $0.92 per site-month. A typical full pool is about $0.29, and a normal weekly briefing about
 $0.14 a month. Dense input (close to one token a byte) could reach about $1.5 to $1.7 per site-month.
-These figures price the lane's compiled default model, `claude-sonnet-4-6`, at $3 per million
-input tokens and $15 per million output tokens (checked against Anthropic's price page on 16 Dec
-2026). If the default moves to a cheaper model, such as Sonnet 5.5 at $2 and $10, the cost falls by
-about a third while a call still costs the same credits. Keep a spend alert on the Anthropic account
+These figures price Sonnet 4.6 at $3 per million input tokens and $15 per million output tokens
+(checked against Anthropic's price page on 16 Dec 2026). The lane's compiled default model is now
+Sonnet 5.5 at $2 and $10, so these figures are ceilings. A third cheaper per token is only about
+13% cheaper for the same text, because its tokenizer counts about 30% more tokens, and it also
+thinks (`between_tools`), so measure before relying on the drop. Keep a spend alert on the Anthropic account
 next to this switch. `config:models` can change the lane's model and weights without a
 deploy, which moves its cost ceiling. One extra KV read happens per background call and per
 `/v1/config` call.

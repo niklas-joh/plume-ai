@@ -134,8 +134,15 @@ describe( 'chat with the Durable Object counter', () => {
 
 	it( 'charges every call in a burst, so the credits add up exactly', async () => {
 		const env = await makeCounterEnv();
-		stubClaude( 500 ); // 500 x the free weight / 2,000 credits each, exact in binary
-		const expectedTotal = 40 * rawFreeClaudeUnits( 500 );
+		stubClaude( 500 ); // 500 x the free weight / 2,000 credits each
+		// Sonnet 5.5's weight of 2.3 is not exact in binary, so 40 * each differs
+		// from the running sum in the last digits. Add one call at a time, the
+		// way the counter does, so the comparison stays exact and a lost call
+		// (a whole 0.575 credits) still shows.
+		let expectedTotal = 0;
+		for ( let i = 0; i < 40; i++ ) {
+			expectedTotal += rawFreeClaudeUnits( 500 );
+		}
 
 		const responses = await Promise.all(
 			Array.from( { length: 40 }, () => worker.fetch( chat(), env, makeCtx() ) )
@@ -146,9 +153,10 @@ describe( 'chat with the Durable Object counter', () => {
 
 		const total = await counterOf( env ).read( TOKEN, MONTH );
 		expect( total ).toBe( expectedTotal );
+		// Whole credits billed telescope to the ceiling of the running total.
 		expect(
 			bodies.reduce( ( sum, b ) => sum + b.credits_charged, 0 )
-		).toBe( expectedTotal );
+		).toBe( Math.ceil( expectedTotal ) );
 	} );
 
 	it( 'carries on from the total KV already held before the switch', async () => {

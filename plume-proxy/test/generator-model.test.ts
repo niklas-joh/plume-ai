@@ -3,7 +3,8 @@
 // The Generator is answered by Claude Sonnet 5.5, chosen by the Worker so every
 // plugin release gets it. Sonnet 5.5 can decline a request with HTTP 200 and
 // `stop_reason: "refusal"`, so a stream that refuses before writing anything is
-// retried once on Sonnet 4.6. Chat stays on Sonnet 4.6 and is never touched.
+// retried once on Sonnet 4.6. Chat answers on Sonnet 5.5 by default, with its own
+// thinking setting, and is never given the Generator's treatment.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker, { DEFAULT_MODEL_TOKEN_WEIGHT } from '../src/index';
@@ -173,13 +174,15 @@ describe( 'Generator on Claude Sonnet 5.5: the request', () => {
 		);
 	} );
 
-	it( 'leaves chat on Sonnet 4.6 with no thinking field and no extra reading of the stream', async () => {
+	it( 'leaves chat on its own model and settings, apart from the Generator', async () => {
 		const calls = stubUpstream( [ ANSWER ] );
 		const env = await makeSite();
 		const events = await stream( env, { ...GENERATOR, feature: 'chat' } );
 		expect( calls ).toHaveLength( 1 );
-		expect( calls[ 0 ].body.model ).toBe( SONNET_4_6 );
-		expect( calls[ 0 ].body ).not.toHaveProperty( 'thinking' );
+		// Free chat is answered by Sonnet 5.5 whatever the plugin names (it names 4.6 here).
+		expect( calls[ 0 ].body.model ).toBe( SONNET_5_5 );
+		expect( calls[ 0 ].body.thinking ).toEqual( { type: 'between_tools' } );
+		expect( calls[ 0 ].body.output_config ).toEqual( { effort: 'medium' } );
 		expect( joined( events ) ).toBe( 'Tea is lovely.' );
 	} );
 } );

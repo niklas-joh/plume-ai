@@ -935,10 +935,18 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 		const errors = vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 		setup();
 		const points: AnalyticsEngineDataPoint[] = [];
-		const env = await makeSite( { points } );
+		// Sonnet 4.6 on pro_managed: the default chat model, Sonnet 5.5, has a
+		// refusal fallback, so its stream is peeked at before it commits and the
+		// two cases below that count pushes or error the body early behave
+		// differently there (see the Sonnet 5.5 test after this table).
+		const env = await makeSite( { points, tier: 'pro_managed' } );
 		const put = vi.spyOn( env.USAGE_KV, 'put' );
 		const { ctx, flushWaitUntil } = makeCtx();
-		const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
+		const res = await worker.fetch(
+			chatRequest( { ...BASE, model: 'claude-sonnet-4-6', stream: true } ),
+			env,
+			ctx
+		);
 		// Reads to completion without rejecting: no controller.error() anywhere.
 		const text = await res.text();
 		const events = parseEvents( text );
@@ -969,6 +977,51 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 		expect( JSON.stringify( errors.mock.calls ) ).not.toContain( 'SECRET_UPSTREAM' );
 		expect( text ).not.toContain( 'SECRET_UPSTREAM' );
 	} );
+
+	it.each( [
+		{
+			name: 'upstream body rejects mid-read',
+			setup: () => stubSse( msgs( head ), { failAfter: true } ),
+		},
+		{
+			name: 'Claude error event',
+			setup: () =>
+				stubSse(
+					msgs( [
+						...head,
+						{
+							event: 'error',
+							data: {
+								type: 'error',
+								error: { type: 'overloaded_error', message: 'SECRET_UPSTREAM' },
+							},
+						},
+					] )
+				),
+		},
+	] )(
+		'on the default model, Sonnet 5.5, $name still ends with exactly one error event, no done and no charge',
+		async ( { setup } ) => {
+			vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
+			setup();
+			const env = await makeSite();
+			const put = vi.spyOn( env.USAGE_KV, 'put' );
+			const { ctx, flushWaitUntil } = makeCtx();
+			const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
+			const text = await res.text();
+			const events = parseEvents( text );
+			await flushWaitUntil();
+
+			// Sonnet 5.5 has a refusal fallback, so its stream is read ahead of the
+			// client. Text read before the upstream failed may not reach the client,
+			// so this does not assert any text events.
+			expect( only( events, 'error' ) ).toHaveLength( 1 );
+			expect( only( events, 'done' ) ).toHaveLength( 0 );
+			expect( events[ events.length - 1 ].event ).toBe( 'error' );
+			expect( put ).not.toHaveBeenCalled();
+			expect( text ).not.toContain( 'SECRET_UPSTREAM' );
+		}
+	);
 
 	it( 'a settlement failure after a complete upstream sends error internal_error and no done', async () => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );

@@ -166,7 +166,7 @@ describe( '/v1/config default_models', () => {
 
 		const data = await getConfig( env );
 		expect( data.default_models ).toEqual( {
-			claude: 'claude-sonnet-4-6',
+			claude: 'claude-sonnet-5-5',
 			openai: 'gpt-6-luna',
 			gemini: 'gemini-3.1-flash-lite',
 		} );
@@ -179,7 +179,7 @@ describe( '/v1/config default_models', () => {
 
 		const data = await getConfig( env );
 		expect( data.default_models ).toEqual( {
-			claude: 'claude-sonnet-4-6',
+			claude: 'claude-sonnet-5-5',
 			openai: 'gpt-6-sol',
 			gemini: 'gemini-3.6-flash',
 		} );
@@ -216,6 +216,32 @@ describe( '/v1/config default_models', () => {
 							'claude-opus-4-6',
 							'claude-sonnet-4-6',
 							'claude-haiku-4-5-20251001',
+							'claude-sonnet-5-5',
+						],
+					},
+				},
+			} )
+		);
+
+		const data = await getConfig( env );
+		expect( data.default_models?.claude ).toBe( 'claude-sonnet-5-5' );
+	} );
+
+	// The documented way to put chat back on Sonnet 4.6 without a deploy: list
+	// it first and leave 5.5 off the Claude list.
+	it( 'falls back to Sonnet 4.6 when a KV override lists it first and leaves 5.5 off', async () => {
+		const env = makeEnv();
+		await seedSite( env, { tier: 'pro_managed' } );
+		await env.USAGE_KV.put(
+			'config:models',
+			JSON.stringify( {
+				enabled_providers: [ 'claude', 'openai', 'gemini' ],
+				tier_models: {
+					claude: {
+						pro_managed: [
+							'claude-sonnet-4-6',
+							'claude-haiku-4-5-20251001',
+							'claude-opus-4-6',
 						],
 					},
 				},
@@ -321,7 +347,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-sonnet-4-6' ],
+			claude: [ 'claude-sonnet-5-5' ],
 		} );
 	} );
 
@@ -338,6 +364,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		expect( data.models ).toEqual( {
 			claude: [
 				'claude-haiku-4-5-20251001',
+				'claude-sonnet-5-5',
 				'claude-sonnet-4-6',
 				'claude-opus-4-6',
 			],
@@ -347,11 +374,12 @@ describe( '/v1/config enabled_providers and models', () => {
 	// The SEO feature default (Haiku) lives in the Worker only. /v1/config is
 	// resolved without a feature, so it keeps describing chat.
 	it.each( [
-		[ 'free', [ 'claude-sonnet-4-6' ] ],
+		[ 'free', [ 'claude-sonnet-5-5' ] ],
 		[
 			'pro_managed',
 			[
 				'claude-haiku-4-5-20251001',
+				'claude-sonnet-5-5',
 				'claude-sonnet-4-6',
 				'claude-opus-4-6',
 			],
@@ -363,7 +391,7 @@ describe( '/v1/config enabled_providers and models', () => {
 			await seedSite( env, { tier } );
 
 			const data = await getConfig( env );
-			expect( data.default_models?.claude ).toBe( 'claude-sonnet-4-6' );
+			expect( data.default_models?.claude ).toBe( 'claude-sonnet-5-5' );
 			expect( data.models?.claude ).toEqual( claudeModels );
 		}
 	);
@@ -379,7 +407,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude', 'gemini' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-sonnet-4-6' ],
+			claude: [ 'claude-sonnet-5-5' ],
 			gemini: [ 'gemini-3.1-flash-lite' ],
 		} );
 		expect( data.default_models?.gemini ).toBe( 'gemini-3.1-flash-lite' );
@@ -402,9 +430,9 @@ describe( '/v1/config enabled_providers and models', () => {
 
 			const data = await getConfig( env );
 			expect( data.default_models ).toEqual( {
-				claude: 'claude-sonnet-4-6',
-				openai: 'claude-sonnet-4-6',
-				gemini: 'claude-sonnet-4-6',
+				claude: 'claude-sonnet-5-5',
+				openai: 'claude-sonnet-5-5',
+				gemini: 'claude-sonnet-5-5',
 			} );
 		} );
 
@@ -415,9 +443,9 @@ describe( '/v1/config enabled_providers and models', () => {
 
 			const data = await getConfig( env );
 			expect( data.default_models ).toEqual( {
-				claude: 'claude-sonnet-4-6',
-				openai: 'claude-sonnet-4-6',
-				gemini: 'claude-sonnet-4-6',
+				claude: 'claude-sonnet-5-5',
+				openai: 'claude-sonnet-5-5',
+				gemini: 'claude-sonnet-5-5',
 			} );
 		} );
 
@@ -439,7 +467,7 @@ describe( '/v1/config enabled_providers and models', () => {
 
 				const data = await getConfig( env );
 				expect( data.default_models?.openai ).toBe(
-					'claude-sonnet-4-6'
+					'claude-sonnet-5-5'
 				);
 			}
 		);

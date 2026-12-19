@@ -16,8 +16,8 @@ import { makeCfg } from './helpers/model-config';
 // fail this test, forcing the PHP mirror and its label to change with it.
 describe( 'managed default model per provider and tier', () => {
 	const expected = [
-		[ 'claude', 'free', 'claude-sonnet-4-6' ],
-		[ 'claude', 'pro_managed', 'claude-sonnet-4-6' ],
+		[ 'claude', 'free', 'claude-sonnet-5-5' ],
+		[ 'claude', 'pro_managed', 'claude-sonnet-5-5' ],
 		[ 'openai', 'free', 'gpt-6-luna' ],
 		[ 'openai', 'pro_managed', 'gpt-6-sol' ],
 		[ 'gemini', 'free', 'gemini-3.1-flash-lite' ],
@@ -50,17 +50,18 @@ describe( 'managed default model per provider and tier', () => {
 	it( 'does not depend on allow-list order', () => {
 		const reordered = {
 			claude: {
-				free: [ 'claude-sonnet-4-6' ],
+				free: [ 'claude-sonnet-5-5' ],
 				pro_managed: [
 					'claude-opus-4-6',
-					'claude-haiku-4-5-20251001',
 					'claude-sonnet-4-6',
+					'claude-haiku-4-5-20251001',
+					'claude-sonnet-5-5',
 				],
 			},
 		};
 		expect(
 			getModelForTier( 'claude', 'pro_managed', reordered )
-		).toBe( 'claude-sonnet-4-6' );
+		).toBe( 'claude-sonnet-5-5' );
 	} );
 
 	it( 'falls back to the first allowed model if a KV override drops the default', () => {
@@ -87,7 +88,7 @@ describe( 'managed default model per provider and tier', () => {
 describe( 'free plan chat uses Sonnet', () => {
 	it( 'the free allow-list excludes Haiku', () => {
 		expect( DEFAULT_TIER_MODELS.claude.free ).toEqual( [
-			'claude-sonnet-4-6',
+			'claude-sonnet-5-5',
 		] );
 		expect( DEFAULT_TIER_MODELS.claude.free ).not.toContain(
 			'claude-haiku-4-5-20251001'
@@ -101,6 +102,31 @@ describe( 'free plan chat uses Sonnet', () => {
 				'free',
 				DEFAULT_TIER_MODELS,
 				'claude-haiku-4-5-20251001'
+			)
+		).toBe( 'claude-sonnet-5-5' );
+	} );
+
+	it( 'answers a saved Sonnet 4.6 choice on free with Sonnet 5.5', () => {
+		expect( DEFAULT_TIER_MODELS.claude.free ).not.toContain(
+			'claude-sonnet-4-6'
+		);
+		expect(
+			getModelForTier(
+				'claude',
+				'free',
+				DEFAULT_TIER_MODELS,
+				'claude-sonnet-4-6'
+			)
+		).toBe( 'claude-sonnet-5-5' );
+	} );
+
+	it( 'still lets pro_managed name Sonnet 4.6 for chat', () => {
+		expect(
+			getModelForTier(
+				'claude',
+				'pro_managed',
+				DEFAULT_TIER_MODELS,
+				'claude-sonnet-4-6'
 			)
 		).toBe( 'claude-sonnet-4-6' );
 	} );
@@ -123,8 +149,10 @@ describe( 'free plan chat uses Sonnet', () => {
 describe( 'per-feature default model', () => {
 	// SEO runs on Haiku 5.5; chat still offers Haiku 4.5 (a saved model choice must keep working).
 	const HAIKU = 'claude-haiku-5-5';
-	const SONNET = 'claude-sonnet-4-6';
+	const SONNET_4_6 = 'claude-sonnet-4-6';
 	const SONNET_5_5 = 'claude-sonnet-5-5';
+	// Chat answers on Sonnet 5.5 by default.
+	const SONNET = SONNET_5_5;
 
 	it( 'compiles seo to Claude Haiku 5.5, the generator to Sonnet 5.5 and nothing else', () => {
 		expect( FEATURE_DEFAULT_MODELS ).toEqual( {
@@ -133,18 +161,50 @@ describe( 'per-feature default model', () => {
 		} );
 	} );
 
-	it( 'never offers Sonnet 5.5 on a chat allow-list, which would hand it tool calls without its thinking blocks', () => {
+	it( 'makes Sonnet 5.5 the chat default on free and pro_managed', () => {
+		expect( DEFAULT_MODEL_BY_TIER.claude.free ).toBe( SONNET_5_5 );
+		expect( DEFAULT_MODEL_BY_TIER.claude.pro_managed ).toBe( SONNET_5_5 );
+	} );
+
+	it( 'lists exactly Sonnet 5.5 for chat on free', () => {
+		expect( DEFAULT_TIER_MODELS.claude.free ).toEqual( [ SONNET_5_5 ] );
+	} );
+
+	it( 'lists Haiku 4.5, Sonnet 5.5, Sonnet 4.6 and Opus 4.6 for chat on pro_managed, in that order', () => {
+		expect( DEFAULT_TIER_MODELS.claude.pro_managed ).toEqual( [
+			'claude-haiku-4-5-20251001',
+			SONNET_5_5,
+			SONNET_4_6,
+			'claude-opus-4-6',
+		] );
+	} );
+
+	it( 'offers no other Claude 5.x model (Haiku 5.5, Opus 5.5) on any chat allow-list', () => {
 		for ( const tiers of Object.values( DEFAULT_TIER_MODELS ) ) {
 			for ( const list of Object.values( tiers ) ) {
-				expect( list ).not.toContain( SONNET_5_5 );
+				expect( list ).not.toContain( HAIKU );
+				expect( list ).not.toContain( 'claude-opus-5-5' );
 			}
 		}
+		// Sonnet 5.5 is the only Claude 5.x id on a Claude chat list.
+		for ( const list of Object.values( DEFAULT_TIER_MODELS.claude ) ) {
+			expect(
+				list.filter( ( id ) => /^claude-[a-z]+-5-/.test( id ) )
+			).toEqual( [ SONNET_5_5 ] );
+		}
+	} );
+
+	it( 'leaves the SEO and generator feature defaults as they were', () => {
+		expect( FEATURE_DEFAULT_MODELS.seo ).toEqual( { claude: HAIKU } );
+		expect( FEATURE_DEFAULT_MODELS.generator ).toEqual( {
+			claude: SONNET_5_5,
+		} );
 	} );
 
 	it.each( [ 'free', 'pro_managed' ] as const )(
 		'the generator is answered by Sonnet 5.5 on %s, whatever model it names',
 		( tier ) => {
-			for ( const requested of [ undefined, SONNET, 'claude-opus-4-6', 'gpt-6-sol' ] ) {
+			for ( const requested of [ undefined, SONNET_4_6, 'claude-opus-4-6', 'gpt-6-sol' ] ) {
 				expect(
 					getModelForTier(
 						'claude',
@@ -205,6 +265,15 @@ describe( 'per-feature default model', () => {
 		expect(
 			getModelForTier( 'claude', 'free', DEFAULT_TIER_MODELS, SONNET, 'seo' )
 		).toBe( SONNET );
+		expect(
+			getModelForTier(
+				'claude',
+				'pro_managed',
+				DEFAULT_TIER_MODELS,
+				SONNET_4_6,
+				'seo'
+			)
+		).toBe( SONNET_4_6 );
 	} );
 
 	it( 'a requested model off the allow-list falls to the feature default for seo', () => {

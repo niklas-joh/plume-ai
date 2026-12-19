@@ -62,7 +62,7 @@ final class ManagedDefaults {
 	 * @var array<string, string>
 	 */
 	private const FREE = [
-		'claude' => 'claude-sonnet-4-6',
+		'claude' => 'claude-sonnet-5-5',
 		'openai' => 'gpt-6-luna',
 		'gemini' => 'gemini-3.1-flash-lite',
 	];
@@ -74,6 +74,21 @@ final class ManagedDefaults {
 	 * @var array<string, string>
 	 */
 	private const PRO = [
+		'claude' => 'claude-sonnet-5-5',
+		'openai' => 'gpt-6-sol',
+		'gemini' => 'gemini-3.6-flash',
+	];
+
+	/**
+	 * Default model id per provider for Pro with the site owner's own key.
+	 *
+	 * The Worker is not involved on this route: the provider classes answer with
+	 * their own default, which for Claude is still Sonnet 4.6.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, string>
+	 */
+	private const BYOK = [
 		'claude' => 'claude-sonnet-4-6',
 		'openai' => 'gpt-6-sol',
 		'gemini' => 'gemini-3.6-flash',
@@ -88,6 +103,7 @@ final class ManagedDefaults {
 	private const LABELS = [
 		'claude-haiku-4-5-20251001' => 'Claude Haiku 4.5',
 		'claude-sonnet-4-6'         => 'Claude Sonnet 4.6',
+		'claude-sonnet-5-5'         => 'Claude Sonnet 5.5',
 		'gpt-6-luna'                => 'GPT-6 Luna',
 		'gpt-6-sol'                 => 'GPT-6 Sol',
 		'gemini-3.1-flash-lite'     => 'Gemini 3.1 Flash Lite',
@@ -97,7 +113,7 @@ final class ManagedDefaults {
 	/**
 	 * Return the model id the managed Worker uses when no model is requested.
 	 *
-	 * Pro BYOK uses the pro constants without any lookup (the Worker rejects BYOK
+	 * Pro BYOK uses its own constants without any lookup (the Worker rejects BYOK
 	 * requests, so that label is only a best guess). For every other tier the live
 	 * value from the Worker wins, per provider; a missing or invalid live value
 	 * falls back to the constant for that provider only. Pro Managed is looked up as
@@ -110,7 +126,7 @@ final class ManagedDefaults {
 	 */
 	public static function model_id( string $provider, string $tier ): ?string {
 		if ( 'pro_byok' === $tier ) {
-			return self::PRO[ $provider ] ?? null;
+			return self::BYOK[ $provider ] ?? null;
 		}
 
 		$tier = 'pro_managed' === $tier ? 'pro_managed' : 'free';

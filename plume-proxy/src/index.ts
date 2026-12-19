@@ -131,25 +131,35 @@ export const DEFAULT_ENABLED_PROVIDERS: readonly Provider[] = [ 'claude' ];
  */
 export const FALLBACK_PROVIDER: Provider = 'claude';
 
-// Haiku 4.5 stays on the chat list so a saved choice keeps working. The one-shot
-// SEO feature runs on Claude Haiku 5.5 and the Generator on Claude Sonnet 5.5
-// (providers.ts) through FEATURE_DEFAULT_MODELS; chat stays on its own list.
-// Sonnet 5.5 expects its thinking blocks back between tool calls, and this
-// Worker now returns them to the plugin (`assistant_content`), but the move of
-// chat to it, with its credit weight, is a separate decision.
-const CLAUDE_SONNET = CLAUDE_SONNET_4_6;
+// Haiku 4.5 and Sonnet 4.6 stay on the Pro chat list so a saved choice keeps
+// working. The one-shot SEO feature runs on Claude Haiku 5.5 and the Generator on
+// Claude Sonnet 5.5 (providers.ts) through FEATURE_DEFAULT_MODELS; chat has its
+// own list. Chat answers on Claude Sonnet 5.5 by default. That model expects its
+// thinking blocks back between tool calls, which this Worker returns to the
+// plugin (`assistant_content`), and chat asks it for brief thinking at a fixed
+// effort (CHAT_EFFORT in providers.ts). To put chat back on Sonnet 4.6 without a
+// deploy, list it first and leave 5.5 off the claude lists in the KV
+// `config:models` entry (`tier_models`): the default then falls back to the first
+// entry of each list.
+const CLAUDE_SONNET = CLAUDE_SONNET_5_5;
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
 // Fallback model lists used when no config:models entry exists in USAGE_KV.
-// Free chat is Sonnet only. Haiku stays on the pro_managed chat list and is the
-// SEO default for both managed plans through FEATURE_DEFAULT_MODELS below.
+// Free chat is Sonnet 5.5 only (a saved Sonnet 4.6 choice falls back to it). Pro
+// keeps Sonnet 4.6 and Haiku 4.5 beside it. Haiku is the SEO default for both
+// managed plans through FEATURE_DEFAULT_MODELS below.
 export const DEFAULT_TIER_MODELS: Record<
 	Provider,
 	Record< ProxyTier, string[] >
 > = {
 	claude: {
 		free: [ CLAUDE_SONNET ],
-		pro_managed: [ CLAUDE_HAIKU_4_5, CLAUDE_SONNET, CLAUDE_OPUS ],
+		pro_managed: [
+			CLAUDE_HAIKU_4_5,
+			CLAUDE_SONNET,
+			CLAUDE_SONNET_4_6,
+			CLAUDE_OPUS,
+		],
 	},
 	openai: {
 		free: [ 'gpt-6-luna' ],
@@ -225,10 +235,10 @@ const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator'
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	[ CLAUDE_HAIKU_4_5 ]: 1,
 	[ CLAUDE_HAIKU_5_5 ]: 1,
-	[ CLAUDE_SONNET ]: 3,
-	// Answers the flat-fee Generator only, so only a stopped draft is billed by
-	// tokens (capped at the flat fee). Claude 5.x counts about 30% more tokens
-	// for the same text, so 3 / 1.3 keeps what a stopped draft cost on Sonnet 4.6.
+	[ CLAUDE_SONNET_4_6 ]: 3,
+	// Answers chat and the flat-fee Generator (only a stopped draft is billed by
+	// tokens there, capped at the flat fee). Claude 5.x counts about 30% more
+	// tokens for the same text, so 3 / 1.3 keeps what a turn cost on Sonnet 4.6.
 	[ CLAUDE_SONNET_5_5 ]: 2.3,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,
@@ -1288,7 +1298,9 @@ async function prepareChat(
 	// A request that carries tools never takes a feature's own model: the models
 	// chosen that way (Claude Sonnet 5.5) expect their thinking blocks back
 	// between tool calls. Only chat gives them back (the plugin replays
-	// `assistant_content`), and chat names its model from its own list.
+	// `assistant_content`), and chat names its model from its own list. A caller
+	// other than chat that sends tools is served the tier default, which is now
+	// that model, so it must replay `assistant_content` too.
 	const modelFeature = body.tools && body.tools.length > 0 ? undefined : feature;
 	// The lane names no model, so the plan's default answers: never a dearer one.
 	const route = resolveChatRoute(

@@ -3,8 +3,8 @@
 /**
  * Helpers for the background lane, `POST /v1/chat/background`.
  *
- * The lane lets unattended work (a weekly briefing, a scheduled agent) use the
- * managed service from its own flat monthly pool, kept apart from the credits a
+ * The lane lets unattended work (Plume Pro's Plan my week, a scheduled agent) use the
+ * managed service from its own monthly pool, kept apart from the credits a
  * site spends by hand. The address is the flag: the interactive route never
  * reads a `background` field, so nothing a plugin forgets or fakes can move a
  * call between pools.
@@ -213,11 +213,13 @@ export async function backgroundConfigBlock(
 	if ( tier === 'pro_byok' ) {
 		return null;
 	}
-	const limits = getBackgroundLimits();
+	const limits = getBackgroundLimits( tier );
 	const switches = await readLaneSwitches( env );
+	// A plan with no pool has no lane, whatever the switches say.
+	const pool = limits.monthlyCredits > 0;
 	return {
-		lane: switches.lane,
-		batch: switches.batch,
+		lane: switches.lane && pool,
+		batch: switches.batch && pool,
 		monthly_credits: limits.monthlyCredits,
 		run_credits: limits.runCredits,
 	};

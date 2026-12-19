@@ -559,20 +559,20 @@ class ProxyClientBatchTest extends TestCase {
 			'zero'            => [ 0, 0 ],
 			'negative'        => [ -4, 0 ],
 			'numeric text'    => [ '12', 12 ],
-			'the largest'     => [ 80, 80 ],
-			'just over'       => [ 81, 80 ],
-			'huge'            => [ 9.9e99, 80 ],
-			'huge as text'    => [ '1e99', 80 ],
+			'the largest'     => [ 240, 240 ],
+			'just over'       => [ 241, 240 ],
+			'huge'            => [ 9.9e99, 240 ],
+			'huge as text'    => [ '1e99', 240 ],
 			'not a number'    => [ 'lots', 0 ],
 			'a list'          => [ [ 5 ], 0 ],
 			'null'            => [ null, 0 ],
 		];
 	}
 
-	public function test_the_credit_cap_is_the_workers_monthly_background_allowance(): void {
+	public function test_the_credit_cap_is_the_workers_monthly_background_allowance_for_pro(): void {
 		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
 
-		$this->assertSame( 1, preg_match( '/BACKGROUND_MONTHLY_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
+		$this->assertSame( 1, preg_match( '/BACKGROUND_PRO_MONTHLY_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
 		$this->assertSame( (int) $m[1], ProxyClient::MAX_JOB_CREDITS );
 	}
 

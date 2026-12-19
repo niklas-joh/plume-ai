@@ -199,7 +199,8 @@ describe( 'InboxApp', () => {
 		const panel = container.querySelector( '.plume-inbox__panel' );
 		expect( panel ).not.toBeNull();
 		expect( panel.textContent ).toContain( 'Your site has nothing on this yet.' );
-		expect( panel.textContent ).toContain( '4 credits used' );
+		expect( panel.textContent ).toContain( "Used Plume's background allowance" );
+		expect( panel.textContent ).not.toContain( '4 credits' );
 		expect( [ ...panel.querySelectorAll( 'strong' ) ].map( ( n ) => n.textContent ) ).toContain( 'world' );
 		expect( panel.querySelector( 'img' ) ).toBeNull();
 		expect( panel.querySelector( 'script' ) ).toBeNull();

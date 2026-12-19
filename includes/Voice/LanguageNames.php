@@ -33,14 +33,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Turns a locale code such as `de_DE` into an English language name such as `German`.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class LanguageNames {
 
 	/**
 	 * Language subtag to English language name, from core's `$lang_codes` (185 entries).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var array<string,string>
 	 */
 	private const LANGUAGES = [
@@ -238,7 +238,7 @@ final class LanguageNames {
 	 * Any other `es_*` or `en_*` locale falls through to its bare subtag and is
 	 * named `Spanish` or `English`, which is the right answer for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var array<string,string>
 	 */
 	private const REGIONAL = [
@@ -281,7 +281,7 @@ final class LanguageNames {
 	 * appends a clause naming the form of address; any other variant suffix
 	 * (`ao90`) is ignored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $locale Locale code in any separator or case, for example `de-DE`.
 	 * @return string English language name, or '' when the locale is unknown or is not a locale.
 	 */
@@ -327,7 +327,7 @@ final class LanguageNames {
 	 * separator and the case are settled here before anything compares or looks up
 	 * a locale.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $locale Raw locale code.
 	 * @return string Canonical locale (`de_DE`, `de_DE_formal`), or '' when it is not a locale.
 	 */

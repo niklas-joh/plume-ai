@@ -5,6 +5,7 @@ import worker from '../src/index';
 import { handleFreemiusWebhook } from '../src/freemius/webhook';
 import { MAX_INSTALLS_PER_EVENT } from '../src/freemius/link';
 import { makeEnv } from './helpers/kv-mock';
+import { makeReconcileQueueMock } from './helpers/reconcile-queue-mock';
 import { signBody } from './helpers/sign';
 import type { Env, SiteRecord } from '../src/types';
 
@@ -504,10 +505,34 @@ describe( 'webhook in link mode: failures', () => {
 		await send( env, body );
 
 		// No install here has a holder, so nothing is read from Freemius, but the cap still applies.
+		// The test env has no LICENCE_RECONCILE binding, so the rest are cut and warned about.
 		expect( net.fetchMock ).not.toHaveBeenCalled();
 		expect( JSON.stringify( log.mock.calls ) ).toContain( `"installs":${ MAX_INSTALLS_PER_EVENT }` );
 		expect( JSON.stringify( log.mock.calls ) ).toContain( '"truncated":true' );
 		expect( JSON.stringify( warn.mock.calls ) ).toContain( 'installs_truncated' );
+	} );
+
+	it( 'hands the installs past the inline batch to the licence queue, newest first', async () => {
+		const state: FreemiusState = { installs: {}, licences: { '888': licence( '888' ) } };
+		const queue = makeReconcileQueueMock();
+		const env = workerEnv( { LICENCE_RECONCILE: queue.namespace } );
+		queue.setEnv( env );
+		const ids = Array.from( { length: MAX_INSTALLS_PER_EVENT + 3 }, ( _v, i ) => String( 900 + i ) );
+		await env.USAGE_KV.put( 'freemius:license:888', JSON.stringify( ids ) );
+		stubNetwork( state );
+		const log = vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
+
+		const body = event( 'license.updated', { install_id: undefined, objects: { license: { id: '888' } } } );
+		const { status, json } = await send( env, body );
+
+		expect( status ).toBe( 200 );
+		expect( json ).toMatchObject( { queued: 3 } );
+		expect( queue.enqueueCalls ).toEqual( [ { name: '888', ids: [ '902', '901', '900' ] } ] );
+		expect( JSON.stringify( log.mock.calls ) ).toContain( `"installs":${ MAX_INSTALLS_PER_EVENT }` );
+		expect( JSON.stringify( log.mock.calls ) ).toContain( '"truncated":false' );
+		expect( JSON.stringify( log.mock.calls ) ).toContain( 'installs_queued' );
+		expect( JSON.stringify( warn.mock.calls ) ).not.toContain( 'installs_truncated' );
 	} );
 
 	it( 'logs no personal data', async () => {

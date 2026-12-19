@@ -97,7 +97,7 @@ class AdminMenu {
 	 * WordPress prints a menu title without escaping it, so every piece is escaped here. The count uses
 	 * the `update-plugins` classes core already styles. The page title, which is the browser tab, stays plain.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $waiting Changes waiting for the current person to decide.
 	 * @return string HTML for the menu.
 	 */

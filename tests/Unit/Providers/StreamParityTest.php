@@ -161,7 +161,7 @@ class StreamParityTest extends TestCase {
 			[ 'name' => 'search_posts', 'description' => '', 'parameters' => [] ],
 			[ 'name' => 'plan_post', 'description' => '', 'parameters' => [] ],
 		];
-		$req   = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'x' ] ], '', '', 0.7, 100, [], $tools, true );
+		$req   = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'x' ] ], '', '', 0.7, 100, [], $tools );
 
 		$fake = StreamingHttpFake::install( file_get_contents( self::DIR . 'claude-text.stream' ) );
 		( new ClaudeProvider( 'sk-test' ) )->stream( $req, fn() => null );
@@ -172,7 +172,7 @@ class StreamParityTest extends TestCase {
 		$this->assertArrayNotHasKey( 'eager_input_streaming', $body['tools'][1] );
 		$this->assertTrue( $body['tools'][2]['eager_input_streaming'] );
 		$this->assertSame( [ 'type' => 'ephemeral' ], $body['tools'][2]['cache_control'] );
-		$this->assertSame( [ 'type' => 'any' ], $body['tool_choice'] );
+		$this->assertArrayNotHasKey( 'tool_choice', $body );
 
 		$captured = null;
 		Functions\when( 'wp_remote_post' )->alias(

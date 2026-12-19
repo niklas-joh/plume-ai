@@ -5,7 +5,6 @@ import { isSafeHref } from '../admin/dashboard/homeLinks';
 import {
 	creditsText,
 	dateTimeText,
-	limitText,
 	runsOnText,
 	stepText,
 	usedText,
@@ -86,7 +85,6 @@ function facts( { view, run } ) {
 		} else {
 			out.push( __( 'Time not available', 'plume' ) );
 		}
-		out.push( limitText( run.budget ) );
 	} else if ( 'running' === view ) {
 		if ( run.startedAt ) {
 			out.push(

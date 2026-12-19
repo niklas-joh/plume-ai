@@ -697,19 +697,18 @@ class ProxyClientTest extends TestCase {
 		];
 	}
 
-	public function test_chat_forwards_the_forced_tool_choice_only_as_the_string_any(): void {
-		$this->assertSame( 'any', $this->chat_body( [ 'tool_choice' => 'any' ] )['tool_choice'] ?? null );
-	}
-
 	/**
-	 * @dataProvider unsent_tool_choices
+	 * A tool call is never forced, so no option makes the client send a tool choice.
+	 *
+	 * @dataProvider ignored_tool_choices
 	 */
-	public function test_chat_drops_any_other_tool_choice( mixed $value ): void {
+	public function test_chat_never_sends_a_tool_choice( mixed $value ): void {
 		$this->assertArrayNotHasKey( 'tool_choice', $this->chat_body( [ 'tool_choice' => $value ] ) );
 	}
 
-	public static function unsent_tool_choices(): array {
+	public static function ignored_tool_choices(): array {
 		return [
+			'any'      => [ 'any' ],
 			'auto'     => [ 'auto' ],
 			'required' => [ 'required' ],
 			'bool'     => [ true ],

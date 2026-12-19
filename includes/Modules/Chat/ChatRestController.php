@@ -651,7 +651,7 @@ class ChatRestController {
 		// Extended per iteration; $context->messages is the original history.
 		$messages = $context->messages;
 
-		// editor_block gets no tools: no forced tool call, so the provider's text comes
+		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.
 		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
 			? $this->tool_registry->get_available()
@@ -693,18 +693,17 @@ class ChatRestController {
 			$tools = $this->strip_single_use_tools( $tools_full, $tools_called );
 
 			$req = new CompletionRequest(
-				messages:       $messages,
-				system:         $system,
-				model:          $model,
-				metadata:       [
+				messages:   $messages,
+				system:     $system,
+				model:      $model,
+				metadata:   [
 					'feature' => 'chat',
 					'post_id' => null,
 					'turn_id' => $turn_id,
 					'surface' => $surface,
 				],
-				tools:          $tools,
-				force_tool_use: ! empty( $tools ),
-				max_tokens:     8192,
+				tools:      $tools,
+				max_tokens: 8192,
 			);
 
 			try {
@@ -891,7 +890,7 @@ class ChatRestController {
 	 * credit limit) is covered once and no provider call is added. It replaces a claim that a plan
 	 * was staged when none was, and stages a post that arrived as prose so it reaches the review drawer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param TurnContext                      $context        What prepare_turn() resolved.
 	 * @param CompletionResponse               $final_response The reply the loop ended with.
 	 * @param array<string, mixed>|null        $pending_plan   Plan awaiting approval, if any.
@@ -917,7 +916,7 @@ class ChatRestController {
 		 *
 		 * Return false to restore the plain behaviour: the reply is left as the loop produced it.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param bool $enabled Whether the terminal state guard runs. Default true.
 		 */
 		if ( ! \apply_filters( 'plume_chat_terminal_guard', true ) ) {
@@ -984,7 +983,7 @@ class ChatRestController {
 	/**
 	 * The text of the latest user message in a provider history.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int, array{role: string, content: string}> $messages Provider history including the new user turn.
 	 * @return string
 	 */
@@ -1004,7 +1003,7 @@ class ChatRestController {
 	 * bare pointer can be stale after a plan was approved or dismissed. A live plan needs the
 	 * pointer and the plan transient. Deletes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id WordPress user ID who owns the conversation.
 	 * @param int $conv_id Conversation record ID.
 	 * @return bool

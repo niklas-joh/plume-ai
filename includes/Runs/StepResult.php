@@ -19,35 +19,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Extension API contract class (capability 'background.skills'): the constants and the three
  * constructors are listed in `includes/Extension/manifest.json` and may not change within an API major.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class StepResult {
 
 	/**
 	 * Queue another step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const NEXT = 'next';
 
 	/**
 	 * Finish the run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const DONE = 'done';
 
 	/**
 	 * End the run as failed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const FAIL = 'fail';
 
 	/**
 	 * Use next(), done() or fail().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $kind  NEXT, DONE or FAIL.
 	 * @param array<string,mixed> $state What to keep for the next step.
 	 * @param string              $text  The summary when done, the error code when failed.
@@ -61,7 +61,7 @@ final class StepResult {
 	/**
 	 * Queue another step, keeping this state.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $state Plain data, stored as JSON.
 	 * @return self
 	 */
@@ -72,7 +72,7 @@ final class StepResult {
 	/**
 	 * Finish the run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string              $summary One plain sentence for the person who reads the result.
 	 * @param array<string,mixed> $state   Final state to keep.
 	 * @return self
@@ -84,7 +84,7 @@ final class StepResult {
 	/**
 	 * End the run as failed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $code Short machine code, at most 40 characters.
 	 * @return self
 	 */

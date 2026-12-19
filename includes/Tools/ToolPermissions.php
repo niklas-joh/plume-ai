@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Only administrators change the list (Settings), and it applies to every user of the
  * site. A user can still only do what their own capabilities allow, in every mode.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ToolPermissions {
 
@@ -49,7 +49,7 @@ final class ToolPermissions {
 	/**
 	 * The four fields that make up an SEO plan. Single source for staging, merging, and applying.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const SEO_FIELDS = [ 'meta_title', 'og_description', 'excerpt', 'alt_text' ];
@@ -57,7 +57,7 @@ final class ToolPermissions {
 	/**
 	 * Option that stores the list as a map of action to mode. Only changes from the default are kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const OPTION = 'plume_tool_permissions';
@@ -65,7 +65,7 @@ final class ToolPermissions {
 	/**
 	 * Post statuses that make a post public, now or later. They are governed by PUBLISH_POST.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const PUBLIC_STATUSES = [ 'publish', 'future' ];
@@ -74,7 +74,7 @@ final class ToolPermissions {
 	 * Mode of an action that has not been set. Today's behaviour: posts are proposed and approved on
 	 * the card, and SEO details are written straight away, so no site changes until an administrator does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $action Action id.
 	 * @return string
 	 */
@@ -85,7 +85,7 @@ final class ToolPermissions {
 	/**
 	 * Every action on the list, in the order the Settings screen shows them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string,array{label:string,description:string}>
 	 */
 	public static function actions(): array {
@@ -112,7 +112,7 @@ final class ToolPermissions {
 	/**
 	 * The mode of one action.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $action Action id.
 	 * @return string One of MODES. An unknown action or a stored value that is not a mode gives the default.
 	 */
@@ -126,7 +126,7 @@ final class ToolPermissions {
 	/**
 	 * The mode of every action.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string,string>
 	 */
 	public static function all(): array {
@@ -140,7 +140,7 @@ final class ToolPermissions {
 	/**
 	 * Change the mode of one action.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $action Action id.
 	 * @param string $mode   One of MODES.
 	 * @return bool False for an unknown action or mode, which are ignored.
@@ -170,7 +170,7 @@ final class ToolPermissions {
 	 * already live counts as publishing too, because the change is seen by visitors at once
 	 * and a rewrite can also take the post offline.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $action         Action the change belongs to, CREATE_POST or UPDATE_POST.
 	 * @param string $status         Status the change would leave the post in, or '' when it is not changed.
 	 * @param bool   $post_is_public Whether the post being changed is already live.
@@ -193,7 +193,7 @@ final class ToolPermissions {
 	/**
 	 * Whether the site has switched off making a post public from chat.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $status Status the change would leave the post in.
 	 * @return bool True when the status is public and "publish or schedule" is never.
 	 */
@@ -204,7 +204,7 @@ final class ToolPermissions {
 	/**
 	 * The kind of change a stored plan makes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $plan Stored plan.
 	 * @return string One of the post action ids: create_post, update_post or seo_meta.
 	 */
@@ -222,7 +222,7 @@ final class ToolPermissions {
 	 * The kind of change the plan makes, and publishing too when the change makes the post
 	 * public or is made to a post that is already live. SEO details never involve publishing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $plan           Stored plan.
 	 * @param bool  $post_is_public Whether the post an update plan changes is already live.
 	 * @return string[] Action ids.

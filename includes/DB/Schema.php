@@ -33,8 +33,8 @@ class Schema {
 	 *
 	 * @since 2.3.0
 	 * @since 2.4.0 Version 3 adds the messages usage columns.
-	 * @since NEXT_VERSION Version 4 adds the background run tables.
-	 * @since NEXT_VERSION Version 5 adds the proposal decision columns and the retention keys.
+	 * @since 2.5.0 Version 4 adds the background run tables.
+	 * @since 2.5.0 Version 5 adds the proposal decision columns and the retention keys.
 	 */
 	public const DB_VERSION = 5;
 
@@ -114,7 +114,7 @@ class Schema {
 	 * @since 1.0.0
 	 * @since 2.3.0 Adds messages.meta and records DB_VERSION; returns whether the tables are current.
 	 * @since 2.4.0 Adds the messages usage columns.
-	 * @since NEXT_VERSION Adds the background run tables.
+	 * @since 2.5.0 Adds the background run tables.
 	 * @return bool True when the tables match DB_VERSION (and it was recorded).
 	 */
 	public static function create_tables(): bool {

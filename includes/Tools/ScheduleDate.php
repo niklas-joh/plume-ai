@@ -73,7 +73,7 @@ final class ScheduleDate {
 	/**
 	 * Read a local date and time without asking that it be ahead, so a date that has passed can be told apart from one that does not exist.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $raw Value such as `2026-12-24T09:30`, optionally with seconds.
 	 * @return array{post_date: string, post_date_gmt: string, timestamp: int}|array{error: string}
 	 */

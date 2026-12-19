@@ -9,7 +9,10 @@
 #      header matching the file name, the Freemius product id stamped, no secret key.
 #   2. Asks Freemius whether that version is already there (so a re-run is harmless).
 #   3. Uploads it. Freemius keeps a new upload as "pending", which no buyer can see, and
-#      the script fails loudly if it is anything else at that point.
+#      the script fails loudly if it is anything else at that point. Freemius answers a
+#      good upload with HTTP 201 (its docs say 200), so both count. If it says the version
+#      already exists although the list did not show it (seen on 18 Dec, right after a
+#      first upload), the script asks for the latest deployment of any kind and carries on.
 #   4. Sets it to "released" so licence holders get the update. Set FREEMIUS_AUTO_RELEASE to
 #      "false" to stop after step 3 and leave the version pending for a dashboard release.
 #      A pending version found from an earlier run is released the same way.
@@ -17,8 +20,9 @@
 # It never sets "beta", never touches a version that is already released or beta, and never
 # deletes anything. If step 4 fails the version stays pending, which is the safe side.
 #
-# API (checked against https://api.freemius.com/v1/openapi.json on 8 Dec 2026):
+# API (checked against https://api.freemius.com/v1/openapi.json on 8 and 18 Dec 2026):
 #   GET  /v1/products/{id}/tags.json            list versions (paged with count and offset)
+#   GET  /v1/products/{id}/tags/latest.json     latest version of a kind (type=pending or all)
 #   POST /v1/products/{id}/tags.json            multipart/form-data, field "file" (zip), no "data" for plugins
 #   PUT  /v1/products/{id}/tags/{tag_id}.json   application/json, {"release_mode": "released"}
 # Auth: "Authorization: Bearer <API Bearer Authorization Token>" from the product's Settings.
@@ -114,6 +118,48 @@ release() {
     echo "::notice::Released ${SLUG} ${VERSION} on Freemius (deployment ${tag_id})."
 }
 
+# What to do with a version that is already on Freemius. Never returns.
+handle_existing() {
+    local mode="$1" found_id="$2"
+    # The mode comes from the API and is printed below, so only plain words pass.
+    [[ "$mode" =~ ^[a-z_]+$ ]] || mode="unknown"
+    if [[ "$mode" == "pending" && "$AUTO_RELEASE" == "true" ]]; then
+        echo "Version ${VERSION} is on Freemius but still pending (an earlier run stopped before releasing it). Releasing it."
+        release "$found_id"
+        summary "Version **${VERSION}** was already uploaded and pending. It is now **released**."
+        exit 0
+    fi
+    echo "::notice::Version ${VERSION} is already on Freemius (release mode: ${mode}). Nothing uploaded."
+    summary "Version **${VERSION}** is already on Freemius with release mode **${mode}**. Nothing was changed."
+    exit 0
+}
+
+# The id and release mode of whatever is in $WORK/body.json.
+body_id() { jq -r '.id // empty' "$WORK/body.json"; }
+body_mode() { jq -r '.release_mode // "unknown"' "$WORK/body.json"; }
+
+# True when the latest deployment of the given kind (pending or all) is this version. The body
+# is left in $WORK/body.json. Any other answer counts as "not this version".
+latest_is_this_version() {
+    local code
+    code="$(api "${API}/products/${PRODUCT_ID}/tags/latest.json?type=$1")" || return 1
+    [[ "$code" == "200" ]] || return 1
+    jq -e --arg v "$VERSION" '.version == $v' "$WORK/body.json" > /dev/null
+}
+
+# Freemius refused the upload because this version exists, but the list did not show it.
+# Find it another way, and handle it like a version found in the list. Never returns.
+recover_from_duplicate() {
+    echo "::warning::Freemius says ${VERSION} already exists, although the version list did not show it. Looking for it directly."
+    if latest_is_this_version pending; then
+        handle_existing pending "$(body_id)"
+    fi
+    if latest_is_this_version all; then
+        handle_existing "$(body_mode)" "$(body_id)"
+    fi
+    fail "Freemius says ${VERSION} already exists but did not show it. In the Freemius dashboard (Plume Pro, Deployment) set ${VERSION} to Released, then run this again."
+}
+
 # ── 2. Is this version already there? ──────────────────────────────────────
 offset=0
 for (( page = 0; page < MAX_PAGES; page++ )); do
@@ -124,17 +170,7 @@ for (( page = 0; page < MAX_PAGES; page++ )); do
     # A tag counts as found even if Freemius left its release mode out.
     found="$(jq -c --arg v "$VERSION" '[.tags[] | select(.version == $v)] | if length == 0 then empty else {id: .[0].id, mode: (.[0].release_mode // "unknown")} end' "$WORK/body.json")"
     if [[ -n "$found" ]]; then
-        mode="$(jq -r '.mode' <<< "$found")"
-        found_id="$(jq -r '.id // empty' <<< "$found")"
-        if [[ "$mode" == "pending" && "$AUTO_RELEASE" == "true" ]]; then
-            echo "Version ${VERSION} is on Freemius but still pending (an earlier run stopped before releasing it). Releasing it."
-            release "$found_id"
-            summary "Version **${VERSION}** was already uploaded and pending. It is now **released**."
-            exit 0
-        fi
-        echo "::notice::Version ${VERSION} is already on Freemius (release mode: ${mode}). Nothing uploaded."
-        summary "Version **${VERSION}** is already on Freemius with release mode **${mode}**. Nothing was changed."
-        exit 0
+        handle_existing "$(jq -r '.mode' <<< "$found")" "$(jq -r '.id // empty' <<< "$found")"
     fi
 
     count="$(jq '.tags | length' "$WORK/body.json")"
@@ -149,7 +185,11 @@ fi
 # ── 3. Upload ──────────────────────────────────────────────────────────────
 echo "Uploading ${NAME} to Freemius product ${PRODUCT_ID}..."
 code="$(api -X POST -F "file=@${ZIP};type=application/zip" "${API}/products/${PRODUCT_ID}/tags.json")" || fail "could not reach Freemius."
-[[ "$code" == "200" ]] || fail "the upload failed with HTTP ${code}: $(explain)"
+if [[ "$code" == "400" && "$(jq -r '(.error // .) | .code // empty' "$WORK/body.json" 2> /dev/null)" == "duplicate_plugin_version" ]]; then
+    recover_from_duplicate
+fi
+# Freemius answers 201 for a created deployment, although its docs say 200.
+[[ "$code" == "200" || "$code" == "201" ]] || fail "the upload failed with HTTP ${code}: $(explain)"
 
 got_version="$(jq -r '.version // empty' "$WORK/body.json")"
 got_mode="$(jq -r '.release_mode // empty' "$WORK/body.json")"

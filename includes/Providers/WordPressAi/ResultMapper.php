@@ -91,7 +91,7 @@ final class ResultMapper {
 	 * provider plugin that ignores it, because the text is stored and displayed. Over the
 	 * limit fails rather than truncates, since a cut-off post would be saved as a draft.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const MAX_TEXT_BYTES = 1024 * 1024;
@@ -107,7 +107,7 @@ final class ResultMapper {
 	 * Anything unexpected while reading, such as `toText()` raising because there is no content
 	 * text, becomes a final `invalid_response` with a sentence Plume wrote.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return CompletionResponse
 	 * @throws ProviderException When the result carries no text, or too much.
@@ -125,7 +125,7 @@ final class ResultMapper {
 	/**
 	 * Read the text, model id and token counts off a text result.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return CompletionResponse
 	 * @throws ProviderException When the result is not recognised, carries no text, or too much.
@@ -163,7 +163,7 @@ final class ResultMapper {
 	 *
 	 * Missing or malformed usage is 0 and 0: a count must never fail text that was written and paid for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return array{0: int, 1: int} Prompt tokens and completion tokens.
 	 */

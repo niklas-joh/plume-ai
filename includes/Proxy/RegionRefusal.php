@@ -26,14 +26,14 @@ use Plume\Modules\Images\ProviderPrompt;
  * screen. The next successful managed call clears it, so a site that moves host recovers by
  * itself. It also expires after a day, and every new refusal renews it.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RegionRefusal {
 
 	/**
 	 * Error code, shared with the Worker's response `code` and the chat's no-retry list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const CODE = 'region_unsupported';
 
@@ -41,21 +41,21 @@ final class RegionRefusal {
 	 * Transient holding the Unix time of the latest refusal. Absent when there is none.
 	 * Removed by `uninstall.php`, which cannot load this class, so keep the literal there in step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const TRANSIENT = 'plume_region_unsupported';
 
 	/**
 	 * How long a refusal is remembered without a new one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const REMEMBER_FOR = DAY_IN_SECONDS;
 
 	/**
 	 * Record a refusal, or renew the last one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function flag(): void {
@@ -67,7 +67,7 @@ final class RegionRefusal {
 	 *
 	 * Reads before it writes, so the calls that succeed cost one transient read and nothing else.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function clear_if_flagged(): void {
@@ -79,7 +79,7 @@ final class RegionRefusal {
 	/**
 	 * Whether the latest managed call was refused because of the site's region.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function is_flagged(): bool {
@@ -92,7 +92,7 @@ final class RegionRefusal {
 	 *
 	 * The Connectors sentence is added only from WordPress 7.0, where that screen exists.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Translatable, user-facing message.
 	 */
 	public static function message(): string {
@@ -106,7 +106,7 @@ final class RegionRefusal {
 	/**
 	 * Where to add an own key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Admin URL of Plume's settings screen.
 	 */
 	public static function settings_url(): string {
@@ -116,7 +116,7 @@ final class RegionRefusal {
 	/**
 	 * Core's Connectors screen, or '' on a WordPress that has none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Admin URL, or ''.
 	 */
 	public static function connectors_url(): string {

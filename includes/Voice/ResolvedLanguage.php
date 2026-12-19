@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * clause for a language the owner typed or a plugin set per post, since that is a
  * choice rather than a default, and the unit tests assert which branch was taken.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ResolvedLanguage {
 
 	/**
 	 * Build the resolved language.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $locale   Locale the language came from, as resolved (`de_DE`), or a
 	 *                         filter's own value when that was not a locale at all.
 	 * @param string $language English language name for sources `filter` and `site`, the
@@ -49,7 +49,7 @@ final class ResolvedLanguage {
 	 * Falls back to naming the locale code, which keeps a sentence grammatical on a
 	 * locale the name map does not know.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string For example `German`, or `the language with the locale code ckb`.
 	 */
 	public function phrase(): string {
@@ -64,7 +64,7 @@ final class ResolvedLanguage {
 	 * On a locale the map does not know this is character for character the wording
 	 * the SEO alt text has shipped with, which is why the fallback is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string For example `Write in German.`
 	 */
 	public function instruction(): string {
@@ -82,7 +82,7 @@ final class ResolvedLanguage {
 	 * ckb` line would leak a code into the voice block for no benefit, and an empty
 	 * value skips the line exactly as a blank Voice field does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Language line value, or '' to leave the line out.
 	 */
 	public function voice_value(): string {
@@ -102,7 +102,7 @@ final class ResolvedLanguage {
 	 * destructive even on a site whose Voice names another language. The resolved
 	 * language is therefore only the tie-breaker.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Language line value, or '' to leave the line out.
 	 */
 	public function match_source_value(): string {

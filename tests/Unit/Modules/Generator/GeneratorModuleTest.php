@@ -410,6 +410,25 @@ class GeneratorModuleTest extends TestCase {
         self::assertFalse( $result['missed'] );
     }
 
+    public function test_build_prompt_keeps_the_text_the_generator_has_always_sent(): void {
+        $expected = "Write a complete blog post with the following specifications:\n\n"
+            . "Title: Winter\n"
+            . "Keywords to include: soil, frost\n"
+            . "Tone: warm\n"
+            . "Length: approximately 300–500 words\n\n"
+            . 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
+            . 'Return only the post body — no title, no preamble, no code fence around the post.';
+
+        self::assertSame( $expected, GeneratorModule::build_prompt( 'Winter', 'soil, frost', 'warm', 'short' ) );
+    }
+
+    public function test_build_prompt_leaves_out_empty_keywords_and_defaults_to_medium(): void {
+        $prompt = GeneratorModule::build_prompt( 'Winter', '', 'warm', 'unknown' );
+
+        self::assertStringNotContainsString( 'Keywords to include', $prompt );
+        self::assertStringContainsString( 'approximately 600–900 words', $prompt );
+    }
+
     /**
      * A German site gets a German draft without anyone setting a language (#1588).
      *

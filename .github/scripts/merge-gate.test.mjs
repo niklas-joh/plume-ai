@@ -529,6 +529,42 @@ test( 'the release summary prompt is a sensitive path', () => {
 	}
 } );
 
+test( 'a Plume Pro readme with a NEXT_VERSION entry also counts as pending notes', () => {
+	assert.equal(
+		hasPendingReleaseNotes(
+			'== Changelog ==\n\n= NEXT_VERSION =\n\n**New features**\n\n* x\n\n= 2.4.0 =\n'
+		),
+		true
+	);
+	assert.equal(
+		hasPendingReleaseNotes(
+			'== Changelog ==\n\n= 2.4.0 =\n\n**New features**\n'
+		),
+		false
+	);
+} );
+
+test( 'the release changelog scripts are sensitive paths, their tests are not', () => {
+	for ( const f of [
+		'bin/readme-changelog.mjs',
+		'bin/readme-changelog-pro.mjs',
+		'bin/pr-changelog.mjs',
+		'bin/changelog-targets.mjs',
+		'bin/check-changelog-target.mjs',
+		'bin/stamp-changelog-heading.mjs',
+	] ) {
+		const v = run( { files: [ f ] } );
+		assert.equal( v.state, 'failure', f );
+		assert.match( v.description, /T2 required/, f );
+	}
+	const v = run( { files: [ 'bin/changelog-targets.test.mjs' ] } );
+	assert.doesNotMatch( v.description, /T2 required/ );
+	const stampTest = run( {
+		files: [ 'bin/stamp-changelog-heading.test.mjs' ],
+	} );
+	assert.doesNotMatch( stampTest.description, /T2 required/ );
+} );
+
 test( 'an approved release summary is spotted by its NEXT_VERSION heading', () => {
 	assert.equal(
 		hasPendingReleaseNotes(

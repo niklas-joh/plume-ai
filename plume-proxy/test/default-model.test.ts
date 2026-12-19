@@ -133,7 +133,7 @@ describe( 'per-feature default model', () => {
 		} );
 	} );
 
-	it( 'never offers Sonnet 5.5 on a chat allow-list, which would let it take a forced tool choice', () => {
+	it( 'never offers Sonnet 5.5 on a chat allow-list, which would hand it tool calls without its thinking blocks', () => {
 		for ( const tiers of Object.values( DEFAULT_TIER_MODELS ) ) {
 			for ( const list of Object.values( tiers ) ) {
 				expect( list ).not.toContain( SONNET_5_5 );

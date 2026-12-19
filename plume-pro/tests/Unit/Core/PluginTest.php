@@ -16,6 +16,7 @@ use Plume\Pro\Core\Compat;
 use Plume\Pro\Core\Plugin;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\PrivacyPolicy;
+use Plume\Pro\Skills\PlanMyWeekSchedule;
 
 /**
  * Covers boot order and uninstall.
@@ -57,6 +58,31 @@ class PluginTest extends TestCase {
 		Plugin::boot();
 
 		$this->assertNotFalse( has_filter( Compat::LICENCE_ACCOUNT_URL_HOOK, [ Freemius::class, 'licence_page_url' ] ) );
+	}
+
+	/**
+	 * Deactivating Plume Pro must remove the weekly event whatever Plume AI is doing, so the hook is added by boot().
+	 */
+	public function test_boot_removes_the_weekly_event_when_plume_pro_is_deactivated(): void {
+		Functions\when( 'did_action' )->justReturn( 0 );
+
+		Plugin::boot();
+
+		$this->assertNotFalse( has_action( 'deactivate_' . PLUME_PRO_BASENAME, [ PlanMyWeekSchedule::class, 'disarm' ] ) );
+	}
+
+	public function test_plan_my_week_starts_with_the_other_features_once_plume_has_loaded(): void {
+		if ( ! Compat::check() ) {
+			$this->markTestSkipped( 'This copy of Plume AI is not compatible, so features never start.' );
+		}
+		if ( ! \Plume\Pro\Skills\Skills::plan_my_week_available() ) {
+			$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
+		}
+
+		Plugin::on_plume_loaded();
+
+		$this->assertNotFalse( has_action( PlanMyWeekSchedule::HOOK, [ PlanMyWeekSchedule::class, 'fire' ] ) );
+		$this->assertNotFalse( has_action( 'admin_menu', [ \Plume\Pro\Admin\PlanMyWeekPage::class, 'add_menu' ] ) );
 	}
 
 	public function test_boot_starts_at_once_when_plume_already_loaded(): void {

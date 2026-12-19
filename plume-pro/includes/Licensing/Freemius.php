@@ -125,7 +125,7 @@ final class Freemius {
 	 * screen where the key is entered; afterwards it is the Account page. Never empty while
 	 * the SDK runs, which is how Plume AI knows that Plume Pro is active.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $url The address another callback already gave, or ''. Returned unchanged when the SDK is not running.
 	 * @return string The licence page address, or '' while the SDK is not started.
 	 */
@@ -173,7 +173,7 @@ final class Freemius {
 	 * The SDK reads WP_FS__{slug}_SECRET_KEY when the settings carry no secret_key, so a
 	 * developer's PLUME_PRO_FS_SECRET_KEY still works without the settings array holding it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	private static function expose_secret_key(): void {

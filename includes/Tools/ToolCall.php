@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * ToolGate wrap their calls in as_user(); a callback then reads the values here. Outside
  * such a call, for example when another plugin runs an ability, the current user applies.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ToolCall {
 
@@ -35,7 +35,7 @@ final class ToolCall {
 	/**
 	 * Run a callable as a user, then restore whatever call was in progress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int               $user_id  WordPress user the call runs as.
 	 * @param callable          $callback What to run.
 	 * @param string            $surface  Plugin screen the chat turn came from, for usage statistics.
@@ -59,7 +59,7 @@ final class ToolCall {
 	/**
 	 * The user the call runs as: the one given to as_user(), otherwise the current user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public static function user_id(): int {
@@ -69,7 +69,7 @@ final class ToolCall {
 	/**
 	 * The chat surface of the call, or '' when there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public static function surface(): string {
@@ -79,7 +79,7 @@ final class ToolCall {
 	/**
 	 * The executor whose tool bodies run: the one given to as_user(), otherwise a default one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return ToolExecutor
 	 */
 	public static function executor(): ToolExecutor {
@@ -91,7 +91,7 @@ final class ToolCall {
 	 *
 	 * Used by ToolExecutor::run() to guard against direct calls that bypass the execute() flow.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{user_id: int, surface: string, executor: ToolExecutor|null}|null
 	 */
 	public static function current_context(): ?array {

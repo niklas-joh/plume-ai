@@ -26,7 +26,7 @@ final class TurnContext {
 	 * Resolve the turn once, then pass it around.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Carries the plan intent and the context post.
+	 * @since 2.5.0 Carries the plan intent and the context post.
 	 * @param int                                              $conv_id         Conversation ID.
 	 * @param int                                              $user_id         Current user.
 	 * @param int                                              $user_message_id Stored user message.

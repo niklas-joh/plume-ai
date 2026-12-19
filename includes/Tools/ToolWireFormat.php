@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * chat controller trims and what the managed proxy receives. A provider calls one
  * of these methods at the moment it sends, so no other code needs to know a wire shape.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ToolWireFormat {
 
@@ -30,7 +30,7 @@ final class ToolWireFormat {
 	 *
 	 * Plume's own chat and plan tools. The same four as ClaudeProvider::EAGER_INPUT_TOOLS.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	private const PRIORITY_TOOLS = [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ];
@@ -40,7 +40,7 @@ final class ToolWireFormat {
 	 *
 	 * An empty `properties` list becomes an empty object so it encodes as `{}`, never `[]`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string, mixed> $parameters Tool parameters: `properties` and `required`.
 	 * @return array<string, mixed>
 	 */
@@ -60,7 +60,7 @@ final class ToolWireFormat {
 	 * outside the subset, or one that would break Anthropic's per request limits, is sent as
 	 * before. The filter `plume_strict_tools` turns this off for every tool.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -90,7 +90,7 @@ final class ToolWireFormat {
 	 * Tools are taken in priority order, so a Pro or third party tool can never push a chat
 	 * tool out of strict mode when a limit is reached. The order of the sent list is unchanged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -101,7 +101,7 @@ final class ToolWireFormat {
 		 * On by default. Return false to send the tools as plain definitions, which is the
 		 * kill switch if a provider change makes strict schemas fail.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param bool $enabled Whether to send strict tool definitions.
 		 */
 		if ( true !== \apply_filters( 'plume_strict_tools', true ) ) {
@@ -137,7 +137,7 @@ final class ToolWireFormat {
 	/**
 	 * Format tools for the OpenAI API.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -162,7 +162,7 @@ final class ToolWireFormat {
 	 * is removed here, as the managed Worker does. Arguments are still checked against the full
 	 * schema before a tool runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -182,7 +182,7 @@ final class ToolWireFormat {
 	/**
 	 * A schema without `additionalProperties` at any depth.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int|string, mixed> $schema A schema or part of one.
 	 * @return array<int|string, mixed>
 	 */

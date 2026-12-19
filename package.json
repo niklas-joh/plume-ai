@@ -1,6 +1,6 @@
 {
   "name": "plume",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "scripts": {
     "prepare": "GIT_DIR=$(git rev-parse --git-dir 2>/dev/null) && mkdir -p \"$GIT_DIR/hooks\" && cp scripts/pre-commit \"$GIT_DIR/hooks/pre-commit\" && chmod +x \"$GIT_DIR/hooks/pre-commit\" && cp scripts/pre-push \"$GIT_DIR/hooks/pre-push\" && chmod +x \"$GIT_DIR/hooks/pre-push\" && for h in post-merge post-rewrite; do cp scripts/post-merge \"$GIT_DIR/hooks/$h\" && chmod +x \"$GIT_DIR/hooks/$h\"; done",
@@ -43,7 +43,7 @@
     "@semantic-release/release-notes-generator": "^14.0.0",
     "@wordpress/babel-preset-default": "^10.0.0",
     "@wordpress/element": ">=6.0.0",
-    "@wordpress/env": "^11.8.0",
+    "@wordpress/env": "^12.4.1",
     "@wordpress/eslint-plugin": "^26.0.0",
     "@wordpress/scripts": "^37.3.0",
     "@wordpress/stylelint-config": "^27.3.0",
@@ -54,6 +54,23 @@
     "jest-environment-jsdom": "^30.5.2",
     "prettier": "npm:wp-prettier@^3.0.3",
     "semantic-release": "^25.0.5"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "katex": "^0.19.1",
+    "smol-toml": "^1.9.1",
+    "markdownlint-cli": {
+      "js-yaml": "^5.6.0",
+      "minimatch": "^11.0.8"
+    },
+    "glob": "^14.0.6",
+    "qs": "^6.16.3",
+    "eslint": {
+      "minimatch": "^11.0.8"
+    },
+    "test-exclude": {
+      "minimatch": "^11.0.8"
+    }
   },
   "wp-scripts-config": {
     "webpack": "./webpack.config.js"

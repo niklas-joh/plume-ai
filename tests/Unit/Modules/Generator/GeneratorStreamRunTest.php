@@ -185,6 +185,42 @@ class GeneratorStreamRunTest extends TestCase {
 		$this->assertSame( 1, $this->finished );
 	}
 
+	public function test_the_saved_post_has_exactly_the_fields_the_generator_has_always_sent(): void {
+		$kses_calls = 0;
+		Functions\when( 'wp_kses_post' )->alias(
+			static function ( $html ) use ( &$kses_calls ) {
+				++$kses_calls;
+				return $html;
+			}
+		);
+
+		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello world' ] ) ), $this->run_object() );
+
+		$saved = $this->inserted[0];
+		ksort( $saved );
+		$this->assertSame( [ 'post_author', 'post_content', 'post_status', 'post_title', 'post_type' ], array_keys( $saved ), 'A draft sends no date.' );
+		$this->assertSame( 9, $saved['post_author'] );
+		$this->assertSame( 'draft', $saved['post_status'] );
+		$this->assertSame( 'post', $saved['post_type'], 'The Generator writes posts only.' );
+		$this->assertSame( 'Ten tips for better sleep', $saved['post_title'] );
+		$this->assertSame( 1, $kses_calls, 'The content is sanitised exactly once.' );
+	}
+
+	public function test_the_generator_saves_a_post_when_the_write_tools_setting_is_off(): void {
+		$asked = [];
+		Functions\when( 'get_option' )->alias(
+			static function ( $key, $default = false ) use ( &$asked ) {
+				$asked[] = $key;
+				return 'plume_enable_write_tools' === $key ? false : $default;
+			}
+		);
+
+		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello world' ] ) ), $this->run_object() );
+
+		$this->assertCount( 1, $this->inserted, 'The Generator is an explicit action and has never obeyed the chat write switch.' );
+		$this->assertNotContains( 'plume_enable_write_tools', $asked );
+	}
+
 	public function test_the_response_body_carries_the_same_sanitised_content_that_is_stored(): void {
 		Functions\when( 'wp_kses_post' )->alias( static fn( $html ) => str_replace( '<script>alert(1)</script>', '', $html ) );
 		GeneratorModule::stream_generate( $this->job( $this->provider( [ 'Hello <script>alert(1)</script>world' ] ) ), $this->run_object() );

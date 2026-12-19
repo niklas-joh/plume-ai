@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the post changed since it was made, and PostWriter then checks the write setting and
  * the user's capabilities for the post and its status.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PlanApplier {
 
@@ -34,7 +34,7 @@ final class PlanApplier {
 	/**
 	 * Inject the writer that creates and updates posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param PostWriter $post_writer Writer that checks capabilities and saves.
 	 */
 	public function __construct( private PostWriter $post_writer ) {}
@@ -42,7 +42,7 @@ final class PlanApplier {
 	/**
 	 * Apply a plan as a user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $plan    Stored plan, with any edits the user made already merged in.
 	 * @param int   $user_id WordPress user ID the change is made as.
 	 * @return array The writer's result ('post_id', 'edit_url', 'status'), or ['error' => string, 'code' => string] with one of the CODE_ constants.
@@ -80,7 +80,7 @@ final class PlanApplier {
 	 * not switched SEO changes off since the plan was made. The post's own content is not
 	 * touched, so a change to it since the plan was made is not a conflict.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $plan    Stored plan with the four SEO fields.
 	 * @param int   $user_id WordPress user ID the change is made as.
 	 * @return array ['post_id', 'status', 'updated', 'skipped'], or ['error' => string, 'code' => string].
@@ -137,7 +137,7 @@ final class PlanApplier {
 	 * wrote, for example) does not count. Plans staged before this check existed carry
 	 * no marker and are let through.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $plan Stored plan.
 	 * @return array|null ['error' => string, 'code' => string], or null when the plan may be applied.
 	 */

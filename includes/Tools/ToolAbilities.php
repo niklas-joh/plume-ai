@@ -44,7 +44,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Nothing here is exposed over REST (`show_in_rest` is false).
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ToolAbilities {
 
@@ -56,7 +56,7 @@ final class ToolAbilities {
 	 * links" nuance after this sentence. Mirrors VoiceInjector's system-prompt
 	 * guidance, see #919.
 	 *
-	 * @since NEXT_VERSION Moved from ToolRegistry.
+	 * @since 2.5.0 Moved from ToolRegistry.
 	 * @var string
 	 */
 	private const NO_LINKS_CONTENT_HINT = 'Do not add hyperlinks unless the user explicitly requested them.';
@@ -64,7 +64,7 @@ final class ToolAbilities {
 	/**
 	 * Namespace of every Plume ability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const NAMESPACE = 'plume';
@@ -74,7 +74,7 @@ final class ToolAbilities {
 	 *
 	 * Called while the plugin boots, before core first reads the registry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -85,7 +85,7 @@ final class ToolAbilities {
 	/**
 	 * Register the ability categories. Core needs a category to exist before an ability uses it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register_categories(): void {
@@ -97,7 +97,7 @@ final class ToolAbilities {
 	/**
 	 * Register every Plume ability.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -109,7 +109,7 @@ final class ToolAbilities {
 	/**
 	 * The ability name for a tool name: `get_recent_posts` becomes `plume/get-recent-posts`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $tool Tool name the model uses.
 	 * @return string
 	 */
@@ -120,7 +120,7 @@ final class ToolAbilities {
 	/**
 	 * The categories Plume's abilities belong to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string, array{label: string, description: string}>
 	 */
 	public static function categories(): array {
@@ -147,7 +147,7 @@ final class ToolAbilities {
 	/**
 	 * Every ability as the arguments core's `wp_register_ability()` takes, keyed by ability name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string, array<string, mixed>>
 	 */
 	public static function registrations(): array {
@@ -165,7 +165,7 @@ final class ToolAbilities {
 	 * from `required`: the model is asked for them, but a call without them still runs.
 	 * ToolRegistry puts them back for the model.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string, mixed> $definition One entry of definitions().
 	 * @return array<string, mixed>
 	 */
@@ -218,7 +218,7 @@ final class ToolAbilities {
 	 * tool off (write tools off, module off). Flags are passed in from the definition so this
 	 * check never rebuilds the registry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string      $capability Capability the tool needs.
 	 * @param bool        $writes     Whether the tool requires write-tools to be enabled.
 	 * @param string|null $module     Module slug the tool belongs to, or null for no module check.
@@ -247,7 +247,7 @@ final class ToolAbilities {
 	 * Both plan_post and plan_update share an identical items shape; only the outer
 	 * description differs. This helper avoids duplicating the items block in both tools.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $description Outer description for this tool's context.
 	 * @return array<string, mixed>
 	 */
@@ -280,7 +280,7 @@ final class ToolAbilities {
 	 * and `output` (the properties of the output schema, which lists only top-level keys and
 	 * requires none, so the `error` result every tool can return still fits).
 	 *
-	 * @since NEXT_VERSION Moved from ToolRegistry::register_tools().
+	 * @since 2.5.0 Moved from ToolRegistry::register_tools().
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function definitions(): array {

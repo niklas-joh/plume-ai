@@ -210,7 +210,7 @@ class GeminiProvider extends AbstractProvider {
 			// The request already carries the canonical list the Worker expects.
 			$options['tools'] = $request->tools;
 		}
-		return array_merge( $options, $this->proxy_tool_options( $request ) );
+		return $options;
 	}
 
 	/**
@@ -425,9 +425,6 @@ class GeminiProvider extends AbstractProvider {
 		}
 		if ( ! empty( $request->tools ) ) {
 			$body['tools'] = ToolWireFormat::gemini( $request->tools ); // The request carries the canonical list.
-			if ( $request->force_tool_use ) {
-				$body['tool_config'] = [ 'function_calling_config' => [ 'mode' => 'ANY' ] ];
-			}
 		}
 		return $body;
 	}

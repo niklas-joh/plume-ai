@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Erasing deletes the whole run with its proposals, even a proposal somebody else has not decided yet:
  * a privacy request wins over a pending suggestion, and the eraser says so.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RunPrivacy {
 
 	/**
 	 * Runs an exporter or eraser page handles.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	private const PER_PAGE = 50;
@@ -37,7 +37,7 @@ final class RunPrivacy {
 	/**
 	 * Hook the exporter and the eraser. Called while the plugin boots.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -48,7 +48,7 @@ final class RunPrivacy {
 	/**
 	 * Add the exporter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $exporters Registered exporters.
 	 * @return array<string,mixed>
 	 */
@@ -64,7 +64,7 @@ final class RunPrivacy {
 	/**
 	 * Add the eraser.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $erasers Registered erasers.
 	 * @return array<string,mixed>
 	 */
@@ -83,7 +83,7 @@ final class RunPrivacy {
 	 * Lists what a person would recognise (skill, status, dates, credits, the proposals' summaries),
 	 * not a run's saved state, which can hold other people's text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $email Email address.
 	 * @param int    $page  Page, from 1.
 	 * @return array{data: array<int,array<string,mixed>>, done: bool}
@@ -145,7 +145,7 @@ final class RunPrivacy {
 	 *
 	 * Always reads the first page, because what was erased on the last page is gone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $email Email address.
 	 * @param int    $page  Page, from 1 (unused: see above).
 	 * @return array{items_removed: bool, items_retained: bool, messages: string[], done: bool}
@@ -173,7 +173,7 @@ final class RunPrivacy {
 	/**
 	 * Ids of the runs that touch an address, one page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunStore $store  Run store.
 	 * @param string   $email  Email address.
 	 * @param int      $offset Rows to skip.
@@ -190,7 +190,7 @@ final class RunPrivacy {
 	/**
 	 * The id of the account that has an email address, or 0 when there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $email Email address.
 	 * @return int
 	 */

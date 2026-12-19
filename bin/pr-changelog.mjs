@@ -5,7 +5,7 @@
  * so the `Changelog:` lines that site owners read live in the PR description and
  * nowhere in git. Everything that needs them (the release summary and the
  * release's own readme.txt step) reads them through this one helper, and then
- * parses them with `parseChangelogLines` in `bin/readme-changelog.mjs`.
+ * routes them with `routeNotes` in `bin/readme-changelog.mjs`.
  *
  * How a commit is matched to its PR:
  *   1. The squash subject ends in "(#1234)": fetch that PR, and accept it only if
@@ -162,5 +162,47 @@ export function createPrLookup( {
 			merged.find( ( pr ) => pr.merge_commit_sha === sha ) ||
 			( merged.length === 1 ? merged[ 0 ] : null );
 		return hit ? shape( hit ) : null;
+	};
+}
+
+/** GitHub lists at most 3000 files for a PR, 100 a page; keep in step with FILE_CAP in changelog-targets.mjs. */
+const MAX_FILE_PAGES = 30;
+
+/**
+ * Builds a reader for the files a pull request changes. It is only needed to
+ * choose where an untagged `Changelog:` line goes (see bin/changelog-targets.mjs),
+ * so callers ask for it lazily; a tagged line never costs a call.
+ *
+ * @param {Object}   options
+ * @param {string}   options.repo  "owner/name".
+ * @param {Function} [options.api] `( path ) => json`, throws ApiError; defaults like createPrLookup().
+ * @return {( number: number ) => string[]} Paths a PR changes, a renamed file under both names. Asks
+ *         GitHub once per PR. Throws ApiError, and does not cache a failure.
+ */
+export function createPrFiles( {
+	repo,
+	api = ( path ) => ghApi( path, { token: process.env.PR_READ_TOKEN } ),
+} ) {
+	const byNumber = new Map();
+	return ( number ) => {
+		if ( ! byNumber.has( number ) ) {
+			const paths = [];
+			for ( let page = 1; page <= MAX_FILE_PAGES; page++ ) {
+				const files = api(
+					`repos/${ repo }/pulls/${ number }/files?per_page=100&page=${ page }`
+				);
+				for ( const file of files ) {
+					paths.push( file.filename );
+					if ( file.previous_filename ) {
+						paths.push( file.previous_filename );
+					}
+				}
+				if ( files.length < 100 ) {
+					break;
+				}
+			}
+			byNumber.set( number, paths );
+		}
+		return byNumber.get( number );
 	};
 }

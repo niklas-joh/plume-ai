@@ -35,7 +35,7 @@ class VoiceInjector {
 	 * Build a system prompt combining voice preferences and a feature-specific instruction.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Accepts $post_id and $surface, and fills the language from the
+	 * @since 2.5.0 Accepts $post_id and $surface, and fills the language from the
 	 *                     site locale when nobody has chosen one.
 	 * @param string $feature_instruction Optional feature-specific instruction appended after the voice rules.
 	 * @param int    $user_id             User ID whose meta overrides site-level values; 0 means no user override.

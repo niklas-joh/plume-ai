@@ -10,6 +10,10 @@ name: Release summary
 # Two jobs on purpose. The first lets a model read untrusted commit text and has
 # no token that can write; the second holds the write token and never runs
 # anything the model could have changed.
+#
+# Two drafts: readme.txt (Plume AI) and plume-pro/readme.txt (Plume Pro). Each has its
+# own input file, its own draft file, and goes through the same checks. A week with
+# notes for only one of them drafts only that one.
 
 on:
   schedule:
@@ -43,15 +47,16 @@ jobs:
       run: ${{ steps.input.outputs.run }}
       open: ${{ steps.input.outputs.open }}
       draft: ${{ steps.encode.outputs.draft }}
+      draft_pro: ${{ steps.encode.outputs.draft_pro }}
       gaps: ${{ steps.input.outputs.gaps }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0          # full history and tags, to find what changed since the last release
           persist-credentials: false
 
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -73,16 +78,40 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          export GAPS_FILE="$RUNNER_TEMP/gaps.txt"
-          node bin/readme-changelog-draft.mjs input > release-summary-input.md
-          if [[ ! -s release-summary-input.md ]]; then
+          # Plume AI notes (readme.txt). Each input gets its own gaps file.
+          GAPS_FILE="$RUNNER_TEMP/gaps-free.txt" node bin/readme-changelog-draft.mjs input > release-summary-input.md
+          # Plume Pro notes (plume-pro/readme.txt). Skipped while that readme already holds
+          # a NEXT_VERSION entry: the release leaves it alone, so a draft would never ship.
+          if grep -qE '^= NEXT_VERSION =[[:space:]]*$' plume-pro/readme.txt; then
+            echo "::notice::plume-pro/readme.txt already has a summary entry; no Plume Pro notes are drafted."
+          else
+            # A failed Plume Pro read must not lose a good Plume AI draft: skip Pro, say so.
+            GAPS_FILE="$RUNNER_TEMP/gaps-pro.txt" node bin/readme-changelog-draft.mjs input --pro > release-summary-input-pro.md || {
+              echo "::warning::The Plume Pro notes could not be read, so only Plume AI is drafted. Run Release summary again to add them."
+              rm -f release-summary-input-pro.md "$RUNNER_TEMP/gaps-pro.txt"
+            }
+          fi
+          # An empty input means nothing to write for that readme; remove it so the model never sees it.
+          free=false
+          pro=false
+          if [[ -s release-summary-input.md ]]; then free=true; else rm -f release-summary-input.md; fi
+          if [[ -s release-summary-input-pro.md ]]; then pro=true; else rm -f release-summary-input-pro.md; fi
+          if [[ "$free" != "true" && "$pro" != "true" ]]; then
             echo "::notice::Nothing user-facing since the last release; no summary needed."
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
-          # Numbers of PRs with no Changelog line, for the review PR to name. Numbers only.
-          if [[ -s "$GAPS_FILE" ]]; then echo "gaps=$(cat "$GAPS_FILE")" >> "$GITHUB_OUTPUT"; fi
+          echo "free=${free}" >> "$GITHUB_OUTPUT"
+          echo "pro=${pro}" >> "$GITHUB_OUTPUT"
+          # Numbers of PRs with no Changelog line, for the review PR to name, from both inputs.
+          # Digits only, one per line before they are joined, so nothing written in a PR can pass.
+          gaps=$(
+            for f in "$RUNNER_TEMP/gaps-free.txt" "$RUNNER_TEMP/gaps-pro.txt"; do
+              if [[ -s "$f" ]]; then cat "$f"; echo; fi
+            done | tr -s ' \n' '\n' | grep -E '^[0-9]+$' | sort -un | paste -sd' ' || true
+          )
+          if [[ -n "$gaps" ]]; then echo "gaps=${gaps}" >> "$GITHUB_OUTPUT"; fi
           echo "open=${open}" >> "$GITHUB_OUTPUT"
 
       - name: Write the summary
@@ -101,17 +130,25 @@ jobs:
         if: steps.input.outputs.run == 'true'
         env:
           TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          HAS_FREE: ${{ steps.input.outputs.free }}
+          HAS_PRO: ${{ steps.input.outputs.pro }}
         run: |
           set -euo pipefail
-          test -s release-summary-draft.md   # the model must have written its draft
-          test "$(wc -c < release-summary-draft.md)" -le 65536   # keeps the hand-over small
-          # The model shared a process with this token and with untrusted text, so
-          # refuse a draft that carries it.
-          if grep -qF -- "$TOKEN" release-summary-draft.md; then
-            echo "::error::The draft contains a secret; refusing it."
-            exit 1
-          fi
-          echo "draft=$(base64 -w0 release-summary-draft.md)" >> "$GITHUB_OUTPUT"
+          # Only a draft whose input the script wrote is passed on, whatever else the model left behind.
+          pass_on() {
+            local file="$1" name="$2"
+            test -s "$file"   # the model must have written its draft
+            test "$(wc -c < "$file")" -le 65536   # keeps the hand-over small
+            # The model shared a process with this token and with untrusted text, so
+            # refuse a draft that carries it.
+            if grep -qF -- "$TOKEN" "$file"; then
+              echo "::error::The draft contains a secret; refusing it."
+              exit 1
+            fi
+            echo "${name}=$(base64 -w0 "$file")" >> "$GITHUB_OUTPUT"
+          }
+          if [[ "$HAS_FREE" == "true" ]]; then pass_on release-summary-draft.md draft; fi
+          if [[ "$HAS_PRO" == "true" ]]; then pass_on release-summary-draft-pro.md draft_pro; fi
 
   open-pr:
     name: Open or update the review PR
@@ -126,22 +163,30 @@ jobs:
     steps:
       # A fresh checkout of main: nothing from the job above is reused, only the
       # draft text, which apply checks before it goes anywhere near readme.txt.
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
 
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
-      - name: Check the draft and add it to readme.txt
+      - name: Check the drafts and add them to the readme files
         env:
           DRAFT: ${{ needs.draft.outputs.draft }}
+          DRAFT_PRO: ${{ needs.draft.outputs.draft_pro }}
         run: |
           set -euo pipefail
-          printf '%s' "$DRAFT" | base64 -d > "$RUNNER_TEMP/draft.md"
-          node bin/readme-changelog-draft.mjs apply "$RUNNER_TEMP/draft.md" readme.txt
+          # Each draft that exists is checked and applied on its own; the other readme is left alone.
+          if [[ -n "$DRAFT" ]]; then
+            printf '%s' "$DRAFT" | base64 -d > "$RUNNER_TEMP/draft.md"
+            node bin/readme-changelog-draft.mjs apply "$RUNNER_TEMP/draft.md" readme.txt
+          fi
+          if [[ -n "$DRAFT_PRO" ]]; then
+            printf '%s' "$DRAFT_PRO" | base64 -d > "$RUNNER_TEMP/draft-pro.md"
+            node bin/readme-changelog-draft.mjs apply --pro "$RUNNER_TEMP/draft-pro.md" plume-pro/readme.txt
+          fi
 
       - name: Push the branch and open the PR
         env:
@@ -153,7 +198,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
-          git add readme.txt
+          git add readme.txt plume-pro/readme.txt
+          # A Plume Pro readme that gained a summary entry meanwhile is left as it is,
+          # so there can be nothing to commit; that is not a failure.
+          if git diff --cached --quiet; then
+            echo "::notice::The drafts changed no readme file; nothing to review."
+            exit 0
+          fi
           git commit -m "docs(release): draft the release summary"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
 
@@ -170,11 +221,12 @@ jobs:
           body=$(cat <<'EOF'
           ⚠️ Held for the owner: approve the release summary.
 
-          This is the text for the next release on the plugin page, drafted by AI from the merged `Changelog:` lines.
-          Only `readme.txt` changes. The release renames `= NEXT_VERSION =` to the real version and fills in the release date.
+          This is the text for the next release on the plugin pages, drafted by AI from the merged `Changelog:` lines.
+          Only the readme files change: `readme.txt` for Plume AI and, when it has notes, `plume-pro/readme.txt` for Plume Pro.
+          The release renames each `= NEXT_VERSION =` to the real version and fills in the release date.
 
           - **Approve:** merge this PR, then run the Release workflow (or wait for the Friday run).
-          - **Ask for changes:** edit `readme.txt` on this branch, or comment `@claude` with what to change.
+          - **Ask for changes:** edit the readme files on this branch, or comment `@claude` with what to change.
           - **Start again:** run the Release summary workflow with "redraft" ticked.
           - While this PR is open, PRs that ship in a release wait in the Merge Gate and the Release workflow does nothing.
             Close this PR or remove the `release-pending` label to lift the hold.

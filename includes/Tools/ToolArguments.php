@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Normalisers for tool arguments whose wire shape differs from the shape Plume stores.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ToolArguments {
 
@@ -31,7 +31,7 @@ final class ToolArguments {
 	 * own keys happen to be "key" and "value" stays a map. A map keeps only its text and
 	 * number values.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param mixed $raw The `meta_fields` argument.
 	 * @return array<int|string, mixed> A map. Empty when nothing usable was sent. Values are not sanitised here.
 	 */

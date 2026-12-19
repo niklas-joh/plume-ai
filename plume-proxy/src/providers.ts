@@ -306,9 +306,9 @@ export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
 /**
  * Claude Sonnet 5.5: the current Sonnet, answering the Generator.
  *
- * It answers a forced tool choice with a 400, so it never serves a request that
- * carries tools: keep this id out of DEFAULT_TOOL_CHOICE_MODELS, out of any KV
- * `tool_choice_models` list and out of every chat allow-list.
+ * It expects its thinking blocks back between tool calls, which this Worker
+ * does not keep, so it never serves a request that carries tools: keep this id
+ * out of every chat allow-list.
  *
  * @since NEXT_VERSION
  */
@@ -362,6 +362,44 @@ const NON_CHAT_THINKING: Readonly< Record< string, { type: string } > > = {
 };
 
 /**
+ * The Messages API parameters for one Claude call: the body of a direct request
+ * and the `params` of a batch request, so the two can never drift. Never sets
+ * `stream` unless asked, which a batch must not.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest} body          Proxy request (possibly substituted).
+ * @param {string}       resolvedModel Served model id.
+ * @param {number}       maxTokens     Clamped max tokens.
+ * @param {boolean}      [stream]      Whether the request streams.
+ * @return {Record<string, unknown>} Request parameters.
+ */
+export function buildClaudeParams(
+	body: ProxyRequest,
+	resolvedModel: string,
+	maxTokens: number,
+	stream = false
+): Record< string, unknown > {
+	const claudeBody: Record< string, unknown > = {
+		model: resolvedModel,
+		max_tokens: maxTokens,
+		messages: body.messages,
+	};
+	if ( body.system ) {
+		claudeBody.system = body.system;
+	}
+	if ( body.feature !== 'chat' && NON_CHAT_THINKING[ resolvedModel ] ) {
+		claudeBody.thinking = { ...NON_CHAT_THINKING[ resolvedModel ] };
+	}
+	if ( body.tools && body.tools.length > 0 ) {
+		claudeBody.tools = toClaudeTools( body.tools, stream );
+	}
+	if ( stream ) {
+		claudeBody.stream = true;
+	}
+	return claudeBody;
+}
+
+/**
  * Build the Anthropic Messages API request.
  *
  * @since NEXT_VERSION
@@ -379,27 +417,12 @@ export function buildClaudeRequest(
 	env: Env,
 	opts: BuildOptions = {}
 ): UpstreamRequest {
-	const stream = opts.stream === true;
-	const claudeBody: Record< string, unknown > = {
-		model: resolvedModel,
-		max_tokens: maxTokens,
-		messages: body.messages,
-	};
-	if ( body.system ) {
-		claudeBody.system = body.system;
-	}
-	if ( body.feature !== 'chat' && NON_CHAT_THINKING[ resolvedModel ] ) {
-		claudeBody.thinking = { ...NON_CHAT_THINKING[ resolvedModel ] };
-	}
-	if ( body.tools && body.tools.length > 0 ) {
-		claudeBody.tools = toClaudeTools( body.tools, stream );
-		if ( body.tool_choice === 'any' ) {
-			claudeBody.tool_choice = { type: 'any' };
-		}
-	}
-	if ( stream ) {
-		claudeBody.stream = true;
-	}
+	const claudeBody = buildClaudeParams(
+		body,
+		resolvedModel,
+		maxTokens,
+		opts.stream === true
+	);
 	return {
 		url: 'https://api.anthropic.com/v1/messages',
 		init: {
@@ -584,9 +607,6 @@ export function buildOpenAIRequest(
 	};
 	if ( body.tools && body.tools.length > 0 ) {
 		openaiBody.tools = toOpenAITools( body.tools );
-		if ( body.tool_choice === 'any' ) {
-			openaiBody.tool_choice = 'required';
-		}
 	}
 	if ( opts.stream === true ) {
 		openaiBody.stream = true;
@@ -728,11 +748,6 @@ export function buildGeminiRequest(
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		geminiBody.tools = toGeminiTools( body.tools );
-		if ( body.tool_choice === 'any' ) {
-			geminiBody.toolConfig = {
-				functionCallingConfig: { mode: 'ANY' },
-			};
-		}
 	}
 	const base = `https://generativelanguage.googleapis.com/v1beta/models/${ resolvedModel }`;
 	const url =

@@ -37,7 +37,7 @@ class ToolRegistry {
 	 * other software use. Chat edits carry the post body in `plan_update`, so offering
 	 * a second way to write the same body would only invite two calls.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const NOT_OFFERED_IN_CHAT = [ 'submit_post_content' ];
@@ -61,7 +61,7 @@ class ToolRegistry {
 	/**
 	 * Reason code: the site's permission list says the assistant may never do what the tool does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const UNAVAILABLE_PERMISSION_NEVER = 'permission_never';
@@ -83,7 +83,7 @@ class ToolRegistry {
 	 * discard a plan that is otherwise complete. The abilities do not require these, and
 	 * the schema the model reads still lists them as required.
 	 *
-	 * @since NEXT_VERSION Moved from ToolGate.
+	 * @since 2.5.0 Moved from ToolGate.
 	 * @var string[]
 	 */
 	public const ADVISORY_ARGUMENTS = [ 'analysis' ];
@@ -109,7 +109,7 @@ class ToolRegistry {
 	 * that other plugins register without it are left alone.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Reads the abilities instead of holding the definitions itself.
+	 * @since 2.5.0 Reads the abilities instead of holding the definitions itself.
 	 */
 	public function __construct() {
 		$this->load_abilities();
@@ -128,8 +128,8 @@ class ToolRegistry {
 	 * and module tools (TOOL_MODULES) when their module is disabled. Tools in
 	 * NOT_OFFERED_IN_CHAT are never offered, though they stay registered and runnable.
 	 *
-	 * @since NEXT_VERSION Replaces get_for_provider(); one shape for every provider.
-	 * @since NEXT_VERSION Leaves out NOT_OFFERED_IN_CHAT.
+	 * @since 2.5.0 Replaces get_for_provider(); one shape for every provider.
+	 * @since 2.5.0 Leaves out NOT_OFFERED_IN_CHAT.
 	 * @return array<int, array<string, mixed>>
 	 */
 	public function get_available(): array {
@@ -166,7 +166,7 @@ class ToolRegistry {
 	/**
 	 * The ability that runs a tool.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $name Tool name as sent by the AI provider.
 	 * @return \WP_Ability|null Null when no such tool is registered.
 	 */
@@ -177,7 +177,7 @@ class ToolRegistry {
 	/**
 	 * Whether a tool exists and the site allows it now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $name Tool name.
 	 * @return bool
 	 */
@@ -263,7 +263,7 @@ class ToolRegistry {
 	/**
 	 * Build the tool definitions from the registered abilities.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	private function load_abilities(): void {

@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * are passed in, and the time of the next step comes from an injectable lookup so tests need no
  * Action Scheduler.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RunPresenter {
 
 	/**
 	 * Most applied changes listed under one run. The rest is reported as a count.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const MAX_LINKS = 5;
@@ -37,21 +37,21 @@ final class RunPresenter {
 	/**
 	 * Most characters for a skill label or owner display name shown in the list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_LABEL_CHARS = 60;
 
 	/**
 	 * Most characters for a run summary shown in the list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_RUN_SUMMARY_CHARS = 240;
 
 	/**
 	 * Most characters for an applied-proposal summary shown as a link label.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MAX_LINK_SUMMARY_CHARS = 120;
 
@@ -65,7 +65,7 @@ final class RunPresenter {
 	/**
 	 * Build the presenter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param callable|null $next_time Receives a run id and returns what as_next_scheduled_action() returns for its
 	 *                                 step: a Unix time, true for a step that is due or in progress, or false. Default: Action Scheduler.
 	 */
@@ -76,7 +76,7 @@ final class RunPresenter {
 	/**
 	 * Whether Action Scheduler can say when a step will run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function queue_available(): bool {
@@ -90,7 +90,7 @@ final class RunPresenter {
 	 *
 	 * It is asked only when the store is ready: with a function name given, an unready store would raise a notice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @return int|bool A Unix time for a step waiting for a later time, true for one that is due or in progress, false for none.
 	 */
@@ -104,7 +104,7 @@ final class RunPresenter {
 	/**
 	 * One run as the screen reads it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed>            $row      A row of RunStore::runs_for_activity().
 	 * @param string                         $view     upcoming, running or history.
 	 * @param int                            $viewer   The person looking at it.
@@ -154,7 +154,7 @@ final class RunPresenter {
 	 * running) is due now with no time. `false`, a missing function or a store that is not ready give no time:
 	 * the screen says the time is not available.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @return array{at: string, due: bool}
 	 */
@@ -177,7 +177,7 @@ final class RunPresenter {
 	 *
 	 * The wording is neutral ("approved", not "you approved"), because an administrator also sees other people's runs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string            $status A status of RunStore::RUN_ENDED.
 	 * @param array<string,int> $counts Proposals by status.
 	 * @return string
@@ -229,7 +229,7 @@ final class RunPresenter {
 	/**
 	 * What the run itself went wrong with, then at most two reasons proposals failed, without repeats.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $row   The run.
 	 * @param array<string,mixed> $tally Its proposal tally.
 	 * @return array<int,array{code: string, message: string, next: string}>
@@ -258,7 +258,7 @@ final class RunPresenter {
 	/**
 	 * The applied changes of a run, each with a link to its post when this viewer may open it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<int,array<string,mixed>> $applied Applied proposals of one run.
 	 * @param int                            $viewer  The person looking.
 	 * @return array<int,array{proposalId: int, summary: string, url: string}>
@@ -284,7 +284,7 @@ final class RunPresenter {
 	/**
 	 * The name of the person a run acts as, when it is not the viewer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $owner  The run's user.
 	 * @param int $viewer The person looking.
 	 * @return string
@@ -300,7 +300,7 @@ final class RunPresenter {
 	/**
 	 * When a run started. A run claimed before the column was written falls back to when it was created.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $row The run.
 	 * @return string ISO 8601, or '' for a run that has not taken a step.
 	 */
@@ -314,7 +314,7 @@ final class RunPresenter {
 	/**
 	 * Plain text, cut to a length. Tags go, so nothing stored can reach the page as markup.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text  Text.
 	 * @param int    $limit Most characters.
 	 * @return string
@@ -326,7 +326,7 @@ final class RunPresenter {
 	/**
 	 * A stored UTC time as an ISO 8601 string the browser can read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $utc Time as the tables store it, or ''.
 	 * @return string
 	 */

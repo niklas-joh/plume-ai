@@ -23,28 +23,28 @@ use Plume\Rest\SseEmitter;
  * the flag, so the run finishes, the post is saved and the credits are charged, as on
  * the JSON path (see SseEmitter).
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class GeneratorStreamRun {
 
 	/**
 	 * Minimum seconds between two reads of the Stop flag.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const STOP_POLL_S = 0.5;
 
 	/**
 	 * Run status of a generation that finished.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const COMPLETE = 'complete';
 
 	/**
 	 * Run status of a generation that Stop cut short.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const STOPPED = 'stopped';
 
@@ -79,7 +79,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Constructor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param SseEmitter    $emitter    Writes the events.
 	 * @param string        $run_id     Run ID (UUID v4).
 	 * @param callable|null $clock      Returns the current time in seconds; defaults to microtime( true ).
@@ -99,7 +99,7 @@ final class GeneratorStreamRun {
 	/**
 	 * The run ID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public function run_id(): string {
@@ -111,7 +111,7 @@ final class GeneratorStreamRun {
 	 *
 	 * The owner is recorded first, so a Stop sent as soon as `run.open` arrives finds it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id Owner of the run.
 	 * @return bool False when headers are already out, so no stream is possible and the
 	 *              caller answers in JSON.
@@ -134,7 +134,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Send a piece of the draft.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $delta New Markdown.
 	 * @return void
 	 */
@@ -154,7 +154,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Whether the user pressed Stop; reads the flag at most every STOP_POLL_S.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public function should_stop(): bool {
@@ -173,7 +173,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Send a heartbeat (throttled by the emitter).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public function tick(): void {
@@ -183,7 +183,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Send done, then end the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string, mixed> $body       The JSON body of the generate route.
 	 * @param string               $run_status COMPLETE or STOPPED. Sent as `run_status`, because
 	 *                                         the body's own `status` is the post status.
@@ -197,7 +197,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Send error, then end the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $code        Error code.
 	 * @param string $message     Error message.
 	 * @param int    $http_status Status the JSON path would have returned.
@@ -218,7 +218,7 @@ final class GeneratorStreamRun {
 	/**
 	 * Forget the run, then end the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	private function finish(): void {

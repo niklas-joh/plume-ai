@@ -1,5 +1,6 @@
 // src/types.ts
 
+import type { LicenceReconcileQueue } from './freemius/reconcileQueue';
 import type { RegistrationQuota } from './registrationQuota';
 import type { UsageCounter } from './usageCounter';
 
@@ -70,6 +71,13 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	REGISTRATION_QUOTA?: DurableObjectNamespace< RegistrationQuota >;
+	/**
+	 * Durable Object namespace holding, per Freemius licence, the sites still to re-check after an
+	 * event. Optional: an absent binding keeps the old cut at MAX_INSTALLS_PER_EVENT.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	LICENCE_RECONCILE?: DurableObjectNamespace< LicenceReconcileQueue >;
 	/**
 	 * Secret that signs registration challenges and keys the quota's IP hashes.
 	 * Missing or shorter than 32 characters: both registration endpoints answer 503.
@@ -273,15 +281,6 @@ export interface ProxyRequest {
 	stream?: boolean;
 	/** Background lane only: opaque id of the run this call belongs to. */
 	run_id?: unknown;
-	/**
-	 * Ask the model to call one of the offered tools instead of answering in
-	 * plain text. Only exactly `'any'` counts, and only when the KV switch and
-	 * the model allow-list in `config:models` agree (see prepareChat()); anything
-	 * else is dropped before the request leaves the Worker.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	tool_choice?: 'any';
 }
 
 /**
@@ -342,14 +341,6 @@ export interface ModelConfig {
 	 */
 	enabled_providers?: string[];
 	/**
-	 * Kill switch for forced tool choice on the managed route. On by default:
-	 * absent or exactly `true` leaves it on, and any other value (`false`
-	 * included) turns it off.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	force_tool_choice?: boolean;
-	/**
 	 * Kill switch for strict tool definitions on the managed Claude route. On by
 	 * default: absent or exactly `true` leaves it on, and any other value
 	 * (`false` included) turns it off.
@@ -357,13 +348,6 @@ export interface ModelConfig {
 	 * @since NEXT_VERSION
 	 */
 	strict_tools?: boolean;
-	/**
-	 * Models allowed to receive a forced tool choice. Absent or not an array
-	 * gives the compiled default (DEFAULT_TOOL_CHOICE_MODELS in index.ts).
-	 *
-	 * @since NEXT_VERSION
-	 */
-	tool_choice_models?: string[];
 }
 
 /**
@@ -377,12 +361,8 @@ export interface ResolvedModelConfig {
 	tokenWeights: Record< string, number >;
 	/** Sanitised enabled providers, in canonical order; always contains Claude. */
 	enabledProviders: Provider[];
-	/** Whether forced tool choice may be sent upstream at all; on unless KV turns it off. */
-	forceToolChoice: boolean;
 	/** Whether Claude tool definitions are sent with `strict: true`; on unless KV turns it off. */
 	strictTools: boolean;
-	/** Models that may receive a forced tool choice when the switch is on. */
-	toolChoiceModels: string[];
 }
 
 /**

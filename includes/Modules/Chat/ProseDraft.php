@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Inline HTML is removed with a regular expression rather than PHP's tag stripper, which the
  * coding standard would replace with a WordPress function.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ProseDraft {
 
@@ -29,7 +29,7 @@ final class ProseDraft {
 	 * Provisional: to be set from the figures the baseline run in
 	 * /mnt/project-files/wave-plans/tool-call-reliability/baseline-run.md produces, never from a guess.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MIN_WORDS_WITH_HEADING = 40;
 
@@ -39,7 +39,7 @@ final class ProseDraft {
 	 * Provisional: to be set from the figures the baseline run in
 	 * /mnt/project-files/wave-plans/tool-call-reliability/baseline-run.md produces, never from a guess.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MIN_WORDS_LONG = 150;
 
@@ -49,28 +49,28 @@ final class ProseDraft {
 	 * Provisional: to be set from the figures the baseline run in
 	 * /mnt/project-files/wave-plans/tool-call-reliability/baseline-run.md produces, never from a guess.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const MIN_PARAGRAPHS = 3;
 
 	/**
 	 * Longest lead-in or trailing question that is dropped, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const FRAME_MAX = 200;
 
 	/**
 	 * Longest line that can serve as a title, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const TITLE_LINE_MAX = 100;
 
 	/**
 	 * Longest title cut from a first sentence, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const TITLE_CUT = 60;
 
@@ -81,7 +81,7 @@ final class ProseDraft {
 	 * Length alone never qualifies. A malformed (invalid UTF-8) reply counts as zero words,
 	 * so nothing is staged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text The reply text.
 	 * @return bool
 	 */
@@ -107,7 +107,7 @@ final class ProseDraft {
 	 * title from a Markdown heading, else from a short first line, else from the first sentence.
 	 * The caller sanitises the title. The body stays Markdown.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text The reply text.
 	 * @return array{title: string, body: string}
 	 */
@@ -165,7 +165,7 @@ final class ProseDraft {
 	/**
 	 * Count the words of a text: tokens that hold at least one letter or digit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text Text with inline HTML already removed.
 	 * @return int
 	 */
@@ -186,7 +186,7 @@ final class ProseDraft {
 	/**
 	 * Count blank line separated blocks that hold at least one word.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text Text with inline HTML already removed.
 	 * @return int
 	 */
@@ -203,7 +203,7 @@ final class ProseDraft {
 	/**
 	 * Split a text into blocks separated by a blank line.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text Text to split.
 	 * @return string[]
 	 */
@@ -223,7 +223,7 @@ final class ProseDraft {
 	/**
 	 * Whether a block is a short introduction such as "Here is your post:".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $block One block.
 	 * @return bool
 	 */
@@ -234,7 +234,7 @@ final class ProseDraft {
 	/**
 	 * Whether a block is a short closing question such as "Would you like me to adjust the tone?".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $block One block.
 	 * @return bool
 	 */
@@ -245,7 +245,7 @@ final class ProseDraft {
 	/**
 	 * Whether a line is short and unfinished enough to be a title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $line A trimmed line.
 	 * @return bool
 	 */
@@ -257,7 +257,7 @@ final class ProseDraft {
 	/**
 	 * Rebuild the body without one line.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string[] $lines Every line of the body.
 	 * @param int      $index Line to remove.
 	 * @return string

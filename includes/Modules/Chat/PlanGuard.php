@@ -25,77 +25,77 @@ if ( ! defined( 'ABSPATH' ) ) {
  * "Could this intro be tighter?"; the review chip prompt with no post attached; every
  * non English phrasing; and "Write a post about images", because the image exclusion wins.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class PlanGuard {
 
 	/**
 	 * How many characters of the message are scanned, so a pasted post body is never read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const SCAN_LENGTH = 300;
 
 	/**
 	 * Words that open a question, which is never a request to change something.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const EXCLUDE_START = '/^(?:how|what|why|which|when|where|who|is|are|does|do|did|should|would)\b/iu';
 
 	/**
 	 * Phrases and topics that mean the user is asking for information or another feature.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const EXCLUDE_ANYWHERE = '/\b(?:explain|tell me|walk me through|what is|what are|how (?:do|to|can|should|would)|why (?:is|does|do)|seo|meta description|featured image|images?|alt text|summar(?:ise|ize))\b/iu';
 
 	/**
 	 * Verbs that ask for a change to existing text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const UPDATE_VERB = '/\b(?:edit|update|revise|rewrite|rework|rename|improve|improvements?|polish|proofread|tighten|shorten|lengthen|expand|rephrase|reword|simplify|fix|tidy)\b/iu';
 
 	/**
 	 * "Make it better" style requests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const UPDATE_MAKE = '/\bmake\b.{0,30}?\b(?:better|clearer|shorter|longer|punchier|more concise)\b/iu';
 
 	/**
 	 * Nouns that say the text being changed is a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const UPDATE_SUBJECT = '/\b(?:post|page|article|draft|intro|introduction|conclusion|paragraph|headline|title)\b/iu';
 
 	/**
 	 * A negation that turns an update verb into "do not".
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const NEGATION = '/\b(?:don\'t|don’t|do not|no need to|without)\b/iu';
 
 	/**
 	 * "Write a new post" style requests. Capture 1 is the noun.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const CREATE = '/\b(?:write|draft|compose|create|generate)\b[^\n]{0,40}?\b(?:a|an|new|another)\b(?:\W+\w+){0,3}?\W+(post|article|page)\b/iu';
 
 	/**
 	 * Words before a claim that make the sentence a promise or a condition, not a claim.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const LEAD_IN = '/(?:\b(?:once|when|after|if|until|as soon as|will|should|can|whenever)\b|[\'’]ll\b)/iu';
 
 	/**
 	 * Claims that are always eligible. Each needs a completion or awaiting construction.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const CLAIMS_TIER_ONE = [
 		'/(?:awaiting|waiting).{0,60}review (?:panel|drawer)/iu',
@@ -112,7 +112,7 @@ final class PlanGuard {
 	/**
 	 * Claims that count only when the user's message asked for a plan.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const CLAIMS_TIER_TWO = [
 		'/awaiting (?:your )?review/iu',
@@ -121,7 +121,7 @@ final class PlanGuard {
 	/**
 	 * Splits a reply into sentences and keeps the separators.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	private const SENTENCE_SPLIT = '/((?<=[.!?])\s+|\n+)/u';
 
@@ -130,7 +130,7 @@ final class PlanGuard {
 	 *
 	 * Reads only the first 300 characters, so a pasted post body is never mistaken for a request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $message         The user's latest message.
 	 * @param int    $context_post_id Post the chat is attached to, or 0.
 	 * @return string 'update', 'create' or '' when the message is not a clear request.
@@ -173,7 +173,7 @@ final class PlanGuard {
 	 *
 	 * Only passes on the noun the user wrote. It adds no page tool and no page specific rule.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $message The user's latest message.
 	 * @return string 'page' when the request names a page, otherwise 'post'.
 	 */
@@ -192,7 +192,7 @@ final class PlanGuard {
 	 * name or of the review panel never matches. A sentence is skipped when a conditional
 	 * or future lead-in comes before the claim in that same sentence.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text            The reply text.
 	 * @param bool   $intent_detected Whether the user's message asked for a plan; unlocks the weaker pattern.
 	 * @return bool
@@ -209,7 +209,7 @@ final class PlanGuard {
 	/**
 	 * Remove the sentences that claim a plan was staged and keep the rest.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text            The reply text.
 	 * @param bool   $intent_detected Whether the user's message asked for a plan.
 	 * @return string The reply without the flagged sentences, trimmed.
@@ -239,7 +239,7 @@ final class PlanGuard {
 	/**
 	 * Notice for a reply that claimed a plan nobody staged (case 1b).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public static function failure_notice(): string {
@@ -249,7 +249,7 @@ final class PlanGuard {
 	/**
 	 * Line added after a post that arrived as plain text and was staged (case 1c, create).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public static function prose_staged_line(): string {
@@ -259,7 +259,7 @@ final class PlanGuard {
 	/**
 	 * Line added after a rewrite that arrived as plain text (case 1c, update).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	public static function offer_update_line(): string {
@@ -269,7 +269,7 @@ final class PlanGuard {
 	/**
 	 * Byte offset of the earliest update verb in the scan, or null when there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $scan The scanned part of the message.
 	 * @return int|null
 	 */
@@ -286,7 +286,7 @@ final class PlanGuard {
 	/**
 	 * Split a reply into sentences and the separators between them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $text The reply text.
 	 * @return array<int, array{text: string, is_sentence: bool}>
 	 */
@@ -309,7 +309,7 @@ final class PlanGuard {
 	/**
 	 * Whether one sentence makes a claim that is not vetoed by an earlier lead-in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $sentence        One sentence.
 	 * @param bool   $intent_detected Whether the weaker patterns are eligible.
 	 * @return bool

@@ -58,19 +58,27 @@ import {
 import { verifyHmac } from './signature';
 import { jsonResponse } from './http';
 import {
-	rawChatCreditUnits,
-	generatorCancelCreditUnits,
+	rawCreditsFor,
 	getCreditLimit,
-	GENERATOR_CREDITS,
-	SEO_CREDITS,
-	IMAGE_CREDITS,
 	MONTHLY_CREDIT_LIMITS,
 	chargedCredits,
 	getBackgroundLimits,
 } from './credits';
 import {
+	isJobId,
+	pollJob,
+	submitJob,
+	sweepStaleJobs,
+	BATCH_LANE,
+	type JobContext,
+} from './backgroundJobs';
+import {
 	backgroundChecks,
 	backgroundConfigBlock,
+	BATCH_PENDING_LIMIT,
+	BATCH_UNCHARGED_LIMIT,
+	BATCH_POLL_SECONDS,
+	jobReservation,
 	readBodyLimited,
 	requireCounterEnv,
 	unavailable,
@@ -95,22 +103,9 @@ import { counterFor, usesCounter } from './usageStore';
 // The Durable Object class must be exported from the entry module (#1121).
 export { UsageCounter } from './usageCounter';
 export { RegistrationQuota } from './registrationQuota';
+export { LicenceReconcileQueue } from './freemius/reconcileQueue';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
-
-// Flat per-call credit cost for non-chat features. Chat is special-cased
-// (token-weighted) in handleChatProxy; everything else is a fixed lookup.
-// Any new path that charges these (e.g. a future /v1/images) must go through
-// updateUsage() with a `charge`, the single write point for the total and the
-// #860 breakdown.
-const FLAT_FEATURE_CREDITS: Record<
-	Exclude< ProxyRequest[ 'feature' ], 'chat' >,
-	number
-> = {
-	generator: GENERATOR_CREDITS,
-	seo: SEO_CREDITS,
-	images: IMAGE_CREDITS,
-};
 
 /** Every provider the Worker knows about. Iterate this instead of re-listing the triple. */
 const ALL_PROVIDERS: Provider[] = [ 'claude', 'openai', 'gemini' ];
@@ -138,8 +133,9 @@ export const FALLBACK_PROVIDER: Provider = 'claude';
 
 // Haiku 4.5 stays on the chat list so a saved choice keeps working. The one-shot
 // SEO feature runs on Claude Haiku 5.5 and the Generator on Claude Sonnet 5.5
-// (providers.ts) through FEATURE_DEFAULT_MODELS; chat moves only once its forced
-// tool call is checked on the new model, because Sonnet 5.5 refuses one.
+// (providers.ts) through FEATURE_DEFAULT_MODELS; chat stays on its own list,
+// because Sonnet 5.5 expects its thinking blocks back between tool calls and
+// this Worker does not keep them.
 const CLAUDE_SONNET = CLAUDE_SONNET_4_6;
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
@@ -242,37 +238,6 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	'gemini-3.6-flash': 1.5,
 };
 
-// Models that may receive a forced tool choice once the KV switch is on. These
-// are the two Claude models own-key sites already force today, so the managed
-// route can only match behaviour that is known to work. Any other model stays
-// off until it is checked on the dev Worker and added through KV.
-//
-// Never add a Claude 5.5 Sonnet or Opus id here or through KV: they answer a
-// forced tool choice with a 400, and sanitiseToolChoiceModels() below accepts
-// any id, so every chat call would fail instead of degrading. The plugin's own
-// ClaudeProvider sets tool_choice with no model check either, so those ids must
-// stay out of Pro's selectable chat models too.
-export const DEFAULT_TOOL_CHOICE_MODELS: readonly string[] = [
-	CLAUDE_HAIKU_4_5,
-	CLAUDE_SONNET,
-];
-
-/**
- * Normalise a KV `force_tool_choice` value.
- *
- * Forced tool choice is on by default, so the owner has nothing to switch on.
- * An absent key or exactly `true` leaves it on. Anything else (`false`, but
- * also a string, a number or `null`) turns it off, so a mistyped kill switch
- * fails closed and the managed route reverts to today's behaviour.
- *
- * @since NEXT_VERSION
- * @param {unknown} value Raw `force_tool_choice` value from KV.
- * @return {boolean} True if forced tool choice may be sent.
- */
-export function sanitiseForceToolChoice( value: unknown ): boolean {
-	return value === undefined || value === true;
-}
-
 /**
  * Normalise a KV `strict_tools` value.
  *
@@ -290,37 +255,18 @@ export function sanitiseStrictTools( value: unknown ): boolean {
 }
 
 /**
- * Normalise a KV `tool_choice_models` value: only an array of non-empty strings
- * is accepted, anything else gives the compiled default.
- *
- * @since NEXT_VERSION
- * @param {unknown} value Raw `tool_choice_models` value from KV.
- * @return {string[]} Allowed model ids (a new array).
- */
-export function sanitiseToolChoiceModels( value: unknown ): string[] {
-	if ( ! Array.isArray( value ) ) {
-		return [ ...DEFAULT_TOOL_CHOICE_MODELS ];
-	}
-	return value.filter(
-		( m ): m is string => typeof m === 'string' && m !== ''
-	);
-}
-
-/**
  * Load model config from USAGE_KV (`config:models`).
  * Falls back to compiled defaults if the key is absent or unparseable, except
- * that forced tool choice is then switched off: an entry that cannot be read
- * may be a kill switch someone mistyped, so it fails closed. An absent key
- * leaves forced tool choice on.
- * `tier_models`, `model_token_weight`, `enabled_providers`,
- * `force_tool_choice` and `tool_choice_models` can each be overridden
- * independently.
+ * that strict tool definitions are then switched off: an entry that cannot be
+ * read may be a kill switch someone mistyped, so it fails closed. An absent key
+ * leaves them on.
+ * `tier_models`, `model_token_weight`, `enabled_providers` and `strict_tools`
+ * can each be overridden independently.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
  */
 async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
-	let forceToolChoice = true;
 	let strictTools = true;
 	try {
 		const raw = await env.USAGE_KV.get( 'config:models' );
@@ -344,28 +290,19 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 				enabledProviders: sanitiseEnabledProviders(
 					parsed.enabled_providers
 				),
-				forceToolChoice: sanitiseForceToolChoice(
-					parsed.force_tool_choice
-				),
 				strictTools: sanitiseStrictTools( parsed.strict_tools ),
-				toolChoiceModels: sanitiseToolChoiceModels(
-					parsed.tool_choice_models
-				),
 			};
 		}
 	} catch {
 		// Corrupt or unreadable KV entry: fall through to defaults, but never leave
-		// forced tool choice on, since the entry may be a kill switch with a typo.
-		forceToolChoice = false;
+		// strict tool definitions on, since the entry may be a kill switch with a typo.
 		strictTools = false;
 	}
 	return {
 		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders: sanitiseEnabledProviders( undefined ),
-		forceToolChoice,
 		strictTools,
-		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }
 
@@ -431,36 +368,6 @@ function hasServableModels(
 		Array.isArray( allowed ) &&
 		allowed.length > 0
 	);
-}
-
-/**
- * Copy of the request with `tool_choice` set only when it is allowed.
- *
- * Allowed means: the request asked for exactly `'any'`, it carries tools, the
- * `force_tool_choice` switch is on (the default) and the served model is on the
- * allow-list. In every other case the field is removed, so a client cannot
- * force a tool on a model that was never checked for it. The input is not
- * changed.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest}        body  Request about to go upstream.
- * @param {ResolvedModelConfig} cfg   Resolved model config.
- * @param {string}              model Model that serves the request.
- * @return {ProxyRequest} Request with `tool_choice` decided.
- */
-export function withToolChoice(
-	body: ProxyRequest,
-	cfg: ResolvedModelConfig,
-	model: string
-): ProxyRequest {
-	const { tool_choice: requested, ...rest } = body;
-	const allowed =
-		requested === 'any' &&
-		cfg.forceToolChoice &&
-		Array.isArray( body.tools ) &&
-		body.tools.length > 0 &&
-		cfg.toolChoiceModels.includes( model );
-	return allowed ? { ...rest, tool_choice: 'any' } : rest;
 }
 
 /**
@@ -623,6 +530,22 @@ export default {
 				return jsonResponse( { error: 'Method not allowed' }, 405 );
 			}
 			return handleChatProxy( request, env, ctx, 'background' );
+		}
+
+		// Background batch jobs (see backgroundJobs.ts): submit with POST, collect
+		// with GET. An older Worker answers 404 here, which spends nothing.
+		if ( pathname === '/v1/chat/background/jobs' ) {
+			if ( request.method !== 'POST' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleChatProxy( request, env, ctx, 'background_job' );
+		}
+		const jobPath = /^\/v1\/chat\/background\/jobs\/([^/]{1,64})$/.exec( pathname );
+		if ( jobPath ) {
+			if ( request.method !== 'GET' ) {
+				return jsonResponse( { error: 'Method not allowed' }, 405 );
+			}
+			return handleJobPoll( request, env, jobPath[ 1 ] );
 		}
 
 		if ( pathname === '/v1/events' ) {
@@ -1031,6 +954,8 @@ async function handleChatProxy(
 	// Set before anything can refuse, so every exit of the lane is a marked row.
 	if ( lane === 'background' ) {
 		metric.lane = 'background';
+	} else if ( lane === 'background_job' ) {
+		metric.lane = BATCH_LANE;
 	}
 	let recorded = false;
 	const recordOnce = ( status: number ): void => {
@@ -1069,7 +994,7 @@ async function handleChatProxy(
  *
  * @since NEXT_VERSION
  */
-type ChatLane = 'interactive' | 'background';
+type ChatLane = 'interactive' | 'background' | 'background_job';
 
 /**
  * Mark of a background call that has passed the gate: the month the gate read,
@@ -1081,7 +1006,10 @@ type ChatLane = 'interactive' | 'background';
 interface BackgroundMark {
 	month: string;
 	run: string;
+	/** The in-flight token, or the job id for a batch job. */
 	token: string;
+	/** True for a batch job: its token is a job id, not an in-flight mark. */
+	job?: boolean;
 }
 
 interface PreparedChat {
@@ -1120,6 +1048,23 @@ async function handleChatProxyInner(
 			return { response: prep, deferredMetric: false };
 		}
 		marked = prep;
+
+		// A batch job is sent to Anthropic as a batch of one and answered 202; its
+		// reply is collected later through `handleJobPoll()`.
+		if ( prep.background?.job ) {
+			const response = await submitJob(
+				env,
+				{
+					siteToken: prep.siteToken,
+					jobId: prep.background.token,
+					model: prep.route.model,
+					upstreamBody: prep.upstreamBody,
+					clampedMaxTokens: prep.clampedMaxTokens,
+				},
+				metric
+			);
+			return { response, deferredMetric: false };
+		}
 
 		// `ctx` is always present in production; only a test or a misconfigured
 		// caller lacks it, and then the reply falls back to JSON.
@@ -1228,7 +1173,8 @@ async function prepareChat(
 	metric: ChatMetric,
 	lane: ChatLane = 'interactive'
 ): Promise< Response | PreparedChat > {
-	const background = lane === 'background';
+	const background = lane !== 'interactive';
+	const job = lane === 'background_job';
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
 		return jsonResponse( { error: 'Unauthorised' }, 401 );
@@ -1306,7 +1252,11 @@ async function prepareChat(
 	// The lane never reads the interactive allowance: its own gate runs last.
 	let rateLimitCheck: RateLimitCheck;
 	if ( background ) {
-		const refusal = await backgroundChecks( body, env );
+		// A plan with no background pool (free) never reaches the lane.
+		if ( limits.monthlyCredits <= 0 ) {
+			return backgroundRefusal( metric, unavailable() );
+		}
+		const refusal = await backgroundChecks( body, env, job );
 		if ( refusal ) {
 			return backgroundRefusal( metric, refusal );
 		}
@@ -1339,8 +1289,8 @@ async function prepareChat(
 
 	const cfg = await getModelConfig( env );
 	// A request that carries tools never takes a feature's own model: the models
-	// chosen that way (Claude Sonnet 5.5) refuse a forced tool choice and expect
-	// their thinking blocks back, which this Worker does not keep.
+	// chosen that way (Claude Sonnet 5.5) expect their thinking blocks back
+	// between tool calls, which this Worker does not keep.
 	const modelFeature = body.tools && body.tools.length > 0 ? undefined : feature;
 	// The lane names no model, so the plan's default answers: never a dearer one.
 	const route = resolveChatRoute(
@@ -1379,10 +1329,6 @@ async function prepareChat(
 		} );
 	}
 
-	// Decide the forced tool choice once, here, where the config and the served
-	// model are both known. The request builders only map this field, so they can
-	// never forward one the plugin sent while the switch is off.
-	upstreamBody = withToolChoice( upstreamBody, cfg, route.model );
 	upstreamBody = withStrictTools( upstreamBody, cfg );
 
 	// The gate is last: nothing after it can fail, and nothing before it marks
@@ -1391,10 +1337,41 @@ async function prepareChat(
 	if ( background ) {
 		const month = getCurrentMonth();
 		const runId = body.run_id as string;
-		const gate = await counterFor(
-			requireCounterEnv( env ),
-			siteToken
-		).backgroundOpen( month, runId, limits );
+		const counter = counterFor( requireCounterEnv( env ), siteToken );
+		let gate;
+		if ( job ) {
+			// Jobs the site abandoned get their one last check first, so credits
+			// held by a forgotten job are not held for ever.
+			await sweepStaleJobs( env, {
+				request,
+				siteToken,
+				siteUrl: auth.site_url,
+				tier: auth.tier,
+				weights: cfg.tokenWeights,
+			} );
+			const opened = await counter.jobOpen(
+				{
+					month,
+					run: runId,
+					feature,
+					model: route.model,
+					provider: route.provider,
+					reserved: jobReservation(
+						feature,
+						cfg.tokenWeights[ route.model ] ?? 1
+					),
+				},
+				limits,
+				BATCH_PENDING_LIMIT,
+				BATCH_UNCHARGED_LIMIT,
+				Date.now()
+			);
+			gate = opened.ok
+				? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
+				: opened;
+		} else {
+			gate = await counter.backgroundOpen( month, runId, limits );
+		}
 		// Pool figures, never the interactive allowance, on every lane row.
 		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
 		metric.creditLimit = limits.monthlyCredits;
@@ -1405,7 +1382,7 @@ async function prepareChat(
 				error: 'Background allowance limit reached',
 			} );
 		}
-		mark = { month, run: runId, token: gate.token };
+		mark = { month, run: runId, token: gate.token, ...( job ? { job } : {} ) };
 		rateLimitCheck = {
 			allowed: true,
 			used: gate.poolUsed,
@@ -1463,10 +1440,13 @@ async function releaseBackground(
 		return;
 	}
 	try {
-		await counterFor(
-			requireCounterEnv( env ),
-			prep.siteToken
-		).backgroundRelease( prep.background.token );
+		const counter = counterFor( requireCounterEnv( env ), prep.siteToken );
+		if ( prep.background.job ) {
+			// Only a job that never reached Anthropic is released here.
+			await counter.jobAbort( prep.background.token );
+		} else {
+			await counter.backgroundRelease( prep.background.token );
+		}
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
 		console.error( 'background: release failed', {
@@ -1492,24 +1472,14 @@ function rawContributionFor(
 	usage: NormalizedUsage,
 	cancelled: boolean
 ): number {
-	const tokenUnits = (): number =>
-		rawChatCreditUnits(
-			usage.input_tokens,
-			usage.output_tokens,
-			prep.cfg.tokenWeights[ prep.route.model ] ?? 1,
-			{
-				provider: prep.route.provider,
-				cacheWriteTokens: usage.cache_creation_input_tokens,
-				cacheReadTokens: usage.cache_read_input_tokens,
-			}
-		);
-	if ( prep.feature === 'chat' ) {
-		return tokenUnits();
-	}
-	if ( cancelled && prep.feature === 'generator' ) {
-		return generatorCancelCreditUnits( tokenUnits() );
-	}
-	return FLAT_FEATURE_CREDITS[ prep.feature ];
+	return rawCreditsFor(
+		prep.feature,
+		usage,
+		prep.route.model,
+		prep.route.provider,
+		prep.cfg.tokenWeights,
+		cancelled
+	);
 }
 
 /**
@@ -1678,6 +1648,69 @@ async function settleCharge(
 		responseData.tool_calls = normalized.tool_calls;
 	}
 	return responseData;
+}
+
+/**
+ * Answer `GET /v1/chat/background/jobs/{id}`: authenticate, then hand the job to
+ * `pollJob()`. A pending poll writes no analytics row. The kill switch does not
+ * stop collecting, so a job already submitted is always settled.
+ *
+ * @since NEXT_VERSION
+ * @param {Request} request Incoming request.
+ * @param {Env}     env     Worker environment.
+ * @param {string}  jobId   Job id from the address.
+ * @return {Promise<Response>} The job's state as JSON.
+ */
+async function handleJobPoll(
+	request: Request,
+	env: Env,
+	jobId: string
+): Promise< Response > {
+	const auth = await authenticateRequest( request, env );
+	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
+		return jsonResponse( { error: 'Unauthorised' }, 401 );
+	}
+	if ( auth.tier === 'pro_byok' ) {
+		return jsonResponse(
+			{ error: 'BYOK tier must call Anthropic directly' },
+			403
+		);
+	}
+	if ( env.USAGE_COUNTER === undefined ) {
+		return jsonResponse(
+			{
+				error: 'Background requests are not available right now',
+				code: 'background_unavailable',
+			},
+			503
+		);
+	}
+	if ( ! isJobId( jobId ) ) {
+		return jsonResponse(
+			{ error: 'No such background job', code: 'background_job_not_found' },
+			404
+		);
+	}
+	const cfg = await getModelConfig( env );
+	const ctx: JobContext = {
+		request,
+		siteToken: auth.site_token,
+		siteUrl: auth.site_url,
+		tier: auth.tier,
+		weights: cfg.tokenWeights,
+	};
+	try {
+		return await pollJob( env, jobId, ctx );
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'background job: poll failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+		return jsonResponse( {
+			state: 'pending',
+			retry_after: BATCH_POLL_SECONDS,
+		} );
+	}
 }
 
 /**
@@ -1883,63 +1916,93 @@ function buildSseResponse(
 	let lastCreditsAt = Date.now();
 	let terminalSent = false;
 
-	const body = up.events.pipeThrough(
-		new TransformStream< WireEvent, Uint8Array >( {
-			transform( ev, controller ) {
-				controller.enqueue( encode( ev.event, ev.data ) );
-				if ( ev.event === 'error' ) {
-					terminalSent = true;
-					return;
-				}
-				const now = Date.now();
-				if (
-					! terminalSent &&
-					now - lastCreditsAt >= CREDITS_EVENT_INTERVAL_MS
-				) {
-					lastCreditsAt = now;
-					controller.enqueue(
-						encode( 'credits', {
-							so_far: chargedCredits(
-								prep.rateLimitCheck.used,
-								rawContributionFor(
-									prep,
-									up.estimateUsage(),
-									true
-								)
-							),
-						} )
-					);
+	// One hand-driven stream instead of `events.pipeThrough( new TransformStream )`.
+	// Every extra stream between the upstream and the client costs a wake-up per
+	// event, and on the Workers Free plan that CPU is what the 10 ms limit counts
+	// (measured: about a fifth of a streamed reply's CPU). The behaviour is the
+	// same: a cancel from the client cancels `events`, which settles the bill.
+	const eventReader = up.events.getReader();
+	let clientGone = false;
+	const body = new ReadableStream< Uint8Array >(
+		{
+			async pull( controller ) {
+				try {
+					const { done, value: ev } = await eventReader.read();
+					if ( clientGone ) {
+						// The client left while this read was waiting; the bill is settled
+						// by the cancel, and no further pull calls will be made.
+						return;
+					}
+					if ( ! done ) {
+						controller.enqueue( encode( ev.event, ev.data ) );
+						if ( ev.event === 'error' ) {
+							terminalSent = true;
+							return;
+						}
+						const now = Date.now();
+						if (
+							! terminalSent &&
+							now - lastCreditsAt >= CREDITS_EVENT_INTERVAL_MS
+						) {
+							lastCreditsAt = now;
+							controller.enqueue(
+								encode( 'credits', {
+									so_far: chargedCredits(
+										prep.rateLimitCheck.used,
+										rawContributionFor(
+											prep,
+											up.estimateUsage(),
+											true
+										)
+									),
+								} )
+							);
+						}
+						return;
+					}
+					// The upstream is finished: send the closing event the bill produced.
+					const { kind, body: closing } = await settlement;
+					if ( clientGone ) {
+						return;
+					}
+					if ( kind === 'error' || terminalSent ) {
+						// The streamer already sent the single `error` event.
+					} else if ( kind === 'empty' ) {
+						// Before the `done` check: this outcome has no body, and would
+						// otherwise fall through to `internal_error`.
+						controller.enqueue(
+							encode( 'error', {
+								code: EMPTY_ANSWER_CODE,
+								error: EMPTY_ANSWER_TEXT,
+							} )
+						);
+					} else if ( closing ) {
+						controller.enqueue( encode( 'done', closing ) );
+					} else {
+						controller.enqueue(
+							encode( 'error', {
+								code: 'internal_error',
+								error: INTERNAL_ERROR_TEXT,
+							} )
+						);
+					}
+					controller.close();
+				} catch ( error ) {
+					// A throw here used to error the pipe, which cancelled the upstream
+					// and billed the partial call. Do the same by hand, or the upstream
+					// call would be left open and unbilled.
+					void eventReader.cancel().catch( () => undefined );
+					throw error;
 				}
 			},
-			async flush( controller ) {
-				const { kind, body: done } = await settlement;
-				if ( kind === 'error' || terminalSent ) {
-					// The streamer already sent the single `error` event.
-					return;
-				}
-				// Before the `done` check: this outcome has no body, and would
-				// otherwise fall through to `internal_error`.
-				if ( kind === 'empty' ) {
-					controller.enqueue(
-						encode( 'error', {
-							code: EMPTY_ANSWER_CODE,
-							error: EMPTY_ANSWER_TEXT,
-						} )
-					);
-					return;
-				}
-				if ( done ) {
-					controller.enqueue( encode( 'done', done ) );
-					return;
-				}
-				controller.enqueue(
-					encode( 'error', {
-						code: 'internal_error',
-						error: INTERNAL_ERROR_TEXT,
-					} )
-				);
+			cancel( reason ) {
+				clientGone = true;
+				return eventReader.cancel( reason );
 			},
-		} )
+		},
+		// highWaterMark: 0 — no internal queuing; pull is called only when the HTTP
+		// layer requests bytes, keeping backpressure purely upstream-driven.
+		{ highWaterMark: 0 }
 	);
 
 	return new Response( body, {

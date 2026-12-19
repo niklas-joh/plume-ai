@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Content\ProviderFailure;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\HttpTimeout;
@@ -27,6 +28,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tools\PostSaver;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ScheduleDate;
 
@@ -48,7 +50,7 @@ class GeneratorModule {
 	 * @since 2.2.0
 	 * @var int
 	 */
-	private const MAX_OUTPUT_TOKENS = 4096;
+	public const MAX_OUTPUT_TOKENS = 4096;
 
 	/**
 	 * HTTP timeout in seconds for one generation request.
@@ -61,7 +63,7 @@ class GeneratorModule {
 	 * @since 2.2.0
 	 * @var int
 	 */
-	private const REQUEST_TIMEOUT = 120;
+	public const REQUEST_TIMEOUT = 120;
 
 	/**
 	 * Seconds of grace time kept for content generation before re-validating the schedule.
@@ -126,7 +128,7 @@ class GeneratorModule {
 	 * GeneratorPage localises the same script handle after enqueue_assets() and wins, so
 	 * both call this, and a new key is added in one place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string, mixed>
 	 */
 	public static function script_data(): array {
@@ -269,7 +271,7 @@ class GeneratorModule {
 	 * @since 2.4.0 Accepts `schedule_at` to schedule the post instead of saving a draft;
 	 *                     the response then carries `status` and `scheduled_for`, and `schedule_missed`
 	 *                     when the time passed while the post was being written.
-	 * @since NEXT_VERSION With `Accept: text/event-stream` the draft is streamed as server-sent
+	 * @since 2.5.0 With `Accept: text/event-stream` the draft is streamed as server-sent
 	 *                     events (see stream_generate()); the schedule checks above keep their JSON
 	 *                     status. Without the header the response is unchanged.
 	 * @param \WP_REST_Request $request Incoming REST request.
@@ -318,7 +320,7 @@ class GeneratorModule {
 	 * The schedule is checked here, before any provider call, so a request that cannot be
 	 * scheduled never spends credits (and never opens a stream).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest}|\WP_REST_Response
 	 *         The call to make, or the rejection to return as is.
@@ -343,20 +345,7 @@ class GeneratorModule {
 			}
 		}
 
-		$length_map = [
-			'short'  => '300–500',
-			'medium' => '600–900',
-			'long'   => '1200–1800',
-		];
-		$word_count = $length_map[ $length ] ?? '600–900';
-
-		$prompt = "Write a complete blog post with the following specifications:\n\n"
-			. "Title: {$title}\n"
-			. ( $keywords ? "Keywords to include: {$keywords}\n" : '' )
-			. "Tone: {$tone}\n"
-			. "Length: approximately {$word_count} words\n\n"
-			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
-			. 'Return only the post body — no title, no preamble, no code fence around the post.';
+		$prompt = self::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length );
 
 		$factory  = new ProviderFactory( new ProviderSettings() );
 		$provider = $factory->make_default();
@@ -391,6 +380,35 @@ class GeneratorModule {
 	}
 
 	/**
+	 * The instruction that asks the provider to write a post.
+	 *
+	 * Public so a background skill writes its post with the same words the Generator uses.
+	 *
+	 * @since 2.5.0
+	 * @param string $title    Post title.
+	 * @param string $keywords Keywords to include, or ''.
+	 * @param string $tone     Tone of voice.
+	 * @param string $length   short, medium or long. Anything else is medium.
+	 * @return string
+	 */
+	public static function build_prompt( string $title, string $keywords, string $tone, string $length ): string {
+		$length_map = [
+			'short'  => '300–500',
+			'medium' => '600–900',
+			'long'   => '1200–1800',
+		];
+		$word_count = $length_map[ $length ] ?? '600–900';
+
+		return "Write a complete blog post with the following specifications:\n\n"
+			. "Title: {$title}\n"
+			. ( '' !== $keywords ? "Keywords to include: {$keywords}\n" : '' )
+			. "Tone: {$tone}\n"
+			. "Length: approximately {$word_count} words\n\n"
+			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
+			. 'Return only the post body — no title, no preamble, no code fence around the post.';
+	}
+
+	/**
 	 * Run the provider call as a stream and answer with the draft as server-sent events.
 	 *
 	 * Text reaches the browser as the provider writes it. When the run ends, the post is
@@ -401,7 +419,7 @@ class GeneratorModule {
 	 *
 	 * Public so a test can hand it a run that does not exit; the route calls it from handle_generate().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @phpstan-param array{title: string, wanted: string, provider: ProviderInterface, request: CompletionRequest} $job
 	 * @param array<string, mixed> $job Result of build_request().
 	 * @param GeneratorStreamRun   $run The run presenting the events.
@@ -457,7 +475,7 @@ class GeneratorModule {
 	 * half-written post must not go live on its own. A partial run that wrote nothing makes
 	 * no post: `post_id` and `edit_url` are null.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $markdown Markdown the provider wrote.
 	 * @param string $title    Post title from the brief.
 	 * @param string $wanted   Requested local schedule time, or '' when none was asked for.
@@ -468,7 +486,8 @@ class GeneratorModule {
 	 */
 	private static function finalise( string $markdown, string $title, string $wanted, int $credits, bool $partial ): array|\WP_Error {
 		// Sanitised once, so the preview the browser shows is exactly what is stored.
-		$content = \wp_kses_post( ( new \Plume\Content\ContentNormaliser() )->normalise( $markdown ) );
+		$saver   = new PostSaver();
+		$content = $saver->content( $markdown );
 
 		if ( $partial ) {
 			$wanted = '';
@@ -512,20 +531,8 @@ class GeneratorModule {
 			return new \WP_Error( 'empty_answer', $message );
 		}
 
-		// Create the post, as a draft unless it is scheduled.
-		$post_data = [
-			'post_title'   => \sanitize_text_field( $title ),
-			'post_content' => $content,
-			'post_status'  => $status,
-			'post_author'  => \get_current_user_id(),
-			'post_type'    => 'post',
-		];
-		if ( 'future' === $status ) {
-			$post_data['post_date']     = $outcome['post_dates']['post_date'];
-			$post_data['post_date_gmt'] = $outcome['post_dates']['post_date_gmt'];
-		}
-
-		$post_id = \wp_insert_post( $post_data, true );
+		// Create the post, as a draft unless it is scheduled. The Generator writes posts only.
+		$post_id = $saver->insert( \sanitize_text_field( $title ), $content, $status, 'post', \get_current_user_id(), $outcome['post_dates'] );
 
 		if ( \is_wp_error( $post_id ) ) {
 			return $post_id;
@@ -559,7 +566,7 @@ class GeneratorModule {
 	 *
 	 * Extracted so the identical string in finalise() and failure_for() cannot drift.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string Translated message.
 	 */
 	private static function no_text_message(): string {
@@ -569,7 +576,7 @@ class GeneratorModule {
 	/**
 	 * Describe a failure of finalise() for the user, the same way on the JSON path and in a stream.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_Error $error What finalise() returned.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */
@@ -585,42 +592,23 @@ class GeneratorModule {
 	/**
 	 * Describe a failure for the user, the same way on the JSON path and in a stream.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \Throwable $e What went wrong.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */
 	private static function failure_for( \Throwable $e ): array {
-		if ( $e instanceof ProviderException ) {
-			// Provider messages are written for the user (out of credits, missing key,
-			// site still connecting), so they are passed on. Credit exhaustion keeps
-			// its own code and status so the wizard can show the out-of-credits notice.
-			if ( HttpTimeout::ERROR_CODE === $e->get_error_code() ) {
-				// 502, not 504: hosts and CDNs emit 504 themselves and may replace the JSON body.
-				return [ HttpTimeout::message(), HttpTimeout::ERROR_CODE, 502 ];
-			}
-
-			// The managed service answered with no text and charged nothing. Its message is
-			// already worded for that, so it is passed on with its own code.
-			if ( 'empty_answer' === $e->get_error_code() ) {
-				$message = '' !== $e->getMessage() ? $e->getMessage() : self::no_text_message();
-				return [ $message, 'empty_answer', 502 ];
-			}
-
-			$out_of_credits = 'rate_limit_exceeded' === $e->get_error_code();
-			$message        = '' !== $e->getMessage() ? $e->getMessage() : __( 'Provider error. Please try again later.', 'plume' );
-			return [
-				$message,
-				$out_of_credits ? 'rate_limit_exceeded' : 'provider_error',
-				$out_of_credits ? 429 : 502,
-			];
+		// Generator-specific: the managed service answered with no text and charged nothing.
+		// Its message is already worded for that, so it is passed on with its own code.
+		if ( $e instanceof ProviderException && 'empty_answer' === $e->get_error_code() ) {
+			$message = '' !== $e->getMessage() ? $e->getMessage() : self::no_text_message();
+			return [ $message, 'empty_answer', 502 ];
 		}
 
-		if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+		if ( ! ( $e instanceof ProviderException ) && defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
 			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 			\error_log( '[Plume][Generator] ' . get_class( $e ) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() );
 		}
-		// An unexpected exception's text is for developers (and the debug log
-		// above), not for the person waiting for a draft.
-		return [ __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 ];
+
+		return ProviderFailure::describe( $e );
 	}
 }

@@ -25,14 +25,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Nothing in the engine can start by itself: the first agent that needs a schedule or an event
  * calls start() from it.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RunEngine {
 
 	/**
 	 * Action Scheduler hook of one step. Its only argument is the run id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const STEP_HOOK = 'plume_background_run_step';
@@ -40,7 +40,7 @@ final class RunEngine {
 	/**
 	 * Action Scheduler group of every Plume job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const GROUP = 'plume';
@@ -48,7 +48,7 @@ final class RunEngine {
 	/**
 	 * Steps a run may take unless the filter says otherwise.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const DEFAULT_MAX_STEPS = 20;
@@ -57,7 +57,7 @@ final class RunEngine {
 	 * What can fire a run. Only `now` and `at` start from here; the others are recorded for the
 	 * agent that registers the schedule or listener.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const TRIGGERS = [ 'now', 'at', 'schedule', 'event' ];
@@ -65,7 +65,7 @@ final class RunEngine {
 	/**
 	 * Inject the store.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param RunStore $store Where runs are kept.
 	 */
 	public function __construct( private RunStore $store = new RunStore() ) {}
@@ -73,7 +73,7 @@ final class RunEngine {
 	/**
 	 * Hook the engine into Action Scheduler. Called while the plugin boots.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -89,7 +89,7 @@ final class RunEngine {
 	 *
 	 * Runs the `plume_background_run_handlers` filter, so call it late (after plugins have loaded).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function has_handlers(): bool {
@@ -103,7 +103,7 @@ final class RunEngine {
 	 * caller that takes a request from a person must pass that person's own id
 	 * (`get_current_user_id()`) or check `manage_options` first, never an id the request supplied.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $skill        Skill slug a handler is registered for.
 	 * @param int    $user_id      The user the run acts as.
 	 * @param int    $budget       Most credits the run may spend. A run that spends none, on the site's own key, is bounded by the step cap.
@@ -147,7 +147,7 @@ final class RunEngine {
 	 * can still add proposals, so whatever applies a proposal must refuse those of a run that is
 	 * cancelled or failed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @return bool Whether the run was live and is now cancelled.
 	 */
@@ -162,7 +162,7 @@ final class RunEngine {
 	/**
 	 * Run one step. Action Scheduler calls this; a second call for a run that is not queued does nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @return void
 	 */
@@ -175,7 +175,7 @@ final class RunEngine {
 		/**
 		 * Switch background runs off for the whole site. A run that meets this is paused.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param bool $enabled Whether background runs may take a step. Default true.
 		 */
 		if ( true !== \apply_filters( 'plume_background_runs_enabled', true ) ) {
@@ -207,11 +207,14 @@ final class RunEngine {
 		$context  = new RunContext( $run, $this->store );
 		$previous = \get_current_user_id();
 		\wp_set_current_user( $run['user_id'] );
+		// Every managed request in the step goes to the Worker's background lane, whatever the skill does.
+		BackgroundScope::enter( (int) $run['id'] );
 		try {
 			$result = $handler->step( $context );
 		} catch ( \Throwable ) {
 			$result = StepResult::fail( 'step_exception' );
 		} finally {
+			BackgroundScope::leave();
 			\wp_set_current_user( $previous );
 		}
 
@@ -221,7 +224,7 @@ final class RunEngine {
 	/**
 	 * Mark the run of an Action Scheduler job that died as failed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int|string $action_id Action Scheduler action id.
 	 * @return void
 	 */
@@ -240,7 +243,7 @@ final class RunEngine {
 	/**
 	 * Save what a step did, then queue the next step or end the run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array<string,mixed> $run     The run as the step started.
 	 * @param RunContext          $context The step's context, which holds what it charged.
 	 * @param StepResult          $result  What the step decided.
@@ -288,7 +291,7 @@ final class RunEngine {
 	/**
 	 * The code recorded when a run ends: the step's own, or why the engine stopped it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param StepResult $result The last step's result.
 	 * @param int        $spent  Credits spent in total.
 	 * @param int        $budget Credits the run may spend.
@@ -307,7 +310,7 @@ final class RunEngine {
 	/**
 	 * Whether a run has used its budget. A run that has spent nothing never has.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $spent  Credits spent.
 	 * @param int $budget Credits allowed.
 	 * @return bool
@@ -319,14 +322,14 @@ final class RunEngine {
 	/**
 	 * Most steps a run may take.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	private function max_steps(): int {
 		/**
 		 * Most steps one background run may take before it is stopped.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param mixed $max Default 20. Treated as a whole number of at least 1.
 		 */
 		$max = \apply_filters( 'plume_background_run_max_steps', self::DEFAULT_MAX_STEPS );
@@ -336,7 +339,7 @@ final class RunEngine {
 	/**
 	 * The standard error returned when the queue is unavailable.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return \WP_Error
 	 */
 	private function queue_unavailable_error(): \WP_Error {
@@ -346,7 +349,7 @@ final class RunEngine {
 	/**
 	 * Queue a step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @param int $delay  Seconds to wait first.
 	 * @return int Action Scheduler's action id, or 0 when it could not be queued.
@@ -361,7 +364,7 @@ final class RunEngine {
 	/**
 	 * End a run that has not saved a step: record why, only while it still has the expected status.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int    $run_id Run id.
 	 * @param string $from   Status the run must have.
 	 * @param string $status Status to leave it in.
@@ -383,7 +386,7 @@ final class RunEngine {
 	/**
 	 * The skills that can run in the background, by slug.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array<string,StepHandler>
 	 */
 	private function handlers(): array {
@@ -392,7 +395,7 @@ final class RunEngine {
 		 *
 		 * Part of the Extension API (capability 'background.skills'): the name is Hooks::BACKGROUND_SKILLS.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param array<string,mixed> $handlers Slug to StepHandler. Anything else is ignored.
 		 */
 		$handlers = \apply_filters( Hooks::BACKGROUND_SKILLS, [] );

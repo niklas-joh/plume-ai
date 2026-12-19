@@ -1,3 +1,4 @@
+import { useMemo } from '@wordpress/element';
 import { useSelect } from '@wordpress/data';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
@@ -37,6 +38,24 @@ function scoreItem( label, pass, tip ) {
 }
 
 /**
+ * Count the words in post content that may contain block markup.
+ *
+ * The browser's own HTML parser strips the tags. A single regular expression
+ * pass can leave tag fragments behind (for example `<scr<b>ipt>`), so it is not
+ * used here. Nothing is rendered or run: the parsed document is only read.
+ *
+ * @param {string} html Post content.
+ * @return {number} Number of words.
+ */
+function countWords( html ) {
+	const doc = new window.DOMParser().parseFromString( html, 'text/html' );
+	return ( doc.body.textContent ?? '' )
+		.trim()
+		.split( /\s+/ )
+		.filter( Boolean ).length;
+}
+
+/**
  * Live SEO checklist panel in the Block Editor sidebar.
  *
  * Available to every tier — purely client-side analysis (word count, title
@@ -57,11 +76,7 @@ export default function SeoPanel() {
 		};
 	} );
 
-	const wordCount = content
-		.replace( /<[^>]+>/g, '' )
-		.trim()
-		.split( /\s+/ )
-		.filter( Boolean ).length;
+	const wordCount = useMemo( () => countWords( content ), [ content ] );
 	const hasTitle = title.length >= 30 && title.length <= 60;
 	const hasExcerpt = excerpt.length > 0;
 	const goodLength = wordCount >= 300;

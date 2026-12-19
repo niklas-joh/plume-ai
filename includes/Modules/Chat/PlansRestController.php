@@ -36,7 +36,7 @@ class PlansRestController {
 	/**
 	 * Applies a plan to the site, shared with the assistant's approve-all path.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var PlanApplier
 	 */
 	private PlanApplier $applier;
@@ -391,7 +391,7 @@ class PlansRestController {
 	 * off. There is no publish check: the details do not change what the post says or whether it is live.
 	 * PlanApplier checks the same things again, for every caller.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @param array            $plan    Stored plan of type 'seo'.
 	 * @return bool|\WP_Error True when permitted; WP_Error with 403 status otherwise.
@@ -417,7 +417,7 @@ class PlansRestController {
 	/**
 	 * Refuse an "Always allow" that would switch on something the site owner has switched off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @param array            $plan    Stored plan.
 	 * @return \WP_Error|null A 403, or null when the request does not ask for it or may.
@@ -452,7 +452,7 @@ class PlansRestController {
 	/**
 	 * The actions an "Always allow" on this plan's card would switch to approve all.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param array $plan Stored plan.
 	 * @return string[] Action ids.
 	 */

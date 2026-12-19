@@ -44,10 +44,11 @@ jobs:
       js: ${{ steps.filter.outputs.js }}
       e2e: ${{ steps.filter.outputs.e2e }}
       proxy: ${{ steps.filter.outputs.proxy }}
+      live_api: ${{ steps.filter.outputs.live_api }}
       autofix: ${{ steps.filter.outputs.autofix }}
       readme_changelog: ${{ steps.filter.outputs.readme_changelog }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -84,6 +85,43 @@ jobs:
             proxy:
               - 'plume-proxy/**'
               - '.github/workflows/analytics-export.yml'
+            # The hot path: whatever shapes what a user sends to the AI, how it
+            # is sent, or what comes back and is shown or applied. That covers
+            # chat messages and tools, prompts, providers, the proxy, the Worker,
+            # the screens that drive them (chat, plan drawer, editor, generator,
+            # SEO, images, inbox) and Plume Pro skills. It leaves out settings
+            # screens, billing, telemetry, styling and docs. Real Integration runs
+            # for these, for the `run-live-tests` label or by hand. Each run
+            # spends real credits, so add a path only when a change there can
+            # alter an AI request or its result.
+            live_api:
+              - 'includes/Providers/**'
+              - 'includes/Proxy/**'
+              - 'includes/Rest/**'
+              - 'includes/Tiers/**'
+              - 'includes/Tools/**'
+              - 'includes/Voice/**'
+              - 'includes/Runs/**'
+              - 'includes/Content/**'
+              - 'includes/Core/RestApi.php'
+              - 'includes/Modules/Chat/**'
+              - 'includes/Modules/Editor/**'
+              - 'includes/Modules/Generator/**'
+              - 'includes/Modules/Images/**'
+              - 'includes/Modules/Seo/**'
+              - 'includes/Modules/Concerns/**'
+              - 'plume-pro/includes/Skills/**'
+              - 'src/admin/components/**'
+              - 'src/editor/**'
+              - 'src/generator/**'
+              - 'src/seo/**'
+              - 'src/images/**'
+              - 'src/inbox/**'
+              - 'src/commands/**'
+              - 'src/shared/**'
+              - 'plume-proxy/src/**'
+              - 'tests/RealIntegration/**'
+              - 'phpunit-real-integration.xml.dist'
             autofix:
               - '.github/scripts/autofix-status*'
               - '.github/scripts/wp-env-images*'
@@ -93,9 +131,10 @@ jobs:
               - '.github/scripts/freemius-upload*'
               - '.github/workflows/freemius-upload.yml'
             readme_changelog:
-              - 'bin/readme-changelog*'
-              - 'bin/pr-changelog*'
+              - 'bin/*changelog*'
               - '.releaserc.json'
+              # The Changelog target check's test reads this file.
+              - '.github/workflows/pr-title.yml'
 
   # ── Auto-fix status script unit tests (dependency-free, seconds) ───────────
   autofix-status-tests:
@@ -105,7 +144,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.autofix == 'true'
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -140,7 +179,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.readme_changelog == 'true'
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -148,7 +187,8 @@ jobs:
           node-version: '24'
 
       - name: Run readme-changelog tests
-        run: node --test bin/readme-changelog.test.mjs bin/pr-changelog.test.mjs
+        # Every test file in bin/, so a new one cannot be left out of CI.
+        run: node --test bin/*.test.mjs
 
   # ── Cloud: PHPStan ──────────────────────────────────────────────────────────
   phpstan:
@@ -158,7 +198,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.php == 'true'
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
@@ -195,7 +235,7 @@ jobs:
       matrix:
         php: ['8.1', '8.2', '8.3']
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
@@ -229,7 +269,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
@@ -263,7 +303,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -286,7 +326,7 @@ jobs:
 
       - name: Upload SARIF to GitHub Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -309,7 +349,7 @@ jobs:
       contents: read
       pull-requests: write  # for the action to post/update its PR comment
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
@@ -370,7 +410,7 @@ jobs:
       # the comment falls back to totals-only when no baseline is available.
       - name: Checkout base ref for diff
         if: always() && github.event_name == 'pull_request'
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.base_ref }}
           path: base-checkout
@@ -510,7 +550,7 @@ jobs:
     timeout-minutes: 30
     if: ${{ !github.event.pull_request.draft }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -580,7 +620,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.e2e == 'true' && !github.event.pull_request.draft }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up the test site
         uses: ./.github/actions/setup-wp-env
@@ -631,7 +671,7 @@ jobs:
       # 'true' when the pr-screenshots artefact was uploaded.
       screenshots: ${{ steps.shots_out.outputs.available }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -697,7 +737,7 @@ jobs:
       contents: write        # push to the gh-pages branch (screenshots/ folder)
       pull-requests: write   # sticky comment
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -772,7 +812,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.proxy == 'true'
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -795,14 +835,22 @@ jobs:
   # Tier-gating tests need no secrets — they run unconditionally.
   #
   # Each run spends real credits against the CI site token's monthly Worker-side
-  # quota (free tier = 100/month), and the token was getting exhausted after
-  # ~8 pushes/month, so it does not run on every push. It skips while the PR is a
-  # draft. It runs when a PR is opened, reopened or marked ready, and on a push
-  # only when the PR has no passing run yet: the job below looks at the PR's
-  # earlier commits. So a run cancelled by an early push is made up, and a red
-  # run is tested again after the fix, while a green one is not repeated. After two
-  # red runs in a row it stops, so a cause outside the PR (an empty token, a Worker
-  # outage) cannot drain the credits push by push; re-run the check by hand then.
+  # quota (free tier = 100/month) and real Anthropic credits, so it only runs
+  # when it can tell us something. It skips while the PR is a draft.
+  #
+  # It is eligible when a PR changes the hot path for what users send to the AI
+  # (the `live_api` filter above), when the PR carries the `run-live-tests`
+  # label, or when started by hand from the Actions tab (workflow_dispatch).
+  # Adding the label does not start a run by itself: it takes effect on the next
+  # push or when the PR is marked ready.
+  #
+  # An eligible PR is tested when it is opened, reopened or marked ready. On a
+  # push it is tested only if the PR has no passing run yet: the job below looks
+  # at the PR's earlier commits. So a run cancelled by an early push is made up,
+  # and a red run is tested again after the fix, while a green one is not
+  # repeated. After two red runs in a row it stops, so a cause outside the PR
+  # (an empty token, a Worker outage) cannot drain the credits push by push;
+  # re-run the check by hand then.
   real-integration-check:
     name: Real Integration — is a run needed
     runs-on: ubuntu-latest
@@ -810,7 +858,8 @@ jobs:
     needs: changes
     if: >-
       ${{ github.event.action == 'synchronize' && !github.event.pull_request.draft
-          && (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true') }}
+          && (needs.changes.outputs.live_api == 'true'
+              || contains(github.event.pull_request.labels.*.name, 'run-live-tests')) }}
     permissions:
       contents: read
       checks: read
@@ -858,11 +907,13 @@ jobs:
     # If it fails, `needed` is empty and the run goes ahead.
     if: >-
       ${{ !cancelled() && needs.changes.result == 'success'
-          && (needs.changes.outputs.php == 'true' || needs.changes.outputs.proxy == 'true')
+          && (github.event_name == 'workflow_dispatch'
+              || needs.changes.outputs.live_api == 'true'
+              || contains(github.event.pull_request.labels.*.name, 'run-live-tests'))
           && !github.event.pull_request.draft
           && (github.event.action != 'synchronize' || needs.real-integration-check.outputs.needed != 'false') }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
@@ -950,7 +1001,7 @@ jobs:
       matrix:
         cell: ['free', 'free+pro']
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
@@ -1077,7 +1128,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.php == 'true' || needs.changes.outputs.js == 'true'
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup PHP
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2

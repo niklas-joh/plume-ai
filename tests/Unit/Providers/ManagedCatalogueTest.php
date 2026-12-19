@@ -92,6 +92,7 @@ class ManagedCatalogueTest extends TestCase {
 				'openai' => 'claude-haiku-4-5-20251001',
 			],
 			'streaming'         => false,
+			'background'        => false,
 		];
 		Functions\expect( 'set_transient' )
 			->once()
@@ -142,6 +143,7 @@ class ManagedCatalogueTest extends TestCase {
 					'models'            => [],
 					'default_models'    => [],
 					'streaming'         => false,
+					'background'        => false,
 				],
 				ManagedCatalogue::FAILURE_TTL
 			)
@@ -209,6 +211,7 @@ class ManagedCatalogueTest extends TestCase {
 					'models'            => [],
 					'default_models'    => [],
 					'streaming'         => false,
+					'background'        => false,
 				],
 				ManagedCatalogue::FAILURE_TTL
 			)
@@ -532,5 +535,95 @@ class ManagedCatalogueTest extends TestCase {
 	public function test_cache_lifetimes(): void {
 		$this->assertSame( 3600, ManagedCatalogue::LIVE_TTL );
 		$this->assertSame( 300, ManagedCatalogue::FAILURE_TTL );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_background_is_true_only_when_the_lane_is_the_boolean_true(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'background' => [ 'lane' => true, 'monthly_credits' => 80, 'run_credits' => 20 ] ] );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertTrue( ManagedCatalogue::background( 'free' ) );
+	}
+
+	/**
+	 * @dataProvider no_lane_bodies
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $body Worker body that must not turn the lane on.
+	 */
+	public function test_background_fails_closed_for_anything_but_a_true_lane( array $body ): void {
+		$this->arrange_fetch( $body );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertFalse( ManagedCatalogue::background( 'free' ) );
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>}>
+	 */
+	public static function no_lane_bodies(): array {
+		$base = [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ] ];
+		return [
+			'old worker, block absent'  => [ $base ],
+			'lane false'                => [ $base + [ 'background' => [ 'lane' => false ] ] ],
+			'lane string "true"'        => [ $base + [ 'background' => [ 'lane' => 'true' ] ] ],
+			'lane integer 1'            => [ $base + [ 'background' => [ 'lane' => 1 ] ] ],
+			'lane missing'              => [ $base + [ 'background' => [ 'monthly_credits' => 80 ] ] ],
+			'block is true, not a map'  => [ $base + [ 'background' => true ] ],
+			'block is null'             => [ $base + [ 'background' => null ] ],
+			'top level flag, no block'  => [ $base + [ 'lane' => true ] ],
+		];
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_background_is_read_from_an_old_workers_shape_too(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'background' => [ 'lane' => true ] ] );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertTrue( ManagedCatalogue::background( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_background_is_false_for_pro_byok_without_a_fetch(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::background( 'pro_byok' ) );
+	}
+
+	/**
+	 * A transient written before the flag existed has no key: it reads false until it expires.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_background_is_false_for_a_cached_entry_written_before_the_flag(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'get_transient' )->once()->andReturn(
+			[
+				'enabled_providers' => [ 'claude' ],
+				'models'            => [],
+				'default_models'    => [],
+				'streaming'         => true,
+			]
+		);
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::background( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_background_is_false_for_an_unregistered_site_without_a_fetch(): void {
+		$this->stub_token( '' );
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::background( 'free' ) );
 	}
 }

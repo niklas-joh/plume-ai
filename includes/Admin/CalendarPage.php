@@ -27,7 +27,7 @@ use Plume\Tools\ScheduleDate;
  * meta, written through core's `wp/v2/users/me` route, so it has no REST routes or
  * settings of its own.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 class CalendarPage {
 
@@ -36,14 +36,14 @@ class CalendarPage {
 	 *
 	 * Starts with `plume_`, so uninstall.php already removes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 */
 	public const META_PRO_BOX_DISMISSED = 'plume_calendar_pro_box_dismissed';
 
 	/**
 	 * Register WordPress hooks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -53,7 +53,7 @@ class CalendarPage {
 	/**
 	 * Register the Pro box dismissal as user meta that core's REST users route accepts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register_meta(): void {
@@ -78,7 +78,7 @@ class CalendarPage {
 	 * repeats the check so the meta cannot be written by any other path for a
 	 * user the current user may not edit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param bool   $allowed   Whether the meta is already allowed (unused).
 	 * @param string $meta_key  Meta key (unused).
 	 * @param int    $object_id User the meta belongs to.
@@ -91,7 +91,7 @@ class CalendarPage {
 	/**
 	 * Output the page markup and enqueue all required assets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function render(): void {
@@ -107,7 +107,7 @@ class CalendarPage {
 	/**
 	 * Enqueue the calendar script and stylesheet, and localise runtime data.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
@@ -169,7 +169,7 @@ class CalendarPage {
 	 * `websiteUrl` and `settingsUrl` sit at the top level because the out-of-credits notice
 	 * (shared with the Generator) reads them there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proBox: array{upgradeUrl: string}|null, proposals: array{activityUrl: string}|null}}
 	 */
 	public static function data(): array {
@@ -195,7 +195,7 @@ class CalendarPage {
 	/**
 	 * Data for showing proposed posts, or null when the screen must not ask for them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{activityUrl: string}|null
 	 */
 	private static function proposals(): ?array {
@@ -209,7 +209,7 @@ class CalendarPage {
 	/**
 	 * The Generator URL for "Write a post", or '' when it must not be offered.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return string
 	 */
 	private static function write_url(): string {
@@ -227,7 +227,7 @@ class CalendarPage {
 	 * unknown or unverified paid tier already resolves to `free` in
 	 * TierManager::get_user_tier().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $user_id Current user.
 	 * @return array{upgradeUrl: string}|null
 	 */

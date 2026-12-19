@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is hosted. It disappears by itself after the next successful managed call, or once the site
  * has an own API key, which is what it asks for.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 class RegionUnsupportedNotice {
 
@@ -34,7 +34,7 @@ class RegionUnsupportedNotice {
 	/**
 	 * Register the notice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -44,7 +44,7 @@ class RegionUnsupportedNotice {
 	/**
 	 * Render the notice for an administrator on a Plume admin page while a refusal is on record.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function maybe_display(): void {

@@ -30,18 +30,31 @@ class RunErrorsTest extends TestCase {
 		return array_map(
 			static fn( string $code ): array => [ $code ],
 			[
-				'queue_unavailable' => 'queue_unavailable',
-				'state_not_saved'   => 'state_not_saved',
-				'budget_reached'    => 'budget_reached',
-				'step_limit'        => 'step_limit',
-				'step_exception'    => 'step_exception',
-				'step_died'         => 'step_died',
-				'unknown_skill'     => 'unknown_skill',
-				'runs_off'          => 'runs_off',
-				'user_gone'         => 'user_gone',
-				'capability_lost'   => 'capability_lost',
-				'apply_interrupted' => 'apply_interrupted',
-				'apply_exception'   => 'apply_exception',
+				'queue_unavailable'           => 'queue_unavailable',
+				'state_not_saved'             => 'state_not_saved',
+				'budget_reached'              => 'budget_reached',
+				'step_limit'                  => 'step_limit',
+				'step_exception'              => 'step_exception',
+				'step_died'                   => 'step_died',
+				'unknown_skill'               => 'unknown_skill',
+				'runs_off'                    => 'runs_off',
+				'user_gone'                   => 'user_gone',
+				'capability_lost'             => 'capability_lost',
+				'apply_interrupted'           => 'apply_interrupted',
+				'apply_exception'             => 'apply_exception',
+				'provider_key_missing'        => 'provider_key_missing',
+				'rate_limit_exceeded'         => 'rate_limit_exceeded',
+				'request_timeout'             => 'request_timeout',
+				'provider_error'              => 'provider_error',
+				'idea_unreadable'             => 'idea_unreadable',
+				'post_empty'                  => 'post_empty',
+				'unexpected_charge'           => 'unexpected_charge',
+				'proposal_refused'            => 'proposal_refused',
+				'background_budget_exhausted' => 'background_budget_exhausted',
+				'background_run_limit'        => 'background_run_limit',
+				'background_runs_limit'       => 'background_runs_limit',
+				'background_busy'             => 'background_busy',
+				'background_unavailable'      => 'background_unavailable',
 			]
 		);
 	}
@@ -87,5 +100,17 @@ class RunErrorsTest extends TestCase {
 				$this->assertStringNotContainsString( "\u{2014}", $part );
 			}
 		}
+	}
+
+	public function test_the_background_sentences_name_no_amount_and_unexpected_charge_is_unchanged(): void {
+		foreach ( [ 'background_budget_exhausted', 'background_run_limit', 'background_runs_limit', 'background_busy', 'background_unavailable' ] as $code ) {
+			foreach ( RunErrors::describe( $code ) as $part ) {
+				$this->assertSame( 0, preg_match( '/\d/', $part ), $code . ' must not name a figure' );
+			}
+		}
+		$this->assertSame(
+			'The request was charged, which a background run should never be.',
+			RunErrors::describe( 'unexpected_charge' )['message']
+		);
 	}
 }

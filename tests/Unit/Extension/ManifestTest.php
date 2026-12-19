@@ -173,6 +173,7 @@ class ManifestTest extends TestCase {
 	public function test_contract_classes_match_the_manifest(): void {
 		$manifest = self::manifest();
 		$this->assertContains( 'background.skills', $manifest['capabilities'] );
+		$this->assertContains( 'background.drafting', $manifest['capabilities'], 'RunContext::free_days(), ideas() and draft() are listed, so their capability must be too.' );
 		$this->assertArrayHasKey( 'BACKGROUND_SKILLS', $manifest['php']['hooks'] );
 		$this->assertSame( 'plume_background_run_handlers', $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );
 		$this->assertSame( Hooks::BACKGROUND_SKILLS, $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );

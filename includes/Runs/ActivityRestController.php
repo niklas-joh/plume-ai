@@ -32,14 +32,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * could not start themselves. A step that is already running may still finish and add proposals, which the
  * applier refuses for a cancelled run.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class ActivityRestController {
 
 	/**
 	 * Most runs one page holds.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const MAX_PER_PAGE = 20;
@@ -47,7 +47,7 @@ final class ActivityRestController {
 	/**
 	 * The three tabs this route serves.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string[]
 	 */
 	public const VIEWS = [ 'upcoming', 'running', 'history' ];
@@ -55,7 +55,7 @@ final class ActivityRestController {
 	/**
 	 * Register the routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -104,7 +104,7 @@ final class ActivityRestController {
 	 * Read only: unlike the inbox list it does not expire proposals, so a count of proposals here can lag
 	 * the expiry by up to a day.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response `{ view, items, total, totalPages, queueAvailable }`.
 	 */
@@ -178,7 +178,7 @@ final class ActivityRestController {
 	 * 404 for a run that does not exist or that the person may not see, with the same answer for both.
 	 * 409 for a run that has ended, including a paused one, which stopping would wrongly turn into cancelled.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error `{ stopped, id }`.
 	 */

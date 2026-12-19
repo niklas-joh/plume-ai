@@ -27,14 +27,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Both periods are at least one day, whatever a filter returns.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 final class RunRetention {
 
 	/**
 	 * Daily job that settles and prunes. Cleared on deactivation and uninstall (literal name there).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var string
 	 */
 	public const CRON_HOOK = 'plume_runs_housekeeping';
@@ -42,7 +42,7 @@ final class RunRetention {
 	/**
 	 * Days a proposal may wait for a decision.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const DEFAULT_EXPIRY_DAYS = 30;
@@ -50,7 +50,7 @@ final class RunRetention {
 	/**
 	 * Days decided proposals and ended runs are kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const DEFAULT_RETENTION_DAYS = 90;
@@ -58,7 +58,7 @@ final class RunRetention {
 	/**
 	 * Seconds a claimed proposal may take before it counts as interrupted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	public const INTERRUPTED_AFTER = 600;
@@ -66,7 +66,7 @@ final class RunRetention {
 	/**
 	 * Rows of each kind one batch deletes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @var int
 	 */
 	private const BATCH = 200;
@@ -74,7 +74,7 @@ final class RunRetention {
 	/**
 	 * Hook the job and the clean-up. Called while the plugin boots. It stays on whatever the inbox switch says.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -86,7 +86,7 @@ final class RunRetention {
 	/**
 	 * Schedule the daily job once the engine has been used, and again after a reactivation cleared it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function maybe_schedule(): void {
@@ -99,7 +99,7 @@ final class RunRetention {
 	/**
 	 * Expire proposals nobody decided and fail claims that never finished. Cheap, and also run when the inbox is read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function settle(): void {
@@ -112,7 +112,7 @@ final class RunRetention {
 	/**
 	 * The daily job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function run(): void {
@@ -133,7 +133,7 @@ final class RunRetention {
 	 *
 	 * A run with something still waiting is kept longer, so the figure is "about" for a person reading it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public static function retention_days(): int {
@@ -145,7 +145,7 @@ final class RunRetention {
 	 *
 	 * Runs on the site that is deleting the user. On a network, runs on other sites pause with `user_gone`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int|string $user_id The user being deleted.
 	 * @return void
 	 */
@@ -166,7 +166,7 @@ final class RunRetention {
 	/**
 	 * How long a proposal may wait before it expires, in seconds, after the filter.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return int
 	 */
 	public static function proposal_expiry_seconds(): int {
@@ -176,7 +176,7 @@ final class RunRetention {
 	/**
 	 * A period in days after the filter, never below one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param string $filter  Filter name.
 	 * @param int    $fallback Days when the filter does not change it.
 	 * @return int
@@ -188,7 +188,7 @@ final class RunRetention {
 		 * Used for `plume_proposal_expiry_days` (days a proposal may wait) and
 		 * `plume_background_run_retention_days` (days decided proposals and ended runs are kept).
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.5.0
 		 * @param int $days The default.
 		 */
 		/**
@@ -203,7 +203,7 @@ final class RunRetention {
 	/**
 	 * The UTC time a number of seconds ago, as the tables store it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @param int $seconds Seconds back from now.
 	 * @return string
 	 */

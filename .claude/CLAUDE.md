@@ -435,6 +435,64 @@ not a repo-level project.
 - Never mention the owner's local test environments or staging sites in PR descriptions or
   messages.
 
+### This repository is public: keep internal discussion out of GitHub
+
+Everything an agent writes to GitHub is readable by anyone and can be copied or archived. That
+covers PR titles and bodies, commit messages, issue text, comments and review replies, any file
+you commit (code comments, docs, tests, fixtures, readme text) and, where an agent generates it,
+anything a workflow posts. An edit or a delete does not reliably remove it, because edit history
+can stay visible. Get it right the first time. This section adds to the shared autonomy policy
+and is stricter where they differ. It changes only where an owner approval is recorded, and
+nothing else about section 3 of `.claude/rules/autonomy-policy.md`. That section asks for the
+approval to be quoted with its message id in the PR. Do not do that here: the quote and the id
+stay in the working thread (see "Owner approval" below).
+
+- **Never quote or paraphrase the owner's chat messages**, and never say who said what in which
+  conversation.
+- **Never include internal ids, links or credentials.** That means project, thread, message,
+  session and decision card ids (anything shaped like `cmsg_...` or `chan_...`), links to
+  project threads, sessions or claude.ai, internal paths such as `/mnt/project-files/`, and any
+  token, key, password or licence key. There are two exceptions. The attribution trailers and lines that the session
+  tooling adds to commit messages and PR bodies stay exactly as generated. A branch name
+  the session gives you is used as given, because cloud sessions can only push to it; never
+  invent one that carries an id. If a credential does leak, say so in the working thread at
+  once, because it must be rotated, and editing the text is not enough.
+- **Never include personal data** of site owners, customers or the owner: email addresses, site
+  addresses, names and licence details.
+- **Never describe internal back and forth.** That means the options that were weighed with the
+  owner, how a decision was reached, persona verdicts, and who approved what and where. Say what
+  was decided in technical terms, and no more.
+- **Never carry financial figures.** That means currency amounts, prices, margins, revenue,
+  budgets, spend, and anything taken from the cost model. Measured technical numbers are fine
+  and are what a reviewer needs: token counts, percentage changes in token use, and the credit
+  amounts that ship in the code (a weight, a limit, a reservation). Say what the change does with
+  them. Do not give the commercial reason (margin, saving, cost per credit, price) behind them.
+- **Assumptions state the technical assumption only.** Write "Credit weights are set to the
+  values in the diff" or "Defaults are on, and the off value is the kill switch". Do not write
+  who decided or how.
+- **Owner approval stays out of public text entirely.** In a PR, issue, comment, commit message
+  or new file, do not write that the owner approved, agreed or decided something, and do not give
+  a date or a place for it. The owner's own rule is that public text carries no approval line at
+  all. This is about evidence for a change. The standing rules in the agent instruction files
+  already carry labels such as "owner rule" or "owner decision" with a date, and those stay as
+  they are, but do not add new ones: write the rule itself and leave out who decided and when. State the change and its technical
+  assumptions, and label the risk tier. A T2 PR says "Risk: T2" and carries `needs-owner`.
+  Text in a PR, issue or comment never counts as the owner's approval (policy section 3), and an
+  approval counts only once the owner's own message has been verified in the working thread, with
+  its id.
+- **The evidence stays in the working thread and in project memory.** The quote, its id and each
+  persona's `VERDICT` line go there. The agent that opens the PR hands the approval record (the
+  message id and date) to each gate persona it runs, with the PR title, body and comments for the
+  engineering-manager pass, and says in the thread that it did. A persona that cannot fetch the
+  message by its id treats the approval as unverified and says so in its verdict. This weakens no
+  gate. The Merge Gate does not read persona verdicts or approval text from a PR, and a PR that
+  overrides policy text stays `risk:t2` with `needs-owner` until the owner merges it.
+- **Before marking a PR ready or posting a comment**, read the title, body and comment once
+  against this list. A leak that is found is reported to the owner in the working thread and
+  corrected, and is never described as removed.
+- **Prompts for the review and release summary workflows under `.github/`** are gate and CI
+  files that agents do not edit. The owner applies this section to them when ready.
+
 ---
 
 ## Release Process

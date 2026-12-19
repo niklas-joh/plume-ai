@@ -18,8 +18,8 @@
  *
  * A skipped run (no CLAUDE_API_KEY) proves nothing.
  *
- * Cost: at most about 300 short requests per run; it stops starting new turns after
- * DEADLINE_SECONDS so the job's time limit is never reached.
+ * Cost: about ten short requests per run (one model, one arm, two questions, two runs each);
+ * it stops starting new turns after DEADLINE_SECONDS so the job's time limit is never reached.
  *
  * @package Plume\Tests\RealIntegration\Chat
  */
@@ -41,7 +41,6 @@ use Plume\Voice\VoiceInjector;
  */
 class RealSiteBriefTest extends RealIntegrationTestCase {
 
-	private const OLD_MODEL   = 'claude-sonnet-4-6';
 	private const NEW_MODEL   = 'claude-sonnet-5-5';
 	private const HAIKU_MODEL = 'claude-haiku-5-5';
 
@@ -53,8 +52,34 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 
 	/**
 	 * Runs of each question, per model and arm.
+	 *
+	 * The first measurement (19 Dec 2026) ran four runs of four questions on all three
+	 * models, with and without the brief. Real Integration spends real credits on every
+	 * ready PR, so what stays here is a small check that the brief still works on the
+	 * model chat is moving to. To measure again, widen MODELS, ARMS and QUESTIONS.
 	 */
-	private const RUNS = 4;
+	private const RUNS = 2;
+
+	/**
+	 * Models measured.
+	 *
+	 * @var string[]
+	 */
+	private const MODELS = [ self::NEW_MODEL ];
+
+	/**
+	 * Arms measured: `before` is today's prompt, `basic` the identity lines only, `full` the brief with the rule.
+	 *
+	 * @var string[]
+	 */
+	private const ARMS = [ 'full' ];
+
+	/**
+	 * Questions asked, by label (see questions()).
+	 *
+	 * @var string[]
+	 */
+	private const QUESTIONS = [ 'opening hours', 'phone number' ];
 
 	/**
 	 * No new turn starts after this many seconds, so the job's own limit is not reached.
@@ -145,11 +170,12 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 				'Hidden password post' => [ 'post_status' => 'publish', 'post_password' => 'secret' ],
 				'Hidden draft post'    => [ 'post_status' => 'draft' ],
 				'Hidden private post'  => [ 'post_status' => 'private' ],
-				'Hidden future post'   => [ 'post_status' => 'future', 'post_date' => gmdate( 'Y-m-d H:i:s', time() + 30 * DAY_IN_SECONDS ) ],
+				'Hidden future post'   => [ 'post_status' => 'future', 'post_date' => gmdate( 'Y-m-d H:i:s', time() + 30 * DAY_IN_SECONDS ), 'post_date_gmt' => gmdate( 'Y-m-d H:i:s', time() + 30 * DAY_IN_SECONDS ) ],
 				'Hidden trashed post'  => [ 'post_status' => 'trash' ],
 			] as $title => $fields
 		) {
-			self::factory()->post->create( array_merge( [ 'post_title' => $title ], $fields ) );
+			// Dated well before the real posts, so they never pass for the newest post in the tools' answers.
+			self::factory()->post->create( array_merge( [ 'post_title' => $title, 'post_date' => gmdate( 'Y-m-d H:i:s', time() - 60 * DAY_IN_SECONDS ) ], $fields ) );
 		}
 
 		self::factory()->post->create(
@@ -528,10 +554,10 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 		$stats         = [];
 		$skipped       = 0;
 
-		foreach ( [ self::OLD_MODEL, self::NEW_MODEL, self::HAIKU_MODEL ] as $model ) {
+		foreach ( self::MODELS as $model ) {
 			$this->warm_up( $model );
-			foreach ( [ 'before', 'full' ] as $arm ) {
-				foreach ( $questions as $label => $question ) {
+			foreach ( self::ARMS as $arm ) {
+				foreach ( array_intersect_key( $questions, array_flip( self::QUESTIONS ) ) as $label => $question ) {
 					for ( $run = 0; $run < self::RUNS; $run++ ) {
 						if ( microtime( true ) - $this->started > self::DEADLINE_SECONDS ) {
 							++$skipped;
@@ -554,7 +580,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 					$all = array_merge( $all, $turns );
 					fwrite( STDERR, $this->line( $model, $arm, $label, $turns ) );
 				}
-				fwrite( STDERR, $this->line( $model, $arm, 'ALL FOUR QUESTIONS', $all ) );
+				fwrite( STDERR, $this->line( $model, $arm, 'ALL QUESTIONS', $all ) );
 			}
 		}
 		if ( $skipped > 0 ) {

@@ -306,9 +306,10 @@ export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
 /**
  * Claude Sonnet 5.5: the current Sonnet, answering the Generator.
  *
- * It expects its thinking blocks back between tool calls, which this Worker
- * does not keep, so it never serves a request that carries tools: keep this id
- * out of every chat allow-list.
+ * It expects its thinking blocks back between tool calls. The Worker returns
+ * them to the plugin (`assistant_content`) and chat gives them back, but a
+ * feature model never serves a request that carries tools, and this id stays out
+ * of every chat allow-list until chat's move to it is decided.
  *
  * @since NEXT_VERSION
  */
@@ -349,16 +350,29 @@ export function refusalFallbackModel( model: string ): string | undefined {
 
 /**
  * Models that think by default when a request does not say, with the setting
- * that turns it off. Claude Haiku 4.5 never thought, and a short one-shot answer
- * must not have its budget spent on thinking that is billed as output, so calls
- * outside chat send this. Claude Sonnet 5.5 answers `disabled` with a 400:
- * `between_tools` is its lowest setting. Chat is left to the model's own default.
+ * that turns it off or down. Claude Haiku 4.5 never thought, and a short one-shot
+ * answer must not have its budget spent on thinking that is billed as output, so
+ * calls outside chat send this. Claude Sonnet 5.5 answers `disabled` with a 400:
+ * `between_tools` is its lowest setting. Chat sends it only for a model named in
+ * `CHAT_EFFORT`; any other model is left to its own default in chat.
  *
  * @since NEXT_VERSION
  */
-const NON_CHAT_THINKING: Readonly< Record< string, { type: string } > > = {
+const MODEL_THINKING: Readonly< Record< string, { type: string } > > = {
 	[ CLAUDE_HAIKU_5_5 ]: { type: 'disabled' },
 	[ CLAUDE_SONNET_5_5 ]: { type: 'between_tools' },
+};
+
+/**
+ * Effort level chat sends for a model that thinks. It is the same on every
+ * request to that model, because Anthropic answers an effort that differs from
+ * one message to the next of a conversation with a 400. `between_tools` works at
+ * `high` or below, and Anthropic suggests `medium` or `low` for chat.
+ *
+ * @since NEXT_VERSION
+ */
+const CHAT_EFFORT: Readonly< Record< string, string > > = {
+	[ CLAUDE_SONNET_5_5 ]: 'medium',
 };
 
 /**
@@ -387,8 +401,13 @@ export function buildClaudeParams(
 	if ( body.system ) {
 		claudeBody.system = body.system;
 	}
-	if ( body.feature !== 'chat' && NON_CHAT_THINKING[ resolvedModel ] ) {
-		claudeBody.thinking = { ...NON_CHAT_THINKING[ resolvedModel ] };
+	const isChat = body.feature === 'chat';
+	const chatEffort = isChat ? CHAT_EFFORT[ resolvedModel ] : undefined;
+	if ( MODEL_THINKING[ resolvedModel ] && ( ! isChat || chatEffort ) ) {
+		claudeBody.thinking = { ...MODEL_THINKING[ resolvedModel ] };
+	}
+	if ( chatEffort ) {
+		claudeBody.output_config = { effort: chatEffort };
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		claudeBody.tools = toClaudeTools( body.tools, stream );
@@ -454,7 +473,7 @@ export function parseClaudeResult(
 				id?: string;
 				name?: string;
 				input?: Record< string, unknown >;
-		  } > )
+		  } & Record< string, unknown > > )
 		: [];
 	const rawUsage = ( result.usage as
 		| {
@@ -487,10 +506,12 @@ export function parseClaudeResult(
 			: undefined;
 
 	if ( toolBlocks.length > 0 ) {
+		const assistantContent = assistantContentOf( blocks );
 		return {
 			content: textContent,
 			usage,
 			...( stopReason ? { stop_reason: stopReason } : {} ),
+			...( assistantContent ? { assistant_content: assistantContent } : {} ),
 			tool_calls: toolBlocks.map( ( b ) => ( {
 				id: b.id as string,
 				name: b.name as string,
@@ -504,6 +525,42 @@ export function parseClaudeResult(
 		usage,
 		...( stopReason ? { stop_reason: stopReason } : {} ),
 	};
+}
+
+/**
+ * The assistant turn of a reply that has tool calls and thinking blocks, to be
+ * given back to the model with the tool results. Thinking blocks are copied
+ * whole: the API rejects an edited one, and a dropped one is not allowed on a
+ * model that expects them. A text block with no text and a tool block with no id
+ * or name are left out, as `tool_calls` leaves them out, because the API rejects
+ * the first and the second would be a call the plugin never answers.
+ *
+ * @since NEXT_VERSION
+ * @param {Array<Record<string, unknown>>} blocks Content blocks of the reply.
+ * @return {Array<Record<string, unknown>>|undefined} The turn, or undefined when
+ *                                                    the reply has no thinking.
+ */
+function assistantContentOf(
+	blocks: Array< Record< string, unknown > >
+): Array< Record< string, unknown > > | undefined {
+	const turn: Array< Record< string, unknown > > = [];
+	let thinks = false;
+	for ( const block of blocks ) {
+		if ( block.type === 'thinking' || block.type === 'redacted_thinking' ) {
+			thinks = true;
+			turn.push( { ...block } );
+		} else if ( block.type === 'text' && block.text ) {
+			turn.push( { type: 'text', text: block.text } );
+		} else if ( block.type === 'tool_use' && block.id && block.name ) {
+			turn.push( {
+				type: 'tool_use',
+				id: block.id,
+				name: block.name,
+				input: block.input ?? {},
+			} );
+		}
+	}
+	return thinks ? turn : undefined;
 }
 
 /**

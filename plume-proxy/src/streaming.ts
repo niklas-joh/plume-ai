@@ -358,6 +358,9 @@ export interface Accumulator {
 type ClaudeBlock =
 	| { type: 'text'; text: string }
 	| { type: 'tool_use'; id: string; name: string; json: string; ordinal: number }
+	// Kept whole so the model's next call can be given them back unchanged.
+	| { type: 'thinking'; thinking: string; signature: string }
+	| { type: 'redacted_thinking'; data: string }
 	| { type: 'other' };
 
 /**
@@ -490,6 +493,21 @@ export class ClaudeAccumulator implements Accumulator {
 				? [ { event: 'tool_start', data: { index: ordinal, id, name } } ]
 				: [];
 		}
+		if ( block.type === 'thinking' ) {
+			this.blocks.set( index, {
+				type: 'thinking',
+				thinking: typeof block.thinking === 'string' ? block.thinking : '',
+				signature: typeof block.signature === 'string' ? block.signature : '',
+			} );
+			return [];
+		}
+		if ( block.type === 'redacted_thinking' ) {
+			this.blocks.set( index, {
+				type: 'redacted_thinking',
+				data: typeof block.data === 'string' ? block.data : '',
+			} );
+			return [];
+		}
 		this.blocks.set( index, { type: 'other' } );
 		return [];
 	}
@@ -502,6 +520,18 @@ export class ClaudeAccumulator implements Accumulator {
 				this.blocks.set( index, { type: 'text', text: '' } );
 			}
 			return this.appendText( index, delta.text );
+		}
+		if ( delta.type === 'thinking_delta' || delta.type === 'signature_delta' ) {
+			const block = this.blocks.get( index );
+			if ( block?.type === 'thinking' ) {
+				if ( delta.type === 'thinking_delta' ) {
+					block.thinking +=
+						typeof delta.thinking === 'string' ? delta.thinking : '';
+				} else if ( typeof delta.signature === 'string' ) {
+					block.signature = delta.signature;
+				}
+			}
+			return [];
 		}
 		if (
 			delta.type === 'input_json_delta' &&
@@ -559,6 +589,20 @@ export class ClaudeAccumulator implements Accumulator {
 						name: block.name,
 						input: parseToolInput( block.json, block.name ),
 					};
+				}
+				if ( block.type === 'thinking' ) {
+					// Without its signature a block cannot be given back, so it is
+					// left out rather than sent half made.
+					return block.signature
+						? {
+								type: 'thinking',
+								thinking: block.thinking,
+								signature: block.signature,
+						  }
+						: { type: 'other' };
+				}
+				if ( block.type === 'redacted_thinking' ) {
+					return { type: 'redacted_thinking', data: block.data };
 				}
 				return { type: 'other' };
 			} );

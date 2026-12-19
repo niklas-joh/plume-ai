@@ -100,6 +100,33 @@ class AbstractProviderTest extends TestCase {
 		$this->assertSame( 30, $response->completion_tokens );
 	}
 
+	/**
+	 * A thinking model's assistant turn, which the Worker adds to its reply, stays in the response's
+	 * raw body, where the chat loop reads it to send the thinking blocks back with the tool results.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_proxy_response_keeps_the_assistant_content_in_raw(): void {
+		$provider = $this->make_provider( 0 );
+		$turn     = [
+			[ 'type' => 'thinking', 'thinking' => '', 'signature' => 'EqQBsig' ],
+			[ 'type' => 'tool_use', 'id' => 'tu_1', 'name' => 'get_site_info', 'input' => [] ],
+		];
+		$response = ( new \ReflectionMethod( $provider, 'build_proxy_response' ) )->invoke(
+			$provider,
+			[
+				'content'           => '',
+				'tool_calls'        => [ [ 'id' => 'tu_1', 'name' => 'get_site_info', 'arguments' => [] ] ],
+				'assistant_content' => $turn,
+				'usage'             => [ 'input_tokens' => 1, 'output_tokens' => 1 ],
+			],
+			'test-model'
+		);
+
+		$this->assertSame( $turn, $response->raw['assistant_content'] );
+		$this->assertSame( 'tu_1', $response->tool_call['id'] );
+	}
+
 	private function make_provider( int $failures_before_success ): AbstractProvider {
 		return new class( $failures_before_success ) extends AbstractProvider {
 			private int $calls = 0;

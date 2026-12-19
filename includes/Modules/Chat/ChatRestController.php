@@ -1611,6 +1611,14 @@ class ChatRestController {
 		switch ( $provider_slug ) {
 			case 'claude':
 				$raw_content = $tool_response->raw['content'] ?? [];
+				// A model that thinks (Claude Sonnet 5.5) expects its thinking blocks back, unchanged
+				// and in order, with the tool results. On the managed route the Worker returns the whole
+				// assistant turn as `assistant_content`, because `content` is only its text. Without
+				// thinking the field is absent and the turn is rebuilt from the tool calls, as before.
+				$assistant_content = $tool_response->raw['assistant_content'] ?? null;
+				if ( is_array( $assistant_content ) && [] !== $assistant_content ) {
+					$raw_content = array_values( array_filter( $assistant_content, 'is_array' ) );
+				}
 				// PHP json_decode converts {} to [] for empty objects.
 				// Claude requires tool_use.input to be a JSON object (dictionary), not an array.
 				if ( is_array( $raw_content ) ) {

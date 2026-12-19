@@ -20,6 +20,7 @@ import {
 import { fakeSseBody, sseText } from './helpers/stream';
 import {
 	FIXTURES,
+	THINKING_FIXTURES,
 	claudeJson,
 	claudeSseMessages,
 	geminiJson,
@@ -179,6 +180,84 @@ describe( 'ClaudeAccumulator', () => {
 			);
 		}
 	);
+
+	it.each( Object.keys( THINKING_FIXTURES ) )(
+		'finalBody() parses like the JSON body when the model thinks (%s)',
+		async ( name ) => {
+			const acc = new ClaudeAccumulator( 'm' );
+			await feed( acc, sseText( claudeSseMessages( THINKING_FIXTURES[ name ] ) ) );
+			expect( acc.ended ).toBe( true );
+			expect( acc.finalResponse( 0 ) ).toEqual(
+				parseClaudeResult( claudeJson( THINKING_FIXTURES[ name ] ) )
+			);
+		}
+	);
+
+	it( 'returns the assistant turn of a thinking reply that has tool calls, unchanged and in order', async () => {
+		const acc = new ClaudeAccumulator( 'm' );
+		await feed(
+			acc,
+			sseText( claudeSseMessages( THINKING_FIXTURES.redacted_then_thinking ) )
+		);
+		const response = acc.finalResponse( 0 );
+		expect( response.assistant_content ).toEqual( [
+			{ type: 'redacted_thinking', data: 'opaque-redacted-data' },
+			{
+				type: 'thinking',
+				thinking: 'Then a visible one.',
+				signature: 'EqQBsig-three',
+			},
+			// The empty text block is left out: the API rejects it.
+			{ type: 'text', text: 'Looking now.' },
+			{
+				type: 'tool_use',
+				id: 'toolu_t3',
+				name: 'get_post_content',
+				input: { post_id: 1 },
+			},
+			{ type: 'tool_use', id: 'toolu_t4', name: 'get_site_info', input: {} },
+		] );
+		expect( response.tool_calls?.map( ( t ) => t.id ) ).toEqual( [
+			'toolu_t3',
+			'toolu_t4',
+		] );
+	} );
+
+	it( 'keeps an empty thinking block with its signature (the default display)', async () => {
+		const acc = new ClaudeAccumulator( 'm' );
+		await feed(
+			acc,
+			sseText( claudeSseMessages( THINKING_FIXTURES.omitted_display ) )
+		);
+		expect( acc.finalResponse( 0 ).assistant_content?.[ 0 ] ).toEqual( {
+			type: 'thinking',
+			thinking: '',
+			signature: 'EqQBsig-one',
+		} );
+	} );
+
+	it( 'sends no assistant turn when the reply ends in text or does not think', async () => {
+		for ( const f of [
+			THINKING_FIXTURES.text_answer_only,
+			FIXTURES.tool_call,
+			FIXTURES.plain,
+		] ) {
+			const acc = new ClaudeAccumulator( 'm' );
+			await feed( acc, sseText( claudeSseMessages( f ) ) );
+			expect( acc.finalResponse( 0 ) ).not.toHaveProperty( 'assistant_content' );
+		}
+	} );
+
+	it( 'leaves out a thinking block whose signature never arrived', async () => {
+		const acc = new ClaudeAccumulator( 'm' );
+		const messages = claudeSseMessages( THINKING_FIXTURES.summarised ).filter(
+			( m ) =>
+				( m.data as { delta?: { type?: string } } ).delta?.type !==
+				'signature_delta'
+		);
+		await feed( acc, sseText( messages ) );
+		expect( acc.finalResponse( 0 ) ).not.toHaveProperty( 'assistant_content' );
+	} );
 
 	it( 'lets a cumulative message_delta usage override message_start', async () => {
 		const acc = new ClaudeAccumulator( 'm' );

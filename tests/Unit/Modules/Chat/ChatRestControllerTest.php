@@ -2055,6 +2055,101 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( \wp_json_encode( [ 'name' => 'Plume AI' ] ), $result_blocks[1]['content'] );
     }
 
+    public function test_claude_proxy_append_tool_exchange_replays_the_assistant_turn_with_its_thinking_blocks(): void {
+        // A model that thinks (Claude Sonnet 5.5) expects its thinking blocks back, unchanged and in order.
+        // The Worker returns the whole assistant turn as assistant_content; raw['content'] is only text.
+        $turn = [
+            [ 'type' => 'redacted_thinking', 'data' => 'opaque-redacted-data' ],
+            [ 'type' => 'thinking', 'thinking' => '', 'signature' => 'EqQBsig-one' ],
+            [ 'type' => 'text', 'text' => 'Let me check.' ],
+            [ 'type' => 'tool_use', 'id' => 'tu_1', 'name' => 'get_recent_posts', 'input' => [ 'count' => 3 ] ],
+            [ 'type' => 'tool_use', 'id' => 'tu_2', 'name' => 'get_site_info', 'input' => [] ],
+        ];
+        $response = new CompletionResponse(
+            content: 'Let me check.',
+            model: 'claude-sonnet-5-5',
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            raw: [
+                'content'           => 'Let me check.',
+                'tool_calls'        => [
+                    [ 'id' => 'tu_1', 'name' => 'get_recent_posts', 'arguments' => [ 'count' => 3 ] ],
+                    [ 'id' => 'tu_2', 'name' => 'get_site_info', 'arguments' => [] ],
+                ],
+                'assistant_content' => $turn,
+            ],
+            tool_call: [ 'id' => 'tu_1', 'name' => 'get_recent_posts', 'arguments' => [ 'count' => 3 ] ],
+        );
+
+        $messages = $this->call_append_tool_exchange( [], 'claude', $response, [
+            'tu_1' => [ 'posts' => [] ],
+            'tu_2' => [ 'name' => 'Plume AI' ],
+        ] );
+
+        $this->assertCount( 2, $messages );
+        $assistant = $messages[0]['content'];
+        $this->assertCount( 5, $assistant, 'Every block of the turn is sent back, none dropped or reordered' );
+        $this->assertSame( $turn[0], $assistant[0], 'A redacted block is returned unchanged' );
+        $this->assertSame( $turn[1], $assistant[1], 'A thinking block with empty text keeps its signature' );
+        $this->assertSame( $turn[2], $assistant[2] );
+        $this->assertSame( $turn[3], $assistant[3] );
+        // An empty tool input must still be a JSON object.
+        $this->assertInstanceOf( \stdClass::class, $assistant[4]['input'] );
+
+        $result_blocks = $messages[1]['content'];
+        $this->assertCount( 2, $result_blocks );
+        $this->assertSame( 'tu_1', $result_blocks[0]['tool_use_id'] );
+        $this->assertSame( 'tu_2', $result_blocks[1]['tool_use_id'] );
+    }
+
+    public function test_claude_proxy_append_tool_exchange_ignores_an_empty_assistant_content(): void {
+        // Absent or empty means the model did not think: the turn is rebuilt from the tool calls, as before.
+        foreach ( [ [], null ] as $assistant_content ) {
+            $raw = [
+                'content'    => '',
+                'tool_calls' => [ [ 'id' => 'tu_1', 'name' => 'get_site_info', 'arguments' => [] ] ],
+            ];
+            if ( null !== $assistant_content ) {
+                $raw['assistant_content'] = $assistant_content;
+            }
+            $response = new CompletionResponse(
+                content: '',
+                model: 'claude-sonnet-4-6',
+                prompt_tokens: 10,
+                completion_tokens: 5,
+                raw: $raw,
+                tool_call: [ 'id' => 'tu_1', 'name' => 'get_site_info', 'arguments' => [] ],
+            );
+
+            $messages = $this->call_append_tool_exchange( [], 'claude', $response, [ 'tu_1' => [ 'name' => 'Plume AI' ] ] );
+
+            $this->assertCount( 1, $messages[0]['content'] );
+            $this->assertSame( 'tool_use', $messages[0]['content'][0]['type'] );
+            $this->assertSame( 'tu_1', $messages[1]['content'][0]['tool_use_id'] );
+        }
+    }
+
+    public function test_own_key_claude_append_tool_exchange_still_replays_its_thinking_blocks(): void {
+        // The own key route keeps every block in raw['content'] (the API's own reply), so nothing is rebuilt.
+        $content  = [
+            [ 'type' => 'thinking', 'thinking' => 'Looking.', 'signature' => 'EqQBsig-two' ],
+            [ 'type' => 'tool_use', 'id' => 'tu_9', 'name' => 'get_site_info', 'input' => [] ],
+        ];
+        $response = new CompletionResponse(
+            content: '',
+            model: 'claude-sonnet-5-5',
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            raw: [ 'content' => $content ],
+            tool_call: [ 'id' => 'tu_9', 'name' => 'get_site_info', 'arguments' => [] ],
+        );
+
+        $messages = $this->call_append_tool_exchange( [], 'claude', $response, [ 'tu_9' => [ 'name' => 'Plume AI' ] ] );
+
+        $this->assertSame( $content[0], $messages[0]['content'][0] );
+        $this->assertSame( 'tu_9', $messages[1]['content'][0]['tool_use_id'] );
+    }
+
     public function test_gemini_proxy_append_tool_exchange_reconstructs_calls_with_thought_signature(): void {
         // Proxy responses carry no raw candidates (raw is the Worker's normalised shape) —
         // functionCall parts must be rebuilt from the plural tool_calls array, and any

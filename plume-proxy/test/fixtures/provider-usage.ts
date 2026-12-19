@@ -25,6 +25,15 @@ export interface ReplyFixture {
 	output: number;
 	cacheWrite?: number;
 	cacheRead?: number;
+	/**
+	 * Claude only: the model's thinking blocks, which come before its text and tool
+	 * calls. Other providers ignore it. `text` may be empty (the default display
+	 * of Claude Sonnet 5.5 sends the signature alone).
+	 */
+	thinking?: Array<
+		| { kind: 'thinking'; text: string; signature: string }
+		| { kind: 'redacted'; data: string }
+	>;
 }
 
 /** Split a string into pieces of at most `size` characters. */
@@ -41,6 +50,11 @@ function pieces( text: string, size: number ): string[] {
 export function claudeJson( f: ReplyFixture ): Record< string, unknown > {
 	return {
 		content: [
+			...( f.thinking ?? [] ).map( ( t ) =>
+				t.kind === 'thinking'
+					? { type: 'thinking', thinking: t.text, signature: t.signature }
+					: { type: 'redacted_thinking', data: t.data }
+			),
 			...f.texts.map( ( text ) => ( { type: 'text', text } ) ),
 			...f.tools.map( ( t ) => ( {
 				type: 'tool_use',
@@ -81,6 +95,50 @@ export function claudeSseMessages( f: ReplyFixture ): SseOut[] {
 		{ event: 'ping', data: { type: 'ping' } },
 	];
 	let index = 0;
+	for ( const t of f.thinking ?? [] ) {
+		if ( t.kind === 'redacted' ) {
+			out.push( {
+				event: 'content_block_start',
+				data: {
+					type: 'content_block_start',
+					index,
+					content_block: { type: 'redacted_thinking', data: t.data },
+				},
+			} );
+		} else {
+			out.push( {
+				event: 'content_block_start',
+				data: {
+					type: 'content_block_start',
+					index,
+					content_block: { type: 'thinking', thinking: '', signature: '' },
+				},
+			} );
+			for ( const piece of pieces( t.text, 5 ) ) {
+				out.push( {
+					event: 'content_block_delta',
+					data: {
+						type: 'content_block_delta',
+						index,
+						delta: { type: 'thinking_delta', thinking: piece },
+					},
+				} );
+			}
+			out.push( {
+				event: 'content_block_delta',
+				data: {
+					type: 'content_block_delta',
+					index,
+					delta: { type: 'signature_delta', signature: t.signature },
+				},
+			} );
+		}
+		out.push( {
+			event: 'content_block_stop',
+			data: { type: 'content_block_stop', index },
+		} );
+		index++;
+	}
 	for ( const text of f.texts ) {
 		out.push( {
 			event: 'content_block_start',
@@ -373,6 +431,50 @@ export const FIXTURES: Record< string, ReplyFixture > = {
 		tools: [],
 		input: 300,
 		output: 20,
+	},
+};
+
+/**
+ * Claude replies that think. Kept out of FIXTURES because only Claude has thinking
+ * blocks; the Claude stream and JSON parity test runs them as well. Each has a tool
+ * call, which is when the Worker returns the assistant turn.
+ */
+export const THINKING_FIXTURES: Record< string, ReplyFixture > = {
+	omitted_display: {
+		thinking: [ { kind: 'thinking', text: '', signature: 'EqQBsig-one' } ],
+		texts: [],
+		tools: [ { id: 'toolu_t1', name: 'get_site_info', args: {} } ],
+		input: 900,
+		output: 80,
+	},
+	summarised: {
+		thinking: [
+			{ kind: 'thinking', text: 'I should look the post up first.', signature: 'EqQBsig-two' },
+		],
+		texts: [ 'Let me check.' ],
+		tools: [ { id: 'toolu_t2', name: 'get_post_content', args: { post_id: 9 } } ],
+		input: 900,
+		output: 90,
+	},
+	redacted_then_thinking: {
+		thinking: [
+			{ kind: 'redacted', data: 'opaque-redacted-data' },
+			{ kind: 'thinking', text: 'Then a visible one.', signature: 'EqQBsig-three' },
+		],
+		texts: [ '', 'Looking now.' ],
+		tools: [
+			{ id: 'toolu_t3', name: 'get_post_content', args: { post_id: 1 } },
+			{ id: 'toolu_t4', name: 'get_site_info', args: {} },
+		],
+		input: 900,
+		output: 120,
+	},
+	text_answer_only: {
+		thinking: [ { kind: 'thinking', text: '', signature: 'EqQBsig-four' } ],
+		texts: [ 'A plain answer.' ],
+		tools: [],
+		input: 500,
+		output: 60,
 	},
 };
 

@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A small page under the Plume menu: a switch, how many posts a week, and a "Plan now" button.
+ * A small page under the Plume menu: a switch, how many posts a week, the day and time of the weekly run, and a "Plan now" button.
  *
  * Plain WordPress form markup and `admin-post.php`, so there is no script to build. Every handler
  * checks the person's capability first, then the nonce, then cleans each field it reads. The person
@@ -79,7 +79,7 @@ final class PlanMyWeekPage {
 	}
 
 	/**
-	 * Save the switch and the number of posts.
+	 * Save the switch, the number of posts and the day and time of the weekly run.
 	 *
 	 * @since 2.5.0
 	 * @return void
@@ -93,6 +93,16 @@ final class PlanMyWeekPage {
 		$result   = 'saved';
 
 		PlanMyWeekSettings::set_per_week( $per_week );
+
+		// A field that is missing or is not a number leaves the saved day or time as it was.
+		$day  = self::posted_whole_number( 'day' );
+		$hour = self::posted_whole_number( 'hour' );
+		if ( null !== $day ) {
+			PlanMyWeekSettings::set_day( $day );
+		}
+		if ( null !== $hour ) {
+			PlanMyWeekSettings::set_hour( $hour );
+		}
 
 		if ( $want_on && ! PlanMyWeekSettings::enabled() ) {
 			if ( user_can( $user_id, 'publish_posts' ) ) {
@@ -135,11 +145,14 @@ final class PlanMyWeekPage {
 		$enabled  = PlanMyWeekSettings::enabled();
 		$per_week = PlanMyWeekSettings::per_week();
 		$paused   = PlanMyWeekSettings::paused();
+		$day      = PlanMyWeekSettings::day();
+		$hour     = PlanMyWeekSettings::hour();
+		$next     = $enabled ? wp_next_scheduled( PlanMyWeekSchedule::HOOK ) : false;
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Plan my week', 'plume-pro' ); ?></h1>
 			<?php self::render_notice(); ?>
-			<p><?php echo esc_html__( 'Every Sunday evening, or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one. Each post waits in your review inbox, so nothing is scheduled or published until you approve it.', 'plume-pro' ); ?></p>
+			<p><?php echo esc_html__( 'Every week, on the day and at the time you choose below, or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one. Each post waits in your review inbox, so nothing is scheduled or published until you approve it.', 'plume-pro' ); ?></p>
 			<?php if ( '' !== $paused ) : ?>
 				<div class="notice notice-warning inline"><p><?php echo esc_html( $paused ); ?></p></div>
 			<?php endif; ?>
@@ -153,8 +166,29 @@ final class PlanMyWeekPage {
 						<td>
 							<label for="plume-pro-plan-week-enabled">
 								<input type="checkbox" id="plume-pro-plan-week-enabled" name="enabled" value="1" <?php checked( $enabled ); ?> />
-								<?php echo esc_html__( 'Plan a week of posts every Sunday evening', 'plume-pro' ); ?>
+								<?php echo esc_html__( 'Plan a week of posts automatically', 'plume-pro' ); ?>
 							</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php echo esc_html__( 'Plan on', 'plume-pro' ); ?></th>
+						<td>
+							<label for="plume-pro-plan-week-day" class="screen-reader-text"><?php echo esc_html__( 'Day of the week', 'plume-pro' ); ?></label>
+							<select id="plume-pro-plan-week-day" name="day">
+								<?php foreach ( range( 0, 6 ) as $option ) : ?>
+									<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $day, $option ); ?>><?php echo esc_html( self::day_label( $option ) ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<label for="plume-pro-plan-week-hour" class="screen-reader-text"><?php echo esc_html__( 'Time of day', 'plume-pro' ); ?></label>
+							<select id="plume-pro-plan-week-hour" name="hour">
+								<?php foreach ( range( 0, 23 ) as $option ) : ?>
+									<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $hour, $option ); ?>><?php echo esc_html( self::hour_label( $option ) ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the site's time zone, for example Europe/Luxembourg. */ __( 'On your site\'s clock (%s). Plume plans the seven days that start two days after it runs.', 'plume-pro' ), wp_timezone_string() ) ); ?></p>
+							<?php if ( false !== $next ) : ?>
+								<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the date and time of the next planned run. */ __( 'Next plan: %s', 'plume-pro' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $next ) ) ); ?></p>
+							<?php endif; ?>
 						</td>
 					</tr>
 					<tr>
@@ -184,6 +218,46 @@ final class PlanMyWeekPage {
 			</p>
 		</div>
 		<?php
+	}
+
+	/**
+	 * A day of the week as a word in the site's language.
+	 *
+	 * A fixed midday in UTC is shown in UTC, so no time zone can move it to a neighbouring day.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $day 0 (Sunday) to 6 (Saturday).
+	 * @return string
+	 */
+	private static function day_label( int $day ): string {
+		// 4 January 1970 was a Sunday.
+		return wp_date( 'l', ( 3 + $day ) * DAY_IN_SECONDS + 12 * HOUR_IN_SECONDS, new \DateTimeZone( 'UTC' ) );
+	}
+
+	/**
+	 * An hour of the day, written the way the site writes times, for example 18:00 or 6 pm.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $hour 0 to 23.
+	 * @return string
+	 */
+	private static function hour_label( int $hour ): string {
+		return wp_date( (string) get_option( 'time_format', 'H:i' ), $hour * HOUR_IN_SECONDS, new \DateTimeZone( 'UTC' ) );
+	}
+
+	/**
+	 * A whole number from the form, or null when the field is missing or is not a number.
+	 *
+	 * The caller has already checked the person and the nonce, in guard().
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $field Name of the form field.
+	 * @return int|null
+	 */
+	private static function posted_whole_number( string $field ): ?int {
+		$raw = isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
+
+		return 1 === preg_match( '/^-?\d{1,3}$/', $raw ) ? absint( $raw ) : null;
 	}
 
 	/**

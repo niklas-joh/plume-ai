@@ -67,6 +67,7 @@ class PlanMyWeekPageTest extends TestCase {
 		FakeSite::skip_unless_contract();
 		Monkey\setUp();
 		defined( 'HOUR_IN_SECONDS' ) || define( 'HOUR_IN_SECONDS', 3600 );
+		defined( 'DAY_IN_SECONDS' ) || define( 'DAY_IN_SECONDS', 86400 );
 		Functions\stubTranslationFunctions();
 		Functions\stubEscapeFunctions();
 		$this->site = new FakeSite();
@@ -111,6 +112,20 @@ class PlanMyWeekPageTest extends TestCase {
 				return 1;
 			}
 		);
+		Functions\when( 'wp_timezone_string' )->justReturn( 'Europe/Luxembourg' );
+		Functions\when( 'wp_next_scheduled' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
+		Functions\when( 'selected' )->alias(
+			static function ( $current, $value ) {
+				echo (string) $current === (string) $value ? 'selected="selected"' : '';
+			}
+		);
+		Functions\when( 'wp_date' )->alias(
+			static function ( string $format, ?int $timestamp = null, ?\DateTimeZone $zone = null ) {
+				return ( new \DateTimeImmutable( '@' . (int) $timestamp ) )->setTimezone( $zone ?? new \DateTimeZone( 'UTC' ) )->format( $format );
+			}
+		);
+		$this->site->options['time_format'] = 'H:i';
+		$this->site->options['date_format'] = 'j F Y';
 		\Patchwork\redefine( Api::class . '::supports', static fn() => true );
 		\Patchwork\redefine(
 			Api::class . '::start_background_run',
@@ -185,6 +200,44 @@ class PlanMyWeekPageTest extends TestCase {
 		$_POST = [ 'enabled' => '1' ];
 		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
 		$this->assertSame( 3, PlanMyWeekSettings::per_week(), 'The default when the field is missing.' );
+	}
+
+	public function test_saving_stores_the_day_and_time_and_moves_the_pending_run(): void {
+		PlanMyWeekSettings::set_enabled( true, 5 );
+		$this->cron[ PlanMyWeekSchedule::HOOK ] = [ 1 ];
+		$_POST                                  = [ 'enabled' => '1', 'per_week' => '3', 'day' => '3', 'hour' => '7' ];
+
+		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+
+		$this->assertSame( 3, PlanMyWeekSettings::day() );
+		$this->assertSame( 7, PlanMyWeekSettings::hour() );
+		$this->assertCount( 1, $this->cron[ PlanMyWeekSchedule::HOOK ] );
+		$local = ( new \DateTimeImmutable( '@' . $this->cron[ PlanMyWeekSchedule::HOOK ][0] ) )->setTimezone( new \DateTimeZone( 'UTC' ) );
+		$this->assertSame( 'Wed 07:00', $local->format( 'D H:i' ), 'The pending run was replaced by one on the new day and hour.' );
+	}
+
+	public function test_saving_brings_the_day_and_time_into_range(): void {
+		$_POST = [ 'enabled' => '1', 'day' => '9', 'hour' => '99' ];
+		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->assertSame( 6, PlanMyWeekSettings::day() );
+		$this->assertSame( 23, PlanMyWeekSettings::hour() );
+
+		$_POST = [ 'enabled' => '1', 'day' => '-3', 'hour' => '-3' ];
+		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->assertSame( 3, PlanMyWeekSettings::day(), 'absint turns -3 into 3.' );
+		$this->assertSame( 3, PlanMyWeekSettings::hour() );
+	}
+
+	public function test_a_missing_or_unusable_day_and_time_keep_what_was_saved(): void {
+		PlanMyWeekSettings::set_day( 4 );
+		PlanMyWeekSettings::set_hour( 9 );
+
+		foreach ( [ [], [ 'day' => '', 'hour' => '' ], [ 'day' => 'monday', 'hour' => '6.5' ], [ 'day' => [ '1' ], 'hour' => [ '2' ] ], [ 'day' => '1234567', 'hour' => ' ' ] ] as $post ) {
+			$_POST = [ 'enabled' => '1' ] + $post;
+			$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+			$this->assertSame( 4, PlanMyWeekSettings::day(), var_export( $post, true ) );
+			$this->assertSame( 9, PlanMyWeekSettings::hour(), var_export( $post, true ) );
+		}
 	}
 
 	public function test_saving_with_the_box_unticked_switches_it_off_and_clears_the_schedule(): void {
@@ -310,6 +363,51 @@ class PlanMyWeekPageTest extends TestCase {
 		$this->assertStringContainsString( 'admin.php?page=plume-activity', $html );
 		$this->assertStringNotContainsString( 'disabled', $html );
 		$this->assertStringNotContainsStringIgnoringCase( 'briefing', $html, 'The free briefing no longer exists.' );
+	}
+
+	public function test_the_page_offers_every_day_and_hour_with_the_saved_ones_chosen(): void {
+		PlanMyWeekSettings::set_day( 3 );
+		PlanMyWeekSettings::set_hour( 7 );
+
+		$html = $this->page();
+
+		$this->assertStringContainsString( 'name="day"', $html );
+		$this->assertStringContainsString( 'name="hour"', $html );
+		$this->assertSame( 1, preg_match( '/for="plume-pro-plan-week-day"/', $html ) );
+		$this->assertSame( 1, preg_match( '/for="plume-pro-plan-week-hour"/', $html ) );
+		$this->assertSame( 7, preg_match_all( '/<option value="[0-6]" [^>]*>(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)</', $html ) );
+		$this->assertSame( 24, preg_match_all( '/<option value="\d+" [^>]*>\d\d:00</', $html ) );
+		$this->assertStringContainsString( '<option value="3" selected="selected">Wednesday<', $html );
+		$this->assertStringContainsString( '<option value="7" selected="selected">07:00<', $html );
+		$this->assertSame( 2, substr_count( $html, 'selected="selected"' ) );
+		$this->assertStringContainsString( 'Europe/Luxembourg', $html );
+	}
+
+	public function test_the_hours_are_written_the_way_the_site_writes_times(): void {
+		$this->site->options['time_format'] = 'g:i a';
+		PlanMyWeekSettings::set_hour( 18 );
+
+		$html = $this->page();
+
+		$this->assertStringContainsString( '<option value="18" selected="selected">6:00 pm<', $html );
+		$this->assertStringContainsString( '>12:00 am<', $html );
+	}
+
+	public function test_the_page_names_the_next_plan_only_while_it_is_on_and_scheduled(): void {
+		$this->assertStringNotContainsString( 'Next plan', $this->page(), 'Off.' );
+
+		PlanMyWeekSettings::set_enabled( true, 5 );
+		$this->assertStringNotContainsString( 'Next plan', $this->page(), 'On, but nothing is scheduled.' );
+
+		$this->cron[ PlanMyWeekSchedule::HOOK ] = [ ( new \DateTimeImmutable( '2026-12-23 07:00', new \DateTimeZone( 'UTC' ) ) )->getTimestamp() ];
+		$this->assertStringContainsString( 'Next plan: 23 December 2026 07:00', $this->page() );
+
+		PlanMyWeekSettings::set_enabled( false, 0 );
+		$this->assertStringNotContainsString( 'Next plan', $this->page(), 'A leftover event is not shown once it is off.' );
+	}
+
+	public function test_the_page_says_nothing_about_sunday_any_more(): void {
+		$this->assertStringNotContainsString( 'Sunday evening', $this->page() );
 	}
 
 	public function test_the_page_shows_why_planning_is_paused_and_disables_plan_now_while_off(): void {

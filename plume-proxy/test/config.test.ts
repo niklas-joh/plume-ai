@@ -347,7 +347,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-sonnet-5-5' ],
+			claude: [ 'claude-sonnet-5-5', 'claude-haiku-5-5' ],
 		} );
 	} );
 
@@ -363,25 +363,27 @@ describe( '/v1/config enabled_providers and models', () => {
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( data.models ).toEqual( {
 			claude: [
-				'claude-haiku-4-5-20251001',
+				'claude-haiku-5-5',
 				'claude-sonnet-5-5',
 				'claude-sonnet-4-6',
 				'claude-opus-4-6',
+				'claude-haiku-4-5-20251001',
 			],
 		} );
 	} );
 
-	// The SEO feature default (Haiku) lives in the Worker only. /v1/config is
+	// The SEO feature default (Haiku 5.5) lives in the Worker only. /v1/config is
 	// resolved without a feature, so it keeps describing chat.
 	it.each( [
-		[ 'free', [ 'claude-sonnet-5-5' ] ],
+		[ 'free', [ 'claude-sonnet-5-5', 'claude-haiku-5-5' ] ],
 		[
 			'pro_managed',
 			[
-				'claude-haiku-4-5-20251001',
+				'claude-haiku-5-5',
 				'claude-sonnet-5-5',
 				'claude-sonnet-4-6',
 				'claude-opus-4-6',
+				'claude-haiku-4-5-20251001',
 			],
 		],
 	] as const )(
@@ -407,7 +409,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude', 'gemini' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-sonnet-5-5' ],
+			claude: [ 'claude-sonnet-5-5', 'claude-haiku-5-5' ],
 			gemini: [ 'gemini-3.1-flash-lite' ],
 		} );
 		expect( data.default_models?.gemini ).toBe( 'gemini-3.1-flash-lite' );

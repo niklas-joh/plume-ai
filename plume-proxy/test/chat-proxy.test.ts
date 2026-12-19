@@ -363,9 +363,9 @@ describe( 'handleChatProxy', () => {
 			} )
 		);
 
-		// freeClaudeTokensFor( 0.3 ) rounds to a whole token, so at the free
-		// weight of 2.3 each call is a hair over 0.3 raw. The boundaries below
-		// are far enough from the sums for that not to matter.
+		// freeClaudeTokensFor( 0.3 ) rounds to a whole token. At the free weight
+		// of 2.0 that is exactly 300 tokens, so each call is 0.3 raw; the
+		// boundaries below stay clear of the sums either way.
 		const each = rawFreeClaudeUnits( freeClaudeTokensFor( 0.3 ) );
 
 		// 0.5 -> 0.8: still under the next whole-credit boundary (ceil(0.8) === ceil(0.5) === 1) — bills 0.
@@ -1188,8 +1188,8 @@ describe( 'handleChatProxy', () => {
 				return new Response(
 					JSON.stringify( {
 						content: [ { type: 'text', text: 'response' } ],
-						// 20,000 tokens, not 4,000: at the free weight of 2.3 only a
-						// multiple of 20,000 tokens is a whole number of credits (23).
+						// 20,000 tokens: at the free weight of 2.0 that is exactly 20
+						// credits, so a stray rounding step would show as 21.
 						usage: { input_tokens: 10_000, output_tokens: 10_000 },
 					} ),
 					{ status: 200 }
@@ -1205,7 +1205,7 @@ describe( 'handleChatProxy', () => {
 		const stored = await getStoredUsage( env );
 		expect( stored ).toBe( chatCredits( 10_000, 10_000, FREE_CLAUDE_WEIGHT ) );
 		expect( stored ).toBe( rawFreeClaudeUnits( 20_000 ) );
-		expect( stored ).toBe( 23 );
+		expect( stored ).toBe( 20 );
 		expect( json.credits_charged ).toBe( rawFreeClaudeUnits( 20_000 ) );
 	} );
 
@@ -2233,8 +2233,8 @@ describe( 'TEMPORARY(#1020) substitution', () => {
 
 		const json = ( await response.json() ) as { model: string };
 		expect( json.model ).toBe( 'claude-sonnet-5-5' );
-		// Sonnet 5.5 weight 2.3: 2000 × 2.3 / 2000 = 2.3 raw.
-		expect( await getStoredUsage( env ) ).toBe( 2.3 );
+		// Sonnet 5.5 weight 2.0: 2000 × 2.0 / 2000 = 2 raw.
+		expect( await getStoredUsage( env ) ).toBe( 2 );
 	} );
 
 	it( 'translates a second-iteration OpenAI-shaped history before it reaches Anthropic', async () => {
@@ -2591,8 +2591,8 @@ describe( 'native provider routing (permanent, #1020)', () => {
 	} );
 } );
 
-// Free plan chat is answered by Sonnet; Haiku stays the SEO default on both
-// managed plans. Literal model ids here are deliberate: they pin the routing
+// Free plan chat is answered by Sonnet 5.5 or, when asked for, Haiku 5.5; Haiku
+// 5.5 is also the SEO default on both managed plans. Literal model ids here are deliberate: they pin the routing
 // outcome, while the weight helper keeps the pure billing tests model-agnostic.
 describe( 'free plan model routing end to end', () => {
 	const HAIKU = 'claude-haiku-4-5-20251001';
@@ -2674,26 +2674,85 @@ describe( 'free plan model routing end to end', () => {
 		expect( result.upstreamModel ).toBe( SONNET );
 	} );
 
-	it( 'free: chat naming Haiku is served Sonnet 5.5 at its weight (2,000 tokens is 2.3 credits, billed as 3)', async () => {
+	it( 'free: chat naming Haiku 4.5 is served Sonnet 5.5 at its weight (2,000 tokens is 2 credits)', async () => {
 		const result = await run( 'free', 'chat', HAIKU );
 		expect( result.upstreamModel ).toBe( SONNET_5_5 );
-		expect( FREE_CLAUDE_WEIGHT ).toBe( 2.3 );
-		expect( result.charged ).toBe( 3 );
-		expect( result.stored ).toBe( rawChatCreditUnits( 2000, 0, 2.3 ) );
-		expect( result.stored ).toBe( 2.3 );
+		expect( FREE_CLAUDE_WEIGHT ).toBe( 2 );
+		expect( result.charged ).toBe( 2 );
+		expect( result.stored ).toBe( rawChatCreditUnits( 2000, 0, 2 ) );
+		expect( result.stored ).toBe( 2 );
+	} );
+
+	it( 'free: chat naming Haiku 5.5 is served Haiku 5.5 at weight 0.2 (10,000 tokens is 1 credit)', async () => {
+		const result = await run( 'free', 'chat', HAIKU_5_5, 10_000 );
+		expect( result.upstreamModel ).toBe( HAIKU_5_5 );
+		expect( result.stored ).toBe( rawChatCreditUnits( 10_000, 0, 0.2 ) );
+		expect( result.stored ).toBe( 1 );
+		expect( result.charged ).toBe( 1 );
+		// Billed per token like any chat call, not as the flat SEO credit.
+		const small = await run( 'free', 'chat', HAIKU_5_5, 2000 );
+		expect( small.stored ).toBeCloseTo( 0.2 );
+		expect( small.charged ).toBe( 1 );
+	} );
+
+	it( 'free: chat naming Haiku 5.5 sends thinking disabled and no output_config', async () => {
+		const sent: Array< Record< string, unknown > > = [];
+		const env = await makeEnvWithSiteToken( 'free' );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation( async ( _url: string, init: RequestInit ) => {
+				sent.push( JSON.parse( init.body as string ) );
+				return new Response(
+					JSON.stringify( {
+						content: [ { type: 'text', text: 'response' } ],
+						usage: { input_tokens: 2000, output_tokens: 0 },
+					} ),
+					{ status: 200 }
+				);
+			} )
+		);
+		const response = await worker.fetch(
+			makeChatRequest(
+				JSON.stringify( {
+					messages: [ { role: 'user', content: 'Hello' } ],
+					provider: 'claude',
+					feature: 'chat',
+					model: HAIKU_5_5,
+				} )
+			),
+			env
+		);
+		expect( response.status ).toBe( 200 );
+		expect( sent ).toHaveLength( 1 );
+		expect( sent[ 0 ].model ).toBe( HAIKU_5_5 );
+		expect( sent[ 0 ].thinking ).toEqual( { type: 'disabled' } );
+		expect( sent[ 0 ] ).not.toHaveProperty( 'output_config' );
 	} );
 
 	it( 'free: chat naming Sonnet 4.6 is answered by Sonnet 5.5, not 4.6', async () => {
 		const result = await run( 'free', 'chat', SONNET_4_6 );
 		expect( result.upstreamModel ).toBe( SONNET_5_5 );
-		expect( result.stored ).toBe( 2.3 );
+		expect( result.stored ).toBe( 2 );
 	} );
 
-	it( 'pro_managed: chat with no model is answered by Sonnet 5.5 at weight 2.3', async () => {
+	it( 'free: chat naming Opus is answered by Sonnet 5.5', async () => {
+		const result = await run( 'free', 'chat', 'claude-opus-4-6' );
+		expect( result.upstreamModel ).toBe( SONNET_5_5 );
+		expect( result.stored ).toBe( 2 );
+	} );
+
+	it( 'pro_managed: chat with no model is answered by Sonnet 5.5 at weight 2.0', async () => {
 		const result = await run( 'pro_managed', 'chat', undefined );
 		expect( result.upstreamModel ).toBe( SONNET_5_5 );
-		expect( result.stored ).toBe( 2.3 );
-		expect( result.charged ).toBe( 3 );
+		expect( result.stored ).toBe( 2 );
+		expect( result.charged ).toBe( 2 );
+	} );
+
+	it( 'pro_managed: chat naming Haiku 5.5 is served Haiku 5.5 at weight 0.2', async () => {
+		const result = await run( 'pro_managed', 'chat', HAIKU_5_5, 10_000 );
+		expect( result.upstreamModel ).toBe( HAIKU_5_5 );
+		expect( result.stored ).toBe( 1 );
+		expect( result.charged ).toBe( 1 );
 	} );
 
 	it( 'pro_managed: chat naming Sonnet 4.6 is still served Sonnet 4.6 at weight 3 (2,000 tokens charges 3)', async () => {

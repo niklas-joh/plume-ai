@@ -3,8 +3,8 @@
 // A chat model that thinks (Claude Sonnet 5.5) expects its thinking blocks back,
 // unchanged, with the tool results. The Worker returns the assistant turn to the
 // plugin as `assistant_content` and passes the plugin's next request through to
-// Claude as it is. Sonnet 5.5 is on no chat list yet, so these tests put it on
-// the free list through KV config.
+// Claude as it is. Sonnet 5.5 is the default on both chat lists; these tests
+// still set the free list through KV config so the list in use is stated here.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
@@ -108,7 +108,6 @@ describe( 'chat on a model that thinks: what the Worker asks for', () => {
 	it.each( [
 		SONNET_4_6,
 		'claude-haiku-4-5-20251001',
-		'claude-haiku-5-5',
 		'claude-opus-4-6',
 	] )(
 		'sends nothing about thinking or effort to %s in chat',
@@ -122,6 +121,18 @@ describe( 'chat on a model that thinks: what the Worker asks for', () => {
 			expect( params ).not.toHaveProperty( 'output_config' );
 		}
 	);
+
+	it( 'sends thinking disabled and no effort to Haiku 5.5 in chat', () => {
+		const params = buildClaudeParams(
+			BASE as unknown as ProxyRequest,
+			'claude-haiku-5-5',
+			1000
+		);
+		expect( params.thinking ).toEqual( { type: 'disabled' } );
+		expect( params ).not.toHaveProperty( 'output_config' );
+		expect( params ).not.toHaveProperty( 'temperature' );
+		expect( params ).not.toHaveProperty( 'tool_choice' );
+	} );
 
 	it( 'keeps the one-shot settings for features outside chat', () => {
 		const generator = buildClaudeParams(

@@ -135,10 +135,10 @@ describe( 'chat with the Durable Object counter', () => {
 	it( 'charges every call in a burst, so the credits add up exactly', async () => {
 		const env = await makeCounterEnv();
 		stubClaude( 500 ); // 500 x the free weight / 2,000 credits each
-		// Sonnet 5.5's weight of 2.3 is not exact in binary, so 40 * each differs
-		// from the running sum in the last digits. Add one call at a time, the
-		// way the counter does, so the comparison stays exact and a lost call
-		// (a whole 0.575 credits) still shows.
+		// A weight that is not exact in binary makes 40 * each differ from the
+		// running sum in the last digits, so add one call at a time, the way the
+		// counter does, and the comparison stays exact whatever the weight. A lost
+		// call (a whole 0.5 credits at Sonnet 5.5's weight of 2.0) still shows.
 		let expectedTotal = 0;
 		for ( let i = 0; i < 40; i++ ) {
 			expectedTotal += rawFreeClaudeUnits( 500 );

@@ -145,20 +145,23 @@ const CLAUDE_SONNET = CLAUDE_SONNET_5_5;
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
 // Fallback model lists used when no config:models entry exists in USAGE_KV.
-// Free chat is Sonnet 5.5 only (a saved Sonnet 4.6 choice falls back to it). Pro
-// keeps Sonnet 4.6 and Haiku 4.5 beside it. Haiku is the SEO default for both
-// managed plans through FEATURE_DEFAULT_MODELS below.
+// Free chat offers Sonnet 5.5 (the default) and Haiku 5.5, the newest and cheapest
+// Haiku; a saved Sonnet 4.6 choice falls back to Sonnet 5.5. Pro adds Sonnet 4.6
+// and Opus, and keeps Haiku 4.5 last only so a saved choice keeps working. Haiku
+// 5.5 is also the SEO default for both managed plans through
+// FEATURE_DEFAULT_MODELS below.
 export const DEFAULT_TIER_MODELS: Record<
 	Provider,
 	Record< ProxyTier, string[] >
 > = {
 	claude: {
-		free: [ CLAUDE_SONNET ],
+		free: [ CLAUDE_SONNET, CLAUDE_HAIKU_5_5 ],
 		pro_managed: [
-			CLAUDE_HAIKU_4_5,
+			CLAUDE_HAIKU_5_5,
 			CLAUDE_SONNET,
 			CLAUDE_SONNET_4_6,
 			CLAUDE_OPUS,
+			CLAUDE_HAIKU_4_5,
 		],
 	},
 	openai: {
@@ -225,21 +228,26 @@ const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator'
 // Weights were set from list input price relative to Claude Haiku 4.5 ($1/MTok),
 // so a sub-Haiku model got a fractional weight (gpt-6-luna: $0.10/MTok → 0.1).
 // They are what a site owner is charged in credits, not what the call costs us,
-// so a price drop does not move them: Claude Haiku 5.5 ($0.10/MTok) stays at 1
-// and the saving is margin. Lowering a weight gives customers more for their
-// credits and is the owner's decision, never a side effect of a model move.
-// The Claude 5.x models also count the same text as about 30% more tokens, and
-// chat credits are charged per token, so a chat model moved to one of them at
-// an unchanged weight would charge about 30% more credits for the same turn.
-// Haiku 5.5 only answers flat-fee SEO, so it is not affected today.
+// so a price drop does not move them unless the owner decides to pass it on:
+// lowering a weight gives customers more for their credits and is never a side
+// effect of a model move. The owner decided on 19 Dec 2026 that the saving of
+// the two Claude 5.5 chat models goes to customers as fewer credits per turn
+// (see their entries below). The Claude 5.x models also count the same text as
+// about 30% more tokens, and chat credits are charged per token, so a weight
+// left at the 4.x value would charge about 30% more credits for the same turn.
+// Flat-fee features (SEO, a finished Generator post) never read the weight.
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	[ CLAUDE_HAIKU_4_5 ]: 1,
-	[ CLAUDE_HAIKU_5_5 ]: 1,
+	// Answers chat (billed by token) and flat-fee SEO (weight unused). Its price
+	// per token is a tenth of Sonnet 5.5's, so this weight passes most of that
+	// saving on to the customer.
+	[ CLAUDE_HAIKU_5_5 ]: 0.2,
 	[ CLAUDE_SONNET_4_6 ]: 3,
 	// Answers chat and the flat-fee Generator (only a stopped draft is billed by
-	// tokens there, capped at the flat fee). Claude 5.x counts about 30% more
-	// tokens for the same text, so 3 / 1.3 keeps what a turn cost on Sonnet 4.6.
-	[ CLAUDE_SONNET_5_5 ]: 2.3,
+	// tokens there, capped at the flat fee). 3 / 1.3 would keep what a turn cost on
+	// Sonnet 4.6 for the same text; 2.0 passes the measured saving of the cheaper
+	// model on to the customer (owner, 19 Dec 2026).
+	[ CLAUDE_SONNET_5_5 ]: 2.0,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,
 	'gpt-6-sol': 2,

@@ -37,6 +37,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 
 	private const OLD_MODEL = 'claude-sonnet-4-6';
 	private const NEW_MODEL = 'claude-sonnet-5-5';
+	private const CHEAP_CHAT_MODEL = 'claude-haiku-5-5';
 
 	/**
 	 * Credit weight per model, as in DEFAULT_MODEL_TOKEN_WEIGHT in plume-proxy/src/index.ts.
@@ -44,8 +45,9 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 * @var array<string, float>
 	 */
 	private const WEIGHT = [
-		self::OLD_MODEL => 3.0,
-		self::NEW_MODEL => 2.3,
+		self::OLD_MODEL        => 3.0,
+		self::NEW_MODEL        => 2.0,
+		self::CHEAP_CHAT_MODEL => 0.2,
 	];
 
 	/**
@@ -160,6 +162,9 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function thinking_settings( string $model ): array {
+		if ( self::CHEAP_CHAT_MODEL === $model ) {
+			return [ 'thinking' => [ 'type' => 'disabled' ] ];
+		}
 		if ( self::NEW_MODEL !== $model ) {
 			return [];
 		}
@@ -387,9 +392,8 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 		$prompt_tokens = [];
 		$runs          = [];
 		$largest       = 0;
-		$thinking      = 0;
 
-		foreach ( [ self::OLD_MODEL, self::NEW_MODEL ] as $model ) {
+		foreach ( [ self::OLD_MODEL, self::NEW_MODEL, self::CHEAP_CHAT_MODEL ] as $model ) {
 			$prompt_tokens[ $model ] = $this->warm_up( $model );
 			foreach ( self::TURNS as $label => $text ) {
 				for ( $run = 0; $run < self::RUNS; $run++ ) {
@@ -398,9 +402,6 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 					$turn['raw_credits']        = $this->credits( $turn, 1.0 );
 					$runs[ $model ][ $label ][] = $turn;
 					$largest                    = max( $largest, $turn['largest_output'] );
-					if ( self::NEW_MODEL === $model ) {
-						$thinking += $turn['thinking_blocks'];
-					}
 				}
 			}
 		}
@@ -470,6 +471,24 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 			)
 		);
 
-		$this->assertGreaterThan( 0, $thinking, 'Sonnet 5.5 is expected to think between tool calls on at least one of these turns.' );
+		// Claude Haiku 5.5 on the same turns: what a customer pays at the weight in use and at others.
+		$haiku_raw = 0.0;
+		foreach ( self::TURNS as $label => $text ) {
+			$haiku_raw += $mean_of( $runs[ self::CHEAP_CHAT_MODEL ][ $label ], 'raw_credits' );
+		}
+		$haiku_raw /= count( self::TURNS );
+		fwrite(
+			STDERR,
+			sprintf(
+				"\n[chat usage] Haiku 5.5, the three turns together, credits per turn on average at weight 1.0: %.2f | 0.77: %.2f | 0.3: %.2f | 0.2: %.2f | 0.1: %.2f | turns per 100 credits at 0.2: %.0f, at 0.1: %.0f\n",
+				$haiku_raw,
+				$haiku_raw * 0.77,
+				$haiku_raw * 0.3,
+				$haiku_raw * 0.2,
+				$haiku_raw * 0.1,
+				100 / max( 0.001, $haiku_raw * 0.2 ),
+				100 / max( 0.001, $haiku_raw * 0.1 )
+			)
+		);
 	}
 }

@@ -63,8 +63,8 @@ curl -s http://localhost:8787/v1/chat | jq .
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Sonnet 5.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
-| pro_managed | 500 | Claude Haiku 4.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6, GPT-6 Sol, Gemini 3.6 Flash |
+| free | 100 | Claude Sonnet 5.5 / Haiku 5.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
+| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5, GPT-6 Sol, Gemini 3.6 Flash |
 | pro_byok | — | bypasses proxy entirely |
 
 Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
@@ -89,8 +89,8 @@ so `WORKER_CHOOSES_MODEL` makes the Worker's choice win over the request for
 that feature. Sites get the new model without updating the plugin.
 
 Both models think unless a request says otherwise, which the models they
-replace never did, so the Worker turns thinking down for every feature except
-chat: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
+replace never did, so the Worker turns thinking down on every request, chat
+included: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
 answers `disabled` with a 400 (`MODEL_THINKING` in `providers.ts`). Without
 that, a token cap could be spent on thinking that is billed as output. Their
 safeguards can also decline a request (HTTP 200, `stop_reason: "refusal"`),
@@ -112,8 +112,11 @@ sends `thinking: {"type": "between_tools"}` and `output_config: {"effort": "medi
 because Anthropic answers a differing effort mid conversation with a 400. Chat is
 served by it by default: it is on both chat allow-lists and is the default model
 on both managed plans, and Pro keeps Sonnet 4.6 on its list so a saved choice
-works. Its credit weight (2.3, which is 3 divided by the 30% more tokens that
-the Claude 5 tokenizer counts) is unchanged by the move. A test pins the
+works. Haiku 5.5 is the other free chat choice: chat sends it `thinking: {"type": "disabled"}`
+(`MODEL_THINKING`), so it has no thinking blocks to give back. Weights are per model:
+Sonnet 5.5 is 2.0 and Haiku 5.5 is 0.2, because the owner decided on 19 Dec 2026 that what
+these models save is passed on as fewer credits per turn (Sonnet 4.6 stays 3, Haiku 4.5
+stays 1; a flat fee feature never reads the weight). A test pins the
 allow-lists, and a request that carries tools never takes a feature's own model, so a
 Generator call with tools is served by the tier default.
 

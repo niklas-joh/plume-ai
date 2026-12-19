@@ -23,7 +23,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Documented false negatives (each returns '' and nothing is corrected): a follow up with
  * no verb such as "Yes, go ahead" or "Do it"; "Make me a post"; "Turn this into a post";
  * "Could this intro be tighter?"; the review chip prompt with no post attached; every
- * non English phrasing; and "Write a post about images", because the image exclusion wins.
+ * phrasing in a language other than English, German and Swedish (see `intent_other_language()`),
+ * and every update request that is not in English; and "Write a post about images", because the
+ * image exclusion wins.
  *
  * @since 2.5.0
  */
@@ -86,6 +88,33 @@ final class PlanGuard {
 	private const CREATE = '/\b(?:write|draft|compose|create|generate)\b[^\n]{0,40}?\b(?:a|an|new|another)\b(?:\W+\w+){0,3}?\W+(post|article|page)\b/iu';
 
 	/**
+	 * German and Swedish "write a new post" requests, for `intent_other_language()`.
+	 *
+	 * Every pattern is used with the `iu` flags. `exclude_start` is anchored to the start of the
+	 * trimmed message. `exclude_anywhere` entries have a leading `\b` and no trailing boundary, so each is
+	 * a prefix match (`kein` also catches `keinen`). A negation anywhere cancels the request, even
+	 * one that belongs to another clause: the cost is a miss, never a false draft. The noun must
+	 * follow an indefinite or "new" determiner, so "diesen Beitrag" and "den Artikel" never match.
+	 * `create_reverse` is for German, where the infinitive comes last. Set from #1604; German and
+	 * Swedish were checked against replies from a live model, nothing else was.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const OTHER_LANGUAGES = [
+		'de' => [
+			'exclude_start'    => '/^(?:erklär|wie|warum|wieso|weshalb|was|welche|wer|wann|wo)/iu',
+			'exclude_anywhere' => '/\b(?:zusammenfass|übersetz|korrigier|überarbeit|umschreib|feedback|bewert|prüf|bild|seo|alt-?text|schlagwort|keyword|nicht|kein|niemals)|\bich\s+(?:schreibe|verfasse)\b|\b(?:schreib|schreibe|schreiben|verfasse|verfassen)\b[^.!?]{0,40}\b(?:um|neu)\b/iu',
+			'create'           => '/\b(?:schreib|schreibe|schreiben|verfasse|verfassen)\b.{0,40}?\b(?:ein|eine|einen|neuen|neue|neues|neuer|weiteren|weitere)\s+(?:\p{L}+\s+){0,2}(?:blog-?beitrag|blog-?post|blog-?artikel|beitrag|artikel)\b/iu',
+			'create_reverse'   => '/\b(?:ein|eine|einen|neuen|neue|neues|neuer|weiteren|weitere)\s+(?:\p{L}+\s+){0,2}(?:blog-?beitrag|blog-?post|blog-?artikel|beitrag|artikel)\b.{0,40}?\b(?:schreiben|verfassen)\b/iu',
+		],
+		'sv' => [
+			'exclude_start'    => '/^(?:förklara|hur|varför|vad|vilken|vilket|vem|när|var)/iu',
+			'exclude_anywhere' => '/\b(?:sammanfatt|översätt|korrigera|granska|omskriv|feedback|bild|seo|alt-?text|nyckelord|inte|ingen|inget|aldrig)|\bjag\s+skriver\b|\bskriv(?:a)?\s+om\b/iu',
+			'create'           => '/\bskriv(?:a)?\b.{0,40}?\b(?:en|ett|ny|nytt|nya|en\s+annan|ett\s+annat)\s+(?:\p{L}+\s+){0,2}(?:blogg?-?inlägg|blogg?-?post|inlägg|artikel)\b/iu',
+		],
+	];
+
+	/**
 	 * Words before a claim that make the sentence a promise or a condition, not a claim.
 	 *
 	 * @since 2.5.0
@@ -136,13 +165,13 @@ final class PlanGuard {
 	 * @return string 'update', 'create' or '' when the message is not a clear request.
 	 */
 	public static function intent( string $message, int $context_post_id ): string {
-		$scan = trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
+		$scan = self::scan_message( $message );
 		if ( '' === $scan ) {
 			return '';
 		}
 
-		if ( 1 === preg_match( self::EXCLUDE_START, $scan )
-			|| 1 === preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
+		if ( 0 !== preg_match( self::EXCLUDE_START, $scan )
+			|| 0 !== preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
 			return '';
 		}
 
@@ -166,6 +195,41 @@ final class PlanGuard {
 			return 'update';
 		}
 		return $create ? 'create' : '';
+	}
+
+	/**
+	 * Say whether a German or Swedish message asks for a new post.
+	 *
+	 * For a message `intent()` did not recognise. Returns 'create' or '' and never 'update'. The
+	 * English exclusions run first, then the language's, so a request about an image or SEO stays
+	 * excluded. Reads only the first 300 characters. A request for a page, a summary, a
+	 * translation, a rewrite or feedback never matches, and neither does a negated or first
+	 * person sentence, so a miss (no recovery) is the usual outcome of a doubt.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message The user's latest message.
+	 * @return string 'create' or ''.
+	 */
+	public static function intent_other_language( string $message ): string {
+		$scan = self::scan_message( $message );
+		if ( '' === $scan
+			|| 0 !== preg_match( self::EXCLUDE_START, $scan )
+			|| 0 !== preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
+			return '';
+		}
+
+		foreach ( self::OTHER_LANGUAGES as $language ) {
+			// A pattern that errors (false) counts as an exclusion: when in doubt, no recovery.
+			if ( 0 !== preg_match( $language['exclude_start'], $scan )
+				|| 0 !== preg_match( $language['exclude_anywhere'], $scan ) ) {
+				continue;
+			}
+			if ( 1 === preg_match( $language['create'], $scan )
+				|| ( isset( $language['create_reverse'] ) && 1 === preg_match( $language['create_reverse'], $scan ) ) ) {
+				return 'create';
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -264,6 +328,17 @@ final class PlanGuard {
 	 */
 	public static function offer_update_line(): string {
 		return \__( 'I have not changed your post. If you would like this as an update to review, say so and I will prepare it.', 'plume' );
+	}
+
+	/**
+	 * Trim the first SCAN_LENGTH characters of a message, so only the request is read.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $message The user's latest message.
+	 * @return string
+	 */
+	private static function scan_message( string $message ): string {
+		return trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
 	}
 
 	/**

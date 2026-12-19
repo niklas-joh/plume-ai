@@ -1,0 +1,19 @@
+Here are some topic ideas for your next post:
+
+1. **Why page speed decides who stays**
+
+   Visitors leave slow pages within seconds, so this post would explain what a fast first view looks like and which three fixes give the biggest gain for a small site.
+
+2. **A plain guide to image sizes**
+
+   Large images are the most common reason a page feels slow. This post would show how to pick sizes, when to use modern formats and how to check the result without special tools.
+
+3. **What caching does for a busy week**
+
+   When a post gets shared, a site can fall over. This post would explain caching in plain words and show how to turn it on safely before a launch.
+
+4. **Writing headlines people click and trust**
+
+   A headline sets a promise the post must keep. This post would give a simple checklist for honest headlines that still earn the click.
+
+Which of these would you like me to write, or would you rather suggest your own?

@@ -1,0 +1,35 @@
+Every second counts online — sometimes literally. If your website takes more than a few seconds to load, a significant portion of your visitors will leave before they ever see your content. This isn't a minor inconvenience; it's a measurable, recurring cost to your audience reach, your search visibility, and your bottom line.
+
+## Users Will Not Wait
+
+Research from Google found that as page load time increases from one second to three seconds, the probability of a user bouncing increases by 32%. Push that to five seconds and the likelihood of a bounce more than doubles. These aren't edge cases — they represent real people who visited your site, grew impatient, and left for a competitor.
+
+Speed shapes first impressions in a way that design alone cannot. A beautifully crafted site that loads slowly still feels broken. Users associate slow load times with untrustworthiness, and that perception is difficult to recover from.
+
+## Search Engines Penalise Slow Sites
+
+Google has used page speed as a ranking signal since 2010 for desktop, and since 2018 for mobile. With the introduction of Core Web Vitals in 2021, the company made its performance expectations even more explicit. Three metrics — Largest Contentful Paint (LCP), Interaction to Next Paint (INP), and Cumulative Layout Shift (CLS) — now directly influence where your pages appear in search results.
+
+A slow site doesn't just frustrate users; it quietly suppresses your organic traffic month after month.
+
+## Conversions Drop with Every Delay
+
+The relationship between speed and revenue is well documented. Walmart found that for every one-second improvement in page load time, conversions increased by 2%. For a small site, that might sound modest. At scale, it represents a substantial difference in revenue — achieved without acquiring a single additional visitor.
+
+Whether your goal is newsletter sign-ups, product purchases, or contact form submissions, speed is a silent variable in every conversion equation.
+
+## What You Can Do About It
+
+Improving site speed doesn't require a complete rebuild. Start with the most impactful changes:
+
+- **Optimise your images** — compress and serve them in modern formats such as WebP
+- **Use a caching plugin** — serving static files reduces server processing time dramatically
+- **Choose a quality host** — shared hosting on an underpowered server is often the single biggest bottleneck
+- **Minimise render-blocking resources** — defer non-critical JavaScript and load CSS efficiently
+- **Use a content delivery network (CDN)** — serving assets from a location close to your user reduces latency
+
+Tools such as Google PageSpeed Insights, GTmetrix, and WebPageTest will give you a clear picture of where your site stands and what to prioritise.
+
+## Speed Is a Form of Respect
+
+Ultimately, a fast website is a signal to your visitors that you value their time. It tells them that you've thought carefully about their experience, not just your own convenience. In a web increasingly crowded with slow, bloated pages, speed is a genuine competitive advantage — and it's one that benefits everyone.

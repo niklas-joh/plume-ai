@@ -607,6 +607,10 @@ class ChatRestController {
 
 		// Read from the latest user message only, never the history, so an old request cannot trigger a correction.
 		$plan_intent = $is_text_edit ? '' : PlanGuard::intent( (string) $content, $context_post_id );
+		if ( '' === $plan_intent && ! $is_text_edit && 0 === $context_post_id ) {
+			// German and Swedish requests for a new post, which the English test above cannot read.
+			$plan_intent = PlanGuard::intent_other_language( (string) $content );
+		}
 
 		return new TurnContext(
 			conv_id:         $conv_id,

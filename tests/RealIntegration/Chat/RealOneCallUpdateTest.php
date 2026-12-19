@@ -51,8 +51,9 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 	/**
 	 * Models, body lengths and tool choices to prove.
 	 *
-	 * Forced choice (`any`) is what the loop sends today. `auto` is what it will send once the
-	 * forcing is removed, so it is proven at the middle length on both models.
+	 * Plume sends no tool choice and never forces a tool call, so the API default (`auto`) is the
+	 * case that matches production. The forced (`any`) cases stay as a raw API record on the two models that still
+	 * accept a forced choice. They send their own request body and never go through Plume's code.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<string, array{0: string, 1: int, 2: string}>

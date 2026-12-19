@@ -101,11 +101,11 @@ only when the refusal arrives before the first text or tool call
 (`peekForRefusal` in `streaming.ts`), because after that the client has already
 seen part of the reply. Add a model to that map only together with its fallback.
 
-Sonnet 5.5 answers a forced tool choice with a 400. It must never serve chat or
-any request that carries tools: keep its id out of `DEFAULT_TOOL_CHOICE_MODELS`,
-out of KV `tool_choice_models` and out of every chat allow-list. A test pins the
-allow-lists, and a request that carries tools never takes a feature's own model,
-so a Generator call with tools is served by the tier default.
+Sonnet 5.5 expects its thinking blocks back between tool calls, which this Worker
+does not keep. It must never serve chat or any request that carries tools: keep
+its id out of every chat allow-list. A test pins the allow-lists, and a request
+that carries tools never takes a feature's own model, so a Generator call with
+tools is served by the tier default.
 
 A request picks its model in this order: the feature default when the Worker
 chooses that feature's model, then a requested model that is on the tier
@@ -140,41 +140,23 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
-> document holding `tier_models`, `model_token_weight`, `enabled_providers`,
-> `force_tool_choice` and `tool_choice_models`.
+> document holding `tier_models`, `model_token_weight`, `enabled_providers`
+> and `strict_tools`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --preview false --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
 
-## Forcing a tool call (`force_tool_choice`)
+## Tool calls are never forced
 
-The plugin can ask for a tool call on a chat that offers tools (`tool_choice: "any"`), so the
-model cannot answer in plain text when it should stage a plan (#1132). The Worker passes that
-request upstream only when **both** of these hold, and drops it otherwise:
+The Worker never asks a model to call a tool. Newer Claude models (Sonnet 5.5, Opus 5.5 and the
+Fable and Mythos 5.x models) answer a forced tool choice with a 400, and nothing in Plume depends on
+one: the plugin checks for itself that a turn ended properly, and a plain text reply simply ends the
+chat. An older plugin that still sends `tool_choice: "any"` is ignored, because the request builders
+for Claude, OpenAI and Gemini build the upstream body field by field and read no such field. A
+leftover `force_tool_choice` or `tool_choice_models` entry in `config:models` is ignored in the same
+way, so there is nothing to clean up.
 
-- Forced tool choice is switched on. **It is on by default, so there is nothing to set.** The
-  `force_tool_choice` field in `config:models` is only the kill switch: set it to `false` and the
-  Worker stops forwarding the request within about a minute, with no deploy. Any value that is not
-  exactly `true` or `false` also turns it off, and so does a `config:models` value that is not valid
-  JSON, so a typo fails safe. Deleting the field or the key turns it back on.
-- The served model is in `tool_choice_models`. If that field is absent or not an array, the
-  default is `claude-haiku-4-5-20251001` and `claude-sonnet-4-6`, the two models own-key sites
-  already force. Every other model stays off until it has been tried on the dev Worker and added.
-  Check the provider's documentation for that model first. An empty array allows no model.
-
-How it is sent: Claude gets `tool_choice: { type: "any" }`, OpenAI `tool_choice: "required"` and
-Gemini `toolConfig.functionCallingConfig.mode: "ANY"`. The Gemini field name has not been tried
-against the live API, so leave Gemini models off the list until it has been on the dev Worker.
-
-```bash
-# On the production Worker add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker.
-# Turn it off (repeat any other fields you keep, because put replaces the whole value).
-npx wrangler kv key put --binding=USAGE_KV "config:models" '{"force_tool_choice":false}' --preview false --remote
-# Turn it back on.
-npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --remote   # or put the value without the field
-```
-
-### Strict tool definitions
+## Strict tool definitions
 
 Claude chat requests send each tool with `strict: true` and a closed schema (`additionalProperties: false`),
 so Anthropic guarantees the model's arguments match the schema (`src/strictSchema.ts`, a mirror of the

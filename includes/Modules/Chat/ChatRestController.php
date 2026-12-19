@@ -651,7 +651,7 @@ class ChatRestController {
 		// Extended per iteration; $context->messages is the original history.
 		$messages = $context->messages;
 
-		// editor_block gets no tools: no forced tool call, so the provider's text comes
+		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.
 		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
 			? $this->tool_registry->get_available()
@@ -693,18 +693,17 @@ class ChatRestController {
 			$tools = $this->strip_single_use_tools( $tools_full, $tools_called );
 
 			$req = new CompletionRequest(
-				messages:       $messages,
-				system:         $system,
-				model:          $model,
-				metadata:       [
+				messages:   $messages,
+				system:     $system,
+				model:      $model,
+				metadata:   [
 					'feature' => 'chat',
 					'post_id' => null,
 					'turn_id' => $turn_id,
 					'surface' => $surface,
 				],
-				tools:          $tools,
-				force_tool_use: ! empty( $tools ),
-				max_tokens:     8192,
+				tools:      $tools,
+				max_tokens: 8192,
 			);
 
 			try {

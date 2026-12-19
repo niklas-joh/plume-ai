@@ -520,14 +520,13 @@ class ClaudeProviderTest extends TestCase {
 				[ 'name' => 'get_recent_posts', 'description' => '...', 'parameters' => [] ],
 				[ 'name' => 'plan_post', 'description' => '...', 'parameters' => [] ],
 			],
-			force_tool_use: true,
 		);
 
 		$body = $method->invoke( $provider, $request );
 
 		$this->assertArrayNotHasKey( 'cache_control', $body['tools'][0] );
 		$this->assertSame( [ 'type' => 'ephemeral' ], $body['tools'][1]['cache_control'] );
-		$this->assertSame( [ 'type' => 'any' ], $body['tool_choice'] );
+		$this->assertArrayNotHasKey( 'tool_choice', $body );
 	}
 
 	public function test_build_body_omits_tools_key_when_no_tools(): void {

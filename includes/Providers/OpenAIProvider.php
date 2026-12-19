@@ -219,7 +219,7 @@ class OpenAIProvider extends AbstractProvider {
 			// The request already carries the canonical list the Worker expects.
 			$options['tools'] = $request->tools;
 		}
-		return array_merge( $options, $this->proxy_tool_options( $request ) );
+		return $options;
 	}
 
 	/**
@@ -395,8 +395,7 @@ class OpenAIProvider extends AbstractProvider {
 			'temperature'           => $request->temperature,
 		];
 		if ( ! empty( $request->tools ) ) {
-			$body['tools']       = ToolWireFormat::openai( $request->tools ); // The request carries the canonical list.
-			$body['tool_choice'] = $request->force_tool_use ? 'required' : 'auto';
+			$body['tools'] = ToolWireFormat::openai( $request->tools ); // The request carries the canonical list.
 		}
 		return $body;
 	}

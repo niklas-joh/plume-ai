@@ -304,12 +304,12 @@ export const CLAUDE_HAIKU_5_5 = 'claude-haiku-5-5';
 export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
 
 /**
- * Claude Sonnet 5.5: the current Sonnet, answering the Generator.
+ * Claude Sonnet 5.5: the current Sonnet, answering chat and the Generator.
  *
  * It expects its thinking blocks back between tool calls. The Worker returns
- * them to the plugin (`assistant_content`) and chat gives them back, but a
- * feature model never serves a request that carries tools, and this id stays out
- * of every chat allow-list until chat's move to it is decided.
+ * them to the plugin (`assistant_content`) and chat gives them back. A feature
+ * model never serves a request that carries tools, because only chat gives the
+ * blocks back.
  *
  * @since NEXT_VERSION
  */
@@ -352,9 +352,11 @@ export function refusalFallbackModel( model: string ): string | undefined {
  * Models that think by default when a request does not say, with the setting
  * that turns it off or down. Claude Haiku 4.5 never thought, and a short one-shot
  * answer must not have its budget spent on thinking that is billed as output, so
- * calls outside chat send this. Claude Sonnet 5.5 answers `disabled` with a 400:
- * `between_tools` is its lowest setting. Chat sends it only for a model named in
- * `CHAT_EFFORT`; any other model is left to its own default in chat.
+ * calls send this, chat included. Claude Sonnet 5.5 answers `disabled` with a 400:
+ * `between_tools` is its lowest setting, and chat adds an effort for it
+ * (`CHAT_EFFORT`). Claude Haiku 5.5 takes `disabled`, so its chat turns carry no
+ * thinking blocks to give back. Any model not named here is left to its own
+ * default.
  *
  * @since NEXT_VERSION
  */
@@ -403,7 +405,7 @@ export function buildClaudeParams(
 	}
 	const isChat = body.feature === 'chat';
 	const chatEffort = isChat ? CHAT_EFFORT[ resolvedModel ] : undefined;
-	if ( MODEL_THINKING[ resolvedModel ] && ( ! isChat || chatEffort ) ) {
+	if ( MODEL_THINKING[ resolvedModel ] ) {
 		claudeBody.thinking = { ...MODEL_THINKING[ resolvedModel ] };
 	}
 	if ( chatEffort ) {

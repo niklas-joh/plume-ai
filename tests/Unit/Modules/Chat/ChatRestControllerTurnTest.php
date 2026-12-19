@@ -605,6 +605,7 @@ class ChatRestControllerTurnTest extends TestCase {
 
 	public function test_editor_block_is_a_toolless_text_edit_in_one_call(): void {
 		Functions\expect( 'get_post' )->never();
+		Functions\expect( 'get_bloginfo' )->never();
 
 		$out = $this->send_recorded(
 			'editor_block',
@@ -652,5 +653,49 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertStringContainsString( 'Tool rule:', $req->system );
 		$this->assertStringContainsString( 'plan_update', $req->system );
 		$this->assertStringNotContainsString( 'text editor', $req->system );
+	}
+
+	public function test_chat_puts_the_site_brief_and_its_rule_after_the_tool_rule(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		Functions\when( 'get_bloginfo' )->alias( static fn( $show ) => 'name' === $show ? 'Hollow Oak Pottery' : 'https://hollow-oak.example' );
+		Functions\when( 'wp_get_theme' )->justReturn( new class() {
+			public function get( string $key ): string {
+				return 'Twenty Twenty-Five';
+			}
+		} );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => strip_tags( (string) $v ) );
+		Functions\when( 'wp_count_posts' )->justReturn( (object) [ 'publish' => 3 ] );
+		Functions\when( 'get_terms' )->justReturn( [] );
+		Functions\when( 'get_posts' )->justReturn( [] );
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ],
+			[ [ 'name' => 'chat_response' ] ]
+		);
+
+		$system = $out['requests'][0]->system;
+		$this->assertStringContainsString( 'Name: Hollow Oak Pottery', $system );
+		$this->assertGreaterThan( strpos( $system, 'Tool rule:' ), strpos( $system, 'Site brief' ), 'The brief follows the tool rule.' );
+		$this->assertGreaterThan( strpos( $system, 'Site brief' ), strpos( $system, 'Use the site brief above' ), 'The rule follows the brief.' );
+	}
+
+	public function test_chat_without_a_readable_site_runs_as_before(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		Functions\when( 'get_bloginfo' )->alias(
+			static function () {
+				throw new \RuntimeException( 'database gone' );
+			}
+		);
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ],
+			[ [ 'name' => 'chat_response' ] ]
+		);
+
+		$this->assertStringNotContainsString( 'Site brief', $out['requests'][0]->system );
+		$this->assertStringContainsString( 'Tool rule:', $out['requests'][0]->system );
+		$this->assertSame( 200, $out['response']->get_status() );
 	}
 }

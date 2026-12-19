@@ -81,6 +81,14 @@ if ( ! class_exists( 'WP_Post' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WP_Term' ) ) {
+	class WP_Term {
+		public int    $term_id = 0;
+		public string $name    = '';
+		public int    $count   = 0;
+	}
+}
+
 if ( ! class_exists( 'WP_Query' ) ) {
 	/**
 	 * Minimal WP_Query stub. Tests set $stub_posts to simulate query results.

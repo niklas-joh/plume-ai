@@ -219,7 +219,7 @@ describe( 'usesCounter()', () => {
 } );
 
 describe( 'UsageCounter background lane', () => {
-	const limits = getBackgroundLimits();
+	const limits = getBackgroundLimits( 'pro_managed' );
 
 	it( 'charges the pool with the same maths as the interactive charge', async () => {
 		const { stub } = setup();
@@ -302,7 +302,7 @@ describe( 'UsageCounter background lane', () => {
 
 	it( 'refuses in the documented order', async () => {
 		const { stub } = setup();
-		await stub.backgroundCharge( MONTH, 'full', 'none', 80 );
+		await stub.backgroundCharge( MONTH, 'full', 'none', 240 );
 		await stub.backgroundOpen( MONTH, 'x', { ...limits, monthlyCredits: 1000 } );
 		const gate = await stub.backgroundOpen( MONTH, 'full', limits );
 		expect( gate ).toMatchObject( { ok: false, code: 'background_budget_exhausted' } );

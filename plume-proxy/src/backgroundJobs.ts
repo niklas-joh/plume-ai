@@ -417,7 +417,7 @@ function recordJobRow(
 	metric.errorCode = fact.errorCode ?? '';
 	metric.creditsCharged = fact.creditsCharged ?? 0;
 	metric.creditsUsedAfter = Math.ceil( fact.poolUsed ?? 0 );
-	metric.creditLimit = getBackgroundLimits().monthlyCredits;
+	metric.creditLimit = getBackgroundLimits( ctx.tier ).monthlyCredits;
 	metric.inputTokens = fact.usage?.input_tokens ?? 0;
 	metric.outputTokens = fact.usage?.output_tokens ?? 0;
 	metric.cacheReadTokens = fact.usage?.cache_read_input_tokens ?? 0;

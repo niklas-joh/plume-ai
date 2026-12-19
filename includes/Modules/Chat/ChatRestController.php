@@ -57,6 +57,13 @@ class ChatRestController {
 	private const MAX_TOOL_ITERATIONS = 5;
 
 	/**
+	 * The instruction chat gets about its tools. Public so the live test can send the production text.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const TOOL_RULE = 'Tool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.';
+
+	/**
 	 * Inject the tool registry and executor used during AI tool-call loops.
 	 *
 	 * @since 1.0.0
@@ -593,11 +600,19 @@ class ChatRestController {
 		$system = $injector->build_system_prompt(
 			$is_text_edit
 				? 'You are a text editor inside the WordPress block editor. You only change the text the user gives you. You have no tools and no access to posts, images or settings: never ask which post it is, never mention post IDs, tools or images, and never act as a chat assistant.'
-				: 'Tool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.',
+				: self::TOOL_RULE,
 			$user_id,
 			$context_post_id,
 			$surface
 		);
+
+		// The stable text first (voice, tool rule, site brief), the per conversation line last.
+		if ( ! $is_text_edit ) {
+			$brief = $this->site_brief( $provider->supports_tools() );
+			if ( '' !== $brief ) {
+				$system .= "\n\n" . $brief;
+			}
+		}
 
 		if ( $context_post instanceof \WP_Post ) {
 			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
@@ -1438,6 +1453,20 @@ class ChatRestController {
 	 */
 	protected function make_voice_injector(): VoiceInjector {
 		return new VoiceInjector();
+	}
+
+	/**
+	 * The site brief and its rule for the chat prompt — overridable in tests.
+	 *
+	 * Built once per user message. SiteBrief catches its own failures, so a site that
+	 * cannot be read gives an empty brief and the turn runs as before.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $tools_offered Whether the provider takes tools this turn.
+	 * @return string Empty when there is nothing to add.
+	 */
+	protected function site_brief( bool $tools_offered ): string {
+		return SiteBrief::prompt_block( $tools_offered );
 	}
 
 	/**

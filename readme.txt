@@ -33,7 +33,7 @@ Plume AI is free to install and use. Chat, the Post generator, AI SEO and AI ima
 
 Credits are the monthly allowance on the Plume managed service. Requests that go straight to your own provider, with your own API key or with an AI provider connected in WordPress 7.0 and later, do not use credits. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, and Plume does not meter them.
 
-* **Free**: a monthly allowance of credits on Claude Sonnet.
+* **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from the Upgrade screen in Plume AI. It gives your site a larger monthly allowance of credits on the Plume managed service.
 * **Your own API key** (free): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 
@@ -231,7 +231,7 @@ Plume AI connects to the services below only when you use an AI feature, finish 
 `plume-proxy.plumewp.workers.dev`
 
 * **Used for:** Chat, the Post generator and AI SEO when you have no API key of your own. If an AI provider is connected in WordPress 7.0 or later, the Post generator and AI SEO use that instead (see below). Add-ons that run background tasks, such as Plume Pro, use it from a separate monthly allowance when the site has no API key of its own and no AI provider connected in WordPress.
-* **Sent, and when:** The first time you use it, or when you finish setup with the managed option, your site URL, to register the site and assign its plan. With each request, your prompt and the content you send, including a small copy of the featured image when AI SEO writes alt text. The service passes this to the AI provider for the model you chose and does not keep message content beyond the request. Background tasks add a number that identifies the run and nothing else. To apply the monthly background allowance, the service keeps a monthly total for your site and, for three months, a short list of those run numbers with what each used, plus a short marker while a request runs. It keeps no prompt, response or post content for this.
+* **Sent, and when:** The first time you use it, or when you finish setup with the managed option, your site URL, to register the site and assign its plan. With each request, your prompt and the content you send, including a small copy of the featured image when AI SEO writes alt text. In chat, each request also carries your site's name, tagline and address, and the titles of your latest published posts and pages, so answers fit your site. The service passes this to the AI provider for the model you chose and does not keep message content beyond the request. Background tasks add a number that identifies the run and nothing else. To apply the monthly background allowance, the service keeps a monthly total for your site and, for three months, a short list of those run numbers with what each used, plus a short marker while a request runs. It keeps no prompt, response or post content for this.
 * **Recorded:** For each request and registration attempt, your site's domain (including any path in the site URL; recorded only for successful registrations and for requests from registered sites), the two-letter country Cloudflare reports for your server (never the IP address), plan, feature, screen, AI provider and model, token counts, credits used, response time and whether it worked. A failed verification or a declined registration records no domain, only a short hashed reference (`site_ref`, the first 12 characters of the SHA-256 hash of the site URL) and the reason. Other failed attempts record neither. Never prompts, responses, API keys or user details. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and improve the product. Background requests are marked as such.
 * **Kept:** With Cloudflare for up to 90 days, then copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Site records needed to run the service are kept while the site stays registered. Cloudflare processes your IP address, and the network it belongs to, to deliver requests and limit abuse, and it may appear in Cloudflare's short-lived request logs, but it is not recorded in the statistics.
 * **Your choice:** Turn off "Share managed-service request statistics" under Plume AI → Settings → Features. It applies from the moment you turn it off, and statistics already recorded (for example from the site's first registration) are kept. Credit counting continues, because your plan's limits need it.
@@ -250,19 +250,19 @@ Plume AI connects to the services below only when you use an AI feature, finish 
 = Anthropic (Claude) =
 
 * **Used for:** Writing with a Claude model, directly with your own key or through the managed service.
-* **Sent, and when:** Your prompts and content when you use a Claude model. When Claude is your default AI provider, AI SEO also sends a small copy of the featured image so the alt text describes it.
+* **Sent, and when:** Your prompts and content when you use a Claude model. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Claude is your default AI provider, AI SEO also sends a small copy of the featured image so the alt text describes it.
 * **Links:** [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy).
 
 = OpenAI =
 
 * **Used for:** Writing with an OpenAI model, and creating images when OpenAI is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
 * **Links:** [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
 
 = Google Gemini =
 
 * **Used for:** Writing with a Gemini model, and creating images when Gemini is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
 * **Links:** [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
 
 = The AI provider connected in WordPress =

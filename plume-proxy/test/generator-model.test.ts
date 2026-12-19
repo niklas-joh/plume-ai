@@ -3,7 +3,8 @@
 // The Generator is answered by Claude Sonnet 5.5, chosen by the Worker so every
 // plugin release gets it. Sonnet 5.5 can decline a request with HTTP 200 and
 // `stop_reason: "refusal"`, so a stream that refuses before writing anything is
-// retried once on Sonnet 4.6. Chat stays on Sonnet 4.6 and is never touched.
+// retried once on Sonnet 4.6. Chat answers on Sonnet 5.5 by default, with its own
+// thinking setting, and is never given the Generator's treatment.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker, { DEFAULT_MODEL_TOKEN_WEIGHT } from '../src/index';
@@ -166,20 +167,27 @@ describe( 'Generator on Claude Sonnet 5.5: the request', () => {
 		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
 	} );
 
-	it( 'weights a stopped draft so it costs what it did on Sonnet 4.6 (5.x counts about 30% more tokens)', () => {
-		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] * 1.3 ).toBeCloseTo(
-			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ],
-			1
+	it( 'weights a stopped draft at 2.1, below what Sonnet 4.6 cost for the same text (5.x counts about 30% more tokens, so 3 / 1.3 would be about 2.3)', () => {
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBe( 2.1 );
+		// The owner passes the cheaper model's saving on to the customer: the same
+		// text costs fewer credits than the 4.6 weight, with the 30% extra counted.
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBeLessThan(
+			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ]
+		);
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] * 1.3 ).toBeLessThan(
+			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ]
 		);
 	} );
 
-	it( 'leaves chat on Sonnet 4.6 with no thinking field and no extra reading of the stream', async () => {
+	it( 'leaves chat on its own model and settings, apart from the Generator', async () => {
 		const calls = stubUpstream( [ ANSWER ] );
 		const env = await makeSite();
 		const events = await stream( env, { ...GENERATOR, feature: 'chat' } );
 		expect( calls ).toHaveLength( 1 );
-		expect( calls[ 0 ].body.model ).toBe( SONNET_4_6 );
-		expect( calls[ 0 ].body ).not.toHaveProperty( 'thinking' );
+		// Free chat is answered by Sonnet 5.5 whatever the plugin names (it names 4.6 here).
+		expect( calls[ 0 ].body.model ).toBe( SONNET_5_5 );
+		expect( calls[ 0 ].body.thinking ).toEqual( { type: 'between_tools' } );
+		expect( calls[ 0 ].body.output_config ).toEqual( { effort: 'medium' } );
 		expect( joined( events ) ).toBe( 'Tea is lovely.' );
 	} );
 } );

@@ -72,15 +72,15 @@ class ProxyClient {
 	public const JOB_ID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D';
 
 	/**
-	 * Most credits one collected job can have charged, the Worker's monthly background allowance.
+	 * Most credits one collected job can have charged, the Worker's monthly background allowance for Plume Pro.
 	 *
 	 * A job reserves 5 to 23 credits against a pool of this size, so a figure above it is wrong. Pinned to
-	 * `BACKGROUND_MONTHLY_CREDITS` in the Worker by a test.
+	 * `BACKGROUND_PRO_MONTHLY_CREDITS` in the Worker by a test.
 	 *
 	 * @since NEXT_VERSION
 	 * @var int
 	 */
-	public const MAX_JOB_CREDITS = 80;
+	public const MAX_JOB_CREDITS = 240;
 
 	/**
 	 * Fewest and most seconds the Worker's `retry_after` is taken to mean.

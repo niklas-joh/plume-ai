@@ -17,11 +17,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Starts a Plan my week run every Sunday evening, and on request.
+ * Starts a Plan my week run once a week, on the day and at the hour the site owner chose, and on request.
  *
  * WordPress cron runs a single event per week, and each run arms the next one before it starts, so a
- * run that fails can never stop the schedule. WP-Cron fires when someone visits the site, so Sunday
- * evening is a preference and not a promise. The event is checked on every admin or cron request and put
+ * run that fails can never stop the schedule. WP-Cron fires when someone visits the site, so the chosen
+ * time is a preference and not a promise. The event is checked on every admin or cron request and put
  * back when it is missing, and removed when Plan my week is switched off or Plume Pro is deactivated.
  *
  * Starting a run is only ever done for a person the site owner chose, never for one a request supplied.
@@ -36,20 +36,6 @@ final class PlanMyWeekSchedule {
 	 * @since 2.5.0
 	 */
 	public const HOOK = 'plume_pro_plan_week';
-
-	/**
-	 * Day of the week the run starts on, as PHP counts it (0 is Sunday).
-	 *
-	 * @since 2.5.0
-	 */
-	public const WEEKDAY = 0;
-
-	/**
-	 * Hour of the day, on the site's clock, the run starts at.
-	 *
-	 * @since 2.5.0
-	 */
-	public const HOUR = 18;
 
 	/**
 	 * Seconds a scheduled run waits before its one retry, when another background task held the service.
@@ -78,7 +64,11 @@ final class PlanMyWeekSchedule {
 	}
 
 	/**
-	 * The next Sunday 18:00 on the site's clock that is after the given moment.
+	 * The next moment on the site's clock, on the chosen day and at the chosen hour, that is after the given moment.
+	 *
+	 * The days are added before the hour is set, so on the night the clocks go forward an hour that does not
+	 * exist is moved on by an hour for that one night, and an hour that happens twice still runs once.
+	 * Defaults to Sunday 18:00.
 	 *
 	 * @since 2.5.0
 	 * @param int|null $now Unix time to count from. Now when omitted.
@@ -88,8 +78,8 @@ final class PlanMyWeekSchedule {
 		$now  = $now ?? time();
 		$zone = wp_timezone();
 		$from = ( new \DateTimeImmutable( '@' . $now ) )->setTimezone( $zone );
-		$days = ( self::WEEKDAY - (int) $from->format( 'w' ) + 7 ) % 7;
-		$when = $from->setTime( self::HOUR, 0 )->modify( '+' . $days . ' days' );
+		$days = ( PlanMyWeekSettings::day() - (int) $from->format( 'w' ) + 7 ) % 7;
+		$when = $from->modify( '+' . $days . ' days' )->setTime( PlanMyWeekSettings::hour(), 0 );
 		if ( $when->getTimestamp() <= $now ) {
 			$when = $when->modify( '+7 days' );
 		}

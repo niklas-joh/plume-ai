@@ -20,7 +20,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 = Why choose Plume Pro =
 
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
-* **Plan my week**: switch it on and, every Sunday evening, or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, from one to four a week. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
+* **Plan my week**: switch it on and, every week, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, from one to four a week. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
@@ -51,7 +51,7 @@ When you activate your licence, Plume Pro tells the Plume managed service which 
 
 = How does Plan my week work? =
 
-Open Plan my week under the Plume AI menu and switch it on. Every Sunday evening by your site's clock, or soon after, Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. The Sunday plan runs in the background, usually finishing within a few hours, and a notice tells you when your posts are ready. You can also plan at any time: Plan overnight is the default and uses less of your included allowance, and Plan now waits for the answers and uses more.
+Open Plan my week under the Plume AI menu and switch it on. Every week, on the day and at the time you choose on that page (Sunday at 6 pm by your site's clock unless you change it), or soon after, Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. The weekly plan runs in the background, usually finishing within a few hours, and a notice tells you when your posts are ready. You can also plan at any time: Plan overnight is the default and uses less of your included allowance, and Plan now waits for the answers and uses more.
 
 = Where do I manage my licence? =
 

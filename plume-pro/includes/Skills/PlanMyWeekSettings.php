@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads and writes the four options Plan my week keeps. Every option starts with `plume_pro_`, so
+ * Reads and writes the six options Plan my week keeps. Every option starts with `plume_pro_`, so
  * uninstalling Plume Pro removes them with the rest of its data.
  *
  * @since 2.5.0
@@ -50,6 +50,34 @@ final class PlanMyWeekSettings {
 	public const PAUSED = 'plume_pro_plan_week_paused';
 
 	/**
+	 * Option: the day of the week the run starts on, 0 (Sunday) to 6 (Saturday), on the site's clock.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DAY = 'plume_pro_plan_week_day';
+
+	/**
+	 * Option: the hour of the day the run starts at, 0 to 23, on the site's clock.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const HOUR = 'plume_pro_plan_week_hour';
+
+	/**
+	 * Day of the week when nothing is saved: Sunday, as PHP counts it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DEFAULT_DAY = 0;
+
+	/**
+	 * Hour of the day when nothing is saved: 18:00, the evening before the planned week starts.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DEFAULT_HOUR = 18;
+
+	/**
 	 * Most posts a week. The Worker's Pro background pool is sized for this: 4 posts are 43 credits a week.
 	 * Change the two together.
 	 *
@@ -82,6 +110,28 @@ final class PlanMyWeekSettings {
 	 */
 	public static function per_week(): int {
 		return self::clamp( (int) get_option( self::PER_WEEK, self::DEFAULT_PER_WEEK ) );
+	}
+
+	/**
+	 * The day of the week the run starts on, 0 (Sunday) to 6 (Saturday). A value that is not a whole
+	 * number reads as Sunday, and one out of range is brought into it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function day(): int {
+		return self::whole( get_option( self::DAY, self::DEFAULT_DAY ), self::DEFAULT_DAY, 6 );
+	}
+
+	/**
+	 * The hour of the day the run starts at, 0 to 23. A value that is not a whole number reads as 18,
+	 * and one out of range is brought into it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function hour(): int {
+		return self::whole( get_option( self::HOUR, self::DEFAULT_HOUR ), self::DEFAULT_HOUR, 23 );
 	}
 
 	/**
@@ -130,6 +180,28 @@ final class PlanMyWeekSettings {
 	}
 
 	/**
+	 * Save the day the run starts on, brought into 0 (Sunday) to 6 (Saturday).
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $day Requested day.
+	 * @return void
+	 */
+	public static function set_day( int $day ): void {
+		update_option( self::DAY, max( 0, min( 6, $day ) ), false );
+	}
+
+	/**
+	 * Save the hour the run starts at, brought into 0 to 23.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $hour Requested hour.
+	 * @return void
+	 */
+	public static function set_hour( int $hour ): void {
+		update_option( self::HOUR, max( 0, min( 23, $hour ) ), false );
+	}
+
+	/**
 	 * Record why planning is paused, or clear it with ''.
 	 *
 	 * @since 2.5.0
@@ -149,5 +221,22 @@ final class PlanMyWeekSettings {
 	 */
 	public static function clamp( int $value ): int {
 		return max( 1, min( self::MAX_PER_WEEK, $value ) );
+	}
+
+	/**
+	 * Read a stored value as a whole number between 0 and a top, or use a default when it is not one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $value    What the database holds.
+	 * @param int   $fallback Used when the value is not a whole number.
+	 * @param int   $top      Largest allowed value.
+	 * @return int
+	 */
+	private static function whole( $value, int $fallback, int $top ): int {
+		if ( is_int( $value ) || ( is_string( $value ) && 1 === preg_match( '/^-?\d+$/', $value ) ) ) {
+			return max( 0, min( $top, (int) $value ) );
+		}
+
+		return $fallback;
 	}
 }

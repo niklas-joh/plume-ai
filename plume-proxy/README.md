@@ -114,8 +114,7 @@ served by it by default: it is on both chat allow-lists and is the default model
 on both managed plans, and Pro keeps Sonnet 4.6 on its list so a saved choice
 works. Haiku 5.5 is the other free chat choice: chat sends it `thinking: {"type": "disabled"}`
 (`MODEL_THINKING`), so it has no thinking blocks to give back. Weights are per model:
-Sonnet 5.5 is 2.1 and Haiku 5.5 is 0.1, because the owner decided on 19 Dec 2026 that what
-these models save is passed on as fewer credits per turn, as far as our margin per credit stays where it was (Sonnet 4.6 stays 3, Haiku 4.5
+Sonnet 5.5 is 2.1 and Haiku 5.5 is 0.1, so a chat turn uses fewer credits than on Sonnet 4.6 (Sonnet 4.6 stays 3, Haiku 4.5
 stays 1; a flat fee feature never reads the weight). A test pins the
 allow-lists, and a request that carries tools never takes a feature's own model, so a
 Generator call with tools is served by the tier default.

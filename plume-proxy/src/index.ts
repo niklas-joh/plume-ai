@@ -230,26 +230,24 @@ const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator'
 // Weights were set from list input price relative to Claude Haiku 4.5 ($1/MTok),
 // so a sub-Haiku model got a fractional weight (gpt-6-luna: $0.10/MTok → 0.1).
 // They are what a site owner is charged in credits, not what the call costs us,
-// so a price drop does not move them unless the owner decides to pass it on:
-// lowering a weight gives customers more for their credits and is never a side
-// effect of a model move. The owner decided on 19 Dec 2026 that the saving of
-// the two Claude 5.5 chat models goes to customers as fewer credits per turn
-// (see their entries below). The Claude 5.x models also count the same text as
+// so a price drop does not move them by itself: lowering a weight gives
+// customers more for their credits and is never a side effect of a model move.
+// The two Claude 5.5 chat models are lowered on purpose, so a chat turn uses
+// fewer credits (see their entries below). The Claude 5.x models also count the same text as
 // about 30% more tokens, and chat credits are charged per token, so a weight
 // left at the 4.x value would charge about 30% more credits for the same turn.
 // Flat-fee features (SEO, a finished Generator post) never read the weight.
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	[ CLAUDE_HAIKU_4_5 ]: 1,
 	// Answers chat (billed by token) and flat-fee SEO (weight unused). Its price
-	// per token is a tenth of Sonnet 5.5's, so this weight passes the saving on to
-	// the customer while keeping our margin per credit where it was (owner, 19 Dec 2026).
+	// per token is a tenth of Sonnet 5.5's, so this weight is far lower than a
+	// Sonnet turn's.
 	[ CLAUDE_HAIKU_5_5 ]: 0.1,
 	[ CLAUDE_SONNET_4_6 ]: 3,
 	// Answers chat and the flat-fee Generator (only a stopped draft is billed by
 	// tokens there, capped at the flat fee). 3 / 1.3 would keep what a turn cost on
-	// Sonnet 4.6 for the same text; 2.1 passes the measured saving of the cheaper
-	// model on to the customer while keeping our margin per credit where it was
-	// (owner, 19 Dec 2026).
+	// Sonnet 4.6 for the same text; 2.1 is lower, so a chat turn uses fewer credits
+	// than it did on Sonnet 4.6.
 	[ CLAUDE_SONNET_5_5 ]: 2.1,
 	[ CLAUDE_OPUS ]: 5,
 	'gpt-6-luna': 0.1,

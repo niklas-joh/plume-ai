@@ -1884,63 +1884,91 @@ function buildSseResponse(
 	let lastCreditsAt = Date.now();
 	let terminalSent = false;
 
-	const body = up.events.pipeThrough(
-		new TransformStream< WireEvent, Uint8Array >( {
-			transform( ev, controller ) {
-				controller.enqueue( encode( ev.event, ev.data ) );
-				if ( ev.event === 'error' ) {
-					terminalSent = true;
-					return;
-				}
-				const now = Date.now();
-				if (
-					! terminalSent &&
-					now - lastCreditsAt >= CREDITS_EVENT_INTERVAL_MS
-				) {
-					lastCreditsAt = now;
-					controller.enqueue(
-						encode( 'credits', {
-							so_far: chargedCredits(
-								prep.rateLimitCheck.used,
-								rawContributionFor(
-									prep,
-									up.estimateUsage(),
-									true
-								)
-							),
-						} )
-					);
+	// One hand-driven stream instead of `events.pipeThrough( new TransformStream )`.
+	// Every extra stream between the upstream and the client costs a wake-up per
+	// event, and on the Workers Free plan that CPU is what the 10 ms limit counts
+	// (measured: about a fifth of a streamed reply's CPU). The behaviour is the
+	// same: a cancel from the client cancels `events`, which settles the bill.
+	const eventReader = up.events.getReader();
+	let clientGone = false;
+	const body = new ReadableStream< Uint8Array >(
+		{
+			async pull( controller ) {
+				try {
+					const { done, value: ev } = await eventReader.read();
+					if ( clientGone ) {
+						// The client left while this read was waiting; the bill is settled
+						// by the cancel, and a closed stream takes no more events.
+						return;
+					}
+					if ( ! done ) {
+						controller.enqueue( encode( ev.event, ev.data ) );
+						if ( ev.event === 'error' ) {
+							terminalSent = true;
+							return;
+						}
+						const now = Date.now();
+						if (
+							! terminalSent &&
+							now - lastCreditsAt >= CREDITS_EVENT_INTERVAL_MS
+						) {
+							lastCreditsAt = now;
+							controller.enqueue(
+								encode( 'credits', {
+									so_far: chargedCredits(
+										prep.rateLimitCheck.used,
+										rawContributionFor(
+											prep,
+											up.estimateUsage(),
+											true
+										)
+									),
+								} )
+							);
+						}
+						return;
+					}
+					// The upstream is finished: send the closing event the bill produced.
+					const { kind, body: closing } = await settlement;
+					if ( clientGone ) {
+						return;
+					}
+					if ( kind === 'error' || terminalSent ) {
+						// The streamer already sent the single `error` event.
+					} else if ( kind === 'empty' ) {
+						// Before the `done` check: this outcome has no body, and would
+						// otherwise fall through to `internal_error`.
+						controller.enqueue(
+							encode( 'error', {
+								code: EMPTY_ANSWER_CODE,
+								error: EMPTY_ANSWER_TEXT,
+							} )
+						);
+					} else if ( closing ) {
+						controller.enqueue( encode( 'done', closing ) );
+					} else {
+						controller.enqueue(
+							encode( 'error', {
+								code: 'internal_error',
+								error: INTERNAL_ERROR_TEXT,
+							} )
+						);
+					}
+					controller.close();
+				} catch ( error ) {
+					// A throw here used to error the pipe, which cancelled the upstream
+					// and billed the partial call. Do the same by hand, or the upstream
+					// call would be left open and unbilled.
+					void eventReader.cancel().catch( () => undefined );
+					throw error;
 				}
 			},
-			async flush( controller ) {
-				const { kind, body: done } = await settlement;
-				if ( kind === 'error' || terminalSent ) {
-					// The streamer already sent the single `error` event.
-					return;
-				}
-				// Before the `done` check: this outcome has no body, and would
-				// otherwise fall through to `internal_error`.
-				if ( kind === 'empty' ) {
-					controller.enqueue(
-						encode( 'error', {
-							code: EMPTY_ANSWER_CODE,
-							error: EMPTY_ANSWER_TEXT,
-						} )
-					);
-					return;
-				}
-				if ( done ) {
-					controller.enqueue( encode( 'done', done ) );
-					return;
-				}
-				controller.enqueue(
-					encode( 'error', {
-						code: 'internal_error',
-						error: INTERNAL_ERROR_TEXT,
-					} )
-				);
+			cancel( reason ) {
+				clientGone = true;
+				return eventReader.cancel( reason );
 			},
-		} )
+		},
+		{ highWaterMark: 0 }
 	);
 
 	return new Response( body, {

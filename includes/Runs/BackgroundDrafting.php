@@ -21,6 +21,7 @@ use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
+use Plume\Proxy\ProxyClient;
 use Plume\Voice\SiteVoice;
 use Plume\Voice\VoiceInjector;
 
@@ -533,7 +534,7 @@ final class BackgroundDrafting {
 	private function waiting( array $answer ): array {
 		return [
 			'pending'     => true,
-			'retry_after' => (int) ( $answer['retry_after'] ?? 180 ),
+			'retry_after' => (int) ( $answer['retry_after'] ?? ProxyClient::RETRY_MIN_SECONDS ),
 			'credits'     => 0,
 			'managed'     => true,
 		];

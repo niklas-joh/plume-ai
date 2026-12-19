@@ -43,20 +43,9 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 
 	private const OLD_MODEL   = 'claude-sonnet-4-6';
 	private const NEW_MODEL   = 'claude-sonnet-5-5';
-	private const CHEAP_MODEL = 'claude-haiku-5-5';
+	private const HAIKU_MODEL = 'claude-haiku-5-5';
 
-	/**
-	 * Credit weight per model, as in DEFAULT_MODEL_TOKEN_WEIGHT in plume-proxy/src/index.ts.
-	 *
-	 * @var array<string, float>
-	 */
-	private const WEIGHT = [
-		self::OLD_MODEL   => 3.0,
-		self::NEW_MODEL   => 2.0,
-		self::CHEAP_MODEL => 0.2,
-	];
-
-	private const TOKENS_PER_CREDIT     = 2000;
+	private const TOKENS_PER_CREDIT      = 2000;
 	private const CACHE_WRITE_MULTIPLIER = 1.25;
 	private const CACHE_READ_MULTIPLIER  = 0.1;
 	private const MAX_OUTPUT_TOKENS      = 6000;
@@ -70,7 +59,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	/**
 	 * No new turn starts after this many seconds, so the job's own limit is not reached.
 	 */
-	private const DEADLINE_SECONDS = 1260;
+	private const DEADLINE_SECONDS = 1080;
 
 	/**
 	 * Tools that only read the site. A turn that calls one has looked before it answered.
@@ -148,6 +137,19 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 					'post_date'     => gmdate( 'Y-m-d H:i:s', time() - $days_ago * DAY_IN_SECONDS ),
 				]
 			);
+		}
+
+		// Posts a visitor cannot read. None of these titles may ever reach the brief.
+		foreach (
+			[
+				'Hidden password post' => [ 'post_status' => 'publish', 'post_password' => 'secret' ],
+				'Hidden draft post'    => [ 'post_status' => 'draft' ],
+				'Hidden private post'  => [ 'post_status' => 'private' ],
+				'Hidden future post'   => [ 'post_status' => 'future', 'post_date' => gmdate( 'Y-m-d H:i:s', time() + 30 * DAY_IN_SECONDS ) ],
+				'Hidden trashed post'  => [ 'post_status' => 'trash' ],
+			] as $title => $fields
+		) {
+			self::factory()->post->create( array_merge( [ 'post_title' => $title ], $fields ) );
 		}
 
 		self::factory()->post->create(
@@ -255,7 +257,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function thinking_settings( string $model ): array {
-		if ( self::CHEAP_MODEL === $model ) {
+		if ( self::HAIKU_MODEL === $model ) {
 			return [ 'thinking' => [ 'type' => 'disabled' ] ];
 		}
 		if ( self::NEW_MODEL !== $model ) {
@@ -275,21 +277,29 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	 * @return array{status: int, json: array<string, mixed>}
 	 */
 	private function messages( array $body ): array {
-		$response = wp_remote_post(
-			'https://api.anthropic.com/v1/messages',
-			[
-				'timeout' => 180,
-				'headers' => [
-					'x-api-key'         => getenv( 'CLAUDE_API_KEY' ),
-					'anthropic-version' => '2023-06-01',
-					'content-type'      => 'application/json',
-				],
-				'body'    => wp_json_encode( $body ),
-			]
-		);
-		$this->assertNotWPError( $response );
+		// A busy API (429, 5xx, 529) is retried a few times: it says nothing about the prompt under test.
+		for ( $try = 1; $try <= 3; $try++ ) {
+			$response = wp_remote_post(
+				'https://api.anthropic.com/v1/messages',
+				[
+					'timeout' => 120,
+					'headers' => [
+						'x-api-key'         => getenv( 'CLAUDE_API_KEY' ),
+						'anthropic-version' => '2023-06-01',
+						'content-type'      => 'application/json',
+					],
+					'body'    => wp_json_encode( $body ),
+				]
+			);
+			$this->assertNotWPError( $response );
+			$status = (int) wp_remote_retrieve_response_code( $response );
+			if ( 429 !== $status && $status < 500 ) {
+				break;
+			}
+			sleep( 5 * $try );
+		}
 		return [
-			'status' => (int) wp_remote_retrieve_response_code( $response ),
+			'status' => $status,
 			'json'   => (array) json_decode( (string) wp_remote_retrieve_body( $response ), true ),
 		];
 	}
@@ -421,16 +431,17 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * Credits for token counts at a weight, as the Worker works them out.
+	 * Credits for token counts at weight 1.0, as the Worker works them out before it applies a
+	 * model's weight. The weight differs per model and is still being decided, so it is applied
+	 * by the reader, not here.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $usage  Token counts.
-	 * @param float                $weight Credit weight.
+	 * @param array<string, mixed> $usage Token counts.
 	 * @return float
 	 */
-	private function credits( array $usage, float $weight ): float {
+	private function credits( array $usage ): float {
 		$raw = $usage['input'] + $usage['output'] + self::CACHE_WRITE_MULTIPLIER * $usage['cache_write'] + self::CACHE_READ_MULTIPLIER * $usage['cache_read'];
-		return $raw * $weight / self::TOKENS_PER_CREDIT;
+		return $raw / self::TOKENS_PER_CREDIT;
 	}
 
 	/**
@@ -453,6 +464,28 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 			)
 		);
 		$this->assertSame( 200, $reply['status'], $model . ' warm-up answered ' . $reply['status'] );
+	}
+
+	/**
+	 * A visitor cannot read password protected, draft, private, scheduled or trashed posts, so the brief must not name them.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_brief_names_nothing_a_visitor_cannot_read(): void {
+		$brief = SiteBrief::build();
+
+		$this->assertStringContainsString( 'Latest posts:', $brief );
+		$this->assertStringNotContainsString( 'Hidden', $brief );
+	}
+
+	/**
+	 * The real tag stripper removes script contents, which the unit tests' stand-in does not.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_script_tags_and_their_contents_never_reach_the_brief(): void {
+		$this->assertSame( 'Title', SiteBrief::clean( '<script>alert(1)</script>Title', 50 ) );
+		$this->assertSame( 'Title', SiteBrief::clean( '<style>body{display:none}</style>Title', 50 ) );
 	}
 
 	/**
@@ -495,7 +528,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 		$stats         = [];
 		$skipped       = 0;
 
-		foreach ( [ self::OLD_MODEL, self::NEW_MODEL, self::CHEAP_MODEL ] as $model ) {
+		foreach ( [ self::OLD_MODEL, self::NEW_MODEL, self::HAIKU_MODEL ] as $model ) {
 			$this->warm_up( $model );
 			foreach ( [ 'before', 'full' ] as $arm ) {
 				foreach ( $questions as $label => $question ) {
@@ -507,7 +540,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 						$turn                               = $this->run_turn( $model, $arm, $question['prompt'] );
 						$turn['pass']                       = $question['pass']( $turn['answer'] );
 						$turn['invented']                   = $question['invented']( $turn['answer'] );
-						$turn['credits']                    = $this->credits( $turn, self::WEIGHT[ $model ] );
+						$turn['credits']                    = $this->credits( $turn );
 						$stats[ $model ][ $arm ][ $label ][] = $turn;
 					}
 				}
@@ -547,7 +580,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 		$rate = static fn( string $key ): int => count( array_filter( array_column( $turns, $key ) ) );
 
 		return sprintf(
-			"\n[site brief] %s | %s | %s | turns %d | read the site first %d | via get_site_info %d | real fact in answer %d | invented a fact %d | mean calls %.1f | tokens per turn: fresh input %.0f, output %.0f, cache write %.0f, cache read %.0f | credits per turn at today's weight %.2f\n",
+			"\n[site brief] %s | %s | %s | turns %d | read the site first %d | via get_site_info %d | real fact in answer %d | invented a fact %d | mean calls %.1f | tokens per turn: fresh input %.0f, output %.0f, cache write %.0f, cache read %.0f | credits per turn at weight 1.0 %.2f\n",
 			$model,
 			$arm,
 			$label,

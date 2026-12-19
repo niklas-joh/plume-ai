@@ -182,9 +182,9 @@ final class SiteBrief {
 	private static function content_lines(): array {
 		$lines = [];
 
-		$posts   = (int) ( wp_count_posts( 'post' )->publish ?? 0 );
-		$pages   = (int) ( wp_count_posts( 'page' )->publish ?? 0 );
-		$lines[] = sprintf( 'Content: %d published posts, %d pages.', $posts, $pages );
+		$post_count = (int) ( wp_count_posts( 'post' )->publish ?? 0 );
+		$page_count = (int) ( wp_count_posts( 'page' )->publish ?? 0 );
+		$lines[]    = sprintf( 'Content: %d published posts, %d pages.', $post_count, $page_count );
 
 		$categories = self::categories();
 		if ( [] !== $categories ) {
@@ -232,16 +232,16 @@ final class SiteBrief {
 
 		$found = [];
 		foreach ( $terms as $term ) {
-			if ( ! is_object( $term ) ) {
+			if ( ! $term instanceof \WP_Term ) {
 				continue;
 			}
-			$name = self::clean( (string) ( $term->name ?? '' ), self::CATEGORY_MAX );
+			$name = self::clean( (string) $term->name, self::CATEGORY_MAX );
 			if ( '' === $name ) {
 				continue;
 			}
 			$found[] = [
 				'name'  => $name,
-				'count' => (int) ( $term->count ?? 0 ),
+				'count' => (int) $term->count,
 			];
 		}
 
@@ -280,6 +280,8 @@ final class SiteBrief {
 				'no_found_rows'          => true,
 				'update_post_meta_cache' => false,
 				'update_post_term_cache' => false,
+				// Filters run, so a multilingual or content restriction plugin narrows the list as it does everywhere else.
+				'suppress_filters'       => false,
 			]
 		);
 
@@ -320,6 +322,8 @@ final class SiteBrief {
 				'no_found_rows'          => true,
 				'update_post_meta_cache' => false,
 				'update_post_term_cache' => false,
+				// Filters run, so a multilingual or content restriction plugin narrows the list as it does everywhere else.
+				'suppress_filters'       => false,
 			]
 		);
 
@@ -341,7 +345,7 @@ final class SiteBrief {
 	 *
 	 * Entities are decoded first and tags stripped after, so an encoded tag cannot come
 	 * back as a real one. Control and format characters (including text direction marks)
-	 * go, and so do the characters the brief itself uses as separators and quotes, so a
+	 * go, and so do the characters the brief itself uses as separators, quotes and brackets, so a
 	 * title cannot close its own quotes or start a new line of the brief.
 	 *
 	 * @since NEXT_VERSION
@@ -353,7 +357,8 @@ final class SiteBrief {
 		$value = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		$value = wp_strip_all_tags( $value );
 
-		$value = preg_replace( '/[\p{Cc}\p{Cf}"|;<>`]+/u', ' ', $value );
+		// Also the characters that make a list entry: a title must not be able to write a second "(ID n)" of its own.
+		$value = preg_replace( '/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\x{FE00}-\x{FE0F}"|;<>`()\[\]{},]+/u', ' ', $value );
 		if ( null === $value ) {
 			// Not valid UTF-8: nothing from it can be trusted.
 			return '';

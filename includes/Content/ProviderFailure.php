@@ -32,7 +32,7 @@ final class ProviderFailure {
 	 * @since 2.5.0
 	 * @var string[]
 	 */
-	private const BACKGROUND_LIMIT_CODES = [ 'background_budget_exhausted', 'background_run_limit', 'background_runs_limit' ];
+	private const BACKGROUND_LIMIT_CODES = [ 'background_budget_exhausted', 'background_run_limit', 'background_runs_limit', 'background_jobs_limit', 'background_unbilled_limit' ];
 
 	/**
 	 * Describe a failure for the person: timeout, credit exhaustion, background-lane refusal,

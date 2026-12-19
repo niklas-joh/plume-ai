@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Providers\ClaudeProvider;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
@@ -89,6 +90,50 @@ class BackgroundRoute {
 		}
 
 		return $this->skip( self::no_provider_message() );
+	}
+
+	/**
+	 * Whether a request may go to the Worker as a batch job.
+	 *
+	 * True only on the managed Claude route, and only when `/v1/config` says batch is on (and the lane too,
+	 * which ManagedCatalogue::batch() requires). The route decides where text goes and drafting decides what
+	 * it says, so this is the one place the two meet. Own key, Ollama and a provider connected in WordPress
+	 * are never batched.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{provider: ?ProviderInterface, managed: bool, skip: string}|null $route A route resolve() has just returned, to avoid building the provider twice. Resolved here when omitted.
+	 * @return bool
+	 */
+	public function batch_available( ?array $route = null ): bool {
+		$route ??= $this->resolve();
+
+		return $route['managed']
+			&& $route['provider'] instanceof ClaudeProvider
+			&& ManagedCatalogue::batch( TierManager::get_user_tier() );
+	}
+
+	/**
+	 * The managed Claude provider, to collect a job that was already submitted.
+	 *
+	 * Built through the factory as resolve() does, but it never asks for the site's default provider and
+	 * checks neither the lane nor the batch flag: a job is reserved at the Worker once submitted, so it is
+	 * collected whatever the flags or the default provider say now. It returns null only when the site no
+	 * longer has a managed Claude route at all (the tier moved to its own keys, or the site now holds a key
+	 * of its own), and then nothing is sent.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ClaudeProvider|null
+	 */
+	public function managed_claude(): ?ClaudeProvider {
+		$settings = $this->settings ??= new ProviderSettings();
+		$this->factory ??= new ProviderFactory( $settings );
+
+		if ( ! $this->factory->is_managed_route( 'claude', TierManager::get_user_tier() ) ) {
+			return null;
+		}
+		$provider = $this->factory->make( 'claude' );
+
+		return $provider instanceof ClaudeProvider ? $provider : null;
 	}
 
 	/**

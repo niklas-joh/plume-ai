@@ -219,6 +219,38 @@ final class PostIdeas {
 	}
 
 	/**
+	 * The request that asks for the ideas.
+	 *
+	 * Split out of suggest() so a batch job sends exactly the request a synchronous call sends.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                                      $system     System prompt (the site's voice), already clipped.
+	 * @param array<int, array{name: string, count: int}> $categories Category names with post counts.
+	 * @param string[]                                    $titles     Titles of the latest published posts.
+	 * @param string[]                                    $days       Civil dates to fill.
+	 * @param string                                      $locale     Site language.
+	 * @param string                                      $model      Model id, normally the provider's default.
+	 * @return CompletionRequest
+	 */
+	public static function request( string $system, array $categories, array $titles, array $days, string $locale, string $model ): CompletionRequest {
+		return new CompletionRequest(
+			messages:    [
+				[
+					'role'    => 'user',
+					'content' => self::build_prompt( $categories, $titles, $days, $locale ),
+				],
+			],
+			system:      $system,
+			model:       $model,
+			temperature: 0.7,
+			max_tokens:  self::MAX_OUTPUT_TOKENS,
+			timeout:     self::REQUEST_TIMEOUT,
+			// Token weighted on the managed service, like chat. A flat fee would need a Worker change.
+			metadata:    [ 'feature' => 'chat' ]
+		);
+	}
+
+	/**
 	 * Ask the provider for the ideas.
 	 *
 	 * One call, no retry: a retry after an unreadable reply would charge twice.
@@ -234,23 +266,7 @@ final class PostIdeas {
 	 * @throws \Plume\Providers\ProviderException When the provider call fails.
 	 */
 	public static function suggest( ProviderInterface $provider, string $system, array $categories, array $titles, array $days, string $locale ): array {
-		$response = $provider->complete(
-			new CompletionRequest(
-				messages:    [
-					[
-						'role'    => 'user',
-						'content' => self::build_prompt( $categories, $titles, $days, $locale ),
-					],
-				],
-				system:      $system,
-				model:       $provider->get_default_model(),
-				temperature: 0.7,
-				max_tokens:  self::MAX_OUTPUT_TOKENS,
-				timeout:     self::REQUEST_TIMEOUT,
-				// Token weighted on the managed service, like chat. A flat fee would need a Worker change.
-				metadata:    [ 'feature' => 'chat' ]
-			)
-		);
+		$response = $provider->complete( self::request( $system, $categories, $titles, $days, $locale, $provider->get_default_model() ) );
 
 		return [
 			'ideas'   => self::parse_reply( $response->content, $days, array_column( $categories, 'name' ) ),

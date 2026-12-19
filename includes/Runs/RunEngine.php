@@ -54,6 +54,32 @@ final class RunEngine {
 	public const DEFAULT_MAX_STEPS = 20;
 
 	/**
+	 * Shortest wait between two checks for a batch job, in seconds. The Worker asks Anthropic no more often
+	 * than this (`BATCH_POLL_SECONDS`), so a shorter wait would only be answered with the stored state.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const WAIT_MIN_SECONDS = 180;
+
+	/**
+	 * Longest wait a skill may ask for, in seconds. The delay can still grow past it, see wait_delay().
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const WAIT_MAX_SECONDS = 3600;
+
+	/**
+	 * Longest a run may wait for results in a row, in seconds. Anthropic promises a batch within 24 hours and
+	 * the Worker allows one hour of grace on top. There is no filter: a filter would let a site wait for ever.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const WAIT_LIMIT_SECONDS = 26 * 3600;
+
+	/**
 	 * What can fire a run. Only `now` and `at` start from here; the others are recorded for the
 	 * agent that registers the schedule or listener.
 	 *
@@ -199,7 +225,10 @@ final class RunEngine {
 			return;
 		}
 
-		if ( $this->budget_reached( $run['spent'], $run['budget'] ) ) {
+		// While a wait is open the budget check is skipped: collecting a job costs nothing the run has not
+		// already reserved, and stopping now would waste a job that is paid for at the Worker.
+		$waiting = isset( RunContext::read_engine_state( $run['state'] )['wait'] );
+		if ( ! $waiting && $this->budget_reached( $run['spent'], $run['budget'] ) ) {
 			$this->finish( $run_id, RunStore::RUNNING, RunStore::STOPPED, 'budget_reached' );
 			return;
 		}
@@ -243,6 +272,16 @@ final class RunEngine {
 	/**
 	 * Save what a step did, then queue the next step or end the run.
 	 *
+	 * A run's state holds the skill's own state and, under one key the skill cannot set, the engine's notes
+	 * (see RunContext::read_engine_state()): the batch job it waits for and when its series of waits began.
+	 * The notes are written back on every path, so the skill contract cannot forge them.
+	 *
+	 * A series of waits belongs to one job. It continues, adding no step and skipping the budget and step
+	 * cap checks, while a step returns WAIT with the same job outstanding that it started with: that step
+	 * collected nothing. Anything else restarts it, so the step counts and is checked like any other, and a
+	 * new series begins if the result is WAIT. A chain of collect then submit steps therefore cannot run past
+	 * the budget or the cap. A series may last WAIT_LIMIT_SECONDS.
+	 *
 	 * @since 2.5.0
 	 * @param array<string,mixed> $run     The run as the step started.
 	 * @param RunContext          $context The step's context, which holds what it charged.
@@ -255,37 +294,94 @@ final class RunEngine {
 			$result = StepResult::fail( 'state_not_saved' );
 		}
 
-		$steps  = (int) $run['steps'] + 1;
+		$before = RunContext::read_engine_state( (array) $run['state'] );
+		$notes  = $context->engine_state();
+		unset( $notes['wait'] );
+		$now       = time();
+		$waits     = StepResult::WAIT === $result->kind;
+		$continues = $waits && isset( $before['wait'], $notes['job'] ) && ( $before['job'] ?? null ) === $notes['job'];
+		$since     = $continues ? $before['wait']['since'] : $now;
+		if ( $waits ) {
+			$notes['wait'] = [
+				'since' => $since,
+				'tries' => ( $continues ? $before['wait']['tries'] : 0 ) + 1,
+			];
+		}
+
+		$steps  = (int) $run['steps'] + ( $continues ? 0 : 1 );
 		$spent  = (int) $run['spent'] + $context->charged();
 		$fields = [
 			'steps' => $steps,
 			'spent' => $spent,
-			'state' => $result->state,
+			'state' => RunContext::with_engine_state( $result->state, $notes ),
 		];
 
 		$status = RunStore::QUEUED;
+		$code   = '';
+		$delay  = 0;
 		if ( StepResult::DONE === $result->kind ) {
 			$status = RunStore::DONE;
 		} elseif ( StepResult::FAIL === $result->kind ) {
 			$status = RunStore::FAILED;
+		} elseif ( $continues ) {
+			if ( $now - $since >= self::WAIT_LIMIT_SECONDS ) {
+				$status = RunStore::FAILED;
+				$code   = 'results_timeout';
+			} else {
+				$delay = self::wait_delay( $result->delay, $since, $now );
+			}
 		} elseif ( $this->budget_reached( $spent, (int) $run['budget'] ) ) {
 			$status = RunStore::STOPPED;
-		} elseif ( $steps >= $this->max_steps() ) {
+		} elseif ( $steps >= self::step_cap() ) {
 			$status = RunStore::STOPPED;
+		} elseif ( $waits ) {
+			$delay = self::wait_delay( $result->delay, $now, $now );
 		}
 
 		$fields['status'] = $status;
 		if ( RunStore::QUEUED !== $status ) {
 			$fields['finished_at'] = $this->store->now();
 			$fields['summary']     = StepResult::DONE === $result->kind ? $result->text : '';
-			$fields['error_code']  = $this->end_code( $result, $spent, (int) $run['budget'] );
+			$fields['error_code']  = '' !== $code ? $code : $this->end_code( $result, $spent, (int) $run['budget'] );
 		}
 
 		// Only while still running, so a run cancelled during the step stays cancelled and queues nothing.
-		if ( 1 === $this->store->update( (int) $run['id'], $fields, RunStore::RUNNING ) && RunStore::QUEUED === $status && 0 === $this->queue( (int) $run['id'] ) ) {
+		if ( 1 === $this->store->update( (int) $run['id'], $fields, RunStore::RUNNING ) && RunStore::QUEUED === $status && 0 === $this->queue( (int) $run['id'], $delay ) ) {
 			// Left queued with nothing behind it, the run would wait for ever.
 			$this->finish( (int) $run['id'], RunStore::QUEUED, RunStore::FAILED, 'queue_unavailable' );
 		}
+	}
+
+	/**
+	 * Seconds to wait before the next check for a batch job.
+	 *
+	 * The skill's request is kept between WAIT_MIN_SECONDS and WAIT_MAX_SECONDS, then raised to a floor that
+	 * grows with the wait: 3 minutes in the first hour, 15 minutes from one to six hours, an hour after that.
+	 * That is about 60 checks at most in the 26 hours a run may wait, most batches are done inside the first
+	 * hour, and the 26 hour limit is the one limit. A random extra of up to 10 per cent keeps sites from
+	 * checking in step. The delay never exceeds about an hour and six minutes.
+	 *
+	 * Public so it can be tested. It is not part of the Extension API.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $requested Seconds the skill asked for.
+	 * @param int $since     Unix time the series of waits began.
+	 * @param int $now       Unix time now.
+	 * @return int Seconds.
+	 */
+	public static function wait_delay( int $requested, int $since, int $now ): int {
+		$asked   = max( self::WAIT_MIN_SECONDS, min( self::WAIT_MAX_SECONDS, $requested ) );
+		$elapsed = max( 0, $now - $since );
+		if ( $elapsed >= 6 * 3600 ) {
+			$floor = 3600;
+		} elseif ( $elapsed >= 3600 ) {
+			$floor = 900;
+		} else {
+			$floor = self::WAIT_MIN_SECONDS;
+		}
+		$delay = max( $asked, $floor );
+
+		return $delay + random_int( 0, intdiv( $delay, 10 ) );
 	}
 
 	/**
@@ -301,7 +397,7 @@ final class RunEngine {
 		if ( StepResult::FAIL === $result->kind ) {
 			return substr( $result->text, 0, 40 );
 		}
-		if ( StepResult::NEXT !== $result->kind ) {
+		if ( ! in_array( $result->kind, [ StepResult::NEXT, StepResult::WAIT ], true ) ) {
 			return '';
 		}
 		return $this->budget_reached( $spent, $budget ) ? 'budget_reached' : 'step_limit';
@@ -322,10 +418,14 @@ final class RunEngine {
 	/**
 	 * Most steps a run may take.
 	 *
+	 * Public so a step can refuse to submit a batch job it would have no step left to collect. It is not
+	 * part of the Extension API.
+	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Public and static.
 	 * @return int
 	 */
-	private function max_steps(): int {
+	public static function step_cap(): int {
 		/**
 		 * Most steps one background run may take before it is stopped.
 		 *

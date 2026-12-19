@@ -129,6 +129,42 @@ final class RunErrors {
 				\__( 'Background work with Plume\'s included service is not available on this site right now.', 'plume' ),
 				\__( 'Try again later, or use an AI key of your own or a provider connected in WordPress.', 'plume' )
 			),
+			'background_jobs_limit'       => self::pair(
+				\__( 'Too many background requests were waiting at once.', 'plume' ),
+				\__( 'Try again a little later.', 'plume' )
+			),
+			'background_unbilled_limit'   => self::pair(
+				\__( 'Plume has reached this month\'s limit for requests of this kind.', 'plume' ),
+				\__( 'Try again next month.', 'plume' )
+			),
+			'background_batch_unavailable' => self::pair(
+				\__( 'Plume\'s background service is not available for this request right now.', 'plume' ),
+				\__( 'Try again later.', 'plume' )
+			),
+			'background_job_pending'      => self::pair(
+				\__( 'A request from this run was still waiting for its result.', 'plume' ),
+				\__( 'Nothing new was sent.', 'plume' )
+			),
+			'background_job_not_found'    => self::pair(
+				\__( 'Plume could not find the result it was waiting for.', 'plume' ),
+				\__( 'Try again later.', 'plume' )
+			),
+			'background_job_refused'      => self::pair(
+				\__( 'The AI model declined this request.', 'plume' ),
+				\__( 'Try a different topic.', 'plume' )
+			),
+			'background_job_failed'       => self::pair(
+				\__( 'The request could not be completed.', 'plume' ),
+				\__( 'Try again later.', 'plume' )
+			),
+			'background_job_expired'      => self::pair(
+				\__( 'The result did not arrive in time.', 'plume' ),
+				\__( 'Try again later.', 'plume' )
+			),
+			'results_timeout'             => self::pair(
+				\__( 'The results did not arrive within about a day, so the run stopped.', 'plume' ),
+				\__( 'Check Needs your review for anything it had already prepared.', 'plume' )
+			),
 			'proposal_refused'            => self::pair(
 				\__( 'The post could not be saved for your review.', 'plume' ),
 				\__( 'Check that you may publish posts and that scheduling is switched on in the Plume settings.', 'plume' )

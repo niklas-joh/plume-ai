@@ -40,7 +40,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Worker sends the boolean `true`. A missing key (old Worker), another type, a failed fetch,
  * an unregistered site, the pro_byok tier and a cache entry written before the flag existed
  * all read false. The `background` flag, which says whether the Worker's background lane is on,
- * follows the same rule: only `background.lane` set to the boolean `true` counts.
+ * follows the same rule: only `background.lane` set to the boolean `true` counts. So does the `batch`
+ * flag, which says whether the lane also takes batch jobs: it is true only when `background.lane` and
+ * `background.batch` are both the boolean `true`.
  *
  * @since 2.1.0
  */
@@ -104,7 +106,8 @@ final class ManagedCatalogue {
 	 * @param string $tier Tier slug.
 	 * @since 2.4.0 Carries `streaming`.
 	 * @since 2.5.0 Carries `background`.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool, background?: bool}
+	 * @since NEXT_VERSION Carries `batch`. A cache entry written before it existed has none, which reads false.
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming?: bool, background?: bool, batch?: bool}
 	 */
 	public static function get( string $tier ): array {
 		if ( 'pro_byok' === $tier ) {
@@ -115,6 +118,7 @@ final class ManagedCatalogue {
 				'default_models'    => [],
 				'streaming'         => false,
 				'background'        => false,
+				'batch'             => false,
 			];
 		}
 
@@ -166,6 +170,23 @@ final class ManagedCatalogue {
 	 */
 	public static function background( string $tier ): bool {
 		return true === ( self::get( $tier )['background'] ?? false );
+	}
+
+	/**
+	 * Whether the Worker's background lane takes batch jobs for a tier.
+	 *
+	 * Fails closed like background(): true only when `/v1/config` reported `background.lane` and
+	 * `background.batch` as the boolean `true`. A missing key (an older Worker), another type such as
+	 * `"true"` or `1`, a lane that is off, a failed fetch, an unregistered site, the pro_byok tier and a
+	 * cache entry written before the flag existed all read false. Nothing is submitted as a job unless it
+	 * is true.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tier Tier slug.
+	 * @return bool
+	 */
+	public static function batch( string $tier ): bool {
+		return true === ( self::get( $tier )['batch'] ?? false );
 	}
 
 	/**
@@ -225,7 +246,8 @@ final class ManagedCatalogue {
 	 * @since 2.1.0
 	 * @since 2.4.0 Carries `streaming`, always false.
 	 * @since 2.5.0 Carries `background`, always false.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool}
+	 * @since NEXT_VERSION Carries `batch`, always false.
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool, batch: bool}
 	 */
 	private static function fallback(): array {
 		return [
@@ -234,6 +256,7 @@ final class ManagedCatalogue {
 			'default_models'    => [],
 			'streaming'         => false,
 			'background'        => false,
+			'batch'             => false,
 		];
 	}
 
@@ -257,8 +280,9 @@ final class ManagedCatalogue {
 	 * @since 2.1.0
 	 * @since 2.4.0 Reads `streaming` strictly: only the boolean true counts.
 	 * @since 2.5.0 Reads `background.lane` strictly in the same way.
+	 * @since NEXT_VERSION Reads `background.batch` strictly, and counts it only while the lane is on.
 	 * @param array<string, mixed>|null $body Decoded /v1/config body, or null on failure.
-	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool}|null
+	 * @return array{enabled_providers: string[], models: array<string, string[]>, default_models: array<string, string>, streaming: bool, background: bool, batch: bool}|null
 	 *         Null when the body is missing or `enabled_providers` is present but not a list.
 	 */
 	private static function parse( ?array $body ): ?array {
@@ -267,6 +291,7 @@ final class ManagedCatalogue {
 		}
 		$streaming  = true === ( $body['streaming'] ?? false );
 		$background = is_array( $body['background'] ?? null ) && true === ( $body['background']['lane'] ?? false );
+		$batch      = $background && true === ( $body['background']['batch'] ?? false );
 
 		// An absent key means an old Worker (today's behaviour: every provider is routed);
 		// a present key of the wrong type is a broken body, not an old Worker.
@@ -277,6 +302,7 @@ final class ManagedCatalogue {
 				'default_models'    => self::sanitise_default_models( $body['default_models'] ?? null ),
 				'streaming'         => $streaming,
 				'background'        => $background,
+				'batch'             => $batch,
 			];
 		}
 		if ( ! is_array( $body['enabled_providers'] ) ) {
@@ -296,6 +322,7 @@ final class ManagedCatalogue {
 			'default_models'    => self::sanitise_default_models( $body['default_models'] ?? null ),
 			'streaming'         => $streaming,
 			'background'        => $background,
+			'batch'             => $batch,
 		];
 	}
 

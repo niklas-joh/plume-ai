@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { buildClaudeParams, parseClaudeResult } from '../src/providers';
+import { buildClaudeParams, parseClaudeResult, CLAUDE_SONNET_4_6 as SONNET_4_6, CLAUDE_SONNET_5_5 as SONNET_5_5 } from '../src/providers';
 import { toClaudeMessages } from '../src/substitution';
 import { makeEnv } from './helpers/kv-mock';
 import { makeCtx, readSse, sseResponse, sseText } from './helpers/stream';
@@ -25,8 +25,6 @@ afterEach( () => {
 } );
 
 const TOKEN = 'feed'.padEnd( 64, '3' );
-const SONNET_4_6 = 'claude-sonnet-4-6';
-const SONNET_5_5 = 'claude-sonnet-5-5';
 
 async function makeSite( freeModel: string ): Promise< Env > {
 	const env = makeEnv();
@@ -274,6 +272,7 @@ describe( 'chat on a model that thinks: the assistant turn is built from the rep
 				{ role: 'user', content: [ { type: 'tool_result', tool_use_id: 'toolu_1', content: '{}' } ] as unknown as string }
 			);
 		}
+		// 512 KB: a generous sanity ceiling well below any real request size limit
 		expect( new TextEncoder().encode( JSON.stringify( { messages: history } ) ).length ).toBeLessThan(
 			1_048_576 / 2
 		);

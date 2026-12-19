@@ -1,0 +1,30 @@
+Great — I've had a look at your recent posts and your site's focus (**HR, AI, and Analytics**). Here's what's already been covered:
+
+- **Choosing and implementing AI tools** for WordPress
+- **Auditing AI sourcing algorithms** for bias and EU AI Act compliance
+- **Measuring AI CV matching accuracy** and recruitment ROI
+
+Based on those gaps and the natural progression of the content, here are a few topic ideas that would complement what you've already published:
+
+---
+
+### 🔍 Topic Ideas
+
+1. **How to Build an AI-Ready HR Data Strategy**
+   Before any AI tool can deliver value, the underlying data needs to be clean, structured, and governed. A practical guide for HR and analytics teams.
+
+2. **Predictive Analytics in HR: What the Numbers Actually Tell You**
+   A grounded look at using predictive models for attrition, performance, and hiring — with honest discussion of where they fall short.
+
+3. **Writing Effective Job Descriptions for AI Screening Tools**
+   A tactical guide for talent acquisition teams: how the language in a job ad directly affects which candidates AI tools surface.
+
+4. **The Human Oversight Checklist for AI Recruitment Decisions**
+   Practical steps for keeping humans meaningfully in the loop — not just technically compliant with regulations like the EU AI Act.
+
+5. **Understanding Explainability in HR AI: What "Black Box" Really Means**
+   Demystifying AI explainability for HR professionals who need to justify decisions to candidates, regulators, and leadership.
+
+---
+
+Any of these appeal to you? Or do you have a topic in mind already? I'm happy to tailor the angle, length, and depth to suit your audience.

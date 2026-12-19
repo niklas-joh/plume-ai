@@ -294,6 +294,26 @@ class ProxyClientStreamTest extends TestCase {
 		$this->assertSame( 40, $this->updated[0][1]['used'], 'The site-wide figure is kept current.' );
 	}
 
+	public function test_a_thinking_models_assistant_turn_comes_back_in_the_done_body_unchanged(): void {
+		$turn = [
+			[ 'type' => 'redacted_thinking', 'data' => 'opaque' ],
+			[ 'type' => 'thinking', 'thinking' => '', 'signature' => 'EqQBsig' ],
+			[ 'type' => 'tool_use', 'id' => 't1', 'name' => 'get_post', 'input' => [ 'post_id' => 7 ] ],
+		];
+		$done = self::done_body(
+			[
+				'content'           => '',
+				'tool_calls'        => [ [ 'id' => 't1', 'name' => 'get_post', 'arguments' => [ 'post_id' => 7 ] ] ],
+				'assistant_content' => $turn,
+			]
+		);
+		StreamingHttpFake::install( self::sse( [ [ 'done', $done ] ] ), [ 9 ] );
+
+		$result = $this->stream();
+
+		$this->assertSame( $turn, $result['assistant_content'] );
+	}
+
 	public function test_a_non_chat_feature_logs_its_credits_once(): void {
 		StreamingHttpFake::install( self::sse( [ [ 'done', self::done_body() ] ] ) );
 

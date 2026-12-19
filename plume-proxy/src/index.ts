@@ -133,9 +133,10 @@ export const FALLBACK_PROVIDER: Provider = 'claude';
 
 // Haiku 4.5 stays on the chat list so a saved choice keeps working. The one-shot
 // SEO feature runs on Claude Haiku 5.5 and the Generator on Claude Sonnet 5.5
-// (providers.ts) through FEATURE_DEFAULT_MODELS; chat stays on its own list,
-// because Sonnet 5.5 expects its thinking blocks back between tool calls and
-// this Worker does not keep them.
+// (providers.ts) through FEATURE_DEFAULT_MODELS; chat stays on its own list.
+// Sonnet 5.5 expects its thinking blocks back between tool calls, and this
+// Worker now returns them to the plugin (`assistant_content`), but the move of
+// chat to it, with its credit weight, is a separate decision.
 const CLAUDE_SONNET = CLAUDE_SONNET_4_6;
 const CLAUDE_OPUS = 'claude-opus-4-6';
 
@@ -1290,7 +1291,8 @@ async function prepareChat(
 	const cfg = await getModelConfig( env );
 	// A request that carries tools never takes a feature's own model: the models
 	// chosen that way (Claude Sonnet 5.5) expect their thinking blocks back
-	// between tool calls, which this Worker does not keep.
+	// between tool calls. Only chat gives them back (the plugin replays
+	// `assistant_content`), and chat names its model from its own list.
 	const modelFeature = body.tools && body.tools.length > 0 ? undefined : feature;
 	// The lane names no model, so the plan's default answers: never a dearer one.
 	const route = resolveChatRoute(
@@ -1646,6 +1648,11 @@ async function settleCharge(
 	}
 	if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
 		responseData.tool_calls = normalized.tool_calls;
+	}
+	// A thinking model's assistant turn, to be given back with the tool results.
+	// Built by hand like the rest of this body, so it must be named here.
+	if ( normalized.assistant_content ) {
+		responseData.assistant_content = normalized.assistant_content;
 	}
 	return responseData;
 }

@@ -1,6 +1,7 @@
 {
 	"api_major": 1,
 	"capabilities": [
+		"background.batch",
 		"background.drafting",
 		"background.skills",
 		"licence.account",
@@ -59,12 +60,14 @@
 				"constants": [
 					"DONE",
 					"FAIL",
-					"NEXT"
+					"NEXT",
+					"WAIT"
 				],
 				"methods": {
 					"done": "done(string $summary, array $state = []): self",
 					"fail": "fail(string $code): self",
-					"next": "next(array $state): self"
+					"next": "next(array $state): self",
+					"wait": "wait(array $state, int $seconds = 180): self"
 				}
 			},
 			"Plume\\Runs\\RunContext": {
@@ -73,11 +76,15 @@
 				"methods": {
 					"call": "call(string $tool, array $args, string $summary = '', array $facts = []): array",
 					"charge": "charge(int $credits): int",
+					"collect_draft": "collect_draft(string $job): array",
+					"collect_ideas": "collect_ideas(string $job, array $days): array",
 					"draft": "draft(string $title, string $angle = ''): array",
 					"free_days": "free_days(int $max): array",
 					"ideas": "ideas(array $days): array",
 					"remaining": "remaining(): int",
 					"state": "state(): array",
+					"submit_draft": "submit_draft(string $title, string $angle = ''): array",
+					"submit_ideas": "submit_ideas(array $days): array",
 					"taint": "taint(): void"
 				}
 			}

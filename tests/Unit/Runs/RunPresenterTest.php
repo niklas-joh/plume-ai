@@ -224,7 +224,7 @@ class RunPresenterTest extends TestCase {
 		);
 
 		$this->assertSame(
-			[ 'id', 'skill', 'label', 'ownerName', 'status', 'triggerType', 'createdAt', 'startedAt', 'finishedAt', 'nextRunAt', 'due', 'steps', 'spent', 'budget', 'summary', 'outcome', 'errors', 'links', 'moreLinks', 'canStop' ],
+			[ 'id', 'skill', 'label', 'ownerName', 'status', 'triggerType', 'createdAt', 'startedAt', 'finishedAt', 'nextRunAt', 'due', 'waiting', 'steps', 'spent', 'budget', 'summary', 'outcome', 'errors', 'links', 'moreLinks', 'canStop' ],
 			array_keys( $run )
 		);
 		$this->assertSame( 12, $run['id'] );
@@ -444,5 +444,71 @@ class RunPresenterTest extends TestCase {
 		);
 
 		$this->assertSame( str_repeat( 'x', 120 ), $run['links'][0]['summary'] );
+	}
+
+	// ── waiting ─────────────────────────────────────────────────────────────────
+
+	/**
+	 * A queued run, between steps, as the Running tab lists it.
+	 *
+	 * @param array<string,mixed> $extra Values that replace the defaults.
+	 * @return array<string,mixed>
+	 */
+	private function queued( array $extra = [] ): array {
+		return $extra + $this->row(
+			[
+				'status'       => 'queued',
+				'trigger_type' => 'now',
+				'steps'        => 1,
+				'finished_at'  => '',
+			]
+		);
+	}
+
+	public function test_a_queued_run_with_a_step_taken_and_a_later_step_time_is_waiting(): void {
+		$run = $this->presenter( time() + 600 )->present( $this->queued(), 'running', 3, self::NO_TALLY, [], true );
+
+		$this->assertTrue( $run['waiting'] );
+	}
+
+	public function test_a_step_that_is_due_or_in_progress_or_unknown_is_not_waiting(): void {
+		foreach ( [ time() - 5, true, false ] as $answer ) {
+			$run = $this->presenter( $answer )->present( $this->queued(), 'running', 3, self::NO_TALLY, [], true );
+			$this->assertFalse( $run['waiting'], var_export( $answer, true ) );
+		}
+	}
+
+	public function test_a_run_that_has_taken_no_step_a_running_step_and_the_other_tabs_are_not_waiting(): void {
+		$later = time() + 600;
+
+		$fresh = $this->presenter( $later )->present( $this->queued( [ 'steps' => 0 ] ), 'running', 3, self::NO_TALLY, [], true );
+		$this->assertFalse( $fresh['waiting'], 'no step taken yet' );
+
+		$busy = $this->presenter( $later )->present( $this->queued( [ 'status' => 'running' ] ), 'running', 3, self::NO_TALLY, [], true );
+		$this->assertFalse( $busy['waiting'], 'a step is running' );
+
+		$upcoming = $this->presenter( $later )->present( $this->queued( [ 'trigger_type' => 'at', 'steps' => 0 ] ), 'upcoming', 3, self::NO_TALLY, [], true );
+		$this->assertFalse( $upcoming['waiting'] );
+
+		$history = $this->presenter( $later )->present( $this->row(), 'history', 3, self::NO_TALLY, [], false );
+		$this->assertFalse( $history['waiting'] );
+	}
+
+	public function test_the_lookup_is_made_only_for_a_row_that_could_be_waiting(): void {
+		$asked = 0;
+		$presenter = new RunPresenter(
+			static function () use ( &$asked ) {
+				++$asked;
+				return time() + 600;
+			}
+		);
+
+		$presenter->present( $this->row(), 'history', 3, self::NO_TALLY, [], false );
+		$presenter->present( $this->queued( [ 'status' => 'running' ] ), 'running', 3, self::NO_TALLY, [], true );
+		$presenter->present( $this->queued( [ 'steps' => 0 ] ), 'running', 3, self::NO_TALLY, [], true );
+		$this->assertSame( 0, $asked, 'one Action Scheduler lookup per queued row on the Running tab, and no other' );
+
+		$presenter->present( $this->queued(), 'running', 3, self::NO_TALLY, [], true );
+		$this->assertSame( 1, $asked );
 	}
 }

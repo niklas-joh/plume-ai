@@ -91,7 +91,7 @@ that feature. Sites get the new model without updating the plugin.
 Both models think unless a request says otherwise, which the models they
 replace never did, so the Worker turns thinking down for every feature except
 chat: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
-answers `disabled` with a 400 (`NON_CHAT_THINKING` in `providers.ts`). Without
+answers `disabled` with a 400 (`MODEL_THINKING` in `providers.ts`). Without
 that, a token cap could be spent on thinking that is billed as output. Their
 safeguards can also decline a request (HTTP 200, `stop_reason: "refusal"`),
 which the older models never did. A refusal is retried once on the older model
@@ -101,9 +101,17 @@ only when the refusal arrives before the first text or tool call
 (`peekForRefusal` in `streaming.ts`), because after that the client has already
 seen part of the reply. Add a model to that map only together with its fallback.
 
-Sonnet 5.5 expects its thinking blocks back between tool calls, which this Worker
-does not keep. It must never serve chat or any request that carries tools: keep
-its id out of every chat allow-list. A test pins the allow-lists, and a request
+Sonnet 5.5 expects its thinking blocks back, complete and unchanged, between tool
+calls. The Worker keeps them: a reply that has tool calls and thinking blocks
+carries `assistant_content` (the assistant turn in order: `thinking`,
+`redacted_thinking`, non-empty `text`, `tool_use`), and the plugin sends it back as
+the assistant message of its next request, which passes through to Claude as it
+is. A reply without thinking has no such field. For chat on this model the Worker
+sends `thinking: {"type": "between_tools"}` and `output_config: {"effort": "medium"}`
+(`CHAT_EFFORT` in `providers.ts`); the effort is the same on every request,
+because Anthropic answers a differing effort mid conversation with a 400. Chat is
+still not served by it: keep its id out of every chat allow-list until the move,
+with its credit weight, is decided. A test pins the allow-lists, and a request
 that carries tools never takes a feature's own model, so a Generator call with
 tools is served by the tier default.
 
@@ -550,8 +558,8 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 
 ```json
 {
-  "credit_limit": 100,
-  "tier": "free",
+  "credit_limit": 500,
+  "tier": "pro_managed",
   "default_models": {
     "claude": "claude-sonnet-4-6",
     "openai": "claude-sonnet-4-6",
@@ -571,7 +579,7 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 | `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
 | `enabled_providers` | Providers served natively for this tier, in canonical order. |
 | `models` | Allow-list per served provider for this tier. |
-| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `null` for `pro_byok`. |
+| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. `null` for `pro_byok`. |
 | `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
 
 For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and

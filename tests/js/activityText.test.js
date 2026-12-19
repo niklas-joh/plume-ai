@@ -10,6 +10,7 @@ import {
 	runsOnText,
 	stepText,
 	usedText,
+	waitingText,
 } from '../../src/inbox/activityText';
 
 describe( 'activityText', () => {
@@ -60,6 +61,15 @@ describe( 'activityText', () => {
 			expect( stepText( { status: 'queued', steps: 0 } ) ).toBe(
 				'Waiting to start'
 			);
+		} );
+	} );
+
+	describe( 'waitingText', () => {
+		it( 'says the run waits for results and gives no figure', () => {
+			expect( waitingText() ).toBe(
+				'Waiting for results, usually under an hour and at most about a day'
+			);
+			expect( waitingText() ).not.toMatch( /\d|credit/i );
 		} );
 	} );
 

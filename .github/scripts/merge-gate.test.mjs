@@ -102,6 +102,8 @@ test( 'sensitive paths require T2', () => {
 		'plume-pro/includes/Licensing/ManagedLink.php',
 		'plume-pro/includes/Licensing/PrivacyPolicy.php',
 		'plume-pro/includes/Core/Compat.php',
+		'plume-pro/includes/Core/Plugin.php',
+		'plume-pro/includes/Skills/PlanMyWeek.php',
 		'plume-pro/plume-pro.php',
 		'plume-pro/composer.json',
 		'plume-pro/composer.lock',
@@ -140,10 +142,10 @@ test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
 
 test( 'routine Plume Pro feature code can be T1 and merge itself', () => {
 	for ( const f of [
-		'plume-pro/includes/Skills/PlanMyWeek.php',
+		'plume-pro/includes/Skills/PlanMyWeekSettings.php',
+		'plume-pro/includes/Skills/PlanMyWeekSchedule.php',
 		'plume-pro/includes/Skills/Skills.php',
 		'plume-pro/includes/Admin/PlanMyWeekPage.php',
-		'plume-pro/includes/Core/Plugin.php',
 		'plume-pro/tests/Unit/Skills/PlanMyWeekTest.php',
 		'plume-pro/languages/plume-pro.pot',
 		'plume-pro/assets/img/plume-pro-icon.png',
@@ -157,7 +159,7 @@ test( 'routine Plume Pro feature code can be T1 and merge itself', () => {
 test( 'a Plume Pro change that also touches a gated path is still T2', () => {
 	const v = run( {
 		files: [
-			'plume-pro/includes/Skills/PlanMyWeek.php',
+			'plume-pro/includes/Skills/Skills.php',
 			'plume-pro/includes/Core/Compat.php',
 		],
 	} );

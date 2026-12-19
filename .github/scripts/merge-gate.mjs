@@ -195,10 +195,12 @@ export const SENSITIVE = [
 		// feature code (skills, admin pages, settings, tests) can be T1. What stays
 		// here is what decides who may use Pro and how it is sold or kept in step
 		// with the free plugin: the main plugin file (Freemius start-up and update
-		// address), the compatibility check, Composer files (the Freemius SDK), an
-		// uninstall file (deletes data) and the listing readme. Licensing/ and
-		// anything named freemius are caught by the licensing entry above.
-		re: /^plume-pro\/(plume-pro\.php|composer\.(json|lock)|readme\.txt|uninstall\.php|includes\/Core\/Compat\.php)$/,
+		// address), the compatibility check, Composer files (the Freemius SDK), the
+		// plugin start-up file (its uninstall() deletes data), an uninstall file,
+		// the Plan my week skill (licence check and credit budget) and the listing
+		// readme. Licensing/ and anything named freemius are caught by the
+		// licensing entry above.
+		re: /^plume-pro\/(plume-pro\.php|composer\.(json|lock)|readme\.txt|uninstall\.php|includes\/Core\/(Compat|Plugin)\.php|includes\/Skills\/PlanMyWeek\.php)$/,
 		why: 'Plume Pro licensing set-up, compatibility, dependencies or listing',
 	},
 	{ re: /^uninstall\.php$/, why: 'deletes user data' },

@@ -222,17 +222,13 @@ class PlanMyWeekPageTest extends TestCase {
 		$this->assertSame( 6, PlanMyWeekSettings::day() );
 		$this->assertSame( 23, PlanMyWeekSettings::hour() );
 
-		$_POST = [ 'enabled' => '1', 'day' => '-3', 'hour' => '-3' ];
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
-		$this->assertSame( 3, PlanMyWeekSettings::day(), 'absint turns -3 into 3.' );
-		$this->assertSame( 3, PlanMyWeekSettings::hour() );
 	}
 
 	public function test_a_missing_or_unusable_day_and_time_keep_what_was_saved(): void {
 		PlanMyWeekSettings::set_day( 4 );
 		PlanMyWeekSettings::set_hour( 9 );
 
-		foreach ( [ [], [ 'day' => '', 'hour' => '' ], [ 'day' => 'monday', 'hour' => '6.5' ], [ 'day' => [ '1' ], 'hour' => [ '2' ] ], [ 'day' => '1234567', 'hour' => ' ' ] ] as $post ) {
+		foreach ( [ [], [ 'day' => '', 'hour' => '' ], [ 'day' => 'monday', 'hour' => '6.5' ], [ 'day' => [ '1' ], 'hour' => [ '2' ] ], [ 'day' => '1234567', 'hour' => ' ' ], [ 'day' => '-3', 'hour' => '-3' ] ] as $post ) {
 			$_POST = [ 'enabled' => '1' ] + $post;
 			$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
 			$this->assertSame( 4, PlanMyWeekSettings::day(), var_export( $post, true ) );

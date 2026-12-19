@@ -514,8 +514,8 @@ while open review issues remain.
   the issue title) / Not fixed (with reason) / Not queued by review (with reason). Summaries
   are display text only and never decide Fixed. Legacy `plume-review-queue` and
   `plume-autofix-report` bot comments are upgraded or deleted automatically.
-- Every `code-review` issue also ends closed, or open with the reason on it, never open and unexplained: see "Close issues
-  with their PR" section, which follows Pull Request Rules.
+- Every `code-review` issue also ends closed, or open with the reason on it, never open and
+  unexplained: see "Close issues with their PR" section, which follows Pull Request Rules.
 - Review and reporting stay non-blocking, and review triggers on `opened` only (no loops).
 - `auto-fix-review-issue.yml` (label path) does not yet follow this contract: it can close
   an issue it could not fix. Tracked as a follow-up.

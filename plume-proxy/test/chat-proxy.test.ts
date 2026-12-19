@@ -2766,7 +2766,7 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 		expect( haiku.sent[ 0 ] ).not.toHaveProperty( 'thinking' );
 	} );
 
-	it( 'sends no temperature, prefill or forced tool choice, which Haiku 5.5 rejects or ignores', async () => {
+	it( 'sends no temperature, prefill or tool choice field, which Haiku 5.5 rejects or ignores', async () => {
 		const { sent } = await run( 'seo', [ () => ok( 'meta' ) ] );
 		for ( const key of [ 'temperature', 'top_p', 'top_k', 'tool_choice' ] ) {
 			expect( sent[ 0 ] ).not.toHaveProperty( key );

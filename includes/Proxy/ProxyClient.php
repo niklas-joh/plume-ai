@@ -103,7 +103,7 @@ class ProxyClient {
 	 * @since 2.3.0 Records the Worker's site-wide credits used (#1107).
 	 * @param array<array{role: string, content: string}> $messages  Chat message history.
 	 * @param string                                      $feature  Feature tag the Worker uses for credit-cost lookup: 'chat', 'generator', or 'seo'. Image generation routes through generate_image() → post() directly and never reaches chat().
-	 * @param array<string, mixed>                        $options   Supports 'model', 'max_tokens', 'system', 'tools', 'tool_choice' (only 'any'), 'timeout' (seconds; defaults to PLUME_HTTP_TIMEOUT), 'surface' (plugin screen, Surface::VALUES; statistics only).
+	 * @param array<string, mixed>                        $options   Supports 'model', 'max_tokens', 'system', 'tools', 'timeout' (seconds; defaults to PLUME_HTTP_TIMEOUT), 'surface' (plugin screen, Surface::VALUES; statistics only).
 	 * @param string                                      $provider  Provider slug: 'claude', 'openai', or 'gemini'. Defaults to 'claude'.
 	 * @return array<string, mixed>|WP_Error
 	 */
@@ -330,10 +330,6 @@ class ProxyClient {
 		}
 		if ( ! empty( $options['tools'] ) ) {
 			$payload['tools'] = $options['tools'];
-		}
-		// Only the exact string the Worker understands is forwarded.
-		if ( 'any' === ( $options['tool_choice'] ?? null ) ) {
-			$payload['tool_choice'] = 'any';
 		}
 		// Used only for statistics, so it is left out when the site does not share them.
 		$surface = Surface::normalise( $options['surface'] ?? '' );

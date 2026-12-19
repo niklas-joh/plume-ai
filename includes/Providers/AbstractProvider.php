@@ -360,24 +360,6 @@ abstract class AbstractProvider implements ProviderInterface {
 	}
 
 	/**
-	 * The tool options both managed routes (complete and stream) add to the proxy payload.
-	 *
-	 * Returns `tool_choice => 'any'` only when the request offers tools and asks for one to be
-	 * called, so a tool-less request never carries it. The Worker decides whether to pass it on
-	 * (switch and model allow-list), and an older Worker ignores the field.
-	 *
-	 * @since 2.5.0
-	 * @param CompletionRequest $request The completion request.
-	 * @return array<string, string>
-	 */
-	protected function proxy_tool_options( CompletionRequest $request ): array {
-		if ( empty( $request->tools ) || ! $request->force_tool_use ) {
-			return [];
-		}
-		return [ 'tool_choice' => 'any' ];
-	}
-
-	/**
 	 * Format the system prompt for transmission to the provider API.
 	 *
 	 * The default returns the plain string, which is correct for OpenAI, Gemini,

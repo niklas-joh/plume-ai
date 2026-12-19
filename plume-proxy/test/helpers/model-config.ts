@@ -1,6 +1,5 @@
 import {
 	DEFAULT_MODEL_TOKEN_WEIGHT,
-	DEFAULT_TOOL_CHOICE_MODELS,
 	DEFAULT_TIER_MODELS,
 } from '../../src/index';
 import type { Provider, ResolvedModelConfig } from '../../src/types';
@@ -20,8 +19,6 @@ export function makeCfg(
 		tierModels,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 		enabledProviders,
-		forceToolChoice: true,
 		strictTools: true,
-		toolChoiceModels: [ ...DEFAULT_TOOL_CHOICE_MODELS ],
 	};
 }

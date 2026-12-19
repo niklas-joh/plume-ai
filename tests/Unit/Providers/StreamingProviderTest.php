@@ -46,7 +46,7 @@ class StreamingProviderTest extends TestCase {
 	}
 
 	private function request( int $timeout = 0 ): CompletionRequest {
-		return new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Hello' ] ], '', '', 0.7, 1024, [ 'feature' => 'chat' ], [], false, $timeout );
+		return new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Hello' ] ], '', '', 0.7, 1024, [ 'feature' => 'chat' ], [], $timeout );
 	}
 
 	// ── Stop ──────────────────────────────────────────────────────────────────

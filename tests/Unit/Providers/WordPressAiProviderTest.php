@@ -239,7 +239,7 @@ class WordPressAiProviderTest extends TestCase {
 	}
 
 	private function one_shot( string $content = 'Write a post.', string $system = 'You are an editor.', int $timeout = 90 ): CompletionRequest {
-		return new CompletionRequest( [ [ 'role' => 'user', 'content' => $content ] ], $system, '', 0.4, 1500, [ 'feature' => 'generator' ], [], false, $timeout );
+		return new CompletionRequest( [ [ 'role' => 'user', 'content' => $content ] ], $system, '', 0.4, 1500, [ 'feature' => 'generator' ], [], $timeout );
 	}
 
 	/** TP1: one user message becomes core's prompt, and the answer carries text, tokens and the model that ran. */
@@ -322,7 +322,7 @@ class WordPressAiProviderTest extends TestCase {
 			}
 		);
 		// A one-shot ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
-		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], false, 0 );
+		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], 0 );
 
 		$response = ( new WordPressAiProvider() )->complete( $request );
 
@@ -344,7 +344,6 @@ class WordPressAiProviderTest extends TestCase {
 			'wrong role'   => new CompletionRequest( [ [ 'role' => 'assistant', 'content' => 'hi' ] ] ),
 			'no messages'  => new CompletionRequest( [] ),
 			'tools'        => new CompletionRequest( [ $user ], '', '', 0.7, 2048, [], [ [ 'name' => 'x' ] ] ),
-			'forced tool'  => new CompletionRequest( [ $user ], '', '', 0.7, 2048, [], [], true ),
 		];
 
 		foreach ( $cases as $name => $request ) {

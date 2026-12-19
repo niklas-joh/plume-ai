@@ -306,9 +306,9 @@ export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
 /**
  * Claude Sonnet 5.5: the current Sonnet, answering the Generator.
  *
- * It answers a forced tool choice with a 400, so it never serves a request that
- * carries tools: keep this id out of DEFAULT_TOOL_CHOICE_MODELS, out of any KV
- * `tool_choice_models` list and out of every chat allow-list.
+ * It expects its thinking blocks back between tool calls, which this Worker
+ * does not keep, so it never serves a request that carries tools: keep this id
+ * out of every chat allow-list.
  *
  * @since NEXT_VERSION
  */
@@ -393,9 +393,6 @@ export function buildClaudeRequest(
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		claudeBody.tools = toClaudeTools( body.tools, stream );
-		if ( body.tool_choice === 'any' ) {
-			claudeBody.tool_choice = { type: 'any' };
-		}
 	}
 	if ( stream ) {
 		claudeBody.stream = true;
@@ -584,9 +581,6 @@ export function buildOpenAIRequest(
 	};
 	if ( body.tools && body.tools.length > 0 ) {
 		openaiBody.tools = toOpenAITools( body.tools );
-		if ( body.tool_choice === 'any' ) {
-			openaiBody.tool_choice = 'required';
-		}
 	}
 	if ( opts.stream === true ) {
 		openaiBody.stream = true;
@@ -728,11 +722,6 @@ export function buildGeminiRequest(
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		geminiBody.tools = toGeminiTools( body.tools );
-		if ( body.tool_choice === 'any' ) {
-			geminiBody.toolConfig = {
-				functionCallingConfig: { mode: 'ANY' },
-			};
-		}
 	}
 	const base = `https://generativelanguage.googleapis.com/v1beta/models/${ resolvedModel }`;
 	const url =

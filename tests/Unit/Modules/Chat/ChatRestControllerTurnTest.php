@@ -615,7 +615,6 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertCount( 1, $out['requests'], 'One provider call, no tool loop.' );
 		$req = $out['requests'][0];
 		$this->assertSame( [], $req->tools );
-		$this->assertFalse( $req->force_tool_use );
 		$this->assertSame( 'chat', $req->metadata['feature'] );
 		$this->assertSame( 'editor_block', $req->metadata['surface'] );
 		$this->assertStringContainsString( 'text editor', $req->system );
@@ -650,7 +649,6 @@ class ChatRestControllerTurnTest extends TestCase {
 
 		$req = $out['requests'][0];
 		$this->assertNotSame( [], $req->tools );
-		$this->assertTrue( $req->force_tool_use );
 		$this->assertStringContainsString( 'Tool rule:', $req->system );
 		$this->assertStringContainsString( 'plan_update', $req->system );
 		$this->assertStringNotContainsString( 'text editor', $req->system );

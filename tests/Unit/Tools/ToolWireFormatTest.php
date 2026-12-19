@@ -327,7 +327,7 @@ class ToolWireFormatTest extends TestCase {
 		$canonical = $this->canonical( $which );
 		$provider  = new ClaudeProvider( 'sk-ant-test' );
 		$method    = new \ReflectionMethod( $provider, 'build_body' );
-		$request   = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ], tools: $canonical, force_tool_use: true );
+		$request   = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ], tools: $canonical );
 
 		foreach ( [ false, true ] as $streaming ) {
 			$expected = $this->legacy_claude( $canonical );

@@ -36,8 +36,6 @@ final class CompletionRequest {
 	 *                                of Surface::VALUES, or '' when not reported.
 	 * @param array  $tools           Tool definitions in the canonical shape (name, description, parameters; empty = no tools).
 	 *                                Each provider turns them into its own wire format when it sends.
-	 * @param bool   $force_tool_use  When true, instructs the provider to always call a tool rather
-	 *                                than returning a bare text response. Requires tools to be non-empty.
 	 * @param int    $timeout         Per-request HTTP timeout in seconds; 0 = use the provider default
 	 *                                (PLUME_HTTP_TIMEOUT, or 120 s for Ollama). Added NEXT_VERSION.
 	 */
@@ -49,7 +47,6 @@ final class CompletionRequest {
 		public readonly int $max_tokens = 2048,
 		public readonly array $metadata = [],
 		public readonly array $tools = [],
-		public readonly bool $force_tool_use = false,
 		public readonly int $timeout = 0,
 	) {}
 }

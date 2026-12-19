@@ -12,8 +12,9 @@ use Plume\Providers\GeminiProvider;
 use Plume\Providers\OpenAIProvider;
 
 /**
- * A keyless (managed) site asks the Worker to force a tool call whenever the
- * request offers tools and asks for one, on every provider (#1132).
+ * Plume never forces a tool call: a keyless (managed) site sends the Worker no
+ * tool choice, whichever provider serves the request. Newer Claude models answer
+ * a forced choice with a 400, and the chat loop does not depend on one.
  */
 class ProxyToolChoiceTest extends TestCase {
 
@@ -99,23 +100,7 @@ class ProxyToolChoiceTest extends TestCase {
 	/**
 	 * @dataProvider providers
 	 */
-	public function test_forced_tool_use_asks_the_worker_to_force_a_tool( string $class ): void {
-		$body = $this->sent_body(
-			new $class( '' ),
-			new CompletionRequest(
-				messages:       [ [ 'role' => 'user', 'content' => 'Improve post 5' ] ],
-				tools:          self::TOOLS,
-				force_tool_use: true,
-			)
-		);
-		$this->assertSame( 'any', $body['tool_choice'] ?? null );
-		$this->assertSame( 'plan_update', $body['tools'][0]['name'] );
-	}
-
-	/**
-	 * @dataProvider providers
-	 */
-	public function test_nothing_is_forced_when_the_request_does_not_ask( string $class ): void {
+	public function test_a_request_with_tools_asks_the_worker_to_force_nothing( string $class ): void {
 		$body = $this->sent_body(
 			new $class( '' ),
 			new CompletionRequest(
@@ -124,20 +109,43 @@ class ProxyToolChoiceTest extends TestCase {
 			)
 		);
 		$this->assertArrayNotHasKey( 'tool_choice', $body );
+		$this->assertSame( 'plan_update', $body['tools'][0]['name'] );
 	}
 
 	/**
 	 * @dataProvider providers
 	 */
-	public function test_nothing_is_forced_without_tools( string $class ): void {
+	public function test_a_request_without_tools_sends_no_tool_choice_and_no_tools( string $class ): void {
 		$body = $this->sent_body(
 			new $class( '' ),
 			new CompletionRequest(
-				messages:       [ [ 'role' => 'user', 'content' => 'Hello' ] ],
-				force_tool_use: true,
+				messages: [ [ 'role' => 'user', 'content' => 'Hello' ] ],
 			)
 		);
 		$this->assertArrayNotHasKey( 'tool_choice', $body );
 		$this->assertArrayNotHasKey( 'tools', $body );
+	}
+
+	/**
+	 * With a key of their own, each provider's native body carries no forcing field
+	 * either: Claude no tool_choice, OpenAI no tool_choice (it was 'required'), Gemini no tool_config.
+	 */
+	public function test_own_key_bodies_carry_no_forcing_field(): void {
+		$request = new CompletionRequest(
+			messages: [ [ 'role' => 'user', 'content' => 'Improve post 5' ] ],
+			tools:    self::TOOLS,
+		);
+		$providers = [
+			[ new ClaudeProvider( 'sk-test' ), [] ],
+			[ new OpenAIProvider( 'sk-test' ), [ 'gpt-6-luna' ] ], // Its builder also takes the resolved model.
+			[ new GeminiProvider( 'sk-test' ), [] ],
+		];
+		foreach ( $providers as [ $provider, $extra ] ) {
+			$method = new \ReflectionMethod( $provider, 'build_body' );
+			$body   = $method->invoke( $provider, $request, ...$extra );
+			$this->assertArrayNotHasKey( 'tool_choice', $body, $provider::class );
+			$this->assertArrayNotHasKey( 'tool_config', $body, $provider::class );
+			$this->assertArrayNotHasKey( 'toolConfig', $body, $provider::class );
+		}
 	}
 }

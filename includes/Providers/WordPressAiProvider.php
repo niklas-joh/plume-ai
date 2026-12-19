@@ -136,7 +136,6 @@ final class WordPressAiProvider extends AbstractProvider {
 
 		if (
 			[] !== $request->tools
-			|| $request->force_tool_use
 			|| 1 !== count( $request->messages )
 			|| ! is_array( $message )
 			|| 'user' !== ( $message['role'] ?? '' )

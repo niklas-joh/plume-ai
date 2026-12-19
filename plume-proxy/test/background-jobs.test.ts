@@ -203,7 +203,7 @@ async function setup(
 	for ( const token of [ TOKEN, OTHER_TOKEN ] ) {
 		const record: SiteRecord = {
 			site_url: `https://${ token.slice( 0, 4 ) }.example.com`,
-			tier: options.tier ?? 'free',
+			tier: options.tier ?? 'pro_managed',
 			created_at: Date.now(),
 			tier_sync_secret: 'a'.repeat( 64 ),
 		};
@@ -351,6 +351,14 @@ describe( 'submitting a job', () => {
 		expect( get.status ).toBe( 405 );
 	} );
 
+	it( 'refuses a free site, which has no background pool, before anything is sent to Anthropic', async () => {
+		const { env, anthropic } = await setup( { tier: 'free' } );
+		const res = await submit( env );
+		expect( res.status ).toBe( 503 );
+		expect( res.json.code ).toBe( 'background_unavailable' );
+		expect( anthropic.posts() ).toHaveLength( 0 );
+	} );
+
 	it( 'never touches the interactive allowance', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
@@ -396,8 +404,8 @@ describe( 'what a job reserves and how many may wait', () => {
 
 	it( 'counts held credits as spent for jobs and for synchronous calls alike', async () => {
 		const { env } = await setup();
-		// 75 of 80 charged, so one chat job (10 held) still fits, a second does not.
-		await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', 75 );
+		// 235 of 240 charged, so one chat job (10 held) still fits, a second does not.
+		await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', 235 );
 		await open( env );
 		const second = await submit( env, jobBody( { run_id: 'run-2' } ) );
 		expect( second.json.code ).toBe( 'background_budget_exhausted' );
@@ -419,10 +427,9 @@ describe( 'what a job reserves and how many may wait', () => {
 
 	it( 'holds a run to its cap with pending jobs counted', async () => {
 		const { env } = await setup();
-		// A chat job holds 10 credits and a run may spend 20. With 1 already
-		// spent, a second job still fits (11 counted, then 21 held and spent,
-		// past the cap), and a third does not.
-		await counterOf( env ).backgroundCharge( MONTH, 'run-1', 'none', 1 );
+		// A chat job holds 10 credits and a run may spend 60. With 45 spent, a second
+		// job fits (55 and 65 held), a third does not.
+		await counterOf( env ).backgroundCharge( MONTH, 'run-1', 'none', 45 );
 		await open( env );
 		await open( env );
 		const third = await submit( env );
@@ -775,10 +782,10 @@ describe( 'review findings', () => {
 	} );
 
 	it.each( [
-		[ 70, 'background_budget_exhausted' ],
-		[ 69, undefined ],
+		[ 230, 'background_budget_exhausted' ],
+		[ 229, undefined ],
 	] )(
-		'with %s of 80 charged a second chat job is refused by the pool only when 10 more would not fit',
+		'with %s of 240 charged a second chat job is refused by the pool only when 10 more would not fit',
 		async ( charged, code ) => {
 			const { env } = await setup();
 			await counterOf( env ).backgroundCharge( MONTH, 'seed', 'none', charged );
@@ -841,7 +848,7 @@ describe( 'review findings', () => {
 				provider: 'claude',
 				reserved: 14,
 			},
-			getBackgroundLimits(),
+			getBackgroundLimits( 'pro_managed' ),
 			3,
 			10,
 			Date.now()
@@ -925,7 +932,7 @@ describe( 'a poll before the gap', () => {
 				provider: 'claude',
 				reserved: 14,
 			},
-			getBackgroundLimits(),
+			getBackgroundLimits( 'pro_managed' ),
 			3,
 			10,
 			Date.now()

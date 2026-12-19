@@ -55,6 +55,15 @@ class RunErrorsTest extends TestCase {
 				'background_runs_limit'       => 'background_runs_limit',
 				'background_busy'             => 'background_busy',
 				'background_unavailable'      => 'background_unavailable',
+				'background_jobs_limit'       => 'background_jobs_limit',
+				'background_unbilled_limit'   => 'background_unbilled_limit',
+				'background_batch_unavailable' => 'background_batch_unavailable',
+				'background_job_pending'      => 'background_job_pending',
+				'background_job_not_found'    => 'background_job_not_found',
+				'background_job_refused'      => 'background_job_refused',
+				'background_job_failed'       => 'background_job_failed',
+				'background_job_expired'      => 'background_job_expired',
+				'results_timeout'             => 'results_timeout',
 			]
 		);
 	}
@@ -112,5 +121,42 @@ class RunErrorsTest extends TestCase {
 			'The request was charged, which a background run should never be.',
 			RunErrors::describe( 'unexpected_charge' )['message']
 		);
+	}
+
+	/**
+	 * The agreed copy for the batch codes, word for word.
+	 *
+	 * @return array<string,array{0:string,1:string,2:string}>
+	 */
+	public static function batch_copy(): array {
+		return [
+			'jobs limit'          => [ 'background_jobs_limit', 'Too many background requests were waiting at once.', 'Try again a little later.' ],
+			'unbilled limit'      => [ 'background_unbilled_limit', 'Plume has reached this month\'s limit for requests of this kind.', 'Try again next month.' ],
+			'batch unavailable'   => [ 'background_batch_unavailable', 'Plume\'s background service is not available for this request right now.', 'Try again later.' ],
+			'job pending'         => [ 'background_job_pending', 'A request from this run was still waiting for its result.', 'Nothing new was sent.' ],
+			'job not found'       => [ 'background_job_not_found', 'Plume could not find the result it was waiting for.', 'Try again later.' ],
+			'job refused'         => [ 'background_job_refused', 'The AI model declined this request.', 'Try a different topic.' ],
+			'job failed'          => [ 'background_job_failed', 'The request could not be completed.', 'Try again later.' ],
+			'job expired'         => [ 'background_job_expired', 'The result did not arrive in time.', 'Try again later.' ],
+			'results timeout'     => [ 'results_timeout', 'The results did not arrive within about a day, so the run stopped.', 'Check Needs your review for anything it had already prepared.' ],
+		];
+	}
+
+	/**
+	 * @dataProvider batch_copy
+	 */
+	public function test_the_batch_sentences_are_the_agreed_copy( string $code, string $message, string $next ): void {
+		$this->assertSame( [ 'message' => $message, 'next' => $next ], RunErrors::describe( $code ) );
+	}
+
+	/**
+	 * Nothing about a charge is promised or denied, and no figure or retry is promised.
+	 */
+	public function test_the_batch_sentences_make_no_claim_about_charges_or_retries(): void {
+		foreach ( self::batch_copy() as [ $code ] ) {
+			$text = implode( ' ', RunErrors::describe( $code ) );
+			$this->assertDoesNotMatchRegularExpression( '/charge|credit|refund|cost|paid/i', $text, $code );
+			$this->assertDoesNotMatchRegularExpression( '/\d/', $text, $code );
+		}
 	}
 }

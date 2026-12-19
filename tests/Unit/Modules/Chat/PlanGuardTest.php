@@ -161,6 +161,77 @@ class PlanGuardTest extends TestCase {
 		$this->assertSame( 'Nothing to strip here.', PlanGuard::strip_claims( 'Nothing to strip here.', true ) );
 	}
 
+	/** @return array<string, array{0: string}> */
+	public static function other_language_positive_provider(): array {
+		return [
+			'German, the measured prompt'  => [ 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.' ],
+			'German, verb last'            => [ 'Kannst du einen Artikel über Caching schreiben?' ],
+			'German, formal verb'          => [ 'Verfasse einen neuen Beitrag über Gartenarbeit' ],
+			'Swedish, post'                => [ 'Skriv ett blogginlägg om varför laddningstid spelar roll' ],
+			'Swedish, polite'              => [ 'Kan du skriva en artikel om cachning?' ],
+			'Swedish, new'                 => [ 'Skriv ett nytt inlägg om trädgård' ],
+		];
+	}
+
+	/** @dataProvider other_language_positive_provider */
+	public function test_intent_other_language_reads_a_german_or_swedish_request_for_a_new_post( string $message ): void {
+		$this->assertSame( 'create', PlanGuard::intent_other_language( $message ) );
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function other_language_negative_provider(): array {
+		$messages = [
+			// German.
+			'Ich schreibe gerade einen Artikel, kannst du Feedback geben?',
+			'Ich schreibe einen Artikel',
+			'Schreib mir eine Zusammenfassung des Artikels',
+			'Schreibe diesen Beitrag um',
+			'Schreib einen Artikel um',
+			'Schreib einen Artikel neu',
+			'Schreib einen Beitrag um und kürze ihn',
+			'Übersetze den Artikel ins Englische',
+			'Artikel anlegen für den Shop',
+			'Erkläre mir, wie man einen Blogbeitrag schreibt',
+			'Schreib keinen Beitrag',
+			'Schreib einen Beitrag nicht',
+			'Erstelle eine neue Seite',
+			'Schreib mir ein Bild für meinen Artikel',
+			// Swedish.
+			'Jag skriver ett inlägg just nu, ge mig feedback',
+			'Jag skriver en artikel',
+			'Sammanfatta artikeln',
+			'Skriv om ett inlägg',
+			'Skriv inte ett inlägg',
+			'Hur skriver jag ett blogginlägg?',
+			'Översätt inlägget',
+			'Skapa en ny sida',
+			'Skriv en ny sida',
+			// Not these languages, or no request.
+			'Write a post about caching',
+			'',
+		];
+		return array_combine( array_map( static fn( string $m ): string => '' === $m ? '(empty)' : $m, $messages ), array_map( static fn( string $m ): array => [ $m ], $messages ) );
+	}
+
+	/** @dataProvider other_language_negative_provider */
+	public function test_intent_other_language_ignores_everything_else( string $message ): void {
+		$this->assertSame( '', PlanGuard::intent_other_language( $message ) );
+	}
+
+	public function test_intent_other_language_reads_only_the_first_300_characters(): void {
+		$this->assertSame( '', PlanGuard::intent_other_language( str_repeat( 'x', 300 ) . ' Schreib einen Blogbeitrag über Ladezeit.' ) );
+		$this->assertSame( '', PlanGuard::intent_other_language( "Hier ist mein Text:\n" . str_repeat( 'Das ist ein langer Satz. ', 40 ) . 'Schreib einen Blogbeitrag.' ) );
+	}
+
+	public function test_intent_other_language_keeps_the_english_exclusions(): void {
+		// The English image and SEO exclusions run first.
+		$this->assertSame( '', PlanGuard::intent_other_language( 'Schreib einen Beitrag mit images und SEO' ) );
+	}
+
+	public function test_the_english_intent_is_unchanged_for_a_german_request(): void {
+		$this->assertSame( '', PlanGuard::intent( 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.', 0 ) );
+	}
+
 	public function test_strings_are_the_agreed_wording(): void {
 		$this->assertSame( 'I could not prepare the changes for your review this time, so nothing has been staged. Please try again, or name the post and tell me what to change.', PlanGuard::failure_notice() );
 		$this->assertSame( 'The post came back as plain text, so I have put it in the review panel for you to check. Nothing has been saved to your site yet.', PlanGuard::prose_staged_line() );

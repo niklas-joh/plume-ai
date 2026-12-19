@@ -178,6 +178,82 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
+	 * Hand a completion to the managed service as a batch job and return its id.
+	 *
+	 * Only the managed Claude route has jobs, so this is not on ProviderInterface, and a provider that
+	 * holds an own key refuses it with nothing sent: an own-key call must never reach the jobs address.
+	 * It builds the request the same way a synchronous call does (system prompt caching, tools and
+	 * model included). The exception has status 0, so nothing retries it, and carries the Worker's code.
+	 * Its raw response has `uncertain` set when the job may exist all the same.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request The completion request.
+	 * @return array{job_id: string, retry_after: int}
+	 * @throws ProviderException When the job was not accepted, or may not have been.
+	 */
+	public function submit_job( CompletionRequest $request ): array {
+		if ( '' !== $this->api_key ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new ProviderException( \__( 'Batch jobs need the managed service.', 'plume' ), 'claude', 0, [], null, 'background_batch_unavailable' );
+		}
+
+		$result = ProxyClient::submit_job( $request->messages, $request->metadata['feature'] ?? 'chat', $this->proxy_options( $request ), 'claude' );
+		if ( is_wp_error( $result ) ) {
+			$data = $result->get_error_data();
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new ProviderException( $result->get_error_message(), 'claude', 0, is_array( $data ) && ! empty( $data['uncertain'] ) ? [ 'uncertain' => true ] : [], null, $result->get_error_code() );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Ask the managed service for a batch job's result.
+	 *
+	 * Credits come only from the one answer that carries the reply: ProxyClient::poll_job() reads a job it
+	 * has already settled, polled too soon, as pending.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $job_id Job id, as submit_job() returned it.
+	 * @return array{state: string, retry_after?: int, response?: CompletionResponse, code?: string, credits: int} `state` is pending, succeeded, refused, failed or expired.
+	 *         `credits` is what the Worker charged: normally 0 unless the job succeeded.
+	 * @throws ProviderException With the Worker's code when the job is lost (`background_job_not_found`) or cannot be asked about.
+	 */
+	public function collect_job( string $job_id ): array {
+		$result = ProxyClient::poll_job( $job_id );
+		if ( is_wp_error( $result ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new ProviderException( $result->get_error_message(), 'claude', 0, [], null, $result->get_error_code() );
+		}
+
+		$state = (string) ( $result['state'] ?? 'pending' );
+		if ( 'pending' === $state ) {
+			return [
+				'state'       => 'pending',
+				'retry_after' => (int) ( $result['retry_after'] ?? ProxyClient::RETRY_MIN_SECONDS ),
+				'credits'     => 0,
+			];
+		}
+		if ( 'succeeded' === $state ) {
+			$result['content'] = is_string( $result['content'] ?? null ) ? $result['content'] : '';
+			$worker_model      = \sanitize_text_field( (string) ( $result['model'] ?? '' ) );
+			$response          = $this->build_proxy_response( $result, '' !== $worker_model ? $worker_model : self::DEFAULT_MODEL );
+
+			return [
+				'state'    => 'succeeded',
+				'response' => $response,
+				'credits'  => $response->credits_charged,
+			];
+		}
+
+		return [
+			'state'   => $state,
+			'code'    => (string) ( $result['code'] ?? 'job_failed' ),
+			'credits' => (int) ( $result['credits_charged'] ?? 0 ),
+		];
+	}
+
+	/**
 	 * Suppress AbstractProvider usage logging when the proxy already logged it.
 	 *
 	 * @since 1.0.0

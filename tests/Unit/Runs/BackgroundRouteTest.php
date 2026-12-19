@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
+use Plume\Providers\ClaudeProvider;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
@@ -203,5 +204,92 @@ class BackgroundRouteTest extends TestCase {
 			$this->assertSame( 0, preg_match( '/\d/', $message ) );
 		}
 		$this->assertStringContainsString( 'AI key of your own', BackgroundRoute::no_provider_message() );
+	}
+
+	/**
+	 * Make the cached catalogue say whether the Worker's lane and batch are on.
+	 *
+	 * @param bool $lane  Whether `/v1/config` reported the lane.
+	 * @param bool $batch Whether it reported batch.
+	 * @return void
+	 */
+	private function lane_and_batch( bool $lane, bool $batch ): void {
+		Functions\when( 'get_transient' )->alias(
+			static fn( $key ) => 0 === strpos( (string) $key, ManagedCatalogue::TRANSIENT_PREFIX )
+				? [
+					'enabled_providers' => [ 'claude', 'openai' ],
+					'models'            => [],
+					'default_models'    => [],
+					'streaming'         => false,
+					'background'        => $lane,
+					'batch'             => $batch,
+				]
+				: false
+		);
+	}
+
+	/**
+	 * A Claude provider with a slug.
+	 *
+	 * @return ClaudeProvider
+	 */
+	private function claude(): ClaudeProvider {
+		$claude = Mockery::mock( ClaudeProvider::class );
+		$claude->shouldReceive( 'get_slug' )->andReturn( 'claude' );
+
+		return $claude;
+	}
+
+	public function test_batch_is_available_on_the_managed_claude_route_when_the_worker_says_so(): void {
+		$this->lane_and_batch( true, true );
+		$route = new BackgroundRoute( $this->factory( $this->claude(), [ 'claude' ] ), $this->settings( [] ) );
+
+		$this->assertTrue( $route->batch_available() );
+	}
+
+	public function test_batch_is_not_available_while_the_worker_has_it_off(): void {
+		$this->lane_and_batch( true, false );
+		$route = new BackgroundRoute( $this->factory( $this->claude(), [ 'claude' ] ), $this->settings( [] ) );
+
+		$this->assertFalse( $route->batch_available() );
+	}
+
+	public function test_batch_is_never_available_on_a_route_that_is_not_plumes_service(): void {
+		$this->lane_and_batch( true, true );
+
+		$own_key = new BackgroundRoute( $this->factory( $this->claude(), [] ), $this->settings( [ 'claude' ] ) );
+		$ollama  = new BackgroundRoute( $this->factory( $this->provider( 'ollama' ), [] ), $this->settings( [] ) );
+		$other   = new BackgroundRoute( $this->factory( $this->provider( 'openai' ), [ 'openai' ] ), $this->settings( [] ) );
+
+		$this->assertFalse( $own_key->batch_available() );
+		$this->assertFalse( $ollama->batch_available() );
+		$this->assertFalse( $other->batch_available() );
+	}
+
+	public function test_the_collecting_provider_is_the_managed_claude_one_even_when_the_default_provider_has_changed(): void {
+		$this->lane_and_batch( false, false );
+		$claude  = $this->claude();
+		$factory = Mockery::mock( ProviderFactory::class );
+		$factory->shouldReceive( 'is_managed_route' )->with( 'claude', Mockery::any() )->andReturn( true );
+		$factory->shouldReceive( 'make' )->with( 'claude' )->andReturn( $claude );
+		$factory->shouldNotReceive( 'make_default' );
+
+		$this->assertSame( $claude, ( new BackgroundRoute( $factory, $this->settings( [] ) ) )->managed_claude() );
+	}
+
+	public function test_a_site_that_holds_a_key_of_its_own_has_no_collecting_provider(): void {
+		$factory = Mockery::mock( ProviderFactory::class );
+		$factory->shouldReceive( 'is_managed_route' )->andReturn( false );
+		$factory->shouldNotReceive( 'make' );
+
+		$this->assertNull( ( new BackgroundRoute( $factory, $this->settings( [ 'claude' ] ) ) )->managed_claude() );
+	}
+
+	public function test_a_factory_that_does_not_return_claude_gives_no_collecting_provider(): void {
+		$factory = Mockery::mock( ProviderFactory::class );
+		$factory->shouldReceive( 'is_managed_route' )->andReturn( true );
+		$factory->shouldReceive( 'make' )->andReturn( $this->provider( 'openai' ) );
+
+		$this->assertNull( ( new BackgroundRoute( $factory, $this->settings( [] ) ) )->managed_claude() );
 	}
 }

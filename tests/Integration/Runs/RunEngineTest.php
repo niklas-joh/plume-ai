@@ -773,4 +773,230 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->assertArrayHasKey( 'error', $replies[1], 'Publishing is switched off.' );
 		$this->assertSame( [], $this->store->proposals( $run_id ) );
 	}
+
+	/**
+	 * A job id for the engine's notes.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const JOB = '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
+
+	/**
+	 * Start a run, put the engine's notes in its state as an earlier step would have left them, and take one step.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $skill Skill slug.
+	 * @param array<string,mixed> $notes The engine's notes, or [] for none.
+	 * @param array<string,mixed> $row   Other run fields to set first, for example `steps` or `spent`.
+	 * @param int                 $budget Credits allowed.
+	 * @return array<string,mixed> The run after the step.
+	 */
+	private function step_with_notes( string $skill, array $notes, array $row = [], int $budget = 20 ): array {
+		$run_id = $this->engine->start( $skill, self::$editor_user_id, $budget );
+		$this->assertIsInt( $run_id );
+		// start() queued the first step at once. The test takes that step by hand, so only what the step queues is left to look at.
+		as_unschedule_all_actions( RunEngine::STEP_HOOK, [ $run_id ], RunEngine::GROUP );
+		$state = [] === $notes ? [] : [ '__plume_engine' => $notes ];
+		$this->store->update( $run_id, array_merge( [ 'state' => $state ], $row ) );
+		$this->engine->run_step( $run_id );
+
+		return (array) $this->store->get( $run_id );
+	}
+
+	/**
+	 * A wait for the job already outstanding goes on without a step, and is queued later than now.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_wait_for_the_same_job_continues_the_series_without_a_step(): void {
+		$this->skill( 'waits', static fn(): StepResult => StepResult::wait( [ 'mine' => 1 ], 180 ) );
+		$since = time() - 600;
+
+		$run = $this->step_with_notes(
+			'waits',
+			[
+				'job'  => self::JOB,
+				'wait' => [
+					'since' => $since,
+					'tries' => 2,
+				],
+			],
+			[ 'steps' => 2 ]
+		);
+
+		$this->assertSame( RunStore::QUEUED, $run['status'] );
+		$this->assertSame( 2, $run['steps'], 'a check that collected nothing is not a step' );
+		$this->assertSame( 1, $run['state']['mine'] );
+		$this->assertSame(
+			[
+				'since' => $since,
+				'tries' => 3,
+			],
+			$run['state']['__plume_engine']['wait']
+		);
+		$this->assertSame( self::JOB, $run['state']['__plume_engine']['job'] );
+		$this->assertGreaterThan( time() + 100, (int) as_next_scheduled_action( RunEngine::STEP_HOOK, [ (int) $run['id'] ], RunEngine::GROUP ), 'the next check is scheduled, not immediate' );
+	}
+
+	/**
+	 * While a wait is open the budget and the step cap do not stop it: the job is already paid for at the Worker.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_open_wait_is_not_stopped_by_the_budget_or_the_step_cap(): void {
+		$ran = false;
+		$this->skill(
+			'waits',
+			static function () use ( &$ran ): StepResult {
+				$ran = true;
+				return StepResult::wait( [], 180 );
+			}
+		);
+		add_filter( 'plume_background_run_max_steps', static fn(): int => 3 );
+
+		$run = $this->step_with_notes(
+			'waits',
+			[
+				'job'  => self::JOB,
+				'wait' => [
+					'since' => time() - 600,
+					'tries' => 1,
+				],
+			],
+			[
+				'steps' => 3,
+				'spent' => 20,
+			]
+		);
+
+		$this->assertTrue( $ran );
+		$this->assertSame( [ RunStore::QUEUED, 3 ], [ $run['status'], $run['steps'] ] );
+	}
+
+	/**
+	 * A series of waits that has gone on for more than 26 hours ends the run with its own code.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_series_that_has_waited_longer_than_a_day_ends_with_results_timeout(): void {
+		$this->skill( 'waits', static fn(): StepResult => StepResult::wait( [], 180 ) );
+
+		$run = $this->step_with_notes(
+			'waits',
+			[
+				'job'  => self::JOB,
+				'wait' => [
+					'since' => time() - 27 * HOUR_IN_SECONDS,
+					'tries' => 40,
+				],
+			]
+		);
+
+		$this->assertSame( [ RunStore::FAILED, 'results_timeout' ], [ $run['status'], $run['error_code'] ] );
+	}
+
+	/**
+	 * A wait that starts a new series counts as a step and meets the step cap and the budget like any other step.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_new_series_of_waits_is_checked_against_the_step_cap_and_the_budget(): void {
+		$this->skill( 'waits', static fn(): StepResult => StepResult::wait( [], 180 ) );
+		add_filter( 'plume_background_run_max_steps', static fn(): int => 3 );
+
+		$run = $this->step_with_notes( 'waits', [], [ 'steps' => 2 ] );
+		$this->assertSame( [ RunStore::STOPPED, 'step_limit', 3 ], [ $run['status'], $run['error_code'], $run['steps'] ] );
+
+		remove_all_filters( 'plume_background_run_max_steps' );
+		$this->skill(
+			'spends',
+			static function ( RunContext $context ): StepResult {
+				$context->charge( 5 );
+				return StepResult::wait( [], 180 );
+			}
+		);
+		$run = $this->step_with_notes( 'spends', [], [], 5 );
+		$this->assertSame( [ RunStore::STOPPED, 'budget_reached' ], [ $run['status'], $run['error_code'] ] );
+	}
+
+	/**
+	 * What a skill writes under the engine's key is replaced by the engine's own notes on every path.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_skill_cannot_forge_the_engine_notes(): void {
+		$forged = [
+			'__plume_engine' => [
+				'job'  => self::JOB,
+				'wait' => [
+					'since' => 1,
+					'tries' => 1,
+				],
+			],
+		];
+		$this->skill( 'forges', static fn(): StepResult => StepResult::next( $forged ) );
+		$this->skill( 'ends', static fn(): StepResult => StepResult::done( 'Done', $forged ) );
+
+		$next = $this->step_with_notes( 'forges', [] );
+		$done = $this->step_with_notes( 'ends', [] );
+
+		$this->assertArrayNotHasKey( '__plume_engine', $next['state'] );
+		$this->assertArrayNotHasKey( '__plume_engine', $done['state'] );
+	}
+
+	/**
+	 * A step that does not wait drops the series, and the job the run still holds is kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_step_that_does_not_wait_drops_the_series_and_keeps_the_job(): void {
+		$this->skill( 'moves', static fn(): StepResult => StepResult::next( [] ) );
+
+		$run = $this->step_with_notes(
+			'moves',
+			[
+				'job'  => self::JOB,
+				'wait' => [
+					'since' => time() - 600,
+					'tries' => 2,
+				],
+			],
+			[ 'steps' => 2 ]
+		);
+
+		$this->assertSame( 3, $run['steps'] );
+		$this->assertSame( [ 'job' => self::JOB ], $run['state']['__plume_engine'] );
+	}
+
+	/**
+	 * The skill's own state never contains the engine's notes, and a job it did not submit cannot be collected.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_skill_sees_neither_the_notes_nor_a_job_it_did_not_submit(): void {
+		$seen = [];
+		$this->skill(
+			'looks',
+			static function ( RunContext $context ) use ( &$seen ): StepResult {
+				$seen = [
+					'state'   => $context->state(),
+					'collect' => $context->collect_draft( '11111111-2222-4333-8444-555555555555' ),
+				];
+				return StepResult::done( 'x' );
+			}
+		);
+
+		$this->step_with_notes( 'looks', [ 'job' => self::JOB ] );
+
+		$this->assertArrayNotHasKey( '__plume_engine', $seen['state'] );
+		$this->assertSame( 'background_job_not_found', $seen['collect']['error'] );
+	}
 }

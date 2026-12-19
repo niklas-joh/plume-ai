@@ -54,6 +54,65 @@ class ProxyClient {
 		'background_run_limit',
 		'background_runs_limit',
 		'background_busy',
+		'background_jobs_limit',
+		'background_unbilled_limit',
+		'background_batch_unavailable',
+		'background_job_not_found',
+	];
+
+	/**
+	 * What a job id looks like: a lower case UUID, nothing before or after it.
+	 *
+	 * The Worker issues the id, so it is checked on receipt and again before every request, and it is
+	 * never taken from model output or a web request.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const JOB_ID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D';
+
+	/**
+	 * Most credits one collected job can have charged, the Worker's monthly background allowance for Plume Pro.
+	 *
+	 * A job reserves 5 to 23 credits against a pool of this size, so a figure above it is wrong. Pinned to
+	 * `BACKGROUND_PRO_MONTHLY_CREDITS` in the Worker by a test.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const MAX_JOB_CREDITS = 240;
+
+	/**
+	 * Fewest and most seconds the Worker's `retry_after` is taken to mean.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const RETRY_MIN_SECONDS = 180;
+
+	/**
+	 * Most seconds the Worker's `retry_after` is taken to mean.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const RETRY_MAX_SECONDS = 3600;
+
+	/**
+	 * The `code` values a finished job can carry that Plume keeps. Anything else reads `job_failed`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	private const JOB_CODES = [
+		'job_refused',
+		'job_expired',
+		'job_failed',
+		'job_no_result',
+		'job_not_submitted',
+		'job_errored',
+		'job_canceled',
+		'empty_answer',
 	];
 
 	/**
@@ -265,6 +324,261 @@ class ProxyClient {
 	}
 
 	/**
+	 * Hand a request to the Worker as a batch job, at half the credits, and get back only its id.
+	 *
+	 * Used from inside a background run only, and only when `/v1/config` said batch is on (ManagedCatalogue::batch()).
+	 * The body is the one chat() would send for the same input, so the job is priced and checked as the
+	 * synchronous call is; only the address differs. Nothing here records a credit meter and nothing is retried:
+	 * a retry after a timeout could create a second job.
+	 *
+	 * The answer is mapped on the Worker's `code` and never on its text. A plain 404 is a Worker without the jobs
+	 * address (after a rollback) and reads `background_batch_unavailable`, so the caller can use the synchronous
+	 * route, as it can for any answer that says nothing was accepted. An error whose data holds `uncertain` means
+	 * the request may have reached the Worker and been accepted, so the caller must never send it again by
+	 * another route.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<array{role: string, content: string}> $messages Chat message history.
+	 * @param string                                      $feature  'chat' or 'generator', the features the lane serves.
+	 * @param array<string, mixed>                        $options  As for chat(). 'timeout' is ignored: a job's call is never held open for long.
+	 * @param string                                      $provider Provider slug. The lane serves Claude only.
+	 * @return array{job_id: string, retry_after: int}|WP_Error The job id with the seconds to wait before asking, or an error.
+	 */
+	public static function submit_job( array $messages, string $feature, array $options = [], string $provider = 'claude' ): array|WP_Error {
+		if ( ! BackgroundScope::active() ) {
+			return self::background_unavailable();
+		}
+		if ( ! ManagedCatalogue::batch( TierManager::get_user_tier() ) ) {
+			return self::background_unavailable( 'background_batch_unavailable' );
+		}
+
+		$request = self::build_request( $messages, $feature, $options, $provider, false );
+		if ( $request instanceof WP_Error ) {
+			return $request;
+		}
+
+		$response = wp_remote_post(
+			TierConfig::get_proxy_url() . '/v1/chat/background/jobs',
+			[
+				'headers' => self::request_headers( $request['token'] ),
+				'body'    => $request['body'],
+				// Longer than the Worker's own 30 seconds for Anthropic's create call, so the plugin never gives up first.
+				'timeout' => PLUME_HTTP_TIMEOUT,
+			]
+		);
+
+		if ( is_wp_error( $response ) ) {
+			// No answer: the Worker may have taken the job all the same.
+			return HttpTimeout::is_timeout( $response )
+				? new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message(), [ 'uncertain' => true ] )
+				: self::job_service_error( true );
+		}
+
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$body   = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		$body   = is_array( $body ) ? $body : [];
+
+		// A Worker without the jobs address answers a bare 404, which spends nothing.
+		if ( 404 === $status && ! isset( $body['code'] ) ) {
+			return self::background_unavailable( 'background_batch_unavailable' );
+		}
+
+		if ( $status < 200 || $status >= 300 ) {
+			$failure = self::map_failure( $status, $body, true );
+			// The last branch of map_failure() would carry the Worker's own text, which is never shown here.
+			if ( null === $failure || 'service_error' === $failure->get_error_code() ) {
+				// Any server fault may come after the job was taken, whatever code the Worker put on it.
+				return self::job_service_error( $status >= 500 );
+			}
+			return $failure;
+		}
+
+		if ( ! self::is_job_id( $body['job_id'] ?? null ) ) {
+			// Accepted, with nothing to collect it by.
+			return self::job_service_error( true );
+		}
+
+		return [
+			'job_id'      => (string) $body['job_id'],
+			'retry_after' => self::clamp_retry( $body['retry_after'] ?? null ),
+		];
+	}
+
+	/**
+	 * Ask the Worker how a batch job is getting on, and collect it when it has finished.
+	 *
+	 * Used from inside a background run only. It does not check the lane or batch flags: the Worker keeps
+	 * answering polls for jobs already submitted when a kill switch is on, and a job already reserved should
+	 * be collected. Nothing here writes a credit meter. The job id is checked against JOB_ID_PATTERN before
+	 * anything is sent and is encoded in the address.
+	 *
+	 * What the Worker answered, and what comes back:
+	 *
+	 * | Worker | Result |
+	 * |---|---|
+	 * | `pending`, or `succeeded` with no `content` key (a settled job polled inside the Worker's gap) | `state` pending with `retry_after`. The credits are only ever taken from the one answer that carries `content`, so a job is never counted twice |
+	 * | `succeeded` with `content` (an empty string too) | The body, with `credits_charged` clamped to 0 to MAX_JOB_CREDITS |
+	 * | `refused`, `failed`, `expired` | `state`, a `code` from JOB_CODES (else `job_failed`) and `credits_charged`, which is normally 0 but is the stored charge for an `expired` job that had settled before |
+	 * | 404, or a job id that is not one | WP_Error `background_job_not_found`: the job is lost, so the wait ends |
+	 * | another 4xx | `failed` with `job_failed`, ending the wait |
+	 * | timeout, transport error, 429, 5xx, 3xx, a body that cannot be read, an unknown `state` | `pending` with 180 seconds. The 26 hour limit of the engine bounds this, so a dead Worker cannot keep a run alive for ever |
+	 * | 401 | The token is cleared and registration is scheduled, as everywhere, then `pending`, so the next check uses the new token. A new token may belong to a different site record at the Worker, after which jobs submitted under the old one read 404 and are lost: terminal, and at most three jobs |
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $job_id Job id, as submit_job() returned it.
+	 * @return array<string, mixed>|WP_Error A `state` of pending, succeeded, refused, failed or expired with the fields above, or an error.
+	 */
+	public static function poll_job( string $job_id ): array|WP_Error {
+		if ( ! BackgroundScope::active() ) {
+			return self::background_unavailable();
+		}
+		if ( ! self::is_job_id( $job_id ) ) {
+			return self::job_not_found();
+		}
+		$token = self::site_token_or_error();
+		if ( $token instanceof WP_Error ) {
+			// A job already taken is still waiting for its result: with no token to ask now, try again later.
+			return self::pending_job();
+		}
+
+		$response = wp_remote_get(
+			TierConfig::get_proxy_url() . '/v1/chat/background/jobs/' . rawurlencode( $job_id ),
+			[
+				'headers'             => self::request_headers( $token ),
+				'timeout'             => PLUME_HTTP_TIMEOUT,
+				// A reply is a few thousand words at most.
+				'limit_response_size' => 262144,
+			]
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return self::pending_job();
+		}
+
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$body   = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		$body   = is_array( $body ) ? $body : [];
+
+		if ( 404 === $status ) {
+			return self::job_not_found();
+		}
+		if ( 401 === $status ) {
+			// Only for what it does: clear the stale token and schedule registration.
+			self::map_failure( 401, [], true );
+			return self::pending_job();
+		}
+		if ( 408 === $status || 425 === $status || 429 === $status || $status >= 500 ) {
+			return self::pending_job();
+		}
+		if ( $status >= 400 ) {
+			return [
+				'state'           => 'failed',
+				'code'            => 'job_failed',
+				'credits_charged' => 0,
+			];
+		}
+		if ( $status < 200 || $status >= 300 ) {
+			return self::pending_job();
+		}
+
+		$state = is_string( $body['state'] ?? null ) ? $body['state'] : '';
+		if ( 'succeeded' === $state ) {
+			// A settled job polled inside the Worker's gap has no `content` key: that is a wait, not an empty answer.
+			if ( ! array_key_exists( 'content', $body ) ) {
+				return self::pending_job( $body['retry_after'] ?? null );
+			}
+			$body['credits_charged'] = self::clamp_credits( $body['credits_charged'] ?? 0 );
+			self::record_success( $body, 'generator', get_current_user_id(), true );
+			return $body;
+		}
+		if ( in_array( $state, [ 'refused', 'failed', 'expired' ], true ) ) {
+			$code = is_string( $body['code'] ?? null ) && in_array( $body['code'], self::JOB_CODES, true ) ? $body['code'] : 'job_failed';
+			return [
+				'state'           => $state,
+				'code'            => $code,
+				'credits_charged' => self::clamp_credits( $body['credits_charged'] ?? 0 ),
+			];
+		}
+
+		return self::pending_job( 'pending' === $state ? ( $body['retry_after'] ?? null ) : null );
+	}
+
+	/**
+	 * Whether a value is a job id the Worker could have issued.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $value Candidate id.
+	 * @return bool
+	 */
+	public static function is_job_id( mixed $value ): bool {
+		return is_string( $value ) && 1 === preg_match( self::JOB_ID_PATTERN, $value );
+	}
+
+	/**
+	 * A "not finished yet" answer.
+	 *
+	 * @param mixed $retry_after The Worker's figure, or null for the shortest wait.
+	 * @return array{state: string, retry_after: int}
+	 */
+	private static function pending_job( mixed $retry_after = null ): array {
+		return [
+			'state'       => 'pending',
+			'retry_after' => self::clamp_retry( $retry_after ),
+		];
+	}
+
+	/**
+	 * The error for a job the Worker does not know, with the plugin's own words.
+	 *
+	 * @return WP_Error
+	 */
+	private static function job_not_found(): WP_Error {
+		return self::background_unavailable( 'background_job_not_found' );
+	}
+
+	/**
+	 * A fault in the Worker's answer to a submit, with the plugin's own words.
+	 *
+	 * @param bool $uncertain Whether the job may exist all the same.
+	 * @return WP_Error
+	 */
+	private static function job_service_error( bool $uncertain ): WP_Error {
+		return new WP_Error(
+			'service_error',
+			__( 'Something went wrong on our side. Please try again in a moment.', 'plume' ),
+			$uncertain ? [ 'uncertain' => true ] : null
+		);
+	}
+
+	/**
+	 * A wait the Worker asked for, kept between the limits Plume allows.
+	 *
+	 * @param mixed $value Seconds, as the Worker sent them.
+	 * @return int
+	 */
+	private static function clamp_retry( mixed $value ): int {
+		if ( ! is_numeric( $value ) ) {
+			return self::RETRY_MIN_SECONDS;
+		}
+		return (int) max( (float) self::RETRY_MIN_SECONDS, min( (float) self::RETRY_MAX_SECONDS, (float) $value ) );
+	}
+
+	/**
+	 * A job's credits, kept in the range a job can really cost.
+	 *
+	 * Clamped before the cast so a huge or negative figure cannot wrap around.
+	 *
+	 * @param mixed $value Credits, as the Worker sent them.
+	 * @return int
+	 */
+	private static function clamp_credits( mixed $value ): int {
+		if ( ! is_numeric( $value ) ) {
+			return 0;
+		}
+		return (int) max( 0.0, min( (float) self::MAX_JOB_CREDITS, (float) $value ) );
+	}
+
+	/**
 	 * Record a finished stream and return its body.
 	 *
 	 * @param array<string, mixed> $body    The `done` body.
@@ -288,21 +602,9 @@ class ProxyClient {
 	 * @return array{token: string, user_id: int, body: string, timeout: int, path: string, background: bool}|WP_Error
 	 */
 	private static function build_request( array $messages, string $feature, array $options, string $provider, bool $stream ): array|WP_Error {
-		$token = SiteRegistration::get_site_token();
-		if ( empty( $token ) ) {
-			// Inline registration risks a loopback deadlock on single-worker setups because
-			// the Worker's challenge callback is a fresh HTTP request that would queue behind
-			// the in-flight request.
-			if ( ! has_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] ) ) {
-				add_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] );
-			}
-			// Routed through SiteRegistration so a permanent verification failure on
-			// record (site_unreachable) takes precedence over the generic "still
-			// connecting" not_registered message — the two call sites can't drift.
-			// This code (or 'not_registered') is one of REGISTRATION_RETRY_CODES in
-			// src/admin/components/Chat/ChatApp.jsx; site_unreachable is deliberately
-			// NOT in that set, so it surfaces immediately instead of being retried.
-			return SiteRegistration::get_unavailable_error();
+		$token = self::site_token_or_error();
+		if ( $token instanceof WP_Error ) {
+			return $token;
 		}
 
 		// Inside a background run the call goes to the lane's own address, never to /v1/chat. That is the
@@ -358,6 +660,32 @@ class ProxyClient {
 			'path'       => $background ? '/v1/chat/background' : '/v1/chat',
 			'background' => $background,
 		];
+	}
+
+	/**
+	 * The site token, or the error that says why there is none.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string|WP_Error The token, or the not registered error.
+	 */
+	private static function site_token_or_error(): string|WP_Error {
+		$token = SiteRegistration::get_site_token();
+		if ( empty( $token ) ) {
+			// Inline registration risks a loopback deadlock on single-worker setups because
+			// the Worker's challenge callback is a fresh HTTP request that would queue behind
+			// the in-flight request.
+			if ( ! has_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] ) ) {
+				add_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] );
+			}
+			// Routed through SiteRegistration so a permanent verification failure on
+			// record (site_unreachable) takes precedence over the generic "still
+			// connecting" not_registered message, so the two call sites can't drift.
+			// This code (or 'not_registered') is one of REGISTRATION_RETRY_CODES in
+			// src/admin/components/Chat/ChatApp.jsx; site_unreachable is deliberately
+			// NOT in that set, so it surfaces immediately instead of being retried.
+			return SiteRegistration::get_unavailable_error();
+		}
+		return (string) $token;
 	}
 
 	/**

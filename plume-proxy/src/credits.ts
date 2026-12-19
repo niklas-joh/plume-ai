@@ -78,8 +78,9 @@ export function getCreditLimit( tier: SiteTier ): number | null {
 /**
  * Limits for the background lane (`POST /v1/chat/background`), which pays for
  * unattended work out of its own monthly pool, never the interactive allowance.
- * Flat: the same on every plan. These are defaults awaiting the owner's
- * confirmation; changing one is a deploy.
+ * Only `pro_managed` has a pool (see `getBackgroundLimits`): the free plan's is
+ * 0, because no free feature runs in the background. These are defaults in code; changing one is
+ * a deploy.
  *
  * @since NEXT_VERSION
  */
@@ -98,24 +99,45 @@ export interface BackgroundLimits {
 	inflightSeconds: number;
 }
 
-export const BACKGROUND_MONTHLY_CREDITS = 80;
-export const BACKGROUND_RUN_CREDITS = 20;
+/** The free plan has no background pool: no free feature uses the lane (owner decision, 19 Dec 2026). */
+export const BACKGROUND_MONTHLY_CREDITS = 0;
+export const BACKGROUND_RUN_CREDITS = 0;
 export const BACKGROUND_RUNS_PER_MONTH = 30;
 export const BACKGROUND_MAX_TOKENS = 4096;
 export const BACKGROUND_MAX_BODY_BYTES = 32_768;
 export const BACKGROUND_INFLIGHT_SECONDS = 180;
 
 /**
- * The background lane's limits. Takes no argument on purpose: the pool is flat
- * on every plan. A per-plan pool is the later Pro lever and would change here.
+ * Pro's larger background pool. 240 credits carries Plume Pro's "Plan my week"
+ * at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas,
+ * so 43 a week) across a month with five Sundays (215), with 25 to spare. The
+ * default of 3 posts a week needs 144 a month, so most sites use well under the
+ * pool. Change the pool and that cap together.
+ * The run cap of 60 fits one week of 4 posts with room for the ideas.
  *
  * @since NEXT_VERSION
- * @return {BackgroundLimits} The one flat set of limits.
  */
-export function getBackgroundLimits(): BackgroundLimits {
+export const BACKGROUND_PRO_MONTHLY_CREDITS = 240;
+export const BACKGROUND_PRO_RUN_CREDITS = 60;
+
+/**
+ * The background lane's limits for a plan. Only `pro_managed` has a pool and a
+ * per-run cap; every other plan has none, so the lane refuses it and
+ * `GET /v1/config` reports the lane as off. A site that is lowered to free
+ * (refund, expiry) is read as free on its next call, so it is refused at once
+ * and its month's total waits for it to be Pro again.
+ *
+ * @since NEXT_VERSION
+ * @param {SiteTier} [tier] Site tier from the Worker's own record. Anything but `pro_managed` gets the free limits.
+ * @return {BackgroundLimits} The limits for that tier.
+ */
+export function getBackgroundLimits( tier?: SiteTier ): BackgroundLimits {
+	const pro = tier === 'pro_managed';
 	return {
-		monthlyCredits: BACKGROUND_MONTHLY_CREDITS,
-		runCredits: BACKGROUND_RUN_CREDITS,
+		monthlyCredits: pro
+			? BACKGROUND_PRO_MONTHLY_CREDITS
+			: BACKGROUND_MONTHLY_CREDITS,
+		runCredits: pro ? BACKGROUND_PRO_RUN_CREDITS : BACKGROUND_RUN_CREDITS,
 		runsPerMonth: BACKGROUND_RUNS_PER_MONTH,
 		maxTokens: BACKGROUND_MAX_TOKENS,
 		maxBodyBytes: BACKGROUND_MAX_BODY_BYTES,

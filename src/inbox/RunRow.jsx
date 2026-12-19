@@ -8,6 +8,7 @@ import {
 	runsOnText,
 	stepText,
 	usedText,
+	waitingText,
 } from './activityText';
 
 const STATUS_LABELS = {
@@ -99,7 +100,10 @@ function facts( { view, run } ) {
 				/>
 			);
 		}
-		out.push( stepText( run ), creditsText( run ) );
+		out.push(
+			run.waiting ? waitingText() : stepText( run ),
+			creditsText( run )
+		);
 	} else {
 		if ( run.finishedAt ) {
 			out.push(

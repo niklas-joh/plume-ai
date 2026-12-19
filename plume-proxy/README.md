@@ -413,8 +413,8 @@ npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"
 
 ## Background lane (`POST /v1/chat/background`)
 
-Unattended work (the weekly briefing, scheduled agents) uses the managed service from its own
-flat monthly pool, kept apart from the credits a site spends by hand. **The address is the
+Unattended work (Plume Pro's Plan my week, scheduled agents) uses the managed service from its own
+monthly pool, kept apart from the credits a site spends by hand. **The address is the
 flag.** `/v1/chat` never reads a `background` field, so nothing a plugin forgets or fakes can
 move a call between pools. An older Worker has no such route and answers 404, which spends
 nothing.
@@ -423,18 +423,20 @@ Same body as `/v1/chat` plus `run_id` (a string of 1 to 40 characters from `A-Z 
 The reply is today's reply with `credits_charged`, and **without** `credits_used` and
 `credits_month`, because the plugin stores those as the site-wide interactive figure.
 
-Defaults, in `src/credits.ts` and the same on every plan (changing one is a deploy):
+Defaults, in `src/credits.ts`. Only `pro_managed` has a background pool; every other plan has none, so the lane answers it `503 background_unavailable` before anything is spent and `GET /v1/config` reports the lane as off (changing one is a deploy):
 
 | Limit | Value |
 |---|---|
-| Monthly pool per site | 80 credits |
-| One run | 20 credits |
+| Monthly pool per site | 240 credits on `pro_managed`, none on any other plan |
+| One run | 60 credits on `pro_managed`, none on any other plan |
 | Distinct run ids a month | 30 (a run is counted when a call in it is charged, so a call that fails uses up no run) |
 | Request body | 32 KB (checked on `Content-Length` and while reading, so a chunked body is cut off at the limit) |
 | Output tokens | 4,096 |
 | Features | `chat` and `generator` only |
 | Model | The plan's default, never a dearer one, and Claude only |
 | Calls in flight | One per site, expiring after 180 seconds |
+
+The Pro figures are sized for "Plan my week" at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas) across a month with five Sundays: 43 credits a week, 215 in the month, with 25 to spare. Change the pool and that cap together. The tier is read from the Worker's own record at each call, so a site lowered to free (refund, expiry) is refused at once, and its month's total waits for it to be Pro again. The free plan has no pool because no free feature runs in the background; give it one only when one does.
 
 `stream: true` is ignored. A pool that is used up refuses the call and never falls back to the
 interactive allowance, and an empty interactive allowance never stops background calls.
@@ -475,17 +477,11 @@ npx wrangler kv key delete config:background --binding USAGE_KV --remote --previ
 ```
 
 The lane costs Plume money on every site that uses it, and the cost is per site, so total exposure
-is the number of sites times the figures here (estimates, to be read as ceilings, not measurements).
-Pool spent at the worst rate on ordinary text, plus the one-call overshoot the in-flight guard allows:
-about $0.92 per site-month. A typical full pool is about $0.29, and a normal weekly briefing about
-$0.14 a month. Dense input (close to one token a byte) could reach about $1.5 to $1.7 per site-month.
-These figures price Sonnet 4.6 at $3 per million input tokens and $15 per million output tokens
-(checked against Anthropic's price page on 16 Dec 2026). The lane's compiled default model is now
-Sonnet 5.5, so these figures are ceilings. Its tokeniser counts more tokens for the same text and it
-also thinks (`between_tools`), so measure before relying on any drop. Keep a spend alert on the Anthropic account
-next to this switch. `config:models` can change the lane's model and weights without a
-deploy, which moves its cost ceiling. One extra KV read happens per background call and per
-`/v1/config` call.
+is the number of sites times the cost of one site's pool. The cost figures are kept outside this
+repository on purpose, so they are not repeated here. Keep a spend alert on the Anthropic account next
+to this switch. If the default model moves to a cheaper one, the cost falls while a call still costs
+the same credits. `config:models` can change the lane's model and weights without a deploy, which
+moves the cost ceiling. One extra KV read happens per background call and per `/v1/config` call.
 
 ### Batch jobs (`POST /v1/chat/background/jobs`, `GET /v1/chat/background/jobs/{id}`)
 
@@ -527,7 +523,7 @@ Anthropic promises 24 hours; a batch past that expires and costs nothing.
   next submit (at most one check per 180 seconds, like any poll) and is charged if its batch
   succeeded, otherwise released. A job Anthropic still reports as running an hour after its 24 hour
   limit is released as expired. There is no cron: a site that never submits or polls again leaves
-  at most three finished batches uncharged, about $0.15 once.
+  at most three finished batches uncharged.
 * **Content.** The Durable Object row (table `background_jobs`) holds ids, feature, model, month,
   run and credit figures only. The reply is fetched from Anthropic when collected and never
   stored. A job id is a random UUID and is looked up only in the caller's own counter, so another
@@ -550,14 +546,11 @@ npx wrangler kv key put config:background '{"batch":false}' --binding USAGE_KV -
 npx wrangler kv key delete config:background --binding USAGE_KV --remote --preview false   # back on
 ```
 
-At batch prices a pool spent at the worst rate costs about $0.80 a site-month, the same as the
-synchronous lane, because a batch credit buys twice the work. Plus up to one job's overshoot
-($0.05 on Sonnet, $0.085 at weight 5) that is $0.85 to $0.90. Refused or empty jobs, which
-Anthropic bills and the site does not pay for, add up to about $0.65 (Sonnet) or $1.1 (Opus) a
-site-month at the cap of ten (plus the three that may be pending), so the whole ceiling is about
-$1.5 to $2.0 (estimates, to be read as ceilings; the same site's synchronous ceiling is about
-$0.92 to $1.7). Typical use stays far under the pool, so the saving is the customers' headroom
-and not a lower bill. Anthropic keeps batch requests and results
+At batch prices a pool spent at the worst rate costs the same as on the synchronous lane, because a
+batch credit buys twice the work. Refused or empty jobs, which Anthropic bills and the site does not
+pay for, are capped at ten a month (plus the three that may be pending). Typical use stays far under the
+pool, so the saving is the customers' headroom and not a lower bill. The cost ceilings are kept outside
+this repository. Anthropic keeps batch requests and results
 for 29 days and the Batch API is not eligible for zero data retention (the account is on standard
 retention, the owner confirmed on 18 Dec 2026). The batch rate limit (1,000 requests a minute on
 the Start tier, shared by all batch calls) allows about 1,000 pending jobs polled at the minimum
@@ -569,8 +562,8 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 
 ```json
 {
-  "credit_limit": 100,
-  "tier": "free",
+  "credit_limit": 500,
+  "tier": "pro_managed",
   "default_models": {
     "claude": "claude-sonnet-4-6",
     "openai": "claude-sonnet-4-6",
@@ -579,7 +572,7 @@ Bearer-authenticated and read-only. Response for the metered tiers:
   "enabled_providers": [ "claude" ],
   "models": { "claude": [ "claude-sonnet-4-6" ] },
   "streaming": true,
-  "background": { "lane": true, "monthly_credits": 80, "run_credits": 20 }
+  "background": { "lane": true, "batch": true, "monthly_credits": 240, "run_credits": 60 }
 }
 ```
 
@@ -590,7 +583,7 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 | `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
 | `enabled_providers` | Providers served natively for this tier, in canonical order. |
 | `models` | Allow-list per served provider for this tier. |
-| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `null` for `pro_byok`. |
+| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. `null` for `pro_byok`. |
 | `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
 
 For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and

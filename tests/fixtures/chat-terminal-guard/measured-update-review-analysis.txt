@@ -1,0 +1,67 @@
+Here's my readability review of **"Example Post Title"** (ID 123). The post is well-structured and the core advice is clear and practical — but there are several readability improvements worth making before the next revision.
+
+---
+
+## Overall Impression
+
+The writing is confident and the step-by-step framework is genuinely useful. However, some structural inconsistencies, dense passages, and a few heading issues reduce scannability and flow. Here's a breakdown:
+
+---
+
+## 1. Duplicate Section Heading
+
+The post opens with **"Why AI CV Matching Accuracy Matters for Recruitment"** as the very first line, then — a few paragraphs later — repeats a near-identical heading: **"Why Measuring AI CV Matching Accuracy Matters"**. This is confusing and suggests the intro and that section weren't properly integrated. One of them should be removed or the two sections merged.
+
+---
+
+## 2. The "What This Guide Covers" Section Is Too Thin
+
+The "What This Guide Covers" section is a single sentence. At that length, it doesn't add enough value to justify its own heading. It should either be expanded into a brief but meaningful overview (two to three sentences describing the method and what the reader will walk away with), or folded into the introduction without a heading.
+
+---
+
+## 3. Paragraph Length Is Inconsistent
+
+Most paragraphs are admirably short, but a few are doing too much work. For example, the paragraph beginning *"A poorly calibrated AI matching tool can lock in old patterns..."* covers two distinct ideas — the risk of bias amplification and the benefit of a well-calibrated system — and would read more clearly split into two shorter paragraphs.
+
+---
+
+## 4. The ROI Calculation Formula Needs More Visual Breathing Room
+
+The formula `(Benefits − Costs) ÷ Cost of Tool = ROI` is buried inline between two prose paragraphs. Given that it's the centrepiece of Step 4, it would benefit from being displayed more prominently — either as a standalone block with a brief label (e.g. **ROI Formula:**) and a line of whitespace above and below, or as a simple callout.
+
+---
+
+## 5. Bullet Lists Inside Numbered Steps Feel Nested and Heavy
+
+Steps 1 and 2 use bullet lists within the numbered step structure. This isn't wrong, but in Step 2 in particular, the bullets (two items) are so short they'd read more naturally as a brief inline sentence or two: *"Use the same job description your recruiters worked with, then export the AI's scores, rankings, or match percentages."* Unnecessary nested lists add visual noise.
+
+---
+
+## 6. The "Next Steps" Section Could Use a Brief Intro Sentence
+
+The "Next Steps" numbered list appears abruptly after the "Why This Matters Beyond the Numbers" section. A single bridging sentence — something like *"Here's how to put this into practice:"* — would smooth the transition and signal to the reader that the post is moving into action items.
+
+---
+
+## 7. Tone Shift in the Final Paragraph
+
+The closing sentence — *"...whether it's actually worth what you're paying for it"* — is slightly more blunt and transactional than the rest of the post, which maintains a measured, analytical tone. The post would close more strongly with a sentence that reinforces the positive goal (transparency and informed decision-making) rather than ending on a note of scepticism about the tool's value.
+
+---
+
+## Summary of Suggested Changes
+
+| Issue | Priority |
+|---|---|
+| Remove or merge the duplicate opening heading | High |
+| Expand or remove the thin "What This Guide Covers" section | Medium |
+| Split the bias/benefit paragraph into two | Medium |
+| Give the ROI formula more visual prominence | Medium |
+| Flatten the two-item bullet lists in Steps 1 &amp; 2 into prose | Low |
+| Add a bridging sentence before "Next Steps" | Low |
+| Soften the closing sentence to match the post's tone | Low |
+
+---
+
+Let me know if you'd like me to go ahead and apply any or all of these improvements to the post.

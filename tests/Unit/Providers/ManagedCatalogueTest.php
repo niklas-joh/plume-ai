@@ -93,6 +93,7 @@ class ManagedCatalogueTest extends TestCase {
 			],
 			'streaming'         => false,
 			'background'        => false,
+			'batch'             => false,
 		];
 		Functions\expect( 'set_transient' )
 			->once()
@@ -144,6 +145,7 @@ class ManagedCatalogueTest extends TestCase {
 					'default_models'    => [],
 					'streaming'         => false,
 					'background'        => false,
+					'batch'             => false,
 				],
 				ManagedCatalogue::FAILURE_TTL
 			)
@@ -212,6 +214,7 @@ class ManagedCatalogueTest extends TestCase {
 					'default_models'    => [],
 					'streaming'         => false,
 					'background'        => false,
+					'batch'             => false,
 				],
 				ManagedCatalogue::FAILURE_TTL
 			)
@@ -625,5 +628,99 @@ class ManagedCatalogueTest extends TestCase {
 		Functions\expect( 'wp_remote_get' )->never();
 
 		$this->assertFalse( ManagedCatalogue::background( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_batch_is_true_only_when_the_lane_and_batch_are_both_the_boolean_true(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ], 'background' => [ 'lane' => true, 'batch' => true, 'monthly_credits' => 80, 'run_credits' => 20 ] ] );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertTrue( ManagedCatalogue::batch( 'free' ) );
+	}
+
+	/**
+	 * @dataProvider no_batch_bodies
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $body Worker body that must not turn batch on.
+	 */
+	public function test_batch_fails_closed_for_anything_but_a_true_lane_and_a_true_batch( array $body ): void {
+		$this->arrange_fetch( $body );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertFalse( ManagedCatalogue::batch( 'free' ) );
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>}>
+	 */
+	public static function no_batch_bodies(): array {
+		$base = [ 'tier' => 'free', 'enabled_providers' => [ 'claude' ] ];
+		return [
+			'old worker, block absent'      => [ $base ],
+			'batch key missing'             => [ $base + [ 'background' => [ 'lane' => true ] ] ],
+			'batch false'                   => [ $base + [ 'background' => [ 'lane' => true, 'batch' => false ] ] ],
+			'batch string "true"'           => [ $base + [ 'background' => [ 'lane' => true, 'batch' => 'true' ] ] ],
+			'batch integer 1'               => [ $base + [ 'background' => [ 'lane' => true, 'batch' => 1 ] ] ],
+			'batch null'                    => [ $base + [ 'background' => [ 'lane' => true, 'batch' => null ] ] ],
+			'lane off, batch on'            => [ $base + [ 'background' => [ 'lane' => false, 'batch' => true ] ] ],
+			'lane missing, batch on'        => [ $base + [ 'background' => [ 'batch' => true ] ] ],
+			'lane string, batch on'         => [ $base + [ 'background' => [ 'lane' => 'true', 'batch' => true ] ] ],
+			'block is true, not a map'      => [ $base + [ 'background' => true ] ],
+			'top level flag, no block'      => [ $base + [ 'batch' => true ] ],
+		];
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_batch_is_read_from_an_old_workers_shape_too(): void {
+		$this->arrange_fetch( [ 'tier' => 'free', 'background' => [ 'lane' => true, 'batch' => true ] ] );
+		Functions\expect( 'set_transient' )->once()->andReturn( true );
+
+		$this->assertTrue( ManagedCatalogue::batch( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_batch_is_false_for_pro_byok_without_a_fetch(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::batch( 'pro_byok' ) );
+	}
+
+	/**
+	 * A transient written before the flag existed has no key: it reads false until it expires.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_batch_is_false_for_a_cached_entry_written_before_the_flag(): void {
+		$this->stub_token( 'sometoken' );
+		Functions\expect( 'get_transient' )->once()->andReturn(
+			[
+				'enabled_providers' => [ 'claude' ],
+				'models'            => [],
+				'default_models'    => [],
+				'streaming'         => true,
+				'background'        => true,
+			]
+		);
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::batch( 'free' ) );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_batch_is_false_for_a_failed_fetch_and_for_an_unregistered_site(): void {
+		$this->stub_token( '' );
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$this->assertFalse( ManagedCatalogue::batch( 'free' ) );
 	}
 }

@@ -67,6 +67,20 @@ export function stepText( run ) {
 }
 
 /**
+ * What a run says while it waits for results it asked Plume's service to prepare in the background.
+ *
+ * Plain text with no figure, so it adds nothing to read next to the credit meters.
+ *
+ * @return {string} "Waiting for results, usually under an hour and at most about a day".
+ */
+export function waitingText() {
+	return __(
+		'Waiting for results, usually under an hour and at most about a day',
+		'plume'
+	);
+}
+
+/**
  * What a run that is under way has used.
  *
  * Never a figure. A run spends from Plume's allowance for background work, which is kept apart from

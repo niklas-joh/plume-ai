@@ -1207,7 +1207,7 @@ async function prepareChat(
 	// For reading in analytics only; nothing is decided by the country.
 	metric.country = requestCountry( request );
 
-	const limits = getBackgroundLimits();
+	const limits = getBackgroundLimits( auth.tier );
 	const maxBodyBytes = background ? limits.maxBodyBytes : MAX_BODY_BYTES;
 	const rawLength = request.headers.get( 'Content-Length' );
 	// A header that is not a plain count cannot be trusted to bound the read, so
@@ -1272,6 +1272,10 @@ async function prepareChat(
 	// The lane never reads the interactive allowance: its own gate runs last.
 	let rateLimitCheck: RateLimitCheck;
 	if ( background ) {
+		// A plan with no background pool (free) never reaches the lane.
+		if ( limits.monthlyCredits <= 0 ) {
+			return backgroundRefusal( metric, unavailable() );
+		}
 		const refusal = await backgroundChecks( body, env, job );
 		if ( refusal ) {
 			return backgroundRefusal( metric, refusal );

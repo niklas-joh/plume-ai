@@ -10,6 +10,8 @@ import {
 	BACKGROUND_MAX_BODY_BYTES,
 	BACKGROUND_MAX_TOKENS,
 	BACKGROUND_MONTHLY_CREDITS,
+	BACKGROUND_PRO_MONTHLY_CREDITS,
+	BACKGROUND_PRO_RUN_CREDITS,
 	BACKGROUND_RUN_CREDITS,
 	getBackgroundLimits,
 } from '../src/credits';
@@ -64,7 +66,7 @@ async function setup(
 			: { ...base, USAGE_COUNTER: makeCounterNamespace( base ) };
 	const record: SiteRecord = {
 		site_url: 'https://example.com',
-		tier: options.tier ?? 'free',
+		tier: options.tier ?? 'pro_managed',
 		created_at: Date.now(),
 		tier_sync_secret: 'a'.repeat( 64 ),
 	};
@@ -223,7 +225,7 @@ describe( 'a served background call', () => {
 		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 3 );
 		expect( points[ 0 ].doubles?.[ DOUBLE.CREDITS_USED_AFTER ] ).toBe( 3 );
 		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe(
-			BACKGROUND_MONTHLY_CREDITS
+			BACKGROUND_PRO_MONTHLY_CREDITS
 		);
 	} );
 
@@ -243,9 +245,9 @@ describe( 'a served background call', () => {
 			const { env } = await setup( { backend } );
 			stubClaude();
 			if ( backend === 'kv' ) {
-				await env.USAGE_KV.put( usageKey( TOKEN, MONTH ), '100' );
+				await env.USAGE_KV.put( usageKey( TOKEN, MONTH ), '500' );
 			} else {
-				await counterOf( env ).setTotal( MONTH, 100 );
+				await counterOf( env ).setTotal( MONTH, 500 );
 			}
 			expect( ( await send( env, interactive() ) ).status ).toBe( 429 );
 			const res = await send( env, lane() );
@@ -260,7 +262,7 @@ describe( 'a served background call', () => {
 			const { env } = await setup( { backend } );
 			stubClaude();
 			const stub = counterOf( env );
-			await stub.backgroundCharge( MONTH, 'x', 'none', 80 );
+			await stub.backgroundCharge( MONTH, 'x', 'none', 240 );
 			const res = await send( env, lane() );
 			expect( res.status ).toBe( 429 );
 			expect( res.json.code ).toBe( 'background_budget_exhausted' );
@@ -277,20 +279,109 @@ describe( 'a served background call', () => {
 		expect( ( await peek( env, MONTH ) ).pool ).toBeGreaterThan( 0 );
 	} );
 
-	it( 'is flat across plans: the limits are one object and a pro_managed site gets the same pool', async () => {
-		expect( getBackgroundLimits() ).toEqual( {
-			monthlyCredits: 80,
-			runCredits: 20,
+	it( 'gives only pro_managed a pool and a run cap; every other plan has none', async () => {
+		const free = {
+			monthlyCredits: 0,
+			runCredits: 0,
 			runsPerMonth: 30,
 			maxTokens: 4096,
 			maxBodyBytes: 32768,
 			inflightSeconds: 180,
+		};
+		expect( getBackgroundLimits() ).toEqual( free );
+		expect( getBackgroundLimits( 'free' ) ).toEqual( free );
+		expect( getBackgroundLimits( 'pro_byok' ) ).toEqual( free );
+		expect( getBackgroundLimits( 'pro_managed' ) ).toEqual( {
+			...free,
+			monthlyCredits: 240,
+			runCredits: 60,
 		} );
-		expect( getBackgroundLimits.length ).toBe( 0 );
+		expect( BACKGROUND_MONTHLY_CREDITS ).toBe( 0 );
+		expect( BACKGROUND_RUN_CREDITS ).toBe( 0 );
+		expect( BACKGROUND_PRO_MONTHLY_CREDITS ).toBe( 240 );
+		expect( BACKGROUND_PRO_RUN_CREDITS ).toBe( 60 );
 		const { env, points } = await setup( { tier: 'pro_managed' } );
 		stubClaude();
 		await send( env, lane() );
-		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 80 );
+		expect( points[ 0 ].doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 240 );
+	} );
+
+	it( 'lets a pro_managed site use its larger pool, and refuses at 240', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		stubClaude();
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 239 );
+		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
+		const refused = await send( env, lane() );
+		expect( refused.status ).toBe( 429 );
+		expect( refused.json.code ).toBe( 'background_budget_exhausted' );
+	} );
+
+	it( 'refuses a free site at once, because the free plan has no background pool', async () => {
+		const { env, points } = await setup( { tier: 'free' } );
+		const fetchMock = stubClaude();
+		const refused = await send( env, lane() );
+		expect( refused.status ).toBe( 503 );
+		expect( refused.json.code ).toBe( 'background_unavailable' );
+		expect( fetchMock ).not.toHaveBeenCalled();
+		expect( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).toEqual( {
+			pool: 0,
+			run: 0,
+			runs: 0,
+			inflight: false,
+		} );
+		expect( points.at( -1 )!.blobs?.[ BLOB.ERROR_CODE ] ).toBe(
+			'background_unavailable'
+		);
+	} );
+
+	it( 'gives a pro_managed run 60 credits: six generator posts, then the run cap', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		const fetchMock = stubClaude();
+		const generator = () => lane( laneBody( { feature: 'generator' } ) );
+		for ( let i = 0; i < 6; i++ ) {
+			expect( ( await send( env, generator() ) ).status ).toBe( 200 );
+		}
+		const seventh = await send( env, generator() );
+		expect( seventh.status ).toBe( 429 );
+		expect( seventh.json.code ).toBe( 'background_run_limit' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 6 );
+	} );
+
+	it( 'reads the tier at each call: a site lowered to free after using 100 is refused at once', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		stubClaude();
+		await counterOf( env ).backgroundCharge( MONTH, 'fill', 'none', 100 );
+		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
+		const record: SiteRecord = {
+			site_url: 'https://example.com',
+			tier: 'free',
+			created_at: Date.now(),
+			tier_sync_secret: 'a'.repeat( 64 ),
+		};
+		await env.USAGE_KV.put( `site:${ TOKEN }`, JSON.stringify( record ) );
+		const refused = await send( env, lane() );
+		expect( refused.status ).toBe( 503 );
+		expect( refused.json.code ).toBe( 'background_unavailable' );
+	} );
+
+	it( 'stops a run in flight at once when the site is lowered to free', async () => {
+		const { env } = await setup( { tier: 'pro_managed' } );
+		const fetchMock = stubClaude();
+		const generator = () => lane( laneBody( { feature: 'generator' } ) );
+		for ( let i = 0; i < 2; i++ ) {
+			expect( ( await send( env, generator() ) ).status ).toBe( 200 );
+		}
+		const record: SiteRecord = {
+			site_url: 'https://example.com',
+			tier: 'free',
+			created_at: Date.now(),
+			tier_sync_secret: 'a'.repeat( 64 ),
+		};
+		await env.USAGE_KV.put( `site:${ TOKEN }`, JSON.stringify( record ) );
+		const third = await send( env, generator() );
+		expect( third.status ).toBe( 503 );
+		expect( third.json.code ).toBe( 'background_unavailable' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 2 );
 	} );
 
 	it( 'refuses a pro_byok site as the interactive route does', async () => {
@@ -303,7 +394,7 @@ describe( 'a served background call', () => {
 } );
 
 describe( 'model, size, feature and stream rules', () => {
-	it.each( [ 'free', 'pro_managed' ] as const )(
+	it.each( [ 'pro_managed' ] as const )(
 		'serves Sonnet 5.5 for chat and for the generator on %s, even when Opus is asked for',
 		async ( tier ) => {
 			const { env } = await setup( { tier } );
@@ -509,13 +600,14 @@ describe( 'run ids and run rules', () => {
 		const { env } = await setup();
 		const fetchMock = stubClaude();
 		const generator = () => lane( laneBody( { feature: 'generator' } ) );
-		expect( ( await send( env, generator() ) ).status ).toBe( 200 ); // 10
-		expect( ( await send( env, generator() ) ).status ).toBe( 200 ); // 20
-		const third = await send( env, generator() );
-		expect( third.status ).toBe( 429 );
-		expect( third.json.code ).toBe( 'background_run_limit' );
-		expect( fetchMock ).toHaveBeenCalledTimes( 2 );
-		expect( BACKGROUND_RUN_CREDITS ).toBe( 20 );
+		for ( let i = 0; i < 6; i++ ) {
+			expect( ( await send( env, generator() ) ).status ).toBe( 200 ); // 10 each
+		}
+		const seventh = await send( env, generator() );
+		expect( seventh.status ).toBe( 429 );
+		expect( seventh.json.code ).toBe( 'background_run_limit' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 6 );
+		expect( BACKGROUND_PRO_RUN_CREDITS ).toBe( 60 );
 	} );
 
 	it( 'accepts 30 run ids a month, refuses the 31st, still accepts an existing id', async () => {
@@ -564,8 +656,10 @@ describe( 'run ids and run rules', () => {
 		stubClaude();
 		const generator = ( id: string ) =>
 			lane( laneBody( { feature: 'generator', run_id: id } ) );
-		for ( const id of [ 'a', 'a', 'b', 'b', 'c', 'c', 'd', 'd' ] ) {
-			expect( ( await send( env, generator( id ) ) ).status ).toBe( 200 );
+		for ( const id of [ 'a', 'b', 'c', 'd' ] ) {
+			for ( let i = 0; i < 6; i++ ) {
+				expect( ( await send( env, generator( id ) ) ).status ).toBe( 200 );
+			}
 		}
 		const refused = await send( env, generator( 'e' ) );
 		expect( refused.status ).toBe( 429 );
@@ -584,9 +678,9 @@ describe( 'refused calls change nothing', () => {
 		const fetchMock = stubClaude();
 		const stub = counterOf( env );
 		if ( code === 'background_budget_exhausted' ) {
-			await stub.backgroundCharge( MONTH, 'other', 'none', 80 );
+			await stub.backgroundCharge( MONTH, 'other', 'none', 240 );
 		} else if ( code === 'background_run_limit' ) {
-			await stub.backgroundCharge( MONTH, 'run-1', 'none', 20 );
+			await stub.backgroundCharge( MONTH, 'run-1', 'none', 60 );
 		} else if ( code === 'background_runs_limit' ) {
 			for ( let i = 0; i < 30; i++ ) {
 				await stub.backgroundCharge( MONTH, `r${ i }`, 'none', 0.1 );
@@ -595,7 +689,7 @@ describe( 'refused calls change nothing', () => {
 			await stub.backgroundOpen(
 				MONTH,
 				'other',
-				getBackgroundLimits()
+				getBackgroundLimits( 'pro_managed' )
 			);
 		}
 		const before = await counterOf( env ).backgroundRead( MONTH, 'run-1' );
@@ -608,7 +702,7 @@ describe( 'refused calls change nothing', () => {
 		const point = points.at( -1 )!;
 		expect( point.blobs?.[ BLOB.LANE ] ).toBe( 'background' );
 		expect( point.blobs?.[ BLOB.ERROR_CODE ] ).toBe( code );
-		expect( point.doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 80 );
+		expect( point.doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 240 );
 		expect( point.doubles?.[ DOUBLE.CREDITS_CHARGED ] ).toBe( 0 );
 		expect( name ).toBeTruthy();
 	} );
@@ -618,7 +712,7 @@ describe( 'the in-flight guard', () => {
 	it( 'refuses a second call while one is open', async () => {
 		const { env } = await setup();
 		stubClaude();
-		await counterOf( env ).backgroundOpen( MONTH, 'x', getBackgroundLimits() );
+		await counterOf( env ).backgroundOpen( MONTH, 'x', getBackgroundLimits( 'pro_managed' ) );
 		const res = await send( env, lane() );
 		expect( res.status ).toBe( 429 );
 		expect( res.json.code ).toBe( 'background_busy' );
@@ -714,7 +808,7 @@ describe( 'the in-flight guard', () => {
 		stubClaude();
 		vi.useFakeTimers( { toFake: [ 'Date' ] } );
 		vi.setSystemTime( new Date( Date.now() ) );
-		await counterOf( env ).backgroundOpen( MONTH, 'x', getBackgroundLimits() );
+		await counterOf( env ).backgroundOpen( MONTH, 'x', getBackgroundLimits( 'pro_managed' ) );
 		expect( ( await send( env, lane() ) ).json.code ).toBe(
 			'background_busy'
 		);
@@ -930,15 +1024,18 @@ describe( 'GET /v1/config background block', () => {
 			} )
 		);
 
-	it.each( [ 'free', 'pro_managed' ] as const )(
+	it.each( [
+		[ 'free', false, 0, 0 ],
+		[ 'pro_managed', true, 240, 60 ],
+	] as const )(
 		'reports the lane and its amounts on %s',
-		async ( tier ) => {
+		async ( tier, on, monthly, run ) => {
 			const { env } = await setup( { tier } );
 			expect( ( await config( env ) ).json.background ).toEqual( {
-				lane: true,
-				batch: true,
-				monthly_credits: 80,
-				run_credits: 20,
+				lane: on,
+				batch: on,
+				monthly_credits: monthly,
+				run_credits: run,
 			} );
 		}
 	);

@@ -152,7 +152,8 @@ class TerminalGuardTest extends TestCase {
 		$explain = $this->decide( [ 'intent' => $this->intent_for( 'Erkläre mir, wie Caching funktioniert' ), 'text' => $this->fixture( 'measured-explanation-de' ) ] );
 		$this->assertSame( 'none', $explain['action'] );
 		$review = $this->decide( [ 'intent' => $this->intent_for( 'Review post ID 22 and suggest readability improvements' ), 'text' => $this->fixture( 'measured-update-review-analysis' ) ] );
-		$this->assertNotSame( 'stage_prose', $review['action'] );
+		// An update request only ever gets the offer line and is never staged.
+		$this->assertSame( 'offer_update', $review['action'] );
 	}
 
 	public function test_a_german_create_request_switches_on_the_weaker_claim_rewrite(): void {

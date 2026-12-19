@@ -52,7 +52,7 @@ final class ProseDraft {
 	public const MIN_PARAGRAPH_WORDS = 15;
 
 	/**
-	 * Longest reply measured, in characters. A longer reply is measured on its first part.
+	 * Longest reply read, in characters. A longer reply is judged on its first part, which keeps the work bounded.
 	 *
 	 * @since NEXT_VERSION
 	 */

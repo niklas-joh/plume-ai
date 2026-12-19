@@ -321,6 +321,15 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		$this->assertEmpty( $body['pending_plan'] ?? null );
 	}
 
+	public function test_1c_a_german_request_with_a_post_attached_stages_nothing(): void {
+		$article = $this->fixture( 'measured-post-de-short' );
+		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
+
+		$body = $this->send( 'Schreib einen Blogbeitrag darüber, warum Ladezeit wichtig ist.', [ $this->text( $article ) ], 224 );
+		$this->assertStringStartsWith( $article, $body['content'] );
+		$this->assertEmpty( $body['pending_plan'] ?? null );
+	}
+
 	public function test_1c_a_german_request_does_nothing_when_the_kill_switch_is_off(): void {
 		Monkey\Filters\expectApplied( 'plume_chat_terminal_guard' )->once()->andReturn( false );
 		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );

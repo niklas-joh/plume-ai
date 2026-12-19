@@ -150,9 +150,11 @@ class ProseDraftTest extends TestCase {
 		$this->assertFalse( ProseDraft::looks_like_article( str_repeat( '<a ', 30000 ) ) );
 	}
 
-	public function test_a_reply_longer_than_the_cap_is_measured_on_its_first_part(): void {
-		$long = $this->paragraphs( 150, 3 ) . "\n\n" . str_repeat( "padding words here\n", 20000 );
-		$this->assertTrue( ProseDraft::looks_like_article( $long ) );
+	public function test_a_reply_longer_than_the_cap_is_judged_on_its_first_part(): void {
+		// 149 prose words before the cap and a whole extra paragraph after it: only the cap keeps this false.
+		$long = $this->paragraphs( 149, 3 ) . str_repeat( "\n", 60000 ) . $this->words( 50 );
+		$this->assertFalse( ProseDraft::looks_like_article( $long ) );
+		$this->assertTrue( ProseDraft::looks_like_article( $this->paragraphs( 150, 3 ) . str_repeat( "\n", 60000 ) . $this->words( 50 ) ) );
 	}
 
 	/**

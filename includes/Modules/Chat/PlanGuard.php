@@ -213,14 +213,15 @@ final class PlanGuard {
 	public static function intent_other_language( string $message ): string {
 		$scan = trim( mb_substr( $message, 0, self::SCAN_LENGTH ) );
 		if ( '' === $scan
-			|| 1 === preg_match( self::EXCLUDE_START, $scan )
-			|| 1 === preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
+			|| 0 !== preg_match( self::EXCLUDE_START, $scan )
+			|| 0 !== preg_match( self::EXCLUDE_ANYWHERE, $scan ) ) {
 			return '';
 		}
 
 		foreach ( self::OTHER_LANGUAGES as $language ) {
-			if ( 1 === preg_match( $language['exclude_start'], $scan )
-				|| 1 === preg_match( $language['exclude_anywhere'], $scan ) ) {
+			// A pattern that errors (false) counts as an exclusion: when in doubt, no recovery.
+			if ( 0 !== preg_match( $language['exclude_start'], $scan )
+				|| 0 !== preg_match( $language['exclude_anywhere'], $scan ) ) {
 				continue;
 			}
 			if ( 1 === preg_match( $language['create'], $scan )

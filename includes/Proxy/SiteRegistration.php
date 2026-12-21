@@ -11,6 +11,7 @@ namespace Plume\Proxy;
 
 use WP_Error;
 use Plume\Admin\ActivationVerifyRestController;
+use Plume\Core\Connection;
 use Plume\Payments\TierUpdateWebhookController;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
@@ -130,10 +131,11 @@ class SiteRegistration {
 	 *                      scheduled on shutdown of the first proxy-backed request.
 	 * @since 1.13.3 Delegates outcome handling (backoff + permanent-failure
 	 *                      bookkeeping) to record_registration_outcome().
+	 * @since NEXT_VERSION Does nothing until an administrator has chosen Plume credits.
 	 * @return void
 	 */
 	public static function maybe_register(): void {
-		if ( self::is_registered() ) {
+		if ( self::is_registered() || ! Connection::allows_managed() ) {
 			return;
 		}
 
@@ -152,11 +154,18 @@ class SiteRegistration {
 	 * token). Respects the same backoff, so repeated calls never hammer the Worker.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Returns Connection::refusal() until Plume credits are chosen.
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {
 		if ( self::is_registered() ) {
 			return null;
+		}
+
+		if ( ! Connection::allows_managed() ) {
+			// Returned, never recorded: a recorded outcome would set a backoff that
+			// delays the first real attempt.
+			return Connection::refusal();
 		}
 
 		if ( get_transient( self::TRANSIENT_BACKOFF ) ) {
@@ -177,9 +186,15 @@ class SiteRegistration {
 	 * can verify it, then sends the challenge alongside the site URL.
 	 *
 	 * @since 1.2.0
+	 * @since NEXT_VERSION Refuses to send anything until Plume credits are chosen.
 	 * @return string|WP_Error The stored site token on success, or a WP_Error on failure.
 	 */
 	public static function register(): string|WP_Error {
+		// Last line of defence: no caller can send the site address without a choice.
+		if ( ! Connection::allows_managed() ) {
+			return Connection::refusal();
+		}
+
 		$proxy_url = TierConfig::get_proxy_url();
 
 		// Step 1 — fetch a single-use challenge from the Worker.
@@ -314,10 +329,16 @@ class SiteRegistration {
 	 * generic "still connecting" message.
 	 *
 	 * @since 1.13.3
-	 * @return WP_Error `site_unreachable` when a permanent failure is stored; otherwise the
-	 *                   existing generic `not_registered` "connecting…" error.
+	 * @since NEXT_VERSION Returns Connection::refusal() first when nothing is chosen.
+	 * @return WP_Error `connection_not_chosen` until Plume credits are chosen; `site_unreachable`
+	 *                   when a permanent failure is stored; otherwise the existing generic
+	 *                   `not_registered` "connecting…" error.
 	 */
 	public static function get_unavailable_error(): WP_Error {
+		if ( ! Connection::allows_managed() ) {
+			return Connection::refusal();
+		}
+
 		$permanent_failure = self::get_permanent_failure();
 		if ( null !== $permanent_failure ) {
 			return new WP_Error(

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Admin;
 
 use Plume\Admin\Concerns\DetectsPlumeAdminPage;
+use Plume\Core\Connection;
 use Plume\Proxy\SiteRegistration;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -25,6 +26,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * never resolve on its own, so this notice surfaces the plugin's own fixed
  * diagnostic message (never the Worker's raw text) with a manual
  * "Retry verification now" action that bypasses the backoff.
+ *
+ * Nothing shows until Plume credits are chosen, and nothing shows on the home,
+ * which says the same thing itself.
  *
  * Hooks are intentionally limited to users with `manage_options` on a Plume
  * admin page, matching TierSyncBackfillNotice's pattern, so the action and
@@ -97,13 +101,16 @@ class SiteUnreachableNotice {
 	 * Returns true when the current user may view this notice.
 	 *
 	 * @since 1.13.3
-	 * @return bool True when the user has manage_options on a Plume admin page.
+	 * @since NEXT_VERSION False until Plume credits are chosen, and on the home.
+	 * @return bool True when the notice may show on this screen for this user.
 	 */
 	private static function current_user_can_see_notice(): bool {
 		if ( ! \current_user_can( 'manage_options' ) ) {
 			return false;
 		}
-		return self::is_plume_admin_page();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only page detection, no state change.
+		$page = isset( $_GET['page'] ) ? \sanitize_key( \wp_unslash( $_GET['page'] ) ) : '';
+		return 'plume' !== $page && self::is_plume_admin_page() && Connection::allows_managed();
 	}
 
 	/**
@@ -218,6 +225,7 @@ class SiteUnreachableNotice {
 	 * rather than a silent redirect.
 	 *
 	 * @since 1.13.3
+	 * @since NEXT_VERSION Sends an unconnected site to the first card, and no request is made.
 	 * @return void
 	 */
 	public static function handle_retry(): void {
@@ -227,15 +235,20 @@ class SiteUnreachableNotice {
 
 		\check_admin_referer( self::NONCE );
 
+		if ( ! Connection::allows_managed() ) {
+			\wp_safe_redirect( \admin_url( 'admin.php?page=plume&connect=1' ) );
+			exit;
+		}
+
 		$result = SiteRegistration::register();
 		SiteRegistration::record_registration_outcome( $result );
 		$status = \is_wp_error( $result ) ? 'fail' : 'success';
 
 		$referer = \wp_get_referer();
 		if ( ! $referer ) {
-			// Fall back to the main Plume page so the page-guard in
-			// maybe_display_result() doesn't suppress the outcome notice.
-			$referer = \admin_url( 'admin.php?page=plume' );
+			// Fall back to a Plume page that shows notices, so the page-guard in
+			// maybe_display_result() doesn't suppress the outcome.
+			$referer = \admin_url( 'admin.php?page=plume-usage' );
 		}
 
 		$redirect = \add_query_arg( 'plume_retry_verification', $status, $referer );

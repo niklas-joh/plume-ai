@@ -54,7 +54,7 @@ class ProxyClientTest extends TestCase {
 		// get_option() call (OPTION_PERMANENT_FAILURE) — Functions\when()->alias() tolerates
 		// that extra call, unlike a strict Functions\expect()->with() expectation.
 		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => SiteRegistration::OPTION_TOKEN === $key ? '' : $default
+			fn( $key, $default = false ) => 'plume_connection' === $key ? 'managed' : ( SiteRegistration::OPTION_TOKEN === $key ? '' : $default )
 		);
 		Functions\when( 'has_action' )->justReturn( false );
 		Functions\when( 'add_action' )->justReturn( null );
@@ -68,7 +68,7 @@ class ProxyClientTest extends TestCase {
 
 	public function test_chat_schedules_shutdown_hook_when_not_registered_and_no_existing_action(): void {
 		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => SiteRegistration::OPTION_TOKEN === $key ? '' : $default
+			fn( $key, $default = false ) => 'plume_connection' === $key ? 'managed' : ( SiteRegistration::OPTION_TOKEN === $key ? '' : $default )
 		);
 		Functions\expect( 'has_action' )
 			->once()
@@ -87,7 +87,7 @@ class ProxyClientTest extends TestCase {
 
 	public function test_chat_does_not_schedule_duplicate_shutdown_hook_when_already_registered(): void {
 		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => SiteRegistration::OPTION_TOKEN === $key ? '' : $default
+			fn( $key, $default = false ) => 'plume_connection' === $key ? 'managed' : ( SiteRegistration::OPTION_TOKEN === $key ? '' : $default )
 		);
 		Functions\expect( 'has_action' )
 			->once()
@@ -725,5 +725,17 @@ class ProxyClientTest extends TestCase {
 	public function test_chat_leaves_out_the_surface_when_the_site_does_not_share_statistics(): void {
 		// update_option( false ) is read back by WordPress as an empty string.
 		$this->assertArrayNotHasKey( 'surface', $this->chat_body( [ 'surface' => 'editor_chat' ], '' ) );
+	}
+
+	public function test_chat_sends_nothing_when_nothing_is_chosen(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'has_action' )->justReturn( true );
+		Functions\when( '__' )->returnArg();
+		Functions\expect( 'wp_remote_get' )->never();
+		Functions\expect( 'wp_remote_post' )->never();
+
+		$result = ProxyClient::chat( [], 'chat' );
+
+		$this->assertSame( 'connection_not_chosen', $result->get_error_code() );
 	}
 }

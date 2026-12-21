@@ -1425,6 +1425,9 @@ class ChatRestControllerTest extends TestCase {
         Functions\when( 'add_action' )->justReturn( null );
         Functions\when( 'get_option' )->alias(
             function ( $key, $default = false ) {
+                if ( \Plume\Core\Connection::OPTION === $key ) {
+                    return 'managed';
+                }
                 if ( 'plume_site_tier' === $key ) {
                     return 'free';
                 }
@@ -1541,6 +1544,9 @@ class ChatRestControllerTest extends TestCase {
         Functions\when( 'add_action' )->justReturn( null );
         Functions\when( 'get_option' )->alias(
             function ( $key, $default = false ) {
+                if ( \Plume\Core\Connection::OPTION === $key ) {
+                    return 'managed';
+                }
                 if ( 'plume_site_tier' === $key ) {
                     return 'free';
                 }

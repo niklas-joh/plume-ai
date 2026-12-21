@@ -47,6 +47,9 @@ class SiteUnreachableNoticeTest extends TestCase {
 		Functions\when( 'admin_url' )->returnArg();
 		Functions\when( 'wp_nonce_field' )->justReturn( null );
 		Functions\when( 'is_wp_error' )->alias( fn( $thing ) => $thing instanceof \WP_Error );
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $fallback = false ) => 'plume_connection' === $key ? 'managed' : $fallback
+		);
 	}
 
 	protected function tearDown(): void {
@@ -81,6 +84,9 @@ class SiteUnreachableNoticeTest extends TestCase {
 			: null;
 		Functions\when( 'get_option' )->alias(
 			function ( $key, $default = false ) use ( $failure, $registered ) {
+				if ( 'plume_connection' === $key ) {
+					return 'managed';
+				}
 				if ( SiteRegistration::OPTION_TOKEN === $key ) {
 					return $registered ? 'a-token' : '';
 				}
@@ -95,7 +101,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	// ── current_user_can_see_notice() ────────────────────────────────────────
 
 	public function test_can_see_notice_false_for_non_admin(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( false );
 
 		$this->assertFalse( $this->invoke_private( 'current_user_can_see_notice' ) );
@@ -109,7 +115,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	}
 
 	public function test_can_see_notice_true_on_plume_page_with_cap(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( true );
 
 		$this->assertTrue( $this->invoke_private( 'current_user_can_see_notice' ) );
@@ -118,14 +124,14 @@ class SiteUnreachableNoticeTest extends TestCase {
 	// ── maybe_display() ──────────────────────────────────────────────────────
 
 	public function test_maybe_display_hidden_for_non_admin(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( false );
 
 		$this->assertSame( '', $this->capture( [ SiteUnreachableNotice::class, 'maybe_display' ] ) );
 	}
 
 	public function test_maybe_display_hidden_when_registered(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$this->stub_registration_state( true, true );
 
@@ -133,7 +139,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	}
 
 	public function test_maybe_display_hidden_when_no_permanent_failure(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$this->stub_registration_state( false );
 
@@ -141,7 +147,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	}
 
 	public function test_maybe_display_renders_form_when_permanent_failure(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$this->stub_registration_state( true );
 
@@ -165,7 +171,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	}
 
 	public function test_maybe_display_result_success(): void {
-		$_GET['page']                     = 'plume';
+		$_GET['page']                     = 'plume-settings';
 		$_GET['plume_retry_verification'] = 'success';
 		Functions\when( 'current_user_can' )->justReturn( true );
 
@@ -179,7 +185,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	 * message maybe_display() renders below it.
 	 */
 	public function test_maybe_display_result_fail_references_message_when_failure_present(): void {
-		$_GET['page']                     = 'plume';
+		$_GET['page']                     = 'plume-settings';
 		$_GET['plume_retry_verification'] = 'fail';
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$this->stub_registration_state( true );
@@ -194,7 +200,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	 * — the copy must be self-contained (regression guard for issue #963).
 	 */
 	public function test_maybe_display_result_fail_is_self_contained_without_failure(): void {
-		$_GET['page']                     = 'plume';
+		$_GET['page']                     = 'plume-settings';
 		$_GET['plume_retry_verification'] = 'fail';
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$this->stub_registration_state( false );
@@ -219,7 +225,7 @@ class SiteUnreachableNoticeTest extends TestCase {
 	}
 
 	public function test_enqueue_styles_added_when_notice_visible(): void {
-		$_GET['page'] = 'plume';
+		$_GET['page'] = 'plume-settings';
 		Functions\when( 'current_user_can' )->justReturn( true );
 		$this->stub_registration_state( true );
 		$added = false;
@@ -263,11 +269,65 @@ class SiteUnreachableNoticeTest extends TestCase {
 		Functions\when( 'home_url' )->justReturn( 'https://example.test' );
 		Functions\when( 'wp_json_encode' )->alias( fn( $data ) => json_encode( $data ) );
 		// register() reads the usage-statistics opt-out before posting to /register.
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $fallback = false ) => 'plume_connection' === $key ? 'managed' : $fallback
+		);
 
 		$redirect = $this->run_handle_retry();
 
 		$this->assertStringContainsString( 'plume_retry_verification=success', $redirect );
+	}
+
+	// ── nothing chosen, and the home ─────────────────────────────────────────
+
+	/**
+	 * Stub a site where nothing is chosen but an old failure is still on record.
+	 *
+	 * @return void
+	 */
+	private function stub_unchosen_with_failure(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $fallback = false ) => SiteRegistration::OPTION_PERMANENT_FAILURE === $key
+				? [ 'reason' => 'network_error', 'message' => 'Canned diagnostic message.' ]
+				: $fallback
+		);
+	}
+
+	public function test_nothing_shows_when_nothing_is_chosen(): void {
+		$_GET['page']                     = 'plume-settings';
+		$_GET['plume_retry_verification'] = 'fail';
+		$this->stub_unchosen_with_failure();
+		Functions\expect( 'wp_add_inline_style' )->never();
+
+		ob_start();
+		SiteUnreachableNotice::enqueue_styles();
+		SiteUnreachableNotice::maybe_display();
+		SiteUnreachableNotice::maybe_display_result();
+
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	public function test_nothing_shows_on_the_home(): void {
+		$_GET['page'] = 'plume';
+		$this->stub_registration_state( true );
+		Functions\when( 'current_user_can' )->justReturn( true );
+
+		ob_start();
+		SiteUnreachableNotice::maybe_display();
+
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	public function test_handle_retry_sends_an_unconnected_site_to_the_first_card(): void {
+		$this->stub_unchosen_with_failure();
+		Functions\when( 'check_admin_referer' )->justReturn( true );
+		Functions\expect( 'wp_remote_get' )->never();
+		// The stored failure is left as it was, and no backoff is set.
+		Functions\expect( 'delete_option' )->never();
+		Functions\expect( 'set_transient' )->never();
+
+		$this->assertSame( 'admin.php?page=plume&connect=1', $this->run_handle_retry() );
 	}
 
 	// ── helpers ──────────────────────────────────────────────────────────────

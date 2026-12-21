@@ -117,6 +117,8 @@ class Plugin {
 		// home without consent). ProxyClient and ChatRestController schedule
 		// SiteRegistration::maybe_register() on shutdown of the first
 		// user-initiated proxy request instead.
+		// Before any REST callback: a site that had already registered stays connected.
+		add_action( 'init', [ Connection::class, 'adopt_existing' ], 1 );
 		// Before any admin screen or REST route reads the tables; skipped on the front end.
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ] );
 		add_action( 'rest_api_init', [ Schema::class, 'maybe_upgrade' ] );

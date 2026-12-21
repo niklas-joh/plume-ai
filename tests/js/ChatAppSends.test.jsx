@@ -18,10 +18,6 @@ jest.mock(
 	'lucide-react',
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
-jest.mock( '../../src/admin/utils/storage', () => ( {
-	storageGet: jest.fn( () => null ),
-	storageSet: jest.fn(),
-} ) );
 
 const CHATS = [
 	{ id: 1, title: 'First chat' },
@@ -51,6 +47,7 @@ describe( 'ChatApp — sending', () => {
 
 	beforeEach( () => {
 		resetContentGapsCache();
+		window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume' );
 		window.plumeData = { defaultProvider: 'claude' };
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
 		routes = {};
@@ -85,6 +82,9 @@ describe( 'ChatApp — sending', () => {
 	};
 
 	const openChat = async ( title ) => {
+		await act( async () => {
+			container.querySelector( '[aria-label="History"]' ).click();
+		} );
 		const row = [
 			...container.querySelectorAll( '.plume-conv-item__body' ),
 		].find( ( el ) => el.title === title );

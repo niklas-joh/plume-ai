@@ -59,7 +59,7 @@ class ChatPage {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
-	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice` and `links`.
+	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice`, `links` and `credits`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -127,6 +127,7 @@ class ChatPage {
 				'websiteUrl'        => PLUME_WEBSITE_URL,
 				'settingsUrl'       => AdminMenu::settings_url(),
 				'creditStatus'      => CreditStatus::for_user(),
+				'credits'           => self::credits_left( $connection ),
 				'flowUrls'          => AdminMenu::flow_urls(),
 				'streaming'         => StreamingCapability::for_client(),
 				'connection'        => $connection,
@@ -142,6 +143,32 @@ class ChatPage {
 			[ 'wp-components' ],
 			$asset['version']
 		);
+	}
+
+	/**
+	 * Credits left this month, for the badge on the chat home.
+	 *
+	 * Null when chat does not spend Plume credits, when there is no limit, and
+	 * while the first card is due.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $connection Result of connection_data().
+	 * @return array{left: int, limit: int}|null
+	 */
+	private static function credits_left( array $connection ): ?array {
+		if ( $connection['showCard'] || ! $connection['usesPlume'] ) {
+			return null;
+		}
+
+		$usage = UsageTracker::get_usage();
+		$limit = (int) ( $usage['limit'] ?? 0 );
+
+		return $limit > 0
+			? [
+				'left'  => (int) $usage['remaining'],
+				'limit' => $limit,
+			]
+			: null;
 	}
 
 	/**
@@ -183,7 +210,7 @@ class ChatPage {
 	 * @param ProviderFactory  $factory  Provider factory.
 	 * @param ProviderSettings $settings Provider settings holding the API keys.
 	 * @param string           $tier     Current site tier slug.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool}
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string}
 	 */
 	private static function connection_data( string $slug, ProviderFactory $factory, ProviderSettings $settings, string $tier ): array {
 		$route      = Connection::get();
@@ -193,6 +220,8 @@ class ChatPage {
 		$uses_plume = $factory->is_managed_route( $slug, $tier );
 
 		$failure = ( $uses_plume && ! SiteRegistration::is_registered() ) ? SiteRegistration::get_permanent_failure() : null;
+
+		$region_blocked = RegionRefusal::is_flagged();
 
 		return [
 			'route'         => $route,
@@ -204,7 +233,8 @@ class ChatPage {
 			'askUsage'      => Telemetry::is_available() && Consent::UNSET === Consent::get(),
 			'freeCredits'   => UsageTracker::FREE_CREDITS,
 			'problem'       => null === $failure ? '' : (string) $failure['message'],
-			'regionBlocked' => RegionRefusal::is_flagged(),
+			'regionBlocked' => $region_blocked,
+			'regionMessage' => $region_blocked ? RegionRefusal::message() : '',
 		];
 	}
 

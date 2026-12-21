@@ -317,6 +317,42 @@ class ChatPageTest extends TestCase {
 	}
 
 	/**
+	 * The badge on the chat home shows what is left, and only when chat spends Plume credits.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_credits_left_are_sent_only_when_chat_spends_them(): void {
+		$chosen = [ 'plume_connection' => 'managed' ];
+
+		$data = $this->data_for( $chosen );
+		// 85 used this month, as stubbed above.
+		$this->assertSame(
+			[
+				'left'  => 15,
+				'limit' => 100,
+			],
+			$data['credits']
+		);
+
+		// No badge behind the card.
+		$this->assertNull( $this->data_for()['credits'] );
+
+		// An own key as the default provider spends no credits.
+		putenv( 'CLAUDE_API_KEY=sk-test' );
+		$this->assertNull( $this->data_for( $chosen )['credits'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_region_message_is_sent_only_when_flagged(): void {
+		$data = $this->data_for( [ 'plume_connection' => 'managed' ] );
+
+		$this->assertFalse( $data['connection']['regionBlocked'] );
+		$this->assertSame( '', $data['connection']['regionMessage'] );
+	}
+
+	/**
 	 * @since NEXT_VERSION
 	 */
 	public function test_nothing_chosen_shows_the_card(): void {

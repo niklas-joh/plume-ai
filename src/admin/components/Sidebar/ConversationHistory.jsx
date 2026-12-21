@@ -1,9 +1,10 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Trash2, Check, X } from 'lucide-react';
+import { relativeDate } from '../../home/relativeDate';
 
 /**
- * Sidebar list of past conversations with inline delete confirmation.
+ * List of past conversations with inline delete confirmation, shown in History.
  *
  * Shows an empty state when there are no conversations. Delete uses a
  * two-step confirm flow (click → confirm/cancel) to prevent accidental deletion.
@@ -30,7 +31,7 @@ export default function ConversationHistory( {
 
 	if ( conversations.length === 0 ) {
 		return (
-			<div className="plume-sidebar__empty">
+			<div className="plume-history__empty">
 				<p>{ __( 'No conversations yet.', 'plume' ) }</p>
 			</div>
 		);
@@ -54,15 +55,7 @@ export default function ConversationHistory( {
 							{ conv.title || __( 'Untitled', 'plume' ) }
 						</span>
 						<span className="plume-conv-item__date">
-							{ conv.updated_at
-								? new Date(
-										conv.updated_at
-									).toLocaleDateString( navigator.language, {
-										day: '2-digit',
-										month: '2-digit',
-										year: 'numeric',
-									} )
-								: '—' }
+							{ relativeDate( conv.updated_at ) || '—' }
 						</span>
 					</button>
 					{ deleteErrors[ conv.id ] && (

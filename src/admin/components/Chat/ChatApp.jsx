@@ -6,38 +6,36 @@ import {
 	useCallback,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import {
-	Plus,
-	PanelLeftClose,
-	PanelLeftOpen,
-	MessagesSquare,
-	SlidersHorizontal,
-} from 'lucide-react';
-import ConversationHistory from '../Sidebar/ConversationHistory';
+import { History, SquarePen } from 'lucide-react';
+import { Button } from '@wordpress/components';
 import { consumePromptFromUrl } from './promptFromUrl';
+import { chatFromUrl, writeChatToUrl } from './chatAddress';
 import MessageList from './MessageList';
 import Composer from './Composer';
-import QuickActions from '../RightPanel/QuickActions';
-import ModelSelector from '../RightPanel/ModelSelector';
 import ReviewDrawer from './ReviewDrawer';
 import apiFetch from '@wordpress/api-fetch';
-import { LAUNCH_ACTIONS } from './actions';
-import { buildLaunchSuggestions } from './chatStarters';
+import ChatOff from '../../home/ChatOff';
+import CreditsBadge from '../../home/CreditsBadge';
+import HistoryModal from '../../home/HistoryModal';
+import HomeLaunch from '../../home/HomeLaunch';
+import ServiceNotices from '../../home/ServiceNotices';
+import { buildStarters } from '../../home/starters';
+import { voiceLine } from '../../home/voiceLine';
 import {
 	toAppliedPlanMessage,
 	toAssistantMessage,
 	toErrorMessage,
 	toUserMessage,
 } from './turnResult';
-import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
-import { useContentGaps } from '../../../shared/contentGaps';
+import {
+	getContentGapsState,
+	useContentGaps,
+} from '../../../shared/contentGaps';
 import { getErrorMessage } from '../../../shared/errors';
 import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
-import LowCreditsHint from '../../../shared/LowCreditsHint';
-import PageHeader from '../../../shared/PageHeader';
 import Screen from '../../../shared/Screen';
 import {
 	shouldStream,
@@ -56,9 +54,6 @@ const LOST_GAVE_UP = __(
 	'plume'
 );
 const BUSY_ELSEWHERE = __( 'Plume is still working in another chat', 'plume' );
-
-export const STORAGE_KEY_PROVIDER = 'plume-selected-provider';
-export const STORAGE_KEY_MODEL = 'plume-selected-model';
 
 // Site registration completing async (scheduled on the failed request's `shutdown`) usually
 // finishes within a couple of seconds — one silent retry avoids surfacing a raw error for it.
@@ -87,29 +82,25 @@ const NOT_RETRYABLE_CODES = new Set( [
 const LOST_POLLS = 3;
 const LOST_POLL_DELAY_MS = 5000;
 
-const LAUNCH_SUGGESTIONS = [
-	{
-		...LAUNCH_ACTIONS[ 0 ],
-		label: __( 'Summarise this post', 'plume' ),
-	},
-	{
-		...LAUNCH_ACTIONS[ 1 ],
-		label: __( 'Improve readability', 'plume' ),
-	},
-	{ ...LAUNCH_ACTIONS[ 2 ], label: __( 'Write a post', 'plume' ) },
-];
-
 /**
- * Root chat application: conversation list, message thread, and composer.
- *
- * Manages the full chat session including conversation CRUD, provider/model
- * selection, and the context-post attachment flow.
+ * The chat screen: the home until there is a chat, then the chat.
  *
  * @return {ReactElement}
  */
 export default function ChatApp() {
-	// Text from the home screen's ask box: it fills the composer and is never sent.
-	const [ initialPrompt ] = useState( consumePromptFromUrl );
+	return window.plumeData?.chatEnabled === false ? <ChatOff /> : <Chat />;
+}
+
+/**
+ * Manages the chat session: past chats, the message thread, sending, and the
+ * post attached as context. The provider and model are the ones set in Settings.
+ *
+ * @return {ReactElement}
+ */
+function Chat() {
+	// Text handed over in the address: it fills the box and is never sent.
+	const [ initialPrompt, setInitialPrompt ] =
+		useState( consumePromptFromUrl );
 	const [ conversations, setConversations ] = useState( [] );
 	const [ activeConvId, setActiveConvId ] = useState( null );
 	const [ messages, setMessages ] = useState( [] );
@@ -126,23 +117,23 @@ export default function ChatApp() {
 	// Which conversation's messages are on screen, and which one failed to load.
 	const [ loadedConvId, setLoadedConvId ] = useState( null );
 	const [ loadErrorId, setLoadErrorId ] = useState( null );
-	const [ selectedProvider, setSelectedProvider ] = useState( '' );
-	const [ selectedModel, setSelectedModel ] = useState( '' );
-	const [ providers, setProviders ] = useState( [] );
-	const [ isSidebarCollapsed, setIsSidebarCollapsed ] = useState(
-		() => storageGet( 'plume-sidebar-collapsed' ) === '1'
-	);
-	// On a phone both side panels are drawers over the conversation; this holds
-	// the open one: 'conversations', 'tools' or null.
+	const {
+		defaultProvider: provider = '',
+		chatModel: model = '',
+		connection = {},
+		links = {},
+		isPaid = false,
+		settingsUrl = '',
+		voice,
+	} = window.plumeData ?? {};
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
-	const [ openDrawer, setOpenDrawer ] = useState( null );
-	const drawerToggleRef = useRef( null );
-	const sidebarRef = useRef( null );
-	const toolsRef = useRef( null );
-	const mainRef = useRef( null );
+	const [ historyOpen, setHistoryOpen ] = useState( false );
+	// Credits left of the month's allowance; null when chat spends none.
+	const [ credits, setCredits ] = useState(
+		() => window.plumeData?.credits ?? null
+	);
 	const [ attachedPost, setAttachedPost ] = useState( null );
-	// Shares one cached request with the dashboard; an error just leaves the
-	// generic chips in place, so status and error are not needed here.
+	// An error just leaves the plain starters in place.
 	const { data: gapsData } = useContentGaps();
 	const gapFirstPost = gapsData?.gaps?.seo_fields?.firstPost;
 	// Same gate as the chat next-step links: no SEO flow URL means the SEO
@@ -152,15 +143,15 @@ export default function ChatApp() {
 			postType: gapFirstPost?.type,
 		} )
 	);
-	const launchSuggestions = useMemo(
-		() =>
-			buildLaunchSuggestions( LAUNCH_SUGGESTIONS, gapsData, {
-				seoEnabled,
-				hasAttachedPost: !! attachedPost,
-			} ),
-		[ gapsData, seoEnabled, attachedPost ]
+	const starters = useMemo(
+		() => buildStarters( gapsData, { seoEnabled } ),
+		[ gapsData, seoEnabled ]
 	);
-	const [ pendingQuickAction, setPendingQuickAction ] = useState( null );
+	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
+	// Words a starter put in the box, and the ones waiting for a post first.
+	const [ fill, setFill ] = useState( null );
+	const [ pendingFill, setPendingFill ] = useState( null );
+	const fillCountRef = useRef( 0 );
 	const [ forcePickerOpen, setForcePickerOpen ] = useState( false );
 	const [ deletingIds, setDeletingIds ] = useState( new Set() );
 	const [ deleteErrors, setDeleteErrors ] = useState( {} );
@@ -168,8 +159,6 @@ export default function ChatApp() {
 	// A pending plan of SEO details restored from the server after a reload;
 	// plans for a post, new or changed, go to the review drawer instead.
 	const [ restoredPlan, setRestoredPlan ] = useState( null );
-	const [ modelJustSaved, setModelJustSaved ] = useState( false );
-	const savedFlashTimeoutRef = useRef( null );
 	const skipLoadRef = useRef( false );
 	// Tracks which conversation IDs have already had a title PATCH dispatched,
 	// preventing a second send if the user types quickly before state settles.
@@ -193,92 +182,49 @@ export default function ChatApp() {
 
 	useEffect( () => {
 		loadConversations();
-		loadProviders();
-		// Restore the last-open conversation so a page reload returns the user to
-		// where they were — and lets the [activeConvId] effect below re-open the
-		// review drawer from the server-side pending plan.
-		const savedConv = storageGet( 'plume-active-conv' );
-		if ( savedConv ) {
-			openConversation( Number( savedConv ) );
+		// The address names the chat to return to; the effect on activeConvId
+		// then reads it and any review that waits.
+		const named = chatFromUrl();
+		if ( named ) {
+			openConversation( named );
+		} else {
+			writeChatToUrl( null );
 		}
 	}, [] );
-
-	// Persist the active conversation for reload restoration.
-	useEffect( () => {
-		storageSet(
-			'plume-active-conv',
-			activeConvId ? String( activeConvId ) : ''
-		);
-	}, [ activeConvId ] );
-
-	useEffect( () => {
-		return () => clearTimeout( savedFlashTimeoutRef.current );
-	}, [] );
-
-	// Drawers exist only in the phone layout; leaving it (rotation, resize)
-	// closes whichever was open.
-	useEffect( () => {
-		if ( ! isPhone ) {
-			setOpenDrawer( null );
-		}
-	}, [ isPhone ] );
-
-	// While a drawer is open: move focus into it, make the conversation behind
-	// it inert (so Tab cannot leave the drawer and screen readers skip what is
-	// covered), and close it on Escape. On close, focus returns to the button
-	// that opened it. The drawers stay mounted for the desktop layout, which is
-	// why this uses `inert` rather than a focus trap that acts on mount.
-	useEffect( () => {
-		if ( ! openDrawer ) {
-			return;
-		}
-		const panel =
-			openDrawer === 'conversations'
-				? sidebarRef.current
-				: toolsRef.current;
-		const main = mainRef.current;
-		const opener = drawerToggleRef.current;
-
-		main?.setAttribute( 'inert', '' );
-		panel
-			?.querySelector(
-				'button:not([disabled]), [href], select, input, textarea'
-			)
-			?.focus();
-
-		function onKeyDown( event ) {
-			if ( event.key === 'Escape' ) {
-				setOpenDrawer( null );
-			}
-		}
-		document.addEventListener( 'keydown', onKeyDown );
-
-		return () => {
-			document.removeEventListener( 'keydown', onKeyDown );
-			main?.removeAttribute( 'inert' );
-			opener?.focus();
-		};
-	}, [ openDrawer ] );
-
-	function toggleDrawer( name, event ) {
-		drawerToggleRef.current = event.currentTarget;
-		setOpenDrawer( ( current ) => ( current === name ? null : name ) );
-	}
 
 	function openConversation( convId ) {
 		activeConvRef.current = convId;
 		openCountRef.current++;
 		setActiveConvId( convId );
+		writeChatToUrl( convId );
+	}
+
+	// What was put in the box belongs to the view it was put in.
+	function clearBox() {
+		setInitialPrompt( '' );
+		setFill( null );
+		setPendingFill( null );
+		setForcePickerOpen( false );
 	}
 
 	function selectConversation( convId ) {
-		setOpenDrawer( null );
+		setHistoryOpen( false );
 		if ( convId === activeConvRef.current ) {
 			return;
 		}
 		// The previous chat's messages must not stay under this one's name.
 		setMessages( [] );
+		clearBox();
 		openConversation( convId );
+	}
+
+	// A new chat is created by its first message, so this only goes home.
+	function goHome() {
+		clearBox();
+		setAttachedPost( null );
+		setMessages( [] );
+		setStreamNote( null );
+		openConversation( null );
 	}
 
 	useEffect( () => {
@@ -329,37 +275,6 @@ export default function ChatApp() {
 		}
 	}
 
-	async function loadProviders() {
-		try {
-			const data = await apiFetch( { path: '/plume/v1/providers' } );
-			setProviders( data );
-			if ( data.length === 0 ) {
-				return;
-			}
-
-			// Prefer the last provider/model the user picked in this browser over the
-			// plugin's configured default, but only if that provider still exists and
-			// (for the model) is still offered by it — a stale/removed id falls back
-			// to the provider's own default rather than being sent as-is.
-			const storedProvider = storageGet( STORAGE_KEY_PROVIDER );
-			const storedMatch = data.find( ( p ) => p.slug === storedProvider );
-			if ( storedMatch ) {
-				setSelectedProvider( storedMatch.slug );
-				const storedModel = storageGet( STORAGE_KEY_MODEL );
-				if ( storedModel && storedMatch.models?.[ storedModel ] ) {
-					setSelectedModel( storedModel );
-				}
-				return;
-			}
-
-			const storedDefault = window.plumeData?.defaultProvider;
-			const match = data.find( ( p ) => p.slug === storedDefault );
-			setSelectedProvider( ( match ?? data[ 0 ] ).slug );
-		} catch {
-			// Provider list is best-effort — don't crash if unavailable.
-		}
-	}
-
 	async function loadMessages( convId ) {
 		setLoadErrorId( null );
 		try {
@@ -370,24 +285,16 @@ export default function ChatApp() {
 				setMessages( data );
 				setLoadedConvId( convId );
 			}
-		} catch {
-			if ( activeConvRef.current === convId ) {
+		} catch ( e ) {
+			if ( activeConvRef.current !== convId ) {
+				return;
+			}
+			if ( isMissingChat( e ) ) {
+				removeConversationFromState( convId );
+			} else {
 				setLoadErrorId( convId );
 			}
 		}
-	}
-
-	async function newConversation() {
-		setOpenDrawer( null );
-		const conv = await apiFetch( {
-			path: '/plume/v1/conversations',
-			method: 'POST',
-			data: { title: NEW_CONVERSATION_TITLE },
-		} );
-		setConversations( ( prev ) => [ conv, ...prev ] );
-		setMessages( [] );
-		setLoadedConvId( conv.id );
-		openConversation( conv.id );
 	}
 
 	function removeConversationFromState( convId ) {
@@ -486,8 +393,8 @@ export default function ChatApp() {
 		const path = `/plume/v1/conversations/${ convId }/messages`;
 		const data = {
 			content,
-			provider: selectedProvider,
-			model: selectedModel || savedChatModel( selectedProvider ),
+			provider,
+			model,
 			context_post_id: contextPostId ?? attachedPost?.id ?? 0,
 			surface: SURFACE_ADMIN_CHAT,
 		};
@@ -553,8 +460,9 @@ export default function ChatApp() {
 		// Stored rows before this send, for finding the reply after a lost
 		// connection when the run id never arrived. Error bubbles are not stored.
 		const storedBefore = messages.filter( ( m ) => ! m.isError ).length;
+		clearBox();
 		setMessages( ( prev ) => [ ...prev, toUserMessage( content ) ] );
-		setRunning( { convId } );
+		setRunning( { convId, opened: startedAt } );
 		setStreamNote( null );
 		setAnnouncement( null );
 		pollTokenRef.current++;
@@ -573,7 +481,7 @@ export default function ChatApp() {
 				const stillHere = openCountRef.current === startedAt;
 				convId = conv.id; // capture new ID — do NOT use activeConvId (stale closure)
 				inlineCreated = true;
-				setRunning( { convId } );
+				setRunning( { convId, opened: startedAt } );
 				if ( stillHere ) {
 					skipLoadRef.current = true;
 					setLoadedConvId( conv.id );
@@ -631,6 +539,7 @@ export default function ChatApp() {
 			if ( isOutOfCreditsError( err ) ) {
 				// The out-of-credits notice replaces the quieter hint.
 				clearCreditStatus();
+				setCredits( ( now ) => now && { ...now, left: 0 } );
 			}
 			if ( ! isOpen() ) {
 				return;
@@ -692,6 +601,13 @@ export default function ChatApp() {
 	 */
 	function finishTurn( body, convId ) {
 		updateCreditStatus( body );
+		const spent = Number( body.credits ) || 0;
+		if ( spent > 0 ) {
+			setCredits(
+				( now ) =>
+					now && { ...now, left: Math.max( 0, now.left - spent ) }
+			);
+		}
 		if ( activeConvRef.current !== convId ) {
 			return;
 		}
@@ -800,13 +716,18 @@ export default function ChatApp() {
 		() => withRestoredPlan( messages, restoredPlan ),
 		[ messages, restoredPlan ]
 	);
-	// The send in progress is shown only in its own chat.
-	const isLoading = !! running && running.convId === activeConvId;
+	// The send in progress is shown only in its own chat. One that is still
+	// creating its chat belongs to the home it was sent from.
+	const isLoading =
+		!! running &&
+		( running.convId
+			? running.convId === activeConvId
+			: running.opened === openCountRef.current );
 	const busyElsewhere = !! running && ! isLoading;
 	const isRunning = isLoading && run.phase !== 'idle';
 	const note = streamNote?.convId === activeConvId ? streamNote : null;
 	const loadFailed = !! loadErrorId && loadErrorId === activeConvId;
-	// An existing chat shows the start view only once it has been read and is empty.
+	// An existing chat shows the home only once it has been read and is empty.
 	const showLaunch =
 		messages.length === 0 &&
 		! isLoading &&
@@ -818,321 +739,196 @@ export default function ChatApp() {
 	) : null;
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
+	const outOfCredits = !! credits && credits.left <= 0;
+	const cannotSend =
+		busyElsewhere || outOfCredits || Boolean( connection.problem );
+
+	function fillBox( text ) {
+		fillCountRef.current++;
+		setFill( { text, id: fillCountRef.current } );
+	}
 
 	function handleAttach( post ) {
 		setAttachedPost( post );
 		setForcePickerOpen( false );
-		if ( pendingQuickAction ) {
-			const toSend = pendingQuickAction;
-			setPendingQuickAction( null );
-			sendMessage( toSend, post.id );
+		if ( pendingFill ) {
+			fillBox( pendingFill );
+			setPendingFill( null );
 		}
 	}
 
-	function guardedQuickAction( prompt ) {
-		setPendingQuickAction( prompt );
-		setForcePickerOpen( true );
-	}
-
-	// Called by suggestion chips (prompt, requiresPost, post). A chip that
-	// carries its own post attaches it and sends in one step.
-	function handleQuickAction( prompt, requiresPost = false, post = null ) {
-		if ( post ) {
-			setAttachedPost( post );
-			sendMessage( prompt, post.id );
+	// A starter fills the box and never sends. One that is about a post asks
+	// for the post first.
+	function chooseStarter( row ) {
+		if ( row.post ) {
+			setAttachedPost( row.post );
+		} else if ( row.needsPost && ! attachedPost ) {
+			setPendingFill( row.text );
+			setForcePickerOpen( true );
 			return;
 		}
-		if ( requiresPost && ! attachedPost ) {
-			guardedQuickAction( prompt );
-			return;
-		}
-		sendMessage( prompt );
-	}
-
-	// Called by QuickActions when a post-required action fires but no post is attached.
-	function requestPostAttach( prompt ) {
-		guardedQuickAction( prompt );
+		fillBox( row.text );
 	}
 
 	function handlePickerClose() {
 		setForcePickerOpen( false );
-		setPendingQuickAction( null );
+		setPendingFill( null );
 	}
 
-	// Briefly flashes a "Saved" hint next to the model selector so a persisted
-	// choice (silent localStorage write) has some visible confirmation.
-	function flashModelSaved() {
-		setModelJustSaved( true );
-		clearTimeout( savedFlashTimeoutRef.current );
-		savedFlashTimeoutRef.current = setTimeout(
-			() => setModelJustSaved( false ),
-			1500
+	const composerProps = {
+		onSend: sendMessage,
+		isLoading,
+		disabled: cannotSend,
+		attachedPost,
+		onAttach: handleAttach,
+		onDetach: () => setAttachedPost( null ),
+		forcePickerOpen,
+		onPickerClose: handlePickerClose,
+		fill,
+		hasNoPosts,
+	};
+	const notices = (
+		<>
+			{ busyNote }
+			<ServiceNotices
+				connection={ connection }
+				// A failed send already shows the notice in the thread.
+				outOfCredits={
+					outOfCredits && ! messages.some( ( m ) => m.outOfCredits )
+				}
+				creditStatus={ creditStatus }
+			/>
+		</>
+	);
+	const voiceText = voiceLine( voice );
+
+	const header = (
+		<header className="plume-home-header">
+			{ /* Product name, deliberately not translated. */ }
+			<h1 className="plume-home-header__title">Plume</h1>
+			<div className="plume-home-header__actions">
+				<CreditsBadge
+					credits={ credits }
+					isPaid={ isPaid }
+					usageUrl={ links.usage }
+					compact={ isPhone }
+				/>
+				<Button
+					className="plume-home-action"
+					onClick={ () => setHistoryOpen( true ) }
+					label={ __( 'History', 'plume' ) }
+					aria-haspopup="dialog"
+				>
+					{ isPhone ? (
+						<History size={ 20 } strokeWidth={ 1.5 } />
+					) : (
+						__( 'History', 'plume' )
+					) }
+				</Button>
+				<Button
+					className="plume-home-action"
+					onClick={ goHome }
+					label={ __( 'New chat', 'plume' ) }
+				>
+					{ isPhone ? (
+						<SquarePen size={ 20 } strokeWidth={ 1.5 } />
+					) : (
+						__( 'New chat', 'plume' )
+					) }
+				</Button>
+			</div>
+		</header>
+	);
+
+	let view = null;
+	if ( loadFailed ) {
+		view = (
+			<div className="plume-load-error" role="alert">
+				<p>
+					{ __( 'This conversation could not be loaded.', 'plume' ) }
+				</p>
+				<Button
+					variant="primary"
+					onClick={ () => {
+						loadMessages( activeConvId );
+						loadPendingPlan( activeConvId );
+					} }
+				>
+					{ __( 'Try again', 'plume' ) }
+				</Button>
+			</div>
+		);
+	} else if ( showLaunch ) {
+		view = (
+			<HomeLaunch
+				askBox={
+					<>
+						{ notices }
+						<Composer
+							{ ...composerProps }
+							initialValue={ initialPrompt }
+							// Keeps a phone's keyboard off the home until asked.
+							focusOnMount={ Boolean( initialPrompt ) }
+							placeholder={ __(
+								'Describe a task, for example: refresh my post about caring for linen',
+								'plume'
+							) }
+						/>
+					</>
+				}
+				lists={ starters }
+				startOpen={ hasNoPosts }
+				onStarter={ chooseStarter }
+				conversations={ conversations }
+				onOpenChat={ selectConversation }
+				onShowHistory={ () => setHistoryOpen( true ) }
+				links={ links }
+				showOwnKeyLine={ connection.usesPlume && connection.hasOwnKey }
+				settingsUrl={ settingsUrl }
+			/>
+		);
+	} else {
+		view = (
+			<div className="plume-chat__thread">
+				{ voiceText && (
+					<p className="plume-chat__voice">{ voiceText }</p>
+				) }
+				<MessageList
+					messages={ shownMessages }
+					isLoading={ isLoading }
+					stepLabel={ isRunning ? stepLabel : null }
+					streamingText={ isRunning ? run.text : '' }
+					steps={ isRunning ? run.steps : [] }
+					announcement={ announcement }
+					streamNote={ note }
+					onRetry={ retryMessage }
+					onPlanDismiss={ handlePlanDismiss }
+				/>
+				{ notices }
+				<Composer
+					{ ...composerProps }
+					isRunning={ isRunning }
+					onStop={ handleStop }
+				/>
+			</div>
 		);
 	}
 
-	// The choice is stored here, in the handlers, and not from an effect on the
-	// state. An effect would run on mount with the empty initial state and wipe a
-	// saved choice before loadProviders() reads it, and would also erase a saved
-	// model the provider does not offer for now. Only the user changes what is stored.
-	function handleProviderChange( provider ) {
-		setSelectedProvider( provider );
-		storageSet( STORAGE_KEY_PROVIDER, provider );
-		flashModelSaved();
-	}
-
-	function handleModelChange( model ) {
-		setSelectedModel( model );
-		storageSet( STORAGE_KEY_MODEL, model );
-		flashModelSaved();
-	}
-
-	// The stored collapse state is a desktop preference; on a phone the list is
-	// a drawer and always shows in full.
-	const isCollapsed = isSidebarCollapsed && ! isPhone;
-	const shellClasses = [
-		'plume-shell',
-		isCollapsed && 'plume-shell--sidebar-collapsed',
-		openDrawer === 'conversations' && 'plume-shell--show-conversations',
-		openDrawer === 'tools' && 'plume-shell--show-tools',
-	]
-		.filter( Boolean )
-		.join( ' ' );
-
-	const toggleLabel = isSidebarCollapsed
-		? __( 'Expand sidebar', 'plume' )
-		: __( 'Collapse sidebar', 'plume' );
-
 	return (
-		<Screen
-			layout="app"
-			header={
-				<PageHeader
-					compact
-					title={ __( 'Chat', 'plume' ) }
-					description={ __(
-						'Plan, draft and revise posts with AI.',
-						'plume'
-					) }
-				/>
-			}
-		>
-			<div className={ shellClasses }>
-				<aside
-					className="plume-sidebar"
-					id="plume-conversations"
-					ref={ sidebarRef }
-					aria-label={ __( 'Conversations', 'plume' ) }
-				>
-					<div className="plume-sidebar__header">
-						{ ! isCollapsed && (
-							<span className="plume-sidebar__title">
-								{ __( 'Conversations', 'plume' ) }
-							</span>
-						) }
-						{ ! isCollapsed && (
-							<button
-								className="plume-btn plume-btn--ghost plume-btn--icon"
-								onClick={ newConversation }
-								title={ NEW_CONVERSATION_TITLE }
-								aria-label={ NEW_CONVERSATION_TITLE }
-								type="button"
-							>
-								<Plus size={ 14 } strokeWidth={ 1.5 } />
-							</button>
-						) }
-						<button
-							className="plume-btn plume-btn--ghost plume-btn--icon plume-sidebar__toggle"
-							onClick={ () =>
-								setIsSidebarCollapsed( ( prev ) => {
-									const next = ! prev;
-									storageSet(
-										'plume-sidebar-collapsed',
-										next ? '1' : '0'
-									);
-									return next;
-								} )
-							}
-							title={ toggleLabel }
-							aria-label={ toggleLabel }
-							aria-expanded={ ! isSidebarCollapsed }
-							type="button"
-						>
-							{ isSidebarCollapsed ? (
-								<PanelLeftOpen
-									size={ 14 }
-									strokeWidth={ 1.5 }
-								/>
-							) : (
-								<PanelLeftClose
-									size={ 14 }
-									strokeWidth={ 1.5 }
-								/>
-							) }
-						</button>
-					</div>
-					<ConversationHistory
+		<Screen layout="app" className="plume-chat-screen" header={ header }>
+			{ /* Anchor for the review drawer. */ }
+			<div className="plume-chat">
+				{ view }
+
+				{ historyOpen && (
+					<HistoryModal
 						conversations={ conversations }
 						activeId={ activeConvId }
 						onSelect={ selectConversation }
 						onDelete={ deleteConversation }
 						deletingIds={ deletingIds }
 						deleteErrors={ deleteErrors }
-					/>
-				</aside>
-
-				<main className="plume-main" ref={ mainRef }>
-					{ isPhone && (
-						<div className="plume-mobile-bar">
-							<button
-								type="button"
-								className="plume-btn plume-btn--ghost plume-btn--icon"
-								aria-label={ __( 'Conversations', 'plume' ) }
-								aria-controls="plume-conversations"
-								aria-expanded={ openDrawer === 'conversations' }
-								onClick={ ( e ) =>
-									toggleDrawer( 'conversations', e )
-								}
-							>
-								<MessagesSquare
-									size={ 18 }
-									strokeWidth={ 1.5 }
-								/>
-							</button>
-							<span className="plume-mobile-bar__title">
-								{ conversations.find(
-									( c ) => c.id === activeConvId
-								)?.title || NEW_CONVERSATION_TITLE }
-							</span>
-							<button
-								type="button"
-								className="plume-btn plume-btn--ghost plume-btn--icon"
-								aria-label={ __(
-									'Model and quick actions',
-									'plume'
-								) }
-								aria-controls="plume-tools"
-								aria-expanded={ openDrawer === 'tools' }
-								onClick={ ( e ) => toggleDrawer( 'tools', e ) }
-							>
-								<SlidersHorizontal
-									size={ 18 }
-									strokeWidth={ 1.5 }
-								/>
-							</button>
-						</div>
-					) }
-					{ loadFailed && (
-						<div className="plume-load-error" role="alert">
-							<p>
-								{ __(
-									'This conversation could not be loaded.',
-									'plume'
-								) }
-							</p>
-							<button
-								type="button"
-								className="plume-btn plume-btn--primary"
-								onClick={ () => {
-									loadMessages( activeConvId );
-									loadPendingPlan( activeConvId );
-								} }
-							>
-								{ __( 'Try again', 'plume' ) }
-							</button>
-						</div>
-					) }
-					{ ! loadFailed && showLaunch && (
-						<CenteredLaunch
-							suggestions={ launchSuggestions }
-							onSend={ handleQuickAction }
-							isLoading={ isLoading }
-							disabled={ busyElsewhere }
-							attachedPost={ attachedPost }
-							onAttach={ handleAttach }
-							onDetach={ () => setAttachedPost( null ) }
-							forcePickerOpen={ forcePickerOpen }
-							onPickerClose={ handlePickerClose }
-							initialPrompt={ initialPrompt }
-							hint={
-								<>
-									{ busyNote }
-									<LowCreditsHint
-										status={ creditStatus }
-										screen="chat"
-									/>
-								</>
-							}
-						/>
-					) }
-					{ ! loadFailed && ! showLaunch && (
-						<>
-							<MessageList
-								messages={ shownMessages }
-								isLoading={ isLoading }
-								stepLabel={ isRunning ? stepLabel : null }
-								streamingText={ isRunning ? run.text : '' }
-								steps={ isRunning ? run.steps : [] }
-								announcement={ announcement }
-								streamNote={ note }
-								onRetry={ retryMessage }
-								onPlanDismiss={ handlePlanDismiss }
-							/>
-							{ busyNote }
-							<LowCreditsHint
-								status={ creditStatus }
-								screen="chat"
-							/>
-							<Composer
-								onSend={ sendMessage }
-								disabled={ busyElsewhere }
-								isLoading={ isLoading }
-								isRunning={ isRunning }
-								onStop={ handleStop }
-								attachedPost={ attachedPost }
-								onAttach={ handleAttach }
-								onDetach={ () => setAttachedPost( null ) }
-								forcePickerOpen={ forcePickerOpen }
-								onPickerClose={ handlePickerClose }
-							/>
-						</>
-					) }
-				</main>
-
-				<aside
-					className="plume-right-panel"
-					id="plume-tools"
-					ref={ toolsRef }
-					aria-label={ __( 'Model and quick actions', 'plume' ) }
-				>
-					<ModelSelector
-						providers={ providers }
-						selectedProvider={ selectedProvider }
-						selectedModel={ selectedModel }
-						onProviderChange={ handleProviderChange }
-						onModelChange={ handleModelChange }
-						justSaved={ modelJustSaved }
-					/>
-					<QuickActions
-						onAction={ ( prompt ) => {
-							setOpenDrawer( null );
-							sendMessage( prompt );
-						} }
-						attachedPost={ attachedPost }
-						onRequestAttach={ ( prompt ) => {
-							// The post picker opens in the composer, behind the drawer.
-							setOpenDrawer( null );
-							requestPostAttach( prompt );
-						} }
-					/>
-				</aside>
-
-				{ openDrawer && (
-					// Tapping the dimmed conversation closes the drawer; keyboard users
-					// have Escape, so the backdrop itself is not focusable.
-					// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-					<div
-						className="plume-drawer-backdrop"
-						onClick={ () => setOpenDrawer( null ) }
+						onClose={ () => setHistoryOpen( false ) }
 					/>
 				) }
 
@@ -1143,8 +939,8 @@ export default function ChatApp() {
 						key={ drawerPlan.id }
 						plan={ drawerPlan }
 						convId={ activeConvId }
-						selectedProvider={ selectedProvider }
-						selectedModel={ selectedModel }
+						selectedProvider={ provider }
+						selectedModel={ model }
 						onApply={ ( applied ) => {
 							setDrawerPlan( null );
 							setMessages( ( prev ) => [
@@ -1162,14 +958,24 @@ export default function ChatApp() {
 }
 
 /**
- * The model chosen in Settings for chat, when it belongs to the provider asked.
+ * Whether a chat that could not be read is gone or not the person's own.
  *
- * @param {string} provider Provider the message is sent to; '' for the default.
- * @return {string} Model id, or '' for the provider's default.
+ * The messages route answers that with a message and no error code; WordPress
+ * and network errors always carry a code.
+ *
+ * @param {Object} error apiFetch rejection.
+ * @return {boolean} True when there is no chat to show.
  */
-function savedChatModel( provider ) {
-	const { chatModel = '', defaultProvider = '' } = window.plumeData ?? {};
-	return ! provider || provider === defaultProvider ? chatModel : '';
+function isMissingChat( error ) {
+	if ( error?.data?.status === 404 ) {
+		return true;
+	}
+	return (
+		!! error &&
+		! ( error instanceof Error ) &&
+		! error.code &&
+		typeof error.message === 'string'
+	);
 }
 
 /**
@@ -1209,82 +1015,4 @@ function withRestoredPlan( messages, plan ) {
 		}
 	}
 	return messages;
-}
-
-/**
- * Centred launch view shown before any message has been sent.
- *
- * Vertically centres a heading, three suggestion chips, and the full composer
- * in the main column. Clicking a chip auto-submits that prompt.
- *
- * @param {Object}      props
- * @param {Array}       props.suggestions      Array of {label, prompt, requiresPost, post?} objects.
- * @param {Function}    props.onSend           Forwarded to chip clicks: called with (prompt, requiresPost, post).
- * @param {boolean}     props.isLoading        Forwarded to Composer.
- * @param {boolean}     [props.disabled]       Another chat is running: nothing can be sent.
- * @param {Object|null} props.attachedPost     Forwarded to Composer.
- * @param {Function}    props.onAttach         Forwarded to Composer.
- * @param {Function}    props.onDetach         Forwarded to Composer.
- * @param {boolean}     props.forcePickerOpen  Forwarded to Composer to open the context picker externally.
- * @param {Function}    props.onPickerClose    Forwarded to Composer; called when the picker is dismissed.
- * @param {string}      [props.initialPrompt]  Text to put in the composer, from the home screen's ask box.
- * @param {ReactNode}   [props.hint]           Shown directly above the composer (the low-credits hint).
- * @return {ReactElement}
- */
-function CenteredLaunch( {
-	suggestions,
-	onSend,
-	isLoading,
-	disabled = false,
-	attachedPost,
-	onAttach,
-	onDetach,
-	forcePickerOpen,
-	onPickerClose,
-	initialPrompt = '',
-	hint = null,
-} ) {
-	return (
-		<div className="plume-launch">
-			<div className="plume-launch__inner">
-				<p className="plume-launch__title">
-					{ __( 'How can I help you today?', 'plume' ) }
-				</p>
-				<div className="plume-launch__suggestions">
-					{ suggestions.map( ( s ) => (
-						<button
-							key={ s.id }
-							className={
-								s.post
-									? 'plume-suggestion-chip plume-suggestion-chip--gap'
-									: 'plume-suggestion-chip'
-							}
-							type="button"
-							// The gap chip truncates long titles, so keep the full label reachable.
-							title={ s.post ? s.label : null }
-							disabled={ disabled }
-							onClick={ () =>
-								onSend( s.prompt, s.requiresPost, s.post )
-							}
-						>
-							{ s.label }
-						</button>
-					) ) }
-				</div>
-				{ hint }
-				<Composer
-					onSend={ onSend }
-					disabled={ disabled }
-					isLoading={ isLoading }
-					attachedPost={ attachedPost }
-					onAttach={ onAttach }
-					onDetach={ onDetach }
-					forcePickerOpen={ forcePickerOpen }
-					onPickerClose={ onPickerClose }
-					initialValue={ initialPrompt }
-					borderless
-				/>
-			</div>
-		</div>
-	);
 }

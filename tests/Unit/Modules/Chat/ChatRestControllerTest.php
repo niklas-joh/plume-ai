@@ -3705,7 +3705,7 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( 422, $response->get_status() );
         $this->assertSame( 'provider_key_missing', $response->data['code'] );
         $this->assertSame(
-            'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose a different model.',
+            'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose another model or provider there.',
             $response->data['message']
         );
     }

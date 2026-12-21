@@ -288,7 +288,7 @@ class ProviderFactoryTest extends TestCase {
         } catch ( ProviderException $e ) {
             $this->assertSame( 'provider_key_missing', $e->get_error_code() );
             $this->assertSame(
-                'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose a different model.',
+                'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose another model or provider there.',
                 $e->getMessage()
             );
         }

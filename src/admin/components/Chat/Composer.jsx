@@ -1,22 +1,15 @@
 import { useState, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import {
-	CornerDownLeft,
-	Loader2,
-	Paperclip,
-	FileText,
-	Square,
-	X,
-} from 'lucide-react';
+import { ArrowUp, Loader2, Plus, FileText, Square, X } from 'lucide-react';
 import ContextPicker from './ContextPicker';
 
 /**
  * Message composer with optional post-context attachment.
  *
  * Submits on Enter (without Shift) or Send button click. Shows a ContextPicker
- * popover when the attach button is clicked, and renders an attachment pill
- * while a post is attached.
+ * popover when "Add a post" is pressed, and renders an attachment pill while a
+ * post is attached.
  *
  * The box takes focus when it appears and keeps it after sending, so a
  * conversation never needs a click back into the field. It stays editable
@@ -37,11 +30,17 @@ import ContextPicker from './ContextPicker';
  * @param {Object|null}   props.attachedPost     Currently attached post object (`{ id, title, edit_link }`) or null.
  * @param {Function}      props.onAttach         Called with the selected post object when context is chosen.
  * @param {Function}      props.onDetach         Called when the attachment pill dismiss button is clicked.
- * @param {boolean}       [props.borderless]     When true, removes the top border (used in the centred launch view).
  * @param {boolean}       [props.forcePickerOpen] When flipped to true, opens the context picker immediately.
  * @param {Function}      [props.onPickerClose]  Called when the picker is dismissed (allows parent to reset the force flag).
  * @param {string}        [props.initialValue]   Text the box starts with (read once, on mount).
+ * @param {?Object}       [props.fill]           `{ text, id }`: put `text` in the box. A new `id` fills it again.
+ * @param {boolean}       [props.focusOnMount]   Put the cursor in the box when it appears. Defaults to true.
+ * @param {string}        [props.placeholder]    Hint shown in the empty box.
+ * @param {boolean}       [props.hasNoPosts]     The site has no posts, so the picker says so.
  * @return {ReactElement}
+ *
+ * @example
+ * <Composer onSend={ send } isLoading={ false } attachedPost={ null } onAttach={ setPost } onDetach={ clear } />
  */
 export default function Composer( {
 	onSend,
@@ -52,24 +51,52 @@ export default function Composer( {
 	attachedPost,
 	onAttach,
 	onDetach,
-	borderless,
 	forcePickerOpen,
 	onPickerClose,
 	initialValue = '',
+	fill = null,
+	focusOnMount = true,
+	placeholder = __(
+		'Ask anything, or describe what you want to create…',
+		'plume'
+	),
+	hasNoPosts = false,
 } ) {
 	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
 	const inputRef = useRef( null );
 
 	// Focus on mount rather than with autoFocus: the composer remounts when the
-	// launch view gives way to the conversation, and a ref also lets submit()
-	// put the cursor back after sending.
+	// home gives way to the conversation, and a ref also lets submit() put the
+	// cursor back after sending.
 	useEffect( () => {
+		if ( ! focusOnMount ) {
+			return;
+		}
 		const el = inputRef.current;
 		el?.focus();
-		// Text handed over from the home screen: type on from its end.
+		// Text handed over in the address: type on from its end.
 		el?.setSelectionRange?.( el.value.length, el.value.length );
+		// On mount only: later changes of the prop must not move the cursor.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
+
+	// A starter puts its words in the box. Nothing is sent: the person reads,
+	// finishes and sends.
+	useEffect( () => {
+		if ( ! fill ) {
+			return;
+		}
+		setValue( fill.text );
+		const el = inputRef.current;
+		if ( el ) {
+			el.value = fill.text;
+			el.focus();
+			el.setSelectionRange?.( fill.text.length, fill.text.length );
+		}
+		// A new id, not new words, asks for another fill.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ fill?.id ] );
 
 	// Grow with the text. Resetting to auto first lets the box shrink again when
 	// text is deleted; max-height in CSS caps it and turns on scrolling.
@@ -123,16 +150,14 @@ export default function Composer( {
 	}
 
 	return (
-		<div
-			className={ `plume-composer${
-				borderless ? ' plume-composer--borderless' : ''
-			}` }
-		>
+		<div className="plume-composer">
 			{ showPicker && (
 				<ContextPicker
+					hasNoPosts={ hasNoPosts }
 					onSelect={ ( post ) => {
 						onAttach( post );
 						setShowPicker( false );
+						inputRef.current?.focus();
 					} }
 					onClose={ () => {
 						setShowPicker( false );
@@ -140,90 +165,92 @@ export default function Composer( {
 					} }
 				/>
 			) }
-			{ attachedPost && (
-				<div className="plume-composer__attachment">
-					<span className="plume-composer__attachment-pill">
-						{ attachedPost.edit_link && (
-							<a
-								href={ attachedPost.edit_link }
-								target="_blank"
-								rel="noopener noreferrer"
-								className="plume-composer__attachment-link"
-								aria-label={ sprintf(
-									/* translators: %s: post title. */
-									__(
-										'Edit "%s" (opens in new tab)',
-										'plume'
-									),
-									attachedPost.title
-								) }
-							/>
-						) }
-						<FileText size={ 11 } strokeWidth={ 1.5 } />
-						{ attachedPost.title }
-						<button
-							className="plume-composer__attachment-dismiss"
-							onClick={ onDetach }
-							title={ __( 'Remove context', 'plume' ) }
-							aria-label={ __( 'Remove context', 'plume' ) }
-							type="button"
-						>
-							<X size={ 10 } strokeWidth={ 2 } />
-						</button>
-					</span>
-				</div>
-			) }
-			<div className="plume-composer__row">
+			<div className="plume-composer__box">
+				{ attachedPost && (
+					<div className="plume-composer__attachment">
+						<span className="plume-composer__attachment-pill">
+							{ attachedPost.edit_link && (
+								<a
+									href={ attachedPost.edit_link }
+									target="_blank"
+									rel="noopener noreferrer"
+									className="plume-composer__attachment-link"
+									aria-label={ sprintf(
+										/* translators: %s: post title. */
+										__(
+											'Edit "%s" (opens in new tab)',
+											'plume'
+										),
+										attachedPost.title
+									) }
+								/>
+							) }
+							<FileText size={ 11 } strokeWidth={ 1.5 } />
+							{ attachedPost.title }
+							<button
+								className="plume-composer__attachment-dismiss"
+								onClick={ onDetach }
+								title={ __( 'Remove context', 'plume' ) }
+								aria-label={ __( 'Remove context', 'plume' ) }
+								type="button"
+							>
+								<X size={ 10 } strokeWidth={ 2 } />
+							</button>
+						</span>
+					</div>
+				) }
 				<textarea
 					ref={ inputRef }
 					className="plume-composer__input"
-					placeholder={ __(
-						'Ask anything, or describe what you want to create…',
-						'plume'
-					) }
+					placeholder={ placeholder }
 					aria-label={ __( 'Message', 'plume' ) }
 					value={ value }
-					rows={ 1 }
+					rows={ 2 }
 					onChange={ ( e ) => setValue( e.target.value ) }
 					onKeyDown={ handleKeyDown }
 				/>
-				<button
-					className="plume-btn plume-btn--ghost plume-btn--icon"
-					onClick={ () => setShowPicker( ( prev ) => ! prev ) }
-					title={ __( 'Attach post context', 'plume' ) }
-					aria-label={ __( 'Attach post context', 'plume' ) }
-					type="button"
-				>
-					<Paperclip size={ 14 } strokeWidth={ 1.5 } />
-				</button>
-				{ isRunning ? (
+				<div className="plume-composer__row">
 					<Button
-						variant="secondary"
-						className="plume-btn--icon plume-composer__stop"
-						onClick={ onStop }
-						label={ __( 'Stop generating', 'plume' ) }
+						className="plume-composer__add"
+						onClick={ () => setShowPicker( ( prev ) => ! prev ) }
+						aria-expanded={ showPicker }
 					>
-						<Square size={ 14 } strokeWidth={ 1.5 } />
+						<Plus
+							size={ 16 }
+							strokeWidth={ 1.75 }
+							aria-hidden="true"
+						/>
+						{ __( 'Add a post', 'plume' ) }
 					</Button>
-				) : (
-					<Button
-						variant="primary"
-						className="plume-btn--icon"
-						onClick={ submit }
-						disabled={ ! value.trim() || isLoading || disabled }
-						label={ __( 'Send (Enter)', 'plume' ) }
-					>
-						{ isLoading ? (
-							<Loader2
-								size={ 14 }
-								strokeWidth={ 1.5 }
-								className="plume-spinner"
-							/>
-						) : (
-							<CornerDownLeft size={ 14 } strokeWidth={ 1.5 } />
-						) }
-					</Button>
-				) }
+					{ isRunning ? (
+						<Button
+							variant="secondary"
+							className="plume-composer__send plume-composer__stop"
+							onClick={ onStop }
+							label={ __( 'Stop generating', 'plume' ) }
+						>
+							<Square size={ 14 } strokeWidth={ 1.5 } />
+						</Button>
+					) : (
+						<Button
+							variant="primary"
+							className="plume-composer__send"
+							onClick={ submit }
+							disabled={ ! value.trim() || isLoading || disabled }
+							label={ __( 'Send (Enter)', 'plume' ) }
+						>
+							{ isLoading ? (
+								<Loader2
+									size={ 16 }
+									strokeWidth={ 1.5 }
+									className="plume-spinner"
+								/>
+							) : (
+								<ArrowUp size={ 18 } strokeWidth={ 1.75 } />
+							) }
+						</Button>
+					) }
+				</div>
 			</div>
 		</div>
 	);

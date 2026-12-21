@@ -812,7 +812,7 @@ class ProviderFactory {
 	public function missing_key_message( string $slug ): string {
 		return sprintf(
 			/* translators: %s: AI provider name, e.g. "OpenAI". */
-			__( 'You have not added an API key for %s. Add one under Settings → Providers, or choose a different model.', 'plume' ),
+			__( 'You have not added an API key for %s. Add one under Settings → Providers, or choose another model or provider there.', 'plume' ),
 			$this->label( $slug )
 		);
 	}

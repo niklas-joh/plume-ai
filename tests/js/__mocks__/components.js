@@ -5,8 +5,32 @@ const React = require( 'react' );
 
 module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
-	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className } ) =>
-		React.createElement( 'button', { onClick, disabled, type, style, className }, children ),
+	// `label` names an icon button, as it does in the real component.
+	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className, label, ...rest } ) =>
+		React.createElement(
+			'button',
+			{
+				onClick,
+				disabled,
+				type,
+				style,
+				className,
+				'aria-label': label,
+				...Object.fromEntries( Object.entries( rest ).filter( ( [ key ] ) => key.startsWith( 'aria-' ) ) ),
+			},
+			children
+		),
+	Modal: ( { title, children, onRequestClose, className } ) =>
+		React.createElement(
+			'div',
+			{ role: 'dialog', 'aria-label': title, className },
+			React.createElement( 'button', { 'aria-label': 'Close', onClick: onRequestClose } ),
+			children
+		),
+	NavigableMenu: ( { children, className, 'aria-label': label } ) =>
+		React.createElement( 'div', { role: 'menu', className, 'aria-label': label }, children ),
+	MenuItem: ( { children, onClick, className } ) =>
+		React.createElement( 'button', { role: 'menuitem', onClick, className }, children ),
 	SelectControl: ( { label, help, value, onChange, options = [], disabled, 'aria-describedby': describedBy } ) =>
 		React.createElement(
 			'select',

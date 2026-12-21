@@ -1,0 +1,123 @@
+import { useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import apiFetch from '@wordpress/api-fetch';
+import { Button, Notice } from '@wordpress/components';
+import LowCreditsHint from '../../shared/LowCreditsHint';
+import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
+import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+
+/**
+ * Why Plume's service could not reach this site, with another try for an
+ * administrator.
+ *
+ * @param {Object}   props
+ * @param {string}   props.problem   Stored failure message.
+ * @param {boolean}  props.canChoose Whether the person may connect the site.
+ * @param {Function} props.onReady   Called once the site is connected.
+ * @return {ReactElement} The notice.
+ */
+function Unreachable( { problem, canChoose, onReady } ) {
+	const [ message, setMessage ] = useState( problem );
+	const [ trying, setTrying ] = useState( false );
+
+	const tryAgain = async () => {
+		setTrying( true );
+		let result;
+		try {
+			result = await apiFetch( {
+				path: '/plume/v1/connection',
+				method: 'POST',
+				data: { route: 'managed' },
+			} );
+		} catch {
+			result = { status: 'retry' };
+		}
+
+		if ( 'ready' === result?.status ) {
+			onReady();
+			return;
+		}
+		setMessage(
+			result?.message || __( 'Could not connect just now.', 'plume' )
+		);
+		setTrying( false );
+	};
+
+	return (
+		<Notice status="warning" isDismissible={ false }>
+			{ message }
+			{ canChoose && (
+				<Button
+					variant="link"
+					className="plume-home-notice__action"
+					onClick={ tryAgain }
+					disabled={ trying }
+				>
+					{ __( 'Try again', 'plume' ) }
+				</Button>
+			) }
+		</Notice>
+	);
+}
+
+/**
+ * What stands in the way of sending, or the low-credits hint when nothing does.
+ * Shown directly above the box.
+ *
+ * @param {Object}   props
+ * @param {Object}   [props.connection]   `plumeData.connection`.
+ * @param {boolean}  props.outOfCredits   Show the out-of-credits notice instead of the hint.
+ * @param {?Object}  props.creditStatus   Status for the low-credits hint.
+ * @param {Function} [props.onReady]      Called once a retry connects the site. Reloads by default.
+ * @return {ReactElement|null} The notices.
+ *
+ * @example
+ * <ServiceNotices connection={ window.plumeData.connection } outOfCredits={ false } creditStatus={ null } />
+ */
+export default function ServiceNotices( {
+	connection = {},
+	outOfCredits,
+	creditStatus,
+	onReady = () => window.location.reload(),
+} ) {
+	const {
+		websiteUrl = DEFAULT_WEBSITE_URL,
+		settingsUrl = '',
+		creditStatus: localised,
+	} = window.plumeData ?? {};
+
+	return (
+		<>
+			{ connection.problem && (
+				<Unreachable
+					problem={ connection.problem }
+					canChoose={ connection.canChoose }
+					onReady={ onReady }
+				/>
+			) }
+			{ connection.usesPlume && connection.regionBlocked && (
+				<Notice status="warning" isDismissible={ false }>
+					{ connection.regionMessage }
+					{ settingsUrl && (
+						<a
+							className="plume-home-notice__action"
+							href={ settingsUrl }
+						>
+							{ __( 'Open Settings', 'plume' ) }
+						</a>
+					) }
+				</Notice>
+			) }
+			{ outOfCredits ? (
+				<OutOfCreditsNotice
+					websiteUrl={ websiteUrl }
+					screen="chat"
+					settingsUrl={ settingsUrl }
+					resetAt={ localised?.reset_at ?? '' }
+				/>
+			) : (
+				<LowCreditsHint status={ creditStatus } screen="chat" />
+			) }
+		</>
+	);
+}

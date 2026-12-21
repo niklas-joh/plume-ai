@@ -12,9 +12,14 @@ import { __ } from '@wordpress/i18n';
  * @param {Object}   props
  * @param {Function} props.onSelect Called with the selected post object when a result is clicked.
  * @param {Function} props.onClose  Called when the picker should be dismissed without a selection.
+ * @param {boolean}  [props.hasNoPosts] The site has no posts yet.
  * @return {ReactElement}
  */
-export default function ContextPicker( { onSelect, onClose } ) {
+export default function ContextPicker( {
+	onSelect,
+	onClose,
+	hasNoPosts = false,
+} ) {
 	const [ query, setQuery ] = useState( '' );
 	const [ results, setResults ] = useState( [] );
 	const [ loading, setLoading ] = useState( false );
@@ -79,6 +84,11 @@ export default function ContextPicker( { onSelect, onClose } ) {
 					onKeyDown={ handleKeyDown }
 				/>
 			</div>
+			{ hasNoPosts && query.length < 2 && (
+				<div className="plume-context-picker__status">
+					{ __( 'There are no posts yet.', 'plume' ) }
+				</div>
+			) }
 			{ loading && (
 				<div
 					className="plume-context-picker__status"

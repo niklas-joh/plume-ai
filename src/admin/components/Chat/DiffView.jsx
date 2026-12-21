@@ -173,7 +173,7 @@ export default function DiffView( {
 						removed: __( 'Removed text', 'plume' ),
 						added: __( 'Proposed text', 'plume' ),
 						inline: __( 'Changed text', 'plume' ),
-						markup: __( 'Changed', 'plume' ),
+						markup: __( 'Changed text', 'plume' ),
 					}[ row.kind ];
 
 					return (

@@ -68,7 +68,7 @@ export default function InlineDiff( { before, after } ) {
 					[ ROW_KINDS.ADDED ]: __( 'Added:', 'plume' ),
 					[ ROW_KINDS.MARKUP ]: __( 'Changed:', 'plume' ),
 				}[ row.kind ];
-				// The new version of the same words looks like any other change.
+				// --markup is not a CSS modifier class; map it to --changed, which shares its visual treatment.
 				const modifier =
 					row.kind === ROW_KINDS.MARKUP ? 'changed' : row.kind;
 

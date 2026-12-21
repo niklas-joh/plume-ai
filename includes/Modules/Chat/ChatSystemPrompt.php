@@ -32,7 +32,7 @@ final class ChatSystemPrompt {
 	 *
 	 * @since NEXT_VERSION
 	 * @param VoiceInjector $injector   Builds the voice part of the prompt.
-	 * @param \Closure      $site_brief Returns the site brief; injected so the closure can be replaced in controller subclasses without subclassing `ChatSystemPrompt`.
+	 * @param \Closure      $site_brief Returns the site brief; called only when the prompt needs it.
 	 * @phpstan-param \Closure(): string $site_brief
 	 */
 	public function __construct( private readonly VoiceInjector $injector, private readonly \Closure $site_brief ) {}
@@ -72,7 +72,7 @@ final class ChatSystemPrompt {
 
 		if ( $context_post instanceof \WP_Post ) {
 			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
-				. sanitize_text_field( $context_post->post_title )
+				. esc_attr( $context_post->post_title )
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
 		}
 

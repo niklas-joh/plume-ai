@@ -35,17 +35,6 @@ final class TurnRunner {
 	private const MAX_TOOL_ITERATIONS = 5;
 
 	/**
-	 * The guard used to enforce terminal-state invariants after the loop.
-	 *
-	 * Built from $tool_executor at construction time so the dependency graph is
-	 * explicit alongside the other collaborators.
-	 *
-	 * @since NEXT_VERSION
-	 * @var TerminalStateGuard
-	 */
-	private readonly TerminalStateGuard $terminal_guard;
-
-	/**
 	 * Inject the tool registry and executor the loop uses.
 	 *
 	 * @since NEXT_VERSION
@@ -55,9 +44,7 @@ final class TurnRunner {
 	public function __construct(
 		private readonly ToolRegistry $tool_registry,
 		private readonly ToolExecutor $tool_executor,
-	) {
-		$this->terminal_guard = new TerminalStateGuard( $tool_executor );
-	}
+	) {}
 
 	/**
 	 * Run the provider and tool loop of a turn, up to MAX_TOOL_ITERATIONS calls.
@@ -287,7 +274,7 @@ final class TurnRunner {
 			$turn_status    = TurnResult::STEP_LIMIT;
 		}
 
-		[ $final_response, $pending_plan, $turn_status, $guard_actions ] = $this->terminal_guard->guard_terminal_state(
+		[ $final_response, $pending_plan, $turn_status, $guard_actions ] = ( new TerminalStateGuard( $this->tool_executor ) )->guard_terminal_state(
 			$context,
 			$final_response,
 			$pending_plan,

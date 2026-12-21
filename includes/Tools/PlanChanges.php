@@ -153,6 +153,9 @@ final class PlanChanges {
 	 */
 	private static function may_read( object $post, string $key, int $user_id ): bool {
 		if ( \is_protected_meta( $key, 'post' ) && ! self::has_access_rule( $key, (string) $post->post_type ) ) {
+			// Core would deny edit_post_meta for everyone on a protected key with no auth
+			// callback, so there is nothing to check; treat it as readable since PostWriter
+			// already wrote it.
 			return true;
 		}
 		return \user_can( $user_id, 'edit_post_meta', (int) $post->ID, $key );

@@ -498,7 +498,7 @@ export default function ReviewDrawer( {
 		return reviewingSubtitle;
 	}
 
-	const previewFallback =
+	const previewIndicator =
 		previewStatus === 'error' ? (
 			<div className="plume-review-drawer__error" role="alert">
 				<span>
@@ -730,12 +730,12 @@ export default function ReviewDrawer( {
 							onContentChange={ setDraftContent }
 							onStatusChange={ setDraftStatus }
 							onScheduleChange={ setScheduledFor }
-							extra={ planChanges || previewFallback }
+							extra={ planChanges || previewIndicator }
 						/>
 					) : (
 						<div className="plume-review-drawer__body">
 							{ previewStatus !== 'ready' ? (
-								previewFallback
+								previewIndicator
 							) : (
 								<DiffView
 									blocks={ diffBlocks }

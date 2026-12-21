@@ -19,13 +19,13 @@ import apiFetch from '@wordpress/api-fetch';
  */
 export default function usePlanPreview( plan ) {
 	const isCreate = plan.plan_type !== 'update';
-	const needed =
+	const shouldFetch =
 		! isCreate || Object.keys( plan.meta_fields ?? {} ).length > 0;
 	const [ result, setResult ] = useState( null );
 	const [ attempt, setAttempt ] = useState( 0 );
 
 	useEffect( () => {
-		if ( ! needed ) {
+		if ( ! shouldFetch ) {
 			return undefined;
 		}
 		let isCurrent = true;
@@ -56,16 +56,16 @@ export default function usePlanPreview( plan ) {
 		return () => {
 			isCurrent = false;
 		};
-	}, [ plan.id, needed, isCreate, attempt ] );
+	}, [ plan.id, shouldFetch, isCreate, attempt ] );
 
 	const retry = useCallback( () => setAttempt( ( n ) => n + 1 ), [] );
 
 	const current = result?.planId === plan.id ? result : null;
-	const pending = needed ? 'loading' : 'idle';
+	const pending = shouldFetch ? 'loading' : 'idle';
 
 	return {
-		status: needed && current ? current.status : pending,
-		preview: ( needed && current?.preview ) || null,
+		status: shouldFetch && current ? current.status : pending,
+		preview: ( shouldFetch && current?.preview ) || null,
 		error: current?.error ?? null,
 		canRetry: current?.canRetry ?? false,
 		retry,

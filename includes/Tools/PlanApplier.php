@@ -103,7 +103,8 @@ final class PlanApplier {
 				return $stale;
 			}
 
-			// Plans with no version marker skip the check above, so look again.
+			// stale_error() returns null without loading the post when base_hash is absent,
+			// so the existence check below is needed even when stale_error() returned null.
 			$post_id = \absint( $plan['post_id'] ?? 0 );
 			$post    = 0 !== $post_id ? \get_post( $post_id ) : null;
 			if ( null === $post || 'trash' === $post->post_status ) {

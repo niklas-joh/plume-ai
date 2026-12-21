@@ -329,6 +329,25 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 'on_done', end( $names ) );
 	}
 
+	public function test_a_tool_whose_name_has_not_arrived_is_announced_only_when_it_runs(): void {
+		$events = $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] );
+		// Some providers send the name later than the start of the call.
+		$events[0] = StreamEvent::tool_start( 0, 'tc_get_post_content', '' );
+		$this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $events, $this->response( 'get_post_content', [ 'post_id' => 4 ] ) ],
+						[ [], $this->response( 'chat_response', [ 'message' => 'Done' ] ) ],
+					]
+				)
+			)
+		);
+
+		$this->assertNotContains( 'on_tool_announced', $this->observer->names() );
+		$this->assertContains( [ 'on_step_start', 1, 'get_post_content' ], $this->observer->events );
+	}
+
 	public function test_a_plan_update_body_is_never_shown_as_reply_text(): void {
 		$this->send(
 			$this->controller(
@@ -556,8 +575,8 @@ final class StopAfterPolls implements TurnObserver {
 		$this->inner->on_step_progress( $step, $tool, $words );
 	}
 
-	public function on_step_end( int $step, string $tool, bool $ok ): void {
-		$this->inner->on_step_end( $step, $tool, $ok );
+	public function on_step_end( int $step, string $tool, bool $ok, string $label ): void {
+		$this->inner->on_step_end( $step, $tool, $ok, $label );
 	}
 
 	public function on_text_delta( string $delta ): void {

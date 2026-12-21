@@ -28,8 +28,54 @@ const IDLE = {
 	phase: 'idle',
 	runId: null,
 	stepLabel: '',
+	steps: [],
 	text: '',
 };
+
+/**
+ * The key of one tool call: its loop iteration, tool and call number.
+ *
+ * @param {Object} data `step.start` or `step.end` payload.
+ * @return {string} Key shared by the two events of one call.
+ */
+function stepKey( data ) {
+	return `${ data?.step ?? 0 }:${ data?.tool ?? '' }:${ data?.call ?? 1 }`;
+}
+
+/**
+ * Add a started step, once per call.
+ *
+ * @param {Array}  steps Steps so far.
+ * @param {Object} data  `step.start` payload.
+ * @return {Array} The steps, with this call running at the end.
+ */
+export function startStep( steps, data ) {
+	const key = stepKey( data );
+	if ( steps.some( ( s ) => s.key === key ) ) {
+		return steps;
+	}
+	return [ ...steps, { key, label: data?.label ?? '', status: 'running' } ];
+}
+
+/**
+ * Mark a step finished, with the label that names what it was about.
+ *
+ * @param {Array}  steps Steps so far.
+ * @param {Object} data  `step.end` payload.
+ * @return {Array} The steps, with this call done or failed.
+ */
+export function endStep( steps, data ) {
+	const key = stepKey( data );
+	return steps.map( ( s ) =>
+		s.key === key
+			? {
+					...s,
+					label: data?.label || s.label,
+					status: data?.ok === false ? 'error' : 'done',
+				}
+			: s
+	);
+}
 
 /**
  * Classify a finished run as streamed, buffered or inconclusive (spec §7).
@@ -75,8 +121,11 @@ export function shouldStream( streaming ) {
  * `start()` resolves with the outcome; the raw `done` body is returned as is
  * and never turned into a message here (see turnResult.js).
  *
- * @return {{run: {phase: string, runId: ?string, stepLabel: string, text: string}, start: function({path: string, data: Object}): Promise<Object>, stop: function(): void}}
- *         `run.phase` is idle, open, streaming or stopping. `start()` resolves with
+ * @return {{run: {phase: string, runId: ?string, stepLabel: string, steps: Array<{key: string, label: string, status: string}>, text: string}, start: function({path: string, data: Object}): Promise<Object>, stop: function(): void}}
+ *         `run.phase` is idle, open, streaming or stopping. `run.steps` lists every
+ *         tool call of the run in order, each running, done or error; `run.stepLabel`
+ *         is the label of the newest started step (it changes only on `step.start`,
+ *         so the status region announces each step once). `start()` resolves with
  *         `{ status: 'done', body }`, `{ status: 'lost', userMessageId }` or
  *         `{ status: 'aborted' }`, and rejects with the REST error.
  *
@@ -167,6 +216,13 @@ export function useStreamingRun() {
 							setRun( ( prev ) => ( {
 								...prev,
 								stepLabel: event.data?.label ?? '',
+								steps: startStep( prev.steps, event.data ),
+							} ) );
+							break;
+						case 'step.end':
+							setRun( ( prev ) => ( {
+								...prev,
+								steps: endStep( prev.steps, event.data ),
 							} ) );
 							break;
 						case 'text.delta':

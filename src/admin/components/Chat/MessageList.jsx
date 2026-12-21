@@ -3,6 +3,7 @@ import { __ } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
 import StreamingBubble from './StreamingBubble';
+import StepList from './StepList';
 import scrollToEnd from '../../../shared/scrollToEnd';
 
 /** Pixels from the bottom edge within which the view is considered "at bottom". */
@@ -23,6 +24,22 @@ const WAITING_STAGES = [
 		),
 	},
 ];
+
+/**
+ * A stable React key for a message: the stored row id, else the key its
+ * builder gave it in the browser (see turnResult.js), else its position.
+ *
+ * @param {Object} msg Message.
+ * @param {number} i   Position in the list.
+ * @return {string} Key.
+ */
+function messageKey( msg, i ) {
+	const id = Number( msg.id );
+	if ( id > 0 ) {
+		return `row-${ id }`;
+	}
+	return msg.localKey ?? `at-${ i }`;
+}
 
 /**
  * Text describing the current stage of a wait, updated as time passes.
@@ -61,11 +78,16 @@ function useWaitingText( isWaiting ) {
  * A streamed run puts its step labels there instead of the timed text, and
  * `announcement` (for example "Reply ready") once it ends.
  *
+ * A streamed run also lists its steps as they happen, above the waiting text.
+ * The list sits beside the status region, never inside it, so each step is
+ * announced once, from the region.
+ *
  * @param {Object}  props
  * @param {Array}   props.messages   Array of message objects passed to MessageBubble.
  * @param {boolean} props.isLoading  When true, shows the waiting indicator at the bottom.
  * @param {?string} [props.stepLabel] Label of the running step once a stream has opened; null keeps the timed waiting text.
  * @param {string}  [props.streamingText] Reply text streamed so far, shown in a busy bubble.
+ * @param {Array}   [props.steps]     Steps of the running turn (`useStreamingRun` `run.steps`).
  * @param {?string} [props.announcement] Said once in the status region when not waiting (a streamed run ended).
  * @param {?{kind: string, text: string}} [props.streamNote] Note shown under the conversation (`stopped` or `lost`).
  * @param {Function} [props.onRetry] Called with a failed message to send it again; offered on the newest message only.
@@ -77,6 +99,7 @@ export default function MessageList( {
 	isLoading,
 	stepLabel = null,
 	streamingText = '',
+	steps = [],
 	announcement = null,
 	streamNote = null,
 	onRetry,
@@ -87,6 +110,9 @@ export default function MessageList( {
 	const isStreamOpen = stepLabel !== null;
 	const waitingText = useWaitingText( isLoading && ! isStreamOpen );
 	const hasDraft = streamingText !== '';
+	const liveSteps = isLoading ? steps : [];
+	const hasSteps = liveSteps.length > 0;
+	const stepRunning = liveSteps.some( ( s ) => s.status === 'running' );
 
 	let statusText = waitingText;
 	if ( isLoading && isStreamOpen ) {
@@ -103,10 +129,14 @@ export default function MessageList( {
 	// would read as "not at the bottom" halfway through.
 	useEffect( () => {
 		const el = listRef.current;
-		if ( el && hasDraft && atBottomRef.current ) {
+		if (
+			el &&
+			( hasDraft || liveSteps.length > 0 ) &&
+			atBottomRef.current
+		) {
 			el.scrollTop = el.scrollHeight;
 		}
-	}, [ streamingText, hasDraft ] );
+	}, [ streamingText, hasDraft, liveSteps.length ] );
 
 	function trackBottom() {
 		const el = listRef.current;
@@ -123,21 +153,27 @@ export default function MessageList( {
 			ref={ listRef }
 			onScroll={ trackBottom }
 		>
-			{ messages.map( ( msg, i ) => (
-				<MessageBubble
-					key={ i }
-					message={ msg }
-					isLoading={ isLoading }
-					onPlanDismiss={ onPlanDismiss }
-					// Only the newest failure can be retried: retrying an older one
-					// would answer a question out of order.
-					onRetry={
-						onRetry && msg.retry && i === messages.length - 1
-							? () => onRetry( msg )
-							: undefined
-					}
-				/>
-			) ) }
+			{ messages.map( ( msg, i ) => {
+				// Only the newest failure can be retried: retrying an older one
+				// would answer a question out of order.
+				const canRetry =
+					!! onRetry && !! msg.retry && i === messages.length - 1;
+				return (
+					<MessageBubble
+						key={ messageKey( msg, i ) }
+						message={ msg }
+						// Only the bubble offering Retry needs it, so the rest stay memoised.
+						isLoading={ canRetry && isLoading }
+						onPlanDismiss={ onPlanDismiss }
+						onRetry={ canRetry ? () => onRetry( msg ) : undefined }
+					/>
+				);
+			} ) }
+			{ hasSteps && (
+				<div className="plume-bubble plume-bubble--ai">
+					<StepList live steps={ liveSteps } />
+				</div>
+			) }
 			{ hasDraft && <StreamingBubble text={ streamingText } /> }
 			{ streamNote && (
 				<p
@@ -151,7 +187,8 @@ export default function MessageList( {
 					isLoading ? '' : ' is-idle'
 				}` }
 			>
-				{ isLoading && ! hasDraft && (
+				{ /* A running step shows its own spinner; between steps this one shows the model is still working. */ }
+				{ isLoading && ! hasDraft && ! stepRunning && (
 					<div className="plume-bubble__content">
 						<Loader2
 							size={ 14 }
@@ -162,7 +199,10 @@ export default function MessageList( {
 					</div>
 				) }
 				<span
-					className="plume-waiting__text"
+					// The step list shows the same words, so they are only read out here.
+					className={ `plume-waiting__text${
+						hasSteps ? ' screen-reader-text' : ''
+					}` }
 					role="status"
 					aria-live="polite"
 				>

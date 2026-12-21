@@ -61,11 +61,25 @@ final class SseTurnObserver implements TurnObserver {
 	private $stop_check;
 
 	/**
-	 * `step:tool` pairs whose step.start has been sent.
+	 * `step:tool:call` keys whose step.start has been sent.
 	 *
 	 * @var array<string, true>
 	 */
 	private array $started = [];
+
+	/**
+	 * Calls announced so far, per `step:tool`, while their arguments stream.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $announced = [];
+
+	/**
+	 * Calls run so far, per `step:tool`.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $executed = [];
 
 	/**
 	 * Whether text.delta was sent since the last text.reset.
@@ -123,38 +137,6 @@ final class SseTurnObserver implements TurnObserver {
 	}
 
 	/**
-	 * The translatable label shown while a tool runs.
-	 *
-	 * @since 2.4.0
-	 * @param string $tool Tool name.
-	 * @return string
-	 */
-	public static function step_label( string $tool ): string {
-		switch ( $tool ) {
-			case 'get_post_content':
-				return __( 'Reading your post…', 'plume' );
-			case 'get_recent_posts':
-				return __( 'Looking through your posts…', 'plume' );
-			case 'search_posts':
-				return __( 'Searching your posts…', 'plume' );
-			case 'get_pages':
-				return __( 'Looking through your pages…', 'plume' );
-			case 'get_site_info':
-				return __( 'Checking your site settings…', 'plume' );
-			case 'plan_post':
-				return __( 'Drafting a new post…', 'plume' );
-			case 'plan_update':
-				return __( 'Writing the revised post…', 'plume' );
-			case 'submit_post_content':
-				return __( 'Writing the revised post…', 'plume' );
-			case 'generate_seo_meta':
-				return __( 'Writing SEO details…', 'plume' );
-			default:
-				return __( 'Working…', 'plume' );
-		}
-	}
-
-	/**
 	 * The run ID.
 	 *
 	 * @since 2.4.0
@@ -208,16 +190,22 @@ final class SseTurnObserver implements TurnObserver {
 	 * Send step.start once for the call.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Counts calls, so two calls of one tool in a response are two steps.
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @return void
 	 */
 	public function on_tool_announced( int $step, string $tool ): void {
-		$this->start_step( $step, $tool );
+		$key                     = $step . ':' . $tool;
+		$this->announced[ $key ] = ( $this->announced[ $key ] ?? 0 ) + 1;
+		$this->start_step( $step, $tool, $this->announced[ $key ] );
 	}
 
 	/**
 	 * Send step.start, unless the call was already announced.
+	 *
+	 * Announcements and runs both follow the order of the calls in the response,
+	 * so the nth run of a tool is its nth announcement.
 	 *
 	 * @since 2.4.0
 	 * @param int    $step Loop iteration.
@@ -225,7 +213,9 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return void
 	 */
 	public function on_step_start( int $step, string $tool ): void {
-		$this->start_step( $step, $tool );
+		$key                    = $step . ':' . $tool;
+		$this->executed[ $key ] = ( $this->executed[ $key ] ?? 0 ) + 1;
+		$this->start_step( $step, $tool, $this->executed[ $key ] );
 	}
 
 	/**
@@ -254,21 +244,26 @@ final class SseTurnObserver implements TurnObserver {
 	}
 
 	/**
-	 * Send step.end.
+	 * Send step.end, with the call number and the finished step's label.
 	 *
 	 * @since 2.4.0
-	 * @param int    $step Loop iteration.
-	 * @param string $tool Tool name.
-	 * @param bool   $ok   False when the tool reported an error.
+	 * @since NEXT_VERSION Sends `call` and `label`.
+	 * @param int    $step  Loop iteration.
+	 * @param string $tool  Tool name.
+	 * @param bool   $ok    False when the tool reported an error.
+	 * @param string $label Line for the finished step.
 	 * @return void
 	 */
-	public function on_step_end( int $step, string $tool, bool $ok ): void {
+	public function on_step_end( int $step, string $tool, bool $ok, string $label ): void {
 		$this->emitter->event(
 			'step.end',
 			[
-				'step' => $step,
-				'tool' => $tool,
-				'ok'   => $ok,
+				'step'  => $step,
+				'tool'  => $tool,
+				// Tools run one at a time, so the call that ends is the one that started last.
+				'call'  => $this->executed[ $step . ':' . $tool ] ?? 1,
+				'ok'    => $ok,
+				'label' => $label,
 			]
 		);
 	}
@@ -383,17 +378,20 @@ final class SseTurnObserver implements TurnObserver {
 	}
 
 	/**
-	 * Send step.start once per step and tool; chat_response is never a step.
+	 * Send step.start once per call; chat_response is never a step.
+	 *
+	 * The label is the general one: the call's arguments may still be arriving.
 	 *
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
+	 * @param int    $call Which call of this tool in the iteration, from 1.
 	 * @return void
 	 */
-	private function start_step( int $step, string $tool ): void {
+	private function start_step( int $step, string $tool, int $call ): void {
 		if ( 'chat_response' === $tool ) {
 			return;
 		}
-		$key = $step . ':' . $tool;
+		$key = $step . ':' . $tool . ':' . $call;
 		if ( isset( $this->started[ $key ] ) ) {
 			return;
 		}
@@ -403,7 +401,8 @@ final class SseTurnObserver implements TurnObserver {
 			[
 				'step'  => $step,
 				'tool'  => $tool,
-				'label' => self::step_label( $tool ),
+				'call'  => $call,
+				'label' => ChatSteps::label( $tool ),
 			]
 		);
 	}

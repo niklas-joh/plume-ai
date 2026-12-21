@@ -46,6 +46,7 @@ final class TurnResult {
 	 * @param string                           $turn_status       One of the status constants; internal only.
 	 * @param int                              $cache_read_tokens Prompt-cache tokens read across the turn.
 	 * @param int                              $cache_write_tokens Prompt-cache tokens written across the turn.
+	 * @param array<int, array<string, mixed>> $steps             Tool calls of the turn, in order, as ChatSteps::entry() builds them; since NEXT_VERSION.
 	 */
 	public function __construct(
 		public readonly CompletionResponse $final_response,
@@ -58,5 +59,6 @@ final class TurnResult {
 		public readonly string $turn_status,
 		public readonly int $cache_read_tokens = 0,
 		public readonly int $cache_write_tokens = 0,
+		public readonly array $steps = [],
 	) {}
 }

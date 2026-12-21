@@ -211,6 +211,18 @@ const REPLY_SEO_APPLIED = {
 	tokens: 80,
 	credits: 1,
 	tools_called: [ 'generate_seo_meta', 'chat_response' ],
+	steps: [
+		{
+			tool: 'get_post_content',
+			label: 'Reading “Twelve weeknight recipes”',
+			ok: true,
+		},
+		{
+			tool: 'generate_seo_meta',
+			label: 'Writing SEO details for “Twelve weeknight recipes”',
+			ok: true,
+		},
+	],
 	post_actions: [
 		{
 			action: 'seo_applied',

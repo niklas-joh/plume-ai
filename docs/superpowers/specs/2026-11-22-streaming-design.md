@@ -108,9 +108,9 @@ Each frame is `id: <seq>` (monotonic from 1 per run), `event: <type>`, `data: <J
 | Event | Payload | When |
 |---|---|---|
 | `run.open` | `run_id, feature ('chat'\|'generator'), conversation_id?, user_message_id?, heartbeat_s` | First frame, sent before any provider work. |
-| `step.start` | `step` (iteration), `tool`, `label` | A tool call starts (its name is known). |
+| `step.start` | `step` (iteration), `tool`, `call`, `label` | A tool call starts (its name is known). `call` counts calls of that tool within the iteration, from 1, so two calls of one tool are two steps; `label` is the general wording, as the arguments may still be arriving. |
 | `step.progress` | `step, tool, words` | Long tool arguments (`submit_post_content`), at most every 2 s. |
-| `step.end` | `step, tool, ok` | The tool has run in PHP. |
+| `step.end` | `step, tool, call, ok, label` | The tool has run in PHP (or was refused, `ok: false`). `label` names what the call was about, for example "Reading “Spring sale”" (ChatSteps::label()). |
 | `text.delta` | `delta, part ('reply'\|'draft')` | Reply text (Chat) or draft Markdown (Generator). |
 | `text.reset` | `{}` | Discard the streamed reply text, because more steps follow. |
 | `done` | `status ('complete'\|'stopped'\|'step_limit'\|'credit_limit')` plus **today's JSON body**: Chat `content, model, model_label, credits, prompt_tokens, completion_tokens, pending_plan, tools_called, message_id`; Generator `post_id, edit_url, content, credits_used` | Terminal. `content` is authoritative and replaces the streamed text. |
@@ -210,6 +210,7 @@ Shared client:
 Chat:
 - `Composer.jsx`: while a run is active, Send becomes **Stop**. It uses the lucide `Square` icon and is labelled "Stop generating", with a target of at least 44×44 px. It stays focusable, and focus returns to the textarea when the run ends.
 - `MessageList.jsx`: the existing polite status region shows the `step.start` labels. The timed `WAITING_STAGES` stay for fallback mode.
+- Steps (added later): `useStreamingRun` keeps every step of the run in `run.steps` (keyed `step:tool:call`), MessageList lists them live above the draft, and the `done` body (and the JSON body, and GET messages) carries `steps: [{tool, label, ok}]`, stored in the reply's meta under `steps`. The finished reply shows them folded as "Finished N steps".
 - Streaming bubble: `aria-busy="true"` and **not** a live region, because reading out every token is noise. Markdown is rendered with `marked` + `DOMPurify`, throttled to `requestAnimationFrame` / 100 ms. When it finishes, the status region says "Reply ready" once, and the bubble content is replaced with `done.content`.
 - Auto-scroll happens only if the user is already at the bottom. With `prefers-reduced-motion` there is no smooth scrolling and no caret blink.
 - Stopped: a small "Stopped" note under the bubble.

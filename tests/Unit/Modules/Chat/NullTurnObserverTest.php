@@ -23,7 +23,7 @@ class NullTurnObserverTest extends TestCase {
 		$this->expectOutputString( '' );
 
 		$observer->on_step_start( 1, 'get_post_content' );
-		$observer->on_step_end( 1, 'get_post_content', true );
+		$observer->on_step_end( 1, 'get_post_content', true, 'Reading your post' );
 		$observer->on_text_delta( 'Hi' );
 		$observer->on_text_reset();
 		$observer->on_done( [ 'content' => 'Hi' ], 'complete' );

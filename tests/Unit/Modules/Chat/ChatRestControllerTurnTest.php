@@ -233,6 +233,105 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( [ 'on_step_end', 1, 'get_post_content', false ], $this->observer->events[2] );
 	}
 
+	public function test_each_step_ends_with_its_label_and_is_stored_and_returned(): void {
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'title' => 'Spring sale' ],
+			[ 'error' => 'Nothing found' ]
+		);
+		$saved    = [];
+		$provider = $this->provider(
+			[
+				$this->tool_call( 'get_post_content', [ 'post_id' => 4 ] ),
+				$this->tool_call( 'search_posts', [ 'query' => 'tea' ] ),
+				$this->tool_call( 'chat_response', [ 'message' => 'Done' ] ),
+			]
+		);
+
+		$response = $this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
+
+		$this->assertSame( [ 'Reading “Spring sale”', 'Searching your posts for “tea”' ], $this->observer->step_labels );
+		$stored = [
+			[
+				'tool'    => 'get_post_content',
+				'ok'      => true,
+				'subject' => 'Spring sale',
+			],
+			[
+				'tool'    => 'search_posts',
+				'ok'      => false,
+				'subject' => 'tea',
+			],
+		];
+		$this->assertSame( 'assistant', $saved[1][1] );
+		$this->assertSame( $stored, $saved[1][5]['steps'], 'Steps are kept in the reply meta.' );
+		$this->assertSame(
+			[
+				[
+					'tool'  => 'get_post_content',
+					'label' => 'Reading “Spring sale”',
+					'ok'    => true,
+				],
+				[
+					'tool'  => 'search_posts',
+					'label' => 'Searching your posts for “tea”',
+					'ok'    => false,
+				],
+			],
+			$response->data['steps']
+		);
+		$this->assertSame( 2, $response->data['id'] );
+	}
+
+	public function test_a_refused_second_seo_proposal_is_a_step_that_did_not_work(): void {
+		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn(
+			[
+				'id'         => 'p1',
+				'status'     => 'pending_approval',
+				'plan_type'  => 'seo',
+				'post_id'    => 4,
+				'post_title' => 'Launch',
+			]
+		);
+		$two_calls = new CompletionResponse(
+			content:           '',
+			model:             'claude-3-5-sonnet',
+			prompt_tokens:     1,
+			completion_tokens: 1,
+			credits_charged:   0,
+			raw:               [
+				'content' => [
+					[ 'type' => 'tool_use', 'id' => 'a', 'name' => 'generate_seo_meta', 'input' => [ 'post_id' => 4 ] ],
+					[ 'type' => 'tool_use', 'id' => 'b', 'name' => 'generate_seo_meta', 'input' => [ 'post_id' => 5 ] ],
+				],
+			],
+			tool_call:         [ 'id' => 'a', 'name' => 'generate_seo_meta', 'arguments' => [ 'post_id' => 4 ] ],
+		);
+
+		$response = $this->send( $this->controller( $this->store(), $this->provider( [ $two_calls ] ) ) );
+
+		$this->assertSame(
+			[
+				[ 'on_step_start', 1, 'generate_seo_meta' ],
+				[ 'on_step_end', 1, 'generate_seo_meta', true ],
+				[ 'on_step_start', 1, 'generate_seo_meta' ],
+				[ 'on_step_end', 1, 'generate_seo_meta', false ],
+			],
+			array_slice( $this->observer->events, 1, 4 )
+		);
+		$this->assertSame( [ 'Writing SEO details for “Launch”', 'Writing SEO details' ], $this->observer->step_labels );
+		$this->assertSame( [ true, false ], array_column( $response->data['steps'], 'ok' ) );
+		$this->assertSame( [ 'generate_seo_meta', 'generate_seo_meta' ], array_column( $response->data['steps'], 'tool' ) );
+	}
+
+	public function test_a_turn_without_tools_has_no_steps_and_no_step_meta(): void {
+		$saved = [];
+
+		$response = $this->send( $this->controller( $this->recording_store( $saved ), $this->provider( [ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ] ) ) );
+
+		$this->assertSame( [], $response->data['steps'] );
+		$this->assertArrayNotHasKey( 'steps', $saved[1][5] );
+	}
+
 	public function test_chat_response_is_never_a_step(): void {
 		$this->send( $this->controller( $this->store(), $this->provider( [ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ] ) ) );
 
@@ -331,7 +430,10 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( 'seo_applied', $response->data['post_actions'][0]['action'] );
 		$this->assertSame( $response->data, end( $this->observer->events )[1] );
 		$this->assertSame(
-			[ 'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ] ],
+			[
+				'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ],
+				'steps'        => [ [ 'tool' => 'generate_seo_meta', 'ok' => true, 'subject' => '' ] ],
+			],
 			$saved[1][5]
 		);
 	}
@@ -492,7 +594,7 @@ class ChatRestControllerTurnTest extends TestCase {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_the_user_row_has_no_usage_and_the_response_keys_are_unchanged(): void {
+	public function test_the_user_row_has_no_usage_and_the_response_keys_are_known(): void {
 		$saved    = [];
 		$provider = $this->provider( [ $this->counted( 'chat_response', [ 1, 1, 1, 1, 1 ] ) ] );
 
@@ -503,7 +605,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( [], $saved[0][5], 'The user message carries no meta.' );
 		$this->assertSame( [], $saved[0][6], 'The user message carries no usage.' );
 		$this->assertSame(
-			[ 'content', 'model', 'model_label', 'credits', 'prompt_tokens', 'completion_tokens', 'pending_plan', 'tools_called', 'post_actions', 'credit_status' ],
+			[ 'content', 'model', 'model_label', 'credits', 'prompt_tokens', 'completion_tokens', 'pending_plan', 'tools_called', 'post_actions', 'credit_status', 'steps', 'id' ],
 			array_keys( $response->data )
 		);
 	}

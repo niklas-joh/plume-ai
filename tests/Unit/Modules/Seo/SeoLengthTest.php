@@ -205,11 +205,15 @@ class SeoLengthTest extends TestCase {
 
 		$this->assertSame( mb_substr( $title, 0, 60 ), $this->generate( $title )['meta_title'] );
 	}
+
 	public function test_a_separator_left_at_the_end_of_a_cut_title_is_dropped(): void {
 		$title = 'Growing tomatoes on a small balcony in a cold climate | The Garden Diary';
 
 		$this->assertSame( 'Growing tomatoes on a small balcony in a cold climate | The', $this->generate( $title )['meta_title'] );
 		$this->assertSame( str_repeat( 'a', 56 ), $this->generate( str_repeat( 'a', 56 ) . ' | (and much more besides)' )['meta_title'] );
+
+		$description = str_repeat( 'a', 148 ) . ' | (and much more)';
+		$this->assertSame( str_repeat( 'a', 148 ), $this->generate( '', $description )['og_description'] );
 	}
 
 }

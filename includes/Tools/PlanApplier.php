@@ -19,7 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A person approving a plan on the card and the assistant applying one the site owner
  * has allowed both come through here, so both get the same rules: the plan is refused if
  * the post changed since it was made, and PostWriter then checks the write setting and
- * the user's capabilities for the post and its status.
+ * the user's capabilities for the post and its status. The preview a person reads before
+ * approving comes from here too, so it is worked out the same way as the change itself.
  *
  * @since 2.5.0
  */
@@ -70,6 +71,68 @@ final class PlanApplier {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Say what applying a plan would change, without changing anything.
+	 *
+	 * Runs the same stale check, argument mapping and field resolving as apply(), then
+	 * compares the result with the post. A plan for a new post reports only its extra
+	 * fields, because its title, body and status are on screen and editable already.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan    Stored plan.
+	 * @param int   $user_id WordPress user ID who is reviewing it.
+	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], or ['error' => string, 'code' => string].
+	 */
+	public function preview( array $plan, int $user_id ): array {
+		if ( 'seo' === ( $plan['plan_type'] ?? '' ) ) {
+			// SEO details have a card of their own.
+			return [
+				'error' => \__( 'This kind of change has no preview here.', 'plume' ),
+				'code'  => self::CODE_FAILED,
+			];
+		}
+
+		$is_update = 'update' === ( $plan['plan_type'] ?? 'create' );
+		$post      = null;
+
+		if ( $is_update ) {
+			$stale = $this->stale_error( $plan );
+			if ( null !== $stale ) {
+				return $stale;
+			}
+
+			// Plans with no version marker skip the check above, so look again.
+			$post_id = \absint( $plan['post_id'] ?? 0 );
+			$post    = 0 !== $post_id ? \get_post( $post_id ) : null;
+			if ( null === $post || 'trash' === $post->post_status ) {
+				return $this->post_gone_error();
+			}
+
+			if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
+				return [
+					'error' => \__( 'You are not allowed to edit this post.', 'plume' ),
+					'code'  => self::CODE_FAILED,
+				];
+			}
+		}
+
+		$args      = $this->plan_to_tool_args( $plan );
+		$post_type = $is_update ? $post->post_type : \sanitize_key( $args['post_type'] );
+		$fields    = $is_update ? $this->post_writer->resolve_post_fields( $args ) : [];
+		$meta      = $this->post_writer->resolve_meta( $args, $post_type );
+
+		return [
+			'post'    => $is_update
+				? [
+					'type'    => $post->post_type,
+					'content' => $post->post_content,
+				]
+				: null,
+			'changes' => PlanChanges::describe( $post, $fields, $meta['write'], $user_id ),
+			'skipped' => PlanChanges::skipped( $meta['skipped'] ),
+		];
 	}
 
 	/**
@@ -148,10 +211,7 @@ final class PlanApplier {
 
 		$post = \get_post( \absint( $plan['post_id'] ?? 0 ) );
 		if ( null === $post || 'trash' === $post->post_status ) {
-			return [
-				'error' => \__( 'This post has been deleted since the plan was made. Ask the assistant again.', 'plume' ),
-				'code'  => self::CODE_POST_GONE,
-			];
+			return $this->post_gone_error();
 		}
 
 		if ( ToolExecutor::post_version( $post ) !== (string) $plan['base_hash'] ) {
@@ -162,6 +222,19 @@ final class PlanApplier {
 		}
 
 		return null;
+	}
+
+	/**
+	 * The refusal for a plan whose post no longer exists.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{error: string, code: string}
+	 */
+	private function post_gone_error(): array {
+		return [
+			'error' => \__( 'This post has been deleted since the plan was made. Ask the assistant again.', 'plume' ),
+			'code'  => self::CODE_POST_GONE,
+		];
 	}
 
 	/**

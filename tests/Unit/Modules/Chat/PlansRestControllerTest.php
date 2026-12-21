@@ -776,4 +776,201 @@ class PlansRestControllerTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'rest_action_switched_off', $result->get_error_code() );
 	}
+
+	// ── preview_plan ──────────────────────────────────────────────────────────
+
+	/**
+	 * Stub everything a preview reads, and make any write fail the test.
+	 *
+	 * @param array|false $plan Stored plan.
+	 * @param object|null $post Post the plan targets, as it is now.
+	 */
+	private function stub_preview( $plan, ?object $post = null ): void {
+		Functions\when( '__' )->alias( static fn( $s ) => $s );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( (int) $v ) );
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'get_current_user_id' )->justReturn( 4 );
+		Functions\when( 'get_transient' )->justReturn( $plan );
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'get_post_meta' )->justReturn( [] );
+		Functions\when( 'is_protected_meta' )->justReturn( false );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\expect( 'delete_transient' )->never();
+		Functions\expect( 'set_transient' )->never();
+		$this->post_writer->expects( $this->never() )->method( 'update' );
+		$this->post_writer->expects( $this->never() )->method( 'create' );
+	}
+
+	/**
+	 * The page an update preview compares with.
+	 *
+	 * @param string $status Status it has now.
+	 */
+	private function live_page( string $status = 'publish' ): object {
+		return (object) [
+			'ID'           => 42,
+			'post_type'    => 'page',
+			'post_status'  => $status,
+			'post_title'   => 'Title',
+			'post_content' => '<!-- wp:paragraph --><p>Now.</p><!-- /wp:paragraph -->',
+		];
+	}
+
+	private function update_plan(): array {
+		return [
+			'id'          => 'def67890',
+			'plan_type'   => 'update',
+			'post_id'     => 42,
+			'new_content' => 'The updated body.',
+			'new_title'   => 'Our shop',
+			'post_status' => 'draft',
+			'meta_fields' => [ 'rank_math_title' => 'Shop', '_yoast_wpseo_title' => 'Shop' ],
+		];
+	}
+
+	private function preview( string $plan_id = 'def67890' ): \WP_REST_Response|\WP_Error {
+		return ( new PlansRestController( $this->post_writer ) )->preview_plan( $this->make_request( $plan_id ) );
+	}
+
+	public function test_preview_of_an_update_compares_with_the_post_and_names_the_skipped_keys(): void {
+		$this->stub_preview( $this->update_plan(), $this->live_page() );
+		$this->post_writer->method( 'resolve_post_fields' )->willReturn(
+			[
+				'post_title'  => 'Our shop',
+				'post_status' => 'draft',
+			]
+		);
+		$this->post_writer->expects( $this->once() )->method( 'resolve_meta' )
+			->with( $this->callback( static fn( $args ) => 42 === $args['post_id'] ), 'page' )
+			->willReturn(
+				[
+					'write'   => [ 'rank_math_title' => 'Shop' ],
+					'skipped' => [ '_yoast_wpseo_title' ],
+				]
+			);
+
+		$response = $this->preview();
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'post', 'changes', 'skipped' ], array_keys( $response->data ) );
+		$this->assertSame(
+			[
+				'type'    => 'page',
+				'content' => '<!-- wp:paragraph --><p>Now.</p><!-- /wp:paragraph -->',
+			],
+			$response->data['post']
+		);
+		$this->assertSame( [ 'post_status', 'post_title', 'rank_math_title' ], array_column( $response->data['changes'], 'key' ) );
+		$this->assertSame( 'offline', $response->data['changes'][0]['visibility'] );
+		$this->assertSame( [ [ 'key' => '_yoast_wpseo_title', 'label' => 'SEO title (Yoast SEO)' ] ], $response->data['skipped'] );
+	}
+
+	public function test_preview_of_a_new_post_reports_only_the_extra_fields(): void {
+		$this->stub_preview(
+			[
+				'id'          => 'abc12345',
+				'plan_type'   => 'create',
+				'title'       => 'New page',
+				'content'     => 'Body',
+				'post_status' => 'publish',
+				'post_type'   => 'page',
+				'meta_fields' => [ 'subtitle' => 'Hello' ],
+			]
+		);
+		$this->post_writer->expects( $this->never() )->method( 'resolve_post_fields' );
+		$this->post_writer->method( 'resolve_meta' )->willReturn( [ 'write' => [ 'subtitle' => 'Hello' ], 'skipped' => [] ] );
+
+		$response = $this->preview( 'abc12345' );
+
+		$this->assertNull( $response->data['post'] );
+		$this->assertSame( [ 'subtitle' ], array_column( $response->data['changes'], 'key' ) );
+		$this->assertSame( '', $response->data['changes'][0]['current'] );
+		$this->assertSame( [], $response->data['skipped'] );
+	}
+
+	public function test_preview_of_a_missing_plan_is_404(): void {
+		$this->stub_preview( false );
+
+		$response = $this->preview();
+
+		$this->assertSame( 'plan_not_found', $response->get_error_code() );
+		$this->assertSame( 404, $response->get_error_data()['status'] );
+	}
+
+	public function test_preview_of_a_stale_update_is_409(): void {
+		$this->stub_preview( $this->update_plan() + [ 'base_hash' => $this->base_hash_for( 'An older body.' ) ], $this->live_page() );
+
+		$response = $this->preview();
+
+		$this->assertSame( 'plan_stale', $response->get_error_code() );
+		$this->assertSame( 409, $response->get_error_data()['status'] );
+	}
+
+	/**
+	 * @dataProvider gone_posts
+	 * @param string|null $base_hash Version on the plan, or null for a plan without one.
+	 * @param string|null $status    'trash', or null for a post that no longer exists.
+	 */
+	public function test_preview_of_a_deleted_post_is_409( ?string $base_hash, ?string $status ): void {
+		$plan = $this->update_plan();
+		if ( null !== $base_hash ) {
+			$plan['base_hash'] = $base_hash;
+		}
+		$this->stub_preview( $plan, null === $status ? null : $this->live_page( $status ) );
+
+		$response = $this->preview();
+
+		$this->assertSame( 'plan_post_gone', $response->get_error_code() );
+		$this->assertSame( 409, $response->get_error_data()['status'] );
+	}
+
+	public static function gone_posts(): array {
+		return [
+			'trashed, with a version'    => [ 'hash', 'trash' ],
+			'deleted, with a version'    => [ 'hash', null ],
+			'trashed, without a version' => [ null, 'trash' ],
+			'deleted, without a version' => [ null, null ],
+		];
+	}
+
+	public function test_preview_refuses_a_user_who_may_not_edit_the_post(): void {
+		$this->stub_preview( $this->update_plan(), $this->live_page() );
+		Functions\when( 'user_can' )->justReturn( false );
+
+		$response = $this->preview();
+
+		$this->assertSame( 'plan_execution_failed', $response->get_error_code() );
+		$this->assertSame( 422, $response->get_error_data()['status'] );
+	}
+
+	public function test_preview_of_an_seo_plan_is_refused(): void {
+		$this->stub_preview(
+			[
+				'id'        => 'def67890',
+				'plan_type' => 'seo',
+				'post_id'   => 42,
+			],
+			$this->live_page()
+		);
+
+		$this->assertSame( 422, $this->preview()->get_error_data()['status'] );
+	}
+
+	public function test_the_preview_route_uses_the_permission_check_of_execute(): void {
+		$routes = [];
+		Functions\when( 'register_rest_route' )->alias(
+			static function ( string $namespace, string $route, array $args ) use ( &$routes ): void {
+				$routes[ $route ] = $args;
+			}
+		);
+
+		( new PlansRestController( $this->post_writer ) )->register_routes();
+
+		$preview = $routes['/plans/(?P<id>[a-f0-9]+)/preview'];
+		$execute = $routes['/plans/(?P<id>[a-f0-9]+)/execute'];
+		$this->assertSame( 'GET', $preview['methods'] );
+		$this->assertSame( 'check_execute_permission', $preview['permission_callback'][1] );
+		$this->assertSame( $execute['args']['status']['enum'], $preview['args']['status']['enum'] );
+	}
 }

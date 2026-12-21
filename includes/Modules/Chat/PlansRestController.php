@@ -26,6 +26,7 @@ use Plume\Tools\ToolExecutor;
  *
  * Route:
  *   POST   /plume/v1/plans/{id}/execute — execute an AI-proposed plan (create or update post).
+ *   GET    /plume/v1/plans/{id}/preview (say what executing it would change; writes nothing).
  *   DELETE /plume/v1/plans/{id}         — discard a pending plan without executing it.
  *
  * Plans are stored as WordPress transients keyed by user ID + plan ID, ensuring
@@ -58,6 +59,7 @@ class PlansRestController {
 	 * Register the /plans REST route.
 	 *
 	 * @since 1.8.0
+	 * @since NEXT_VERSION Adds the read-only preview route.
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -134,6 +136,28 @@ class PlansRestController {
 
 		\register_rest_route(
 			RestApi::API_NAMESPACE,
+			'/plans/(?P<id>[a-f0-9]+)/preview',
+			[
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => [ $this, 'preview_plan' ],
+				// Whoever may see the preview is exactly who may apply the plan.
+				'permission_callback' => [ $this, 'check_execute_permission' ],
+				'args'                => [
+					'id'     => [
+						'required'          => true,
+						'sanitize_callback' => 'sanitize_key',
+					],
+					// Read by the permission check, which refuses a status the user may not set.
+					'status' => [
+						'type' => 'string',
+						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
+					],
+				],
+			]
+		);
+
+		\register_rest_route(
+			RestApi::API_NAMESPACE,
 			'/plans/(?P<id>[a-f0-9]+)',
 			[
 				'methods'             => \WP_REST_Server::DELETABLE,
@@ -162,13 +186,9 @@ class PlansRestController {
 		$user_id = \get_current_user_id();
 		$plan_id = $request->get_param( 'id' );
 
-		$plan = \get_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
-		if ( false === $plan ) {
-			return new \WP_Error(
-				'plan_not_found',
-				\__( 'This plan has expired or does not exist. Please ask the assistant again.', 'plume' ),
-				[ 'status' => 404 ]
-			);
+		$plan = $this->load_plan( $user_id, (string) $plan_id );
+		if ( $plan instanceof \WP_Error ) {
+			return $plan;
 		}
 
 		$is_seo = 'seo' === ( $plan['plan_type'] ?? '' );
@@ -208,12 +228,7 @@ class PlansRestController {
 		$result = $this->applier->apply( $plan, $user_id );
 
 		if ( isset( $result['error'] ) ) {
-			return new \WP_Error(
-				$result['code'],
-				$result['error'],
-				// A plan that cannot be applied is 422. One whose post moved on is a conflict, 409.
-				[ 'status' => PlanApplier::CODE_FAILED === $result['code'] ? 422 : 409 ]
-			);
+			return $this->applier_error( $result );
 		}
 
 		\delete_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
@@ -250,6 +265,28 @@ class PlansRestController {
 		}
 
 		return new \WP_REST_Response( $response, 200 );
+	}
+
+	/**
+	 * Say what executing a pending plan would change. Nothing is written and the plan is kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function preview_plan( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$user_id = \get_current_user_id();
+		$plan    = $this->load_plan( $user_id, (string) $request->get_param( 'id' ) );
+		if ( $plan instanceof \WP_Error ) {
+			return $plan;
+		}
+
+		$preview = $this->applier->preview( $plan, $user_id );
+		if ( isset( $preview['error'] ) ) {
+			return $this->applier_error( $preview );
+		}
+
+		return new \WP_REST_Response( $preview, 200 );
 	}
 
 	/**
@@ -448,6 +485,42 @@ class PlansRestController {
 	// -------------------------------------------------------------------------
 	// Private helpers
 	// -------------------------------------------------------------------------
+
+	/**
+	 * The user's pending plan, or the 404 to answer with.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id WordPress user ID who owns the plan.
+	 * @param string $plan_id Plan ID.
+	 * @return array|\WP_Error
+	 */
+	private function load_plan( int $user_id, string $plan_id ): array|\WP_Error {
+		$plan = \get_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
+		if ( ! is_array( $plan ) ) {
+			return new \WP_Error(
+				'plan_not_found',
+				\__( 'This plan has expired or does not exist. Please ask the assistant again.', 'plume' ),
+				[ 'status' => 404 ]
+			);
+		}
+		return $plan;
+	}
+
+	/**
+	 * Turn a PlanApplier refusal into a REST error.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $result ['error' => string, 'code' => string] from PlanApplier.
+	 * @return \WP_Error
+	 */
+	private function applier_error( array $result ): \WP_Error {
+		return new \WP_Error(
+			$result['code'],
+			$result['error'],
+			// A plan that cannot be applied is 422. One whose post moved on is a conflict, 409.
+			[ 'status' => PlanApplier::CODE_FAILED === $result['code'] ? 422 : 409 ]
+		);
+	}
 
 	/**
 	 * The actions an "Always allow" on this plan's card would switch to approve all.

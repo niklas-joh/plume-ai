@@ -120,7 +120,7 @@ describe( '/v1/config', () => {
 		expect( data.credit_limit ).toBeNull();
 	} );
 
-	it( 'never mutates the SiteRecord (read-only, unlike /rotate-secret)', async () => {
+	it( 'never mutates the SiteRecord (read-only)', async () => {
 		const env = makeEnv();
 		const original = await seedSite( env );
 

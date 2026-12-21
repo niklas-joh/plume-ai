@@ -30,7 +30,7 @@ npx wrangler secret put ANTHROPIC_API_KEY
 openssl rand -hex 32   # paste the output at the prompt
 npx wrangler secret put REGISTRATION_CHALLENGE_SECRET
 # Note: no PLUME_PROXY_SECRET wrangler secret is needed — HMAC signing uses a
-# per-site rotating secret that is generated on first registration and stored in KV.
+# per-site secret that is generated on first registration and stored in KV.
 
 # 5. Type-check
 npm run typecheck
@@ -748,6 +748,16 @@ Registration has its own table under "Registration limits". The other paths:
 | `GET /v1/usage-breakdown` | 5 reads (`site:`, `config:blocklist` plus one `getWithMetadata()` per month), 0 writes |
 | Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 5 reads; when the daily `/v1/config` credit-limit transient also misses, up to **8 reads** (3 + 5). Never a write. |
 | `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 1 write each. No delete and no `list()`. |
+| `POST /rotate-secret` | 2 reads, 0 writes (3 reads when the secret has its own key). The first call for a site with no secret: 3 reads, 1 write. Over its limit: 2 reads, 0 writes. |
+
+The signed `/dev/*` routes make one more read when the secret has its own key.
+
+**Tier sync secret.** The Worker signs tier updates to a site with a secret the site also
+holds. It is made at registration and kept in the site record. A site registered before that
+gets one from `POST /rotate-secret`, stored under `tier_secret:{token}`; the record is not
+rewritten. Readers look in the record first, then in that key. The route returns the stored
+secret and creates one only when there is none. It allows 5 calls a minute per site and
+location (`ROTATE_SECRET_LIMITER`); a missing or failing limiter allows the call.
 
 `/dev/reset-usage` and `/dev/set-usage` both clear the current month's breakdown in their
 single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary
@@ -945,7 +955,7 @@ first. Then, for each handled event, it works out which sites to look at and re-
   skipped and logged, not retried, so one bad record cannot make Freemius back off.
 
 **Licence queue.** A Workers Free invocation may make 50 subrequests (KV calls count) and one
-install can cost 11, so a licence of 20 sites cannot be re-checked in one event. The event checks
+install can cost 12, so a licence of 20 sites cannot be re-checked in one event. The event checks
 the first 3 installs and hands the rest to `LicenceReconcileQueue`, one Durable Object per licence
 id, before it starts. An alarm then re-checks `ALARM_BATCH` rows at a time, about two seconds apart. Each row is read from Freemius fresh, so repeats and overlap are safe.
 A failing row backs off on its own (1, 2, 4, 8 minutes, then every 6 hours) and is never dropped

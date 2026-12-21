@@ -353,7 +353,7 @@ class ChatRestControllerTurnTest extends TestCase {
 
 		$response = $this->send( $this->controller( $this->store(), $provider ) );
 
-		$this->assertSame( 'I have no more to add. The steps above show what I did.', $response->data['content'] );
+		$this->assertSame( 'I have no more to add after those steps.', $response->data['content'] );
 	}
 
 	/** @return array<string, array{0: array<string, mixed>, 1: string}> */

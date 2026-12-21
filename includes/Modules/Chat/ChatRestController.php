@@ -885,7 +885,7 @@ class ChatRestController {
 			$final_response = $final_response->with_text(
 				[] === $steps
 					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
-					: __( 'I have no more to add. The steps above show what I did.', 'plume' )
+					: __( 'I have no more to add after those steps.', 'plume' )
 			);
 		}
 

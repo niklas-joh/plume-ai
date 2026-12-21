@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Providers\CompletionResponse;
+use Plume\Telemetry\Surface;
 use Plume\Tools\ToolExecutor;
 
 /**
@@ -31,6 +32,31 @@ final class TerminalStateGuard {
 	 * @param ToolExecutor $tool_executor Executor that stages the plan.
 	 */
 	public function __construct( private readonly ToolExecutor $tool_executor ) {}
+
+	/**
+	 * What the latest user message asks to have planned, '' for nothing.
+	 *
+	 * Worked out from the request's own content, before the turn runs: the stored
+	 * history holds filtered text, which can differ.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content         The message as the request carried it.
+	 * @param int    $context_post_id Post in context, 0 for none.
+	 * @param string $surface         Plugin screen the request came from.
+	 * @return string
+	 */
+	public static function plan_intent( string $content, int $context_post_id, string $surface ): string {
+		$is_text_edit = Surface::EDITOR_BLOCK === $surface;
+
+		// Read from the latest user message only, never the history, so an old request cannot trigger a correction.
+		$plan_intent = $is_text_edit ? '' : PlanGuard::intent( $content, $context_post_id );
+		if ( '' === $plan_intent && ! $is_text_edit && 0 === $context_post_id ) {
+			// German and Swedish requests for a new post, which the English test above cannot read.
+			$plan_intent = PlanGuard::intent_other_language( $content );
+		}
+
+		return $plan_intent;
+	}
 
 	/**
 	 * Correct a turn that ended in a wrong state, once, after the loop.

@@ -573,35 +573,12 @@ class ChatRestController {
 			$context_post_id = 0;
 		}
 
-		$system = $injector->build_system_prompt(
-			$is_text_edit
-				? 'You are a text editor inside the WordPress block editor. You only change the text the user gives you. You have no tools and no access to posts, images or settings: never ask which post it is, never mention post IDs, tools or images, and never act as a chat assistant.'
-				: '',
-			$user_id,
-			$context_post_id,
-			$surface
-		);
+		$system = ( new ChatSystemPrompt(
+			$injector,
+			fn(): string => $this->site_brief( $provider->supports_tools() )
+		) )->build( $user_id, $surface, $context_post_id, $context_post );
 
-		// The stable text first (voice, site brief), the per conversation line last.
-		if ( ! $is_text_edit ) {
-			$brief = $this->site_brief( $provider->supports_tools() );
-			if ( '' !== $brief ) {
-				$system .= "\n\n" . $brief;
-			}
-		}
-
-		if ( $context_post instanceof \WP_Post ) {
-			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
-				. esc_attr( $context_post->post_title )
-				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
-		}
-
-		// Read from the latest user message only, never the history, so an old request cannot trigger a correction.
-		$plan_intent = $is_text_edit ? '' : PlanGuard::intent( (string) $content, $context_post_id );
-		if ( '' === $plan_intent && ! $is_text_edit && 0 === $context_post_id ) {
-			// German and Swedish requests for a new post, which the English test above cannot read.
-			$plan_intent = PlanGuard::intent_other_language( (string) $content );
-		}
+		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
 
 		return new TurnContext(
 			conv_id:         $conv_id,

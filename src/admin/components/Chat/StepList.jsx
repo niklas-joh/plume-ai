@@ -1,5 +1,6 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { Check, ChevronRight, Loader2, X } from 'lucide-react';
+import { STEP_STATUS } from '../../../shared/stream/useStreamingRun';
 
 /**
  * One row of the list: an icon for its state, then its label.
@@ -18,7 +19,7 @@ function StepRow( { label, status } ) {
 			aria-hidden="true"
 		/>
 	);
-	if ( status === 'running' ) {
+	if ( status === STEP_STATUS.RUNNING ) {
 		icon = (
 			<Loader2
 				size={ 14 }
@@ -27,7 +28,7 @@ function StepRow( { label, status } ) {
 				aria-hidden="true"
 			/>
 		);
-	} else if ( status === 'error' ) {
+	} else if ( status === STEP_STATUS.ERROR ) {
 		icon = (
 			<X
 				size={ 14 }
@@ -41,7 +42,7 @@ function StepRow( { label, status } ) {
 		<li className={ `plume-steps__step is-${ status }` }>
 			{ icon }
 			<span className="plume-steps__label">{ label }</span>
-			{ status === 'error' && (
+			{ status === STEP_STATUS.ERROR && (
 				<span className="screen-reader-text">
 					{ __( '(did not work)', 'plume' ) }
 				</span>
@@ -76,7 +77,7 @@ export default function StepList( { steps, live = false } ) {
 		<StepRow
 			key={ step.key ?? i }
 			label={ step.label }
-			status={ step.status ?? ( step.ok === false ? 'error' : 'done' ) }
+			status={ step.status ?? ( step.ok === false ? STEP_STATUS.ERROR : STEP_STATUS.DONE ) }
 		/>
 	) );
 

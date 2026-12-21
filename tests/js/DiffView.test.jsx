@@ -60,7 +60,7 @@ describe( 'DiffView', () => {
 
 		const row = container.querySelector( '[data-block-id]' );
 		expect( row.className ).toBe( 'plume-diff-block__inline' );
-		expect( row.getAttribute( 'aria-label' ) ).toBe( 'Changed: Guide' );
+		expect( row.getAttribute( 'aria-label' ) ).toBe( 'Changed text: Guide' );
 		expect( row.querySelector( 'a' ).getAttribute( 'href' ) ).toBe( '/b' );
 		expect( noteTexts() ).toEqual( [
 			'Link changed: http://localhost/a to http://localhost/b',

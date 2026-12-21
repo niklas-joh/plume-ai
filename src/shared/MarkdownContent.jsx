@@ -4,6 +4,41 @@ import DOMPurify from 'dompurify';
 
 marked.setOptions( { breaks: true, gfm: true } );
 
+// What Markdown itself produces. Nothing here can load an address, so showing a
+// reply never tells another server that it was read.
+const MARKDOWN = {
+	ALLOWED_TAGS: [
+		'p',
+		'br',
+		'hr',
+		'h1',
+		'h2',
+		'h3',
+		'h4',
+		'h5',
+		'h6',
+		'strong',
+		'em',
+		'del',
+		'code',
+		'pre',
+		'blockquote',
+		'ul',
+		'ol',
+		'li',
+		'a',
+		'table',
+		'thead',
+		'tbody',
+		'tr',
+		'th',
+		'td',
+	],
+	ALLOWED_ATTR: [ 'href', 'title', 'align', 'start' ],
+	ALLOW_DATA_ATTR: false,
+	ALLOW_ARIA_ATTR: false,
+};
+
 /**
  * Sanitises HTML down to an allow-list of tags, for short model replies.
  *
@@ -38,10 +73,11 @@ function sanitiseRestricted( html, tags ) {
  * @param {Object} props
  * @param {string} props.content   Raw Markdown string to render.
  * @param {string} [props.className] Optional CSS class applied to the wrapper div.
- * @param {string[]} [props.allowedTags] Restricts the output to these tags (an
- *        empty or absent list means no restriction, as in Chat). When set, links
- *        keep only `href` and get `rel="noopener noreferrer"`; `style`, `class`,
- *        `src`, `srcset` and `target` are always removed.
+ * @param {string[]} [props.allowedTags] Restricts the output to these tags. An
+ *        empty or absent list allows what Markdown produces, without images or
+ *        anything else that loads an address, as in Chat. When set, links keep
+ *        only `href` and get `rel="noopener noreferrer"`; `style`, `class`, `src`,
+ *        `srcset` and `target` are always removed.
  * @return {ReactElement}
  *
  * @example
@@ -52,7 +88,7 @@ export default function MarkdownContent( { content, className, allowedTags } ) {
 		const parsed = marked.parse( content || '' );
 		return allowedTags?.length
 			? sanitiseRestricted( parsed, allowedTags )
-			: DOMPurify.sanitize( parsed );
+			: DOMPurify.sanitize( parsed, MARKDOWN );
 	}, [ content, allowedTags ] );
 	return (
 		<div

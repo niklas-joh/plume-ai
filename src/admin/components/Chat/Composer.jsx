@@ -31,6 +31,7 @@ import ContextPicker from './ContextPicker';
  * @param {Object}        props
  * @param {Function}      props.onSend           Called with the trimmed message string when submitted.
  * @param {boolean}       props.isLoading        Blocks sending and shows a spinner while true.
+ * @param {boolean}       [props.disabled]       Blocks sending; the box stays editable.
  * @param {boolean}       [props.isRunning]      A streamed reply is running: shows Stop instead of Send.
  * @param {Function}      [props.onStop]         Called when Stop is pressed.
  * @param {Object|null}   props.attachedPost     Currently attached post object (`{ id, title, edit_link }`) or null.
@@ -45,6 +46,7 @@ import ContextPicker from './ContextPicker';
 export default function Composer( {
 	onSend,
 	isLoading,
+	disabled = false,
 	isRunning = false,
 	onStop,
 	attachedPost,
@@ -112,7 +114,7 @@ export default function Composer( {
 
 	function submit() {
 		const text = value.trim();
-		if ( ! text || isLoading || isRunning ) {
+		if ( ! text || isLoading || isRunning || disabled ) {
 			return;
 		}
 		setValue( '' );
@@ -208,7 +210,7 @@ export default function Composer( {
 						variant="primary"
 						className="plume-btn--icon"
 						onClick={ submit }
-						disabled={ ! value.trim() || isLoading }
+						disabled={ ! value.trim() || isLoading || disabled }
 						label={ __( 'Send (Enter)', 'plume' ) }
 					>
 						{ isLoading ? (

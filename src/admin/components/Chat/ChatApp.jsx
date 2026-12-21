@@ -55,6 +55,7 @@ const LOST_GAVE_UP = __(
 	'The reply is not ready yet. Open this conversation again later to see it.',
 	'plume'
 );
+const BUSY_ELSEWHERE = __( 'Plume is still working in another chat', 'plume' );
 
 export const STORAGE_KEY_PROVIDER = 'plume-selected-provider';
 export const STORAGE_KEY_MODEL = 'plume-selected-model';
@@ -112,7 +113,19 @@ export default function ChatApp() {
 	const [ conversations, setConversations ] = useState( [] );
 	const [ activeConvId, setActiveConvId ] = useState( null );
 	const [ messages, setMessages ] = useState( [] );
-	const [ isLoading, setIsLoading ] = useState( false );
+	// The send in progress, or null. `convId` is null while its chat is being
+	// created. One send runs at a time.
+	const [ running, setRunning ] = useState( null );
+	const runningRef = useRef( false );
+	// The open conversation, for code that resumes after a wait: a reply must
+	// never be added to another chat than the one it answers.
+	const activeConvRef = useRef( null );
+	// Counts openings, so a send that started a new chat knows whether the
+	// person has since gone elsewhere.
+	const openCountRef = useRef( 0 );
+	// Which conversation's messages are on screen, and which one failed to load.
+	const [ loadedConvId, setLoadedConvId ] = useState( null );
+	const [ loadErrorId, setLoadErrorId ] = useState( null );
 	const [ selectedProvider, setSelectedProvider ] = useState( '' );
 	const [ selectedModel, setSelectedModel ] = useState( '' );
 	const [ providers, setProviders ] = useState( [] );
@@ -186,7 +199,7 @@ export default function ChatApp() {
 		// review drawer from the server-side pending plan.
 		const savedConv = storageGet( 'plume-active-conv' );
 		if ( savedConv ) {
-			setActiveConvId( Number( savedConv ) );
+			openConversation( Number( savedConv ) );
 		}
 	}, [] );
 
@@ -252,54 +265,58 @@ export default function ChatApp() {
 		setOpenDrawer( ( current ) => ( current === name ? null : name ) );
 	}
 
-	function selectConversation( convId ) {
+	function openConversation( convId ) {
+		activeConvRef.current = convId;
+		openCountRef.current++;
 		setActiveConvId( convId );
+	}
+
+	function selectConversation( convId ) {
 		setOpenDrawer( null );
+		if ( convId === activeConvRef.current ) {
+			return;
+		}
+		// The previous chat's messages must not stay under this one's name.
+		setMessages( [] );
+		openConversation( convId );
 	}
 
 	useEffect( () => {
-		// Re-hydrate the review drawer for whichever conversation is now active.
-		// The server holds the source of truth (a still-live update plan), so a
-		// page reload or another device re-opens the drawer; switching away clears
-		// it. A stale request is ignored if the user switches again mid-flight.
-		let cancelled = false;
+		setDrawerPlan( null );
+		setRestoredPlan( null );
 		if ( ! activeConvId ) {
-			setDrawerPlan( null );
-			setRestoredPlan( null );
-		} else {
-			apiFetch( {
-				path: `/plume/v1/conversations/${ activeConvId }/pending-plan`,
-			} )
-				.then( ( res ) => {
-					if ( cancelled ) {
-						return;
-					}
-					const plan = res?.pending_plan ?? null;
-					const inDrawer = opensInReviewDrawer( plan );
-					setDrawerPlan( inDrawer ? plan : null );
-					setRestoredPlan( plan && ! inDrawer ? plan : null );
-				} )
-				.catch( () => {
-					if ( ! cancelled ) {
-						setDrawerPlan( null );
-						setRestoredPlan( null );
-					}
-				} );
+			return;
 		}
-
-		if ( activeConvId ) {
-			if ( skipLoadRef.current ) {
-				skipLoadRef.current = false;
-				return () => {
-					cancelled = true;
-				};
-			}
-			loadMessages( activeConvId );
+		// A chat this screen has just created has nothing to read back.
+		if ( skipLoadRef.current ) {
+			skipLoadRef.current = false;
+			return;
 		}
-		return () => {
-			cancelled = true;
-		};
+		loadMessages( activeConvId );
+		loadPendingPlan( activeConvId );
 	}, [ activeConvId ] );
+
+	// Re-opens what the server still holds for review, so a reload or another
+	// device finds it again. A reply that arrives for a chat no longer open is
+	// ignored; it is read again when the person returns.
+	async function loadPendingPlan( convId ) {
+		try {
+			const res = await apiFetch( {
+				path: `/plume/v1/conversations/${ convId }/pending-plan`,
+			} );
+			const plan = res?.pending_plan ?? null;
+			if ( ! plan || activeConvRef.current !== convId ) {
+				return;
+			}
+			if ( opensInReviewDrawer( plan ) ) {
+				setDrawerPlan( plan );
+			} else {
+				setRestoredPlan( plan );
+			}
+		} catch {
+			// Nothing to restore.
+		}
+	}
 
 	async function loadConversations() {
 		try {
@@ -344,10 +361,20 @@ export default function ChatApp() {
 	}
 
 	async function loadMessages( convId ) {
-		const data = await apiFetch( {
-			path: `/plume/v1/conversations/${ convId }/messages`,
-		} );
-		setMessages( data );
+		setLoadErrorId( null );
+		try {
+			const data = await apiFetch( {
+				path: `/plume/v1/conversations/${ convId }/messages`,
+			} );
+			if ( activeConvRef.current === convId ) {
+				setMessages( data );
+				setLoadedConvId( convId );
+			}
+		} catch {
+			if ( activeConvRef.current === convId ) {
+				setLoadErrorId( convId );
+			}
+		}
 	}
 
 	async function newConversation() {
@@ -358,14 +385,15 @@ export default function ChatApp() {
 			data: { title: NEW_CONVERSATION_TITLE },
 		} );
 		setConversations( ( prev ) => [ conv, ...prev ] );
-		setActiveConvId( conv.id );
 		setMessages( [] );
+		setLoadedConvId( conv.id );
+		openConversation( conv.id );
 	}
 
 	function removeConversationFromState( convId ) {
 		setConversations( ( prev ) => prev.filter( ( c ) => c.id !== convId ) );
-		if ( activeConvId === convId ) {
-			setActiveConvId( null );
+		if ( activeConvRef.current === convId ) {
+			openConversation( null );
 			setMessages( [] );
 		}
 	}
@@ -507,48 +535,63 @@ export default function ChatApp() {
 	}
 
 	async function sendMessage( content, contextPostId = null ) {
-		// Resolve conversation ID — create one if none active.
-		let convId = activeConvId;
+		if ( runningRef.current ) {
+			return;
+		}
+		runningRef.current = true;
+
+		let convId = activeConvRef.current;
+		const startedAt = openCountRef.current;
 		// Track whether an inline conversation was just created so needsTitleUpdate is set correctly.
 		let inlineCreated = false;
-
-		if ( ! convId ) {
-			const conv = await apiFetch( {
-				path: '/plume/v1/conversations',
-				method: 'POST',
-				data: { title: content.slice( 0, 60 ) },
-			} );
-			setConversations( ( prev ) => [ conv, ...prev ] );
-			skipLoadRef.current = true;
-			setActiveConvId( conv.id );
-			convId = conv.id; // capture new ID — do NOT use activeConvId (stale closure)
-			inlineCreated = true;
-		}
-
-		// Capture whether this conversation still needs a title update.
-		// Inline-created conversations always start with NEW_CONVERSATION_TITLE and need
-		// a PATCH after the assistant replies. The ref guard prevents a second PATCH if
-		// the user sends again before state settles.
-		const needsTitleUpdate =
-			! titlePatchedConvsRef.current.has( convId ) &&
-			( inlineCreated ||
-				conversations.find( ( c ) => c.id === convId )?.title ===
-					NEW_CONVERSATION_TITLE );
+		// Whether this send's chat is still the one on screen.
+		const isOpen = () =>
+			convId
+				? activeConvRef.current === convId
+				: openCountRef.current === startedAt;
 
 		// Stored rows before this send, for finding the reply after a lost
 		// connection when the run id never arrived. Error bubbles are not stored.
 		const storedBefore = messages.filter( ( m ) => ! m.isError ).length;
 		setMessages( ( prev ) => [ ...prev, toUserMessage( content ) ] );
-		setIsLoading( true );
+		setRunning( { convId } );
 		setStreamNote( null );
 		setAnnouncement( null );
 		pollTokenRef.current++;
 		// Resolved now so a retry uses the post that was attached when the
 		// message was first sent, even if the attachment changed since.
 		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
-		const stream = wantsStream();
 
 		try {
+			if ( ! convId ) {
+				const conv = await apiFetch( {
+					path: '/plume/v1/conversations',
+					method: 'POST',
+					data: { title: content.slice( 0, 60 ) },
+				} );
+				setConversations( ( prev ) => [ conv, ...prev ] );
+				const stillHere = openCountRef.current === startedAt;
+				convId = conv.id; // capture new ID — do NOT use activeConvId (stale closure)
+				inlineCreated = true;
+				setRunning( { convId } );
+				if ( stillHere ) {
+					skipLoadRef.current = true;
+					setLoadedConvId( conv.id );
+					openConversation( conv.id );
+				}
+			}
+
+			// Capture whether this conversation still needs a title update.
+			// Inline-created conversations always start with NEW_CONVERSATION_TITLE and need
+			// a PATCH after the assistant replies. The ref guard prevents a second PATCH if
+			// the user sends again before state settles.
+			const needsTitleUpdate =
+				! titlePatchedConvsRef.current.has( convId ) &&
+				( inlineCreated ||
+					conversations.find( ( c ) => c.id === convId )?.title ===
+						NEW_CONVERSATION_TITLE );
+
+			const stream = wantsStream();
 			const outcome = await sendChatMessage(
 				convId,
 				content,
@@ -556,11 +599,14 @@ export default function ChatApp() {
 				stream
 			);
 			if ( outcome.status === 'lost' ) {
-				setStreamNote( {
-					kind: 'lost',
-					text: LOST_NOTICE,
-				} );
-				setAnnouncement( LOST_NOTICE );
+				if ( isOpen() ) {
+					setStreamNote( {
+						kind: 'lost',
+						text: LOST_NOTICE,
+						convId,
+					} );
+					setAnnouncement( LOST_NOTICE );
+				}
 				recoverLostReply( convId, outcome.userMessageId, storedBefore );
 				return;
 			}
@@ -568,44 +614,26 @@ export default function ChatApp() {
 				return;
 			}
 			const res = outcome.body;
-			finishTurn( res );
-			if ( stream ) {
+			finishTurn( res, convId );
+			if ( stream && isOpen() ) {
 				const stopped = res.status === 'stopped';
 				setStreamNote(
-					stopped ? { kind: 'stopped', text: STOPPED_NOTE } : null
+					stopped
+						? { kind: 'stopped', text: STOPPED_NOTE, convId }
+						: null
 				);
 				setAnnouncement( stopped ? STOPPED_NOTE : REPLY_READY );
 			}
 			if ( needsTitleUpdate ) {
-				const rawTitle = content.slice( 0, 60 );
-				// Avoid cutting mid-word; fall back to hard slice if no word boundary found.
-				const newTitle = rawTitle.replace( /\s+\S*$/, '' ) || rawTitle;
-				if ( newTitle.trim() ) {
-					apiFetch( {
-						path: `/plume/v1/conversations/${ convId }`,
-						method: 'PATCH',
-						data: { title: newTitle },
-					} )
-						.then( () => {
-							titlePatchedConvsRef.current.add( convId );
-							setConversations( ( prev ) =>
-								prev.map( ( c ) =>
-									c.id === convId
-										? { ...c, title: newTitle }
-										: c
-								)
-							);
-						} )
-						.catch( ( err ) =>
-							// eslint-disable-next-line no-console
-							console.warn( '[plume] title update failed', err )
-						);
-				}
+				updateTitle( convId, content );
 			}
 		} catch ( err ) {
 			if ( isOutOfCreditsError( err ) ) {
 				// The out-of-credits notice replaces the quieter hint.
 				clearCreditStatus();
+			}
+			if ( ! isOpen() ) {
+				return;
 			}
 			const errorText = getErrorMessage(
 				err,
@@ -623,19 +651,60 @@ export default function ChatApp() {
 				} ),
 			] );
 		} finally {
-			setIsLoading( false );
+			runningRef.current = false;
+			setRunning( null );
 		}
+	}
+
+	// Names a new chat after its first message.
+	function updateTitle( convId, content ) {
+		const rawTitle = content.slice( 0, 60 );
+		// Avoid cutting mid-word; fall back to hard slice if no word boundary found.
+		const newTitle = rawTitle.replace( /\s+\S*$/, '' ) || rawTitle;
+		if ( ! newTitle.trim() ) {
+			return;
+		}
+		apiFetch( {
+			path: `/plume/v1/conversations/${ convId }`,
+			method: 'PATCH',
+			data: { title: newTitle },
+		} )
+			.then( () => {
+				titlePatchedConvsRef.current.add( convId );
+				setConversations( ( prev ) =>
+					prev.map( ( c ) =>
+						c.id === convId ? { ...c, title: newTitle } : c
+					)
+				);
+			} )
+			.catch( ( err ) =>
+				// eslint-disable-next-line no-console
+				console.warn( '[plume] title update failed', err )
+			);
 	}
 
 	/**
 	 * Show a finished turn. The only place a reply body becomes a message, for
 	 * the JSON reply and the streamed `done` alike.
 	 *
-	 * @param {Object} body Reply body (the JSON response, or `done` without its stream fields).
+	 * @param {Object} body   Reply body (the JSON response, or `done` without its stream fields).
+	 * @param {number} convId Conversation the reply answers.
 	 */
-	function finishTurn( body ) {
-		setMessages( ( prev ) => [ ...prev, toAssistantMessage( body ) ] );
+	function finishTurn( body, convId ) {
 		updateCreditStatus( body );
+		if ( activeConvRef.current !== convId ) {
+			return;
+		}
+		const message = toAssistantMessage( body );
+		setMessages( ( prev ) => {
+			// Already read back from the server: the fuller message takes its place.
+			const at = message.id
+				? prev.findIndex( ( m ) => Number( m.id ) === message.id )
+				: -1;
+			return at < 0
+				? [ ...prev, message ]
+				: prev.map( ( m, i ) => ( i === at ? message : m ) );
+		} );
 		if ( opensInReviewDrawer( body.pending_plan ) ) {
 			setDrawerPlan( body.pending_plan );
 		}
@@ -699,15 +768,21 @@ export default function ChatApp() {
 			}
 			const reply = findStoredReply( rows, userMessageId, storedBefore );
 			if ( reply ) {
-				finishTurn( reply );
+				finishTurn( reply, convId );
 				setStreamNote( null );
-				setAnnouncement( REPLY_READY );
+				if ( activeConvRef.current === convId ) {
+					setAnnouncement( REPLY_READY );
+				}
+				// The stored row carries no plan, so ask for one that waits for review.
+				loadPendingPlan( convId );
 				return;
 			}
 		}
 		if ( token === pollTokenRef.current ) {
-			setStreamNote( { kind: 'lost', text: LOST_GAVE_UP } );
-			setAnnouncement( LOST_GAVE_UP );
+			setStreamNote( { kind: 'lost', text: LOST_GAVE_UP, convId } );
+			if ( activeConvRef.current === convId ) {
+				setAnnouncement( LOST_GAVE_UP );
+			}
 		}
 	}
 
@@ -725,7 +800,22 @@ export default function ChatApp() {
 		() => withRestoredPlan( messages, restoredPlan ),
 		[ messages, restoredPlan ]
 	);
-	const isRunning = run.phase !== 'idle';
+	// The send in progress is shown only in its own chat.
+	const isLoading = !! running && running.convId === activeConvId;
+	const busyElsewhere = !! running && ! isLoading;
+	const isRunning = isLoading && run.phase !== 'idle';
+	const note = streamNote?.convId === activeConvId ? streamNote : null;
+	const loadFailed = !! loadErrorId && loadErrorId === activeConvId;
+	// An existing chat shows the start view only once it has been read and is empty.
+	const showLaunch =
+		messages.length === 0 &&
+		! isLoading &&
+		( ! activeConvId || loadedConvId === activeConvId );
+	const busyNote = busyElsewhere ? (
+		<p className="plume-composer-note" role="status">
+			{ BUSY_ELSEWHERE }
+		</p>
+	) : null;
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 
@@ -931,11 +1021,32 @@ export default function ChatApp() {
 							</button>
 						</div>
 					) }
-					{ messages.length === 0 && ! isLoading ? (
+					{ loadFailed && (
+						<div className="plume-load-error" role="alert">
+							<p>
+								{ __(
+									'This conversation could not be loaded.',
+									'plume'
+								) }
+							</p>
+							<button
+								type="button"
+								className="plume-btn plume-btn--primary"
+								onClick={ () => {
+									loadMessages( activeConvId );
+									loadPendingPlan( activeConvId );
+								} }
+							>
+								{ __( 'Try again', 'plume' ) }
+							</button>
+						</div>
+					) }
+					{ ! loadFailed && showLaunch && (
 						<CenteredLaunch
 							suggestions={ launchSuggestions }
 							onSend={ handleQuickAction }
 							isLoading={ isLoading }
+							disabled={ busyElsewhere }
 							attachedPost={ attachedPost }
 							onAttach={ handleAttach }
 							onDetach={ () => setAttachedPost( null ) }
@@ -943,13 +1054,17 @@ export default function ChatApp() {
 							onPickerClose={ handlePickerClose }
 							initialPrompt={ initialPrompt }
 							hint={
-								<LowCreditsHint
-									status={ creditStatus }
-									screen="chat"
-								/>
+								<>
+									{ busyNote }
+									<LowCreditsHint
+										status={ creditStatus }
+										screen="chat"
+									/>
+								</>
 							}
 						/>
-					) : (
+					) }
+					{ ! loadFailed && ! showLaunch && (
 						<>
 							<MessageList
 								messages={ shownMessages }
@@ -958,16 +1073,18 @@ export default function ChatApp() {
 								streamingText={ isRunning ? run.text : '' }
 								steps={ isRunning ? run.steps : [] }
 								announcement={ announcement }
-								streamNote={ streamNote }
+								streamNote={ note }
 								onRetry={ retryMessage }
 								onPlanDismiss={ handlePlanDismiss }
 							/>
+							{ busyNote }
 							<LowCreditsHint
 								status={ creditStatus }
 								screen="chat"
 							/>
 							<Composer
 								onSend={ sendMessage }
+								disabled={ busyElsewhere }
 								isLoading={ isLoading }
 								isRunning={ isRunning }
 								onStop={ handleStop }
@@ -1093,6 +1210,7 @@ function withRestoredPlan( messages, plan ) {
  * @param {Array}       props.suggestions      Array of {label, prompt, requiresPost, post?} objects.
  * @param {Function}    props.onSend           Forwarded to chip clicks: called with (prompt, requiresPost, post).
  * @param {boolean}     props.isLoading        Forwarded to Composer.
+ * @param {boolean}     [props.disabled]       Another chat is running: nothing can be sent.
  * @param {Object|null} props.attachedPost     Forwarded to Composer.
  * @param {Function}    props.onAttach         Forwarded to Composer.
  * @param {Function}    props.onDetach         Forwarded to Composer.
@@ -1106,6 +1224,7 @@ function CenteredLaunch( {
 	suggestions,
 	onSend,
 	isLoading,
+	disabled = false,
 	attachedPost,
 	onAttach,
 	onDetach,
@@ -1132,6 +1251,7 @@ function CenteredLaunch( {
 							type="button"
 							// The gap chip truncates long titles, so keep the full label reachable.
 							title={ s.post ? s.label : null }
+							disabled={ disabled }
 							onClick={ () =>
 								onSend( s.prompt, s.requiresPost, s.post )
 							}
@@ -1143,6 +1263,7 @@ function CenteredLaunch( {
 				{ hint }
 				<Composer
 					onSend={ onSend }
+					disabled={ disabled }
 					isLoading={ isLoading }
 					attachedPost={ attachedPost }
 					onAttach={ onAttach }

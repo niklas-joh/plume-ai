@@ -23,7 +23,7 @@ apply.
 
 | Change | Evidence to run | Where it runs |
 |---|---|---|
-| PHP logic, REST routes, providers | `vendor/bin/phpunit`, `vendor/bin/phpcs`, `vendor/bin/phpstan` | Cloud session and CI |
+| PHP logic, REST routes, providers | `vendor/bin/phpunit`, `composer run phpcs`, `composer run phpstan` | Cloud session and CI |
 | Admin screen or editor UI (`src/`) | `npm run lint:js`, `npm run test:unit-js`, then the PR screenshots and end-to-end results from CI | Cloud session, then CI |
 | Provider or chat behaviour that calls a live API | The Real Integration run on the PR | CI only, it spends real credits |
 | Worker (`plume-proxy/`) | The proxy tests (`npm test` in that folder) | Cloud session and CI |
@@ -36,8 +36,8 @@ A change can need more than one row. A change to a provider and its settings scr
 
 Checked on 20 December 2026, so confirm again if a run behaves differently:
 
-- The PHP suite works when the diff touches PHP. `vendor/` and `node_modules/` are often
-  already installed.
+- The PHP suite works if `vendor/` is already present — check `ls vendor/bin` first.
+  If it is not, `composer install` may fail (see `.claude/CLAUDE.md`, "Cloud sessions: PHP tools").
 - The Docker daemon is not running. Do not start it: `npm run env:start` still fails, because
   the image build stops at `apk update` with no outbound access. Do not spend time retrying it.
 

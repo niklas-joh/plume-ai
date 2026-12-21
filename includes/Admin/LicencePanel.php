@@ -1,6 +1,6 @@
 <?php
 /**
- * The "Already bought Plume Pro?" card on the Plan & Usage screen.
+ * The "Already bought Plume Pro?" card on the Plan and usage screen.
  *
  * @package Plume
  */

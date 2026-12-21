@@ -26,8 +26,8 @@ test.describe( 'Real-API chat (no mocking)', () => {
 
 	test( 'sends a real message and receives a non-empty AI response', async ( { page } ) => {
 		// Zero mocking. ChatApp creates the conversation inline on first send.
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		await page.waitForSelector( '.plume-shell', { timeout: 15_000 } );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		await page.waitForSelector( '.plume-chat', { timeout: 15_000 } );
 
 		await page.fill( '.plume-composer__input', 'Reply with only the word "pong".' );
 		await page.locator( '.plume-composer__input' ).press( 'Enter' );
@@ -40,8 +40,8 @@ test.describe( 'Real-API chat (no mocking)', () => {
 	} );
 
 	test( 'consecutive messages maintain conversation context', async ( { page } ) => {
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		await page.waitForSelector( '.plume-shell', { timeout: 15_000 } );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		await page.waitForSelector( '.plume-chat', { timeout: 15_000 } );
 
 		await page.fill( '.plume-composer__input', 'My secret number is 42. Acknowledge with just "ack".' );
 		await page.locator( '.plume-composer__input' ).press( 'Enter' );

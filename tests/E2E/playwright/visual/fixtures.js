@@ -9,19 +9,18 @@
  *
  * | Value                                   | Source                              | Pinned by |
  * |-----------------------------------------|-------------------------------------|-----------|
- * | "Upgrade ✦" admin menu entry            | AdminMenu.php (tier === 'free')     | visual-setup.js: plume_site_tier = pro_managed, except the Upgrade shots, where the cookie-gated mu-plugin forces free |
- * | Upgrade page tier, token, used, limit   | TierStatusPage.php, UsageTracker, SiteRegistration | mu-plugins/plume-visual-state.php (cookie plume_visual_state) |
- * | Upgrade page "Credits reset on …"       | server clock                        | not pinned: changes on the 1st of each month |
- * | Upgrade page produced line              | UsageBreakdown::get_cached() (plume_usage_breakdown_last) | mu-plugins/plume-visual-state.php (pre_transient_plume_usage_breakdown_last); month from the server clock |
+ * | Plan and usage, free plan               | TierStatusPage.php (tier)           | visual-setup.js: plume_site_tier = pro_managed, except the two plan shots, where the cookie-gated mu-plugin forces free |
+ * | Plan section tier, token, used, limit   | TierStatusPage.php, UsageTracker, SiteRegistration | mu-plugins/plume-visual-state.php (cookie plume_visual_state) |
+ * | Plan section "Credits reset on …"       | server clock                        | not pinned: changes on the 1st of each month |
+ * | Plan section produced line              | UsageBreakdown::get_cached() (plume_usage_breakdown_last) | mu-plugins/plume-visual-state.php (pre_transient_plume_usage_breakdown_last); month from the server clock |
  * | plumeData.isPaid (every screen)         | TierManager::is_paid()              | site tier + PLUME_DATA override |
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
  * | plumeData.defaultProvider / defaultModelLabel (Chat) | ChatPage.php, own key vs managed | PLUME_DATA override |
  * | plumeData.siteTitle                     | get_bloginfo( 'name' )              | PLUME_DATA override |
  * | plumeData.imageProvider (Images)        | ImagesModule.php, own key present?  | PLUME_DATA override (hasKey: false) |
- * | plumeDashboard.usage / bannerState / isPaid / version | DashboardPage.php        | DASHBOARD override |
- * | plumeDashboard.homeActions              | HomeActions.php (capability, modules) | not overridden: real registry output |
- * | plumeData/plumeDashboard.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / DASHBOARD / USAGE override |
- * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, ActivationNotice, core nags | hidden by stabilise.js CSS |
+ * | plumeData.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / USAGE override |
+ * | plumeData.connection, credits, links, voice (chat home) | ChatPage.php, site options and posts | PLUME_DATA override |
+ * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, core nags | hidden by stabilise.js CSS |
  * | TierSyncBackfill / SiteUnreachable notices on the Upgrade shots | may render under the faked token | hidden by stabilise.js CSS |
  * | WordPress version in the footer         | #footer-upgrade                     | masked by stabilise.js |
  * | Dashboard widget bodies (core + Plume Usage) | #dashboard-widgets .postbox .inside | hidden by stabilise.js CSS |
@@ -120,6 +119,55 @@ const PLUME_DATA = {
 	// Off by default, so the JSON chat screens keep their exact requests;
 	// the streaming screens turn it on (STREAMING_ON).
 	streaming: { enabled: false, mode: 'auto', probe: false },
+	chatEnabled: true,
+	chatModel: '',
+	settingsUrl: '/wp-admin/admin.php?page=plume-settings',
+	connection: {
+		route: 'managed',
+		showCard: false,
+		canChoose: true,
+		usesPlume: true,
+		hasOwnKey: false,
+		hasAiClient: false,
+		askUsage: false,
+		freeCredits: 100,
+		problem: '',
+		regionBlocked: false,
+		regionMessage: '',
+	},
+	credits: { left: 3760, limit: 5000 },
+	links: {
+		generator: '/wp-admin/admin.php?page=plume-generator',
+		calendar: '/wp-admin/admin.php?page=plume-calendar',
+		activity: '',
+		usage: '/wp-admin/admin.php?page=plume-usage',
+		waiting: 0,
+	},
+	voice: { saved: false, language: '', locale: 'en_GB' },
+};
+
+/** `plumeData.connection` for the first card. */
+const CONNECT = {
+	...PLUME_DATA.connection,
+	route: '',
+	showCard: true,
+	askUsage: true,
+};
+
+/** Extra `plumeData` for the home with this month's credits used up. */
+const OUT_OF_CREDITS_DATA = {
+	credits: { left: 0, limit: 5000 },
+	creditStatus: { ...CREDIT_STATUS, percent_used: 100, is_low: true },
+};
+
+/** Extra `plumeData` for the home when the service cannot reach the site. */
+const UNREACHABLE_DATA = {
+	connection: {
+		...PLUME_DATA.connection,
+		problem:
+			'Plume could not reach this site from the internet, so it cannot connect yet.',
+	},
+	credits: null,
 };
 
 /** `plumeData` override for the streamed chat screens. */
@@ -133,17 +181,6 @@ const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 /** Extra `plumeData` for the Images screen: the "no key yet" notice. */
 const IMAGES_DATA = {
 	imageProvider: { hasKey: false, label: 'OpenAI' },
-};
-
-/** Merged over PHP's localised `plumeDashboard`. */
-const DASHBOARD = {
-	isPaid: true,
-	bannerState: 'none',
-	onboardingSeen: true,
-	usage: USAGE,
-	version: '0.0.0',
-	creditStatus: CREDIT_STATUS,
-	settingsUrl: '/wp-admin/admin.php?page=plume-settings',
 };
 
 const CONVERSATIONS = [
@@ -246,6 +283,7 @@ const OUT_OF_CREDITS = {
 	data: { status: 429 },
 };
 
+/** GET /plume/v1/providers: the models Settings offers for chat. */
 const PROVIDERS = [
 	{
 		slug: 'claude',
@@ -431,63 +469,6 @@ const GENERATED = {
 };
 
 /**
- * Dashboard overrides for the onboarding captures. flowUrls are pinned
- * relative URLs so the deep link does not depend on the site URL.
- */
-const ONBOARDING_DASHBOARD = {
-	onboardingSeen: false,
-	telemetryConsent: 'unset',
-	telemetryAvailable: true,
-	flowUrls: {
-		seo: '/wp-admin/admin.php?page=plume-seo',
-		images: '/wp-admin/admin.php?page=plume-images',
-	},
-};
-
-/** Localised credit status with this month's credits used up. */
-const ONBOARDING_OUT_OF_CREDITS = {
-	percent_used: 100,
-	is_low: true,
-	reset_at: '2026-02-01T00:00:00Z',
-};
-
-/** POST /onboarding reply: no registration side effect. */
-const ONBOARDING_REPLY = { success: true, registered: true };
-
-/**
- * GET /content-gaps body for the onboarding captures (long first-post title).
- *
- * @param {Object} [options]
- * @param {number} [options.total] Posts counted.
- * @param {number} [options.seo]   Posts missing SEO fields.
- * @return {Object} Response body.
- */
-const onboardingGaps = ( { total = 18, seo = 7 } = {} ) => ( {
-	scope: 'site',
-	post_types: [ 'post', 'page' ],
-	total,
-	computed_at: '2026-01-15T09:55:00Z',
-	gaps: {
-		seo_fields: {
-			count: seo,
-			screen: 'seo',
-			first_post: seo
-				? {
-						id: 12,
-						type: 'post',
-						// Long on purpose: the phone capture checks the wrap.
-						title: 'How we test every recipe in our kitchen before it reaches the blog, step by step',
-						edit_url: '/wp-admin/post.php?post=12&action=edit',
-					}
-				: null,
-		},
-		meta_description: { count: seo, screen: 'seo', first_post: null },
-		seo_title: { count: 0, screen: 'seo', first_post: null },
-		featured_image: { count: 0, screen: 'images', first_post: null },
-	},
-} );
-
-/**
  * One post as the calendar reads it (`GET /wp/v2/posts?context=edit`). A draft whose
  * date equals its modified time counts as undated, so it sits in the drafts tray.
  *
@@ -666,10 +647,6 @@ module.exports = {
 	RUNS_UPCOMING,
 	RUNS_RUNNING,
 	RUNS_HISTORY,
-	ONBOARDING_DASHBOARD,
-	ONBOARDING_REPLY,
-	ONBOARDING_OUT_OF_CREDITS,
-	onboardingGaps,
 	GENERATED,
 	SEO_GENERATED,
 	UPDATED,
@@ -679,10 +656,12 @@ module.exports = {
 	USAGE_UNAVAILABLE,
 	USAGE_BYOK,
 	PLUME_DATA,
+	CONNECT,
+	OUT_OF_CREDITS_DATA,
+	UNREACHABLE_DATA,
 	STREAMING_ON,
 	RUN_ID,
 	IMAGES_DATA,
-	DASHBOARD,
 	CONVERSATIONS,
 	NEW_CONVERSATION,
 	USER_PROMPT,
@@ -699,7 +678,7 @@ module.exports = {
 	makePost,
 };
 
-// ── Content gaps (dashboard briefing) ─────────────────────────────────────────
+// ── Content gaps (chat starters) ──────────────────────────────────────────────
 // GET /plume/v1/content-gaps. first_post 12 matches POSTS and the seo-deep-link shot.
 const contentGaps = ( total, seoCount ) => ( {
 	scope: 'site',
@@ -726,14 +705,29 @@ const contentGaps = ( total, seoCount ) => ( {
 } );
 
 Object.assign( module.exports, {
+	// The open chat of the `chat` screen.
+	CHAT_THREAD: [
+		{
+			id: 1,
+			conversation_id: 3,
+			role: 'user',
+			content: USER_PROMPT,
+			model: '',
+			tokens: 0,
+			created_at: UPDATED,
+		},
+		{
+			id: 2,
+			conversation_id: 3,
+			role: 'assistant',
+			content: REPLY.content,
+			model: '',
+			tokens: 0,
+			created_at: UPDATED,
+		},
+	],
 	CONTENT_GAPS: contentGaps( 5, 3 ),
-	CONTENT_GAPS_ALL_CLEAR: contentGaps( 5, 0 ),
 	CONTENT_GAPS_NO_POSTS: contentGaps( 0, 0 ),
-	CONTENT_GAPS_ERROR: {
-		code: 'internal_server_error',
-		message: 'Screenshot capture: content gaps unavailable.',
-		data: { status: 500 },
-	},
 } );
 
 // ── Editor sidebar chat ───────────────────────────────────────────────────────

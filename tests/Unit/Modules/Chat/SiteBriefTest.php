@@ -210,7 +210,7 @@ class SiteBriefTest extends TestCase {
 
 		$brief = SiteBrief::build();
 
-		$this->assertSame( 'date', array_key_first( $seen ), 'The date decides the order before the ID does.' );
+		$this->assertSame( [ 'date' => 'DESC', 'ID' => 'DESC' ], $seen, 'Newest first by date, and the ID only breaks a tie.' );
 		$this->assertStringContainsString( 'Latest posts, newest first: "Written this week" (ID 10, 2026-12-18), "Imported from the old blog" (ID 99, 2019-03-02).', $brief );
 	}
 

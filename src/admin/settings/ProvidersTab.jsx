@@ -1,4 +1,9 @@
-import { useState, useRef, createInterpolateElement } from '@wordpress/element';
+import {
+	useState,
+	useEffect,
+	useRef,
+	createInterpolateElement,
+} from '@wordpress/element';
 import {
 	SelectControl,
 	TextControl,
@@ -59,6 +64,10 @@ const automaticImageOption = () => ( {
  * A listed-out provider is disabled in the default-provider select unless the site has
  * its own key for it, and a notice explains why when it is the stored default.
  *
+ * "Chat model" lists what `/plume/v1/providers` offers for the default provider, and
+ * is hidden when there is nothing to choose. `settings.chat_model` is '' for the
+ * provider's own default. A saved model that is no longer offered stays listed.
+ *
  * `settings.api_key_sources` says where each key comes from ('env', 'stored' or '').
  * A saved key can be removed after confirmation; a key set by a server environment
  * variable cannot be changed here, so its field is disabled and says so.
@@ -101,6 +110,23 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	// Key inputs by provider slug; focus moves here once the Remove button is gone.
 	const keyInputs = useRef( {} );
 
+	const [ providerModels, setProviderModels ] = useState( [] );
+
+	// Which models there are depends on the keys, so this is read again after one changes.
+	async function loadProviderModels() {
+		try {
+			const list = await apiFetch( { path: '/plume/v1/providers' } );
+			setProviderModels( Array.isArray( list ) ? list : [] );
+		} catch {
+			// Chat is off, or the list could not be read: nothing to choose from.
+			setProviderModels( [] );
+		}
+	}
+
+	useEffect( () => {
+		loadProviderModels();
+	}, [] );
+
 	const managed = settings?.managed_providers;
 	// `effectiveApiKeys[ id ]` is a mask string when a key is set (SettingsRestController).
 	const needsOwnKey = ( id ) =>
@@ -128,6 +154,21 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const hasAnyOwnKey = MANAGED_CAPABLE.some(
 		( id ) => !! effectiveApiKeys[ id ]
 	);
+
+	const chatModel = settings?.chat_model ?? '';
+	const offeredModels =
+		providerModels.find( ( provider ) => provider.slug === defaultProvider )
+			?.models ?? {};
+	const chatModelOptions = Object.entries( offeredModels ).map(
+		( [ value, label ] ) => ( { value, label } )
+	);
+	if (
+		chatModelOptions.length &&
+		chatModel &&
+		! offeredModels[ chatModel ]
+	) {
+		chatModelOptions.push( { value: chatModel, label: chatModel } );
+	}
 
 	function handleKeyChange( provider, value ) {
 		setDirty( ( prev ) => ( { ...prev, [ provider ]: value } ) );
@@ -192,6 +233,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 			return;
 		}
 
+		loadProviderModels();
 		// Replace plaintext in shared state with the mask so it doesn't linger.
 		setOverrideMasks( ( prev ) => ( { ...prev, [ provider ]: '••••••' } ) );
 		setDirty( ( prev ) => {
@@ -242,6 +284,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 			return;
 		}
 
+		loadProviderModels();
 		setOverrideMasks( ( prev ) => {
 			const next = { ...prev };
 			delete next[ provider ];
@@ -294,10 +337,32 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						options={ providerOptions }
 						value={ defaultProvider }
 						onChange={ ( val ) =>
-							saveSettings( { default_provider: val } )
+							// A model belongs to one provider.
+							saveSettings( {
+								default_provider: val,
+								chat_model: '',
+							} )
 						}
 						__nextHasNoMarginBottom
 					/>
+
+					{ chatModelOptions.length > 0 && (
+						<SelectControl
+							label={ __( 'Chat model', 'plume' ) }
+							options={ [
+								{
+									value: '',
+									label: __( 'Default model', 'plume' ),
+								},
+								...chatModelOptions,
+							] }
+							value={ chatModel }
+							onChange={ ( val ) =>
+								saveSettings( { chat_model: val } )
+							}
+							__nextHasNoMarginBottom
+						/>
+					) }
 
 					{ needsOwnKey( defaultProvider ) &&
 						( hasAnyOwnKey ? (

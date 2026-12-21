@@ -464,4 +464,24 @@ class ChatPageTest extends TestCase {
 
 		$this->assertSame( [ 'wp-components' ], $this->style_deps );
 	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_saved_chat_model_is_sent_only_while_it_is_offered(): void {
+		$options = [
+			'plume_connection' => 'managed',
+			'plume_chat_model' => 'claude-haiku-4-5-20251001',
+		];
+		putenv( 'CLAUDE_API_KEY=sk-test' );
+
+		$data = $this->data_for( $options );
+		$this->assertSame( 'claude-haiku-4-5-20251001', $data['chatModel'] );
+		$this->assertSame( 'Claude Haiku 4.5', $data['defaultModelLabel'] );
+
+		$options['plume_chat_model'] = 'a-model-that-went-away';
+		$data                        = $this->data_for( $options );
+		$this->assertSame( '', $data['chatModel'] );
+		$this->assertSame( 'Claude Sonnet 4.6', $data['defaultModelLabel'] );
+	}
 }

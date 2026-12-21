@@ -38,7 +38,6 @@ class ChatModule {
 				$post_writer   = new PostWriter( $tool_registry );
 				( new ChatRestController( $tool_registry, $tool_executor ) )->register_routes();
 				( new PlansRestController( $post_writer ) )->register_routes();
-				( new SettingsRestController() )->register_routes();
 				( new StreamingRestController() )->register_routes();
 			}
 		);

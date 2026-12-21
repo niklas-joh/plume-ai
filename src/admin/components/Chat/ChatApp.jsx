@@ -487,7 +487,7 @@ export default function ChatApp() {
 		const data = {
 			content,
 			provider: selectedProvider,
-			model: selectedModel,
+			model: selectedModel || savedChatModel( selectedProvider ),
 			context_post_id: contextPostId ?? attachedPost?.id ?? 0,
 			surface: SURFACE_ADMIN_CHAT,
 		};
@@ -1159,6 +1159,17 @@ export default function ChatApp() {
 			</div>
 		</Screen>
 	);
+}
+
+/**
+ * The model chosen in Settings for chat, when it belongs to the provider asked.
+ *
+ * @param {string} provider Provider the message is sent to; '' for the default.
+ * @return {string} Model id, or '' for the provider's default.
+ */
+function savedChatModel( provider ) {
+	const { chatModel = '', defaultProvider = '' } = window.plumeData ?? {};
+	return ! provider || provider === defaultProvider ? chatModel : '';
 }
 
 /**

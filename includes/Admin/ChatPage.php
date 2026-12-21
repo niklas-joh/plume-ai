@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
+use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ManagedDefaults;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
@@ -92,6 +93,7 @@ class ChatPage {
 
 		$default_slug        = $stored_slug;
 		$default_model_label = '';
+		$chat_model          = '';
 		if ( ! $connection['showCard'] ) {
 			// TEMPORARY(#1020): a stored default the managed service no longer serves
 			// resolves to Claude here, as in send_message(), so the label and the
@@ -99,6 +101,14 @@ class ChatPage {
 			// On removal: use the stored slug directly; resolve_text_slug() then returns it unchanged.
 			$default_slug        = $factory->resolve_text_slug( $stored_slug, $tier );
 			$default_model_label = self::default_model_label( $default_slug, $factory, $settings, $tier );
+
+			$offered    = self::offered_models( $default_slug, $factory, $tier );
+			$chat_model = (string) get_option( 'plume_chat_model', '' );
+			if ( isset( $offered[ $chat_model ] ) ) {
+				$default_model_label = $offered[ $chat_model ];
+			} else {
+				$chat_model = '';
+			}
 		}
 
 		wp_localize_script(
@@ -112,6 +122,7 @@ class ChatPage {
 				'siteTitle'         => get_bloginfo( 'name' ),
 				'defaultModelLabel' => $default_model_label,
 				'defaultProvider'   => $default_slug,
+				'chatModel'         => $chat_model,
 				'publishCaps'       => self::publish_caps(),
 				'websiteUrl'        => PLUME_WEBSITE_URL,
 				'settingsUrl'       => AdminMenu::settings_url(),
@@ -131,6 +142,35 @@ class ChatPage {
 			[ 'wp-components' ],
 			$asset['version']
 		);
+	}
+
+	/**
+	 * The models chat may ask a provider for, as `GET /providers` lists them.
+	 *
+	 * A saved model that is no longer on the list stays saved and is not sent.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string          $slug    Provider slug.
+	 * @param ProviderFactory $factory Provider factory.
+	 * @param string          $tier    Current site tier slug.
+	 * @return array<string, string> Model id => label.
+	 */
+	private static function offered_models( string $slug, ProviderFactory $factory, string $tier ): array {
+		if ( '' === (string) get_option( 'plume_chat_model', '' ) ) {
+			return [];
+		}
+
+		try {
+			$models = $factory->make( $slug )->get_models();
+			if ( ! $factory->is_managed_route( $slug, $tier ) ) {
+				return $models;
+			}
+			return ManagedCatalogue::is_enabled( $slug, $tier )
+				? ManagedCatalogue::labelled_models( $slug, $tier, $models )
+				: [];
+		} catch ( \Throwable $e ) {
+			return [];
+		}
 	}
 
 	/**

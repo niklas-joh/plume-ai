@@ -194,6 +194,17 @@ describe( 'ChatApp — sending', () => {
 		expect( container.textContent ).toContain( 'Here it is' );
 	} );
 
+	it( 'asks for the chat model chosen in Settings', async () => {
+		window.plumeData.chatModel = 'claude-opus-5-5';
+		routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+			Promise.resolve( { content: 'Done' } );
+		await mount();
+		await openChat( 'First chat' );
+		await submit( 'Hello' );
+
+		expect( sends()[ 0 ][ 0 ].data.model ).toBe( 'claude-opus-5-5' );
+	} );
+
 	it( 'says a history could not be loaded and loads it on another try', async () => {
 		let loads = 0;
 		routes[ 'GET /plume/v1/conversations/1/messages' ] = () => {

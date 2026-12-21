@@ -60,6 +60,31 @@ function noteText( { type, from, to } ) {
 				__( 'Link removed: %s', 'plume' ),
 				formatAddress( from )
 			);
+		case 'link-moved':
+			return sprintf(
+				/* translators: %s: link address. */
+				__( 'Linked words changed: %s', 'plume' ),
+				formatAddress( to )
+			);
+		case 'media-changed':
+			return sprintf(
+				/* translators: 1: current file address, 2: proposed file address. */
+				__( 'Media changed: %1$s to %2$s', 'plume' ),
+				formatAddress( from ),
+				formatAddress( to )
+			);
+		case 'media-added':
+			return sprintf(
+				/* translators: %s: file address. */
+				__( 'Media added: %s', 'plume' ),
+				formatAddress( to )
+			);
+		case 'media-removed':
+			return sprintf(
+				/* translators: %s: file address. */
+				__( 'Media removed: %s', 'plume' ),
+				formatAddress( from )
+			);
 		case 'image-changed':
 			return sprintf(
 				/* translators: 1: current image address, 2: proposed image address. */

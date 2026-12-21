@@ -205,7 +205,10 @@ describe( 'computeDiff', () => {
 
 		it( 'shows before and after when a paragraph becomes a heading', () => {
 			const change = changedBlocks(
-				computeDiff( '<p>Our opening hours</p>', '## Our opening hours' )
+				computeDiff(
+					'<p>Our opening hours</p>',
+					'## Our opening hours'
+				)
 			)[ 0 ];
 
 			expect( change.inlineHtml ).toBeNull();
@@ -318,14 +321,14 @@ describe( 'computeDiff: content that reads as unchanged', () => {
 			'- Eggs\n- Milk',
 		],
 		[
-			'classic text with blank lines and single newlines',
+			'classic text with blank lines and hard line breaks',
 			'First line\nsecond line\n\nNext paragraph',
-			'First line\nsecond line\n\nNext paragraph',
+			'First line\\\nsecond line\n\nNext paragraph',
 		],
 		[
 			'classic text after a heading',
 			'<h2>Title</h2>\nFirst line\nsecond line\n<h2>More</h2>\n\nLast words\n',
-			'## Title\n\nFirst line\nsecond line\n\n## More\n\nLast words',
+			'## Title\n\nFirst line\\\nsecond line\n\n## More\n\nLast words',
 		],
 		[
 			'a bare address and email',
@@ -471,9 +474,9 @@ describe( 'computeDiff: changes that must show', () => {
 	} );
 
 	it( 'another image description', () => {
-		expect( notes( '<p><img src="/a.jpg" alt="A cat"></p>', '![A dog](/a.jpg)' ) ).toEqual( [
-			{ type: 'alt-changed', from: 'A cat', to: 'A dog' },
-		] );
+		expect(
+			notes( '<p><img src="/a.jpg" alt="A cat"></p>', '![A dog](/a.jpg)' )
+		).toEqual( [ { type: 'alt-changed', from: 'A cat', to: 'A dog' } ] );
 	} );
 
 	it( 'bold removed', () => {
@@ -485,7 +488,7 @@ describe( 'computeDiff: changes that must show', () => {
 	it( 'the same link on other words', () => {
 		expect(
 			notes( '<p><a href="/a">See</a> this</p>', 'See [this](/a)' )
-		).toEqual( [ { type: 'formatting' } ] );
+		).toEqual( [ { type: 'link-moved', to: '/a' } ] );
 	} );
 
 	it( 'a link changed in a list', () => {
@@ -600,5 +603,135 @@ describe( 'computeDiff: loose text', () => {
 		expect( blocks.map( ( b ) => b.removedText ) ).toEqual( [
 			'Some <strong>bold</strong> and <a href="/a">link</a> text',
 		] );
+	} );
+} );
+
+describe( 'computeDiff, changes that keep the same words', () => {
+	const notes = ( before, after ) =>
+		computeDiff( before, after ).flatMap( ( block ) => block.details );
+	const swapped = [
+		{ type: 'link-changed', from: '/a', to: '/b' },
+		{ type: 'link-changed', from: '/b', to: '/a' },
+	];
+
+	it( 'shows two links with the same words swapping addresses', () => {
+		expect(
+			notes(
+				'<p>Docs <a href="/a">here</a>, pricing <a href="/b">here</a>.</p>',
+				'Docs [here](/b), pricing [here](/a).'
+			)
+		).toEqual( swapped );
+		expect(
+			notes(
+				'<ul><li>A <a href="/a">Read more</a></li><li>B <a href="/b">Read more</a></li></ul>',
+				'- A [Read more](/b)\n- B [Read more](/a)'
+			)
+		).toEqual( swapped );
+	} );
+
+	it( 'shows a link moving to the other of two identical words', () => {
+		expect(
+			notes(
+				'<p><a href="/a">here</a> or here</p>',
+				'here or [here](/a)'
+			)
+		).toEqual( [ { type: 'link-moved', to: '/a' } ] );
+	} );
+
+	it( 'shows a link moving to other words while the text is edited', () => {
+		expect(
+			notes(
+				'<p><a href="/u">Stop emails</a> here. See our shop today.</p>',
+				'Stop emails here. See our [shop](/u) now.'
+			)
+		).toEqual( [ { type: 'link-moved', to: '/u' } ] );
+	} );
+
+	it( 'shows images swapping places in one block', () => {
+		expect(
+			notes(
+				'<p>t <img src="/1.jpg"> u <img src="/2.jpg"></p>',
+				't ![](/2.jpg) u ![](/1.jpg)'
+			)
+		).toEqual( [
+			{ type: 'image-changed', from: '/1.jpg', to: '/2.jpg' },
+			{ type: 'image-changed', from: '/2.jpg', to: '/1.jpg' },
+		] );
+	} );
+
+	it( 'keeps addresses with other schemes', () => {
+		expect(
+			notes( '<p>Calendar</p>', '[Calendar](webcal://example.org/x.ics)' )
+		).toEqual( [
+			{ type: 'link-added', to: 'webcal://example.org/x.ics' },
+		] );
+	} );
+
+	it( 'names a script address without keeping it usable', () => {
+		const [ block ] = computeDiff(
+			'<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->',
+			'<!-- wp:paragraph --><p><a href="javascript:alert(1)">Hi</a></p><!-- /wp:paragraph -->'
+		);
+		expect( block.details ).toEqual( [
+			{ type: 'link-added', to: 'unsafe:javascript:alert(1)' },
+		] );
+		expect( block.addedText ).not.toContain( 'href="javascript:' );
+	} );
+
+	it( 'reads proposed block markup as it will be saved', () => {
+		const added = notes(
+			'<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->',
+			'<!-- wp:paragraph --><p>Hi</p>\n\n[x]: /y "\n<p><a href=\'https://example.org/go\'>claim</a></p>\n"<!-- /wp:paragraph -->'
+		);
+		expect( added ).toContainEqual( {
+			type: 'link-added',
+			to: 'https://example.org/go',
+		} );
+	} );
+
+	it( 'shows a single newline that saving will not keep', () => {
+		expect( notes( '<p>one<br>two</p>', 'one\ntwo' ) ).toEqual( [
+			{ type: 'breaks' },
+		] );
+	} );
+
+	it( 'reads a newline inside bold classic text as unchanged', () => {
+		expect(
+			notes(
+				'aaa <strong>bbb\nccc</strong> ddd',
+				'aaa **bbb  \nccc** ddd'
+			)
+		).toEqual( [] );
+	} );
+
+	it( 'shows a changed video source and poster', () => {
+		expect(
+			notes(
+				'<figure><video src="/a.mp4" poster="/a.jpg"></video></figure>',
+				'<figure><video src="/b.mp4" poster="/b.jpg"></video></figure>'
+			)
+		).toEqual(
+			expect.arrayContaining( [
+				expect.objectContaining( { to: '/b.mp4' } ),
+				expect.objectContaining( { to: '/b.jpg' } ),
+			] )
+		);
+	} );
+
+	it( 'shows a link on a file name that looks like a domain', () => {
+		expect(
+			notes(
+				'<p>Open README.md first</p>',
+				'Open [README.md](http://readme.md) first'
+			)
+		).toEqual( [ { type: 'link-added', to: 'http://readme.md' } ] );
+	} );
+
+	it( 'drops style elements from the preview', () => {
+		const [ block ] = computeDiff(
+			'<p>Hi</p>',
+			'Hello\n\n<style>.plume-diff-notes{display:none}</style>'
+		);
+		expect( JSON.stringify( block ) ).not.toContain( '<style' );
 	} );
 } );

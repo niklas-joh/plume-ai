@@ -2,8 +2,50 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 // Match MarkdownContent's marked config so the plan summary and the diff parse
-// the same Markdown identically (line breaks, GFM tables).
+// the same Markdown identically (GFM tables). The proposed content itself is
+// parsed with `breaks` off, see parseProposed().
 marked.setOptions( { breaks: true, gfm: true } );
+
+// A sanitiser of its own, so its hook affects nothing else on the page.
+const sanitiser = DOMPurify( window );
+
+// A script or data address is kept as inert "unsafe:" text, so that it can
+// still be named to the person reviewing.
+sanitiser.addHook( 'uponSanitizeAttribute', ( node, data ) => {
+	if (
+		data.attrName === 'href' &&
+		/^\W*(javascript|vbscript|data):/i.test(
+			data.attrValue.replace( /\s/g, '' )
+		)
+	) {
+		data.attrValue = `unsafe:${ data.attrValue }`;
+	}
+} );
+
+// Other schemes are kept because WordPress saves them. A style element could
+// hide the review's own notes.
+const SANITISE = { ALLOW_UNKNOWN_PROTOCOLS: true, FORBID_TAGS: [ 'style' ] };
+
+/**
+ * The proposed content as HTML, read the way saving reads it: block markup is
+ * kept as it is, and in Markdown a single newline is not a line break.
+ *
+ * @param {string} text Proposed content.
+ * @return {string} HTML.
+ */
+function parseProposed( text ) {
+	return text.includes( '<!-- wp:' )
+		? stripBlockMarkup( text )
+		: marked.parse( text, { breaks: false } );
+}
+
+// Attributes that load something, by element.
+const MEDIA_ATTRIBUTES = {
+	img: [ 'src' ],
+	video: [ 'src', 'poster' ],
+	audio: [ 'src' ],
+	source: [ 'src' ],
+};
 
 /**
  * Paragraph-level diff between two text strings.
@@ -25,8 +67,8 @@ export function computeDiff( oldText, newText ) {
 	// carry markup authored by a lower-privileged contributor, and marked
 	// passes raw HTML in the AI plan through unescaped — either could relay a
 	// stored XSS payload into wp-admin without this.
-	const oldHtml = DOMPurify.sanitize( stripBlockMarkup( oldText ) );
-	const newHtml = DOMPurify.sanitize( marked.parse( newText ) );
+	const oldHtml = sanitiser.sanitize( stripBlockMarkup( oldText ), SANITISE );
+	const newHtml = sanitiser.sanitize( parseProposed( newText ), SANITISE );
 	const oldBlocks = htmlToBlocks( oldHtml );
 	const newBlocks = htmlToBlocks( newHtml );
 	const ops = lcs( oldBlocks, newBlocks );
@@ -306,10 +348,12 @@ function serialiseRun( nodes, doc ) {
 		lastChild.textContent = lastChild.textContent.trimEnd();
 	}
 
-	for ( const node of Array.from( box.childNodes ) ) {
-		if ( node.nodeType !== node.TEXT_NODE ) {
-			continue;
-		}
+	const walker = doc.createTreeWalker( box, window.NodeFilter.SHOW_TEXT );
+	const textNodes = [];
+	while ( walker.nextNode() ) {
+		textNodes.push( walker.currentNode );
+	}
+	for ( const node of textNodes ) {
 		let text = node.textContent;
 		if ( node.previousSibling?.localName === 'br' ) {
 			text = text.replace( /^\n/, '' );
@@ -322,7 +366,10 @@ function serialiseRun( nodes, doc ) {
 		node.replaceWith( ...parts );
 	}
 
-	if ( ! box.textContent.trim() && ! box.querySelector( 'img' ) ) {
+	if (
+		! box.textContent.trim() &&
+		! box.querySelector( 'img, video, audio' )
+	) {
 		return '';
 	}
 	return box.innerHTML.trim();
@@ -336,7 +383,7 @@ function serialiseRun( nodes, doc ) {
  * formatting tag covers, and `key` what blocks are aligned on.
  *
  * @param {string} html  A block from htmlToBlocks().
- * @return {{tag: string, text: string, breaks: string, links: Array<{text: string, href: string}>, images: Array<{src: string, alt: string}>, formats: Object<string, string>, key: string}}
+ * @return {{tag: string, text: string, breaks: string, links: Array<{text: string, href: string, at: number}>, images: Array<{kind: string, src: string, alt: string}>, formats: Object<string, string>, key: string}}
  */
 function describeBlock( html ) {
 	const template = document.createElement( 'template' );
@@ -346,6 +393,30 @@ function describeBlock( html ) {
 	let raw = '';
 	let count = 0;
 	const breaks = new Set();
+	const links = [];
+	const images = [];
+	const collect = ( el ) => {
+		const name = el.localName;
+		if (
+			( name === 'a' || name === 'area' ) &&
+			el.hasAttribute( 'href' )
+		) {
+			links.push( {
+				text: collapse( el.textContent ),
+				href: el.getAttribute( 'href' ),
+				at: count,
+			} );
+		}
+		for ( const attribute of MEDIA_ATTRIBUTES[ name ] ?? [] ) {
+			if ( el.hasAttribute( attribute ) ) {
+				images.push( {
+					kind: name === 'img' ? 'image' : 'media',
+					src: el.getAttribute( attribute ),
+					alt: ( el.getAttribute( 'alt' ) ?? '' ).trim(),
+				} );
+			}
+		}
+	};
 	const append = ( value ) => {
 		raw += value;
 		count += value.replace( /\s/g, '' ).length;
@@ -371,6 +442,7 @@ function describeBlock( html ) {
 			} else if ( node.localName === 'br' ) {
 				addBreak();
 			} else if ( node.nodeType === node.ELEMENT_NODE ) {
+				collect( node );
 				const isBlock = ! INLINE_TAGS.has( node.localName );
 				if ( isBlock ) {
 					addBreak();
@@ -386,13 +458,6 @@ function describeBlock( html ) {
 
 	const tag = blockTag( root );
 	const text = collapse( raw );
-	const images = Array.from(
-		root.querySelectorAll( 'img[src]' ),
-		( img ) => ( {
-			src: img.getAttribute( 'src' ),
-			alt: ( img.getAttribute( 'alt' ) ?? '' ).trim(),
-		} )
-	);
 
 	let key = `${ tag }:${ text }`;
 	if ( ! text ) {
@@ -407,10 +472,7 @@ function describeBlock( html ) {
 		breaks: [ ...breaks ]
 			.filter( ( at ) => at > 0 && at < count )
 			.join( ',' ),
-		links: Array.from( root.querySelectorAll( 'a[href]' ), ( a ) => ( {
-			text: collapse( a.textContent ),
-			href: a.getAttribute( 'href' ),
-		} ) ),
+		links,
 		images,
 		formats: coveredText( root ),
 		key,
@@ -515,14 +577,21 @@ function urlKey( url ) {
 // ---------------------------------------------------------------------------
 
 /**
- * Whether a link only spells out its own address. Markdown links a bare address
- * or email by itself, so such a link appearing or going is not a change.
+ * Whether a link only spells out its own address. Markdown links a full
+ * address, a "www." address or an email by itself, so such a link appearing or
+ * going is not a change. A file name such as "readme.md" is not one of those.
  *
  * @param {{text: string, href: string}} link Link.
  * @return {boolean}
  */
 function isOwnAddress( { text, href } ) {
-	const forms = [ `http://${ text }`, `mailto:${ text }` ];
+	const forms = [];
+	if ( /^www\./i.test( text ) ) {
+		forms.push( `http://${ text }` );
+	}
+	if ( text.includes( '@' ) ) {
+		forms.push( `mailto:${ text }` );
+	}
 	// Other words must not count as a relative address: "pricing" to /pricing is a link.
 	if ( /^([a-z][a-z0-9+.-]*:|\/)/i.test( text ) ) {
 		forms.push( text );
@@ -544,97 +613,152 @@ function take( list, test ) {
 }
 
 /**
- * Pairs the links of two versions of a block.
+ * Matches two lists in order, so that items which swap places do not match.
  *
- * @param {Array} oldLinks Links before.
- * @param {Array} newLinks Links after.
- * @return {{details: Array<Object>, moved: boolean}} Notes, and whether a link with the same address now sits on other words.
+ * @param {Array}    before Old items.
+ * @param {Array}    after  New items.
+ * @param {Function} keyOf  What makes two items the same.
+ * @return {{kept: Array<Array>, removed: Array, added: Array}} Matched pairs and what is left of each side.
  */
-function compareLinks( oldLinks, newLinks ) {
-	const withKey = ( link ) => ( { ...link, key: urlKey( link.href ) } );
-	const added = newLinks.map( withKey );
-	const changed = [];
-	let moved = false;
-
-	let removed = oldLinks
-		.map( withKey )
-		.filter(
-			( old ) =>
-				! take(
-					added,
-					( link ) => link.text === old.text && link.key === old.key
-				)
-		);
-	removed = removed.filter( ( old ) => {
-		const match = take( added, ( link ) => link.text === old.text );
-		if ( match ) {
-			changed.push( [ old, match ] );
+function matchInOrder( before, after, keyOf ) {
+	const kept = [];
+	const removed = [];
+	const added = [];
+	let i = 0;
+	let j = 0;
+	for ( const { type } of lcsTokens(
+		before.map( keyOf ),
+		after.map( keyOf )
+	) ) {
+		if ( type === 'equal' ) {
+			kept.push( [ before[ i++ ], after[ j++ ] ] );
+		} else if ( type === 'remove' ) {
+			removed.push( before[ i++ ] );
+		} else {
+			added.push( after[ j++ ] );
 		}
-		return ! match;
-	} );
-	removed = removed.filter( ( old ) => {
-		const match = take( added, ( link ) => link.key === old.key );
-		moved = moved || !! match;
-		return ! match;
-	} );
-	while ( removed.length && added.length ) {
-		changed.push( [ removed.shift(), added.shift() ] );
 	}
-
-	return {
-		moved,
-		details: [
-			...changed.map( ( [ old, link ] ) => ( {
-				type: 'link-changed',
-				from: old.href,
-				to: link.href,
-			} ) ),
-			...removed
-				.filter( ( link ) => ! isOwnAddress( link ) )
-				.map( ( link ) => ( {
-					type: 'link-removed',
-					from: link.href,
-				} ) ),
-			...added
-				.filter( ( link ) => ! isOwnAddress( link ) )
-				.map( ( link ) => ( { type: 'link-added', to: link.href } ) ),
-		],
-	};
+	return { kept, removed, added };
 }
 
 /**
- * Pairs the images of two versions of a block, by source and then by order.
+ * Pairs the links of two versions of a block.
+ *
+ * @param {Array}   oldLinks Links before.
+ * @param {Array}   newLinks Links after.
+ * @param {boolean} sameText Whether the words are the same, so positions can be compared.
+ * @return {Array<Object>} Notes.
+ */
+function compareLinks( oldLinks, newLinks, sameText ) {
+	const withKey = ( link ) => ( { ...link, key: urlKey( link.href ) } );
+	const before = oldLinks.map( withKey );
+	const after = newLinks.map( withKey );
+	const changed = [];
+	const moved = [];
+	const compare = ( old, link ) => {
+		if ( old.key !== link.key ) {
+			changed.push( [ old, link ] );
+		} else if ( sameText && old.at !== link.at ) {
+			moved.push( link );
+		}
+	};
+	let removed = [];
+	let added = [];
+
+	const aligned =
+		before.length === after.length &&
+		before.every( ( old, i ) => old.text === after[ i ].text );
+	if ( aligned ) {
+		// The same words are linked, so pair by position: this shows two links
+		// with the same words swapping addresses.
+		before.forEach( ( old, i ) => compare( old, after[ i ] ) );
+	} else {
+		const match = matchInOrder( before, after, ( link ) =>
+			JSON.stringify( [ link.text, link.key ] )
+		);
+		match.kept.forEach( ( [ old, link ] ) => compare( old, link ) );
+		added = match.added;
+		removed = match.removed.filter( ( old ) => {
+			const link = take( added, ( item ) => item.text === old.text );
+			if ( link && link.key === old.key ) {
+				moved.push( link );
+			} else if ( link ) {
+				changed.push( [ old, link ] );
+			}
+			return ! link;
+		} );
+		removed = removed.filter( ( old ) => {
+			const link = take( added, ( item ) => item.key === old.key );
+			if ( link ) {
+				moved.push( link );
+			}
+			return ! link;
+		} );
+		while ( removed.length && added.length ) {
+			changed.push( [ removed.shift(), added.shift() ] );
+		}
+	}
+
+	return [
+		...changed.map( ( [ old, link ] ) => ( {
+			type: 'link-changed',
+			from: old.href,
+			to: link.href,
+		} ) ),
+		...removed
+			.filter( ( link ) => ! isOwnAddress( link ) )
+			.map( ( link ) => ( { type: 'link-removed', from: link.href } ) ),
+		...added
+			.filter( ( link ) => ! isOwnAddress( link ) )
+			.map( ( link ) => ( { type: 'link-added', to: link.href } ) ),
+		...moved
+			.filter( ( link ) => ! isOwnAddress( link ) )
+			.map( ( link ) => ( { type: 'link-moved', to: link.href } ) ),
+	];
+}
+
+/**
+ * Pairs the images, or the other media, of two versions of a block. With as
+ * many on each side they pair by position, so two swapping places show.
  *
  * @param {Array} oldImages Images before.
  * @param {Array} newImages Images after.
  * @return {Array<Object>} Notes.
  */
 function compareImages( oldImages, newImages ) {
-	const added = [ ...newImages ];
+	const match =
+		oldImages.length === newImages.length
+			? {
+					kept: oldImages.map( ( old, i ) => [
+						old,
+						newImages[ i ],
+					] ),
+					removed: [],
+					added: [],
+				}
+			: matchInOrder( oldImages, newImages, ( img ) =>
+					urlKey( img.src )
+				);
 	const details = [];
-	const removed = oldImages.filter( ( old ) => {
-		const key = urlKey( old.src );
-		const match = take( added, ( img ) => urlKey( img.src ) === key );
-		if ( match && match.alt !== old.alt ) {
+	for ( const [ old, img ] of match.kept ) {
+		if ( urlKey( old.src ) !== urlKey( img.src ) ) {
+			details.push( {
+				type: `${ img.kind }-changed`,
+				from: old.src,
+				to: img.src,
+			} );
+		} else if ( old.alt !== img.alt ) {
 			details.push( {
 				type: 'alt-changed',
 				from: old.alt,
-				to: match.alt,
+				to: img.alt,
 			} );
 		}
-		return ! match;
-	} );
-	while ( removed.length && added.length ) {
-		details.push( {
-			type: 'image-changed',
-			from: removed.shift().src,
-			to: added.shift().src,
-		} );
 	}
 	return [
 		...details,
-		...removedDetails( { images: removed } ),
-		...addedDetails( { links: [], images: added } ),
+		...removedDetails( { images: match.removed } ),
+		...addedDetails( { links: [], images: match.added } ),
 	];
 }
 
@@ -651,18 +775,18 @@ function compareImages( oldImages, newImages ) {
  */
 function describeChanges( before, after ) {
 	const sameText = before.text === after.text;
-	const links = compareLinks( before.links, after.links );
+	const ofKind = ( block, kind ) =>
+		block.images.filter( ( img ) => img.kind === kind );
 	const details = [
-		...links.details,
-		...compareImages( before.images, after.images ),
+		...compareLinks( before.links, after.links, sameText ),
+		...[ 'image', 'media' ].flatMap( ( kind ) =>
+			compareImages( ofKind( before, kind ), ofKind( after, kind ) )
+		),
 	];
 
 	const tags = Object.keys( { ...before.formats, ...after.formats } );
 	const reformatted = sameText
-		? links.moved ||
-			tags.some(
-				( tag ) => before.formats[ tag ] !== after.formats[ tag ]
-			)
+		? tags.some( ( tag ) => before.formats[ tag ] !== after.formats[ tag ] )
 		: tags.some(
 				( tag ) => ! before.formats[ tag ] !== ! after.formats[ tag ]
 			);
@@ -687,7 +811,10 @@ function addedDetails( block ) {
 		...links
 			.filter( ( link ) => ! isOwnAddress( link ) )
 			.map( ( link ) => ( { type: 'link-added', to: link.href } ) ),
-		...images.map( ( img ) => ( { type: 'image-added', to: img.src } ) ),
+		...images.map( ( img ) => ( {
+			type: `${ img.kind }-added`,
+			to: img.src,
+		} ) ),
 	];
 }
 
@@ -699,7 +826,7 @@ function addedDetails( block ) {
  */
 function removedDetails( block ) {
 	return block.images.map( ( img ) => ( {
-		type: 'image-removed',
+		type: `${ img.kind }-removed`,
 		from: img.src,
 	} ) );
 }

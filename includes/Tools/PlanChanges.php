@@ -168,8 +168,7 @@ final class PlanChanges {
 	 */
 	private static function has_access_rule( string $key, string $post_type ): bool {
 		return false !== \has_filter( "auth_post_meta_{$key}" )
-			|| false !== \has_filter( "auth_post_meta_{$key}_for_{$post_type}" )
-			|| false !== \has_filter( "auth_post_{$post_type}_meta_{$key}" );
+			|| false !== \has_filter( "auth_post_meta_{$key}_for_{$post_type}" );
 	}
 
 	/**

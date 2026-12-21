@@ -235,9 +235,8 @@ class PlanChangesTest extends TestCase {
 
 	public static function access_rule_hooks(): array {
 		return [
-			'any post type'       => [ 'auth_post_meta__price' ],
-			'one post type'       => [ 'auth_post_meta__price_for_page' ],
-			'older naming of it'  => [ 'auth_post_page_meta__price' ],
+			'any post type' => [ 'auth_post_meta__price' ],
+			'one post type' => [ 'auth_post_meta__price_for_page' ],
 		];
 	}
 

@@ -54,7 +54,7 @@ class AdminMenuTest extends TestCase {
 	}
 
 	/**
-	 * Run register() as a user with the engine in use, and record the Activity entry and the top-level title.
+	 * Run register() as a user with the engine in use, and record the Chat entry and the top-level title.
 	 *
 	 * @param int           $waiting Changes waiting for the user.
 	 * @param callable|null $format  Stands in for number_format_i18n(), or null for a thousands separator.
@@ -82,7 +82,7 @@ class AdminMenuTest extends TestCase {
 		);
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$seen ): void {
-				if ( 'plume-activity' === $menu_slug ) {
+				if ( 'plume' === $menu_slug ) {
 					$seen['menu_title'] = $menu_title;
 					$seen['page_title'] = $page_title;
 				}
@@ -307,7 +307,7 @@ class AdminMenuTest extends TestCase {
 	}
 
 	/**
-	 * With nothing waiting the entry is a plain "Activity" and the page title matches it.
+	 * With nothing waiting the entry is a plain "Chat" and the page title matches it.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -315,8 +315,8 @@ class AdminMenuTest extends TestCase {
 	public function test_the_activity_badge_is_absent_when_nothing_is_waiting(): void {
 		$seen = $this->register_with_waiting( 0 );
 
-		$this->assertSame( 'Activity', $seen['menu_title'] );
-		$this->assertSame( 'Activity', $seen['page_title'] );
+		$this->assertSame( 'Chat', $seen['menu_title'] );
+		$this->assertSame( 'Chat', $seen['page_title'] );
 	}
 
 	/**
@@ -329,7 +329,7 @@ class AdminMenuTest extends TestCase {
 		$seen = $this->register_with_waiting( 1 );
 
 		$this->assertSame(
-			'Activity <span class="update-plugins count-1"><span class="plugin-count" aria-hidden="true">1</span><span class="screen-reader-text">1 change waiting for your review</span></span>',
+			'Chat <span class="update-plugins count-1"><span class="plugin-count" aria-hidden="true">1</span><span class="screen-reader-text">1 change waiting for your review</span></span>',
 			$seen['menu_title']
 		);
 	}
@@ -349,7 +349,7 @@ class AdminMenuTest extends TestCase {
 	}
 
 	/**
-	 * The badge is only on the Activity entry. The page title (the browser tab) and the top-level
+	 * The badge is only on the Chat entry. The page title (the browser tab) and the top-level
 	 * "Plume AI" title stay plain.
 	 *
 	 * @since NEXT_VERSION
@@ -359,7 +359,7 @@ class AdminMenuTest extends TestCase {
 		$seen = $this->register_with_waiting( 5 );
 
 		$this->assertStringContainsString( 'update-plugins', $seen['menu_title'] );
-		$this->assertSame( 'Activity', $seen['page_title'] );
+		$this->assertSame( 'Chat', $seen['page_title'] );
 		$this->assertSame( 'Plume AI', $seen['top_title'] );
 	}
 
@@ -448,76 +448,150 @@ class AdminMenuTest extends TestCase {
 	}
 
 	/**
-	 * Disabling the Usage module removes the screen, as its assets and REST
-	 * route would not be loaded either.
+	 * Plan and usage is where a site is connected and a licence linked, so it stays
+	 * while the Usage module is off.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_register_omits_usage_submenu_when_the_usage_module_is_disabled(): void {
-		$usage_added = false;
+	public function test_register_keeps_plan_and_usage_when_the_usage_module_is_disabled(): void {
+		$slugs = $this->submenu_slugs_with_modules( [ 'usage' => false ] );
 
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '' );
-		Functions\when( 'get_option' )->alias(
-			fn( string $key, $default = false ) => 'plume_modules' === $key ? [ 'usage' => false ] : $default
-		);
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$usage_added ): void {
-				if ( 'plume-usage' === $menu_slug ) {
-					$usage_added = true;
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertFalse( $usage_added );
-	}
-
-	// ── register() — conditional Upgrade submenu ───────────────────────────────
-
-	public function test_register_adds_upgrade_submenu_for_free_tier(): void {
-		$upgrade_added = false;
-
-		$this->stub_free_tier();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$upgrade_added ): void {
-				if ( 'plume-upgrade' === $menu_slug ) {
-					$upgrade_added = true;
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertTrue( $upgrade_added, 'Upgrade submenu must be registered for free-tier users.' );
+		$this->assertContains( 'plume-usage', $slugs );
 	}
 
 	/**
-	 * The Upgrade screen changes the site's plan, so only administrators see it (#1103).
+	 * The old Upgrade address is registered on every plan, so it redirects on a paid site too.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_register_adds_upgrade_submenu_with_manage_options_capability(): void {
-		$capability = null;
+	public function test_register_keeps_the_old_upgrade_address_on_every_plan(): void {
+		foreach ( [ 'stub_free_tier', 'stub_pro_managed_tier', 'stub_pro_byok_tier' ] as $tier ) {
+			$capability = null;
+			$this->$tier();
+			Functions\when( 'add_menu_page' )->justReturn( '' );
+			Functions\when( 'add_submenu_page' )->alias(
+				function ( $parent_slug, $page_title, $menu_title, $cap, $menu_slug ) use ( &$capability ): void {
+					if ( 'plume-upgrade' === $menu_slug ) {
+						$capability = $cap;
+					}
+				}
+			);
 
+			AdminMenu::register();
+
+			$this->assertSame( 'manage_options', $capability, $tier );
+		}
+	}
+
+	// ── The visible menu ──────────────────────────────────────────────────────
+
+	/**
+	 * Register the menu and apply both hiding steps to a stand-in for $submenu.
+	 *
+	 * @return array{menu: array<string, string>, removed_early: string[]} Slug => capability of what is left.
+	 */
+	private function visible_menu(): array {
+		$menu = [];
 		$this->stub_free_tier();
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
+		Functions\when( 'user_can' )->justReturn( false );
 		Functions\when( 'add_menu_page' )->justReturn( '' );
 		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $cap, $menu_slug ) use ( &$capability ): void {
-				if ( 'plume-upgrade' === $menu_slug ) {
-					$capability = $cap;
-				}
+			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$menu ): string {
+				$menu[ $menu_slug ] = $capability;
+				return 'plume-ai_page_' . $menu_slug;
+			}
+		);
+		Functions\when( 'remove_submenu_page' )->alias(
+			function ( $parent_slug, $menu_slug ) use ( &$menu ): void {
+				unset( $menu[ $menu_slug ] );
 			}
 		);
 
 		AdminMenu::register();
+		$registered = array_keys( $menu );
+		AdminMenu::hide_redirects();
+		$removed_early = array_values( array_diff( $registered, array_keys( $menu ) ) );
+		AdminMenu::hide_entries( 'x' );
 
-		$this->assertSame( 'manage_options', $capability );
+		return [
+			'menu'          => $menu,
+			'registered'    => $registered,
+			'removed_early' => $removed_early,
+		];
+	}
+
+	public function test_an_administrator_sees_five_entries_and_an_editor_three(): void {
+		$menu = $this->visible_menu()['menu'];
+
+		$this->assertSame( [ 'plume', 'plume-seo', 'plume-images', 'plume-settings', 'plume-usage' ], array_keys( $menu ) );
+		$this->assertSame(
+			[ 'plume', 'plume-seo', 'plume-images' ],
+			array_keys( array_filter( $menu, static fn( string $cap ): bool => 'edit_posts' === $cap ) )
+		);
+	}
+
+	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
+		$result = $this->visible_menu();
+
+		$this->assertSame( [ 'plume-chat', 'plume-upgrade' ], $result['removed_early'] );
+		foreach ( [ 'plume-generator', 'plume-calendar', 'plume-activity' ] as $hidden ) {
+			$this->assertContains( $hidden, $result['registered'] );
+		}
+	}
+
+	public function test_chat_is_highlighted_on_an_unlisted_screen(): void {
+		Functions\when( 'remove_submenu_page' )->justReturn( false );
+		$original = $GLOBALS['plugin_page'] ?? null;
+
+		$GLOBALS['plugin_page'] = 'plume-calendar';
+		$this->assertSame( 'plume', AdminMenu::hide_entries( null ) );
+		$GLOBALS['plugin_page'] = 'plume-seo';
+		$this->assertSame( 'plume-seo', AdminMenu::hide_entries( 'plume-seo' ) );
+
+		$GLOBALS['plugin_page'] = $original;
+	}
+
+	/**
+	 * Run a redirect and return where it went.
+	 *
+	 * @param callable $redirect The redirect method.
+	 * @return string
+	 */
+	private function redirect_target( callable $redirect ): string {
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		$target = '';
+		Functions\when( 'wp_safe_redirect' )->alias(
+			static function ( string $url ) use ( &$target ): void {
+				$target = $url;
+				throw new \RuntimeException( 'redirect' );
+			}
+		);
+
+		try {
+			$redirect();
+		} catch ( \RuntimeException $e ) {
+			return $target;
+		}
+		$this->fail( 'No redirect.' );
+	}
+
+	public function test_the_old_chat_address_keeps_the_prompt(): void {
+		$_GET['plume_prompt'] = 'Refresh "Linen care" & more';
+
+		$target = $this->redirect_target( [ AdminMenu::class, 'redirect_chat' ] );
+		unset( $_GET['plume_prompt'] );
+
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume&plume_prompt=Refresh%20%22Linen%20care%22%20%26%20more', $target );
+	}
+
+	public function test_the_old_addresses_redirect(): void {
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume', $this->redirect_target( [ AdminMenu::class, 'redirect_chat' ] ) );
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-usage#plume-plan', $this->redirect_target( [ AdminMenu::class, 'redirect_upgrade' ] ) );
 	}
 
 	// ── register() — SEO and Images submenus ──────────────────────────────────
@@ -581,42 +655,6 @@ class AdminMenuTest extends TestCase {
 
 		$this->assertNotContains( 'plume-seo', $slugs );
 		$this->assertContains( 'plume-images', $slugs );
-	}
-
-	public function test_register_omits_upgrade_submenu_for_pro_managed_tier(): void {
-		$upgrade_added = false;
-
-		$this->stub_pro_managed_tier();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$upgrade_added ): void {
-				if ( 'plume-upgrade' === $menu_slug ) {
-					$upgrade_added = true;
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertFalse( $upgrade_added, 'Upgrade submenu must not be registered for pro_managed-tier users.' );
-	}
-
-	public function test_register_omits_upgrade_submenu_for_pro_byok_tier(): void {
-		$upgrade_added = false;
-
-		$this->stub_pro_byok_tier();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$upgrade_added ): void {
-				if ( 'plume-upgrade' === $menu_slug ) {
-					$upgrade_added = true;
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertFalse( $upgrade_added, 'Upgrade submenu must not be registered for pro_byok-tier users.' );
 	}
 
 	// ── settings_url ──────────────────────────────────────────────────────────

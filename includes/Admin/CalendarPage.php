@@ -240,6 +240,6 @@ class CalendarPage {
 			return null;
 		}
 
-		return [ 'upgradeUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-upgrade' ) ) ];
+		return [ 'upgradeUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-usage#plume-plan' ) ) ];
 	}
 }

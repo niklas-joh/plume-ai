@@ -79,6 +79,18 @@ final class LicencePanel {
 	}
 
 	/**
+	 * Whether Plume Pro is active on this site.
+	 *
+	 * The plan cannot tell: a site still counts as free until the licence is linked.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function pro_is_active(): bool {
+		return '' !== self::account_url();
+	}
+
+	/**
 	 * Where Plume Pro's own licence page is, or '' when Plume Pro is not active.
 	 *
 	 * Only an address inside this site's admin is accepted, so a stray filter callback can

@@ -48,7 +48,7 @@ export default function UsageDashboard() {
 
 	const header = (
 		<PageHeader
-			title={ __( 'Usage', 'plume' ) }
+			title={ __( 'Plan and usage', 'plume' ) }
 			description={ __(
 				'Credits used on the Plume service this month.',
 				'plume'

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!--
+  The real tasks for chat (tests/RealTasks). Live calls through the Worker, so this
+  suite never runs on a pull request: run it on request, see tests/RealTasks/README.md.
+-->
+<phpunit
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.5/phpunit.xsd"
+    bootstrap="tests/integration-bootstrap.php"
+    colors="true"
+>
+    <testsuites>
+        <testsuite name="RealTasks">
+            <directory>tests/RealTasks</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory suffix=".php">includes</directory>
+        </include>
+    </source>
+</phpunit>

@@ -32,6 +32,7 @@ phpstan.neon
 phpunit.xml
 phpunit-integration.xml.dist
 phpunit-real-integration.xml.dist
+phpunit-real-tasks.xml.dist
 playwright.config.js
 playwright.config.visual.js
 webpack.config.js

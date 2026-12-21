@@ -365,6 +365,14 @@ body:has(.plume-chat-screen) {
 	font-size: var(--text-base);
 }
 
+/*
+ * WordPress places the dialog's header against whatever contains it, which is
+ * the frame only while the opening animation's transform is applied.
+ */
+.plume-history.components-modal__frame {
+	position: relative;
+}
+
 /* Outranks the compact size WordPress gives the dialog's close button. */
 .plume-history.components-modal__frame .components-modal__header .components-button.has-icon,
 .plume-history .plume-conv-item__confirm .plume-btn {

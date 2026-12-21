@@ -112,12 +112,13 @@ final class RecordingTurnObserver implements TurnObserver {
 	 * Mark the newest open step for this tool as ended.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $step Loop iteration.
-	 * @param string $tool Tool name.
-	 * @param bool   $ok   Whether the step succeeded.
+	 * @param int    $step  Loop iteration.
+	 * @param string $tool  Tool name.
+	 * @param bool   $ok    Whether the step succeeded.
+	 * @param string $label The line the screen shows for the step. Not recorded.
 	 * @return void
 	 */
-	public function on_step_end( int $step, string $tool, bool $ok ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
+	public function on_step_end( int $step, string $tool, bool $ok, string $label ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
 		for ( $i = count( $this->steps ) - 1; $i >= 0; $i-- ) {
 			if ( $tool === $this->steps[ $i ]['tool'] && null === $this->steps[ $i ]['ok'] ) {
 				$this->steps[ $i ]['ok'] = $ok;

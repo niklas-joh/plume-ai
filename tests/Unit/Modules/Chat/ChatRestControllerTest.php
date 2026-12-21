@@ -8,6 +8,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\ToolExchange;
+use Plume\Modules\Chat\TurnRunner;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
 use Plume\Providers\CompletionRequest;
@@ -3616,10 +3617,10 @@ class ChatRestControllerTest extends TestCase {
      * Call the private strip_single_use_tools method via reflection.
      */
     private function call_strip_single_use_tools( array $tools, array $tools_called ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'strip_single_use_tools' );
+        $method = new \ReflectionMethod( TurnRunner::class, 'strip_single_use_tools' );
         $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $tools, $tools_called );
+        $runner = new TurnRunner( $this->tool_registry, $this->tool_executor );
+        return $method->invoke( $runner, $tools, $tools_called );
     }
 
     public function test_strip_single_use_tools_removes_a_called_single_use_tool(): void {

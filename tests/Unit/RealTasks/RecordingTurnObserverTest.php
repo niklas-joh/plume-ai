@@ -85,4 +85,21 @@ class RecordingTurnObserverTest extends TestCase {
 		$this->assertTrue( $observer->steps[0]['ok'] );
 		$this->assertFalse( $observer->steps[1]['ok'] );
 	}
+
+	/**
+	 * When two steps for the same tool are open concurrently, on_step_end closes the newer one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_concurrent_open_steps_newest_is_closed_first(): void {
+		$observer = new RecordingTurnObserver();
+
+		$observer->on_step_start( 1, 'get_post_content' );
+		$observer->on_step_start( 2, 'get_post_content' );
+		$observer->on_step_end( 2, 'get_post_content', false, 'Read a post' );
+
+		$this->assertNull( $observer->steps[0]['ok'], 'Older open step must stay open.' );
+		$this->assertFalse( $observer->steps[1]['ok'], 'Newer step must be closed with its result.' );
+	}
 }

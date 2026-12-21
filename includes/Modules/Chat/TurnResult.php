@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Providers\CompletionResponse;
 
 /**
- * Outcome of ChatRestController::run_turn(), before it is stored.
+ * Outcome of TurnRunner::run_turn(), before it is stored.
  *
  * @since 2.4.0
  */

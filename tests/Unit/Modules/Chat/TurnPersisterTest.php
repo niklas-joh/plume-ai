@@ -265,6 +265,7 @@ class TurnPersisterTest extends TestCase {
 		$this->assertSame( 'Reply', $stored_args[2] );
 		$this->assertSame( 'claude-sonnet', $stored_args[3] );
 		$this->assertSame( 15, $stored_args[4], 'tokens = prompt + completion' );
+		$this->assertSame( [], $stored_args[5], 'No post actions and no steps, so no meta.' );
 		$expected_usage = [
 			'prompt_tokens'      => 10,
 			'completion_tokens'  => 5,

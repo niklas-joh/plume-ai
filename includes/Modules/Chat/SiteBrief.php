@@ -78,7 +78,7 @@ final class SiteBrief {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const TOTAL_MAX = 1500;
+	private const TOTAL_MAX = 1600;
 
 	/**
 	 * The brief and, when the model has tools, the rule that goes with it.
@@ -193,7 +193,7 @@ final class SiteBrief {
 
 		$latest = self::latest_posts();
 		if ( [] !== $latest ) {
-			$lines[] = 'Latest posts: ' . implode( ', ', $latest ) . '.';
+			$lines[] = 'Latest posts, newest first: ' . implode( ', ', $latest ) . '.';
 		}
 
 		$pages = self::pages();
@@ -258,7 +258,7 @@ final class SiteBrief {
 	}
 
 	/**
-	 * The newest published posts, as "Title" (ID n).
+	 * The newest published posts, as "Title" (ID n, YYYY-MM-DD).
 	 *
 	 * Password protected posts are left out. The raw title is used, not get_the_title(),
 	 * which adds "Protected:" and "Private:" prefixes and changes the quotes.
@@ -292,10 +292,26 @@ final class SiteBrief {
 			}
 			$title = self::clean( (string) $post->post_title, self::TITLE_MAX );
 			if ( '' !== $title ) {
-				$found[] = '"' . $title . '" (ID ' . (int) $post->ID . ')';
+				// IDs do not follow dates on imported or back dated posts, so the date is stated.
+				$date    = self::date_of( $post );
+				$found[] = '"' . $title . '" (ID ' . (int) $post->ID . ( '' !== $date ? ', ' . $date : '' ) . ')';
 			}
 		}
 		return $found;
+	}
+
+	/**
+	 * The day a post is dated, in site time.
+	 *
+	 * Read from the stored value, so no locale or date format setting changes the prompt.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Post.
+	 * @return string YYYY-MM-DD, empty when the stored date is malformed or zero.
+	 */
+	private static function date_of( \WP_Post $post ): string {
+		$date = substr( (string) $post->post_date, 0, 10 );
+		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && '0000-00-00' !== $date ? $date : '';
 	}
 
 	/**

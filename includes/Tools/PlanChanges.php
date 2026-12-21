@@ -153,9 +153,7 @@ final class PlanChanges {
 	 */
 	private static function may_read( object $post, string $key, int $user_id ): bool {
 		if ( \is_protected_meta( $key, 'post' ) && ! self::has_access_rule( $key, (string) $post->post_type ) ) {
-			// Core would deny edit_post_meta for everyone on a protected key with no auth
-			// callback, so there is nothing to check; treat it as readable since PostWriter
-			// already wrote it.
+			// Core would deny everyone here, yet the site has allowed this key to be written.
 			return true;
 		}
 		return \user_can( $user_id, 'edit_post_meta', (int) $post->ID, $key );
@@ -171,7 +169,9 @@ final class PlanChanges {
 	 */
 	private static function has_access_rule( string $key, string $post_type ): bool {
 		return false !== \has_filter( "auth_post_meta_{$key}" )
-			|| false !== \has_filter( "auth_post_meta_{$key}_for_{$post_type}" );
+			|| false !== \has_filter( "auth_post_meta_{$key}_for_{$post_type}" )
+			// Deprecated in WordPress 4.9.8, but map_meta_cap() still applies it.
+			|| false !== \has_filter( "auth_post_{$post_type}_meta_{$key}" );
 	}
 
 	/**

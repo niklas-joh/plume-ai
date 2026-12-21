@@ -798,7 +798,7 @@ async function authenticateDevRequest(
 	if ( ! secret ) {
 		return {
 			authenticated: false,
-			error: 'No dev secret — rotate the site secret first via /rotate-secret',
+			error: 'No dev secret — request the site secret first via /rotate-secret',
 			status: 401,
 		};
 	}

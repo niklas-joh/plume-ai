@@ -148,7 +148,7 @@ describe( '/rotate-secret', () => {
 		// The record changes between sign in and the read of the secret.
 		vi.spyOn( kv, 'get' ).mockImplementation( ( async ( key: string, ...rest: unknown[] ) => {
 			if ( key === `tier_secret:${ TEST_TOKEN }` ) {
-				await kv.put( `site:${ TEST_TOKEN }`, JSON.stringify( { ...original, tier: 'free' } ) );
+				await kv.put( `site:${ TEST_TOKEN }`, JSON.stringify( { ...original, created_at: 42 } ) );
 			}
 			return realGet( key, ...rest );
 		} ) as never );
@@ -156,7 +156,7 @@ describe( '/rotate-secret', () => {
 		const res = await call( env );
 
 		expect( res.status ).toBe( 200 );
-		expect( ( await readRecord( env ) )?.tier ).toBe( 'free' );
+		expect( ( await readRecord( env ) )?.created_at ).toBe( 42 );
 	} );
 
 	it( 'answers 429 and writes nothing when the site is over its limit', async () => {

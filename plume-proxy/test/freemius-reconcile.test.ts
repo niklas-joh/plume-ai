@@ -197,6 +197,15 @@ describe( 'webhook in link mode: lowering', () => {
 			expect( ( await readSite( env, TOKEN_A ) ).tier ).toBe( 'free' );
 		} );
 
+		it( 'does not read the secret when the tier is unchanged', async () => {
+			const env = await expiredSite( 'k'.repeat( 32 ) );
+			await send( env, event( 'license.expired' ) );
+			const get = vi.spyOn( env.USAGE_KV, 'get' );
+			const { pushes } = await send( env, event( 'license.expired' ) );
+			expect( pushes ).toBe( 0 );
+			expect( get.mock.calls.map( ( c ) => String( c[ 0 ] ) ) ).not.toContain( `tier_secret:${ TOKEN_A }` );
+		} );
+
 		it( 'lowers the site without a push when there is no secret', async () => {
 			const env = await expiredSite( null );
 			const { json, pushes } = await send( env, event( 'license.expired' ) );

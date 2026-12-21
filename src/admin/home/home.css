@@ -311,7 +311,8 @@ body:has(.plume-chat-screen) {
 	column-gap: var(--space-3);
 }
 
-.plume-home-notice__action {
+/* Outranks the link button reset, which drops the margin and the height. */
+.components-notice .plume-home-notice__action {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--plume-tap-target);

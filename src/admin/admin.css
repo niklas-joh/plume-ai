@@ -135,7 +135,12 @@ body:has(.plume-screen--app) #wpfooter {
 
 /* ── Bubbles ── */
 .plume-bubble {
-	max-width: 640px;
+	max-width: min(640px, 100%);
+}
+
+/* A long code line scrolls inside the reply instead of widening it. */
+.plume-bubble pre {
+	overflow-x: auto;
 }
 
 .plume-bubble--ai {

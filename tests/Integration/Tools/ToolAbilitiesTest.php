@@ -52,15 +52,15 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The registry offers exactly the ten tools the abilities carry.
+	 * The registry offers exactly the nine tools the abilities carry.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_the_registry_lists_the_ten_tools(): void {
+	public function test_the_registry_lists_the_nine_tools(): void {
 		$names = array_map( static fn( $tool ) => $tool->name, ( new ToolRegistry() )->get_all() );
 
-		$this->assertCount( 10, $names );
+		$this->assertCount( 9, $names );
 		$this->assertContains( 'get_recent_posts', $names );
 		$this->assertContains( 'generate_seo_meta', $names );
 	}

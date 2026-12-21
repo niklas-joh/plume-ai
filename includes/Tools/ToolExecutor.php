@@ -112,7 +112,6 @@ class ToolExecutor {
 		}
 
 		$bodies = [
-			'chat_response'       => static fn( array $args ): array => [ 'message' => (string) ( $args['message'] ?? '' ) ],
 			'get_recent_posts'    => [ $this, 'get_recent_posts' ],
 			'get_post_content'    => [ $this, 'get_post_content' ],
 			'search_posts'        => [ $this, 'search_posts' ],

@@ -260,7 +260,7 @@ class ToolWireFormatTest extends TestCase {
 
 		sort( $eager );
 		// submit_post_content is on the provider's list but chat no longer offers it, so it is not in the body.
-		$this->assertSame( [ 'chat_response', 'plan_post', 'plan_update' ], $eager );
+		$this->assertSame( [ 'plan_post', 'plan_update' ], $eager );
 		$this->assertSame( array_column( $body['tools'], 'name' ), $strict, 'Every tool is strict as well.' );
 	}
 
@@ -333,7 +333,7 @@ class ToolWireFormatTest extends TestCase {
 			$expected = $this->legacy_claude( $canonical );
 			if ( $streaming ) {
 				foreach ( $expected as $i => $tool ) {
-					if ( in_array( $tool['name'], [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ], true ) ) {
+					if ( in_array( $tool['name'], [ 'plan_post', 'plan_update', 'submit_post_content' ], true ) ) {
 						$expected[ $i ]['eager_input_streaming'] = true;
 					}
 				}

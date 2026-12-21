@@ -59,7 +59,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		Functions\when( 'delete_transient' )->justReturn( true );
 		Functions\when( 'wp_json_encode' )->alias( static fn( $data, $flags = 0 ) => json_encode( $data, $flags ) );
 		$this->tool_registry = $this->createMock( ToolRegistry::class );
-		$this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
+		$this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'get_post_content' ] ] );
 		$this->tool_executor = $this->createMock( ToolExecutor::class );
 		$this->observer      = new RecordingTurnObserver();
 		$this->observer->stream = true;
@@ -184,6 +184,11 @@ class ChatRestControllerStreamTest extends TestCase {
 		return $events;
 	}
 
+	/** Stream events of a plain reply that arrives in small pieces. */
+	private function text_events( string $text ): array {
+		return array_map( static fn( string $piece ) => StreamEvent::text_delta( $piece ), mb_str_split( $text, 4 ) );
+	}
+
 	/**
 	 * A streaming provider: each script entry is [ events, response ]. When the control
 	 * asks to stop after an event, the response comes back partial, as the providers do.
@@ -293,7 +298,7 @@ class ChatRestControllerStreamTest extends TestCase {
 	public function test_a_streamed_turn_returns_the_same_body_as_the_json_path(): void {
 		$script = fn() => [
 			[ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ], 2 ) ],
-			[ $this->tool_events( 'chat_response', [ 'message' => 'Here you go.' ] ), $this->response( 'chat_response', [ 'message' => 'Here you go.' ], 3 ) ],
+			[ $this->text_events( 'Here you go.' ), $this->response( '', [], 3, 'Here you go.' ) ],
 		];
 
 		$streamed = $this->send( $this->controller( $this->streaming_provider( $script() ) ) )->data;
@@ -314,7 +319,7 @@ class ChatRestControllerStreamTest extends TestCase {
 				$this->streaming_provider(
 					[
 						[ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ] ) ],
-						[ $this->tool_events( 'chat_response', [ 'message' => 'Café 😀 ok' ] ), $this->response( 'chat_response', [ 'message' => 'Café 😀 ok' ] ) ],
+						[ $this->text_events( 'Café 😀 ok' ), $this->response( '', [], 2, 'Café 😀 ok' ) ],
 					]
 				)
 			)
@@ -323,7 +328,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$names = $this->observer->names();
 		$this->assertSame( [ 'on_tool_announced', 1, 'get_post_content' ], $this->observer->events[1] );
 		$this->assertContains( 'on_tick', $names );
-		$this->assertNotContains( [ 'on_tool_announced', 2, 'chat_response' ], $this->observer->events );
+		$this->assertCount( 1, array_keys( $names, 'on_tool_announced', true ), 'The reply is not a tool call.' );
 		$deltas = array_column( array_filter( $this->observer->events, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 );
 		$this->assertSame( 'Café 😀 ok', implode( '', $deltas ) );
 		$this->assertSame( 'on_done', end( $names ) );
@@ -338,7 +343,7 @@ class ChatRestControllerStreamTest extends TestCase {
 				$this->streaming_provider(
 					[
 						[ $events, $this->response( 'get_post_content', [ 'post_id' => 4 ] ) ],
-						[ [], $this->response( 'chat_response', [ 'message' => 'Done' ] ) ],
+						[ [], $this->response( '', [], 2, 'Done' ) ],
 					]
 				)
 			)
@@ -363,16 +368,72 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertNotContains( 'on_step_progress', $this->observer->names() );
 	}
 
+	// ── Words around tool calls ───────────────────────────────────────────────
+
+	public function test_words_beside_a_read_tool_are_reset_and_the_loop_continues(): void {
+		$events = array_merge( $this->text_events( 'Let me look.' ), $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ) );
+
+		$response = $this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $events, $this->response( 'get_post_content', [ 'post_id' => 4 ], 2, 'Let me look.' ) ],
+						[ $this->text_events( 'It is fine.' ), $this->response( '', [], 2, 'It is fine.' ) ],
+					]
+				)
+			)
+		);
+
+		$this->assertSame( 'It is fine.', $response->data['content'] );
+		$this->assertSame( [ 'get_post_content' ], $this->executed );
+		$this->assertCount( 1, array_keys( $this->observer->names(), 'on_text_reset', true ) );
+	}
+
+	public function test_words_before_a_plan_are_reset_before_its_analysis(): void {
+		$args   = [ 'analysis' => 'A new post about tea.', 'title' => 'Tea', 'content' => 'Body.' ];
+		$events = array_merge( $this->text_events( 'Sure, one moment.' ), $this->tool_events( 'plan_post', $args ) );
+		Functions\when( 'get_userdata' )->justReturn( false );
+
+		$response = $this->send( $this->controller( $this->streaming_provider( [ [ $events, $this->response( 'plan_post', $args, 2, 'Sure, one moment.' ) ] ] ) ) );
+
+		$names  = $this->observer->names();
+		$resets = array_keys( $names, 'on_text_reset', true );
+		$this->assertCount( 1, $resets );
+
+		$after = array_slice( $this->observer->events, $resets[0] + 1 );
+		$shown = implode( '', array_column( array_filter( $after, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 ) );
+		$this->assertSame( 'A new post about tea.', $shown, 'Every analysis delta comes after the reset.' );
+		$this->assertSame( 'A new post about tea.', $response->data['content'] );
+		$this->assertSame( 'A new post about tea.', $this->saved[1][2] );
+	}
+
+	public function test_stop_during_an_analysis_keeps_the_partial_analysis_alone(): void {
+		$args   = [ 'analysis' => 'A new post about tea and its many kinds.', 'title' => 'Tea', 'content' => 'Body.' ];
+		$before = $this->text_events( 'Sure.' );
+		$events = array_merge( $before, $this->tool_events( 'plan_post', $args ) );
+		// One poll per event: stop part way through the analysis.
+		$stop           = new StopAfterPolls( count( $before ) + 8 );
+		$this->observer = $stop;
+
+		$response = $this->send( $this->controller( $this->streaming_provider( [ [ $events, $this->response( 'plan_post', $args, 1, 'Sure.' ) ] ] ) ) );
+
+		$this->assertNotSame( '', $response->data['content'] );
+		$this->assertStringStartsWith( $response->data['content'], $args['analysis'] );
+		$this->assertNotSame( $args['analysis'], $response->data['content'], 'The stream was cut off.' );
+		$this->assertSame( [], $this->executed );
+		$this->assertSame( 'stopped', end( $stop->events )[2] );
+	}
+
 	// ── Stop (spec §6) ────────────────────────────────────────────────────────
 
 	public function test_stop_during_reply_text_keeps_the_text_sent_so_far(): void {
-		$events = $this->tool_events( 'chat_response', [ 'message' => 'Hello world, this is long' ] );
+		$events = $this->text_events( 'Hello world, this is long' );
 		$stop   = new StopAfterPolls( 6 );
 		$this->observer = $stop;
 
 		$response = $this->send(
 			$this->controller(
-				$this->streaming_provider( [ [ $events, $this->response( 'chat_response', [ 'message' => 'Hello world, this is long' ], 1 ) ] ] )
+				$this->streaming_provider( [ [ $events, $this->response( '', [], 1, 'Hello world, this is long' ) ] ] )
 			)
 		);
 
@@ -392,7 +453,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$provider       = $this->streaming_provider(
 			[
 				[ [], $this->response( 'get_post_content', [ 'post_id' => 4 ], 2 ) ],
-				[ [], $this->response( 'chat_response', [ 'message' => 'never' ], 9 ) ],
+				[ [], $this->response( '', [], 9, 'never' ) ],
 			]
 		);
 
@@ -408,7 +469,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$provider = $this->streaming_provider(
 			[
 				[ [], $this->response( 'plan_update', [ 'post_id' => 4, 'analysis' => 'Tighten the intro.', 'changes' => 'Shorter intro.', 'content' => 'New body.' ] ) ],
-				[ [], $this->response( 'chat_response', [ 'message' => 'never' ] ) ],
+				[ [], $this->response( '', [], 2, 'never' ) ],
 			]
 		);
 
@@ -427,7 +488,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$provider = $this->streaming_provider(
 			[
 				[ [], $this->response( 'plan_post', [ 'analysis' => 'A new post.', 'title' => 'T', 'content' => 'C' ] ) ],
-				[ [], $this->response( 'chat_response', [ 'message' => 'never' ] ) ],
+				[ [], $this->response( '', [], 2, 'never' ) ],
 			]
 		);
 
@@ -472,7 +533,7 @@ class ChatRestControllerStreamTest extends TestCase {
 
 		$provider = $this->streaming_provider(
 			[
-				[ $this->tool_events( 'chat_response', [ 'message' => 'Still here.' ] ), $this->response( 'chat_response', [ 'message' => 'Still here.' ], 3 ) ],
+				[ $this->text_events( 'Still here.' ), $this->response( '', [], 3, 'Still here.' ) ],
 			]
 		);
 
@@ -519,7 +580,7 @@ class ChatRestControllerStreamTest extends TestCase {
 				$this->streaming_provider(
 					[
 						[ $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ), $this->response( 'get_post_content', [ 'post_id' => 4 ], 2 ) ],
-						[ $this->tool_events( 'chat_response', [ 'message' => 'All done.' ] ), $this->response( 'chat_response', [ 'message' => 'All done.' ], 3 ) ],
+						[ $this->text_events( 'All done.' ), $this->response( '', [], 3, 'All done.' ) ],
 					]
 				)
 			)

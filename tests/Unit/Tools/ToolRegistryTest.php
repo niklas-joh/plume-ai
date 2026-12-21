@@ -77,7 +77,7 @@ class ToolRegistryTest extends TestCase {
 
 		$registry = new ToolRegistry();
 
-		$this->assertCount( 10, $registry->get_all() );
+		$this->assertCount( 9, $registry->get_all() );
 		foreach ( $registry->get_all() as $tool ) {
 			$this->assertInstanceOf( \WP_Ability::class, $registry->ability( $tool->name ), $tool->name );
 		}

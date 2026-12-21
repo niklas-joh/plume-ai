@@ -12,7 +12,7 @@ describe( 'toAssistantMessage', () => {
 		model_label: 'Claude X',
 		credits: 2,
 		pending_plan: null,
-		tools_called: [ 'chat_response', 'generate_seo_meta', 'plan_post' ],
+		tools_called: [ 'generate_seo_meta', 'plan_post' ],
 		id: 41,
 		steps: [
 			{

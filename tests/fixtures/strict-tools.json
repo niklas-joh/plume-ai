@@ -674,7 +674,7 @@
 					}
 				},
 				{
-					"name": "chat_response",
+					"name": "plan_update",
 					"parameters": {
 						"properties": {
 							"p0": {

@@ -18,7 +18,6 @@ use PHPUnit\Framework\TestCase;
 class ToolAbilitiesTest extends TestCase {
 
 	private const TOOLS = [
-		'chat_response',
 		'get_recent_posts',
 		'get_post_content',
 		'search_posts',
@@ -42,7 +41,7 @@ class ToolAbilitiesTest extends TestCase {
 
 	public function test_ability_name_swaps_underscores_for_dashes(): void {
 		$this->assertSame( 'plume/get-recent-posts', ToolAbilities::ability_name( 'get_recent_posts' ) );
-		$this->assertSame( 'plume/chat-response', ToolAbilities::ability_name( 'chat_response' ) );
+		$this->assertSame( 'plume/generate-seo-meta', ToolAbilities::ability_name( 'generate_seo_meta' ) );
 	}
 
 	public function test_every_tool_is_registered_under_a_name_core_accepts(): void {
@@ -55,6 +54,19 @@ class ToolAbilitiesTest extends TestCase {
 		foreach ( self::TOOLS as $tool ) {
 			$this->assertArrayHasKey( ToolAbilities::ability_name( $tool ), $registrations, $tool );
 		}
+	}
+
+	public function test_no_tool_exists_only_to_reply(): void {
+		$registrations = ToolAbilities::registrations();
+
+		$this->assertCount( 9, $registrations );
+		$this->assertArrayNotHasKey( 'plume/chat-response', $registrations );
+		$this->assertArrayNotHasKey( 'plume-chat', ToolAbilities::categories() );
+		foreach ( $registrations as $name => $args ) {
+			$this->assertStringNotContainsString( 'chat_response', $args['description'], $name );
+		}
+		$this->assertStringContainsString( 'do not reply first to ask permission', $registrations['plume/plan-update']['description'] );
+		$this->assertStringContainsString( 'never write the post in your reply', $registrations['plume/plan-post']['description'] );
 	}
 
 	public function test_every_category_used_is_registered_and_has_a_valid_slug(): void {
@@ -143,7 +155,7 @@ class ToolAbilitiesTest extends TestCase {
 		ToolAbilities::register_categories();
 		ToolAbilities::register();
 
-		$this->assertCount( 4, $categories );
+		$this->assertCount( 3, $categories );
 		$this->assertCount( count( self::TOOLS ), $registered );
 	}
 

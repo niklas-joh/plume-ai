@@ -95,6 +95,18 @@ class ToolGateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The removed reply tool is just another unknown name, so a model that still calls it is refused.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_removed_reply_tool_is_unknown(): void {
+		$result = $this->gate->check( 'chat_response', [ 'message' => 'Hello' ], self::$editor_user_id );
+
+		$this->assertSame( ToolGate::CODE_UNKNOWN_TOOL, $result['code'] );
+	}
+
+	/**
 	 * A user without the declared capability cannot run the tool.
 	 *
 	 * @since NEXT_VERSION
@@ -125,7 +137,7 @@ class ToolGateTest extends IntegrationTestCase {
 		foreach ( $this->registry->get_all() as $tool ) {
 			$this->assertNotSame( '', $tool->capability, $tool->name . ' declares no capability.' );
 
-			if ( 'read' === $tool->capability || 'chat_response' === $tool->name ) {
+			if ( 'read' === $tool->capability ) {
 				continue;
 			}
 
@@ -184,7 +196,6 @@ class ToolGateTest extends IntegrationTestCase {
 				'title'   => 't',
 				'content' => 'c',
 				'changes' => 'c',
-				'message' => 'm',
 			];
 			$result  = $this->gate->check( $name, $args, self::$editor_user_id );
 			$allowed = ! isset( $result['error'] ) || ToolGate::CODE_TOOL_UNAVAILABLE !== $result['code'];
@@ -414,7 +425,6 @@ class ToolGateTest extends IntegrationTestCase {
 	 */
 	public function test_every_registered_tool_accepts_a_well_formed_call(): void {
 		$calls = [
-			'chat_response'       => [ 'message' => 'Hello' ],
 			'get_recent_posts'    => [],
 			'get_post_content'    => [ 'post_id' => 1 ],
 			'search_posts'        => [ 'query' => 'seo' ],

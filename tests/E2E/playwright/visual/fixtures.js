@@ -210,7 +210,7 @@ const REPLY_SEO_APPLIED = {
 	model_label: 'Claude Sonnet 4.5',
 	tokens: 80,
 	credits: 1,
-	tools_called: [ 'generate_seo_meta', 'chat_response' ],
+	tools_called: [ 'generate_seo_meta' ],
 	steps: [
 		{
 			tool: 'get_post_content',

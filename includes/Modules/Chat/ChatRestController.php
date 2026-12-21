@@ -57,13 +57,6 @@ class ChatRestController {
 	private const MAX_TOOL_ITERATIONS = 5;
 
 	/**
-	 * The instruction chat gets about its tools. Public so the live test can send the production text.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public const TOOL_RULE = 'Tool rule: when the user wants to edit or update a post, call plan_update directly after reading the post — never use chat_response to share your analysis or ask for permission first. Your analysis goes in the plan_update analysis field. When linking to a post, use the exact `permalink` field returned by get_recent_posts/get_post_content verbatim — never construct, guess, or modify a post URL yourself.';
-
-	/**
 	 * Inject the tool registry and executor used during AI tool-call loops.
 	 *
 	 * @since 1.0.0
@@ -587,7 +580,8 @@ class ChatRestController {
 
 		$injector = $this->make_voice_injector();
 		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
-		// text-editor instruction instead of the tool rule, and no post context.
+		// text-editor instruction and no post context. Chat adds no instruction of
+		// its own: each tool's description says how to use it.
 		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
 		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
 
@@ -603,13 +597,13 @@ class ChatRestController {
 		$system = $injector->build_system_prompt(
 			$is_text_edit
 				? 'You are a text editor inside the WordPress block editor. You only change the text the user gives you. You have no tools and no access to posts, images or settings: never ask which post it is, never mention post IDs, tools or images, and never act as a chat assistant.'
-				: self::TOOL_RULE,
+				: '',
 			$user_id,
 			$context_post_id,
 			$surface
 		);
 
-		// The stable text first (voice, tool rule, site brief), the per conversation line last.
+		// The stable text first (voice, site brief), the per conversation line last.
 		if ( ! $is_text_edit ) {
 			$brief = $this->site_brief( $provider->supports_tools() );
 			if ( '' !== $brief ) {
@@ -655,6 +649,10 @@ class ChatRestController {
 	 * should_stop() is polled before every call after the first, and during a streamed
 	 * call. A stopped turn ends with TurnResult::STOPPED (spec §6): the reply is the text
 	 * the browser was sent, never a tool call from the cut-off response.
+	 *
+	 * A turn ends when Stop was pressed, when a response carries no tool call (its text is
+	 * the reply), when a tool staged or applied a change (the reply is its analysis, or a
+	 * fixed line), or at the step or credit limit. No tool exists only to end a turn.
 	 *
 	 * @since 2.4.0
 	 * @param TurnContext  $context  What prepare_turn() resolved.
@@ -772,7 +770,7 @@ class ChatRestController {
 			}
 			$last_successful_response = $response;
 
-			// Bare text response — happens when tools are not supported by the provider.
+			// A plain reply ends the turn. Providers without tool support always land here.
 			if ( ! $response->is_tool_call() ) {
 				$final_response = $response;
 				break;
@@ -781,21 +779,8 @@ class ChatRestController {
 			// Collect ALL tool calls from the raw response (providers may request multiple in one turn).
 			$all_tool_uses = $this->extract_tool_calls( $response, $provider_slug );
 
-			// Detect chat_response tool — the model's exit signal.
-			$chat_response_tu = null;
-			foreach ( $all_tool_uses as $tu ) {
-				if ( 'chat_response' === $tu['name'] ) {
-					$chat_response_tu = $tu;
-					break;
-				}
-			}
-
-			// Execute all non-chat_response tools and collect results.
 			$tool_results = [];
 			foreach ( $all_tool_uses as $tu ) {
-				if ( 'chat_response' === $tu['name'] ) {
-					continue;
-				}
 				$tool_name = $tu['name'];
 				// One SEO proposal waits on the card at a time. Refuse a second before it runs, so it costs no credits.
 				if ( 'generate_seo_meta' === $tool_name && 'seo' === ( $pending_plan['plan_type'] ?? '' ) ) {
@@ -835,14 +820,8 @@ class ChatRestController {
 				}
 			}
 
-			// If the model included chat_response, use its message as the final text and exit.
-			if ( null !== $chat_response_tu ) {
-				$final_response = $response->with_text( $chat_response_tu['input']['message'] ?? '' );
-				break;
-			}
-
-			// Safety net for models that omit `analysis` on plan_update/plan_post, or for
-			// legacy tool-call fixtures/providers that don't send it.
+			// A staged or applied change ends the turn. Its analysis is the reply, with a
+			// fixed line for a call that carried none.
 			if ( null !== $pending_plan ) {
 				$message        = '' !== $pending_plan_message
 					? $pending_plan_message
@@ -900,6 +879,16 @@ class ChatRestController {
 		);
 		array_push( $post_actions, ...$guard_actions );
 
+		// A model can end a turn with no words after a tool result. A fixed line that claims
+		// nothing replaces the empty bubble, without another paid call.
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && '' === trim( $final_response->content ) ) {
+			$final_response = $final_response->with_text(
+				[] === $steps
+					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
+					: __( 'I have no more to add. The steps above show what I did.', 'plume' )
+			);
+		}
+
 		return new TurnResult(
 			final_response:     $final_response,
 			pending_plan:       $pending_plan,
@@ -918,7 +907,7 @@ class ChatRestController {
 	/**
 	 * Correct a turn that ended in a wrong state, once, after the loop.
 	 *
-	 * Sits after the loop, not inside it, so every exit (bare text, chat_response, step limit,
+	 * Sits after the loop, not inside it, so every exit (plain reply, plan, step limit,
 	 * credit limit) is covered once and no provider call is added. It replaces a claim that a plan
 	 * was staged when none was, and stages a post that arrived as prose so it reaches the review drawer.
 	 *
@@ -1051,8 +1040,9 @@ class ChatRestController {
 	/**
 	 * Make one streamed provider call, reporting its events to the observer.
 	 *
-	 * Reply text, and the text field of chat_response / plan_post / plan_update while its
-	 * arguments stream, go to on_text_delta() and are appended to $streamed_reply.
+	 * Reply text, and the analysis of plan_post / plan_update while its arguments
+	 * stream, go to on_text_delta() and are appended to $streamed_reply. A plan's analysis
+	 * replaces any words already shown, as it does in the stored reply.
 	 * Any other tool argument is never shown. The returned
 	 * response, never the streamed events, decides what the turn does next: for Gemini and
 	 * OpenAI a reply with text next to a tool call streams text that the response does not hold.
@@ -1076,13 +1066,18 @@ class ChatRestController {
 					$observer->on_text_delta( $event->text );
 					break;
 				case StreamEvent::TOOL_START:
+					// A plan's analysis becomes the reply, so words shown before it are cleared.
+					if ( ToolArgumentTextExtractor::is_display_tool( $event->name ) && '' !== $streamed_reply ) {
+						$observer->on_text_reset();
+						$streamed_reply = '';
+					}
 					$tools[ $event->index ] = $event->name;
 					$field                  = ToolArgumentTextExtractor::field_for( $event->name );
 					if ( null !== $field ) {
 						$extractors[ $event->index ] = new ToolArgumentTextExtractor( $field );
 					}
 					// A call whose name has not arrived yet is announced by on_step_start() once it runs.
-					if ( 'chat_response' !== $event->name && '' !== $event->name ) {
+					if ( '' !== $event->name ) {
 						$observer->on_tool_announced( $step, $event->name );
 					}
 					break;

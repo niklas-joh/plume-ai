@@ -42,13 +42,13 @@ class ClaudeProvider extends AbstractProvider {
 	/**
 	 * Tools whose input is streamed as Claude writes it (fine-grained tool streaming).
 	 *
-	 * These carry the reply text or post content, so their arguments are worth showing
+	 * These carry a plan's analysis or post content, so their arguments are worth showing
 	 * before the call completes. Set only on streaming requests.
 	 *
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const EAGER_INPUT_TOOLS = [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ];
+	private const EAGER_INPUT_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
 	 * Selectable model ids mapped to display labels.

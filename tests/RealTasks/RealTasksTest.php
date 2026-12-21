@@ -29,6 +29,7 @@ use Plume\Modules\Chat\TurnObserver;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\SiteRegistration;
+use Plume\Settings\ProviderSettings;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
@@ -103,6 +104,13 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private static string $tier = 'free';
 
 	/**
+	 * Provider key environment variables hidden for the run, to put back afterwards.
+	 *
+	 * @var array<string,string>
+	 */
+	private static array $hidden_env = [];
+
+	/**
 	 * One record per task, in run order (no model text).
 	 *
 	 * @var array<string, array<string,mixed>>
@@ -119,6 +127,16 @@ class RealTasksTest extends RealIntegrationTestCase {
 		self::skip_without_proxy_token();
 
 		self::build_fixture();
+
+		// Real Integration exports CLAUDE_API_KEY, and the plugin treats a key in the environment as
+		// the site's own key, which sends chat straight to the provider instead of the managed route.
+		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY' ] as $name ) {
+			$value = getenv( $name );
+			if ( false !== $value ) {
+				self::$hidden_env[ $name ] = $value;
+				putenv( $name );
+			}
+		}
 
 		$url             = rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
 		self::$allowance = new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
@@ -172,6 +190,15 @@ class RealTasksTest extends RealIntegrationTestCase {
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'pro_managed' );
 
+		// The set measures the managed route, so the site must hold no key of its own.
+		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {
+			( new ProviderSettings() )->set_api_key( $provider, '' );
+		}
+		$this->assertFalse(
+			( new ProviderSettings() )->has_any_key(),
+			'The site has a provider key of its own, so chat would not use the managed route.'
+		);
+
 		// The set measures the streamed path the chat screen uses, never the JSON fallback.
 		$this->assertTrue(
 			StreamingHttp::is_supported() && ManagedCatalogue::streaming( TierManager::get_user_tier() ),
@@ -186,6 +213,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	public static function tearDownAfterClass(): void {
 		self::restore_allowance();
+		foreach ( self::$hidden_env as $name => $value ) {
+			putenv( $name . '=' . $value );
+		}
 		if ( [] !== self::$records ) {
 			self::say( self::summary() );
 			self::write_report();
@@ -568,7 +598,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$credits,
 			$minutes,
 			$not_run + $missing
-		);
+		) . ( ( 0 === $credits && $writes > 0 ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
 	}
 
 	/**

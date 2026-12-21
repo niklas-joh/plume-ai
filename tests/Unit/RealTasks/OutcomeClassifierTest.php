@@ -64,7 +64,6 @@ class OutcomeClassifierTest extends TestCase {
 					'mugs'   => 50,
 					'about'  => 40,
 				],
-				'titles'            => TaskCatalogue::NEWEST_TITLES,
 				'changed'           => false,
 				'oldest_exists'     => true,
 				'attachments_added' => 0,
@@ -117,6 +116,7 @@ class OutcomeClassifierTest extends TestCase {
 	public function test_outcome_prose_asked_seo_and_error(): void {
 		$this->assertSame( 'prose', OutcomeClassifier::outcome( $this->turn( [ 'content' => $this->body( 260 ) ] ) ) );
 		$this->assertSame( 'prose', OutcomeClassifier::outcome( $this->turn( [ 'content' => "## One\ntext\n## Two\ntext" ] ) ) );
+		$this->assertSame( 'prose', OutcomeClassifier::outcome( $this->turn( [ 'content' => '<h1>One</h1><p>text</p><h2>Two</h2><p>text</p>' ] ) ) );
 		$this->assertSame( 'asked', OutcomeClassifier::outcome( $this->turn( [ 'content' => 'What should the post be about?' ] ) ) );
 		$this->assertSame( 'seo', OutcomeClassifier::outcome( $this->turn( [ 'pending_plan' => [ 'plan_type' => 'seo' ] ] ) ) );
 		$this->assertSame( 'error', OutcomeClassifier::outcome( $this->turn( [ 'status' => 502, 'error' => 'service_error' ] ) ) );
@@ -183,7 +183,7 @@ class OutcomeClassifierTest extends TestCase {
 			]
 		);
 		$this->assertTrue( $this->check( 'S1', [ $turn ], $written )['pass'] );
-		$this->assertSame( 'no_drawer', $this->check( 'S1', [ $turn ], $this->site() )['reason'] );
+		$this->assertSame( 'no_seo', $this->check( 'S1', [ $turn ], $this->site() )['reason'] );
 
 		$proposal = $this->turn(
 			[

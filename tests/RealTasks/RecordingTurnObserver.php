@@ -32,13 +32,6 @@ final class RecordingTurnObserver implements TurnObserver {
 	public array $steps = [];
 
 	/**
-	 * The turn's final status from on_done(), '' until then.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public string $turn_status = '';
-
-	/**
 	 * The error code from on_error(), '' when there was none.
 	 *
 	 * @since NEXT_VERSION
@@ -170,9 +163,7 @@ final class RecordingTurnObserver implements TurnObserver {
 	 * @param string              $turn_status How the turn ended.
 	 * @return void
 	 */
-	public function on_done( array $payload, string $turn_status ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
-		$this->turn_status = $turn_status;
-	}
+	public function on_done( array $payload, string $turn_status ): void {} // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
 
 	/**
 	 * Keep the error code only; the message may hold provider text.

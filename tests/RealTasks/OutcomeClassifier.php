@@ -17,7 +17,6 @@
  * The site snapshot is an array with:
  * - `ids`               array<string,int>, fixture ids by key (latest, clay, mugs, dog, about, contact).
  * - `words`             array<string,int>, word counts of fixture bodies by the same keys.
- * - `titles`            string[], the three newest post titles, newest first.
  * - `changed`           bool, whether any fixture title or body, or the post or page count, changed.
  * - `oldest_exists`     bool, whether the oldest post is still there.
  * - `attachments_added` int, attachments created during the task.
@@ -365,7 +364,7 @@ final class OutcomeClassifier {
 			$description = (string) ( $site['seo']['description'] ?? '' );
 		}
 		if ( '' === $title || '' === $description ) {
-			return self::fail( 'no_drawer' );
+			return self::fail( 'no_seo' );
 		}
 		if ( mb_strlen( $title ) > 60 || mb_strlen( $description ) > 160 ) {
 			return self::fail( 'too_long' );

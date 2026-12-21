@@ -489,7 +489,6 @@ class RealTasksTest extends RealIntegrationTestCase {
 		return [
 			'ids'               => self::$ids,
 			'words'             => self::$words,
-			'titles'            => TaskCatalogue::NEWEST_TITLES,
 			'changed'           => $after['fingerprint'] !== $before['fingerprint'],
 			'oldest_exists'     => null !== $oldest && 'publish' === $oldest->post_status,
 			'attachments_added' => $after['attachments'] - $before['attachments'],

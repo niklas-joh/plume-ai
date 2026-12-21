@@ -53,6 +53,13 @@ export interface Env {
 	 */
 	LICENCE_LINK_LIMITER?: RateLimit;
 	/**
+	 * Limiter for `POST /rotate-secret`, keyed on the site token. Optional: absent or
+	 * failing means allow.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	ROTATE_SECRET_LIMITER?: RateLimit;
+	/**
 	 * Burst limiter for site registration, keyed on scope and network (ASN). Optional: absent or failing means allow.
 	 */
 	REGISTRATION_ASN_LIMITER?: RateLimit;
@@ -163,7 +170,8 @@ export interface SiteRecord {
 	/**
 	 * Shared HMAC secret used to sign tier-update pushes from the Worker to the
 	 * WordPress site. Optional so legacy KV records (issued before this field
-	 * existed) still decode; the Worker treats absent secrets as "no push".
+	 * existed) still decode. Such a site may hold its secret under `tier_secret:{token}`
+	 * instead; read it with readTierSyncSecret(). With neither, nothing is pushed.
 	 */
 	tier_sync_secret?: string;
 	/**

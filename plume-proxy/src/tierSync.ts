@@ -2,12 +2,42 @@
 // Pushes signed tier-update notifications from the Worker to a registered WP site.
 // Mirrors the verification logic in includes/Payments/TierUpdateWebhookController.php.
 
-import type { SiteTier } from './types';
+import type { Env, SiteRecord, SiteTier } from './types';
 import { toHex } from './challenge';
 
 const TIER_UPDATE_PATH = '/wp-json/plume/v1/tier-update';
 const BACKOFF_MS = [ 1000, 3000, 9000 ];
 const REQUEST_TIMEOUT_MS = 5_000;
+
+/**
+ * KV key of a tier sync secret kept outside the site record.
+ *
+ * @since NEXT_VERSION
+ * @param {string} token Site token.
+ * @return {string} KV key.
+ */
+export function tierSecretKey( token: string ): string {
+	return `tier_secret:${ token }`;
+}
+
+/**
+ * Read a site's tier sync secret: from the site record when it holds one, otherwise
+ * from its own key. A secret never changes once it is in a record, so a cached copy of
+ * the record carries the current one, and most sites need no extra read.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}        env    Worker environment bindings.
+ * @param {string}     token  Site token.
+ * @param {SiteRecord} record The site's record.
+ * @return {Promise<string|null>} The secret, or null when the site has none.
+ */
+export async function readTierSyncSecret(
+	env: Env,
+	token: string,
+	record: SiteRecord
+): Promise< string | null > {
+	return record.tier_sync_secret || ( await env.USAGE_KV.get( tierSecretKey( token ) ) ) || null;
+}
 
 /**
  * Compute a hex HMAC-SHA256 digest over `${timestamp}.${body}` using the shared secret.
@@ -52,7 +82,7 @@ async function signTierPayload(
  * temporarily stale" rather than data loss.
  *
  * @param {string}   siteUrl WordPress site URL (trailing slash stripped internally).
- * @param {string}   secret  Per-site tier_sync_secret from the KV record.
+ * @param {string}   secret  Per-site tier sync secret (see readTierSyncSecret()).
  * @param {SiteTier} tier    New tier to push to the site.
  * @return {Promise<void>}
  */

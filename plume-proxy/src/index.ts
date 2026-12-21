@@ -57,6 +57,8 @@ import {
 } from './metrics';
 import { verifyHmac } from './signature';
 import { jsonResponse } from './http';
+import { allowed } from './rateLimit';
+import { readTierSyncSecret, tierSecretKey } from './tierSync';
 import {
 	rawCreditsFor,
 	getCreditLimit,
@@ -594,15 +596,18 @@ export default {
 };
 
 /**
- * Issue a fresh tier-sync secret for a Bearer-authenticated site.
+ * Return the tier sync secret of a Bearer-authenticated site, creating one if it
+ * has none.
  *
- * Idempotent on the WP side — each call hands back a new secret and the WP
- * plugin simply overwrites its stored value. Used by sites registered before
- * the tier-sync handshake existed (backfill) and as a manual rotation path.
+ * A site keeps the same secret from then on, so calls after the first write nothing.
+ * A new secret goes under its own key and the site record is left untouched. Used by
+ * sites registered before the tier sync handshake existed (backfill) and to bring a
+ * site's stored copy back in line. Limited per site (ROTATE_SECRET_LIMITER). The path
+ * keeps its name because released plugins call it.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
- * @return {Promise<Response>} JSON response with new secret or error.
+ * @return {Promise<Response>} JSON response with the secret and tier, or an error.
  */
 async function handleRotateSecret(
 	request: Request,
@@ -613,19 +618,19 @@ async function handleRotateSecret(
 		return jsonResponse( { error: 'Unauthorised' }, 401 );
 	}
 
-	const newSecret = generateToken();
-	const updated: SiteRecord = {
-		...auth.record,
-		tier_sync_secret: newSecret,
-	};
-	await env.USAGE_KV.put(
-		`site:${ auth.site_token }`,
-		JSON.stringify( updated )
-	);
+	if ( ! ( await allowed( env.ROTATE_SECRET_LIMITER, auth.site_token ) ) ) {
+		return jsonResponse( { error: 'too_soon' }, 429, { 'Retry-After': '60' } );
+	}
+
+	let secret = await readTierSyncSecret( env, auth.site_token, auth.record );
+	if ( ! secret ) {
+		secret = generateToken();
+		await env.USAGE_KV.put( tierSecretKey( auth.site_token ), secret );
+	}
 
 	return jsonResponse( {
-		tier_sync_secret: newSecret,
-		tier: updated.tier,
+		tier_sync_secret: secret,
+		tier: auth.record.tier,
 	} );
 }
 
@@ -645,8 +650,7 @@ async function handleRotateSecret(
  * /v1/chat, so it never sends the flag to an older Worker (spec §5.2). It is on
  * both shapes to keep one stable response; BYOK is still refused by /v1/chat.
  *
- * Read-only — unlike /rotate-secret this never mutates the SiteRecord, so
- * it is safe for the plugin to call on every credit-limit cache miss
+ * Read-only: this never mutates the SiteRecord, so it is safe for the plugin to call on every credit-limit cache miss
  * (see UsageTracker::get_cached_credit_limit() on the PHP side).
  *
  * @param {Request} request Incoming Worker request.
@@ -790,11 +794,11 @@ async function authenticateDevRequest(
 		return { authenticated: false, error: 'Unauthorised', status: 401 };
 	}
 
-	const secret = auth.record.tier_sync_secret;
+	const secret = await readTierSyncSecret( env, auth.site_token, auth.record );
 	if ( ! secret ) {
 		return {
 			authenticated: false,
-			error: 'No dev secret — rotate the site secret first via /rotate-secret',
+			error: 'No dev secret — request the site secret first via /rotate-secret',
 			status: 401,
 		};
 	}

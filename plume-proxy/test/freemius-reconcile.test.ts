@@ -176,6 +176,67 @@ describe( 'webhook in link mode: lowering', () => {
 		expect( JSON.parse( String( ( push?.[ 1 ] as RequestInit ).body ) ) ).toEqual( { tier: 'free' } );
 	} );
 
+	describe( 'a secret held under its own key', () => {
+		/** A linked site whose record has no secret, with its licence then expired. */
+		async function expiredSite( storedSecret: string | null ): Promise< Env > {
+			const state: FreemiusState = { installs: {}, licences: {} };
+			const env = await linkedSite( state );
+			const { tier_sync_secret: _dropped, ...record } = await readSite( env, TOKEN_A );
+			await env.USAGE_KV.put( `site:${ TOKEN_A }`, JSON.stringify( record ) );
+			if ( storedSecret !== null ) {
+				await env.USAGE_KV.put( `tier_secret:${ TOKEN_A }`, storedSecret );
+			}
+			state.licences[ '888' ] = licence( '888', { expiration: '2026-12-01 00:00:00' } );
+			return env;
+		}
+
+		it( 'tells the site', async () => {
+			const env = await expiredSite( 'k'.repeat( 32 ) );
+			const { pushes } = await send( env, event( 'license.expired' ) );
+			expect( pushes ).toBe( 1 );
+			expect( ( await readSite( env, TOKEN_A ) ).tier ).toBe( 'free' );
+		} );
+
+		it( 'does not read the secret when the tier is unchanged', async () => {
+			const env = await expiredSite( 'k'.repeat( 32 ) );
+			await send( env, event( 'license.expired' ) );
+			const get = vi.spyOn( env.USAGE_KV, 'get' );
+			const { pushes } = await send( env, event( 'license.expired' ) );
+			expect( pushes ).toBe( 0 );
+			expect( get.mock.calls.map( ( c ) => String( c[ 0 ] ) ) ).not.toContain( `tier_secret:${ TOKEN_A }` );
+		} );
+
+		it( 'lowers the site without a push when there is no secret', async () => {
+			const env = await expiredSite( null );
+			const { json, pushes } = await send( env, event( 'license.expired' ) );
+			expect( json ).toMatchObject( { lowered: 1 } );
+			expect( pushes ).toBe( 0 );
+		} );
+
+		it( 'leaves the record unwritten when the secret cannot be read, so a retry finishes', async () => {
+			const env = await expiredSite( 'k'.repeat( 32 ) );
+			const kv = env.USAGE_KV;
+			const realGet = kv.get.bind( kv ) as ( ...args: unknown[] ) => Promise< unknown >;
+			const get = vi.spyOn( kv, 'get' ).mockImplementation( ( async ( key: string, ...rest: unknown[] ) => {
+				if ( key === `tier_secret:${ TOKEN_A }` ) {
+					throw new Error( 'KV unavailable' );
+				}
+				return realGet( key, ...rest );
+			} ) as never );
+			vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
+			vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
+
+			const first = await send( env, event( 'license.expired' ) );
+			expect( first.status ).toBe( 502 );
+			expect( ( await readSite( env, TOKEN_A ) ).tier ).toBe( 'pro_managed' );
+
+			get.mockRestore();
+			const retry = await send( env, event( 'license.expired' ) );
+			expect( retry.pushes ).toBe( 1 );
+			expect( ( await readSite( env, TOKEN_A ) ).tier ).toBe( 'free' );
+		} );
+	} );
+
 	it.each( [
 		[ 'cancelled', { is_cancelled: true } ],
 		[ 'moved to another product', { plugin_id: '1' } ],

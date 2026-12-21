@@ -3,7 +3,7 @@
 /**
  * Durable Object that re-checks the rest of a licence's sites after a Freemius event.
  *
- * A Workers Free invocation may make 50 subrequests and one install can cost 11, so a webhook
+ * A Workers Free invocation may make 50 subrequests and one install can cost 12, so a webhook
  * re-checks only the first few installs itself and hands the others to this queue, one object per
  * licence (`idFromName( licenceId )`). An alarm then works through them a few at a time, each alarm
  * being its own invocation with its own budget.
@@ -25,7 +25,7 @@ import type { Env } from '../types';
 import { normaliseFreemiusId } from './api';
 import { MAX_INDEXED_INSTALLS, makeLicenceReader, reconcileInstall, type ReconcileResult } from './link';
 
-/** Installs re-checked per alarm. 3 x 11 subrequests plus two licence reads is 35 of the 50 allowed. @since NEXT_VERSION */
+/** Installs re-checked per alarm. 3 x 12 subrequests plus two licence reads is 38 of the 50 allowed. @since NEXT_VERSION */
 export const ALARM_BATCH = 3;
 
 /** Most rows one licence's queue holds: the same ceiling as the licence index. @since NEXT_VERSION */

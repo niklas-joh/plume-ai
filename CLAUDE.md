@@ -143,4 +143,6 @@ requesting-code-review, subagent-driven-development, systematic-debugging,
 test-driven-development, using-git-worktrees, using-superpowers,
 verification-before-completion, writing-plans, writing-skills.
 
+Repo-specific commands (not synced from `.agents/_core/skills/`, kept on re-sync): `plume-verify`, `simplify-pass`.
+
 Invoke via the `Skill` tool.

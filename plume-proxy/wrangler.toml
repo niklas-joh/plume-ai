@@ -128,6 +128,16 @@ namespace_id = "1106"
   limit = 1
   period = 60
 
+# Tier sync secret requests (POST /rotate-secret): five a minute per site, in memory at
+# the edge and counted per location. Enough for a real task run, which may ask twice.
+[[ratelimits]]
+name = "ROTATE_SECRET_LIMITER"
+namespace_id = "1107"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
 # Secrets (set via CLI — never commit values):
 # wrangler secret put ANTHROPIC_API_KEY
 # wrangler secret put OPENAI_API_KEY
@@ -279,4 +289,12 @@ namespace_id = "1206"
 
   [env.dev.ratelimits.simple]
   limit = 1
+  period = 60
+
+[[env.dev.ratelimits]]
+name = "ROTATE_SECRET_LIMITER"
+namespace_id = "1207"
+
+  [env.dev.ratelimits.simple]
+  limit = 5
   period = 60

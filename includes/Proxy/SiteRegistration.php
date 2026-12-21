@@ -399,14 +399,15 @@ class SiteRegistration {
 	}
 
 	/**
-	 * Re-request a fresh tier-sync secret from the Worker.
+	 * Retrieve the existing tier-sync secret from the Worker.
 	 *
 	 * Used by the backfill admin notice for sites registered before the
-	 * tier-sync handshake existed, and as a manual rotation path on demand.
+	 * tier-sync handshake existed. Returns the already-stored secret; a new one
+	 * is generated and stored only the first time, for sites that have none.
 	 * Bearer-authenticated using the existing site token.
 	 *
 	 * @since 1.9.0
-	 * @return string|WP_Error The new secret on success, or a WP_Error on failure.
+	 * @return string|WP_Error The secret on success, or a WP_Error on failure.
 	 */
 	public static function rotate_secret(): string|WP_Error {
 		$token = self::get_site_token();

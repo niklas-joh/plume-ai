@@ -500,7 +500,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	public function test_the_brief_names_nothing_a_visitor_cannot_read(): void {
 		$brief = SiteBrief::build();
 
-		$this->assertStringContainsString( 'Latest posts:', $brief );
+		$this->assertStringContainsString( 'Latest posts, newest first:', $brief );
 		$this->assertStringNotContainsString( 'Hidden', $brief );
 	}
 
@@ -527,7 +527,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 		$this->assertStringNotContainsString( 'Site brief', $before );
 		$this->assertStringContainsString( 'Name: Hollow Oak Pottery', $basic );
 		$this->assertStringNotContainsString( 'Latest posts', $basic );
-		$this->assertStringContainsString( 'Latest posts: "Firing the winter batch', $full );
+		$this->assertStringContainsString( 'Latest posts, newest first: "Firing the winter batch', $full );
 		$this->assertStringContainsString( 'Pages: "Visit the studio"', $full );
 		$this->assertStringContainsString( SiteBrief::RULE, $full );
 		$this->assertLessThan( 8192, strlen( $full ), 'Over this size the provider cache-marks the system block, and the cost figures below would not hold.' );

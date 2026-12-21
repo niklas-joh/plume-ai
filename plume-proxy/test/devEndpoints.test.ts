@@ -119,7 +119,19 @@ describe( 'authenticateDevRequest', () => {
 		expect( res.status ).toBe( 401 );
 	} );
 
-	it( 'returns 401 when tier_sync_secret is absent from the site record', async () => {
+	it( 'accepts a signed request when the secret has its own key', async () => {
+		const env = makeDevEnv();
+		await seedSite( env, { tier_sync_secret: undefined } );
+		await env.USAGE_KV.put( `tier_secret:${ TEST_TOKEN }`, TEST_SECRET );
+		const res = await worker.fetch(
+			makeDevRequest( '/dev/set-tier', JSON.stringify( { tier: 'pro_managed' } ) ),
+			env,
+			makeCtx()
+		);
+		expect( res.status ).toBe( 200 );
+	} );
+
+	it( 'returns 401 when the site has no secret at all', async () => {
 		const env = makeDevEnv();
 		await seedSite( env, { tier_sync_secret: undefined } );
 		const body = JSON.stringify( { tier: 'pro_managed' } );

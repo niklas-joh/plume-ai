@@ -82,7 +82,7 @@ final class WorkerConfig {
 	 * downgrades an unverified pro site to 'free' while the Worker's SiteRecord
 	 * still says 'pro_managed'), so the response's `tier` must equal $tier or the
 	 * result is discarded; otherwise a value could be cached under the wrong tier's
-	 * key. Read-only: unlike /rotate-secret, this never mutates the Worker-side record.
+	 * key. Read-only: this never mutates the Worker-side record.
 	 *
 	 * The result (including a null failure) is cached in a static array for the
 	 * duration of the request, so repeated callers share a single HTTP round-trip.

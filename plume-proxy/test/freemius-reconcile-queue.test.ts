@@ -86,7 +86,7 @@ async function tiers( world: World ): Promise< string[] > {
 }
 
 /** `count` sites linked through the real route, so claims and the licence index are the real ones. */
-async function makeWorld( count: number, withQueue = true ): Promise< World > {
+async function makeWorld( count: number, withQueue = true, options: { secretUnderOwnKey?: boolean } = {} ): Promise< World > {
 	vi.useFakeTimers( { now: NOW, toFake: [ 'Date' ] } );
 	const queue = makeReconcileQueueMock();
 	const env = makeEnv( {
@@ -126,7 +126,12 @@ async function makeWorld( count: number, withQueue = true ): Promise< World > {
 	for ( let n = 0; n < count; n++ ) {
 		world.tokens.push( token( n ) );
 		world.installs[ installId( n ) ] = installJson( installId( n ), siteUrl( n ) );
-		const record: SiteRecord = { site_url: siteUrl( n ), tier: 'free', created_at: 1, tier_sync_secret: 's'.repeat( 32 ) };
+		const record: SiteRecord = { site_url: siteUrl( n ), tier: 'free', created_at: 1 };
+		if ( options.secretUnderOwnKey ) {
+			await env.USAGE_KV.put( `tier_secret:${ token( n ) }`, 's'.repeat( 32 ) );
+		} else {
+			record.tier_sync_secret = 's'.repeat( 32 );
+		}
 		await env.USAGE_KV.put( `site:${ token( n ) }`, JSON.stringify( record ) );
 		const res = await worker.fetch(
 			new Request( 'https://worker.example.com/v1/licence/link', {
@@ -212,8 +217,11 @@ describe( 'licence reconcile queue', () => {
 		expect( world.pushes ).toHaveLength( 20 );
 	} );
 
-	it( 'stays within 45 subrequests per invocation in the worst case', async () => {
-		const world = await makeWorld( 20 );
+	it.each( [
+		[ 'in the site record', false ],
+		[ 'under its own key', true ],
+	] )( 'stays within 45 subrequests per invocation in the worst case, secret %s', async ( _name, secretUnderOwnKey ) => {
+		const world = await makeWorld( 20, true, { secretUnderOwnKey } );
 		// Every push fails with a 500 (3 attempts each); the backoff waits are skipped.
 		world.pushStatus.value = 500;
 		vi.stubGlobal( 'setTimeout', ( fn: () => void ) => {
@@ -237,6 +245,8 @@ describe( 'licence reconcile queue', () => {
 		expect( worstAlarm ).toBeGreaterThan( 0 );
 		expect( worstAlarm ).toBeLessThanOrEqual( 45 );
 		expect( await tiers( world ) ).not.toContain( 'pro_managed' );
+		// Every site is told, three attempts each.
+		expect( new Set( world.pushes ).size ).toBe( 20 );
 	} );
 
 	describe( 'failures', () => {

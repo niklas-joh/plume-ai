@@ -25,6 +25,10 @@ them before the end-to-end tests, and `release.yml` builds them when it packages
 - **Do not run the full PHP suite when the diff has no PHP.** For a change that only touches
   Markdown, YAML, JSON or other non-PHP files, `phpunit`, `phpcs` and `phpstan` add nothing.
   Say so in the PR ("no PHP changed, so PHP checks are left to CI") and rely on CI.
+- **Look before you install.** `vendor/` and `node_modules/` are often already in place in a
+  cloud session. When the diff touches PHP, check `ls vendor/bin` first, and run
+  `vendor/bin/phpunit` to confirm. In a check on 20 December 2026 the full suite ran there
+  (3,017 tests).
 - **`composer install` may fail in a cloud session.** Dist downloads come from `api.github.com`,
   which the session proxy can time out on, and the fall back to a source install is very slow.
   If it fails and the diff does touch PHP, do not mock or skip the checks quietly. Let CI run
@@ -33,6 +37,10 @@ them before the end-to-end tests, and `release.yml` builds them when it packages
 - One earlier thread did get the packages installed with `composer install --prefer-source`.
   Treat that as a route worth one attempt when you really need a local run, not as something to
   rely on. Do not spend long on it.
+- **`wp-env` does not start in a cloud session.** The Docker daemon is not running, and the
+  image build cannot finish anyway because it stops at `apk update` with no outbound access.
+  Do not start the daemon or retry it. Screen-level evidence comes from CI (screenshots and
+  end-to-end runs). See the `plume-verify` command for what to run for each kind of change.
 - JS and script tests (`npm ci`, `npm run lint:js`, `npm run test:unit-js`, `npm run test:scripts`,
   `node --test .github/scripts/*.test.mjs`) do work in cloud sessions. Run the ones that match
   what you changed.
@@ -78,6 +86,38 @@ lower a tier, and that the stricter instruction wins when two conflict.
   by the agent that opens the PR, so never skip it on the grounds that the gate would pass.
 - What this repo adds on top of the shared policy is in the Merge Gate: the sensitive paths below
   make a change T2, every check must be green before a merge, and a wait times out.
+
+---
+
+## Thread briefs and verification evidence
+
+Every task a thread starts from, whether it is a brief from the coordinator, an issue or a
+plan, has three parts. A thread that receives a task without them writes them into its plan
+first, using the most likely reading, and records that reading under Assumptions.
+
+1. **Goal.** What should be true when the work is done, in one or two sentences, from the point
+   of view of the person using the plugin.
+2. **Context.** What the thread needs to start without searching: the files and code paths, the
+   related issues and PRs, and any decision already made. Link them, do not paraphrase them.
+3. **Validation.** The scenarios that must pass before the work counts as done. Each one says
+   what is done and what is seen. This part is the thread's finish line, so write it before
+   the first line of code.
+
+Before it opens the PR, the thread:
+
+- runs the `plume-verify` command and lists each scenario under `## Test plan` in the PR, with
+  the results it has run itself and "pending CI" for those only CI can run (end-to-end,
+  screenshots, Real Integration, which skip on a draft), and
+- runs the `simplify-pass` command on its own diff (once, or twice at most).
+
+As soon as the CI-only checks on the ready PR finish, the thread edits the PR body to replace
+each "pending CI" with the result. A body edit re-runs only the title check. A T0 or T1 PR can
+merge within about ten minutes of its last check turning green, so if it has already merged,
+the thread posts the results as a PR comment instead. A scenario that CI never covers stays
+"not run".
+
+Neither command is a persona gate. They add no review pass and lower no tier. A scenario that
+could not be run says "not run" and why, and is never written up as verified.
 
 ---
 

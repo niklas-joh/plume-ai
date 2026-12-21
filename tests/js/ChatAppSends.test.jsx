@@ -199,6 +199,21 @@ describe( 'ChatApp — sending', () => {
 		expect( container.textContent ).toContain( 'Here it is' );
 	} );
 
+	it( 'does not show the home while a chat opened before is read again', async () => {
+		await mount();
+		await openChat( 'First chat' );
+		await act( async () => {
+			container.querySelector( '[aria-label="New chat"]' ).click();
+			await flush();
+		} );
+		routes[ 'GET /plume/v1/conversations/1/messages' ] = () =>
+			deferred().promise;
+
+		await openChat( 'First chat' );
+
+		expect( container.querySelector( '.plume-home' ) ).toBeNull();
+	} );
+
 	it( 'asks for the chat model chosen in Settings', async () => {
 		window.plumeData.chatModel = 'claude-opus-5-5';
 		routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>

@@ -305,7 +305,7 @@ describe( 'the chat home', () => {
 		).toBe( '61 of 100 credits left' );
 	} );
 
-	it( 'holds Send back and says why when the credits are gone', async () => {
+	it( 'says why when the credits are gone and lets the service answer', async () => {
 		window.plumeData.credits = { left: 0, limit: 100 };
 		await mount();
 		await type( 'Hi' );
@@ -313,7 +313,7 @@ describe( 'the chat home', () => {
 		expect(
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).not.toBeNull();
-		expect( send().disabled ).toBe( true );
+		expect( send().disabled ).toBe( false );
 		expect( box().disabled ).toBe( false );
 	} );
 

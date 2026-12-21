@@ -138,7 +138,7 @@ describe( 'ConnectScreen', () => {
 		expect( button( 'Skip and continue' ).disabled ).toBe( true );
 	} );
 
-	it( 'shows why the service cannot reach the site and tries again without the answer', async () => {
+	it( 'shows why the service cannot reach the site and tries again with the same answer', async () => {
 		apiFetch.mockResolvedValueOnce( {
 			status: 'unreachable',
 			message: 'Your site cannot be reached.',
@@ -155,8 +155,10 @@ describe( 'ConnectScreen', () => {
 		apiFetch.mockResolvedValueOnce( { status: 'ready' } );
 		await press( 'Try again' );
 
+		// The first request may never have arrived, so the answer is sent again.
 		expect( apiFetch.mock.calls[ 1 ][ 0 ].data ).toEqual( {
 			route: 'managed',
+			share_usage: true,
 		} );
 		expect( navigate ).toHaveBeenCalledTimes( 1 );
 	} );

@@ -43,7 +43,7 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 
 * Your own API keys are stored encrypted (AES-256-CBC) and only ever sent to the provider that issued them.
 * Chat history stays in your WordPress database.
-* No tracking unless you turn on usage sharing: you are asked once, when you first open Plume, it is off until you say yes, and you can change it under Settings → Features. Usage statistics do not include your site address or content. No cookies. Links from the plugin to wpaimind.com carry "utm_source=plugin" so the website can tell which screen they came from. If you use the Plume managed service, it records usage statistics for that service (see External services). You can turn these statistics off with "Share managed-service request statistics" in Plume AI → Settings → Features; this applies from the moment you turn it off, and credit counting continues.
+* No tracking unless you turn on usage sharing: a new site is asked once, when Plume is first opened, it is off until you say yes, and you can change it under Settings → Features. Usage statistics do not include your site address or content. No cookies. Links from the plugin to wpaimind.com carry "utm_source=plugin" so the website can tell which screen they came from. If you use the Plume managed service, it records usage statistics for that service (see External services). You can turn these statistics off with "Share managed-service request statistics" in Plume AI → Settings → Features; this applies from the moment you turn it off, and credit counting continues.
 
 = Bundled software =
 

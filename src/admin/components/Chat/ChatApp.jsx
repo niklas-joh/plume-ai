@@ -235,6 +235,8 @@ function Chat() {
 		}
 		// The previous chat's messages must not stay under this one's name.
 		setMessages( [] );
+		// Not read yet, so the home must not stand in for it while it loads.
+		setLoadedConvId( null );
 		clearBox();
 		openConversation( convId );
 	}
@@ -782,8 +784,8 @@ function Chat() {
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 	const outOfCredits = !! credits && credits.left <= 0;
-	const cannotSend =
-		busyElsewhere || outOfCredits || Boolean( connection.problem );
+	// Not for a zero balance: the figure is cached, so the service decides.
+	const cannotSend = busyElsewhere || Boolean( connection.problem );
 
 	function fillBox( text ) {
 		fillCountRef.current++;

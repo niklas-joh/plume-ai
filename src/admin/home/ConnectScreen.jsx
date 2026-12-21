@@ -46,6 +46,8 @@ export default function ConnectScreen( {
 	const [ saving, setSaving ] = useState( false );
 	const [ failure, setFailure ] = useState( null );
 	const statusRef = useRef( null );
+	// The statistics answer, so that "Try again" sends it too.
+	const shareRef = useRef();
 
 	// The pressed button is disabled while saving, so focus moves to the status.
 	useEffect( () => {
@@ -55,6 +57,7 @@ export default function ConnectScreen( {
 	}, [ saving ] );
 
 	const connect = async ( share ) => {
+		shareRef.current = share;
 		setSaving( true );
 		const { ready, message } = await connectPlume( share );
 
@@ -242,7 +245,9 @@ export default function ConnectScreen( {
 									variant="primary"
 									className="plume-connect__button"
 									disabled={ saving }
-									onClick={ () => connect() }
+									onClick={ () =>
+										connect( shareRef.current )
+									}
 								>
 									{ __( 'Try again', 'plume' ) }
 								</Button>

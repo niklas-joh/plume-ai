@@ -56,4 +56,17 @@ Social:
 
 ## Test plan
 
-<!-- How you checked it works. -->
+<!--
+List each validation scenario from the plan with its result, one per line:
+"Scenario: what is done and what is seen. Result: passed, <command or CI check>".
+Write "pending CI" for a scenario only CI can run, and replace it once the checks finish.
+Say "not run" and why for anything you did not run. Never write "verified" for something you
+only read. Rules: .claude/CLAUDE.md, "Thread briefs and verification evidence".
+-->
+
+## Assumptions
+
+<!--
+Technical assumptions only, as in the Summary note above. Include the line
+"Simplify pass: ..." (what was removed, or "nothing to remove").
+-->

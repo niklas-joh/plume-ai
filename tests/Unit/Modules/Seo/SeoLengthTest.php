@@ -212,8 +212,8 @@ class SeoLengthTest extends TestCase {
 		$this->assertSame( 'Growing tomatoes on a small balcony in a cold climate | The', $this->generate( $title )['meta_title'] );
 		$this->assertSame( str_repeat( 'a', 56 ), $this->generate( str_repeat( 'a', 56 ) . ' | (and much more besides)' )['meta_title'] );
 
-		$description = str_repeat( 'a', 148 ) . ' | (and much more)';
-		$this->assertSame( str_repeat( 'a', 148 ), $this->generate( '', $description )['og_description'] );
+		// The cut falls in the word after the separator, so the separator is left at the end.
+		$description = str_repeat( 'a', 156 ) . ' | andmuchmore';
+		$this->assertSame( str_repeat( 'a', 156 ), $this->generate( '', $description )['og_description'] );
 	}
-
 }

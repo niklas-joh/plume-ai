@@ -61,7 +61,9 @@ function StepRow( { label, status } ) {
  * live region: MessageList's status region already announces each step.
  *
  * @param {Object}  props
- * @param {Array}   props.steps  Steps in order. Live: `{key, label, status}`. Stored: `{tool, label, ok}`.
+ * @param {Array<{key: string, label: string, status: string}|{tool: string, label: string, ok: boolean}>} props.steps
+ *   Steps in order. Live shape (`key`, `label`, `status`) is used while a reply streams;
+ *   stored shape (`tool`, `label`, `ok`) is used when rendering a finished reply from history.
  * @param {boolean} [props.live] Whether the reply is still being worked on.
  * @return {?ReactElement} The list, or null when there are no steps.
  *

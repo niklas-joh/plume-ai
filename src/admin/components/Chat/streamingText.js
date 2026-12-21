@@ -15,7 +15,7 @@
  * // { settled: 'First.', tail: 'Second, half wri' }
  */
 export function splitStreamingText( text ) {
-	const value = text || '';
+	const value = typeof text === 'string' ? text : '';
 	let cut = value.lastIndexOf( '\n\n' );
 	while ( cut > 0 ) {
 		const fences = ( value.slice( 0, cut ).match( /^\s*```/gm ) || [] )

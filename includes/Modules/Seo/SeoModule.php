@@ -585,7 +585,7 @@ class SeoModule {
 
 		$cut  = mb_substr( $text, 0, $max );
 		$half = $max / 2;
-		$tail = '/[\s,;:\-\x{2013}\x{2014}]+$/u';
+		$tail = '/[\s,;:|&(\-\x{2013}\x{2014}]+$/u';
 
 		// One character past the cut, to see what follows a mark that ends it. Three letters
 		// before a full stop keep abbreviations and ordinals from counting as sentence ends.

@@ -27,6 +27,7 @@ import {
 	toAppliedPlanMessage,
 	toAssistantMessage,
 	toErrorMessage,
+	toUserMessage,
 } from './turnResult';
 import { storageGet, storageSet } from '../../utils/storage';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
@@ -537,7 +538,7 @@ export default function ChatApp() {
 		// Stored rows before this send, for finding the reply after a lost
 		// connection when the run id never arrived. Error bubbles are not stored.
 		const storedBefore = messages.filter( ( m ) => ! m.isError ).length;
-		setMessages( ( prev ) => [ ...prev, { role: 'user', content } ] );
+		setMessages( ( prev ) => [ ...prev, toUserMessage( content ) ] );
 		setIsLoading( true );
 		setStreamNote( null );
 		setAnnouncement( null );
@@ -711,6 +712,19 @@ export default function ChatApp() {
 	}
 
 	const handleStop = useCallback( () => stopStream(), [ stopStream ] );
+	// Stable, with the list below, so finished bubbles skip streaming updates.
+	// Forget a restored plan once dismissed, or it would re-attach to the next reply.
+	const handlePlanDismiss = useCallback(
+		( planId ) =>
+			setRestoredPlan( ( current ) =>
+				current?.id === planId ? null : current
+			),
+		[]
+	);
+	const shownMessages = useMemo(
+		() => withRestoredPlan( messages, restoredPlan ),
+		[ messages, restoredPlan ]
+	);
 	const isRunning = run.phase !== 'idle';
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
@@ -938,23 +952,15 @@ export default function ChatApp() {
 					) : (
 						<>
 							<MessageList
-								messages={ withRestoredPlan(
-									messages,
-									restoredPlan
-								) }
+								messages={ shownMessages }
 								isLoading={ isLoading }
 								stepLabel={ isRunning ? stepLabel : null }
 								streamingText={ isRunning ? run.text : '' }
+								steps={ isRunning ? run.steps : [] }
 								announcement={ announcement }
 								streamNote={ streamNote }
 								onRetry={ retryMessage }
-								// Forget a restored plan once dismissed, or it would
-								// re-attach to the next reply.
-								onPlanDismiss={ ( planId ) =>
-									setRestoredPlan( ( current ) =>
-										current?.id === planId ? null : current
-									)
-								}
+								onPlanDismiss={ handlePlanDismiss }
 							/>
 							<LowCreditsHint
 								status={ creditStatus }

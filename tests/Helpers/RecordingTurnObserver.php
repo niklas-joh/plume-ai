@@ -43,8 +43,14 @@ final class RecordingTurnObserver implements TurnObserver {
 		$this->events[] = [ 'on_step_start', $step, $tool ];
 	}
 
-	public function on_step_end( int $step, string $tool, bool $ok ): void {
-		$this->events[] = [ 'on_step_end', $step, $tool, $ok ];
+	/**
+	 * @var array<int, string> Labels passed to on_step_end, in call order.
+	 */
+	public array $step_labels = [];
+
+	public function on_step_end( int $step, string $tool, bool $ok, string $label ): void {
+		$this->events[]      = [ 'on_step_end', $step, $tool, $ok ];
+		$this->step_labels[] = $label;
 	}
 
 	public function on_text_delta( string $delta ): void {

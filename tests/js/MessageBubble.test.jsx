@@ -382,7 +382,8 @@ describe( 'MessageBubble next steps', () => {
 		delete window.plumeData;
 	} );
 
-	const EDIT_URL = 'https://example.test/wp-admin/post.php?post=9&action=edit';
+	const EDIT_URL =
+		'https://example.test/wp-admin/post.php?post=9&action=edit';
 
 	const renderReply = ( message ) =>
 		act( () => {
@@ -400,7 +401,10 @@ describe( 'MessageBubble next steps', () => {
 	const links = () =>
 		Array.from(
 			container.querySelectorAll( '.plume-bubble__next-steps a' )
-		).map( ( a ) => [ a.firstChild.textContent, a.getAttribute( 'href' ) ] );
+		).map( ( a ) => [
+			a.firstChild.textContent,
+			a.getAttribute( 'href' ),
+		] );
 
 	it( 'offers the editor and SEO after an applied update', () => {
 		// The message ChatApp appends when the review drawer applies an update.
@@ -428,8 +432,18 @@ describe( 'MessageBubble next steps', () => {
 	it( 'shows one named group per changed post', () => {
 		renderReply( {
 			post_actions: [
-				{ action: 'seo_applied', post_id: 9, title: 'First', edit_url: EDIT_URL },
-				{ action: 'seo_applied', post_id: 10, title: 'Second', edit_url: '' },
+				{
+					action: 'seo_applied',
+					post_id: 9,
+					title: 'First',
+					edit_url: EDIT_URL,
+				},
+				{
+					action: 'seo_applied',
+					post_id: 10,
+					title: 'Second',
+					edit_url: '',
+				},
 			],
 		} );
 
@@ -437,18 +451,40 @@ describe( 'MessageBubble next steps', () => {
 			'.plume-bubble__next-steps [role="group"]'
 		);
 		expect( groups ).toHaveLength( 2 );
-		expect( groups[ 0 ].textContent ).toContain( 'SEO fields saved for ‘First’.' );
-		expect( groups[ 1 ].textContent ).toContain( 'SEO fields saved for ‘Second’.' );
+		expect( groups[ 0 ].textContent ).toContain(
+			'SEO fields saved for ‘First’.'
+		);
+		expect( groups[ 1 ].textContent ).toContain(
+			'SEO fields saved for ‘Second’.'
+		);
 	} );
 
 	it.each( [
 		[ 'a reply without actions', {} ],
-		[ 'an error', { isError: true, post_actions: [ { action: 'seo_applied', post_id: 9, edit_url: EDIT_URL } ] } ],
-		[ 'out of credits', { outOfCredits: true, post_actions: [ { action: 'seo_applied', post_id: 9, edit_url: EDIT_URL } ] } ],
+		[
+			'an error',
+			{
+				isError: true,
+				post_actions: [
+					{ action: 'seo_applied', post_id: 9, edit_url: EDIT_URL },
+				],
+			},
+		],
+		[
+			'out of credits',
+			{
+				outOfCredits: true,
+				post_actions: [
+					{ action: 'seo_applied', post_id: 9, edit_url: EDIT_URL },
+				],
+			},
+		],
 	] )( 'shows no next steps for %s', ( _label, message ) => {
 		renderReply( message );
 
-		expect( container.querySelector( '.plume-bubble__next-steps' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-bubble__next-steps' )
+		).toBeNull();
 	} );
 
 	it.each( [
@@ -482,9 +518,73 @@ describe( 'MessageBubble next steps', () => {
 	it( 'shows nothing for a user message', () => {
 		renderReply( {
 			role: 'user',
-			post_actions: [ { action: 'seo_applied', post_id: 9, edit_url: EDIT_URL } ],
+			post_actions: [
+				{ action: 'seo_applied', post_id: 9, edit_url: EDIT_URL },
+			],
 		} );
 
-		expect( container.querySelector( '.plume-bubble__next-steps' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-bubble__next-steps' )
+		).toBeNull();
+	} );
+} );
+
+describe( 'MessageBubble steps', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => root.unmount() );
+		document.body.removeChild( container );
+	} );
+
+	const render = ( message ) =>
+		act( () => root.render( <MessageBubble message={ message } /> ) );
+
+	it( 'shows a reply’s steps folded, above its text', () => {
+		render( {
+			role: 'assistant',
+			content: 'Done.',
+			steps: [
+				{
+					tool: 'search_posts',
+					label: 'Searching your posts',
+					ok: true,
+				},
+			],
+		} );
+		const bubble = container.firstElementChild;
+		expect( bubble.firstElementChild.tagName ).toBe( 'DETAILS' );
+		expect( bubble.querySelector( 'summary' ).textContent ).toBe(
+			'Finished 1 step'
+		);
+	} );
+
+	it( 'shows no steps on a reply without them, or on an error', () => {
+		render( { role: 'assistant', content: 'Hi', steps: [] } );
+		expect( container.querySelector( '.plume-steps' ) ).toBeNull();
+		render( {
+			role: 'assistant',
+			content: 'Failed',
+			isError: true,
+			steps: [ { tool: 'get_pages', label: 'Looking', ok: false } ],
+		} );
+		expect( container.querySelector( '.plume-steps' ) ).toBeNull();
+	} );
+
+	// Older stored replies still carry tools_used: the step list replaced the pills.
+	it( 'shows no tool pills for an older reply that lists tools_used', () => {
+		render( {
+			role: 'assistant',
+			content: 'Hi',
+			tools_used: [ 'get_post_content' ],
+		} );
+		expect( container.querySelector( '.plume-tool-pill' ) ).toBeNull();
 	} );
 } );

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from '@wordpress/element';
+import { memo, useState, useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { Cpu, Copy, Check, RotateCcw } from 'lucide-react';
@@ -6,17 +6,9 @@ import MarkdownContent from '../../../shared/MarkdownContent';
 import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
+import StepList from './StepList';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
-
-const TOOL_LABELS = {
-	get_recent_posts: __( 'Fetched recent posts', 'plume' ),
-	get_post_content: __( 'Read post content', 'plume' ),
-	search_posts: __( 'Searched posts', 'plume' ),
-	get_pages: __( 'Fetched pages', 'plume' ),
-	get_site_info: __( 'Read site info', 'plume' ),
-	generate_seo_meta: __( 'Generated SEO data', 'plume' ),
-};
 
 /**
  * Renders a single chat message bubble.
@@ -24,6 +16,8 @@ const TOOL_LABELS = {
  * AI messages are rendered as sanitised Markdown; user messages are plain text,
  * except revision requests from the review drawer, which show each comment
  * beneath the text it refers to.
+ * A reply that used tools shows its steps above the text, folded into
+ * "Finished 3 steps" (see StepList).
  * Error messages receive an additional error modifier class. When an AI message
  * includes a pending plan of SEO details, a SeoPlanCard approval widget is rendered
  * below the text. A plan for a post, new or changed, opens in the review drawer instead.
@@ -37,14 +31,14 @@ const TOOL_LABELS = {
  * @param {boolean}  [props.message.isError]      When true, applies the error modifier class.
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
  * @param {Object}   [props.message.pending_plan] Pending plan data; a plan of SEO details renders a SeoPlanCard.
- * @param {string[]} [props.message.tools_used]   Tool names called; shown as passive indicator chips.
+ * @param {Array}    [props.message.steps]        Tool calls of the turn, `{tool, label, ok}`; shown as a folded step list.
  * @param {Array}    [props.message.post_actions] Posts the reply changed; renders next steps for each (see ChatNextSteps).
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
  * @return {ReactElement}
  */
-export default function MessageBubble( {
+function MessageBubble( {
 	message,
 	onRetry,
 	isLoading = false,
@@ -174,16 +168,10 @@ export default function MessageBubble( {
 				message.isError ? ' plume-bubble--error' : ''
 			}` }
 		>
-			<div className="plume-bubble__content">{ renderContent() }</div>
-			{ isAI && message.tools_used && message.tools_used.length > 0 && (
-				<div className="plume-bubble__tools">
-					{ message.tools_used.map( ( t ) => (
-						<span key={ t } className="plume-tool-pill">
-							{ TOOL_LABELS[ t ] ?? t }
-						</span>
-					) ) }
-				</div>
+			{ isAI && ! message.isError && (
+				<StepList steps={ message.steps } />
 			) }
+			<div className="plume-bubble__content">{ renderContent() }</div>
 			{ message.isError && onRetry && (
 				<div className="plume-bubble__actions">
 					<button
@@ -239,3 +227,7 @@ export default function MessageBubble( {
 		</div>
 	);
 }
+
+// Memoised: a streaming update re-renders the list many times a second, and a
+// finished message's props do not change then (MessageList keeps them stable).
+export default memo( MessageBubble );

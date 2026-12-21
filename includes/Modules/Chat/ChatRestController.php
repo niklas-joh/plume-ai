@@ -290,6 +290,7 @@ class ChatRestController {
 	 * @since 1.0.0
 	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
 	 *                     the current user; the raw meta column is never returned.
+	 * @since NEXT_VERSION Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
 	 *                           is not owned by the caller.
@@ -315,6 +316,8 @@ class ChatRestController {
 					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
 					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
 						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );
+						// Labels are built now, in the reader's language; only tool, outcome and subject are stored.
+						$message['steps'] = ChatSteps::hydrate( ChatSteps::from_meta( $message['meta'] ) );
 					}
 					unset( $message['meta'] );
 				}
@@ -683,6 +686,7 @@ class ChatRestController {
 		$applied_plan             = false;
 		$pending_plan_message     = '';
 		$tools_called             = [];
+		$steps                    = [];
 		$post_actions             = [];
 		$credits_accumulated      = 0;
 		$prompt_tokens_total      = 0;
@@ -795,13 +799,21 @@ class ChatRestController {
 				$tool_name = $tu['name'];
 				// One SEO proposal waits on the card at a time. Refuse a second before it runs, so it costs no credits.
 				if ( 'generate_seo_meta' === $tool_name && 'seo' === ( $pending_plan['plan_type'] ?? '' ) ) {
-					$tool_results[ $tu['id'] ] = [ 'error' => __( 'One SEO proposal is already waiting for approval. Ask for the next post after it has been approved.', 'plume' ) ];
+					$refusal = [ 'error' => __( 'One SEO proposal is already waiting for approval. Ask for the next post after it has been approved.', 'plume' ) ];
+					// Shown as a step that did not work, so its announced row ends and the kept list matches tools_called.
+					$step = ChatSteps::entry( $tool_name, $tu['input'], $refusal );
+					$observer->on_step_start( $iteration, $tool_name );
+					$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
+					$steps[]                   = $step;
+					$tool_results[ $tu['id'] ] = $refusal;
 					$tools_called[]            = $tool_name;
 					continue;
 				}
 				$observer->on_step_start( $iteration, $tool_name );
 				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
-				$observer->on_step_end( $iteration, $tool_name, ! isset( $result['error'] ) );
+				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
+				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $tool_name, $step['subject'] ) );
+				$steps[]                   = $step;
 				$tool_results[ $tu['id'] ] = $result;
 				$tools_called[]            = $tool_name;
 				$post_action               = ChatPostActions::from_tool_result( $tool_name, $result );
@@ -899,6 +911,7 @@ class ChatRestController {
 			turn_status:        $turn_status,
 			cache_read_tokens:  $cache_read_total,
 			cache_write_tokens: $cache_write_total,
+			steps:              $steps,
 		);
 	}
 
@@ -1068,7 +1081,8 @@ class ChatRestController {
 					if ( null !== $field ) {
 						$extractors[ $event->index ] = new ToolArgumentTextExtractor( $field );
 					}
-					if ( 'chat_response' !== $event->name ) {
+					// A call whose name has not arrived yet is announced by on_step_start() once it runs.
+					if ( 'chat_response' !== $event->name && '' !== $event->name ) {
 						$observer->on_tool_announced( $step, $event->name );
 					}
 					break;
@@ -1112,6 +1126,7 @@ class ChatRestController {
 	 * `done` payload of the streaming mode (spec §4), `post_actions` included.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Stores the turn's steps and returns them, with the stored reply's id.
 	 * @param TurnContext $context What prepare_turn() resolved.
 	 * @param TurnResult  $result  What run_turn() produced.
 	 * @return array<string, mixed>
@@ -1139,14 +1154,16 @@ class ChatRestController {
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
 		// Summed over every provider call of the turn, the same basis as the tokens column.
-		$usage      = [
+		$usage = [
 			'prompt_tokens'      => $prompt_tokens_total,
 			'completion_tokens'  => $completion_tokens_total,
 			'cache_read_tokens'  => $result->cache_read_tokens,
 			'cache_write_tokens' => $result->cache_write_tokens,
 			'credits_charged'    => $credits_accumulated,
 		];
-		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, ChatPostActions::to_meta( $post_actions ), $usage );
+		// Capped once, in to_meta(), and the body below reads the same list, so a reload shows what was shown live.
+		$step_meta  = ChatSteps::to_meta( $result->steps );
+		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta ), $usage );
 
 		// Remember which plan this conversation is currently awaiting approval on
 		// so a page reload (or another device) can re-open the review drawer. The
@@ -1161,7 +1178,7 @@ class ChatRestController {
 			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
 		}
 
-		return [
+		$body = [
 			'content'           => $final_response->content,
 			'model'             => $final_response->model,
 			'model_label'       => ModelLabels::for_id( (string) $final_response->model ),
@@ -1174,7 +1191,14 @@ class ChatRestController {
 			'post_actions'      => ChatPostActions::hydrate( $post_actions, $user_id ),
 			// Read after log_usage() above, so it already counts this turn.
 			'credit_status'     => CreditStatus::for_user( $user_id ),
+			// Same shape as a reloaded message's steps (see get_messages()).
+			'steps'             => ChatSteps::hydrate( $step_meta[ ChatSteps::META_KEY ] ?? [] ),
 		];
+		// The stored reply's id, so the browser can key it like a reloaded row; absent when the insert failed.
+		if ( $message_id > 0 ) {
+			$body['id'] = $message_id;
+		}
+		return $body;
 	}
 
 	/**

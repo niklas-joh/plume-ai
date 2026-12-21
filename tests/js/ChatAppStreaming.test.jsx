@@ -54,15 +54,18 @@ const DONE_BODY = {
 
 /** Reads every non-test source file under src/. */
 function sourceFiles( dir ) {
-	return fs.readdirSync( dir, { withFileTypes: true } ).flatMap( ( entry ) => {
-		const full = path.join( dir, entry.name );
-		if ( entry.isDirectory() ) {
-			return sourceFiles( full );
-		}
-		return /\.(js|jsx)$/.test( entry.name ) && ! /\.test\./.test( entry.name )
-			? [ full ]
-			: [];
-	} );
+	return fs
+		.readdirSync( dir, { withFileTypes: true } )
+		.flatMap( ( entry ) => {
+			const full = path.join( dir, entry.name );
+			if ( entry.isDirectory() ) {
+				return sourceFiles( full );
+			}
+			return /\.(js|jsx)$/.test( entry.name ) &&
+				! /\.test\./.test( entry.name )
+				? [ full ]
+				: [];
+		} );
 }
 
 function typeAndSubmit( container, text ) {
@@ -164,10 +167,12 @@ describe( 'ChatApp streaming', () => {
 		} );
 	}
 
-	const streamOf = ( chunks, extra = {} ) => ( options ) =>
-		Promise.resolve(
-			sseResponse( chunks, { ...extra, signal: options.signal } )
-		);
+	const streamOf =
+		( chunks, extra = {} ) =>
+		( options ) =>
+			Promise.resolve(
+				sseResponse( chunks, { ...extra, signal: options.signal } )
+			);
 
 	it( 'asks for a stream and builds the reply from done, once, never from the deltas', async () => {
 		messageHandler = streamOf( [
@@ -192,7 +197,9 @@ describe( 'ChatApp streaming', () => {
 		expect( replies( container ) ).toHaveLength( 1 );
 		expect( container.textContent ).toContain( 'Final reply.' );
 		expect( container.textContent ).not.toContain( 'streamed draft text' );
-		expect( container.querySelector( '.plume-bubble--streaming' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-bubble--streaming' )
+		).toBeNull();
 		expect( container.textContent ).toContain( 'SEO fields saved' );
 		expect(
 			container.querySelector( '.plume-waiting__text' ).textContent
@@ -255,6 +262,76 @@ describe( 'ChatApp streaming', () => {
 		} );
 	} );
 
+	it( 'lists each step live, then folds them into the finished reply', async () => {
+		const STEPS = [
+			{ tool: 'get_post_content', label: 'Reading “Launch”', ok: true },
+			{
+				tool: 'generate_seo_meta',
+				label: 'Writing SEO details',
+				ok: true,
+			},
+		];
+		let release;
+		const held = new Promise( ( r ) => ( release = r ) );
+		messageHandler = streamOf(
+			[
+				frame( 'run.open', { run_id: RUN_ID } ),
+				frame( 'step.start', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 1,
+					label: 'Reading your post',
+				} ),
+				frame( 'step.end', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 1,
+					ok: true,
+					label: 'Reading “Launch”',
+				} ),
+				frame( 'step.start', {
+					step: 2,
+					tool: 'generate_seo_meta',
+					call: 1,
+					label: 'Writing SEO details',
+				} ),
+				frame( 'done', { ...DONE_BODY, id: 9, steps: STEPS } ),
+			],
+			{ gates: [ , , , , () => held ] }
+		);
+		await send();
+		await act( async () => {
+			jest.advanceTimersByTime( 200 );
+			await flush();
+		} );
+
+		const live = container.querySelector( '.plume-steps--live' );
+		expect(
+			Array.from( live.querySelectorAll( 'li' ) ).map( ( li ) => [
+				li.textContent,
+				li.className.replace( 'plume-steps__step ', '' ),
+			] )
+		).toEqual( [
+			[ 'Reading “Launch”', 'is-done' ],
+			[ 'Writing SEO details', 'is-running' ],
+		] );
+
+		await act( async () => {
+			release();
+			await flush( 16 );
+		} );
+
+		expect( container.querySelector( '.plume-steps--live' ) ).toBeNull();
+		const folded = replies( container )[ 0 ].querySelector(
+			'details.plume-steps'
+		);
+		expect( folded.open ).toBe( false );
+		expect( folded.querySelector( 'summary' ).textContent ).toBe(
+			'Finished 2 steps'
+		);
+		expect( folded.querySelectorAll( 'li' ) ).toHaveLength( 2 );
+	} );
+
 	it( 'a stopped done goes through the same builder and shows the Stopped note', async () => {
 		messageHandler = streamOf( [
 			frame( 'run.open', { run_id: RUN_ID } ),
@@ -293,7 +370,7 @@ describe( 'ChatApp streaming', () => {
 								model_label: 'Claude Sonnet',
 								post_actions: [],
 							},
-					  ]
+						]
 			);
 		};
 		await send();
@@ -317,7 +394,9 @@ describe( 'ChatApp streaming', () => {
 		expect( spy ).toHaveBeenCalledTimes( 1 );
 		expect( spy.mock.calls[ 0 ][ 0 ].content ).toBe( 'Stored reply' );
 		expect( container.textContent ).toContain( 'Stored reply' );
-		expect( container.querySelector( '.plume-stream-note--lost' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-stream-note--lost' )
+		).toBeNull();
 	} );
 
 	it( 'without a run id, finds the reply by the grown message count', async () => {
@@ -337,7 +416,7 @@ describe( 'ChatApp streaming', () => {
 								content: 'Stored reply',
 								post_actions: [],
 							},
-					  ]
+						]
 			);
 		};
 		await send();
@@ -353,7 +432,9 @@ describe( 'ChatApp streaming', () => {
 		expect( polls ).toBe( 2 );
 		expect( spy ).toHaveBeenCalledTimes( 1 );
 		expect( container.textContent ).toContain( 'Stored reply' );
-		expect( container.querySelector( '.plume-stream-note--lost' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-stream-note--lost' )
+		).toBeNull();
 	} );
 
 	it( 'gives up after three polls', async () => {
@@ -419,7 +500,9 @@ describe( 'ChatApp streaming', () => {
 			} ),
 		] );
 		await send();
-		expect( container.querySelector( '.plume-bubble--streaming' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-bubble--streaming' )
+		).toBeNull();
 		expect(
 			container.querySelector( '.plume-bubble--error' ).textContent
 		).toContain( 'The provider failed.' );
@@ -453,7 +536,7 @@ describe( 'ChatApp streaming', () => {
 				? streamOf( [
 						frame( 'run.open', { run_id: RUN_ID } ),
 						frame( 'done', DONE_BODY ),
-				  ] )( options )
+					] )( options )
 				: Promise.resolve( DONE_BODY );
 		await send();
 		await act( async () => {

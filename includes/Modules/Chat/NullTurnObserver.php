@@ -84,12 +84,14 @@ final class NullTurnObserver implements TurnObserver {
 	 * Ignore a step ending.
 	 *
 	 * @since 2.4.0
-	 * @param int    $step Loop iteration.
-	 * @param string $tool Tool name.
-	 * @param bool   $ok   Whether the tool succeeded.
+	 * @since NEXT_VERSION Takes the step's label.
+	 * @param int    $step  Loop iteration.
+	 * @param string $tool  Tool name.
+	 * @param bool   $ok    Whether the tool succeeded.
+	 * @param string $label Line for the finished step.
 	 * @return void
 	 */
-	public function on_step_end( int $step, string $tool, bool $ok ): void {} // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
+	public function on_step_end( int $step, string $tool, bool $ok, string $label ): void {} // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Interface contract.
 
 	/**
 	 * Ignore reply text.

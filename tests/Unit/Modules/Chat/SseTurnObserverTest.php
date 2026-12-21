@@ -134,30 +134,12 @@ class SseTurnObserverTest extends TestCase {
 		);
 	}
 
-	public function test_every_tool_has_its_label(): void {
-		$expected = [
-			'get_post_content'    => 'Reading your post…',
-			'get_recent_posts'    => 'Looking through your posts…',
-			'search_posts'        => 'Searching your posts…',
-			'get_pages'           => 'Looking through your pages…',
-			'get_site_info'       => 'Checking your site settings…',
-			'plan_post'           => 'Drafting a new post…',
-			'plan_update'         => 'Writing the revised post…',
-			'submit_post_content' => 'Writing the revised post…',
-			'generate_seo_meta'   => 'Writing SEO details…',
-			'something_new'       => 'Working…',
-		];
-		foreach ( $expected as $tool => $label ) {
-			$this->assertSame( $label, SseTurnObserver::step_label( $tool ) );
-		}
-	}
-
-	public function test_step_start_is_sent_once_per_step_and_tool_and_never_for_chat_response(): void {
+	public function test_step_start_is_sent_once_per_call_and_never_for_chat_response(): void {
 		$observer = $this->observer();
 		$this->open( $observer );
 		$observer->on_tool_announced( 1, 'get_post_content' );
 		$observer->on_step_start( 1, 'get_post_content' );
-		$observer->on_step_end( 1, 'get_post_content', true );
+		$observer->on_step_end( 1, 'get_post_content', true, 'Reading “Spring”' );
 		$observer->on_tool_announced( 2, 'chat_response' );
 		$observer->on_step_start( 2, 'get_post_content' );
 		$this->assertSame( [ 'run.open', 'step.start', 'step.end', 'step.start' ], $this->events() );
@@ -165,12 +147,50 @@ class SseTurnObserverTest extends TestCase {
 			[
 				'step'   => 1,
 				'tool'   => 'get_post_content',
-				'label'  => 'Reading your post…',
+				'call'   => 1,
+				'label'  => 'Reading your post',
 				'run_id' => self::RUN,
 			],
 			$this->frames()[1]['data']
 		);
-		$this->assertSame( true, $this->frames()[2]['data']['ok'] );
+		$this->assertSame(
+			[
+				'step'   => 1,
+				'tool'   => 'get_post_content',
+				'call'   => 1,
+				'ok'     => true,
+				'label'  => 'Reading “Spring”',
+				'run_id' => self::RUN,
+			],
+			$this->frames()[2]['data']
+		);
+	}
+
+	public function test_two_calls_of_one_tool_in_a_response_are_two_steps(): void {
+		$observer = $this->observer();
+		$this->open( $observer );
+		// Both arrive while the response streams, then run one after the other.
+		$observer->on_tool_announced( 1, 'get_post_content' );
+		$observer->on_tool_announced( 1, 'get_post_content' );
+		$observer->on_step_start( 1, 'get_post_content' );
+		$observer->on_step_end( 1, 'get_post_content', true, 'Reading “A”' );
+		$observer->on_step_start( 1, 'get_post_content' );
+		$observer->on_step_end( 1, 'get_post_content', false, 'Reading your post' );
+
+		$frames = $this->frames();
+		$this->assertSame( [ 'run.open', 'step.start', 'step.start', 'step.end', 'step.end' ], $this->events() );
+		$this->assertSame( [ 1, 2 ], [ $frames[1]['data']['call'], $frames[2]['data']['call'] ] );
+		$this->assertSame( [ 1, true ], [ $frames[3]['data']['call'], $frames[3]['data']['ok'] ] );
+		$this->assertSame( [ 2, false ], [ $frames[4]['data']['call'], $frames[4]['data']['ok'] ] );
+	}
+
+	public function test_a_call_that_was_not_announced_starts_when_it_runs(): void {
+		$observer = $this->observer();
+		$this->open( $observer );
+		$observer->on_step_start( 1, 'search_posts' );
+		$observer->on_step_end( 1, 'search_posts', true, 'Searching your posts for “tea”' );
+		$this->assertSame( [ 'run.open', 'step.start', 'step.end' ], $this->events() );
+		$this->assertSame( 'Searching your posts', $this->frames()[1]['data']['label'] );
 	}
 
 	public function test_step_progress_is_throttled_to_two_seconds(): void {

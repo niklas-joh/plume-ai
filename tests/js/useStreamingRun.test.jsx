@@ -27,7 +27,9 @@ function Harness() {
 
 /** Calls to the stop route. */
 const stopCalls = () =>
-	apiFetch.mock.calls.filter( ( [ o ] ) => /\/runs\/.+\/stop$/.test( o.path ) );
+	apiFetch.mock.calls.filter( ( [ o ] ) =>
+		/\/runs\/.+\/stop$/.test( o.path )
+	);
 
 /** A deferred promise, to hold a chunk back until the test releases it. */
 function deferred() {
@@ -114,6 +116,84 @@ describe( 'useStreamingRun', () => {
 		} );
 	} );
 
+	it( 'lists every step, keeps them across text.reset and finishes each with its label', async () => {
+		const gate = deferred();
+		serve(
+			[
+				frame( 'run.open', { run_id: RUN_ID } ),
+				frame( 'step.start', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 1,
+					label: 'Reading your post',
+				} ),
+				frame( 'step.start', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 2,
+					label: 'Reading your post',
+				} ),
+				// A repeat of a started call adds nothing.
+				frame( 'step.start', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 1,
+					label: 'Reading your post',
+				} ),
+				frame( 'step.end', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 1,
+					ok: true,
+					label: 'Reading “Spring”',
+				} ),
+				frame( 'step.end', {
+					step: 1,
+					tool: 'get_post_content',
+					call: 2,
+					ok: false,
+					label: 'Reading your post',
+				} ),
+				frame( 'text.reset', {} ),
+				frame( 'step.start', {
+					step: 2,
+					tool: 'plan_post',
+					call: 1,
+					label: 'Drafting a new post',
+				} ),
+			],
+			{ gates: [ , , , , , , , , () => gate.promise ] }
+		);
+		let pending;
+		await act( async () => {
+			pending = hook.start( { path: PATH, data: {} } );
+		} );
+		expect( hook.run.steps ).toEqual( [
+			{
+				key: '1:get_post_content:1',
+				label: 'Reading “Spring”',
+				status: 'done',
+			},
+			{
+				key: '1:get_post_content:2',
+				label: 'Reading your post',
+				status: 'error',
+			},
+			{
+				key: '2:plan_post:1',
+				label: 'Drafting a new post',
+				status: 'running',
+			},
+		] );
+		// The status region's label changes on step.start only.
+		expect( hook.run.stepLabel ).toBe( 'Drafting a new post' );
+		await act( async () => {
+			gate.resolve();
+			await pending;
+		} );
+		expect( hook.run.steps ).toEqual( [] );
+	} );
+
 	it( 'Stop calls the stop route with the run id, then reads on to done', async () => {
 		const gate = deferred();
 		serve(
@@ -142,9 +222,12 @@ describe( 'useStreamingRun', () => {
 	} );
 
 	it( 'Stop aborts the request when done does not arrive within the wait', async () => {
-		serve( [ frame( 'run.open', { run_id: RUN_ID, user_message_id: 7 } ) ], {
-			hold: true,
-		} );
+		serve(
+			[ frame( 'run.open', { run_id: RUN_ID, user_message_id: 7 } ) ],
+			{
+				hold: true,
+			}
+		);
 		let pending;
 		await act( async () => {
 			pending = hook.start( { path: PATH, data: {} } );
@@ -279,7 +362,9 @@ describe( 'streamingVerdict', () => {
 describe( 'shouldStream', () => {
 	it( 'streams when enabled, unless buffered without a probe', () => {
 		expect( shouldStream( undefined ) ).toBe( false );
-		expect( shouldStream( { enabled: false, mode: 'auto' } ) ).toBe( false );
+		expect( shouldStream( { enabled: false, mode: 'auto' } ) ).toBe(
+			false
+		);
 		expect( shouldStream( { enabled: true, mode: 'auto' } ) ).toBe( true );
 		expect(
 			shouldStream( { enabled: true, mode: 'buffered', probe: false } )

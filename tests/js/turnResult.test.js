@@ -13,21 +13,37 @@ describe( 'toAssistantMessage', () => {
 		credits: 2,
 		pending_plan: null,
 		tools_called: [ 'chat_response', 'generate_seo_meta', 'plan_post' ],
+		id: 41,
+		steps: [
+			{
+				tool: 'generate_seo_meta',
+				label: 'Writing SEO details',
+				ok: true,
+			},
+		],
 		post_actions: [ { action: 'seo_applied', post_id: 7 } ],
 		// Extra keys of a streaming `done` payload are ignored.
 		status: 'done',
 		run_id: 'r1',
 	};
 
-	it( 'builds the same message as before, plus post_actions', () => {
+	it( 'builds the message with its id, steps and post_actions', () => {
 		expect( toAssistantMessage( body ) ).toEqual( {
+			id: 41,
+			localKey: expect.stringMatching( /^local-\d+$/ ),
 			role: 'assistant',
 			content: 'Done.',
 			model: 'claude-x',
 			model_label: 'Claude X',
 			credits: 2,
 			pending_plan: null,
-			tools_used: [ 'generate_seo_meta' ],
+			steps: [
+				{
+					tool: 'generate_seo_meta',
+					label: 'Writing SEO details',
+					ok: true,
+				},
+			],
 			post_actions: [ { action: 'seo_applied', post_id: 7 } ],
 		} );
 	} );
@@ -41,7 +57,8 @@ describe( 'toAssistantMessage', () => {
 			post_actions: value,
 		} );
 		expect( message.post_actions ).toEqual( [] );
-		expect( message.tools_used ).toBeNull();
+		expect( message.steps ).toEqual( [] );
 		expect( message.pending_plan ).toBeNull();
+		expect( message ).not.toHaveProperty( 'id' );
 	} );
 } );

@@ -914,9 +914,12 @@ class ChatRestControllerTest extends TestCase {
         );
         $this->assertSame( 'assistant', $saved[1][1] );
         $this->assertSame(
-            [ 'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ] ],
+            [
+                'post_actions' => [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ],
+                'steps'        => [ [ 'tool' => 'generate_seo_meta', 'ok' => true, 'subject' => '' ] ],
+            ],
             $saved[1][5],
-            'Only the action and post id are stored.'
+            'Only the action and post id are stored, beside the step that applied them.'
         );
     }
 
@@ -959,6 +962,29 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( 'seo_applied', $rows[1]['post_actions'][0]['action'] );
         $this->assertSame( 'Launch', $rows[1]['post_actions'][0]['title'] );
         $this->assertSame( [], $rows[2]['post_actions'] );
+    }
+
+    public function test_get_messages_rebuilds_steps_with_labels_from_the_stored_meta(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( '_prime_post_caches' )->justReturn( null );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [
+            [ 'role' => 'user', 'content' => 'Hi', 'model' => null, 'meta' => null ],
+            [ 'role' => 'assistant', 'content' => 'Done', 'model' => null, 'meta' => '{"steps":[{"tool":"search_posts","ok":true,"subject":"tea"}]}' ],
+            [ 'role' => 'assistant', 'content' => 'Older reply', 'model' => null, 'meta' => null ],
+        ] );
+
+        $request = new \WP_REST_Request( 'GET' );
+        $request->set_url_params( [ 'id' => '42' ] );
+
+        $rows = $this->make_controller_with_store( $store_mock )->get_messages( $request )->data;
+
+        $this->assertArrayNotHasKey( 'steps', $rows[0], 'User rows carry no steps.' );
+        $this->assertSame( [ [ 'tool' => 'search_posts', 'label' => 'Searching your posts for “tea”', 'ok' => true ] ], $rows[1]['steps'] );
+        $this->assertSame( [], $rows[2]['steps'], 'A reply stored before steps existed has none.' );
+        $this->assertArrayNotHasKey( 'meta', $rows[1] );
     }
 
     public static function surface_params(): array {

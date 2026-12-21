@@ -53,7 +53,7 @@ interface TurnObserver {
 	/**
 	 * A tool call of loop iteration $step is about to run in PHP (step.start).
 	 *
-	 * The tool chat_response is never a step. The label shown for a tool is the observer's concern.
+	 * The tool chat_response is never a step. The label shown while a tool runs is the observer's concern.
 	 *
 	 * @since 2.4.0
 	 * @param int    $step Loop iteration, starting at 1.
@@ -98,12 +98,14 @@ interface TurnObserver {
 	 * That tool has run (step.end).
 	 *
 	 * @since 2.4.0
-	 * @param int    $step Loop iteration, starting at 1.
-	 * @param string $tool Tool name.
-	 * @param bool   $ok   False when the tool result carries an 'error'.
+	 * @since NEXT_VERSION Takes the step's label, which can now name what the call was about.
+	 * @param int    $step  Loop iteration, starting at 1.
+	 * @param string $tool  Tool name.
+	 * @param bool   $ok    False when the tool result carries an 'error', or the call was refused.
+	 * @param string $label Translated line for the finished step (ChatSteps::label()).
 	 * @return void
 	 */
-	public function on_step_end( int $step, string $tool, bool $ok ): void;
+	public function on_step_end( int $step, string $tool, bool $ok, string $label ): void;
 
 	/**
 	 * Reply text as it is produced (text.delta). The complete() path never calls this.

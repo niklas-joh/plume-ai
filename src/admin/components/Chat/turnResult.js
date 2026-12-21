@@ -10,8 +10,30 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { CHAT_ACTIONS } from './chatPostActions';
 
-/** Tools that are internal plumbing rather than something worth a chip. */
-const HIDDEN_TOOLS = [ 'chat_response', 'plan_post', 'plan_update' ];
+let localCount = 0;
+
+/**
+ * A key for a message made in the browser, until it has a stored id.
+ *
+ * The `local-` prefix keeps it apart from stored rows, which MessageList keys
+ * as `row-<id>`.
+ *
+ * @return {string} A key unique on this page.
+ */
+function nextLocalKey() {
+	localCount += 1;
+	return `local-${ localCount }`;
+}
+
+/**
+ * Build the message for something the person sent.
+ *
+ * @param {string} content Message text.
+ * @return {Object} Message for the conversation state.
+ */
+export function toUserMessage( content ) {
+	return { role: 'user', content, localKey: nextLocalKey() };
+}
 
 /**
  * Build the assistant message for a completed turn.
@@ -22,22 +44,23 @@ const HIDDEN_TOOLS = [ 'chat_response', 'plan_post', 'plan_update' ];
  * @param {string}   [body.model_label]    Human model name.
  * @param {number}   [body.credits]        Credits the turn cost.
  * @param {Object}   [body.pending_plan]   Plan awaiting approval.
- * @param {string[]} [body.tools_called]   Tool names called this turn.
+ * @param {number}   [body.id]             Stored reply id; absent when it was not stored.
+ * @param {Array}    [body.steps]          Tool calls of the turn, `{tool, label, ok}` (ChatSteps::hydrate()).
  * @param {Array}    [body.post_actions]   Posts the turn changed (ChatPostActions::hydrate()).
  * @return {Object} Message for the conversation state.
  */
 export function toAssistantMessage( body ) {
-	const passiveTools = ( body.tools_called ?? [] ).filter(
-		( t ) => ! HIDDEN_TOOLS.includes( t )
-	);
+	const id = Number( body.id );
 	return {
+		...( id > 0 ? { id } : {} ),
+		localKey: nextLocalKey(),
 		role: 'assistant',
 		content: body.content,
 		model: body.model,
 		model_label: body.model_label,
 		credits: body.credits,
 		pending_plan: body.pending_plan ?? null,
-		tools_used: passiveTools.length > 0 ? passiveTools : null,
+		steps: Array.isArray( body.steps ) ? body.steps : [],
 		post_actions: Array.isArray( body.post_actions )
 			? body.post_actions
 			: [],
@@ -86,6 +109,7 @@ export function toAppliedPlanMessage( {
 		);
 	}
 	return {
+		localKey: nextLocalKey(),
 		role: 'assistant',
 		content: notes.filter( Boolean ).join( '\n\n' ),
 		// An update comes from ReviewDrawer, which only loads /wp/v2/posts/{id}.
@@ -116,6 +140,7 @@ export function toErrorMessage(
 	{ outOfCredits = false, retry } = {}
 ) {
 	return {
+		localKey: nextLocalKey(),
 		role: 'assistant',
 		content,
 		isError: true,

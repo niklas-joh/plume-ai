@@ -9,6 +9,7 @@ import {
 	toAssistantMessage,
 	toAppliedPlanMessage,
 	toErrorMessage,
+	toUserMessage,
 } from '../../src/admin/components/Chat/turnResult';
 
 describe( 'toAssistantMessage', () => {
@@ -26,33 +27,57 @@ describe( 'toAssistantMessage', () => {
 		expect( msg.credits ).toBe( 5 );
 	} );
 
-	it( 'filters out hidden tools and keeps visible ones in tools_used', () => {
-		const msg = toAssistantMessage( {
-			content: '',
-			tools_called: [ 'chat_response', 'get_post_content' ],
-		} );
-		expect( msg.tools_used ).toEqual( [ 'get_post_content' ] );
+	it( 'keeps the steps of the turn', () => {
+		const steps = [
+			{ tool: 'get_post_content', label: 'Reading “Hi”', ok: true },
+		];
+		expect( toAssistantMessage( { content: '', steps } ).steps ).toEqual(
+			steps
+		);
 	} );
 
-	it( 'sets tools_used to null when only hidden tools were called', () => {
-		const msg = toAssistantMessage( {
-			content: '',
-			tools_called: [ 'chat_response', 'plan_post', 'plan_update' ],
-		} );
-		expect( msg.tools_used ).toBeNull();
+	it( 'defaults steps to [] when missing or not an array', () => {
+		expect( toAssistantMessage( { content: '' } ).steps ).toEqual( [] );
+		expect(
+			toAssistantMessage( { content: '', steps: 'x' } ).steps
+		).toEqual( [] );
 	} );
 
-	it( 'sets tools_used to null when tools_called is absent', () => {
-		expect( toAssistantMessage( { content: '' } ).tools_used ).toBeNull();
+	it( 'keeps a stored id only when it is a positive number', () => {
+		expect( toAssistantMessage( { content: '', id: 12 } ).id ).toBe( 12 );
+		expect(
+			toAssistantMessage( { content: '', id: 0 } )
+		).not.toHaveProperty( 'id' );
+		expect( toAssistantMessage( { content: '' } ) ).not.toHaveProperty(
+			'id'
+		);
+	} );
+
+	it( 'gives every built message its own local key', () => {
+		const a = toAssistantMessage( { content: '' } );
+		const b = toAssistantMessage( { content: '' } );
+		const user = toUserMessage( 'Hi' );
+		expect( a.localKey ).toMatch( /^local-\d+$/ );
+		expect(
+			new Set( [ a.localKey, b.localKey, user.localKey ] ).size
+		).toBe( 3 );
+		expect( user ).toEqual( {
+			role: 'user',
+			content: 'Hi',
+			localKey: user.localKey,
+		} );
 	} );
 
 	it( 'defaults post_actions to [] when missing', () => {
-		expect( toAssistantMessage( { content: '' } ).post_actions ).toEqual( [] );
+		expect( toAssistantMessage( { content: '' } ).post_actions ).toEqual(
+			[]
+		);
 	} );
 
 	it( 'defaults post_actions to [] for a non-array value', () => {
 		expect(
-			toAssistantMessage( { content: '', post_actions: null } ).post_actions
+			toAssistantMessage( { content: '', post_actions: null } )
+				.post_actions
 		).toEqual( [] );
 	} );
 
@@ -70,6 +95,7 @@ describe( 'toAppliedPlanMessage', () => {
 				postId: 7,
 			} )
 		).toEqual( {
+			localKey: expect.stringMatching( /^local-\d+$/ ),
 			role: 'assistant',
 			content: 'Updated the intro.',
 			post_actions: [
@@ -93,6 +119,7 @@ describe( 'toAppliedPlanMessage', () => {
 				postType: 'page',
 			} )
 		).toEqual( {
+			localKey: expect.stringMatching( /^local-\d+$/ ),
 			role: 'assistant',
 			content: 'A short outline',
 			post_actions: [
@@ -137,6 +164,7 @@ describe( 'toErrorMessage', () => {
 		const message = toErrorMessage( 'Nope' );
 
 		expect( message ).toEqual( {
+			localKey: expect.stringMatching( /^local-\d+$/ ),
 			role: 'assistant',
 			content: 'Nope',
 			isError: true,
@@ -167,13 +195,15 @@ describe( 'toErrorMessage', () => {
 
 describe( 'single source of assistant messages', () => {
 	function sourceFiles( dir ) {
-		return fs.readdirSync( dir, { withFileTypes: true } ).flatMap( ( e ) => {
-			const full = path.join( dir, e.name );
-			if ( e.isDirectory() ) {
-				return sourceFiles( full );
-			}
-			return /\.jsx?$/.test( e.name ) ? [ full ] : [];
-		} );
+		return fs
+			.readdirSync( dir, { withFileTypes: true } )
+			.flatMap( ( e ) => {
+				const full = path.join( dir, e.name );
+				if ( e.isDirectory() ) {
+					return sourceFiles( full );
+				}
+				return /\.jsx?$/.test( e.name ) ? [ full ] : [];
+			} );
 	}
 
 	it( 'builds a role: assistant object nowhere but turnResult.js', () => {

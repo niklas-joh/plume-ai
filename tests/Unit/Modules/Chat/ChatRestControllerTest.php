@@ -7,6 +7,7 @@ namespace Plume\Tests\Unit\Modules\Chat;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Chat\ChatRestController;
+use Plume\Modules\Chat\ToolExchange;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
 use Plume\Providers\CompletionRequest;
@@ -2022,7 +2023,7 @@ class ChatRestControllerTest extends TestCase {
     // ── append_tool_exchange: Gemini multi-tool ───────────────────────────────
 
     /**
-     * Call the private append_tool_exchange method via reflection.
+     * Call ToolExchange::append_tool_exchange().
      */
     private function call_append_tool_exchange(
         array $messages,
@@ -2030,10 +2031,7 @@ class ChatRestControllerTest extends TestCase {
         CompletionResponse $response,
         array $tool_results
     ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'append_tool_exchange' );
-        $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $messages, $provider_slug, $response, $tool_results );
+        return ToolExchange::append_tool_exchange( $messages, $provider_slug, $response, $tool_results );
     }
 
     public function test_gemini_append_tool_exchange_handles_single_tool_call(): void {
@@ -2404,13 +2402,10 @@ class ChatRestControllerTest extends TestCase {
     // ── extract_tool_calls ─────────────────────────────────────────────────────
 
     /**
-     * Call the private extract_tool_calls method via reflection.
+     * Call ToolExchange::extract_tool_calls().
      */
     private function call_extract_tool_calls( CompletionResponse $response, string $provider_slug ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'extract_tool_calls' );
-        $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $response, $provider_slug );
+        return ToolExchange::extract_tool_calls( $response, $provider_slug );
     }
 
     public function test_extract_tool_calls_returns_all_gemini_function_calls(): void {

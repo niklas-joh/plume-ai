@@ -14,6 +14,13 @@ import { readEventStream } from './readEventStream';
 /** How long Stop waits for `done` (or for `run.open`) before aborting. */
 export const STOP_WAIT_MS = 5000;
 
+/** Step status values shared between {@link startStep}/{@link endStep} and StepList. */
+export const STEP_STATUS = {
+	RUNNING: 'running',
+	DONE: 'done',
+	ERROR: 'error',
+};
+
 /** Streamed text reaches React at most this often. */
 export const TEXT_FLUSH_MS = 100;
 
@@ -54,7 +61,7 @@ export function startStep( steps, data ) {
 	if ( steps.some( ( s ) => s.key === key ) ) {
 		return steps;
 	}
-	return [ ...steps, { key, label: data?.label ?? '', status: 'running' } ];
+	return [ ...steps, { key, label: data?.label ?? '', status: STEP_STATUS.RUNNING } ];
 }
 
 /**
@@ -71,7 +78,7 @@ export function endStep( steps, data ) {
 			? {
 					...s,
 					label: data?.label || s.label,
-					status: data?.ok === false ? 'error' : 'done',
+					status: data?.ok === false ? STEP_STATUS.ERROR : STEP_STATUS.DONE,
 				}
 			: s
 	);

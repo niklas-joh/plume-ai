@@ -133,6 +133,20 @@ describe( 'toAppliedPlanMessage', () => {
 		} );
 	} );
 
+	it( 'keeps the post type of an updated page', () => {
+		const message = toAppliedPlanMessage( {
+			postId: 7,
+			postType: 'page',
+		} );
+
+		expect( message.post_actions[ 0 ] ).toEqual(
+			expect.objectContaining( {
+				action: 'post_updated',
+				post_type: 'page',
+			} )
+		);
+	} );
+
 	it( 'says when the post is scheduled and when the assistant may now act without asking', () => {
 		const message = toAppliedPlanMessage( {
 			changes: 'A short outline',

@@ -118,10 +118,7 @@ class PostWriter {
 			return [ 'error' => $post_id->get_error_message() ];
 		}
 
-		$meta_fields = $this->filter_protected_meta(
-			$this->sanitize_meta_fields( $args['meta_fields'] ?? [] ),
-			$post_type
-		);
+		$meta_fields = $this->resolve_meta( $args, $post_type )['write'];
 		foreach ( $meta_fields as $key => $value ) {
 			\update_post_meta( $post_id, $key, $value );
 		}
@@ -172,19 +169,18 @@ class PostWriter {
 		}
 
 		$update_data = [ 'ID' => $post_id ];
+		$fields      = $this->resolve_post_fields( $args );
 
-		if ( isset( $args['title'] ) ) {
-			$update_data['post_title'] = \sanitize_text_field( $args['title'] );
+		if ( isset( $fields['post_title'] ) ) {
+			$update_data['post_title'] = $fields['post_title'];
 		}
 
 		if ( isset( $args['content'] ) ) {
 			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
 		}
 
-		if ( isset( $args['status'] ) ) {
-			$status = \in_array( $args['status'], [ 'draft', 'publish', 'pending', 'private', 'trash', 'future' ], true )
-				? $args['status']
-				: 'draft';
+		if ( isset( $fields['post_status'] ) ) {
+			$status = $fields['post_status'];
 
 			// 'edit_post' authorises editing the post, not making it publicly visible.
 			if ( \in_array( $status, [ 'publish', 'private', 'future' ], true )
@@ -215,10 +211,7 @@ class PostWriter {
 			$update_data['post_status'] = $status;
 		}
 
-		$meta_fields = $this->filter_protected_meta(
-			$this->sanitize_meta_fields( $args['meta_fields'] ?? [] ),
-			$post->post_type
-		);
+		$meta_fields = $this->resolve_meta( $args, $post->post_type )['write'];
 
 		if ( 1 === count( $update_data ) && empty( $meta_fields ) ) {
 			return [ 'error' => 'No fields to update were provided.' ];
@@ -239,6 +232,54 @@ class PostWriter {
 		return [
 			'post_id' => $post_id,
 			'updated' => true,
+		];
+	}
+
+	/**
+	 * The title and status an update would write, sanitised.
+	 *
+	 * Only update() uses these rules: create() keeps its own narrower status list, so a
+	 * new post can never be private or trashed. Shared with the preview of a plan, so
+	 * what is shown before approval is what gets saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args Keyed: title (string?), status (string?).
+	 * @return array{post_title?: string, post_status?: string} Only the keys present in $args.
+	 */
+	public function resolve_post_fields( array $args ): array {
+		$fields = [];
+
+		if ( isset( $args['title'] ) ) {
+			$fields['post_title'] = \sanitize_text_field( $args['title'] );
+		}
+
+		if ( isset( $args['status'] ) ) {
+			$fields['post_status'] = \in_array( $args['status'], [ 'draft', 'publish', 'pending', 'private', 'trash', 'future' ], true )
+				? $args['status']
+				: 'draft';
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * The meta a write would save, and the keys it would drop.
+	 *
+	 * Used by create(), update() and the preview of a plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array  $args      Keyed: meta_fields (array?).
+	 * @param string $post_type Post type the meta would be written to.
+	 * @return array{write: array<string, string>, skipped: string[]} Pairs to save, and the protected keys left out.
+	 */
+	public function resolve_meta( array $args, string $post_type ): array {
+		$clean = $this->sanitize_meta_fields( $args['meta_fields'] ?? [] );
+		$write = $this->filter_protected_meta( $clean, $post_type );
+
+		return [
+			'write'   => $write,
+			// PHP turns a numeric key into an integer, so cast back to text.
+			'skipped' => array_map( 'strval', array_keys( array_diff_key( $clean, $write ) ) ),
 		];
 	}
 

@@ -9,15 +9,23 @@ marked.setOptions( { breaks: true, gfm: true } );
 // A sanitiser of its own, so its hook affects nothing else on the page.
 const sanitiser = DOMPurify( window );
 
-// A script or data address is kept as inert "unsafe:" text, so that it can
-// still be named to the person reviewing.
+// The schemes WordPress saves (wp_allowed_protocols). An address with any other
+// is kept as inert "unsafe:" text, so that it can still be named to the person
+// reviewing and can never run or open anything.
+const SAVED_SCHEMES = new Set(
+	'http https ftp ftps mailto news irc irc6 ircs gopher nntp feed telnet mms rtsp sms svn tel fax xmpp webcal urn'.split(
+		' '
+	)
+);
+
 sanitiser.addHook( 'uponSanitizeAttribute', ( node, data ) => {
-	if (
-		data.attrName === 'href' &&
-		/^\W*(javascript|vbscript|data):/i.test(
-			data.attrValue.replace( /\s/g, '' )
-		)
-	) {
+	if ( data.attrName !== 'href' ) {
+		return;
+	}
+	const scheme = data.attrValue
+		.replace( /\s/g, '' )
+		.match( /^([a-z][a-z0-9+.-]*):/i );
+	if ( scheme && ! SAVED_SCHEMES.has( scheme[ 1 ].toLowerCase() ) ) {
 		data.attrValue = `unsafe:${ data.attrValue }`;
 	}
 } );
@@ -45,6 +53,7 @@ const MEDIA_ATTRIBUTES = {
 	video: [ 'src', 'poster' ],
 	audio: [ 'src' ],
 	source: [ 'src' ],
+	track: [ 'src' ],
 };
 
 /**
@@ -681,7 +690,10 @@ function compareLinks( oldLinks, newLinks, sameText ) {
 		removed = match.removed.filter( ( old ) => {
 			const link = take( added, ( item ) => item.text === old.text );
 			if ( link && link.key === old.key ) {
-				moved.push( link );
+				// With edited words, a new order is on screen already.
+				if ( sameText ) {
+					moved.push( link );
+				}
 			} else if ( link ) {
 				changed.push( [ old, link ] );
 			}

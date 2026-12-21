@@ -678,6 +678,25 @@ describe( 'computeDiff, changes that keep the same words', () => {
 		expect( block.addedText ).not.toContain( 'href="javascript:' );
 	} );
 
+	it( 'keeps an app address WordPress would not save from opening', () => {
+		const [ block ] = computeDiff(
+			'<p>Help</p>',
+			'<!-- wp:paragraph --><p><a href="ms-msdt:/id">Help</a></p><!-- /wp:paragraph -->'
+		);
+		expect( block.details ).toEqual( [
+			{ type: 'link-added', to: 'unsafe:ms-msdt:/id' },
+		] );
+	} );
+
+	it( 'leaves an address with a port and no scheme alone', () => {
+		expect(
+			notes(
+				'<p><a href="//example.org:8080/a">Docs</a></p>',
+				'[Docs](//example.org:8080/a)'
+			)
+		).toEqual( [] );
+	} );
+
 	it( 'reads proposed block markup as it will be saved', () => {
 		const added = notes(
 			'<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->',

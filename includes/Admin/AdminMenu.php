@@ -204,6 +204,29 @@ class AdminMenu {
 	}
 
 	/**
+	 * Admin URLs of the screens the chat home links to, and how many changes wait.
+	 *
+	 * Uses esc_url_raw() for the same reason as flow_urls(). A screen the current
+	 * user cannot open, or whose module is off, maps to an empty string.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{generator: string, calendar: string, activity: string, usage: string, waiting: int}
+	 */
+	public static function home_links(): array {
+		$can_edit = current_user_can( 'edit_posts' );
+		$activity = $can_edit && \Plume\Runs\Inbox::listed();
+		$url      = static fn( bool $open, string $slug ): string => $open ? esc_url_raw( admin_url( 'admin.php?page=' . $slug ) ) : '';
+
+		return [
+			'generator' => $url( $can_edit && ( new ModuleRegistry() )->is_enabled( 'generator' ), 'plume-generator' ),
+			'calendar'  => $url( $can_edit, 'plume-calendar' ),
+			'activity'  => $url( $activity, 'plume-activity' ),
+			'usage'     => $url( current_user_can( 'manage_options' ), 'plume-usage' ),
+			'waiting'   => $activity ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0,
+		];
+	}
+
+	/**
 	 * Admin URLs of the Plume screens that a result can hand off to.
 	 *
 	 * Shared by every screen that offers a "next step" for a post, so page slugs

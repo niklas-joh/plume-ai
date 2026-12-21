@@ -12,15 +12,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
+use Plume\Core\ModuleRegistry;
 use Plume\Providers\ManagedDefaults;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
+use Plume\Proxy\RegionRefusal;
+use Plume\Proxy\SiteRegistration;
 use Plume\Rest\StreamingCapability;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Consent;
+use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\UsageTracker;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ToolRegistry;
+use Plume\Voice\SiteVoice;
 
 /**
  * Renders the Plume chat admin page.
@@ -44,10 +52,13 @@ class ChatPage {
 	/**
 	 * Enqueue the admin script and stylesheet, and localise runtime data.
 	 *
-	 * Resolves the default model label via default_model_label().
+	 * Resolves the default model label via default_model_label(). While the first
+	 * card is due, nothing that could ask the model catalogue is resolved, so no
+	 * request leaves the site before an administrator has chosen.
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
+	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice` and `links`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -73,12 +84,22 @@ class ChatPage {
 		$factory  = new ProviderFactory( $settings );
 		$tier     = TierManager::get_user_tier();
 
-		// TEMPORARY(#1020): a stored default the managed service no longer serves
-		// resolves to Claude here, as in send_message(), so the label and the
-		// preselected provider describe what a chat really uses.
-		// On removal: use the stored slug directly; resolve_text_slug() then returns it unchanged.
-		$default_slug        = $factory->resolve_text_slug( (string) get_option( 'plume_default_provider', 'claude' ), $tier );
-		$default_model_label = self::default_model_label( $default_slug, $factory, $settings, $tier );
+		$stored_slug = (string) get_option( 'plume_default_provider', 'claude' );
+		if ( '' === $stored_slug ) {
+			$stored_slug = 'claude';
+		}
+		$connection = self::connection_data( $stored_slug, $factory, $settings, $tier );
+
+		$default_slug        = $stored_slug;
+		$default_model_label = '';
+		if ( ! $connection['showCard'] ) {
+			// TEMPORARY(#1020): a stored default the managed service no longer serves
+			// resolves to Claude here, as in send_message(), so the label and the
+			// preselected provider describe what a chat really uses.
+			// On removal: use the stored slug directly; resolve_text_slug() then returns it unchanged.
+			$default_slug        = $factory->resolve_text_slug( $stored_slug, $tier );
+			$default_model_label = self::default_model_label( $default_slug, $factory, $settings, $tier );
+		}
 
 		wp_localize_script(
 			'plume-admin',
@@ -97,15 +118,76 @@ class ChatPage {
 				'creditStatus'      => CreditStatus::for_user(),
 				'flowUrls'          => AdminMenu::flow_urls(),
 				'streaming'         => StreamingCapability::for_client(),
+				'connection'        => $connection,
+				'chatEnabled'       => ( new ModuleRegistry() )->is_enabled( 'chat' ),
+				'voice'             => self::voice_data( get_current_user_id() ),
+				'links'             => AdminMenu::home_links(),
 			]
 		);
 
 		wp_enqueue_style(
 			'plume-admin',
 			PLUME_URL . 'assets/admin/index.css',
-			[],
+			[ 'wp-components' ],
 			$asset['version']
 		);
+	}
+
+	/**
+	 * How the site reaches a model, for the first card and the notices on the home.
+	 *
+	 * Reads options only.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string           $slug     Stored default provider slug.
+	 * @param ProviderFactory  $factory  Provider factory.
+	 * @param ProviderSettings $settings Provider settings holding the API keys.
+	 * @param string           $tier     Current site tier slug.
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool}
+	 */
+	private static function connection_data( string $slug, ProviderFactory $factory, ProviderSettings $settings, string $tier ): array {
+		$route      = Connection::get();
+		$can_choose = current_user_can( 'manage_options' );
+		// `connect` only asks for the card to be drawn; choosing goes through a REST route.
+		$asked      = isset( $_GET['connect'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display argument.
+		$uses_plume = $factory->is_managed_route( $slug, $tier );
+
+		$failure = ( $uses_plume && ! SiteRegistration::is_registered() ) ? SiteRegistration::get_permanent_failure() : null;
+
+		return [
+			'route'         => $route,
+			'showCard'      => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
+			'canChoose'     => $can_choose,
+			'usesPlume'     => $uses_plume,
+			'hasOwnKey'     => $settings->has_any_key(),
+			'hasAiClient'   => $factory->ai_client_present(),
+			'askUsage'      => Telemetry::is_available() && Consent::UNSET === Consent::get(),
+			'freeCredits'   => UsageTracker::FREE_CREDITS,
+			'problem'       => null === $failure ? '' : (string) $failure['message'],
+			'regionBlocked' => RegionRefusal::is_flagged(),
+		];
+	}
+
+	/**
+	 * What the line about voice and language needs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id Current user ID.
+	 * @return array{saved: bool, language: string, locale: string} `language` is what the owner typed, or empty.
+	 */
+	private static function voice_data( int $user_id ): array {
+		$voice = SiteVoice::get();
+		foreach ( SiteVoice::normalise( get_user_meta( $user_id, 'plume_voice', true ) ) as $key => $value ) {
+			if ( '' !== $value ) {
+				$voice[ $key ] = $value;
+			}
+		}
+
+		return [
+			'saved'    => [] !== array_filter( $voice, static fn( string $value ): bool => '' !== trim( $value ) ),
+			'language' => trim( $voice['language'] ?? '' ),
+			'locale'   => (string) get_locale(),
+		];
 	}
 
 	/**

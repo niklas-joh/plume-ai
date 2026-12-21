@@ -31,6 +31,7 @@ use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\WorkerConfig;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 
@@ -152,6 +153,12 @@ class RealTasksTest extends RealIntegrationTestCase {
 		update_option( 'plume_enable_write_tools', true );
 		$this->activate_free_tier( self::$editor_user_id );
 		wp_set_current_user( self::$editor_user_id );
+
+		// The base class's dummy token may already have cached a failed Worker config (streaming
+		// off) in memory and in the catalogue transients, so read it afresh with the real token.
+		WorkerConfig::reset_memo();
+		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
+		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'pro_managed' );
 
 		// The set measures the streamed path the chat screen uses, never the JSON fallback.
 		$this->assertTrue(

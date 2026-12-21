@@ -539,6 +539,7 @@ export default function ReviewDrawer( {
 			}
 			changes={ preview.changes }
 			skipped={ preview.skipped }
+			showCurrent={ ! isCreate }
 		/>
 	);
 

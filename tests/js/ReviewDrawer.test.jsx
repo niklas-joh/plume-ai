@@ -433,6 +433,10 @@ describe( 'ReviewDrawer for a new post', () => {
 			);
 			expect( container.textContent ).toContain( 'SEO title (Rank Math)' );
 			expect( container.textContent ).toContain( 'Widgets for all' );
+			// A new post has no current version to compare with.
+			expect(
+				container.querySelector( '.plume-plan-changes__current' )
+			).toBeNull();
 			expect( button( 'Create post' ).disabled ).toBe( false );
 		} );
 

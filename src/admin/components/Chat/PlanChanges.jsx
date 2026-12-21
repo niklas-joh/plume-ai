@@ -68,9 +68,15 @@ function proposedText( change ) {
  * @param {string} props.heading Heading above the list of changes.
  * @param {Array}  props.changes Changes from the plan preview.
  * @param {Array}  props.skipped `{ key, label }` of the fields that will not be saved.
+ * @param {boolean} [props.showCurrent] Whether there is a current version to compare with. A new post has none.
  * @return {ReactElement|null} Nothing when there is nothing to report.
  */
-export default function PlanChanges( { heading, changes, skipped } ) {
+export default function PlanChanges( {
+	heading,
+	changes,
+	skipped,
+	showCurrent = true,
+} ) {
 	if ( changes.length === 0 && skipped.length === 0 ) {
 		return null;
 	}
@@ -83,17 +89,21 @@ export default function PlanChanges( { heading, changes, skipped } ) {
 					<dl className="plume-plan-changes__list">
 						{ changes.map( ( change ) => (
 							<div
-								key={ change.key }
+								key={ `${ change.field }:${ change.key }` }
 								className="plume-plan-changes__row"
 							>
 								<dt className="plume-plan-changes__label">
 									{ FIELD_NAMES[ change.field ] ??
 										( change.label || change.key ) }
 								</dt>
-								<dd className="plume-plan-changes__current">
-									<span>{ __( 'Current', 'plume' ) }</span>{ ' ' }
-									{ currentText( change ) }
-								</dd>
+								{ showCurrent && (
+									<dd className="plume-plan-changes__current">
+										<span>
+											{ __( 'Current', 'plume' ) }
+										</span>{ ' ' }
+										{ currentText( change ) }
+									</dd>
+								) }
 								<dd className="plume-plan-changes__new">
 									<span>{ __( 'New', 'plume' ) }</span>{ ' ' }
 									{ proposedText( change ) }

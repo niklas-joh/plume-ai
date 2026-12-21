@@ -2340,6 +2340,10 @@ body:has(.plume-screen--app) #wpfooter {
 	font-weight: 600;
 }
 
+.plume-plan-changes__label + .plume-plan-changes__new {
+	grid-column: 1 / -1;
+}
+
 @media (min-width: 783px) {
 
 	.plume-plan-changes__row {

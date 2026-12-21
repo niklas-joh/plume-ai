@@ -57,6 +57,7 @@ class PlanChangesTest extends TestCase {
 		return (object) array_merge(
 			[
 				'ID'          => 9,
+				'post_type'   => 'page',
 				'post_title'  => 'Shop',
 				'post_status' => 'publish',
 			],
@@ -208,7 +209,7 @@ class PlanChangesTest extends TestCase {
 	public function test_does_not_check_an_allow_listed_protected_key_that_way(): void {
 		// Core denies an underscored key without an auth callback, although Apply writes it.
 		$this->stored = [ '_price' => [ '5' ] ];
-		
+
 		$changes = PlanChanges::describe( $this->post(), [], [ '_price' => '10' ], 1 );
 
 		$this->assertSame( [], $this->access_checks );
@@ -216,8 +217,32 @@ class PlanChangesTest extends TestCase {
 		$this->assertArrayNotHasKey( 'hidden', $changes[0] );
 	}
 
+	/**
+	 * @dataProvider access_rule_hooks
+	 * @param string $hook Filter that holds the access rule for the key.
+	 */
+	public function test_checks_an_allow_listed_protected_key_that_has_an_access_rule( string $hook ): void {
+		add_filter( $hook, '__return_false' );
+		$this->stored   = [ '_price' => [ '5' ] ];
+		$this->may_read = false;
+
+		$changes = PlanChanges::describe( $this->post(), [], [ '_price' => '10' ], 4 );
+
+		$this->assertSame( [ [ 4, 'edit_post_meta', 9, '_price' ] ], $this->access_checks );
+		$this->assertNull( $changes[0]['current'] );
+		$this->assertTrue( $changes[0]['hidden'] );
+	}
+
+	public static function access_rule_hooks(): array {
+		return [
+			'any post type'       => [ 'auth_post_meta__price' ],
+			'one post type'       => [ 'auth_post_meta__price_for_page' ],
+			'older naming of it'  => [ 'auth_post_page_meta__price' ],
+		];
+	}
+
 	public function test_a_new_post_has_no_current_values_and_no_access_check(): void {
-				Functions\expect( 'get_post_meta' )->never();
+		Functions\expect( 'get_post_meta' )->never();
 
 		$changes = PlanChanges::describe( null, [], [ 'subtitle' => 'New' ], 1 );
 

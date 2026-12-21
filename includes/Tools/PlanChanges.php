@@ -58,7 +58,7 @@ final class PlanChanges {
 
 		foreach ( $meta as $key => $proposed ) {
 			$key    = (string) $key;
-			$hidden = null !== $post && ! self::may_read( (int) $post->ID, $key, $user_id );
+			$hidden = null !== $post && ! self::may_read( $post, $key, $user_id );
 
 			if ( $hidden ) {
 				$current = null;
@@ -141,17 +141,35 @@ final class PlanChanges {
 	/**
 	 * Whether the current value of a meta key may be shown to this user.
 	 *
-	 * Protected keys that reach this point were allowed by the site, and core denies
-	 * them without an auth callback, so only unprotected keys are checked.
+	 * A protected key that reaches this point was allowed by the site. Core denies such a
+	 * key when nothing has registered an access rule for it, so it is only checked when
+	 * a rule exists. Every other key is always checked.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $post_id Post the key belongs to.
+	 * @param object $post    Post the key belongs to.
 	 * @param string $key     Meta key.
 	 * @param int    $user_id WordPress user ID who is reviewing.
 	 * @return bool
 	 */
-	private static function may_read( int $post_id, string $key, int $user_id ): bool {
-		return \is_protected_meta( $key, 'post' ) || \user_can( $user_id, 'edit_post_meta', $post_id, $key );
+	private static function may_read( object $post, string $key, int $user_id ): bool {
+		if ( \is_protected_meta( $key, 'post' ) && ! self::has_access_rule( $key, (string) $post->post_type ) ) {
+			return true;
+		}
+		return \user_can( $user_id, 'edit_post_meta', (int) $post->ID, $key );
+	}
+
+	/**
+	 * Whether anything has registered who may access a meta key.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $key       Meta key.
+	 * @param string $post_type Post type the key is read from.
+	 * @return bool
+	 */
+	private static function has_access_rule( string $key, string $post_type ): bool {
+		return false !== \has_filter( "auth_post_meta_{$key}" )
+			|| false !== \has_filter( "auth_post_meta_{$key}_for_{$post_type}" )
+			|| false !== \has_filter( "auth_post_{$post_type}_meta_{$key}" );
 	}
 
 	/**

@@ -58,7 +58,7 @@ A run spends real credits: about 110 for one pass of 27 turns (measured on the f
 The run puts the fixture site on the plan the Worker holds for the test site's token (the first log line names it), because the plugin only takes the Worker's models and streaming when the two plans match. That allowance is shared with the per pull request Real Integration tests. On the dev Worker only (host `plume-proxy-dev.plumewp.workers.dev`, and only when its dev routes answer), a run:
 
 1. reads the test site's running total,
-2. asks the Worker for a fresh dev signing secret for the test site (`/rotate-secret`),
+2. asks the Worker for the test site's dev signing secret (`/rotate-secret`),
 3. sets the total to 0 for the pass (signed `/dev/set-usage`, the route the developer tools' "Reset to zero" uses),
 4. sets it back to where it was at the end, and again from a shutdown handler if the run dies.
 

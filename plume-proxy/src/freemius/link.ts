@@ -4,6 +4,7 @@ import type { Env, SiteRecord } from '../types';
 import { authenticateRequest } from '../auth';
 import { jsonResponse } from '../http';
 import { allowed } from '../rateLimit';
+import { readTierSyncSecret } from '../tierSync';
 import { getInstall, getLicense, normaliseFreemiusId, type FreemiusApiResult } from './api';
 
 /** Install fields the link check needs. Asking for only these keeps the install's secret key out of the Worker. */
@@ -402,9 +403,9 @@ export const MAX_INDEXED_INSTALLS = 50;
 /**
  * Most installs a single webhook invocation re-checks itself; the rest of a licence is handed to the
  * licence's reconcile queue. Workers Free allows 50 subrequests per invocation and KV calls count.
- * One install costs at most 11 in the worst case: 6 own KV calls, 2 Freemius reads (api.ts retries a
+ * One install costs at most 12 in the worst case: 7 own KV calls, 2 Freemius reads (api.ts retries a
  * 5xx once) and 3 tier push attempts. Three installs plus the index read, the hand-over and two
- * licence reads come to 37, which leaves headroom. Plume Pro sells 1, 5 and 20 sites.
+ * licence reads come to 40, which leaves headroom. Plume Pro sells 1, 5 and 20 sites.
  */
 export const MAX_INSTALLS_PER_EVENT = 3;
 
@@ -577,6 +578,10 @@ export async function reconcileInstall(
 	if ( freemiusUnchanged( current, installId, licenceId, linked, raised, tier ) ) {
 		return { status: 'unchanged', reason, push: null };
 	}
+	// Read before the holder check, so nothing sits between that check and the write, and a failed
+	// read leaves the record as it was for the retry.
+	const changed = tier !== current.tier;
+	const secret = changed && current.site_url ? await readTierSyncSecret( env, holder, current ) : null;
 	// The Freemius reads took a while. If the install has since moved to another registration, this
 	// record is no longer its holder and must not be raised again (two sites would share one install).
 	// Also guard against the same site relinking to a different install between the two reads.
@@ -593,13 +598,9 @@ export async function reconcileInstall(
 	};
 	await env.USAGE_KV.put( key, JSON.stringify( updated ) );
 
-	const changed = tier !== current.tier;
 	return {
 		status: ! changed ? 'unchanged' : linked ? 'raised' : 'lowered',
 		reason,
-		push:
-			changed && current.site_url && current.tier_sync_secret
-				? { site_url: current.site_url, secret: current.tier_sync_secret, tier }
-				: null,
+		push: secret ? { site_url: current.site_url, secret, tier } : null,
 	};
 }

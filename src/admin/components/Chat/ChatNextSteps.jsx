@@ -14,9 +14,13 @@ import { stepsForAction } from './chatPostActions';
  *
  * @param {Object} props
  * @param {Array}  [props.actions] Post actions (`{ action, post_id, post_type?, title?, edit_url? }`).
+ * @param {string} [props.surface] Screen reported with a click.
  * @return {ReactElement|null} null when there is nothing to offer.
  */
-export default function ChatNextSteps( { actions } ) {
+export default function ChatNextSteps( {
+	actions,
+	surface = SURFACE_ADMIN_CHAT,
+} ) {
 	const groups = ( Array.isArray( actions ) ? actions : [] )
 		.map( ( action ) => ( {
 			key: `${ action.action }:${ action.post_id }`,
@@ -38,11 +42,7 @@ export default function ChatNextSteps( { actions } ) {
 					steps={ group.steps }
 					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
 					onStepClick={ ( step ) =>
-						recordNextStepClick(
-							SURFACE_ADMIN_CHAT,
-							step.key,
-							group.trigger
-						)
+						recordNextStepClick( surface, step.key, group.trigger )
 					}
 				/>
 			) ) }

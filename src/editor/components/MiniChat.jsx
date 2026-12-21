@@ -1,12 +1,22 @@
-import { useState, useRef, useEffect } from '@wordpress/element';
+import { useState, useRef, useEffect, Fragment } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import { Send, Loader2 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
 import {
+	toAppliedPlanMessage,
 	toAssistantMessage,
 	toErrorMessage,
 } from '../../admin/components/Chat/turnResult';
+import ReviewDrawer from '../../admin/components/Chat/ReviewDrawer';
+import SeoPlanCard from '../../admin/components/Chat/SeoPlanCard';
+import ChatNextSteps from '../../admin/components/Chat/ChatNextSteps';
+import { parseRevisionMessage } from '../../admin/components/Chat/revisionMessage';
+import useOpenPost, {
+	execute,
+	noteReply,
+	isOpenPost,
+} from '../hooks/useOpenPost';
 import MarkdownContent from '../../shared/MarkdownContent';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { getErrorMessage } from '../../shared/errors';
@@ -36,6 +46,45 @@ function toThread( rows ) {
 }
 
 /**
+ * The plan this conversation is waiting on, if any. A failure reads as none.
+ *
+ * @param {number} conversationId Conversation ID.
+ * @return {Promise<?Object>} The pending plan.
+ */
+function fetchPendingPlan( conversationId ) {
+	return apiFetch( {
+		path: `/plume/v1/conversations/${ conversationId }/pending-plan`,
+	} )
+		.then( ( res ) => res?.pending_plan ?? null )
+		.catch( () => null );
+}
+
+/**
+ * A stored revision request, cut down to what was asked: the sidebar has no
+ * room for the feedback layout, or for the draft sent along with it.
+ *
+ * @param {Object}   revision          From parseRevisionMessage().
+ * @param {Object[]} revision.comments Comments on passages.
+ * @param {?string}  revision.note     Overall note.
+ * @return {ReactElement} Bubble content.
+ */
+function renderRevision( { comments, note } ) {
+	const asked = [ ...comments.map( ( c ) => c.text ), note ]
+		.filter( Boolean )
+		.map( ( text ) => text.split( '\n\n' )[ 0 ] );
+	return (
+		<>
+			<strong>{ __( 'Revision requested', 'plume' ) }</strong>
+			{ asked.map( ( text, i ) => (
+				<span key={ i } className="plume-editor-mini-chat__revision">
+					{ text }
+				</span>
+			) ) }
+		</>
+	);
+}
+
+/**
  * Compact chat interface embedded in the Block Editor plugin sidebar.
  *
  * On mount it resumes the post's latest conversation, so closing the sidebar,
@@ -46,6 +95,10 @@ function toThread( rows ) {
  *
  * A failed request is shown in the thread (or as the out-of-credits notice),
  * so the author is never left looking at their own message with no answer.
+ *
+ * A change the assistant proposes waits as a card at the end of the thread:
+ * SEO details are approved on the card, a new or changed post is reviewed in a
+ * modal. Applying to the open post goes through the guard in useOpenPost.
  *
  * @param {Object}      props
  * @param {number|null} props.postId  Current post ID from `core/editor`; passed as `post_id` when creating a conversation and as `context_post_id` on every message to enable post-aware AI responses.
@@ -58,7 +111,15 @@ export default function MiniChat( { postId } ) {
 	const [ convId, setConvId ] = useState( null );
 	const [ isRestoring, setIsRestoring ] = useState( !! postId );
 	const [ restoreError, setRestoreError ] = useState( false );
+	const [ plan, setPlan ] = useState( null );
+	const [ isReviewing, setIsReviewing ] = useState( false );
 	const listRef = useRef( null );
+	const inputRef = useRef( null );
+	const reviewRef = useRef( null );
+	const wasReviewingRef = useRef( false );
+	// The SEO card stays to report what it saved, until the next message.
+	const appliedPlanIdRef = useRef( null );
+	const { isDirty, blockedReason } = useOpenPost( plan );
 	// Shared staleness guard: set to false on unmount so both the mount path and retry bail out.
 	const activeRestoreRef = useRef( false );
 	const {
@@ -69,7 +130,19 @@ export default function MiniChat( { postId } ) {
 
 	useEffect( () => {
 		scrollToEnd( listRef.current );
-	}, [ messages ] );
+	}, [ messages, plan ] );
+
+	// Back to the Review button, or to the message box once the card is gone.
+	useEffect( () => {
+		if ( wasReviewingRef.current && ! isReviewing ) {
+			const review = reviewRef.current;
+			( review && ! review.disabled
+				? review
+				: inputRef.current
+			)?.focus();
+		}
+		wasReviewingRef.current = isReviewing;
+	}, [ isReviewing ] );
 
 	/**
 	 * Loads the post's latest conversation into the thread.
@@ -92,16 +165,21 @@ export default function MiniChat( { postId } ) {
 				}
 				setConvId( null );
 				setMessages( [] );
+				setPlan( null );
 				return;
 			}
-			const rows = await apiFetch( {
-				path: `/plume/v1/conversations/${ latest.id }/messages`,
-			} );
+			const [ rows, pending ] = await Promise.all( [
+				apiFetch( {
+					path: `/plume/v1/conversations/${ latest.id }/messages`,
+				} ),
+				fetchPendingPlan( latest.id ),
+			] );
 			if ( ! isActive() ) {
 				return;
 			}
 			setConvId( latest.id );
 			setMessages( toThread( rows ) );
+			setPlan( pending );
 		} catch {
 			if ( isActive() ) {
 				setRestoreError( true );
@@ -136,6 +214,9 @@ export default function MiniChat( { postId } ) {
 		}
 		const text = input.trim();
 		setInput( '' );
+		if ( plan && plan.id === appliedPlanIdRef.current ) {
+			setPlan( null );
+		}
 		setMessages( ( prev ) => [ ...prev, { role: 'user', content: text } ] );
 		setIsLoading( true );
 
@@ -161,8 +242,12 @@ export default function MiniChat( { postId } ) {
 					surface: SURFACE_EDITOR_CHAT,
 				},
 			} );
+			noteReply( res );
 			setMessages( ( prev ) => [ ...prev, toAssistantMessage( res ) ] );
 			updateCreditStatus( res );
+			if ( res.pending_plan ) {
+				setPlan( res.pending_plan );
+			}
 		} catch ( e ) {
 			if ( isOutOfCreditsError( e ) ) {
 				// The out-of-credits notice replaces the quieter hint.
@@ -181,6 +266,111 @@ export default function MiniChat( { postId } ) {
 		} finally {
 			setIsLoading( false );
 		}
+	}
+
+	async function refreshThread() {
+		const [ rows, pending ] = await Promise.all( [
+			apiFetch( {
+				path: `/plume/v1/conversations/${ convId }/messages`,
+			} ).catch( () => null ),
+			fetchPendingPlan( convId ),
+		] );
+		if ( rows ) {
+			setMessages( toThread( rows ) );
+		}
+		if ( pending ) {
+			setPlan( pending );
+		}
+	}
+
+	async function applySeoPlan( target, data ) {
+		const response = await execute( target, data );
+		appliedPlanIdRef.current = target.id;
+		return response;
+	}
+
+	function dismissSeoPlan() {
+		const { id } = plan;
+		setPlan( null );
+		// Best effort: without it the plan returns on reload until it expires.
+		apiFetch( {
+			path: `/plume/v1/plans/${ id }`,
+			method: 'DELETE',
+		} ).catch( () => {} );
+	}
+
+	function closeReview() {
+		setIsReviewing( false );
+		setPlan( null );
+	}
+
+	function handleApplied( applied ) {
+		closeReview();
+		// The open post reloads instead, so there is nothing to link to.
+		if ( ! isOpenPost( applied.postId ) ) {
+			setMessages( ( prev ) => [
+				...prev,
+				{ ...toAppliedPlanMessage( applied ), showNextSteps: true },
+			] );
+		}
+	}
+
+	function handleRevisionReply( res ) {
+		noteReply( res );
+		updateCreditStatus( res );
+	}
+
+	const planTitle =
+		plan?.plan_type === 'update'
+			? __( 'An update is ready to review', 'plume' )
+			: __( 'A new post is ready to review', 'plume' );
+	const isPostPlan = !! plan && plan.plan_type !== 'seo';
+
+	function renderPlan() {
+		if ( ! plan ) {
+			return null;
+		}
+		if ( ! isPostPlan ) {
+			return (
+				<SeoPlanCard
+					key={ plan.id }
+					plan={ plan }
+					onDismiss={ dismissSeoPlan }
+					execute={ applySeoPlan }
+					surface={ SURFACE_EDITOR_CHAT }
+					blockedReason={ blockedReason }
+				/>
+			);
+		}
+		return (
+			<div className="plume-plan-card">
+				<div className="plume-plan-card__body">
+					<p className="plume-plan-card__title">{ planTitle }</p>
+					{ blockedReason && (
+						<p
+							id="plume-plan-blocked"
+							className="plume-plan-card__note"
+						>
+							{ blockedReason }
+						</p>
+					) }
+				</div>
+				<div className="plume-plan-card__actions">
+					<Button
+						ref={ reviewRef }
+						variant="primary"
+						onClick={ () => setIsReviewing( true ) }
+						// A reply on its way may bring a newer plan.
+						disabled={ isLoading || !! blockedReason }
+						aria-describedby={
+							blockedReason ? 'plume-plan-blocked' : undefined
+						}
+					>
+						{ __( 'Review', 'plume' ) }
+					</Button>
+				</div>
+			</div>
+		);
 	}
 
 	function renderMessage( m, i ) {
@@ -207,19 +397,28 @@ export default function MiniChat( { postId } ) {
 				</div>
 			);
 		}
+		const revision =
+			m.role === 'user' ? parseRevisionMessage( m.content ) : null;
 		return (
-			<div
-				key={ i }
-				className={ `plume-editor-mini-chat__bubble plume-editor-mini-chat__bubble--${
-					m.role === 'user' ? 'user' : 'ai'
-				}` }
-			>
-				{ m.role === 'assistant' ? (
-					<MarkdownContent content={ m.content } />
-				) : (
-					m.content
+			<Fragment key={ i }>
+				<div
+					className={ `plume-editor-mini-chat__bubble plume-editor-mini-chat__bubble--${
+						m.role === 'user' ? 'user' : 'ai'
+					}` }
+				>
+					{ m.role === 'assistant' ? (
+						<MarkdownContent content={ m.content } />
+					) : (
+						( revision && renderRevision( revision ) ) || m.content
+					) }
+				</div>
+				{ m.showNextSteps && (
+					<ChatNextSteps
+						actions={ m.post_actions }
+						surface={ SURFACE_EDITOR_CHAT }
+					/>
 				) }
-			</div>
+			</Fragment>
 		);
 	}
 
@@ -266,10 +465,12 @@ export default function MiniChat( { postId } ) {
 						<Loader2 size={ 14 } className="plume-spin" />
 					</div>
 				) }
+				{ renderPlan() }
 			</div>
 			<LowCreditsHint status={ creditStatus } screen="editor" />
 			<div className="plume-editor-mini-chat__composer">
 				<input
+					ref={ inputRef }
 					className="plume-editor-mini-chat__input"
 					value={ input }
 					onChange={ ( e ) => setInput( e.target.value ) }
@@ -296,6 +497,32 @@ export default function MiniChat( { postId } ) {
 					) }
 				</button>
 			</div>
+			{ isDirty && (
+				<p className="plume-editor-mini-chat__hint">
+					{ __(
+						'Plume reads the last saved version of this post.',
+						'plume'
+					) }
+				</p>
+			) }
+			{ /* Always mounted, so a card that arrives is announced. */ }
+			<p className="screen-reader-text" role="status">
+				{ isPostPlan ? planTitle : '' }
+			</p>
+			{ isReviewing && isPostPlan && (
+				<ReviewDrawer
+					isModal
+					plan={ plan }
+					convId={ convId }
+					execute={ execute }
+					surface={ SURFACE_EDITOR_CHAT }
+					onReply={ handleRevisionReply }
+					onApply={ handleApplied }
+					onClose={ closeReview }
+					onHide={ () => setIsReviewing( false ) }
+					onMessagesRefresh={ refreshThread }
+				/>
+			) }
 		</div>
 	);
 }

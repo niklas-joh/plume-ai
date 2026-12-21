@@ -15,6 +15,7 @@ import {
 	ChevronUp,
 	FileText,
 } from 'lucide-react';
+import { Modal } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { computeDiff } from '../../../shared/diff/computeDiff';
 import { storageGet, storageSet } from '../../utils/storage';
@@ -23,6 +24,7 @@ import DraftView from './DraftView';
 import PlanChanges from './PlanChanges';
 import usePlanPreview from './usePlanPreview';
 import { buildRevisionMessage } from './revisionMessage';
+import executePlan from './executePlan';
 import MarkdownContent from '../../../shared/MarkdownContent';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 
@@ -50,6 +52,9 @@ const DEFAULT_WIDTH = 460;
  *
  * State machine: reviewing (default) -> commenting -> loading -> reviewing (revised).
  *
+ * In the block editor sidebar it opens as a modal (`isModal`), where closing it
+ * keeps the plan and only Cancel discards it.
+ *
  * @param {Object}   props
  * @param {Object}   props.plan               Pending plan object (`plan_type` is 'update' or 'create').
  * @param {string}   props.plan.id            Plan ID used for the execute endpoint.
@@ -69,6 +74,11 @@ const DEFAULT_WIDTH = 460;
  * @param {Function} props.onApply            Called with `{ changes, editUrl, postId, planType, postType, scheduledFor, allowedAlways }` after a successful plan execution.
  * @param {Function} props.onClose            Called when the drawer is dismissed.
  * @param {Function} props.onMessagesRefresh  Called after a revision round-trip so ChatApp reloads history.
+ * @param {boolean}  [props.isModal]          Show the review in a modal instead of the side drawer.
+ * @param {Function} [props.onHide]           Modal only: called on Escape or the close button. The plan is kept.
+ * @param {Function} [props.execute]          Applies the plan, `( plan, data )`; resolves with the server's answer.
+ * @param {string}   [props.surface]          Screen reported with a revision request.
+ * @param {Function} [props.onReply]          Called with the body of each revision reply.
  * @return {ReactElement}
  */
 export default function ReviewDrawer( {
@@ -79,6 +89,11 @@ export default function ReviewDrawer( {
 	onApply,
 	onClose,
 	onMessagesRefresh,
+	isModal = false,
+	onHide,
+	execute = executePlan,
+	surface = SURFACE_ADMIN_CHAT,
+	onReply,
 } ) {
 	const [ drawerState, setDrawerState ] = useState( 'reviewing' );
 	const [ currentPlan, setCurrentPlan ] = useState( plan );
@@ -312,6 +327,31 @@ export default function ReviewDrawer( {
 		onClose();
 	}
 
+	// Modal only. The plan and its card stay; what was typed here does not.
+	function handleHide() {
+		if ( busy ) {
+			return;
+		}
+		const hasWork =
+			comments.some( ( c ) => c.saved ) ||
+			unsavedBlockIds.size > 0 ||
+			generalNote.trim().length > 0 ||
+			draftEdited;
+		if (
+			hasWork &&
+			// eslint-disable-next-line no-alert
+			! window.confirm(
+				__(
+					'Close the review? Your comments and edits will be lost.',
+					'plume'
+				)
+			)
+		) {
+			return;
+		}
+		onHide();
+	}
+
 	// -----------------------------------------------------------------------
 	// Apply logic
 	// -----------------------------------------------------------------------
@@ -337,11 +377,7 @@ export default function ReviewDrawer( {
 			...( alwaysAllow && { always_allow: true } ),
 		};
 		try {
-			const res = await apiFetch( {
-				path: `/plume/v1/plans/${ currentPlan.id }/execute`,
-				method: 'POST',
-				...( Object.keys( data ).length > 0 && { data } ),
-			} );
+			const res = await execute( currentPlan, data );
 			// onApply unmounts the drawer (ChatApp clears drawerPlan), so no
 			// explicit onClose() is needed here.
 			onApply( {
@@ -402,9 +438,10 @@ export default function ReviewDrawer( {
 					provider: selectedProvider,
 					model: selectedModel,
 					context_post_id: currentPlan.post_id ?? 0,
-					surface: SURFACE_ADMIN_CHAT,
+					surface,
 				},
 			} );
+			onReply?.( res );
 
 			if (
 				! res.pending_plan ||
@@ -570,36 +607,8 @@ export default function ReviewDrawer( {
 	// Render
 	// -----------------------------------------------------------------------
 
-	return (
-		<div
-			ref={ drawerRef }
-			className="plume-review-drawer"
-			style={ { width: drawerWidth } }
-			role="complementary"
-			aria-label={
-				isCreate
-					? __( 'Review New Post Drawer', 'plume' )
-					: __( 'Review Update Drawer', 'plume' )
-			}
-		>
-			{ /* Resize handle — focusable separator follows the WAI-ARIA window
-			   splitter pattern, which is keyboard-operable via onKeyDown. */ }
-			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */ }
-			<div
-				className="plume-review-drawer__resize"
-				onPointerDown={ handleResizePointerDown }
-				onKeyDown={ handleResizeKeyDown }
-				role="separator"
-				aria-orientation="vertical"
-				aria-valuenow={ drawerWidth }
-				aria-valuemin={ MIN_WIDTH }
-				aria-valuemax={ MAX_WIDTH }
-				tabIndex={ 0 }
-				title={ __( 'Drag to resize', 'plume' ) }
-			>
-				<GripVertical size={ 12 } />
-			</div>
-
+	const review = (
+		<>
 			{ /* Header */ }
 			<div
 				className={ `plume-review-drawer__header${
@@ -607,14 +616,17 @@ export default function ReviewDrawer( {
 				}` }
 			>
 				<div className="plume-review-drawer__header-text">
-					<p className="plume-review-drawer__title">
-						{ getDrawerTitle() }
-						{ revision > 0 && (
-							<span className="plume-review-drawer__revised-badge">
-								{ __( 'Revised', 'plume' ) }
-							</span>
-						) }
-					</p>
+					{ /* The modal carries the title itself. */ }
+					{ ( ! isModal || revision > 0 ) && (
+						<p className="plume-review-drawer__title">
+							{ ! isModal && getDrawerTitle() }
+							{ revision > 0 && (
+								<span className="plume-review-drawer__revised-badge">
+									{ __( 'Revised', 'plume' ) }
+								</span>
+							) }
+						</p>
+					) }
 					{ drawerState === 'reviewing' && (
 						<p className="plume-review-drawer__subtitle">
 							{ isCreate
@@ -631,16 +643,18 @@ export default function ReviewDrawer( {
 						</p>
 					) }
 				</div>
-				<button
-					ref={ closeButtonRef }
-					type="button"
-					className="plume-review-drawer__close"
-					onClick={ handleClose }
-					disabled={ busy }
-					aria-label={ __( 'Close drawer', 'plume' ) }
-				>
-					<X size={ 14 } />
-				</button>
+				{ ! isModal && (
+					<button
+						ref={ closeButtonRef }
+						type="button"
+						className="plume-review-drawer__close"
+						onClick={ handleClose }
+						disabled={ busy }
+						aria-label={ __( 'Close drawer', 'plume' ) }
+					>
+						<X size={ 14 } />
+					</button>
+				) }
 			</div>
 
 			{ /* Error banner */ }
@@ -926,6 +940,58 @@ export default function ReviewDrawer( {
 					</div>
 				</>
 			) }
+		</>
+	);
+
+	if ( isModal ) {
+		return (
+			<Modal
+				title={ getDrawerTitle() }
+				size="large"
+				shouldCloseOnClickOutside={ false }
+				// Without these the modal would fade out and back while busy.
+				shouldCloseOnEsc={ ! busy }
+				isDismissible={ ! busy }
+				// The sidebar class brings the design tokens into the portal.
+				className="plume-editor-sidebar plume-review-modal"
+				onRequestClose={ handleHide }
+			>
+				<div className="plume-review-drawer">{ review }</div>
+			</Modal>
+		);
+	}
+
+	return (
+		<div
+			ref={ drawerRef }
+			className="plume-review-drawer"
+			style={ { width: drawerWidth } }
+			role="complementary"
+			aria-label={
+				isCreate
+					? __( 'Review New Post Drawer', 'plume' )
+					: __( 'Review Update Drawer', 'plume' )
+			}
+		>
+			{ /* Resize handle: a focusable separator follows the WAI-ARIA window
+			   splitter pattern, which is keyboard-operable via onKeyDown. */ }
+			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */ }
+			<div
+				className="plume-review-drawer__resize"
+				onPointerDown={ handleResizePointerDown }
+				onKeyDown={ handleResizeKeyDown }
+				role="separator"
+				aria-orientation="vertical"
+				aria-valuenow={ drawerWidth }
+				aria-valuemin={ MIN_WIDTH }
+				aria-valuemax={ MAX_WIDTH }
+				tabIndex={ 0 }
+				title={ __( 'Drag to resize', 'plume' ) }
+			>
+				<GripVertical size={ 12 } />
+			</div>
+
+			{ review }
 		</div>
 	);
 }

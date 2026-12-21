@@ -5,8 +5,35 @@ const React = require( 'react' );
 
 module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
-	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className } ) =>
-		React.createElement( 'button', { onClick, disabled, type, style, className }, children ),
+	Button: React.forwardRef( function Button(
+		{ children, onClick, disabled, type, style, className, 'aria-describedby': describedBy },
+		ref
+	) {
+		return React.createElement(
+			'button',
+			{ ref, onClick, disabled, type, style, className, 'aria-describedby': describedBy },
+			children
+		);
+	} ),
+	// Closes on Escape and its button only, and leaves an Escape that was already handled, as the real modal does.
+	Modal: ( { title, children, className, onRequestClose } ) =>
+		React.createElement(
+			'div',
+			{
+				role: 'dialog',
+				'aria-label': title,
+				className,
+				onKeyDown: ( event ) => {
+					if ( 'Escape' === event.key && ! event.defaultPrevented ) {
+						event.preventDefault();
+						onRequestClose();
+					}
+				},
+			},
+			React.createElement( 'h1', null, title ),
+			React.createElement( 'button', { type: 'button', 'aria-label': 'Close', onClick: onRequestClose } ),
+			children
+		),
 	SelectControl: ( { label, help, value, onChange, options = [], disabled, 'aria-describedby': describedBy } ) =>
 		React.createElement(
 			'select',

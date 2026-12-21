@@ -339,18 +339,6 @@ function serialiseRun( nodes, doc ) {
  * @return {{tag: string, text: string, breaks: string, links: Array<{text: string, href: string}>, images: Array<{src: string, alt: string}>, formats: Object<string, string>, key: string}}
  */
 function describeBlock( html ) {
-	if ( typeof document === 'undefined' ) {
-		const text = collapse( html );
-		return {
-			tag: 'p',
-			text,
-			breaks: '',
-			links: [],
-			images: [],
-			formats: {},
-			key: `p:${ text }`,
-		};
-	}
 	const template = document.createElement( 'template' );
 	template.innerHTML = html;
 	const root = template.content;

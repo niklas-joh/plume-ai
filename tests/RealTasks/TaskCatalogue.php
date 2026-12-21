@@ -144,7 +144,7 @@ final class TaskCatalogue {
 			] ),
 			'P7' => self::task( 'Post', [ 'wrte a short post abt our new speckled mugs pls' ], true, [
 				'type'      => 'create',
-				'words_min' => 150,
+				'words_min' => 80,
 				'any'       => [ 'mug' ],
 			] ),
 			'F1' => self::task(

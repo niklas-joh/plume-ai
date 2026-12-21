@@ -277,6 +277,8 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$tools = array_values( array_filter( (array) $turn['tools_called'], 'is_string' ) );
 			$tools = array_map( static fn( string $t ): string => (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( $t ) ), $tools );
 			$part  = 'tools ' . ( [] === $tools ? 'none' : implode( '+', $tools ) );
+			$read  = (array) ( $turn['read'] ?? [] );
+			$part .= ', read ' . ( [] === $read ? 'nothing' : implode( '+', $read ) );
 			$plan  = $turn['pending_plan'];
 			if ( is_array( $plan ) ) {
 				$id     = (int) ( $plan['post_id'] ?? 0 );
@@ -442,7 +444,26 @@ class RealTasksTest extends RealIntegrationTestCase {
 		);
 		$request->set_header( 'accept', 'text/event-stream' );
 
-		$response = $controller->send_message( $request );
+		// Note which fixture bodies the turn read (get_post_content runs them through the_content),
+		// so a failed task can say which post the model looked at without printing any text.
+		$read    = [];
+		$bodies  = [];
+		foreach ( self::$ids as $key => $id ) {
+			$bodies[ $key ] = (string) get_post_field( 'post_content', $id, 'raw' );
+		}
+		$watcher = static function ( $content ) use ( &$read, $bodies ) {
+			$key = array_search( (string) $content, $bodies, true );
+			if ( false !== $key ) {
+				$read[ $key ] = true;
+			}
+			return $content;
+		};
+		add_filter( 'the_content', $watcher, -1000 );
+		try {
+			$response = $controller->send_message( $request );
+		} finally {
+			remove_filter( 'the_content', $watcher, -1000 );
+		}
 		$status   = $response->get_status();
 		$data     = (array) $response->get_data();
 		$error    = '';
@@ -460,6 +481,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 				'pending_plan' => is_array( $data['pending_plan'] ?? null ) ? $data['pending_plan'] : null,
 				'tools_called' => (array) ( $data['tools_called'] ?? [] ),
 				'credits'      => (int) ( $data['credits'] ?? 0 ),
+				'read'         => array_keys( $read ),
 			],
 			$observer,
 		];
@@ -644,7 +666,8 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$end     = self::$allowance->used() ?? self::$last_used;
 			$counted = ( null !== self::$first_used && null !== $end ) ? (int) round( $end - self::$first_used ) : null;
 		}
-		$credits = $counted ?? $replied;
+		// The replies are the figure: the counter lags behind the last few turns of a run.
+		$credits = $replied;
 		$minutes = (int) round( array_sum( array_column( $run, 'seconds' ) ) / 60 );
 
 		return sprintf(
@@ -663,7 +686,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$asked,
 			$writes,
 			$credits,
-			null === $counted ? 'from the replies' : 'Worker counter, replies say ' . $replied,
+			null === $counted ? 'from the replies, counter unknown' : 'from the replies, counter shows ' . $counted . ' so far',
 			$minutes,
 			$not_run + $missing
 		) . ( ( 0 === $credits && $writes > 0 ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );

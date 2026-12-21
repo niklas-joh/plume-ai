@@ -181,6 +181,14 @@ class ProviderFactoryTest extends TestCase {
         $this->assertInstanceOf( OpenAIProvider::class, $factory->make_default() );
     }
 
+    public function test_default_slug_reads_an_empty_value_as_claude(): void {
+        Functions\when( 'get_option' )->justReturn( '' );
+        $this->assertSame( 'claude', ProviderFactory::default_slug() );
+
+        Functions\when( 'get_option' )->justReturn( 'openai' );
+        $this->assertSame( 'openai', ProviderFactory::default_slug() );
+    }
+
     public function test_make_default_falls_back_to_claude(): void {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], false );
         $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default() );

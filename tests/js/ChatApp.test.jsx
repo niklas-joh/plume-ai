@@ -111,6 +111,28 @@ describe( 'ChatApp', () => {
 		expect( container.querySelector( 'aside' ) ).toBeNull();
 	} );
 
+	// wp_localize_script sends a top-level boolean as a string: false is ''.
+	it.each( [
+		[ '', true ],
+		[ '1', false ],
+	] )( 'reads chatEnabled "%s" as PHP sends it', async ( value, off ) => {
+		window.plumeData.chatEnabled = value;
+		try {
+			await act( async () => {
+				root.render( <ChatApp /> );
+			} );
+
+			expect(
+				container.textContent.includes( 'Chat is turned off.' )
+			).toBe( off );
+			expect( container.querySelector( '.plume-home' ) === null ).toBe(
+				off
+			);
+		} finally {
+			delete window.plumeData.chatEnabled;
+		}
+	} );
+
 	describe( 'registration-retry on send', () => {
 		// Controlled <textarea> — React tracks its own value setter, so a plain
 		// `textarea.value = …` is invisible to it. Bypassing via the native

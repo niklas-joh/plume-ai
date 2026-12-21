@@ -107,6 +107,12 @@ body:has(.plume-chat-screen) {
 	text-align: center;
 }
 
+.plume-connect__note a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+}
+
 /* ── Chat screen ── */
 
 .plume-chat-screen {
@@ -186,9 +192,13 @@ body:has(.plume-chat-screen) {
 	padding: 0;
 }
 
+/* Below the box, unlike in a chat: the box sits near the top of a scrolling
+   area here, and a list opening upwards would put the search out of reach. */
 .plume-home .plume-context-picker {
-	left: 0;
+	top: calc(100% + var(--space-1));
 	right: 0;
+	bottom: auto;
+	left: 0;
 }
 
 .plume-home-note,
@@ -353,6 +363,14 @@ body:has(.plume-chat-screen) {
 .plume-history .plume-conv-item__title,
 .plume-history .plume-conv-item__date {
 	font-size: var(--text-base);
+}
+
+/* Outranks the compact size WordPress gives the dialog's close button. */
+.plume-history.components-modal__frame .components-modal__header .components-button.has-icon,
+.plume-history .plume-conv-item__confirm .plume-btn {
+	justify-content: center;
+	min-width: var(--plume-tap-target);
+	min-height: var(--plume-tap-target);
 }
 
 @media (min-width: 783px) {

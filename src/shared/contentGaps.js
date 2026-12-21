@@ -7,8 +7,7 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 import { useCallback, useEffect, useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
-import { buildFlowUrl, toPostId } from './flowLinks';
+import { toPostId } from './flowLinks';
 
 /** REST path of the content gaps route. */
 const CONTENT_GAPS_PATH = '/plume/v1/content-gaps';
@@ -28,7 +27,7 @@ const GAP_TYPES = Object.freeze( [
  * meta_description) are counted inside seo_fields, so they are not listed.
  *
  * @example
- * mapContentGapItems( gaps, flowUrls, { keys: [ CONTENT_GAP_KEYS[ 0 ] ] } );
+ * getContentGapsState( gaps, { keys: [ CONTENT_GAP_KEYS[ 0 ] ] } );
  */
 export const CONTENT_GAP_KEYS = Object.freeze( [
 	'seo_fields',
@@ -48,61 +47,6 @@ export const CONTENT_GAP_SCREENS = Object.freeze( {
 	seo_title: 'seo',
 	featured_image: 'images',
 } );
-
-/**
- * Visible label and Start-link accessible name for each displayable key.
- * Keys without an entry here get no item from mapContentGapItems().
- */
-const ITEM_COPY = {
-	seo_fields: {
-		label: ( count ) =>
-			sprintf(
-				/* translators: %s: number of posts, e.g. "14". */
-				_n(
-					'%s post needs SEO fields',
-					'%s posts need SEO fields',
-					count,
-					'plume'
-				),
-				count.toLocaleString()
-			),
-		action: ( title ) =>
-			title
-				? sprintf(
-						/* translators: %s: post title. */
-						__(
-							'Start writing SEO fields, beginning with “%s”',
-							'plume'
-						),
-						title
-					)
-				: __( 'Start writing SEO fields', 'plume' ),
-	},
-	featured_image: {
-		label: ( count ) =>
-			sprintf(
-				/* translators: %s: number of posts, e.g. "14". */
-				_n(
-					'%s post has no featured image',
-					'%s posts have no featured image',
-					count,
-					'plume'
-				),
-				count.toLocaleString()
-			),
-		action: ( title ) =>
-			title
-				? sprintf(
-						/* translators: %s: post title. */
-						__(
-							'Start adding featured images, beginning with “%s”',
-							'plume'
-						),
-						title
-					)
-				: __( 'Start adding featured images', 'plume' ),
-	},
-};
 
 /** Memoised request for this page load, or null before the first call. */
 let cachedRequest = null;
@@ -239,86 +183,10 @@ export function normaliseContentGaps( raw ) {
 }
 
 /**
- * Map the gaps to action items, one per key in `keys` with a count above 0.
- *
- * The href opens the gap's first post on its screen, or the plain screen list
- * when there is no linkable first post (none, or a type the lists do not show).
- * Items with no usable href, zero-count keys and keys without copy are
- * dropped, so the result can be shorter than getContentGapsState() implies:
- * a caller that gets `[]` for state 'has_gaps' must not claim all is clear.
- *
- * @param {?ContentGaps} gaps               normaliseContentGaps() output.
- * @param {Object}       flowUrls           `{ seo, images }` from plumeData; '' means unavailable.
- * @param {Object}       [options]
- * @param {string[]}     [options.keys]     Keys to map, in display order. Defaults to CONTENT_GAP_KEYS.
- * @return {Array<ContentGapItem>} Items in `keys` order.
- *
- * @typedef {Object} ContentGapItem
- * @property {string}  key         Gap key, e.g. 'seo_fields'.
- * @property {number}  count       Posts with the gap.
- * @property {string}  screen      'seo' or 'images'.
- * @property {string}  label       e.g. "14 posts need SEO fields".
- * @property {string}  actionLabel Accessible name for the Start link; begins with "Start".
- * @property {string}  href        Where Start goes.
- * @property {?number} postId      Post the href opens, or null for the list.
- *
- * @example
- * mapContentGapItems( gaps, window.plumeData.flowUrls, { keys: [ 'seo_fields' ] } );
- * // [ { key: 'seo_fields', count: 14, href: '…page=plume-seo&post=12', postId: 12, … } ]
- */
-export function mapContentGapItems(
-	gaps,
-	flowUrls,
-	{ keys = CONTENT_GAP_KEYS } = {}
-) {
-	if ( ! gaps?.gaps ) {
-		return [];
-	}
-
-	const items = [];
-	keys.forEach( ( key ) => {
-		const gap = gaps.gaps[ key ];
-		const copy = ITEM_COPY[ key ];
-		if ( ! gap || ! copy || gap.count <= 0 ) {
-			return;
-		}
-		const screen = gap.screen || CONTENT_GAP_SCREENS[ key ];
-
-		let href = null;
-		let postId = null;
-		if ( gap.firstPost ) {
-			href = buildFlowUrl( screen, gap.firstPost.id, {
-				postType: gap.firstPost.type,
-				flowUrls: flowUrls ?? {},
-			} );
-			postId = href ? gap.firstPost.id : null;
-		}
-		if ( ! href ) {
-			href = flowUrls?.[ screen ] || null;
-		}
-		if ( ! href ) {
-			return;
-		}
-
-		items.push( {
-			key,
-			count: gap.count,
-			screen,
-			label: copy.label( gap.count ),
-			actionLabel: copy.action( postId ? gap.firstPost.title : '' ),
-			href,
-			postId,
-		} );
-	} );
-	return items;
-}
-
-/**
  * Overall state of the gaps.
  *
- * 'has_gaps' only says a count is above 0; whether a link exists for it is
- * mapContentGapItems()'s concern. Callers must handle 'has_gaps' with no items
- * rather than show 'all_clear'.
+ * 'has_gaps' only says a count is above 0, not that a screen to fix it can be
+ * opened.
  *
  * @param {?ContentGaps} gaps           normaliseContentGaps() output.
  * @param {Object}       [options]

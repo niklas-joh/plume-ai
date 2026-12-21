@@ -76,6 +76,63 @@ describe( 'HistoryModal', () => {
 		expect( handlers.onDelete ).toHaveBeenCalledWith( 3 );
 	} );
 
+	const focused = () =>
+		document.activeElement.getAttribute( 'aria-label' ) ||
+		document.activeElement.textContent;
+
+	const press = ( label ) =>
+		act( () => {
+			const button = container.querySelector(
+				`[aria-label="${ label }"]`
+			);
+			button.focus();
+			button.click();
+		} );
+
+	const CHATS = [
+		{ id: 3, title: 'Spring ideas' },
+		{ id: 4, title: 'Summer ideas' },
+	];
+
+	it( 'moves focus to the choice, and back when the delete is cancelled', () => {
+		render( CHATS );
+
+		press( 'Delete conversation: Spring ideas' );
+		expect( focused() ).toBe( 'Cancel delete' );
+
+		press( 'Cancel delete' );
+		expect( focused() ).toBe( 'Delete conversation: Spring ideas' );
+	} );
+
+	it.each( [
+		[ 'the next chat', 3, 'Summer ideas' ],
+		[ 'the previous chat when the last goes', 4, 'Spring ideas' ],
+	] )( 'moves focus to %s after a delete', ( _, id, neighbour ) => {
+		render( CHATS );
+		const title = CHATS.find( ( chat ) => chat.id === id ).title;
+
+		press( `Delete conversation: ${ title }` );
+		press( `Confirm delete conversation: ${ title }` );
+		// The row stays while the request runs, and keeps the focus.
+		expect( document.activeElement.title ).toBe( title );
+
+		render( CHATS.filter( ( chat ) => chat.id !== id ) );
+
+		expect( document.activeElement.title ).toBe( neighbour );
+	} );
+
+	it( 'keeps focus in the dialog when the last chat is deleted', () => {
+		render( [ CHATS[ 0 ] ] );
+
+		press( 'Delete conversation: Spring ideas' );
+		press( 'Confirm delete conversation: Spring ideas' );
+		render( [] );
+
+		expect( document.activeElement.className ).toBe(
+			'plume-history__empty'
+		);
+	} );
+
 	it( 'says when there are none', () => {
 		render( [] );
 

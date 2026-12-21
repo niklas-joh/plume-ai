@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests for ChatPage: the model label and the data localised for the chat screen.
+ * Unit tests for ChatPage: the data localised for the chat screen.
  *
  * @package Plume\Tests\Unit\Admin
  */
@@ -25,10 +25,6 @@ if ( ! defined( 'PLUME_VERSION' ) ) {
 }
 
 /**
- * The label must describe the model a request with no explicit model really uses:
- * the managed default for the tier when there is no API key, the provider's own
- * default when the site calls the provider directly.
- *
  * Exercised through render(), capturing the wp_localize_script() payload.
  *
  * @since NEXT_VERSION
@@ -115,116 +111,20 @@ class ChatPageTest extends TestCase {
 	}
 
 	/**
-	 * Run render() with the given options and return the localised label.
+	 * Run render() for a connected site and return the localised data.
 	 *
 	 * @param string $tier     Stored site tier.
 	 * @param string $provider Stored default provider slug.
-	 * @return string
+	 * @return array<string, mixed>
 	 */
-	private function label_for( string $tier, string $provider = 'claude' ): string {
-		Functions\when( 'get_option' )->alias(
-			static function ( string $name, $default = false ) use ( $tier, $provider ) {
-				return match ( $name ) {
-					'plume_site_tier'        => $tier,
-					'plume_default_provider' => $provider,
-					'plume_connection'       => 'managed',
-					default                  => $default,
-				};
-			}
-		);
-
-		ob_start();
-		ChatPage::render();
-		ob_end_clean();
-
-		return $this->localised['defaultModelLabel'];
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_free_without_key_shows_sonnet(): void {
-		$this->assertSame( 'Claude Sonnet 5.5', $this->label_for( 'free' ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_pro_managed_without_key_shows_sonnet(): void {
-		$this->assertSame( 'Claude Sonnet 5.5', $this->label_for( 'pro_managed' ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_pro_byok_without_key_shows_sonnet(): void {
-		$this->assertSame( 'Claude Sonnet 4.6', $this->label_for( 'pro_byok' ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_unknown_tier_is_treated_as_free(): void {
-		$this->assertSame( 'Claude Sonnet 5.5', $this->label_for( 'bogus' ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_own_key_shows_provider_default_on_any_tier(): void {
-		putenv( 'CLAUDE_API_KEY=sk-test' );
-		$this->assertSame( 'Claude Sonnet 4.6', $this->label_for( 'free' ) );
-	}
-
-	/**
-	 * Ollama has no proxy path, so it always shows its own default.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_ollama_shows_provider_default(): void {
-		Functions\when( 'get_option' )->alias(
-			static fn( string $name, $default = false ) => match ( $name ) {
-				'plume_default_provider' => 'ollama',
-				'plume_ollama_model'     => 'llama3.2',
-				'plume_connection'       => 'managed',
-				default                  => $default,
-			}
-		);
-
-		ob_start();
-		ChatPage::render();
-		ob_end_clean();
-
-		$this->assertSame( 'Llama3.2', $this->localised['defaultModelLabel'] );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_unknown_managed_model_id_is_never_shown_raw(): void {
-		Functions\when( 'get_transient' )->justReturn(
+	private function connected_site( string $tier, string $provider = 'claude' ): array {
+		return $this->data_for(
 			[
-				'enabled_providers' => [ 'claude' ],
-				'models'            => [],
-				'default_models'    => [ 'claude' => 'claude-sonnet-4-5' ],
+				'plume_site_tier'        => $tier,
+				'plume_default_provider' => $provider,
+				'plume_connection'       => 'managed',
 			]
 		);
-		$this->assertSame( 'Claude Sonnet 4.5', $this->label_for( 'free' ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_generic_fallback_is_translated(): void {
-		Functions\when( '__' )->alias( static fn( string $text ): string => 'translated:' . $text );
-		$this->assertSame( 'translated:AI', $this->label_for( 'free', 'not-a-provider' ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_factory_failure_falls_back_to_generic_label(): void {
-		$this->assertSame( 'AI', $this->label_for( 'free', 'not-a-provider' ) );
 	}
 
 	// TEMPORARY(#1020): a stored default of a disabled managed provider resolves to Claude.
@@ -233,21 +133,26 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_temporary_1020_stored_openai_on_a_keyless_free_site_shows_claude(): void {
-		$this->assertSame( 'Claude Sonnet 5.5', $this->label_for( 'free', 'openai' ) );
-		$this->assertSame( 'claude', $this->localised['defaultProvider'] );
+		$this->assertSame( 'claude', $this->connected_site( 'free', 'openai' )['defaultProvider'] );
 	}
 
 	/**
-	 * Mixed site (own Claude key, stored default openai): nothing is substituted, so the
-	 * label shows the managed OpenAI default. Accepted as cosmetic (send_message() answers
-	 * with provider_key_missing instead); pinned so a change is deliberate.
+	 * Mixed site (own Claude key, stored default openai): nothing is substituted
+	 * (send_message() answers with provider_key_missing instead); pinned so a change
+	 * is deliberate.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_mixed_site_keeps_the_stored_provider_and_its_managed_label(): void {
+	public function test_mixed_site_keeps_the_stored_provider(): void {
 		putenv( 'CLAUDE_API_KEY=sk-test' );
-		$this->assertSame( 'GPT-6 Luna', $this->label_for( 'free', 'openai' ) );
-		$this->assertSame( 'openai', $this->localised['defaultProvider'] );
+		$this->assertSame( 'openai', $this->connected_site( 'free', 'openai' )['defaultProvider'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_empty_default_provider_is_claude(): void {
+		$this->assertSame( 'claude', $this->connected_site( 'free', '' )['defaultProvider'] );
 	}
 
 	/**
@@ -256,7 +161,7 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_render_loads_script_translations(): void {
-		$this->label_for( 'free' );
+		$this->connected_site( 'free' );
 		$this->assertContains( [ 'plume-admin', 'plume', PLUME_DIR . 'languages' ], $this->translations );
 	}
 
@@ -266,7 +171,7 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_render_localises_the_credit_status(): void {
-		$this->label_for( 'free' );
+		$this->connected_site( 'free' );
 
 		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $this->localised['creditStatus'] ) );
 		$this->assertTrue( $this->localised['creditStatus']['is_low'] );
@@ -276,7 +181,7 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_render_localises_no_credit_status_without_a_limit(): void {
-		$this->label_for( 'pro_byok' );
+		$this->connected_site( 'pro_byok' );
 
 		$this->assertArrayHasKey( 'creditStatus', $this->localised );
 		$this->assertNull( $this->localised['creditStatus'] );
@@ -288,7 +193,7 @@ class ChatPageTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_render_localises_flow_urls(): void {
-		$this->label_for( 'free' );
+		$this->connected_site( 'free' );
 		$this->assertSame(
 			[
 				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
@@ -365,8 +270,6 @@ class ChatPageTest extends TestCase {
 		$this->assertSame( '', $data['connection']['route'] );
 		$this->assertSame( 100, $data['connection']['freeCredits'] );
 		$this->assertSame( '', $data['connection']['problem'] );
-		// The label would ask the catalogue, so it is left out until a choice exists.
-		$this->assertSame( '', $data['defaultModelLabel'] );
 		$this->assertSame( 'claude', $data['defaultProvider'] );
 	}
 
@@ -513,11 +416,9 @@ class ChatPageTest extends TestCase {
 
 		$data = $this->data_for( $options );
 		$this->assertSame( 'claude-haiku-4-5-20251001', $data['chatModel'] );
-		$this->assertSame( 'Claude Haiku 4.5', $data['defaultModelLabel'] );
 
 		$options['plume_chat_model'] = 'a-model-that-went-away';
 		$data                        = $this->data_for( $options );
 		$this->assertSame( '', $data['chatModel'] );
-		$this->assertSame( 'Claude Sonnet 4.6', $data['defaultModelLabel'] );
 	}
 }

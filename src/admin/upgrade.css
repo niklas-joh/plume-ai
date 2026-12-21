@@ -17,6 +17,12 @@
 	max-width: 300px;
 }
 
+.plume-upgrade .plume-upgrade-connect {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+}
+
 /* The screen body's gap gives the rhythm; WordPress's .card top margin would
    double it. */
 .plume-upgrade-card {

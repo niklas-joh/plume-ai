@@ -15,7 +15,7 @@
  * | Plan section produced line              | UsageBreakdown::get_cached() (plume_usage_breakdown_last) | mu-plugins/plume-visual-state.php (pre_transient_plume_usage_breakdown_last); month from the server clock |
  * | plumeData.isPaid (every screen)         | TierManager::is_paid()              | site tier + PLUME_DATA override |
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
- * | plumeData.defaultProvider / defaultModelLabel (Chat) | ChatPage.php, own key vs managed | PLUME_DATA override |
+ * | plumeData.defaultProvider (Chat)                     | ChatPage.php, own key vs managed | PLUME_DATA override |
  * | plumeData.siteTitle                     | get_bloginfo( 'name' )              | PLUME_DATA override |
  * | plumeData.imageProvider (Images)        | ImagesModule.php, own key present?  | PLUME_DATA override (hasKey: false) |
  * | plumeData.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / USAGE override |
@@ -114,7 +114,6 @@ const PLUME_DATA = {
 	isPaid: true,
 	siteTitle: 'Plume Demo',
 	defaultProvider: 'claude',
-	defaultModelLabel: 'Claude Sonnet',
 	creditStatus: CREDIT_STATUS,
 	// Off by default, so the JSON chat screens keep their exact requests;
 	// the streaming screens turn it on (STREAMING_ON).

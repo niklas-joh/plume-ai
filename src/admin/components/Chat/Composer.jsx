@@ -34,6 +34,7 @@ import ContextPicker from './ContextPicker';
  * @param {Function}      [props.onPickerClose]  Called when the picker is dismissed (allows parent to reset the force flag).
  * @param {string}        [props.initialValue]   Text the box starts with (read once, on mount).
  * @param {?Object}       [props.fill]           `{ text, id }`: put `text` in the box. A new `id` fills it again.
+ *                                              Text the person typed is kept on a new line below it.
  * @param {boolean}       [props.focusOnMount]   Put the cursor in the box when it appears. Defaults to true.
  * @param {string}        [props.placeholder]    Hint shown in the empty box.
  * @param {boolean}       [props.hasNoPosts]     The site has no posts, so the picker says so.
@@ -65,6 +66,9 @@ export default function Composer( {
 	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
 	const inputRef = useRef( null );
+	const addRef = useRef( null );
+	// What the last starter left in the box, and the typed text kept in it.
+	const filledRef = useRef( { value: '', draft: '' } );
 
 	// Focus on mount rather than with autoFocus: the composer remounts when the
 	// home gives way to the conversation, and a ref also lets submit() put the
@@ -87,12 +91,19 @@ export default function Composer( {
 		if ( ! fill ) {
 			return;
 		}
-		setValue( fill.text );
+		// An untouched starter is replaced; anything typed stays, below it.
+		const filled = filledRef.current;
+		const draft = value === filled.value ? filled.draft : value;
+		const next = draft.trim()
+			? `${ fill.text.trimEnd() }\n${ draft }`
+			: fill.text;
+		filledRef.current = { value: next, draft: draft.trim() ? draft : '' };
+		setValue( next );
 		const el = inputRef.current;
 		if ( el ) {
-			el.value = fill.text;
+			el.value = next;
 			el.focus();
-			el.setSelectionRange?.( fill.text.length, fill.text.length );
+			el.setSelectionRange?.( next.length, next.length );
 		}
 		// A new id, not new words, asks for another fill.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,6 +165,7 @@ export default function Composer( {
 			{ showPicker && (
 				<ContextPicker
 					hasNoPosts={ hasNoPosts }
+					returnFocusRef={ addRef }
 					onSelect={ ( post ) => {
 						onAttach( post );
 						setShowPicker( false );
@@ -211,6 +223,7 @@ export default function Composer( {
 				/>
 				<div className="plume-composer__row">
 					<Button
+						ref={ addRef }
 						className="plume-composer__add"
 						onClick={ () => setShowPicker( ( prev ) => ! prev ) }
 						aria-expanded={ showPicker }

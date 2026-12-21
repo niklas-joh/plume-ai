@@ -104,12 +104,7 @@ final class Connection {
 			return false;
 		}
 
-		$slug = (string) get_option( 'plume_default_provider', 'claude' );
-		if ( '' === $slug ) {
-			$slug = 'claude';
-		}
-
-		return ( new ProviderFactory( new ProviderSettings() ) )->is_managed_route( $slug, TierManager::get_user_tier() );
+		return ( new ProviderFactory( new ProviderSettings() ) )->is_managed_route( ProviderFactory::default_slug(), TierManager::get_user_tier() );
 	}
 
 	/**

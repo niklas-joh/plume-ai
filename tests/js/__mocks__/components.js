@@ -6,10 +6,12 @@ const React = require( 'react' );
 module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	// `label` names an icon button, as it does in the real component.
-	Button: ( { children, onClick, disabled, type, variant, isBusy, style, className, label, ...rest } ) =>
+	// Forwards its ref, as the real component does.
+	Button: React.forwardRef( ( { children, onClick, disabled, type, variant, isBusy, style, className, label, ...rest }, ref ) =>
 		React.createElement(
 			'button',
 			{
+				ref,
 				onClick,
 				disabled,
 				type,
@@ -19,7 +21,8 @@ module.exports = {
 				...Object.fromEntries( Object.entries( rest ).filter( ( [ key ] ) => key.startsWith( 'aria-' ) ) ),
 			},
 			children
-		),
+		)
+	),
 	Modal: ( { title, children, onRequestClose, className } ) =>
 		React.createElement(
 			'div',

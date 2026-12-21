@@ -7,18 +7,12 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import {
-	CONTENT_GAP_KEYS,
 	fetchContentGaps,
 	getContentGapsState,
-	mapContentGapItems,
 	normaliseContentGaps,
 	resetContentGapsCache,
 	useContentGaps,
 } from '../../src/shared/contentGaps';
-
-const SEO_URL = 'https://example.test/wp-admin/admin.php?page=plume-seo';
-const IMAGES_URL = 'https://example.test/wp-admin/admin.php?page=plume-images';
-const FLOW_URLS = { seo: SEO_URL, images: IMAGES_URL };
 
 /**
  * Raw response in the server's shape.
@@ -190,128 +184,6 @@ describe( 'contentGaps', () => {
 			expect(
 				normaliseContentGaps( rawResponse( { scope: 'all' } ) ).scope
 			).toBe( 'site' );
-		} );
-	} );
-
-	describe( 'mapContentGapItems', () => {
-		it( 'maps the display keys in order with deep links', () => {
-			const items = mapContentGapItems(
-				normaliseContentGaps( rawResponse() ),
-				FLOW_URLS
-			);
-			expect( items.map( ( item ) => item.key ) ).toEqual(
-				CONTENT_GAP_KEYS
-			);
-			expect( items[ 0 ] ).toEqual( {
-				key: 'seo_fields',
-				count: 14,
-				screen: 'seo',
-				label: '14 posts need SEO fields',
-				actionLabel:
-					'Start writing SEO fields, beginning with “Hello world”',
-				href: `${ SEO_URL }&post=12`,
-				postId: 12,
-			} );
-			expect( items[ 1 ] ).toMatchObject( {
-				label: '1 post has no featured image',
-				actionLabel:
-					'Start adding featured images, beginning with “About”',
-				href: `${ IMAGES_URL }&post=7`,
-				postId: 7,
-			} );
-		} );
-
-		it( 'follows the keys option', () => {
-			const items = mapContentGapItems(
-				normaliseContentGaps( rawResponse() ),
-				FLOW_URLS,
-				{ keys: [ 'featured_image', 'seo_fields' ] }
-			);
-			expect( items.map( ( item ) => item.key ) ).toEqual( [
-				'featured_image',
-				'seo_fields',
-			] );
-		} );
-
-		it( 'drops zero counts and keys without copy', () => {
-			const raw = rawResponse();
-			raw.gaps.featured_image.count = 0;
-			const items = mapContentGapItems(
-				normaliseContentGaps( raw ),
-				FLOW_URLS,
-				{ keys: [ 'seo_fields', 'featured_image', 'seo_title' ] }
-			);
-			expect( items.map( ( item ) => item.key ) ).toEqual( [
-				'seo_fields',
-			] );
-		} );
-
-		it( 'links to the plain screen when there is no first post', () => {
-			const raw = rawResponse();
-			raw.gaps.seo_fields.first_post = null;
-			const [ item ] = mapContentGapItems(
-				normaliseContentGaps( raw ),
-				FLOW_URLS,
-				{ keys: [ 'seo_fields' ] }
-			);
-			expect( item.href ).toBe( SEO_URL );
-			expect( item.postId ).toBeNull();
-			expect( item.actionLabel ).toBe( 'Start writing SEO fields' );
-		} );
-
-		it( 'links to the plain screen for a type the lists do not show', () => {
-			const raw = rawResponse();
-			raw.gaps.seo_fields.first_post.type = 'product';
-			const [ item ] = mapContentGapItems(
-				normaliseContentGaps( raw ),
-				FLOW_URLS,
-				{ keys: [ 'seo_fields' ] }
-			);
-			expect( item.href ).toBe( SEO_URL );
-			expect( item.postId ).toBeNull();
-		} );
-
-		it( 'drops an item whose screen is unavailable', () => {
-			const items = mapContentGapItems(
-				normaliseContentGaps( rawResponse() ),
-				{ seo: '', images: IMAGES_URL }
-			);
-			expect( items.map( ( item ) => item.key ) ).toEqual( [
-				'featured_image',
-			] );
-		} );
-
-		it( 'ignores window.plumeData when flowUrls is passed', () => {
-			window.plumeData = { flowUrls: { seo: 'https://other.test/' } };
-			const [ item ] = mapContentGapItems(
-				normaliseContentGaps( rawResponse() ),
-				FLOW_URLS,
-				{ keys: [ 'seo_fields' ] }
-			);
-			expect( item.href ).toBe( `${ SEO_URL }&post=12` );
-			delete window.plumeData;
-		} );
-
-		it( 'pluralises the labels', () => {
-			const raw = rawResponse();
-			raw.gaps.seo_fields.count = 1;
-			raw.gaps.featured_image.count = 2;
-			const items = mapContentGapItems(
-				normaliseContentGaps( raw ),
-				FLOW_URLS
-			);
-			expect( items[ 0 ].label ).toBe( '1 post needs SEO fields' );
-			expect( items[ 1 ].label ).toBe( '2 posts have no featured image' );
-		} );
-
-		it( 'returns [] for null gaps or missing flowUrls', () => {
-			expect( mapContentGapItems( null, FLOW_URLS ) ).toEqual( [] );
-			expect(
-				mapContentGapItems(
-					normaliseContentGaps( rawResponse() ),
-					undefined
-				)
-			).toEqual( [] );
 		} );
 	} );
 

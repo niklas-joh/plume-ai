@@ -573,6 +573,8 @@ class TierStatusPageTest extends TestCase {
 
 		$this->assertStringContainsString( 'admin.php?page=plume&connect=1', $output );
 		$this->assertStringContainsString( 'Connect to Plume', $output );
+		// The class that makes the link a tap target.
+		$this->assertStringContainsString( '<a class="plume-upgrade-connect"', $output );
 	}
 
 	public function test_a_buyer_with_an_own_key_is_offered_the_licence_allowance(): void {

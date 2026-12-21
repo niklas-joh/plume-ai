@@ -1,4 +1,4 @@
-import { useState } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Trash2, Check, X } from 'lucide-react';
 import { relativeDate } from '../../home/relativeDate';
@@ -9,6 +9,8 @@ import { relativeDate } from '../../home/relativeDate';
  * Shows an empty state when there are no conversations. Delete uses a
  * two-step confirm flow (click → confirm/cancel) to prevent accidental deletion.
  * Delete errors are shown inline beneath the affected conversation row.
+ * Each step moves focus to the control that replaces the one pressed, and a
+ * deleted row hands it to its neighbour, so it never drops to the page.
  *
  * @param {Object}  props
  * @param {Array}   props.conversations       Array of conversation objects: `{ id, title, updated_at }`.
@@ -28,19 +30,64 @@ export default function ConversationHistory( {
 	deleteErrors = {},
 } ) {
 	const [ confirmingId, setConfirmingId ] = useState( null );
+	const listRef = useRef( null );
+	const emptyRef = useRef( null );
+	// The delete button to return to after a cancel.
+	const cancelledRef = useRef( null );
+	// The row being deleted and where it was.
+	const deletedRef = useRef( null );
+
+	const rowControl = ( id, name ) =>
+		listRef.current?.querySelector(
+			`[data-conversation="${ id }"] .plume-conv-item__${ name }`
+		);
+
+	useEffect( () => {
+		if ( confirmingId !== null ) {
+			// The choice that changes nothing.
+			rowControl( confirmingId, 'confirm-no' )?.focus();
+		} else if ( cancelledRef.current !== null ) {
+			rowControl( cancelledRef.current, 'delete' )?.focus();
+			cancelledRef.current = null;
+		}
+	}, [ confirmingId ] );
+
+	useEffect( () => {
+		const deleted = deletedRef.current;
+		if ( ! deleted || conversations.some( ( c ) => c.id === deleted.id ) ) {
+			return;
+		}
+		deletedRef.current = null;
+		// Only when the focus went with the row: never pull it from elsewhere.
+		const root = listRef.current ?? emptyRef.current;
+		const { activeElement, body } = root.ownerDocument;
+		if ( activeElement && activeElement !== body ) {
+			return;
+		}
+		const rows = listRef.current?.querySelectorAll(
+			'.plume-conv-item__body'
+		);
+		const next = rows?.[ Math.min( deleted.at, rows.length - 1 ) ];
+		( next ?? emptyRef.current )?.focus();
+	}, [ conversations ] );
 
 	if ( conversations.length === 0 ) {
 		return (
-			<div className="plume-history__empty">
+			<div
+				className="plume-history__empty"
+				ref={ emptyRef }
+				tabIndex={ -1 }
+			>
 				<p>{ __( 'No conversations yet.', 'plume' ) }</p>
 			</div>
 		);
 	}
 	return (
-		<nav className="plume-conv-list">
-			{ conversations.map( ( conv ) => (
+		<nav className="plume-conv-list" ref={ listRef }>
+			{ conversations.map( ( conv, at ) => (
 				<div
 					key={ conv.id }
+					data-conversation={ conv.id }
 					className={ `plume-conv-item ${
 						conv.id === activeId ? 'is-active' : ''
 					}` }
@@ -68,6 +115,9 @@ export default function ConversationHistory( {
 							<button
 								className="plume-conv-item__confirm-yes plume-btn plume-btn--ghost"
 								onClick={ () => {
+									// The row stays while the request runs.
+									rowControl( conv.id, 'body' )?.focus();
+									deletedRef.current = { id: conv.id, at };
 									setConfirmingId( null );
 									onDelete( conv.id );
 								} }
@@ -86,7 +136,10 @@ export default function ConversationHistory( {
 							</button>
 							<button
 								className="plume-conv-item__confirm-no plume-btn plume-btn--ghost"
-								onClick={ () => setConfirmingId( null ) }
+								onClick={ () => {
+									cancelledRef.current = conv.id;
+									setConfirmingId( null );
+								} }
 								type="button"
 								title={ __( 'Cancel delete', 'plume' ) }
 								aria-label={ __( 'Cancel delete', 'plume' ) }

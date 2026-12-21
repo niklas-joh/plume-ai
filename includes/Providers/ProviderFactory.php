@@ -193,8 +193,7 @@ class ProviderFactory {
 	 */
 	public function make_default(): ProviderInterface {
 		$tier      = TierManager::get_user_tier();
-		$requested = (string) get_option( 'plume_default_provider', 'claude' );
-		$requested = '' !== $requested ? $requested : 'claude';
+		$requested = self::default_slug();
 
 		// Before the missing-key throw below, which fires first on exactly the keyless sites
 		// this route is for.
@@ -348,19 +347,30 @@ class ProviderFactory {
 	}
 
 	/**
+	 * The stored default provider slug.
+	 *
+	 * An empty value means Claude, as an absent one does.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Provider slug.
+	 */
+	public static function default_slug(): string {
+		$slug = (string) get_option( 'plume_default_provider', 'claude' );
+		return '' === $slug ? 'claude' : $slug;
+	}
+
+	/**
 	 * Where the default provider's one-shot text requests would be paid for.
 	 *
-	 * Reads `plume_default_provider`, normalises an empty value to `'claude'`, and delegates
-	 * to `text_route()`, so callers such as `CreditStatus::is_metered()` do not repeat the
-	 * slug read and normalise steps.
+	 * Delegates to `text_route()` for default_slug(), so callers such as
+	 * `CreditStatus::is_metered()` do not repeat the slug read.
 	 *
 	 * @since 2.5.0
 	 * @param string $tier Site tier slug.
 	 * @return string 'connected', 'managed' or 'own'.
 	 */
 	public function default_text_route( string $tier ): string {
-		$slug = (string) get_option( 'plume_default_provider', 'claude' );
-		return $this->text_route( '' === $slug ? 'claude' : $slug, $tier );
+		return $this->text_route( self::default_slug(), $tier );
 	}
 
 	/**

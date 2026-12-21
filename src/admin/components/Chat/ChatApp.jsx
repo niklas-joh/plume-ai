@@ -88,7 +88,9 @@ const LOST_POLL_DELAY_MS = 5000;
  * @return {ReactElement}
  */
 export default function ChatApp() {
-	return window.plumeData?.chatEnabled === false ? <ChatOff /> : <Chat />;
+	// Tested for truth, not for `false`: wp_localize_script sends false as ''.
+	const { chatEnabled = true } = window.plumeData ?? {};
+	return chatEnabled ? <Chat /> : <ChatOff />;
 }
 
 /**
@@ -128,6 +130,8 @@ function Chat() {
 	} = window.plumeData ?? {};
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ historyOpen, setHistoryOpen ] = useState( false );
+	const historyButtonRef = useRef( null );
+	const historyWasOpenRef = useRef( false );
 	// Credits left of the month's allowance; null when chat spends none.
 	const [ credits, setCredits ] = useState(
 		() => window.plumeData?.credits ?? null
@@ -163,6 +167,10 @@ function Chat() {
 	// Tracks which conversation IDs have already had a title PATCH dispatched,
 	// preventing a second send if the user types quickly before state settles.
 	const titlePatchedConvsRef = useRef( new Set() );
+	// Failed sends, as the question and error bubbles, by conversation ID (null
+	// when the chat could not be created). The server removes a failed question,
+	// so this is all that can show it when the chat is opened again.
+	const failedSendsRef = useRef( new Map() );
 	const {
 		creditStatus,
 		updateFrom: updateCreditStatus,
@@ -191,6 +199,19 @@ function Chat() {
 			writeChatToUrl( null );
 		}
 	}, [] );
+
+	// The dialog returns focus to whatever opened it. "All chats" goes away with
+	// the last chat, so History takes the focus then.
+	useEffect( () => {
+		const button = historyButtonRef.current;
+		if ( historyWasOpenRef.current && ! historyOpen && button ) {
+			const { activeElement, body } = button.ownerDocument;
+			if ( activeElement === body ) {
+				button.focus();
+			}
+		}
+		historyWasOpenRef.current = historyOpen;
+	}, [ historyOpen ] );
 
 	function openConversation( convId ) {
 		activeConvRef.current = convId;
@@ -222,7 +243,7 @@ function Chat() {
 	function goHome() {
 		clearBox();
 		setAttachedPost( null );
-		setMessages( [] );
+		setMessages( failedSendsRef.current.get( null ) ?? [] );
 		setStreamNote( null );
 		openConversation( null );
 	}
@@ -282,7 +303,7 @@ function Chat() {
 				path: `/plume/v1/conversations/${ convId }/messages`,
 			} );
 			if ( activeConvRef.current === convId ) {
-				setMessages( data );
+				setMessages( withFailedSend( data, convId ) );
 				setLoadedConvId( convId );
 			}
 		} catch ( e ) {
@@ -295,6 +316,26 @@ function Chat() {
 				setLoadErrorId( convId );
 			}
 		}
+	}
+
+	/**
+	 * Adds a chat's failed send under its stored messages.
+	 *
+	 * @param {Array}  stored Rows from the server.
+	 * @param {number} convId Conversation ID.
+	 * @return {Array} The messages to show.
+	 */
+	function withFailedSend( stored, convId ) {
+		const failed = failedSendsRef.current.get( convId );
+		if ( ! failed ) {
+			return stored;
+		}
+		const [ asked, error ] = failed;
+		const last = stored[ stored.length - 1 ];
+		// Read before the server removed the question: it is already there.
+		return last?.role === 'user' && last.content === asked.content
+			? [ ...stored, error ]
+			: [ ...stored, asked, error ];
 	}
 
 	function removeConversationFromState( convId ) {
@@ -460,8 +501,10 @@ function Chat() {
 		// Stored rows before this send, for finding the reply after a lost
 		// connection when the run id never arrived. Error bubbles are not stored.
 		const storedBefore = messages.filter( ( m ) => ! m.isError ).length;
+		const asked = toUserMessage( content );
+		failedSendsRef.current.delete( convId );
 		clearBox();
-		setMessages( ( prev ) => [ ...prev, toUserMessage( content ) ] );
+		setMessages( ( prev ) => [ ...prev, asked ] );
 		setRunning( { convId, opened: startedAt } );
 		setStreamNote( null );
 		setAnnouncement( null );
@@ -541,24 +584,23 @@ function Chat() {
 				clearCreditStatus();
 				setCredits( ( now ) => now && { ...now, left: 0 } );
 			}
-			if ( ! isOpen() ) {
-				return;
-			}
 			const errorText = getErrorMessage(
 				err,
 				__( 'Something went wrong. Please try again.', 'plume' )
 			);
-			setMessages( ( prev ) => [
-				...prev,
-				toErrorMessage( errorText, {
-					// Rendered as the credits notice (with the ways forward)
-					// instead of a bare red error line.
-					outOfCredits: isOutOfCreditsError( err ),
-					retry: NOT_RETRYABLE_CODES.has( err?.code )
-						? null
-						: { content, contextPostId: resolvedContextPostId },
-				} ),
-			] );
+			const error = toErrorMessage( errorText, {
+				// Rendered as the credits notice (with the ways forward)
+				// instead of a bare red error line.
+				outOfCredits: isOutOfCreditsError( err ),
+				retry: NOT_RETRYABLE_CODES.has( err?.code )
+					? null
+					: { content, contextPostId: resolvedContextPostId },
+			} );
+			// Kept whether or not the chat is on screen, for when it is opened.
+			failedSendsRef.current.set( convId, [ asked, error ] );
+			if ( isOpen() ) {
+				setMessages( ( prev ) => [ ...prev, error ] );
+			}
 		} finally {
 			runningRef.current = false;
 			setRunning( null );
@@ -814,6 +856,7 @@ function Chat() {
 					compact={ isPhone }
 				/>
 				<Button
+					ref={ historyButtonRef }
 					className="plume-home-action"
 					onClick={ () => setHistoryOpen( true ) }
 					label={ __( 'History', 'plume' ) }
@@ -902,6 +945,7 @@ function Chat() {
 					announcement={ announcement }
 					streamNote={ note }
 					onRetry={ retryMessage }
+					retryDisabled={ busyElsewhere }
 					onPlanDismiss={ handlePlanDismiss }
 				/>
 				{ notices }

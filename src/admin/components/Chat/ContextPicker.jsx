@@ -7,26 +7,32 @@ import { __ } from '@wordpress/i18n';
  * Debounced search popover for attaching a post as chat context.
  *
  * Queries /plume/v1/search-posts after 300 ms of inactivity.
- * Closes on Escape key. Minimum 2 characters before a search is triggered.
+ * Closes on Escape and hands focus back to whatever opened it. Minimum 2
+ * characters before a search is triggered.
  *
  * @param {Object}   props
  * @param {Function} props.onSelect Called with the selected post object when a result is clicked.
  * @param {Function} props.onClose  Called when the picker should be dismissed without a selection.
  * @param {boolean}  [props.hasNoPosts] The site has no posts yet.
+ * @param {Object}   [props.returnFocusRef] Focused on Escape when the opener never had focus.
  * @return {ReactElement}
  */
 export default function ContextPicker( {
 	onSelect,
 	onClose,
 	hasNoPosts = false,
+	returnFocusRef,
 } ) {
 	const [ query, setQuery ] = useState( '' );
 	const [ results, setResults ] = useState( [] );
 	const [ loading, setLoading ] = useState( false );
 	const inputRef = useRef( null );
 	const timerRef = useRef( null );
+	const rootRef = useRef( null );
+	const openerRef = useRef( null );
 
 	useEffect( () => {
+		openerRef.current = inputRef.current?.ownerDocument.activeElement;
 		inputRef.current?.focus();
 		return () => clearTimeout( timerRef.current );
 	}, [] );
@@ -54,14 +60,29 @@ export default function ContextPicker( {
 		}, 300 );
 	}, [ query ] );
 
-	function handleKeyDown( e ) {
-		if ( e.key === 'Escape' ) {
+	// On the whole picker, so Escape also closes it from a result.
+	useEffect( () => {
+		const root = rootRef.current;
+		function handleKeyDown( e ) {
+			if ( e.key !== 'Escape' ) {
+				return;
+			}
+			const opener = openerRef.current;
+			// Safari does not focus a clicked button, which leaves the body.
+			const target =
+				opener?.isConnected && opener !== root.ownerDocument.body
+					? opener
+					: returnFocusRef?.current;
 			onClose();
+			target?.focus();
 		}
-	}
+		root.addEventListener( 'keydown', handleKeyDown );
+		return () => root.removeEventListener( 'keydown', handleKeyDown );
+	}, [ onClose, returnFocusRef ] );
 
 	return (
 		<div
+			ref={ rootRef }
 			className="plume-context-picker"
 			role="search"
 			aria-label={ __( 'Search post context', 'plume' ) }
@@ -81,7 +102,6 @@ export default function ContextPicker( {
 					) }
 					value={ query }
 					onChange={ ( e ) => setQuery( e.target.value ) }
-					onKeyDown={ handleKeyDown }
 				/>
 			</div>
 			{ hasNoPosts && query.length < 2 && (

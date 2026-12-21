@@ -147,7 +147,7 @@ class TierStatusPage {
 									<span class="plume-status--expired"><?php esc_html_e( 'Not connected yet', 'plume' ); ?></span>
 									<?php if ( '' === Connection::get() ) : ?>
 										<p>
-											<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume&connect=1' ) ); ?>">
+											<a class="plume-upgrade-connect" href="<?php echo esc_url( admin_url( 'admin.php?page=plume&connect=1' ) ); ?>">
 												<?php
 												// A bought licence can only be linked once the site is connected.
 												echo esc_html(

@@ -1,10 +1,10 @@
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import apiFetch from '@wordpress/api-fetch';
 import { Button, Notice } from '@wordpress/components';
 import LowCreditsHint from '../../shared/LowCreditsHint';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
+import { connectPlume } from './connect';
 
 /**
  * Why Plume's service could not reach this site, with another try for an
@@ -22,24 +22,13 @@ function Unreachable( { problem, canChoose, onReady } ) {
 
 	const tryAgain = async () => {
 		setTrying( true );
-		let result;
-		try {
-			result = await apiFetch( {
-				path: '/plume/v1/connection',
-				method: 'POST',
-				data: { route: 'managed' },
-			} );
-		} catch {
-			result = { status: 'retry' };
-		}
+		const result = await connectPlume();
 
-		if ( 'ready' === result?.status ) {
+		if ( result.ready ) {
 			onReady();
 			return;
 		}
-		setMessage(
-			result?.message || __( 'Could not connect just now.', 'plume' )
-		);
+		setMessage( result.message );
 		setTrying( false );
 	};
 

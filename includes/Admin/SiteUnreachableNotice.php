@@ -108,9 +108,7 @@ class SiteUnreachableNotice {
 		if ( ! \current_user_can( 'manage_options' ) ) {
 			return false;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only page detection, no state change.
-		$page = isset( $_GET['page'] ) ? \sanitize_key( \wp_unslash( $_GET['page'] ) ) : '';
-		return 'plume' !== $page && self::is_plume_admin_page() && Connection::allows_managed();
+		return ! self::is_plume_home() && self::is_plume_admin_page() && Connection::allows_managed();
 	}
 
 	/**

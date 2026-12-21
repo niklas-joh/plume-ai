@@ -110,6 +110,11 @@ describe( 'ChatApp — sending', () => {
 		} );
 	};
 
+	const tryAgain = () =>
+		[ ...container.querySelectorAll( 'button' ) ].find( ( el ) =>
+			el.textContent.includes( 'Try again' )
+		);
+
 	const sends = () =>
 		apiFetch.mock.calls.filter(
 			( [ o ] ) => 'POST' === o.method && o.path.endsWith( '/messages' )
@@ -228,6 +233,156 @@ describe( 'ChatApp — sending', () => {
 
 		expect( container.textContent ).toContain( 'Stored question' );
 		expect( container.querySelector( '.plume-load-error' ) ).toBeNull();
+	} );
+
+	it( 'shows a failure when its chat is opened again, ready to send again', async () => {
+		const reply = deferred();
+		routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+			reply.promise;
+		await mount();
+		await openChat( 'First chat' );
+		await submit( 'For the first chat' );
+		await openChat( 'Second chat' );
+
+		await act( async () => {
+			reply.reject( { message: 'The first chat failed' } );
+			await flush();
+		} );
+		await openChat( 'First chat' );
+
+		expect( container.textContent ).toContain( 'For the first chat' );
+		expect( container.textContent ).toContain( 'The first chat failed' );
+
+		routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+			Promise.resolve( { content: 'Second time lucky' } );
+		await act( async () => {
+			tryAgain().click();
+			await flush();
+		} );
+
+		expect( sends() ).toHaveLength( 2 );
+		expect( sends()[ 1 ][ 0 ].data.content ).toBe( 'For the first chat' );
+		expect( container.textContent ).toContain( 'Second time lucky' );
+
+		// Sent: the old failure does not come back.
+		await openChat( 'Second chat' );
+		await openChat( 'First chat' );
+		expect( container.textContent ).not.toContain(
+			'The first chat failed'
+		);
+	} );
+
+	it( 'keeps a failure already on screen when the chat is left and reopened', async () => {
+		routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+			Promise.reject( { message: 'The first chat failed' } );
+		await mount();
+		await openChat( 'First chat' );
+		await submit( 'For the first chat' );
+		await openChat( 'Second chat' );
+		await openChat( 'First chat' );
+
+		expect( container.textContent ).toContain( 'The first chat failed' );
+		expect( tryAgain() ).toBeDefined();
+	} );
+
+	it( 'does not leave a chat started by a failed send looking empty', async () => {
+		const reply = deferred();
+		routes[ 'POST /plume/v1/conversations' ] = () =>
+			Promise.resolve( { id: 3, title: 'Write about rain' } );
+		routes[ 'POST /plume/v1/conversations/3/messages' ] = () =>
+			reply.promise;
+		await mount();
+		await submit( 'Write about rain' );
+		await openChat( 'First chat' );
+
+		await act( async () => {
+			reply.reject( { message: 'The new chat failed' } );
+			await flush();
+		} );
+		await openChat( 'Write about rain' );
+
+		expect( container.querySelector( '.plume-home' ) ).toBeNull();
+		expect( container.textContent ).toContain( 'The new chat failed' );
+		expect( tryAgain() ).toBeDefined();
+	} );
+
+	it( 'shows on New chat that a chat could not be started', async () => {
+		const create = deferred();
+		routes[ 'POST /plume/v1/conversations' ] = () => create.promise;
+		await mount();
+		await submit( 'Write about rain' );
+		await openChat( 'First chat' );
+		await act( async () => {
+			create.reject( { message: 'Could not start a chat' } );
+			await flush();
+		} );
+		expect( container.textContent ).not.toContain(
+			'Could not start a chat'
+		);
+
+		await act( async () => {
+			container.querySelector( '[aria-label="New chat"]' ).click();
+		} );
+
+		expect( container.textContent ).toContain( 'Write about rain' );
+		expect( container.textContent ).toContain( 'Could not start a chat' );
+		expect( tryAgain() ).toBeDefined();
+	} );
+
+	it( 'keeps a failed message while another chat is still working', async () => {
+		const reply = deferred();
+		routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+			Promise.reject( { message: 'The first chat failed' } );
+		routes[ 'POST /plume/v1/conversations/2/messages' ] = () =>
+			reply.promise;
+		await mount();
+		await openChat( 'First chat' );
+		await submit( 'For the first chat' );
+		await openChat( 'Second chat' );
+		await submit( 'For the second chat' );
+		await openChat( 'First chat' );
+
+		await act( async () => {
+			tryAgain().click();
+			await flush();
+		} );
+
+		expect( container.textContent ).toContain( 'For the first chat' );
+		expect( container.textContent ).toContain( 'The first chat failed' );
+		expect( sends() ).toHaveLength( 2 );
+		await act( async () => {
+			reply.resolve( { content: 'Done' } );
+			await flush();
+		} );
+	} );
+
+	it( 'gives focus to History when the control that opened it is gone', async () => {
+		await mount();
+		await act( async () => {
+			[ ...container.querySelectorAll( 'button' ) ]
+				.find( ( el ) => el.textContent === 'All chats' )
+				.click();
+		} );
+		for ( const { title } of CHATS ) {
+			for ( const label of [ 'Delete', 'Confirm delete' ] ) {
+				await act( async () => {
+					container
+						.querySelector(
+							`[aria-label="${ label } conversation: ${ title }"]`
+						)
+						.click();
+					await flush();
+				} );
+			}
+		}
+		// The dialog's own focus return finds no "All chats" button to go to.
+		await act( async () => {
+			container.querySelector( '[aria-label="Close"]' ).click();
+		} );
+
+		expect( document.activeElement.getAttribute( 'aria-label' ) ).toBe(
+			'History'
+		);
 	} );
 
 	it( 'opens the review that waits behind a recovered reply', async () => {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import apiFetch from '@wordpress/api-fetch';
 import { Button, ExternalLink, Notice, Spinner } from '@wordpress/components';
 import Screen from '../../shared/Screen';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { withUtm } from '../../shared/telemetry';
+import { connectPlume } from './connect';
 
 /**
  * Address of the chat screen once the site is connected. Keeps `plume_prompt`, so
@@ -56,30 +56,14 @@ export default function ConnectScreen( {
 
 	const connect = async ( share ) => {
 		setSaving( true );
-		let result;
-		try {
-			result = await apiFetch( {
-				path: '/plume/v1/connection',
-				method: 'POST',
-				data:
-					undefined === share
-						? { route: 'managed' }
-						: { route: 'managed', share_usage: share },
-			} );
-		} catch {
-			result = { status: 'retry' };
-		}
+		const { ready, message } = await connectPlume( share );
 
-		if ( 'ready' === result?.status ) {
+		if ( ready ) {
 			navigate( chatUrl( window.location.href ) );
 			return;
 		}
 
-		setFailure( {
-			message:
-				( 'unreachable' === result?.status && result.message ) ||
-				__( 'Could not connect just now.', 'plume' ),
-		} );
+		setFailure( { message } );
 		setSaving( false );
 	};
 

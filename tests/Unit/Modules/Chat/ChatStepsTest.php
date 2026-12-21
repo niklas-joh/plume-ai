@@ -80,6 +80,7 @@ class ChatStepsTest extends TestCase {
 			'new post title'           => [ 'plan_post', [ 'title' => 'Ten tips' ], [ 'status' => 'pending_approval' ], 'Ten tips' ],
 			'update with a new title'  => [ 'plan_update', [ 'post_id' => 4, 'new_title' => 'Better' ], [], 'Better' ],
 			'update without one'       => [ 'plan_update', [ 'post_id' => 4 ], [], '' ],
+			'submit with a new title'  => [ 'submit_post_content', [ 'post_id' => 4, 'new_title' => 'Sharper' ], [], 'Sharper' ],
 			'seo proposal title'       => [ 'generate_seo_meta', [ 'post_id' => 4 ], [ 'post_title' => 'Launch' ], 'Launch' ],
 			'failed seo names none'    => [ 'generate_seo_meta', [ 'post_id' => 4 ], [ 'error' => 'Off', 'post_title' => 'Launch' ], '' ],
 			'no subject for site info' => [ 'get_site_info', [], [ 'name' => 'Site' ], '' ],

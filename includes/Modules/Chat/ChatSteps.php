@@ -75,6 +75,8 @@ final class ChatSteps {
 				$subject = is_string( $input['title'] ?? null ) ? $input['title'] : '';
 				break;
 			case 'plan_update':
+			case 'submit_post_content':
+				// Both take the same arguments; a revision names the post only when it retitles it.
 				$subject = is_string( $input['new_title'] ?? null ) ? $input['new_title'] : '';
 				break;
 			case 'generate_seo_meta':

@@ -79,7 +79,10 @@ export default function StepList( { steps, live = false } ) {
 		<StepRow
 			key={ step.key ?? i }
 			label={ step.label }
-			status={ step.status ?? ( step.ok === false ? STEP_STATUS.ERROR : STEP_STATUS.DONE ) }
+			status={
+				step.status ??
+				( step.ok === false ? STEP_STATUS.ERROR : STEP_STATUS.DONE )
+			}
 		/>
 	) );
 

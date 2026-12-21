@@ -61,7 +61,10 @@ export function startStep( steps, data ) {
 	if ( steps.some( ( s ) => s.key === key ) ) {
 		return steps;
 	}
-	return [ ...steps, { key, label: data?.label ?? '', status: STEP_STATUS.RUNNING } ];
+	return [
+		...steps,
+		{ key, label: data?.label ?? '', status: STEP_STATUS.RUNNING },
+	];
 }
 
 /**
@@ -78,7 +81,10 @@ export function endStep( steps, data ) {
 			? {
 					...s,
 					label: data?.label || s.label,
-					status: data?.ok === false ? STEP_STATUS.ERROR : STEP_STATUS.DONE,
+					status:
+						data?.ok === false
+							? STEP_STATUS.ERROR
+							: STEP_STATUS.DONE,
 				}
 			: s
 	);

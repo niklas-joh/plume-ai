@@ -1,6 +1,8 @@
 /* Plume — Editor Sidebar Styles */
 @import "../styles/tokens-editor.css";
 @import "../styles/animations.css";
+@import "../styles/buttons.css";
+@import "../styles/review.css";
 
 /* ── Sidebar container ──────────────────────────────────────────────── */
 .plume-editor-sidebar {

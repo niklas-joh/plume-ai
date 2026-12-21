@@ -1,0 +1,912 @@
+/* The review of a proposed change: plan card, review drawer, draft, diff,
+   comments and next steps. Shared by the Chat screen and the block editor
+   sidebar. */
+
+/* ── PlanCard ── */
+.plume-plan-card {
+	margin: var(--space-2) var(--space-4) var(--space-3);
+	border: 1px solid #dcdcde;
+	border-radius: var(--radius);
+	background: var(--color-bg);
+	overflow: hidden;
+}
+
+.plume-plan-card__header {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	background: #f8f9fa;
+	border-bottom: 1px solid #e8e9ea;
+	font-size: var(--text-xs);
+	font-weight: 600;
+	color: var(--color-text-secondary);
+}
+
+.plume-plan-card__label {
+	flex: 1;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+
+.plume-plan-card__type-badge {
+	font-size: 10px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: #e8f0fe;
+	color: #1a73e8;
+	border: 1px solid #c9d8fb;
+	text-transform: capitalize;
+}
+
+.plume-plan-card__dismiss {
+	margin-left: auto;
+	width: 22px;
+	height: 22px;
+	color: var(--color-text-muted);
+}
+
+.plume-plan-card__body {
+	padding: var(--space-3);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.plume-plan-card__title {
+	font-weight: 600;
+	font-size: var(--text-sm);
+	margin: 0;
+	color: var(--color-text-primary);
+}
+
+.plume-plan-card__outline {
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+	margin: 0;
+	line-height: 1.5;
+}
+
+.plume-plan-card__status-badge {
+	display: inline-block;
+	font-size: 10px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: #f0f0f1;
+	border: 1px solid #dcdcde;
+	color: var(--color-text-muted);
+	text-transform: capitalize;
+}
+
+.plume-plan-card__field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: var(--text-xs);
+	font-weight: 500;
+	color: var(--color-text-secondary);
+}
+
+.plume-plan-card__field--inline {
+	flex-direction: row;
+	align-items: center;
+}
+
+.plume-plan-card__field--inline .plume-input {
+	width: auto;
+	flex: 1;
+}
+
+.plume-plan-card__error {
+	font-size: var(--text-xs);
+	color: var(--color-error, #cc1818);
+	padding: 0 var(--space-3);
+	margin: 0;
+}
+
+.plume-plan-card__actions {
+	display: flex;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.plume-plan-card--done {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2) var(--space-3);
+	background: #f0fdf4;
+	border-color: #bbf7d0;
+}
+
+.plume-plan-card--done .plume-plan-card__done-text {
+	flex: 1;
+	font-size: var(--text-sm);
+	color: #15803d;
+	font-weight: 500;
+}
+
+/* ════════════════════════════════════════════════
+   Review & Comment Drawer
+   ════════════════════════════════════════════════ */
+
+/* Scoped diff color tokens, kept here so they don't pollute the global sheet */
+.plume-review-drawer {
+	--diff-removed-bg: #fef2f2;
+	--diff-removed-border: #fca5a5;
+	--diff-removed-text: #991b1b;
+	--diff-added-bg: #f0fdf4;
+	--diff-added-border: #86efac;
+	--diff-added-text: #166534;
+	--diff-annotated-bg: #fef9c3;
+	--diff-annotated-border: var(--color-warning);
+	--diff-revised-bg: color-mix( in srgb, var(--wp-admin-theme-color, #3858e9) 8%, #fff );
+	--diff-revised-border: color-mix( in srgb, var(--wp-admin-theme-color, #3858e9) 30%, transparent );
+	--drawer-resize-bg: var(--color-border);
+
+	/* The stored width (inline style) can exceed a phone's screen. */
+	max-width: 100%;
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--color-bg);
+	border-left: 2px solid var(--wp-admin-theme-color, #3858e9);
+	box-shadow: -4px 0 16px rgba( 0, 0, 0, 0.08 );
+	z-index: 100;
+	animation: plume-drawer-in 200ms cubic-bezier( 0.25, 0, 0, 1 ) both;
+	overflow: hidden;
+}
+
+@keyframes plume-drawer-in {
+
+	from { transform: translateX( 100% ); }
+
+	to   { transform: translateX( 0 ); }
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+
+	.plume-review-drawer {
+		animation: none;
+	}
+}
+
+/* Resize handle */
+.plume-review-drawer__resize {
+	position: absolute;
+	top: 0;
+	left: 0;
+	bottom: 0;
+	width: 10px;
+	cursor: col-resize;
+	background: var(--drawer-resize-bg);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	user-select: none;
+
+	/* Let a pointer/touch drag resize the drawer instead of scrolling the page. */
+	touch-action: none;
+	color: var(--color-text-muted);
+	z-index: 1;
+}
+
+.plume-review-drawer__resize:hover {
+	background: var(--color-border);
+}
+
+/* Header */
+.plume-review-drawer__header {
+	padding: var(--space-3) var(--space-4) var(--space-3) 18px;
+	background: var(--color-surface);
+	border-bottom: 1px solid var(--color-border);
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	flex-shrink: 0;
+}
+
+.plume-review-drawer__header--revised {
+	background: var(--diff-revised-bg);
+	border-bottom-color: var(--diff-revised-border);
+}
+
+.plume-review-drawer__header-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.plume-review-drawer__title {
+	font-size: 15px;
+	font-weight: 700;
+	color: var(--color-text-primary);
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.plume-review-drawer__revised-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 8px;
+	border-radius: 10px;
+	font-size: 11px;
+	font-weight: 600;
+	background: var(--wp-admin-theme-color, #3858e9);
+	color: #fff;
+}
+
+.plume-review-drawer__subtitle {
+	font-size: 12px;
+	color: var(--color-text-muted);
+	margin: 2px 0 0;
+}
+
+.plume-review-drawer__subtitle--warning {
+	color: var(--color-warning);
+	font-weight: 600;
+}
+
+.plume-review-drawer__subtitle--revised {
+	color: var(--wp-admin-theme-color, #3858e9);
+}
+
+.plume-review-drawer__close {
+	flex-shrink: 0;
+	background: none;
+	border: none;
+	padding: 2px;
+	cursor: pointer;
+	color: var(--color-text-muted);
+	border-radius: var(--radius-sm);
+	line-height: 1;
+}
+
+.plume-review-drawer__close:hover {
+	color: var(--color-text-primary);
+	background: var(--color-surface-2);
+}
+
+/* AI response strip (State 3) */
+.plume-review-drawer__ai-strip {
+	background: var(--diff-revised-bg);
+	border-bottom: 1px solid var(--color-border);
+	font-size: 12px;
+	color: var(--wp-admin-theme-color, #3858e9);
+	flex-shrink: 0;
+	overflow: hidden;
+}
+
+.plume-review-drawer__ai-strip-header {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-4);
+	cursor: pointer;
+	user-select: none;
+}
+
+.plume-review-drawer__ai-strip-body {
+	padding: 0 var(--space-4) var(--space-3);
+	white-space: pre-wrap;
+	line-height: 1.6;
+}
+
+.plume-review-drawer__ai-strip--collapsed .plume-review-drawer__ai-strip-body {
+	display: none;
+}
+
+/* Error banner */
+.plume-review-drawer__error {
+	background: color-mix( in srgb, var(--color-error) 10%, #fff );
+	border-left: 3px solid var(--color-error);
+	padding: var(--space-2) var(--space-4);
+	font-size: 12px;
+	color: var(--color-text-primary);
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	flex-shrink: 0;
+}
+
+.plume-review-drawer__error button {
+	flex-shrink: 0;
+}
+
+/* Body: scrollable */
+.plume-review-drawer__body {
+	flex: 1;
+	overflow-y: auto;
+	padding: var(--space-4);
+	padding-left: 18px;
+}
+
+/* Loading interstitial */
+.plume-review-drawer__loading {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-3);
+	color: var(--color-text-secondary);
+	font-size: 13px;
+}
+
+/* General feedback textarea */
+.plume-review-drawer__feedback {
+	flex-shrink: 0;
+	padding: var(--space-3) var(--space-4) 0;
+}
+
+.plume-review-drawer__feedback label {
+	display: block;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--color-text-secondary);
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	margin-bottom: var(--space-1);
+}
+
+.plume-review-drawer__feedback textarea {
+	width: 100%;
+	min-height: 64px;
+	resize: vertical;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-sm);
+	padding: var(--space-2) var(--space-3);
+	font-size: 13px;
+	color: var(--color-text-primary);
+	background: var(--color-bg);
+	box-sizing: border-box;
+	font-family: inherit;
+	line-height: 1.5;
+}
+
+.plume-review-drawer__feedback textarea:focus {
+	outline: none;
+	border-color: var(--wp-admin-theme-color, #3858e9);
+	box-shadow: 0 0 0 2px color-mix( in srgb, var(--wp-admin-theme-color, #3858e9) 15%, transparent );
+}
+
+/* Footer */
+.plume-review-drawer__footer {
+	padding: var(--space-3) var(--space-4);
+	border-top: 1px solid var(--color-border);
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	flex-shrink: 0;
+	background: var(--color-bg);
+}
+
+.plume-review-drawer__footer-count {
+	margin-left: auto;
+	font-size: 12px;
+	color: var(--color-text-muted);
+}
+
+/* New post draft, read in the drawer */
+.plume-draft {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.plume-draft__meta {
+	display: flex;
+	gap: var(--space-2);
+}
+
+.plume-draft__title {
+	margin: 0;
+	font-size: var(--text-xl);
+	line-height: 1.3;
+	color: var(--color-text-primary);
+}
+
+.plume-draft__outline {
+	margin: 0;
+	padding-left: var(--space-3);
+	border-left: 2px solid var(--color-border);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+	line-height: 1.5;
+}
+
+.plume-draft__field {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: var(--text-xs);
+	font-weight: 500;
+	color: var(--color-text-secondary);
+}
+
+.plume-draft__field--inline {
+	flex-direction: row;
+	align-items: center;
+}
+
+.plume-draft__field--inline .plume-input {
+	width: auto;
+	flex: 1;
+}
+
+.plume-draft__field--grow {
+	flex: 1;
+}
+
+.plume-draft__textarea {
+	flex: 1;
+	min-height: 320px;
+	resize: vertical;
+	line-height: 1.5;
+}
+
+.plume-draft__settings {
+	flex-shrink: 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-4);
+	padding: var(--space-2) var(--space-4) 0 var(--space-4);
+}
+
+/* Diff view container */
+.plume-diff-view {
+	display: flex;
+	flex-direction: column;
+}
+
+.plume-diff-view__body {
+	flex: 1;
+}
+
+/* Diff legend bar */
+.plume-diff-view__legend {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2) 0;
+	margin-top: var(--space-3);
+	border-top: 1px dashed var(--color-border);
+	background: var(--color-surface);
+	flex-wrap: wrap;
+}
+
+.plume-diff-legend__item {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 11px;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+}
+
+.plume-diff-legend__item--removed {
+	color: var(--diff-removed-text);
+	background: var(--diff-removed-bg);
+}
+
+.plume-diff-legend__item--added {
+	color: var(--diff-added-text);
+	background: var(--diff-added-bg);
+}
+
+.plume-diff-legend__item--unchanged {
+	color: var(--color-text-muted);
+}
+
+.plume-diff-legend__item--commented {
+	color: var(--color-warning);
+	background: color-mix( in srgb, var(--color-warning) 10%, transparent );
+}
+
+/* Diff blocks */
+
+/* Every paragraph (unchanged, removed, added or inline) renders with the
+   same typography and a transparent background. Change is signalled only by the
+   red (removed) / green (added) text markers, never by a box or border, and any
+   paragraph can be drag-selected to attach a comment. */
+.plume-diff-row {
+	position: relative;
+	margin: 0 0 var(--space-2);
+	-webkit-user-select: text;
+	user-select: text;
+	cursor: text;
+	line-height: 1.8;
+}
+
+.plume-diff-block__unchanged,
+.plume-diff-block__removed,
+.plume-diff-block__inline,
+.plume-diff-added {
+	color: var(--color-text-primary);
+	background: none;
+	border: none;
+	padding: 0;
+	margin: 0;
+	line-height: inherit;
+}
+
+.plume-diff-block__unchanged > *,
+.plume-diff-block__removed > *,
+.plume-diff-block__inline > *,
+.plume-diff-added > * {
+	margin: 0;
+	line-height: inherit;
+}
+
+/* A wholly removed paragraph: red, struck through. */
+.plume-diff-block__removed {
+	color: var(--diff-removed-text);
+	text-decoration: line-through;
+}
+
+/* A line through a paragraph does not show on an image. */
+.plume-diff-block__removed img {
+	opacity: 0.45;
+	outline: 2px dashed var(--diff-removed-text);
+	outline-offset: -2px;
+}
+
+/* A wholly added paragraph: green. */
+.plume-diff-added {
+	color: var(--diff-added-text);
+}
+
+/* Word-level markers inside an inline diff. */
+.plume-diff-block__inline del.plume-diff-del {
+	background: var(--diff-removed-bg);
+	color: var(--diff-removed-text);
+	text-decoration: line-through;
+	border-radius: 2px;
+	padding: 0 2px;
+}
+
+.plume-diff-block__inline ins.plume-diff-ins {
+	background: var(--diff-added-bg);
+	color: var(--diff-added-text);
+	text-decoration: none;
+	border-radius: 2px;
+	padding: 0 2px;
+}
+
+/* A full-size image must fit the drawer. */
+.plume-diff-row img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* Plain lines naming what a paragraph's words do not show: links, images, formatting. */
+.plume-diff-row .plume-diff-notes,
+.plume-diff-row .plume-diff-notes li {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.plume-diff-row .plume-diff-notes {
+	color: var(--color-text-secondary, #50575e);
+	font-size: var(--text-sm, 12px);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+/* Comment count badge: floats at the row's top-right. */
+.plume-diff-badge {
+	position: absolute;
+	top: 0;
+	right: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	background: var(--color-warning);
+	color: #fff;
+	font-size: 10px;
+	padding: 2px 5px;
+	border-radius: 10px;
+	line-height: 1;
+}
+
+/* Floating "Add comment" tooltip */
+.plume-add-comment-tooltip {
+	position: absolute;
+	transform: translateX( -50% );
+	background: var(--color-text-primary);
+	color: #fff;
+	font-size: 12px;
+	padding: 4px 10px;
+	border-radius: var(--radius-sm);
+	border: none;
+	cursor: pointer;
+	white-space: nowrap;
+	z-index: 10;
+}
+
+.plume-add-comment-tooltip:hover {
+	opacity: 0.9;
+}
+
+/* Comment thread */
+.plume-comment-thread {
+	border-left: 3px solid var(--diff-annotated-border);
+	background: color-mix( in srgb, var(--color-warning) 5%, var(--color-bg) );
+	border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.plume-comment-thread__toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	padding: var(--space-2) var(--space-3);
+	background: color-mix( in srgb, var(--color-warning) 10%, transparent );
+	border: none;
+	border-radius: 0;
+	cursor: pointer;
+	font-size: 12px;
+	color: var(--color-warning);
+	text-align: left;
+}
+
+.plume-comment-thread__toggle:hover {
+	background: color-mix( in srgb, var(--color-warning) 15%, transparent );
+}
+
+.plume-comment-thread__body {
+	max-height: 0;
+	overflow: hidden;
+	transition: max-height 180ms ease-out;
+}
+
+.plume-comment-thread__body--open {
+	max-height: 4000px;
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+
+	.plume-comment-thread__body {
+		transition: none;
+	}
+}
+
+/* Comment items */
+.plume-comment-item {
+	padding: var(--space-2) var(--space-3);
+	border-bottom: 1px solid color-mix( in srgb, var(--color-warning) 20%, transparent );
+}
+
+.plume-comment-item:last-child {
+	border-bottom: none;
+}
+
+/* Cancel-comment control anchored to the top-right of the input row. */
+.plume-comment-item--input {
+	position: relative;
+}
+
+.plume-comment-item__close {
+	position: absolute;
+	top: var(--space-1);
+	right: var(--space-1);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	z-index: 1;
+}
+
+.plume-comment-item__close:hover {
+	background: color-mix( in srgb, var(--color-warning) 15%, transparent );
+	color: var(--color-text-primary);
+}
+
+.plume-comment-item__anchor {
+	display: inline-block;
+	font-size: 11px;
+	background: color-mix( in srgb, var(--color-warning) 15%, transparent );
+	border: 1px solid var(--color-warning);
+	color: var(--color-text-secondary);
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	margin-bottom: var(--space-1);
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plume-comment-item__text {
+	font-size: 13px;
+	color: var(--color-text-primary);
+	margin: 0 0 var(--space-1);
+	line-height: 1.5;
+}
+
+.plume-comment-item__textarea {
+	width: 100%;
+	box-sizing: border-box;
+	border: 1px solid var(--color-warning);
+	border-radius: var(--radius-sm);
+	padding: var(--space-2);
+	font-size: 13px;
+	font-family: inherit;
+	color: var(--color-text-primary);
+	background: var(--color-bg);
+	resize: vertical;
+	line-height: 1.5;
+}
+
+.plume-comment-item__textarea:focus {
+	outline: none;
+	box-shadow: 0 0 0 2px color-mix( in srgb, var(--color-warning) 25%, transparent );
+}
+
+.plume-comment-item__actions {
+	display: flex;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+}
+
+/* "Back to plan" link row in diff states */
+
+/* Collapsible "Summary of changes": sits at the top of the diff scroll body
+   so it scrolls with the diff rather than pinning above it. */
+.plume-review-drawer__summary {
+	background: var(--diff-revised-bg);
+	border: 1px solid var(--diff-revised-border);
+	border-radius: var(--radius-sm);
+	margin-bottom: var(--space-3);
+	overflow: hidden;
+}
+
+.plume-review-drawer__summary-header {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	cursor: pointer;
+	user-select: none;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--wp-admin-theme-color, #3858e9);
+}
+
+/* What applying changes besides the text: status, title and extra fields. One
+   column on a phone, with current and new side by side from 783px. */
+.plume-plan-changes {
+	margin-bottom: var(--space-3);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.plume-plan-changes__heading {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.plume-plan-changes__list {
+	margin: 0;
+}
+
+.plume-plan-changes__row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-1);
+	padding: var(--space-2) 0;
+	border-top: 1px solid var(--color-border);
+}
+
+.plume-plan-changes__label {
+	font-weight: 600;
+}
+
+.plume-plan-changes__current,
+.plume-plan-changes__new {
+	margin: 0;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid;
+	border-radius: var(--radius-sm);
+}
+
+.plume-plan-changes__current {
+	background: var(--diff-removed-bg);
+	border-color: var(--diff-removed-border);
+}
+
+.plume-plan-changes__new {
+	background: var(--diff-added-bg);
+	border-color: var(--diff-added-border);
+}
+
+.plume-plan-changes__current span,
+.plume-plan-changes__new span {
+	display: block;
+	font-weight: 600;
+}
+
+.plume-plan-changes__current span {
+	color: var(--diff-removed-text);
+}
+
+.plume-plan-changes__new span {
+	color: var(--diff-added-text);
+}
+
+.plume-plan-changes__note {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-sm);
+}
+
+.plume-plan-changes__note--warning {
+	padding: var(--space-1) var(--space-2);
+	border-left: 3px solid var(--color-warning);
+	background: var(--diff-annotated-bg);
+	font-weight: 600;
+}
+
+.plume-plan-changes__label + .plume-plan-changes__new {
+	grid-column: 1 / -1;
+}
+
+@media (min-width: 783px) {
+
+	.plume-plan-changes__row {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	.plume-plan-changes__label,
+	.plume-plan-changes__note {
+		grid-column: 1 / -1;
+	}
+}
+
+/* Plan summary: Markdown content of the AI's proposed changes */
+.plume-plan-summary {
+	font-size: var(--text-sm);
+	line-height: 1.7;
+	color: var(--color-text-primary);
+	padding: 0 var(--space-3) var(--space-3);
+}
+
+.plume-plan-summary > * + * {
+	margin-top: var(--space-3);
+}
+
+.plume-plan-summary > *:first-child {
+	margin-top: 0;
+}
+
+.plume-plan-summary ul,
+.plume-plan-summary ol {
+	padding-left: var(--space-5);
+}
+
+/* Next steps under a reply that changed a post: one group per post, stacked.
+   Inside each group, next-steps.css stacks the links on phones (44px targets)
+   and lays them out in a row from 783px. */
+.plume-bubble__next-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-top: var(--space-2);
+	padding: 0 var(--space-4);
+}

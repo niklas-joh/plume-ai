@@ -2055,6 +2055,13 @@ body:has(.plume-screen--app) #wpfooter {
 	text-decoration: line-through;
 }
 
+/* A line through a paragraph does not show on an image. */
+.plume-diff-block__removed img {
+	opacity: 0.45;
+	outline: 2px dashed var(--diff-removed-text);
+	outline-offset: -2px;
+}
+
 /* A wholly added paragraph: green. */
 .plume-diff-added {
 	color: var(--diff-added-text);
@@ -2075,6 +2082,27 @@ body:has(.plume-screen--app) #wpfooter {
 	text-decoration: none;
 	border-radius: 2px;
 	padding: 0 2px;
+}
+
+/* A full-size image must fit the drawer. */
+.plume-diff-row img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* Plain lines naming what a paragraph's words do not show: links, images, formatting. */
+.plume-diff-row .plume-diff-notes,
+.plume-diff-row .plume-diff-notes li {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.plume-diff-row .plume-diff-notes {
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
 
 /* Comment count badge — floats at the row's top-right. */

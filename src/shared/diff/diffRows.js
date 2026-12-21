@@ -11,6 +11,7 @@ export const ROW_KINDS = {
 	UNCHANGED: 'unchanged',
 	REMOVED: 'removed',
 	ADDED: 'added',
+	MARKUP: 'markup',
 };
 
 /**
@@ -20,12 +21,16 @@ export const ROW_KINDS = {
  * Change is conveyed only by the red (removed) / green (added) markers, not by
  * any per-block background or border.
  *
+ * A markup row is a block whose words are unchanged but whose links, images or
+ * formatting are not: it shows the new version. `details` lists what the words
+ * do not show, and is set only when there is something to list.
+ *
  * Inline rows also keep both sides (`before`/`after`) so consumers without
  * comments (InlineDiff) can give screen readers a plain before/after text,
  * since most screen readers do not announce `<del>`/`<ins>`.
  *
  * @param {Array} blocks computeDiff output.
- * @return {Array<{id: string, kind: 'unchanged'|'removed'|'added'|'inline', html: string, before?: string, after?: string}>} Rows in display order.
+ * @return {Array<{id: string, kind: 'unchanged'|'removed'|'added'|'inline'|'markup', html: string, before?: string, after?: string, details?: Array<Object>}>} Rows in display order.
  */
 export function toDiffRows( blocks ) {
 	const rows = [];
@@ -37,6 +42,16 @@ export function toDiffRows( blocks ) {
 				html: para,
 			} );
 		} );
+		const notes = block.details?.length ? { details: block.details } : {};
+		if ( block.sameText ) {
+			rows.push( {
+				id: block.id,
+				kind: ROW_KINDS.MARKUP,
+				html: block.addedText,
+				...notes,
+			} );
+			return;
+		}
 		if ( block.inlineHtml ) {
 			rows.push( {
 				id: block.id,
@@ -44,6 +59,7 @@ export function toDiffRows( blocks ) {
 				html: block.inlineHtml,
 				before: block.removedText,
 				after: block.addedText,
+				...notes,
 			} );
 			return;
 		}
@@ -52,6 +68,8 @@ export function toDiffRows( blocks ) {
 				id: `${ block.id }-r`,
 				kind: ROW_KINDS.REMOVED,
 				html: block.removedText,
+				// With a replacement the notes go on the added row instead.
+				...( block.addedText ? {} : notes ),
 			} );
 		}
 		if ( block.addedText ) {
@@ -59,6 +77,7 @@ export function toDiffRows( blocks ) {
 				id: block.id,
 				kind: ROW_KINDS.ADDED,
 				html: block.addedText,
+				...notes,
 			} );
 		}
 	} );

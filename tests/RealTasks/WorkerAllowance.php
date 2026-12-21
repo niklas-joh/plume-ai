@@ -52,6 +52,13 @@ final class WorkerAllowance {
 	public ?float $used_before = null;
 
 	/**
+	 * The Worker's config answer, once read.
+	 *
+	 * @var array<string,mixed>|null
+	 */
+	private ?array $config = null;
+
+	/**
 	 * Whether the counter was set aside and still has to be restored.
 	 *
 	 * @since NEXT_VERSION
@@ -130,19 +137,46 @@ final class WorkerAllowance {
 	 * @return int|null
 	 */
 	public function limit(): ?int {
-		$response = wp_remote_get(
+		$limit = $this->config()['credit_limit'] ?? null;
+		return is_numeric( $limit ) ? (int) $limit : null;
+	}
+
+	/**
+	 * The plan the Worker holds for the token (free or pro_managed), or null when it cannot be read.
+	 *
+	 * The plugin only accepts the Worker's catalogue (models, streaming) when its own plan matches
+	 * this one, so the run puts the site on the same plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string|null
+	 */
+	public function tier(): ?string {
+		$tier = $this->config()['tier'] ?? null;
+		return is_string( $tier ) && in_array( $tier, [ 'free', 'pro_managed' ], true ) ? $tier : null;
+	}
+
+	/**
+	 * The Worker's `/v1/config` answer for the token, read once.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string,mixed>
+	 */
+	private function config(): array {
+		if ( null !== $this->config ) {
+			return $this->config;
+		}
+		$response     = wp_remote_get(
 			$this->base_url . '/v1/config',
 			[
 				'headers' => [ 'Authorization' => 'Bearer ' . $this->token ],
 				'timeout' => 20,
 			]
 		);
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-			return null;
-		}
-		$body  = json_decode( (string) wp_remote_retrieve_body( $response ), true );
-		$limit = $body['credit_limit'] ?? null;
-		return is_numeric( $limit ) ? (int) $limit : null;
+		$body         = ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) )
+			? null
+			: json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		$this->config = is_array( $body ) ? $body : [];
+		return $this->config;
 	}
 
 	/**

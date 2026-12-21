@@ -96,6 +96,13 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private static ?int $limit = null;
 
 	/**
+	 * The plan the Worker holds for the test site's token.
+	 *
+	 * @var string
+	 */
+	private static string $tier = 'free';
+
+	/**
 	 * One record per task, in run order (no model text).
 	 *
 	 * @var array<string, array<string,mixed>>
@@ -117,13 +124,15 @@ class RealTasksTest extends RealIntegrationTestCase {
 		self::$allowance = new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
 		$used            = self::$allowance->used();
 		self::$limit     = self::$allowance->limit();
+		self::$tier      = self::$allowance->tier() ?? 'free';
 		$not_set_aside   = self::$allowance->set_aside();
 
 		register_shutdown_function( [ self::class, 'restore_allowance' ] );
 
 		self::say(
 			sprintf(
-				'allowance at start %s of %s | %s | estimate %d to %d credits for %d turns',
+				'plan %s | allowance at start %s of %s | %s | estimate %d to %d credits for %d turns',
+				self::$tier,
 				null === $used ? 'unknown' : (string) (int) ceil( $used ),
 				null === self::$limit ? 'unknown' : (string) self::$limit,
 				'' === $not_set_aside
@@ -137,7 +146,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * Point the site at the Worker with the test site's token, on the free plan, for each task.
+	 * Point the site at the Worker with the test site's token, on the Worker's plan for it, for each task.
 	 *
 	 * The base class writes a dummy token in every setUp, so the real one is set again here.
 	 *
@@ -152,6 +161,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 		update_option( 'blogdescription', 'Hand-thrown stoneware in Ghent' );
 		update_option( 'plume_enable_write_tools', true );
 		$this->activate_free_tier( self::$editor_user_id );
+		// The plugin ignores the Worker's catalogue (and so streaming) unless its plan matches the
+		// Worker's plan for the token. The test site holds no tier sync secret, so no signature is needed.
+		update_option( TierManager::SITE_OPTION, self::$tier, false );
 		wp_set_current_user( self::$editor_user_id );
 
 		// The base class's dummy token may already have cached a failed Worker config (streaming

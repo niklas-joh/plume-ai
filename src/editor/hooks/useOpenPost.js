@@ -11,13 +11,15 @@ import executePlan from '../../admin/components/Chat/executePlan';
 import { CHAT_ACTIONS } from '../../admin/components/Chat/chatPostActions';
 import { leaveFor } from '../navigation';
 
-// Two names, so that unlocking after a refused approval cannot release the
-// lock for an update that already happened.
+// Each approval locks under its own name (this prefix and a number), so that
+// unlocking after a refused one cannot release the lock of another, or of an
+// update that already happened.
 const APPLY_LOCK = 'plume-apply';
 const STALE_LOCK = 'plume-stale';
 
 // For the life of the page: no component state could be trusted to remember it.
 let outcomeUnknown = false;
+let requests = 0;
 
 const unsavedMessage = () =>
 	__(
@@ -31,7 +33,7 @@ const unknownMessage = () =>
 	);
 const staleMessage = () =>
 	__(
-		'Plume updated this post. Reload before you save, or your next save will undo the update. Copy anything you have not saved first.',
+		'Plume updated this post. Reload before you save or preview, or your next save will undo the update. Copy anything you have not saved first.',
 		'plume'
 	);
 
@@ -120,14 +122,16 @@ async function execute( plan, data = {} ) {
 		body.status = 'draft';
 	}
 
-	lock( APPLY_LOCK );
+	requests++;
+	const lockName = `${ APPLY_LOCK }-${ requests }`;
+	lock( lockName );
 	let response;
 	try {
 		response = await executePlan( plan, body );
 	} catch ( error ) {
 		const status = error?.data?.status;
 		if ( status >= 400 && status < 500 ) {
-			unlock( APPLY_LOCK );
+			unlock( lockName );
 			throw error;
 		}
 		outcomeUnknown = true;
@@ -139,7 +143,11 @@ async function execute( plan, data = {} ) {
 	showNotice( APPLY_LOCK, staleMessage(), [
 		reloadAction( response?.edit_url ),
 	] );
-	leaveFor( response?.edit_url );
+	// A reload would drop unsaved input in classic meta boxes without asking, so
+	// with those on screen the person presses Reload when they are ready.
+	if ( ! select( 'core/edit-post' )?.hasMetaBoxes?.() ) {
+		leaveFor( response?.edit_url );
+	}
 	return response;
 }
 

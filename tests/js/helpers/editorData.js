@@ -20,6 +20,7 @@ function reset() {
 		dirty: false,
 		saving: false,
 		saveable: false,
+		metaBoxes: false,
 		savingLocks: new Set(),
 		autosavingLocks: new Set(),
 		notices: new Map(),
@@ -72,6 +73,12 @@ const stores = {
 				state.log.push( `unlockAutosaving:${ name }` );
 			},
 		},
+	},
+	'core/edit-post': {
+		selectors: {
+			hasMetaBoxes: () => state.metaBoxes,
+		},
+		actions: {},
 	},
 	'core/notices': {
 		selectors: {},

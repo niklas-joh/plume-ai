@@ -23,7 +23,7 @@ import DiffView from './DiffView';
 import DraftView from './DraftView';
 import PlanChanges from './PlanChanges';
 import usePlanPreview from './usePlanPreview';
-import { buildRevisionMessage } from './revisionMessage';
+import { buildRevisionMessage, ownDraftLabel } from './revisionMessage';
 import executePlan from './executePlan';
 import MarkdownContent from '../../../shared/MarkdownContent';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
@@ -336,7 +336,9 @@ export default function ReviewDrawer( {
 			comments.some( ( c ) => c.saved ) ||
 			unsavedBlockIds.size > 0 ||
 			generalNote.trim().length > 0 ||
-			draftEdited;
+			draftEdited ||
+			!! scheduledFor ||
+			draftStatus !== ( currentPlan.post_status || 'draft' );
 		if (
 			hasWork &&
 			// eslint-disable-next-line no-alert
@@ -423,10 +425,7 @@ export default function ReviewDrawer( {
 		let message = buildRevisionMessage( savedComments, generalNote );
 		if ( isCreate && draftEdited ) {
 			// The assistant has not seen the person's own edits, so send them.
-			message += `\n\n${ __(
-				'My current version of the post, with my own edits:',
-				'plume'
-			) }\n\n# ${ draftTitle }\n\n${ draftContent }`;
+			message += `\n\n${ ownDraftLabel() }\n\n# ${ draftTitle }\n\n${ draftContent }`;
 		}
 
 		try {

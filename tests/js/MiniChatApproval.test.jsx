@@ -303,7 +303,9 @@ describe( 'approving a change from the editor chat', () => {
 		await click( button( 'Apply update' ) );
 
 		expect( requests( 'POST', '/execute' ) ).toHaveLength( 1 );
-		expect( [ ...editor.state.savingLocks ] ).toEqual( [ 'plume-apply' ] );
+		expect( [ ...editor.state.savingLocks ] ).toEqual( [
+			expect.stringMatching( /^plume-apply-\d+$/ ),
+		] );
 		expect( leaveFor.mock.calls ).toEqual( [ [ 'https://e.test' ] ] );
 		expect( modal() ).toBeNull();
 		expect( container.textContent ).not.toContain( 'ready to review' );
@@ -360,7 +362,9 @@ describe( 'approving a change from the editor chat', () => {
 
 		await click( button( 'Apply SEO details' ) );
 
-		expect( [ ...editor.state.savingLocks ] ).toEqual( [ 'plume-apply' ] );
+		expect( [ ...editor.state.savingLocks ] ).toEqual( [
+			expect.stringMatching( /^plume-apply-\d+$/ ),
+		] );
 		expect( leaveFor ).toHaveBeenCalledTimes( 1 );
 		expect( requests( 'POST', '/execute' )[ 0 ][ 0 ].data ).toEqual(
 			expect.objectContaining( { meta_title: 'Widgets guide' } )
@@ -472,19 +476,17 @@ describe( 'approving a change from the editor chat', () => {
 			id: 'ddd444',
 			changes: 'Even shorter.',
 		};
-		let waiting = updatePlan;
 		apiFetch.mockImplementation( ( { path, method } ) => {
 			if ( path.includes( '?post_id=' ) ) {
 				return Promise.resolve( [ { id: 9 } ] );
 			}
 			if ( path.endsWith( '/pending-plan' ) ) {
-				return Promise.resolve( { pending_plan: waiting } );
+				return Promise.resolve( { pending_plan: updatePlan } );
 			}
 			if ( path.endsWith( '/preview' ) ) {
 				return Promise.resolve( preview );
 			}
 			if ( method === 'POST' && path.endsWith( '/messages' ) ) {
-				waiting = revised;
 				return Promise.resolve( {
 					content: 'Revised.',
 					pending_plan: revised,
@@ -541,6 +543,69 @@ describe( 'approving a change from the editor chat', () => {
 		expect( bubble.textContent ).not.toContain( 'Please revise' );
 	} );
 
+	it( 'keeps every paragraph of a stored revision request', async () => {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.includes( '?post_id=' ) ) {
+				return Promise.resolve( [ { id: 9 } ] );
+			}
+			if ( path.endsWith( '/pending-plan' ) ) {
+				return Promise.resolve( { pending_plan: null } );
+			}
+			return Promise.resolve( [
+				{
+					role: 'user',
+					content:
+						'Please revise your proposed changes.\n\nOverall: Shorter\n\nAnd warmer.',
+				},
+			] );
+		} );
+
+		await mount();
+
+		const bubble = container.querySelector(
+			'.plume-editor-mini-chat__bubble--user'
+		);
+		expect( bubble.textContent ).toContain( 'And warmer.' );
+	} );
+
+	it.each( [
+		[ 'an update', updatePlan ],
+		[ 'SEO details', seoPlan ],
+	] )( 'says when %s is for another post', async ( label, plan ) => {
+		await mountWaiting( { ...plan, post_id: 99 } );
+
+		expect( container.textContent ).toContain(
+			'This change is for another post (ID 99)'
+		);
+	} );
+
+	it( 'says nothing of the kind for the open post', async () => {
+		await mountWaiting( updatePlan );
+
+		expect( container.textContent ).not.toContain( 'another post' );
+	} );
+
+	it( 'asks before closing a review with a changed status', async () => {
+		const confirm = jest
+			.spyOn( window, 'confirm' )
+			.mockReturnValue( false );
+		await mountWaiting( createPlan );
+		await click( button( 'Review' ) );
+		const status = modal().querySelector( '#plume-draft-status' );
+		await act( async () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLSelectElement.prototype,
+				'value'
+			).set.call( status, 'pending' );
+			status.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+
+		await escape( modal() );
+
+		expect( confirm ).toHaveBeenCalled();
+		expect( modal() ).not.toBeNull();
+	} );
+
 	// Last: an unconfirmed change holds for the rest of the page's life.
 	it( 'does not send a second time after an unconfirmed change', async () => {
 		await mountWaiting( updatePlan, {
@@ -552,7 +617,9 @@ describe( 'approving a change from the editor chat', () => {
 		await click( button( 'Apply update' ) );
 
 		expect( requests( 'POST', '/execute' ) ).toHaveLength( 1 );
-		expect( [ ...editor.state.savingLocks ] ).toEqual( [ 'plume-apply' ] );
+		expect( [ ...editor.state.savingLocks ] ).toEqual( [
+			expect.stringMatching( /^plume-apply-\d+$/ ),
+		] );
 		expect( modal().textContent ).toContain(
 			'We could not confirm the change. Reload before you save or preview.'
 		);

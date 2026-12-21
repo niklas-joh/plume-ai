@@ -48,6 +48,7 @@ const SKIPPED_REASONS = {
  * @param {Function} [props.execute]               Applies the plan, `( plan, data )`; resolves with the server's answer.
  * @param {string}   [props.surface]               Screen reported with a next-step click.
  * @param {?string}  [props.blockedReason]         Why the plan cannot be applied yet. Turns the apply buttons off and is shown.
+ * @param {?string}  [props.note]                  Extra line shown under the post title.
  * @return {ReactElement}
  *
  * @example
@@ -59,6 +60,7 @@ export default function SeoPlanCard( {
 	execute = executePlan,
 	surface = SURFACE_ADMIN_CHAT,
 	blockedReason = null,
+	note = null,
 } ) {
 	const [ values, setValues ] = useState( () =>
 		Object.fromEntries(
@@ -169,6 +171,7 @@ export default function SeoPlanCard( {
 						{ plan.post_title }
 					</p>
 				) }
+				{ note && <p className="plume-plan-card__note">{ note }</p> }
 				{ FIELDS.map( ( { key, label, rows } ) => (
 					<label
 						key={ key }

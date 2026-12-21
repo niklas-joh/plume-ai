@@ -19,6 +19,9 @@ const changed = {
 	],
 };
 
+// Each approval locks under its own numbered name.
+const applyLock = expect.stringMatching( /^plume-apply-\d+$/ );
+
 describe( 'useOpenPost', () => {
 	let editor;
 	let apiFetch;
@@ -56,13 +59,13 @@ describe( 'useOpenPost', () => {
 
 		await guard.execute( updatePlan, {} );
 
-		expect( atRequest ).toEqual( [ [ 'plume-apply' ], [ 'plume-apply' ] ] );
+		expect( atRequest ).toEqual( [ [ applyLock ], [ applyLock ] ] );
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/plume/v1/plans/p1/execute',
 			method: 'POST',
 		} );
 		expect( leaveFor.mock.calls ).toEqual( [ [ 'https://e.test/12' ] ] );
-		expect( locks() ).toEqual( [ [ 'plume-apply' ], [ 'plume-apply' ] ] );
+		expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
 		// Shown if the person chooses to stay on the page.
 		press( 'plume-apply', 'Reload' );
 		expect( leaveFor ).toHaveBeenLastCalledWith( 'https://e.test/12' );
@@ -112,6 +115,36 @@ describe( 'useOpenPost', () => {
 		expect( leaveFor ).not.toHaveBeenCalled();
 	} );
 
+	it( 'keeps the lock of one approval when another is refused', async () => {
+		let finish;
+		apiFetch.mockImplementationOnce(
+			() => new Promise( ( resolve ) => ( finish = resolve ) )
+		);
+		apiFetch.mockRejectedValueOnce( { data: { status: 409 } } );
+
+		const first = guard.execute( updatePlan, {} );
+		const held = [ ...editor.state.savingLocks ];
+		await expect( guard.execute( updatePlan, {} ) ).rejects.toBeTruthy();
+
+		expect( [ ...editor.state.savingLocks ] ).toEqual( held );
+		expect( [ ...editor.state.autosavingLocks ] ).toEqual( held );
+		finish( {} );
+		await first;
+		expect( [ ...editor.state.savingLocks ] ).toEqual( held );
+	} );
+
+	it( 'leaves the reload to the person when there are meta boxes', async () => {
+		editor.setState( { metaBoxes: true } );
+		apiFetch.mockResolvedValue( { edit_url: 'https://e.test/12' } );
+
+		await guard.execute( updatePlan, {} );
+
+		expect( leaveFor ).not.toHaveBeenCalled();
+		expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
+		press( 'plume-apply', 'Reload' );
+		expect( leaveFor ).toHaveBeenCalledWith( 'https://e.test/12' );
+	} );
+
 	it.each( [
 		[ 'a network error', { code: 'fetch_error' } ],
 		[ 'a server error', { data: { status: 500 } } ],
@@ -132,10 +165,7 @@ describe( 'useOpenPost', () => {
 			).rejects.toThrow( 'We could not confirm the change.' );
 
 			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-			expect( locks() ).toEqual( [
-				[ 'plume-apply' ],
-				[ 'plume-apply' ],
-			] );
+			expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
 			expect( notice( 'plume-apply' ).isDismissible ).toBe( false );
 			press( 'plume-apply', 'Reload' );
 			expect( leaveFor ).toHaveBeenCalledWith( undefined );
@@ -228,7 +258,7 @@ describe( 'useOpenPost', () => {
 			press( 'plume-stale', 'Keep my version' );
 
 			expect( [ ...editor.state.savingLocks ].sort() ).toEqual( [
-				'plume-apply',
+				applyLock,
 				'plume-stale',
 			] );
 		} );

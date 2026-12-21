@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, Fragment } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import { Send, Loader2 } from 'lucide-react';
 import apiFetch from '@wordpress/api-fetch';
@@ -11,7 +11,10 @@ import {
 import ReviewDrawer from '../../admin/components/Chat/ReviewDrawer';
 import SeoPlanCard from '../../admin/components/Chat/SeoPlanCard';
 import ChatNextSteps from '../../admin/components/Chat/ChatNextSteps';
-import { parseRevisionMessage } from '../../admin/components/Chat/revisionMessage';
+import {
+	parseRevisionMessage,
+	ownDraftLabel,
+} from '../../admin/components/Chat/revisionMessage';
 import useOpenPost, {
 	execute,
 	noteReply,
@@ -71,7 +74,7 @@ function fetchPendingPlan( conversationId ) {
 function renderRevision( { comments, note } ) {
 	const asked = [ ...comments.map( ( c ) => c.text ), note ]
 		.filter( Boolean )
-		.map( ( text ) => text.split( '\n\n' )[ 0 ] );
+		.map( ( text ) => text.split( `\n\n${ ownDraftLabel() }` )[ 0 ] );
 	return (
 		<>
 			<strong>{ __( 'Revision requested', 'plume' ) }</strong>
@@ -269,17 +272,11 @@ export default function MiniChat( { postId } ) {
 	}
 
 	async function refreshThread() {
-		const [ rows, pending ] = await Promise.all( [
-			apiFetch( {
-				path: `/plume/v1/conversations/${ convId }/messages`,
-			} ).catch( () => null ),
-			fetchPendingPlan( convId ),
-		] );
+		const rows = await apiFetch( {
+			path: `/plume/v1/conversations/${ convId }/messages`,
+		} ).catch( () => null );
 		if ( rows ) {
 			setMessages( toThread( rows ) );
-		}
-		if ( pending ) {
-			setPlan( pending );
 		}
 	}
 
@@ -316,6 +313,18 @@ export default function MiniChat( { postId } ) {
 	}
 
 	function handleRevisionReply( res ) {
+		// Taken from the reply at once, so the card never holds the plan the
+		// review is about to dismiss. The review refuses another kind of plan.
+		const next = res.pending_plan;
+		if ( next ) {
+			setPlan( ( prev ) =>
+				prev &&
+				( next.plan_type ?? 'create' ) ===
+					( prev.plan_type ?? 'create' )
+					? next
+					: prev
+			);
+		}
 		noteReply( res );
 		updateCreditStatus( res );
 	}
@@ -325,6 +334,18 @@ export default function MiniChat( { postId } ) {
 			? __( 'An update is ready to review', 'plume' )
 			: __( 'A new post is ready to review', 'plume' );
 	const isPostPlan = !! plan && plan.plan_type !== 'seo';
+	// In a post's own sidebar a change reads as a change to that post.
+	const otherPostNote =
+		plan?.post_id && ! isOpenPost( plan.post_id )
+			? sprintf(
+					/* translators: %d: post ID. */
+					__(
+						'This change is for another post (ID %d), not the one you are editing.',
+						'plume'
+					),
+					plan.post_id
+				)
+			: null;
 
 	function renderPlan() {
 		if ( ! plan ) {
@@ -339,6 +360,7 @@ export default function MiniChat( { postId } ) {
 					execute={ applySeoPlan }
 					surface={ SURFACE_EDITOR_CHAT }
 					blockedReason={ blockedReason }
+					note={ otherPostNote }
 				/>
 			);
 		}
@@ -346,6 +368,11 @@ export default function MiniChat( { postId } ) {
 			<div className="plume-plan-card">
 				<div className="plume-plan-card__body">
 					<p className="plume-plan-card__title">{ planTitle }</p>
+					{ otherPostNote && (
+						<p className="plume-plan-card__note">
+							{ otherPostNote }
+						</p>
+					) }
 					{ blockedReason && (
 						<p
 							id="plume-plan-blocked"

@@ -7,7 +7,7 @@
 >
     <testsuites>
         <testsuite name="RealIntegration">
-            <directory>tests/RealIntegration</directory>
+            <directory>tests/RealTasks</directory>
         </testsuite>
     </testsuites>
     <source>

@@ -370,6 +370,7 @@ class ChatRestControllerStreamTest extends TestCase {
 
 	// ── Words around tool calls ───────────────────────────────────────────────
 
+	/** Words streamed beside a non-display tool are reset when the loop moves to the next call. */
 	public function test_words_beside_a_read_tool_are_reset_and_the_loop_continues(): void {
 		$events = array_merge( $this->text_events( 'Let me look.' ), $this->tool_events( 'get_post_content', [ 'post_id' => 4 ] ) );
 
@@ -389,6 +390,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertCount( 1, array_keys( $this->observer->names(), 'on_text_reset', true ) );
 	}
 
+	/** Words streamed before a plan tool call are reset so only the analysis text is emitted. */
 	public function test_words_before_a_plan_are_reset_before_its_analysis(): void {
 		$args   = [ 'analysis' => 'A new post about tea.', 'title' => 'Tea', 'content' => 'Body.' ];
 		$events = array_merge( $this->text_events( 'Sure, one moment.' ), $this->tool_events( 'plan_post', $args ) );
@@ -407,6 +409,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 'A new post about tea.', $this->saved[1][2] );
 	}
 
+	/** Stopping mid-analysis preserves only the partial analysis text with no preceding words. */
 	public function test_stop_during_an_analysis_keeps_the_partial_analysis_alone(): void {
 		$args   = [ 'analysis' => 'A new post about tea and its many kinds.', 'title' => 'Tea', 'content' => 'Body.' ];
 		$before = $this->text_events( 'Sure.' );

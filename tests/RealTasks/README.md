@@ -45,7 +45,7 @@ The outcome of each turn is one of:
 - `answer`: a plain answer.
 - `error`: the turn failed.
 
-A failure gives one reason code: `no_drawer`, `asked_first`, `wrong_type` (a new post instead of an update, or the other way), `wrong_target`, `wrong_post_type`, `too_short`, `too_long`, `missing_fact`, `lost_fact` (a fact the original held is gone), `not_fixed`, `invented_fact`, `claimed_action`, `unexpected_drawer`, `wrong_language`, `bad_status`, `site_changed`, or `error:<code>`.
+A failure gives one reason code: `no_drawer`, `no_seo` (no SEO title and description written or proposed), `asked_first`, `wrong_type` (a new post instead of an update, or the other way), `wrong_target`, `wrong_post_type`, `too_short`, `too_long`, `missing_fact`, `lost_fact` (a fact the original held is gone), `not_fixed`, `invented_fact`, `claimed_action`, `unexpected_drawer`, `wrong_language`, `bad_status`, `site_changed`, or `error:<code>`.
 
 The summary line gives the pass count overall and per category, how many write turns arrived as plain words (rescued and not), how many asked first, the credits and the minutes. A run that had to stop early says `partial` and does not count towards an exit test. The exit test pools three complete runs.
 

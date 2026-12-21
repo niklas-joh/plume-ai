@@ -74,6 +74,13 @@ final class SiteBrief {
 	private const PAGE_TITLE_MAX = 50;
 
 	/**
+	 * WordPress sentinel for a zero date stored in the database.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const WP_ZERO_DATE = '0000-00-00';
+
+	/**
 	 * Longest brief. Whole lines are dropped from the end to stay under it, never cut mid line.
 	 *
 	 * @since NEXT_VERSION
@@ -293,8 +300,9 @@ final class SiteBrief {
 			$title = self::clean( (string) $post->post_title, self::TITLE_MAX );
 			if ( '' !== $title ) {
 				// IDs do not follow dates on imported or back dated posts, so the date is stated.
-				$date    = self::date_of( $post );
-				$found[] = '"' . $title . '" (ID ' . (int) $post->ID . ( '' !== $date ? ', ' . $date : '' ) . ')';
+				$date        = self::date_of( $post );
+				$date_suffix = '' !== $date ? ', ' . $date : '';
+				$found[]     = '"' . $title . '" (ID ' . (int) $post->ID . $date_suffix . ')';
 			}
 		}
 		return $found;
@@ -311,7 +319,7 @@ final class SiteBrief {
 	 */
 	private static function date_of( \WP_Post $post ): string {
 		$date = substr( (string) $post->post_date, 0, 10 );
-		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && '0000-00-00' !== $date ? $date : '';
+		return 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) && self::WP_ZERO_DATE !== $date ? $date : '';
 	}
 
 	/**

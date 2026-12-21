@@ -40,6 +40,20 @@ class SeoModule {
 	use BuildsRestErrorResponse;
 
 	/**
+	 * Longest SEO title, in characters, that search results show in full.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const META_TITLE_MAX = 60;
+
+	/**
+	 * Longest description, in characters, that search results show in full.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const DESCRIPTION_MAX = 160;
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -237,6 +251,7 @@ class SeoModule {
 	 *                     and tokens_used covers both calls when the image provider was asked.
 	 * @since 2.5.0 All four values are written in the resolved content language
 	 *                     (see ContentLanguage), on every path rather than the alt text alone.
+	 * @since NEXT_VERSION meta_title and og_description are cut to the search result limits.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
@@ -347,8 +362,8 @@ class SeoModule {
 		}
 
 		return [
-			'meta_title'         => \sanitize_text_field( $data['meta_title'] ?? '' ),
-			'og_description'     => \sanitize_text_field( $data['og_description'] ?? '' ),
+			'meta_title'         => self::fit_length( \sanitize_text_field( $data['meta_title'] ?? '' ), self::META_TITLE_MAX ),
+			'og_description'     => self::fit_length( \sanitize_text_field( $data['og_description'] ?? '' ), self::DESCRIPTION_MAX ),
 			'excerpt'            => \sanitize_textarea_field( $data['excerpt'] ?? '' ),
 			'alt_text'           => \sanitize_text_field( $alt_text ),
 			'alt_text_source'    => $alt_text_source,
@@ -372,8 +387,8 @@ class SeoModule {
 	 */
 	private static function seo_prompt( string $title, string $excerpt, string $content, string $alt_line, string $language_sentence = '' ): string {
 		return "You are an SEO specialist. Analyse this blog post and return a JSON object with exactly these four keys:\n"
-			. "- \"meta_title\": SEO title, maximum 60 characters, compelling and keyword-rich\n"
-			. "- \"og_description\": Open Graph description, maximum 160 characters, engaging summary\n"
+			. '- "meta_title": SEO title, maximum ' . self::META_TITLE_MAX . " characters, compelling and keyword-rich\n"
+			. '- "og_description": Open Graph description, maximum ' . self::DESCRIPTION_MAX . " characters, engaging summary\n"
 			. "- \"excerpt\": 1-3 sentence post summary for internal WordPress excerpt field\n"
 			. "- \"alt_text\": {$alt_line}\n"
 			. ( '' !== $language_sentence ? $language_sentence . "\n" : '' )
@@ -550,6 +565,48 @@ class SeoModule {
 		} catch ( \Throwable $e ) {
 			return null;
 		}
+	}
+
+	/**
+	 * Cut text to a character limit at the most natural point, without an ellipsis.
+	 *
+	 * In order of preference: the last sentence end, the last word boundary, a hard
+	 * cut. The first two are used only when they keep at least half of the limit.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Sanitised text.
+	 * @param int    $max  Longest length allowed, in characters.
+	 * @return string The text, unchanged when it already fits.
+	 */
+	private static function fit_length( string $text, int $max ): string {
+		if ( mb_strlen( $text ) <= $max ) {
+			return $text;
+		}
+
+		$cut  = mb_substr( $text, 0, $max );
+		$half = $max / 2;
+		$tail = '/[\s,;:|&(\-\x{2013}\x{2014}]+$/u';
+
+		// One character past the cut, to see what follows a mark that ends it. Three letters
+		// before a full stop keep abbreviations and ordinals from counting as sentence ends.
+		if ( preg_match( '/^.*(?:(?<=\p{L}{3})\.|[!?])(?=\s)/su', mb_substr( $text, 0, $max + 1 ), $sentence )
+			&& mb_strlen( $sentence[0] ) >= $half
+		) {
+			return $sentence[0];
+		}
+
+		$words = $cut;
+		if ( ! preg_match( '/^\s/u', mb_substr( $text, $max, 1 ) ) ) {
+			// The cut falls inside a word, so step back to the whitespace before it.
+			$words = preg_match( '/^(.*)\s/su', $cut, $before ) ? $before[1] : '';
+		}
+		$words = (string) preg_replace( $tail, '', $words );
+		if ( '' !== $words && mb_strlen( $words ) >= $half ) {
+			return $words;
+		}
+
+		$hard = (string) preg_replace( $tail, '', $cut );
+		return '' !== $hard ? $hard : $cut;
 	}
 
 	/**

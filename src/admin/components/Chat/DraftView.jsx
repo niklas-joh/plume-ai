@@ -56,6 +56,7 @@ const STATUS_LABELS = {
  * @param {Function} props.onContentChange  Called with the new body.
  * @param {Function} props.onStatusChange   Called with the new status.
  * @param {Function} props.onScheduleChange Called with the new date and time.
+ * @param {ReactNode} [props.extra]         Shown under the body, reading or editing, such as the extra fields saved with the post.
  * @return {ReactElement}
  */
 export default function DraftView( {
@@ -71,6 +72,7 @@ export default function DraftView( {
 	onContentChange,
 	onStatusChange,
 	onScheduleChange,
+	extra = null,
 } ) {
 	const showsType = plan.post_type && plan.post_type !== 'post';
 
@@ -136,6 +138,7 @@ export default function DraftView( {
 						/>
 					</>
 				) }
+				{ extra }
 			</div>
 
 			<div className="plume-draft__settings">

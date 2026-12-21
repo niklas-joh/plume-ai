@@ -382,6 +382,99 @@ describe( 'ReviewDrawer for a new post', () => {
 		} );
 	} );
 
+	describe( 'extra fields saved with the post', () => {
+		const metaPlan = {
+			...plan,
+			meta_fields: { rank_math_title: 'Widgets for all' },
+		};
+		const answer = {
+			post: null,
+			changes: [
+				{
+					field: 'meta',
+					key: 'rank_math_title',
+					label: 'SEO title (Rank Math)',
+					current: '',
+					proposed: 'Widgets for all',
+					visibility: '',
+				},
+			],
+			skipped: [],
+		};
+
+		it( 'asks for them as a draft, shows them, and keeps Create off until then', async () => {
+			let finish;
+			apiFetch.mockImplementation(
+				() =>
+					new Promise( ( resolve ) => {
+						finish = () => resolve( answer );
+					} )
+			);
+			await renderDrawer( {
+				...metaPlan,
+				post_status: 'publish',
+				can_always_allow: true,
+			} );
+
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/plans/abc12345/preview?status=draft',
+			} );
+			// The draft itself is on screen while the extra fields load.
+			expect( container.textContent ).toContain( 'Full body of the post.' );
+			expect( button( 'Create post' ).disabled ).toBe( true );
+			expect( button( 'Always allow' ).disabled ).toBe( true );
+
+			await act( async () => {
+				finish();
+			} );
+
+			expect( container.textContent ).toContain(
+				'Also saved with this post'
+			);
+			expect( container.textContent ).toContain( 'SEO title (Rank Math)' );
+			expect( container.textContent ).toContain( 'Widgets for all' );
+			expect( button( 'Create post' ).disabled ).toBe( false );
+		} );
+
+		it( 'keeps Create off when they cannot be loaded, with the draft still readable', async () => {
+			apiFetch.mockRejectedValue( {} );
+			await renderDrawer( metaPlan );
+
+			expect( container.textContent ).toContain( 'Full body of the post.' );
+			expect(
+				container.querySelector( '[role="alert"]' ).textContent
+			).toContain( 'could not be loaded' );
+			expect( button( 'Try again' ) ).toBeDefined();
+			expect( button( 'Create post' ).disabled ).toBe( true );
+		} );
+
+		it( 'shows them while editing too', async () => {
+			apiFetch.mockResolvedValue( answer );
+			await renderDrawer( metaPlan );
+			await act( async () => {
+				button( 'Edit' ).click();
+			} );
+
+			expect( container.querySelector( '#plume-draft-title' ) ).not.toBeNull();
+			expect( container.textContent ).toContain( 'SEO title (Rank Math)' );
+		} );
+
+		it( 'says which fields will not be saved, even when none will', async () => {
+			apiFetch.mockResolvedValue( {
+				post: null,
+				changes: [],
+				skipped: [ { key: '_sku', label: 'SKU' } ],
+			} );
+			await renderDrawer( metaPlan );
+
+			expect( container.textContent ).toContain( 'will not change' );
+			expect( container.textContent ).toContain( 'SKU' );
+			expect( container.textContent ).not.toContain(
+				'Also saved with this post'
+			);
+		} );
+	} );
+
 	it( 'discards the plan on the server when it is cancelled', async () => {
 		await renderDrawer();
 		await act( async () => {
@@ -399,18 +492,65 @@ describe( 'ReviewDrawer for a new post', () => {
 describe( 'ReviewDrawer for an update', () => {
 	let container;
 	let root;
+	let onApply;
+
+	const update = {
+		id: 'upd12345',
+		plan_type: 'update',
+		post_id: 9,
+		changes: 'Tightened the intro.',
+		new_content: 'New body.',
+		can_always_allow: true,
+	};
+
+	const paragraph = ( text ) =>
+		`<!-- wp:paragraph --><p>${ text }</p><!-- /wp:paragraph -->`;
+
+	const change = ( overrides ) => ( {
+		field: 'meta',
+		key: 'subtitle',
+		label: '',
+		current: 'Old',
+		proposed: 'New',
+		visibility: '',
+		...overrides,
+	} );
+
+	const previewOf = ( overrides = {} ) => ( {
+		post: { type: 'page', content: paragraph( 'Previous wording entirely.' ) },
+		changes: [],
+		skipped: [],
+		...overrides,
+	} );
+
+	const applied = {
+		post_id: 9,
+		edit_url: 'https://example.test/edit',
+		permissions: { update_post: 'allow' },
+	};
+
+	// Answer previews with `preview` and everything else as an applied change.
+	const serve = ( preview ) =>
+		apiFetch.mockImplementation( ( { path } ) =>
+			path.includes( '/preview' )
+				? Promise.resolve( preview )
+				: Promise.resolve( applied )
+		);
+
+	const deferred = () => {
+		let resolve;
+		let reject;
+		const promise = new Promise( ( yes, no ) => {
+			resolve = yes;
+			reject = no;
+		} );
+		return { promise, resolve, reject };
+	};
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockImplementation( ( { path } ) =>
-			path.startsWith( '/wp/v2/posts/' )
-				? Promise.resolve( { content: { raw: 'Old body.' } } )
-				: Promise.resolve( {
-						post_id: 9,
-						edit_url: 'https://example.test/edit',
-						permissions: { update_post: 'allow' },
-					} )
-		);
+		serve( previewOf() );
+		onApply = jest.fn();
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
 		root = createRoot( container );
@@ -423,19 +563,26 @@ describe( 'ReviewDrawer for an update', () => {
 		document.body.removeChild( container );
 	} );
 
-	it( 'still compares with the live post, and can approve with Always allow', async () => {
-		const onApply = jest.fn();
+	const button = ( label ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
+			b.textContent.includes( label )
+		);
+	const subtitle = () =>
+		container.querySelector( '.plume-review-drawer__subtitle' ).textContent;
+	const rows = () =>
+		Array.from(
+			container.querySelectorAll( '.plume-plan-changes__row' )
+		).map( ( row ) => row.textContent );
+	const executeCalls = () =>
+		apiFetch.mock.calls.filter( ( [ args ] ) =>
+			args.path.endsWith( '/execute' )
+		);
+
+	async function renderDrawer( planProps = update ) {
 		await act( async () => {
 			root.render(
 				<ReviewDrawer
-					plan={ {
-						id: 'upd12345',
-						plan_type: 'update',
-						post_id: 9,
-						changes: 'Tightened the intro.',
-						new_content: 'New body.',
-						can_always_allow: true,
-					} }
+					plan={ planProps }
 					convId={ 5 }
 					selectedProvider="plume"
 					selectedModel=""
@@ -445,18 +592,43 @@ describe( 'ReviewDrawer for an update', () => {
 				/>
 			);
 		} );
+	}
+
+	async function click( label ) {
+		await act( async () => {
+			button( label ).click();
+		} );
+	}
+
+	async function requestRevision() {
+		const field = container.querySelector( 'textarea[id^="plume-feedback"]' );
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( field, 'Shorter' );
+			field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+		await click( 'Request revision' );
+	}
+
+	it( 'compares with the content of the post the server names, whatever its type', async () => {
+		await renderDrawer();
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/wp/v2/posts/9?context=edit',
+			path: '/plume/v1/plans/upd12345/preview',
 		} );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( container.textContent ).toContain( 'Review Update' );
+		expect( container.textContent ).toContain( 'Previous wording entirely.' );
+		expect( container.textContent ).toContain( 'New body.' );
+		expect( subtitle() ).toContain( '1 change' );
+	} );
 
-		const always = Array.from( container.querySelectorAll( 'button' ) ).find(
-			( b ) => b.textContent.includes( 'Always allow' )
-		);
-		await act( async () => {
-			always.click();
-		} );
+	it( 'can approve with Always allow, and reports the post type', async () => {
+		await renderDrawer();
+		await click( 'Always allow' );
 
 		expect( apiFetch ).toHaveBeenCalledWith(
 			expect.objectContaining( {
@@ -467,8 +639,247 @@ describe( 'ReviewDrawer for an update', () => {
 		expect( onApply ).toHaveBeenCalledWith(
 			expect.objectContaining( {
 				planType: 'update',
+				postType: 'page',
 				allowedAlways: true,
 			} )
 		);
+	} );
+
+	it( 'shows title, status and field changes with both values, above the summary', async () => {
+		serve(
+			previewOf( {
+				changes: [
+					change( {
+						field: 'status',
+						key: 'post_status',
+						current: 'publish',
+						proposed: 'draft',
+						visibility: 'offline',
+					} ),
+					change( {
+						field: 'title',
+						key: 'post_title',
+						current: 'Shop',
+						proposed: 'Our shop',
+					} ),
+					change( {
+						key: 'rank_math_title',
+						label: 'SEO title (Rank Math)',
+						current: '',
+						proposed: '',
+					} ),
+					change( { key: 'secret', current: null, hidden: true } ),
+					change( { key: 'gallery', current: null } ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( container.textContent ).toContain( 'Also changing' );
+		expect( rows() ).toHaveLength( 5 );
+		expect( rows()[ 0 ] ).toMatch( /Status.*Published.*Draft/ );
+		expect( rows()[ 0 ] ).toContain( 'takes the content offline' );
+		expect( rows()[ 1 ] ).toMatch( /Title.*Current.*Shop.*New.*Our shop/ );
+		expect( rows()[ 2 ] ).toMatch(
+			/SEO title \(Rank Math\).*Not set.*Empty/
+		);
+		expect( rows()[ 3 ] ).toContain( 'secret' );
+		expect( rows()[ 3 ] ).toContain( 'Not shown' );
+		expect( rows()[ 4 ] ).toContain( 'Other stored data' );
+		expect(
+			container.querySelector( '.plume-plan-changes__note--warning' )
+		).not.toBeNull();
+
+		const text = container.textContent;
+		expect( text.indexOf( 'Also changing' ) ).toBeLessThan(
+			text.indexOf( 'Summary of changes' )
+		);
+		expect( subtitle() ).toContain( '6 changes' );
+	} );
+
+	it.each( [
+		[ 'unscheduled', 'cancels the scheduled publication' ],
+		[ 'live', 'makes the content public' ],
+	] )( 'explains a status change that is %s', async ( visibility, note ) => {
+		serve(
+			previewOf( {
+				changes: [
+					change( {
+						field: 'status',
+						key: 'post_status',
+						current: 'draft',
+						proposed: 'publish',
+						visibility,
+					} ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( rows()[ 0 ] ).toContain( note );
+	} );
+
+	it( 'renders values as text, never as markup', async () => {
+		serve(
+			previewOf( {
+				changes: [ change( { proposed: '<img src=x onerror=1>' } ) ],
+			} )
+		);
+		await renderDrawer();
+
+		expect( container.querySelector( '.plume-plan-changes img' ) ).toBeNull();
+		expect( rows()[ 0 ] ).toContain( '<img src=x onerror=1>' );
+	} );
+
+	it( 'names the fields that will not be saved', async () => {
+		serve(
+			previewOf( {
+				skipped: [
+					{ key: '_yoast_wpseo_title', label: 'SEO title (Yoast SEO)' },
+					{ key: '_private', label: '' },
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( container.textContent ).toContain(
+			'will not change because this site does not allow it: SEO title (Yoast SEO), _private.'
+		);
+		expect( container.textContent ).not.toContain( 'Also changing' );
+	} );
+
+	it( 'counts a change that only renames the post', async () => {
+		serve(
+			previewOf( {
+				post: { type: 'post', content: paragraph( 'New body.' ) },
+				changes: [ change( { field: 'title', key: 'post_title' } ) ],
+			} )
+		);
+		await renderDrawer();
+
+		expect( subtitle() ).toContain( '1 change ' );
+	} );
+
+	it( 'asks for the summary to be read when there is nothing to list, and leaves Apply on', async () => {
+		serve(
+			previewOf( {
+				post: { type: 'post', content: paragraph( 'New body.' ) },
+			} )
+		);
+		await renderDrawer();
+
+		expect( subtitle() ).toBe(
+			'No text changes found. Read the summary before you apply.'
+		);
+		expect( button( 'Apply update' ).disabled ).toBe( false );
+	} );
+
+	it( 'keeps Apply and Always allow off while the current version loads', async () => {
+		apiFetch.mockImplementation( () => new Promise( () => {} ) );
+		await renderDrawer();
+
+		expect( subtitle() ).toContain( 'Loading the current version' );
+		expect( container.querySelector( '[role="status"]' ) ).not.toBeNull();
+		expect( button( 'Apply update' ).disabled ).toBe( true );
+		expect( button( 'Always allow' ).disabled ).toBe( true );
+		await click( 'Apply update' );
+		expect( executeCalls() ).toHaveLength( 0 );
+		expect( button( 'Cancel' ).disabled ).toBe( false );
+	} );
+
+	it( 'keeps them off when loading fails, and recovers on Try again', async () => {
+		apiFetch.mockRejectedValueOnce( {} );
+		await renderDrawer();
+
+		expect(
+			container.querySelector( '[role="alert"]' ).textContent
+		).toContain(
+			'The current version could not be loaded, so nothing can be applied.'
+		);
+		expect( subtitle() ).toBe( 'Nothing can be applied yet' );
+		expect( button( 'Apply update' ).disabled ).toBe( true );
+		expect( button( 'Always allow' ).disabled ).toBe( true );
+		expect( executeCalls() ).toHaveLength( 0 );
+
+		await click( 'Try again' );
+
+		expect( container.querySelector( '[role="alert"]' ) ).toBeNull();
+		expect( container.textContent ).toContain( 'Previous wording entirely.' );
+		expect( button( 'Apply update' ).disabled ).toBe( false );
+	} );
+
+	it( 'shows the server message for a post that changed, without Try again', async () => {
+		apiFetch.mockRejectedValue( {
+			message: 'This post changed after the plan was made.',
+			data: { status: 409 },
+		} );
+		await renderDrawer();
+
+		expect(
+			container.querySelector( '[role="alert"]' ).textContent
+		).toContain( 'This post changed after the plan was made.' );
+		expect( button( 'Try again' ) ).toBeUndefined();
+		expect( button( 'Apply update' ).disabled ).toBe( true );
+	} );
+
+	it( 'loads the revised plan and ignores a late answer for the old one', async () => {
+		const first = deferred();
+		const second = deferred();
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path === '/plume/v1/plans/upd12345/preview' ) {
+				return first.promise;
+			}
+			if ( path === '/plume/v1/plans/rev12345/preview' ) {
+				return second.promise;
+			}
+			if ( path.endsWith( '/messages' ) ) {
+				return Promise.resolve( {
+					content: 'Revised.',
+					pending_plan: { ...update, id: 'rev12345' },
+				} );
+			}
+			return Promise.resolve( applied );
+		} );
+		await renderDrawer();
+		await requestRevision();
+
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/plans/rev12345/preview',
+		} );
+		await act( async () => {
+			first.resolve(
+				previewOf( {
+					post: { type: 'post', content: paragraph( 'Stale text.' ) },
+				} )
+			);
+		} );
+		expect( container.textContent ).not.toContain( 'Stale text.' );
+		expect( button( 'Apply update' ).disabled ).toBe( true );
+
+		await act( async () => {
+			second.resolve( previewOf() );
+		} );
+		expect( container.textContent ).toContain( 'Previous wording entirely.' );
+		expect( button( 'Apply update' ).disabled ).toBe( false );
+	} );
+
+	it( 'never pairs a revised plan with the old preview', async () => {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path === '/plume/v1/plans/upd12345/preview' ) {
+				return Promise.resolve( previewOf() );
+			}
+			if ( path.endsWith( '/messages' ) ) {
+				return Promise.resolve( {
+					content: 'Revised.',
+					pending_plan: { ...update, id: 'rev12345' },
+				} );
+			}
+			return new Promise( () => {} );
+		} );
+		await renderDrawer();
+		await requestRevision();
+
+		expect( container.textContent ).not.toContain( 'Previous wording entirely.' );
+		expect( button( 'Apply update' ).disabled ).toBe( true );
 	} );
 } );

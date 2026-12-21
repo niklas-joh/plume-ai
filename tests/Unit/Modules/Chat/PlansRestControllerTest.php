@@ -957,6 +957,29 @@ class PlansRestControllerTest extends TestCase {
 		$this->assertSame( 422, $this->preview()->get_error_data()['status'] );
 	}
 
+	/**
+	 * The drawer asks for a new post's preview as a draft, so a plan that wanted to publish
+	 * can still be reviewed, and created as a draft, by someone who may not publish.
+	 */
+	public function test_a_publish_plan_for_a_new_post_can_be_previewed_as_a_draft_without_publish_capability(): void {
+		$this->stub_post_types();
+		$this->grant_capabilities( [ 'edit_posts' ] );
+		Functions\when( 'get_transient' )->justReturn(
+			[
+				'plan_type'   => 'create',
+				'post_type'   => 'post',
+				'post_status' => 'publish',
+			]
+		);
+		$controller = new PlansRestController( $this->post_writer );
+		$request    = $this->make_request( 'abc12345' );
+
+		$this->assertSame( 403, $controller->check_execute_permission( $request )->get_error_data()['status'] );
+
+		$request->set_param( 'status', 'draft' );
+		$this->assertTrue( $controller->check_execute_permission( $request ) );
+	}
+
 	public function test_the_preview_route_uses_the_permission_check_of_execute(): void {
 		$routes = [];
 		Functions\when( 'register_rest_route' )->alias(

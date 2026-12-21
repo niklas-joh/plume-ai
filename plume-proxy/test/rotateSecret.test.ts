@@ -182,7 +182,7 @@ describe( '/rotate-secret', () => {
 		expect( ( await call( env ) ).status ).toBe( 200 );
 	} );
 
-	it( 'returns no secret when it cannot be stored', async () => {
+	it( 'throws when the new secret cannot be stored', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier_sync_secret: undefined } );
 		vi.spyOn( env.USAGE_KV, 'put' ).mockRejectedValue( new Error( 'write refused' ) );

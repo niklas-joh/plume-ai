@@ -49,7 +49,7 @@ class PlanPreviewTest extends IntegrationTestCase {
 	 * @return array Stored plan.
 	 */
 	private function stage_plan( int $page_id ): array {
-		return ( new ToolExecutor( new ToolRegistry() ) )->execute(
+		$plan = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
 				'post_id'     => $page_id,
@@ -58,13 +58,25 @@ class PlanPreviewTest extends IntegrationTestCase {
 				'new_title'   => 'Our shop',
 				'status'      => 'draft',
 				'meta_fields' => [
-					'subtitle'           => 'New subtitle',
-					'_price'             => '12.50',
-					'_yoast_wpseo_title' => 'New SEO title',
+					[
+						'key'   => 'subtitle',
+						'value' => 'New subtitle',
+					],
+					[
+						'key'   => '_price',
+						'value' => '12.50',
+					],
+					[
+						'key'   => '_yoast_wpseo_title',
+						'value' => 'New SEO title',
+					],
 				],
 			],
 			self::$editor_user_id
 		);
+		$this->assertArrayHasKey( 'id', $plan, $plan['error'] ?? 'The plan was not staged.' );
+
+		return $plan;
 	}
 
 	/**
@@ -133,5 +145,6 @@ class PlanPreviewTest extends IntegrationTestCase {
 		$response = $this->preview( $plan, $other );
 
 		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 'plan_not_found', $response->as_error()->get_error_code() );
 	}
 }

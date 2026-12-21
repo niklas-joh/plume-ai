@@ -351,8 +351,8 @@ class ProviderFactory {
 	 * Where the default provider's one-shot text requests would be paid for.
 	 *
 	 * Reads `plume_default_provider`, normalises an empty value to `'claude'`, and delegates
-	 * to `text_route()`. Collapses the repeated slug-read + normalise dance in
-	 * `HomeSignals::writes_through_connected_provider()` and `CreditStatus::is_metered()`.
+	 * to `text_route()`, so callers such as `CreditStatus::is_metered()` do not repeat the
+	 * slug read and normalise steps.
 	 *
 	 * @since 2.5.0
 	 * @param string $tier Site tier slug.

@@ -125,7 +125,6 @@ class Plugin {
 		add_action( 'admin_menu', [ $this, 'register_admin_menu' ] );
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
 		add_action( 'plume_register_menu', [ \Plume\Admin\AdminMenu::class, 'register' ] );
-		add_action( 'plume_register_rest_routes', [ \Plume\Admin\OnboardingRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ConnectionRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\TestKeyRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ActivationVerifyRestController::class, 'register_routes' ] );
@@ -144,13 +143,11 @@ class Plugin {
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
-		\Plume\Admin\ActivationNotice::register();
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
 		\Plume\Admin\RegionUnsupportedNotice::register();
 		\Plume\Admin\CommandPalette::register();
 		\Plume\Admin\CalendarPage::register();
-		\Plume\Admin\HomePrefs::register();
 		// Reads the plan back from the Worker on Plume admin screens, at most once a day.
 		\Plume\Tiers\TierSync::register();
 		// Opt-in usage events: inert (no WordPress calls beyond the consent read) until
@@ -209,7 +206,6 @@ class Plugin {
 	 */
 	public static function activate(): void {
 		Schema::create_tables();
-		update_option( 'plume_just_activated', true );
 		// add_option() is a no-op when the option already exists, so an admin who
 		// has explicitly disabled write tools will not have their preference reset.
 		add_option( 'plume_enable_write_tools', true );

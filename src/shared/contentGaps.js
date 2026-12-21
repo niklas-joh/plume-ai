@@ -2,8 +2,7 @@
  * Client for GET /plume/v1/content-gaps: how many posts still need SEO fields
  * or a featured image, and which post to start with.
  *
- * One request per page load: every caller (the dashboard briefing, onboarding)
- * shares the same memoised promise. The pure helpers below let a caller render
+ * One request per page load: every caller shares the same memoised promise. The pure helpers below let a caller render
  * its own markup from the result without the hook.
  */
 import apiFetch from '@wordpress/api-fetch';
@@ -249,7 +248,7 @@ export function normaliseContentGaps( raw ) {
  * a caller that gets `[]` for state 'has_gaps' must not claim all is clear.
  *
  * @param {?ContentGaps} gaps               normaliseContentGaps() output.
- * @param {Object}       flowUrls           `{ seo, images }` from plumeDashboard/plumeData; '' means unavailable.
+ * @param {Object}       flowUrls           `{ seo, images }` from plumeData; '' means unavailable.
  * @param {Object}       [options]
  * @param {string[]}     [options.keys]     Keys to map, in display order. Defaults to CONTENT_GAP_KEYS.
  * @return {Array<ContentGapItem>} Items in `keys` order.
@@ -264,7 +263,7 @@ export function normaliseContentGaps( raw ) {
  * @property {?number} postId      Post the href opens, or null for the list.
  *
  * @example
- * mapContentGapItems( gaps, window.plumeDashboard.flowUrls, { keys: [ 'seo_fields' ] } );
+ * mapContentGapItems( gaps, window.plumeData.flowUrls, { keys: [ 'seo_fields' ] } );
  * // [ { key: 'seo_fields', count: 14, href: '…page=plume-seo&post=12', postId: 12, … } ]
  */
 export function mapContentGapItems(
@@ -319,7 +318,7 @@ export function mapContentGapItems(
  *
  * 'has_gaps' only says a count is above 0; whether a link exists for it is
  * mapContentGapItems()'s concern. Callers must handle 'has_gaps' with no items
- * (the dashboard briefing renders nothing then) rather than show 'all_clear'.
+ * rather than show 'all_clear'.
  *
  * @param {?ContentGaps} gaps           normaliseContentGaps() output.
  * @param {Object}       [options]

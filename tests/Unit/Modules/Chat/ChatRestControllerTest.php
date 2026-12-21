@@ -2441,9 +2441,9 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( 'Here is your site overview.', $response->data['content'] );
     }
 
-    // ── send_message: chat_response extraction and pending_plan ───────────────
+    // ── send_message: a plain reply and pending_plan ──────────────────────────
 
-    public function test_send_message_uses_chat_response_message_as_final_content(): void {
+    public function test_send_message_uses_a_plain_reply_as_final_content(): void {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_option' )->justReturn( 'claude' );
@@ -2457,26 +2457,15 @@ class ChatRestControllerTest extends TestCase {
             [ 'role' => 'user', 'content' => 'Hello' ],
         ] );
 
-        $chat_response = new CompletionResponse(
-            content:           '',
-            model:             'claude-3-5-sonnet',
-            prompt_tokens:     10,
-            completion_tokens: 5,
-            raw:               [
-                'content' => [
-                    [ 'type' => 'tool_use', 'id' => 'tu_1', 'name' => 'chat_response', 'input' => [ 'message' => 'Hi! How can I help?' ] ],
-                ],
-            ],
-            tool_call:         [ 'id' => 'tu_1', 'name' => 'chat_response', 'arguments' => [ 'message' => 'Hi! How can I help?' ] ],
-        );
+        $reply = new CompletionResponse( 'Hi! How can I help?', 'claude-3-5-sonnet', 10, 5 );
 
-        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'chat_response' ] ] );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'get_site_info' ] ] );
         $this->tool_executor->expects( $this->never() )->method( 'execute' );
 
         $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
         $provider_mock->method( 'is_available' )->willReturn( true );
         $provider_mock->method( 'supports_tools' )->willReturn( true );
-        $provider_mock->method( 'complete' )->willReturn( $chat_response );
+        $provider_mock->method( 'complete' )->willReturn( $reply );
 
         $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
 

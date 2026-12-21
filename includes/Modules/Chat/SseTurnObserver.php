@@ -378,7 +378,7 @@ final class SseTurnObserver implements TurnObserver {
 	}
 
 	/**
-	 * Send step.start once per call; chat_response is never a step.
+	 * Send step.start once per call.
 	 *
 	 * The label is the general one: the call's arguments may still be arriving.
 	 *
@@ -388,9 +388,6 @@ final class SseTurnObserver implements TurnObserver {
 	 * @return void
 	 */
 	private function start_step( int $step, string $tool, int $call ): void {
-		if ( 'chat_response' === $tool ) {
-			return;
-		}
 		$key = $step . ':' . $tool . ':' . $call;
 		if ( isset( $this->started[ $key ] ) ) {
 			return;

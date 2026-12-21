@@ -98,8 +98,8 @@ final class CompletionResponse {
 	/**
 	 * Return a new instance with the content replaced.
 	 *
-	 * Used by the agentic loop to extract the message from a chat_response tool call
-	 * and treat it as the final text completion without mutating readonly properties.
+	 * Used by the agentic loop to set the text a turn ends with, such as a plan's
+	 * analysis or a fixed line, without mutating readonly properties.
 	 *
 	 * @since 1.0.0
 	 * @param string $text Replacement content.

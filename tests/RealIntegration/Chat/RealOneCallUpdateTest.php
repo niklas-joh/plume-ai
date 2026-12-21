@@ -91,7 +91,7 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 
 		$tools = ToolWireFormat::claude( $offered );
 		foreach ( $tools as $i => $tool ) {
-			if ( in_array( $tool['name'], [ 'chat_response', 'plan_post', 'plan_update' ], true ) ) {
+			if ( in_array( $tool['name'], [ 'plan_post', 'plan_update' ], true ) ) {
 				$tools[ $i ]['eager_input_streaming'] = true;
 			}
 		}
@@ -212,7 +212,7 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 				'model'       => $model,
 				'max_tokens'  => self::FREE_CAP,
 				'stream'      => true,
-				'system'      => 'You are Plume, an assistant inside WordPress. When the user wants to edit or update a post, call get_post_content to read it, then call plan_update directly. Never use chat_response to share your analysis or ask permission first.',
+				'system'      => 'You are Plume, an assistant inside WordPress. When the user wants to edit or update a post, call get_post_content to read it, then call plan_update directly. Do not reply first to share your analysis or ask permission.',
 				'tool_choice' => [ 'type' => $choice ],
 				'tools'       => $this->chat_tools(),
 				'messages'    => [

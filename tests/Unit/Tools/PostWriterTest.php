@@ -735,4 +735,94 @@ class PostWriterTest extends TestCase {
 
 		$this->assertStringContainsString( 'not allowed to publish', $result['error'] );
 	}
+
+	// -------------------------------------------------------------------------
+	// resolve_post_fields() and resolve_meta(): the decisions shared with the preview
+	// -------------------------------------------------------------------------
+
+	public function test_resolve_post_fields_sanitises_the_title_and_maps_an_unknown_status_to_draft(): void {
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => trim( strip_tags( $v ) ) );
+
+		$this->assertSame(
+			[
+				'post_title'  => 'New title',
+				'post_status' => 'draft',
+			],
+			$this->make_writer()->resolve_post_fields( [ 'title' => ' <b>New title</b> ', 'status' => 'nonsense' ] )
+		);
+	}
+
+	public function test_resolve_post_fields_leaves_out_what_the_arguments_do_not_name(): void {
+		$this->assertSame( [], $this->make_writer()->resolve_post_fields( [ 'content' => 'Body.' ] ) );
+		$this->assertSame( [ 'post_status' => 'private' ], $this->make_writer()->resolve_post_fields( [ 'status' => 'private' ] ) );
+	}
+
+	public function test_resolve_meta_separates_what_is_written_from_what_is_skipped(): void {
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'apply_filters' )->alias(
+			static fn( string $hook, $value ) => 'plume_allowed_protected_meta' === $hook ? [ '_price' ] : $value
+		);
+
+		$resolved = $this->make_writer()->resolve_meta(
+			[
+				'meta_fields' => [
+					'subtitle'           => 'A subtitle',
+					'_price'             => '10',
+					'_yoast_wpseo_title' => 'SEO title',
+				],
+			],
+			'post'
+		);
+
+		$this->assertSame( [ 'subtitle' => 'A subtitle', '_price' => '10' ], $resolved['write'] );
+		$this->assertSame( [ '_yoast_wpseo_title' ], $resolved['skipped'] );
+	}
+
+	public function test_resolve_meta_without_meta_fields_is_empty(): void {
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+
+		$this->assertSame( [ 'write' => [], 'skipped' => [] ], $this->make_writer()->resolve_meta( [], 'post' ) );
+	}
+
+	/**
+	 * A create keeps its own narrower status list, so it can never produce a private or trashed post.
+	 *
+	 * @dataProvider create_statuses_that_fall_back_to_draft
+	 * @param string $status Status an update would accept but a create must not.
+	 */
+	public function test_create_saves_a_draft_for_a_status_only_an_update_accepts( string $status ): void {
+		$this->grant_capabilities( [ 'edit_posts', 'publish_posts' ] );
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'wp_kses_post' )->returnArg();
+		Functions\when( 'has_blocks' )->justReturn( true );
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'get_edit_post_link' )->justReturn( '' );
+		$sent = [];
+		Functions\when( 'wp_insert_post' )->alias(
+			static function ( array $data ) use ( &$sent ) {
+				$sent = $data;
+				return 9;
+			}
+		);
+
+		$result = $this->make_writer()->create( [ 'title' => 'T', 'content' => '<p>Body.</p>', 'status' => $status ], 1 );
+
+		$this->assertSame( 'draft', $result['status'] );
+		$this->assertSame( 'draft', $sent['post_status'] );
+	}
+
+	/**
+	 * Statuses an update accepts and a create does not.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function create_statuses_that_fall_back_to_draft(): array {
+		return [
+			'private' => [ 'private' ],
+			'trash'   => [ 'trash' ],
+		];
+	}
 }

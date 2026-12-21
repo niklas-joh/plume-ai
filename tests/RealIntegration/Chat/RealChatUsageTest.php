@@ -113,7 +113,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * A system prompt of the size chat sends: the tool rule, then a site voice of the usual length.
+	 * A system prompt of the size chat sends: how to use the tools, then a site voice of the usual length.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<int, array<string, mixed>>
@@ -130,7 +130,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 				'type'          => 'text',
 				'text'          => 'You are Plume, an assistant inside WordPress. Use the tools to look at the site and to prepare changes. '
 					. 'When the user wants a post written, call plan_post. When they want a post changed, read it with get_post_content, then call plan_update. '
-					. 'To reply in words, call chat_response. Never claim you have written or changed something unless a tool did it. '
+					. 'To reply in words, answer in plain text. Never claim you have written or changed something unless a tool did it. '
 					. 'Site voice: ' . str_repeat( $voice, 8 ),
 				'cache_control' => [ 'type' => 'ephemeral' ],
 			],
@@ -239,8 +239,8 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	/**
 	 * Run one chat turn to its end and add up what it used.
 	 *
-	 * The turn ends on a call to plan_post, plan_update or chat_response (the tools that give
-	 * the answer), or on a reply with no tool call. Each earlier tool call gets a short canned
+	 * The turn ends on a call to plan_post or plan_update (the tools whose analysis is the
+	 * answer), or on a reply with no tool call. Each earlier tool call gets a short canned
 	 * result, and the whole assistant turn, thinking blocks included, goes back with it.
 	 *
 	 * @since NEXT_VERSION
@@ -309,7 +309,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 				if ( 'tool_use' !== $type ) {
 					continue;
 				}
-				if ( in_array( $block['name'], [ 'plan_post', 'plan_update', 'chat_response' ], true ) ) {
+				if ( in_array( $block['name'], [ 'plan_post', 'plan_update' ], true ) ) {
 					$last = true;
 				}
 				$results[] = [

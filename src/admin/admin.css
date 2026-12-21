@@ -1761,6 +1761,98 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--wp-admin-theme-color, #3858e9);
 }
 
+/* What applying changes besides the text: status, title and extra fields. One
+   column on a phone, with current and new side by side from 783px. */
+.plume-plan-changes {
+	margin-bottom: var(--space-3);
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.plume-plan-changes__heading {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.plume-plan-changes__list {
+	margin: 0;
+}
+
+.plume-plan-changes__row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-1);
+	padding: var(--space-2) 0;
+	border-top: 1px solid var(--color-border);
+}
+
+.plume-plan-changes__label {
+	font-weight: 600;
+}
+
+.plume-plan-changes__current,
+.plume-plan-changes__new {
+	margin: 0;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid;
+	border-radius: var(--radius-sm);
+}
+
+.plume-plan-changes__current {
+	background: var(--diff-removed-bg);
+	border-color: var(--diff-removed-border);
+}
+
+.plume-plan-changes__new {
+	background: var(--diff-added-bg);
+	border-color: var(--diff-added-border);
+}
+
+.plume-plan-changes__current span,
+.plume-plan-changes__new span {
+	display: block;
+	font-weight: 600;
+}
+
+.plume-plan-changes__current span {
+	color: var(--diff-removed-text);
+}
+
+.plume-plan-changes__new span {
+	color: var(--diff-added-text);
+}
+
+.plume-plan-changes__note {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-sm);
+}
+
+.plume-plan-changes__note--warning {
+	padding: var(--space-1) var(--space-2);
+	border-left: 3px solid var(--color-warning);
+	background: var(--diff-annotated-bg);
+	font-weight: 600;
+}
+
+.plume-plan-changes__label + .plume-plan-changes__new {
+	grid-column: 1 / -1;
+}
+
+@media (min-width: 783px) {
+
+	.plume-plan-changes__row {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	.plume-plan-changes__label,
+	.plume-plan-changes__note {
+		grid-column: 1 / -1;
+	}
+}
+
 /* Plan summary — Markdown content of the AI's proposed changes */
 .plume-plan-summary {
 	font-size: var(--text-sm);

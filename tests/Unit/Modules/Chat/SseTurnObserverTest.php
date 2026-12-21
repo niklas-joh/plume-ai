@@ -134,13 +134,12 @@ class SseTurnObserverTest extends TestCase {
 		);
 	}
 
-	public function test_step_start_is_sent_once_per_call_and_never_for_chat_response(): void {
+	public function test_step_start_is_sent_once_per_call(): void {
 		$observer = $this->observer();
 		$this->open( $observer );
 		$observer->on_tool_announced( 1, 'get_post_content' );
 		$observer->on_step_start( 1, 'get_post_content' );
 		$observer->on_step_end( 1, 'get_post_content', true, 'Reading “Spring”' );
-		$observer->on_tool_announced( 2, 'chat_response' );
 		$observer->on_step_start( 2, 'get_post_content' );
 		$this->assertSame( [ 'run.open', 'step.start', 'step.end', 'step.start' ], $this->events() );
 		$this->assertSame(

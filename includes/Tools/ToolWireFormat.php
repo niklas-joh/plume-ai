@@ -28,12 +28,14 @@ final class ToolWireFormat {
 	/**
 	 * Tools that are made strict first when a request is near Anthropic's limits.
 	 *
-	 * Plume's own chat and plan tools. The same four as ClaudeProvider::EAGER_INPUT_TOOLS.
+	 * Plume's own plan tools. The same three as ClaudeProvider::EAGER_INPUT_TOOLS. The
+	 * Worker's list deliberately keeps `chat_response` as well, because released plugin
+	 * versions still send that tool.
 	 *
 	 * @since 2.5.0
 	 * @var string[]
 	 */
-	private const PRIORITY_TOOLS = [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ];
+	private const PRIORITY_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
 	 * The JSON schema object for a tool's parameters.

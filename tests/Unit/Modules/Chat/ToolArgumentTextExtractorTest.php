@@ -81,7 +81,6 @@ class ToolArgumentTextExtractorTest extends TestCase {
 	}
 
 	public function test_the_tool_map(): void {
-		$this->assertSame( 'message', ToolArgumentTextExtractor::field_for( 'chat_response' ) );
 		$this->assertSame( 'analysis', ToolArgumentTextExtractor::field_for( 'plan_post' ) );
 		$this->assertSame( 'analysis', ToolArgumentTextExtractor::field_for( 'plan_update' ) );
 		$this->assertNull( ToolArgumentTextExtractor::field_for( 'submit_post_content' ), 'No tool reports a word count any more.' );

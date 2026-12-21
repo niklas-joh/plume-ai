@@ -75,7 +75,7 @@ export function toAssistantMessage( body ) {
  * @param {string}  [applied.editUrl]       Editor link of the changed post.
  * @param {number}  applied.postId          The changed post.
  * @param {string}  [applied.planType]      'create' for a new post, otherwise an update.
- * @param {string}  [applied.postType]      Post type of a new post; updates are always posts.
+ * @param {string}  [applied.postType]      Post type of the changed post.
  * @param {string}  [applied.scheduledFor]  Date and time a new post will be published, when scheduled.
  * @param {boolean} [applied.allowedAlways] The person also let the assistant make this kind of change without asking.
  * @return {Object} Message for the conversation state.
@@ -112,14 +112,13 @@ export function toAppliedPlanMessage( {
 		localKey: nextLocalKey(),
 		role: 'assistant',
 		content: notes.filter( Boolean ).join( '\n\n' ),
-		// An update comes from ReviewDrawer, which only loads /wp/v2/posts/{id}.
 		post_actions: [
 			{
 				action: isCreate
 					? CHAT_ACTIONS.POST_CREATED
 					: CHAT_ACTIONS.POST_UPDATED,
 				post_id: postId,
-				post_type: isCreate ? postType : 'post',
+				post_type: postType,
 				edit_url: editUrl ?? '',
 			},
 		],

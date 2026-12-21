@@ -28,7 +28,6 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\RealIntegration\Chat;
 
-use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\SiteBrief;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tools\ToolExecutor;
@@ -94,11 +93,11 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	private const READ_TOOLS = [ 'get_site_info', 'get_recent_posts', 'search_posts', 'get_pages', 'get_post_content' ];
 
 	/**
-	 * Tools whose call ends the turn.
+	 * Tools whose call ends the turn. A reply with no tool call ends it too.
 	 *
 	 * @var string[]
 	 */
-	private const ANSWER_TOOLS = [ 'chat_response', 'plan_post', 'plan_update' ];
+	private const ANSWER_TOOLS = [ 'plan_post', 'plan_update' ];
 
 	/**
 	 * Copy of the brief's opening line, for the arm that holds the identity part only.
@@ -244,7 +243,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	 * @return string
 	 */
 	private function system( string $arm ): string {
-		$system = ( new VoiceInjector() )->build_system_prompt( ChatRestController::TOOL_RULE, self::$editor_user_id, 0, 'admin_chat' );
+		$system = ( new VoiceInjector() )->build_system_prompt( '', self::$editor_user_id, 0, 'admin_chat' );
 		if ( 'full' === $arm ) {
 			$system .= "\n\n" . SiteBrief::prompt_block( true );
 		}

@@ -126,6 +126,8 @@ test.describe( 'Approving a change from the editor chat', () => {
 	test( 'the approved text survives a later edit and save', async ( {
 		page,
 	} ) => {
+		// One login and several editor loads.
+		test.slow();
 		const postId = await createDraft( page );
 		await mockPlume( page, postId );
 		await page.goto( `/wp-admin/post.php?post=${ postId }&action=edit` );
@@ -137,17 +139,16 @@ test.describe( 'Approving a change from the editor chat', () => {
 				?.set( 'core/edit-post', 'welcomeGuide', false );
 		} );
 
-		const review = page.getByRole( 'button', {
-			name: 'Review',
-			exact: true,
-		} );
-		if ( ! ( await review.isVisible() ) ) {
-			await page
-				.getByRole( 'button', { name: 'Plume AI', exact: true } )
-				.first()
-				.click();
-		}
-		await review.click();
+		// Safe to call when the sidebar is already open.
+		await page.evaluate( () =>
+			// @ts-ignore -- wp is the block editor's global.
+			window.wp.data
+				.dispatch( 'core/edit-post' )
+				.openGeneralSidebar( 'plume/plume-sidebar' )
+		);
+		await page
+			.getByRole( 'button', { name: 'Review', exact: true } )
+			.click();
 
 		const reloaded = page.waitForEvent( 'load' );
 		await page.getByRole( 'button', { name: 'Apply update' } ).click();
@@ -167,6 +168,15 @@ test.describe( 'Approving a change from the editor chat', () => {
 		await page.reload();
 		await waitForEditor( page );
 
+		// Proof that the save happened: the content alone was already there.
+		expect(
+			await page.evaluate( () =>
+				// @ts-ignore -- wp is the block editor's global.
+				window.wp.data
+					.select( 'core/editor' )
+					.getEditedPostAttribute( 'title' )
+			)
+		).toBe( 'Widgets, edited' );
 		const saved = await editorContent( page );
 		expect( saved ).toContain( APPROVED );
 		expect( saved ).not.toContain( BEFORE );

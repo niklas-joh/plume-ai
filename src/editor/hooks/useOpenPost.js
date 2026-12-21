@@ -7,6 +7,7 @@
  */
 import { useSelect, select, dispatch } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
+import { addFilter } from '@wordpress/hooks';
 import executePlan from '../../admin/components/Chat/executePlan';
 import { CHAT_ACTIONS } from '../../admin/components/Chat/chatPostActions';
 import { leaveFor } from '../navigation';
@@ -20,6 +21,8 @@ const STALE_LOCK = 'plume-stale';
 // For the life of the page: no component state could be trusted to remember it.
 let outcomeUnknown = false;
 let requests = 0;
+// The locks Plume holds on the open post.
+const held = new Set();
 
 const unsavedMessage = () =>
 	__(
@@ -65,14 +68,26 @@ function isOpenPost( postId ) {
 }
 
 function lock( name ) {
+	held.add( name );
 	dispatch( 'core/editor' ).lockPostSaving( name );
 	dispatch( 'core/editor' ).lockPostAutosaving( name );
 }
 
 function unlock( name ) {
+	held.delete( name );
 	dispatch( 'core/editor' ).unlockPostSaving( name );
 	dispatch( 'core/editor' ).unlockPostAutosaving( name );
 }
+
+// With meta boxes on screen, Preview saves without looking at the locks, so
+// the save itself is refused too while Plume holds one. The editor shows the
+// message and sends neither the post nor the meta boxes.
+addFilter( 'editor.preSavePost', 'plume/hold-save', ( edits ) => {
+	if ( held.size > 0 ) {
+		throw new Error( outcomeUnknown ? unknownMessage() : staleMessage() );
+	}
+	return edits;
+} );
 
 function showNotice( id, message, actions ) {
 	dispatch( 'core/notices' ).createNotice( 'warning', message, {

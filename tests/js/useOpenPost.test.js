@@ -133,6 +133,43 @@ describe( 'useOpenPost', () => {
 		expect( [ ...editor.state.savingLocks ] ).toEqual( held );
 	} );
 
+	// Preview reaches the save without asking the locks, so the save asks.
+	const trySave = () => {
+		const { applyFilters } = require( '@wordpress/hooks' );
+		return applyFilters( 'editor.preSavePost', { id: 12 } );
+	};
+
+	it( 'refuses a save that gets past the lock, until a refusal frees it', async () => {
+		let refuse;
+		apiFetch.mockImplementation(
+			() => new Promise( ( resolve, reject ) => ( refuse = reject ) )
+		);
+		expect( trySave() ).toEqual( { id: 12 } );
+
+		const request = guard.execute( updatePlan, {} );
+		expect( trySave ).toThrow( 'Plume updated this post.' );
+		refuse( { data: { status: 409 } } );
+		await expect( request ).rejects.toBeTruthy();
+
+		expect( trySave() ).toEqual( { id: 12 } );
+	} );
+
+	it( 'keeps refusing saves until the person keeps their version', () => {
+		guard.noteReply( changed );
+		expect( trySave ).toThrow( 'Plume updated this post.' );
+
+		press( 'plume-stale', 'Keep my version' );
+
+		expect( trySave() ).toEqual( { id: 12 } );
+	} );
+
+	it( 'refuses saves after an unconfirmed change', async () => {
+		apiFetch.mockRejectedValue( { code: 'fetch_error' } );
+		await expect( guard.execute( updatePlan, {} ) ).rejects.toThrow();
+
+		expect( trySave ).toThrow( 'We could not confirm the change.' );
+	} );
+
 	it( 'leaves the reload to the person when there are meta boxes', async () => {
 		editor.setState( { metaBoxes: true } );
 		apiFetch.mockResolvedValue( { edit_url: 'https://e.test/12' } );

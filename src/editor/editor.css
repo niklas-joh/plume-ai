@@ -202,6 +202,7 @@
 .plume-editor-mini-chat__revision {
 	display: block;
 	margin-top: var(--space-1);
+	white-space: pre-wrap;
 }
 
 .plume-editor-mini-chat__hint {

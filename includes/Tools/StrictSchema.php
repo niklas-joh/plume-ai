@@ -28,6 +28,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The managed Worker keeps a mirror of this class in `plume-proxy/src/strictSchema.ts`.
  * Both are tested against `tests/fixtures/strict-tools.json`, so change them together.
+ * One difference is deliberate: the plugin has three priority tools, while the Worker's
+ * lists also keep `chat_response`, which released plugin versions still send.
  *
  * @since 2.5.0
  */

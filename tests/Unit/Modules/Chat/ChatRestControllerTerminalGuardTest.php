@@ -52,7 +52,7 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	private array $tool_results = [];
 
 	/** @var string[] */
-	private array $offered = [ 'plan_post', 'plan_update', 'get_post_content', 'chat_response' ];
+	private array $offered = [ 'plan_post', 'plan_update', 'get_post_content' ];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -339,17 +339,6 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		$this->assertSame( $article, $body['content'] );
 	}
 
-	public function test_1c_create_article_via_chat_response(): void {
-		$article = $this->fixture( 'prose-create-article' );
-		$this->tool_executor->expects( $this->once() )->method( 'stage_prose_post' )->willReturn( self::PLAN_PENDING );
-
-		$body = $this->send( 'Write me a post about site speed', [ $this->tool_call( 'chat_response', [ 'message' => $article ] ) ] );
-
-		$this->assertSame( 'abc12345', $body['pending_plan']['id'] );
-		$this->assertSame( $article . "\n\n" . PlanGuard::prose_staged_line(), $body['content'] );
-		$this->assertSame( 1, $this->provider_calls );
-	}
-
 	public function test_1c_create_staging_refused_leaves_the_reply_unchanged(): void {
 		$article = $this->fixture( 'prose-create-article' );
 		$this->tool_executor->expects( $this->once() )->method( 'stage_prose_post' )->willReturn( null );
@@ -452,7 +441,7 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	}
 
 	public function test_1c_write_tools_off_does_nothing(): void {
-		$this->offered = [ 'get_post_content', 'chat_response' ];
+		$this->offered = [ 'get_post_content' ];
 		$article       = $this->fixture( 'prose-create-article' );
 		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
 

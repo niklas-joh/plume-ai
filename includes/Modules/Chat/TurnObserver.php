@@ -53,7 +53,7 @@ interface TurnObserver {
 	/**
 	 * A tool call of loop iteration $step is about to run in PHP (step.start).
 	 *
-	 * The tool chat_response is never a step. The label shown while a tool runs is the observer's concern.
+	 * The label shown while a tool runs is the observer's concern.
 	 *
 	 * @since 2.4.0
 	 * @param int    $step Loop iteration, starting at 1.
@@ -66,7 +66,6 @@ interface TurnObserver {
 	 * A tool call of loop iteration $step has started streaming; its arguments are still arriving.
 	 *
 	 * Fires before on_step_start() for the same call, and only on the streaming path.
-	 * Never fires for chat_response.
 	 *
 	 * @since 2.4.0
 	 * @param int    $step Loop iteration, starting at 1.

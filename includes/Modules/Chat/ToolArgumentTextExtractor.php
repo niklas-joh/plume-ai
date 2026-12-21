@@ -31,9 +31,8 @@ final class ToolArgumentTextExtractor {
 	 * @since 2.4.0
 	 */
 	public const DISPLAY_FIELDS = [
-		'chat_response' => 'message',
-		'plan_post'     => 'analysis',
-		'plan_update'   => 'analysis',
+		'plan_post'   => 'analysis',
+		'plan_update' => 'analysis',
 	];
 
 	private const START       = 0;

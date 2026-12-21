@@ -181,10 +181,10 @@ class ChatRestControllerTurnTest extends TestCase {
 	}
 
 	public function test_a_direct_reply_opens_then_finishes_with_the_response_body(): void {
-		$tool_call = $this->tool_call( 'chat_response', [ 'message' => 'Hi there' ] );
-		$response  = $this->send( $this->controller( $this->store(), $this->provider( [ $tool_call ] ) ) );
+		$response = $this->send( $this->controller( $this->store(), $this->provider( [ $this->text( 'Hi there' ) ] ) ) );
 
 		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Hi there', $response->data['content'] );
 		$this->assertSame( [ 'on_run_open', 'on_done' ], $this->observer->names() );
 		$this->assertSame( $response->data, $this->observer->events[1][1], 'done carries exactly the JSON body.' );
 		$this->assertSame( 'complete', $this->observer->events[1][2] );
@@ -202,7 +202,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		$provider = $this->provider(
 			[
 				$this->tool_call( 'get_post_content', [ 'post_id' => 1 ] ),
-				$this->tool_call( 'chat_response', [ 'message' => 'Done' ] ),
+				$this->text( 'Done' ),
 			]
 		);
 
@@ -224,7 +224,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		$provider = $this->provider(
 			[
 				$this->tool_call( 'get_post_content', [ 'post_id' => 1 ] ),
-				$this->tool_call( 'chat_response', [ 'message' => 'Sorry' ] ),
+				$this->text( 'Sorry' ),
 			]
 		);
 
@@ -243,7 +243,7 @@ class ChatRestControllerTurnTest extends TestCase {
 			[
 				$this->tool_call( 'get_post_content', [ 'post_id' => 4 ] ),
 				$this->tool_call( 'search_posts', [ 'query' => 'tea' ] ),
-				$this->tool_call( 'chat_response', [ 'message' => 'Done' ] ),
+				$this->text( 'Done' ),
 			]
 		);
 
@@ -326,17 +326,58 @@ class ChatRestControllerTurnTest extends TestCase {
 	public function test_a_turn_without_tools_has_no_steps_and_no_step_meta(): void {
 		$saved = [];
 
-		$response = $this->send( $this->controller( $this->recording_store( $saved ), $this->provider( [ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ] ) ) );
+		$response = $this->send( $this->controller( $this->recording_store( $saved ), $this->provider( [ $this->text( 'Hi' ) ] ) ) );
 
 		$this->assertSame( [], $response->data['steps'] );
 		$this->assertArrayNotHasKey( 'steps', $saved[1][5] );
 	}
 
-	public function test_chat_response_is_never_a_step(): void {
-		$this->send( $this->controller( $this->store(), $this->provider( [ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ] ) ) );
+	/**
+	 * A model can end a turn with no words. The line claims nothing, and says which case it was.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_empty_reply_without_a_step_gets_a_fixed_line(): void {
+		$saved = [];
 
-		$this->assertNotContains( 'on_step_start', $this->observer->names() );
-		$this->assertNotContains( 'on_step_end', $this->observer->names() );
+		$response = $this->send( $this->controller( $this->recording_store( $saved ), $this->provider( [ $this->text( " \n " ) ] ) ) );
+
+		$this->assertSame( 'I had no answer for that. Please try asking in another way.', $response->data['content'] );
+		$this->assertSame( $response->data['content'], $saved[1][2] );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_an_empty_reply_after_a_step_points_at_the_steps(): void {
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Site' ] );
+		$provider = $this->provider( [ $this->tool_call( 'get_site_info' ), $this->text( '' ) ] );
+
+		$response = $this->send( $this->controller( $this->store(), $provider ) );
+
+		$this->assertSame( 'I have no more to add after those steps.', $response->data['content'] );
+	}
+
+	/** @return array<string, array{0: array<string, mixed>, 1: string}> */
+	public static function changes_without_analysis(): array {
+		return [
+			'staged plan'    => [ [ 'status' => 'pending_approval', 'id' => 'p1', 'plan_type' => 'update' ], "I've prepared the changes for your review." ],
+			'applied change' => [ [ 'status' => 'applied' ], "I've made the changes." ],
+		];
+	}
+
+	/**
+	 * A staged or applied change ends the turn in one call and keeps its own line.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider changes_without_analysis
+	 */
+	public function test_a_change_without_analysis_keeps_its_own_line( array $result, string $line ): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		$this->tool_executor->method( 'execute' )->willReturn( $result );
+
+		$response = $this->send( $this->controller( $this->store(), $this->provider( [ $this->tool_call( 'plan_update', [ 'post_id' => 4 ] ) ] ) ) );
+
+		$this->assertSame( $line, $response->data['content'] );
 	}
 
 	public function test_running_out_of_steps_finishes_with_step_limit(): void {
@@ -366,6 +407,7 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$done = end( $this->observer->events );
 		$this->assertSame( [ 'on_done', $response->data, 'credit_limit' ], $done );
+		$this->assertStringContainsString( 'usage limit', $response->data['content'] );
 	}
 
 	public function test_a_provider_failure_reports_the_json_error(): void {
@@ -472,7 +514,7 @@ class ChatRestControllerTurnTest extends TestCase {
 			cache_write_tokens: $u[3],
 			credits_charged:    $u[4],
 			raw:                [ 'content' => [] ],
-			tool_call:          null === $tool ? null : [ 'id' => 'tc_' . $tool, 'name' => $tool, 'arguments' => 'chat_response' === $tool ? [ 'message' => 'Done' ] : [] ],
+			tool_call:          null === $tool ? null : [ 'id' => 'tc_' . $tool, 'name' => $tool, 'arguments' => [] ],
 		);
 	}
 
@@ -490,7 +532,7 @@ class ChatRestControllerTurnTest extends TestCase {
 			[
 				$this->counted( 'get_site_info', [ 100, 10, 1000, 100, 3 ] ),
 				$this->counted( 'get_recent_posts', [ 200, 20, 2000, 0, 3 ] ),
-				$this->counted( 'chat_response', [ 300, 30, 3000, 5, 4 ] ),
+				$this->counted( null, [ 300, 30, 3000, 5, 4 ] ),
 			]
 		);
 
@@ -596,7 +638,7 @@ class ChatRestControllerTurnTest extends TestCase {
 	 */
 	public function test_the_user_row_has_no_usage_and_the_response_keys_are_known(): void {
 		$saved    = [];
-		$provider = $this->provider( [ $this->counted( 'chat_response', [ 1, 1, 1, 1, 1 ] ) ] );
+		$provider = $this->provider( [ $this->counted( null, [ 1, 1, 1, 1, 1 ] ) ] );
 
 		$response = $this->send( $this->controller( $this->recording_store( $saved ), $provider ) );
 
@@ -647,11 +689,12 @@ class ChatRestControllerTurnTest extends TestCase {
 		$factory->method( 'make' )->willReturn( $provider );
 
 		// The instruction handed to the voice injector is the part that differs per surface.
+		// The stub stands for the voice guidelines, which every prompt starts with.
 		$voice = $this->createMock( VoiceInjector::class );
 		$voice->method( 'build_system_prompt' )->willReturnCallback(
 			static function ( string $instruction ) use ( &$instructions ): string {
 				$instructions[] = $instruction;
-				return $instruction;
+				return trim( "Voice guidelines.\n\n" . $instruction );
 			}
 		);
 
@@ -741,24 +784,29 @@ class ChatRestControllerTurnTest extends TestCase {
 	/**
 	 * @dataProvider chat_surfaces
 	 */
-	public function test_every_other_surface_keeps_its_tools_and_tool_rule( string $surface ): void {
+	public function test_every_other_surface_keeps_its_tools_and_gets_no_tool_rule( string $surface ): void {
 		Functions\when( 'get_post' )->justReturn( false );
 
 		$out = $this->send_recorded(
 			$surface,
-			[ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ],
-			[ [ 'name' => 'chat_response' ] ]
+			[ $this->text( 'Hi' ) ],
+			[ [ 'name' => 'plan_update' ] ]
 		);
 
 		$req = $out['requests'][0];
 		$this->assertNotSame( [], $req->tools );
-		$this->assertStringContainsString( 'Tool rule:', $req->system );
-		$this->assertStringContainsString( 'plan_update', $req->system );
+		$this->assertSame( [ '' ], $out['instructions'], 'Chat adds no instruction of its own.' );
+		$this->assertStringNotContainsString( 'Tool rule', $req->system );
+		$this->assertStringNotContainsString( 'chat_response', $req->system );
 		$this->assertStringNotContainsString( 'text editor', $req->system );
 	}
 
-	public function test_chat_puts_the_site_brief_and_its_rule_after_the_tool_rule(): void {
-		Functions\when( 'get_post' )->justReturn( false );
+	public function test_chat_puts_the_site_brief_between_the_voice_guidelines_and_the_context_line(): void {
+		$post             = new \WP_Post();
+		$post->post_title = 'A post';
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'esc_attr' )->returnArg();
 		Functions\when( 'get_bloginfo' )->alias( static fn( $show ) => 'name' === $show ? 'Hollow Oak Pottery' : 'https://hollow-oak.example' );
 		Functions\when( 'wp_get_theme' )->justReturn( new class() {
 			public function get( string $key ): string {
@@ -772,14 +820,15 @@ class ChatRestControllerTurnTest extends TestCase {
 
 		$out = $this->send_recorded(
 			'admin_chat',
-			[ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ],
-			[ [ 'name' => 'chat_response' ] ]
+			[ $this->text( 'Hi' ) ],
+			[ [ 'name' => 'plan_update' ] ]
 		);
 
 		$system = $out['requests'][0]->system;
 		$this->assertStringContainsString( 'Name: Hollow Oak Pottery', $system );
-		$this->assertGreaterThan( strpos( $system, 'Tool rule:' ), strpos( $system, 'Site brief' ), 'The brief follows the tool rule.' );
+		$this->assertGreaterThan( strpos( $system, 'Voice guidelines.' ), strpos( $system, 'Site brief' ), 'The brief follows the voice guidelines.' );
 		$this->assertGreaterThan( strpos( $system, 'Site brief' ), strpos( $system, 'Use the site brief above' ), 'The rule follows the brief.' );
+		$this->assertGreaterThan( strpos( $system, 'Use the site brief above' ), strpos( $system, 'Current context' ), 'The per conversation line is last.' );
 	}
 
 	public function test_chat_without_a_readable_site_runs_as_before(): void {
@@ -792,12 +841,12 @@ class ChatRestControllerTurnTest extends TestCase {
 
 		$out = $this->send_recorded(
 			'admin_chat',
-			[ $this->tool_call( 'chat_response', [ 'message' => 'Hi' ] ) ],
-			[ [ 'name' => 'chat_response' ] ]
+			[ $this->text( 'Hi' ) ],
+			[ [ 'name' => 'plan_update' ] ]
 		);
 
 		$this->assertStringNotContainsString( 'Site brief', $out['requests'][0]->system );
-		$this->assertStringContainsString( 'Tool rule:', $out['requests'][0]->system );
+		$this->assertStringStartsWith( 'Voice guidelines.', $out['requests'][0]->system );
 		$this->assertSame( 200, $out['response']->get_status() );
 	}
 }

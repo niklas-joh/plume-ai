@@ -137,10 +137,6 @@ final class ToolAbilities {
 				'label'       => \__( 'Plume site', 'plume' ),
 				'description' => \__( 'Read general information about the site.', 'plume' ),
 			],
-			'plume-chat'    => [
-				'label'       => \__( 'Plume chat', 'plume' ),
-				'description' => \__( 'Reply to the person in the chat.', 'plume' ),
-			],
 		];
 	}
 
@@ -273,7 +269,7 @@ final class ToolAbilities {
 	}
 
 	/**
-	 * The ten tools.
+	 * The nine tools.
 	 *
 	 * Each entry: `name` (tool name), `label`, `category`, `description` and `parameters`
 	 * (what the model is sent), `capability`, the four Plume flags (see the class docblock)
@@ -285,31 +281,6 @@ final class ToolAbilities {
 	 */
 	private static function definitions(): array {
 		return [
-			[
-				'name'            => 'chat_response',
-				'description'     => 'Send a conversational reply to the user. Call this for every text response — acknowledgements, explanations, answers, summaries, and follow-ups. Do NOT call this when proposing a post update or creation via plan_update or plan_post — those tools have an analysis field that is shown to the user as your message instead.',
-				'parameters'      => [
-					'type'       => 'object',
-					'properties' => [
-						'message' => [
-							'type'        => 'string',
-							'description' => 'The reply to display to the user.',
-						],
-					],
-					'required'   => [ 'message' ],
-				],
-				'capability'      => 'read',
-				'label'           => \__( 'Send a chat reply', 'plume' ),
-				'category'        => 'plume-chat',
-				'writes'          => false,
-				'reversible'      => true,
-				'personal_data'   => false,
-				'untrusted_input' => false,
-				'output'          => [
-					'message' => [ 'type' => 'string' ],
-					'error'   => [ 'type' => 'string' ],
-				],
-			],
 			[
 				'name'            => 'get_recent_posts',
 				'description'     => 'Get a list of recent posts from the WordPress site. Each post includes its real `permalink` — use that verbatim when linking to a post; never construct or guess the URL.',
@@ -411,7 +382,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'plan_post',
-				'description'     => 'Propose a new WordPress blog post or page for user approval. Call this tool whenever the user asks you to write, create, draft, or generate a post or page. Do NOT send a chat_response before or instead of this tool call. In a single call provide: analysis (a short explanation of what you\'re proposing — shown to the user as your reply), title, outline (brief summary for the approval card), and content (the complete post body in Markdown). Do not call chat_response for this flow. Do not call plan_post again.',
+				'description'     => 'Propose a new WordPress blog post or page for user approval. Call this tool whenever the user asks you to write, create, draft, or generate a post or page. The post only reaches the review when it is in this call, so never write the post in your reply instead. In a single call provide: analysis (a short explanation of what you\'re proposing, shown to the user as your reply), title, outline (brief summary for the approval card), and content (the complete post body in Markdown). Do not call plan_post again.',
 				'parameters'      => [
 					'type'       => 'object',
 					'properties' => [
@@ -461,7 +432,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'plan_update',
-				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately, and do NOT send a chat_response first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), and content (the complete rewritten post body in Markdown). Do not call chat_response for this flow. Do not call plan_update again.',
+				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately: do not reply first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), and content (the complete rewritten post body in Markdown). Do not call plan_update again.',
 				'parameters'      => [
 					'type'       => 'object',
 					'properties' => [

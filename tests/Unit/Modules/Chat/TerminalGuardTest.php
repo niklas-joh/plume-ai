@@ -44,7 +44,7 @@ class TerminalGuardTest extends TestCase {
 				'text'               => 'Hello.',
 				'intent'             => '',
 				'tools_called'       => [],
-				'offered_tool_names' => [ 'plan_post', 'plan_update', 'chat_response' ],
+				'offered_tool_names' => [ 'plan_post', 'plan_update', 'get_post_content' ],
 				'has_pending_plan'   => false,
 				'applied_plan'       => false,
 				'live_pending_plan'  => false,
@@ -81,7 +81,7 @@ class TerminalGuardTest extends TestCase {
 		$both = $this->facts();
 		$this->assertTrue( $both['create_offered'] );
 		$this->assertTrue( $both['update_offered'] );
-		$none = $this->facts( [ 'offered_tool_names' => [ 'chat_response' ] ] );
+		$none = $this->facts( [ 'offered_tool_names' => [ 'get_post_content' ] ] );
 		$this->assertFalse( $none['create_offered'] );
 		$this->assertFalse( $none['update_offered'] );
 		$this->assertFalse( $this->facts( [ 'offered_tool_names' => [ 'plan_post' ] ] )['update_offered'] );
@@ -170,7 +170,7 @@ class TerminalGuardTest extends TestCase {
 			'plan tool called'      => [ [ 'tools_called' => [ 'plan_post' ] ] ],
 			'plan staged'           => [ [ 'has_pending_plan' => true ] ],
 			'live pending plan'     => [ [ 'live_pending_plan' => true ] ],
-			'tool not offered'      => [ [ 'offered_tool_names' => [ 'chat_response' ] ] ],
+			'tool not offered'      => [ [ 'offered_tool_names' => [ 'get_post_content' ] ] ],
 			'not article shaped'    => [ [ 'text' => 'A short answer.' ] ],
 			'status not complete'   => [ [ 'status' => TurnResult::STEP_LIMIT ] ],
 		];
@@ -207,7 +207,7 @@ class TerminalGuardTest extends TestCase {
 	}
 
 	public function test_1b_never_fires_when_no_plan_tool_is_offered(): void {
-		$this->assertSame( 'none', $this->decide( [ 'text' => "I've submitted the plan for your review.", 'offered_tool_names' => [ 'chat_response' ] ] )['action'] );
+		$this->assertSame( 'none', $this->decide( [ 'text' => "I've submitted the plan for your review.", 'offered_tool_names' => [ 'get_post_content' ] ] )['action'] );
 	}
 
 	public function test_1b_tier_two_needs_intent(): void {

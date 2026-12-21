@@ -126,6 +126,7 @@ class Plugin {
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
 		add_action( 'plume_register_menu', [ \Plume\Admin\AdminMenu::class, 'register' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\OnboardingRestController::class, 'register_routes' ] );
+		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ConnectionRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\TestKeyRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ActivationVerifyRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ EventsRestController::class, 'register_routes' ] );

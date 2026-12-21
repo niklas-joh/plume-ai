@@ -33,6 +33,17 @@ final class Hooks {
 	public const LOADED = 'plume_loaded';
 
 	/**
+	 * Action fired when an administrator has chosen how Plume connects.
+	 *
+	 * Fired in the REST request that stores the choice, after the site has tried to
+	 * register. Argument: `string $route`, currently always 'managed'.
+	 * Capability: 'connection.chosen'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CONNECTION_CHOSEN = 'plume_connection_chosen';
+
+	/**
 	 * Filter that tells Plume AI where an add-on's own licence page is.
 	 *
 	 * An add-on that sells a licence returns the full address of its licence or account

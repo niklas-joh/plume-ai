@@ -50,6 +50,7 @@ final class Api {
 		'background.batch',
 		'background.drafting',
 		'background.skills',
+		'connection.chosen',
 		'licence.account',
 		'licence.link',
 		'registration.ensure',

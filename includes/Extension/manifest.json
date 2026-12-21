@@ -4,6 +4,7 @@
 		"background.batch",
 		"background.drafting",
 		"background.skills",
+		"connection.chosen",
 		"licence.account",
 		"licence.link",
 		"registration.ensure",
@@ -29,6 +30,13 @@
 				"type": "filter",
 				"args": [
 					"array $handlers"
+				]
+			},
+			"CONNECTION_CHOSEN": {
+				"name": "plume_connection_chosen",
+				"type": "action",
+				"args": [
+					"string $route"
 				]
 			},
 			"LICENCE_ACCOUNT_URL": {

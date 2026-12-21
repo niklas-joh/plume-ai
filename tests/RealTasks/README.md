@@ -47,13 +47,13 @@ The outcome of each turn is one of:
 
 A failure gives one reason code: `no_drawer`, `no_seo` (no SEO title and description written or proposed), `asked_first`, `wrong_type` (a new post instead of an update, or the other way), `wrong_target`, `wrong_post_type`, `too_short`, `too_long`, `missing_fact`, `lost_fact` (a fact the original held is gone), `not_fixed`, `invented_fact`, `claimed_action`, `unexpected_drawer`, `wrong_language`, `bad_status`, `site_changed`, or `error:<code>`.
 
-The summary line gives the pass count overall and per category, how many write turns arrived as plain words (rescued and not), how many asked first, the credits and the minutes. A run that had to stop early says `partial` and does not count towards an exit test. The exit test pools three complete runs.
+The summary line gives the pass count overall and per category, how many write turns arrived as plain words (rescued and not), how many asked first, the credits and the minutes. A task line's credits are what its replies report; the summary's total comes from the Worker's counter at the start and the end, because the counter can lag a few seconds behind a single task. A failed task's line adds what it did, per turn, with no model text: the tools called, the plan staged (type, post type, which fixture, status, word count) and the reply's word count. A run that had to stop early says `partial` and does not count towards an exit test. The exit test pools three complete runs.
 
 Nothing in the log is model text, a token count, the site token or a signing secret. The per task records also go to `.artifacts/reports/real-tasks.json` (no model text).
 
 ## Credits and the test site's allowance
 
-A run spends real credits: roughly 40 to 120 for one pass of 27 turns, until a measured figure replaces this estimate. That spend is real, and the credits line in the summary is the only place it shows.
+A run spends real credits: about 110 for one pass of 27 turns (measured on the first complete managed run). That spend is real, and the credits line in the summary is the only place it shows.
 
 The run puts the fixture site on the plan the Worker holds for the test site's token (the first log line names it), because the plugin only takes the Worker's models and streaming when the two plans match. That allowance is shared with the per pull request Real Integration tests. On the dev Worker only (host `plume-proxy-dev.plumewp.workers.dev`, and only when its dev routes answer), a run:
 

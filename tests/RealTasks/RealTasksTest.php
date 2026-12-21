@@ -111,6 +111,20 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private static array $hidden_env = [];
 
 	/**
+	 * The Worker's counter at the start of the run (0 once set aside on the dev Worker).
+	 *
+	 * @var float|null
+	 */
+	private static ?float $first_used = null;
+
+	/**
+	 * The Worker's counter after the latest task.
+	 *
+	 * @var float|null
+	 */
+	private static ?float $last_used = null;
+
+	/**
 	 * One record per task, in run order (no model text).
 	 *
 	 * @var array<string, array<string,mixed>>
@@ -138,12 +152,16 @@ class RealTasksTest extends RealIntegrationTestCase {
 			}
 		}
 
-		$url             = rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
-		self::$allowance = new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
-		$used            = self::$allowance->used();
-		self::$limit     = self::$allowance->limit();
-		self::$tier      = self::$allowance->tier() ?? 'free';
-		$not_set_aside   = self::$allowance->set_aside();
+		$url              = rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
+		self::$allowance  = new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
+		$used             = self::$allowance->used();
+		self::$first_used = $used;
+		self::$limit      = self::$allowance->limit();
+		self::$tier       = self::$allowance->tier() ?? 'free';
+		$not_set_aside    = self::$allowance->set_aside();
+		if ( '' === $not_set_aside ) {
+			self::$first_used = 0.0;
+		}
 
 		register_shutdown_function( [ self::class, 'restore_allowance' ] );
 
@@ -212,12 +230,14 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @since NEXT_VERSION
 	 */
 	public static function tearDownAfterClass(): void {
+		// The summary reads the counter, so it is built before the counter is restored.
+		$summary = [] !== self::$records ? self::summary() : '';
 		self::restore_allowance();
 		foreach ( self::$hidden_env as $name => $value ) {
 			putenv( $name . '=' . $value );
 		}
-		if ( [] !== self::$records ) {
-			self::say( self::summary() );
+		if ( '' !== $summary ) {
+			self::say( $summary );
 			self::write_report();
 		}
 		parent::tearDownAfterClass();
@@ -239,6 +259,43 @@ class RealTasksTest extends RealIntegrationTestCase {
 				? 'allowance restored to ' . (int) ceil( (float) self::$allowance->used_before )
 				: 'allowance NOT restored (' . $failed . '): reset the test site from the developer tools'
 		);
+	}
+
+	/**
+	 * What a failed task did, per turn, without any model text: the tools it called, the plan it
+	 * staged (type, post type, which fixture it targets, its status and word count) and the reply's
+	 * word count.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string,mixed>> $turns Turn results.
+	 * @return string
+	 */
+	private static function diagnose( array $turns ): string {
+		$keys  = array_flip( self::$ids );
+		$parts = [];
+		foreach ( $turns as $turn ) {
+			$tools = array_values( array_filter( (array) $turn['tools_called'], 'is_string' ) );
+			$tools = array_map( static fn( string $t ): string => (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( $t ) ), $tools );
+			$part  = 'tools ' . ( [] === $tools ? 'none' : implode( '+', $tools ) );
+			$plan  = $turn['pending_plan'];
+			if ( is_array( $plan ) ) {
+				$id     = (int) ( $plan['post_id'] ?? 0 );
+				$body   = (string) ( $plan['new_content'] ?? $plan['content'] ?? '' );
+				$part  .= sprintf(
+					', plan %s %s %s %s %d words',
+					preg_replace( '/[^a-z_]/', '', (string) ( $plan['plan_type'] ?? '?' ) ),
+					preg_replace( '/[^a-z_]/', '', (string) ( $plan['post_type'] ?? '?' ) ),
+					0 === $id ? 'new' : ( $keys[ $id ] ?? 'other' ),
+					preg_replace( '/[^a-z_]/', '', (string) ( $plan['post_status'] ?? '?' ) ),
+					OutcomeClassifier::words( OutcomeClassifier::plain( $body ) )
+				);
+			} else {
+				$part .= ', no plan';
+			}
+			$part   .= ', reply ' . OutcomeClassifier::words( OutcomeClassifier::plain( (string) $turn['content'] ) ) . ' words';
+			$parts[] = $part;
+		}
+		return implode( '; ', $parts );
 	}
 
 	/**
@@ -300,9 +357,13 @@ class RealTasksTest extends RealIntegrationTestCase {
 
 		$seconds    = (int) round( microtime( true ) - $started );
 		$after_used = self::$allowance?->used();
-		$credits    = ( null !== $before_used && null !== $after_used )
-			? (int) round( $after_used - $before_used )
-			: (int) array_sum( array_column( $turns, 'credits' ) );
+		// The Worker's counter can lag a few seconds behind, so one task's counter difference is
+		// unreliable. Per task the run uses the credits the replies report; the run total in the
+		// summary comes from the counter at the start and the end.
+		$credits = (int) array_sum( array_column( $turns, 'credits' ) );
+		if ( null !== $after_used ) {
+			self::$last_used = $after_used;
+		}
 
 		$result = OutcomeClassifier::check( $task, $turns, $this->site_snapshot( $before_site ) );
 
@@ -325,7 +386,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 				$id,
 				strtolower( $task['category'] ),
 				implode( ', ', self::$records[ $id ]['outcomes'] ),
-				$result['pass'] ? 'PASS' : 'FAIL ' . $result['reason'],
+				$result['pass'] ? 'PASS' : 'FAIL ' . $result['reason'] . ' (' . self::diagnose( $turns ) . ')',
 				$credits,
 				$seconds
 			)
@@ -577,11 +638,17 @@ class RealTasksTest extends RealIntegrationTestCase {
 		$asked   = $counts['asked'] ?? 0;
 		$writes  = count( $write_outcomes );
 
-		$credits = (int) array_sum( array_column( $run, 'credits' ) );
+		$replied = (int) array_sum( array_column( $run, 'credits' ) );
+		$counted = null;
+		if ( null !== self::$allowance ) {
+			$end     = self::$allowance->used() ?? self::$last_used;
+			$counted = ( null !== self::$first_used && null !== $end ) ? (int) round( $end - self::$first_used ) : null;
+		}
+		$credits = $counted ?? $replied;
 		$minutes = (int) round( array_sum( array_column( $run, 'seconds' ) ) / 60 );
 
 		return sprintf(
-			'%s | PASSED %d of %d (%d%%), %d of %d without the judged task | %s | plain words %d of %d write turns (%d rescued by the guard, %d not) | asked first %d of %d | credits %d | minutes %d | not run %d',
+			'%s | PASSED %d of %d (%d%%), %d of %d without the judged task | %s | plain words %d of %d write turns (%d rescued by the guard, %d not) | asked first %d of %d | credits %d (%s) | minutes %d | not run %d',
 			( 0 === $not_run && 0 === $missing ) ? 'complete' : 'partial (' . ( $not_run + $missing ) . ' not run)',
 			$passed,
 			count( $run ),
@@ -596,6 +663,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$asked,
 			$writes,
 			$credits,
+			null === $counted ? 'from the replies' : 'Worker counter, replies say ' . $replied,
 			$minutes,
 			$not_run + $missing
 		) . ( ( 0 === $credits && $writes > 0 ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );

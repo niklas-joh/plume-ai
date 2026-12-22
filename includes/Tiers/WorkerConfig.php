@@ -113,7 +113,7 @@ final class WorkerConfig {
 	/**
 	 * This request's answers, keyed by plan.
 	 *
-	 * @var array<string, array<string, mixed>>
+	 * @var array<string, array{facts: array<string, mixed>, switches: array<string, bool>, expires: int}>
 	 */
 	private static array $memo = [];
 
@@ -140,7 +140,12 @@ final class WorkerConfig {
 			return self::known( $tier );
 		}
 
-		return self::$memo[ $tier ] ??= self::refresh( $tier );
+		// Checked against the clock, because a queue run can outlive an answer.
+		if ( ( self::$memo[ $tier ]['expires'] ?? 0 ) <= time() ) {
+			self::$memo[ $tier ] = self::refresh( $tier );
+		}
+
+		return self::$memo[ $tier ]['facts'] + [ 'switches' => self::$memo[ $tier ]['switches'] ];
 	}
 
 	/**
@@ -252,7 +257,7 @@ final class WorkerConfig {
 	 * The remembered answer while fresh, else a new one, which is then remembered.
 	 *
 	 * @param string $tier A metered plan.
-	 * @return array<string, mixed> See the class description.
+	 * @return array{facts: array<string, mixed>, switches: array<string, bool>, expires: int}
 	 */
 	private static function refresh( string $tier ): array {
 		$entry = self::remembered( $tier );
@@ -275,7 +280,7 @@ final class WorkerConfig {
 			update_option( self::OPTION, $stored, false );
 		}
 
-		return $entry['facts'] + [ 'switches' => $entry['switches'] ];
+		return $entry;
 	}
 
 	/**

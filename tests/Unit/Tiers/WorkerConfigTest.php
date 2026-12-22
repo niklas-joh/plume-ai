@@ -253,6 +253,18 @@ class WorkerConfigTest extends TestCase {
 		$this->assertSame( [], self::on( $config ) );
 	}
 
+	public function test_an_answer_that_runs_out_within_one_request_is_asked_for_again(): void {
+		$entry                                 = WorkerAnswers::remembered( 'pro_managed', [ 'streaming' => true ] );
+		$entry['pro_managed']['expires']       = time() + 1;
+		$this->options[ WorkerConfig::OPTION ] = $entry;
+		$this->assertSame( [ 'streaming' ], self::on( WorkerConfig::get( 'pro_managed' ) ) );
+
+		sleep( 2 );
+
+		$this->assertSame( [], self::on( WorkerConfig::get( 'pro_managed' ) ) );
+		$this->assertCount( 1, $this->requests );
+	}
+
 	public function test_known_never_makes_a_request_and_has_every_switch_off(): void {
 		$this->assertSame( 100, WorkerConfig::known( 'free' )['credit_limit'] );
 

@@ -541,8 +541,8 @@ async function handleConfig(
 		default_models: getDefaultModels( auth.tier, cfg ),
 		// Always sent: released plugins read a missing list as all three being on.
 		enabled_providers: [ MANAGED_PROVIDER ],
-		// A KV override that is not a list is left out rather than passed on.
-		models: Array.isArray( allowed ) ? { [ MANAGED_PROVIDER ]: allowed } : {},
+		// A KV override that is not a list, or an empty list, is left out rather than passed on.
+		models: Array.isArray( allowed ) && allowed.length > 0 ? { [ MANAGED_PROVIDER ]: allowed } : {},
 		streaming: true,
 		background: await backgroundConfigBlock( env, auth.tier ),
 	} );

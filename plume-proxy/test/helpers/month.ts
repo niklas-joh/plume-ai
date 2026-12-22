@@ -1,5 +1,5 @@
 /**
- * Derives the current month key (`YYYY-MM`) used for usage KV keys, matching
+ * Derives the current month key (`YYYY-MM`) usage is counted under, matching
  * getCurrentMonth() in src/index.ts (UTC, #1108). Extracted so tests do not re-inline the
  * same date-formatting snippet across suites.
  *

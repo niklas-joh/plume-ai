@@ -5,7 +5,7 @@ import worker from '../src/index';
 import { BLOB, DOUBLE } from '../src/metrics';
 import { isRegionRefusal, upstreamErrorType } from '../src/providers';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
-import { currentMonthKey } from './helpers/month';
+import { readUsage } from './helpers/usage';
 import type { Env } from '../src/types';
 
 afterEach( () => {
@@ -14,7 +14,6 @@ afterEach( () => {
 } );
 
 const TOKEN = 'abcd'.padEnd( 64, '7' );
-const USAGE_KEY = () => `usage:${ TOKEN }:${ currentMonthKey() }`;
 const PROMPT_MARKER = 'PROMPT_MARKER_region_refusal';
 const MESSAGE_MARKER = 'UPSTREAM_MESSAGE_MARKER';
 
@@ -245,7 +244,7 @@ describe( 'chat answers region_unsupported for a provider region refusal', () =>
 		expect( json.code ).toBe( 'region_unsupported' );
 		expect( typeof json.error ).toBe( 'string' );
 		// Nothing is billed for a refused call.
-		expect( await env.USAGE_KV.get( USAGE_KEY() ) ).toBeNull();
+		expect( ( await readUsage( env, TOKEN ) ).total ).toBe( 0 );
 	} );
 
 	it( 'a streamed request is refused with the same JSON before anything is committed', async () => {
@@ -266,7 +265,7 @@ describe( 'chat answers region_unsupported for a provider region refusal', () =>
 		expect( ( ( await res.json() ) as { code: string } ).code ).toBe(
 			'region_unsupported'
 		);
-		expect( await env.USAGE_KV.get( USAGE_KEY() ) ).toBeNull();
+		expect( ( await readUsage( env, TOKEN ) ).total ).toBe( 0 );
 	} );
 
 	it.each( [

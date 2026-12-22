@@ -23,7 +23,6 @@ import {
 	type BackgroundLimits,
 } from './credits';
 import type { Env, SiteTier, ProxyRequest } from './types';
-import type { CounterEnv } from './usageStore';
 
 /** KV key holding the lane's kill switch. @since NEXT_VERSION */
 export const BACKGROUND_CONFIG_KEY = 'config:background';
@@ -97,11 +96,10 @@ export function isValidRunId( value: unknown ): value is string {
  * Whether the lane may serve calls right now. The one helper behind both the
  * lane's 503 and `/v1/config`'s `lane` flag, so the two can never disagree.
  *
- * It fails closed, like `getModelConfig()`: the lane is on only when the
- * `USAGE_COUNTER` binding exists and `config:background` is absent, or is an
- * object whose `enabled` is absent or `true`. A KV read error, unparseable
- * JSON, a value that is not an object, or `enabled` set to anything else
- * switches it off. Never throws.
+ * It fails closed, like `getModelConfig()`: the lane is on only when
+ * `config:background` is absent, or is an object whose `enabled` is absent or
+ * `true`. A KV read error, unparseable JSON, a value that is not an object, or
+ * `enabled` set to anything else switches it off. Never throws.
  *
  * @since NEXT_VERSION
  * @param {Env} env Worker environment.
@@ -141,9 +139,6 @@ async function readLaneSwitches(
 	env: Env
 ): Promise< { lane: boolean; batch: boolean } > {
 	const off = { lane: false, batch: false };
-	if ( env.USAGE_COUNTER === undefined ) {
-		return off;
-	}
 	try {
 		const raw = await env.USAGE_KV.get( BACKGROUND_CONFIG_KEY );
 		if ( raw === null ) {
@@ -338,19 +333,4 @@ export async function readBodyLimited(
 		offset += chunk.byteLength;
 	}
 	return new TextDecoder().decode( joined );
-}
-
-/**
- * Narrow an Env to one with the counter bound. The gate has already checked
- * the binding, so a missing one here is a bug and throws.
- *
- * @since NEXT_VERSION
- * @param {Env} env Worker environment.
- * @return {CounterEnv} The same env, typed with the binding.
- */
-export function requireCounterEnv( env: Env ): CounterEnv {
-	if ( env.USAGE_COUNTER === undefined ) {
-		throw new Error( 'background_counter_missing' );
-	}
-	return env as CounterEnv;
 }

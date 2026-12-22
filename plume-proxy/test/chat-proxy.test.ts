@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
+import { readUsage, seedUsage } from './helpers/usage';
 import {
 	FREE_CLAUDE_WEIGHT,
 	rawFreeClaudeUnits,
@@ -57,10 +58,7 @@ function makeChatRequest( body = VALID_BODY ) {
 async function getStoredUsage(
 	env: ReturnType< typeof makeEnv >
 ): Promise< number > {
-	const stored = await env.USAGE_KV.get(
-		`usage:${ TEST_TOKEN }:${ currentMonthKey() }`
-	);
-	return Number( stored );
+	return ( await readUsage( env, TEST_TOKEN ) ).total;
 }
 
 const mockTool: ToolParam = {
@@ -85,14 +83,11 @@ describe( 'handleChatProxy', () => {
 		} );
 	} );
 
-	it( 'BYOK request never reaches credit charging — no usage KV write after a 403', async () => {
+	it( 'BYOK request never reaches credit charging, nothing counted after a 403', async () => {
 		const env = await makeEnvWithSiteToken( 'pro_byok' );
 		await worker.fetch( makeChatRequest(), env );
 
-		const stored = await env.USAGE_KV.get(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`
-		);
-		expect( stored ).toBeNull();
+		expect( await getStoredUsage( env ) ).toBe( 0 );
 	} );
 
 	it( 'returns 400 when feature field is missing from the request body', async () => {
@@ -342,9 +337,8 @@ describe( 'handleChatProxy', () => {
 
 	it( 'regression #927: a call that crosses a whole-credit boundary bills the crossing, calls that stay within a window bill 0', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
-		const usageKey = `usage:${ TEST_TOKEN }:${ currentMonthKey() }`;
-		// Seed a raw running total already partway through a credit window.
-		await env.USAGE_KV.put( usageKey, '0.5' );
+				// Seed a raw running total already partway through a credit window.
+		await seedUsage( env, TEST_TOKEN, 0.5 );
 
 		vi.stubGlobal(
 			'fetch',
@@ -1077,7 +1071,7 @@ describe( 'handleChatProxy', () => {
 		expect( stored ).toBe( 40 );
 	} );
 
-	it( 'chat credits: KV value equals chatCredits(input, output, weight) for a heavy model', async () => {
+	it( 'chat credits: stored total equals chatCredits(input, output, weight) for a heavy model', async () => {
 		const env = await makeEnvWithSiteToken( 'pro_managed' );
 
 		vi.stubGlobal(
@@ -1115,7 +1109,7 @@ describe( 'handleChatProxy', () => {
 		expect( json.credits_charged ).toBe( 38 );
 	} );
 
-	it( 'free tier: chat call charges credits per chatCredits(input, output, weight) and stores result in usage KV', async () => {
+	it( 'free tier: chat call charges credits per chatCredits(input, output, weight) and stores the result in the counter', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 
 		vi.stubGlobal(
@@ -1137,7 +1131,7 @@ describe( 'handleChatProxy', () => {
 
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
-		// KV holds the raw total (2,000 tokens at weight 2.1 = 2.1 credits); the
+		// the counter holds the raw total (2,000 tokens at weight 2.1 = 2.1 credits); the
 		// billed amount is that rounded up to a whole credit.
 		expect( stored ).toBe( rawFreeClaudeUnits( 2000 ) );
 		expect( stored ).toBe( rawChatCreditUnits( 1000, 1000, FREE_CLAUDE_WEIGHT ) );
@@ -1254,19 +1248,16 @@ describe( 'handleChatProxy', () => {
 		[ 'seo', SEO_CREDITS ],
 		[ 'images', IMAGE_CREDITS ],
 	] as const )(
-		'%s feature bills exactly its flat amount (%i) even when the running KV total is fractional',
+		'%s feature bills exactly its flat amount (%i) even when the running total is fractional',
 		async ( feature, expectedCredits ) => {
 			const env = await makeEnvWithSiteToken( 'pro_managed' );
 
-			// A prior chat turn leaves the shared usage KV holding a fractional
+			// A prior chat turn leaves the shared counter holding a fractional
 			// raw total; the flat feature must still bill exactly N credits and
 			// advance the total by exactly N (relies on ceil(x+N) === ceil(x)+N
 			// for integer N — see #944).
 			const fractionalSeed = 0.5;
-			await env.USAGE_KV.put(
-				`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-				String( fractionalSeed )
-			);
+			await seedUsage( env, TEST_TOKEN, fractionalSeed );
 
 			vi.stubGlobal(
 				'fetch',
@@ -1303,10 +1294,7 @@ describe( 'handleChatProxy', () => {
 
 	it( 'returns 429 once monthly credit allowance is exhausted for a free-tier site', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			'100'
-		);
+		await seedUsage( env, TEST_TOKEN, 100 );
 
 		const response = await worker.fetch( makeChatRequest(), env );
 		expect( response.status ).toBe( 429 );
@@ -1326,10 +1314,7 @@ describe( 'handleChatProxy', () => {
 
 	it( 'returns 429 once monthly credit allowance is exhausted for a pro_managed-tier site', async () => {
 		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			'500'
-		);
+		await seedUsage( env, TEST_TOKEN, 500 );
 
 		const response = await worker.fetch( makeChatRequest(), env );
 		expect( response.status ).toBe( 429 );
@@ -1393,7 +1378,7 @@ describe( 'handleChatProxy', () => {
 		);
 	} );
 
-	it( 'final chat response: credits_charged in response body matches chatCredits(); KV holds the raw total', async () => {
+	it( 'final chat response: credits_charged in response body matches chatCredits(); the counter holds the raw total', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 
 		vi.stubGlobal(
@@ -1425,8 +1410,7 @@ describe( 'handleChatProxy', () => {
 
 	it( 'allows a request at used = limit-1, then blocks the next one at used = limit', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
-		const usageKey = `usage:${ TEST_TOKEN }:${ currentMonthKey() }`;
-		await env.USAGE_KV.put( usageKey, '99' );
+		await seedUsage( env, TEST_TOKEN, 99 );
 
 		vi.stubGlobal(
 			'fetch',
@@ -1445,7 +1429,7 @@ describe( 'handleChatProxy', () => {
 		// used=99 < limit=100: allowed and billed in full, even though it crosses the limit.
 		const first = await worker.fetch( makeChatRequest(), env );
 		expect( first.status ).toBe( 200 );
-		const afterFirst = Number( await env.USAGE_KV.get( usageKey ) );
+		const afterFirst = await getStoredUsage( env );
 		expect( afterFirst ).toBe(
 			99 + rawChatCreditUnits( 2000, 0, FREE_CLAUDE_WEIGHT )
 		);
@@ -1459,10 +1443,7 @@ describe( 'handleChatProxy', () => {
 	it( '#1107: success response carries the site-wide credits_used and the credits_month it belongs to', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 		const fractionalSeed = 41.3;
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			String( fractionalSeed )
-		);
+		await seedUsage( env, TEST_TOKEN, fractionalSeed );
 
 		vi.stubGlobal(
 			'fetch',
@@ -1501,10 +1482,7 @@ describe( 'handleChatProxy', () => {
 	it( '#1107: credits_used counts every site user, not just the caller', async () => {
 		const env = await makeEnvWithSiteToken( 'pro_managed' );
 		// Another author on the same site has already spent 200 credits this month.
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			'200'
-		);
+		await seedUsage( env, TEST_TOKEN, 200 );
 		vi.stubGlobal(
 			'fetch',
 			vi.fn().mockImplementation(
@@ -1778,10 +1756,7 @@ describe( 'handleChatProxy usage metrics', () => {
 	it( 'carries used and limit on a 429', async () => {
 		const { env, points } = makeMetricsEnv();
 		await seedSite( env, 'free' );
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			'100'
-		);
+		await seedUsage( env, TEST_TOKEN, 100 );
 		const res = await worker.fetch( makeChatRequest( promptBody ), env );
 		expect( res.status ).toBe( 429 );
 		expect( points ).toHaveLength( 1 );
@@ -1865,10 +1840,7 @@ describe( 'handleChatProxy usage metrics', () => {
 		}
 
 		// 429
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			'100'
-		);
+		await seedUsage( env, TEST_TOKEN, 100 );
 		await worker.fetch( makeChatRequest( promptBody ), env );
 
 		// 401 with a valid-looking but absent token
@@ -2980,10 +2952,7 @@ describe( 'an answer with no text is not billed', () => {
 				created_at: Date.now(),
 			} )
 		);
-		await env.USAGE_KV.put(
-			`usage:${ TEST_TOKEN }:${ currentMonthKey() }`,
-			String( prior )
-		);
+		await seedUsage( env, TEST_TOKEN, prior );
 		vi.stubGlobal( 'fetch', vi.fn().mockImplementation( async () => reply() ) );
 		const response = await worker.fetch(
 			makeChatRequest(

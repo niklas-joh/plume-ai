@@ -5,7 +5,8 @@ import { createHmac } from 'crypto';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
-import { usageExpiration, usageKey } from '../src/usageBreakdown';
+import { readUsage, seedUsage } from './helpers/usage';
+import { counterFor } from '../src/usageStore';
 import type { SiteRecord } from '../src/types';
 
 const TEST_TOKEN =
@@ -44,6 +45,19 @@ async function seedSite(
 	};
 	await env.USAGE_KV.put( `site:${ TEST_TOKEN }`, JSON.stringify( record ) );
 	return record;
+}
+
+/** Count one chat call, so the month holds a breakdown. */
+async function chargeChat(
+	env: ReturnType< typeof makeEnv >,
+	raw: number
+): Promise< void > {
+	await counterFor( env, TEST_TOKEN ).charge(
+		TEST_TOKEN,
+		currentMonthKey(),
+		raw,
+		{ feature: 'chat', isAction: true }
+	);
 }
 
 function signDevRequest(
@@ -303,12 +317,10 @@ describe( '/dev/set-tier', () => {
 // ── handleDevResetUsage ───────────────────────────────────────────────────────
 
 describe( '/dev/reset-usage', () => {
-	it( 'returns 200 and zeroes the usage KV key', async () => {
+	it( 'returns 200 and zeroes the counter', async () => {
 		const env = makeDevEnv();
 		await seedSite( env );
-
-		const month = currentMonthKey();
-		await env.USAGE_KV.put( `usage:${ TEST_TOKEN }:${ month }`, '95' );
+		await seedUsage( env, TEST_TOKEN, 95 );
 
 		const body = '{}';
 		const res = await worker.fetch(
@@ -321,23 +333,13 @@ describe( '/dev/reset-usage', () => {
 		expect( json.ok ).toBe( true );
 		expect( json.usage ).toBe( 0 );
 
-		const stored = await env.USAGE_KV.get(
-			`usage:${ TEST_TOKEN }:${ month }`
-		);
-		expect( stored ).toBe( '0' );
+		expect( ( await readUsage( env, TEST_TOKEN ) ).total ).toBe( 0 );
 	} );
 
-	it( "clears this month's breakdown in the same single write, with no delete", async () => {
+	it( "clears this month's breakdown too", async () => {
 		const env = makeDevEnv();
 		await seedSite( env );
-
-		const month = currentMonthKey();
-		const key = usageKey( TEST_TOKEN, month );
-		await env.USAGE_KV.put( key, '42.5', {
-			metadata: { v: 1, features: { chat: { credits: 43, actions: 2 } } },
-		} );
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
-		const del = vi.spyOn( env.USAGE_KV, 'delete' );
+		await chargeChat( env, 42.5 );
 
 		const res = await worker.fetch(
 			makeDevRequest( '/dev/reset-usage', '{}' ),
@@ -345,14 +347,9 @@ describe( '/dev/reset-usage', () => {
 			makeCtx()
 		);
 		expect( res.status ).toBe( 200 );
-		expect( put ).toHaveBeenCalledTimes( 1 );
-		expect( put ).toHaveBeenCalledWith( key, '0', {
-			expiration: usageExpiration( month ),
-		} );
-		expect( del ).not.toHaveBeenCalled();
-		expect( await env.USAGE_KV.getWithMetadata( key ) ).toMatchObject( {
-			value: '0',
-			metadata: null,
+		expect( await readUsage( env, TEST_TOKEN ) ).toEqual( {
+			total: 0,
+			breakdown: null,
 		} );
 	} );
 } );
@@ -373,17 +370,13 @@ describe( '/dev/set-usage', () => {
 		const json = ( await res.json() ) as { ok: boolean; usage: number };
 		expect( json.ok ).toBe( true );
 		expect( json.usage ).toBe( 80 );
+		expect( ( await readUsage( env, TEST_TOKEN ) ).total ).toBe( 80 );
 	} );
 
-	it( "clears this month's breakdown in the same single write", async () => {
+	it( "clears this month's breakdown, reading only what the dev auth needs", async () => {
 		const env = makeDevEnv();
 		await seedSite( env );
-
-		const month = currentMonthKey();
-		const key = usageKey( TEST_TOKEN, month );
-		await env.USAGE_KV.put( key, '12', {
-			metadata: { v: 1, features: { seo: { credits: 12, actions: 12 } } },
-		} );
+		await chargeChat( env, 12 );
 		const get = vi.spyOn( env.USAGE_KV, 'get' );
 		const getWithMetadata = vi.spyOn( env.USAGE_KV, 'getWithMetadata' );
 		const put = vi.spyOn( env.USAGE_KV, 'put' );
@@ -394,17 +387,13 @@ describe( '/dev/set-usage', () => {
 			makeCtx()
 		);
 		expect( res.status ).toBe( 200 );
-		// Only the dev auth reads (`site:` and `config:blocklist`); no read of the usage key.
+		// Only `site:` and `config:blocklist`.
 		expect( get ).toHaveBeenCalledTimes( 2 );
-		expect( get ).not.toHaveBeenCalledWith( key );
 		expect( getWithMetadata ).not.toHaveBeenCalled();
-		expect( put ).toHaveBeenCalledTimes( 1 );
-		expect( put ).toHaveBeenCalledWith( key, '80', {
-			expiration: usageExpiration( month ),
-		} );
-		expect( await env.USAGE_KV.getWithMetadata( key ) ).toMatchObject( {
-			value: '80',
-			metadata: null,
+		expect( put ).not.toHaveBeenCalled();
+		expect( await readUsage( env, TEST_TOKEN ) ).toEqual( {
+			total: 80,
+			breakdown: null,
 		} );
 	} );
 

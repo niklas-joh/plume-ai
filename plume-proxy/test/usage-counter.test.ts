@@ -6,7 +6,6 @@ import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
 import { getBackgroundLimits } from '../src/credits';
-import type { Env } from '../src/types';
 
 const TOKEN =
 	'cccc0000000000000000000000000000000000000000000000000000000000c1';
@@ -197,24 +196,6 @@ describe( 'UsageCounter', () => {
 			// Gone: read again from (empty) KV rather than found at 5.
 			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 0 );
 		} );
-	} );
-} );
-
-describe( 'usesCounter()', () => {
-	it( 'needs the binding, and `USAGE_BACKEND=kv` switches it off', async () => {
-		const { usesCounter } = await import( '../src/usageStore' );
-		const env = makeEnv();
-		const bound: Env = {
-			...env,
-			USAGE_COUNTER: makeCounterNamespace( env ),
-		};
-
-		expect( usesCounter( env ) ).toBe( false );
-		expect( usesCounter( bound ) ).toBe( true );
-		expect( usesCounter( { ...bound, USAGE_BACKEND: 'kv' } ) ).toBe( false );
-		expect(
-			usesCounter( { ...bound, USAGE_BACKEND: 'durable_object' } )
-		).toBe( true );
 	} );
 } );
 

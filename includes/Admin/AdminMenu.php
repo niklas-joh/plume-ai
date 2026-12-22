@@ -231,7 +231,7 @@ class AdminMenu {
 		$admin   = wp_parse_url( admin_url() );
 		$escaped = esc_url_raw( $link['url'] );
 		$url     = wp_parse_url( $escaped );
-		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( $url['path'] ?? '', '..' ) ) {
+		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( rawurldecode( $url['path'] ?? '' ), '..' ) ) {
 			return null;
 		}
 		foreach ( [ 'scheme', 'host', 'port' ] as $part ) {

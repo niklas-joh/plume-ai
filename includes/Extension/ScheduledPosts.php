@@ -48,7 +48,7 @@ final class ScheduledPosts {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const STATUS_FUTURE = 'future';
+	private const STATUS_FUTURE = 'future';
 
 	/**
 	 * Check a new post and its date without saving anything.

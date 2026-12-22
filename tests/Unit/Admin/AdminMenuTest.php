@@ -523,6 +523,7 @@ class AdminMenuTest extends TestCase {
 			'a lookalike host'        => [ [ 'label' => 'Out', 'url' => 'https://example.test.evil.test/wp-admin/' ] ],
 			'outside the admin'       => [ [ 'label' => 'Front', 'url' => 'https://example.test/shop/' ] ],
 			'climbing out of admin'   => [ [ 'label' => 'Up', 'url' => 'https://example.test/wp-admin/../shop/' ] ],
+			'climbing out, encoded'   => [ [ 'label' => 'Up', 'url' => 'https://example.test/wp-admin/%2e%2e/shop/' ] ],
 			'a script address'        => [ [ 'label' => 'Run', 'url' => 'javascript:alert(1)' ] ],
 			'no label'                => [ [ 'url' => 'https://example.test/wp-admin/index.php' ] ],
 			'a label that is a list'  => [ [ 'label' => [ 'x' ], 'url' => 'https://example.test/wp-admin/index.php' ] ],

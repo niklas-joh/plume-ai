@@ -23,14 +23,14 @@ use Plume\Pro\Runs\Inbox;
  * posts through the core `wp/v2/posts` route, so it has no REST routes or settings
  * of its own.
  *
- * @since NEXT_VERSION
+ * @since 2.5.0
  */
 class CalendarPage {
 
 	/**
 	 * Output the page markup and enqueue all required assets.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function render(): void {
@@ -46,7 +46,7 @@ class CalendarPage {
 	/**
 	 * Enqueue the calendar script and stylesheet, and localise runtime data.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
@@ -105,7 +105,7 @@ class CalendarPage {
 	 * `websiteUrl` and `settingsUrl` sit at the top level because the out-of-credits notice
 	 * (shared with the Generator) reads them there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proposals: array{activityUrl: string}|null}}
 	 */
 	public static function data(): array {
@@ -131,7 +131,7 @@ class CalendarPage {
 	/**
 	 * Data for showing proposed posts, or null when the screen must not ask for them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.5.0
 	 * @return array{activityUrl: string}|null
 	 */
 	private static function proposals(): ?array {

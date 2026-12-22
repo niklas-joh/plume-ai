@@ -1,5 +1,6 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Pencil, TrendingUp, Search } from 'lucide-react';
+import { WRITE_POST } from '../components/Chat/starterFromUrl';
 
 /**
  * The three lists of starters on the chat home. A row fills the box and never
@@ -65,7 +66,7 @@ export function buildStarters(
 					label: __( 'Write a post about a topic', 'plume' ),
 					// The space is where the person types on.
 					text: `${ __( 'Write a post about', 'plume' ) } `,
-					starter: 'write_post',
+					starter: WRITE_POST,
 				},
 				{
 					id: 'outline',
@@ -76,7 +77,7 @@ export function buildStarters(
 					id: 'notes',
 					label: __( 'Turn my notes into a post', 'plume' ),
 					text: `${ __( 'Turn these notes into a post:', 'plume' ) }\n`,
-					starter: 'write_post',
+					starter: WRITE_POST,
 				},
 			].filter( ( row ) => canDraft || ! row.starter ),
 		},

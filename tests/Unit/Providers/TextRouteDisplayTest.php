@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests for the screens that say whether a one-shot text request spends credits.
+ * Unit tests for the low-credits warning on a site with a provider connected in WordPress.
  *
  * @package Plume\Tests\Unit\Providers
  */
@@ -16,8 +16,7 @@ use Plume\Tiers\CreditStatus;
 use Plume\Tiers\WorkerConfig;
 
 /**
- * Covers the credit status for one-shot text screens (the Generator)
- * on a site with a provider connected in WordPress, and that chat is left as it was.
+ * A connected provider does not quieten the warning, because chat's own messages spend credits.
  *
  * Runs in separate processes because stubbing `wp_ai_client_prompt` makes it a real global for
  * the rest of the PHPUnit process, which would make `function_exists()` true for every later test
@@ -50,59 +49,22 @@ class TextRouteDisplayTest extends TestCase {
 		parent::tearDown();
 	}
 
-	/**
-	 * Stub a keyless free site with 85 of 100 credits used.
-	 *
-	 * @param array<string, mixed>|null $kept Stored text availability answer, or null for none.
-	 * @param string                    $tier Site tier.
-	 */
-	private function stub_site( ?array $kept, string $tier = 'free' ): void {
+	public function test_the_warning_stays_when_a_provider_is_connected_because_chat_messages_use_credits(): void {
 		Functions\when( 'wp_ai_client_prompt' )->justReturn( null );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( '85' );
 		Functions\when( 'get_transient' )->justReturn( 100 );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'get_option' )->alias(
-			static function ( $key, $default = false ) use ( $kept, $tier ) {
-				if ( 'plume_site_tier' === $key ) {
-					return $tier;
-				}
-				if ( 'plume_wp_ai_text_available' === $key && null !== $kept ) {
-					return $kept;
-				}
-				return $default;
-			}
+			static fn( $key, $default = false ) => 'plume_wp_ai_text_available' === $key
+				? [
+					'at' => time() - 60,
+					'ok' => true,
+				]
+				: $default
 		);
-	}
-
-	/**
-	 * @return array{at: int, ok: bool}
-	 */
-	private function recent_yes(): array {
-		return [
-			'at' => time() - 60,
-			'ok' => true,
-		];
-	}
-
-	public function test_a_one_shot_text_screen_is_not_low_when_a_connected_provider_writes_the_text(): void {
-		$this->stub_site( $this->recent_yes() );
-
-		$this->assertFalse( CreditStatus::for_one_shot_text()['is_low'] );
-		$this->assertSame( 85, CreditStatus::for_one_shot_text()['percent_used'], 'the figure is the real counter' );
-	}
-
-	public function test_chat_is_still_low_on_the_same_site_because_chat_never_uses_the_connected_provider(): void {
-		$this->stub_site( $this->recent_yes() );
 
 		$this->assertTrue( CreditStatus::for_user()['is_low'] );
 		$this->assertTrue( CreditStatus::from_usage( [ 'used' => 85, 'limit' => 100 ] )['is_low'] );
-	}
-
-	public function test_a_one_shot_text_screen_is_low_when_nothing_is_connected_or_the_answer_is_old(): void {
-		foreach ( [ null, [ 'at' => time() - 2 * DAY_IN_SECONDS, 'ok' => true ], [ 'at' => time() - 60, 'ok' => false ] ] as $kept ) {
-			$this->stub_site( $kept );
-			$this->assertTrue( CreditStatus::for_one_shot_text()['is_low'] );
-		}
 	}
 }

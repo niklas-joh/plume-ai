@@ -19,7 +19,6 @@ const RECENT = 3;
  */
 export function AlsoInPlume( { links = {} } ) {
 	const items = [
-		[ links.generator, __( 'Post form', 'plume' ) ],
 		[ links.calendar, __( 'Calendar', 'plume' ) ],
 		[ links.activity, __( 'Activity', 'plume' ) ],
 	].filter( ( [ url ] ) => url );

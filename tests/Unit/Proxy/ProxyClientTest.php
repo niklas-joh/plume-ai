@@ -226,7 +226,7 @@ class ProxyClientTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'empty_answer', $result->get_error_code() );
-		// Neutral, because the SEO feature shares this answer with the Generator.
+		// Neutral, because the SEO feature shares this answer with post drafting.
 		$this->assertSame( 'The AI model returned no text, so nothing was charged. Please try again.', $result->get_error_message() );
 	}
 

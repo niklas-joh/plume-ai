@@ -375,7 +375,6 @@ const WHOLE_PIXEL = {
 	height: [ '.plume-page-header' ],
 	top: [
 		'.plume-page-header',
-		'.plume-generator__card',
 		'.plume-usage__stat-card',
 		'.plume-post-list',
 	],

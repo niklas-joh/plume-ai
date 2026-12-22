@@ -21,7 +21,7 @@ FAILED=0
 # the entry points in webpack.config.js, so add a new one here too. JS + asset.php presence is
 # treated as proof the build ran; CSS is not checked here (some screens, like commands, emit none).
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for ENTRY in admin editor generator usage seo images calendar inbox commands; do
+for ENTRY in admin editor usage seo images calendar inbox commands; do
     for FILE in index.js index.asset.php; do
         REQUIRED="assets/${ENTRY}/${FILE}"
         PATTERN="^[^/]+/${REQUIRED//./\\.}\$"

@@ -222,14 +222,6 @@ describe( 'mobile tap targets', () => {
 	} );
 } );
 
-describe( 'dead CSS', () => {
-	it( 'has no stepper rules left in generator.css', () => {
-		expect( read( 'src/generator/generator.css' ) ).not.toMatch(
-			/plume-generator__step/
-		);
-	} );
-} );
-
 describe( 'PHP page header twin', () => {
 	const php = read( 'includes/Admin/PageHeader.php' );
 	const paths = read( 'src/shared/plume-logo-paths.js' );

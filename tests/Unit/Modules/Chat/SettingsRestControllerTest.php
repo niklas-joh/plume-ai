@@ -117,7 +117,7 @@ class SettingsRestControllerTest extends TestCase {
                 'plume_default_provider' => 'claude',
                 'plume_image_provider'   => 'gemini',
                 'plume_site_voice'        => 'friendly',
-                'plume_modules'          => [ 'chat' => true, 'text_rewrite' => false, 'summaries' => false, 'seo' => false, 'images' => false, 'generator' => false, 'usage' => false ],
+                'plume_modules'          => [ 'chat' => true, 'text_rewrite' => false, 'summaries' => false, 'seo' => false, 'images' => false, 'usage' => false ],
                 'plume_ollama_url'        => 'http://localhost:11434',
             ];
             return $map[ $key ] ?? $default;
@@ -230,7 +230,7 @@ class SettingsRestControllerTest extends TestCase {
         $enabled = $this->enabled_modules_for( null );
 
         $this->assertEqualsCanonicalizing(
-            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'generator', 'usage' ],
+            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'usage' ],
             $enabled
         );
     }
@@ -246,7 +246,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertNotContains( 'seo', $enabled );
         $this->assertNotContains( 'chat', $enabled );
         $this->assertContains( 'images', $enabled );
-        $this->assertContains( 'generator', $enabled );
     }
 
     // ── GET /settings — image_route field ─────────────────────────────────────
@@ -498,7 +497,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertFalse( $modules_map['text_rewrite'] );
         $this->assertFalse( $modules_map['seo'] );
         $this->assertFalse( $modules_map['images'] );
-        $this->assertFalse( $modules_map['generator'] );
         $this->assertArrayNotHasKey( 'frontend_widget', $modules_map );
         $this->assertFalse( $modules_map['usage'] );
         $this->assertSame( 'http://localhost:11434',      $stored['plume_ollama_url'] );

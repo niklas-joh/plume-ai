@@ -34,7 +34,7 @@ import './out-of-credits.css';
  *
  * @param {Object}    props
  * @param {string}    props.websiteUrl    Base marketing-site URL (no trailing slash) used to build the pricing link.
- * @param {string}    props.screen        Screen showing the notice: `'chat'`, `'editor'`, `'images'`, `'generator'` or `'seo'`.
+ * @param {string}    props.screen        Screen showing the notice: `'chat'`, `'editor'`, `'images'` or `'seo'`.
  * @param {string}    [props.settingsUrl] Plume settings URL; when non-empty, adds the "use your own API key" link.
  * @param {string}    [props.resetAt]     ISO reset moment; defaults to the localised `plumeData.creditStatus.reset_at`.
  * @param {ReactNode} [props.children]    Extra content shown after the message.

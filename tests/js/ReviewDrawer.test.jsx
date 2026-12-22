@@ -65,11 +65,12 @@ describe( 'ReviewDrawer for a new post', () => {
 			b.textContent.includes( label )
 		);
 
-	async function renderDrawer( planProps = plan ) {
+	async function renderDrawer( planProps = plan, startDate = undefined ) {
 		await act( async () => {
 			root.render(
 				<ReviewDrawer
 					plan={ planProps }
+					startDate={ startDate }
 					convId={ 5 }
 					selectedProvider="plume"
 					selectedModel=""
@@ -316,6 +317,39 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( confirm ).toHaveBeenCalled();
 		expect( onClose ).not.toHaveBeenCalled();
 		confirm.mockRestore();
+	} );
+
+	const schedule = () => [
+		container.querySelector( '#plume-draft-status' ).value,
+		container.querySelector( '#plume-draft-schedule' )?.value,
+	];
+
+	it( 'starts out scheduled for the date it was given, also after a revision', async () => {
+		apiFetch.mockResolvedValue( {
+			content: 'Revised.',
+			pending_plan: { ...plan, id: 'rev12345', title: 'Revised widgets' },
+		} );
+		await renderDrawer( plan, '2026-12-24T09:00' );
+		expect( schedule() ).toEqual( [ 'future', '2026-12-24T09:00' ] );
+
+		await setValue(
+			'#plume-feedback-0',
+			'Make it shorter',
+			'HTMLTextAreaElement'
+		);
+		await act( async () => {
+			button( 'Request revision' ).click();
+		} );
+
+		expect( container.textContent ).toContain( 'Revised widgets' );
+		expect( schedule() ).toEqual( [ 'future', '2026-12-24T09:00' ] );
+	} );
+
+	it( 'ignores a given date for a person who may not publish', async () => {
+		window.plumeData = { publishCaps: { post: false } };
+		await renderDrawer( plan, '2026-12-24T09:00' );
+
+		expect( schedule() ).toEqual( [ 'draft', undefined ] );
 	} );
 
 	it( 'sends the edited post along with a request for a revision', async () => {

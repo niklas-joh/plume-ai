@@ -350,21 +350,11 @@ class ChatPageTest extends TestCase {
 	public function test_links_cover_the_screens_the_person_can_open(): void {
 		$links = $this->data_for( [ 'plume_connection' => 'managed' ] )['links'];
 
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-generator', $links['generator'] );
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-calendar', $links['calendar'] );
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-usage', $links['usage'] );
 		// Nothing has produced a run yet, so there is no Activity screen.
 		$this->assertSame( '', $links['activity'] );
 		$this->assertSame( 0, $links['waiting'] );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_a_module_that_is_off_has_no_link(): void {
-		$links = $this->data_for( [ 'plume_modules' => [ 'generator' => false ] ] )['links'];
-
-		$this->assertSame( '', $links['generator'] );
 	}
 
 	/**
@@ -434,5 +424,28 @@ class ChatPageTest extends TestCase {
 
 		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', fn() => true );
 		$this->assertTrue( $this->data_for()['canDraftPosts'] );
+	}
+
+	/**
+	 * Runs on its own because stubbing wp_ai_client_prompt() makes it a real global.
+	 *
+	 * @since NEXT_VERSION
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_no_price_is_sent_for_a_draft_a_connected_provider_writes(): void {
+		Functions\when( 'wp_ai_client_prompt' )->justReturn( null );
+
+		$data = $this->data_for(
+			[
+				'plume_connection'           => 'managed',
+				'plume_wp_ai_text_available' => [
+					'at' => time() - 60,
+					'ok' => true,
+				],
+			]
+		);
+
+		$this->assertSame( 0, $data['draftCredits'] );
 	}
 }

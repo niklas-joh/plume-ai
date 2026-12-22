@@ -187,8 +187,10 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-sidebar__toggle {
 	flex-shrink: 0;
+	display: none; /* hidden on phone */
 	align-items: center;
 	justify-content: center;
+	color: var(--color-text-muted);
 }
 
 .plume-sidebar__header {
@@ -232,6 +234,10 @@ body:has(.plume-screen--app) #wpfooter {
 /* Collapsed sidebar (desktop only): hide list and title, centre the toggle.
    Placed after all base selectors to satisfy no-descending-specificity. */
 @media (min-width: 783px) {
+
+	.plume-sidebar__toggle {
+		display: flex;
+	}
 
 	.plume-shell--sidebar-collapsed .plume-sidebar__title,
 	.plume-shell--sidebar-collapsed .plume-conv-list,
@@ -295,6 +301,7 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-conv-item__delete {
 	flex-shrink: 0;
+	display: flex;
 	align-items: center;
 	justify-content: center;
 	width: 24px;
@@ -303,6 +310,12 @@ body:has(.plume-screen--app) #wpfooter {
 	border-radius: var(--radius-sm);
 	opacity: 0;
 	pointer-events: none;
+	transition: opacity 0.1s, color 0.1s, background 0.1s;
+}
+
+.plume-conv-item__delete:hover {
+	color: var(--color-error);
+	background: color-mix(in srgb, var(--color-error) 10%, #fff);
 }
 
 .plume-conv-item:hover .plume-conv-item__delete,

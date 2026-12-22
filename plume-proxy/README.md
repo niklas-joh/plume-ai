@@ -176,7 +176,7 @@ SELECT
   blob5 AS tier,
   blob4 AS model,
   blob10 AS surface,
-  sumIf(_sample_interval, blob6 = 'ok') AS drafts,
+  sumIf(_sample_interval, blob6 = 'ok' AND blob7 != 'cancelled') AS drafts,
   SUM(_sample_interval * double4) AS credits,
   SUM(_sample_interval * double7) AS input_tokens,
   SUM(_sample_interval * double8) AS output_tokens,

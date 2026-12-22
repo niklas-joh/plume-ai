@@ -592,7 +592,6 @@ class ChatRestController {
 			system:          $system,
 			messages:        $messages,
 			plan_intent:     $plan_intent,
-			context_post_id: $context_post_id,
 		);
 	}
 

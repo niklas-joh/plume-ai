@@ -43,7 +43,6 @@ class InboxTest extends IntegrationTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		Schema::create_tables();
 		global $wpdb;
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'runs' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'proposals' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -467,7 +466,7 @@ class InboxTest extends IntegrationTestCase {
 	 * @return string `YYYY-MM-DDTHH:mm`.
 	 */
 	private function days_ahead( int $days ): string {
-		return ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( "+{$days} days" )->format( 'Y-m-d\TH:i' );
+		return ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( sprintf( '%+d days', $days ) )->format( 'Y-m-d\TH:i' );
 	}
 
 	/**

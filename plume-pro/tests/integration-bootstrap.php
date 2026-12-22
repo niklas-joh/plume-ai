@@ -43,3 +43,10 @@ tests_add_filter(
 );
 
 require_once $_tests_dir . '/includes/bootstrap.php';
+
+// Before the first test. WordPress's test case turns CREATE TABLE into a temporary table, which SHOW TABLES,
+// and so Schema::exists(), does not see. And creating a table in a test commits what the test wrote.
+\Plume\DB\Schema::create_tables();
+if ( class_exists( \Plume\Pro\Runs\Schema::class ) ) {
+	\Plume\Pro\Runs\Schema::create_tables();
+}

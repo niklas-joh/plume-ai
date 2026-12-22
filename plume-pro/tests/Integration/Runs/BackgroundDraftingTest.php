@@ -12,7 +12,6 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\Pro\Runs\Schema;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Proxy\SiteRegistration;
 use Plume\Pro\Runs\Drafting;
@@ -71,7 +70,6 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		Schema::create_tables();
 		$this->store                  = new RunStore();
 		$this->provider               = new FakeTextProvider( 'ollama' );
 		$this->text_factory           = new FakeTextFactory( new ProviderSettings() );

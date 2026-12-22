@@ -47,7 +47,6 @@ class ActivityStopTest extends IntegrationTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		Schema::create_tables();
 		global $wpdb;
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'runs' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'proposals' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery

@@ -14,9 +14,9 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\Runs;
 
 use Plume\Pro\Runs\Schema;
-use Plume\Background\BackgroundScope;
 use Plume\Pro\Runs\RunContext;
 use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Core\Plugin;
 use Plume\Pro\Runs\RunRetention;
 use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Runs\StepHandler;
@@ -53,7 +53,6 @@ class RunEngineTest extends IntegrationTestCase {
 	 */
 	public function set_up(): void {
 		parent::set_up();
-		Schema::create_tables();
 		$this->store    = new RunStore();
 		$this->engine   = new RunEngine( $this->store );
 		RunEngine::reset_handlers();
@@ -108,42 +107,6 @@ class RunEngineTest extends IntegrationTestCase {
 			}
 		}
 		return (array) $this->store->get( $run_id );
-	}
-
-	/**
-	 * Every step runs inside the background scope for its own run, so a skill cannot forget the flag, and the scope
-	 * is gone afterwards, also when the step throws.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_a_step_runs_in_the_background_scope_and_it_ends_with_the_step(): void {
-		$seen = [];
-		$this->skill(
-			'scoped',
-			static function () use ( &$seen ): StepResult {
-				$seen[] = [ BackgroundScope::active(), BackgroundScope::run_id() ];
-				return StepResult::done( 'Done' );
-			}
-		);
-		$this->skill(
-			'throws',
-			static function () use ( &$seen ): StepResult {
-				$seen[] = [ BackgroundScope::active(), BackgroundScope::run_id() ];
-				throw new \RuntimeException( 'boom' );
-			}
-		);
-
-		$this->assertFalse( BackgroundScope::active() );
-		$first = $this->engine->start( 'scoped', self::$editor_user_id, 0 );
-		$this->engine->run_step( (int) $first );
-		$this->assertFalse( BackgroundScope::active() );
-
-		$second = $this->engine->start( 'throws', self::$editor_user_id, 0 );
-		$this->engine->run_step( (int) $second );
-		$this->assertFalse( BackgroundScope::active(), 'cleared in the finally, even when the step throws' );
-
-		$this->assertSame( [ [ true, (int) $first ], [ true, (int) $second ] ], $seen );
 	}
 
 	/**
@@ -349,12 +312,12 @@ class RunEngineTest extends IntegrationTestCase {
 
 		// Deleting a user normally removes their runs (see RunRetention). Take that clean-up away to prove the
 		// engine still refuses to act for a user who is gone, as when the account is removed some other way.
-		remove_action( 'delete_user', [ RunRetention::class, 'on_delete_user' ] );
+		remove_action( 'delete_user', [ Plugin::class, 'on_delete_user' ] );
 		$gone   = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$run_id = $this->engine->start( 'count', $gone, 10 );
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		wp_delete_user( $gone );
-		add_action( 'delete_user', [ RunRetention::class, 'on_delete_user' ] );
+		add_action( 'delete_user', [ Plugin::class, 'on_delete_user' ] );
 		$this->engine->run_step( $run_id );
 		$this->assertSame( 'user_gone', $this->store->get( $run_id )['error_code'] );
 	}

@@ -28,12 +28,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Sends Bearer-token-authenticated requests to the Cloudflare Worker proxy.
  *
- * Free/Trial/Pro Managed users are routed through this class for all providers
- * (Claude, OpenAI, Gemini). The Pro BYOK tier bypasses this class entirely and
- * calls the provider's own API directly.
+ * Free/Trial/Pro Managed users without their own key are routed through this class.
+ * The Pro BYOK tier bypasses this class entirely and calls the provider's own API
+ * directly.
  *
- * The Worker may serve a request for a provider it has disabled with Claude (#1020);
- * the response then carries the model that really answered, and the plugin records it.
+ * Managed credits run on Claude only: the Worker refuses a request that names OpenAI
+ * or Gemini, and ProviderFactory::resolve_text_slug() asks it for Claude instead.
  *
  * @since 1.2.0
  */

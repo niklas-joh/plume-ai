@@ -140,8 +140,6 @@ namespace_id = "1107"
 
 # Secrets (set via CLI — never commit values):
 # wrangler secret put ANTHROPIC_API_KEY
-# wrangler secret put OPENAI_API_KEY
-# wrangler secret put GEMINI_API_KEY
 # wrangler secret put REGISTRATION_CHALLENGE_SECRET ← openssl rand -hex 32; signs registration
 #                                                    challenges. Missing: registration answers 503
 # PROXY_SIGNATURE_SECRET is no longer used — can be deleted:
@@ -176,8 +174,6 @@ REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 #   1. wrangler kv namespace create "USAGE_KV" --env dev
 #      → copy the returned id into [[env.dev.kv_namespaces]] below
 #   2. wrangler secret put ANTHROPIC_API_KEY --env dev
-#      wrangler secret put OPENAI_API_KEY --env dev
-#      wrangler secret put GEMINI_API_KEY --env dev
 #      wrangler secret put FREEMIUS_SECRET_KEY --env dev
 #      wrangler secret put FREEMIUS_API_TOKEN --env dev
 #      wrangler secret put REGISTRATION_CHALLENGE_SECRET --env dev

@@ -43,11 +43,8 @@ class GeminiProvider extends AbstractProvider {
 	private const ALLOWED_ASPECT_RATIOS = [ '1:1', '4:3', '16:9', '9:16' ];
 
 	/**
-	 * Mirrors the union of the Worker's DEFAULT_TIER_MODELS.gemini.free and
-	 * .pro_managed allow-lists (plume-proxy/src/index.ts) so the dropdown
-	 * never offers a model the Worker will reject for proxy-routed (non-BYOK)
-	 * requests — see #906. free -> gemini-3.1-flash-lite, pro_managed ->
-	 * gemini-3.6-flash; the Worker alone decides which tier gets which.
+	 * The models offered with the site's own key (see #906). Managed credits run on
+	 * Claude only, so none of these is served by the Plume service.
 	 *
 	 * @since 2.2.0 Visibility widened from private to public.
 	 * @var array<string, string>

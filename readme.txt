@@ -256,13 +256,13 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 = OpenAI =
 
 * **Used for:** Writing with an OpenAI model, and creating images when OpenAI is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
 * **Links:** [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
 
 = Google Gemini =
 
 * **Used for:** Writing with a Gemini model, and creating images when Gemini is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
 * **Links:** [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
 
 = The AI provider connected in WordPress =

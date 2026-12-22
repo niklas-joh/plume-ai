@@ -8,7 +8,8 @@
 //   index1  site_key (normalised host[/path], '' when unknown or untrusted)
 //   blob1   event        chat | register
 //   blob2   feature      chat | generator | seo | images | ''
-//   blob3   provider     claude | openai | gemini | ''
+//   blob3   provider     claude | '', or openai | gemini on a refused row
+//                        (error_code plugin_update_required)
 //   blob4   model        resolved model only (never the client-supplied one)
 //   blob5   tier         free | pro_managed | pro_byok | ''
 //   blob6   outcome      see ChatOutcome / RegisterOutcome
@@ -18,13 +19,14 @@
 //                        empty_answer (a generator or seo call answered with no text and no
 //                        tool call, status 502, not billed: credits_charged stays 0)
 //   blob8   site_ref     register only: first 12 hex chars of sha256(site_url)
-//   blob9   requested_provider  provider the client asked for (differs from blob3 when
-//                        a disabled provider is served by Claude, #1020); chat only
+//   blob9   requested_provider  provider the client asked for; chat only. The same
+//                        as blob3 since the Claude substitution (#1020) was removed, and
+//                        kept because the schema is append-only
 //   blob10  surface      plugin screen the request came from (see SURFACES); '' when the
 //                        plugin did not say (older plugins); chat only
 //   blob11  upstream_error_type  what the provider called its refusal (Anthropic error.type,
-//                        OpenAI error.code, Gemini error.status), kept only when it is a plain
-//                        identifier, never the message; chat only, '' unless an upstream call failed.
+//                        older rows also OpenAI error.code and Gemini error.status), kept
+//                        only when it is a plain identifier, never the message; chat only, '' unless an upstream call failed.
 //                        On an empty_answer row it is Claude's stop_reason (for example max_tokens
 //                        or refusal), and double8 holds the output tokens the call spent.
 //   blob12  country      two capital letters from the Cloudflare edge for the calling server
@@ -195,7 +197,7 @@ export interface ChatMetric {
 	siteKey: string;
 	feature: string;
 	provider: string;
-	/** Provider the client asked for; differs from `provider` when substituted. */
+	/** Provider the client asked for. */
 	requestedProvider: string;
 	/** Plugin screen the request came from; always a SURFACES value or ''. */
 	surface: string;

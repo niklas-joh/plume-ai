@@ -521,10 +521,8 @@ class ManagedCatalogueTest extends TestCase {
 		$this->assertTrue( ManagedCatalogue::is_enabled( 'claude', 'free' ) );
 	}
 
-	// TEMPORARY(#1020): On removal: update this pin to all three providers together with
-	// DEFAULT_ENABLED_PROVIDERS in plume-proxy/src/index.ts.
 	/**
-	 * Parity pin: the same literal as DEFAULT_ENABLED_PROVIDERS in plume-proxy/src/index.ts.
+	 * Parity pin: the same provider as MANAGED_PROVIDER in plume-proxy/src/index.ts.
 	 *
 	 * @since NEXT_VERSION
 	 */

@@ -127,12 +127,10 @@ class ChatPageTest extends TestCase {
 		);
 	}
 
-	// TEMPORARY(#1020): a stored default of a disabled managed provider resolves to Claude.
-	// On removal: delete this test with the ChatPage $default_slug substitution.
 	/**
 	 * @since NEXT_VERSION
 	 */
-	public function test_temporary_1020_stored_openai_on_a_keyless_free_site_shows_claude(): void {
+	public function test_stored_openai_on_a_keyless_free_site_shows_claude(): void {
 		$this->assertSame( 'claude', $this->connected_site( 'free', 'openai' )['defaultProvider'] );
 	}
 

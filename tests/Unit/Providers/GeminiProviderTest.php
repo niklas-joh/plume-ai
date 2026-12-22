@@ -44,16 +44,13 @@ class GeminiProviderTest extends TestCase {
 
 	// ── Model list (#906: must match the Worker's allow-list) ─────────────────
 
-	public function test_get_models_matches_worker_allow_lists(): void {
-		// Mirrors the union of plume-proxy/src/index.ts DEFAULT_TIER_MODELS.gemini.free
-		// and .pro_managed — keep these in sync (see the class constant's docblock).
-		// Each tier currently carries exactly one model, so this asserts parity of
-		// the combined set, not order or per-tier membership.
-		$worker_allow_list = [ 'gemini-3.1-flash-lite', 'gemini-3.6-flash' ];
+	public function test_get_models_lists_the_own_key_models(): void {
+		// The models offered with the site's own key. Order is not asserted.
+		$offered = [ 'gemini-3.1-flash-lite', 'gemini-3.6-flash' ];
 
 		$models = ( new GeminiProvider( 'AIza-test' ) )->get_models();
 
-		$this->assertEqualsCanonicalizing( $worker_allow_list, array_keys( $models ) );
+		$this->assertEqualsCanonicalizing( $offered, array_keys( $models ) );
 	}
 
 	public function test_get_models_does_not_offer_stale_model_ids(): void {

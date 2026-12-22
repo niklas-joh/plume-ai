@@ -10,12 +10,8 @@
 import type { Env, NormalizedResponse, NormalizedUsage, ProxyRequest } from './types';
 import {
 	buildClaudeRequest,
-	buildGeminiRequest,
-	buildOpenAIRequest,
 	buildUsage,
 	parseClaudeResult,
-	parseGeminiResult,
-	parseOpenAIResult,
 	refusalCategory,
 	refusalFallbackModel,
 	upstreamHttpError,
@@ -56,16 +52,6 @@ export const EMPTY_ANSWER_TEXT =
  * @since NEXT_VERSION
  */
 export const INTERNAL_ERROR_TEXT = 'Internal proxy error';
-
-/**
- * How long a cancelled OpenAI stream keeps reading for its usage chunk.
- * Deliberately below the spec's 30 s: Workers keep waitUntil() alive for about
- * 30 s after the client disconnects, and the drain, the usage write and the
- * metric must all fit inside that window.
- *
- * @since NEXT_VERSION
- */
-export const OPENAI_CANCEL_DRAIN_MS = 20_000;
 
 /** Characters per token used when a token count has to be estimated. */
 const CHARS_PER_TOKEN = 4;
@@ -157,8 +143,7 @@ export interface SseMessage {
 }
 
 /**
- * Incremental SSE reader. `next()` calls are serialised, so a cancel drain and
- * a pending pull can share one reader without losing or reordering messages.
+ * Incremental SSE reader. Await each `next()` before asking for another.
  *
  * @since NEXT_VERSION
  */
@@ -173,7 +158,6 @@ export class SseReader {
 	private data: string[] = [];
 	private readonly queue: SseMessage[] = [];
 	private done = false;
-	private chain: Promise< unknown > = Promise.resolve();
 
 	/**
 	 * @param {ReadableStream<Uint8Array>} body Upstream body.
@@ -187,22 +171,7 @@ export class SseReader {
 	 *
 	 * @return {Promise<SseMessage|null>} The message, or null at the end of the body.
 	 */
-	next(): Promise< SseMessage | null > {
-		const result = this.chain.then( () => this.read() );
-		this.chain = result.catch( () => undefined );
-		return result;
-	}
-
-	/** Release the upstream body. Never throws. */
-	async cancel(): Promise< void > {
-		try {
-			await this.reader.cancel();
-		} catch {
-			// Already errored or closed.
-		}
-	}
-
-	private async read(): Promise< SseMessage | null > {
+	async next(): Promise< SseMessage | null > {
 		while ( this.queue.length === 0 ) {
 			if ( this.done ) {
 				return null;
@@ -227,6 +196,15 @@ export class SseReader {
 			}
 		}
 		return this.queue.shift() ?? null;
+	}
+
+	/** Release the upstream body. Never throws. */
+	async cancel(): Promise< void > {
+		try {
+			await this.reader.cancel();
+		} catch {
+			// Already errored or closed.
+		}
 	}
 
 	private feed( text: string ): void {
@@ -343,8 +321,8 @@ export interface Accumulator {
 	/** Characters of text and tool arguments produced so far. */
 	readonly streamedChars: number;
 	/**
-	 * True once the provider's own end marker has arrived (Claude message_stop,
-	 * OpenAI [DONE], Gemini finishReason). A body that ends before it is an error.
+	 * True once the provider's own end marker has arrived (Claude message_stop).
+	 * A body that ends before it is an error.
 	 */
 	readonly ended: boolean;
 	/** True once the provider has reported real usage (no estimate needed). */
@@ -665,276 +643,7 @@ function parseToolInput( json: string, name: string ): Record< string, unknown >
 	return {};
 }
 
-/**
- * OpenAI Chat Completions stream accumulator.
- *
- * @since NEXT_VERSION
- */
-export class OpenAIAccumulator implements Accumulator {
-	streamedChars = 0;
-	ended = false;
-	get usageKnown(): boolean {
-		return this.usage !== null;
-	}
-	private text = '';
-	private finishReason: unknown = null;
-	private usage: Record< string, unknown > | null = null;
-	private readonly tools: Array< {
-		id: string;
-		name: string;
-		args: string;
-		started: boolean;
-	} > = [];
-
-	push( msg: SseMessage ): WireEvent[] {
-		if ( msg.data.trim() === '[DONE]' ) {
-			this.ended = true;
-			return [];
-		}
-		const data = parseJson( msg.data );
-		if ( data.error ) {
-			throw new UpstreamStreamError( 'upstream error event' );
-		}
-		if ( data.usage && typeof data.usage === 'object' ) {
-			this.usage = data.usage as Record< string, unknown >;
-		}
-		const choice = Array.isArray( data.choices )
-			? ( data.choices[ 0 ] as Record< string, unknown > | undefined )
-			: undefined;
-		if ( ! choice ) {
-			return [];
-		}
-		if ( choice.finish_reason ) {
-			this.finishReason = choice.finish_reason;
-		}
-		const delta = ( choice.delta ?? {} ) as Record< string, unknown >;
-		const events: WireEvent[] = [];
-		if ( typeof delta.content === 'string' && delta.content !== '' ) {
-			this.text += delta.content;
-			this.streamedChars += delta.content.length;
-			events.push( { event: 'text', data: { delta: delta.content } } );
-		}
-		if ( Array.isArray( delta.tool_calls ) ) {
-			for ( const raw of delta.tool_calls as Array< Record< string, unknown > > ) {
-				events.push( ...this.onToolDelta( raw ) );
-			}
-		}
-		return events;
-	}
-
-	private onToolDelta( raw: Record< string, unknown > ): WireEvent[] {
-		const index = num( raw.index );
-		const fn = ( raw.function ?? {} ) as Record< string, unknown >;
-		const tool = ( this.tools[ index ] ??= {
-			id: '',
-			name: '',
-			args: '',
-			started: false,
-		} );
-		if ( typeof raw.id === 'string' && raw.id ) {
-			tool.id = raw.id;
-		}
-		if ( typeof fn.name === 'string' && fn.name ) {
-			tool.name = fn.name;
-		}
-		const fragment = typeof fn.arguments === 'string' ? fn.arguments : '';
-		tool.args += fragment;
-		this.streamedChars += fragment.length;
-		const events: WireEvent[] = [];
-		if ( ! tool.started && tool.id && tool.name ) {
-			tool.started = true;
-			events.push( {
-				event: 'tool_start',
-				data: { index, id: tool.id, name: tool.name },
-			} );
-			// Arguments that arrived before the id and name are sent in one piece.
-			if ( tool.args !== '' ) {
-				events.push( {
-					event: 'tool_delta',
-					data: { index, partial_json: tool.args },
-				} );
-			}
-		} else if ( tool.started && fragment !== '' ) {
-			events.push( {
-				event: 'tool_delta',
-				data: { index, partial_json: fragment },
-			} );
-		}
-		return events;
-	}
-
-	private usageOrEstimate( fallbackInput: number ): Record< string, unknown > {
-		return (
-			this.usage ?? {
-				prompt_tokens: fallbackInput,
-				completion_tokens: estimateTokens( this.streamedChars ),
-			}
-		);
-	}
-
-	finalBody( fallbackInput: number ): Record< string, unknown > {
-		const toolCalls = this.tools
-			.filter( ( t ) => t !== undefined )
-			.map( ( t ) => ( {
-				id: t.id,
-				type: 'function',
-				function: { name: t.name, arguments: t.args },
-			} ) );
-		return {
-			choices: [
-				{
-					message: {
-						content: this.text,
-						...( toolCalls.length > 0 ? { tool_calls: toolCalls } : {} ),
-					},
-					finish_reason: this.finishReason,
-				},
-			],
-			usage: this.usageOrEstimate( fallbackInput ),
-		};
-	}
-
-	finalResponse( fallbackInput: number ): NormalizedResponse {
-		return parseOpenAIResult( this.finalBody( fallbackInput ) );
-	}
-
-	partialUsage( fallbackInput: number, maxTokens: number ): PartialUsage {
-		if ( this.usage ) {
-			return {
-				usage: parseOpenAIResult( {
-					choices: [],
-					usage: this.usage,
-				} ).usage,
-				estimated: false,
-			};
-		}
-		return {
-			usage: buildUsage(
-				fallbackInput,
-				Math.min( estimateTokens( this.streamedChars ), maxTokens ),
-				0,
-				0
-			),
-			estimated: true,
-		};
-	}
-}
-
-type GeminiPart = Record< string, unknown > & {
-	text?: string;
-	functionCall?: { name: string; args?: Record< string, unknown > };
-};
-
-/**
- * Gemini streamGenerateContent (SSE) accumulator.
- *
- * @since NEXT_VERSION
- */
-export class GeminiAccumulator implements Accumulator {
-	streamedChars = 0;
-	ended = false;
-	get usageKnown(): boolean {
-		return this.usageMetadata !== null;
-	}
-	private readonly parts: GeminiPart[] = [];
-	private readonly toolIds: string[] = [];
-	private usageMetadata: Record< string, unknown > | null = null;
-
-	push( msg: SseMessage ): WireEvent[] {
-		const data = parseJson( msg.data );
-		if ( data.error ) {
-			throw new UpstreamStreamError( 'upstream error event' );
-		}
-		if ( data.usageMetadata && typeof data.usageMetadata === 'object' ) {
-			// Cumulative: the last report wins.
-			this.usageMetadata = data.usageMetadata as Record< string, unknown >;
-		}
-		const candidates = Array.isArray( data.candidates ) ? data.candidates : [];
-		const candidate = candidates[ 0 ] as
-			| { content?: { parts?: unknown }; finishReason?: unknown }
-			| undefined;
-		// Gemini's SSE has no sentinel; the chunk carrying finishReason (with the
-		// final usageMetadata) is the last one.
-		if ( candidate?.finishReason ) {
-			this.ended = true;
-		}
-		const content = candidate?.content;
-		const parts = Array.isArray( content?.parts )
-			? ( content.parts as GeminiPart[] )
-			: [];
-		const events: WireEvent[] = [];
-		for ( const part of parts ) {
-			this.parts.push( part );
-			if ( part.functionCall ) {
-				// functionCall parts arrive whole, so the arguments go out in one delta.
-				const index = this.toolIds.length;
-				const id = `gemini_${ crypto.randomUUID() }`;
-				this.toolIds.push( id );
-				const json = JSON.stringify( part.functionCall.args ?? {} );
-				this.streamedChars += json.length;
-				events.push(
-					{
-						event: 'tool_start',
-						data: { index, id, name: part.functionCall.name },
-					},
-					{ event: 'tool_delta', data: { index, partial_json: json } }
-				);
-			} else if ( typeof part.text === 'string' && part.text !== '' ) {
-				this.streamedChars += part.text.length;
-				events.push( { event: 'text', data: { delta: part.text } } );
-			}
-		}
-		return events;
-	}
-
-	finalBody( fallbackInput: number ): Record< string, unknown > {
-		return {
-			candidates: [ { content: { parts: this.parts } } ],
-			usageMetadata: this.usageMetadata ?? {
-				promptTokenCount: fallbackInput,
-				candidatesTokenCount: estimateTokens( this.streamedChars ),
-			},
-		};
-	}
-
-	finalResponse( fallbackInput: number ): NormalizedResponse {
-		return parseGeminiResult(
-			this.finalBody( fallbackInput ),
-			( index ) => this.toolIds[ index ]
-		);
-	}
-
-	partialUsage( fallbackInput: number, maxTokens: number ): PartialUsage {
-		if ( this.usageMetadata ) {
-			return {
-				usage: parseGeminiResult( {
-					candidates: [],
-					usageMetadata: this.usageMetadata,
-				} ).usage,
-				estimated: false,
-			};
-		}
-		return {
-			usage: buildUsage(
-				fallbackInput,
-				Math.min( estimateTokens( this.streamedChars ), maxTokens ),
-				0,
-				0
-			),
-			estimated: true,
-		};
-	}
-}
-
 // ── Streamers ────────────────────────────────────────────────────────────────
-
-/**
- * How a streamer handles a downstream cancel: `abort` the upstream now and
- * bill what is known, or `drain` it for the final usage first.
- *
- * @since NEXT_VERSION
- */
-export type CancelMode = 'abort' | 'drain';
 
 /**
  * Settings for createUpstreamStream().
@@ -945,15 +654,9 @@ export interface StreamerOptions {
 	body: ReadableStream< Uint8Array >;
 	abort: AbortController;
 	acc: Accumulator;
-	/** Served model; sent in `start` when `startFirst` is set. */
-	model: string;
-	/** Emit `start` before the first upstream message (OpenAI, Gemini). */
-	startFirst: boolean;
-	cancelMode: CancelMode;
 	/** Input tokens assumed when the upstream reported none (Decision 6). */
 	fallbackInput: number;
 	maxTokens: number;
-	drainMs?: number;
 }
 
 /**
@@ -998,39 +701,7 @@ export function createUpstreamStream( opts: StreamerOptions ): UpstreamStream {
 		const { usage, estimated } = acc.partialUsage( fallbackInput, maxTokens );
 		return { content: '', usage, partial: true, estimated };
 	};
-	const safePush = ( msg: SseMessage ): void => {
-		try {
-			acc.push( msg );
-		} catch {
-			// While cancelling, a bad chunk only ends the drain early.
-		}
-	};
-
-	const settleCancelled = async (): Promise< void > => {
-		if ( opts.cancelMode === 'drain' ) {
-			let timer: ReturnType< typeof setTimeout > | undefined;
-			const timeout = new Promise< 'timeout' >( ( resolve ) => {
-				timer = setTimeout(
-					() => resolve( 'timeout' ),
-					opts.drainMs ?? OPENAI_CANCEL_DRAIN_MS
-				);
-			} );
-			try {
-				while ( ! acc.usageKnown && ! acc.ended ) {
-					const msg = await Promise.race( [ reader.next(), timeout ] );
-					if ( msg === 'timeout' || msg === null ) {
-						break;
-					}
-					safePush( msg );
-				}
-			} catch {
-				// A broken body ends the drain; bill what is known.
-			} finally {
-				if ( timer !== undefined ) {
-					clearTimeout( timer );
-				}
-			}
-		}
+	const settleCancelled = (): void => {
 		release();
 		let final: StreamFinal;
 		try {
@@ -1044,23 +715,11 @@ export function createUpstreamStream( opts: StreamerOptions ): UpstreamStream {
 
 	const events = new ReadableStream< WireEvent >(
 		{
-			start( controller ) {
-				if ( opts.startFirst ) {
-					controller.enqueue( {
-						event: 'start',
-						data: { model: opts.model },
-					} );
-				}
-			},
 			async pull( controller ) {
 				try {
 					for (;;) {
 						const msg = await reader.next();
 						if ( cancelling || settled ) {
-							// The downstream is gone; keep the message for the drain bill.
-							if ( cancelling && msg ) {
-								safePush( msg );
-							}
 							return;
 						}
 						if ( msg === null ) {
@@ -1116,9 +775,7 @@ export function createUpstreamStream( opts: StreamerOptions ): UpstreamStream {
 					return;
 				}
 				cancelling = true;
-				// Not returned: the OpenAI drain can take seconds, and the billing
-				// promise is already kept alive through the handler's waitUntil().
-				void settleCancelled();
+				settleCancelled();
 			},
 		},
 		{ highWaterMark: 0 }
@@ -1170,7 +827,7 @@ function fallbackInputTokens( request: UpstreamRequest ): number {
  * Stream a Claude reply.
  *
  * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request (possibly substituted).
+ * @param {ProxyRequest} body          Proxy request.
  * @param {string}       resolvedModel Served model id.
  * @param {number}       maxTokens     Clamped max tokens.
  * @param {Env}          env           Worker environment.
@@ -1211,9 +868,6 @@ export async function callClaudeStream(
 	return createUpstreamStream( {
 		...open,
 		acc: new ClaudeAccumulator( served ),
-		model: served,
-		startFirst: false,
-		cancelMode: 'abort',
 		fallbackInput: fallbackInputTokens( request ),
 		maxTokens,
 	} );
@@ -1275,67 +929,4 @@ async function peekForRefusal(
 		return { body, refusal: { category: scratch.refusalCategory } };
 	}
 	return { body, refusal: null };
-}
-
-/**
- * Stream an OpenAI reply.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request.
- * @param {string}       resolvedModel Served model id.
- * @param {number}       maxTokens     Clamped max tokens.
- * @param {Env}          env           Worker environment.
- * @return {Promise<UpstreamStream>} Open stream.
- */
-export async function callOpenAIStream(
-	body: ProxyRequest,
-	resolvedModel: string,
-	maxTokens: number,
-	env: Env
-): Promise< UpstreamStream > {
-	const request = buildOpenAIRequest( body, resolvedModel, maxTokens, env, {
-		stream: true,
-	} );
-	const open = await openStream( request, 'OpenAI API error' );
-	return createUpstreamStream( {
-		...open,
-		acc: new OpenAIAccumulator(),
-		model: resolvedModel,
-		startFirst: true,
-		// OpenAI reports usage only in its last chunk, so a cancel keeps reading.
-		cancelMode: 'drain',
-		fallbackInput: fallbackInputTokens( request ),
-		maxTokens,
-	} );
-}
-
-/**
- * Stream a Gemini reply.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request.
- * @param {string}       resolvedModel Served model id.
- * @param {number}       maxTokens     Clamped max tokens.
- * @param {Env}          env           Worker environment.
- * @return {Promise<UpstreamStream>} Open stream.
- */
-export async function callGeminiStream(
-	body: ProxyRequest,
-	resolvedModel: string,
-	maxTokens: number,
-	env: Env
-): Promise< UpstreamStream > {
-	const request = buildGeminiRequest( body, resolvedModel, maxTokens, env, {
-		stream: true,
-	} );
-	const open = await openStream( request, 'Gemini API error' );
-	return createUpstreamStream( {
-		...open,
-		acc: new GeminiAccumulator(),
-		model: resolvedModel,
-		startFirst: true,
-		cancelMode: 'abort',
-		fallbackInput: fallbackInputTokens( request ),
-		maxTokens,
-	} );
 }

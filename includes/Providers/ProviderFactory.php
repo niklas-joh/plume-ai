@@ -761,8 +761,8 @@ class ProviderFactory {
 	 * Resolve the provider slug to use for a text request.
 	 *
 	 * Resolved at runtime and never written back to `plume_default_provider`: when the
-	 * Worker re-enables a provider (a KV change) or the site adds its own key, the
-	 * user's original choice takes effect again without any migration.
+	 * site adds its own key, the user's original choice takes effect again without any
+	 * migration.
 	 *
 	 * An own-key site is not substituted (see missing_key_for()): it is told which key
 	 * is missing instead of silently getting another provider.
@@ -777,10 +777,9 @@ class ProviderFactory {
 			return 'claude';
 		}
 
-		// TEMPORARY(#1020): a keyless site whose provider the managed service no longer
-		// serves is answered by Claude, which is what the Worker would do anyway.
-		// On removal: delete this branch so the slug is returned unchanged; keep the
-		// method as a seam or inline it.
+		// Managed credits run on Claude only, so a keyless site with another provider
+		// stored is answered by Claude. The Worker refuses OpenAI and Gemini by name,
+		// so this switch has to stay.
 		if (
 			$this->is_managed_route( $slug, $tier )
 			&& ! ManagedCatalogue::is_enabled( $slug, $tier )
@@ -806,9 +805,8 @@ class ProviderFactory {
 	public function missing_key_for( string $slug, string $tier ): bool {
 		return $this->is_managed_route( $slug, $tier )
 			&& ! ManagedCatalogue::is_enabled( $slug, $tier )
-			// TEMPORARY(#1020): keyless sites are substituted with Claude instead of told
-			// to add a key. On removal: delete this clause so every keyless site gets
-			// provider_key_missing too.
+			// A keyless site is answered by Claude (see resolve_text_slug()), so it is
+			// not told to add a key.
 			&& $this->settings->has_any_key();
 	}
 

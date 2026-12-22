@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
 import {
@@ -454,13 +454,12 @@ describe( 'model, size, feature and stream rules', () => {
 		}
 	);
 
-	it( 'refuses a provider other than Claude with 503 and no upstream call', async () => {
+	it( 'refuses a provider other than Claude with no upstream call', async () => {
 		const { env } = await setup();
-		await enableAllProviders( env );
 		const fetchMock = stubClaude();
 		const res = await send( env, lane( laneBody( { provider: 'openai' } ) ) );
-		expect( res.status ).toBe( 503 );
-		expect( res.json.code ).toBe( 'background_unavailable' );
+		expect( res.status ).toBe( 400 );
+		expect( res.json.code ).toBe( 'plugin_update_required' );
 		expect( fetchMock ).not.toHaveBeenCalled();
 		expect( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).toEqual( {
 			pool: 0,

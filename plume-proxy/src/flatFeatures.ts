@@ -119,13 +119,12 @@ function isImageData( mime: unknown, data: unknown ): boolean {
 }
 
 /**
- * Rebuild an inline image in whichever of the plugin's three shapes it came in,
- * or return null for anything else (documents, remote addresses and so on).
+ * Rebuild a Claude inline image, or return null for anything else (documents,
+ * remote addresses and so on).
  */
 function inlineImage(
 	block: Record< string, unknown >
 ): Record< string, unknown > | null {
-	// Claude.
 	const source = block.source;
 	if (
 		block.type === 'image' &&
@@ -140,27 +139,6 @@ function inlineImage(
 				media_type: source.media_type,
 				data: source.data,
 			},
-		};
-	}
-	// OpenAI.
-	const imageUrl = block.image_url;
-	if (
-		block.type === 'image_url' &&
-		isRecord( imageUrl ) &&
-		typeof imageUrl.url === 'string' &&
-		imageUrl.url.startsWith( 'data:image/' )
-	) {
-		// detail:'low' is intentional: fixed price features use the smaller image reading.
-		return {
-			type: 'image_url',
-			image_url: { url: imageUrl.url, detail: 'low' },
-		};
-	}
-	// Gemini.
-	const inline = block.inline_data;
-	if ( isRecord( inline ) && isImageData( inline.mime_type, inline.data ) ) {
-		return {
-			inline_data: { mime_type: inline.mime_type, data: inline.data },
 		};
 	}
 	return null;
@@ -178,12 +156,10 @@ function shapeBlocks(
 		if ( ! isRecord( block ) ) {
 			continue;
 		}
-		const isText = block.type === 'text' || block.type === undefined;
-		if ( isText && typeof block.text === 'string' ) {
+		if ( block.type === 'text' && typeof block.text === 'string' ) {
 			const text = budget.take( block.text );
 			if ( text ) {
-				// A Gemini part has no type, and must keep none.
-				shaped.push( block.type ? { type: 'text', text } : { text } );
+				shaped.push( { type: 'text', text } );
 			}
 		} else if ( allowImage && ! hasImage ) {
 			const image = inlineImage( block );
@@ -201,12 +177,6 @@ function userMessage(
 	budget: ReturnType< typeof textBudget >,
 	allowImage: boolean
 ): MessageParam {
-	if ( Array.isArray( message.parts ) ) {
-		return {
-			role: 'user',
-			parts: shapeBlocks( message.parts, budget, allowImage ),
-		};
-	}
 	const { content } = message;
 	if ( Array.isArray( content ) ) {
 		return {

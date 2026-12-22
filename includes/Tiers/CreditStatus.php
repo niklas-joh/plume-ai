@@ -103,7 +103,7 @@ final class CreditStatus {
 	/**
 	 * Whether the screen's requests go through the metered managed service.
 	 *
-	 * Calls ProviderFactory directly, not resolve_text_slug(): the TEMPORARY(#1020) branch there
+	 * Calls ProviderFactory directly, not resolve_text_slug(): the Claude switch there
 	 * can fetch the managed catalogue from the Worker on a cold cache (up to 3 s, on every screen
 	 * that localises this status), and its remap to Claude only happens when the result here is
 	 * already true. text_route() reads kept answers only, so it never asks core or the Worker.

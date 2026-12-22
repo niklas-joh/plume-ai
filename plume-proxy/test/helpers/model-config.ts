@@ -2,23 +2,17 @@ import {
 	DEFAULT_MODEL_TOKEN_WEIGHT,
 	DEFAULT_TIER_MODELS,
 } from '../../src/index';
-import type { Provider, ResolvedModelConfig } from '../../src/types';
+import type { ResolvedModelConfig } from '../../src/types';
 
 /**
- * Build a minimal ResolvedModelConfig for tests.
+ * Build a minimal ResolvedModelConfig for tests, from the compiled defaults.
  *
- * @param {Provider[]} enabledProviders Providers to enable (default: Claude only).
- * @param {ResolvedModelConfig['tierModels']} tierModels Tier model lists (default: compiled defaults).
- * @return {ResolvedModelConfig} A config object ready to pass to routing functions.
+ * @return {ResolvedModelConfig} A config object ready to pass to the helpers that take one.
  */
-export function makeCfg(
-	enabledProviders: Provider[] = [ 'claude' ],
-	tierModels: ResolvedModelConfig[ 'tierModels' ] = DEFAULT_TIER_MODELS
-): ResolvedModelConfig {
+export function makeCfg(): ResolvedModelConfig {
 	return {
-		tierModels,
+		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
-		enabledProviders,
 		strictTools: true,
 	};
 }

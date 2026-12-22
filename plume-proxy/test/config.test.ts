@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import worker from '../src/index';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import type { SiteRecord } from '../src/types';
 
 const TEST_TOKEN =
@@ -159,31 +159,18 @@ describe( '/v1/config default_models', () => {
 		return ( await res.json() ) as ConfigBody;
 	}
 
-	it( 'reports the native free defaults once every provider is enabled', async () => {
-		const env = makeEnv();
-		await seedSite( env, { tier: 'free' } );
-		await enableAllProviders( env );
+	it.each( [ 'free', 'pro_managed' ] as const )(
+		'reports the Claude default for a %s site',
+		async ( tier ) => {
+			const env = makeEnv();
+			await seedSite( env, { tier } );
 
-		const data = await getConfig( env );
-		expect( data.default_models ).toEqual( {
-			claude: 'claude-sonnet-5-5',
-			openai: 'gpt-6-luna',
-			gemini: 'gemini-3.1-flash-lite',
-		} );
-	} );
-
-	it( 'reports the native pro defaults once every provider is enabled', async () => {
-		const env = makeEnv();
-		await seedSite( env, { tier: 'pro_managed' } );
-		await enableAllProviders( env );
-
-		const data = await getConfig( env );
-		expect( data.default_models ).toEqual( {
-			claude: 'claude-sonnet-5-5',
-			openai: 'gpt-6-sol',
-			gemini: 'gemini-3.6-flash',
-		} );
-	} );
+			const data = await getConfig( env );
+			expect( data.default_models ).toEqual( {
+				claude: 'claude-sonnet-5-5',
+			} );
+		}
+	);
 
 	it( 'falls back to allowed[0] when a KV override drops the default', async () => {
 		const env = makeEnv();
@@ -191,7 +178,6 @@ describe( '/v1/config default_models', () => {
 		await env.USAGE_KV.put(
 			'config:models',
 			JSON.stringify( {
-				enabled_providers: [ 'claude', 'openai', 'gemini' ],
 				tier_models: {
 					claude: { pro_managed: [ 'claude-opus-4-6' ] },
 				},
@@ -200,7 +186,6 @@ describe( '/v1/config default_models', () => {
 
 		const data = await getConfig( env );
 		expect( data.default_models?.claude ).toBe( 'claude-opus-4-6' );
-		expect( data.default_models?.openai ).toBe( 'gpt-6-sol' );
 	} );
 
 	it( 'keeps the explicit default when a KV override reorders the list', async () => {
@@ -209,7 +194,6 @@ describe( '/v1/config default_models', () => {
 		await env.USAGE_KV.put(
 			'config:models',
 			JSON.stringify( {
-				enabled_providers: [ 'claude', 'openai', 'gemini' ],
 				tier_models: {
 					claude: {
 						pro_managed: [
@@ -235,7 +219,6 @@ describe( '/v1/config default_models', () => {
 		await env.USAGE_KV.put(
 			'config:models',
 			JSON.stringify( {
-				enabled_providers: [ 'claude', 'openai', 'gemini' ],
 				tier_models: {
 					claude: {
 						pro_managed: [
@@ -252,55 +235,57 @@ describe( '/v1/config default_models', () => {
 		expect( data.default_models?.claude ).toBe( 'claude-sonnet-4-6' );
 	} );
 
-	it( 'does not throw and leaves out a provider whose allow-list is empty', async () => {
+	it( 'reports Claude only, even when KV names the retired providers', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier: 'free' } );
 		await env.USAGE_KV.put(
 			'config:models',
 			JSON.stringify( {
 				enabled_providers: [ 'claude', 'openai', 'gemini' ],
-				tier_models: { openai: { free: [] } },
+				tier_models: {
+					openai: { free: [ 'gpt-6-luna' ] },
+					gemini: { free: [ 'gemini-3.1-flash-lite' ] },
+				},
 			} )
 		);
 
 		const data = await getConfig( env );
-		expect( data.default_models?.gemini ).toBe( 'gemini-3.1-flash-lite' );
-		expect( data.enabled_providers ).toEqual( [ 'claude', 'gemini' ] );
-		expect( data.models ).not.toHaveProperty( 'openai' );
-		expect( data.credit_limit ).toBe( 100 );
+		// Sent, never omitted: a released plugin reads a missing list as all three on.
+		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
+		expect( Object.keys( data.models ?? {} ) ).toEqual( [ 'claude' ] );
+		expect( data.default_models ).toEqual( {
+			claude: 'claude-sonnet-5-5',
+		} );
 	} );
 
-	it( 'does not throw and leaves out a provider whose allow-list is not an array', async () => {
+	it( 'does not throw and leaves out a Claude allow-list that is not an array', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier: 'free' } );
 		await env.USAGE_KV.put(
 			'config:models',
 			JSON.stringify( {
-				enabled_providers: [ 'claude', 'openai', 'gemini' ],
-				tier_models: { openai: { free: 'not-an-array' } },
+				tier_models: { claude: { free: 'not-an-array' } },
 			} )
 		);
 
 		// getConfig asserts a 200 response for us.
 		const data = await getConfig( env );
-		expect( data.enabled_providers ).not.toContain( 'openai' );
-		expect( data.models ).not.toHaveProperty( 'openai' );
+		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
+		expect( data.models ).toEqual( {} );
+		expect( data.credit_limit ).toBe( 100 );
 	} );
 
-	it( 'omits every provider and still answers 200 when Claude itself has no models', async () => {
+	it( 'still answers 200, with no default, when Claude itself has no models', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier: 'free' } );
 		await env.USAGE_KV.put(
 			'config:models',
-			JSON.stringify( {
-				enabled_providers: [ 'claude' ],
-				tier_models: { claude: { free: [] } },
-			} )
+			JSON.stringify( { tier_models: { claude: { free: [] } } } )
 		);
 
 		const data = await getConfig( env );
 		expect( data.default_models ).toEqual( {} );
-		expect( data.enabled_providers ).toEqual( [] );
+		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( data.models ).toEqual( {} );
 	} );
 
@@ -336,13 +321,9 @@ describe( '/v1/config enabled_providers and models', () => {
 		return ( await res.json() ) as ConfigBody;
 	}
 
-	it( 'reports only Claude, with the free allow-list, when only Claude is enabled', async () => {
+	it( 'reports only Claude, with the free allow-list', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier: 'free' } );
-		await env.USAGE_KV.put(
-			'config:models',
-			JSON.stringify( { enabled_providers: [ 'claude' ] } )
-		);
 
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
@@ -351,13 +332,9 @@ describe( '/v1/config enabled_providers and models', () => {
 		} );
 	} );
 
-	it( 'reports the pro allow-list for a pro_managed site when only Claude is enabled', async () => {
+	it( 'reports the pro allow-list for a pro_managed site', async () => {
 		const env = makeEnv();
 		await seedSite( env, { tier: 'pro_managed' } );
-		await env.USAGE_KV.put(
-			'config:models',
-			JSON.stringify( { enabled_providers: [ 'claude' ] } )
-		);
 
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
@@ -397,83 +374,6 @@ describe( '/v1/config enabled_providers and models', () => {
 			expect( data.models?.claude ).toEqual( claudeModels );
 		}
 	);
-
-	it( 'lists a provider and its native default once KV enables it', async () => {
-		const env = makeEnv();
-		await seedSite( env, { tier: 'free' } );
-		await env.USAGE_KV.put(
-			'config:models',
-			JSON.stringify( { enabled_providers: [ 'gemini' ] } )
-		);
-
-		const data = await getConfig( env );
-		expect( data.enabled_providers ).toEqual( [ 'claude', 'gemini' ] );
-		expect( data.models ).toEqual( {
-			claude: [ 'claude-sonnet-5-5', 'claude-haiku-5-5' ],
-			gemini: [ 'gemini-3.1-flash-lite' ],
-		} );
-		expect( data.default_models?.gemini ).toBe( 'gemini-3.1-flash-lite' );
-	} );
-
-	// TEMPORARY(#1020): substituted defaults. On removal: delete this block;
-	// a disabled provider is then simply absent from default_models.
-	describe( 'TEMPORARY(#1020) substitution', () => {
-		async function claudeOnly( env: ReturnType< typeof makeEnv > ) {
-			await env.USAGE_KV.put(
-				'config:models',
-				JSON.stringify( { enabled_providers: [ 'claude' ] } )
-			);
-		}
-
-		it( 'reports the Claude substitute as the default of a disabled provider on free', async () => {
-			const env = makeEnv();
-			await seedSite( env, { tier: 'free' } );
-			await claudeOnly( env );
-
-			const data = await getConfig( env );
-			expect( data.default_models ).toEqual( {
-				claude: 'claude-sonnet-5-5',
-				openai: 'claude-sonnet-5-5',
-				gemini: 'claude-sonnet-5-5',
-			} );
-		} );
-
-		it( 'reports Sonnet as the substitute default on pro_managed', async () => {
-			const env = makeEnv();
-			await seedSite( env, { tier: 'pro_managed' } );
-			await claudeOnly( env );
-
-			const data = await getConfig( env );
-			expect( data.default_models ).toEqual( {
-				claude: 'claude-sonnet-5-5',
-				openai: 'claude-sonnet-5-5',
-				gemini: 'claude-sonnet-5-5',
-			} );
-		} );
-
-		it.each( [
-			[ 'empty', [] ],
-			[ 'not an array', 'not-an-array' ],
-		] )(
-			'reports the Claude substitute for an enabled provider whose allow-list is %s',
-			async ( _label, openaiFree ) => {
-				const env = makeEnv();
-				await seedSite( env, { tier: 'free' } );
-				await env.USAGE_KV.put(
-					'config:models',
-					JSON.stringify( {
-						enabled_providers: [ 'claude', 'openai', 'gemini' ],
-						tier_models: { openai: { free: openaiFree } },
-					} )
-				);
-
-				const data = await getConfig( env );
-				expect( data.default_models?.openai ).toBe(
-					'claude-sonnet-5-5'
-				);
-			}
-		);
-	} );
 } );
 
 describe( '/v1/config streaming capability', () => {

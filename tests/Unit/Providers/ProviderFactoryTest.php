@@ -205,14 +205,17 @@ class ProviderFactoryTest extends TestCase {
 
     // ── resolve_text_slug ─────────────────────────────────────────────────────
 
-    // TEMPORARY(#1020): the rows expecting 'claude' for a keyless site describe the
-    // Claude substitution. On removal: those rows then expect the slug unchanged.
+    // Managed credits run on Claude only, so a keyless site with another provider stored
+    // is answered by Claude. The Worker refuses OpenAI and Gemini by name.
     /**
      * @return array<string, array{string, string[], string, string[], string}>
      */
     public static function resolve_matrix(): array {
         return [
             'openai, no key, free, disabled'     => [ 'openai', [], 'free', [ 'claude' ], 'claude' ],
+            'openai, no key, pro_managed'        => [ 'openai', [], 'pro_managed', [ 'claude' ], 'claude' ],
+            'gemini, no key, free, disabled'     => [ 'gemini', [], 'free', [ 'claude' ], 'claude' ],
+            'gemini, no key, pro_managed'        => [ 'gemini', [], 'pro_managed', [ 'claude' ], 'claude' ],
             'openai, own key, free, disabled'    => [ 'openai', [ 'openai' ], 'free', [ 'claude' ], 'openai' ],
             'openai, no key, pro_byok'           => [ 'openai', [], 'pro_byok', [ 'claude' ], 'openai' ],
             'gemini, no key, free, enabled'      => [ 'gemini', [], 'free', [ 'claude', 'gemini' ], 'gemini' ],
@@ -237,8 +240,7 @@ class ProviderFactoryTest extends TestCase {
 
     // ── missing_key_for ───────────────────────────────────────────────────────
 
-    // TEMPORARY(#1020): the 'no keys at all' row is false only because of the has_any_key()
-    // clause in missing_key_for(). On removal: it becomes true.
+    // A site with no key at all is answered by Claude, so it is not told to add one.
     /**
      * @return array<string, array{string, string[], string, string[], bool}>
      */
@@ -279,10 +281,25 @@ class ProviderFactoryTest extends TestCase {
 
     // ── make_default / make_image_provider ────────────────────────────────────
 
-    // TEMPORARY(#1020): substitution of a disabled managed provider by Claude.
-    // On removal: delete this test (make_default() then throws provider_key_missing).
-    public function test_temporary_1020_make_default_returns_claude_for_disabled_openai_without_any_key(): void {
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'openai' );
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function keyless_stored_providers(): array {
+        return [
+            'openai, free'        => [ 'openai', 'free' ],
+            'gemini, free'        => [ 'gemini', 'free' ],
+            'openai, pro_managed' => [ 'openai', 'pro_managed' ],
+            'gemini, pro_managed' => [ 'gemini', 'pro_managed' ],
+        ];
+    }
+
+    /**
+     * @dataProvider keyless_stored_providers
+     * @param string $slug Stored default provider.
+     * @param string $tier Tier.
+     */
+    public function test_make_default_without_any_key_is_answered_by_claude( string $slug, string $tier ): void {
+        $factory = $this->make_factory( [], $tier, [ 'claude' ], $slug );
         $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default() );
     }
 
@@ -880,6 +897,20 @@ class ProviderFactoryTest extends TestCase {
             $store   = [];
             $factory = $this->make_text_factory( [], $tier, 'claude', $store, false );
             $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default(), "{$tier} with no connection" );
+        }
+    }
+
+    /** A provider connected in WordPress writes posts and SEO text whatever is stored, so nothing reaches the Worker. */
+    public function test_text_with_openai_or_gemini_stored_takes_the_connected_provider(): void {
+        foreach ( [ 'openai', 'gemini' ] as $stored ) {
+            foreach ( [ 'free', 'pro_managed' ] as $tier ) {
+                $store = [];
+                $this->assertInstanceOf(
+                    WordPressAiProvider::class,
+                    $this->make_text_factory( [], $tier, $stored, $store )->make_default(),
+                    "{$stored} on {$tier}"
+                );
+            }
         }
     }
 

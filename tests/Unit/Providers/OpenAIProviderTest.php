@@ -141,8 +141,8 @@ class OpenAIProviderTest extends TestCase {
 
 	// ── Model list (#983: must match the Worker's allow-list) ────────────────
 
-	public function test_get_models_matches_worker_allow_lists(): void {
-		// Union of plume-proxy/src/index.ts DEFAULT_TIER_MODELS.openai free + pro_managed.
+	public function test_get_models_lists_the_own_key_models(): void {
+		// The models offered with the site's own key.
 		$models = ( new OpenAIProvider( 'sk-test' ) )->get_models();
 		$this->assertEqualsCanonicalizing( [ 'gpt-6-luna', 'gpt-6-sol' ], array_keys( $models ) );
 	}

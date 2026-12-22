@@ -5,8 +5,8 @@ import { createHmac } from 'crypto';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
-import { nativeSse, FIXTURES } from './fixtures/provider-usage';
-import { makeCtx, readSse, readThenCancel, sseResponse } from './helpers/stream';
+import { claudeSseMessages, FIXTURES } from './fixtures/provider-usage';
+import { makeCtx, readSse, readThenCancel, sseResponse, sseText } from './helpers/stream';
 import { failCounterCharge, readUsage, seedUsage } from './helpers/usage';
 import {
 	freeClaudeTokensFor,
@@ -368,7 +368,7 @@ describe( 'no path writes a usage key to KV', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn( async () =>
-				sseResponse( nativeSse( 'claude', FIXTURES.plain ) )
+				sseResponse( sseText( claudeSseMessages( FIXTURES.plain ) ) )
 			)
 		);
 		const streamed = makeCtx();
@@ -383,7 +383,7 @@ describe( 'no path writes a usage key to KV', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn( async ( _url: string, init: RequestInit ) =>
-				sseResponse( nativeSse( 'claude', FIXTURES.plain ), {
+				sseResponse( sseText( claudeSseMessages( FIXTURES.plain ) ), {
 					hang: true,
 					signal: init.signal,
 				} )

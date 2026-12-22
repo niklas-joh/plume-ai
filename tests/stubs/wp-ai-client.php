@@ -72,6 +72,20 @@ class WP_AI_Client_Prompt_Builder {
 	public function using_model_preference( ...$preferred_models ): self {}
 
 	/**
+	 * Restrict model selection to one provider. SDK: `PromptBuilder::usingProvider( string ): self`.
+	 *
+	 * @param string $provider_id_or_class_name Provider id or class name.
+	 */
+	public function using_provider( string $provider_id_or_class_name ): self {}
+
+	/**
+	 * Declare the tools the model may call. SDK: `PromptBuilder::usingFunctionDeclarations( FunctionDeclaration ...$declarations ): self`.
+	 *
+	 * @param \WordPress\AiClient\Tools\DTO\FunctionDeclaration ...$function_declarations Declarations.
+	 */
+	public function using_function_declarations( \WordPress\AiClient\Tools\DTO\FunctionDeclaration ...$function_declarations ): self {}
+
+	/**
 	 * Run the prompt as an image generation request.
 	 *
 	 * Typed `mixed`, as the real class is: this is reached through the wrapper's

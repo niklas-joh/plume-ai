@@ -23,6 +23,8 @@ let outcomeUnknown = false;
 let requests = 0;
 // The locks Plume holds on the open post.
 const held = new Set();
+// Those whose request the server has not answered yet.
+const waiting = new Set();
 
 const unsavedMessage = () =>
 	__(
@@ -32,6 +34,11 @@ const unsavedMessage = () =>
 const unknownMessage = () =>
 	__(
 		'We could not confirm the change. Reload before you save or preview.',
+		'plume'
+	);
+const applyingMessage = () =>
+	__(
+		'Plume is applying a change. Wait for it to finish before you save or preview.',
 		'plume'
 	);
 const staleMessage = () =>
@@ -83,10 +90,15 @@ function unlock( name ) {
 // the save itself is refused too while Plume holds one. The editor shows the
 // message and sends neither the post nor the meta boxes.
 addFilter( 'editor.preSavePost', 'plume/hold-save', ( edits ) => {
-	if ( held.size > 0 ) {
-		throw new Error( outcomeUnknown ? unknownMessage() : staleMessage() );
+	if ( held.size === 0 ) {
+		return edits;
 	}
-	return edits;
+	if ( outcomeUnknown ) {
+		throw new Error( unknownMessage() );
+	}
+	// Nothing has changed yet while every lock is still waiting for an answer.
+	const applying = [ ...held ].every( ( name ) => waiting.has( name ) );
+	throw new Error( applying ? applyingMessage() : staleMessage() );
 } );
 
 function showNotice( id, message, actions ) {
@@ -140,6 +152,7 @@ async function execute( plan, data = {} ) {
 	requests++;
 	const lockName = `${ APPLY_LOCK }-${ requests }`;
 	lock( lockName );
+	waiting.add( lockName );
 	let response;
 	try {
 		response = await executePlan( plan, body );
@@ -152,6 +165,8 @@ async function execute( plan, data = {} ) {
 		outcomeUnknown = true;
 		showNotice( APPLY_LOCK, unknownMessage(), [ reloadAction() ] );
 		throw new Error( unknownMessage() );
+	} finally {
+		waiting.delete( lockName );
 	}
 
 	// Says why saving is locked if the browser asks and the person stays.

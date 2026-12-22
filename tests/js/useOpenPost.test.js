@@ -147,7 +147,7 @@ describe( 'useOpenPost', () => {
 		expect( trySave() ).toEqual( { id: 12 } );
 
 		const request = guard.execute( updatePlan, {} );
-		expect( trySave ).toThrow( 'Plume updated this post.' );
+		expect( trySave ).toThrow( 'Plume is applying a change.' );
 		refuse( { data: { status: 409 } } );
 		await expect( request ).rejects.toBeTruthy();
 
@@ -176,6 +176,7 @@ describe( 'useOpenPost', () => {
 
 		await guard.execute( updatePlan, {} );
 
+		expect( trySave ).toThrow( 'Plume updated this post.' );
 		expect( leaveFor ).not.toHaveBeenCalled();
 		expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
 		press( 'plume-apply', 'Reload' );

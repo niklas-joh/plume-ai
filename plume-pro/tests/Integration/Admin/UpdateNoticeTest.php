@@ -21,6 +21,17 @@ use Plume\Tests\Integration\IntegrationTestCase;
 class UpdateNoticeTest extends IntegrationTestCase {
 
 	/**
+	 * Allow plugin updates, because the test site turns file changes off and then nobody may update a plugin.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		add_filter( 'file_mod_allowed', '__return_true' );
+	}
+
+	/**
 	 * Leave the request as it was. The test case puts the filters back.
 	 *
 	 * @since NEXT_VERSION

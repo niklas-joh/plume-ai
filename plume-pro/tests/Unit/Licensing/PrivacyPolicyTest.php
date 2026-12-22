@@ -81,6 +81,8 @@ class PrivacyPolicyTest extends TestCase {
 			'who approved or rejected each proposal and when',
 			'expires after 30 days',
 			'deleted after 90 days',
+			'removed when the user they ran for is deleted',
+			'personal data export and erase tools',
 		] as $needle ) {
 			$this->assertStringContainsString( $needle, $text );
 		}

@@ -53,8 +53,7 @@ class PrivacyPolicyTest extends TestCase {
 		$this->assertStringContainsString( 'Share managed-service request statistics', $captured[1] );
 		$this->assertStringContainsString( "The site's IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics.", $captured[1] );
 		$this->assertStringContainsString( 'the image description is sent to that provider with the credentials WordPress holds, and not through Plume', $captured[1] );
-		$this->assertStringContainsString( 'A change nobody decides is dropped after 30 days, and decided changes and finished tasks are deleted after 90 days', $captured[1] );
-		$this->assertSame( 5, substr_count( $captured[1], '<p>' ) );
+		$this->assertSame( 4, substr_count( $captured[1], '<p>' ) );
 	}
 
 	public function test_policy_url_points_at_the_plume_privacy_policy(): void {

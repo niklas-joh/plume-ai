@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { MessageSquare } from 'lucide-react';
 import CommentThread from './CommentThread';
+import DiffNotes from '../../../shared/diff/DiffNotes';
 import { htmlToText } from '../../../shared/diff/htmlToText';
 import { toDiffRows } from '../../../shared/diff/diffRows';
 
@@ -9,7 +10,7 @@ import { toDiffRows } from '../../../shared/diff/diffRows';
  * Scrollable diff body with text-selection tooltip and sticky legend bar.
  *
  * Renders every paragraph — unchanged, removed (strikethrough red), added
- * (green), or an inline word-diff — with uniform typography via
+ * (green), an inline word-diff, or the new version of the same words, with uniform typography via
  * `dangerouslySetInnerHTML`, so headings, lists, and other block elements keep
  * their structure and change is signalled only by the red/green markers.
  *
@@ -165,12 +166,14 @@ export default function DiffView( {
 						removed: 'plume-diff-block__removed',
 						added: 'plume-diff-added',
 						inline: 'plume-diff-block__inline',
+						markup: 'plume-diff-block__inline',
 					}[ row.kind ];
 					const kindLabel = {
 						unchanged: __( 'Unchanged', 'plume' ),
 						removed: __( 'Removed text', 'plume' ),
 						added: __( 'Proposed text', 'plume' ),
 						inline: __( 'Changed text', 'plume' ),
+						markup: __( 'Changed text', 'plume' ),
 					}[ row.kind ];
 
 					return (
@@ -188,6 +191,7 @@ export default function DiffView( {
 								}
 								dangerouslySetInnerHTML={ { __html: row.html } }
 							/>
+							<DiffNotes details={ row.details } />
 							{ rowComments.length > 0 && (
 								<span
 									className="plume-diff-badge"

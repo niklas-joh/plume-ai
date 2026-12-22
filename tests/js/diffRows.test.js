@@ -102,4 +102,75 @@ describe( 'toDiffRows', () => {
 			'diff-2-r',
 		] );
 	} );
+
+	const details = [ { type: 'formatting' } ];
+
+	it( 'emits one markup row for a change that leaves the words alone', () => {
+		const rows = toDiffRows( [
+			block( {
+				removedText: '<p>a</p>',
+				addedText: '<p><em>a</em></p>',
+				sameText: true,
+				details,
+			} ),
+		] );
+
+		expect( rows ).toEqual( [
+			{
+				id: 'diff-1',
+				kind: 'markup',
+				html: '<p><em>a</em></p>',
+				details,
+			},
+		] );
+	} );
+
+	it( 'passes notes on inline and added rows', () => {
+		const rows = toDiffRows( [
+			block( {
+				removedText: '<p>a</p>',
+				addedText: '<p>b</p>',
+				inlineHtml: '<p>ab</p>',
+				details,
+			} ),
+			block( { id: 'diff-2', addedText: '<p>new</p>', details } ),
+		] );
+
+		expect( rows.map( ( r ) => r.details ) ).toEqual( [
+			details,
+			details,
+		] );
+	} );
+
+	it( 'puts the notes of a replacement on the added row only', () => {
+		const [ removed, added ] = toDiffRows( [
+			block( {
+				removedText: '<p>A</p>',
+				addedText: '<p>B</p>',
+				details,
+			} ),
+		] );
+
+		expect( removed ).not.toHaveProperty( 'details' );
+		expect( added.details ).toEqual( details );
+	} );
+
+	it( 'keeps the notes on a removed row with no added row', () => {
+		const [ removed ] = toDiffRows( [
+			block( { removedText: '<figure></figure>', details } ),
+		] );
+
+		expect( removed.details ).toEqual( details );
+	} );
+
+	it( 'leaves no notes key when there is nothing to note', () => {
+		const rows = toDiffRows( [
+			block( { addedText: '<p>new</p>', details: [] } ),
+			block( { id: 'diff-2', removedText: '<p>old</p>', details: [] } ),
+		] );
+
+		rows.forEach( ( row ) =>
+			expect( row ).not.toHaveProperty( 'details' )
+		);
+	} );
 } );

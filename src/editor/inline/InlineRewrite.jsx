@@ -754,7 +754,7 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
 			{ hasInlineFormatting( state.after ) && (
 				<p className="plume-inline-rewrite__note">
 					{ __(
-						'Formatting such as links or bold is not shown in this preview.',
+						'Links and bold are kept when you accept, even where the preview does not draw them.',
 						'plume'
 					) }
 				</p>

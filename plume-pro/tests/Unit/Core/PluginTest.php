@@ -99,6 +99,26 @@ class PluginTest extends TestCase {
 		$this->assertNotFalse( has_action( 'admin_menu', [ \Plume\Pro\Admin\PlanMyWeekPage::class, 'add_menu' ] ) );
 	}
 
+	/**
+	 * An older Plume AI keeps Pro's licence features, asks for an update and starts neither screens nor Plan my week.
+	 */
+	public function test_a_plume_ai_without_the_engine_capabilities_gets_the_update_notice_and_no_engine(): void {
+		if ( ! class_exists( \Plume\Extension\Api::class ) ) {
+			$this->markTestSkipped( 'This copy of Plume AI has no Extension API.' );
+		}
+		\Patchwork\redefine(
+			\Plume\Extension\Api::class . '::supports',
+			static fn( string $capability ) => in_array( $capability, Compat::REQUIRED_CAPABILITIES, true )
+		);
+
+		Plugin::on_plume_loaded();
+
+		$this->assertNotFalse( has_action( 'admin_notices', [ Compat::class, 'render_engine_notice' ] ) );
+		$this->assertNotFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
+		$this->assertFalse( has_action( 'admin_menu', [ \Plume\Pro\Admin\Menu::class, 'add_pages' ] ) );
+		$this->assertFalse( has_action( PlanMyWeekSchedule::HOOK, [ PlanMyWeekSchedule::class, 'fire' ] ) );
+	}
+
 	public function test_boot_starts_at_once_when_plume_already_loaded(): void {
 		if ( ! Compat::check() ) {
 			$this->markTestSkipped( 'This copy of Plume AI is not compatible, so features never start.' );

@@ -28,6 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     array{
  *         credit_limit: int|null,
  *         prices: array{generator: int, generator_batch: int, seo: int, images: int},
+ *         limits: array<string, array{user_bytes: int, system_bytes: int, max_tokens: int}>,
  *         enabled_providers: string[],
  *         models: array<string, string[]>,
  *         background: array{monthly_credits: int, run_credits: int, poll_seconds: int},
@@ -86,9 +87,9 @@ final class WorkerConfig {
 	private const FAILURE_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
-	 * Largest credit figure accepted. Anything above can only be corrupt.
+	 * Largest figure accepted. Anything above can only be corrupt.
 	 */
-	private const MAX_CREDITS = 10_000_000;
+	private const MAX_FIGURE = 10_000_000;
 
 	/**
 	 * Longest poll time accepted, in seconds.
@@ -318,7 +319,7 @@ final class WorkerConfig {
 
 		$facts = array_intersect_key(
 			self::$built_in[ $tier ],
-			array_flip( [ 'credit_limit', 'prices', 'enabled_providers', 'models', 'background' ] )
+			array_flip( [ 'credit_limit', 'prices', 'limits', 'enabled_providers', 'models', 'background' ] )
 		);
 		// The file shows the lane as on, being the Worker's real answer. A switch never comes from it.
 		unset( $facts['background']['lane'], $facts['background']['batch'] );
@@ -339,6 +340,11 @@ final class WorkerConfig {
 
 		foreach ( $base['prices'] as $name => $price ) {
 			$facts['prices'][ $name ] = self::whole( $raw['prices'][ $name ] ?? null, $price );
+		}
+		foreach ( $base['limits'] as $feature => $limits ) {
+			foreach ( $limits as $name => $limit ) {
+				$facts['limits'][ $feature ][ $name ] = self::whole( $raw['limits'][ $feature ][ $name ] ?? null, $limit, 1 );
+			}
 		}
 		foreach ( [ 'monthly_credits', 'run_credits' ] as $name ) {
 			$facts['background'][ $name ] = self::whole( $raw['background'][ $name ] ?? null, $base['background'][ $name ] );
@@ -393,7 +399,7 @@ final class WorkerConfig {
 	 * @param int   $max      Highest accepted.
 	 * @return int
 	 */
-	private static function whole( mixed $value, int $fallback, int $min = 0, int $max = self::MAX_CREDITS ): int {
+	private static function whole( mixed $value, int $fallback, int $min = 0, int $max = self::MAX_FIGURE ): int {
 		$options = [
 			'min_range' => $min,
 			'max_range' => $max,

@@ -22,6 +22,7 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 
 * **Chat assistant**: brainstorm, research and rewrite in a conversation that can read your posts and search your content.
 * **Post generator**: describe a post, pick a tone and length, and get a full draft ready to edit.
+* **Write a post from chat**: start from "Write a post about a topic" or "Turn my notes into a post", get a full draft at one fixed price in Plume credits, or with your own API key at no credit cost, and review it before anything is saved.
 * **Editor sidebar and block toolbar**: chat about the post you are editing, check a quick SEO checklist, and ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, with a before-and-after preview to accept or reject.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
 * **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).

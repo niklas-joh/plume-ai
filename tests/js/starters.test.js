@@ -57,6 +57,24 @@ describe( 'buildStarters', () => {
 		}
 	} );
 
+	it( 'marks the two rows that write a whole post', () => {
+		const [ write ] = buildStarters( null );
+
+		expect(
+			write.rows.map( ( row ) => [ row.id, row.starter ] )
+		).toEqual( [
+			[ 'topic', 'write_post' ],
+			[ 'outline', undefined ],
+			[ 'notes', 'write_post' ],
+		] );
+	} );
+
+	it( 'offers neither when a post may not be drafted', () => {
+		const [ write ] = buildStarters( null, { canDraft: false } );
+
+		expect( write.rows.map( ( row ) => row.id ) ).toEqual( [ 'outline' ] );
+	} );
+
 	it( 'names the post that lacks SEO details and brings it along', () => {
 		const row = seoRow( buildStarters( GAPS, { seoEnabled: true } ) );
 

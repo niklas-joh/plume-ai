@@ -280,6 +280,7 @@ class WorkerConfigTest extends TestCase {
 			],
 			$config['prices']
 		);
+		$this->assertSame( WorkerAnswers::contract( 'pro_managed' )['limits'], $config['limits'] );
 		$this->assertSame( 180, $config['background']['poll_seconds'] );
 		$this->assertSame( 500, $config['credit_limit'] );
 		$this->assertSame( [ 'streaming', 'background', 'batch' ], self::on( $config ) );
@@ -374,6 +375,8 @@ class WorkerConfigTest extends TestCase {
 			'limit null'           => [ [ 'credit_limit' => null ], 'credit_limit', 100 ],
 			'price negative'       => [ [ 'prices' => [ 'seo' => -1 ] ], 'prices', WorkerAnswers::contract( 'free' )['prices'] ],
 			'prices not a map'     => [ [ 'prices' => 'free' ], 'prices', WorkerAnswers::contract( 'free' )['prices'] ],
+			'message size 0'       => [ [ 'limits' => [ 'generator' => [ 'user_bytes' => 0 ] ] ], 'limits', WorkerAnswers::contract( 'free' )['limits'] ],
+			'limits not a map'     => [ [ 'limits' => 'none' ], 'limits', WorkerAnswers::contract( 'free' )['limits'] ],
 			'pool not a number'    => [ $pool( [ 5 ] ), 'monthly_credits', 0 ],
 			'pool given'           => [ $pool( 9 ), 'monthly_credits', 9 ],
 			'poll 0'               => [ $poll( 0 ), 'poll_seconds', 180 ],

@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostDrafting;
 use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\Providers\ManagedCatalogue;
@@ -147,6 +148,12 @@ class ChatRestController {
 							'default' => 0,
 						],
 						'surface'         => Surface::rest_arg(),
+						// No callbacks, as for `provider`: core then enforces the enum.
+						'starter'         => [
+							'type'    => 'string',
+							'default' => '',
+							'enum'    => [ '', StarterRunner::WRITE_POST ],
+						],
 					],
 				],
 			]
@@ -386,6 +393,9 @@ class ChatRestController {
 	 *                           next month UTC) on provider rate-limit; 502 when the provider returns
 	 *                           401/403; 503 with code 'not_registered' while registration is still
 	 *                           completing; 500 on other provider errors or iteration-limit breach.
+	 * @since NEXT_VERSION With `starter` set to `write_post` the message is drafted into a post that
+	 *                     waits for review (see StarterRunner); 422 `post_type_not_allowed` when the person
+	 *                     or the site does not allow it, before anything is stored or spent.
 	 * @throws ProviderException Caught here and mapped to a response (see fail_turn()); it never escapes.
 	 */
 	public function send_message( \WP_REST_Request $request ): \WP_REST_Response {
@@ -398,7 +408,9 @@ class ChatRestController {
 		$observer->on_run_open( $context );
 
 		try {
-			$result  = ( new TurnRunner( $this->tool_registry, $this->tool_executor ) )->run_turn( $context, $observer );
+			$result  = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
+				? ( new StarterRunner( $this->tool_executor ) )->run( $context, $observer )
+				: ( new TurnRunner( $this->tool_registry, $this->tool_executor ) )->run_turn( $context, $observer );
 			$payload = TurnPersister::finish_turn( $context, $result );
 			$observer->on_done( $payload, $result->turn_status );
 			return rest_ensure_response( $payload );
@@ -458,6 +470,17 @@ class ChatRestController {
 		$conv = $store->get_conversation( $conv_id );
 		if ( ! $conv || $user_id !== (int) $conv['user_id'] ) {
 			return new \WP_REST_Response( [ 'message' => __( 'Forbidden.', 'plume' ) ], 403 );
+		}
+
+		// Before anything is stored or spent.
+		if ( StarterRunner::WRITE_POST === $request->get_param( 'starter' ) && ! PostDrafting::is_allowed( $this->tool_registry ) ) {
+			return new \WP_REST_Response(
+				[
+					'message' => __( 'Plume cannot draft a post for you on this site. Check your permissions and that Posts are allowed in Plume settings.', 'plume' ),
+					'code'    => 'post_type_not_allowed',
+				],
+				422
+			);
 		}
 
 		$factory = $this->make_provider_factory();

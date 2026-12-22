@@ -55,8 +55,10 @@ final class TurnPersister {
 		// keeps WordPress's local dashboard-mirror counter (UsageTracker — purely cosmetic,
 		// the Worker's KV ledger remains the sole authoritative source) in sync with the
 		// real total. ProxyClient::chat() skips logging for 'chat' so this is the only
-		// place that writes it.
-		UsageTracker::log_usage( $credits_accumulated, $user_id );
+		// place that writes it. The starter's one call is the exception: it is already counted.
+		if ( ! $result->usage_logged ) {
+			UsageTracker::log_usage( $credits_accumulated, $user_id );
+		}
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
 		// Summed over every provider call of the turn, the same basis as the tokens column.

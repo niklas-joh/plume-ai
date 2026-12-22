@@ -129,7 +129,7 @@ Before it opens the PR, the thread:
 
 As soon as the CI-only checks on the ready PR finish, the thread edits the PR body to replace
 each "pending CI" with the result. A body edit re-runs only the title check. A T0 or T1 PR can
-merge within about ten minutes of its last check turning green, so if it has already merged,
+merge straight after its last check turns green, so if it has already merged,
 the thread posts the results as a PR comment instead. A scenario that CI never covers stays
 "not run".
 
@@ -293,7 +293,9 @@ Pro), JS and CSS lint, the PR title, PHPStan, PHP Compat, the PHP integration te
 dependency audit, the zip guard, the proxy tests and `WP Plugin Check`, so its report can be read
 before the PR is marked ready. These skip while the PR is a draft and run
 once it is marked ready, then on every later push: `Lighthouse`, `E2E` and the
-screenshots. `Real Integration` also waits for ready. After that it runs on a push only while the newest finished run on the PR is not a pass. The Claude review and the auto-fix that follows it still start
+screenshots. `WP Plugin Check` and `Lighthouse` report on every PR but only do their work when a
+file that ships in the free plugin, or their own set-up, has changed (the `payload` filter in
+`pr-checks.yml`); otherwise they pass in seconds and say so. `Real Integration` also waits for ready. After that it runs on a push only while the newest finished run on the PR is not a pass. The Claude review and the auto-fix that follows it still start
 when the PR opens, draft or not, so the bot's fixes land before anyone reviews. The Plugin Check
 comment appears on the draft, and the screenshot comment only after the PR is ready. `Real Integration` spends real
 credits, so do not turn a PR back into a draft and mark it ready again unless you must: each
@@ -333,16 +335,20 @@ What the Merge Gate enforces. It is a hard block, so a PR cannot merge while any
   skips on a push once the PR has a passing run. Those skips are accepted, and the gate only holds a skip it can show was wrong.
 
 The gate cannot stop someone marking a PR ready early, and it does not wait for the auto-fix
-bot, so steps 2, 3 and 5 above still apply. The gate re-checks when a workflow finishes and
-every ten minutes, so a PR whose last check turns green is merged within about ten minutes.
+bot, so steps 2, 3 and 5 above still apply. The gate re-checks when one of the workflows it
+listens to finishes (`merge-gate.yml` lists them), and then merges straight away. A check from
+anywhere else, such as `Semgrep OSS`, wakes nothing: the scheduled re-check covers it, which can
+take hours.
 
 Limits on waiting:
 - **Timeout.** If a PR has waited more than 60 minutes on a check (still running, or expected
   but never started), `gate/merge` fails with `Timed out after 60 min waiting on <check>`.
   It is a failure, never a pass, so nothing merges. The slowest check seen is about 6 minutes
   and the longest job limit in the workflows is 45, so a check still not done after 60 minutes is
-  stuck. Push a commit or re-run the check and the clock starts again.
-- **Ten minute re-check.** It skips drafts, PRs labelled `risk:t2`, `needs-owner` or
+  stuck. The status changes only when the gate next runs, so it can show later than that. Push a
+  commit or re-run the check and the clock starts again.
+- **Scheduled re-check.** The workflow asks for a run every ten minutes, but GitHub starts it only
+  a few times a day. It skips drafts, PRs labelled `risk:t2`, `needs-owner` or
   `agent:blocked`, PRs not updated for 14 days and PRs that have already timed out. Any push,
   label change or finished workflow still re-evaluates them straight away. The limits are
   `TIMEOUT_MINUTES` and `SCHEDULE_*` in `.github/scripts/merge-gate.mjs`.

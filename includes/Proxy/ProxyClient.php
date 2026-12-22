@@ -19,8 +19,8 @@ use Plume\Runs\BackgroundScope;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
-use Plume\Tiers\WorkerConfig;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

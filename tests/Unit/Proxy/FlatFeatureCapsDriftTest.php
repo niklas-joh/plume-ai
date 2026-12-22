@@ -39,7 +39,7 @@ class FlatFeatureCapsDriftTest extends TestCase {
 		return [
 			'seo'       => [ 'seo', 'includes/Modules/Seo/SeoModule.php' ],
 			'images'    => [ 'images', 'includes/Modules/Images/ImagesModule.php' ],
-			'generator' => [ 'generator', 'includes/Modules/Generator/GeneratorModule.php' ],
+			'generator' => [ 'generator', 'includes/Content/PostDrafting.php' ],
 		];
 	}
 

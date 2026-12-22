@@ -59,6 +59,7 @@ describe( 'the chat home', () => {
 			flowUrls: { seo: '/wp-admin/admin.php?page=plume-seo' },
 			links: {},
 			connection: { usesPlume: true },
+			canDraftPosts: '1',
 		};
 		posted = [];
 		routes = {

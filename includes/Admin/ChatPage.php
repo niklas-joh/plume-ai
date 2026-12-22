@@ -124,7 +124,8 @@ class ChatPage {
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
-				'draftCredits'    => UsageTracker::POST_DRAFT_CREDITS,
+				// No price is stated for a draft that a provider connected in WordPress writes.
+				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : UsageTracker::POST_DRAFT_CREDITS,
 			]
 		);
 

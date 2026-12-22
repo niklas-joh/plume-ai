@@ -139,6 +139,54 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( price() ).toBeNull();
 	} );
 
+	it( 'names no price when a connected provider writes the draft', async () => {
+		window.plumeData.draftCredits = '0';
+		await mount();
+		await choose( 'Write a post about a topic' );
+
+		expect( pill() ).not.toBeNull();
+		expect( price() ).toBeNull();
+	} );
+
+	it( 'still sends a draft, and nothing else, when the service cannot reach the site', async () => {
+		window.plumeData.connection = {
+			usesPlume: true,
+			problem: 'Your site cannot be reached.',
+		};
+		await mount();
+		const sendButton = () =>
+			container.querySelector( '.plume-composer__send' );
+
+		await choose( 'Draft an outline' );
+		expect( sendButton().disabled ).toBe( true );
+
+		await choose( 'Write a post about a topic' );
+		expect( sendButton().disabled ).toBe( false );
+		await send();
+		expect( posted[ 0 ].starter ).toBe( 'write_post' );
+	} );
+
+	it( 'does not report a connected provider limit as out of credits', async () => {
+		window.plumeData.credits = { left: 40, limit: 100 };
+		replies.push( () =>
+			Promise.reject( {
+				status: 429,
+				code: 'prompt_client_error',
+				message: 'The AI could not write this text.',
+			} )
+		);
+		await mount();
+		await choose( 'Write a post about a topic' );
+		await send();
+
+		expect( container.textContent ).toContain(
+			'The AI could not write this text.'
+		);
+		expect( button( 'Try again' ) ).toBeDefined();
+		expect( container.textContent ).toContain( '40' );
+		expect( container.querySelector( '.plume-out-of-credits-banner' ) ).toBeNull();
+	} );
+
 	it( 'sends an ordinary message once the pill is removed', async () => {
 		await mount();
 		await choose( 'Write a post about a topic' );

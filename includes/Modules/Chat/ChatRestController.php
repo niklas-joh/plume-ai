@@ -19,6 +19,7 @@ use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderInterface;
 use Plume\Rest\SseEmitter;
 use Plume\Rest\StreamingCapability;
 use Plume\Settings\ProviderSettings;
@@ -390,11 +391,12 @@ class ChatRestController {
 	 *                           422 with code 'provider_key_missing' when the requested provider has no
 	 *                           key and is not served by the managed service; 422 with code 'site_unreachable' when a permanent site-verification
 	 *                           failure is on record; 429 with a `Retry-After` header (seconds until
-	 *                           next month UTC) on provider rate-limit; 502 when the provider returns
+	 *                           next month UTC) on a rate limit, except from a provider connected in WordPress; 502 when the provider returns
 	 *                           401/403; 503 with code 'not_registered' while registration is still
 	 *                           completing; 500 on other provider errors or iteration-limit breach.
 	 * @since NEXT_VERSION With `starter` set to `write_post` the message is drafted into a post that
-	 *                     waits for review (see StarterRunner); 422 `post_type_not_allowed` when the person
+	 *                     waits for review (see StarterRunner), by the provider connected in WordPress
+	 *                     when the site's one-shot text goes there; 422 `post_type_not_allowed` when the person
 	 *                     or the site does not allow it, before anything is stored or spent.
 	 * @throws ProviderException Caught here and mapped to a response (see fail_turn()); it never escapes.
 	 */
@@ -483,10 +485,82 @@ class ChatRestController {
 			);
 		}
 
+		// The starter is one call for one piece of text, so a provider connected in WordPress writes
+		// it, as it does the site's other one-shot text. Chat's own provider plays no part then.
+		$connected = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
+			? $this->make_provider_factory()->connected_text_provider()
+			: null;
+
+		$answering = null === $connected
+			? $this->chat_provider( (string) $provider_param, (string) $model )
+			: [ $connected, $connected->get_slug(), '' ];
+		if ( $answering instanceof \WP_REST_Response ) {
+			return $answering;
+		}
+		[ $provider, $provider_slug, $model ] = $answering;
+
+		$user_message_id = $store->add_message( $conv_id, 'user', $content );
+		$history         = $store->get_messages( $conv_id );
+
+		$messages = array_map(
+			fn( $m ) => [
+				'role'    => $m['role'],
+				'content' => $m['content'],
+			],
+			$history
+		);
+
+		$injector = $this->make_voice_injector();
+		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
+		// text-editor instruction and no post context. Chat adds no instruction of
+		// its own: each tool's description says how to use it.
+		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
+		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
+
+		// Checked before the prompt is built, not after: the post ID reaches the
+		// plume_content_locale filter, so a post the caller may not read must not be
+		// named to a third-party callback either.
+		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
+		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
+			$context_post    = null;
+			$context_post_id = 0;
+		}
+
+		$system = ( new ChatSystemPrompt(
+			$injector,
+			fn(): string => $this->site_brief( $provider->supports_tools() )
+		) )->build( $user_id, $surface, $context_post_id, $context_post );
+
+		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
+
+		return new TurnContext(
+			conv_id:         $conv_id,
+			user_id:         $user_id,
+			user_message_id: $user_message_id,
+			store:           $store,
+			provider:        $provider,
+			provider_slug:   $provider_slug,
+			model:           $model,
+			surface:         $surface,
+			system:          $system,
+			messages:        $messages,
+			plan_intent:     $plan_intent,
+		);
+	}
+
+	/**
+	 * The provider an ordinary chat message goes to, or why none can take it.
+	 *
+	 * @param string $provider_param Requested provider slug, or '' for the site's default.
+	 * @param string $model          Requested model id, or ''.
+	 * @return array{0: ProviderInterface, 1: string, 2: string}|\WP_REST_Response The provider, its slug
+	 *         and the model to ask for, or the rejection to return as is.
+	 */
+	private function chat_provider( string $provider_param, string $model ): array|\WP_REST_Response {
 		$factory = $this->make_provider_factory();
 		$tier    = $this->current_tier();
 
-		$requested_slug = ! empty( $provider_param ) ? (string) $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
+		$requested_slug = '' !== $provider_param ? $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
 
 		// Checked before persisting the user turn, like the availability check below:
 		// an own-key site asking for a provider it has no key for (and the managed
@@ -567,53 +641,7 @@ class ChatRestController {
 			);
 		}
 
-		$user_message_id = $store->add_message( $conv_id, 'user', $content );
-		$history         = $store->get_messages( $conv_id );
-
-		$messages = array_map(
-			fn( $m ) => [
-				'role'    => $m['role'],
-				'content' => $m['content'],
-			],
-			$history
-		);
-
-		$injector = $this->make_voice_injector();
-		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
-		// text-editor instruction and no post context. Chat adds no instruction of
-		// its own: each tool's description says how to use it.
-		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
-		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
-
-		// Checked before the prompt is built, not after: the post ID reaches the
-		// plume_content_locale filter, so a post the caller may not read must not be
-		// named to a third-party callback either.
-		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
-		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
-			$context_post    = null;
-			$context_post_id = 0;
-		}
-
-		$system = ( new ChatSystemPrompt(
-			$injector,
-			fn(): string => $this->site_brief( $provider->supports_tools() )
-		) )->build( $user_id, $surface, $context_post_id, $context_post );
-
-		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
-
-		return new TurnContext(
-			conv_id:         $conv_id,
-			user_id:         $user_id,
-			user_message_id: $user_message_id,
-			store:           $store,
-			provider:        $provider,
-			provider_slug:   $provider_slug,
-			model:           $model,
-			surface:         $surface,
-			system:          $system,
-			messages:        $messages,
-			plan_intent:     $plan_intent,
-		);
+		return [ $provider, $provider_slug, $model ];
 	}
 
 	/**
@@ -646,20 +674,39 @@ class ChatRestController {
 		} else {
 			$status = $provider_status;
 		}
-		$code        = '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error';
+		$code         = '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error';
+		$message      = $e->getMessage();
+		$is_connected = ProviderFactory::AI_CLIENT_SLUG === $context->provider_slug;
+
+		// A connection that has gone clears the kept "it works" answer (see WordPressAiProvider), so
+		// trying again can go to the managed service. The person is told what that costs first.
+		if ( $is_connected && ( in_array( $code, [ 'ai_client_unavailable', 'http_request_failed' ], true ) || in_array( $provider_status, [ 401, 403 ], true ) ) ) {
+			$message .= ' ' . sprintf(
+				/* translators: %d: number of credits a drafted post costs. */
+				_n(
+					'If WordPress still has no working provider, trying again uses %d Plume credit.',
+					'If WordPress still has no working provider, trying again uses %d Plume credits.',
+					UsageTracker::POST_DRAFT_CREDITS,
+					'plume'
+				),
+				UsageTracker::POST_DRAFT_CREDITS
+			);
+		}
+
 		$response    = new \WP_REST_Response(
 			[
-				'message' => $e->getMessage(),
+				'message' => $message,
 				'code'    => $code,
 			],
 			$status
 		);
 		$retry_after = null;
-		if ( 429 === $status ) {
+		// The header counts down to the next month's Plume credits, which a connected provider's limit is not.
+		if ( 429 === $status && ! $is_connected ) {
 			$retry_after = max( 0, UsageTracker::get_reset_at()->getTimestamp() - time() );
 			$response->header( 'Retry-After', (string) $retry_after );
 		}
-		$observer->on_error( $code, $e->getMessage(), $status, $retry_after );
+		$observer->on_error( $code, $message, $status, $retry_after );
 		return $response;
 	}
 

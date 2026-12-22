@@ -10,6 +10,7 @@ use Plume\Providers\ProviderException;
 use Plume\Providers\StreamControl;
 use Plume\Providers\StreamEvent;
 use Plume\Telemetry\Telemetry;
+use Plume\Tests\Helpers\FakeClock;
 use Plume\Tests\Helpers\TelemetryHarness;
 use PHPUnit\Framework\TestCase;
 use Plume\Providers\GeneratedImage;
@@ -248,16 +249,18 @@ class AbstractProviderTest extends TestCase {
 		$this->assertSame( 'ok', $event['outcome'] );
 	}
 
-	public function test_exhausted_retries_record_error_and_rethrow_the_same_exception(): void {
+	public function test_exhausted_retries_back_off_then_record_the_error_and_rethrow_it(): void {
 		$h         = $this->active_harness();
 		$exception = new ProviderException( 'down', 'openai', 503 );
 		$provider  = $this->make_scripted_provider( array_fill( 0, 4, $exception ) );
+		FakeClock::reset_waits();
 		try {
 			$provider->complete( $this->request() );
 			$this->fail( 'Expected exception.' );
 		} catch ( ProviderException $e ) {
 			$this->assertSame( $exception, $e );
 		}
+		$this->assertSame( [ 500000, 1000000, 2000000 ], FakeClock::waits(), 'Back-off between the four tries' );
 
 		$event = $h->flush()[0];
 		$this->assertSame( 'error', $event['outcome'] );

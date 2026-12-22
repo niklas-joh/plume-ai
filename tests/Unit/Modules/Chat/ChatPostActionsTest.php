@@ -236,7 +236,16 @@ class ChatPostActionsTest extends TestCase {
 			'http'           => [ 'See http://example.test' ],
 			'https capitals' => [ 'See HTTPS://EXAMPLE.TEST' ],
 			'www'            => [ 'See Www.example.test' ],
+			'ftp'            => [ 'See ftp://example.test' ],
+			'strikethrough'  => [ '~~gone~~' ],
 		];
+	}
+
+	public function test_saved_line_keeps_a_title_on_one_line(): void {
+		$line = $this->saved_line( [ 1 => "Sale\n\n# Now" ] );
+
+		$this->assertStringContainsString( '“Sale # Now”', $line );
+		$this->assertStringNotContainsString( "\n", $line );
 	}
 
 	// ── plan link ───────────────────────────────────────────────────────────

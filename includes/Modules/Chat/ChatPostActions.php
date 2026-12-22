@@ -185,12 +185,12 @@ final class ChatPostActions {
 	public static function saved_line( array $actions ): string {
 		$titles = [];
 		foreach ( array_unique( array_column( $actions, 'post_id' ) ) as $post_id ) {
-			$title = self::title( $post_id );
+			// Kept on one line, so a title cannot start a heading, list or table.
+			$title = trim( (string) preg_replace( '/\s+/u', ' ', self::title( $post_id ) ) );
 			if (
 				'' === $title
-				|| false !== strpbrk( $title, '[]`*<@_' )
-				|| false !== stripos( $title, 'http://' )
-				|| false !== stripos( $title, 'https://' )
+				|| false !== strpbrk( $title, '[]`*<@_~' )
+				|| false !== strpos( $title, '://' )
 				|| false !== stripos( $title, 'www.' )
 			) {
 				return __( 'I saved changes to your site, but the AI service stopped before I could finish. Those changes are kept, so ask me for the rest instead of sending the same request again.', 'plume' );

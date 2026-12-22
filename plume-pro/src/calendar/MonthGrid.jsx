@@ -3,7 +3,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import CalendarPost from './CalendarPost';
 import CalendarProposal from './CalendarProposal';
-import { buildScheduleUrl } from '../shared/scheduleLink';
+import { buildScheduleUrl } from '../../../src/shared/scheduleLink';
 import { formatCivil, nextWriteTime, weekdayHeaders } from './dateMath';
 
 /** Posts shown in a day cell before "+N more". */
@@ -157,11 +157,11 @@ export default function MonthGrid( {
 														{ cell.iso < monthFirst
 															? __(
 																	'previous month',
-																	'plume'
+																	'plume-pro'
 																)
 															: __(
 																	'next month',
-																	'plume'
+																	'plume-pro'
 																) }
 														{ ')' }
 													</>
@@ -203,13 +203,16 @@ export default function MonthGrid( {
 											>
 												{ __(
 													'Write a post',
-													'plume'
+													'plume-pro'
 												) }
 												<span className="screen-reader-text">
 													{ ' ' }
 													{ sprintf(
 														/* translators: %s: the day, e.g. 24 December 2026. */
-														__( 'for %s', 'plume' ),
+														__(
+															'for %s',
+															'plume-pro'
+														),
 														formatCivil(
 															cell.iso,
 															dateFormat
@@ -228,7 +231,10 @@ export default function MonthGrid( {
 											>
 												{ sprintf(
 													/* translators: %d: number of further posts on that day. */
-													__( '+%d more', 'plume' ),
+													__(
+														'+%d more',
+														'plume-pro'
+													),
 													hidden
 												) }
 											</button>

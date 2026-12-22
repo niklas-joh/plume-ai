@@ -278,14 +278,14 @@ export function nextWriteTime( iso, today, nowMs ) {
  */
 export function editedLabel( iso, today ) {
 	if ( iso === today ) {
-		return __( 'edited today', 'plume' );
+		return __( 'edited today', 'plume-pro' );
 	}
 	if ( iso === addDays( today, -1 ) ) {
-		return __( 'edited yesterday', 'plume' );
+		return __( 'edited yesterday', 'plume-pro' );
 	}
 	return sprintf(
 		/* translators: %s: the date a draft was last edited, in the site's date format. */
-		__( 'edited %s', 'plume' ),
+		__( 'edited %s', 'plume-pro' ),
 		formatCivil( iso, getSettings().formats.date )
 	);
 }

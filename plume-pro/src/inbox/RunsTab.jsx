@@ -2,31 +2,31 @@ import { useCallback, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import { getErrorMessage } from '../shared/errors';
+import { getErrorMessage } from '../../../src/shared/errors';
 import RunRow from './RunRow';
 import { PER_PAGE, useRuns } from './useRuns';
 
 const TITLES = {
-	upcoming: () => __( 'Upcoming', 'plume' ),
-	running: () => __( 'Running now', 'plume' ),
-	history: () => __( 'History', 'plume' ),
+	upcoming: () => __( 'Upcoming', 'plume-pro' ),
+	running: () => __( 'Running now', 'plume-pro' ),
+	history: () => __( 'History', 'plume-pro' ),
 };
 
 const EMPTY = {
 	upcoming: () =>
 		__(
 			'Nothing is scheduled. When Plume has work planned for later, it appears here with the time it will start.',
-			'plume'
+			'plume-pro'
 		),
 	running: () =>
 		__(
 			'Nothing is running right now. Work Plume does in the background shows here while it runs.',
-			'plume'
+			'plume-pro'
 		),
 	history: () =>
 		__(
 			'No finished work yet. When Plume finishes background work, you can see what it did here.',
-			'plume'
+			'plume-pro'
 		),
 };
 
@@ -61,10 +61,10 @@ export default function RunsTab( { view, active } ) {
 			tell(
 				'success',
 				'upcoming' === view
-					? __( 'Cancelled.', 'plume' )
+					? __( 'Cancelled.', 'plume-pro' )
 					: __(
 							'Stopped. A step already in progress may still finish.',
-							'plume'
+							'plume-pro'
 						)
 			);
 		} catch ( error ) {
@@ -76,7 +76,7 @@ export default function RunsTab( { view, active } ) {
 				'error',
 				getErrorMessage(
 					error,
-					__( 'Could not stop that run.', 'plume' )
+					__( 'Could not stop that run.', 'plume-pro' )
 				)
 			);
 		}
@@ -99,7 +99,7 @@ export default function RunsTab( { view, active } ) {
 							'Finished runs are kept for about %d day.',
 							'Finished runs are kept for about %d days.',
 							retention,
-							'plume'
+							'plume-pro'
 						),
 						retention
 					) }
@@ -109,7 +109,7 @@ export default function RunsTab( { view, active } ) {
 				<Notice status="warning" isDismissible={ false }>
 					{ __(
 						'The job queue is not available, so Plume cannot tell when these will run.',
-						'plume'
+						'plume-pro'
 					) }
 				</Notice>
 			) }
@@ -130,7 +130,7 @@ export default function RunsTab( { view, active } ) {
 				>
 					{ __(
 						'Could not refresh. Showing the last result.',
-						'plume'
+						'plume-pro'
 					) }
 				</Notice>
 			) }
@@ -138,10 +138,10 @@ export default function RunsTab( { view, active } ) {
 				<Notice status="error" isDismissible={ false }>
 					{ getErrorMessage(
 						runs.error,
-						__( 'Could not load the runs.', 'plume' )
+						__( 'Could not load the runs.', 'plume-pro' )
 					) }{ ' ' }
 					<Button variant="link" onClick={ () => runs.reload() }>
-						{ __( 'Try again', 'plume' ) }
+						{ __( 'Try again', 'plume-pro' ) }
 					</Button>
 				</Notice>
 			) }
@@ -149,7 +149,7 @@ export default function RunsTab( { view, active } ) {
 				<>
 					<Spinner />
 					<span className="screen-reader-text">
-						{ __( 'Loading', 'plume' ) }
+						{ __( 'Loading', 'plume-pro' ) }
 					</span>
 				</>
 			) }
@@ -180,14 +180,14 @@ export default function RunsTab( { view, active } ) {
 					accessibleWhenDisabled
 					onClick={ runs.loadMore }
 				>
-					{ __( 'Load more', 'plume' ) }
+					{ __( 'Load more', 'plume-pro' ) }
 				</Button>
 			) }
 			{ more && 'running' === view && runs.total > PER_PAGE && (
 				<p className="plume-activity__note">
 					{ sprintf(
 						/* translators: 1: runs shown, 2: all runs. */
-						__( 'Showing %1$d of %2$d runs.', 'plume' ),
+						__( 'Showing %1$d of %2$d runs.', 'plume-pro' ),
 						runs.items.length,
 						runs.total
 					) }{ ' ' }
@@ -195,7 +195,7 @@ export default function RunsTab( { view, active } ) {
 						variant="link"
 						onClick={ () => runs.reload( true ) }
 					>
-						{ __( 'Refresh', 'plume' ) }
+						{ __( 'Refresh', 'plume-pro' ) }
 					</Button>
 				</p>
 			) }

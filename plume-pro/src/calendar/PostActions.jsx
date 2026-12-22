@@ -73,7 +73,7 @@ export default function PostActions( {
 	minLeadMinutes,
 	onAction,
 } ) {
-	const title = post.title?.raw || __( '(no title)', 'plume' );
+	const title = post.title?.raw || __( '(no title)', 'plume-pro' );
 	const [ value, setValue ] = useState( () => startValue( post, missed ) );
 	const settings = getSettings();
 	const ahead = isAheadEnough( value, Date.now(), minLeadMinutes );
@@ -92,12 +92,12 @@ export default function PostActions( {
 					accessibleWhenDisabled
 					onClick={ onToggle }
 				>
-					{ __( 'Change date', 'plume' ) }
+					{ __( 'Change date', 'plume-pro' ) }
 					<span className="screen-reader-text">
 						{ ' ' }
 						{ sprintf(
 							/* translators: %s: post title. */
-							__( 'for %s', 'plume' ),
+							__( 'for %s', 'plume-pro' ),
 							title
 						) }
 					</span>
@@ -130,13 +130,13 @@ export default function PostActions( {
 									disabled={ ! ahead }
 									onClick={ () => act( 'schedule' ) }
 								>
-									{ __( 'Schedule', 'plume' ) }
+									{ __( 'Schedule', 'plume-pro' ) }
 								</Button>
 								<Button
 									variant="secondary"
 									onClick={ () => act( 'saveDate' ) }
 								>
-									{ __( 'Save date only', 'plume' ) }
+									{ __( 'Save date only', 'plume-pro' ) }
 								</Button>
 							</>
 						) }
@@ -147,7 +147,7 @@ export default function PostActions( {
 										variant="primary"
 										onClick={ () => act( 'publishNow' ) }
 									>
-										{ __( 'Publish now', 'plume' ) }
+										{ __( 'Publish now', 'plume-pro' ) }
 									</Button>
 								) }
 								<Button
@@ -155,13 +155,13 @@ export default function PostActions( {
 									disabled={ ! ahead }
 									onClick={ () => act( 'reschedule' ) }
 								>
-									{ __( 'Reschedule', 'plume' ) }
+									{ __( 'Reschedule', 'plume-pro' ) }
 								</Button>
 								<Button
 									variant="secondary"
 									onClick={ () => act( 'toDraft' ) }
 								>
-									{ __( 'Move back to drafts', 'plume' ) }
+									{ __( 'Move back to drafts', 'plume-pro' ) }
 								</Button>
 							</>
 						) }
@@ -171,7 +171,7 @@ export default function PostActions( {
 									/* translators: %d: minutes. */
 									__(
 										'To schedule, choose a time at least %d minutes from now.',
-										'plume'
+										'plume-pro'
 									),
 									minLeadMinutes
 								) }
@@ -181,7 +181,7 @@ export default function PostActions( {
 							<p className="plume-calendar__note">
 								{ __(
 									'Publish now goes live straight away.',
-									'plume'
+									'plume-pro'
 								) }
 							</p>
 						) }

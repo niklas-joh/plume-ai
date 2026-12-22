@@ -1,7 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import Badge from '../shared/Badge';
-import { isSafeHref } from '../shared/safeHref';
+import Badge from '../../../src/shared/Badge';
+import { isSafeHref } from '../../../src/shared/safeHref';
 import {
 	creditsText,
 	dateTimeText,
@@ -12,11 +12,11 @@ import {
 } from './activityText';
 
 const STATUS_LABELS = {
-	done: () => __( 'Finished', 'plume' ),
-	failed: () => __( 'Failed', 'plume' ),
-	stopped: () => __( 'Reached its limit', 'plume' ),
-	cancelled: () => __( 'Cancelled', 'plume' ),
-	paused: () => __( 'Paused', 'plume' ),
+	done: () => __( 'Finished', 'plume-pro' ),
+	failed: () => __( 'Failed', 'plume-pro' ),
+	stopped: () => __( 'Reached its limit', 'plume-pro' ),
+	cancelled: () => __( 'Cancelled', 'plume-pro' ),
+	paused: () => __( 'Paused', 'plume-pro' ),
 };
 
 /**
@@ -27,8 +27,8 @@ const STATUS_LABELS = {
  */
 function stopText( view ) {
 	return 'upcoming' === view
-		? __( 'Cancel', 'plume' )
-		: __( 'Stop', 'plume' );
+		? __( 'Cancel', 'plume-pro' )
+		: __( 'Stop', 'plume-pro' );
 }
 
 /**
@@ -42,12 +42,12 @@ function stopLabel( view, name ) {
 	return 'upcoming' === view
 		? sprintf(
 				/* translators: %s: name of the skill, e.g. "Weekly briefing". */
-				__( 'Cancel %s', 'plume' ),
+				__( 'Cancel %s', 'plume-pro' ),
 				name
 			)
 		: sprintf(
 				/* translators: %s: name of the skill, e.g. "Weekly briefing". */
-				__( 'Stop %s', 'plume' ),
+				__( 'Stop %s', 'plume-pro' ),
 				name
 			);
 }
@@ -74,7 +74,7 @@ function facts( { view, run } ) {
 	const out = [];
 	if ( 'upcoming' === view ) {
 		if ( run.due ) {
-			out.push( __( 'Due now', 'plume' ) );
+			out.push( __( 'Due now', 'plume-pro' ) );
 		} else if ( run.nextRunAt ) {
 			out.push(
 				<When
@@ -84,7 +84,7 @@ function facts( { view, run } ) {
 				/>
 			);
 		} else {
-			out.push( __( 'Time not available', 'plume' ) );
+			out.push( __( 'Time not available', 'plume-pro' ) );
 		}
 	} else if ( 'running' === view ) {
 		if ( run.startedAt ) {
@@ -94,7 +94,7 @@ function facts( { view, run } ) {
 					iso={ run.startedAt }
 					text={ sprintf(
 						/* translators: %s: date and time the run started, in the site's format. */
-						__( 'Started %s', 'plume' ),
+						__( 'Started %s', 'plume-pro' ),
 						dateTimeText( run.startedAt )
 					) }
 				/>
@@ -112,7 +112,7 @@ function facts( { view, run } ) {
 					iso={ run.finishedAt }
 					text={ sprintf(
 						/* translators: %s: date and time the run finished, in the site's format. */
-						__( 'Finished %s', 'plume' ),
+						__( 'Finished %s', 'plume-pro' ),
 						dateTimeText( run.finishedAt )
 					) }
 				/>
@@ -124,7 +124,7 @@ function facts( { view, run } ) {
 		out.push(
 			sprintf(
 				/* translators: %s: name of the person the run acts as. */
-				__( 'For %s', 'plume' ),
+				__( 'For %s', 'plume-pro' ),
 				run.ownerName
 			)
 		);
@@ -194,7 +194,7 @@ export default function RunRow( { view, run, busy, onStop } ) {
 				{ history && ( run.links.length > 0 || run.moreLinks > 0 ) && (
 					<div className="plume-activity__applied">
 						<p className="plume-activity__applied-title">
-							{ __( 'Applied changes', 'plume' ) }
+							{ __( 'Applied changes', 'plume-pro' ) }
 						</p>
 						<ul>
 							{ run.links.map( ( link ) => (
@@ -209,14 +209,14 @@ export default function RunRow( { view, run, busy, onStop } ) {
 													/* translators: %s: what the change was. */
 													__(
 														'Open the post: %s',
-														'plume'
+														'plume-pro'
 													),
 													link.summary
 												) }
 											>
 												{ __(
 													'Open the post',
-													'plume'
+													'plume-pro'
 												) }
 											</a>
 										</>
@@ -227,7 +227,7 @@ export default function RunRow( { view, run, busy, onStop } ) {
 								<li>
 									{ sprintf(
 										/* translators: %d: number of further applied changes not listed. */
-										__( 'and %d more', 'plume' ),
+										__( 'and %d more', 'plume-pro' ),
 										run.moreLinks
 									) }
 								</li>
@@ -250,7 +250,9 @@ export default function RunRow( { view, run, busy, onStop } ) {
 						}
 						onClick={ () => onStop( run ) }
 					>
-						{ busy ? __( 'Stopping…', 'plume' ) : stopText( view ) }
+						{ busy
+							? __( 'Stopping…', 'plume-pro' )
+							: stopText( view ) }
 					</Button>
 				</div>
 			) }

@@ -4,14 +4,13 @@ import { speak } from '@wordpress/a11y';
 import { getSettings } from '@wordpress/date';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import Screen from '../shared/Screen';
-import PageHeader from '../shared/PageHeader';
-import { getErrorMessage } from '../shared/errors';
+import Screen from '../../../src/shared/Screen';
+import PageHeader from '../../../src/shared/PageHeader';
+import { getErrorMessage } from '../../../src/shared/errors';
 import DraftsTray from './DraftsTray';
 import ListView from './ListView';
 import ProposalDialog from './ProposalDialog';
 import MonthGrid from './MonthGrid';
-import ProBox from './ProBox';
 import { canDropOn, canMovePosts, targetDateTime } from './moves';
 import { usePostMoves } from './usePostMoves';
 import {
@@ -47,11 +46,11 @@ const visibleMonthFromIso = ( iso ) => ( {
  * @return {string} A whole translatable sentence.
  */
 function resultMessage( { action, post, record } ) {
-	const title = post.title?.raw || __( '(no title)', 'plume' );
+	const title = post.title?.raw || __( '(no title)', 'plume-pro' );
 	if ( 'publishNow' === action ) {
 		return sprintf(
 			/* translators: %s: post title. */
-			__( '"%s" is published.', 'plume' ),
+			__( '"%s" is published.', 'plume-pro' ),
 			title
 		);
 	}
@@ -61,14 +60,17 @@ function resultMessage( { action, post, record } ) {
 		return formatCivil( post.date, formats.time );
 	}
 	function undoNote() {
-		return record ? ' ' + __( 'Undo is available.', 'plume' ) : '';
+		return record ? ' ' + __( 'Undo is available.', 'plume-pro' ) : '';
 	}
 	switch ( action ) {
 		case 'toDraft':
 			return (
 				sprintf(
 					/* translators: 1: post title, 2: date it keeps. */
-					__( '"%1$s" is back in drafts and keeps %2$s.', 'plume' ),
+					__(
+						'"%1$s" is back in drafts and keeps %2$s.',
+						'plume-pro'
+					),
 					title,
 					day
 				) + undoNote()
@@ -79,7 +81,7 @@ function resultMessage( { action, post, record } ) {
 					/* translators: 1: post title, 2: date, 3: time. */
 					__(
 						'Saved %2$s at %3$s as the date for "%1$s". It is still a draft.',
-						'plume'
+						'plume-pro'
 					),
 					title,
 					day,
@@ -92,14 +94,14 @@ function resultMessage( { action, post, record } ) {
 					/* translators: %s: post title. */
 					__(
 						'Undone. "%s" is back in the drafts with no date.',
-						'plume'
+						'plume-pro'
 					),
 					title
 				);
 			}
 			return sprintf(
 				/* translators: 1: post title, 2: date, 3: time. */
-				__( 'Undone. "%1$s" is back to %2$s at %3$s.', 'plume' ),
+				__( 'Undone. "%1$s" is back to %2$s at %3$s.', 'plume-pro' ),
 				title,
 				day,
 				time()
@@ -108,7 +110,7 @@ function resultMessage( { action, post, record } ) {
 			return (
 				sprintf(
 					/* translators: 1: post title, 2: date, 3: time. */
-					__( '"%1$s" is scheduled for %2$s at %3$s.', 'plume' ),
+					__( '"%1$s" is scheduled for %2$s at %3$s.', 'plume-pro' ),
 					title,
 					day,
 					time()
@@ -118,7 +120,7 @@ function resultMessage( { action, post, record } ) {
 			return (
 				sprintf(
 					/* translators: 1: post title, 2: date, 3: time. */
-					__( 'Moved "%1$s" to %2$s at %3$s.', 'plume' ),
+					__( 'Moved "%1$s" to %2$s at %3$s.', 'plume-pro' ),
 					title,
 					day,
 					time()
@@ -157,7 +159,6 @@ export default function CalendarApp() {
 		canEditOthers,
 		userId,
 		writeUrl = '',
-		proBox = null,
 		minLeadMinutes,
 		proposals = null,
 	} = window.plumeData?.calendar ?? {};
@@ -310,7 +311,7 @@ export default function CalendarApp() {
 					speak(
 						sprintf(
 							/* translators: 1: post title, 2: date, 3: time. */
-							__( 'Moved "%1$s" to %2$s at %3$s.', 'plume' ),
+							__( 'Moved "%1$s" to %2$s at %3$s.', 'plume-pro' ),
 							saved.title || saved.summary,
 							formatCivil( saved.scheduledFor, formats.date ),
 							formatCivil( saved.scheduledFor, formats.time )
@@ -386,10 +387,10 @@ export default function CalendarApp() {
 			className="plume-screen--calendar"
 			header={
 				<PageHeader
-					title={ __( 'Calendar', 'plume' ) }
+					title={ __( 'Calendar', 'plume-pro' ) }
 					description={ __(
 						'See what is scheduled, published and still a draft. Prefer a list? Switch to List view.',
-						'plume'
+						'plume-pro'
 					) }
 					actions={
 						<div className="plume-list-tabs">
@@ -399,7 +400,7 @@ export default function CalendarApp() {
 								aria-pressed={ view === VIEW_MONTH }
 								onClick={ () => setView( VIEW_MONTH ) }
 							>
-								{ __( 'Month', 'plume' ) }
+								{ __( 'Month', 'plume-pro' ) }
 							</button>
 							<button
 								type="button"
@@ -407,7 +408,7 @@ export default function CalendarApp() {
 								aria-pressed={ view === VIEW_LIST }
 								onClick={ () => setView( VIEW_LIST ) }
 							>
-								{ __( 'List', 'plume' ) }
+								{ __( 'List', 'plume-pro' ) }
 							</button>
 						</div>
 					}
@@ -419,14 +420,14 @@ export default function CalendarApp() {
 					<Button
 						variant="secondary"
 						icon={ <ChevronLeft size={ 16 } /> }
-						label={ __( 'Previous month', 'plume' ) }
+						label={ __( 'Previous month', 'plume-pro' ) }
 						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( visibleMonth, -1 ) ) }
 					/>
 					<Button
 						variant="secondary"
 						icon={ <ChevronRight size={ 16 } /> }
-						label={ __( 'Next month', 'plume' ) }
+						label={ __( 'Next month', 'plume-pro' ) }
 						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( visibleMonth, 1 ) ) }
 					/>
@@ -439,7 +440,7 @@ export default function CalendarApp() {
 							setAnchor( visibleMonthFromIso( today ) )
 						}
 					>
-						{ __( 'Today', 'plume' ) }
+						{ __( 'Today', 'plume-pro' ) }
 					</Button>
 					{ loading && <Spinner /> }
 				</div>
@@ -447,10 +448,10 @@ export default function CalendarApp() {
 					<Notice status="error" isDismissible={ false }>
 						{ getErrorMessage(
 							error,
-							__( 'Could not load your posts.', 'plume' )
+							__( 'Could not load your posts.', 'plume-pro' )
 						) }{ ' ' }
 						<Button variant="link" onClick={ reload }>
-							{ __( 'Try again', 'plume' ) }
+							{ __( 'Try again', 'plume-pro' ) }
 						</Button>
 					</Notice>
 				) }
@@ -461,7 +462,7 @@ export default function CalendarApp() {
 					>
 						{ getErrorMessage(
 							rescheduleError,
-							__( 'Could not change that date.', 'plume' )
+							__( 'Could not change that date.', 'plume-pro' )
 						) }
 					</Notice>
 				) }
@@ -469,10 +470,10 @@ export default function CalendarApp() {
 					<Notice status="warning" isDismissible={ false }>
 						{ __(
 							'Could not load the posts waiting for your review.',
-							'plume'
+							'plume-pro'
 						) }{ ' ' }
 						<Button variant="link" onClick={ inbox.reload }>
-							{ __( 'Try again', 'plume' ) }
+							{ __( 'Try again', 'plume-pro' ) }
 						</Button>
 					</Notice>
 				) }
@@ -480,10 +481,10 @@ export default function CalendarApp() {
 					<Notice status="info" isDismissible={ false }>
 						{ __(
 							'More changes are waiting for you than fit here.',
-							'plume'
+							'plume-pro'
 						) }{ ' ' }
 						<a href={ proposals.activityUrl }>
-							{ __( 'Open Activity', 'plume' ) }
+							{ __( 'Open Activity', 'plume-pro' ) }
 						</a>
 					</Notice>
 				) }
@@ -491,7 +492,7 @@ export default function CalendarApp() {
 					<Notice status="error" onRemove={ moves.clearError }>
 						{ getErrorMessage(
 							moves.error,
-							__( 'Could not change that post.', 'plume' )
+							__( 'Could not change that post.', 'plume-pro' )
 						) }
 					</Notice>
 				) }
@@ -504,7 +505,7 @@ export default function CalendarApp() {
 							...( result.record
 								? [
 										{
-											label: __( 'Undo', 'plume' ),
+											label: __( 'Undo', 'plume-pro' ),
 											onClick: moves.undo,
 										},
 									]
@@ -513,7 +514,10 @@ export default function CalendarApp() {
 							/^https?:\/\//i.test( result.post.link ?? '' )
 								? [
 										{
-											label: __( 'View post', 'plume' ),
+											label: __(
+												'View post',
+												'plume-pro'
+											),
 											url: result.post.link,
 										},
 									]
@@ -529,7 +533,7 @@ export default function CalendarApp() {
 							/* translators: %d: number of posts shown. */
 							__(
 								'Showing the first %d posts in this period.',
-								'plume'
+								'plume-pro'
 							),
 							MAX_PAGES * 100
 						) }
@@ -592,7 +596,6 @@ export default function CalendarApp() {
 					onRetry={ tray.reload }
 					moves={ moveControls }
 				/>
-				<ProBox proBox={ proBox } />
 			</div>
 		</Screen>
 	);

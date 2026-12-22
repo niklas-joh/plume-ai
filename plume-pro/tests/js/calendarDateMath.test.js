@@ -1,7 +1,7 @@
 /**
  * Unit tests for the Calendar date helpers.
  *
- * @see src/calendar/dateMath.js
+ * @see plume-pro/src/calendar/dateMath.js
  */
 import { setSettings } from '@wordpress/date';
 import {

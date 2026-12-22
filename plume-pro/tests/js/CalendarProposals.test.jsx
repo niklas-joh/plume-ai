@@ -1,14 +1,14 @@
 /**
  * Unit tests for proposed posts on the Calendar screen.
  *
- * @see src/calendar/CalendarProposal.jsx
- * @see src/calendar/ProposalDialog.jsx
+ * @see plume-pro/src/calendar/CalendarProposal.jsx
+ * @see plume-pro/src/calendar/ProposalDialog.jsx
  */
 import React from 'react';
 import { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import CalendarApp from '../../src/calendar/CalendarApp';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
 jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ), {
 	virtual: true,
@@ -117,7 +117,7 @@ describe( 'CalendarApp proposed posts', () => {
 	const isPosts = ( path ) => path.startsWith( '/wp/v2/posts' );
 	const inboxCalls = () =>
 		apiFetch.mock.calls.filter( ( [ args ] ) =>
-			args.path.startsWith( '/plume/v1/inbox' )
+			args.path.startsWith( '/plume-pro/v1/inbox' )
 		);
 	const postCalls = () =>
 		apiFetch.mock.calls.filter( ( [ args ] ) => isPosts( args.path ) );
@@ -173,7 +173,7 @@ describe( 'CalendarApp proposed posts', () => {
 			if ( isPosts( path ) ) {
 				return postsResponse();
 			}
-			if ( path.startsWith( '/plume/v1/inbox/proposals?' ) ) {
+			if ( path.startsWith( '/plume-pro/v1/inbox/proposals?' ) ) {
 				return { items, total };
 			}
 			if ( /\/proposals\/\d+$/.test( path ) ) {
@@ -269,7 +269,7 @@ describe( 'CalendarApp proposed posts', () => {
 		expect(
 			apiFetch.mock.calls.some(
 				( [ args ] ) =>
-					args.path === '/plume/v1/inbox/proposals/41/approve' &&
+					args.path === '/plume-pro/v1/inbox/proposals/41/approve' &&
 					'POST' === args.method
 			)
 		).toBe( true );
@@ -289,7 +289,7 @@ describe( 'CalendarApp proposed posts', () => {
 		await click( button( 'Review' ) );
 		await click( button( 'Approve' ) );
 		const call = apiFetch.mock.calls.find(
-			( [ args ] ) => args.path === '/plume/v1/inbox/proposals/41/approve'
+			( [ args ] ) => args.path === '/plume-pro/v1/inbox/proposals/41/approve'
 		);
 		expect( call[ 0 ].data ).toEqual( {
 			scheduledFor: '2026-03-20T09:30',
@@ -312,7 +312,7 @@ describe( 'CalendarApp proposed posts', () => {
 		expect(
 			apiFetch.mock.calls.some(
 				( [ args ] ) =>
-					args.path === '/plume/v1/inbox/proposals/41/reject'
+					args.path === '/plume-pro/v1/inbox/proposals/41/reject'
 			)
 		).toBe( true );
 		expect(
@@ -354,7 +354,7 @@ describe( 'CalendarApp proposed posts', () => {
 		await click( button( 'Save date' ) );
 		const call = apiFetch.mock.calls.find(
 			( [ args ] ) =>
-				args.path === '/plume/v1/inbox/proposals/41/reschedule'
+				args.path === '/plume-pro/v1/inbox/proposals/41/reschedule'
 		);
 		expect( call[ 0 ].method ).toBe( 'POST' );
 		expect( call[ 0 ].data ).toEqual( {
@@ -421,7 +421,7 @@ describe( 'CalendarApp proposed posts', () => {
 	} );
 
 	it( 'says so when the waiting list cannot be loaded, and the posts still show', async () => {
-		failing = { '/plume/v1/inbox/proposals?': { message: 'nope' } };
+		failing = { '/plume-pro/v1/inbox/proposals?': { message: 'nope' } };
 		await mount();
 		expect( container.textContent ).toContain(
 			'Could not load the posts waiting for your review.'

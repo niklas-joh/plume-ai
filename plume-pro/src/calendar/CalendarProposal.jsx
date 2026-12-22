@@ -1,7 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
 import { Button } from '@wordpress/components';
-import Badge from '../shared/Badge';
+import Badge from '../../../src/shared/Badge';
 import { formatCivil } from './dateMath';
 import ProposalDate from './ProposalDate';
 
@@ -35,14 +35,14 @@ export default function CalendarProposal( { item, controls } ) {
 			<span className="plume-calendar__marks">
 				<Badge variant={ proposal.datePassed ? 'missing' : 'partial' }>
 					{ proposal.datePassed
-						? __( 'Pick a new date', 'plume' )
-						: __( 'Waiting for you', 'plume' ) }
+						? __( 'Pick a new date', 'plume-pro' )
+						: __( 'Waiting for you', 'plume-pro' ) }
 				</Badge>
 			</span>
 			<span className="plume-calendar__note">
 				{ sprintf(
 					/* translators: %s: name of the task that proposed the post. */
-					__( 'Proposed by %s', 'plume' ),
+					__( 'Proposed by %s', 'plume-pro' ),
 					proposal.run.skill
 				) }
 			</span>
@@ -54,12 +54,12 @@ export default function CalendarProposal( { item, controls } ) {
 				accessibleWhenDisabled
 				onClick={ () => controls.onReview( proposal.id ) }
 			>
-				{ __( 'Review', 'plume' ) }
+				{ __( 'Review', 'plume-pro' ) }
 				<span className="screen-reader-text">
 					{ ' ' }
 					{ sprintf(
 						/* translators: %s: post title. */
-						__( 'proposed post %s', 'plume' ),
+						__( 'proposed post %s', 'plume-pro' ),
 						title
 					) }
 				</span>

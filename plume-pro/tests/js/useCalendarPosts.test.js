@@ -1,13 +1,13 @@
 /**
  * Unit tests for the useCalendarPosts hook.
  *
- * @see src/calendar/useCalendarPosts.js
+ * @see plume-pro/src/calendar/useCalendarPosts.js
  */
 import React from 'react';
 import { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import { useCalendarPosts } from '../../src/calendar/useCalendarPosts';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),

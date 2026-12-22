@@ -1,7 +1,7 @@
 /**
  * Unit tests for CalendarApp — the Calendar admin screen.
  *
- * @see src/calendar/CalendarApp.jsx
+ * @see plume-pro/src/calendar/CalendarApp.jsx
  */
 import React from 'react';
 import { act } from 'react';
@@ -520,51 +520,6 @@ describe( 'CalendarApp', () => {
 			const links = [ ...container.querySelectorAll( '.plume-calendar__empty a' ) ];
 			expect( links ).toHaveLength( 1 );
 			expect( links[ 0 ].getAttribute( 'href' ) ).toBe( WRITE );
-		} );
-	} );
-
-	describe( 'Pro box', () => {
-		const UPGRADE = 'https://example.test/wp-admin/admin.php?page=plume-upgrade';
-		const withProBox = ( proBox ) => {
-			window.plumeData.calendar = { userId: 3, canEditOthers: true, proBox };
-		};
-
-		it( 'shows below the tray when the server makes the user eligible', async () => {
-			withProBox( { upgradeUrl: UPGRADE } );
-			await mount();
-			const box = container.querySelector( '.plume-calendar__pro' );
-			expect( box.querySelector( 'h2' ).textContent ).toBe( 'More with Plume Pro' );
-			expect( box.querySelector( 'a' ).getAttribute( 'href' ) ).toBe( UPGRADE );
-			const tray = container.querySelector( '.plume-calendar__tray' );
-			expect(
-				tray.compareDocumentPosition( box ) & Node.DOCUMENT_POSITION_FOLLOWING
-			).toBeTruthy();
-		} );
-
-		it( 'is absent when proBox is null or missing', async () => {
-			withProBox( null );
-			await mount();
-			expect( container.querySelector( '.plume-calendar__pro' ) ).toBeNull();
-		} );
-
-		it( 'is absent when nothing was localised for it', async () => {
-			await mount();
-			expect( container.querySelector( '.plume-calendar__pro' ) ).toBeNull();
-			expect( container.textContent ).not.toContain( 'Plume Pro' );
-		} );
-
-		it( 'disappears on dismiss and writes the user meta once', async () => {
-			withProBox( { upgradeUrl: UPGRADE } );
-			await mount();
-			await click( button( 'Dismiss' ) );
-			expect( container.querySelector( '.plume-calendar__pro' ) ).toBeNull();
-			const writes = apiFetch.mock.calls.filter( ( [ a ] ) => a.method );
-			expect( writes ).toHaveLength( 1 );
-			expect( writes[ 0 ][ 0 ] ).toEqual( {
-				path: '/wp/v2/users/me',
-				method: 'POST',
-				data: { meta: { plume_calendar_pro_box_dismissed: true } },
-			} );
 		} );
 	} );
 

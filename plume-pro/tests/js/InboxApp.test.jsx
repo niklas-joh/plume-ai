@@ -1,8 +1,8 @@
 /**
  * Unit tests for the review inbox screen.
  *
- * @see src/inbox/InboxApp.jsx
- * @see src/inbox/ReviewPanel.jsx
+ * @see plume-pro/src/inbox/InboxApp.jsx
+ * @see plume-pro/src/inbox/ReviewPanel.jsx
  */
 import React from 'react';
 import { act } from 'react';
@@ -10,7 +10,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { setSettings } from '@wordpress/date';
 import InboxApp from '../../src/inbox/InboxApp';
 import { useInbox } from '../../src/inbox/useInbox';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
 const mockSpeak = jest.fn();
 jest.mock( '@wordpress/a11y', () => ( { speak: ( ...a ) => mockSpeak( ...a ) } ), {

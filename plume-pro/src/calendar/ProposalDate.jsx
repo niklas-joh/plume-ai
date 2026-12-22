@@ -53,12 +53,12 @@ export default function ProposalDate( {
 					accessibleWhenDisabled
 					onClick={ onToggle }
 				>
-					{ __( 'Change date', 'plume' ) }
+					{ __( 'Change date', 'plume-pro' ) }
 					<span className="screen-reader-text">
 						{ ' ' }
 						{ sprintf(
 							/* translators: %s: post title. */
-							__( 'for %s', 'plume' ),
+							__( 'for %s', 'plume-pro' ),
 							proposal.title || proposal.summary
 						) }
 					</span>
@@ -85,7 +85,7 @@ export default function ProposalDate( {
 							onSave( value );
 						} }
 					>
-						{ __( 'Save date', 'plume' ) }
+						{ __( 'Save date', 'plume-pro' ) }
 					</Button>
 					{ ! ahead && (
 						<p className="plume-calendar__note">
@@ -93,7 +93,7 @@ export default function ProposalDate( {
 								/* translators: %d: minutes. */
 								__(
 									'Choose a time at least %d minutes from now.',
-									'plume'
+									'plume-pro'
 								),
 								minLeadMinutes
 							) }

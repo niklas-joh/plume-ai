@@ -1,19 +1,19 @@
 /**
- * Unit tests for the review preview of a new post.
+ * Unit tests for the review preview.
  *
- * @see src/inbox/Preview.jsx
+ * @see plume-pro/src/inbox/Preview.jsx
  */
 import React from 'react';
 import { act } from 'react';
 import Preview from '../../src/inbox/Preview';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
-jest.mock( '../../src/shared/MarkdownContent', () => ( {
+jest.mock( '../../../src/shared/MarkdownContent', () => ( {
 	__esModule: true,
 	default: ( { content } ) => <div>{ content }</div>,
 } ) );
 
-describe( 'Preview of a new post', () => {
+describe( 'the proposal preview', () => {
 	let container;
 	let root;
 
@@ -49,5 +49,12 @@ describe( 'Preview of a new post', () => {
 			postType: 'post',
 		} );
 		expect( container.textContent ).not.toContain( 'Scheduled for' );
+	} );
+
+	it( 'shows no text for a change that is not a new post', async () => {
+		await show( { type: 'edit', title: 'Old post', after: 'New body' } );
+		expect( container.textContent ).toBe(
+			'There is no preview for this kind of change.'
+		);
 	} );
 } );

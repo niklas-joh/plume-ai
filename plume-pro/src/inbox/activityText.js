@@ -21,7 +21,7 @@ export function dateTimeText( iso ) {
 	const { formats } = getSettings();
 	return sprintf(
 		/* translators: 1: date, 2: time, both in the site's formats. */
-		__( '%1$s at %2$s', 'plume' ),
+		__( '%1$s at %2$s', 'plume-pro' ),
 		dateI18n( formats.date, iso ),
 		dateI18n( formats.time, iso )
 	);
@@ -36,7 +36,7 @@ export function dateTimeText( iso ) {
 export function runsOnText( iso ) {
 	return sprintf(
 		/* translators: 1: weekday, 2: date and time the run starts, in the site's format. */
-		__( 'Runs on %1$s %2$s', 'plume' ),
+		__( 'Runs on %1$s %2$s', 'plume-pro' ),
 		dateI18n( 'l', iso ),
 		dateTimeText( iso )
 	);
@@ -52,18 +52,18 @@ export function stepText( run ) {
 	if ( 'running' === run.status ) {
 		return sprintf(
 			/* translators: %d: the step the run is on. */
-			__( 'Step %d', 'plume' ),
+			__( 'Step %d', 'plume-pro' ),
 			run.steps + 1
 		);
 	}
 	if ( run.steps > 0 ) {
 		return sprintf(
 			/* translators: %d: the step the run is waiting to take. */
-			__( 'Waiting for step %d', 'plume' ),
+			__( 'Waiting for step %d', 'plume-pro' ),
 			run.steps + 1
 		);
 	}
-	return __( 'Waiting to start', 'plume' );
+	return __( 'Waiting to start', 'plume-pro' );
 }
 
 /**
@@ -76,7 +76,7 @@ export function stepText( run ) {
 export function waitingText() {
 	return __(
 		'Waiting for results, usually under an hour and at most about a day',
-		'plume'
+		'plume-pro'
 	);
 }
 
@@ -101,7 +101,7 @@ export function creditsText( run ) {
  */
 export function usedText( spent ) {
 	if ( 0 === spent ) {
-		return __( 'No credits used', 'plume' );
+		return __( 'No credits used', 'plume-pro' );
 	}
-	return __( "Used Plume's background allowance", 'plume' );
+	return __( "Used Plume's background allowance", 'plume-pro' );
 }

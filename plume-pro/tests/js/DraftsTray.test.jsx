@@ -1,12 +1,12 @@
 /**
  * Unit tests for DraftsTray — drafts with no date, below the calendar.
  *
- * @see src/calendar/DraftsTray.jsx
+ * @see plume-pro/src/calendar/DraftsTray.jsx
  */
 import React from 'react';
 import { act } from 'react';
 import DraftsTray from '../../src/calendar/DraftsTray';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
 jest.mock( '@wordpress/components', () => {
 	const R = require( 'react' );

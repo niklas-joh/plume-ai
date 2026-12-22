@@ -1,8 +1,8 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { TabPanel } from '@wordpress/components';
-import Screen from '../shared/Screen';
-import PageHeader from '../shared/PageHeader';
+import Screen from '../../../src/shared/Screen';
+import PageHeader from '../../../src/shared/PageHeader';
 import InboxApp from './InboxApp';
 import RunsTab from './RunsTab';
 import { useInbox } from './useInbox';
@@ -46,14 +46,14 @@ export default function ActivityApp() {
 				inbox.total > 0
 					? sprintf(
 							/* translators: %d: number of changes waiting for review. */
-							__( 'Needs your review (%d)', 'plume' ),
+							__( 'Needs your review (%d)', 'plume-pro' ),
 							inbox.total
 						)
-					: __( 'Needs your review', 'plume' ),
+					: __( 'Needs your review', 'plume-pro' ),
 		},
-		{ name: 'upcoming', title: __( 'Upcoming', 'plume' ) },
-		{ name: 'running', title: __( 'Running now', 'plume' ) },
-		{ name: 'history', title: __( 'History', 'plume' ) },
+		{ name: 'upcoming', title: __( 'Upcoming', 'plume-pro' ) },
+		{ name: 'running', title: __( 'Running now', 'plume-pro' ) },
+		{ name: 'history', title: __( 'History', 'plume-pro' ) },
 	];
 
 	return (
@@ -61,10 +61,10 @@ export default function ActivityApp() {
 			className="plume-screen--inbox"
 			header={
 				<PageHeader
-					title={ __( 'Activity', 'plume' ) }
+					title={ __( 'Activity', 'plume-pro' ) }
 					description={ __(
 						'What Plume is doing for you: changes to review, work coming up, work in progress and what it has finished.',
-						'plume'
+						'plume-pro'
 					) }
 				/>
 			}

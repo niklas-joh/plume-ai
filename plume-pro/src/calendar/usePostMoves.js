@@ -76,7 +76,7 @@ export function usePostMoves( { minLeadMinutes, applyUpdate } ) {
 					throw new Error(
 						__(
 							'Choose a date and time a few minutes in the future.',
-							'plume'
+							'plume-pro'
 						)
 					);
 				}
@@ -109,7 +109,7 @@ export function usePostMoves( { minLeadMinutes, applyUpdate } ) {
 					throw new Error(
 						__(
 							'That time has passed, so the post stays as it is now.',
-							'plume'
+							'plume-pro'
 						)
 					);
 				}

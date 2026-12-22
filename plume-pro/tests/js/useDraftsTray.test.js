@@ -1,7 +1,7 @@
 /**
  * Unit tests for the useDraftsTray hook.
  *
- * @see src/calendar/useDraftsTray.js
+ * @see plume-pro/src/calendar/useDraftsTray.js
  */
 import React from 'react';
 import { act } from 'react';

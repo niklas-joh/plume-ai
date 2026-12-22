@@ -2,8 +2,8 @@ import { useCallback, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Modal, Notice } from '@wordpress/components';
-import { getErrorMessage } from '../shared/errors';
-import { isSafeHref } from '../shared/safeHref';
+import { getErrorMessage } from '../../../src/shared/errors';
+import { isSafeHref } from '../../../src/shared/safeHref';
 import ReviewPanel from '../inbox/ReviewPanel';
 
 /**
@@ -51,8 +51,8 @@ export default function ProposalDialog( { id, inbox, onClose, onDecided } ) {
 				}
 				speak(
 					'approve' === action
-						? __( 'Approved. The post is scheduled.', 'plume' )
-						: __( 'Rejected. Nothing was changed.', 'plume' )
+						? __( 'Approved. The post is scheduled.', 'plume-pro' )
+						: __( 'Rejected. Nothing was changed.', 'plume-pro' )
 				);
 				onDecided( 'approve' === action ? 'approved' : 'rejected' );
 			} catch ( thrown ) {
@@ -67,7 +67,7 @@ export default function ProposalDialog( { id, inbox, onClose, onDecided } ) {
 
 	return (
 		<Modal
-			title={ __( 'Proposed post', 'plume' ) }
+			title={ __( 'Proposed post', 'plume-pro' ) }
 			onRequestClose={ onClose }
 			className="plume-calendar__dialog"
 		>
@@ -75,7 +75,7 @@ export default function ProposalDialog( { id, inbox, onClose, onDecided } ) {
 				<Notice status="error" isDismissible={ false }>
 					{ getErrorMessage(
 						error,
-						__( 'Could not decide that change.', 'plume' )
+						__( 'Could not decide that change.', 'plume-pro' )
 					) }
 				</Notice>
 			) }

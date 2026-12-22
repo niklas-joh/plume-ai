@@ -35,11 +35,13 @@ export default function ListView( {
 			<p className="plume-calendar__empty">
 				{ sprintf(
 					/* translators: %s: month and year, e.g. March 2026. */
-					__( 'Nothing scheduled or published in %s.', 'plume' ),
+					__( 'Nothing scheduled or published in %s.', 'plume-pro' ),
 					monthLabel
 				) }{ ' ' }
 				{ writeUrl && (
-					<a href={ writeUrl }>{ __( 'Write a post', 'plume' ) }</a>
+					<a href={ writeUrl }>
+						{ __( 'Write a post', 'plume-pro' ) }
+					</a>
 				) }
 			</p>
 		);

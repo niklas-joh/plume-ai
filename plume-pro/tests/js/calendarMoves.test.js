@@ -1,7 +1,7 @@
 /**
  * Unit tests for the pure move rules of the Calendar screen.
  *
- * @see src/calendar/moves.js
+ * @see plume-pro/src/calendar/moves.js
  */
 import { setSettings } from '@wordpress/date';
 import {

@@ -1,7 +1,7 @@
 /**
  * Unit tests for PostActions — the "Change date" popover.
  *
- * @see src/calendar/PostActions.jsx
+ * @see plume-pro/src/calendar/PostActions.jsx
  */
 import React from 'react';
 import { act } from 'react';
@@ -59,7 +59,7 @@ jest.mock( '@wordpress/components', () => {
 } );
 
 import PostActions from '../../src/calendar/PostActions';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
 // Sunday 15 March 2026, 12:00 UTC.
 const NOW = Date.UTC( 2026, 2, 15, 12 );

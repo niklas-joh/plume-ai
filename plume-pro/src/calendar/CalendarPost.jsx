@@ -1,8 +1,8 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { getSettings } from '@wordpress/date';
-import Badge from '../shared/Badge';
-import PostStatusBadge from '../shared/PostStatusBadge';
-import { buildEditUrl } from '../shared/flowLinks';
+import Badge from '../../../src/shared/Badge';
+import PostStatusBadge from '../../../src/shared/PostStatusBadge';
+import { buildEditUrl } from '../../../src/shared/flowLinks';
 import { formatCivil, isMissed } from './dateMath';
 import { getDragProps, isMovable } from './moves';
 import PostActions from './PostActions';
@@ -48,13 +48,13 @@ export default function CalendarPost( {
 				className="plume-post-title-link"
 				href={ buildEditUrl( post.id ) }
 			>
-				{ post.title?.raw || __( '(no title)', 'plume' ) }
+				{ post.title?.raw || __( '(no title)', 'plume-pro' ) }
 			</a>
 			<span className="plume-calendar__marks">
 				<PostStatusBadge status={ post.status } />
 				{ missed && (
 					<Badge variant="missing">
-						{ __( 'Missed its time', 'plume' ) }
+						{ __( 'Missed its time', 'plume-pro' ) }
 					</Badge>
 				) }
 			</span>
@@ -74,7 +74,7 @@ export default function CalendarPost( {
 				<span className="plume-calendar__note">
 					{ sprintf(
 						/* translators: %s: the time the post was due, e.g. 09:00. */
-						__( 'Scheduled for %s', 'plume' ),
+						__( 'Scheduled for %s', 'plume-pro' ),
 						time
 					) }
 				</span>

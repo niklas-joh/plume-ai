@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import PostStatusBadge from '../shared/PostStatusBadge';
-import { buildEditUrl } from '../shared/flowLinks';
-import { getErrorMessage } from '../shared/errors';
+import PostStatusBadge from '../../../src/shared/PostStatusBadge';
+import { buildEditUrl } from '../../../src/shared/flowLinks';
+import { getErrorMessage } from '../../../src/shared/errors';
 import { editedLabel } from './dateMath';
 import { getDragProps } from './moves';
 import PostActions from './PostActions';
@@ -58,10 +58,10 @@ export default function DraftsTray( {
 	// A lower bound when capped, so the count would mislead.
 	const heading =
 		capped || loading
-			? __( 'Drafts with no date', 'plume' )
+			? __( 'Drafts with no date', 'plume-pro' )
 			: sprintf(
 					/* translators: %d: number of drafts with no date. */
-					__( 'Drafts with no date (%d)', 'plume' ),
+					__( 'Drafts with no date (%d)', 'plume-pro' ),
 					drafts.length
 				);
 
@@ -77,16 +77,16 @@ export default function DraftsTray( {
 				<Notice status="error" isDismissible={ false }>
 					{ getErrorMessage(
 						error,
-						__( 'Could not load your drafts.', 'plume' )
+						__( 'Could not load your drafts.', 'plume-pro' )
 					) }{ ' ' }
 					<Button variant="link" onClick={ onRetry }>
-						{ __( 'Try again', 'plume' ) }
+						{ __( 'Try again', 'plume-pro' ) }
 					</Button>
 				</Notice>
 			) }
 			{ ! loading && ! error && ! drafts.length && (
 				<p className="plume-calendar__empty">
-					{ __( 'No drafts are waiting for a date.', 'plume' ) }
+					{ __( 'No drafts are waiting for a date.', 'plume-pro' ) }
 				</p>
 			) }
 			{ drafts.length > 0 && (
@@ -111,7 +111,7 @@ export default function DraftsTray( {
 								href={ buildEditUrl( draft.id ) }
 							>
 								{ draft.title?.raw ||
-									__( '(no title)', 'plume' ) }
+									__( '(no title)', 'plume-pro' ) }
 							</a>
 							<PostStatusBadge status={ draft.status } />
 							<span className="plume-calendar__note">
@@ -144,12 +144,14 @@ export default function DraftsTray( {
 						setShown( ( n ) => n + TRAY_STEP );
 					} }
 				>
-					{ __( 'Show more', 'plume' ) }
+					{ __( 'Show more', 'plume-pro' ) }
 				</Button>
 			) }
 			{ capped && allUrl && (
 				<p className="plume-calendar__note">
-					<a href={ allUrl }>{ __( 'View all drafts', 'plume' ) }</a>
+					<a href={ allUrl }>
+						{ __( 'View all drafts', 'plume-pro' ) }
+					</a>
 				</p>
 			) }
 		</section>

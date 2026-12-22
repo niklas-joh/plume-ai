@@ -1,7 +1,7 @@
 /**
  * Unit tests for the data hook of the Activity run tabs.
  *
- * @see src/inbox/useRuns.js
+ * @see plume-pro/src/inbox/useRuns.js
  */
 import React from 'react';
 import { act } from 'react';
@@ -74,7 +74,7 @@ describe( 'useRuns', () => {
 		await mount( 'history' );
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toBe(
-			'/plume/v1/activity/runs?view=history&page=1&per_page=20'
+			'/plume-pro/v1/activity/runs?view=history&page=1&per_page=20'
 		);
 		expect( latest.items ).toHaveLength( 1 );
 		expect( latest.loading ).toBe( false );

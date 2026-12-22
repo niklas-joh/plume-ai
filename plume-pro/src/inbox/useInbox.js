@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
-const BASE = '/plume/v1/inbox/proposals';
+const BASE = '/plume-pro/v1/inbox/proposals';
 
 /**
  * The proposals waiting for a decision, and the ways to decide them.

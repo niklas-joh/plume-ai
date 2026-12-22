@@ -1,12 +1,12 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import Badge from '../shared/Badge';
+import Badge from '../../../src/shared/Badge';
 import { dateTimeText } from './activityText';
 
 const KIND_LABELS = {
-	new_post: () => __( 'New post', 'plume' ),
-	edit: () => __( 'Change to a post', 'plume' ),
-	other: () => __( 'Change', 'plume' ),
+	new_post: () => __( 'New post', 'plume-pro' ),
+	edit: () => __( 'Change to a post', 'plume-pro' ),
+	other: () => __( 'Change', 'plume-pro' ),
 };
 
 /**
@@ -84,7 +84,7 @@ export default function ProposalCard( {
 					<p className="plume-inbox__note">
 						{ __(
 							'The post may have changed since Plume read it.',
-							'plume'
+							'plume-pro'
 						) }
 					</p>
 				) }
@@ -95,7 +95,7 @@ export default function ProposalCard( {
 					<p className="plume-inbox__note">
 						{ sprintf(
 							/* translators: %s: why the last attempt to apply it failed. */
-							__( 'Last attempt: %s', 'plume' ),
+							__( 'Last attempt: %s', 'plume-pro' ),
 							item.lastError
 						) }
 					</p>
@@ -110,7 +110,7 @@ export default function ProposalCard( {
 						accessibleWhenDisabled
 						onClick={ () => onApprove( item.id ) }
 					>
-						{ __( 'Approve', 'plume' ) }
+						{ __( 'Approve', 'plume-pro' ) }
 					</Button>
 				) : (
 					<Button
@@ -118,7 +118,7 @@ export default function ProposalCard( {
 						size="small"
 						onClick={ () => onOpen( item.id ) }
 					>
-						{ __( 'Review', 'plume' ) }
+						{ __( 'Review', 'plume-pro' ) }
 					</Button>
 				) }
 				<Button
@@ -129,7 +129,7 @@ export default function ProposalCard( {
 					accessibleWhenDisabled
 					onClick={ () => onReject( item.id ) }
 				>
-					{ __( 'Reject', 'plume' ) }
+					{ __( 'Reject', 'plume-pro' ) }
 				</Button>
 			</div>
 		</li>

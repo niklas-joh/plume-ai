@@ -1,8 +1,8 @@
 import { render } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import ActivityApp from './ActivityApp';
-import '../styles/tokens.css';
-import '../styles/animations.css';
+import '../../../src/styles/tokens.css';
+import '../../../src/styles/animations.css';
 import './inbox.css';
 
 const { nonce } = window.plumeData ?? {};

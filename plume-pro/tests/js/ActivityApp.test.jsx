@@ -4,9 +4,9 @@
  * The tab panel is a local stand-in that renders the real component's roles and calls onSelect, so
  * these tests prove our wiring. Arrow keys and roving focus belong to the core component.
  *
- * @see src/inbox/ActivityApp.jsx
- * @see src/inbox/RunsTab.jsx
- * @see src/inbox/RunRow.jsx
+ * @see plume-pro/src/inbox/ActivityApp.jsx
+ * @see plume-pro/src/inbox/RunsTab.jsx
+ * @see plume-pro/src/inbox/RunRow.jsx
  */
 import React from 'react';
 import { act } from 'react';
@@ -316,7 +316,7 @@ describe( 'ActivityApp', () => {
 			await click( cancel );
 
 			const post = apiFetch.mock.calls.find( ( [ a ] ) => 'POST' === a.method )[ 0 ];
-			expect( post.path ).toBe( '/plume/v1/activity/runs/1/stop' );
+			expect( post.path ).toBe( '/plume-pro/v1/activity/runs/1/stop' );
 			expect( container.textContent ).not.toContain( 'Weekly briefing' );
 			expect( container.textContent ).toContain( 'Other' );
 			expect( container.textContent ).toContain( 'Cancelled.' );

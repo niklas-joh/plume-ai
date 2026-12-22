@@ -1,7 +1,7 @@
 /**
  * Unit tests for the plain-text helpers of the Activity tabs.
  *
- * @see src/inbox/activityText.js
+ * @see plume-pro/src/inbox/activityText.js
  */
 import { setSettings } from '@wordpress/date';
 import {

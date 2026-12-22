@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import { getErrorMessage } from '../shared/errors';
+import { getErrorMessage } from '../../../src/shared/errors';
 import Preview from './Preview';
 import { usedText } from './activityText';
 
@@ -57,14 +57,14 @@ export default function ReviewPanel( {
 	return (
 		<aside
 			className="plume-inbox__panel"
-			aria-label={ __( 'Review this change', 'plume' ) }
+			aria-label={ __( 'Review this change', 'plume-pro' ) }
 		>
 			<div className="plume-inbox__panel-top">
 				<h3 tabIndex={ -1 } ref={ heading }>
-					{ item?.summary ?? __( 'Review this change', 'plume' ) }
+					{ item?.summary ?? __( 'Review this change', 'plume-pro' ) }
 				</h3>
 				<Button variant="tertiary" size="small" onClick={ onClose }>
-					{ __( 'Close', 'plume' ) }
+					{ __( 'Close', 'plume-pro' ) }
 				</Button>
 			</div>
 			{ ! item && ! error && <Spinner /> }
@@ -72,7 +72,7 @@ export default function ReviewPanel( {
 				<Notice status="error" isDismissible={ false }>
 					{ getErrorMessage(
 						error,
-						__( 'Could not load this change.', 'plume' )
+						__( 'Could not load this change.', 'plume-pro' )
 					) }
 				</Notice>
 			) }
@@ -85,7 +85,7 @@ export default function ReviewPanel( {
 					</p>
 					{ item.reason && (
 						<p>
-							<strong>{ __( 'Why:', 'plume' ) }</strong>{ ' ' }
+							<strong>{ __( 'Why:', 'plume-pro' ) }</strong>{ ' ' }
 							{ item.reason }
 						</p>
 					) }
@@ -93,7 +93,7 @@ export default function ReviewPanel( {
 						<Notice status="warning" isDismissible={ false }>
 							{ __(
 								'This task read text written by other people, such as comments. Read the change before you approve it.',
-								'plume'
+								'plume-pro'
 							) }
 						</Notice>
 					) }
@@ -101,7 +101,7 @@ export default function ReviewPanel( {
 						<Notice status="warning" isDismissible={ false }>
 							{ __(
 								'The post may have changed after Plume read it. Check the text before you approve.',
-								'plume'
+								'plume-pro'
 							) }
 						</Notice>
 					) }
@@ -118,7 +118,7 @@ export default function ReviewPanel( {
 							accessibleWhenDisabled
 							onClick={ () => onApprove( item.id ) }
 						>
-							{ __( 'Approve', 'plume' ) }
+							{ __( 'Approve', 'plume-pro' ) }
 						</Button>
 						<Button
 							variant="secondary"
@@ -126,7 +126,7 @@ export default function ReviewPanel( {
 							accessibleWhenDisabled
 							onClick={ () => onApproveEdit( item.id ) }
 						>
-							{ __( 'Approve and edit', 'plume' ) }
+							{ __( 'Approve and edit', 'plume-pro' ) }
 						</Button>
 						<Button
 							variant="tertiary"
@@ -135,7 +135,7 @@ export default function ReviewPanel( {
 							accessibleWhenDisabled
 							onClick={ () => onReject( item.id ) }
 						>
-							{ __( 'Reject', 'plume' ) }
+							{ __( 'Reject', 'plume-pro' ) }
 						</Button>
 					</div>
 				</>

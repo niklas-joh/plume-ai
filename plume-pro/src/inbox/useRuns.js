@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
-const BASE = '/plume/v1/activity/runs';
+const BASE = '/plume-pro/v1/activity/runs';
 
 /** Runs a page holds. The route allows no more. */
 export const PER_PAGE = 20;

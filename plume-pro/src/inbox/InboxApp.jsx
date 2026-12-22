@@ -2,8 +2,8 @@ import { useCallback, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import { getErrorMessage } from '../shared/errors';
-import { isSafeHref } from '../shared/safeHref';
+import { getErrorMessage } from '../../../src/shared/errors';
+import { isSafeHref } from '../../../src/shared/safeHref';
 import ProposalCard from './ProposalCard';
 import ReviewPanel from './ReviewPanel';
 
@@ -76,7 +76,7 @@ export default function InboxApp( { inbox } ) {
 			}
 			tell(
 				'success',
-				__( 'Approved. The change has been made.', 'plume' ),
+				__( 'Approved. The change has been made.', 'plume-pro' ),
 				isSafeHref( body.editUrl ) ? { editUrl: body.editUrl } : {}
 			);
 		} catch ( error ) {
@@ -84,7 +84,7 @@ export default function InboxApp( { inbox } ) {
 				'error',
 				getErrorMessage(
 					error,
-					__( 'Could not apply that change.', 'plume' )
+					__( 'Could not apply that change.', 'plume-pro' )
 				)
 			);
 			inbox.reload();
@@ -97,13 +97,16 @@ export default function InboxApp( { inbox } ) {
 				return;
 			}
 			afterDecision( id );
-			tell( 'success', __( 'Rejected. Nothing was changed.', 'plume' ) );
+			tell(
+				'success',
+				__( 'Rejected. Nothing was changed.', 'plume-pro' )
+			);
 		} catch ( error ) {
 			tell(
 				'error',
 				getErrorMessage(
 					error,
-					__( 'Could not reject that change.', 'plume' )
+					__( 'Could not reject that change.', 'plume-pro' )
 				)
 			);
 			inbox.reload();
@@ -124,7 +127,7 @@ export default function InboxApp( { inbox } ) {
 					/* translators: 1: number of proposals decided, 2: number left for you to look at. */
 					__(
 						'%1$d decided. %2$d still need your attention.',
-						'plume'
+						'plume-pro'
 					),
 					done,
 					left
@@ -135,7 +138,7 @@ export default function InboxApp( { inbox } ) {
 				'error',
 				getErrorMessage(
 					error,
-					__( 'Could not decide those changes.', 'plume' )
+					__( 'Could not decide those changes.', 'plume-pro' )
 				)
 			);
 		}
@@ -149,7 +152,7 @@ export default function InboxApp( { inbox } ) {
 		>
 			<section aria-labelledby={ HEADING_ID }>
 				<h2 id={ HEADING_ID } tabIndex={ -1 }>
-					{ __( 'Needs your review', 'plume' ) }
+					{ __( 'Needs your review', 'plume-pro' ) }
 					{ inbox.total > 0 && (
 						<span className="plume-inbox__count">
 							{ inbox.total }
@@ -167,7 +170,7 @@ export default function InboxApp( { inbox } ) {
 										{
 											label: __(
 												'Open the post',
-												'plume'
+												'plume-pro'
 											),
 											url: notice.editUrl,
 										},
@@ -182,10 +185,10 @@ export default function InboxApp( { inbox } ) {
 					<Notice status="error" isDismissible={ false }>
 						{ getErrorMessage(
 							inbox.error,
-							__( 'Could not load the changes.', 'plume' )
+							__( 'Could not load the changes.', 'plume-pro' )
 						) }{ ' ' }
 						<Button variant="link" onClick={ inbox.reload }>
-							{ __( 'Try again', 'plume' ) }
+							{ __( 'Try again', 'plume-pro' ) }
 						</Button>
 					</Notice>
 				) }
@@ -194,7 +197,7 @@ export default function InboxApp( { inbox } ) {
 					<p className="plume-inbox__empty">
 						{ __(
 							'Nothing needs your review. When Plume works in the background, anything it wants to change waits here until you say yes.',
-							'plume'
+							'plume-pro'
 						) }
 					</p>
 				) }
@@ -202,7 +205,7 @@ export default function InboxApp( { inbox } ) {
 					<div
 						className="plume-inbox__bulk"
 						role="group"
-						aria-label={ __( 'Selected changes', 'plume' ) }
+						aria-label={ __( 'Selected changes', 'plume-pro' ) }
 					>
 						<span>
 							{ sprintf(
@@ -211,7 +214,7 @@ export default function InboxApp( { inbox } ) {
 									'%d selected',
 									'%d selected',
 									selected.length,
-									'plume'
+									'plume-pro'
 								),
 								selected.length
 							) }
@@ -221,7 +224,7 @@ export default function InboxApp( { inbox } ) {
 							size="small"
 							onClick={ () => bulk( 'approve' ) }
 						>
-							{ __( 'Approve selected', 'plume' ) }
+							{ __( 'Approve selected', 'plume-pro' ) }
 						</Button>
 						<Button
 							variant="tertiary"
@@ -229,7 +232,7 @@ export default function InboxApp( { inbox } ) {
 							isDestructive
 							onClick={ () => bulk( 'reject' ) }
 						>
-							{ __( 'Reject selected', 'plume' ) }
+							{ __( 'Reject selected', 'plume-pro' ) }
 						</Button>
 					</div>
 				) }
@@ -257,13 +260,13 @@ export default function InboxApp( { inbox } ) {
 							/* translators: 1: changes shown, 2: all changes waiting. */
 							__(
 								'Showing %1$d of %2$d changes. Decide some, then refresh to see the rest.',
-								'plume'
+								'plume-pro'
 							),
 							inbox.items.length,
 							inbox.total
 						) }{ ' ' }
 						<Button variant="link" onClick={ inbox.reload }>
-							{ __( 'Refresh', 'plume' ) }
+							{ __( 'Refresh', 'plume-pro' ) }
 						</Button>
 					</p>
 				) }

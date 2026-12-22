@@ -1,14 +1,14 @@
 /**
  * Unit tests for the usePostMoves hook.
  *
- * @see src/calendar/usePostMoves.js
+ * @see plume-pro/src/calendar/usePostMoves.js
  */
 import React from 'react';
 import { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import { setSettings } from '@wordpress/date';
 import { usePostMoves } from '../../src/calendar/usePostMoves';
-import mountRoot from './helpers/mountRoot';
+import mountRoot from '../../../tests/js/helpers/mountRoot';
 
 jest.mock( '@wordpress/api-fetch' );
 

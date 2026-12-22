@@ -37,10 +37,36 @@ jobs:
             echo "held=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # The full live test set runs once before every release, because pull requests
+  # only run a small part of it. A failure stops the release: fix the cause and
+  # run the workflow again. While the release is held, nothing is run or spent.
+  # The job itself is never skipped, so that the jobs after the release still run.
+  live-tests:
+    name: Live tests before release
+    runs-on: ubuntu-latest
+    needs: hold
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.hold.outputs.held != 'true'
+        with:
+          persist-credentials: false
+
+      - name: Run the live tests
+        if: needs.hold.outputs.held != 'true'
+        uses: ./.github/actions/live-tests
+        with:
+          set: full
+          claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
+          ci-site-token: ${{ secrets.PLUME_CI_SITE_TOKEN }}
+          proxy-url: ${{ secrets.PLUME_PROXY_URL }}
+
   release:
     name: Semantic release
     runs-on: ubuntu-latest
-    needs: hold
+    needs: [hold, live-tests]
     outputs:
       published: ${{ steps.outcome.outputs.published }}
       tag: ${{ steps.outcome.outputs.tag }}

@@ -250,6 +250,10 @@ When you open a PR against `main`, three workflows run:
 
 ## Required GitHub Secrets
 
+Live tests spend API credit, so they come in three sets, chosen with `PLUME_LIVE_SET`: `core` (the default,
+run on pull requests that change providers, the proxy client, chat or tools, or carry the `run-live-tests`
+label), `full` (run once before every release) and `measure` (manual dispatch of **PR Quality Checks** only).
+
 For the real-integration job in `pr-checks.yml` to run live API calls, these must be set in the repo settings:
 
 | Secret | Description |

@@ -18,7 +18,7 @@
  *
  * A skipped run (no CLAUDE_API_KEY) proves nothing.
  *
- * Cost: about ten short requests per run (one model, one arm, two questions, two runs each);
+ * Cost: about ten short requests, in a `measure` run only (one model, one arm, two questions, two runs each);
  * it stops starting new turns after DEADLINE_SECONDS so the job's time limit is never reached.
  *
  * @package Plume\Tests\RealIntegration\Chat
@@ -53,8 +53,8 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	 * Runs of each question, per model and arm.
 	 *
 	 * The first measurement (19 Dec 2026) ran four runs of four questions on all three
-	 * models, with and without the brief. Real Integration spends real credits on every
-	 * ready PR, so what stays here is a small check that the brief still works on the
+	 * models, with and without the brief. Live tests spend real credits, so this runs only
+	 * on request, and what stays here is a small check that the brief still works on the
 	 * model chat is moving to. To measure again, widen MODELS, ARMS and QUESTIONS.
 	 */
 	private const RUNS = 2;
@@ -548,6 +548,8 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_site_reading_is_measured_with_and_without_the_brief(): void {
+		self::skip_unless_measuring();
+
 		$this->started = microtime( true );
 		$questions     = $this->questions();
 		$stats         = [];

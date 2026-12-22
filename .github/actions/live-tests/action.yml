@@ -1,0 +1,119 @@
+name: Run the Plume live tests
+description: >-
+  Starts wp-env and runs tests/RealIntegration against the real API. Every run
+  spends API credit. Shared by pr-checks.yml (core set) and release.yml (full
+  set). The caller checks the repository out first.
+
+inputs:
+  set:
+    description: "'core' (small and cheap), 'full' (before a release) or 'measure' (full plus the measurements)."
+    required: false
+    default: core
+  claude-api-key:
+    description: Anthropic API key.
+    required: true
+  ci-site-token:
+    description: Site token for the proxy tests.
+    required: true
+  proxy-url:
+    description: Address of the Worker the proxy tests call.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Without the secrets every test is skipped and the job would pass having
+    # proved nothing.
+    - name: Check the secrets are there
+      shell: bash
+      env:
+        CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
+        PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
+      run: |
+        if [[ -z "$CLAUDE_API_KEY" || -z "$PLUME_CI_SITE_TOKEN" ]]; then
+          echo "::error::The live test secrets are missing, so no live test can run."
+          exit 1
+        fi
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+      with:
+        php-version: '8.3'
+        tools: composer:v2
+        coverage: none
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+        cache: 'npm'
+
+    - name: Cache Composer deps
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: vendor
+        key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
+        restore-keys: ${{ runner.os }}-composer-
+
+    - name: Install npm dependencies
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - name: Install Composer dependencies
+      shell: bash
+      run: composer install --prefer-dist --no-interaction --no-progress
+
+    - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+      shell: bash
+      run: bash .github/scripts/wp-env-images.sh pull
+
+    - name: Start wp-env
+      shell: bash
+      run: npx wp-env start
+
+    - name: Wait for WordPress test instance
+      shell: bash
+      run: |
+        for i in {1..30}; do
+          if curl -fs http://localhost:8889 > /dev/null; then echo "Ready"; exit 0; fi
+          sleep 2
+        done
+        echo "::error::WordPress test instance did not start within 60s"; exit 1
+
+    # @wordpress/env bundles /wordpress-phpunit/ which still calls
+    # PHPUnit\Util\Test::parseTestMethodAnnotations(), removed in PHPUnit 10.
+    # The script replaces the call with a safe empty-array no-op.
+    - name: Patch WordPress test utils for PHPUnit 10 compatibility
+      shell: bash
+      run: |
+        npx wp-env run tests-wordpress -- php \
+          /var/www/html/wp-content/plugins/plume-ai/tests/phpunit10-compat.php
+
+    # Secrets are expanded on the host by the GitHub Actions runner before the
+    # string is passed to Docker, so they never appear in CI logs.
+    # 'wp-env run -- bash -c' bypasses wp-env's automatic CWD-setting, so we cd
+    # to the plugin directory explicitly before running phpunit.
+    - name: Run real integration tests
+      shell: bash
+      env:
+        CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
+        PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
+        PLUME_PROXY_URL: ${{ inputs.proxy-url }}
+        PLUME_LIVE_SET: ${{ inputs.set }}
+      run: |
+        [[ "$PLUME_LIVE_SET" =~ ^(core|full|measure)$ ]] || { echo "::error::Unknown live test set."; exit 1; }
+        npx wp-env run tests-wordpress -- bash -c "
+          cd /var/www/html/wp-content/plugins/plume-ai
+          CLAUDE_API_KEY='${CLAUDE_API_KEY}' \
+          PLUME_CI_SITE_TOKEN='${PLUME_CI_SITE_TOKEN}' \
+          PLUME_PROXY_URL='${PLUME_PROXY_URL}' \
+          PLUME_LIVE_SET='${PLUME_LIVE_SET}' \
+          vendor/bin/phpunit \
+            -c phpunit-real-integration.xml.dist \
+            --colors=always
+        "
+
+    - name: Stop wp-env
+      if: always()
+      shell: bash
+      run: npx wp-env stop || true

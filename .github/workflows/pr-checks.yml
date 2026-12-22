@@ -12,6 +12,12 @@ on:
       - 'CHANGELOG.md'
       - 'RELEASING.md'
   workflow_dispatch:
+    inputs:
+      live_set:
+        description: 'Live tests to run (each one spends API credit): core is cheap, full is the release set, measure adds the measurements'
+        type: choice
+        options: [core, full, measure]
+        default: core
 
 permissions:
   contents: read
@@ -85,43 +91,20 @@ jobs:
             proxy:
               - 'plume-proxy/**'
               - '.github/workflows/analytics-export.yml'
-            # The hot path: whatever shapes what a user sends to the AI, how it
-            # is sent, or what comes back and is shown or applied. That covers
-            # chat messages and tools, prompts, providers, the proxy, the Worker,
-            # the screens that drive them (chat, plan drawer, editor, generator,
-            # SEO, images, inbox) and Plume Pro skills. It leaves out settings
-            # screens, billing, telemetry, styling and docs. Real Integration runs
-            # for these, for the `run-live-tests` label or by hand. Each run
-            # spends real credits, so add a path only when a change there can
-            # alter an AI request or its result.
+            # Live tests spend API credit, so they run automatically only where a
+            # change can alter what is sent to the model or what is done with the
+            # reply: providers, the proxy client, chat and tools. Anything else
+            # can ask with the `run-live-tests` label, and the full set runs
+            # before every release (release.yml). The Worker is left out on
+            # purpose: these tests never run the PR's copy of it.
             live_api:
               - 'includes/Providers/**'
               - 'includes/Proxy/**'
-              - 'includes/Rest/**'
-              - 'includes/Tiers/**'
               - 'includes/Tools/**'
-              - 'includes/Voice/**'
-              - 'includes/Runs/**'
-              - 'includes/Content/**'
-              - 'includes/Core/RestApi.php'
               - 'includes/Modules/Chat/**'
-              - 'includes/Modules/Editor/**'
-              - 'includes/Modules/Generator/**'
-              - 'includes/Modules/Images/**'
-              - 'includes/Modules/Seo/**'
-              - 'includes/Modules/Concerns/**'
-              - 'plume-pro/includes/Skills/**'
-              - 'src/admin/components/**'
-              - 'src/editor/**'
-              - 'src/generator/**'
-              - 'src/seo/**'
-              - 'src/images/**'
-              - 'src/inbox/**'
-              - 'src/commands/**'
-              - 'src/shared/**'
-              - 'plume-proxy/src/**'
               - 'tests/RealIntegration/**'
               - 'phpunit-real-integration.xml.dist'
+              - '.github/actions/live-tests/**'
             autofix:
               - '.github/scripts/autofix-status*'
               - '.github/scripts/wp-env-images*'
@@ -635,8 +618,9 @@ jobs:
           # These credentials are already hardcoded in global-setup.js and p1-activation.spec.js.
           WP_TEST_USER: nj_agent
           WP_TEST_PASS: C8IcqAWJu8F3dOw6E4ndWhIe
-          # Enables real-api-chat.spec.js — test is skipped when absent.
+          # real-api-chat.spec.js spends API credit, so it needs both of these.
           CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+          PLUME_LIVE_E2E: ${{ needs.changes.outputs.live_api == 'true' || contains(github.event.pull_request.labels.*.name, 'run-live-tests') }}
         run: CI=true npx playwright test
 
       - name: Upload Playwright report on failure
@@ -878,23 +862,17 @@ jobs:
         run: |
           set -euo pipefail
           needed=true
-          failures=0
           # Newest commit first, the last 40 commits at most. A skipped or
-          # cancelled run does not count. Stop at the first pass; count the red
-          # runs seen before it.
+          # cancelled run does not count. Only the newest finished run matters: a
+          # pass means no new run, a fail means run again, so a push after a red
+          # run can never slip past the Merge Gate on a skip.
           for sha in $(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits?per_page=100" --jq '.[].sha' | tac | head -n 40); do
             result=$(gh api -X GET "repos/${REPO}/commits/${sha}/check-runs" -f check_name="${CHECK_NAME}" -f filter=latest \
               --jq '[.check_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | .[0].conclusion // ""')
             if [[ -z "$result" ]]; then continue; fi
             echo "Finished run on ${sha}: ${result}"
-            if [[ "$result" == "success" ]]; then
-              # A pass after red runs means the newest finished run is the one that matters.
-              if [[ "$failures" -eq 0 ]]; then needed=false; fi
-              break
-            fi
-            failures=$((failures + 1))
-            # Two reds in a row: stop spending credits.
-            if [[ "$failures" -ge 2 ]]; then needed=false; break; fi
+            if [[ "$result" == "success" ]]; then needed=false; fi
+            break
           done
           echo "needed=${needed}" >> "$GITHUB_OUTPUT"
 
@@ -915,77 +893,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup PHP
-        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+      - name: Run the live tests
+        uses: ./.github/actions/live-tests
         with:
-          php-version: '8.3'
-          tools: composer:v2
-          coverage: none
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          cache: 'npm'
-
-      - name: Cache Composer deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Install npm dependencies
-        run: npm ci --no-audit --no-fund
-
-      - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
-
-      - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
-        run: bash .github/scripts/wp-env-images.sh pull
-
-      - name: Start wp-env
-        run: npx wp-env start
-
-      - name: Wait for WordPress test instance
-        run: |
-          for i in {1..30}; do
-            if curl -fs http://localhost:8889 > /dev/null; then echo "Ready"; exit 0; fi
-            sleep 2
-          done
-          echo "::error::WordPress test instance did not start within 60s"; exit 1
-
-      - name: Patch WordPress test utils for PHPUnit 10 compatibility
-        # @wordpress/env bundles /wordpress-phpunit/ which still calls
-        # PHPUnit\Util\Test::parseTestMethodAnnotations() — removed in PHPUnit 10.
-        # The script replaces the call with a safe empty-array no-op.
-        run: |
-          npx wp-env run tests-wordpress -- php \
-            /var/www/html/wp-content/plugins/plume-ai/tests/phpunit10-compat.php
-
-      - name: Run real integration tests
-        # Secrets are expanded on the host by the GitHub Actions runner before
-        # the string is passed to Docker — they never appear in CI logs.
-        # 'wp-env run -- bash -c' bypasses wp-env's automatic CWD-setting, so
-        # we cd to the plugin directory explicitly before running phpunit.
-        env:
-          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-          PLUME_CI_SITE_TOKEN: ${{ secrets.PLUME_CI_SITE_TOKEN }}
-          PLUME_PROXY_URL: ${{ secrets.PLUME_PROXY_URL }}
-        run: |
-          npx wp-env run tests-wordpress -- bash -c "
-            cd /var/www/html/wp-content/plugins/plume-ai
-            CLAUDE_API_KEY='${CLAUDE_API_KEY}' \
-            PLUME_CI_SITE_TOKEN='${PLUME_CI_SITE_TOKEN}' \
-            PLUME_PROXY_URL='${PLUME_PROXY_URL}' \
-            vendor/bin/phpunit \
-              -c phpunit-real-integration.xml.dist \
-              --colors=always
-          "
-
-      - name: Stop wp-env
-        if: always()
-        run: npx wp-env stop || true
+          # A pull request always gets the small cheap set.
+          set: ${{ inputs.live_set || 'core' }}
+          claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
+          ci-site-token: ${{ secrets.PLUME_CI_SITE_TOKEN }}
+          proxy-url: ${{ secrets.PLUME_PROXY_URL }}
 
   # ── Cloud: PHP Integration Tests (wp-env) ─────────────────────────────────
   # Runs tests/Integration/ against a real WordPress instance provided by

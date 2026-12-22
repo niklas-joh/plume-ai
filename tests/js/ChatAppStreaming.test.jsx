@@ -350,6 +350,28 @@ describe( 'ChatApp streaming', () => {
 		).toBe( 'Stopped' );
 	} );
 
+	it( 'an interrupted done shows the reply and its link, with no Try again', async () => {
+		messageHandler = streamOf( [
+			frame( 'run.open', { run_id: RUN_ID } ),
+			frame( 'text.delta', { delta: 'Half' } ),
+			frame( 'text.reset', {} ),
+			frame( 'done', {
+				...DONE_BODY,
+				status: 'interrupted',
+				content: 'I saved the SEO details for “Launch”.',
+			} ),
+		] );
+		await send();
+
+		expect( container.textContent ).toContain(
+			'I saved the SEO details for “Launch”.'
+		);
+		expect( container.textContent ).toContain( 'SEO fields saved' );
+		expect( container.querySelector( '.plume-bubble--error' ) ).toBeNull();
+		expect( container.textContent ).not.toContain( 'Try again' );
+		expect( container.querySelector( '.plume-stream-note' ) ).toBeNull();
+	} );
+
 	it( 'a lost connection polls the stored messages and shows the stored reply', async () => {
 		messageHandler = streamOf( [
 			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),

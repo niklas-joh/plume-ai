@@ -321,6 +321,79 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( [ 'Writing SEO details for “Launch”', 'Writing SEO details' ], $this->observer->step_labels );
 		$this->assertSame( [ true, false ], array_column( $response->data['steps'], 'ok' ) );
 		$this->assertSame( [ 'generate_seo_meta', 'generate_seo_meta' ], array_column( $response->data['steps'], 'tool' ) );
+		$this->assertSame( "I've prepared the changes for your review.\n\n" . self::HELD_BACK, $response->data['content'] );
+	}
+
+	private const HELD_BACK = 'Only one change can wait for your review at a time. Once you have approved or dismissed this one, ask me for the rest.';
+
+	/** @since NEXT_VERSION */
+	public function test_a_second_post_plan_is_held_back_and_the_reply_says_so(): void {
+		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn(
+			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
+		);
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[ $this->tool_calls( [ [ 'plan_post', [ 'analysis' => 'Two new posts.' ] ], [ 'plan_post', [ 'analysis' => 'The other.' ] ] ] ) ]
+				)
+			)
+		);
+
+		$this->assertSame( 'p1', $response->data['pending_plan']['id'] );
+		$this->assertSame( [ true, false ], array_column( $response->data['steps'], 'ok' ) );
+		$this->assertSame( "Two new posts.\n\n" . self::HELD_BACK, $response->data['content'] );
+	}
+
+	/** SEO runs last, so a cheap proposal listed first cannot push out a rewrite already paid for. */
+	public function test_a_rewrite_waits_and_seo_listed_before_it_never_runs(): void {
+		$ran = [];
+		$this->tool_executor->method( 'execute' )->willReturnCallback(
+			static function ( string $name ) use ( &$ran ): array {
+				$ran[] = $name;
+				return [ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'update', 'post_id' => 12 ];
+			}
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[ $this->tool_calls( [ [ 'generate_seo_meta', [ 'post_id' => 12 ] ], [ 'plan_update', [ 'post_id' => 12 ] ] ] ) ]
+				)
+			)
+		);
+
+		$this->assertSame( [ 'plan_update' ], $ran );
+		$this->assertSame( 'update', $response->data['pending_plan']['plan_type'] );
+		$this->assertStringContainsString( self::HELD_BACK, $response->data['content'] );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_seo_still_runs_after_an_applied_rewrite(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		$ran = [];
+		$this->tool_executor->method( 'execute' )->willReturnCallback(
+			static function ( string $name ) use ( &$ran ): array {
+				$ran[] = $name;
+				return 'plan_update' === $name
+					? [ 'id' => 'p1', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 12 ]
+					: [ 'post_id' => 12, 'applied' => [ 'meta_title' ] ];
+			}
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[ $this->tool_calls( [ [ 'generate_seo_meta', [ 'post_id' => 12 ] ], [ 'plan_update', [ 'post_id' => 12 ] ] ] ) ]
+				)
+			)
+		);
+
+		$this->assertSame( [ 'plan_update', 'generate_seo_meta' ], $ran );
+		$this->assertSame( "I've made the changes.", $response->data['content'] );
 	}
 
 	public function test_a_turn_without_tools_has_no_steps_and_no_step_meta(): void {
@@ -848,5 +921,169 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertStringNotContainsString( 'Site brief', $out['requests'][0]->system );
 		$this->assertStringStartsWith( 'Voice guidelines.', $out['requests'][0]->system );
 		$this->assertSame( 200, $out['response']->get_status() );
+	}
+
+	// ── A refused plan ────────────────────────────────────────────────────────
+
+	private const PLAN_HINT = 'If the reason can be corrected, correct it and call the tool once more.';
+
+	/** @return array<int, array{name: string}> The three plan tools and one read tool. */
+	private function chat_tools(): array {
+		return array_map(
+			static fn( string $name ): array => [ 'name' => $name ],
+			[ 'plan_post', 'plan_update', 'submit_post_content', 'get_post_content' ]
+		);
+	}
+
+	/**
+	 * One response asking for several tools at once.
+	 *
+	 * @param array<int, array{0: string, 1?: array<string, mixed>}> $calls Tool name and arguments per call.
+	 */
+	private function tool_calls( array $calls ): CompletionResponse {
+		$blocks = [];
+		foreach ( $calls as $i => $call ) {
+			$blocks[] = [ 'type' => 'tool_use', 'id' => 'tu_' . $i, 'name' => $call[0], 'input' => $call[1] ?? [] ];
+		}
+		return new CompletionResponse(
+			content:           '',
+			model:             'claude-3-5-sonnet',
+			prompt_tokens:     1,
+			completion_tokens: 1,
+			raw:               [ 'content' => $blocks ],
+			tool_call:         [ 'id' => 'tu_0', 'name' => $calls[0][0], 'arguments' => $calls[0][1] ?? [] ],
+		);
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_a_refused_plan_can_be_corrected_once(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'error' => 'A title is required.' ],
+			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
+		);
+		global $wpdb;
+		$logged = [];
+		$wpdb   = WpdbStubFactory::recording_credits( $logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[ $this->tool_call( 'plan_post', [], 3 ), $this->tool_call( 'plan_post', [], 4 ) ],
+			$this->chat_tools()
+		);
+
+		$this->assertCount( 2, $out['requests'] );
+		$this->assertSame( $this->chat_tools(), $out['requests'][1]->tools, 'The plan tools are still offered for the correction.' );
+		$this->assertSame( 'p1', $out['response']->data['pending_plan']['id'] );
+		$this->assertSame( 7, $out['response']->data['credits'] );
+		$this->assertSame( [ 7 ], $logged );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_after_two_refused_rounds_no_plan_tool_is_offered(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'error' => 'Insufficient permissions.' ] );
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[
+				// Two refusals in one response are one round, so one correction is still left.
+				$this->tool_calls( [ [ 'plan_post' ], [ 'plan_update' ] ] ),
+				$this->tool_call( 'plan_post' ),
+				$this->text( 'You cannot edit that post.' ),
+			],
+			$this->chat_tools()
+		);
+
+		$this->assertCount( 3, $out['requests'] );
+		$this->assertSame( $this->chat_tools(), $out['requests'][1]->tools );
+		$this->assertSame( [ [ 'name' => 'get_post_content' ] ], $out['requests'][2]->tools );
+		$this->assertSame( 'You cannot edit that post.', $out['response']->data['content'] );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_only_the_first_refusal_tells_the_model_to_try_again(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'error' => 'A title is required.' ] );
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[ $this->tool_call( 'plan_post' ), $this->tool_call( 'plan_post' ), $this->text( 'Sorry.' ) ],
+			$this->chat_tools()
+		);
+
+		$this->assertSame( 1, substr_count( (string) json_encode( $out['requests'][1]->messages ), self::PLAN_HINT ) );
+		$this->assertSame( 1, substr_count( (string) json_encode( $out['requests'][2]->messages ), self::PLAN_HINT ) );
+		$this->assertSame( 2, substr_count( (string) json_encode( $out['requests'][2]->messages ), 'A title is required.' ) );
+	}
+
+	// ── A failure after part of the turn ──────────────────────────────────────
+
+	/** @return array<string, array{0: ProviderException}> */
+	public static function provider_failures(): array {
+		return [
+			'timeout'                  => [ new ProviderException( 'Timed out', 'claude' ) ],
+			'forbidden'                => [ new ProviderException( 'Forbidden', 'claude', 403 ) ],
+			'429 with another code'    => [ new ProviderException( 'Slow down', 'claude', 429, [], null, 'throttled' ) ],
+			'service unavailable, 503' => [ new ProviderException( 'Unavailable', 'claude', 503 ) ],
+		];
+	}
+
+	/**
+	 * A change that was saved is never thrown away with the question: that would invite a paid repeat.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider provider_failures
+	 */
+	public function test_a_failure_after_a_saved_change_finishes_with_what_was_done( ProviderException $failure ): void {
+		$this->stub_saved_post( 'Launch' );
+		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn( [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ] );
+		global $wpdb;
+		$logged = [];
+		$wpdb   = WpdbStubFactory::recording_credits( $logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$saved  = [];
+		$store = $this->recording_store( $saved );
+		$store->expects( $this->never() )->method( 'delete_message' );
+		// The last entry would be returned by a further call, which must not be made.
+		$provider = $this->provider( [ $this->tool_call( 'generate_seo_meta', [ 'post_id' => 7 ], 3 ), $failure, $this->text( 'Never sent' ) ] );
+
+		$response = $this->send( $this->controller( $store, $provider ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'on_done', $response->data, 'interrupted' ], end( $this->observer->events ) );
+		$this->assertStringContainsString( 'I saved the SEO details for “Launch”, but the AI service stopped', $response->data['content'] );
+		$this->assertSame( $response->data['content'], $saved[1][2] );
+		$this->assertSame( [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ], $saved[1][5]['post_actions'] );
+		$this->assertSame( [ 'generate_seo_meta' ], array_column( $saved[1][5]['steps'], 'tool' ) );
+		$this->assertSame( 'seo_applied', $response->data['post_actions'][0]['action'] );
+		$this->assertSame( 3, $saved[1][6]['credits_charged'] );
+		$this->assertSame( [ 3 ], $logged );
+	}
+
+	/** Nothing on the site to protect, so the error and Retry stay as they are. */
+	public function test_a_failure_after_only_a_read_still_reports_the_error(): void {
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Site' ] );
+		$store = $this->store();
+		$store->expects( $this->once() )->method( 'delete_message' )->with( 10, 1 );
+		$provider = $this->provider( [ $this->tool_call( 'get_site_info' ), new ProviderException( 'Unavailable', 'claude', 503 ) ] );
+
+		$response = $this->send( $this->controller( $store, $provider ) );
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertSame( 'on_error', end( $this->observer->events )[0] );
+	}
+
+	/** Stubs what reading a saved post's title and editor link needs. */
+	private function stub_saved_post( string $title ): void {
+		$post              = new \WP_Post();
+		$post->post_type   = 'post';
+		$post->post_status = 'publish';
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_strip_all_tags' )->returnArg();
+		Functions\when( 'get_the_title' )->justReturn( $title );
+		Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/edit' );
+		Functions\when( 'wp_get_list_item_separator' )->justReturn( ', ' );
 	}
 }

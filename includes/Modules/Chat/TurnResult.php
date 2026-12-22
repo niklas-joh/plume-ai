@@ -33,6 +33,13 @@ final class TurnResult {
 	public const STOPPED = 'stopped';
 
 	/**
+	 * The AI service failed after the turn had already saved a change.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const INTERRUPTED = 'interrupted';
+
+	/**
 	 * Carry the outcome of the provider loop.
 	 *
 	 * @since 2.4.0

@@ -6,7 +6,7 @@
  * order, when a tool call is answered. These tests run a real two call tool loop on that model
  * and send the first reply back through the plugin's own code (`append_tool_exchange()`), then
  * prove what the documentation leaves open: that the replay is accepted, that it is still
- * accepted when the tool list changes between the calls (what `strip_single_use_tools()` does),
+ * accepted when the tool list changes between the calls (what `offered_tools()` does),
  * and what the API does when the blocks are left out.
  *
  * This proves the API contract on the own key shape (the API's own content blocks). The managed
@@ -245,7 +245,7 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	/**
 	 * The replay is still accepted when the tool list changes between the two calls.
 	 *
-	 * `strip_single_use_tools()` and `restrict_tools_to()` change the list the loop sends, so
+	 * `offered_tools()` changes the list the loop sends, so
 	 * this has to hold before chat can move to a model that expects its thinking blocks back.
 	 *
 	 * @dataProvider settings

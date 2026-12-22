@@ -327,7 +327,7 @@ counts. In the limits below, an IPv4 client counts by its address and an IPv6 cl
   `REGISTRATION_CHALLENGE_SECRET`, or one shorter than 32 characters, makes both endpoints answer
   503 and log `registration_secret_missing` (never the value). Chat and other authenticated
   requests do not use the secret.
-- **Site URLs.** Malformed input (not http or https, userinfo, a query or a fragment) gets
+- **Site URLs.** Malformed input (not http or https, userinfo, a query, a fragment or a control character) gets
   **400** `Invalid site_url`. A well-formed URL whose host can never be reached from the edge
   (an IP address, `localhost` or `*.localhost`, `*.local`, `*.internal`, or a non-default port)
   gets **403** `{ "error": "Site verification failed", "reason": "network_error" }` without a
@@ -366,6 +366,7 @@ counts. Nothing else depends on it.
 | `GET /activation-challenge` | 0 reads, 0 writes |
 | `POST /register`: invalid input, bad or expired challenge, private host, missing secret, or IP/ASN limiter | 0 reads, 0 writes |
 | `POST /register`: blocked site, or verification failed | 1 read, 0 writes |
+| `POST /register`: registered over `https`, callback answered over `http` (403) | 3 to 7 reads, 0 writes |
 | `POST /register`: already registered | 3 reads (up to 7 when stored under another form of the address), 0 writes |
 | `POST /register`: new site refused by the new-site limiter or quota (429/503) | 5 or 6 reads, 0 writes |
 | `POST /register`: new site | 5 or 6 reads, 2 writes (plus one Durable Object request, not KV) |

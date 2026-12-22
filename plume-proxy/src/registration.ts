@@ -19,7 +19,7 @@ import {
 	toHex,
 	verifyChallenge,
 } from './challenge';
-import { canonicalSiteUrl, siteUrlCandidates } from './siteAddress';
+import { comparableSite } from './freemius/link';
 import {
 	NEW_SITES_PER_IP_HOUR,
 	dailyNewSiteLimit,
@@ -48,6 +48,66 @@ const REDIRECT_STATUSES = new Set( [ 301, 302, 307, 308 ] );
 const LOCAL_WORKER_HOSTS = new Set( [ 'localhost', '127.0.0.1', '[::1]' ] );
 
 let privateHostsFlagIgnoredLogged = false;
+
+/** Percent-encoded characters that mean the same written plainly (RFC 3986). */
+const UNRESERVED = /^[A-Za-z0-9._~-]$/;
+
+/**
+ * The canonical address of a site: `comparableSite()` (no scheme, lower-case
+ * host, no `www.`, no trailing dot or slash), then in the path plain spellings
+ * for unreserved percent-encoding, single slashes and no `/index.php` ending.
+ * Path letter case is kept: a server may treat two spellings as two sites, and
+ * merging them would hand one site's token to the other.
+ *
+ * @since NEXT_VERSION
+ * @param {string} url A parseable http(s) site URL.
+ * @return {string} The address as an https URL.
+ */
+export function canonicalSiteUrl( url: string ): string {
+	let address = comparableSite( url ) ?? url;
+	// `comparableSite()` drops one `www.`. Put it back for `www.www.`, which is
+	// not the same site as `www.`.
+	if ( address.startsWith( 'www.' ) ) {
+		address = `www.${ address }`;
+	}
+	const slash = address.indexOf( '/' );
+	if ( slash === -1 ) {
+		return `https://${ address }`;
+	}
+	const path = address
+		.slice( slash )
+		.replace( /%([0-9a-f]{2})/gi, ( match, hex: string ) => {
+			const char = String.fromCharCode( parseInt( hex, 16 ) );
+			return UNRESERVED.test( char ) ? char : match.toUpperCase();
+		} )
+		.replace( /\/{2,}/g, '/' )
+		.replace( /\/+$/, '' )
+		.replace( /(\/index\.php)+$/i, '' );
+	return `https://${ address.slice( 0, slash ) }${ path }`;
+}
+
+/**
+ * The addresses an existing registration may be stored under, in the order to
+ * try them: as sent (so a site that matches today gets the same record), then
+ * canonical, then the other forms older registrations used.
+ *
+ * @since NEXT_VERSION
+ * @param {string} url A parseable http(s) site URL.
+ * @return {string[]} Distinct addresses.
+ */
+export function siteUrlCandidates( url: string ): string[] {
+	const canonical = canonicalSiteUrl( url );
+	const address = canonical.slice( 'https://'.length );
+	return [
+		...new Set( [
+			url,
+			canonical,
+			`https://www.${ address }`,
+			`http://${ address }`,
+			`http://www.${ address }`,
+		] ),
+	];
+}
 
 /**
  * The client IP Cloudflare reports, or 'unknown' for header-less local callers.
@@ -315,9 +375,10 @@ export async function handleRegistration(
 		);
 	}
 
-	// Verify the site is live by calling back to its WP REST endpoint.
+	// Verify the site is live by calling back to its WP REST endpoint. Built from
+	// the parsed address, so the callback and the lookup key come from one parse.
 	const verifyUrl =
-		siteUrl.replace( /\/$/, '' ) +
+		new URL( siteUrl ).href.replace( /\/$/, '' ) +
 		'/wp-json/plume/v1/activation-verify' +
 		'?challenge=' +
 		encodeURIComponent( challengeToken );
@@ -713,8 +774,8 @@ async function sha256( input: string ): Promise< string > {
 /**
  * How a submitted site URL is treated.
  *
- * - `invalid`: malformed input (unparseable, not http(s), userinfo, a query or
- *   a fragment). Answered with 400.
+ * - `invalid`: malformed input (unparseable, not http(s), userinfo, a query, a
+ *   fragment or a control character). Answered with 400.
  * - `private_host`: well formed, but the edge can never reach it (an IP
  *   literal, localhost, `.local`, `.internal` or a non-default port).
  *   Answered as a `network_error` verification failure.
@@ -730,7 +791,9 @@ type SiteUrlCheck = 'ok' | 'invalid' | 'private_host';
  * @return {SiteUrlCheck} The classification.
  */
 function checkSiteUrl( url: string, allowPrivate: boolean ): SiteUrlCheck {
-	if ( url === '' || /[?#]/.test( url ) ) {
+	// The URL parser silently drops some control characters, so refuse them all.
+	// eslint-disable-next-line no-control-regex
+	if ( url === '' || /[?#\u0000-\u001f\u007f]/.test( url ) ) {
 		return 'invalid';
 	}
 	let parsed: URL;

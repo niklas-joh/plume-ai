@@ -1,8 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { handleRegistration } from '../src/registration';
-import { canonicalSiteUrl, siteUrlCandidates } from '../src/siteAddress';
+import {
+	handleRegistration,
+	canonicalSiteUrl,
+	siteUrlCandidates,
+} from '../src/registration';
 import type { Env, SiteRecord } from '../src/types';
 import { makeEnv } from './helpers/kv-mock';
 import {
@@ -81,6 +84,12 @@ describe( 'canonicalSiteUrl', () => {
 		expect( canonicalSiteUrl( 'https://example.com/Blog' ) ).toBe( 'https://example.com/Blog' );
 		expect( canonicalSiteUrl( 'https://example.com/a%2fb' ) ).toBe( 'https://example.com/a%2Fb' );
 		expect( canonicalSiteUrl( 'https://blog.example.com' ) ).toBe( 'https://blog.example.com' );
+	} );
+
+	it( 'drops only one www.', () => {
+		expect( canonicalSiteUrl( 'https://www.www.example.com' ) ).toBe(
+			'https://www.www.example.com'
+		);
 	} );
 
 	it( 'tries the address as sent first, without repeats', () => {
@@ -190,5 +199,28 @@ describe( 'a registration made over https', () => {
 		expect( res.status ).toBe( 200 );
 		expect( ( await body( res ) ).token ).toBe( 'old-token' );
 		expect( fetchMock ).toHaveBeenCalledTimes( 2 );
+	} );
+} );
+
+describe( 'the callback and the lookup key read the address alike', () => {
+	it.each( [ 'https://example.com/a\u0001', 'https://example.com/\u0000', 'https://exam\tple.com' ] )(
+		'refuses control characters in %j with no callback and no write',
+		async ( url ) => {
+			const fetchMock = stubVerifyFetch();
+			const env = makeEnv();
+			const put = vi.spyOn( env.USAGE_KV, 'put' );
+			const res = await register( env, url );
+			expect( res.status ).toBe( 400 );
+			expect( fetchMock ).not.toHaveBeenCalled();
+			expect( put ).not.toHaveBeenCalled();
+		}
+	);
+
+	it( 'calls back at the parsed address', async () => {
+		const fetchMock = stubVerifyFetch();
+		await register( makeEnv(), 'https://EXAMPLE.com/blog/../shop/' );
+		expect( String( fetchMock.mock.calls[ 0 ][ 0 ] ) ).toMatch(
+			/^https:\/\/example\.com\/shop\/wp-json\/plume\/v1\/activation-verify\?/
+		);
 	} );
 } );

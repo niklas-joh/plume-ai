@@ -133,6 +133,21 @@ final class PostBlocks {
 			}
 		}
 
+		// A marker that was not read would be stored as words while the blocks it stands for are lost.
+		$keeps   = (bool) array_filter( $items, static fn( array $item ): bool => isset( $item['from'] ) );
+		$literal = false !== stripos( $post_content, '[[keep' );
+		foreach ( $items as $item ) {
+			if ( ! isset( $item['text'] ) ) {
+				continue;
+			}
+			if ( ! $literal && false !== stripos( $item['text'], '[[keep' ) ) {
+				return [ 'error' => \__( 'A keep line was not understood. Write each one alone on its own line, such as [[keep 3]] or [[keep 3-7]].', 'plume' ) ];
+			}
+			if ( $keeps && ! $this->is_balanced( $item['text'] ) ) {
+				return [ 'error' => \__( 'Keep lines go between blocks, not inside one. Keep the whole block, or write it out in full.', 'plume' ) ];
+			}
+		}
+
 		if ( [ [ 'text' => $answer ] ] === $items && ! \has_blocks( $answer ) ) {
 			return [ 'content' => \wp_kses_post( $answer ) ];
 		}
@@ -165,6 +180,19 @@ final class PostBlocks {
 		}
 
 		return [ 'content' => implode( "\n\n", array_filter( $parts, static fn( string $part ): bool => '' !== $part ) ) ];
+	}
+
+	/**
+	 * Whether text closes every block it opens. A void block needs no closer.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Text between keep lines.
+	 * @return bool
+	 */
+	private function is_balanced( string $text ): bool {
+		$openers = preg_match_all( '#<!--\s+wp:[a-z][a-z0-9_/-]*\s+(?:\{(?:(?!-->).)*\}\s+)?-->#s', $text );
+		$closers = preg_match_all( '#<!--\s+/wp:[a-z][a-z0-9_/-]*\s+-->#', $text );
+		return $openers === $closers;
 	}
 
 	/**

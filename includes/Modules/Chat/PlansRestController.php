@@ -292,7 +292,11 @@ class PlansRestController {
 		if ( isset( $preview['seen_state'] ) ) {
 			$plan['seen_state'] = $preview['seen_state'];
 			unset( $preview['seen_state'] );
-			\set_transient( ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) ), $plan, HOUR_IN_SECONDS );
+			$key = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			// A plan cancelled while the preview was being worked out stays cancelled.
+			if ( false !== \get_transient( $key ) ) {
+				\set_transient( $key, $plan, HOUR_IN_SECONDS );
+			}
 		}
 
 		return new \WP_REST_Response( $preview, 200 );

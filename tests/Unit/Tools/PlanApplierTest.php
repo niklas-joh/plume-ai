@@ -134,6 +134,7 @@ class PlanApplierTest extends TestCase {
 		Functions\when( 'get_post' )->justReturn( $post );
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'get_post_status_object' )->justReturn( (object) [ 'label' => 'Draft' ] );
 		$writer = $this->make_writer();
 		$writer->expects( $this->never() )->method( 'update' );
 		$applier = new PlanApplier( $writer );
@@ -144,5 +145,6 @@ class PlanApplierTest extends TestCase {
 		$result             = $applier->apply( $plan, 1 );
 
 		$this->assertSame( PlanApplier::CODE_STATE_CHANGED, $result['code'] );
+		$this->assertStringContainsString( '"Draft"', $result['error'] );
 	}
 }

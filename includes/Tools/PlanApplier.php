@@ -278,7 +278,11 @@ final class PlanApplier {
 		$meta = $this->post_writer->resolve_meta( $this->plan_to_tool_args( $plan ), $post->post_type );
 		if ( self::fingerprint( (int) $post->ID, (string) $post->post_status, array_keys( $meta['write'] ) ) !== (string) $plan['seen_state'] ) {
 			return [
-				'error' => \__( 'The status or details of this post changed while you were reviewing it. Check the review again, then approve.', 'plume' ),
+				'error' => \sprintf(
+					/* translators: %s: the post's current status, such as Published. */
+					\__( 'The status or details of this post changed while you were reviewing it. Its status is now "%s". Check the review again, then approve.', 'plume' ),
+					\get_post_status_object( $post->post_status )->label ?? $post->post_status
+				),
 				'code'  => self::CODE_STATE_CHANGED,
 			];
 		}

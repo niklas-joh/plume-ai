@@ -112,7 +112,7 @@ final class PostSaver {
 		// gains its first one would lose its paragraphs on the site.
 		if ( $classic && ! \has_blocks( $current ) && \has_blocks( implode( '', $parts ) ) ) {
 			foreach ( $classic as $index ) {
-				$parts[ $index ] = \wpautop( $parts[ $index ] );
+				$parts[ $index ] = \shortcode_unautop( \wpautop( $parts[ $index ] ) );
 			}
 		}
 

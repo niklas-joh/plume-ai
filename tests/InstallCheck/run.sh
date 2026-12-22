@@ -331,7 +331,6 @@ cp "${free[0]}" "${SHARED}/candidate-plume.zip"
 cp "${pro[0]}" "${SHARED}/candidate-plume-pro.zip"
 cp "${ROOT}/tests/InstallCheck/probe.php" "${ROOT}/tests/InstallCheck/intentional-changes.php" "$SHARED"
 
-die "deliberate failure for the report only proof"
 get_previous
 start_site
 

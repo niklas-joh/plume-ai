@@ -350,10 +350,13 @@ export async function handleRegistration(
 		const { token, record } = existing;
 		// A token registered over https is never handed to a plain http proof.
 		// No `reason`, so the plugin treats it as transient and retries.
-		if (
-			new URL( record.site_url ).protocol === 'https:' &&
-			! verification.overHttps
-		) {
+		let storedProtocol = '';
+		try {
+			storedProtocol = new URL( record.site_url ).protocol;
+		} catch {
+			// Malformed stored URL — skip the https guard.
+		}
+		if ( storedProtocol === 'https:' && ! verification.overHttps ) {
 			track( {
 				outcome: 'verify_failed',
 				status: 403,

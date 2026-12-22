@@ -56,6 +56,9 @@
     "semantic-release": "^25.0.5"
   },
   "overrides": {
+    "@semantic-release/npm": {
+      "npm": "^12.2.3"
+    },
     "css-what": "^8.1.0",
     "katex": "^0.19.1",
     "smol-toml": "^1.9.1",

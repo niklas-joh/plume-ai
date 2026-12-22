@@ -56,7 +56,7 @@ export interface Env {
 	 */
 	REGISTRATION_ASN_LIMITER?: RateLimit;
 	/**
-	 * Burst limiter for new sites, keyed on the client IP (IPv6: its /64), checked
+	 * Burst limiter for new sites, keyed on the client IP (IPv6: its /48), checked
 	 * only after a new site has verified. Optional: absent or failing means allow.
 	 *
 	 * @since NEXT_VERSION

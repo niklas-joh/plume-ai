@@ -85,6 +85,9 @@ final class MetaAccess {
 	 *
 	 * The default for a protected key is `__return_false` added with priority 10 and six
 	 * arguments. A refusal added any other way is a rule of its own and is honoured.
+	 * `register_meta()` stores an explicit `__return_false` exactly as it stores the
+	 * default, so the two cannot be told apart. A site that means to refuse everyone
+	 * registers a callback of its own.
 	 * The general filter counts even when the post type's one is applied, so a rule for
 	 * every post type is not set aside by a type registered without one.
 	 *

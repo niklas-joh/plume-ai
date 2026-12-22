@@ -75,6 +75,7 @@ const NOT_RETRYABLE_CODES = new Set( [
 	'rate_limit_exceeded',
 	'provider_key_missing',
 	'region_unsupported',
+	'post_type_not_allowed',
 ] );
 
 // After a lost connection the run keeps going on the server (it is never
@@ -127,7 +128,11 @@ function Chat() {
 		isPaid = false,
 		settingsUrl = '',
 		voice,
+		canDraftPosts,
+		draftCredits,
 	} = window.plumeData ?? {};
+	// Tested for truth: wp_localize_script sends true as '1' and false as ''.
+	const canDraft = Boolean( canDraftPosts );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ historyOpen, setHistoryOpen ] = useState( false );
 	const historyButtonRef = useRef( null );
@@ -148,12 +153,14 @@ function Chat() {
 		} )
 	);
 	const starters = useMemo(
-		() => buildStarters( gapsData, { seoEnabled } ),
-		[ gapsData, seoEnabled ]
+		() => buildStarters( gapsData, { seoEnabled, canDraft } ),
+		[ gapsData, seoEnabled, canDraft ]
 	);
 	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
 	// Words a starter put in the box, and the ones waiting for a post first.
 	const [ fill, setFill ] = useState( null );
+	// The `starter` the next message is sent with, or null for ordinary chat.
+	const [ starter, setStarter ] = useState( null );
 	const [ pendingFill, setPendingFill ] = useState( null );
 	const fillCountRef = useRef( 0 );
 	const [ forcePickerOpen, setForcePickerOpen ] = useState( false );
@@ -226,6 +233,7 @@ function Chat() {
 		setFill( null );
 		setPendingFill( null );
 		setForcePickerOpen( false );
+		setStarter( null );
 	}
 
 	function selectConversation( convId ) {
@@ -422,6 +430,7 @@ function Chat() {
 	 * @param {string}  content       Message text.
 	 * @param {?number} contextPostId Post ID for context, if any.
 	 * @param {boolean} stream        Whether to ask for a streamed reply.
+	 * @param {?string} draft         The `starter` the message was sent with.
 	 * @param {number}  attempt       Internal retry counter; callers should omit this.
 	 * @return {Promise<Object>} `{ status: 'done', body }`, or for a stream also
 	 *                           `{ status: 'lost', userMessageId }` or `{ status: 'aborted' }`.
@@ -431,6 +440,7 @@ function Chat() {
 		content,
 		contextPostId,
 		stream,
+		draft,
 		attempt = 0
 	) {
 		const path = `/plume/v1/conversations/${ convId }/messages`;
@@ -440,6 +450,7 @@ function Chat() {
 			model,
 			context_post_id: contextPostId ?? attachedPost?.id ?? 0,
 			surface: SURFACE_ADMIN_CHAT,
+			...( draft && { starter: draft } ),
 		};
 		try {
 			if ( stream ) {
@@ -457,6 +468,7 @@ function Chat() {
 					content,
 					contextPostId,
 					stream,
+					draft,
 					attempt + 1
 				);
 			}
@@ -470,7 +482,7 @@ function Chat() {
 	 * The server removes the stored question when a turn fails, so the failed
 	 * pair is taken off the screen and the message is simply sent again.
 	 *
-	 * @param {Object} failed Error message carrying `retry: { content, contextPostId }`.
+	 * @param {Object} failed Error message carrying `retry: { content, contextPostId, starter }`.
 	 */
 	function retryMessage( failed ) {
 		setMessages( ( prev ) => {
@@ -481,10 +493,14 @@ function Chat() {
 			const start = prev[ at - 1 ]?.role === 'user' ? at - 1 : at;
 			return [ ...prev.slice( 0, start ), ...prev.slice( at + 1 ) ];
 		} );
-		sendMessage( failed.retry.content, failed.retry.contextPostId );
+		sendMessage(
+			failed.retry.content,
+			failed.retry.contextPostId,
+			failed.retry.starter
+		);
 	}
 
-	async function sendMessage( content, contextPostId = null ) {
+	async function sendMessage( content, contextPostId = null, draft = null ) {
 		if ( runningRef.current ) {
 			return;
 		}
@@ -549,7 +565,8 @@ function Chat() {
 				convId,
 				content,
 				resolvedContextPostId,
-				stream
+				stream,
+				draft
 			);
 			if ( outcome.status === 'lost' ) {
 				if ( isOpen() ) {
@@ -596,7 +613,11 @@ function Chat() {
 				outOfCredits: isOutOfCreditsError( err ),
 				retry: NOT_RETRYABLE_CODES.has( err?.code )
 					? null
-					: { content, contextPostId: resolvedContextPostId },
+					: {
+							content,
+							contextPostId: resolvedContextPostId,
+							starter: draft,
+						},
 			} );
 			// Kept whether or not the chat is on screen, for when it is opened.
 			failedSendsRef.current.set( convId, [ asked, error ] );
@@ -794,6 +815,8 @@ function Chat() {
 
 	function handleAttach( post ) {
 		setAttachedPost( post );
+		// A new post has no source post.
+		setStarter( null );
 		setForcePickerOpen( false );
 		if ( pendingFill ) {
 			fillBox( pendingFill );
@@ -804,6 +827,10 @@ function Chat() {
 	// A starter fills the box and never sends. One that is about a post asks
 	// for the post first.
 	function chooseStarter( row ) {
+		setStarter( row.starter ?? null );
+		if ( row.starter ) {
+			setAttachedPost( null );
+		}
 		if ( row.post ) {
 			setAttachedPost( row.post );
 		} else if ( row.needsPost && ! attachedPost ) {
@@ -820,7 +847,12 @@ function Chat() {
 	}
 
 	const composerProps = {
-		onSend: sendMessage,
+		// The pill's starter goes with what is typed, never with a resend.
+		onSend: ( text ) => sendMessage( text, null, starter ),
+		draftsPost: Boolean( starter ),
+		onRemoveDraft: () => setStarter( null ),
+		// Only Plume credits have a price to state.
+		draftCredits: connection.usesPlume ? Number( draftCredits ) : null,
 		isLoading,
 		disabled: cannotSend,
 		attachedPost,

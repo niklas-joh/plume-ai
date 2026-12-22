@@ -93,7 +93,7 @@ final class StarterRunner {
 		$reply = null === $plan
 			? $response->content
 			/* translators: %s: title of the drafted post. */
-			: sprintf( __( 'I have drafted “%s”. Review it, then save it as a draft.', 'plume' ), $plan['title'] );
+			: sprintf( __( 'I have drafted “%s”. Review it, then choose Create post to save it.', 'plume' ), $plan['title'] );
 		if ( $cut ) {
 			$reply .= "\n\n" . __( 'Your notes were long, so I used the first part.', 'plume' );
 		}

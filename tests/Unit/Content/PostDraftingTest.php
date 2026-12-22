@@ -74,6 +74,14 @@ class PostDraftingTest extends TestCase {
 		$this->assertSame( "## Cover it\n\nText.", $read['body'] );
 	}
 
+	public function test_a_later_hash_line_is_not_the_title_so_the_text_above_it_is_kept(): void {
+		$read = PostDrafting::read( "Frost in the garden\n\nCover the beds.\n\n# Tools\n\nA fleece." );
+
+		$this->assertSame( 'Frost in the garden', $read['title'] );
+		$this->assertStringContainsString( 'Cover the beds.', $read['body'] );
+		$this->assertStringContainsString( 'A fleece.', $read['body'] );
+	}
+
 	public function test_without_a_hash_line_the_prose_split_reads_the_title(): void {
 		$read = PostDrafting::read( "## Frost in the garden\n\nCover it." );
 

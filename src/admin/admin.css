@@ -363,6 +363,24 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--color-text-primary);
 }
 
+.plume-composer__starter-pill {
+	padding-block: 0;
+	padding-inline-end: 0;
+}
+
+.plume-composer__starter-dismiss {
+	justify-content: center;
+	width: var(--plume-tap-target);
+	height: var(--plume-tap-target);
+}
+
+.plume-composer__price {
+	margin: 0;
+	padding-block-start: var(--space-2);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
 /* ── Context picker ── */
 .plume-context-picker {
 	position: absolute;

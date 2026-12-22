@@ -232,7 +232,7 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertSame( 'pending_approval', $plan['status'] );
 		$this->assertSame( 'Frost in the garden', $plan['title'] );
 		$this->assertStringContainsString( 'Cover the beds', $plan['content'] );
-		$this->assertSame( 'I have drafted “Frost in the garden”. Review it, then save it as a draft.', $response->data['content'] );
+		$this->assertSame( 'I have drafted “Frost in the garden”. Review it, then choose Create post to save it.', $response->data['content'] );
 		$this->assertSame( [ 'plan_post' ], $response->data['tools_called'] );
 		$this->assertSame( 'plan_post', $response->data['steps'][0]['tool'] );
 		$this->assertContains( 'abcdef12', $this->transients, 'A reload finds the waiting plan.' );

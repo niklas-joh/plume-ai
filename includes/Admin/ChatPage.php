@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
 use Plume\Providers\ManagedCatalogue;
@@ -56,7 +57,7 @@ class ChatPage {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
-	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice`, `links` and `credits`.
+	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -123,6 +124,8 @@ class ChatPage {
 				'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
+				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+				'draftCredits'    => UsageTracker::POST_DRAFT_CREDITS,
 			]
 		);
 

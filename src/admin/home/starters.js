@@ -11,13 +11,18 @@ import { Pencil, TrendingUp, Search } from 'lucide-react';
  * @param {?Object} gapsData             useContentGaps() `data`, or null while unknown.
  * @param {Object}  [options]
  * @param {boolean} [options.seoEnabled] Whether SEO details are available on this site.
+ * @param {boolean} [options.canDraft]   Whether the person may have a post drafted. Without it the
+ *                                       rows that write a whole post are left out.
  * @return {Array<{id: string, label: string, icon: Function, rows: Array<Object>}>} Lists in display order.
  *
  * @example
  * const [ write ] = buildStarters( null );
  * write.rows[ 0 ].label; // 'Write a post about a topic'
  */
-export function buildStarters( gapsData, { seoEnabled = false } = {} ) {
+export function buildStarters(
+	gapsData,
+	{ seoEnabled = false, canDraft = true } = {}
+) {
 	const gap = gapsData?.gaps?.seo_fields;
 	const first =
 		seoEnabled && gap?.count > 0 && gap.firstPost?.title
@@ -60,6 +65,7 @@ export function buildStarters( gapsData, { seoEnabled = false } = {} ) {
 					label: __( 'Write a post about a topic', 'plume' ),
 					// The space is where the person types on.
 					text: `${ __( 'Write a post about', 'plume' ) } `,
+					starter: 'write_post',
 				},
 				{
 					id: 'outline',
@@ -70,8 +76,9 @@ export function buildStarters( gapsData, { seoEnabled = false } = {} ) {
 					id: 'notes',
 					label: __( 'Turn my notes into a post', 'plume' ),
 					text: `${ __( 'Turn these notes into a post:', 'plume' ) }\n`,
+					starter: 'write_post',
 				},
-			],
+			].filter( ( row ) => canDraft || ! row.starter ),
 		},
 		{
 			id: 'improve',

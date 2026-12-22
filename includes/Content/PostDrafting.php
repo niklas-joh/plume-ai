@@ -176,7 +176,9 @@ final class PostDrafting {
 	 * @return array{title: string, body: string}
 	 */
 	public static function read( string $markdown ): array {
-		if ( 1 === preg_match( '/^#[ \t]+(.+)$/m', $markdown, $found, PREG_OFFSET_CAPTURE ) ) {
+		// Only a lead-in line may come before the title. A later "# " belongs to the post, and the text above it must not be lost.
+		if ( 1 === preg_match( '/^#[ \t]+(.+)$/m', $markdown, $found, PREG_OFFSET_CAPTURE )
+			&& ! str_contains( trim( substr( $markdown, 0, $found[0][1] ) ), "\n" ) ) {
 			$title = trim( str_replace( '**', '', $found[1][0] ), "# \t\r" );
 			if ( '' !== $title ) {
 				return [

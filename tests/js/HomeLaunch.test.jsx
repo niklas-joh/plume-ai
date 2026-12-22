@@ -255,7 +255,6 @@ describe( 'the chat home', () => {
 		window.plumeData.links = {
 			calendar: '/calendar',
 			activity: '/activity',
-			generator: '',
 			waiting: 3,
 		};
 		await mount();

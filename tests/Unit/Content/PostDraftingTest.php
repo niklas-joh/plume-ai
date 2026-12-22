@@ -48,6 +48,13 @@ class PostDraftingTest extends TestCase {
 		return PostDrafting::starter_prompt( '' )['prompt'];
 	}
 
+	public function test_a_prompt_from_a_title_leaves_out_empty_keywords_and_defaults_to_medium(): void {
+		$prompt = PostDrafting::build_prompt( 'Winter', '', 'warm', 'unknown' );
+
+		$this->assertStringNotContainsString( 'Keywords to include', $prompt );
+		$this->assertStringContainsString( "approximately 600\u{2013}900 words", $prompt );
+	}
+
 	public function test_the_brief_goes_last_after_the_instructions(): void {
 		$prompt = PostDrafting::starter_prompt( "  Write a post about frost\n" )['prompt'];
 

@@ -43,7 +43,7 @@ describe( 'FeaturesTab', () => {
 			container.querySelector( '.plume-feature-card--locked' )
 		).toBeNull();
 		expect( container.querySelectorAll( '.plume-feature-card' ).length ).toBe(
-			7
+			6
 		);
 	} );
 

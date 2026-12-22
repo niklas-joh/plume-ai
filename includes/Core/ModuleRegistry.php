@@ -38,7 +38,6 @@ class ModuleRegistry {
 		'summaries'    => true,
 		'seo'          => true,
 		'images'       => true,
-		'generator'    => true,
 		'usage'        => true,
 	];
 

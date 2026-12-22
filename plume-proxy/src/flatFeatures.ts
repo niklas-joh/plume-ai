@@ -23,7 +23,7 @@ export type FlatFeature = Exclude< ProxyRequest[ 'feature' ], 'chat' >;
  * Per feature limits. Text is measured in UTF-8 bytes after the JSON is decoded,
  * so how the sender escaped it makes no difference. `maxTokens` follows the
  * plugin: `SeoModule` asks for 512, `ImagesModule` for 400 and
- * `GeneratorModule::MAX_OUTPUT_TOKENS` is 4096.
+ * `PostDrafting::MAX_OUTPUT_TOKENS` is 4096.
  *
  * @since NEXT_VERSION
  */

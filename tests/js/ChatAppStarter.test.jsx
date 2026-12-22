@@ -6,6 +6,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import { frame, sseResponse } from './helpers/sseResponse';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
 
@@ -139,6 +140,54 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( price() ).toBeNull();
 	} );
 
+	it( 'names no price when a connected provider writes the draft', async () => {
+		window.plumeData.draftCredits = '0';
+		await mount();
+		await choose( 'Write a post about a topic' );
+
+		expect( pill() ).not.toBeNull();
+		expect( price() ).toBeNull();
+	} );
+
+	it( 'still sends a draft, and nothing else, when the service cannot reach the site', async () => {
+		window.plumeData.connection = {
+			usesPlume: true,
+			problem: 'Your site cannot be reached.',
+		};
+		await mount();
+		const sendButton = () =>
+			container.querySelector( '.plume-composer__send' );
+
+		await choose( 'Draft an outline' );
+		expect( sendButton().disabled ).toBe( true );
+
+		await choose( 'Write a post about a topic' );
+		expect( sendButton().disabled ).toBe( false );
+		await send();
+		expect( posted[ 0 ].starter ).toBe( 'write_post' );
+	} );
+
+	it( 'does not report a connected provider limit as out of credits', async () => {
+		window.plumeData.credits = { left: 40, limit: 100 };
+		replies.push( () =>
+			Promise.reject( {
+				status: 429,
+				code: 'prompt_client_error',
+				message: 'The AI could not write this text.',
+			} )
+		);
+		await mount();
+		await choose( 'Write a post about a topic' );
+		await send();
+
+		expect( container.textContent ).toContain(
+			'The AI could not write this text.'
+		);
+		expect( button( 'Try again' ) ).toBeDefined();
+		expect( container.textContent ).toContain( '40' );
+		expect( container.querySelector( '.plume-out-of-credits-banner' ) ).toBeNull();
+	} );
+
 	it( 'sends an ordinary message once the pill is removed', async () => {
 		await mount();
 		await choose( 'Write a post about a topic' );
@@ -202,6 +251,119 @@ describe( 'ChatApp, the Write a post starter', () => {
 
 		expect( container.textContent ).toContain( 'Not allowed here' );
 		expect( button( 'Try again' ) ).toBeUndefined();
+	} );
+
+	describe( 'from a Calendar link', () => {
+		const DATE = '2026-12-24T09:00';
+
+		beforeEach( () => {
+			window.history.replaceState(
+				{},
+				'',
+				`/wp-admin/admin.php?page=plume&plume_starter=write_post&schedule_at=${ encodeURIComponent(
+					DATE
+				) }`
+			);
+		} );
+
+		const newPost = () =>
+			Promise.resolve( {
+				content: 'Here is a draft.',
+				pending_plan: {
+					id: 'abc12345',
+					plan_type: 'create',
+					title: 'Linen',
+					content: 'Body',
+					post_type: 'post',
+				},
+			} );
+
+		const status = () =>
+			container.querySelector( '#plume-draft-status' ).value;
+
+		it( 'chooses the starter without sending, and dates the draft it produces', async () => {
+			// A failed first try keeps the date for the second.
+			replies.push(
+				() => Promise.reject( { message: 'No luck' } ),
+				newPost
+			);
+			await mount();
+
+			expect( pill() ).not.toBeNull();
+			expect( container.querySelector( 'textarea' ).value ).not.toBe( '' );
+			expect( posted ).toHaveLength( 0 );
+
+			await send();
+			await click( button( 'Try again' ) );
+
+			expect( status() ).toBe( 'future' );
+			expect(
+				container.querySelector( '#plume-draft-schedule' ).value
+			).toBe( DATE );
+		} );
+
+		it( 'keeps the date when the reply is found again after a lost connection', async () => {
+			jest.useFakeTimers();
+			window.plumeData.streaming = {
+				enabled: true,
+				mode: 'auto',
+				probe: false,
+			};
+			replies.push( () =>
+				Promise.resolve(
+					sseResponse( [
+						frame( 'run.open', { run_id: 'r', user_message_id: 5 } ),
+					] )
+				)
+			);
+			const { pending_plan: plan } = await newPost();
+			const answer = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation( ( options ) => {
+				if ( 'POST' !== options.method && posted.length ) {
+					if ( options.path.endsWith( '/pending-plan' ) ) {
+						return Promise.resolve( { pending_plan: plan } );
+					}
+					if ( options.path.endsWith( '/messages' ) ) {
+						return Promise.resolve( [
+							{ id: 5, role: 'user', content: 'Write it' },
+							{ id: 6, role: 'assistant', content: 'Done.' },
+						] );
+					}
+				}
+				return answer( options );
+			} );
+			try {
+				await mount();
+				await send();
+				await act( async () => {
+					jest.advanceTimersByTime( 5000 );
+					await flush( 30 );
+				} );
+
+				expect( status() ).toBe( 'future' );
+			} finally {
+				jest.useRealTimers();
+			}
+		} );
+
+		it( 'gives no date to a draft asked for after the pill was removed', async () => {
+			// The new chat is on screen before a real reply arrives.
+			let answer;
+			replies.push(
+				() => new Promise( ( resolve ) => ( answer = resolve ) )
+			);
+			await mount();
+			await click(
+				container.querySelector( '[aria-label="Remove Write a post"]' )
+			);
+			await send();
+			await act( async () => {
+				answer( await newPost() );
+				await flush();
+			} );
+
+			expect( status() ).toBe( 'draft' );
+		} );
 	} );
 
 	it( 'offers no writing rows when a post may not be drafted', async () => {

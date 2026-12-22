@@ -24,7 +24,7 @@ use Plume\Providers\ProviderInterface;
  *
  * It sends the provider only what the site already shows the public: category names with
  * their post counts, and the titles of the latest published posts, plus the dates to fill
- * and the voice settings the Generator also uses. Titles are marked as data, not instructions.
+ * and the voice settings drafted posts also use. Titles are marked as data, not instructions.
  *
  * @since 2.5.0
  */

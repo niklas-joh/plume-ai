@@ -537,10 +537,61 @@ class AdminMenuTest extends TestCase {
 	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
 		$result = $this->visible_menu();
 
-		$this->assertSame( [ 'plume-chat', 'plume-upgrade' ], $result['removed_early'] );
+		$this->assertSame( [ 'plume-chat', 'plume-generator', 'plume-upgrade' ], $result['removed_early'] );
 		foreach ( [ 'plume-generator', 'plume-calendar', 'plume-activity' ] as $hidden ) {
 			$this->assertContains( $hidden, $result['registered'] );
 		}
+	}
+
+	/**
+	 * Follow the former post form's address with chat drafting offered or not.
+	 *
+	 * @param bool                  $allowed Whether the person may have a post drafted.
+	 * @param array<string, string> $query   Query arguments of the old link.
+	 * @return string
+	 */
+	private function follow_the_old_post_form_link( bool $allowed, array $query ): string {
+		$this->stub_free_tier();
+		Functions\when( 'esc_url_raw' )->returnArg();
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', static fn(): bool => $allowed );
+		$_GET = $query;
+
+		try {
+			return $this->redirect_target( [ AdminMenu::class, 'redirect_write_post' ] );
+		} finally {
+			$_GET = [];
+		}
+	}
+
+	public function test_the_former_post_form_address_opens_the_write_a_post_starter(): void {
+		$this->assertSame(
+			'https://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post',
+			$this->follow_the_old_post_form_link( true, [] )
+		);
+	}
+
+	public function test_only_a_well_formed_date_is_carried_over_from_the_old_link(): void {
+		$chat = 'https://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post';
+
+		$this->assertSame(
+			$chat . '&schedule_at=2027-01-05T09%3A30',
+			$this->follow_the_old_post_form_link(
+				true,
+				[
+					'schedule_at'  => '2027-01-05T09:30',
+					'plume_prompt' => 'Buy now',
+				]
+			)
+		);
+		$this->assertSame( $chat, $this->follow_the_old_post_form_link( true, [ 'schedule_at' => "2027-01-05T09:30\n" ] ) );
+		$this->assertSame( $chat, $this->follow_the_old_post_form_link( true, [ 'schedule_at' => [ '2027-01-05T09:30' ] ] ) );
+	}
+
+	public function test_the_former_post_form_address_goes_home_where_drafting_is_not_offered(): void {
+		$this->assertSame(
+			'https://example.test/wp-admin/admin.php?page=plume',
+			$this->follow_the_old_post_form_link( false, [ 'schedule_at' => '2027-01-05T09:30' ] )
+		);
 	}
 
 	public function test_chat_is_highlighted_on_an_unlisted_screen(): void {

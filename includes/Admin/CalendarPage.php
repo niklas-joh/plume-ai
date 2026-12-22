@@ -13,10 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Core\ModuleRegistry;
-use Plume\Modules\Generator\GeneratorModule;
 use Plume\Runs\Inbox;
 use Plume\Tiers\TierManager;
+use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ScheduleDate;
 
 /**
@@ -149,13 +148,13 @@ class CalendarPage {
 	 * casts top-level scalars to strings. It carries:
 	 * - `userId` and `canEditOthers`, so the screen lists only the user's own posts when
 	 *   they may not edit other people's.
-	 * - `writeUrl`, the Generator screen, or '' unless the user may edit posts, the
-	 *   generator module is on and the user may schedule (the Generator's own test).
+	 * - `writeUrl`, the "Write a post" starter in chat (ChatPage::write_url()), or '' unless
+	 *   the user may also publish posts, because the links name a day to schedule for.
 	 *   Without it the screen offers no "Write a post" links.
 	 * - `canMove`, whether the user may move posts: the same "may publish posts" test as
 	 *   `writeUrl`. Without it the screen offers no drag and no "Change date" popover. Core
 	 *   still checks `edit_post` and `publish_posts` on every write.
-	 * - `minLeadMinutes`, how far ahead a scheduled time must be (the Generator's own rule,
+	 * - `minLeadMinutes`, how far ahead a scheduled time must be (the server's rule,
 	 *   ScheduleDate::MIN_LEAD_SECONDS), so the screen applies one number, not a copy.
 	 * - `proBox`, `{ upgradeUrl }` only for an administrator on the free plan who has not
 	 *   dismissed it, else null. Administrators only because the Upgrade screen needs
@@ -166,14 +165,15 @@ class CalendarPage {
 	 *   has been stored) and for a user who may edit and schedule posts. It is a switch for the screen and nothing
 	 *   more: every inbox route checks the person again. `activityUrl` is where a proposal is reviewed in full.
 	 *
-	 * `websiteUrl` and `settingsUrl` sit at the top level because the out-of-credits notice
-	 * (shared with the Generator) reads them there.
+	 * `websiteUrl` and `settingsUrl` sit at the top level because the shared
+	 * out-of-credits notice reads them there.
 	 *
 	 * @since 2.5.0
 	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proBox: array{upgradeUrl: string}|null, proposals: array{activityUrl: string}|null}}
 	 */
 	public static function data(): array {
-		$user_id = \get_current_user_id();
+		$user_id     = \get_current_user_id();
+		$can_publish = PostTypeCaps::can_publish( 'post' );
 
 		return [
 			'nonce'       => \wp_create_nonce( 'wp_rest' ),
@@ -183,8 +183,8 @@ class CalendarPage {
 			'calendar'    => [
 				'userId'         => $user_id,
 				'canEditOthers'  => \current_user_can( 'edit_others_posts' ),
-				'writeUrl'       => self::write_url(),
-				'canMove'        => GeneratorModule::can_schedule(),
+				'writeUrl'       => $can_publish ? ChatPage::write_url() : '',
+				'canMove'        => $can_publish,
 				'minLeadMinutes' => intdiv( ScheduleDate::MIN_LEAD_SECONDS, 60 ),
 				'proBox'         => self::pro_box( $user_id ),
 				'proposals'      => self::proposals(),
@@ -199,25 +199,11 @@ class CalendarPage {
 	 * @return array{activityUrl: string}|null
 	 */
 	private static function proposals(): ?array {
-		if ( ! \current_user_can( 'edit_posts' ) || ! GeneratorModule::can_schedule() || ! Inbox::listed() ) {
+		if ( ! \current_user_can( 'edit_posts' ) || ! PostTypeCaps::can_publish( 'post' ) || ! Inbox::listed() ) {
 			return null;
 		}
 
 		return [ 'activityUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-activity' ) ) ];
-	}
-
-	/**
-	 * The Generator URL for "Write a post", or '' when it must not be offered.
-	 *
-	 * @since 2.5.0
-	 * @return string
-	 */
-	private static function write_url(): string {
-		$allowed = \current_user_can( 'edit_posts' )
-			&& ( new ModuleRegistry() )->is_enabled( 'generator' )
-			&& GeneratorModule::can_schedule();
-
-		return $allowed ? \esc_url_raw( \admin_url( 'admin.php?page=plume-generator' ) ) : '';
 	}
 
 	/**

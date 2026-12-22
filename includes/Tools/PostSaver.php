@@ -18,8 +18,8 @@ use Plume\Content\ContentNormaliser;
 /**
  * One mapping onto wp_insert_post() for every surface that writes a drafted post.
  *
- * Chat (PostWriter) and the Generator (GeneratorModule) both turn model text into a
- * stored post. This class holds the part they share, so the two cannot drift apart.
+ * PostWriter uses it to turn model text into a stored post, so that mapping is kept apart
+ * from the rules about who may write.
  *
  * It deliberately holds no gate: it never reads the write-tools setting, checks a
  * capability, or looks at the allowed post types. Each caller decides who may write

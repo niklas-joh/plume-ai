@@ -45,6 +45,12 @@ class ChatRestControllerStarterTest extends TestCase {
 	/** @var array<string, mixed> Transients set. */
 	private array $transients = [];
 	private string $brief     = 'Write a post about frost';
+	/** @var ProviderInterface|null What the factory names as the provider connected in WordPress. */
+	private ?ProviderInterface $connected = null;
+	/** @var int Times the factory was asked for it. */
+	private int $asked_connected = 0;
+	private int $owner           = 1;
+	private string $starter      = 'write_post';
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -113,7 +119,7 @@ class ChatRestControllerStarterTest extends TestCase {
 
 	private function store(): ConversationStore {
 		$store = $this->createMock( ConversationStore::class );
-		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => $this->owner ] );
 		$store->method( 'get_messages' )->willReturnCallback(
 			fn() => [
 				[ 'role' => 'user', 'content' => 'An earlier question' ],
@@ -145,6 +151,7 @@ class ChatRestControllerStarterTest extends TestCase {
 		$provider->method( 'supports_tools' )->willReturn( true );
 		$provider->method( 'supports_streaming' )->willReturn( $streams );
 		$provider->method( 'get_default_model' )->willReturn( 'default-model' );
+		$provider->method( 'get_slug' )->willReturn( ProviderFactory::AI_CLIENT_SLUG );
 		$run = function ( CompletionRequest $request ) use ( $answer ) {
 			$this->requests[] = $request;
 			if ( $answer instanceof \Throwable ) {
@@ -172,8 +179,15 @@ class ChatRestControllerStarterTest extends TestCase {
 	private function send( ProviderInterface $provider, ?ToolRegistry $registry = null ): \WP_REST_Response {
 		$registry ??= $this->registry();
 		$factory    = $this->createMock( ProviderFactory::class );
+		$factory->method( 'connected_text_provider' )->willReturnCallback(
+			function () {
+				++$this->asked_connected;
+				return $this->connected;
+			}
+		);
 		$factory->method( 'resolve_text_slug' )->willReturnArgument( 0 );
-		$factory->method( 'make' )->willReturn( $provider );
+		// With a connected provider, chat's own provider must play no part.
+		$factory->expects( null === $this->connected || 'write_post' !== $this->starter ? $this->any() : $this->never() )->method( 'make' )->willReturn( $provider );
 		$factory->expects( $this->never() )->method( 'make_default' );
 		$voice = $this->createMock( VoiceInjector::class );
 		$voice->method( 'build_system_prompt' )->willReturn( '' );
@@ -208,7 +222,7 @@ class ChatRestControllerStarterTest extends TestCase {
 
 		$request = new \WP_REST_Request( 'POST' );
 		$request->set_url_params( [ 'id' => '10' ] );
-		$request->set_body_params( [ 'content' => $this->brief, 'provider' => 'claude', 'model' => 'picked-model', 'surface' => 'admin_chat', 'starter' => 'write_post' ] );
+		$request->set_body_params( [ 'content' => $this->brief, 'provider' => 'claude', 'model' => 'picked-model', 'surface' => 'admin_chat', 'starter' => $this->starter ] );
 		return $controller->send_message( $request );
 	}
 
@@ -276,6 +290,72 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertSame( [], $this->saved );
 		$this->assertSame( [], $this->requests );
 		$this->assertSame( [], $this->observer->events );
+		$this->assertSame( 0, $this->asked_connected );
+	}
+
+	public function test_a_connected_provider_writes_the_draft_from_the_brief_alone(): void {
+		Functions\expect( 'wp_remote_post' )->never();
+		$this->connected = $this->provider( $this->response() );
+
+		$response = $this->send( $this->provider( new ProviderException( 'Not this one.', 'claude', 500, [] ) ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertCount( 1, $this->requests );
+		$this->assertSame( [ [ 'role' => 'user', 'content' => PostDrafting::starter_prompt( $this->brief )['prompt'] ] ], $this->requests[0]->messages );
+		$this->assertSame( 0, $response->data['credits'] );
+		$this->assertSame( [], $this->logged );
+		$this->assertSame( 'pending_approval', $response->data['pending_plan']['status'] );
+	}
+
+	public function test_an_ordinary_message_never_goes_to_the_connected_provider(): void {
+		$this->starter   = '';
+		$this->connected = $this->provider( new ProviderException( 'Not this one.', 'wp_ai', 500, [] ) );
+
+		$response = $this->send( $this->provider( $this->response( 'An answer' ) ) );
+
+		$this->assertSame( 'An answer', $response->data['content'] );
+		$this->assertSame( 0, $this->asked_connected );
+	}
+
+	public function test_another_persons_chat_is_refused_before_any_provider(): void {
+		$this->owner     = 2;
+		$this->connected = $this->provider( $this->response() );
+
+		$response = $this->send( $this->provider( $this->response() ) );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 0, $this->asked_connected );
+		$this->assertSame( [], $this->requests );
+	}
+
+	public static function connected_failures(): array {
+		return [
+			'connection lost'   => [ 0, 'http_request_failed', true ],
+			'key refused'       => [ 401, 'prompt_client_error', true ],
+			'provider gone'     => [ 422, 'ai_client_unavailable', true ],
+			'its own limit'     => [ 429, 'prompt_client_error', false ],
+			'any other failure' => [ 500, 'prompt_upstream_server_error', false ],
+		];
+	}
+
+	/**
+	 * @dataProvider connected_failures
+	 */
+	public function test_a_failed_connected_draft_says_what_trying_again_costs_only_when_it_may_use_credits( int $status, string $code, bool $names_price ): void {
+		Functions\expect( 'wp_remote_post' )->never();
+		$this->connected = $this->provider( new ProviderException( 'It failed.', 'wp_ai', $status, [], null, $code ) );
+
+		$response = $this->send( $this->provider( $this->response() ) );
+
+		$this->assertSame(
+			$names_price ? 'It failed. If WordPress still has no working provider, trying again uses 10 Plume credits.' : 'It failed.',
+			$response->data['message']
+		);
+		$this->assertSame( $code, $response->data['code'] );
+		$this->assertArrayNotHasKey( 'Retry-After', $response->get_headers() );
+		$this->assertCount( 1, $this->saved );
+		$this->assertSame( [ 1 ], $this->deleted );
+		$this->assertSame( [ 'on_error', $code, $response->data['message'] ], array_slice( $this->observer->events[ count( $this->observer->events ) - 1 ], 0, 3 ) );
 	}
 
 	public static function empty_answers(): array {

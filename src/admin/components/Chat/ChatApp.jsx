@@ -9,6 +9,7 @@ import { __ } from '@wordpress/i18n';
 import { History, SquarePen } from 'lucide-react';
 import { Button } from '@wordpress/components';
 import { consumePromptFromUrl } from './promptFromUrl';
+import { consumeStarterFromUrl } from './starterFromUrl';
 import { chatFromUrl, writeChatToUrl } from './chatAddress';
 import MessageList from './MessageList';
 import Composer from './Composer';
@@ -101,6 +102,10 @@ export default function ChatApp() {
  * @return {ReactElement}
  */
 function Chat() {
+	// The starter a link chose. Read before the prompt, which it overrides.
+	const [ linked ] = useState( () =>
+		consumeStarterFromUrl( Boolean( window.plumeData?.canDraftPosts ) )
+	);
 	// Text handed over in the address: it fills the box and is never sent.
 	const [ initialPrompt, setInitialPrompt ] =
 		useState( consumePromptFromUrl );
@@ -159,8 +164,11 @@ function Chat() {
 	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
 	// Words a starter put in the box, and the ones waiting for a post first.
 	const [ fill, setFill ] = useState( null );
-	// The `starter` the next message is sent with, or null for ordinary chat.
+	// The starter the next message is sent with, `{ name, date }`, or null for
+	// ordinary chat. A date comes only from a link.
 	const [ starter, setStarter ] = useState( null );
+	// The date a link gave the draft its starter produced, `{ planId, date }`.
+	const [ planDate, setPlanDate ] = useState( null );
 	const [ pendingFill, setPendingFill ] = useState( null );
 	const fillCountRef = useRef( 0 );
 	const [ forcePickerOpen, setForcePickerOpen ] = useState( false );
@@ -205,7 +213,13 @@ function Chat() {
 		} else {
 			writeChatToUrl( null );
 		}
-	}, [] );
+		if ( linked ) {
+			const row = buildStarters( null )[ 0 ].rows.find(
+				( { id } ) => 'topic' === id
+			);
+			chooseStarter( { ...row, date: linked.date } );
+		}
+	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// The dialog returns focus to whatever opened it. "All chats" goes away with
 	// the last chat, so History takes the focus then.
@@ -273,10 +287,17 @@ function Chat() {
 		loadPendingPlan( activeConvId );
 	}, [ activeConvId ] );
 
+	// Keep the date a link asked for with the new post drafted for it.
+	function datePlan( plan, date ) {
+		if ( date && 'create' === plan?.plan_type ) {
+			setPlanDate( { planId: plan.id, date } );
+		}
+	}
+
 	// Re-opens what the server still holds for review, so a reload or another
 	// device finds it again. A reply that arrives for a chat no longer open is
 	// ignored; it is read again when the person returns.
-	async function loadPendingPlan( convId ) {
+	async function loadPendingPlan( convId, date = '' ) {
 		try {
 			const res = await apiFetch( {
 				path: `/plume/v1/conversations/${ convId }/pending-plan`,
@@ -285,6 +306,7 @@ function Chat() {
 			if ( ! plan || activeConvRef.current !== convId ) {
 				return;
 			}
+			datePlan( plan, date );
 			if ( opensInReviewDrawer( plan ) ) {
 				setDrawerPlan( plan );
 			} else {
@@ -430,7 +452,7 @@ function Chat() {
 	 * @param {string}  content       Message text.
 	 * @param {?number} contextPostId Post ID for context, if any.
 	 * @param {boolean} stream        Whether to ask for a streamed reply.
-	 * @param {?string} draft         The `starter` the message was sent with.
+	 * @param {?Object} draft         The starter the message was sent with.
 	 * @param {number}  attempt       Internal retry counter; callers should omit this.
 	 * @return {Promise<Object>} `{ status: 'done', body }`, or for a stream also
 	 *                           `{ status: 'lost', userMessageId }` or `{ status: 'aborted' }`.
@@ -450,7 +472,7 @@ function Chat() {
 			model,
 			context_post_id: contextPostId ?? attachedPost?.id ?? 0,
 			surface: SURFACE_ADMIN_CHAT,
-			...( draft && { starter: draft } ),
+			...( draft && { starter: draft.name } ),
 		};
 		try {
 			if ( stream ) {
@@ -577,13 +599,19 @@ function Chat() {
 					} );
 					setAnnouncement( LOST_NOTICE );
 				}
-				recoverLostReply( convId, outcome.userMessageId, storedBefore );
+				recoverLostReply(
+					convId,
+					outcome.userMessageId,
+					storedBefore,
+					draft?.date
+				);
 				return;
 			}
 			if ( outcome.status !== 'done' ) {
 				return;
 			}
 			const res = outcome.body;
+			datePlan( res.pending_plan, draft?.date );
 			finishTurn( res, convId );
 			if ( stream && isOpen() ) {
 				const stopped = res.status === 'stopped';
@@ -726,8 +754,14 @@ function Chat() {
 	 * @param {number}  convId        Conversation the message was sent to.
 	 * @param {?number} userMessageId Stored user message, from `run.open`; null when it never arrived.
 	 * @param {number}  storedBefore  Stored rows before the send.
+	 * @param {string}  [date]        Date a link gave the draft that was asked for.
 	 */
-	async function recoverLostReply( convId, userMessageId, storedBefore ) {
+	async function recoverLostReply(
+		convId,
+		userMessageId,
+		storedBefore,
+		date
+	) {
 		const token = pollTokenRef.current;
 		for ( let attempt = 0; attempt < LOST_POLLS; attempt++ ) {
 			await new Promise( ( resolve ) =>
@@ -755,7 +789,7 @@ function Chat() {
 					setAnnouncement( REPLY_READY );
 				}
 				// The stored row carries no plan, so ask for one that waits for review.
-				loadPendingPlan( convId );
+				loadPendingPlan( convId, date );
 				return;
 			}
 		}
@@ -805,8 +839,11 @@ function Chat() {
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 	const outOfCredits = !! credits && credits.left <= 0;
-	// Not for a zero balance: the figure is cached, so the service decides.
-	const cannotSend = busyElsewhere || Boolean( connection.problem );
+	// Not for a zero balance: the figure is cached, so the service decides. A starter
+	// is still sent when Plume's service cannot reach the site, because a provider
+	// connected in WordPress can write it and only the server knows whether one will.
+	const cannotSend =
+		busyElsewhere || ( Boolean( connection.problem ) && ! starter );
 
 	function fillBox( text ) {
 		fillCountRef.current++;
@@ -827,7 +864,9 @@ function Chat() {
 	// A starter fills the box and never sends. One that is about a post asks
 	// for the post first.
 	function chooseStarter( row ) {
-		setStarter( row.starter ?? null );
+		setStarter(
+			row.starter ? { name: row.starter, date: row.date ?? '' } : null
+		);
 		if ( row.starter ) {
 			setAttachedPost( null );
 		}
@@ -1016,6 +1055,11 @@ function Chat() {
 						// must start from its own draft, not the one on screen.
 						key={ drawerPlan.id }
 						plan={ drawerPlan }
+						startDate={
+							planDate?.planId === drawerPlan.id
+								? planDate.date
+								: ''
+						}
 						convId={ activeConvId }
 						selectedProvider={ provider }
 						selectedModel={ model }

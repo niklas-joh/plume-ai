@@ -136,7 +136,6 @@ const PLUME_DATA = {
 	},
 	credits: { left: 3760, limit: 5000 },
 	links: {
-		generator: '/wp-admin/admin.php?page=plume-generator',
 		calendar: '/wp-admin/admin.php?page=plume-calendar',
 		activity: '',
 		usage: '/wp-admin/admin.php?page=plume-usage',
@@ -307,7 +306,6 @@ const SETTINGS = {
 		'chat',
 		'text_rewrite',
 		'summaries',
-		'generator',
 		'seo',
 		'images',
 		'usage',
@@ -456,15 +454,6 @@ const SEO_GENERATED = {
 	alt_text_source: 'post',
 	has_featured_image: false,
 	credits_used: 2,
-};
-
-// POST /plume/v1/generate success: the Generator's done step (next steps).
-const GENERATED = {
-	post_id: 12,
-	edit_url: '/wp-admin/post.php?post=12&action=edit',
-	content:
-		'<h2>Why we test</h2><p>Every recipe is cooked three times before it is published.</p>',
-	credits_used: 3,
 };
 
 /**
@@ -646,7 +635,6 @@ module.exports = {
 	RUNS_UPCOMING,
 	RUNS_RUNNING,
 	RUNS_HISTORY,
-	GENERATED,
 	SEO_GENERATED,
 	UPDATED,
 	USAGE,

@@ -1,5 +1,5 @@
 /* Out-of-credits notice. Imported by the component itself so every screen that
-   renders it (Chat, Generator, SEO, Images, editor sidebar) gets the styles
+   renders it (Chat, SEO, Images, editor sidebar) gets the styles
    without each stylesheet having to remember to include them. */
 .plume-out-of-credits-banner {
 	display: flex;

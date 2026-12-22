@@ -79,6 +79,9 @@ const DEFAULT_WIDTH = 460;
  * @param {Function} [props.execute]          Applies the plan, `( plan, data )`; resolves with the server's answer.
  * @param {string}   [props.surface]          Screen reported with a revision request.
  * @param {Function} [props.onReply]          Called with the body of each revision reply.
+ * @param {string}   [props.startDate]        Date and time a new post should start out scheduled for
+ *                                            (`YYYY-MM-DDTHH:mm`), also after a revision. Ignored
+ *                                            when the person may not publish.
  * @return {ReactElement}
  */
 export default function ReviewDrawer( {
@@ -94,6 +97,7 @@ export default function ReviewDrawer( {
 	execute = executePlan,
 	surface = SURFACE_ADMIN_CHAT,
 	onReply,
+	startDate = '',
 } ) {
 	const [ drawerState, setDrawerState ] = useState( 'reviewing' );
 	const [ currentPlan, setCurrentPlan ] = useState( plan );
@@ -121,12 +125,12 @@ export default function ReviewDrawer( {
 	const [ draftContent, setDraftContent ] = useState(
 		plan.content ?? plan.outline ?? ''
 	);
-	const [ draftStatus, setDraftStatus ] = useState(
-		plan.post_status || 'draft'
-	);
-	// A schedule is only ever chosen here, by the signed-in user, in the site's
+	const startAt = canPublish ? startDate : '';
+	const startStatus = startAt ? 'future' : currentPlan.post_status || 'draft';
+	const [ draftStatus, setDraftStatus ] = useState( startStatus );
+	// A schedule is only ever applied by the signed-in user's button, in the site's
 	// time zone (2026-12-24T09:30). The server checks the time and the permission.
-	const [ scheduledFor, setScheduledFor ] = useState( '' );
+	const [ scheduledFor, setScheduledFor ] = useState( startAt );
 	const [ isEditingDraft, setIsEditingDraft ] = useState( false );
 	const [ isApplying, setIsApplying ] = useState( false );
 	const scheduling = isCreate && draftStatus === 'future';
@@ -163,8 +167,8 @@ export default function ReviewDrawer( {
 	useEffect( () => {
 		setDraftTitle( currentPlan.title ?? '' );
 		setDraftContent( currentPlan.content ?? currentPlan.outline ?? '' );
-		setDraftStatus( currentPlan.post_status || 'draft' );
-		setScheduledFor( '' );
+		setDraftStatus( startStatus );
+		setScheduledFor( startAt );
 		setIsEditingDraft( false );
 	}, [ currentPlan.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -12,7 +12,7 @@ import { formatCivil } from './dateMath';
  * @param {string}                props.monthPrefix `YYYY-MM` of the shown month.
  * @param {string}                props.monthLabel  Month and year, already formatted.
  * @param {number}                props.nowMs       Current time in milliseconds.
- * @param {string}                props.writeUrl    Generator URL, or '' when "Write a post" is not offered.
+ * @param {string}                props.writeUrl    Address of "Write a post", or '' when "Write a post" is not offered.
  * @param {?Object}               props.moves       Move controls, or null (see CalendarPost).
  * @param {?Object}               props.proposals   Controls for proposed posts (see CalendarProposal), or null.
  * @return {ReactElement} The list, or an empty message.

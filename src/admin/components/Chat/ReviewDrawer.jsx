@@ -351,7 +351,7 @@ export default function ReviewDrawer( {
 		) {
 			return;
 		}
-		onHide();
+		onHide?.();
 	}
 
 	// -----------------------------------------------------------------------

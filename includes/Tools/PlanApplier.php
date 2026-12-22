@@ -172,7 +172,7 @@ final class PlanApplier {
 		// The site may have stopped allowing this type since the proposal was made.
 		if ( ! \in_array( $post->post_type, $registry->allowed_post_types(), true ) ) {
 			return [
-				'error' => \__( 'Post type not permitted.', 'plume' ),
+				'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED,
 				'code'  => self::CODE_FAILED,
 			];
 		}

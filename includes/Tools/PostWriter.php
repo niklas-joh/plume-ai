@@ -26,6 +26,8 @@ use Plume\Content\ContentNormaliser;
  */
 class PostWriter {
 
+	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted.';
+
 	/**
 	 * Saves the post once the gates in this class have passed.
 	 *
@@ -71,12 +73,12 @@ class PostWriter {
 
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		$caps = PostTypeCaps::resolve( $post_type );
 		if ( null === $caps ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		// 'edit_posts' is the capability of the 'post' post type alone — a user who may
@@ -168,7 +170,7 @@ class PostWriter {
 
 		// A revision shares its parent's meta, so it is never written to on its own.
 		if ( 'revision' === $post->post_type || ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
@@ -177,7 +179,7 @@ class PostWriter {
 
 		$caps = PostTypeCaps::resolve( $post->post_type );
 		if ( null === $caps ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		$update_data = [ 'ID' => $post_id ];

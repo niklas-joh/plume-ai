@@ -147,7 +147,7 @@ class ToolExecutor {
 	private function get_recent_posts( array $args, int $user_id ): array {
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		$count  = min( max( 1, (int) ( $args['count'] ?? 5 ) ), 20 );
@@ -230,7 +230,7 @@ class ToolExecutor {
 	private function search_posts( array $args, int $user_id ): array {
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		$search_query = \sanitize_text_field( $args['query'] ?? '' );
@@ -376,12 +376,12 @@ class ToolExecutor {
 
 		$post_type = \sanitize_key( $args['post_type'] ?? 'post' );
 		if ( ! \in_array( $post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		$caps = PostTypeCaps::resolve( $post_type );
 		if ( null === $caps ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		if ( ! \user_can( $user_id, $caps['create'] ) ) {
@@ -512,7 +512,7 @@ class ToolExecutor {
 
 		// Refused here too, so the model is told and no approval card appears.
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );
@@ -819,7 +819,7 @@ class ToolExecutor {
 
 		// Before the paid AI call below.
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
-			return [ 'error' => 'Post type not permitted.' ];
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		// The image is sent only when the user asked for its alt text, so Chat stays text-only otherwise.

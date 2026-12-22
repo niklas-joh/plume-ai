@@ -5,21 +5,20 @@
  * They run on a real WordPress, so capabilities, the tool gate, PostWriter and the database behave as on a site.
  * Runs and proposals are written straight to the store, because how a run makes a proposal is covered in RunEngineTest.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\DB\Schema;
-use Plume\Runs\Inbox;
-use Plume\Runs\ProposalApplier;
-use Plume\Runs\RunPrivacy;
-use Plume\Runs\RunRetention;
-use Plume\Runs\RunStore;
+use Plume\Pro\Runs\Schema;
+use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\ProposalApplier;
+use Plume\Pro\Runs\RunPrivacy;
+use Plume\Pro\Runs\RunRetention;
+use Plume\Pro\Runs\RunStore;
 use Plume\Tests\Integration\IntegrationTestCase;
-use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
 
 /**
@@ -74,11 +73,12 @@ class InboxTest extends IntegrationTestCase {
 	 * @param int                 $user_id User the run acts as.
 	 * @param string              $tool    Tool name.
 	 * @param array<string,mixed> $args    Stored arguments.
-	 * @param array<string,mixed> $context Stored context.
+	 * @param array<string,mixed>|null $context Stored context. Null gives a new post a date three days ahead.
 	 * @param string              $status  Run status.
 	 * @return int The proposal id.
 	 */
-	private function propose( int $user_id, string $tool, array $args, array $context = [], string $status = RunStore::DONE ): int {
+	private function propose( int $user_id, string $tool, array $args, ?array $context = null, string $status = RunStore::DONE ): int {
+		$context ??= 'plan_post' === $tool ? [ 'scheduled_for' => $this->days_ahead( 3 ) ] : [];
 		$run = $this->store->create( 'test-skill', $user_id, 10, 'now', '' );
 		$this->store->update( $run, [ 'status' => $status ] );
 		return $this->store->add_proposal( $run, $tool, $args, 'A change', $context );
@@ -104,14 +104,14 @@ class InboxTest extends IntegrationTestCase {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string              $method HTTP method.
-	 * @param string              $path   Path after /plume/v1/inbox.
+	 * @param string              $path   Path after /plume-pro/v1/inbox.
 	 * @param int                 $user   User id.
 	 * @param array<string,mixed> $params Request parameters.
 	 * @return \WP_REST_Response
 	 */
 	private function call( string $method, string $path, int $user, array $params = [] ): \WP_REST_Response {
 		wp_set_current_user( $user );
-		$request = new \WP_REST_Request( $method, '/plume/v1/inbox' . $path );
+		$request = new \WP_REST_Request( $method, '/plume-pro/v1/inbox' . $path );
 		foreach ( $params as $key => $value ) {
 			$request->set_param( $key, $value );
 		}
@@ -153,7 +153,7 @@ class InboxTest extends IntegrationTestCase {
 		$response = $this->call( 'POST', "/proposals/{$id}/approve", $owner );
 		$this->assertSame( 200, $response->get_status() );
 		$post = get_post( $response->get_data()['postId'] );
-		$this->assertSame( 'draft', $post->post_status );
+		$this->assertSame( 'future', $post->post_status );
 		$this->assertSame( $owner, (int) $post->post_author );
 
 		$stored = $this->store->proposal( $id );
@@ -175,7 +175,7 @@ class InboxTest extends IntegrationTestCase {
 		$id    = $this->propose( $owner, 'plan_post', $this->post_args( [ 'post_date' => '2031-01-01 10:00:00', 'plan_type' => 'update', 'post_id' => 1, 'post_status' => 'publish' ] ) );
 
 		$post = get_post( $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_data()['postId'] );
-		$this->assertSame( 'draft', $post->post_status );
+		$this->assertSame( 'future', $post->post_status );
 		$this->assertStringStartsNotWith( '2031', $post->post_date );
 	}
 
@@ -188,7 +188,7 @@ class InboxTest extends IntegrationTestCase {
 	public function test_a_cancelled_or_failed_run_cannot_be_applied(): void {
 		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
 		foreach ( [ RunStore::CANCELLED, RunStore::FAILED ] as $status ) {
-			$id = $this->propose( $owner, 'plan_post', $this->post_args(), [], $status );
+			$id = $this->propose( $owner, 'plan_post', $this->post_args(), null, $status );
 			$this->assertSame( 409, $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_status(), $status );
 			$this->assertFalse( $this->call( 'GET', "/proposals/{$id}", $owner )->get_data()['item']['canApply'] );
 			$this->assertSame( 200, $this->call( 'POST', "/proposals/{$id}/reject", $owner )->get_status(), 'It can still be rejected.' );
@@ -197,43 +197,6 @@ class InboxTest extends IntegrationTestCase {
 		$id = $this->propose( $owner, 'plan_post', $this->post_args() );
 		$this->assertTrue( $this->store->claim_proposal( $id, $owner ) );
 		$this->assertFalse( $this->store->claim_proposal( $id, $owner ) );
-	}
-
-	/**
-	 * An edit is refused when the post changed since the run read it, and one with no version is not applicable.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_an_edit_needs_the_version_the_run_read(): void {
-		$owner  = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$post   = self::factory()->post->create( [ 'post_author' => $owner, 'post_content' => 'Old body', 'post_status' => 'draft' ] );
-		$hash   = ToolExecutor::post_version( get_post( $post ) );
-		$stale  = $this->propose( $owner, 'submit_post_content', [ 'post_id' => $post, 'content' => 'New body' ], [ 'post_id' => $post, 'base_hash' => $hash ] );
-		$nohash = $this->propose( $owner, 'submit_post_content', [ 'post_id' => $post, 'content' => 'New body', 'base_hash' => 'evil' ], [ 'post_id' => $post ] );
-
-		$this->assertFalse( $this->call( 'GET', "/proposals/{$nohash}", $owner )->get_data()['item']['canApply'], 'A proposal with no stored version is not applied.' );
-		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$nohash}/approve", $owner )->get_status() );
-
-		wp_update_post( [ 'ID' => $post, 'post_content' => 'Edited meanwhile' ] );
-		$this->assertSame( 409, $this->call( 'POST', "/proposals/{$stale}/approve", $owner )->get_status() );
-		$this->assertStringContainsString( 'Edited meanwhile', get_post( $post )->post_content );
-	}
-
-	/**
-	 * The current text of a post is shown only to a person who may edit it.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_current_post_text_is_hidden_from_someone_who_cannot_edit_it(): void {
-		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
-		$post        = self::factory()->post->create( [ 'post_content' => 'Private text', 'post_status' => 'publish' ] );
-		$id          = $this->propose( $contributor, 'submit_post_content', [ 'post_id' => $post, 'content' => 'Proposed' ], [ 'post_id' => $post, 'base_hash' => 'x' ] );
-
-		$data = $this->call( 'GET', "/proposals/{$id}", $contributor )->get_data();
-		$this->assertFalse( $data['item']['preview']['visible'] );
-		$this->assertStringNotContainsString( 'Private text', (string) wp_json_encode( $data ) );
 	}
 
 	/**
@@ -250,7 +213,7 @@ class InboxTest extends IntegrationTestCase {
 		$this->store->update( $this->store->proposal( $tainted )['run_id'], [ 'tainted' => 1 ] );
 
 		$results = array_column( $this->call( 'POST', '/proposals/bulk', $owner, [ 'action' => 'approve', 'ids' => [ $plain, $publish, $tainted, 999999 ] ] )->get_data()['results'], 'outcome', 'id' );
-		$this->assertSame( [ 'applied', 'skipped', 'skipped', 'error' ], array_values( $results ) );
+		$this->assertSame( [ 'skipped', 'skipped', 'skipped', 'error' ], array_values( $results ), 'A scheduled post goes live by itself, so each is read first.' );
 		$this->assertSame( RunStore::PROPOSAL_WAITING, $this->store->proposal( $publish )['status'] );
 
 		$results = array_column( $this->call( 'POST', '/proposals/bulk', $owner, [ 'action' => 'reject', 'ids' => [ $publish, $tainted ] ] )->get_data()['results'], 'outcome' );
@@ -259,36 +222,21 @@ class InboxTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The site's own switch for publishing is honoured when a proposal is approved.
+	 * A person who may not schedule leaves the proposal waiting, and an administrator can then decide it.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_publishing_switched_off_refuses_a_publish_proposal(): void {
-		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$id    = $this->propose( $owner, 'plan_post', $this->post_args( [ 'status' => 'publish' ] ) );
-		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
-
-		$this->assertSame( 403, $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_status() );
-		$this->assertSame( RunStore::PROPOSAL_WAITING, $this->store->proposal( $id )['status'] );
-	}
-
-	/**
-	 * A refusal from the writer gives the proposal back, and an administrator can then decide it.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_a_refusal_from_the_writer_releases_the_proposal(): void {
+	public function test_a_person_who_may_not_schedule_leaves_the_proposal_waiting(): void {
 		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
 		$admin       = self::factory()->user->create( [ 'role' => 'administrator' ] );
-		$id          = $this->propose( $contributor, 'plan_post', $this->post_args( [ 'status' => 'publish' ] ) );
+		$id          = $this->propose( $contributor, 'plan_post', $this->post_args() );
 
-		$this->assertGreaterThanOrEqual( 400, $this->call( 'POST', "/proposals/{$id}/approve", $contributor )->get_status() );
-		$released = $this->store->proposal( $id );
-		$this->assertSame( RunStore::PROPOSAL_WAITING, $released['status'] );
-		$this->assertSame( 0, $released['decided_by'] );
-		$this->assertSame( '', $released['decided_at'] );
+		$this->assertSame( 403, $this->call( 'POST', "/proposals/{$id}/approve", $contributor )->get_status() );
+		$waiting = $this->store->proposal( $id );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $waiting['status'] );
+		$this->assertSame( 0, $waiting['decided_by'] );
+		$this->assertSame( '', $waiting['decided_at'] );
 
 		$post = get_post( $this->call( 'POST', "/proposals/{$id}/approve", $admin )->get_data()['postId'] );
 		$this->assertSame( $admin, (int) $post->post_author );
@@ -437,25 +385,61 @@ class InboxTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The daily job is scheduled once the engine has stored a run, and again after a reactivation cleared it.
+	 * A stopped run keeps what it had saved: a proposal made before it ended can still be claimed.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_proposal_saved_before_its_run_was_stopped_can_still_be_claimed(): void {
+		global $wpdb;
+		$owner  = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$before = $this->propose( $owner, 'plan_post', $this->post_args(), null, RunStore::CANCELLED );
+		$after  = $this->propose( $owner, 'plan_post', $this->post_args(), null, RunStore::CANCELLED );
+		$ended  = gmdate( 'Y-m-d H:i:s', time() - 600 );
+		foreach ( [ $before, $after ] as $id ) {
+			$wpdb->update( Schema::table( 'runs' ), [ 'finished_at' => $ended ], [ 'id' => $this->store->proposal( $id )['run_id'] ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		$wpdb->update( Schema::table( 'proposals' ), [ 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 900 ) ], [ 'id' => $before ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+
+		$this->assertFalse( $this->store->claim_proposal( $after, $owner ) );
+		$this->assertTrue( $this->store->claim_proposal( $before, $owner ) );
+	}
+
+	/**
+	 * A change to an existing post stored by an earlier version cannot be applied, only rejected.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_stored_edit_cannot_be_applied_and_can_be_rejected(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$post  = self::factory()->post->create( [ 'post_author' => $owner, 'post_content' => 'Old body', 'post_status' => 'draft' ] );
+		$id    = $this->propose( $owner, 'submit_post_content', [ 'post_id' => $post, 'content' => 'New body' ], [ 'post_id' => $post, 'base_hash' => 'x' ] );
+
+		$this->assertFalse( $this->call( 'GET', "/proposals/{$id}", $owner )->get_data()['item']['canApply'] );
+		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_status() );
+		$this->assertSame( 'Old body', get_post( $post )->post_content );
+		$this->assertSame( 200, $this->call( 'POST', "/proposals/{$id}/reject", $owner )->get_status() );
+	}
+
+	/**
+	 * The daily job is scheduled once the engine has stored a run, and only once.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public function test_the_housekeeping_job_is_scheduled_once_the_engine_is_in_use(): void {
-		wp_clear_scheduled_hook( RunRetention::CRON_HOOK );
+		as_unschedule_all_actions( RunRetention::HOOK );
 		delete_option( RunStore::USED_OPTION );
 		RunRetention::maybe_schedule();
-		$this->assertFalse( wp_next_scheduled( RunRetention::CRON_HOOK ), 'Nothing stored yet.' );
+		$this->assertFalse( as_has_scheduled_action( RunRetention::HOOK ), 'Nothing stored yet.' );
 
 		$this->store->create( 'test-skill', 1, 10, 'now', '' );
 		RunRetention::maybe_schedule();
-		$first = wp_next_scheduled( RunRetention::CRON_HOOK );
-		$this->assertNotFalse( $first );
-
 		RunRetention::maybe_schedule();
-		$this->assertSame( $first, wp_next_scheduled( RunRetention::CRON_HOOK ), 'It is not scheduled twice.' );
-		wp_clear_scheduled_hook( RunRetention::CRON_HOOK );
+
+		$this->assertCount( 1, as_get_scheduled_actions( [ 'hook' => RunRetention::HOOK, 'status' => \ActionScheduler_Store::STATUS_PENDING ], 'ids' ) );
+		as_unschedule_all_actions( RunRetention::HOOK );
 	}
 
 	/**
@@ -467,7 +451,7 @@ class InboxTest extends IntegrationTestCase {
 	public function test_deleting_a_user_removes_a_run_that_has_not_finished(): void {
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 		$gone = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$id   = $this->propose( $gone, 'plan_post', $this->post_args(), [], RunStore::QUEUED );
+		$id   = $this->propose( $gone, 'plan_post', $this->post_args(), null, RunStore::QUEUED );
 
 		wp_delete_user( $gone );
 
@@ -517,10 +501,11 @@ class InboxTest extends IntegrationTestCase {
 	 */
 	public function test_a_proposal_without_a_stored_date_has_none_even_if_the_arguments_name_one(): void {
 		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$this->propose( $owner, 'plan_post', $this->post_args( [ 'post_date' => $this->days_ahead( 3 ) ] ) );
+		$id = $this->propose( $owner, 'plan_post', $this->post_args( [ 'post_date' => $this->days_ahead( 3 ) ] ), [] );
 
 		$item = $this->call( 'GET', '/proposals', $owner )->get_data()['items'][0];
 		$this->assertSame( '', $item['scheduledFor'] );
+		$this->assertSame( 422, $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_status(), 'It cannot be applied without a date.' );
 	}
 
 	/**
@@ -560,7 +545,7 @@ class InboxTest extends IntegrationTestCase {
 		$other       = self::factory()->user->create( [ 'role' => 'editor' ] );
 		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
 		$id          = $this->propose( $owner, 'plan_post', $this->post_args(), [ 'scheduled_for' => $this->days_ahead( 2 ), 'note' => 'kept' ] );
-		$undated     = $this->propose( $owner, 'plan_post', $this->post_args() );
+		$undated     = $this->propose( $owner, 'plan_post', $this->post_args(), [] );
 		$new         = $this->days_ahead( 6 );
 
 		$this->assertSame( 404, $this->call( 'POST', "/proposals/{$id}/reschedule", $other, [ 'scheduledFor' => $new ] )->get_status(), 'Not theirs.' );

@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration;
 
-use Plume\Extension\Hooks;
 use Plume\Pro\Core\Plugin;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
@@ -17,7 +16,7 @@ use Plume\Pro\Skills\PlanMyWeekSettings;
 use Plume\Pro\Skills\Skills;
 
 /**
- * Covers the real cron event, the real options and the uninstall sweep.
+ * Covers the real Action Scheduler action, the real options and the uninstall sweep.
  *
  * @since NEXT_VERSION
  */
@@ -37,11 +36,9 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		if ( ! Skills::plan_my_week_available() ) {
 			$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
 		}
+		\Plume\Pro\Skills\PlanMyWeek::register();
 
-		$handlers = apply_filters( Hooks::BACKGROUND_SKILLS, [] );
-
-		$this->assertArrayHasKey( PlanMyWeek::SLUG, $handlers );
-		$this->assertInstanceOf( \Plume\Runs\StepHandler::class, $handlers[ PlanMyWeek::SLUG ] );
+		$this->assertTrue( \Plume\Pro\Runs\RunEngine::has_handlers() );
 	}
 
 	public function test_arming_schedules_one_event_on_sunday_at_six_on_the_site_clock(): void {
@@ -51,13 +48,13 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		PlanMyWeekSchedule::arm();
 		PlanMyWeekSchedule::arm();
 
-		$when = wp_next_scheduled( PlanMyWeekSchedule::HOOK );
+		$when = as_next_scheduled_action( PlanMyWeekSchedule::HOOK );
 		$this->assertIsInt( $when );
 		$this->assertGreaterThan( time(), $when );
 		$local = ( new \DateTimeImmutable( '@' . $when ) )->setTimezone( wp_timezone() );
 		$this->assertSame( '0', $local->format( 'w' ) );
 		$this->assertSame( '18:00', $local->format( 'H:i' ) );
-		$this->assertCount( 1, array_filter( (array) _get_cron_array(), static fn( $events ) => isset( $events[ PlanMyWeekSchedule::HOOK ] ) ), 'Arming twice leaves one event.' );
+		$this->assertCount( 1, as_get_scheduled_actions( [ 'hook' => PlanMyWeekSchedule::HOOK, 'status' => \ActionScheduler_Store::STATUS_PENDING ], 'ids' ), 'Arming twice leaves one action.' );
 	}
 
 	public function test_arming_follows_the_chosen_day_and_hour(): void {
@@ -68,7 +65,7 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 
 		PlanMyWeekSchedule::arm();
 
-		$when  = wp_next_scheduled( PlanMyWeekSchedule::HOOK );
+		$when  = as_next_scheduled_action( PlanMyWeekSchedule::HOOK );
 		$local = ( new \DateTimeImmutable( '@' . $when ) )->setTimezone( wp_timezone() );
 		$this->assertSame( '3', $local->format( 'w' ) );
 		$this->assertSame( '07:00', $local->format( 'H:i' ) );
@@ -78,25 +75,25 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		set_current_screen( 'dashboard' );
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		PlanMyWeekSettings::set_enabled( true, $admin );
-		$this->assertFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );
+		$this->assertFalse( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );
 
 		PlanMyWeekSchedule::heal();
-		$this->assertNotFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );
+		$this->assertTrue( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );
 
 		PlanMyWeekSettings::set_enabled( false, 0 );
 		PlanMyWeekSchedule::heal();
-		$this->assertFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );
+		$this->assertFalse( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );
 	}
 
 	public function test_deactivating_plume_pro_removes_the_event(): void {
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		PlanMyWeekSettings::set_enabled( true, $admin );
 		PlanMyWeekSchedule::arm();
-		$this->assertNotFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );
+		$this->assertTrue( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );
 
 		do_action( 'deactivate_' . PLUME_PRO_BASENAME );
 
-		$this->assertFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );
+		$this->assertFalse( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );
 	}
 
 	public function test_uninstalling_removes_the_options_and_the_event(): void {
@@ -112,6 +109,6 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		foreach ( [ PlanMyWeekSettings::ENABLED, PlanMyWeekSettings::PER_WEEK, PlanMyWeekSettings::DAY, PlanMyWeekSettings::HOUR, PlanMyWeekSettings::USER, PlanMyWeekSettings::PAUSED ] as $name ) {
 			$this->assertFalse( get_option( $name, false ), "{$name} should be gone." );
 		}
-		$this->assertFalse( wp_next_scheduled( PlanMyWeekSchedule::HOOK ) );
+		$this->assertFalse( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );
 	}
 }

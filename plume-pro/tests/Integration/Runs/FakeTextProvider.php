@@ -2,12 +2,12 @@
 /**
  * A text provider a test controls, for background drafting.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
@@ -15,7 +15,7 @@ use Plume\Providers\GeneratedImage;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
 use Plume\Providers\StreamControl;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundScope;
 
 /**
  * Answers the calendar idea prompt with one idea and every other prompt with a short Markdown post.

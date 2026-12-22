@@ -7,14 +7,13 @@
  * the Pro box dismissal. Both are checked here against real WordPress, because
  * the JavaScript tests can only use fixtures.
  *
- * @package Plume\Tests\Integration\Admin
+ * @package Plume\Pro\Tests\Integration\Admin
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Admin;
+namespace Plume\Pro\Tests\Integration\Admin;
 
-use Plume\Admin\CalendarPage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -391,51 +390,5 @@ class CalendarRestTest extends IntegrationTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertTrue( $this->is_undated_draft( $response->get_data() ) );
-	}
-
-	/**
-	 * The dismissal meta is registered for users and exposed to REST.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_dismissal_meta_is_registered_on_init(): void {
-		$this->assertNotFalse( has_action( 'init', [ CalendarPage::class, 'register_meta' ] ) );
-		$this->assertTrue( registered_meta_key_exists( 'user', 'plume_calendar_pro_box_dismissed' ) );
-	}
-
-	/**
-	 * An administrator can set their own dismissal through `users/me`.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_an_administrator_can_dismiss_the_pro_box_for_themselves(): void {
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/me' );
-		$request->set_body_params( [ 'meta' => [ 'plume_calendar_pro_box_dismissed' => true ] ] );
-
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertTrue( (bool) get_user_meta( $this->admin_id, 'plume_calendar_pro_box_dismissed', true ) );
-		$this->assertNull( CalendarPage::data()['calendar']['proBox'], 'The box is gone once dismissed.' );
-	}
-
-	/**
-	 * A user who may not edit someone else cannot write that person's dismissal.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_dismissal_cannot_be_set_for_another_user(): void {
-		wp_set_current_user( self::$editor_user_id );
-
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/' . $this->admin_id );
-		$request->set_body_params( [ 'meta' => [ 'plume_calendar_pro_box_dismissed' => true ] ] );
-
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 403, $response->get_status() );
-		$this->assertEmpty( get_user_meta( $this->admin_id, 'plume_calendar_pro_box_dismissed', true ) );
 	}
 }

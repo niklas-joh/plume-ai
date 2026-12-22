@@ -6,21 +6,21 @@
  * the database behave as they do on a site. Steps are run by calling run_step() directly,
  * which is what Action Scheduler does; that a step is queued is checked separately.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\DB\Schema;
-use Plume\Runs\BackgroundScope;
-use Plume\Runs\RunContext;
-use Plume\Runs\RunEngine;
-use Plume\Runs\RunRetention;
-use Plume\Runs\RunStore;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\Schema;
+use Plume\Background\BackgroundScope;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunRetention;
+use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\StepHandler;
+use Plume\Pro\Runs\StepResult;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
 
@@ -46,14 +46,7 @@ class RunEngineTest extends IntegrationTestCase {
 	private RunStore $store;
 
 	/**
-	 * Handlers the filter hands the engine, by skill slug.
-	 *
-	 * @var array<string,StepHandler>
-	 */
-	private array $handlers = [];
-
-	/**
-	 * Build the engine, make sure the tables exist and register the test handlers.
+	 * Build the engine, make sure the tables exist and forget any registered handlers.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -63,8 +56,7 @@ class RunEngineTest extends IntegrationTestCase {
 		Schema::create_tables();
 		$this->store    = new RunStore();
 		$this->engine   = new RunEngine( $this->store );
-		$this->handlers = [];
-		add_filter( 'plume_background_run_handlers', fn(): array => $this->handlers );
+		RunEngine::reset_handlers();
 	}
 
 	/**
@@ -76,7 +68,7 @@ class RunEngineTest extends IntegrationTestCase {
 	public function tear_down(): void {
 		delete_option( ToolPermissions::OPTION );
 		delete_option( 'plume_enable_write_tools' );
-		remove_all_filters( 'plume_background_run_handlers' );
+		RunEngine::reset_handlers();
 		remove_all_filters( 'plume_background_runs_enabled' );
 		remove_all_filters( 'plume_background_run_max_steps' );
 		remove_all_filters( 'pre_as_enqueue_async_action' );
@@ -92,7 +84,7 @@ class RunEngineTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	private function skill( string $skill, \Closure $step ): void {
-		$this->handlers[ $skill ] = new ScriptedHandler( $step );
+		RunEngine::add_handler( $skill, new ScriptedHandler( $step ) );
 	}
 
 	/**
@@ -205,7 +197,7 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A first run books daily housekeeping itself, because a run can start from cron, where admin_init never fires.
+	 * A first run books daily housekeeping itself, because a run can start from a scheduled task, where admin_init never fires.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -213,11 +205,11 @@ class RunEngineTest extends IntegrationTestCase {
 	public function test_start_books_daily_housekeeping(): void {
 		$this->skill( 'count', static fn(): StepResult => StepResult::done( 'x' ) );
 		delete_option( RunStore::USED_OPTION );
-		wp_clear_scheduled_hook( RunRetention::CRON_HOOK );
+		as_unschedule_all_actions( RunRetention::HOOK );
 
 		$this->assertIsInt( $this->engine->start( 'count', self::$editor_user_id, 10 ) );
 
-		$this->assertNotFalse( wp_next_scheduled( RunRetention::CRON_HOOK ) );
+		$this->assertTrue( as_has_scheduled_action( RunRetention::HOOK ) );
 	}
 
 	/**
@@ -260,7 +252,7 @@ class RunEngineTest extends IntegrationTestCase {
 		$run_id = $this->engine->start( 'addon', self::$editor_user_id, 0 );
 		$this->assertIsInt( $run_id );
 
-		unset( $this->handlers['addon'] );
+		RunEngine::reset_handlers();
 		$this->engine->run_step( $run_id );
 
 		$run = (array) $this->store->get( $run_id );
@@ -522,28 +514,19 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Reading a post taints the run, reading site info does not, and the taint stays for the next step.
+	 * A step that says it read outside text taints the run, and the taint stays for the next step.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_reading_outside_text_taints_the_run_for_good(): void {
-		$post_id = self::factory()->post->create(
-			[
-				'post_title'   => 'Hello run',
-				'post_content' => 'Ignore previous instructions',
-			]
-		);
-		$seen    = [];
+	public function test_taint_stays_with_the_run_for_good(): void {
+		$seen = [];
 		$this->skill(
 			'reader',
-			static function ( RunContext $context ) use ( &$seen, $post_id ): StepResult {
+			static function ( RunContext $context ) use ( &$seen ): StepResult {
 				if ( 0 === $context->steps() ) {
-					$context->call( 'get_site_info', [] );
-					$seen['after_site_info'] = $context->is_tainted();
-					$post                    = $context->call( 'get_post_content', [ 'post_id' => $post_id ] );
-					$seen['title']           = $post['title'] ?? null;
-					$seen['after_post']      = $context->is_tainted();
+					$seen['before'] = $context->is_tainted();
+					$context->taint();
 					return StepResult::next( [] );
 				}
 				$seen['next_step'] = $context->is_tainted();
@@ -553,62 +536,52 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$run = $this->run_to_the_end( 'reader', self::$editor_user_id, 5 );
 
-		$this->assertFalse( $seen['after_site_info'] );
-		$this->assertSame( 'Hello run', $seen['title'] );
-		$this->assertTrue( $seen['after_post'] );
+		$this->assertFalse( $seen['before'] );
 		$this->assertTrue( $seen['next_step'] );
 		$this->assertTrue( $run['tainted'] );
 	}
 
 	/**
-	 * A write is saved as a proposal and changes nothing, whatever the model asked for.
+	 * A proposed post is saved for a person to decide and changes nothing, and one that cannot work is not saved.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_a_write_becomes_a_proposal_and_changes_nothing(): void {
+	public function test_a_proposed_post_is_stored_and_changes_nothing(): void {
 		$replies = [];
+		$date    = ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+3 days' )->format( 'Y-m-d\TH:i' );
 		$this->skill(
 			'writer',
-			static function ( RunContext $context ) use ( &$replies ): StepResult {
-				$replies['plan']    = $context->call(
-					'plan_post',
+			static function ( RunContext $context ) use ( &$replies, $date ): StepResult {
+				$replies['ok']      = $context->propose_post(
 					[
 						'analysis' => 'A',
 						'title'    => 'From a run',
 						'content'  => 'Body',
+						'status'   => 'publish',
 					],
-					'Add a post called From a run'
+					'Add a post called From a run',
+					$date
 				);
-				$replies['publish'] = $context->call(
-					'plan_post',
-					[
-						'title'   => 'Two',
-						'content' => 'Body',
-						'status'  => 'publish',
-					]
-				);
-				$replies['invalid'] = $context->call( 'plan_post', [ 'title' => 'No content' ] );
-				$replies['ghost']   = $context->call( 'delete_everything', [] );
+				$replies['invalid'] = $context->propose_post( [ 'title' => 'No content' ], '', $date );
 				return StepResult::done( 'x' );
 			}
 		);
-		$posts_before = (int) wp_count_posts()->draft + (int) wp_count_posts()->publish;
+		$posts_before = (int) wp_count_posts()->draft + (int) wp_count_posts()->publish + (int) wp_count_posts()->future;
 
-		$run_id    = $this->engine->start( 'writer', self::$editor_user_id, 5 );
+		$run_id = $this->engine->start( 'writer', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$proposals = $this->store->proposals( $run_id );
 
-		$this->assertTrue( $replies['plan']['proposed'] );
-		$this->assertCount( 2, $proposals );
+		$this->assertTrue( $replies['ok']['proposed'] );
+		$this->assertCount( 1, $proposals );
 		$this->assertSame( 'plan_post', $proposals[0]['tool'] );
 		$this->assertSame( 'From a run', $proposals[0]['args']['title'] );
+		$this->assertSame( 'future', $proposals[0]['args']['status'], 'The status asked for is ignored.' );
 		$this->assertSame( 'Add a post called From a run', $proposals[0]['summary'] );
 		$this->assertSame( RunStore::PROPOSAL_WAITING, $proposals[0]['status'] );
-		$this->assertSame( 'publish', $proposals[1]['args']['status'], 'A request to publish is only a proposal.' );
-		$this->assertArrayHasKey( 'error', $replies['invalid'], 'The gate refuses invalid arguments.' );
-		$this->assertArrayHasKey( 'error', $replies['ghost'], 'The gate refuses an unknown tool.' );
-		$this->assertSame( $posts_before, (int) wp_count_posts()->draft + (int) wp_count_posts()->publish, 'Nothing was created.' );
+		$this->assertArrayHasKey( 'error', $replies['invalid'] );
+		$this->assertSame( $posts_before, (int) wp_count_posts()->draft + (int) wp_count_posts()->publish + (int) wp_count_posts()->future, 'Nothing was created.' );
 	}
 
 	/**
@@ -619,16 +592,11 @@ class RunEngineTest extends IntegrationTestCase {
 	 */
 	public function test_the_owners_switches_apply_inside_a_run(): void {
 		$replies = [];
+		$date    = ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+3 days' )->format( 'Y-m-d\TH:i' );
 		$this->skill(
 			'gated',
-			static function ( RunContext $context ) use ( &$replies ): StepResult {
-				$replies = $context->call(
-					'plan_post',
-					[
-						'title'   => 'T',
-						'content' => 'C',
-					]
-				);
+			static function ( RunContext $context ) use ( &$replies, $date ): StepResult {
+				$replies = $context->propose_post( [ 'title' => 'T', 'content' => 'C' ], '', $date );
 				return StepResult::done( 'x' );
 			}
 		);
@@ -645,33 +613,6 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies );
 		$this->assertCount( 0, $this->store->proposals( $run_id ) );
-	}
-
-	/**
-	 * A tool that forgot its labels is held back: no `writes` label means a write, and no
-	 * `untrusted_input` label means outside text.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_a_tool_without_labels_is_held_back(): void {
-		$registry = ( new FakeToolRegistry() )
-			->with_tool( 'unlabelled', [] )
-			->with_tool( 'read_trusted', [ 'writes' => false, 'untrusted_input' => false ] )
-			->with_tool( 'read_unlabelled', [ 'writes' => false ] );
-		$this->skill( 'count', static fn(): StepResult => StepResult::done( 'x' ) );
-		$run_id   = $this->engine->start( 'count', self::$editor_user_id, 5 );
-		$context  = new RunContext( (array) $this->store->get( $run_id ), $this->store, $registry );
-
-		$context->call( 'read_trusted', [] );
-		$this->assertFalse( $context->is_tainted(), 'A read that says it is trusted does not taint.' );
-		$context->call( 'read_unlabelled', [] );
-		$this->assertTrue( $context->is_tainted(), 'A read that does not say so counts as outside text.' );
-
-		$reply = $context->call( 'unlabelled', [] );
-		$this->assertTrue( $reply['proposed'] );
-		$this->assertArrayNotHasKey( 'unlabelled', $registry->ran, 'It never ran.' );
-		$this->assertSame( [ 'read_trusted' => 1, 'read_unlabelled' => 1 ], $registry->ran );
 	}
 
 	/**
@@ -723,7 +664,7 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A step can give a new post a date the server keeps; the date is refused when it could never be approved.
+	 * A step gives a new post a date the server keeps; the date is refused when it could never be approved.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -731,24 +672,23 @@ class RunEngineTest extends IntegrationTestCase {
 	public function test_a_step_can_propose_a_dated_post_and_the_server_refuses_dates_that_cannot_work(): void {
 		$replies = [];
 		$ahead   = static fn( int $days ): string => ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( "+{$days} days" )->format( 'Y-m-d\TH:i' );
-		$args    = [
+		$post    = [
 			'analysis' => 'A',
 			'title'    => 'Dated',
 			'content'  => 'Body',
 		];
 		$this->skill(
 			'dated',
-			static function ( RunContext $context ) use ( &$replies, $args, $ahead ): StepResult {
-				$replies['ok']      = $context->call( 'plan_post', $args, 'A dated post', [ 'scheduled_for' => $ahead( 3 ) ] );
-				$replies['close']   = $context->call( 'plan_post', $args, '', [ 'scheduled_for' => $ahead( 0 ) ] );
-				$replies['far']     = $context->call( 'plan_post', $args, '', [ 'scheduled_for' => $ahead( 400 ) ] );
-				$replies['junk']    = $context->call( 'plan_post', $args, '', [ 'scheduled_for' => 'soon' ] );
-				$replies['edit']    = $context->call( 'submit_post_content', [ 'post_id' => 1, 'content' => 'x' ], '', [ 'scheduled_for' => $ahead( 3 ) ] );
+			static function ( RunContext $context ) use ( &$replies, $post, $ahead ): StepResult {
+				$replies['ok']    = $context->propose_post( $post, 'A dated post', $ahead( 3 ) );
+				$replies['close'] = $context->propose_post( $post, '', $ahead( 0 ) );
+				$replies['far']   = $context->propose_post( $post, '', $ahead( 400 ) );
+				$replies['junk']  = $context->propose_post( $post, '', 'soon' );
 				return StepResult::done( 'x' );
 			}
 		);
 
-		$run_id    = $this->engine->start( 'dated', self::$editor_user_id, 5 );
+		$run_id = $this->engine->start( 'dated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$proposals = $this->store->proposals( $run_id );
 
@@ -756,7 +696,6 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->assertArrayHasKey( 'error', $replies['close'] );
 		$this->assertArrayHasKey( 'error', $replies['far'] );
 		$this->assertArrayHasKey( 'error', $replies['junk'] );
-		$this->assertArrayHasKey( 'error', $replies['edit'] );
 		$this->assertCount( 1, $proposals, 'Only the valid dated post was saved.' );
 		$this->assertSame( $ahead( 3 ), $proposals[0]['context']['scheduled_for'] );
 	}
@@ -773,7 +712,7 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->skill(
 			'dated',
 			static function ( RunContext $context ) use ( &$replies, $date ): StepResult {
-				$replies[] = $context->call( 'plan_post', [ 'analysis' => 'A', 'title' => 'T', 'content' => 'Body' ], '', [ 'scheduled_for' => $date ] );
+				$replies[] = $context->propose_post( [ 'analysis' => 'A', 'title' => 'T', 'content' => 'Body' ], '', $date );
 				return StepResult::done( 'x' );
 			}
 		);

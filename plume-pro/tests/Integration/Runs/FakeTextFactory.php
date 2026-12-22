@@ -2,12 +2,12 @@
 /**
  * A provider factory that hands a test its own provider.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;

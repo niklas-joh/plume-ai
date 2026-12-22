@@ -1,28 +1,29 @@
 <?php
 /**
- * Integration tests for the drafting methods of RunContext (capability 'background.drafting').
+ * Integration tests for the drafting methods of RunContext (capability 'background.text').
  *
  * They run on a real WordPress. The first group uses a fake provider and checks what a skill sees. The last two
  * send real requests through the Claude provider with the network mocked, to prove the lane's address is used.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\DB\Schema;
+use Plume\Pro\Runs\Schema;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Proxy\SiteRegistration;
-use Plume\Runs\BackgroundDrafting;
-use Plume\Runs\BackgroundRoute;
-use Plume\Runs\BackgroundScope;
-use Plume\Runs\RunContext;
-use Plume\Runs\RunEngine;
-use Plume\Runs\RunStore;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\Drafting;
+use Plume\Background\BackgroundRoute;
+use Plume\Background\BackgroundScope;
+use Plume\Extension\BackgroundText;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\StepHandler;
+use Plume\Pro\Runs\StepResult;
 use Plume\Settings\ProviderSettings;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\UsageTracker;
@@ -63,13 +64,6 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	private int $admin;
 
 	/**
-	 * Scopes entered by context(), left again in tear_down().
-	 *
-	 * @var int
-	 */
-	private int $scopes = 0;
-
-	/**
 	 * Build the store, a fake provider and an administrator.
 	 *
 	 * @since NEXT_VERSION
@@ -93,15 +87,13 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function tear_down(): void {
-		for ( ; $this->scopes > 0; $this->scopes-- ) {
-			BackgroundScope::leave();
-		}
+		$this->use_route( null );
 		delete_option( 'plume_inbox_used' );
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
 		delete_option( SiteRegistration::OPTION_TOKEN );
 		delete_option( 'plume_default_provider' );
 		delete_option( UsageTracker::SITE_USED_OPTION );
-		remove_all_filters( 'plume_background_run_handlers' );
+		RunEngine::reset_handlers();
 		remove_all_filters( 'pre_http_request' );
 		parent::tear_down();
 	}
@@ -114,14 +106,21 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	 * @return RunContext
 	 */
 	private function context( int $budget = 20 ): RunContext {
-		$run_id   = $this->store->create( 'drafting-probe', $this->admin, $budget, 'manual', '' );
-		$drafting = new BackgroundDrafting( new BackgroundRoute( $this->text_factory, new ProviderSettings() ), $this->store );
+		$run_id = $this->store->create( 'drafting-probe', $this->admin, $budget, 'manual', '' );
+		$this->use_route( new BackgroundRoute( $this->text_factory, new ProviderSettings() ) );
 
-		// Inside the run's own step, as the engine sets it up.
-		BackgroundScope::enter( $run_id );
-		$this->scopes++;
+		return new RunContext( (array) $this->store->get( $run_id ), $this->store, new Drafting( $this->store ) );
+	}
 
-		return new RunContext( (array) $this->store->get( $run_id ), $this->store, null, $drafting );
+	/**
+	 * Point Plume AI's background text at a route, or back at its own.
+	 *
+	 * @since NEXT_VERSION
+	 * @param BackgroundRoute|null $route Route.
+	 * @return void
+	 */
+	private function use_route( ?BackgroundRoute $route ): void {
+		( new \ReflectionProperty( BackgroundText::class, 'route' ) )->setValue( null, $route );
 	}
 
 	/**
@@ -263,7 +262,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$result = $context->ideas( [ $this->day( 2 ) ] );
 
 		$this->assertSame( 'background_unavailable', $result['error'] );
-		$this->assertSame( BackgroundRoute::no_provider_message(), $result['message'] );
+		$this->assertStringContainsString( 'an AI key of your own', $result['message'] );
 		$this->assertSame( [], $this->provider->calls );
 	}
 
@@ -313,7 +312,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 			3
 		);
 		$probe = new DraftingProbe();
-		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => [ DraftingProbe::SLUG => $probe ] + $handlers );
+		RunEngine::add_handler( DraftingProbe::SLUG, $probe );
 		$engine = new RunEngine( $this->store );
 		$run_id = $engine->start( DraftingProbe::SLUG, $this->admin, 20 );
 		$this->assertIsInt( $run_id );
@@ -360,7 +359,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		);
 		$engine = new RunEngine( $this->store );
 		$probe  = new DraftingProbe();
-		add_filter( 'plume_background_run_handlers', static fn( array $handlers ): array => [ DraftingProbe::SLUG => $probe ] + $handlers );
+		RunEngine::add_handler( DraftingProbe::SLUG, $probe );
 		$run_id = $engine->start( DraftingProbe::SLUG, $this->admin, 20 );
 		for ( $i = 0; $i < 4; $i++ ) {
 			$engine->run_step( (int) $run_id );

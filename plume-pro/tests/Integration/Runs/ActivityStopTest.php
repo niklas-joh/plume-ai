@@ -5,17 +5,17 @@
  * They run on a real WordPress with Action Scheduler, so the route, the capability checks, the database and the
  * queue behave as on a site.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\DB\Schema;
-use Plume\Runs\RunEngine;
-use Plume\Runs\RunStore;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\Schema;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\StepResult;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -40,13 +40,6 @@ class ActivityStopTest extends IntegrationTestCase {
 	private RunEngine $engine;
 
 	/**
-	 * Handlers the filter hands the engine, by skill slug.
-	 *
-	 * @var array<string,\Plume\Runs\StepHandler>
-	 */
-	private array $handlers = [];
-
-	/**
 	 * Make sure the tables exist, start from none of their rows and register a skill.
 	 *
 	 * @since NEXT_VERSION
@@ -60,8 +53,8 @@ class ActivityStopTest extends IntegrationTestCase {
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'proposals' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$this->store    = new RunStore();
 		$this->engine   = new RunEngine( $this->store );
-		$this->handlers = [ 'later' => new ScriptedHandler( static fn(): StepResult => StepResult::done( 'x' ) ) ];
-		add_filter( 'plume_background_run_handlers', fn(): array => $this->handlers );
+		RunEngine::reset_handlers();
+		RunEngine::add_handler( 'later', new ScriptedHandler( static fn(): StepResult => StepResult::done( 'x' ) ) );
 	}
 
 	/**
@@ -73,7 +66,7 @@ class ActivityStopTest extends IntegrationTestCase {
 	public function tear_down(): void {
 		delete_option( RunStore::USED_OPTION );
 		remove_all_filters( 'plume_review_inbox_enabled' );
-		remove_all_filters( 'plume_background_run_handlers' );
+		RunEngine::reset_handlers();
 		as_unschedule_all_actions( RunEngine::STEP_HOOK );
 		parent::tear_down();
 	}
@@ -88,7 +81,7 @@ class ActivityStopTest extends IntegrationTestCase {
 	 */
 	private function stop( int $run_id, int $user ): \WP_REST_Response {
 		wp_set_current_user( $user );
-		return rest_do_request( new \WP_REST_Request( 'POST', "/plume/v1/activity/runs/{$run_id}/stop" ) );
+		return rest_do_request( new \WP_REST_Request( 'POST', "/plume-pro/v1/activity/runs/{$run_id}/stop" ) );
 	}
 
 	/**
@@ -186,7 +179,7 @@ class ActivityStopTest extends IntegrationTestCase {
 	 */
 	public function test_a_run_whose_skill_is_no_longer_registered_can_still_be_stopped(): void {
 		$run_id         = $this->start_later( self::$editor_user_id );
-		$this->handlers = [];
+		RunEngine::reset_handlers();
 
 		$this->assertSame( 200, $this->stop( $run_id, self::$editor_user_id )->get_status() );
 		$this->assertSame( RunStore::CANCELLED, $this->store->get( $run_id )['status'] );

@@ -2,16 +2,16 @@
 /**
  * A skill handler whose steps a test writes as closures.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\Runs\RunContext;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\StepHandler;
+use Plume\Pro\Runs\StepResult;
 
 /**
  * Runs the closure it was given as the step.

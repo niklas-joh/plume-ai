@@ -5,18 +5,18 @@
  * They run on a real WordPress with Action Scheduler, so the database, capabilities and the queue behave as on
  * a site. Runs are written straight to the store, because how a run takes its steps is covered in RunEngineTest.
  *
- * @package Plume\Tests\Integration\Runs
+ * @package Plume\Pro\Tests\Integration\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Integration\Runs;
+namespace Plume\Pro\Tests\Integration\Runs;
 
-use Plume\DB\Schema;
-use Plume\Runs\Inbox;
-use Plume\Runs\RunEngine;
-use Plume\Runs\RunPresenter;
-use Plume\Runs\RunStore;
+use Plume\Pro\Runs\Schema;
+use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunPresenter;
+use Plume\Pro\Runs\RunStore;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -34,13 +34,6 @@ class ActivityStoreTest extends IntegrationTestCase {
 	private RunStore $store;
 
 	/**
-	 * Handlers the filter hands the engine, by skill slug.
-	 *
-	 * @var array<string,\Plume\Runs\StepHandler>
-	 */
-	private array $handlers = [];
-
-	/**
 	 * Make sure the tables exist and start from none of their rows.
 	 *
 	 * @since NEXT_VERSION
@@ -53,8 +46,7 @@ class ActivityStoreTest extends IntegrationTestCase {
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'runs' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'proposals' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$this->store    = new RunStore();
-		$this->handlers = [];
-		add_filter( 'plume_background_run_handlers', fn(): array => $this->handlers );
+		RunEngine::reset_handlers();
 	}
 
 	/**
@@ -66,7 +58,7 @@ class ActivityStoreTest extends IntegrationTestCase {
 	public function tear_down(): void {
 		delete_option( RunStore::USED_OPTION );
 		remove_all_filters( 'plume_review_inbox_enabled' );
-		remove_all_filters( 'plume_background_run_handlers' );
+		RunEngine::reset_handlers();
 		as_unschedule_all_actions( RunEngine::STEP_HOOK );
 		parent::tear_down();
 	}
@@ -119,7 +111,7 @@ class ActivityStoreTest extends IntegrationTestCase {
 	 */
 	private function list_as( int $user, array $params ): \WP_REST_Response {
 		wp_set_current_user( $user );
-		$request = new \WP_REST_Request( 'GET', '/plume/v1/activity/runs' );
+		$request = new \WP_REST_Request( 'GET', '/plume-pro/v1/activity/runs' );
 		foreach ( $params as $key => $value ) {
 			$request->set_param( $key, $value );
 		}
@@ -321,7 +313,7 @@ class ActivityStoreTest extends IntegrationTestCase {
 
 		foreach ( [ self::$editor_user_id, $admin ] as $user ) {
 			wp_set_current_user( $user );
-			$request = new \WP_REST_Request( 'GET', '/plume/v1/inbox/proposals' );
+			$request = new \WP_REST_Request( 'GET', '/plume-pro/v1/inbox/proposals' );
 			$request->set_param( 'status', 'waiting' );
 			$total = rest_do_request( $request )->get_data()['total'];
 			$this->assertSame( $total, Inbox::waiting_count( $user ) );
@@ -420,7 +412,7 @@ class ActivityStoreTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_the_next_run_time_comes_from_action_scheduler(): void {
-		$this->handlers['later'] = new ScriptedHandler( static fn() => \Plume\Runs\StepResult::done( 'x' ) );
+		RunEngine::add_handler( 'later', new ScriptedHandler( static fn() => \Plume\Pro\Runs\StepResult::done( 'x' ) ) );
 		$engine                  = new RunEngine( $this->store );
 		$presenter               = new RunPresenter();
 

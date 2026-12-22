@@ -1,291 +1,85 @@
 name: Auto-fix Code Review Issues
 
+# Applying the `auto-fix` label to a review issue queues it for the batch auto-fix, which
+# runs the model without write access. Nothing here runs a model or PR code.
 on:
   issues:
     types: [labeled]
 
 jobs:
-  autofix:
-    name: Claude Issue Auto-fix
+  queue:
+    name: Queue the issue for auto-fix
     # Only run when the auto-fix label is applied (not on other label events)
     if: github.event.label.name == 'auto-fix'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+      pull-requests: read
       issues: write
-      # Required by anthropics/claude-code-action when using claude_code_oauth_token:
-      # the action fetches a GitHub OIDC token internally to verify the workflow's
-      # identity before accepting the OAuth token.
-      id-token: write
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          # GH_PAT (with workflow scope) is required to push commits that touch
-          # .github/workflows/ files. GITHUB_TOKEN cannot push workflow file changes.
-          token: ${{ secrets.GH_PAT }}
-
-      # Write only the issue body to a file — body is untrusted and may contain
-      # arbitrary markdown/code that could escape a YAML string if interpolated.
-      # The title is a single-line string and is safe to inline in the prompt.
-      - name: Write issue body to file
-        run: printf '%s' "$ISSUE_BODY" > /tmp/issue-body.txt
+      - name: Dispatch a batch auto-fix for this issue
+        # The body is untrusted: it is read through env, and only digits are taken from it.
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
-
-      # Pre-flight: parse PR number and base branch from the issue body.
-      # The code-review workflow always produces bodies in this format:
-      #   "**PR:** <url>"  and  "**Base branch:** <name>"
-      - name: Parse issue body
-        id: parse
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          READ_TOKEN: ${{ github.token }}
+          # Dispatching with the PAT keeps the actor of the auto-fix run a person,
+          # which claude-code-action requires.
+          DISPATCH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
-          BODY=$(cat /tmp/issue-body.txt)
-          PR_NUMBER=$(printf '%s' "$BODY" | grep -oP '(?<=PR #)\d+' | head -1)
-          if [[ -z "$PR_NUMBER" ]]; then
-            PR_NUMBER=$(printf '%s' "$BODY" | grep -oP '(?<=/pull/)\d+' | head -1)
+          set -euo pipefail
+          say() { GH_TOKEN="$READ_TOKEN" gh issue comment "$ISSUE" --repo "$REPO" --body "$1"; }
+
+          pr=$(printf '%s' "$ISSUE_BODY" | grep -oP '(?<=PR #)[0-9]+' | head -1 || true)
+          [[ -n "$pr" ]] || pr=$(printf '%s' "$ISSUE_BODY" | grep -oP '(?<=/pull/)[0-9]+' | head -1 || true)
+          if [[ -z "$pr" ]]; then
+            say "Could not auto-fix: the issue body does not name a PR. Please fix manually."
+            exit 0
           fi
-          BASE_BRANCH=$(printf '%s' "$BODY" | grep -oP '(?<=\*\*Base branch:\*\* )\S+' | head -1)
-          echo "pr_number=$PR_NUMBER"      >> "$GITHUB_OUTPUT"
-          echo "base_branch=$BASE_BRANCH"  >> "$GITHUB_OUTPUT"
 
-      # Pre-flight: check whether a fix branch already exists remotely.
-      # Replaces the in-prompt branch-name check which can never fire on a fresh
-      # ephemeral runner (actions/checkout always starts on the default branch).
-      - name: Check for existing fix branch
-        id: guard
-        run: |
-          EXISTING=$(git ls-remote --heads origin \
-            "fix/issue-${{ github.event.issue.number }}-*")
-          if [[ -n "$EXISTING" ]]; then
-            echo "skip=true"  >> "$GITHUB_OUTPUT"
+          info=$(GH_TOKEN="$READ_TOKEN" gh api "repos/${REPO}/pulls/${pr}")
+          state=$(jq -r .state <<< "$info")
+          if [[ "$state" == "open" ]]; then
+            if [[ "$(jq -r .head.repo.full_name <<< "$info")" != "$REPO" ]]; then
+              say "Could not auto-fix: the PR comes from a fork. Please fix manually."
+              exit 0
+            fi
+            head=$(jq -r .head.ref <<< "$info")
+            base=$(jq -r .base.ref <<< "$info")
+            sha=$(jq -r .head.sha <<< "$info")
           else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            head="fix/issue-${ISSUE}-review"
+            base="$DEFAULT_BRANCH"
+            sha=""
+            existing=$(GH_TOKEN="$READ_TOKEN" gh api "repos/${REPO}/git/matching-refs/heads/${head}" --jq length)
+            if [[ "$existing" != "0" ]]; then
+              say "A fix branch already exists for this issue, so it was not queued again."
+              exit 0
+            fi
           fi
 
-      - name: Skip — fix branch already exists
-        if: steps.guard.outputs.skip == 'true'
-        run: |
-          gh issue comment ${{ github.event.issue.number }} \
-            --body "⚠️ A fix branch already exists for this issue — skipping re-run to avoid duplicate work." \
-            --repo ${{ github.repository }}
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-
-      - name: Skip — no parseable PR number in issue body
-        if: steps.guard.outputs.skip != 'true' && steps.parse.outputs.pr_number == ''
-        run: |
-          gh issue comment ${{ github.event.issue.number }} \
-            --body "⚠️ Could not auto-fix: the issue body does not contain a parseable PR number or base branch. Please fix manually." \
-            --repo ${{ github.repository }}
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-
-      # Pre-flight: look up PR state and head branch so Claude doesn't have to.
-      - name: Check PR state
-        id: pr_state
-        if: steps.guard.outputs.skip != 'true' && steps.parse.outputs.pr_number != ''
-        run: |
-          INFO=$(gh pr view "${{ steps.parse.outputs.pr_number }}" \
-            --repo "${{ github.repository }}" \
-            --json state,headRefName \
-            --jq '.')
-          echo "state=$(printf '%s' "$INFO" | jq -r '.state')"       >> "$GITHUB_OUTPUT"
-          echo "head=$(printf '%s' "$INFO"  | jq -r '.headRefName')" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-
-      # Cache keys are hashed from the default-branch (main) lockfiles because
-      # the workspace is still on main at this point. The Prepare workspace step
-      # below switches to the target branch; npm ci / composer install then
-      # corrects any lockfile drift automatically.
-      - name: Cache Composer deps
-        if: |
-          steps.guard.outputs.skip != 'true' &&
-          steps.parse.outputs.pr_number != '' &&
-          steps.pr_state.outcome == 'success'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Cache npm deps
-        if: |
-          steps.guard.outputs.skip != 'true' &&
-          steps.parse.outputs.pr_number != '' &&
-          steps.pr_state.outcome == 'success'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
-
-      # Pre-flight: checkout the target branch and install all dependencies so
-      # Claude's turn budget is spent on the actual fix, not infrastructure.
-      # For OPEN PRs we switch to the PR's head branch so Claude can commit
-      # directly. For CLOSED/MERGED PRs we stay on the base branch (main) so
-      # Claude can create a new fix branch from the correct base.
-      - name: Prepare workspace
-        id: workspace
-        if: |
-          steps.guard.outputs.skip != 'true' &&
-          steps.parse.outputs.pr_number != '' &&
-          steps.pr_state.outcome == 'success'
-        run: |
-          if [[ "${{ steps.pr_state.outputs.state }}" == "OPEN" ]]; then
-            git fetch origin ${{ steps.pr_state.outputs.head }}
-            git checkout ${{ steps.pr_state.outputs.head }}
-          else
-            git pull origin ${{ steps.parse.outputs.base_branch }}
-          fi
-          npm ci
-          composer install --no-interaction --prefer-dist
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-
-      - name: Add closing keyword to PR description
-        # Safety net: put "Closes #N" in the PR body so GitHub auto-closes the issue
-        # when the PR is squash-merged, even if Claude's explicit gh issue close is missed.
-        if: |
-          steps.guard.outputs.skip != 'true' &&
-          steps.parse.outputs.pr_number != '' &&
-          steps.pr_state.outputs.state == 'OPEN' &&
-          steps.workspace.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          ISSUE="${{ github.event.issue.number }}"
-          PR="${{ steps.parse.outputs.pr_number }}"
-          REPO="${{ github.repository }}"
-          CURRENT=$(gh pr view "$PR" --repo "$REPO" --json body --jq '.body // ""')
-          if ! printf '%s' "$CURRENT" | grep -qiE "(close[sd]?|fix(e[sd])?|resolve[sd]?) #${ISSUE}([^0-9]|$)"; then
-            gh pr edit "$PR" --repo "$REPO" --body "${CURRENT}"$'\n\n'"Closes #${ISSUE}"
-            echo "Added 'Closes #${ISSUE}' to PR #${PR} body."
-          else
-            echo "PR #${PR} already references issue #${ISSUE} — no update needed."
-          fi
-
-      - uses: anthropics/claude-code-action@d44caa1f5268e7643c11e317db4c2ad1e5ea3211 # v1
-        id: claude
-        if: |
-          steps.guard.outputs.skip != 'true' &&
-          steps.parse.outputs.pr_number != '' &&
-          steps.pr_state.outcome == 'success' &&
-          steps.workspace.outcome == 'success'
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-
-          prompt: |
-            Fix issue #${{ github.event.issue.number }}: "${{ github.event.issue.title }}"
-
-            Read /tmp/issue-body.txt for the full description of what needs to be fixed.
-
-            **Already done — no further lookups needed:**
-            - Source PR: #${{ steps.parse.outputs.pr_number }}
-            - PR state: **${{ steps.pr_state.outputs.state }}**
-            - Head branch: `${{ steps.pr_state.outputs.head }}`
-            - Base branch: `${{ steps.parse.outputs.base_branch }}`
-            - `node_modules/` and PHP vendor dependencies are already installed.
-            - **OPEN PR:** branch `${{ steps.pr_state.outputs.head }}` is already checked out — go directly to Step 2.
-            - **CLOSED/MERGED PR:** base branch `${{ steps.parse.outputs.base_branch }}` is checked out and up to date — create your fix branch in Step 2.
-
-            ---
-
-            ## Your task
-
-            ### Step 1 — Read the issue
-
-              cat /tmp/issue-body.txt
-
-            **Important — stop early if the fix is ambiguous:** If you cannot determine
-            the correct fix purely from the codebase (e.g. the required value is an
-            external secret, account ID, variant ID, API key, or a business decision),
-            do NOT guess. Instead:
-            1. Post a comment on the issue explaining what specific information is needed.
-            2. Close the issue with: `gh issue close ${{ github.event.issue.number }} --comment "⚠️ Manual fix required: <one sentence explaining what information is needed>" --repo ${{ github.repository }}`
-            3. Stop — do not attempt to commit or push.
-
-            **Note — consolidated nits issue:** If this issue has the "nits" label, it contains
-            a consolidated list of multiple style/minor improvements collected from the review.
-            Apply all of them in a single commit to keep the PR history clean.
-
-            ### Step 2 — Prepare the working branch
-
-            **If PR state is `OPEN`:** you are already on branch `${{ steps.pr_state.outputs.head }}` — skip to Step 3.
-
-            **If PR state is `CLOSED` or `MERGED`:**
-
-                # Slugify the issue title: lowercase, spaces/slashes → hyphens, max 40 chars
-                git checkout -b fix/issue-${{ github.event.issue.number }}-<slug>
-
-            ### Step 3 — Fix the problem
-
-            Read the relevant source files and make the minimal changes described in the issue.
-
-            If this is a nits issue with multiple items, apply all of them in one commit.
-
-            Commit:
-
-                git commit -m "fix: <concise description> (closes #${{ github.event.issue.number }})"
-
-            Push:
-            - OPEN PR  → `git push origin ${{ steps.pr_state.outputs.head }}`
-            - New branch → `git push -u origin fix/issue-${{ github.event.issue.number }}-<slug>`
-
-            ### Step 4 — Notify and close
-
-            **If PR was OPEN** — comment on the existing PR:
-
-                gh pr comment ${{ steps.parse.outputs.pr_number }} \
-                  --body "🔧 Pushed a fix for issue #${{ github.event.issue.number }} to this branch." \
-                  --repo ${{ github.repository }}
-
-            **If PR was CLOSED/MERGED** — open a new PR targeting the base branch:
-
-                gh pr create \
-                  --title "fix: <title matching issue>" \
-                  --body "## Summary\n\nCloses #${{ github.event.issue.number }}\n\nOriginally reported during review of PR #${{ steps.parse.outputs.pr_number }}.\n\n<description of what changed and why>\n\n## Test plan\n\n- [ ] CI passes\n- [ ] Fix verified manually" \
-                  --base ${{ steps.parse.outputs.base_branch }} \
-                  --repo ${{ github.repository }}
-
-            Close the issue with a summary comment:
-
-                gh issue close ${{ github.event.issue.number }} \
-                  --comment "✅ Fixed in <commit SHA or PR URL>. <One sentence summary.>" \
-                  --repo ${{ github.repository }}
-
-            ---
-
-            ## Constraints
-
-            - PHP: follow WordPress Coding Standards (PHPCS ruleset in `phpcs.xml.dist`).
-              Prefix functions with `nj_` or use `Plume\` namespace.
-            - JS/CSS: fix only what is reported — do not reformat unrelated code.
-            - PHPUnit: fix the code under test, not the tests, unless the assertion is clearly wrong.
-            - Do NOT bump version numbers, modify `composer.lock`, or change `package-lock.json`.
-            - Do NOT open more than one PR per issue.
-
-          claude_args: "--model sonnet --allowedTools Bash(git:*),Bash(gh:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
-
-      # Surface the actual failure reason when Claude hits max turns or errors out.
-      # The action's default error chain ("Execution failed: Action failed with error:
-      # Claude execution failed: Process completed with exit code 1") loses the
-      # meaningful subtype. We parse the execution log and post a clear issue comment.
-      - name: Report execution failure
-        if: failure() && steps.claude.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-        run: |
-          LOG="/home/runner/work/_temp/claude-execution-output.json"
-          MSG="❌ Auto-fix failed for issue #${{ github.event.issue.number }}. Please fix manually."
-          if [[ -f "$LOG" ]] && grep -q 'error_max_turns' "$LOG"; then
-            TURNS=$(grep -oP '"num_turns":\s*\K\d+' "$LOG" | tail -1)
-            COST=$(grep -oP '"total_cost_usd":\s*\K[0-9.]+' "$LOG" | tail -1)
-            MSG="❌ Auto-fix hit the turn limit (${TURNS} turns used, cost: \$${COST}). The fix may be too complex or require information not available in the codebase. Please fix manually."
-          fi
-          gh issue comment ${{ github.event.issue.number }} \
-            --body "$MSG" \
-            --repo ${{ github.repository }}
+          jq -n \
+            --argjson issue "$ISSUE" \
+            --argjson pr "$pr" \
+            --arg url "$(jq -r .html_url <<< "$info")" \
+            --arg base "$base" \
+            --arg head "$head" \
+            --arg sha "$sha" \
+            '{
+              event_type: "batch-auto-fix",
+              client_payload: {
+                issue_numbers: [$issue],
+                manual_issues: [],
+                pr_number: $pr,
+                pr_url: $url,
+                base_branch: $base,
+                head_branch: $head,
+                head_sha: $sha,
+                label_issue: $issue
+              }
+            }' \
+            | GH_TOKEN="$DISPATCH_TOKEN" gh api "repos/$REPO/dispatches" --method POST --input -

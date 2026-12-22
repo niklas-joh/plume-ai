@@ -254,6 +254,7 @@ test( 'the gate ignores its own job, the review and screenshot aids', () => {
 			...green,
 			'Merge gate': 'pending',
 			'claude-review': 'pending',
+			'review-session': 'failure',
 			[ `Screenshots ${ D } publish to PR (review aid)` ]: 'failure',
 		},
 	} );

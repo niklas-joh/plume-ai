@@ -72,11 +72,12 @@ export const REQUIRED_CHECKS = [
 	'JS / CSS Lint',
 ];
 
-// Check runs the gate never waits for: its own job, the review (judged
-// separately by reviewOutcome) and the screenshot review aids.
+// Check runs the gate never waits for: its own job, the review's two jobs (judged
+// separately by reviewOutcome, on claude-review) and the screenshot review aids.
 export const IGNORED_CHECKS = [
 	/^Merge gate$/,
 	/^claude-review$/,
+	/^review-session$/,
 	/^Screenshots /,
 ];
 
@@ -141,7 +142,7 @@ export const EXPECTED_CHECKS = [
 	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
 	{
-		when: /^\.github\/scripts\/(autofix-status|merge-gate)/,
+		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate)/,
 		jobs: [ /^Auto-fix status script / ],
 	},
 ];

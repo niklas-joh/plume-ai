@@ -16,7 +16,7 @@ import { PROMPT_PARAM } from './promptFromUrl';
 export const STARTER_PARAM = 'plume_starter';
 
 /** The only starter a link may choose. */
-const WRITE_POST = 'write_post';
+export const WRITE_POST = 'write_post';
 
 /**
  * Take the starter and its date out of the current address, once.

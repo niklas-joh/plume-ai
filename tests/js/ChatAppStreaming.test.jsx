@@ -18,11 +18,6 @@ import { frame, sseResponse, jsonResponse } from './helpers/sseResponse';
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 const SEND = '/plume/v1/conversations/1/messages';
 const STREAMING_ON = { enabled: true, mode: 'auto', probe: false };

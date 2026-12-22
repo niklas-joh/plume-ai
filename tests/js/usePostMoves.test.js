@@ -5,10 +5,10 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import { setSettings } from '@wordpress/date';
 import { usePostMoves } from '../../src/calendar/usePostMoves';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/api-fetch' );
 
@@ -52,18 +52,15 @@ describe( 'usePostMoves', () => {
 
 	const hook = () => null; // placeholder, replaced per test
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		jest.spyOn( Date, 'now' ).mockReturnValue( NOW );
 		applyUpdate = jest.fn();
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		setSettings( {} );
 		jest.restoreAllMocks();
 	} );

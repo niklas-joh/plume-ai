@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import { useCalendarPosts } from '../../src/calendar/useCalendarPosts';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -47,18 +47,12 @@ describe( 'useCalendarPosts', () => {
 		} );
 	}
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( response( [] ) );
 		stateRef = null;
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 	} );
 
 	it( 'returns posts within the grid range and filters out padding-day posts', async () => {

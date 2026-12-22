@@ -41,6 +41,7 @@ class PluginTest extends TestCase {
         // activate() must use add_option() — not update_option() — so that an admin
         // who has explicitly disabled write tools will not have their preference reset
         // on subsequent plugin reactivations (add_option is a WP no-op when the key exists).
+        // No scheduling function is stubbed, so this also fails if activate() schedules a cron event.
         Functions\expect( 'add_option' )
             ->once()
             ->with( 'plume_enable_write_tools', true );
@@ -57,25 +58,6 @@ class PluginTest extends TestCase {
         Functions\when( 'get_users' )->justReturn( [] );
 
         Plugin::activate();
-    }
-
-    /**
-     * The trial tier no longer exists — activate() must not schedule the
-     * plume_trial_check cron event (there is no successor cron event either;
-     * zero production users means no upgrade routine is needed).
-     */
-    public function test_activate_does_not_schedule_trial_check_cron(): void {
-        Functions\expect( 'wp_next_scheduled' )->never();
-        Functions\expect( 'wp_schedule_event' )->never();
-
-        Functions\when( 'get_option' )->justReturn( false );
-        Functions\when( 'add_option' )->justReturn( true );
-        Functions\when( 'update_option' )->justReturn( true );
-        Functions\when( 'flush_rewrite_rules' )->justReturn( null );
-        Functions\when( 'get_users' )->justReturn( [] );
-
-        Plugin::activate();
-        $this->addToAssertionCount( 1 );
     }
 
     /**

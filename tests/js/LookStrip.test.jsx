@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import LookStrip from '../../src/images/LookStrip';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -71,6 +71,8 @@ describe( 'LookStrip', () => {
 		return d;
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		window.plumeData = {
 			nonce: 'n',
@@ -78,16 +80,9 @@ describe( 'LookStrip', () => {
 		};
 		apiFetch.mockReset();
 		onChange = jest.fn();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData;
 	} );
 

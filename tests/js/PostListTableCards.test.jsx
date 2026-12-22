@@ -6,16 +6,12 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import PostListTable from '../../src/shared/PostListTable';
 import { buildEditUrl } from '../../src/shared/flowLinks';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
-} ) );
-
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
 } ) );
 
 const ApplyWorkArea = ( { post, onUpdate, onDone } ) => (
@@ -96,6 +92,8 @@ describe( 'PostListTable layout="cards"', () => {
 		} );
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		window.plumeData = { adminUrl: 'https://example.test/wp-admin/' };
 		const makeResponse = ( data ) => ( {
@@ -112,16 +110,9 @@ describe( 'PostListTable layout="cards"', () => {
 				)
 			)
 		);
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData;
 	} );
 

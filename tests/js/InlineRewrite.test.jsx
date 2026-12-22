@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import InlineRewrite from '../../src/editor/inline/InlineRewrite';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -173,22 +173,14 @@ describe( 'InlineRewrite', () => {
 		} );
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		mockUpdateBlockAttributes.mockReset();
 		mockReplaceInnerBlocks.mockReset();
 		mockSpeak.mockReset();
 		mockBlock.current = paragraph( 'The quick brown fox jumps over it.' );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	it( 'shows no toolbar button or popover for an unselected block', async () => {

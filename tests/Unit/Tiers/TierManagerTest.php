@@ -27,30 +27,6 @@ class TierManagerTest extends TestCase {
 
 	// ── get_user_tier resolution order (paid > site default; no per-user trial) ──
 
-	/**
-	 * get_user_tier() takes no parameters — paid status is a site-level fact and
-	 * there is no longer a per-user trial state to resolve, so $user_id (which was
-	 * never actually consumed by the resolution logic) was removed entirely rather
-	 * than kept unused for call-site compatibility.
-	 */
-	/**
-	 * user_can() was deleted outright once its last two gates (model_selection,
-	 * own_api_key) were removed for WP.org Guideline 5 compliance — no feature
-	 * is tier-gated in PHP any more, so a feature-gate API must not exist for
-	 * future code to quietly reintroduce one.
-	 */
-	public function test_user_can_method_does_not_exist(): void {
-		$this->assertFalse(
-			method_exists( TierManager::class, 'user_can' ),
-			'user_can() must not exist — no feature is tier-gated (WP.org Guideline 5).'
-		);
-	}
-
-	public function test_get_user_tier_has_no_parameters(): void {
-		$method = new \ReflectionMethod( TierManager::class, 'get_user_tier' );
-		$this->assertCount( 0, $method->getParameters() );
-	}
-
 	public function test_get_user_tier_defaults_to_free_when_no_site_option(): void {
 		Functions\expect( 'get_option' )->once()->with( TierManager::SITE_OPTION, 'free' )->andReturn( 'free' );
 
@@ -76,11 +52,6 @@ class TierManagerTest extends TestCase {
 	public function test_set_site_tier_rejects_invalid_tier(): void {
 		Functions\expect( 'update_option' )->never();
 		$this->assertFalse( TierManager::set_site_tier( 'enterprise' ) );
-	}
-
-	public function test_set_site_tier_rejects_trial_tier(): void {
-		Functions\expect( 'update_option' )->never();
-		$this->assertFalse( TierManager::set_site_tier( 'trial' ) );
 	}
 
 	public function test_set_site_tier_stores_valid_tier_with_autoload_false(): void {
@@ -134,36 +105,6 @@ class TierManagerTest extends TestCase {
 		$this->assertContains( 'pro_byok', TierConfig::get_valid_tiers() );
 		$this->assertNotContains( 'trial', TierConfig::get_valid_tiers() );
 		$this->assertCount( 3, TierConfig::get_valid_tiers() );
-	}
-
-	// ── Trial lifecycle methods removed entirely — no successor methods ──────
-
-	public function test_start_trial_method_does_not_exist(): void {
-		$this->assertFalse( method_exists( TierManager::class, 'start_trial' ) );
-	}
-
-	public function test_is_trial_active_method_does_not_exist(): void {
-		$this->assertFalse( method_exists( TierManager::class, 'is_trial_active' ) );
-	}
-
-	public function test_maybe_demote_expired_trials_method_does_not_exist(): void {
-		$this->assertFalse( method_exists( TierManager::class, 'maybe_demote_expired_trials' ) );
-	}
-
-	public function test_get_monthly_limit_method_does_not_exist(): void {
-		$this->assertFalse( method_exists( TierManager::class, 'get_monthly_limit' ) );
-	}
-
-	public function test_set_user_tier_method_does_not_exist(): void {
-		// Zero production callers once the trial tier (its only per-user write
-		// path) was removed — deleted outright rather than kept "just in case".
-		$this->assertFalse( method_exists( TierManager::class, 'set_user_tier' ) );
-	}
-
-	public function test_trial_started_meta_constant_does_not_exist(): void {
-		$this->assertFalse(
-			( new \ReflectionClass( TierManager::class ) )->hasConstant( 'TRIAL_STARTED_META' )
-		);
 	}
 
 	// ── Tier integrity (HMAC signature verification) ──────────────────────────

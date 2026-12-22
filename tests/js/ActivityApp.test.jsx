@@ -16,10 +16,6 @@ import { setSettings } from '@wordpress/date';
 import ActivityApp from '../../src/inbox/ActivityApp';
 import { POLL_MS } from '../../src/inbox/useRuns';
 
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const mockSpeak = jest.fn();
 jest.mock( '@wordpress/a11y', () => ( { speak: ( ...a ) => mockSpeak( ...a ) } ), {
 	virtual: true,

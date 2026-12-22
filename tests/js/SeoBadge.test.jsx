@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import SeoBadge, { getSeoStatus } from '../../src/seo/SeoBadge';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'getSeoStatus', () => {
 	it( 'returns "missing" when plume_seo_status is falsy', () => {
@@ -50,20 +50,7 @@ describe( 'SeoBadge', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		// React 18 createRoot — avoids the deprecated ReactDOM.render warning
-		// that @wordpress/jest-console treats as a test failure.
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'renders without throwing', () => {
 		act( () => {

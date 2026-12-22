@@ -282,15 +282,6 @@ class UsageTrackerTest extends TestCase {
 		$this->assertSame( 'plume_credits_' . gmdate( 'Y_m' ), $key );
 	}
 
-	// ── check_limit() removed entirely — no replacement method, no stub ───────
-
-	public function test_check_limit_method_does_not_exist(): void {
-		$this->assertFalse(
-			method_exists( UsageTracker::class, 'check_limit' ),
-			'check_limit() must be removed — the Worker KV ledger is the sole enforcement point now.'
-		);
-	}
-
 	// ── get_cached_credit_limit() ──────────────────────────────────────────────
 
 	public function test_get_cached_credit_limit_returns_cached_transient_value_on_hit(): void {

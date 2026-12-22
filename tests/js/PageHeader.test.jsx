@@ -7,29 +7,18 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import fs from 'fs';
 import path from 'path';
 import PageHeader from '../../src/shared/PageHeader';
 import PlumeLogo from '../../src/shared/PlumeLogo';
 import Screen from '../../src/shared/Screen';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'shared screen shell', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	/**
 	 * Renders an element into the test container.

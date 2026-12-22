@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import CreditActions from '../../src/shared/CreditActions';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
@@ -17,19 +17,11 @@ describe( 'CreditActions', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( null );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	function render( props ) {

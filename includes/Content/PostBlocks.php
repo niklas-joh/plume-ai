@@ -35,6 +35,16 @@ final class PostBlocks {
 	public const MAX_BYTES = 40000;
 
 	/**
+	 * Anything that looks meant as a keep line, however it was mistyped.
+	 *
+	 * A bracket, "keep" and a number, so that text such as "[Keep reading]" is not one.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const LOOKS_LIKE_KEEP = '/[\\[{<]\\s*keep[\\s:_-]*(?:blocks?\\s*)?\\d/i';
+
+	/**
 	 * Build the splitter.
 	 *
 	 * @since NEXT_VERSION
@@ -135,12 +145,13 @@ final class PostBlocks {
 
 		// A marker that was not read would be stored as words while the blocks it stands for are lost.
 		$keeps   = (bool) array_filter( $items, static fn( array $item ): bool => isset( $item['from'] ) );
-		$literal = false !== stripos( $post_content, '[[keep' );
+		$already = (int) preg_match_all( self::LOOKS_LIKE_KEEP, $post_content );
 		foreach ( $items as $item ) {
 			if ( ! isset( $item['text'] ) ) {
 				continue;
 			}
-			if ( ! $literal && false !== stripos( $item['text'], '[[keep' ) ) {
+			// A post that already holds such words may keep as many of them as it had.
+			if ( preg_match_all( self::LOOKS_LIKE_KEEP, $item['text'] ) > $already ) {
 				return [ 'error' => \__( 'A keep line was not understood. Write each one alone on its own line, such as [[keep 3]] or [[keep 3-7]].', 'plume' ) ];
 			}
 			if ( $keeps && ! $this->is_balanced( $item['text'] ) ) {

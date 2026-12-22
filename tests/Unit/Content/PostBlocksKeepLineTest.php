@@ -62,6 +62,11 @@ class PostBlocksKeepLineTest extends TestCase {
 			'a full stop'     => [ '[[keep 1]].' ],
 			'a capital'       => [ '[[Keep 1]]' ],
 			'in a sentence'   => [ 'Then [[keep 1]] as before.' ],
+			'spaces inside'   => [ '[[ keep 1 ]]' ],
+			'one bracket'     => [ '[keep 1]' ],
+			'braces'          => [ '{{keep 1}}' ],
+			'a colon'         => [ '[[keep: 1]]' ],
+			'the word block'  => [ '[[keep block 1]]' ],
 		];
 	}
 
@@ -90,6 +95,18 @@ class PostBlocksKeepLineTest extends TestCase {
 		$result = ( new PostBlocks() )->rebuild( 'Write [[keep 1]] in a sentence.', 'About the [[keep 1]] marker.' );
 
 		$this->assertSame( [ 'content' => 'Write [[keep 1]] in a sentence.' ], $result );
+	}
+
+	/**
+	 * Words in brackets that only start with "keep" are ordinary text.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_ordinary_bracketed_words_are_not_taken_for_a_keep_line(): void {
+		$result = ( new PostBlocks() )->rebuild( 'Read on. [Keep reading]', 'The old post.' );
+
+		$this->assertSame( [ 'content' => 'Read on. [Keep reading]' ], $result );
 	}
 
 	/**

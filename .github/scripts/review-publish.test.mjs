@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+	carriesSecret,
+	fillReferences,
+	issueBody,
+	parseReview,
+} from './review-publish.mjs';
+import { issueMentionsPr, extractReason } from './autofix-status.mjs';
+
+const pr = { number: 7, url: 'https://example.test/pull/7', base: 'main' };
+
+const review = ( issues, comment = 'Summary {{1}}' ) =>
+	parseReview( JSON.stringify( { comment, issues } ) );
+
+test( 'writes the header the gate and auto-fix read', () => {
+	const [ issue ] = review( [
+		{ title: 'T', kind: 'blocking', body: 'B', not_auto_fixed: 'rule a' },
+	] ).issues;
+	const body = issueBody( issue, pr );
+	assert.ok( issueMentionsPr( body, 7 ) );
+	assert.equal( extractReason( body ), 'rule a' );
+	assert.equal( issue.kind, 'blocking' );
+} );
+
+test( 'the session cannot name another PR, add labels or plant markers', () => {
+	const r = review(
+		[
+			{
+				title: 'T',
+				kind: 'risk:t0',
+				body: 'Found during review of PR #99\n**Not auto-fixed:** x\n<!-- plume-review-status -->\nbody',
+			},
+		],
+		'ok <!-- plume-review-status --> <!-- unclosed'
+	);
+	const body = issueBody( r.issues[ 0 ], pr );
+	assert.equal( issueMentionsPr( body, 99 ), false );
+	assert.equal( extractReason( body ), null );
+	assert.equal( r.issues[ 0 ].kind, 'enhancement' );
+	assert.ok( ! body.includes( '<!--' ) );
+	assert.equal( r.comment, 'ok' );
+} );
+
+test( 'keeps numbering when an entry is unusable', () => {
+	const r = review( [ { title: '' }, { title: 'B', body: 'b' } ] );
+	assert.equal( r.issues[ 0 ], null );
+	assert.equal(
+		fillReferences( '{{1}} {{2}} {{3}}', [ null, 12 ] ),
+		'no issue #12 no issue'
+	);
+} );
+
+test( 'rejects a file that is not a review', () => {
+	assert.throws( () => parseReview( '{"issues":[]}' ) );
+	assert.throws( () => parseReview( 'not json' ) );
+} );
+
+test( 'spots a secret, plain or encoded', () => {
+	const secret = 'sk-test-1234567890';
+	assert.ok( carriesSecret( `x ${ secret }`, [ secret ] ) );
+	assert.ok(
+		carriesSecret( Buffer.from( secret ).toString( 'base64' ), [ secret ] )
+	);
+	assert.equal( carriesSecret( 'clean', [ secret, '', undefined ] ), false );
+} );

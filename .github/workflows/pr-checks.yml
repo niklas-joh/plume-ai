@@ -106,7 +106,16 @@ jobs:
               - 'phpunit-real-integration.xml.dist'
               - '.github/actions/live-tests/**'
             autofix:
-              - '.github/scripts/autofix-status*'
+              - '.github/scripts/autofix-*'
+              - '.github/scripts/review-publish*'
+              # workflow-limits.test.mjs reads these.
+              - '.github/scripts/workflow-limits*'
+              - '.github/workflows/claude-code-review.yml'
+              - '.github/workflows/batch-auto-fix.yml'
+              - '.github/workflows/auto-fix-*.yml'
+              - '.github/workflows/release*.yml'
+              - '.github/workflows/deploy-proxy.yml'
+              - '.github/workflows/merge-gate.yml'
               - '.github/scripts/wp-env-images*'
               - '.wp-env.json'
               - 'package-lock.json'
@@ -136,6 +145,15 @@ jobs:
 
       - name: Run autofix-status tests
         run: node --test .github/scripts/autofix-status.test.mjs
+
+      - name: Run fix publishing tests
+        run: node --test .github/scripts/autofix-publish.test.mjs
+
+      - name: Run review publishing tests
+        run: node --test .github/scripts/review-publish.test.mjs
+
+      - name: Run bot workflow limit tests
+        run: node --test .github/scripts/workflow-limits.test.mjs
 
       - name: Run merge-gate tests
         run: node --test .github/scripts/merge-gate.test.mjs

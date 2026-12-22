@@ -1,5 +1,12 @@
 name: Auto-fix CI Failures
 
+# Two jobs, so that whatever runs the failing branch cannot write anything:
+#   autofix  runs the model with a read-only token and no PAT. It commits locally and
+#            hands the commits over as a git bundle.
+#   publish  runs on a fresh runner, with no model and no PR code. It refuses commits
+#            that touch gate or CI files and pushes the rest.
+# No Actions cache here: this workflow runs as the default branch, so anything it saved
+# could be restored by a job that holds credentials.
 on:
   workflow_run:
     workflows: ["CI"]
@@ -14,80 +21,139 @@ jobs:
       github.event.workflow_run.head_commit.author.name != 'claude[bot]' &&
       github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+      pull-requests: read
       actions: read
-      # Required by anthropics/claude-code-action when using claude_code_oauth_token:
-      # the action fetches a GitHub OIDC token internally to verify the workflow's
-      # identity before accepting the OAuth token.
-      id-token: write
 
     steps:
-      - name: Sanitize workflow_run inputs
-        id: sanitize
-        env:
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-        run: |
-          echo "head_branch=${HEAD_BRANCH}" >> "$GITHUB_OUTPUT"
-          echo "id=${RUN_ID}" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           # No ref — checks out the default branch (main). Claude fetches
           # and switches to the failing branch in the prompt steps below.
 
-      # Cache keys are hashed from the default-branch (main) lockfiles because
-      # the workspace is still on main at this point. Claude switches to the
-      # failing branch below; composer install / npm ci then corrects any drift.
-      - name: Cache Composer deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Cache npm deps
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
-
       - uses: anthropics/claude-code-action@d44caa1f5268e7643c11e317db4c2ad1e5ea3211 # v1
+        # Below the job limit, so that the commits made so far are still handed over.
+        timeout-minutes: 15
         with:
           # Max plan: use OAuth token (run `claude setup-token` locally, store as CLAUDE_CODE_OAUTH_TOKEN)
           # API key:  uncomment the line below and remove claude_code_oauth_token
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The read-only workflow token. Without this input the action fetches an app
+          # token that can write to the repository.
+          github_token: ${{ github.token }}
 
+          # The never-edit list in this prompt mirrors the Review / Auto-fix Contract in
+          # .claude/CLAUDE.md and FORBIDDEN_PATHS in autofix-publish.mjs. Change them together.
           prompt: |
-            The CI workflow just failed on branch `${{ steps.sanitize.outputs.head_branch }}`.
+            The CI workflow just failed on branch `${{ github.event.workflow_run.head_branch }}`.
 
             Steps:
-            1. Run `gh run view ${{ steps.sanitize.outputs.id }} --log-failed --repo ${{ github.repository }}` to read the exact error output.
+            1. Run `gh run view ${{ github.event.workflow_run.id }} --log-failed --repo ${{ github.repository }}` to read the exact error output.
             2. Identify the root cause (PHPCS violation, PHPUnit failure, or JS/CSS lint error).
-            3. Fix only the failing code — do not refactor unrelated areas.
-            4. Fetch and check out the original branch so you can push directly to it:
+            3. Fetch and check out the failing branch:
                ```bash
-               git fetch origin "${{ steps.sanitize.outputs.head_branch }}"
-               git checkout "${{ steps.sanitize.outputs.head_branch }}"
+               git fetch origin "${{ github.event.workflow_run.head_branch }}"
+               git checkout "${{ github.event.workflow_run.head_branch }}"
                ```
-            5. Commit the fix with a descriptive message, then push directly to the original branch:
-               ```bash
-               git push origin "${{ steps.sanitize.outputs.head_branch }}"
-               ```
-               Do NOT create a new branch. Do NOT open a new pull request.
-               The fix must land on `${{ steps.sanitize.outputs.head_branch }}` itself so it
-               is immediately visible in the existing PR without any additional review step.
+            4. Fix only the failing code — do not refactor unrelated areas.
+            5. Commit the fix with a descriptive message on that branch.
+
+            You can commit but not publish: you cannot push. After you finish, a later job
+            checks your commits and pushes them to the branch.
 
             Constraints:
             - PHP: follow WordPress Coding Standards (PHPCS ruleset in phpcs.xml.dist). Prefix functions with `nj_` or use `Plume\` namespace.
             - JS/CSS: fix only what the linter flags — do not change formatting elsewhere.
             - PHPUnit: fix the code under test, not the tests themselves, unless the test assertion is clearly wrong.
             - Do NOT bump version numbers, modify composer.lock, or change package-lock.json.
+            - EXCEPTION: never edit `.github/workflows/`, `.github/actions/`, `.github/scripts/`,
+              `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. A commit that
+              does is thrown away. If the failure is in one of those, change nothing and say so.
 
-          claude_args: "--model sonnet --allowedTools Bash(git:*),Bash(gh:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+          claude_args: "--model sonnet --allowedTools Bash(gh run view:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+
+      - name: Hand the commits over
+        id: handoff
+        if: always()
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          ref="refs/heads/${BRANCH}"
+          git rev-parse -q --verify "$ref" >/dev/null || exit 0
+          [[ -n "$(git rev-list "$ref" "^${FAILED_SHA}" "^origin/${BRANCH}")" ]] || exit 0
+          out="$RUNNER_TEMP/handoff"
+          mkdir -p "$out"
+          git bundle create "$out/fix.bundle" "$ref" "^${FAILED_SHA}"
+          # Artifacts of a public repository can be downloaded.
+          encoded=$(printf '%s' "$TOKEN" | base64 -w0)
+          if git log -p "${FAILED_SHA}..${ref}" | grep -qF -e "$TOKEN" -e "$encoded"; then
+            echo "::error::The hand-over contains a secret; dropping it."
+            rm -rf "$out"
+            exit 1
+          fi
+          echo "made=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the hand-over
+        if: always() && steps.handoff.outputs.made == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autofix-handoff
+          path: ${{ runner.temp }}/handoff
+          retention-days: 1
+          overwrite: true
+    outputs:
+      made: ${{ steps.handoff.outputs.made }}
+
+  publish:
+    name: Publish the CI fix
+    needs: autofix
+    if: ${{ !cancelled() && needs.autofix.outputs.made == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Stage trusted scripts
+        # Copied out before the failing branch replaces the working tree.
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted"
+          cp .github/scripts/autofix-status.mjs .github/scripts/autofix-publish.mjs "$RUNNER_TEMP/trusted/"
+
+      - name: Fetch the hand-over
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: autofix-handoff
+          path: ${{ runner.temp }}/handoff
+
+      - name: Check out the failing branch
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          git fetch origin "refs/heads/${BRANCH}"
+          git checkout -B "$BRANCH" FETCH_HEAD
+
+      - name: Push the allowed commits
+        env:
+          # The PAT, so that CI runs on the pushed commit.
+          PUSH_TOKEN: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          HANDOFF_DIR: ${{ runner.temp }}/handoff
+          RESULT_FILE: ${{ runner.temp }}/publish-result.json
+        run: node "$RUNNER_TEMP/trusted/autofix-publish.mjs" apply

@@ -1,8 +1,15 @@
 name: Batch Auto-fix Code Review Issues
 
-# Triggered by claude-code-review.yml via repository_dispatch once per PR —
-# one Claude session fixes all auto-fixable issues instead of one session per
-# issue, eliminating (N-1) redundant cold-start costs per PR.
+# Triggered via repository_dispatch: once per PR by claude-code-review.yml (one Claude
+# session fixes all auto-fixable issues), or for one issue by auto-fix-review-issue.yml.
+#
+# Two jobs, so that whatever runs the PR branch cannot write anything:
+#   fix      installs dependencies and runs the model, with a read-only token and no PAT.
+#            It commits locally and hands the commits over as a git bundle.
+#   publish  runs on a fresh runner, with no model and no PR code. It checks the commits,
+#            pushes them, settles the issues and reports.
+# No Actions cache here: this workflow runs as the default branch, so anything it saved
+# could be restored by a job that holds credentials.
 on:
   repository_dispatch:
     types: [batch-auto-fix]
@@ -10,36 +17,30 @@ on:
 # One run per PR at a time: a re-dispatch must not race the previous run on
 # git push or on the status comment. The running job is never cancelled, but
 # GitHub keeps only ONE pending run per group, so a third dispatch cancels the
-# queued second. Harmless: the report recomputes everything from live state.
+# queued second. Harmless for review batches: the report recomputes everything from
+# live state. A single issue queued by label has its own group, so it is never dropped.
 concurrency:
-  group: batch-auto-fix-${{ github.event.client_payload.pr_number }}
+  group: batch-auto-fix-${{ github.event.client_payload.pr_number }}-${{ github.event.client_payload.label_issue }}
   cancel-in-progress: false
 
 jobs:
-  batch-autofix:
+  fix:
     name: Claude Batch Auto-fix
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      id-token: write
+      contents: read
+      issues: read
+    outputs:
+      session: ${{ steps.claude.outcome }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Open PRs only need the latest commit — full history is not required.
-          fetch-depth: 1
-          # GH_PAT (with workflow scope) is kept so a push is not refused when a branch
-          # already carries workflow changes. The prompt below forbids the bot from
-          # editing those files itself. GITHUB_TOKEN cannot push workflow file changes.
-          token: ${{ secrets.GH_PAT }}
+          fetch-depth: 0
 
       - name: Stage trusted status script
-        # The checkout above is the default branch (repository_dispatch). Copy the
-        # script out before the PR branch replaces the working tree: it runs with
-        # write tokens and must never be PR-controlled code.
+        # The checkout above is the default branch (repository_dispatch).
         run: cp .github/scripts/autofix-status.mjs "$RUNNER_TEMP/autofix-status.mjs"
 
       - name: Validate dispatch payload
@@ -50,47 +51,27 @@ jobs:
           PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
         run: node "$RUNNER_TEMP/autofix-status.mjs" validate-payload
 
-      - name: Ensure needs-manual-fix label exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh label create "needs-manual-fix" --color "#d93f0b" \
-            --description "Not auto-fixed: needs a human (reason is in the issue body)" \
-            --repo "$REPO" 2>/dev/null || true
-
-      - name: Fetch and checkout PR head branch
-        if: steps.payload.outputs.has_issues == 'true'
-        run: |
-          git fetch origin "$HEAD_BRANCH"
-          git checkout "$HEAD_BRANCH"
-        env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
-          HEAD_BRANCH: ${{ steps.payload.outputs.head_branch }}
-
-      - name: Record start commit
-        # After the head checkout, so START_SHA..HEAD holds only this run's commits.
+      - name: Check out the branch to fix
         id: start
         if: steps.payload.outputs.has_issues == 'true'
+        env:
+          BRANCH: ${{ steps.payload.outputs.head_branch }}
         run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" >/dev/null; then
+            git fetch origin "refs/heads/${BRANCH}"
+            git checkout -B "$BRANCH" FETCH_HEAD
+            echo "new_branch=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$BRANCH" =~ ^fix/issue-[0-9]+-review$ ]]; then
+            # A review issue on a merged or closed PR: start from the default branch.
+            git checkout -b "$BRANCH"
+            echo "new_branch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Branch ${BRANCH} does not exist."
+            exit 1
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Composer deps
-        if: steps.payload.outputs.has_issues == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-
-
-      - name: Cache npm deps
-        if: steps.payload.outputs.has_issues == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
-          restore-keys: ${{ runner.os }}-npm-
 
       - name: Install dependencies
         if: steps.payload.outputs.has_issues == 'true'
@@ -99,10 +80,10 @@ jobs:
           composer install --no-interaction --prefer-dist
 
       - name: Write issue bodies to files
-        # Pre-fetch all issue bodies so Claude can cat them without extra gh calls.
+        # Pre-fetch all issue bodies so Claude can cat them without GitHub access.
         if: steps.payload.outputs.has_issues == 'true'
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
+          GH_TOKEN: ${{ github.token }}
           ISSUES_JSON: ${{ steps.payload.outputs.issues }}
           REPO: ${{ github.repository }}
         run: |
@@ -117,22 +98,30 @@ jobs:
       - name: Run Claude batch auto-fix
         id: claude
         if: steps.payload.outputs.has_issues == 'true'
+        # Below the job limit, so that the commits made so far are still handed over.
+        timeout-minutes: 30
         uses: anthropics/claude-code-action@d44caa1f5268e7643c11e317db4c2ad1e5ea3211 # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The read-only workflow token. Without this input the action fetches an app
+          # token that can write to the repository.
+          github_token: ${{ github.token }}
 
           # The never-edit list in this prompt mirrors the Review / Auto-fix Contract in
-          # .claude/CLAUDE.md. Change both together.
+          # .claude/CLAUDE.md and FORBIDDEN_PATHS in autofix-publish.mjs. Change them together.
           prompt: |
             You are fixing a batch of code-review issues found in PR #${{ steps.payload.outputs.pr_number }}.
 
             **Already done — no further lookups needed:**
             - Source PR: #${{ steps.payload.outputs.pr_number }} (https://github.com/${{ github.repository }}/pull/${{ steps.payload.outputs.pr_number }})
-            - PR state: OPEN
             - Head branch: `${{ steps.payload.outputs.head_branch }}` is already checked out
             - Base branch: `${{ steps.payload.outputs.base_branch }}`
             - `node_modules/` and PHP vendor dependencies are already installed
             - Each issue body has been pre-fetched to `/tmp/issue-<N>-body.txt`
+
+            **You can commit but not publish.** You have no GitHub access and cannot push.
+            After you finish, a later job checks your commits, pushes them, closes the fixed
+            issues and comments on the others. Commit on the branch you are on.
 
             **Issues to fix (process all of them):**
             ${{ steps.payload.outputs.issues_csv }}
@@ -158,19 +147,17 @@ jobs:
             ### Phase 2 — Fix and commit each issue individually
 
             Work through all issues in file-group order (all issues for file A, then file B,
-            etc.) but commit and close each fixed issue as its own atomic unit:
+            etc.), one atomic commit per fixed issue:
 
             **A — Apply the minimal fix for this issue**
             Use the file content already in memory from Phase 1. Make the smallest correct change.
             If this issue has the `nits` label, apply ALL listed nit items in a single edit.
             If you cannot fix it (it needs an external value such as an API key, secret,
-            account ID or business decision, or it turns out to be too large): post a comment
-            on the issue whose FIRST line is the reason in one sentence, and leave the issue
-            OPEN. Do NOT close it. Optionally also record one line `<number><TAB><reason>` (a
-            literal TAB character between the number and the text) in `/tmp/autofix-unfixed.tsv`:
-            if the file exists, Read it first, then Write the whole file with all previous
-            lines plus the new one; for a new file just Write it. Then move to the next issue without committing. Do NOT
-            stop — always process every issue in the list.
+            account ID or business decision, or it turns out to be too large), record one line
+            `<number><TAB><reason in one sentence>` (a literal TAB character between them) in
+            `/tmp/autofix-unfixed.tsv`. This is required: it is what gets posted on the issue.
+            Then move to the next issue without committing. Do NOT stop — always process
+            every issue in the list.
 
             **B — Run linting (PHP files only)**
             ```bash
@@ -180,39 +167,19 @@ jobs:
 
             **C — Commit this issue's fix**
             ```bash
+            git add <files>
             git commit -m "fix: <concise description> (closes #<N>)"
             ```
+            The `(closes #<N>)` part is how the commit is matched to its issue.
 
-            **D — Push immediately**
-            ```bash
-            git push origin ${{ steps.payload.outputs.head_branch }}
-            ```
-            Push after every individual commit so progress is never lost if the session ends early.
+            **D — Record a summary**
+            One line `<N><TAB><summary>` in your own words in `/tmp/autofix-summary.tsv`.
+            You cannot append (no `echo >>`): if a `.tsv` file exists, Read it first, then
+            Write the whole file with all previous lines plus the new one. Plain text, no
+            backticks, one line per issue.
 
-            **E — Close the issue (only after its fix is pushed)**
-            ```bash
-            gh issue close <N> \
-              --comment "✅ Fixed in $(git rev-parse --short HEAD). <Short summary.>" \
-              --repo ${{ github.repository }}
-            ```
-            Never close an issue you did not fix.
-
-            Then record the same short summary, in your own words, for the PR status
-            comment: one line `<N><TAB><summary>` (a literal TAB character between the number
-            and the text) in `/tmp/autofix-summary.tsv`. You cannot append (no `echo >>`): if
-            the file exists, Read it first, then Write the whole file with all previous lines
-            plus the new one; for a new file just Write it. Plain text, no backticks, one line
-            per issue. The workflow shows it as written and uses it for display only.
-
-            **F — Move to the next issue**
-            Repeat A–F for every remaining issue.
-
-            ---
-
-            ## After ALL issues are processed
-
-            Do not post any PR comment: the workflow reports the outcome itself, from GitHub
-            and git state plus your summary file.
+            **E — Move to the next issue**
+            Repeat A to D for every remaining issue.
 
             ---
 
@@ -222,33 +189,190 @@ jobs:
             - JS/CSS: fix only what is reported — do not reformat unrelated code.
             - PHPUnit: fix the code under test, not the tests, unless the assertion is clearly wrong.
             - Do NOT bump version numbers, modify `composer.lock`, or change `package-lock.json`.
-            - Do NOT open new PRs — push all fixes directly to the head branch.
-            - Do NOT open more than one PR per issue.
+            - Do NOT create branches, merge or amend: add new commits on the current branch.
             - A risk tier (`risk:t2`, `needs-owner`) or a sensitive path such as `.claude/CLAUDE.md`
               or `includes/Proxy/` is NOT a reason to leave an issue unfixed. Tiers only govern
-              who may merge to `main`, which the Merge Gate enforces; a fix pushed to the head
+              who may merge to `main`, which the Merge Gate enforces; a fix on the head
               branch is reviewed by the owner before any merge. Apply the fix as for any other file.
             - EXCEPTION: never edit `.github/workflows/`, `.github/actions/`, `.github/scripts/`,
-              `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. For an issue that
-              needs one of those, leave it OPEN, and make the first line of your comment
-              "gate or CI file, owner applies it".
-            - Never change a PR's labels, approve a PR or merge a PR.
+              `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. A commit that
+              does is thrown away. For an issue that needs one of those, do not commit, and
+              record the reason "gate or CI file, owner applies it" in the unfixed file.
 
-          claude_args: "--model sonnet --allowedTools Bash(git:*),Bash(gh issue close:*),Bash(gh issue comment:*),Bash(gh issue view:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+          claude_args: "--model sonnet --allowedTools Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+
+      - name: Hand the commits over
+        if: always() && steps.start.outputs.sha != ''
+        env:
+          BRANCH: ${{ steps.payload.outputs.head_branch }}
+          START_SHA: ${{ steps.start.outputs.sha }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/handoff"
+          mkdir -p "$out"
+          ref="refs/heads/${BRANCH}"
+          if [[ -n "$(git rev-list "${START_SHA}..${ref}")" ]]; then
+            git bundle create "$out/fix.bundle" "${START_SHA}..${ref}"
+          fi
+          for f in autofix-summary.tsv autofix-unfixed.tsv; do
+            if [[ -f "/tmp/$f" && ! -L "/tmp/$f" ]]; then cp "/tmp/$f" "$out/"; fi
+          done
+          # Artifacts of a public repository can be downloaded.
+          encoded=$(printf '%s' "$TOKEN" | base64 -w0)
+          if git log -p "${START_SHA}..${ref}" | grep -qF -e "$TOKEN" -e "$encoded" ||
+            grep -rqF -e "$TOKEN" -e "$encoded" "$out"; then
+            echo "::error::The hand-over contains a secret; dropping it."
+            rm -rf "$out"
+            exit 1
+          fi
+
+      - name: Upload the hand-over
+        if: always() && steps.start.outputs.sha != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autofix-handoff
+          path: ${{ runner.temp }}/handoff
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    name: Publish auto-fix results
+    needs: fix
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Stage trusted scripts
+        # Copied out before the PR branch replaces the working tree: they run with
+        # write tokens and must never be PR-controlled code.
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted"
+          cp .github/scripts/autofix-status.mjs .github/scripts/autofix-publish.mjs "$RUNNER_TEMP/trusted/"
+
+      - name: Validate dispatch payload
+        # Again, from the event: nothing the fix job says is taken on trust.
+        id: payload
+        env:
+          PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
+        run: node "$RUNNER_TEMP/trusted/autofix-status.mjs" validate-payload
+
+      - name: Ensure needs-manual-fix label exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh label create "needs-manual-fix" --color "#d93f0b" \
+            --description "Not auto-fixed: needs a human (reason is in the issue body)" \
+            --repo "$REPO" 2>/dev/null || true
+
+      - name: Fetch the hand-over
+        # Absent when the fix job made nothing.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: autofix-handoff
+          path: ${{ runner.temp }}/handoff
+
+      - name: Check out the branch to fix
+        id: start
+        if: steps.payload.outputs.has_issues == 'true'
+        env:
+          BRANCH: ${{ steps.payload.outputs.head_branch }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" >/dev/null; then
+            git fetch origin "refs/heads/${BRANCH}"
+            git checkout -B "$BRANCH" FETCH_HEAD
+            echo "new_branch=false" >> "$GITHUB_OUTPUT"
+          elif [[ "$BRANCH" =~ ^fix/issue-[0-9]+-review$ ]]; then
+            # A review issue on a merged or closed PR: start from the default branch.
+            git checkout -b "$BRANCH"
+            echo "new_branch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Branch ${BRANCH} does not exist."
+            exit 1
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Push the allowed commits
+        id: apply
+        if: steps.payload.outputs.has_issues == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The PAT, so that CI starts on the pushed commits and a branch that already
+          # carries workflow changes is accepted.
+          PUSH_TOKEN: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ steps.payload.outputs.head_branch }}
+          PR_NUMBER: ${{ steps.payload.outputs.pr_number }}
+          # A new branch has no reviewed commit: its own start is the reference.
+          EXPECTED_SHA: ${{ steps.start.outputs.new_branch == 'true' && steps.start.outputs.sha || github.event.client_payload.head_sha }}
+          HANDOFF_DIR: ${{ runner.temp }}/handoff
+          RESULT_FILE: ${{ runner.temp }}/publish-result.json
+        run: node "$RUNNER_TEMP/trusted/autofix-publish.mjs" apply
+
+      - name: Open the PR for a new branch
+        if: steps.start.outputs.new_branch == 'true' && steps.apply.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}   # A PAT, so CI starts on the PR.
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ steps.payload.outputs.head_branch }}
+          BASE: ${{ github.event.repository.default_branch }}
+          ISSUES_JSON: ${{ steps.payload.outputs.issues }}
+          SOURCE_PR: ${{ steps.payload.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          closes=$(echo "$ISSUES_JSON" | jq -r '.[] | "Closes #\(.)"')
+          printf 'Fixes review findings from #%s.\n\n%s\n\nRisk: see label. Changelog: none\n' \
+            "$SOURCE_PR" "$closes" > "$RUNNER_TEMP/pr-body.md"
+          gh api "repos/${REPO}/pulls" -f title="fix(review): address review issue from #${SOURCE_PR}" \
+            -f head="$BRANCH" -f base="$BASE" -F body=@"$RUNNER_TEMP/pr-body.md" --jq .html_url
+
+      - name: Note the start of reporting
+        id: since
+        if: always()
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Settle the issues
+        if: always() && steps.payload.outputs.has_issues == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUES_JSON: ${{ steps.payload.outputs.issues }}
+          HANDOFF_DIR: ${{ runner.temp }}/handoff
+          RESULT_FILE: ${{ runner.temp }}/publish-result.json
+          # A fix on a new branch closes its issue when that PR merges.
+          CLOSE_FIXED: ${{ steps.start.outputs.new_branch != 'true' }}
+        run: node "$RUNNER_TEMP/trusted/autofix-publish.mjs" settle
 
       - name: Report outcome (deterministic)
         # No LLM. Fixed = issue closed AND a commit in START_SHA..HEAD references it
         # AND HEAD is pushed. Also lists issues the review did not queue, guards
         # against open review issues in no list, and labels unfixed ones so a
         # re-run does not re-queue them forever (not after a failed session, so a
-        # re-run can retry). Per-issue summaries come from /tmp/autofix-summary.tsv,
+        # re-run can retry). Per-issue summaries come from the session's file,
         # else the commit subject, else the issue title; they never decide Fixed.
         # It also adds `Closes #N` to the PR body, only for issues whose fix is
         # pushed. Never fails the job.
         if: always() && steps.payload.outcome == 'success'
         continue-on-error: true
         env:
-          # github.token (not GH_PAT): the report is authored by github-actions[bot],
+          # github.token (not the PAT): the report is authored by github-actions[bot],
           # which is what the edit-in-place anti-spoof check matches.
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -257,9 +381,10 @@ jobs:
           ISSUES_JSON: ${{ steps.payload.outputs.issues }}
           MANUAL_JSON: ${{ steps.payload.outputs.manual }}
           START_SHA: ${{ steps.start.outputs.sha }}
-          START_TIME: ${{ steps.start.outputs.time }}
-          SESSION_OUTCOME: ${{ steps.claude.outcome }}
-          UNFIXED_TSV: /tmp/autofix-unfixed.tsv
-          SUMMARY_TSV: /tmp/autofix-summary.tsv
+          START_TIME: ${{ steps.since.outputs.time }}
+          # A failed session or a refused push leaves the issues ready to retry.
+          SESSION_OUTCOME: ${{ (steps.apply.outcome == 'failure' && 'failure') || (needs.fix.result != 'success' && needs.fix.result) || needs.fix.outputs.session }}
+          UNFIXED_TSV: ${{ runner.temp }}/handoff/autofix-unfixed.tsv
+          SUMMARY_TSV: ${{ runner.temp }}/handoff/autofix-summary.tsv
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node "$RUNNER_TEMP/autofix-status.mjs" report
+        run: node "$RUNNER_TEMP/trusted/autofix-status.mjs" report

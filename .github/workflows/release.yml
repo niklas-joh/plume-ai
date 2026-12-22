@@ -119,19 +119,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          cache: npm
+          # No Actions cache in jobs that hold credentials: a cache entry can be written
+          # by any job running as the default branch.
 
       - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
         with:
           php-version: '8.1'
           tools: composer:v2
-
-      - name: Cache Composer deps (no-dev)
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: ${{ runner.os }}-composer-nodev-${{ hashFiles('composer.lock') }}
-          restore-keys: ${{ runner.os }}-composer-nodev-
 
       - name: Install JS dependencies
         run: npm ci
@@ -266,8 +260,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: plume-proxy/package-lock.json
+          # No Actions cache in a job that holds credentials.
 
       - name: Install Worker dependencies
         run: npm ci --no-audit --no-fund

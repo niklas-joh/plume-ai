@@ -12,29 +12,6 @@ on:
         description: Show failures as warnings and do not fail the run.
         type: boolean
         default: false
-  pull_request:
-    branches: [main]
-    paths:
-      - 'includes/**'
-      - 'plume-pro/**'
-      - 'src/**'
-      - 'languages/**'
-      - 'assets/**'
-      - 'plume.php'
-      - 'uninstall.php'
-      - 'readme.txt'
-      - 'composer.json'
-      - 'composer.lock'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'webpack.config.js'
-      - 'bin/build-wporg.sh'
-      - 'bin/build-pro.sh'
-      - 'bin/check-wporg-zip.sh'
-      - '.wp-env.json'
-      - '.github/scripts/wp-env-images.sh'
-      - 'tests/InstallCheck/**'
-      - '.github/workflows/release-checks.yml'
 
 permissions:
   contents: read

@@ -159,7 +159,7 @@ Never give two files in one directory names that differ only in case, even with 
 PLUME_FREE_DIR=/path/to/released/plume ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist
 ```
 
-The second form runs Pro's tests against another copy of the free plugin, as the CI job "Plume Pro against the released Plume AI" does with the latest release tag.
+The second form runs Pro's tests against another copy of the free plugin, as the second run in the CI job "PHPUnit (Plume Pro)" does with the latest release tag.
 
 ```bash
 bash bin/build-wporg.sh && bash bin/check-wporg-zip.sh dist/plume-*.zip
@@ -271,7 +271,7 @@ When you open a PR against `main`, three workflows run:
 
 **`pr-title.yml`**: conventional commit lint of the PR title. It re-runs when the title or description is edited, and nothing else does.
 
-**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits):
+**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
 - PHPStan static analysis
 - PHP compatibility matrix (8.1, 8.2, 8.3)
 - Security audit (Composer + npm)
@@ -280,7 +280,7 @@ When you open a PR against `main`, three workflows run:
 - Lighthouse — front-end performance budget against a wp-env site
 - E2E Playwright tests (runs on `ubuntu-latest` via wp-env)
 - PR screenshots: desktop and phone screenshots of changed screens, posted as a PR comment (review aid, never fails the PR; see "PR screenshots (review aid)" above)
-- PHP integration tests in two cells: `free` and `free+pro` (wp-env with the mappings above). The `free+pro` cell also checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
+- PHP integration tests in two cells (wp-env with the mappings above): `free` runs the free plugin's tests; `free+pro` runs Plume Pro's, and checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
 - WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code, runs the shell tests for both zip scripts, and builds the stamped Plume Pro zip
 
 `ci.yml` also runs Plume Pro's PHPCS, its unit and contract tests, and the same tests against the latest released Plume AI.

@@ -56,7 +56,7 @@ draft, so the record is written twice.
    "pending CI" for the scenarios that only CI can run.
 2. **As soon as the CI-only checks on the ready PR finish** (step 5 of the PR flow): edit the
    PR body and replace each "pending CI" with the result. A body edit re-runs only the title
-   check. A T0 or T1 PR can merge within about ten minutes of its last check turning green, so
+   check. A T0 or T1 PR can merge straight after its last check turns green, so
    if it has already merged, post the results as a PR comment instead. A scenario that CI never
    covers stays "not run".
 

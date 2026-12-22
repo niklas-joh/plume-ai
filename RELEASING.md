@@ -331,7 +331,8 @@ So the review comes first and the release follows it:
 2. **While that PR is open, and after you merge it until the release runs**, the Merge Gate holds PRs
    whose title is `feat`, `fix`, `perf` or a breaking change (`shipsInRelease` in `merge-gate.mjs`), so
    the summary cannot go stale. Other PRs (docs, tests, CI, refactors) merge as usual. Held PRs show
-   `Held: release summary ...` and merge within about ten minutes of the hold lifting. `release.yml`
+   `Held: release summary ...` and merge the next time the gate runs after the hold lifts (when a
+   workflow it listens to finishes, or at the scheduled re-check, which can take hours). `release.yml`
    does nothing, and skips the Worker deploy, while the PR is open (it only leaves a warning in the run).
 3. **You approve** by merging the PR, or **ask for changes** by editing `readme.txt` on its
    branch or commenting `@claude` on it. To start over, run the workflow with "redraft" ticked.

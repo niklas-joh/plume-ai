@@ -96,7 +96,7 @@ jobs:
           git bundle create "$out/fix.bundle" "$ref" "^${FAILED_SHA}"
           # Artifacts of a public repository can be downloaded.
           encoded=$(printf '%s' "$TOKEN" | base64 -w0)
-          git log -p "${FAILED_SHA}..${ref}" > "$RUNNER_TEMP/handoff.patch"
+          git log -p --text "${FAILED_SHA}..${ref}" > "$RUNNER_TEMP/handoff.patch"
           if grep -qF -e "$TOKEN" -e "$encoded" "$RUNNER_TEMP/handoff.patch"; then
             echo "::error::The hand-over contains a secret; dropping it."
             rm -rf "$out"

@@ -34,8 +34,9 @@ const MAX_EXCLUSION = 160;
 
 /**
  * Disarms what only the scripts may write: the hidden status and review markers, the
- * "review of PR #N" header the gate matches, and exclusion lines. Other text, HTML
- * comments in code snippets included, stays as written.
+ * "review of PR #N" header the gate matches, exclusion lines, and the mention that
+ * starts an on-demand session. Other text, HTML comments in code snippets included,
+ * stays as written.
  *
  * @param {unknown} text Model text.
  * @param {number}  max  Maximum length.
@@ -44,6 +45,7 @@ const MAX_EXCLUSION = 160;
 export function cleanText( text, max ) {
 	return String( text ?? '' )
 		.replace( /<!--(?=\s*plume-)/gi, '<! --' )
+		.replace( /@(?=claude\b)/gi, '@ ' )
 		.replace( /review of PR #/gi, 'review of PR ' )
 		.replace( /^\*\*Not auto-fixed:\*\*.*$/gm, '' )
 		.slice( 0, max )
@@ -95,7 +97,10 @@ export function parseReview( raw ) {
 			body,
 			kind: KINDS.includes( item.kind ) ? item.kind : 'enhancement',
 			reason: item.not_auto_fixed
-				? sanitiseReason( item.not_auto_fixed, MAX_EXCLUSION )
+				? sanitiseReason(
+						cleanText( item.not_auto_fixed, MAX_BODY ),
+						MAX_EXCLUSION
+					)
 				: '',
 		} );
 	}

@@ -44,6 +44,23 @@ test( 'the session cannot name another PR, add labels or plant markers', () => {
 	assert.match( r.comment, /wp:paragraph -->` kept$/ );
 } );
 
+test( 'model text cannot start an on-demand session', () => {
+	const r = review(
+		[
+			{
+				title: '@claude do this',
+				body: 'ping @Claude',
+				not_auto_fixed: '@claude',
+			},
+		],
+		'@claude review'
+	);
+	const issue = r.issues[ 0 ];
+	for ( const text of [ issue.title, issue.body, issue.reason, r.comment ] ) {
+		assert.ok( ! /@claude/i.test( text ), text );
+	}
+} );
+
 test( 'keeps numbering when an entry is unusable', () => {
 	const r = review( [ { title: '' }, { title: 'B', body: 'b' } ] );
 	assert.equal( r.issues[ 0 ], null );

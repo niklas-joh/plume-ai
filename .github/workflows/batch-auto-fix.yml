@@ -35,6 +35,7 @@ jobs:
       issues: read
     outputs:
       session: ${{ steps.claude.outcome }}
+      made: ${{ steps.handoff.outputs.made }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -203,6 +204,7 @@ jobs:
           claude_args: "--model sonnet --allowedTools 'Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS'"
 
       - name: Hand the commits over
+        id: handoff
         if: always() && steps.start.outputs.sha != ''
         env:
           BRANCH: ${{ steps.payload.outputs.head_branch }}
@@ -221,20 +223,20 @@ jobs:
           done
           # Artifacts of a public repository can be downloaded.
           encoded=$(printf '%s' "$TOKEN" | base64 -w0)
-          git log -p "${START_SHA}..${ref}" > "$RUNNER_TEMP/handoff.patch"
+          git log -p --text "${START_SHA}..${ref}" > "$RUNNER_TEMP/handoff.patch"
           if grep -rqF -e "$TOKEN" -e "$encoded" "$out" "$RUNNER_TEMP/handoff.patch"; then
             echo "::error::The hand-over contains a secret; dropping it."
             rm -rf "$out"
             exit 1
           fi
+          if [[ -n "$(ls -A "$out")" ]]; then echo "made=true" >> "$GITHUB_OUTPUT"; fi
 
       - name: Upload the hand-over
-        if: always() && steps.start.outputs.sha != ''
+        if: always() && steps.handoff.outputs.made == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: autofix-handoff
           path: ${{ runner.temp }}/handoff
-          if-no-files-found: ignore
           retention-days: 1
           overwrite: true
 
@@ -272,8 +274,7 @@ jobs:
             --repo "$REPO" 2>/dev/null || true
 
       - name: Fetch the hand-over
-        # Absent when the fix job made nothing.
-        continue-on-error: true
+        if: needs.fix.outputs.made == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: autofix-handoff
@@ -377,8 +378,9 @@ jobs:
           MANUAL_JSON: ${{ steps.payload.outputs.manual }}
           START_SHA: ${{ steps.start.outputs.sha }}
           START_TIME: ${{ steps.since.outputs.time }}
-          # A failed session or a refused push leaves the issues ready to retry.
-          SESSION_OUTCOME: ${{ (steps.apply.outcome == 'failure' && 'failure') || (needs.fix.result != 'success' && needs.fix.result) || needs.fix.outputs.session }}
+          # A failed session, or anything that stopped the push, leaves the issues
+          # ready to retry.
+          SESSION_OUTCOME: ${{ (steps.payload.outputs.has_issues == 'true' && steps.apply.outcome != 'success' && 'failure') || (needs.fix.result != 'success' && needs.fix.result) || needs.fix.outputs.session }}
           UNFIXED_TSV: ${{ runner.temp }}/handoff/autofix-unfixed.tsv
           SUMMARY_TSV: ${{ runner.temp }}/handoff/autofix-summary.tsv
           # A run for one labelled issue must not replace the PR's review status comment.

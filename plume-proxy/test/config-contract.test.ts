@@ -60,7 +60,7 @@ describe( 'GET /v1/config contract', () => {
 
 		expect( prices ).toEqual( {
 			generator: charged( 'generator' ),
-			generator_batch: charged( 'generator' ) * BATCH_CREDIT_FACTOR,
+			generator_batch: Math.ceil( charged( 'generator' ) * BATCH_CREDIT_FACTOR ),
 			seo: charged( 'seo' ),
 			images: charged( 'images' ),
 		} );

@@ -65,6 +65,7 @@ final class TurnRunner {
 	 * the reply), when a tool staged or applied a change (the reply is its analysis, or a
 	 * fixed line), or at the step or credit limit. No tool exists only to end a turn.
 	 * A refused plan does not end it: the model gets one correction (see offered_tools()).
+	 * One plan waits for approval per turn: once one does, further changes are not run.
 	 *
 	 * @since 2.4.0
 	 * @param TurnContext  $context  What prepare_turn() resolved.
@@ -96,6 +97,7 @@ final class TurnRunner {
 		$applied_plan             = false;
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
+		$plan_held_back           = false;
 		$tools_called             = [];
 		$steps                    = [];
 		$post_actions             = [];
@@ -192,13 +194,21 @@ final class TurnRunner {
 			// Collect ALL tool calls from the raw response (providers may request multiple in one turn).
 			$all_tool_uses = ToolExchange::extract_tool_calls( $response, $provider_slug );
 
+			// SEO last (the sort is stable), so a cheap SEO proposal listed first cannot push out a
+			// rewrite that is already paid for. Results are matched by call id, not by order.
+			usort(
+				$all_tool_uses,
+				static fn( array $a, array $b ): int => ( 'generate_seo_meta' === $a['name'] ) <=> ( 'generate_seo_meta' === $b['name'] )
+			);
+
 			$tool_results = [];
 			$plan_refused = false;
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
-				// One SEO proposal waits on the card at a time. Refuse a second before it runs, so it costs no credits.
-				if ( 'generate_seo_meta' === $tool_name && 'seo' === ( $pending_plan['plan_type'] ?? '' ) ) {
-					$refusal = [ 'error' => __( 'One SEO proposal is already waiting for approval. Ask for the next post after it has been approved.', 'plume' ) ];
+				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
+				if ( null !== $pending_plan && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+					$plan_held_back = true;
+					$refusal        = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
 					// Shown as a step that did not work, so its announced row ends and the kept list matches tools_called.
 					$step = ChatSteps::entry( $tool_name, $tu['input'], $refusal );
 					$observer->on_step_start( $iteration, $tool_name );
@@ -249,6 +259,10 @@ final class TurnRunner {
 				$message        = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've prepared the changes for your review.", 'plume' );
+				if ( $plan_held_back ) {
+					// The turn ends here, so the model never reads the refusal: tell the person, and it reads this next turn.
+					$message .= "\n\n" . __( 'Only one change can wait for your review at a time. Once you have approved or dismissed this one, ask me for the rest.', 'plume' );
+				}
 				$final_response = $response->with_text( $message );
 				break;
 			}

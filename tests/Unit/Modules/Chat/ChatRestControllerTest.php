@@ -2804,6 +2804,7 @@ class ChatRestControllerTest extends TestCase {
 
         $this->assertSame( 200, $response->get_status() );
         $this->assertSame( $pending, $response->data['pending_plan'] );
+        $this->assertStringEndsWith( "\n\nOnly one change can wait for your review at a time. Once you have approved or dismissed this one, ask me for the rest.", $response->data['content'] );
     }
 
     public function test_send_message_uses_analysis_as_content_when_plan_update_carries_the_body(): void {

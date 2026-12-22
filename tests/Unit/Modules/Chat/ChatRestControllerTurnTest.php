@@ -321,6 +321,79 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( [ 'Writing SEO details for “Launch”', 'Writing SEO details' ], $this->observer->step_labels );
 		$this->assertSame( [ true, false ], array_column( $response->data['steps'], 'ok' ) );
 		$this->assertSame( [ 'generate_seo_meta', 'generate_seo_meta' ], array_column( $response->data['steps'], 'tool' ) );
+		$this->assertSame( "I've prepared the changes for your review.\n\n" . self::HELD_BACK, $response->data['content'] );
+	}
+
+	private const HELD_BACK = 'Only one change can wait for your review at a time. Once you have approved or dismissed this one, ask me for the rest.';
+
+	/** @since NEXT_VERSION */
+	public function test_a_second_post_plan_is_held_back_and_the_reply_says_so(): void {
+		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn(
+			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
+		);
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[ $this->tool_calls( [ [ 'plan_post', [ 'analysis' => 'Two new posts.' ] ], [ 'plan_post', [ 'analysis' => 'The other.' ] ] ] ) ]
+				)
+			)
+		);
+
+		$this->assertSame( 'p1', $response->data['pending_plan']['id'] );
+		$this->assertSame( [ true, false ], array_column( $response->data['steps'], 'ok' ) );
+		$this->assertSame( "Two new posts.\n\n" . self::HELD_BACK, $response->data['content'] );
+	}
+
+	/** SEO runs last, so a cheap proposal listed first cannot push out a rewrite already paid for. */
+	public function test_a_rewrite_waits_and_seo_listed_before_it_never_runs(): void {
+		$ran = [];
+		$this->tool_executor->method( 'execute' )->willReturnCallback(
+			static function ( string $name ) use ( &$ran ): array {
+				$ran[] = $name;
+				return [ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'update', 'post_id' => 12 ];
+			}
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[ $this->tool_calls( [ [ 'generate_seo_meta', [ 'post_id' => 12 ] ], [ 'plan_update', [ 'post_id' => 12 ] ] ] ) ]
+				)
+			)
+		);
+
+		$this->assertSame( [ 'plan_update' ], $ran );
+		$this->assertSame( 'update', $response->data['pending_plan']['plan_type'] );
+		$this->assertStringContainsString( self::HELD_BACK, $response->data['content'] );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_seo_still_runs_after_an_applied_rewrite(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		$ran = [];
+		$this->tool_executor->method( 'execute' )->willReturnCallback(
+			static function ( string $name ) use ( &$ran ): array {
+				$ran[] = $name;
+				return 'plan_update' === $name
+					? [ 'id' => 'p1', 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 12 ]
+					: [ 'post_id' => 12, 'applied' => [ 'meta_title' ] ];
+			}
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[ $this->tool_calls( [ [ 'generate_seo_meta', [ 'post_id' => 12 ] ], [ 'plan_update', [ 'post_id' => 12 ] ] ] ) ]
+				)
+			)
+		);
+
+		$this->assertSame( [ 'plan_update', 'generate_seo_meta' ], $ran );
+		$this->assertSame( "I've made the changes.", $response->data['content'] );
 	}
 
 	public function test_a_turn_without_tools_has_no_steps_and_no_step_meta(): void {

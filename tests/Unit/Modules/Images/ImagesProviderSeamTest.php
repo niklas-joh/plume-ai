@@ -22,9 +22,8 @@ use Plume\Providers\ProviderException;
  * where a throw is a fatal rather than a REST error.
  *
  * Both cases are reachable without the WordPress AI Client. A stored slug the factory
- * does not recognise gets there today through `OnboardingRestController`, whose
- * `image_provider` argument pairs an `enum` with a `sanitize_callback` and so does not
- * validate at all (issue #1272); the settings route does validate. A stored `wp_ai`
+ * does not recognise can be left in the option by an earlier version or by other code;
+ * the settings route validates what it writes. A stored `wp_ai`
  * reaches the adapter seam's own refusal. Once the adapter lands, the second case
  * becomes the normal answer for a site with no AI provider configured, so these tests
  * pin the behaviour it depends on.

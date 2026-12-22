@@ -17,49 +17,52 @@ use Plume\Core\ModuleRegistry;
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
  *
- * The 'Upgrade' sub-menu is conditionally added only for free sites and only
- * administrators see it; Pro users see a clean menu without the upsell entry.
+ * Five entries at most: Chat, SEO, Images, Settings and Plan and usage. Other
+ * screens keep their address but are not listed.
  */
 class AdminMenu {
+
+	/**
+	 * Old addresses that now redirect to another screen.
+	 */
+	private const REDIRECTS = [ 'plume-chat', 'plume-upgrade' ];
+
+	/**
+	 * Screens that keep their address and are not listed in the menu.
+	 */
+	private const HIDDEN = [ 'plume-generator', 'plume-calendar', 'plume-activity' ];
 
 	/**
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
+	 * @since NEXT_VERSION Chat is the top-level screen; Dashboard is gone; Usage and Upgrade are one page.
 	 * @return void
 	 */
 	public static function register(): void {
 		$modules = new ModuleRegistry();
+		$waiting = 0;
+		$listed  = \Plume\Runs\Inbox::listed();
+		if ( $listed ) {
+			$uid     = get_current_user_id();
+			$waiting = user_can( $uid, 'edit_posts' ) ? \Plume\Runs\Inbox::waiting_count( $uid ) : 0;
+		}
 
 		add_menu_page(
 			__( 'Plume AI — Write and Design', 'plume' ),
 			__( 'Plume AI', 'plume' ),
 			'edit_posts',
 			'plume',
-			[ DashboardPage::class, 'render' ],
+			[ ChatPage::class, 'render' ],
 			self::get_menu_icon(),
 			30
 		);
 
 		// First submenu entry must share parent slug — WordPress uses it to rename
-		// the parent item in the submenu list. Label it "Dashboard".
-		add_submenu_page( 'plume', __( 'Dashboard', 'plume' ), __( 'Dashboard', 'plume' ), 'edit_posts', 'plume', [ DashboardPage::class, 'render' ] );
-		add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
-		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
-		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
-		// Where background runs are seen and proposals wait for a decision. Listed once something can produce them.
-		if ( \Plume\Runs\Inbox::listed() ) {
-			$uid = get_current_user_id();
-			add_submenu_page(
-				'plume',
-				__( 'Activity', 'plume' ),
-				self::activity_menu_title( user_can( $uid, 'edit_posts' ) ? \Plume\Runs\Inbox::waiting_count( $uid ) : 0 ),
-				'edit_posts',
-				'plume-activity',
-				[ ActivityPage::class, 'render' ]
-			);
-		}
+		// the parent item in the submenu list. Label it "Chat".
+		add_submenu_page( 'plume', __( 'Chat', 'plume' ), $waiting > 0 ? self::chat_menu_title( $waiting ) : __( 'Chat', 'plume' ), 'edit_posts', 'plume', [ ChatPage::class, 'render' ] );
+
 		// A disabled module loads no assets or REST routes, so its screen is not listed.
 		if ( $modules->is_enabled( 'seo' ) ) {
 			add_submenu_page( 'plume', __( 'SEO', 'plume' ), __( 'SEO', 'plume' ), 'edit_posts', 'plume-seo', [ SeoPage::class, 'render' ] );
@@ -69,30 +72,96 @@ class AdminMenu {
 		}
 		add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-settings', [ SettingsPage::class, 'render' ] );
 
-		// The Usage screen's REST endpoint needs `manage_options`, so the screen
-		// does too. It is only listed while the Usage module (which enqueues its
-		// assets and registers the endpoint) is enabled.
-		if ( $modules->is_enabled( 'usage' ) ) {
-			add_submenu_page( 'plume', __( 'Usage', 'plume' ), __( 'Usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
+		// Plan, credits and licence. Always listed for administrators, also while the Usage
+		// module is off, because it is where the site is connected and a licence is linked.
+		add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
+
+		// Hidden from the menu, still reachable from the home and the command palette.
+		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
+		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
+		// Where background runs are seen and proposals wait for a decision. Registered once something can produce them.
+		if ( $listed ) {
+			add_submenu_page( 'plume', __( 'Activity', 'plume' ), __( 'Activity', 'plume' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
 		}
 
-		// Changing the site's plan is an administrator task. TierStatusPage::render()
-		// checks `manage_options` again in case the page is reached another way.
-		$tier = \Plume\Tiers\TierManager::get_user_tier();
-		if ( 'free' === $tier ) {
-			add_submenu_page(
-				'plume',
-				__( 'Upgrade', 'plume' ),
-				__( 'Upgrade ✦', 'plume' ),
-				'manage_options',
-				'plume-upgrade',
-				[ \Plume\Admin\TierStatusPage::class, 'render' ]
-			);
+		// Old addresses. Their `load-` hook redirects before anything is printed; the
+		// hook name is the one WordPress returns, because it holds the translated menu title.
+		$chat = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
+		add_action( 'load-' . $chat, [ self::class, 'redirect_chat' ] );
+		$upgrade = add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-upgrade', [ UsagePage::class, 'render' ] );
+		add_action( 'load-' . $upgrade, [ self::class, 'redirect_upgrade' ] );
+
+		add_action( 'admin_enqueue_scripts', [ self::class, 'hide_redirects' ], 1 );
+		add_filter( 'submenu_file', [ self::class, 'hide_entries' ] );
+	}
+
+	/**
+	 * Take the redirect-only addresses out of the menu.
+	 *
+	 * Here, at priority 1, because core builds its command palette from the menu at
+	 * priority 10 of the same hook. Earlier (`admin_init`) makes the old addresses
+	 * fail, and later (`submenu_file`) leaves them in the palette.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function hide_redirects(): void {
+		foreach ( self::REDIRECTS as $slug ) {
+			remove_submenu_page( 'plume', $slug );
 		}
 	}
 
 	/**
-	 * The Activity entry's label in the menu, with a count of the changes waiting for the person.
+	 * Take the unlisted screens out of the menu and highlight Chat on them.
+	 *
+	 * Removed this late, during the menu's own output, so their titles, screen ids and
+	 * access checks are worked out as for any listed page. They stay in the command
+	 * palette on purpose: it is one way to find them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string|null $submenu_file The submenu file core would highlight.
+	 * @return string|null
+	 */
+	public static function hide_entries( $submenu_file ) {
+		global $plugin_page;
+
+		foreach ( self::HIDDEN as $slug ) {
+			remove_submenu_page( 'plume', $slug );
+		}
+
+		return in_array( $plugin_page, self::HIDDEN, true ) ? 'plume' : $submenu_file;
+	}
+
+	/**
+	 * Send the old Chat address to the home, keeping a prompt that was in the link.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function redirect_chat(): void {
+		$url = admin_url( 'admin.php?page=plume' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read only: the text is passed on to the box and never sent.
+		if ( isset( $_GET['plume_prompt'] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
+			$url .= '&plume_prompt=' . rawurlencode( sanitize_textarea_field( wp_unslash( $_GET['plume_prompt'] ) ) );
+		}
+		wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
+	 * Send the old Upgrade address to the plan section of Plan and usage.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function redirect_upgrade(): void {
+		wp_safe_redirect( admin_url( 'admin.php?page=plume-usage#plume-plan' ) );
+		exit;
+	}
+
+	/**
+	 * The Chat entry's label in the menu when changes are waiting for the person, with their count.
 	 *
 	 * WordPress prints a menu title without escaping it, so every piece is escaped here. The count uses
 	 * the `update-plugins` classes core already styles. The page title, which is the browser tab, stays plain.
@@ -101,13 +170,9 @@ class AdminMenu {
 	 * @param int $waiting Changes waiting for the current person to decide.
 	 * @return string HTML for the menu.
 	 */
-	private static function activity_menu_title( int $waiting ): string {
-		$title = esc_html__( 'Activity', 'plume' );
-		if ( $waiting < 1 ) {
-			return $title;
-		}
+	private static function chat_menu_title( int $waiting ): string {
 		$shown = number_format_i18n( $waiting );
-		return $title . sprintf(
+		return esc_html__( 'Chat', 'plume' ) . sprintf(
 			' <span class="update-plugins count-%1$d"><span class="plugin-count" aria-hidden="true">%2$s</span><span class="screen-reader-text">%3$s</span></span>',
 			$waiting,
 			esc_html( $shown ),
@@ -136,6 +201,29 @@ class AdminMenu {
 			return '';
 		}
 		return esc_url_raw( admin_url( 'admin.php?page=plume-settings' ) );
+	}
+
+	/**
+	 * Admin URLs of the screens the chat home links to, and how many changes wait.
+	 *
+	 * Uses esc_url_raw() for the same reason as flow_urls(). A screen the current
+	 * user cannot open, or whose module is off, maps to an empty string.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{generator: string, calendar: string, activity: string, usage: string, waiting: int}
+	 */
+	public static function home_links(): array {
+		$can_edit = current_user_can( 'edit_posts' );
+		$activity = $can_edit && \Plume\Runs\Inbox::listed();
+		$url      = static fn( bool $open, string $slug ): string => $open ? esc_url_raw( admin_url( 'admin.php?page=' . $slug ) ) : '';
+
+		return [
+			'generator' => $url( $can_edit && ( new ModuleRegistry() )->is_enabled( 'generator' ), 'plume-generator' ),
+			'calendar'  => $url( $can_edit, 'plume-calendar' ),
+			'activity'  => $url( $activity, 'plume-activity' ),
+			'usage'     => $url( current_user_can( 'manage_options' ), 'plume-usage' ),
+			'waiting'   => $activity ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0,
+		];
 	}
 
 	/**

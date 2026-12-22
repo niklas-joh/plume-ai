@@ -14,6 +14,18 @@ class SiteRegistrationTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		Functions\when( 'get_option' )->alias( self::connected() );
+	}
+
+	/**
+	 * A get_option() stub for a site where Plume credits have been chosen.
+	 *
+	 * @param array<string, mixed> $options Other stored options.
+	 * @return \Closure
+	 */
+	private static function connected( array $options = [] ): \Closure {
+		$options += [ 'plume_connection' => 'managed' ];
+		return static fn( $key, $fallback = false ) => $options[ $key ] ?? $fallback;
 	}
 
 	protected function tearDown(): void {
@@ -24,33 +36,25 @@ class SiteRegistrationTest extends TestCase {
 	// ── Accessors ───────────────────────────────────────────────────────────────
 
 	public function test_get_site_token_returns_stored_token(): void {
-		Functions\expect( 'get_option' )
-			->with( SiteRegistration::OPTION_TOKEN, '' )
-			->andReturn( 'abc123' );
+		Functions\when( 'get_option' )->alias( self::connected( [ SiteRegistration::OPTION_TOKEN => 'abc123' ] ) );
 
 		$this->assertSame( 'abc123', SiteRegistration::get_site_token() );
 	}
 
 	public function test_get_site_token_returns_empty_string_when_not_registered(): void {
-		Functions\expect( 'get_option' )
-			->with( SiteRegistration::OPTION_TOKEN, '' )
-			->andReturn( '' );
+		Functions\when( 'get_option' )->alias( self::connected( [ SiteRegistration::OPTION_TOKEN => '' ] ) );
 
 		$this->assertSame( '', SiteRegistration::get_site_token() );
 	}
 
 	public function test_is_registered_returns_true_when_token_exists(): void {
-		Functions\expect( 'get_option' )
-			->with( SiteRegistration::OPTION_TOKEN, '' )
-			->andReturn( 'some-token' );
+		Functions\when( 'get_option' )->alias( self::connected( [ SiteRegistration::OPTION_TOKEN => 'some-token' ] ) );
 
 		$this->assertTrue( SiteRegistration::is_registered() );
 	}
 
 	public function test_is_registered_returns_false_when_no_token(): void {
-		Functions\expect( 'get_option' )
-			->with( SiteRegistration::OPTION_TOKEN, '' )
-			->andReturn( '' );
+		Functions\when( 'get_option' )->alias( self::connected( [ SiteRegistration::OPTION_TOKEN => '' ] ) );
 
 		$this->assertFalse( SiteRegistration::is_registered() );
 	}
@@ -100,7 +104,7 @@ class SiteRegistrationTest extends TestCase {
 		// Challenge fetch succeeds.
 		Functions\when( 'wp_remote_get' )->justReturn( [] );
 		// register() reads the usage-statistics opt-out before posting to /register.
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( 'wp_remote_retrieve_body' )->justReturn( '{"challenge":"' . $challenge . '"}' );
 		Functions\when( 'sanitize_text_field' )->returnArg();
 		Functions\when( 'set_transient' )->justReturn( true );
@@ -124,7 +128,7 @@ class SiteRegistrationTest extends TestCase {
 
 		Functions\when( 'wp_remote_get' )->justReturn( [] );
 		// register() reads the usage-statistics opt-out before posting to /register.
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( 'wp_remote_post' )->justReturn( [] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		// First body call returns the challenge, second returns the registration failure.
@@ -184,7 +188,7 @@ class SiteRegistrationTest extends TestCase {
 
 		Functions\when( 'wp_remote_get' )->justReturn( [] );
 		// register() reads the usage-statistics opt-out before posting to /register.
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( 'wp_remote_post' )->justReturn( [] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_remote_retrieve_body' )->alias(
@@ -230,7 +234,7 @@ class SiteRegistrationTest extends TestCase {
 		$challenge = str_repeat( 'c', 64 );
 
 		Functions\when( 'wp_remote_get' )->justReturn( [] );
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( 'wp_remote_post' )->justReturn( [] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_remote_retrieve_body' )->alias(
@@ -287,7 +291,7 @@ class SiteRegistrationTest extends TestCase {
 
 		Functions\when( 'wp_remote_get' )->justReturn( [] );
 		// register() reads the usage-statistics opt-out before posting to /register.
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( 'wp_remote_post' )->justReturn( [] );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_remote_retrieve_body' )->alias(
@@ -362,12 +366,10 @@ class SiteRegistrationTest extends TestCase {
 	}
 
 	public function test_get_unavailable_error_returns_site_unreachable_when_permanent_failure_stored(): void {
-		Functions\when( 'get_option' )->justReturn(
-			[
+		Functions\when( 'get_option' )->alias( self::connected( [ SiteRegistration::OPTION_PERMANENT_FAILURE => [
 				'reason'  => 'http_forbidden',
 				'message' => 'Blocked by a firewall.',
-			]
-		);
+			] ] ) );
 		Functions\when( '__' )->returnArg();
 
 		$error = SiteRegistration::get_unavailable_error();
@@ -378,7 +380,7 @@ class SiteRegistrationTest extends TestCase {
 	}
 
 	public function test_get_unavailable_error_returns_not_registered_when_no_permanent_failure_stored(): void {
-		Functions\when( 'get_option' )->justReturn( null );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( '__' )->returnArg();
 
 		$error = SiteRegistration::get_unavailable_error();
@@ -480,7 +482,7 @@ class SiteRegistrationTest extends TestCase {
 		Functions\when( 'update_option' )->justReturn( true );
 		Functions\when( 'do_action' )->justReturn( null );
 		// set_site_tier() reads the sync secret to sign the stored tier value.
-		Functions\when( 'get_option' )->justReturn( '' );
+		Functions\when( 'get_option' )->alias( self::connected() );
 
 		$result = SiteRegistration::register();
 
@@ -524,7 +526,7 @@ class SiteRegistrationTest extends TestCase {
 		Functions\when( 'wp_json_encode' )->alias( fn( $d ) => json_encode( $d ) );
 		Functions\when( 'do_action' )->justReturn( null );
 		// set_site_tier() reads the sync secret to sign the stored tier value.
-		Functions\when( 'get_option' )->justReturn( '' );
+		Functions\when( 'get_option' )->alias( self::connected() );
 
 		$captured = [];
 		Functions\when( 'update_option' )->alias(
@@ -549,7 +551,7 @@ class SiteRegistrationTest extends TestCase {
 
 		Functions\when( 'wp_remote_get' )->justReturn( [] );
 		// register() reads the usage-statistics opt-out before posting to /register.
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( 'get_option' )->alias( self::connected() );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_remote_post' )->justReturn( [] );
 
@@ -691,7 +693,7 @@ class SiteRegistrationTest extends TestCase {
 		Functions\when( 'update_option' )->justReturn( true );
 		Functions\when( 'do_action' )->justReturn( null );
 		Functions\when( 'get_option' )->alias(
-			fn( $key, $fallback = false ) => ProxyClient::OPTION_SHARE_USAGE_STATS === $key && null !== $share ? $share : $fallback
+			self::connected( null !== $share ? [ ProxyClient::OPTION_SHARE_USAGE_STATS => $share ] : [] )
 		);
 
 		SiteRegistration::register();
@@ -712,5 +714,47 @@ class SiteRegistrationTest extends TestCase {
 
 	public function test_register_omits_no_stats_header_when_option_never_saved(): void {
 		$this->assertArrayNotHasKey( 'X-Plume-No-Stats', $this->register_headers_with_share_option( null ) );
+	}
+
+	// ── Nothing chosen ──────────────────────────────────────────────────────
+
+	/**
+	 * Stub a site where nothing is chosen, and fail on any request or backoff.
+	 */
+	private function expect_silence(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		Functions\expect( 'wp_remote_get' )->never();
+		Functions\expect( 'wp_remote_post' )->never();
+		Functions\expect( 'set_transient' )->never();
+		Functions\expect( 'update_option' )->never();
+		Functions\expect( 'delete_option' )->never();
+	}
+
+	public function test_maybe_register_sends_nothing_when_nothing_is_chosen(): void {
+		$this->expect_silence();
+
+		SiteRegistration::maybe_register();
+
+		$this->assertFalse( SiteRegistration::is_registered() );
+	}
+
+	public function test_ensure_registered_refuses_when_nothing_is_chosen(): void {
+		$this->expect_silence();
+
+		$this->assertSame( 'connection_not_chosen', SiteRegistration::ensure_registered()->get_error_code() );
+	}
+
+	public function test_register_refuses_when_nothing_is_chosen(): void {
+		$this->expect_silence();
+
+		$this->assertSame( 'connection_not_chosen', SiteRegistration::register()->get_error_code() );
+	}
+
+	public function test_get_unavailable_error_is_the_refusal_when_nothing_is_chosen(): void {
+		$this->expect_silence();
+
+		$this->assertSame( 'connection_not_chosen', SiteRegistration::get_unavailable_error()->get_error_code() );
 	}
 }

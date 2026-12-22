@@ -172,7 +172,7 @@ class CalendarPageTest extends TestCase {
 		$this->stub_user( [ 'manage_options', 'edit_posts' ] );
 
 		$this->assertSame(
-			[ 'upgradeUrl' => 'http://example.test/wp-admin/admin.php?page=plume-upgrade' ],
+			[ 'upgradeUrl' => 'http://example.test/wp-admin/admin.php?page=plume-usage#plume-plan' ],
 			CalendarPage::data()['calendar']['proBox']
 		);
 	}

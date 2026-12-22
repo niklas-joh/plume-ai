@@ -26,7 +26,8 @@ use Plume\Tools\ToolPermissions;
 use Plume\Voice\SiteVoice;
 
 /**
- * REST controller for plugin settings.
+ * REST controller for plugin settings. Registered by Core\Plugin whether or not the
+ * Chat module is on, because Settings is where Chat is turned back on.
  *
  * Routes:
  *   GET  /plume/v1/settings — returns all plugin settings (api_keys masked).
@@ -164,6 +165,8 @@ class SettingsRestController {
 
 		$data = [
 			'default_provider'     => sanitize_text_field( (string) get_option( 'plume_default_provider', 'claude' ) ),
+			// The model chat asks the default provider for; '' is that provider's default.
+			'chat_model'           => sanitize_text_field( (string) get_option( 'plume_chat_model', '' ) ),
 			// An unset option means Gemini (ProviderFactory::make_image_provider()). Report
 			// that, so the Settings select shows the provider that is really used instead
 			// of falling back to its first entry.
@@ -203,6 +206,7 @@ class SettingsRestController {
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
 	 * @since 2.4.0 An empty `api_keys` entry removes that provider's stored key.
 	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
+	 * @since NEXT_VERSION Accepts `chat_model`; a new default provider clears it.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -216,7 +220,17 @@ class SettingsRestController {
 		// models each plan may use, service-side.
 		$default_provider = $request->get_param( 'default_provider' );
 		if ( null !== $default_provider ) {
-			update_option( 'plume_default_provider', sanitize_text_field( (string) $default_provider ) );
+			$default_provider = sanitize_text_field( (string) $default_provider );
+			// A model belongs to one provider, so another provider starts from its default.
+			if ( (string) get_option( 'plume_default_provider', 'claude' ) !== $default_provider ) {
+				update_option( 'plume_chat_model', '' );
+			}
+			update_option( 'plume_default_provider', $default_provider );
+		}
+
+		$chat_model = $request->get_param( 'chat_model' );
+		if ( null !== $chat_model && is_scalar( $chat_model ) ) {
+			update_option( 'plume_chat_model', sanitize_text_field( (string) $chat_model ) );
 		}
 
 		$image_provider = $request->get_param( 'image_provider' );

@@ -401,4 +401,28 @@ describe( 'UsageDashboard', () => {
 		expect( container.querySelector( '.plume-usage__breakdown' ) ).toBeNull();
 		expect( container.textContent ).not.toContain( 'pro_byok' );
 	} );
+
+	it( 'returns to the plan section once usage has loaded', async () => {
+		apiFetch.mockResolvedValue( {
+			tier: 'free',
+			used: 10,
+			limit: 100,
+			remaining: 90,
+			can_use: true,
+		} );
+		const plan = document.createElement( 'section' );
+		plan.id = 'plume-plan';
+		plan.scrollIntoView = jest.fn();
+		document.body.appendChild( plan );
+		window.history.replaceState( null, '', '#plume-plan' );
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( plan.scrollIntoView ).toHaveBeenCalledTimes( 1 );
+
+		window.history.replaceState( null, '', window.location.pathname );
+		document.body.removeChild( plan );
+	} );
 } );

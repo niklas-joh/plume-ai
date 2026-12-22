@@ -181,6 +181,14 @@ class ProviderFactoryTest extends TestCase {
         $this->assertInstanceOf( OpenAIProvider::class, $factory->make_default() );
     }
 
+    public function test_default_slug_reads_an_empty_value_as_claude(): void {
+        Functions\when( 'get_option' )->justReturn( '' );
+        $this->assertSame( 'claude', ProviderFactory::default_slug() );
+
+        Functions\when( 'get_option' )->justReturn( 'openai' );
+        $this->assertSame( 'openai', ProviderFactory::default_slug() );
+    }
+
     public function test_make_default_falls_back_to_claude(): void {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], false );
         $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default() );
@@ -288,7 +296,7 @@ class ProviderFactoryTest extends TestCase {
         } catch ( ProviderException $e ) {
             $this->assertSame( 'provider_key_missing', $e->get_error_code() );
             $this->assertSame(
-                'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose a different model.',
+                'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose another model or provider there.',
                 $e->getMessage()
             );
         }

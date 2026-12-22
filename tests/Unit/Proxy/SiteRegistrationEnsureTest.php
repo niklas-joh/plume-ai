@@ -42,7 +42,7 @@ class SiteRegistrationEnsureTest extends TestCase {
 
 	public function test_backoff_returns_the_unavailable_error_without_a_request(): void {
 		Functions\when( 'get_option' )->alias(
-			static fn( string $key, $default = false ) => SiteRegistration::OPTION_TOKEN === $key ? '' : $default
+			static fn( string $key, $default = false ) => 'plume_connection' === $key ? 'managed' : ( SiteRegistration::OPTION_TOKEN === $key ? '' : $default )
 		);
 		Functions\when( 'get_transient' )->justReturn( 1 );
 		Functions\expect( 'wp_remote_get' )->never();
@@ -55,7 +55,7 @@ class SiteRegistrationEnsureTest extends TestCase {
 
 	public function test_failed_registration_is_recorded_and_returned(): void {
 		Functions\when( 'get_option' )->alias(
-			static fn( string $key, $default = false ) => SiteRegistration::OPTION_TOKEN === $key ? '' : $default
+			static fn( string $key, $default = false ) => 'plume_connection' === $key ? 'managed' : ( SiteRegistration::OPTION_TOKEN === $key ? '' : $default )
 		);
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'wp_remote_get' )->justReturn( new \WP_Error( 'http_request_failed', 'offline' ) );
@@ -74,6 +74,9 @@ class SiteRegistrationEnsureTest extends TestCase {
 		$token = '';
 		Functions\when( 'get_option' )->alias(
 			static function ( string $key, $default = false ) use ( &$token ) {
+				if ( 'plume_connection' === $key ) {
+					return 'managed';
+				}
 				return SiteRegistration::OPTION_TOKEN === $key ? $token : $default;
 			}
 		);

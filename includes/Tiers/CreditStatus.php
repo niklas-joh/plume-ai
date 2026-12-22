@@ -22,6 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Deliberately limited to a percentage, a low flag and the reset moment: these
  * reach editors (edit_posts) on Chat/Generator/SEO/Images/editor, who must not
  * see the site's raw used/limit/plan (manage_options-only on the Usage screen).
+ * The chat home is the one exception: its badge shows credits left of the
+ * monthly allowance (see ChatPage), without the plan.
  *
  * The percentage comes from UsageTracker::get_usage(): the higher of the user's
  * own counter and the site-wide figure the Worker last reported (#1107), since
@@ -119,7 +121,6 @@ final class CreditStatus {
 			return 'managed' === $factory->default_text_route( $tier );
 		}
 
-		$slug = (string) get_option( 'plume_default_provider', 'claude' );
-		return $factory->is_managed_route( '' === $slug ? 'claude' : $slug, $tier );
+		return $factory->is_managed_route( ProviderFactory::default_slug(), $tier );
 	}
 }

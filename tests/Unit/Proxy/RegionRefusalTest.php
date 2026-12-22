@@ -187,6 +187,14 @@ class RegionRefusalTest extends TestCase {
 		$this->assertStringNotContainsString( 'Retry', $html );
 	}
 
+	public function test_the_notice_is_silent_on_the_home_which_shows_the_message_itself(): void {
+		$this->flag   = 1700000000;
+		$_GET['page'] = 'plume';
+		$this->stub_notice_environment( true );
+
+		$this->assertSame( '', $this->render_notice() );
+	}
+
 	public function test_the_notice_leaves_out_the_connectors_button_before_wordpress_7(): void {
 		$this->flag = 1700000000;
 		$_GET['page'] = 'plume-chat';

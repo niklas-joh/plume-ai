@@ -13,10 +13,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\ModuleRegistry;
+
 /**
- * Renders the Plume usage & cost admin page.
+ * Renders "Plan and usage": the usage screen, then the plan, connection and licence.
  *
- * Outputs a React mount point; assets are enqueued by UsageModule.
+ * The usage screen is a React mount point whose assets are enqueued by UsageModule.
+ * The sections below it are printed by TierStatusPage.
  */
 class UsagePage {
 
@@ -24,9 +27,16 @@ class UsagePage {
 	 * Output the page markup.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Prints the plan sections below the usage screen.
 	 * @return void
 	 */
 	public static function render(): void {
-		echo '<div id="plume-usage" class="plume-page"></div>';
+		// The Usage module loads the screen's script and registers its route.
+		if ( ( new ModuleRegistry() )->is_enabled( 'usage' ) ) {
+			echo '<div id="plume-usage" class="plume-page"></div>';
+		}
+		echo '<section id="plume-plan">';
+		TierStatusPage::render_sections();
+		echo '</section>';
 	}
 }

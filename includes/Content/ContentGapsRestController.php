@@ -64,7 +64,7 @@ final class ContentGapsRestController {
 	}
 
 	/**
-	 * Allow users who can open the Dashboard, SEO and Images screens.
+	 * Allow users who can open the Chat, SEO and Images screens.
 	 *
 	 * @since 2.3.0
 	 * @return true|\WP_Error True when allowed; 401 when logged out, 403 otherwise.

@@ -1427,6 +1427,9 @@ class ChatRestControllerTest extends TestCase {
         Functions\when( 'add_action' )->justReturn( null );
         Functions\when( 'get_option' )->alias(
             function ( $key, $default = false ) {
+                if ( \Plume\Core\Connection::OPTION === $key ) {
+                    return 'managed';
+                }
                 if ( 'plume_site_tier' === $key ) {
                     return 'free';
                 }
@@ -1543,6 +1546,9 @@ class ChatRestControllerTest extends TestCase {
         Functions\when( 'add_action' )->justReturn( null );
         Functions\when( 'get_option' )->alias(
             function ( $key, $default = false ) {
+                if ( \Plume\Core\Connection::OPTION === $key ) {
+                    return 'managed';
+                }
                 if ( 'plume_site_tier' === $key ) {
                     return 'free';
                 }
@@ -3847,7 +3853,7 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( 422, $response->get_status() );
         $this->assertSame( 'provider_key_missing', $response->data['code'] );
         $this->assertSame(
-            'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose a different model.',
+            'You have not added an API key for OpenAI. Add one under Settings → Providers, or choose another model or provider there.',
             $response->data['message']
         );
     }

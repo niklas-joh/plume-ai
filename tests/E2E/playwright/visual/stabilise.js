@@ -3,7 +3,7 @@
  *
  * `prepare()` installs, before the first navigation:
  *  - a fixed clock (Date only; timers keep running so React and apiFetch work),
- *  - `plumeData` / `plumeDashboard` overrides (see SERVER_STATE in fixtures.js),
+ *  - `plumeData` overrides (see SERVER_STATE in fixtures.js),
  *  - a freeze stylesheet (no motion, no environment-driven notices, no dashboard
  *    widget content),
  *  - a default-deny network router.
@@ -16,7 +16,7 @@
 
 const path = require( 'path' );
 const { expect } = require( '@playwright/test' );
-const { FIXED_NOW, PLUME_DATA, DASHBOARD } = require( './fixtures' );
+const { FIXED_NOW, PLUME_DATA } = require( './fixtures' );
 
 const OUT = path.resolve( __dirname, '../../../../.artifacts/screenshots/ci' );
 
@@ -122,7 +122,6 @@ function sseFrame( event, data, id = 1 ) {
  *        pending. The counter lives inside this prepare() call, so screens do
  *        not leak state into each other.
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
- * @param {Object}  [opts.dashboard]  Extra `plumeDashboard` overrides, merged over DASHBOARD.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
  * @param {?string} [opts.serverState] State name pinned server-side by the
  *        visual-state mu-plugin (sent as the `plume_visual_state` cookie, on
@@ -145,7 +144,6 @@ async function prepare(
 		baseURL,
 		handlers = [],
 		plumeData = {},
-		dashboard = {},
 		postLists = null,
 		block = [],
 		serverState = null,
@@ -257,7 +255,7 @@ async function prepare(
 	}
 
 	await page.addInitScript(
-		( { data, dashboard, css } ) => {
+		( { data, css } ) => {
 			// Getter/setter proxy (as in journeys/tier-gating.spec.js): PHP's
 			// inline `var plumeData = …` still supplies restUrl and nonce.
 			const proxy = ( name, extra ) => {
@@ -273,7 +271,6 @@ async function prepare(
 				} );
 			};
 			proxy( 'plumeData', data );
-			proxy( 'plumeDashboard', dashboard );
 
 			const addStyle = () => {
 				const style = document.createElement( 'style' );
@@ -289,7 +286,6 @@ async function prepare(
 		},
 		{
 			data: { ...PLUME_DATA, ...plumeData },
-			dashboard: { ...DASHBOARD, ...dashboard },
 			css: FREEZE_CSS,
 		}
 	);

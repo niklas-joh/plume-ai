@@ -5,13 +5,21 @@ const React = require( 'react' );
 
 module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
-	Button: React.forwardRef( function Button(
-		{ children, onClick, disabled, type, style, className, 'aria-describedby': describedBy },
-		ref
-	) {
+	// `label` names an icon button, as it does in the real component.
+	// Forwards its ref, as the real component does.
+	Button: React.forwardRef( function Button( { children, onClick, disabled, type, style, className, label, ...rest }, ref ) {
 		return React.createElement(
 			'button',
-			{ ref, onClick, disabled, type, style, className, 'aria-describedby': describedBy },
+			{
+				ref,
+				onClick,
+				disabled,
+				type,
+				style,
+				className,
+				'aria-label': label,
+				...Object.fromEntries( Object.entries( rest ).filter( ( [ key ] ) => key.startsWith( 'aria-' ) ) ),
+			},
 			children
 		);
 	} ),
@@ -34,6 +42,10 @@ module.exports = {
 			React.createElement( 'button', { type: 'button', 'aria-label': 'Close', onClick: onRequestClose } ),
 			children
 		),
+	NavigableMenu: ( { children, className, 'aria-label': label } ) =>
+		React.createElement( 'div', { role: 'menu', className, 'aria-label': label }, children ),
+	MenuItem: ( { children, onClick, className } ) =>
+		React.createElement( 'button', { role: 'menuitem', onClick, className }, children ),
 	SelectControl: ( { label, help, value, onChange, options = [], disabled, 'aria-describedby': describedBy } ) =>
 		React.createElement(
 			'select',

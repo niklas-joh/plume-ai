@@ -22,10 +22,6 @@ jest.mock(
 	'lucide-react',
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
-jest.mock( '../../src/admin/utils/storage', () => ( {
-	storageGet: jest.fn( () => null ),
-	storageSet: jest.fn(),
-} ) );
 
 const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 const SEND = '/plume/v1/conversations/1/messages';
@@ -120,6 +116,7 @@ describe( 'ChatApp streaming', () => {
 
 	beforeEach( () => {
 		resetContentGapsCache();
+		window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume' );
 		jest.useFakeTimers();
 		window.plumeData = {
 			defaultProvider: 'claude',

@@ -38,4 +38,16 @@ trait DetectsPlumeAdminPage {
 		$page = isset( $_GET['page'] ) ? \sanitize_key( \wp_unslash( $_GET['page'] ) ) : '';
 		return \str_starts_with( $page, 'plume' );
 	}
+
+	/**
+	 * Returns true on the chat home, which says itself how the site stands.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	private static function is_plume_home(): bool {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only page detection, no state change.
+		$page = isset( $_GET['page'] ) ? \sanitize_key( \wp_unslash( $_GET['page'] ) ) : '';
+		return 'plume' === $page;
+	}
 }

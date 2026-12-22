@@ -9,15 +9,15 @@ test.describe('P3 — Chat admin page', () => {
     });
 
     test('Chat page loads with React mount point', async ({ page }) => {
-        await page.goto('/wp-admin/admin.php?page=plume-chat');
+        await page.goto('/wp-admin/admin.php?page=plume');
         await expect(page.locator('#plume-chat')).toBeVisible();
     });
 
-    test('Chat shell renders with sidebar and composer', async ({ page }) => {
-        await page.goto('/wp-admin/admin.php?page=plume-chat');
+    test('Chat home renders with starters and composer', async ({ page }) => {
+        await page.goto('/wp-admin/admin.php?page=plume');
         // Wait for React to hydrate
-        await page.waitForSelector('.plume-shell', { timeout: 10000 });
-        await expect(page.locator('.plume-sidebar')).toBeVisible();
+        await page.waitForSelector('.plume-home', { timeout: 10000 });
+        await expect(page.locator('.plume-home-chips')).toBeVisible();
         await expect(page.locator('.plume-composer')).toBeVisible();
     });
 

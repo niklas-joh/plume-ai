@@ -677,11 +677,7 @@ test( 'a rename out of a checked folder still expects its checks', () => {
 
 test( 'the release build and zip guard scripts are sensitive paths', () => {
 	for ( const f of [ 'bin/build-pro.sh', 'bin/check-wporg-zip.sh' ] ) {
-		assert.match(
-			run( { files: [ f ] } ).description,
-			/T2 required/,
-			f
-		);
+		assert.match( run( { files: [ f ] } ).description, /T2 required/, f );
 	}
 } );
 

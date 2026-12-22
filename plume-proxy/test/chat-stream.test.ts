@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { ClaudeAccumulator } from '../src/streaming';
 import { GENERATOR_CREDITS, generatorCancelCreditUnits, rawChatCreditUnits } from '../src/credits';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
 import {
 	failCounterCharge,
@@ -25,14 +25,7 @@ import {
 	type ParsedEvent,
 	type SseOut,
 } from './helpers/stream';
-import {
-	FIXTURES,
-	claudeSseMessages,
-	geminiSseMessages,
-	nativeSse,
-	openaiSseMessages,
-	type FixtureProvider,
-} from './fixtures/provider-usage';
+import { FIXTURES, claudeSseMessages } from './fixtures/provider-usage';
 import type { Env, SiteRecord, ToolParam } from '../src/types';
 
 afterEach( () => {
@@ -46,7 +39,6 @@ const TOKEN = 'feed'.padEnd( 64, '1' );
 interface SiteOptions {
 	tier?: SiteRecord[ 'tier' ];
 	prior?: number;
-	allProviders?: boolean;
 	points?: AnalyticsEngineDataPoint[];
 	throwingMetrics?: boolean;
 }
@@ -76,9 +68,6 @@ async function makeSite( opts: SiteOptions = {} ): Promise< Env > {
 	);
 	if ( opts.prior !== undefined ) {
 		await seedUsage( env, TOKEN, opts.prior );
-	}
-	if ( opts.allProviders ) {
-		await enableAllProviders( env );
 	}
 	return env;
 }
@@ -242,18 +231,16 @@ describe( 'stream: checks before the stream answer JSON exactly as today', () =>
 		expect( ( await both( () => makeSite( { prior: 100 } ), BASE ) ).status ).toBe( 429 );
 	} );
 
-	it.each( [ 'claude', 'openai', 'gemini' ] as const )(
-		'%s upstream non-2xx at connect → 503 provider_unavailable JSON, nothing billed',
-		async ( provider ) => {
+	it( 'upstream non-2xx at connect → 503 provider_unavailable JSON, nothing billed', async () => {
 			vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 			vi.stubGlobal(
 				'fetch',
 				vi.fn( async () => new Response( JSON.stringify( { error: 'overloaded' } ), { status: 529 } ) )
 			);
-			const env = await makeSite( { allProviders: true } );
+			const env = await makeSite();
 			const { ctx, flushWaitUntil } = makeCtx();
 			const res = await worker.fetch(
-				chatRequest( { ...BASE, provider, stream: true } ),
+				chatRequest( { ...BASE, stream: true } ),
 				env,
 				ctx
 			);
@@ -265,8 +252,7 @@ describe( 'stream: checks before the stream answer JSON exactly as today', () =>
 				code: 'provider_unavailable',
 			} );
 			expect( await stored( env ) ).toBe( 0 );
-		}
-	);
+	} );
 } );
 
 describe( 'stream: only `stream === true` on chat or generator, with ctx, streams', () => {
@@ -330,7 +316,7 @@ describe( 'stream: upstream request flags', () => {
 	].map( tool );
 
 	it( 'Claude: stream:true and eager_input_streaming on exactly the four eager tools', async () => {
-		const calls = stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		const calls = stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const env = await makeSite();
 		const { ctx, flushWaitUntil } = makeCtx();
 		await readSse(
@@ -366,43 +352,17 @@ describe( 'stream: upstream request flags', () => {
 		expect( sent ).not.toHaveProperty( 'stream' );
 		expect( JSON.stringify( sent ) ).not.toContain( 'eager_input_streaming' );
 	} );
-
-	it( 'OpenAI: stream and stream_options.include_usage', async () => {
-		const calls = stubSse( nativeSse( 'openai', FIXTURES.plain ) );
-		const env = await makeSite( { allProviders: true } );
-		const { ctx, flushWaitUntil } = makeCtx();
-		await readSse(
-			await worker.fetch( chatRequest( { ...BASE, provider: 'openai', stream: true } ), env, ctx )
-		);
-		await flushWaitUntil();
-		expect( calls[ 0 ].body.stream ).toBe( true );
-		expect( calls[ 0 ].body.stream_options ).toEqual( { include_usage: true } );
-	} );
-
-	it( 'Gemini: streamGenerateContent with alt=sse', async () => {
-		const calls = stubSse( nativeSse( 'gemini', FIXTURES.plain ) );
-		const env = await makeSite( { allProviders: true } );
-		const { ctx, flushWaitUntil } = makeCtx();
-		await readSse(
-			await worker.fetch( chatRequest( { ...BASE, provider: 'gemini', stream: true } ), env, ctx )
-		);
-		await flushWaitUntil();
-		expect( calls[ 0 ].url ).toContain( ':streamGenerateContent?alt=sse&key=' );
-		expect( calls[ 0 ].body ).not.toHaveProperty( 'stream' );
-	} );
 } );
 
 // ── Wire format ──────────────────────────────────────────────────────────────
 
 describe( 'stream: wire format', () => {
-	it.each( [ 'claude', 'openai', 'gemini' ] as const )(
-		'%s: start → content events → done, one start, done keys equal the JSON keys',
-		async ( provider ) => {
-			stubSse( nativeSse( provider, FIXTURES.tool_call ) );
-			const env = await makeSite( { allProviders: true } );
+	it( 'start → content events → done, one start, done keys equal the JSON keys', async () => {
+			stubSse( sseText( claudeSseMessages( FIXTURES.tool_call ) ) );
+			const env = await makeSite();
 			const { ctx, flushWaitUntil } = makeCtx();
 			const events = await readSse(
-				await worker.fetch( chatRequest( { ...BASE, provider, stream: true } ), env, ctx )
+				await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx )
 			);
 			await flushWaitUntil();
 			const names = events.map( ( e ) => e.event );
@@ -417,12 +377,11 @@ describe( 'stream: wire format', () => {
 			expect( Object.keys( only( events, 'done' )[ 0 ].data ).sort() ).toEqual(
 				[ 'content', 'credits_charged', 'credits_month', 'credits_used', 'model', 'tool_calls', 'usage' ]
 			);
-		}
-	);
+	} );
 
 	it( 'gives the same events when the upstream splits every byte', async () => {
 		const run = async ( chunkBytes?: number ) => {
-			stubSse( nativeSse( 'claude', FIXTURES.plain ), { chunkBytes } );
+			stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ), { chunkBytes } );
 			const env = await makeSite();
 			const { ctx, flushWaitUntil } = makeCtx();
 			const events = await readSse(
@@ -536,7 +495,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		expect( points[ 0 ].doubles?.[ 0 ] ).toBe( 200 );
 		expect( points[ 0 ].doubles?.[ 3 ] ).toBe( Math.ceil( expected ) );
 		expect( points[ 0 ].doubles?.[ 7 ] ).toBe( 100 );
-		expect( logs ).toHaveBeenCalledWith( 'stream: cancel settled', expect.objectContaining( { provider: 'claude' } ) );
+		expect( logs ).toHaveBeenCalledWith( 'stream: cancel settled', expect.objectContaining( { credits: 2 } ) );
 	} );
 
 	it( 'Claude: the output estimate is capped at the clamped max tokens', async () => {
@@ -557,87 +516,6 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		expect( await stored( env ) ).toBeCloseTo( rawChatCreditUnits( 10, 50, FREE_CLAUDE_WEIGHT ), 10 );
 	} );
 
-	it( 'Gemini: aborts upstream and bills the last cumulative usageMetadata', async () => {
-		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
-		const chunk = ( text: string, out: number ) => ( {
-			data: {
-				candidates: [ { content: { parts: [ { text } ] } } ],
-				usageMetadata: {
-					promptTokenCount: 3000,
-					candidatesTokenCount: out,
-					cachedContentTokenCount: 1000,
-				},
-			},
-		} );
-		const calls = stubSse( msgs( [ chunk( 'Hello ', 2 ), chunk( 'world', 7 ) ] ), { hang: true } );
-		const env = await makeSite( { allProviders: true } );
-		const { ctx, flushWaitUntil } = makeCtx();
-		const res = await worker.fetch(
-			chatRequest( { ...BASE, provider: 'gemini', stream: true } ),
-			env,
-			ctx
-		);
-		await readThenCancel( res, 3 );
-		await flushWaitUntil();
-		expect( calls[ 0 ].signal.aborted ).toBe( true );
-		expect( await stored( env ) ).toBeCloseTo(
-			rawChatCreditUnits( 2000, 7, 1, { provider: 'gemini', cacheReadTokens: 1000 } ),
-			10
-		);
-	} );
-
-	it( 'OpenAI: does not abort, drains to the usage chunk and bills it', async () => {
-		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
-		let release!: () => void;
-		const gate = new Promise< void >( ( r ) => ( release = r ) );
-		const all = msgs( openaiSseMessages( { texts: [ 'abcdefghij' ], tools: [], input: 5000, output: 777 } ) );
-		const calls = stubSse( all, { holdAfter: 3, release: gate } );
-		const env = await makeSite( { allProviders: true } );
-		const { ctx, flushWaitUntil } = makeCtx();
-		const res = await worker.fetch(
-			chatRequest( { ...BASE, provider: 'openai', stream: true } ),
-			env,
-			ctx
-		);
-		const events = await readThenCancel( res, 3 );
-		expect( events.map( ( e ) => e.event ) ).toEqual( [ 'start', 'text', 'text' ] );
-		expect( calls[ 0 ].signal.aborted ).toBe( false );
-		release();
-		await flushWaitUntil();
-		expect( await stored( env ) ).toBeCloseTo(
-			rawChatCreditUnits( 5000, 777, 0.1, { provider: 'openai' } ),
-			10
-		);
-	} );
-
-	it( 'OpenAI: the drain stops at 20 s and bills the estimate', async () => {
-		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
-		vi.useFakeTimers( { toFake: [ 'setTimeout', 'clearTimeout' ] } );
-		const calls = stubSse(
-			msgs( [ { data: { choices: [ { delta: { content: 'x'.repeat( 40 ) } } ] } } ] ),
-			{ hang: true }
-		);
-		const env = await makeSite( { allProviders: true } );
-		const { ctx, flushWaitUntil } = makeCtx();
-		const res = await worker.fetch(
-			chatRequest( { ...BASE, provider: 'openai', stream: true } ),
-			env,
-			ctx
-		);
-		await readThenCancel( res, 2 );
-		await vi.advanceTimersByTimeAsync( 19_900 );
-		expect( await stored( env ) ).toBe( 0 );
-		expect( calls[ 0 ].signal.aborted ).toBe( false );
-		await vi.advanceTimersByTimeAsync( 100 );
-		await flushWaitUntil();
-		expect( calls[ 0 ].signal.aborted ).toBe( true );
-		const fallbackInput = Math.ceil( JSON.stringify( calls[ 0 ].body ).length / 4 );
-		expect( await stored( env ) ).toBeCloseTo(
-			rawChatCreditUnits( fallbackInput, 10, 0.1 ),
-			10
-		);
-	} );
-
 	it( 'never sends done after a cancel, and a second cancel bills nothing extra', async () => {
 		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 		stubSse( msgs( [ claudeStart( 10 ), claudeTextBlock, claudeText( 'hi' ) ] ), { hang: true } );
@@ -654,7 +532,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 	} );
 
 	it( 'cancel after completion bills nothing extra', async () => {
-		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const env = await makeSite();
 		const charge = spyCounterCharge( env );
 		const { ctx, flushWaitUntil } = makeCtx();
@@ -725,7 +603,7 @@ describe( 'stream: Q1 — a stopped generator is billed by tokens, at most 10 cr
 
 describe( 'stream: exactly one metric per request', () => {
 	it( 'complete stream → one ok point with tokens and credits', async () => {
-		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
 		const { ctx, flushWaitUntil } = makeCtx();
@@ -755,7 +633,7 @@ describe( 'stream: exactly one metric per request', () => {
 	} );
 
 	it( 'X-Plume-No-Stats: 1 → no point on the stream path', async () => {
-		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
 		const { ctx, flushWaitUntil } = makeCtx();
@@ -773,7 +651,7 @@ describe( 'stream: exactly one metric per request', () => {
 
 	it( 'a throwing writeDataPoint never breaks the stream', async () => {
 		vi.spyOn( console, 'warn' ).mockImplementation( () => undefined );
-		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const env = await makeSite( { throwingMetrics: true } );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const events = await readSse(
@@ -1043,7 +921,7 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 				},
 			};
 		} );
-		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
 		const { ctx, flushWaitUntil } = makeCtx();
@@ -1073,23 +951,14 @@ function parseEvents( text: string ): ParsedEvent[] {
 // ── Truncated upstream body ──────────────────────────────────────────────────
 
 describe( 'stream: an upstream body that ends before the end marker is an unbilled error', () => {
-	const truncated: Record< FixtureProvider, () => string[] > = {
-		// Everything up to, but without, message_stop.
-		claude: () => msgs( claudeSseMessages( FIXTURES.plain ).slice( 0, -1 ) ),
-		// Text and usage chunk, but no [DONE].
-		openai: () => msgs( openaiSseMessages( FIXTURES.plain ).slice( 0, -1 ) ),
-		// Text chunks, but not the finishReason chunk.
-		gemini: () => msgs( geminiSseMessages( FIXTURES.plain ).slice( 0, -1 ) ),
-	};
-
-	async function run( provider: FixtureProvider, body: string | string[] ) {
+	async function run( body: string | string[] ) {
 		const errors = vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 		stubSse( body );
 		const points: AnalyticsEngineDataPoint[] = [];
-		const env = await makeSite( { allProviders: true, points } );
+		const env = await makeSite( { points } );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch(
-			chatRequest( { ...BASE, provider, stream: true } ),
+			chatRequest( { ...BASE, stream: true } ),
 			env,
 			ctx
 		);
@@ -1114,21 +983,16 @@ describe( 'stream: an upstream body that ends before the end marker is an unbill
 		return events;
 	}
 
-	it.each( [ 'claude', 'openai', 'gemini' ] as const )(
-		'%s: body closes without the end marker',
-		async ( provider ) => {
-			const events = await run( provider, truncated[ provider ]() );
-			expect( only( events, 'text' ).length ).toBeGreaterThan( 0 );
-		}
-	);
+	it( 'body closes without the end marker', async () => {
+		// Everything up to, but without, message_stop.
+		const events = await run( msgs( claudeSseMessages( FIXTURES.plain ).slice( 0, -1 ) ) );
+		expect( only( events, 'text' ).length ).toBeGreaterThan( 0 );
+	} );
 
-	it.each( [ 'claude', 'openai', 'gemini' ] as const )(
-		'%s: empty body',
-		async ( provider ) => {
-			const events = await run( provider, [] );
-			expect( only( events, 'text' ) ).toHaveLength( 0 );
-		}
-	);
+	it( 'empty body', async () => {
+		const events = await run( [] );
+		expect( only( events, 'text' ) ).toHaveLength( 0 );
+	} );
 } );
 
 // ── Usage write failure ──────────────────────────────────────────────────────
@@ -1136,7 +1000,7 @@ describe( 'stream: an upstream body that ends before the end marker is an unbill
 describe( 'stream: usage write failure', () => {
 	it( 'still sends done, without credits_used / credits_month, and records usage_write_failed', async () => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
-		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
+		stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
 		failCounterCharge( env );

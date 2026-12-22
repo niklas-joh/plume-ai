@@ -5,16 +5,15 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
-import { makeCtx, readSse, sseResponse } from './helpers/stream';
+import { makeCtx, readSse, sseResponse, sseText } from './helpers/stream';
 import { readUsage, seedUsage } from './helpers/usage';
 import {
 	FIXTURES,
 	TEXT_AND_TOOL,
-	nativeJson,
-	nativeSse,
-	type FixtureProvider,
+	claudeJson,
+	claudeSseMessages,
 	type ReplyFixture,
 } from './fixtures/provider-usage';
 import type { SiteRecord } from '../src/types';
@@ -27,7 +26,7 @@ afterEach( () => {
 const TOKEN = 'c0ffee'.padEnd( 64, '0' );
 const PRIOR = 0.7;
 
-async function makeSiteEnv( provider: FixtureProvider ) {
+async function makeSiteEnv() {
 	const env = makeEnv();
 	const record: SiteRecord = {
 		site_url: 'https://example.com',
@@ -36,9 +35,6 @@ async function makeSiteEnv( provider: FixtureProvider ) {
 	};
 	await env.USAGE_KV.put( `site:${ TOKEN }`, JSON.stringify( record ) );
 	await seedUsage( env, TOKEN, PRIOR );
-	if ( provider !== 'claude' ) {
-		await enableAllProviders( env );
-	}
 	return env;
 }
 
@@ -54,19 +50,17 @@ function request( body: Record< string, unknown > ) {
 }
 
 /** Upstream stub: JSON for a JSON request, SSE for a streaming one. */
-function stubUpstream( provider: FixtureProvider, fixture: ReplyFixture ) {
+function stubUpstream( fixture: ReplyFixture ) {
 	vi.stubGlobal(
 		'fetch',
-		vi.fn( async ( url: string, init: RequestInit ) => {
+		vi.fn( async ( _url: string, init: RequestInit ) => {
 			const sent = JSON.parse( init.body as string ) as { stream?: boolean };
-			const streaming =
-				sent.stream === true || String( url ).includes( ':streamGenerateContent' );
-			return streaming
-				? sseResponse( nativeSse( provider, fixture ), {
+			return sent.stream === true
+				? sseResponse( sseText( claudeSseMessages( fixture ) ), {
 						chunkBytes: 7,
 						signal: init.signal,
 				  } )
-				: new Response( JSON.stringify( nativeJson( provider, fixture ) ), {
+				: new Response( JSON.stringify( claudeJson( fixture ) ), {
 						status: 200,
 				  } );
 		} )
@@ -82,49 +76,24 @@ type Body = Record< string, unknown > & {
 	tool_calls?: Array< Record< string, unknown > & { id: string; arguments: unknown } >;
 };
 
-interface Row {
-	provider: FixtureProvider;
-	fixture: string;
-	feature: 'chat' | 'generator';
-	requestProvider?: FixtureProvider;
-}
-
-const rows: Row[] = [];
-for ( const feature of [ 'chat', 'generator' ] as const ) {
-	for ( const provider of [ 'claude', 'openai', 'gemini' ] as const ) {
-		for ( const fixture of Object.keys( FIXTURES ) ) {
-			if (
-				provider !== 'claude' &&
-				( fixture === 'cache_write' || fixture === 'two_text_blocks' )
-			) {
-				continue;
-			}
-			rows.push( { provider, fixture, feature } );
-		}
-	}
-	// TEMPORARY(#1020): OpenAI requested while disabled is served by Claude.
-	rows.push( { provider: 'claude', fixture: 'plain', feature, requestProvider: 'openai' } );
-}
+const rows = ( [ 'chat', 'generator' ] as const ).flatMap( ( feature ) =>
+	Object.keys( FIXTURES ).map( ( fixture ) => ( { fixture, feature } ) )
+);
 
 describe( 'streamed /v1/chat matches the JSON reply', () => {
 	it.each( rows )(
-		'$provider / $fixture / $feature (requested: $requestProvider)',
-		async ( { provider, fixture, feature, requestProvider } ) => {
+		'$fixture / $feature',
+		async ( { fixture, feature } ) => {
 			vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 			const f = FIXTURES[ fixture ];
-			stubUpstream( provider, f );
+			stubUpstream( f );
 			const payload = {
 				messages: [ { role: 'user', content: 'Hello' } ],
-				provider: requestProvider ?? provider,
+				provider: 'claude',
 				feature,
 			};
-			const envA = await makeSiteEnv( provider );
-			const envB = await makeSiteEnv( provider );
-			if ( requestProvider ) {
-				// Keep OpenAI disabled so the request is substituted.
-				await envA.USAGE_KV.delete( 'config:models' );
-				await envB.USAGE_KV.delete( 'config:models' );
-			}
+			const envA = await makeSiteEnv();
+			const envB = await makeSiteEnv();
 
 			const resA = await worker.fetch( request( payload ), envA );
 			expect( resA.status ).toBe( 200 );
@@ -155,13 +124,7 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 			const starts = events
 				.filter( ( e ) => e.event === 'tool_start' )
 				.map( ( e ) => e.data as { index: number; id: string; name: string } );
-			if ( provider === 'gemini' ) {
-				const strip = ( calls?: Body[ 'tool_calls' ] ) =>
-					calls?.map( ( { id: _id, ...rest } ) => rest );
-				expect( strip( b.tool_calls ) ).toEqual( strip( a.tool_calls ) );
-			} else {
-				expect( b.tool_calls ).toEqual( a.tool_calls );
-			}
+			expect( b.tool_calls ).toEqual( a.tool_calls );
 			expect( starts.map( ( s ) => s.id ) ).toEqual(
 				( b.tool_calls ?? [] ).map( ( t ) => t.id )
 			);
@@ -186,42 +149,36 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 				expect( JSON.parse( json ) ).toEqual( call.arguments );
 			} );
 
-			// Exactly one start, first; only Claude's carries usage.
+			// Exactly one start, first, carrying the input usage.
 			const startEvents = events.filter( ( e ) => e.event === 'start' );
 			expect( startEvents ).toHaveLength( 1 );
 			expect( events[ 0 ].event ).toBe( 'start' );
 			expect( startEvents[ 0 ].data.model ).toBe( a.model );
-			if ( provider === 'claude' ) {
-				expect( startEvents[ 0 ].data.usage ).toEqual( {
-					input_tokens: f.input,
-					output_tokens: 1,
-					...( f.cacheWrite ? { cache_creation_input_tokens: f.cacheWrite } : {} ),
-					...( f.cacheRead ? { cache_read_input_tokens: f.cacheRead } : {} ),
-				} );
-			} else {
-				expect( startEvents[ 0 ].data ).not.toHaveProperty( 'usage' );
-			}
+			expect( startEvents[ 0 ].data.usage ).toEqual( {
+				input_tokens: f.input,
+				output_tokens: 1,
+				...( f.cacheWrite ? { cache_creation_input_tokens: f.cacheWrite } : {} ),
+				...( f.cacheRead ? { cache_read_input_tokens: f.cacheRead } : {} ),
+			} );
 		}
 	);
 
 	// Absolute values already proven for the JSON path in chat-proxy.test.ts.
-	// The Claude rows are the weight-1 figure times the free Claude weight.
+	// The weight-1 figure times the free Claude weight.
 	it.each( [
-		[ 'claude', 'cache_write', 1.125 * FREE_CLAUDE_WEIGHT ],
-		[ 'claude', 'cache_read', 1.1 * FREE_CLAUDE_WEIGHT ],
-		[ 'openai', 'cache_read', 0.11 ],
-		[ 'gemini', 'cache_read', 1.1 ],
+		[ 'cache_write', 1.125 * FREE_CLAUDE_WEIGHT ],
+		[ 'cache_read', 1.1 * FREE_CLAUDE_WEIGHT ],
 	] as const )(
-		'%s %s stream stores the expected raw units',
-		async ( provider, fixture, raw ) => {
-			stubUpstream( provider, FIXTURES[ fixture ] );
-			const env = await makeSiteEnv( provider );
+		'%s stream stores the expected raw units',
+		async ( fixture, raw ) => {
+			stubUpstream( FIXTURES[ fixture ] );
+			const env = await makeSiteEnv();
 			await seedUsage( env, TOKEN, 0 );
 			const { ctx, flushWaitUntil } = makeCtx();
 			const res = await worker.fetch(
 				request( {
 					messages: [ { role: 'user', content: 'Hello' } ],
-					provider,
+					provider: 'claude',
 					feature: 'chat',
 					stream: true,
 				} ),
@@ -235,48 +192,41 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 	);
 } );
 
-// The `done` event is authoritative: for OpenAI and Gemini a reply with text and a tool
-// call streams the text as a preview, yet the final body (and so the JSON reply) has no
-// content. Claude keeps its first text block. The PHP client builds its result from `done`.
+// The `done` event is authoritative: a reply with text next to a tool call keeps its first
+// text block, the same as the JSON reply. The PHP client builds its result from `done`.
 describe( 'text next to a tool call', () => {
-	it.each( [
-		[ 'claude', TEXT_AND_TOOL.texts[ 0 ] ],
-		[ 'openai', '' ],
-		[ 'gemini', '' ],
-	] as const )(
-		'%s: done carries content %j, equal to the JSON reply',
-		async ( provider, content ) => {
-			vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
-			stubUpstream( provider, TEXT_AND_TOOL );
-			const payload = {
-				messages: [ { role: 'user', content: 'Hello' } ],
-				provider,
-				feature: 'chat',
-			};
+	it( 'done carries the first text block, equal to the JSON reply', async () => {
+		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
+		stubUpstream( TEXT_AND_TOOL );
+		const content = TEXT_AND_TOOL.texts[ 0 ];
+		const payload = {
+			messages: [ { role: 'user', content: 'Hello' } ],
+			provider: 'claude',
+			feature: 'chat',
+		};
 
-			const resA = await worker.fetch( request( payload ), await makeSiteEnv( provider ) );
-			const a = ( await resA.json() ) as Body;
+		const resA = await worker.fetch( request( payload ), await makeSiteEnv() );
+		const a = ( await resA.json() ) as Body;
 
-			const { ctx, flushWaitUntil } = makeCtx();
-			const resB = await worker.fetch(
-				request( { ...payload, stream: true } ),
-				await makeSiteEnv( provider ),
-				ctx
-			);
-			const events = await readSse( resB );
-			await flushWaitUntil();
-			const b = events.find( ( e ) => e.event === 'done' )?.data as Body;
+		const { ctx, flushWaitUntil } = makeCtx();
+		const resB = await worker.fetch(
+			request( { ...payload, stream: true } ),
+			await makeSiteEnv(),
+			ctx
+		);
+		const events = await readSse( resB );
+		await flushWaitUntil();
+		const b = events.find( ( e ) => e.event === 'done' )?.data as Body;
 
-			expect( a.content ).toBe( content );
-			expect( b.content ).toBe( content );
-			expect( b.tool_calls ).toHaveLength( 1 );
+		expect( a.content ).toBe( content );
+		expect( b.content ).toBe( content );
+		expect( b.tool_calls ).toHaveLength( 1 );
 
-			// The text preview was streamed in full, whatever done says.
-			const preview = events
-				.filter( ( e ) => e.event === 'text' )
-				.map( ( e ) => e.data.delta )
-				.join( '' );
-			expect( preview ).toBe( TEXT_AND_TOOL.texts[ 0 ] );
-		}
-	);
+		// The text preview was streamed in full.
+		const preview = events
+			.filter( ( e ) => e.event === 'text' )
+			.map( ( e ) => e.data.delta )
+			.join( '' );
+		expect( preview ).toBe( content );
+	} );
 } );

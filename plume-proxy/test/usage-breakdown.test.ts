@@ -344,22 +344,7 @@ describe( 'usageBreakdown helpers', () => {
 		expect( countsAsAction( 'chat', USER_TURN ) ).toBe( true );
 		expect( countsAsAction( 'chat', [] ) ).toBe( true );
 		expect( countsAsAction( 'chat', undefined ) ).toBe( true );
-		// OpenAI.
-		expect(
-			countsAsAction( 'chat', [
-				...USER_TURN,
-				{ role: 'tool', tool_call_id: 'c1', content: '{}' },
-			] )
-		).toBe( false );
-		// Claude.
 		expect( countsAsAction( 'chat', CONTINUATION ) ).toBe( false );
-		// Gemini.
-		expect(
-			countsAsAction( 'chat', [
-				...USER_TURN,
-				{ role: 'user', parts: [ { functionResponse: {} } ] },
-			] )
-		).toBe( false );
 	} );
 } );
 

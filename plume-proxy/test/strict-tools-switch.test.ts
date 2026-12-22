@@ -8,7 +8,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { makeCtx } from './helpers/stream';
-import { FIXTURES, nativeJson } from './fixtures/provider-usage';
+import { FIXTURES, claudeJson } from './fixtures/provider-usage';
 import type { SiteRecord, ToolParam } from '../src/types';
 
 afterEach( () => {
@@ -49,7 +49,7 @@ async function sentTool( rawConfig?: string, clientStrict?: boolean ) {
 		vi.fn( async ( _url: string, init: RequestInit ) => {
 			captured = JSON.parse( init.body as string );
 			return new Response(
-				JSON.stringify( nativeJson( 'claude', FIXTURES.plain ) ),
+				JSON.stringify( claudeJson( FIXTURES.plain ) ),
 				{ status: 200 }
 			);
 		} )

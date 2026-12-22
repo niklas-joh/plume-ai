@@ -1,7 +1,6 @@
 // src/index.ts
 
 import {
-	ChatRoute,
 	Env,
 	ModelConfig,
 	NormalizedResponse,
@@ -19,8 +18,6 @@ import {
 	CLAUDE_SONNET_4_6,
 	CLAUDE_SONNET_5_5,
 	callClaude,
-	callGemini,
-	callOpenAI,
 	isRegionRefusal,
 	upstreamErrorType,
 } from './providers';
@@ -30,8 +27,6 @@ import {
 	PROVIDER_UNAVAILABLE_TEXT,
 	REGION_UNSUPPORTED_TEXT,
 	callClaudeStream,
-	callGeminiStream,
-	callOpenAIStream,
 	encodeSse,
 	type StreamOutcome,
 	type UpstreamStream,
@@ -95,9 +90,6 @@ import {
 	unavailable,
 	type BackgroundCode,
 } from './background';
-// TEMPORARY(#1020): Claude substitution of disabled providers.
-// On removal: delete this import together with src/substitution.ts.
-import { substituteRoute, toClaudeRequest } from './substitution';
 import {
 	VALID_FEATURES,
 	countsAsAction,
@@ -114,29 +106,31 @@ export { LicenceReconcileQueue } from './freemius/reconcileQueue';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
-/** Every provider the Worker knows about. Iterate this instead of re-listing the triple. */
-const ALL_PROVIDERS: Provider[] = [ 'claude', 'openai', 'gemini' ];
-
 /**
- * Managed providers served for chat when KV `config:models` sets no
- * `enabled_providers`. Mirrored by ManagedCatalogue::FALLBACK_ENABLED in the
- * plugin; both sides pin the same literal in their tests.
- *
- * TEMPORARY(#1020): Claude-only while OpenAI's managed models are retired and
- * Gemini has no credit; re-enable a provider through KV, no deploy needed.
- * On removal: set this back to all of ALL_PROVIDERS (and the PHP mirror).
+ * The provider behind managed credits. GET /v1/config reports it as the only
+ * enabled provider, and ManagedCatalogue::FALLBACK_ENABLED in the plugin carries
+ * the same literal; both sides pin it in their tests. Released plugins read a
+ * missing `enabled_providers` as every provider being served, so the field stays.
  *
  * @since NEXT_VERSION
  */
-export const DEFAULT_ENABLED_PROVIDERS: readonly Provider[] = [ 'claude' ];
+export const MANAGED_PROVIDER: Provider = 'claude';
 
 /**
- * Provider that is always enabled, whatever KV says, so a managed site always
- * has at least one provider to chat with.
- *
- * @since NEXT_VERSION
+ * Providers that released plugins before 2.1.0 can still ask for. Nothing serves
+ * them, so the request is refused with a message that says what to do.
  */
-export const FALLBACK_PROVIDER: Provider = 'claude';
+const RETIRED_PROVIDERS: readonly string[] = [ 'openai', 'gemini' ];
+
+/** Error code of the refusal a RETIRED_PROVIDERS request gets. */
+const PLUGIN_UPDATE_CODE = 'plugin_update_required';
+
+/**
+ * Shown as it is by the plugin versions that reach it, so it has to read well on
+ * its own.
+ */
+const PLUGIN_UPDATE_TEXT =
+	'Plume credits run on Claude. Please update the Plume AI plugin to the latest version, or choose Claude as your AI provider in its settings, then try again.';
 
 // Haiku 4.5 and Sonnet 4.6 stay on the Pro chat list so a saved choice keeps
 // working. The one-shot SEO feature runs on Claude Haiku 5.5 and the Generator on
@@ -173,14 +167,6 @@ export const DEFAULT_TIER_MODELS: Record<
 			CLAUDE_HAIKU_4_5,
 		],
 	},
-	openai: {
-		free: [ 'gpt-6-luna' ],
-		pro_managed: [ 'gpt-6-sol' ],
-	},
-	gemini: {
-		free: [ 'gemini-3.1-flash-lite' ],
-		pro_managed: [ 'gemini-3.6-flash' ],
-	},
 };
 
 // Model used when a request names no model (the plugin's "Plugin default" choice).
@@ -202,23 +188,14 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 		free: CLAUDE_SONNET,
 		pro_managed: CLAUDE_SONNET,
 	},
-	openai: {
-		free: 'gpt-6-luna',
-		pro_managed: 'gpt-6-sol',
-	},
-	gemini: {
-		free: 'gemini-3.1-flash-lite',
-		pro_managed: 'gemini-3.6-flash',
-	},
 };
 
 // Model used when a request names no model, for features that should not follow
 // the chat default. SEO and the Generator are billed a flat credit whatever
 // model answers, so the cheaper model costs the same to the customer and less
 // to run. Images is not listed, so it follows the tier default. Compiled only
-// (not overridable through KV). It is looked up by the provider that serves the
-// request and deliberately bypasses the chat allow-list, so these models stay
-// out of the chat dropdown. If a model here is retired, the feature needs a
+// (not overridable through KV). It deliberately bypasses the chat allow-list,
+// so these models stay out of the chat dropdown. If a model here is retired, the feature needs a
 // deploy.
 export const FEATURE_DEFAULT_MODELS: Partial<
 	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
@@ -263,12 +240,6 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	// than it did on Sonnet 4.6.
 	[ CLAUDE_SONNET_5_5 ]: 2.1,
 	[ CLAUDE_OPUS ]: 5,
-	'gpt-6-luna': 0.1,
-	'gpt-6-sol': 2,
-	'gemini-3.1-flash-lite': 1,
-	// $0.75/MTok until 31 Dec 2026, $1.50 from 1 Jan 2027 — weighted at the 2027
-	// price so no change is needed at the switch-over.
-	'gemini-3.6-flash': 1.5,
 };
 
 /**
@@ -293,8 +264,8 @@ export function sanitiseStrictTools( value: unknown ): boolean {
  * that strict tool definitions are then switched off: an entry that cannot be
  * read may be a kill switch someone mistyped, so it fails closed. An absent key
  * leaves them on.
- * `tier_models`, `model_token_weight`, `enabled_providers` and `strict_tools`
- * can each be overridden independently.
+ * `tier_models`, `model_token_weight` and `strict_tools` can each be overridden
+ * independently. Any other key is ignored.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
@@ -320,9 +291,6 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 					...DEFAULT_MODEL_TOKEN_WEIGHT,
 					...parsed.model_token_weight,
 				},
-				enabledProviders: sanitiseEnabledProviders(
-					parsed.enabled_providers
-				),
 				strictTools: sanitiseStrictTools( parsed.strict_tools ),
 			};
 		}
@@ -334,73 +302,8 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 	return {
 		tierModels: DEFAULT_TIER_MODELS,
 		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
-		enabledProviders: sanitiseEnabledProviders( undefined ),
 		strictTools,
 	};
-}
-
-/**
- * Normalise a KV `enabled_providers` value.
- *
- * Anything but an array gives the compiled default. An array keeps only known
- * providers, drops duplicates and always gains FALLBACK_PROVIDER, so a KV typo
- * can never leave a site with no provider at all.
- *
- * @since NEXT_VERSION
- * @param {unknown} value Raw `enabled_providers` value from KV.
- * @return {Provider[]} Enabled providers in ALL_PROVIDERS order (a new array).
- */
-export function sanitiseEnabledProviders( value: unknown ): Provider[] {
-	const requested: readonly unknown[] = Array.isArray( value )
-		? value
-		: DEFAULT_ENABLED_PROVIDERS;
-	return ALL_PROVIDERS.filter(
-		( provider ) =>
-			provider === FALLBACK_PROVIDER || requested.includes( provider )
-	);
-}
-
-/**
- * Whether a provider answers chats natively for a tier: it is enabled and its
- * allow-list for the tier is a non-empty array.
- *
- * @since NEXT_VERSION
- * @param {Provider}            provider Provider slug.
- * @param {ProxyTier}           tier     Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg      Resolved model config.
- * @return {boolean} True if the provider is served natively.
- */
-export function isProviderServed(
-	provider: Provider,
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig
-): boolean {
-	return hasServableModels(
-		provider,
-		getAllowedModels( provider, tier, cfg.tierModels ),
-		cfg
-	);
-}
-
-/**
- * The served condition given a pre-resolved allow-list, so callers that already
- * hold the list (resolveChatRoute) do not recompute it (#1022).
- *
- * @param {Provider}            provider Provider slug.
- * @param {string[]}            allowed  Pre-resolved tier allow-list.
- * @param {ResolvedModelConfig} cfg      Resolved model config.
- * @return {boolean} True if the provider is enabled with a non-empty allow-list.
- */
-function hasServableModels(
-	provider: Provider,
-	allowed: string[],
-	cfg: ResolvedModelConfig
-): boolean {
-	return (
-		cfg.enabledProviders.includes( provider ) &&
-		Array.isArray( allowed ) &&
-		allowed.length > 0
-	);
 }
 
 /**
@@ -430,67 +333,6 @@ export function withStrictTools(
 			return cfg.strictTools ? rest : { ...rest, strict: false };
 		} ),
 	};
-}
-
-/**
- * Decide which provider and model serve a chat request.
- *
- * The single rule shared by /v1/chat and /v1/config, so the model a chat is
- * billed for and the default the plugin labels can never disagree (#1003).
- * Claude is always answered natively, and its empty allow-list still throws
- * getModelForTier's tagged 400.
- *
- * @since NEXT_VERSION
- * @param {Provider}            requestedProvider Provider the client asked for.
- * @param {ProxyTier}           tier              Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg               Resolved model config.
- * @param {string}              [requestedModel]  Model the client asked for, if any.
- * @param {string}              [feature]         Request feature, for its default model.
- * @return {ChatRoute} Provider and model that serve the request.
- */
-export function resolveChatRoute(
-	requestedProvider: Provider,
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig,
-	requestedModel?: string,
-	feature?: ProxyRequest[ 'feature' ]
-): ChatRoute {
-	// Resolve the tier allow-list once and thread it through both the served
-	// check and the native model pick, rather than recomputing it in each (#1022).
-	const allowed = getAllowedModels( requestedProvider, tier, cfg.tierModels );
-	if (
-		requestedProvider === FALLBACK_PROVIDER ||
-		hasServableModels( requestedProvider, allowed, cfg )
-	) {
-		return {
-			requestedProvider,
-			provider: requestedProvider,
-			model: pickModel(
-				requestedProvider,
-				tier,
-				allowed,
-				requestedModel,
-				feature
-			),
-			// TEMPORARY(#1020): on removal, delete this line with ChatRoute.substituted.
-			substituted: false,
-		};
-	}
-
-	// TEMPORARY(#1020): serve a disabled provider with the tier's Claude model
-	// (a non-Claude requestedModel falls back to the tier default).
-	// On removal: throw a tagged 400 `provider_unavailable` here instead.
-	return substituteRoute(
-		requestedProvider,
-		FALLBACK_PROVIDER,
-		getModelForTier(
-			FALLBACK_PROVIDER,
-			tier,
-			cfg.tierModels,
-			requestedModel,
-			feature
-		)
-	);
 }
 
 export default {
@@ -647,13 +489,11 @@ async function handleRotateSecret(
 
 /**
  * Return the requesting site's monthly credit limit, current tier, and the
- * managed provider catalogue for that tier:
+ * managed model catalogue for that tier:
  *
- * - `default_models`: model used per provider when a chat names none. For a
- *   provider that is not served, this is the Claude model that answers it
- *   instead, so older plugins label "Plugin default" with the real model.
- * - `enabled_providers`: providers served natively, in canonical order.
- * - `models`: allow-list per served provider.
+ * - `default_models`: model used when a chat names none, keyed by provider.
+ * - `enabled_providers`: the provider behind managed credits, Claude.
+ * - `models`: allow-list, keyed by provider.
  *
  * All three are null for the unmetered pro_byok tier, which never uses the proxy.
  *
@@ -690,80 +530,51 @@ async function handleConfig(
 	}
 
 	const cfg = await getModelConfig( env );
+	const allowed = getAllowedModels(
+		MANAGED_PROVIDER,
+		auth.tier,
+		cfg.tierModels
+	);
 	return jsonResponse( {
 		credit_limit: getCreditLimit( auth.tier ),
 		tier: auth.tier,
 		default_models: getDefaultModels( auth.tier, cfg ),
-		enabled_providers: getServedProviders( auth.tier, cfg ),
-		models: getServedModels( auth.tier, cfg ),
+		// Always sent: released plugins read a missing list as all three being on.
+		enabled_providers: [ MANAGED_PROVIDER ],
+		// A KV override that is not a list is left out rather than passed on.
+		models: Array.isArray( allowed ) ? { [ MANAGED_PROVIDER ]: allowed } : {},
 		streaming: true,
 		background: await backgroundConfigBlock( env, auth.tier ),
 	} );
 }
 
 /**
- * Resolve the model a chat for each provider would use when it names none.
+ * Resolve the model a chat would use when it names none.
  *
- * Never throws: a provider whose route cannot be resolved (only possible when
- * Claude's own allow-list is empty, which the chat path answers with a 400) is
- * omitted rather than failing the whole config response.
+ * Never throws: when the model cannot be resolved (only possible when a KV
+ * override empties Claude's allow-list, which the chat path answers with a 400)
+ * it is left out rather than failing the whole config response.
  *
  * @param {ProxyTier}           tier Resolved proxy tier.
  * @param {ResolvedModelConfig} cfg  Resolved model config.
- * @return {Partial<Record<Provider, string>>} Default model id per provider.
+ * @return {Partial<Record<Provider, string>>} Default model id, keyed by provider.
  */
 function getDefaultModels(
 	tier: ProxyTier,
 	cfg: ResolvedModelConfig
 ): Partial< Record< Provider, string > > {
-	const result: Partial< Record< Provider, string > > = {};
-	for ( const provider of ALL_PROVIDERS ) {
-		try {
-			// TEMPORARY(#1020): for a disabled provider this reports its Claude
-			// substitute. On removal: nothing to change here; resolveChatRoute then
-			// throws for a disabled provider and it is omitted.
-			result[ provider ] = resolveChatRoute( provider, tier, cfg ).model;
-		} catch {
-			// Omitted, see the never-throws contract above.
-		}
+	try {
+		return {
+			[ MANAGED_PROVIDER ]: getModelForTier(
+				MANAGED_PROVIDER,
+				tier,
+				cfg.tierModels
+			),
+		};
+	} catch {
+		// See the never-throws contract above.
+		return {};
 	}
-	return result;
-}
-
-/**
- * List the providers served natively for a tier.
- *
- * @since NEXT_VERSION
- * @param {ProxyTier}           tier Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg  Resolved model config.
- * @return {Provider[]} Served providers in ALL_PROVIDERS order.
- */
-function getServedProviders(
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig
-): Provider[] {
-	return ALL_PROVIDERS.filter( ( provider ) =>
-		isProviderServed( provider, tier, cfg )
-	);
-}
-
-/**
- * Map each natively served provider to its allow-list for a tier.
- *
- * @since NEXT_VERSION
- * @param {ProxyTier}           tier Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg  Resolved model config.
- * @return {Partial<Record<Provider, string[]>>} Allowed model ids per served provider.
- */
-function getServedModels(
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig
-): Partial< Record< Provider, string[] > > {
-	const result: Partial< Record< Provider, string[] > > = {};
-	for ( const provider of getServedProviders( tier, cfg ) ) {
-		result[ provider ] = getAllowedModels( provider, tier, cfg.tierModels );
-	}
-	return result;
 }
 
 // ── Dev override endpoints ────────────────────────────────────────────────────
@@ -1059,7 +870,8 @@ interface PreparedChat {
 	siteToken: string;
 	rateLimitCheck: RateLimitCheck;
 	cfg: ResolvedModelConfig;
-	route: ChatRoute;
+	/** Model that serves the request; reported back to the client and used for billing. */
+	model: string;
 	clampedMaxTokens: number;
 	upstreamBody: ProxyRequest;
 }
@@ -1096,7 +908,7 @@ async function handleChatProxyInner(
 				{
 					siteToken: prep.siteToken,
 					jobId: prep.background.token,
-					model: prep.route.model,
+					model: prep.model,
 					upstreamBody: prep.upstreamBody,
 					clampedMaxTokens: prep.clampedMaxTokens,
 				},
@@ -1138,29 +950,12 @@ async function handleChatProxyInner(
 		let normalized: NormalizedResponse;
 		const upstreamStart = Date.now();
 		try {
-			const { route, upstreamBody, clampedMaxTokens } = prep;
-			if ( route.provider === 'claude' ) {
-				normalized = await callClaude(
-					upstreamBody,
-					route.model,
-					clampedMaxTokens,
-					env
-				);
-			} else if ( route.provider === 'openai' ) {
-				normalized = await callOpenAI(
-					upstreamBody,
-					route.model,
-					clampedMaxTokens,
-					env
-				);
-			} else {
-				normalized = await callGemini(
-					upstreamBody,
-					route.model,
-					clampedMaxTokens,
-					env
-				);
-			}
+			normalized = await callClaude(
+				prep.upstreamBody,
+				prep.model,
+				prep.clampedMaxTokens,
+				env
+			);
 		} finally {
 			// In a finally so upstream latency is captured on the error path too,
 			// not just on a successful provider call.
@@ -1270,12 +1065,9 @@ async function prepareChat(
 	const { model, max_tokens: maxTokens } = body;
 	const { site_token: siteToken, tier } = auth;
 
-	const provider: Provider = body.provider ?? 'claude';
-	if (
-		provider !== 'claude' &&
-		provider !== 'openai' &&
-		provider !== 'gemini'
-	) {
+	const provider: string = body.provider ?? MANAGED_PROVIDER;
+	const retired = RETIRED_PROVIDERS.includes( provider );
+	if ( provider !== MANAGED_PROVIDER && ! retired ) {
 		return jsonResponse( { error: 'Unknown provider' }, 400 );
 	}
 	metric.provider = provider;
@@ -1286,6 +1078,15 @@ async function prepareChat(
 		return jsonResponse(
 			{ error: 'BYOK tier must call Anthropic directly' },
 			403
+		);
+	}
+
+	// Before the rate limit, so nothing is read, held, sent or charged.
+	if ( retired ) {
+		metric.errorCode = PLUGIN_UPDATE_CODE;
+		return jsonResponse(
+			{ error: PLUGIN_UPDATE_TEXT, code: PLUGIN_UPDATE_CODE },
+			400
 		);
 	}
 
@@ -1331,21 +1132,14 @@ async function prepareChat(
 
 	const cfg = await getModelConfig( env );
 	// The lane names no model, so the plan's default answers: never a dearer one.
-	const route = resolveChatRoute(
-		provider,
+	const servedModel = getModelForTier(
+		MANAGED_PROVIDER,
 		effectiveTier,
-		cfg,
+		cfg.tierModels,
 		background ? undefined : model,
 		feature
 	);
-	// Record what was actually served (the provider can be substituted, #1020).
-	metric.provider = route.provider;
-	metric.requestedProvider = route.requestedProvider;
-	metric.model = route.model;
-	// The lane's cost ceilings assume Claude, so it serves nothing else.
-	if ( background && route.provider !== 'claude' ) {
-		return backgroundRefusal( metric, unavailable() );
-	}
+	metric.model = servedModel;
 	const clampedMaxTokens = Math.min(
 		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
 		MAX_TOKENS[ effectiveTier ],
@@ -1353,22 +1147,7 @@ async function prepareChat(
 		feature === 'chat' ? Infinity : FLAT_LIMITS[ feature ].maxTokens
 	);
 
-	let upstreamBody = body;
-	if ( route.substituted ) {
-		// TEMPORARY(#1020): translate provider-shaped history for Claude and log
-		// the substitution (no content, no site data).
-		// On removal: delete this block; resolveChatRoute then rejects the request.
-		upstreamBody = toClaudeRequest( body );
-		// eslint-disable-next-line no-console
-		console.log( 'provider_substituted', {
-			requested: route.requestedProvider,
-			served: route.provider,
-			model: route.model,
-			feature,
-		} );
-	}
-
-	upstreamBody = withStrictTools( upstreamBody, cfg );
+	const upstreamBody = withStrictTools( body, cfg );
 
 	// Before the background gate, so a refusal leaves nothing marked in flight.
 	// Batch jobs have their own limit (BATCH_UNCHARGED_LIMIT).
@@ -1431,11 +1210,11 @@ async function prepareChat(
 					month,
 					run: runId,
 					feature,
-					model: route.model,
-					provider: route.provider,
+					model: servedModel,
+					provider: MANAGED_PROVIDER,
 					reserved: jobReservation(
 						feature,
-						cfg.tokenWeights[ route.model ] ?? 1
+						cfg.tokenWeights[ servedModel ] ?? 1
 					),
 				},
 				limits,
@@ -1482,7 +1261,7 @@ async function prepareChat(
 		siteToken,
 		rateLimitCheck,
 		cfg,
-		route,
+		model: servedModel,
 		clampedMaxTokens,
 		upstreamBody,
 	};
@@ -1559,8 +1338,8 @@ function rawContributionFor(
 	return rawCreditsFor(
 		prep.feature,
 		usage,
-		prep.route.model,
-		prep.route.provider,
+		prep.model,
+		MANAGED_PROVIDER,
 		prep.cfg.tokenWeights,
 		cancelled
 	);
@@ -1693,8 +1472,7 @@ async function markEmptyAnswer(
 	// eslint-disable-next-line no-console
 	console.warn( EMPTY_ANSWER_CODE, {
 		feature: prep.feature,
-		model: prep.route.model,
-		provider: prep.route.provider,
+		model: prep.model,
 		stop_reason: normalized.stop_reason,
 		output_tokens: normalized.usage.output_tokens,
 		input_tokens: normalized.usage.input_tokens,
@@ -1734,7 +1512,7 @@ async function settleCharge(
 	env: Env,
 	opts: { cancelled?: boolean } = {}
 ): Promise< Record< string, unknown > > {
-	const { feature, rateLimitCheck, route, siteToken, body } = prep;
+	const { feature, rateLimitCheck, model, siteToken, body } = prep;
 	// Every successful call is billed on its own real usage — there is no more
 	// "intermediate vs final" classification (previously hardcoded against
 	// specific tool names, which needed a new exception every time a new
@@ -1803,7 +1581,7 @@ async function settleCharge(
 		content: normalized.content,
 		usage: normalized.usage,
 		credits_charged: creditsCharged,
-		model: route.model,
+		model,
 	};
 	// Site-wide post-charge total (all users), so the plugin can show the
 	// figure the Worker enforces (#1107). Labelled with the month that was
@@ -1914,7 +1692,7 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 	} );
 	// Only honour our own tagged validation error (the typed 400 from
 	// getModelForTier). Upstream provider errors also carry a `status`
-	// (e.g. a 429/401 from our Anthropic/OpenAI account) but must never be
+	// (e.g. a 429/401 from our Anthropic account) but must never be
 	// forwarded verbatim, as their status semantics collide with the
 	// proxy's own.
 	if (
@@ -1978,14 +1756,12 @@ function openUpstreamStream(
 	prep: PreparedChat,
 	env: Env
 ): Promise< UpstreamStream > {
-	const { route, upstreamBody, clampedMaxTokens } = prep;
-	if ( route.provider === 'claude' ) {
-		return callClaudeStream( upstreamBody, route.model, clampedMaxTokens, env );
-	}
-	if ( route.provider === 'openai' ) {
-		return callOpenAIStream( upstreamBody, route.model, clampedMaxTokens, env );
-	}
-	return callGeminiStream( upstreamBody, route.model, clampedMaxTokens, env );
+	return callClaudeStream(
+		prep.upstreamBody,
+		prep.model,
+		prep.clampedMaxTokens,
+		env
+	);
 }
 
 /** Minimum gap between two `credits` events. */
@@ -2057,7 +1833,6 @@ function buildSseResponse(
 				metric.errorCode ||= 'cancelled';
 				// eslint-disable-next-line no-console
 				console.log( 'stream: cancel settled', {
-					provider: prep.route.provider,
 					credits: metric.creditsCharged,
 					estimated: o.final.estimated,
 				} );
@@ -2218,38 +1993,7 @@ export function getModelForTier(
 	requestedModel?: string,
 	feature?: ProxyRequest[ 'feature' ]
 ): string {
-	return pickModel(
-		provider,
-		tier,
-		getAllowedModels( provider, tier, tierModels ),
-		requestedModel,
-		feature
-	);
-}
-
-/**
- * Pick the served model from a pre-resolved allow-list, so callers that already
- * hold the list (resolveChatRoute) do not recompute it (#1022).
- *
- * Order: when the Worker chooses the feature's model (WORKER_CHOOSES_MODEL),
- * the feature default, else the tier default. Otherwise a requested model on the
- * tier allow-list, then the feature default for the provider that serves the
- * request, then the tier default.
- *
- * @param {Provider}  provider         Provider slug that serves the request.
- * @param {ProxyTier} tier             Resolved proxy tier.
- * @param {string[]}  allowed          Pre-resolved tier allow-list.
- * @param {string}    [requestedModel] Model the client asked for, if any.
- * @param {string}    [feature]        Request feature, for its default model.
- * @return {string} The model id serving the request.
- */
-function pickModel(
-	provider: Provider,
-	tier: ProxyTier,
-	allowed: string[],
-	requestedModel?: string,
-	feature?: ProxyRequest[ 'feature' ]
-): string {
+	const allowed = getAllowedModels( provider, tier, tierModels );
 	if ( allowed.length === 0 ) {
 		// Tagged with isValidationError so the handleChatProxy catch block can
 		// distinguish this intended 400 from arbitrary upstream provider errors

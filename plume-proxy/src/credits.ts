@@ -158,12 +158,6 @@ export const TOKENS_PER_CREDIT = 2000;
  * - claude: cache write 1.25× (5-minute `ephemeral` TTL — Plume never sets a
  *   1-hour `ttl`, which would be 2×), cache read 0.1×. Source: Anthropic
  *   prompt-caching pricing docs; matches ClaudeProvider::PRICING on the BYOK path.
- * - openai: no write premium, cached input 0.1×. Source: OpenAI model pages —
- *   gpt-6-sol $2.00 input / $0.20 cached, gpt-6-luna $0.10 / $0.01 per MTok.
- * - gemini: no write premium (Plume requests no explicit caching), cache hits
- *   0.1× input. Source: Gemini API pricing page — gemini-3.1-flash-lite $0.25
- *   input / $0.025 context caching per MTok (same 0.1× ratio for the Flash models).
- *   Storage fees only apply to explicit caches, which Plume does not create.
  *
  * @since NEXT_VERSION
  */
@@ -172,8 +166,6 @@ export const CACHE_PRICE_MULTIPLIERS: Record<
 	{ write: number; read: number }
 > = {
 	claude: { write: 1.25, read: 0.1 },
-	openai: { write: 0, read: 0.1 },
-	gemini: { write: 0, read: 0.1 },
 };
 
 /**

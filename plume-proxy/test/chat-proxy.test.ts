@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { readUsage, seedUsage } from './helpers/usage';
 import {
@@ -442,452 +442,6 @@ describe( 'handleChatProxy', () => {
 		expect( json.tool_calls ).toBeUndefined();
 	} );
 
-	it( 'OpenAI adapter: sends correct OpenAI-format body and returns normalised response', async () => {
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await enableAllProviders( env );
-
-		let capturedUrl: string | null = null;
-		let capturedBody: Record< string, unknown > | null = null;
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockImplementation(
-					async ( url: string, init: RequestInit ) => {
-						capturedUrl = url;
-						capturedBody = JSON.parse( init.body as string );
-						return new Response(
-							JSON.stringify( {
-								choices: [
-									{ message: { content: 'OpenAI reply' } },
-								],
-								usage: {
-									prompt_tokens: 8,
-									completion_tokens: 4,
-								},
-							} ),
-							{ status: 200 }
-						);
-					}
-				)
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Hello OpenAI' } ],
-			provider: 'openai',
-			tools: [ mockTool ],
-			max_tokens: 500,
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		expect( capturedUrl ).toBe(
-			'https://api.openai.com/v1/chat/completions'
-		);
-
-		// The plugin→Worker contract keeps `max_tokens`; the Worker→OpenAI body
-		// must use `max_completion_tokens` and reasoning_effort 'none', without
-		// which gpt-6-luna/sol refuse function calling on Chat Completions (#1006).
-		const sent = capturedBody as unknown as Record< string, unknown >;
-		expect( sent.model ).toBe( 'gpt-6-sol' );
-		expect( sent.max_completion_tokens ).toBe( 500 );
-		expect( sent.reasoning_effort ).toBe( 'none' );
-		expect( sent ).not.toHaveProperty( 'max_tokens' );
-
-		const sentTools = ( capturedBody as Record< string, unknown > )
-			.tools as Array< Record< string, unknown > >;
-		expect( sentTools ).toHaveLength( 1 );
-		expect( sentTools[ 0 ] ).toEqual( {
-			type: 'function',
-			function: {
-				name: 'get_post_content',
-				description: 'Get post content',
-				parameters: {
-					type: 'object',
-					properties: { post_id: { type: 'integer' } },
-					required: [ 'post_id' ],
-				},
-			},
-		} );
-
-		const json = ( await response.json() ) as {
-			content: string;
-			usage: { input_tokens: number; output_tokens: number };
-		};
-		expect( json.content ).toBe( 'OpenAI reply' );
-		expect( json.usage ).toEqual( { input_tokens: 8, output_tokens: 4 } );
-	} );
-
-	it( 'Gemini adapter: sends correct Gemini-format body and returns normalised response', async () => {
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await enableAllProviders( env );
-
-		let capturedUrl: string | null = null;
-		let capturedBody: Record< string, unknown > | null = null;
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockImplementation(
-					async ( url: string, init: RequestInit ) => {
-						capturedUrl = url as string;
-						capturedBody = JSON.parse( init.body as string );
-						return new Response(
-							JSON.stringify( {
-								candidates: [
-									{
-										content: {
-											parts: [ { text: 'Gemini reply' } ],
-										},
-									},
-								],
-								usageMetadata: {
-									promptTokenCount: 6,
-									candidatesTokenCount: 3,
-								},
-							} ),
-							{ status: 200 }
-						);
-					}
-				)
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Hello Gemini' } ],
-			provider: 'gemini',
-			tools: [ mockTool ],
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		expect( capturedUrl ).toMatch( /generativelanguage\.googleapis\.com/ );
-
-		const contents = ( capturedBody as Record< string, unknown > )
-			.contents as Array< {
-			role: string;
-			parts: Array< { text: string } >;
-		} >;
-		expect( contents ).toEqual( [
-			{ role: 'user', parts: [ { text: 'Hello Gemini' } ] },
-		] );
-
-		const sentTools = ( capturedBody as Record< string, unknown > )
-			.tools as Array< Record< string, unknown > >;
-		expect( sentTools ).toHaveLength( 1 );
-		const decls = (
-			sentTools[ 0 ] as {
-				functionDeclarations: Array< Record< string, unknown > >;
-			}
-		 ).functionDeclarations;
-		expect( decls[ 0 ].name ).toBe( 'get_post_content' );
-		expect(
-			( decls[ 0 ].parameters as Record< string, unknown > ).type
-		).toBe( 'OBJECT' );
-
-		const json = ( await response.json() ) as {
-			content: string;
-			usage: { input_tokens: number; output_tokens: number };
-		};
-		expect( json.content ).toBe( 'Gemini reply' );
-		expect( json.usage ).toEqual( { input_tokens: 6, output_tokens: 3 } );
-	} );
-
-	it( 'Gemini adapter: concatenates all text parts instead of only reading parts[0]', async () => {
-		// Gemini 3.x can prepend a signature-only part (no `text`) ahead of the
-		// actual answer; reading only parts[0] previously produced an empty reply.
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await enableAllProviders( env );
-
-		vi.stubGlobal(
-			'fetch',
-			vi.fn().mockResolvedValue(
-				new Response(
-					JSON.stringify( {
-						candidates: [
-							{
-								content: {
-									parts: [
-										{ thoughtSignature: 'sig_xyz' },
-										{ text: 'Here is my ' },
-										{ text: 'full answer.' },
-									],
-								},
-							},
-						],
-						usageMetadata: {
-							promptTokenCount: 6,
-							candidatesTokenCount: 3,
-						},
-					} ),
-					{ status: 200 }
-				)
-			)
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Hello Gemini' } ],
-			provider: 'gemini',
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		const json = ( await response.json() ) as { content: string };
-		expect( json.content ).toBe( 'Here is my full answer.' );
-	} );
-
-	it( 'Gemini adapter: strips additionalProperties from nested tool parameter schemas', async () => {
-		// Gemini's function-declaration Schema is a restricted OpenAPI subset that
-		// 400s on unknown keywords — additionalProperties (valid JSON Schema, used
-		// by e.g. the meta_fields param in ToolRegistry.php for an open string map)
-		// must be stripped recursively before the request reaches Gemini.
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await enableAllProviders( env );
-
-		const toolWithOpenMap: ToolParam = {
-			name: 'update_post',
-			description: 'Update a post',
-			parameters: {
-				type: 'object',
-				properties: {
-					post_id: { type: 'integer' },
-					meta_fields: {
-						type: 'object',
-						description: 'Optional post meta key/value pairs.',
-						additionalProperties: { type: 'string' },
-					},
-				},
-				required: [ 'post_id' ],
-			},
-		};
-
-		let capturedBody: Record< string, unknown > | null = null;
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockImplementation(
-					async ( _url: string, init: RequestInit ) => {
-						capturedBody = JSON.parse( init.body as string );
-						return new Response(
-							JSON.stringify( {
-								candidates: [
-									{
-										content: {
-											parts: [ { text: 'Gemini reply' } ],
-										},
-									},
-								],
-								usageMetadata: {
-									promptTokenCount: 6,
-									candidatesTokenCount: 3,
-								},
-							} ),
-							{ status: 200 }
-						);
-					}
-				)
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Update post 7' } ],
-			provider: 'gemini',
-			tools: [ toolWithOpenMap ],
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		const sentTools = ( capturedBody as Record< string, unknown > )
-			.tools as Array< Record< string, unknown > >;
-		const decls = (
-			sentTools[ 0 ] as {
-				functionDeclarations: Array< Record< string, unknown > >;
-			}
-		 ).functionDeclarations;
-		const metaFieldsSchema = (
-			(
-				decls[ 0 ].parameters as {
-					properties: Record< string, unknown >;
-				}
-			 ).properties.meta_fields as Record< string, unknown >
-		 );
-		expect( metaFieldsSchema ).not.toHaveProperty( 'additionalProperties' );
-		expect( metaFieldsSchema.description ).toBe(
-			'Optional post meta key/value pairs.'
-		);
-	} );
-
-	it( 'Gemini adapter: forwards pre-built functionCall/functionResponse parts verbatim on a tool-exchange follow-up turn', async () => {
-		// ChatRestController::append_tool_exchange()'s 'gemini' case sends messages
-		// shaped as { role, parts } (Gemini-native functionCall/functionResponse),
-		// not { role, content } — callGemini() must not re-wrap these as {text: ...},
-		// which would produce an empty, invalid Part (see plume-proxy/src/index.ts).
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await enableAllProviders( env );
-
-		let capturedBody: Record< string, unknown > | null = null;
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockImplementation(
-					async ( _url: string, init: RequestInit ) => {
-						capturedBody = JSON.parse( init.body as string );
-						return new Response(
-							JSON.stringify( {
-								candidates: [
-									{
-										content: {
-											parts: [
-												{ text: 'Here is the update.' },
-											],
-										},
-									},
-								],
-								usageMetadata: {
-									promptTokenCount: 6,
-									candidatesTokenCount: 3,
-								},
-							} ),
-							{ status: 200 }
-						);
-					}
-				)
-		);
-
-		const body = JSON.stringify( {
-			messages: [
-				{ role: 'user', content: 'Fetch post 7 and review it' },
-				{
-					role: 'model',
-					parts: [
-						{
-							functionCall: {
-								id: 'call_1',
-								name: 'get_post_content',
-								args: { post_id: 7 },
-							},
-						},
-					],
-				},
-				{
-					role: 'user',
-					parts: [
-						{
-							functionResponse: {
-								id: 'call_1',
-								name: 'get_post_content',
-								response: { content: 'Post body text' },
-							},
-						},
-					],
-				},
-			],
-			provider: 'gemini',
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		const contents = ( capturedBody as Record< string, unknown > )
-			.contents as Array< { role: string; parts: unknown[] } >;
-		expect( contents[ 1 ] ).toEqual( {
-			role: 'model',
-			parts: [
-				{
-					functionCall: {
-						id: 'call_1',
-						name: 'get_post_content',
-						args: { post_id: 7 },
-					},
-				},
-			],
-		} );
-		expect( contents[ 2 ] ).toEqual( {
-			role: 'user',
-			parts: [
-				{
-					functionResponse: {
-						id: 'call_1',
-						name: 'get_post_content',
-						response: { content: 'Post body text' },
-					},
-				},
-			],
-		} );
-	} );
-
-	it( 'returns a UUID-format tool_call id in tool_calls[0] when Gemini functionCall part is returned', async () => {
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		await enableAllProviders( env );
-
-		vi.stubGlobal(
-			'fetch',
-			vi.fn().mockImplementation( async () => {
-				return new Response(
-					JSON.stringify( {
-						candidates: [
-							{
-								content: {
-									parts: [
-										{
-											functionCall: {
-												name: 'get_post_content',
-												args: { post_id: 7 },
-											},
-										},
-									],
-								},
-							},
-						],
-						usageMetadata: {
-							promptTokenCount: 10,
-							candidatesTokenCount: 5,
-						},
-					} ),
-					{ status: 200 }
-				);
-			} )
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Fetch post 7' } ],
-			provider: 'gemini',
-			tools: [ mockTool ],
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		const json = ( await response.json() ) as {
-			content: string;
-			usage: { input_tokens: number; output_tokens: number };
-			tool_calls?: Array< {
-				id: string;
-				name: string;
-				arguments: Record< string, unknown >;
-			} >;
-		};
-
-		expect( json.tool_calls ).toBeDefined();
-		expect( json.tool_calls ).toHaveLength( 1 );
-		const toolCall = json.tool_calls![ 0 ];
-		expect( toolCall.id ).toMatch(
-			/^gemini_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-		);
-		expect( toolCall.name ).toBe( 'get_post_content' );
-		expect( toolCall.arguments ).toEqual( { post_id: 7 } );
-	} );
-
 	it( 'returns 400 for unknown provider', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 
@@ -901,114 +455,6 @@ describe( 'handleChatProxy', () => {
 		expect( response.status ).toBe( 400 );
 		const json = ( await response.json() ) as { error: string };
 		expect( json.error ).toBe( 'Unknown provider' );
-	} );
-
-	it( 'returns 200 when a higher-tier OpenAI model is requested by a free site — falls back to default', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		await enableAllProviders( env );
-
-		let capturedBody: Record< string, unknown > | null = null;
-		vi.stubGlobal(
-			'fetch',
-			vi.fn().mockImplementation( async ( _url: string, init: RequestInit ) => {
-				capturedBody = JSON.parse( init.body as string );
-				return new Response(
-					JSON.stringify( {
-						choices: [ { message: { content: 'ok' } } ],
-						usage: { prompt_tokens: 5, completion_tokens: 2 },
-					} ),
-					{ status: 200 }
-				);
-			} )
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Hello' } ],
-			provider: 'openai',
-			model: 'gpt-6-sol',
-			feature: 'chat',
-		} );
-
-		// gpt-6-sol is pro_managed only — a free site is routed to the free-tier
-		// default (gpt-6-luna) rather than rejected.
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-		expect( ( capturedBody as Record< string, unknown > | null )?.model ).toBe(
-			'gpt-6-luna'
-		);
-	} );
-
-	it( 'free tier: GPT-6 Luna is allowed and billed at its fractional weight (0.1)', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		await enableAllProviders( env );
-
-		vi.stubGlobal(
-			'fetch',
-			vi.fn().mockImplementation( async () => {
-				return new Response(
-					JSON.stringify( {
-						choices: [ { message: { content: 'ok' } } ],
-						usage: { prompt_tokens: 30000, completion_tokens: 10000 },
-					} ),
-					{ status: 200 }
-				);
-			} )
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Hello' } ],
-			provider: 'openai',
-			model: 'gpt-6-luna',
-			feature: 'chat',
-		} );
-
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-
-		// (30000 + 10000) * 0.1 / 2000 = 2 credits.
-		const stored = await getStoredUsage( env );
-		expect( stored ).toBe( chatCredits( 30000, 10000, 0.1 ) );
-		expect( stored ).toBe( 2 );
-	} );
-
-	it( 'falls back to the free-tier default when a pro-only Gemini model is requested by a free site', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		await enableAllProviders( env );
-
-		let capturedUrl: string | null = null;
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockImplementation( async ( url: string ) => {
-					capturedUrl = url as string;
-					return new Response(
-						JSON.stringify( {
-							candidates: [
-								{ content: { parts: [ { text: 'Gemini reply' } ] } },
-							],
-							usageMetadata: {
-								promptTokenCount: 6,
-								candidatesTokenCount: 3,
-							},
-						} ),
-						{ status: 200 }
-					);
-				} )
-		);
-
-		const body = JSON.stringify( {
-			messages: [ { role: 'user', content: 'Hello' } ],
-			provider: 'gemini',
-			model: 'gemini-3.1-pro-preview',
-			feature: 'chat',
-		} );
-
-		// gemini-3.1-pro-preview isn't in free's allow-list — getModelForTier
-		// falls back to allowed[0] (gemini-3.1-flash-lite) rather than rejecting.
-		const response = await worker.fetch( makeChatRequest( body ), env );
-		expect( response.status ).toBe( 200 );
-		expect( capturedUrl ).toContain( 'gemini-3.1-flash-lite' );
 	} );
 
 	it( 'uses KV model config override when config:models is set in USAGE_KV', async () => {
@@ -1030,8 +476,6 @@ describe( 'handleChatProxy', () => {
 				model_token_weight: { 'claude-opus-4-7': 20 },
 			} )
 		);
-		// Merges into the override above rather than replacing it.
-		await enableAllProviders( env );
 
 		vi.stubGlobal(
 			'fetch',
@@ -1525,10 +969,10 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		);
 	}
 
-	function chatBody( provider: 'claude' | 'openai' | 'gemini' ) {
+	function chatBody() {
 		return JSON.stringify( {
 			messages: [ { role: 'user', content: 'Hello' } ],
-			provider,
+			provider: 'claude',
 			feature: 'chat',
 		} );
 	}
@@ -1550,7 +994,7 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 			},
 		} );
 
-		const response = await worker.fetch( makeChatRequest( chatBody( 'claude' ) ), env );
+		const response = await worker.fetch( makeChatRequest( chatBody() ), env );
 		expect( response.status ).toBe( 200 );
 		const json = ( await response.json() ) as CacheJson;
 
@@ -1581,7 +1025,7 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 			},
 		} );
 
-		const response = await worker.fetch( makeChatRequest( chatBody( 'claude' ) ), env );
+		const response = await worker.fetch( makeChatRequest( chatBody() ), env );
 		const json = ( await response.json() ) as CacheJson;
 
 		// 0.1 × 4000 × weight / 2000
@@ -1590,63 +1034,7 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
 		expect( json.usage.cache_read_input_tokens ).toBe( 4000 );
 	} );
-
-	it( 'OpenAI: cached_tokens are split out of prompt_tokens and billed at 0.1×', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		await enableAllProviders( env );
-		stubUpstream( {
-			choices: [ { message: { content: 'ok' } } ],
-			usage: {
-				prompt_tokens: 10000,
-				completion_tokens: 0,
-				prompt_tokens_details: { cached_tokens: 8000 },
-			},
-		} );
-
-		const response = await worker.fetch( makeChatRequest( chatBody( 'openai' ) ), env );
-		expect( response.status ).toBe( 200 );
-		const json = ( await response.json() ) as CacheJson;
-
-		// gpt-6-luna weight 0.1: (2000 + 0.1 × 8000) × 0.1 / 2000 = 0.14,
-		// down from 10000 × 0.1 / 2000 = 0.5 when cached tokens were billed in full.
-		const stored = await getStoredUsage( env );
-		expect( stored ).toBeCloseTo( 0.14, 10 );
-		expect( stored ).toBeLessThan( rawChatCreditUnits( 10000, 0, 0.1 ) );
-		expect( json.usage ).toEqual( {
-			input_tokens: 2000,
-			output_tokens: 0,
-			cache_read_input_tokens: 8000,
-		} );
-	} );
-
-	it( 'Gemini: cachedContentTokenCount is split out of promptTokenCount and billed at 0.1×', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		await enableAllProviders( env );
-		stubUpstream( {
-			candidates: [ { content: { parts: [ { text: 'ok' } ] } } ],
-			usageMetadata: {
-				promptTokenCount: 4000,
-				candidatesTokenCount: 0,
-				cachedContentTokenCount: 2000,
-			},
-		} );
-
-		const response = await worker.fetch( makeChatRequest( chatBody( 'gemini' ) ), env );
-		expect( response.status ).toBe( 200 );
-		const json = ( await response.json() ) as CacheJson;
-
-		// gemini-3.1-flash-lite weight 1: (2000 + 0.1 × 2000) / 2000 = 1.1
-		expect( await getStoredUsage( env ) ).toBeCloseTo( 1.1, 10 );
-		expect( json.credits_charged ).toBe( 2 );
-		expect( json.usage ).toEqual( {
-			input_tokens: 2000,
-			output_tokens: 0,
-			cache_read_input_tokens: 2000,
-		} );
-	} );
 } );
-
-// ── Usage metrics (Analytics Engine) ────────────────────────────────────────
 
 describe( 'handleChatProxy usage metrics', () => {
 	const SECRET_SYNC = 'SECRET_SYNC_abc123';
@@ -1731,11 +1119,9 @@ describe( 'handleChatProxy usage metrics', () => {
 		expect( dp.doubles?.[ 5 ] ).toBe( 100 );
 	} );
 
-	it( 'records both the requested and the served provider when substituted', async () => {
+	it( 'records the asked-for provider when it refuses a retired one', async () => {
 		const { env, points } = makeMetricsEnv();
 		await seedSite( env, 'free' );
-		stubOk();
-		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 
 		const res = await worker.fetch(
 			makeChatRequest(
@@ -1747,10 +1133,13 @@ describe( 'handleChatProxy usage metrics', () => {
 			),
 			env
 		);
-		expect( res.status ).toBe( 200 );
+		expect( res.status ).toBe( 400 );
 		expect( points ).toHaveLength( 1 );
-		expect( points[ 0 ].blobs?.[ 2 ] ).toBe( 'claude' );
-		expect( points[ 0 ].blobs?.[ 8 ] ).toBe( 'openai' );
+		expect( points[ 0 ].blobs?.[ BLOB.PROVIDER ] ).toBe( 'openai' );
+		expect( points[ 0 ].blobs?.[ BLOB.REQUESTED_PROVIDER ] ).toBe( 'openai' );
+		expect( points[ 0 ].blobs?.[ BLOB.ERROR_CODE ] ).toBe(
+			'plugin_update_required'
+		);
 	} );
 
 	it( 'carries used and limit on a 429', async () => {
@@ -2049,437 +1438,40 @@ describe( 'handleChatProxy usage metrics', () => {
 			expect( points[ 0 ].blobs?.[ 9 ] ).toBe( 'editor_block' );
 		} );
 
-		it.each( [
-			[
-				'claude',
-				{
-					content: [ { type: 'text', text: 'ok' } ],
-					usage: { input_tokens: 1, output_tokens: 1 },
-				},
-			],
-			[
-				'openai',
-				{
-					choices: [ { message: { content: 'ok' } } ],
-					usage: { prompt_tokens: 1, completion_tokens: 1 },
-				},
-			],
-			[
-				'gemini',
-				{
-					candidates: [ { content: { parts: [ { text: 'ok' } ] } } ],
-					usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
-				},
-			],
-		] )(
-			'never forwards the surface to the %s upstream body',
-			async ( provider, upstream ) => {
-				const { env } = makeMetricsEnv();
-				await seedSite( env, 'free' );
-				await enableAllProviders( env );
-				const sent: string[] = [];
-				vi.stubGlobal(
-					'fetch',
-					vi
-						.fn()
-						.mockImplementation(
-							async ( url: string, init: RequestInit ) => {
-								sent.push( `${ url } ${ String( init.body ) }` );
-								return new Response( JSON.stringify( upstream ), {
-									status: 200,
-								} );
-							}
-						)
-				);
-				const res = await worker.fetch(
-					makeChatRequest(
-						surfaceBody( { provider, surface: 'editor_block' } )
-					),
-					env
-				);
-				expect( res.status ).toBe( 200 );
-				expect( sent ).toHaveLength( 1 );
-				expect( sent[ 0 ] ).not.toContain( 'surface' );
-				expect( sent[ 0 ] ).not.toContain( 'editor_block' );
-			}
-		);
-	} );
-} );
-
-// TEMPORARY(#1020): Claude substitution of disabled providers. On removal:
-// delete this block and assert a 400 provider_unavailable for a disabled provider.
-describe( 'TEMPORARY(#1020) substitution', () => {
-	type Captured = { url: string; body: string };
-
-	function stubClaude(
-		captured: Captured[],
-		usage: Record< string, number > = { input_tokens: 10, output_tokens: 5 },
-		content: unknown[] = [ { type: 'text', text: 'Claude reply' } ]
-	) {
-		vi.stubGlobal(
-			'fetch',
-			vi
-				.fn()
-				.mockImplementation( async ( url: string, init: RequestInit ) => {
-					captured.push( { url, body: init.body as string } );
-					return new Response( JSON.stringify( { content, usage } ), {
-						status: 200,
-					} );
-				} )
-		);
-	}
-
-	function silenceLog() {
-		return vi.spyOn( console, 'log' ).mockImplementation( () => {} );
-	}
-
-	it( 'serves a free OpenAI request with Claude Sonnet and reports the real model', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		silenceLog();
-		const captured: Captured[] = [];
-		stubClaude( captured, {
-			input_tokens: 1000,
-			output_tokens: 0,
-			cache_creation_input_tokens: 1000,
-		} );
-
-		const response = await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [ { role: 'user', content: 'Hello' } ],
-					provider: 'openai',
-					model: 'gpt-6-sol',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-		expect( response.status ).toBe( 200 );
-
-		expect( captured ).toHaveLength( 1 );
-		expect( captured[ 0 ].url ).toBe( 'https://api.anthropic.com/v1/messages' );
-		expect( JSON.parse( captured[ 0 ].body ).model ).toBe(
-			'claude-sonnet-5-5'
-		);
-
-		const json = ( await response.json() ) as Record< string, unknown >;
-		expect( Object.keys( json ).sort() ).toEqual( [
-			'content',
-			'credits_charged',
-			'credits_month',
-			'credits_used',
-			'model',
-			'usage',
-		] );
-		expect( json.model ).toBe( 'claude-sonnet-5-5' );
-		expect( json.content ).toBe( 'Claude reply' );
-
-		// The free Claude weight with Claude's 1.25× cache-write multiplier:
-		// (1000 + 1.25 × 1000) × weight / 2000. OpenAI multipliers (write 0) at
-		// the gpt-6-luna weight would have given 0.05.
-		const expectedRaw = ( 2250 * FREE_CLAUDE_WEIGHT ) / 2000;
-		expect( await getStoredUsage( env ) ).toBe( expectedRaw );
-		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
-	} );
-
-	it( 'serves a pro_managed Gemini request with Claude Sonnet (the tier default)', async () => {
-		const env = await makeEnvWithSiteToken( 'pro_managed' );
-		silenceLog();
-		const captured: Captured[] = [];
-		stubClaude( captured, { input_tokens: 2000, output_tokens: 0 } );
-
-		const response = await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [ { role: 'user', content: 'Hello' } ],
-					provider: 'gemini',
-					model: 'gemini-3.6-flash',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-		expect( response.status ).toBe( 200 );
-		expect( captured[ 0 ].url ).toBe( 'https://api.anthropic.com/v1/messages' );
-		expect( JSON.parse( captured[ 0 ].body ).model ).toBe( 'claude-sonnet-5-5' );
-
-		const json = ( await response.json() ) as { model: string };
-		expect( json.model ).toBe( 'claude-sonnet-5-5' );
-		// Sonnet 5.5 weight 2.1: 2000 × 2.1 / 2000 = 2.1 raw.
-		expect( await getStoredUsage( env ) ).toBe( 2.1 );
-	} );
-
-	it( 'translates a second-iteration OpenAI-shaped history before it reaches Anthropic', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		silenceLog();
-		const captured: Captured[] = [];
-		stubClaude( captured );
-
-		const response = await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [
-						{ role: 'user', content: 'List my recent posts' },
-						{
-							role: 'assistant',
-							tool_calls: [
-								{
-									id: 'toolu_01',
-									type: 'function',
-									function: {
-										name: 'get_recent_posts',
-										arguments: '[]',
-									},
-								},
-							],
-						},
-						{
-							role: 'tool',
-							tool_call_id: 'toolu_01',
-							content: '[{"id":7}]',
-						},
-					],
-					system: 'Be brief.',
-					tools: [ mockTool ],
-					provider: 'openai',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-		expect( response.status ).toBe( 200 );
-
-		const sent = JSON.parse( captured[ 0 ].body ) as Record< string, unknown >;
-		expect( sent.system ).toBe( 'Be brief.' );
-		expect( sent.messages ).toEqual( [
-			{ role: 'user', content: 'List my recent posts' },
-			{
-				role: 'assistant',
-				content: [
-					{
-						type: 'tool_use',
-						id: 'toolu_01',
-						name: 'get_recent_posts',
-						input: {},
-					},
-				],
-			},
-			{
-				role: 'user',
-				content: [
-					{
-						type: 'tool_result',
-						tool_use_id: 'toolu_01',
-						content: '[{"id":7}]',
-					},
-				],
-			},
-		] );
-		expect( ( sent.tools as unknown[] ).length ).toBe( 1 );
-	} );
-
-	it( 'translates a second-iteration Gemini-shaped history before it reaches Anthropic', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		silenceLog();
-		const captured: Captured[] = [];
-		stubClaude( captured );
-
-		const response = await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [
-						{ role: 'user', content: 'List my recent posts' },
-						{
-							role: 'model',
-							parts: [
-								{
-									functionCall: {
-										id: 'toolu_01',
-										name: 'get_recent_posts',
-										args: [],
-									},
-									thoughtSignature: 'sig',
-								},
-							],
-						},
-						{
-							role: 'user',
-							parts: [
-								{
-									functionResponse: {
-										id: 'toolu_01',
-										name: 'get_recent_posts',
-										response: { posts: [ 7 ] },
-									},
-								},
-							],
-						},
-					],
-					provider: 'gemini',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-		expect( response.status ).toBe( 200 );
-
-		const sent = JSON.parse( captured[ 0 ].body ) as Record< string, unknown >;
-		expect( sent.messages ).toEqual( [
-			{ role: 'user', content: 'List my recent posts' },
-			{
-				role: 'assistant',
-				content: [
-					{
-						type: 'tool_use',
-						id: 'toolu_01',
-						name: 'get_recent_posts',
-						input: {},
-					},
-				],
-			},
-			{
-				role: 'user',
-				content: [
-					{
-						type: 'tool_result',
-						tool_use_id: 'toolu_01',
-						content: '{"posts":[7]}',
-					},
-				],
-			},
-		] );
-	} );
-
-	it( 'relays Claude tool calls to an old plugin on the OpenAI path', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		silenceLog();
-		const captured: Captured[] = [];
-		stubClaude( captured, { input_tokens: 10, output_tokens: 5 }, [
-			{
-				type: 'tool_use',
-				id: 'toolu_09',
-				name: 'get_recent_posts',
-				input: {},
-			},
-		] );
-
-		const response = await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [ { role: 'user', content: 'List posts' } ],
-					tools: [ mockTool ],
-					provider: 'openai',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-		const json = ( await response.json() ) as {
-			tool_calls: Array< { id: string; name: string } >;
-		};
-		expect( json.tool_calls ).toEqual( [
-			{ id: 'toolu_09', name: 'get_recent_posts', arguments: {} },
-		] );
-	} );
-
-	it.each( [
-		[ 'generator', GENERATOR_CREDITS ],
-		[ 'seo', SEO_CREDITS ],
-	] as const )(
-		'%s with provider openai is served by Claude and billed the flat amount (%i)',
-		async ( feature, expectedCredits ) => {
-			const env = await makeEnvWithSiteToken( 'pro_managed' );
-			silenceLog();
-			const captured: Captured[] = [];
-			stubClaude( captured, { input_tokens: 9999, output_tokens: 9999 } );
-
-			const response = await worker.fetch(
-				makeChatRequest(
-					JSON.stringify( {
-						messages: [ { role: 'user', content: 'Write a post' } ],
-						provider: 'openai',
-						feature,
-					} )
-				),
+		it( 'never forwards the surface to the upstream body', async () => {
+			const { env } = makeMetricsEnv();
+			await seedSite( env, 'free' );
+			const sent: string[] = [];
+			vi.stubGlobal(
+				'fetch',
+				vi
+					.fn()
+					.mockImplementation(
+						async ( url: string, init: RequestInit ) => {
+							sent.push( `${ url } ${ String( init.body ) }` );
+							return new Response(
+								JSON.stringify( {
+									content: [ { type: 'text', text: 'ok' } ],
+									usage: { input_tokens: 1, output_tokens: 1 },
+								} ),
+								{ status: 200 }
+							);
+						}
+					)
+			);
+			const res = await worker.fetch(
+				makeChatRequest( surfaceBody( { surface: 'editor_block' } ) ),
 				env
 			);
-			expect( response.status ).toBe( 200 );
-			expect( captured[ 0 ].url ).toBe(
-				'https://api.anthropic.com/v1/messages'
-			);
-			expect( await getStoredUsage( env ) ).toBe( expectedCredits );
-		}
-	);
-
-	it( 'logs provider_substituted without any message content', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		const log = silenceLog();
-		stubClaude( [] );
-
-		await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [ { role: 'user', content: 'SECRET-PROMPT' } ],
-					system: 'SECRET-SYSTEM',
-					provider: 'openai',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-
-		expect( log ).toHaveBeenCalledTimes( 1 );
-		expect( log ).toHaveBeenCalledWith( 'provider_substituted', {
-			requested: 'openai',
-			served: 'claude',
-			model: 'claude-sonnet-5-5',
-			feature: 'chat',
+			expect( res.status ).toBe( 200 );
+			expect( sent ).toHaveLength( 1 );
+			expect( sent[ 0 ] ).not.toContain( 'surface' );
+			expect( sent[ 0 ] ).not.toContain( 'editor_block' );
 		} );
-		expect( JSON.stringify( log.mock.calls ) ).not.toMatch( /SECRET|deadbeef/ );
 	} );
 } );
 
-describe( 'native provider routing (permanent, #1020)', () => {
-	it( 'routes OpenAI natively again once KV enables it (re-enable regression)', async () => {
-		const env = await makeEnvWithSiteToken( 'free' );
-		await env.USAGE_KV.put(
-			'config:models',
-			JSON.stringify( { enabled_providers: [ 'claude', 'openai' ] } )
-		);
-		const log = vi.spyOn( console, 'log' ).mockImplementation( () => {} );
-		let capturedUrl = '';
-		vi.stubGlobal(
-			'fetch',
-			vi.fn().mockImplementation( async ( url: string ) => {
-				capturedUrl = url;
-				return new Response(
-					JSON.stringify( {
-						choices: [ { message: { content: 'ok' } } ],
-						usage: { prompt_tokens: 5, completion_tokens: 2 },
-					} ),
-					{ status: 200 }
-				);
-			} )
-		);
-
-		const response = await worker.fetch(
-			makeChatRequest(
-				JSON.stringify( {
-					messages: [ { role: 'user', content: 'Hello' } ],
-					provider: 'openai',
-					feature: 'chat',
-				} )
-			),
-			env
-		);
-		expect( response.status ).toBe( 200 );
-		expect( capturedUrl ).toBe( 'https://api.openai.com/v1/chat/completions' );
-		expect( ( ( await response.json() ) as { model: string } ).model ).toBe(
-			'gpt-6-luna'
-		);
-		expect( log ).not.toHaveBeenCalled();
-	} );
-
+describe( 'the request sent to Claude', () => {
 	it( 'sends a byte-identical upstream body for provider claude', async () => {
 		const env = await makeEnvWithSiteToken( 'pro_managed' );
 		const log = vi.spyOn( console, 'log' ).mockImplementation( () => {} );
@@ -2500,9 +1492,8 @@ describe( 'native provider routing (permanent, #1020)', () => {
 				} )
 		);
 
-		// Claude-shaped history the translator would otherwise rewrite: a
-		// single cached text block, an empty text block, consecutive user turns
-		// and a short system string.
+		// History the Worker must pass through as it is: a single cached text
+		// block, an empty text block and consecutive user turns.
 		const messages = [
 			{
 				role: 'user',

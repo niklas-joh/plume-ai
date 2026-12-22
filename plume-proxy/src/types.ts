@@ -99,8 +99,6 @@ export interface Env {
 	 */
 	REGISTRATION_ALLOW_PRIVATE_HOSTS?: string;
 	ANTHROPIC_API_KEY: string;
-	OPENAI_API_KEY: string;
-	GEMINI_API_KEY: string;
 	// PROXY_SIGNATURE_SECRET intentionally removed — replaced by site token Bearer auth.
 	/** Present only in non-production environments; gates /dev/* endpoints to return 404 in production. */
 	DEV_ENDPOINTS_ENABLED?: string;
@@ -205,14 +203,13 @@ export interface ToolParam {
  *
  * @since NEXT_VERSION
  */
-export type Provider = 'claude' | 'openai' | 'gemini';
+export type Provider = 'claude';
 
 /**
  * Provider-agnostic token usage for one upstream call.
  *
  * `input_tokens` never includes cached tokens: Anthropic already reports them
- * separately, and the OpenAI/Gemini adapters subtract their cached count from
- * the prompt total so no token is billed twice. The cache fields are only set
+ * separately, so no token is billed twice. The cache fields are only set
  * when the provider reported a non-zero value, so a call with no caching has
  * exactly the same shape as before.
  */
@@ -221,7 +218,7 @@ export interface NormalizedUsage {
 	output_tokens: number;
 	/** Tokens written to the prompt cache (Anthropic only). @since NEXT_VERSION */
 	cache_creation_input_tokens?: number;
-	/** Tokens served from the prompt cache (all providers). @since NEXT_VERSION */
+	/** Tokens served from the prompt cache. @since NEXT_VERSION */
 	cache_read_input_tokens?: number;
 }
 
@@ -248,12 +245,6 @@ export interface NormalizedResponse {
 		id: string;
 		name: string;
 		arguments: Record< string, unknown >;
-		/**
-		 * Gemini-only. Must be echoed back verbatim on the functionCall part when this
-		 * tool-use turn is replayed on the next request — Gemini 3.x rejects a
-		 * functionCall part that omits it ("required thought_signature").
-		 */
-		thoughtSignature?: string;
 	} >;
 }
 
@@ -267,10 +258,11 @@ export interface ProxyRequest {
 	messages: MessageParam[];
 	model?: string;
 	max_tokens?: number;
-	/** Plain string for OpenAI/Gemini; SystemBlock[] for Claude with prompt caching. */
+	/** A plain string, or SystemBlock[] for prompt caching. */
 	system?: string | SystemBlock[];
 	tools?: ToolParam[];
-	provider?: 'claude' | 'openai' | 'gemini';
+	/** `claude` or nothing. Anything else is refused, see the chat handler. */
+	provider?: string;
 	/**
 	 * Required, not inferred — the Worker must know what it's charging for before
 	 * the upstream call, and must never guess the feature from request shape.
@@ -295,46 +287,17 @@ export interface ProxyRequest {
 }
 
 /**
- * One chat history message as the plugin sends it.
- *
- * Besides plain `{ role, content }` turns, this covers the provider-shaped
- * tool-exchange messages built by ChatRestController::append_tool_exchange():
- * Claude-shaped block arrays in `content`, OpenAI-shaped assistant `tool_calls`
- * plus `role: 'tool'` results, and Gemini-shaped `role: 'model'` turns with `parts`.
+ * One chat history message as the plugin sends it: a plain `{ role, content }`
+ * turn, or the tool exchange built by ToolExchange on the plugin side.
  */
 export interface MessageParam {
-	role: 'user' | 'assistant' | 'model' | 'tool' | 'system';
+	role: 'user' | 'assistant';
 	/**
 	 * Plain text, or Claude content blocks (text/tool_use/tool_result, and the
 	 * thinking/redacted_thinking blocks of an assistant turn, which pass through to
 	 * Claude unchanged).
 	 */
 	content?: string | Array< Record< string, unknown > >;
-	/**
-	 * Pre-built Gemini-native parts (functionCall/functionResponse) for tool-exchange
-	 * turns — set by ChatRestController::append_tool_exchange()'s 'gemini' case
-	 * instead of `content`. callGemini() must forward these verbatim rather than
-	 * re-wrapping `content`, since Gemini rejects a Part with none of its oneof
-	 * fields (text/functionCall/functionResponse/...) initialized.
-	 */
-	parts?: Array< Record< string, unknown > >;
-	/**
-	 * OpenAI-shaped tool calls on an assistant turn. `arguments` is the
-	 * JSON-encoded tool input (`"[]"` for a tool called with no input).
-	 *
-	 * @since NEXT_VERSION
-	 */
-	tool_calls?: Array< {
-		id: string;
-		type?: string;
-		function: { name: string; arguments: string };
-	} >;
-	/**
-	 * Id of the tool call a `role: 'tool'` message answers (OpenAI shape).
-	 *
-	 * @since NEXT_VERSION
-	 */
-	tool_call_id?: string;
 }
 
 /**
@@ -347,14 +310,6 @@ export interface MessageParam {
 export interface ModelConfig {
 	tier_models?: Record< string, Record< string, string[] > >;
 	model_token_weight?: Record< string, number >;
-	/**
-	 * Managed providers served for chat. Claude is always included; unknown
-	 * slugs are dropped; absent or not an array → compiled default
-	 * (DEFAULT_ENABLED_PROVIDERS in index.ts).
-	 *
-	 * @since NEXT_VERSION
-	 */
-	enabled_providers?: string[];
 	/**
 	 * Kill switch for strict tool definitions on the managed Claude route. On by
 	 * default: absent or exactly `true` leaves it on, and any other value
@@ -374,29 +329,8 @@ export interface ModelConfig {
 export interface ResolvedModelConfig {
 	tierModels: Record< string, Record< string, string[] > >;
 	tokenWeights: Record< string, number >;
-	/** Sanitised enabled providers, in canonical order; always contains Claude. */
-	enabledProviders: Provider[];
 	/** Whether Claude tool definitions are sent with `strict: true`; on unless KV turns it off. */
 	strictTools: boolean;
-}
-
-/**
- * Which provider and model actually serve a /v1/chat request.
- *
- * @since NEXT_VERSION
- */
-export interface ChatRoute {
-	/** Provider the client asked for. */
-	requestedProvider: Provider;
-	/** Provider that serves the request. */
-	provider: Provider;
-	/** Model that serves the request; reported back to the client and used for billing. */
-	model: string;
-	/**
-	 * TEMPORARY(#1020): true when a disabled provider is served by Claude.
-	 * On removal: delete this field (disabled providers then get a 400).
-	 */
-	substituted: boolean;
 }
 
 /**

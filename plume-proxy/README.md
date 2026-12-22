@@ -63,18 +63,15 @@ curl -s http://localhost:8787/v1/chat | jq .
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Sonnet 5.5 / Haiku 5.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
-| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5, GPT-6 Sol, Gemini 3.6 Flash |
+| free | 100 | Claude Sonnet 5.5 / Haiku 5.5 |
+| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5 |
 | pro_byok | — | bypasses proxy entirely |
 
 Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
 `plume-proxy/src/index.ts` (overridable at runtime via the `config:models`
 KV key) — this table is a snapshot, not authoritative.
 
-Only the providers in `enabled_providers` are served natively. The compiled
-default is Claude only (#1020): a managed chat for OpenAI or Gemini is answered
-by Claude with the tier's default Claude model. See
-[Managed providers](#managed-providers-enabled_providers).
+Managed credits run on Claude only. See [Managed provider](#managed-provider).
 
 ### Per-feature default model
 
@@ -188,8 +185,7 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
-> document holding `tier_models`, `model_token_weight`, `enabled_providers`
-> and `strict_tools`.
+> document holding `tier_models`, `model_token_weight` and `strict_tools`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --preview false --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
@@ -199,8 +195,8 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 The Worker never asks a model to call a tool. Newer Claude models (Sonnet 5.5, Opus 5.5 and the
 Fable and Mythos 5.x models) answer a forced tool choice with a 400, and nothing in Plume depends on
 one: the plugin checks for itself that a turn ended properly, and a plain text reply simply ends the
-chat. An older plugin that still sends `tool_choice: "any"` is ignored, because the request builders
-for Claude, OpenAI and Gemini build the upstream body field by field and read no such field. A
+chat. An older plugin that still sends `tool_choice: "any"` is ignored, because the request builder
+for Claude builds the upstream body field by field and reads no such field. A
 leftover `force_tool_choice` or `tool_choice_models` entry in `config:models` is ignored in the same
 way, so there is nothing to clean up.
 
@@ -404,48 +400,21 @@ counts. Nothing else depends on it.
 No path deletes a key. Keys written by the previous code (`challenge:*`, `challenge_ip:*`,
 `reg_ip:*`) expire on their own within an hour.
 
-## Managed providers (`enabled_providers`)
+## Managed provider
 
-`config:models` may carry `enabled_providers`, the managed providers the Worker
-serves for `/v1/chat`:
+Managed credits run on Claude only. Plume talks to no other provider on a site's behalf: there
+are no OpenAI or Gemini calls in the Worker, and no switch that brings them back. A provider a
+site owner connects in WordPress, or a key of their own, is used by the plugin directly and never
+passes through the Worker.
 
-```json
-{ "enabled_providers": [ "claude", "gemini" ] }
-```
+| `provider` in `/v1/chat` | Answer |
+|---|---|
+| `claude`, or none | Claude. |
+| `openai`, `gemini` | 400 `{ "error": "...", "code": "plugin_update_required" }`, with nothing sent, held or charged. Only plugins before 2.1.0 still send these for managed credits. They show the `error` text as it stands, so it says to update the plugin. |
+| anything else | 400 `{ "error": "Unknown provider" }` |
 
-- Absent, or not an array → compiled default `DEFAULT_ENABLED_PROVIDERS`
-  (`[ "claude" ]` while #1020 is in force).
-- Unknown slugs and duplicates are dropped; `claude` is always added.
-- A provider is **served** when it is enabled *and* its allow-list for the
-  caller's tier is a non-empty array. A request for a provider that is not
-  served is answered by Claude with the tier's default Claude model
-  (`TEMPORARY(#1020)`); the response reports that real `model`, credits use its
-  weight, and `wrangler tail` shows a `provider_substituted` log line (no content).
-- KV reads may be cached at the edge for up to about 60 s.
-
-The plugin mirrors the default as `ManagedCatalogue::FALLBACK_ENABLED`; both
-sides pin the same literal in their tests.
-
-### Re-enabling a provider
-
-```bash
-# Gemini (after its API credit is topped up). On production add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker.
-npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"]}' --binding USAGE_KV --preview false --remote
-```
-
-- Chats route natively within about 60 s. Plugins that read `/v1/config` pick up
-  the change when their transient expires (up to 1 h).
-- **OpenAI** additionally needs the #1006 Worker code (replacement model ids and
-  weights) to be deployed first.
-- Merge with any existing `tier_models` / `model_token_weight` overrides (see the
-  caveat above).
-- Back to Claude-only: delete the key (or put a value without `enabled_providers`
-  if it holds other overrides):
-
-  ```bash
-  npx wrangler kv key delete "config:models" --binding USAGE_KV --preview false --remote
-  npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
-  ```
+A `pro_byok` site is refused with 403 first, whatever it names. An `enabled_providers` entry left
+in `config:models` is ignored.
 
 ## Background lane (`POST /v1/chat/background`)
 
@@ -600,13 +569,9 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 {
   "credit_limit": 500,
   "tier": "pro_managed",
-  "default_models": {
-    "claude": "claude-sonnet-4-6",
-    "openai": "claude-sonnet-4-6",
-    "gemini": "claude-sonnet-4-6"
-  },
+  "default_models": { "claude": "claude-sonnet-5-5" },
   "enabled_providers": [ "claude" ],
-  "models": { "claude": [ "claude-sonnet-4-6" ] },
+  "models": { "claude": [ "claude-haiku-5-5", "claude-sonnet-5-5" ] },
   "streaming": true,
   "background": { "lane": true, "batch": true, "monthly_credits": 240, "run_credits": 60 }
 }
@@ -616,9 +581,9 @@ Bearer-authenticated and read-only. Response for the metered tiers:
 |---|---|
 | `credit_limit` | Monthly credits for the tier. |
 | `tier` | The site's tier. |
-| `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
-| `enabled_providers` | Providers served natively for this tier, in canonical order. |
-| `models` | Allow-list per served provider for this tier. |
+| `default_models` | Model a chat uses when it names none, under `claude`. Left empty only if a KV override empties Claude's allow-list. |
+| `enabled_providers` | Always `[ "claude" ]`. It stays in the response because released plugins read a missing list as Claude, OpenAI and Gemini all being available. |
+| `models` | Claude's allow-list for this tier, under `claude`. |
 | `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. `null` for `pro_byok`. |
 | `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
 
@@ -638,18 +603,16 @@ Wire format (one SSE message per event, `data` is JSON):
 
 | Event | Data | Notes |
 |---|---|---|
-| `start` | `{ model, usage? }` | Exactly one, first. `usage` (input and cache counts) on Claude only. |
-| `text` | `{ delta }` | Reply text. For Claude only the first non-empty text block, matching the JSON `content`. |
+| `start` | `{ model, usage }` | Exactly one, first. `usage` holds the input and cache counts. |
+| `text` | `{ delta }` | Reply text: only the first non-empty text block, matching the JSON `content`. |
 | `tool_start` | `{ index, id, name }` | `index` is the call's position in the final `tool_calls`. |
 | `tool_delta` | `{ index, partial_json }` | Joined fragments are the call's JSON arguments. |
 | `credits` | `{ so_far }` | Running estimate of the charge, at most once per second. |
 | `done` | the JSON reply body | Exactly what the same request without `stream` returns. |
 | `error` | `{ code, error }` | `provider_unavailable` or `internal_error`. Terminal: no `done` follows. |
 
-`done` is authoritative. The streamed `text` is a live preview only: for a Gemini reply that
-holds both text and a function call, `done.content` is `''` (exactly as the JSON reply drops the
-text) although the text was streamed. The plugin (S2b) must store and render the reply from
-`done`, never from the concatenated `text` deltas.
+`done` is authoritative and the streamed `text` is a live preview. The plugin stores and renders
+the reply from `done`, never from the concatenated `text` deltas.
 
 Billing:
 
@@ -657,17 +620,14 @@ Billing:
   JSON reply, so `credits_charged` is identical (pinned by
   `test/chat-stream-contract.test.ts`).
 - A cancelled stream (the plugin aborts on Stop) is billed for the partial call
-  from `waitUntil()`: Claude uses the `message_start` input and cache counts and
-  `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max
-  tokens; Gemini uses the last cumulative `usageMetadata`; OpenAI keeps reading for
-  up to 20 s for its usage chunk, else estimates. With no usage reported yet, the
-  input is estimated from the request size.
+  from `waitUntil()`, using the `message_start` input and cache counts and
+  `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max tokens. With no
+  usage reported yet, the input is estimated from the request size.
 - A stopped `generator` is billed by its tokens, never more than its flat 10
   credits (owner decision Q1). A completed one costs the flat 10.
 - An upstream failure after the stream started is not billed, like a failed JSON
   call. The metric records `upstream_stream` (status 503). This includes a body that
-  ends before the provider's end marker (Claude `message_stop`, OpenAI `[DONE]`,
-  Gemini `finishReason`): it gets an `error` event and never `done`.
+  ends before Claude's `message_stop`: it gets an `error` event and never `done`.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
 - The rate-limit read happens before the stream and the charge after it. The charge is one
@@ -1120,53 +1080,3 @@ When you add a slot to `src/metrics.ts` or `src/events.ts`, add the matching col
 end of its table in `analytics/columns.mjs` (the contract test fails otherwise); the next
 run adds the column in BigQuery. Owner setup and runbook:
 [`docs/analytics-setup.md`](../docs/analytics-setup.md).
-
-## Reverting Claude-only
-
-The Claude-only behaviour from #1020 is temporary. It can be undone in two levels.
-
-### Level 1: switch it off (KV only, no deploy)
-
-```bash
-# On production add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker. Merge any existing overrides into the same value.
-npx wrangler kv key put "config:models" '{"enabled_providers":["claude","openai","gemini"]}' --binding USAGE_KV --preview false --remote
-```
-
-Native routing resumes within about 60 s; the substitution code stays in place
-but dormant. Remember that a `put` replaces the whole `config:models` value. For
-OpenAI, deploy the #1006 model changes first. To make the switch permanent, set
-`DEFAULT_ENABLED_PROVIDERS` in `src/index.ts` to all providers (and its PHP
-mirror `ManagedCatalogue::FALLBACK_ENABLED`, with both parity tests).
-
-To undo Level 1 and return to Claude-only, delete the key (or put the previous
-value back if it held other overrides):
-
-```bash
-npx wrangler kv key delete "config:models" --binding USAGE_KV --preview false --remote
-npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
-```
-
-### Level 2: delete the temporary code
-
-1. Delete `src/substitution.ts` and `test/substitution.test.ts`.
-2. Run `grep -rn "TEMPORARY(#1020)" plume-proxy` and follow the
-   "On removal:" note at each hit:
-   - `resolveChatRoute`: throw a tagged 400 `provider_unavailable` for a
-     provider that is not served, instead of calling `substituteRoute()`.
-   - `handleChatProxy`: remove the translation branch and the
-     `provider_substituted` log line.
-   - `getDefaultModels`: no edit; a disabled provider is then omitted.
-   - `DEFAULT_ENABLED_PROVIDERS`: back to all providers.
-   - `ChatRoute.substituted` in `src/types.ts`: delete the field, and the
-     `substituted: false` line in `resolveChatRoute`.
-   - Tests: delete every `describe( 'TEMPORARY(#1020) substitution' )` block;
-     re-pin the `DEFAULT_ENABLED_PROVIDERS` parity test to the new default;
-     drop the `enableAllProviders()` calls if the default is all providers again.
-     Untagged tests do not depend on substitution or on the Claude-only default.
-3. `npm test && npm run typecheck`.
-
-**Permanent (keep):** `enabled_providers` in `config:models` and
-`sanitiseEnabledProviders()`, `isProviderServed()`, `resolveChatRoute()` (without
-the substitution branch), the `/v1/config` `enabled_providers` and `models`
-fields, and `ChatRoute` without `substituted`. The plugin relies on these to
-build its provider and model lists from the Worker (#1006).

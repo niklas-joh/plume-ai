@@ -6,22 +6,16 @@ import {
 	DEFAULT_TIER_MODELS,
 	FEATURE_DEFAULT_MODELS,
 	getModelForTier,
-	resolveChatRoute,
 } from '../src/index';
-import { makeCfg } from './helpers/model-config';
 
 // Parity pin for the "Plugin default" label in the chat UI. The plugin mirrors
 // these ids in includes/Providers/ManagedDefaults.php (tests/Unit/Providers/
 // ManagedDefaultsTest.php pins the same literals). Changing a default here must
 // fail this test, forcing the PHP mirror and its label to change with it.
-describe( 'managed default model per provider and tier', () => {
+describe( 'managed default model per tier', () => {
 	const expected = [
 		[ 'claude', 'free', 'claude-sonnet-5-5' ],
 		[ 'claude', 'pro_managed', 'claude-sonnet-5-5' ],
-		[ 'openai', 'free', 'gpt-6-luna' ],
-		[ 'openai', 'pro_managed', 'gpt-6-sol' ],
-		[ 'gemini', 'free', 'gemini-3.1-flash-lite' ],
-		[ 'gemini', 'pro_managed', 'gemini-3.6-flash' ],
 	] as const;
 
 	it.each( expected )(
@@ -239,13 +233,6 @@ describe( 'per-feature default model', () => {
 		}
 	);
 
-	it( 'the generator on another provider keeps that provider\'s own model', () => {
-		const cfg = makeCfg( [ 'claude', 'openai' ], DEFAULT_TIER_MODELS );
-		expect(
-			resolveChatRoute( 'openai', 'free', cfg, undefined, 'generator' ).model
-		).toBe( 'gpt-6-luna' );
-	} );
-
 	it.each( [ 'free', 'pro_managed' ] as const )(
 		'seo with no model gets Haiku on %s',
 		( tier ) => {
@@ -317,41 +304,6 @@ describe( 'per-feature default model', () => {
 				'seo'
 			)
 		).toBe( HAIKU );
-	} );
-
-	it( 'resolves seo natively on both tiers through resolveChatRoute', () => {
-		expect(
-			resolveChatRoute( 'claude', 'free', makeCfg(), undefined, 'seo' )
-				.model
-		).toBe( HAIKU );
-		expect(
-			resolveChatRoute( 'claude', 'pro_managed', makeCfg(), undefined, 'seo' )
-				.model
-		).toBe( HAIKU );
-	} );
-
-	it( 'resolves a substituted OpenAI seo request to Claude Haiku', () => {
-		expect(
-			resolveChatRoute( 'openai', 'free', makeCfg(), 'gpt-6-sol', 'seo' )
-		).toEqual( {
-			requestedProvider: 'openai',
-			provider: 'claude',
-			model: HAIKU,
-			substituted: true,
-		} );
-	} );
-
-	it( 'falls to the tier default when the serving provider has no feature default', () => {
-		const cfg = makeCfg( [ 'claude', 'openai' ], DEFAULT_TIER_MODELS );
-		expect(
-			resolveChatRoute( 'openai', 'free', cfg, undefined, 'seo' ).model
-		).toBe( 'gpt-6-luna' );
-	} );
-
-	it( 'does not change what /v1/config style resolution (no feature) reports', () => {
-		expect( resolveChatRoute( 'claude', 'free', makeCfg() ).model ).toBe(
-			SONNET
-		);
 	} );
 
 	it( 'an empty Claude allow-list still throws the tagged 400 for seo', () => {

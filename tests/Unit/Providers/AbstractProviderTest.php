@@ -249,7 +249,7 @@ class AbstractProviderTest extends TestCase {
 		$this->assertSame( 'ok', $event['outcome'] );
 	}
 
-	public function test_exhausted_retries_record_error_and_rethrow_the_same_exception(): void {
+	public function test_exhausted_retries_back_off_then_record_the_error_and_rethrow_it(): void {
 		$h         = $this->active_harness();
 		$exception = new ProviderException( 'down', 'openai', 503 );
 		$provider  = $this->make_scripted_provider( array_fill( 0, 4, $exception ) );

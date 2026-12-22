@@ -821,7 +821,8 @@ class ToolExecutor {
 			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
 			'can_always_allow' => \user_can( $user_id, 'manage_options' ),
 		];
-		\set_transient( self::plan_transient_key( $user_id, $id ), $plan, HOUR_IN_SECONDS );
+		// The fingerprint stays on the stored plan: what is returned here goes to the model.
+		\set_transient( self::plan_transient_key( $user_id, $id ), $plan + [ 'seen_state' => PlanApplier::seo_state( $post ) ], HOUR_IN_SECONDS );
 
 		return $plan;
 	}

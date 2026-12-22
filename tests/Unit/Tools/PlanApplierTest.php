@@ -124,4 +124,25 @@ class PlanApplierTest extends TestCase {
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertSame( PlanApplier::CODE_FAILED, $result['code'] );
 	}
+
+	// -------------------------------------------------------------------------
+	// Update plan: changes made during the review
+	// -------------------------------------------------------------------------
+
+	public function test_apply_refuses_when_the_status_differs_from_the_reviewed_one(): void {
+		$post = $this->post();
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		$writer = $this->make_writer();
+		$writer->expects( $this->never() )->method( 'update' );
+		$applier = new PlanApplier( $writer );
+		$plan    = [ 'plan_type' => 'update', 'post_id' => 7 ];
+
+		$plan['seen_state'] = $applier->preview( $plan, 1 )['seen_state'];
+		$post->post_status  = 'draft';
+		$result             = $applier->apply( $plan, 1 );
+
+		$this->assertSame( PlanApplier::CODE_STATE_CHANGED, $result['code'] );
+	}
 }

@@ -97,18 +97,53 @@ class ReadVersionTest extends IntegrationTestCase {
 	 * @param int    $post_id Post.
 	 * @param string $version base_version to hand back.
 	 * @param string $content The model's answer.
+	 * @param array  $extra   Further arguments.
 	 * @return array
 	 */
-	private function plan( int $post_id, string $version, string $content = "[[keep 1-4]]\n\nThe ending." ): array {
+	private function plan( int $post_id, string $version, string $content = "[[keep 1-4]]\n\nThe ending.", array $extra = [] ): array {
 		return $this->call_tool(
 			'plan_update',
-			[
+			$extra + [
 				'post_id'      => $post_id,
 				'changes'      => 'Fixed the spelling.',
 				'base_version' => $version,
 				'content'      => $content,
 			]
 		);
+	}
+
+	/**
+	 * Read a post and plan an edit that also writes an SEO title.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post.
+	 * @return array
+	 */
+	private function plan_with_seo_title( int $post_id ): array {
+		return $this->plan(
+			$post_id,
+			$this->read( $post_id )['base_version'],
+			"[[keep 1-4]]\n\nThe ending.",
+			[
+				'meta_fields' => [
+					[
+						'key'   => 'rank_math_title',
+						'value' => 'Proposed SEO title',
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Open the review of a plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Plan.
+	 * @return \WP_REST_Response
+	 */
+	private function review( array $plan ): \WP_REST_Response {
+		return $this->rest_do( 'GET', '/plume/v1/plans/' . $plan['id'] . '/preview' );
 	}
 
 	/**
@@ -283,5 +318,107 @@ class ReadVersionTest extends IntegrationTestCase {
 
 		$this->assertSame( 'applied', $result['status'] );
 		$this->assert_only_the_ending_changed( $post_id );
+	}
+
+	/**
+	 * A status changed while the review is open refuses the approval; a new review allows it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_status_change_during_the_review_refuses_the_approval(): void {
+		$post_id = $this->create_post( [ 'post_status' => 'draft' ] );
+		$plan    = $this->plan( $post_id, $this->read( $post_id )['base_version'] );
+
+		$review = $this->review( $plan );
+		$this->assertSame( 200, $review->get_status() );
+		$this->assertArrayNotHasKey( 'seen_state', $review->get_data() );
+		wp_update_post(
+			[
+				'ID'          => $post_id,
+				'post_status' => 'pending',
+			]
+		);
+		$refused = $this->approve( $plan );
+
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'plan_state_changed', $refused->get_data()['code'] );
+		$this->assertSame( self::KEPT . "\n\n" . self::ENDING, $this->stored( $post_id ) );
+
+		$this->review( $plan );
+		$this->assertSame( 200, $this->approve( $plan )->get_status() );
+		$this->assert_only_the_ending_changed( $post_id );
+		$this->assertSame( 'pending', get_post_status( $post_id ) );
+	}
+
+	/**
+	 * An SEO field the plan writes counts.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_changed_field_that_the_plan_writes_refuses_the_approval(): void {
+		$post_id = $this->create_post();
+		$plan    = $this->plan_with_seo_title( $post_id );
+		$this->review( $plan );
+		update_post_meta( $post_id, 'rank_math_title', 'Typed by hand' );
+
+		$response = $this->approve( $plan );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'Typed by hand', get_post_meta( $post_id, 'rank_math_title', true ) );
+		$this->assertStringContainsString( 'Teh ending.', $this->stored( $post_id ) );
+	}
+
+	/**
+	 * A field or excerpt the plan does not write does not count.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_changed_field_that_the_plan_does_not_write_is_ignored(): void {
+		$post_id = $this->create_post();
+		$plan    = $this->plan_with_seo_title( $post_id );
+		$this->review( $plan );
+		update_post_meta( $post_id, '_yoast_wpseo_metadesc', 'Typed by hand' );
+		wp_update_post(
+			[
+				'ID'           => $post_id,
+				'post_excerpt' => 'New excerpt',
+			]
+		);
+
+		$this->assertSame( 200, $this->approve( $plan )->get_status() );
+		$this->assertSame( 'Proposed SEO title', get_post_meta( $post_id, 'rank_math_title', true ) );
+	}
+
+	/**
+	 * The review is the baseline, so a change made before it opened is not held against the plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_status_change_before_the_review_opens_is_accepted(): void {
+		$post_id = $this->create_post( [ 'post_status' => 'draft' ] );
+		$plan    = $this->plan( $post_id, $this->read( $post_id )['base_version'] );
+		wp_publish_post( $post_id );
+
+		$this->review( $plan );
+
+		$this->assertSame( 200, $this->approve( $plan )->get_status() );
+	}
+
+	/**
+	 * A plan whose review was never opened carries no baseline and is applied.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_plan_with_no_review_baseline_is_applied(): void {
+		$post_id = $this->create_post( [ 'post_status' => 'draft' ] );
+		$plan    = $this->plan( $post_id, $this->read( $post_id )['base_version'] );
+		wp_publish_post( $post_id );
+
+		$this->assertSame( 200, $this->approve( $plan )->get_status() );
 	}
 }

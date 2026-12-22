@@ -54,6 +54,16 @@ class SeoModule {
 	private const DESCRIPTION_MAX = 160;
 
 	/**
+	 * Meta keys the SEO fields are stored under, one per SEO plugin.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SEO_META_KEYS = [
+		'meta_title'     => [ '_yoast_wpseo_title', 'rank_math_title' ],
+		'og_description' => [ '_yoast_wpseo_metadesc', 'rank_math_description' ],
+	];
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0

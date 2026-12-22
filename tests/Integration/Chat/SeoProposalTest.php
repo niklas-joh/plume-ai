@@ -167,6 +167,27 @@ class SeoProposalTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A title typed by hand after the card was made refuses the approval.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_approving_is_refused_when_the_seo_title_changed_since_the_card(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$post_id = $this->create_post();
+		$plan    = $this->generate( $post_id );
+		$this->assertArrayNotHasKey( 'seen_state', $plan );
+		update_post_meta( $post_id, '_yoast_wpseo_title', 'Typed by hand' );
+
+		$response = $this->execute_plan( self::$editor_user_id, $plan['id'] );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'plan_state_changed', $response->get_data()['code'] );
+		$this->assertSame( 'Typed by hand', get_post_meta( $post_id, '_yoast_wpseo_title', true ) );
+		$this->assertSame( 'Old excerpt', get_post( $post_id )->post_excerpt );
+	}
+
+	/**
 	 * Approving writes the person's edited fields and nothing else about the post.
 	 *
 	 * @since NEXT_VERSION

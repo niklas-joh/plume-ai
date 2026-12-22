@@ -645,6 +645,8 @@ class ToolExecutorTest extends TestCase {
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
 		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'get_post_meta' )->justReturn( [] );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Functions\when( 'get_option' )->alias(
 			static fn( $key, $default = false ) => match ( $key ) {
 				'plume_default_provider' => 'claude',
@@ -685,7 +687,11 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( [ 'T', 'D', 'E', 'A guess' ], [ $result['meta_title'], $result['og_description'], $result['excerpt'], $result['alt_text'] ] );
 		$this->assertArrayNotHasKey( 'applied', $result, 'Nothing was applied, so the chat must not record a change.' );
 		$this->assertSame( [], $writes, 'Nothing is written before a person approves.' );
-		$this->assertSame( $result, $stored[ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ] );
+		$kept = $stored[ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ];
+		$this->assertNotEmpty( $kept['seen_state'] );
+		$this->assertArrayNotHasKey( 'seen_state', $result, 'The result goes back to the model.' );
+		unset( $kept['seen_state'] );
+		$this->assertSame( $result, $kept );
 	}
 
 	public function test_generate_seo_meta_does_not_count_tokens_as_credits(): void {

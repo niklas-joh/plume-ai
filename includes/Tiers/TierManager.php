@@ -79,15 +79,20 @@ class TierManager {
 	}
 
 	/**
-	 * Sets the site-wide tier (used by the tier-update receiver).
+	 * Sets the site-wide tier and signs it.
 	 *
-	 * Fires `plume_tier_changed` on success so other modules can react
+	 * Saving the tier a site already holds is a success and renews its signature, so
+	 * setup and repeated plan pushes can repair a missing or outdated one. Only pass a
+	 * tier that comes from a trusted source, because this is what gets signed.
+	 *
+	 * Fires `plume_tier_changed` when the stored tier changes, so other modules can react
 	 * (cache invalidation, audit logs, etc.).
 	 *
 	 * @since 1.9.0
+	 * @since NEXT_VERSION An unchanged tier succeeds and is signed again.
 	 * @param string $tier Tier slug; must be one of TierConfig::get_valid_tiers().
-	 * @return bool True when the option was written, false when the tier is invalid
-	 *              or the option write failed.
+	 * @return bool True when the tier is stored and signed, false when the tier is invalid
+	 *              or a write failed.
 	 */
 	public static function set_site_tier( string $tier ): bool {
 		if ( ! in_array( $tier, TierConfig::get_valid_tiers(), true ) ) {
@@ -95,48 +100,41 @@ class TierManager {
 		}
 		// autoload=false: this option is only consulted from TierManager, not
 		// every page load, so paying the autoload cost on every request is wasteful.
-		$ok = (bool) update_option( self::SITE_OPTION, $tier, false );
-		if ( $ok ) {
-			// No-op when no secret is registered: is_site_tier_verified() returns true
-			// for unregistered installs, so the tier resolves without a signature.
-			// On a registered staging site that already has a secret, calling
-			// set_site_tier() directly, bypassing the Worker handshake, will
-			// store an unsigned paid tier — needs_tier_verification_resync() will
-			// return true and TierSyncBackfillNotice will appear. Re-register via the
-			// settings page to obtain a properly signed tier from the Worker.
-			$secret = (string) get_option( TierUpdateWebhookController::OPTION_SECRET, '' );
-			if ( '' !== $secret ) {
-				if ( in_array( $tier, [ 'pro_managed', 'pro_byok' ], true ) ) {
-					update_option( self::SITE_OPTION_SIG, hash_hmac( 'sha256', $tier, $secret ), false );
-				} else {
-					// Non-paid tiers carry no signature value; remove any stale sig from a prior subscription.
-					delete_option( self::SITE_OPTION_SIG );
-				}
-			}
+		$changed = (bool) update_option( self::SITE_OPTION, $tier, false );
+		// False also means "already stored". The '' default keeps a failed first write a failure.
+		if ( ! $changed && (string) get_option( self::SITE_OPTION, '' ) !== $tier ) {
+			return false;
+		}
+		$signed = self::write_signature( $tier );
+		if ( $changed ) {
 			do_action( 'plume_tier_changed', $tier );
 		}
-		return $ok;
+		return $signed;
 	}
 
 	/**
-	 * Write the signature for the stored paid tier again, without changing the tier.
+	 * Bring the stored signature in line with a tier that has just been saved.
 	 *
-	 * The set_site_tier() method cannot do this: update_option() reports false when the value is
-	 * unchanged, so a stored but unsigned tier would never be signed. Used by tier sync
-	 * after the Worker confirmed the stored tier. Fires no `plume_tier_changed`, because
-	 * the tier did not change.
+	 * A site with no sync secret is not signed: is_site_tier_verified() accepts its
+	 * stored tier as it is.
 	 *
-	 * @since 2.4.0
-	 * @return bool True when the stored tier now verifies.
+	 * @since NEXT_VERSION
+	 * @param string $tier Tier slug now stored.
+	 * @return bool False when a paid tier could not be signed.
 	 */
-	public static function sign_site_tier(): bool {
-		$tier   = (string) get_option( self::SITE_OPTION, 'free' );
+	private static function write_signature( string $tier ): bool {
 		$secret = (string) get_option( TierUpdateWebhookController::OPTION_SECRET, '' );
-		if ( '' === $secret || ! in_array( $tier, [ 'pro_managed', 'pro_byok' ], true ) ) {
-			return false;
+		if ( '' === $secret ) {
+			return true;
 		}
-		update_option( self::SITE_OPTION_SIG, hash_hmac( 'sha256', $tier, $secret ), false );
-		return self::get_user_tier() === $tier;
+		if ( ! in_array( $tier, [ 'pro_managed', 'pro_byok' ], true ) ) {
+			// Free carries no signature; remove any left over from a paid plan.
+			delete_option( self::SITE_OPTION_SIG );
+			return true;
+		}
+		$signature = hash_hmac( 'sha256', $tier, $secret );
+		return update_option( self::SITE_OPTION_SIG, $signature, false )
+			|| get_option( self::SITE_OPTION_SIG, '' ) === $signature;
 	}
 
 	/**

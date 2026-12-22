@@ -271,7 +271,7 @@ export function applyHandoff( { repoDir, bundle, branch, expectedSha } ) {
 			tree,
 		] );
 		if ( diff.ok && ! diff.out ) {
-			reject( 'the fix changes nothing on the newer branch' );
+			reject( 'already addressed on the branch' );
 			continue;
 		}
 		if ( ! diff.ok || touchesForbidden( parseDiffTree( diff.out ) ) ) {

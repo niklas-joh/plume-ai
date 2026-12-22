@@ -112,18 +112,18 @@ describe( 'ipBucket and quotaIpKey', () => {
 		expect( ipBucket( '203.0.113.7' ) ).toBe( '203.0.113.7' );
 	} );
 
-	it( 'reduces IPv6 to its /64 prefix in every spelling', () => {
-		const expected = '2001:db8:1:2::/64';
+	it( 'reduces IPv6 to its /48 prefix in every spelling', () => {
+		const expected = '2001:db8:1::/48';
 		for ( const ip of [
 			'2001:db8:1:2::1',
-			'2001:0DB8:0001:0002:ffff:ffff:ffff:ffff',
+			'2001:0DB8:0001:ffff:ffff:ffff:ffff:ffff',
 			'2001:db8:1:2:3:4:5:6',
-			'2001:db8:1:2::a%eth0',
+			'2001:db8:1::a%eth0',
 		] ) {
 			expect( ipBucket( ip ) ).toBe( expected );
 		}
-		expect( ipBucket( '2001:db8:1:3::1' ) ).not.toBe( expected );
-		expect( ipBucket( '::1' ) ).toBe( '0:0:0:0::/64' );
+		expect( ipBucket( '2001:db8:2::1' ) ).not.toBe( expected );
+		expect( ipBucket( '::1' ) ).toBe( '0:0:0::/48' );
 	} );
 
 	it( 'counts an IPv4-mapped IPv6 address as its IPv4 address', () => {
@@ -131,10 +131,10 @@ describe( 'ipBucket and quotaIpKey', () => {
 		expect( ipBucket( '::ffff:cb00:7107' ) ).toBe( '203.0.113.7' );
 	} );
 
-	it( 'gives one key per IPv6 /64 and per IPv4 address, never the raw IP', async () => {
+	it( 'gives one key per IPv6 /48 and per IPv4 address, never the raw IP', async () => {
 		const a = await quotaIpKey( '2001:db8:1:2::1', SECRET );
-		const b = await quotaIpKey( '2001:db8:1:2:dead:beef:0:1', SECRET );
-		const c = await quotaIpKey( '2001:db8:1:3::1', SECRET );
+		const b = await quotaIpKey( '2001:db8:1:3:dead:beef:0:1', SECRET );
+		const c = await quotaIpKey( '2001:db8:2::1', SECRET );
 		expect( a ).toMatch( /^[0-9a-f]{16}$/ );
 		expect( a ).toBe( b );
 		expect( a ).not.toBe( c );

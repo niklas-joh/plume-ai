@@ -147,6 +147,8 @@ class PluginTest extends TestCase {
 			}
 		};
 
+		Functions\when( 'is_multisite' )->justReturn( false );
+		Functions\expect( 'switch_to_blog' )->never();
 		Functions\expect( 'get_posts' )->once()->andReturn( [ 11, 12 ] );
 		Functions\expect( 'wp_delete_post' )->twice();
 		Functions\when( '_get_cron_array' )->justReturn(
@@ -165,5 +167,46 @@ class PluginTest extends TestCase {
 		foreach ( $wpdb->likes as $like ) {
 			$this->assertStringContainsString( 'plume\_pro\_', $like );
 		}
+	}
+
+	public function test_uninstall_on_multisite_cleans_every_site(): void {
+		global $wpdb;
+		$wpdb = new class() {
+			public string $options = 'wp_options';
+			/** @var string[] */
+			public array $cleaned = [];
+			public function esc_like( string $text ): string {
+				return addcslashes( $text, '_%\\' );
+			}
+			public function prepare( string $query, ...$args ): string {
+				return $query;
+			}
+			/** @return string[] */
+			public function get_col( string $query ): array {
+				$this->cleaned[] = $this->options;
+				return [];
+			}
+		};
+
+		Functions\when( 'is_multisite' )->justReturn( true );
+		Functions\expect( 'get_sites' )->once()->with(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			]
+		)->andReturn( [ 1, 4 ] );
+		Functions\expect( 'switch_to_blog' )->twice()->andReturnUsing(
+			static function ( int $id ) use ( $wpdb ): bool {
+				$wpdb->options = 1 === $id ? 'wp_options' : "wp_{$id}_options";
+				return true;
+			}
+		);
+		Functions\expect( 'restore_current_blog' )->twice();
+		Functions\when( 'get_posts' )->justReturn( [] );
+		Functions\when( '_get_cron_array' )->justReturn( [] );
+
+		Plugin::uninstall();
+
+		$this->assertSame( [ 'wp_options', 'wp_4_options' ], $wpdb->cleaned );
 	}
 }

@@ -42,8 +42,9 @@ if ( ! is_readable( PLUME_PRO_DIR . 'vendor/autoload.php' ) ) {
 require_once PLUME_PRO_DIR . 'vendor/autoload.php';
 
 // Action Scheduler runs the background work. It registers itself and the newest copy on the site wins,
-// so it has to load while the plugin file does.
-if ( is_readable( PLUME_PRO_DIR . 'vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
+// so it has to load while the plugin file does. WordPress also loads this file late, to activate or delete
+// the plugin. It is left out then: its shutdown work would look for files that have just been deleted.
+if ( ! did_action( 'plugins_loaded' ) && is_readable( PLUME_PRO_DIR . 'vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
 	require_once PLUME_PRO_DIR . 'vendor/woocommerce/action-scheduler/action-scheduler.php';
 }
 

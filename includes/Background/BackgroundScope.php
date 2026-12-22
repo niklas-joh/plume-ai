@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Background;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -16,9 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * A stack of the background runs that are taking a step right now.
  *
- * The run engine enters a run before it hands a step to a skill and leaves it afterwards, so every
- * managed request made inside a step goes to the Worker's background lane. A skill cannot forget
- * the flag, and an unattended run can never spend the credits a person spends by hand.
+ * Extension\BackgroundText enters a run before each request and leaves it afterwards, so every managed
+ * request made for a run goes to the Worker's background lane. An add-on cannot forget the flag, and an
+ * unattended run can never spend the credits a person spends by hand.
  *
  * It is a stack so a nested enter and its leave cannot end the outer scope.
  *

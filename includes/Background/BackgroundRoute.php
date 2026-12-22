@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Background;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -29,7 +29,7 @@ use Plume\Tiers\TierManager;
  * - Own route: a provider connected in WordPress, Ollama, or a provider the site has a key for.
  *   Plume is not paid.
  * - Managed route: Claude through the Plume service, which needs the Worker's background lane to be on.
- * - Anything else is skipped with a sentence: no provider, a site with its own keys and none for this
+ * - Anything else is skipped with a code: no provider, a site with its own keys and none for this
  *   provider (the Worker refuses it), or the lane is off.
  *
  * Builds the provider the way a real request does, which can ask the WordPress AI Client whether it can
@@ -38,6 +38,20 @@ use Plume\Tiers\TierManager;
  * @since 2.5.0
  */
 class BackgroundRoute {
+
+	/**
+	 * Skip code: the site has no provider background work can use.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const NO_PROVIDER = 'background_no_provider';
+
+	/**
+	 * Skip code: the site would use Plume's included service, which cannot be used for background work now.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SERVICE_UNAVAILABLE = 'background_service_unavailable';
 
 	/**
 	 * Inject the collaborators. Built when first needed, so constructing the route costs nothing.
@@ -55,7 +69,7 @@ class BackgroundRoute {
 	 * Decide where text would go.
 	 *
 	 * @since 2.5.0
-	 * @return array{provider: ?ProviderInterface, managed: bool, skip: string} The provider and the route, or the sentence for a site that cannot do background text.
+	 * @return array{provider: ?ProviderInterface, managed: bool, skip: string} The provider and the route, or the code for a site that cannot do background text.
 	 */
 	public function resolve(): array {
 		$settings      = $this->settings ??= new ProviderSettings();
@@ -64,7 +78,7 @@ class BackgroundRoute {
 		try {
 			$provider = $this->factory->make_default();
 		} catch ( ProviderException ) {
-			return $this->skip( self::no_provider_message() );
+			return $this->skip( self::NO_PROVIDER );
 		}
 
 		$slug = $provider->get_slug();
@@ -72,7 +86,7 @@ class BackgroundRoute {
 		if ( $this->factory->is_managed_route( $slug, $tier ) ) {
 			// The lane serves Claude only, and only when the Worker has said it is on. Nothing is sent otherwise.
 			if ( 'claude' !== $slug || ! ManagedCatalogue::background( $tier ) ) {
-				return $this->skip( self::lane_unavailable_message() );
+				return $this->skip( self::SERVICE_UNAVAILABLE );
 			}
 			return [
 				'provider' => $provider,
@@ -89,7 +103,7 @@ class BackgroundRoute {
 			];
 		}
 
-		return $this->skip( self::no_provider_message() );
+		return $this->skip( self::NO_PROVIDER );
 	}
 
 	/**
@@ -137,30 +151,10 @@ class BackgroundRoute {
 	}
 
 	/**
-	 * The sentence for a site that has no provider background work can use.
-	 *
-	 * @since 2.5.0
-	 * @return string
-	 */
-	public static function no_provider_message(): string {
-		return \__( 'Background work needs an AI key of your own for the provider this site uses, Ollama, or a provider connected in WordPress.', 'plume' );
-	}
-
-	/**
-	 * The sentence for a site that would use Plume's included service, when that cannot be used for background work.
-	 *
-	 * @since 2.5.0
-	 * @return string
-	 */
-	public static function lane_unavailable_message(): string {
-		return \__( 'Plume\'s included service is not available for background work on this site right now. You can also add an AI key of your own or connect a provider in WordPress.', 'plume' );
-	}
-
-	/**
 	 * A route that cannot be used.
 	 *
 	 * @since 2.5.0
-	 * @param string $reason The sentence for the person.
+	 * @param string $reason Why, as a code.
 	 * @return array{provider: null, managed: false, skip: string}
 	 */
 	private function skip( string $reason ): array {

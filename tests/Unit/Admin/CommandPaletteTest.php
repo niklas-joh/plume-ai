@@ -155,7 +155,6 @@ class CommandPaletteTest extends TestCase {
 
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume', $urls['chat'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-generator', $urls['generator'] );
-		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-calendar', $urls['calendar'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $urls['settings'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-seo', $urls['seo'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-seo&filter=missing', $urls['seoMissing'] );
@@ -176,23 +175,6 @@ class CommandPaletteTest extends TestCase {
 		self::assertSame( '', $data['urls']['generator'] );
 		self::assertFalse( $data['editorSidebar'] );
 		self::assertNotSame( '', $data['urls']['seoMissing'] );
-	}
-
-	public function test_data_offers_the_calendar_without_any_module(): void {
-		$this->stub_modules(
-			[
-				'chat'      => false,
-				'generator' => false,
-			]
-		);
-
-		self::assertNotSame( '', CommandPalette::data()['urls']['calendar'] );
-	}
-
-	public function test_data_empties_the_calendar_without_edit_posts(): void {
-		$this->stub_caps( [] );
-
-		self::assertSame( '', CommandPalette::data()['urls']['calendar'] );
 	}
 
 	public function test_data_empties_settings_without_manage_options(): void {

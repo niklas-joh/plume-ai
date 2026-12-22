@@ -2,12 +2,12 @@
 /**
  * Unit tests for the route a background text request takes.
  *
- * @package Plume\Tests\Unit\Runs
+ * @package Plume\Tests\Unit\Background
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Tests\Unit\Background;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
@@ -19,7 +19,7 @@ use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
 use Plume\Providers\WordPressAiProvider;
-use Plume\Runs\BackgroundRoute;
+use Plume\Background\BackgroundRoute;
 use Plume\Settings\ProviderSettings;
 
 /**
@@ -149,14 +149,14 @@ class BackgroundRouteTest extends TestCase {
 		$this->assertSame( '', $route['skip'] );
 	}
 
-	public function test_a_site_with_no_key_is_skipped_with_a_plain_sentence_when_the_lane_is_off(): void {
+	public function test_a_site_with_no_key_is_skipped_when_the_lane_is_off(): void {
 		$this->lane( false );
 		$skill = new BackgroundRoute( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
 
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( BackgroundRoute::lane_unavailable_message(), $route['skip'] );
+		$this->assertSame( BackgroundRoute::SERVICE_UNAVAILABLE, $route['skip'] );
 	}
 
 	public function test_an_old_worker_or_an_unreachable_one_means_no_lane(): void {
@@ -173,7 +173,7 @@ class BackgroundRouteTest extends TestCase {
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( BackgroundRoute::lane_unavailable_message(), $route['skip'] );
+		$this->assertSame( BackgroundRoute::SERVICE_UNAVAILABLE, $route['skip'] );
 	}
 
 	public function test_a_bring_your_own_key_site_with_no_key_is_told_to_add_one_and_never_reaches_plume(): void {
@@ -184,7 +184,7 @@ class BackgroundRouteTest extends TestCase {
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( BackgroundRoute::no_provider_message(), $route['skip'] );
+		$this->assertSame( BackgroundRoute::NO_PROVIDER, $route['skip'] );
 	}
 
 	public function test_a_missing_key_error_is_the_same_skip(): void {
@@ -193,17 +193,7 @@ class BackgroundRouteTest extends TestCase {
 		$route = $skill->resolve();
 
 		$this->assertNull( $route['provider'] );
-		$this->assertSame( BackgroundRoute::no_provider_message(), $route['skip'] );
-	}
-
-	public function test_the_sentences_make_no_promise_about_credits_and_use_no_dashes_or_figures(): void {
-		foreach ( [ BackgroundRoute::no_provider_message(), BackgroundRoute::lane_unavailable_message() ] as $message ) {
-			$this->assertStringNotContainsString( "\u{2014}", $message );
-			$this->assertStringNotContainsString( "\u{2013}", $message );
-			$this->assertStringNotContainsString( 'briefing', strtolower( $message ) );
-			$this->assertSame( 0, preg_match( '/\d/', $message ) );
-		}
-		$this->assertStringContainsString( 'AI key of your own', BackgroundRoute::no_provider_message() );
+		$this->assertSame( BackgroundRoute::NO_PROVIDER, $route['skip'] );
 	}
 
 	/**

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\ModuleRegistry;
+use Plume\Extension\Hooks;
 
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
@@ -30,7 +31,12 @@ class AdminMenu {
 	/**
 	 * Screens that keep their address and are not listed in the menu.
 	 */
-	private const HIDDEN = [ 'plume-generator', 'plume-calendar', 'plume-activity' ];
+	private const HIDDEN = [ 'plume-generator' ];
+
+	/**
+	 * Most links an add-on may put on the chat home.
+	 */
+	private const MAX_HOME_LINKS = 4;
 
 	/**
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
@@ -42,12 +48,6 @@ class AdminMenu {
 	 */
 	public static function register(): void {
 		$modules = new ModuleRegistry();
-		$waiting = 0;
-		$listed  = \Plume\Runs\Inbox::listed();
-		if ( $listed ) {
-			$uid     = get_current_user_id();
-			$waiting = user_can( $uid, 'edit_posts' ) ? \Plume\Runs\Inbox::waiting_count( $uid ) : 0;
-		}
 
 		add_menu_page(
 			__( 'Plume AI — Write and Design', 'plume' ),
@@ -61,7 +61,7 @@ class AdminMenu {
 
 		// First submenu entry must share parent slug — WordPress uses it to rename
 		// the parent item in the submenu list. Label it "Chat".
-		add_submenu_page( 'plume', __( 'Chat', 'plume' ), $waiting > 0 ? self::chat_menu_title( $waiting ) : __( 'Chat', 'plume' ), 'edit_posts', 'plume', [ ChatPage::class, 'render' ] );
+		add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume', [ ChatPage::class, 'render' ] );
 
 		// A disabled module loads no assets or REST routes, so its screen is not listed.
 		if ( $modules->is_enabled( 'seo' ) ) {
@@ -78,11 +78,6 @@ class AdminMenu {
 
 		// Hidden from the menu, still reachable from the home and the command palette.
 		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
-		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
-		// Where background runs are seen and proposals wait for a decision. Registered once something can produce them.
-		if ( $listed ) {
-			add_submenu_page( 'plume', __( 'Activity', 'plume' ), __( 'Activity', 'plume' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
-		}
 
 		// Old addresses. Their `load-` hook redirects before anything is printed; the
 		// hook name is the one WordPress returns, because it holds the translated menu title.
@@ -161,32 +156,6 @@ class AdminMenu {
 	}
 
 	/**
-	 * The Chat entry's label in the menu when changes are waiting for the person, with their count.
-	 *
-	 * WordPress prints a menu title without escaping it, so every piece is escaped here. The count uses
-	 * the `update-plugins` classes core already styles. The page title, which is the browser tab, stays plain.
-	 *
-	 * @since 2.5.0
-	 * @param int $waiting Changes waiting for the current person to decide.
-	 * @return string HTML for the menu.
-	 */
-	private static function chat_menu_title( int $waiting ): string {
-		$shown = number_format_i18n( $waiting );
-		return esc_html__( 'Chat', 'plume' ) . sprintf(
-			' <span class="update-plugins count-%1$d"><span class="plugin-count" aria-hidden="true">%2$s</span><span class="screen-reader-text">%3$s</span></span>',
-			$waiting,
-			esc_html( $shown ),
-			esc_html(
-				sprintf(
-					/* translators: %s: number of changes waiting, already formatted for the locale. */
-					_n( '%s change waiting for your review', '%s changes waiting for your review', $waiting, 'plume' ),
-					$shown
-				)
-			)
-		);
-	}
-
-	/**
 	 * URL of the Plume settings screen for the current user.
 	 *
 	 * The settings page needs `manage_options`, while most Plume screens need only
@@ -204,25 +173,78 @@ class AdminMenu {
 	}
 
 	/**
-	 * Admin URLs of the screens the chat home links to, and how many changes wait.
+	 * What the chat home links to: Plume's own screens, and the links and notice add-ons offer.
 	 *
 	 * Uses esc_url_raw() for the same reason as flow_urls(). A screen the current
 	 * user cannot open, or whose module is off, maps to an empty string.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{generator: string, calendar: string, activity: string, usage: string, waiting: int}
+	 * @return array{generator: string, usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}
 	 */
 	public static function home_links(): array {
-		$can_edit = current_user_can( 'edit_posts' );
-		$activity = $can_edit && \Plume\Runs\Inbox::listed();
-		$url      = static fn( bool $open, string $slug ): string => $open ? esc_url_raw( admin_url( 'admin.php?page=' . $slug ) ) : '';
+		$url = static fn( bool $open, string $slug ): string => $open ? esc_url_raw( admin_url( 'admin.php?page=' . $slug ) ) : '';
+
+		/**
+		 * Links and one notice an add-on puts on the chat home. See Hooks::HOME_LINKS.
+		 *
+		 * @since NEXT_VERSION
+		 * @param array{links: array<int,mixed>, notice: mixed} $added Nothing, to start with.
+		 */
+		$added = apply_filters(
+			Hooks::HOME_LINKS, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_home_links'.
+			[
+				'links'  => [],
+				'notice' => null,
+			]
+		);
+		$added = is_array( $added ) ? $added : [];
+
+		$extra = [];
+		foreach ( is_array( $added['links'] ?? null ) ? $added['links'] : [] as $link ) {
+			$clean = self::home_link( $link, 'label' );
+			if ( null !== $clean && count( $extra ) < self::MAX_HOME_LINKS ) {
+				$extra[] = $clean;
+			}
+		}
 
 		return [
-			'generator' => $url( $can_edit && ( new ModuleRegistry() )->is_enabled( 'generator' ), 'plume-generator' ),
-			'calendar'  => $url( $can_edit, 'plume-calendar' ),
-			'activity'  => $url( $activity, 'plume-activity' ),
+			'generator' => $url( current_user_can( 'edit_posts' ) && ( new ModuleRegistry() )->is_enabled( 'generator' ), 'plume-generator' ),
 			'usage'     => $url( current_user_can( 'manage_options' ), 'plume-usage' ),
-			'waiting'   => $activity ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0,
+			'extra'     => $extra,
+			'notice'    => self::home_link( $added['notice'] ?? null, 'text' ),
+		];
+	}
+
+	/**
+	 * One link an add-on offered, checked: plain text, and an address inside this site's admin.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed  $link What the filter returned.
+	 * @param string $key  The key of the text: `label` or `text`.
+	 * @return array<string,string>|null The text under `$key` and the `url`, or null when either is unusable.
+	 */
+	private static function home_link( mixed $link, string $key ): ?array {
+		if ( ! is_array( $link ) || ! is_string( $link[ $key ] ?? null ) || ! is_string( $link['url'] ?? null ) ) {
+			return null;
+		}
+		$text  = sanitize_text_field( $link[ $key ] );
+		$admin = wp_parse_url( admin_url() );
+		$url   = wp_parse_url( $link['url'] );
+		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( $link['url'], '..' ) ) {
+			return null;
+		}
+		foreach ( [ 'scheme', 'host', 'port' ] as $part ) {
+			if ( ( $url[ $part ] ?? '' ) !== ( $admin[ $part ] ?? '' ) ) {
+				return null;
+			}
+		}
+		if ( ! str_starts_with( $url['path'] ?? '', $admin['path'] ?? '/' ) ) {
+			return null;
+		}
+
+		return [
+			$key  => $text,
+			'url' => esc_url_raw( $link['url'] ),
 		];
 	}
 

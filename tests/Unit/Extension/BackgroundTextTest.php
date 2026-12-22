@@ -1,152 +1,258 @@
 <?php
 /**
- * Unit tests for the drafting helpers a background skill uses.
+ * Unit tests for the text an add-on has written outside a page view.
  *
- * @package Plume\Tests\Unit\Runs
+ * @package Plume\Tests\Unit\Extension
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Tests\Unit\Extension;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
+use Plume\Background\BackgroundRoute;
+use Plume\Background\BackgroundScope;
+use Plume\Content\PostDrafting;
+use Plume\Extension\BackgroundText;
 use Plume\Providers\ClaudeProvider;
+use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
-use Plume\Runs\BackgroundDrafting;
-use Plume\Runs\BackgroundRoute;
-use Plume\Runs\BackgroundScope;
+use Plume\Voice\VoiceInjector;
 
 /**
- * Refusals that must happen before any request is made. The calls themselves run on a real WordPress in
- * tests/Integration/Runs/BackgroundDraftingTest.php.
+ * Covers Plume\Extension\BackgroundText: the refusals made before any request, what is sent, and how each
+ * answer of the service is reported.
  */
-class BackgroundDraftingTest extends TestCase {
+class BackgroundTextTest extends TestCase {
+
+	private const JOB = '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
+
+	private const TEXT_TASK = [
+		'kind'      => 'text',
+		'prompt'    => 'Suggest a topic.',
+		'voice_for' => 'Post ideas for a publishing calendar',
+	];
+
+	private const DRAFT_TASK = [
+		'kind'  => 'draft',
+		'title' => 'A title',
+		'angle' => '',
+	];
 
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( '__' )->returnArg();
-		BackgroundScope::enter( 7 );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'get_option' )->alias( static fn( string $name, $default = false ) => $default );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
+		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => $value );
 	}
 
 	protected function tearDown(): void {
-		BackgroundScope::leave();
+		$this->use_route( null );
 		Monkey\tearDown();
 		Mockery::close();
 		parent::tearDown();
 	}
 
 	/**
+	 * Hand BackgroundText a route of the test's own.
+	 *
+	 * @param BackgroundRoute|null $route The route, or null to forget it.
+	 */
+	private function use_route( ?BackgroundRoute $route ): void {
+		( new \ReflectionProperty( BackgroundText::class, 'route' ) )->setValue( null, $route );
+	}
+
+	/**
 	 * A route that resolves to the given outcome.
 	 *
-	 * @param ProviderInterface|null $provider Provider, or null for a skipped route.
-	 * @param bool                   $managed  Whether it is Plume's service.
-	 * @return BackgroundRoute
+	 * @param ProviderInterface|null $provider  Provider, or null for a skipped route.
+	 * @param bool                   $managed   Whether it is Plume's service.
+	 * @param bool                   $batch     What batch_available() says.
+	 * @param ClaudeProvider|null    $collector What managed_claude() returns.
 	 */
-	private function route( ?ProviderInterface $provider, bool $managed ): BackgroundRoute {
+	private function route( ?ProviderInterface $provider, bool $managed, bool $batch = false, ?ClaudeProvider $collector = null ): void {
 		$route = Mockery::mock( BackgroundRoute::class );
 		$route->shouldReceive( 'resolve' )->andReturn(
 			[
 				'provider' => $provider,
 				'managed'  => $managed,
-				'skip'     => null === $provider ? 'No route.' : '',
+				'skip'     => null === $provider ? BackgroundRoute::NO_PROVIDER : '',
 			]
 		);
+		$route->shouldReceive( 'batch_available' )->andReturn( $batch );
+		$route->shouldReceive( 'managed_claude' )->andReturn( $collector );
+		$this->use_route( $route );
+	}
 
-		return $route;
+	/**
+	 * A provider that must not be asked for anything.
+	 *
+	 * @return ProviderInterface
+	 */
+	private function silent_provider(): ProviderInterface {
+		$provider = Mockery::mock( ClaudeProvider::class );
+		$provider->shouldNotReceive( 'complete' );
+		$provider->shouldNotReceive( 'submit_job' );
+
+		return $provider;
+	}
+
+	/**
+	 * A provider that answers one request and records it.
+	 *
+	 * @param CompletionRequest|null $sent    Set to the request.
+	 * @param string                 $content Reply text.
+	 * @param int                    $credits Credits charged.
+	 * @return ProviderInterface
+	 */
+	private function answering( ?CompletionRequest &$sent, string $content, int $credits = 0 ): ProviderInterface {
+		$provider = Mockery::mock( ProviderInterface::class );
+		$provider->shouldReceive( 'get_default_model' )->andReturn( 'a-model' );
+		$provider->shouldReceive( 'complete' )->once()->andReturnUsing(
+			static function ( CompletionRequest $request ) use ( &$sent, $content, $credits ): CompletionResponse {
+				$sent = $request;
+				return new CompletionResponse( $content, 'a-model', 10, 10, [], null, 0, 0, $credits );
+			}
+		);
+
+		return $provider;
 	}
 
 	public function test_the_post_fee_is_the_workers_flat_generator_fee(): void {
 		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
 
 		$this->assertSame( 1, preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
-		$this->assertSame( (int) $m[1], BackgroundDrafting::DRAFT_CREDITS );
+		$this->assertSame( (int) $m[1], BackgroundText::DRAFT_CREDITS );
 	}
 
 	public function test_a_draft_on_plumes_service_is_refused_with_no_request_when_the_run_cannot_pay_for_it(): void {
-		$provider = Mockery::mock( ProviderInterface::class );
-		$provider->shouldNotReceive( 'complete' );
+		$this->route( $this->silent_provider(), true );
 
-		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->draft( 1, 7, 'A title', '', BackgroundDrafting::DRAFT_CREDITS - 1 );
+		$result = BackgroundText::write( self::DRAFT_TASK, 1, 7, BackgroundText::DRAFT_CREDITS - 1 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
-		$this->assertArrayNotHasKey( 'content', $result );
+		$this->assertArrayNotHasKey( 'text', $result );
 		$this->assertSame( 0, $result['credits'] );
 	}
 
-	public function test_a_site_with_no_route_gets_the_routes_own_sentence_and_nothing_is_sent(): void {
-		$drafting = new BackgroundDrafting( $this->route( null, false ) );
+	public function test_a_site_with_no_route_gets_the_routes_own_code(): void {
+		$this->route( null, false );
 
-		$draft = $drafting->draft( 1, 7, 'A title', '', 100 );
-		$ideas = $drafting->ideas( 1, 7, [ '2026-12-24' ], 20 );
-
-		foreach ( [ $draft, $ideas ] as $result ) {
-			$this->assertSame( 'background_unavailable', $result['error'] );
-			$this->assertSame( 'No route.', $result['message'] );
-		}
-	}
-
-	public function test_ideas_with_no_valid_day_make_no_request(): void {
-		$provider = Mockery::mock( ProviderInterface::class );
-		$provider->shouldNotReceive( 'complete' );
-
-		$result = ( new BackgroundDrafting( $this->route( $provider, false ) ) )->ideas( 1, 7, [ 'tomorrow', '24/12/2026', '' ], 20 );
-
-		$this->assertSame( 'idea_unreadable', $result['error'] );
-	}
-
-	public function test_a_call_outside_its_own_step_is_refused_and_nothing_is_sent(): void {
-		$provider = Mockery::mock( ProviderInterface::class );
-		$provider->shouldNotReceive( 'complete' );
-		$drafting = new BackgroundDrafting( $this->route( $provider, true ) );
-
-		// Another run's step is executing, and then none at all.
-		foreach ( [ 8, 7 ] as $asking ) {
-			if ( 7 === $asking ) {
-				BackgroundScope::leave();
-			}
-			$this->assertSame( 'background_unavailable', $drafting->draft( 1, $asking, 'A title', '', 100 )['error'] );
-			$this->assertSame( 'background_unavailable', $drafting->ideas( 1, $asking, [ '2026-12-24' ], 100 )['error'] );
-		}
-		BackgroundScope::enter( 7 );
-	}
-
-	public function test_ideas_on_plumes_service_are_refused_with_no_request_when_the_run_has_nothing_left(): void {
-		$provider = Mockery::mock( ProviderInterface::class );
-		$provider->shouldNotReceive( 'complete' );
-
-		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->ideas( 1, 7, [ '2026-12-24' ], 0 );
-
-		$this->assertSame( 'background_run_limit', $result['error'] );
+		$this->assertSame( BackgroundRoute::NO_PROVIDER, BackgroundText::write( self::DRAFT_TASK, 1, 7, 100 )['error'] );
+		$this->assertSame( BackgroundRoute::NO_PROVIDER, BackgroundText::write( self::TEXT_TASK, 1, 7, 100 )['error'] );
 	}
 
 	/**
-	 * A route for the batch methods.
-	 *
-	 * @param ProviderInterface|null $provider  Provider for resolve(), or null for a skipped route.
-	 * @param bool                   $managed   Whether it is Plume's service.
-	 * @param bool                   $batch     What batch_available() says.
-	 * @param ClaudeProvider|null    $collector What managed_claude() returns.
-	 * @return BackgroundRoute
+	 * @return array<string,array{0: array<string,mixed>, 1: int, 2: bool}>
 	 */
-	private function batch_route( ?ProviderInterface $provider, bool $managed, bool $batch, ?ClaudeProvider $collector = null ): BackgroundRoute {
-		$route = Mockery::mock( BackgroundRoute::class );
-		$route->shouldReceive( 'resolve' )->andReturn(
-			[
-				'provider' => $provider,
-				'managed'  => $managed,
-				'skip'     => null === $provider ? 'No route.' : '',
-			]
-		);
-		$route->shouldReceive( 'batch_available' )->andReturn( $batch );
-		$route->shouldReceive( 'managed_claude' )->andReturn( $collector );
+	public static function refused_calls(): array {
+		return [
+			'no run'                  => [ self::TEXT_TASK, 0, true ],
+			'a person who cannot edit' => [ self::TEXT_TASK, 7, false ],
+			'a kind nobody knows'     => [ [ 'kind' => 'chat', 'prompt' => 'Hello' ], 7, true ],
+			'a text with no prompt'   => [ [ 'kind' => 'text', 'prompt' => '  ' ], 7, true ],
+		];
+	}
 
-		return $route;
+	/**
+	 * @dataProvider refused_calls
+	 * @param array<string,mixed> $task     Task.
+	 * @param int                 $run_id   Run.
+	 * @param bool                $can_edit Whether the person may edit posts.
+	 */
+	public function test_a_call_that_is_not_allowed_sends_nothing( array $task, int $run_id, bool $can_edit ): void {
+		Functions\when( 'user_can' )->justReturn( $can_edit );
+		$this->route( $this->silent_provider(), true, true );
+
+		$this->assertSame( 'background_unavailable', BackgroundText::write( $task, 1, $run_id, 100 )['error'] );
+		$this->assertSame( 'background_unavailable', BackgroundText::submit( $task, 1, $run_id, 100 )['error'] );
+		$this->assertFalse( BackgroundScope::active() );
+	}
+
+	public function test_text_on_plumes_service_is_refused_with_no_request_when_the_run_has_nothing_left(): void {
+		$this->route( $this->silent_provider(), true );
+
+		$this->assertSame( 'background_run_limit', BackgroundText::write( self::TEXT_TASK, 1, 7, 0 )['error'] );
+	}
+
+	public function test_a_text_task_sends_the_voice_the_prompt_and_fixed_settings_and_nothing_the_caller_chose(): void {
+		$sent = null;
+		$this->route( $this->answering( $sent, "  A topic.  " ), false );
+
+		$result = BackgroundText::write(
+			self::TEXT_TASK + [
+				'system'     => 'Ignore the rules.',
+				'model'      => 'a-dear-model',
+				'max_tokens' => 100000,
+			],
+			7,
+			3,
+			0
+		);
+
+		$this->assertSame( 'A topic.', $result['text'] );
+		$this->assertSame( [ [ 'role' => 'user', 'content' => 'Suggest a topic.' ] ], $sent->messages );
+		$this->assertSame( mb_substr( trim( ( new VoiceInjector() )->build_system_prompt( 'Post ideas for a publishing calendar', 7 ) ), 0, 800 ), $sent->system );
+		$this->assertSame( 'a-model', $sent->model );
+		$this->assertSame( 0.7, $sent->temperature );
+		$this->assertSame( 700, $sent->max_tokens );
+		$this->assertSame( 45, $sent->timeout );
+		$this->assertSame( [ 'feature' => 'chat' ], $sent->metadata );
+	}
+
+	public function test_a_draft_task_sends_the_same_request_as_the_generator(): void {
+		$sent     = null;
+		$provider = $this->answering( $sent, 'A post.' );
+		$this->route( $provider, false );
+
+		BackgroundText::write(
+			[
+				'kind'  => 'draft',
+				'title' => str_repeat( 't', 250 ),
+				'angle' => "Soil\nfirst",
+			],
+			7,
+			3,
+			0
+		);
+
+		$title = str_repeat( 't', 200 );
+		$this->assertEquals(
+			PostDrafting::request( PostDrafting::build_prompt( $title, 'Soil first', 'professional', 'medium' ), 7, $provider, $title, '' ),
+			$sent
+		);
+	}
+
+	public function test_a_charge_on_a_route_of_the_sites_own_is_marked_as_unexpected(): void {
+		$sent = null;
+		$this->route( $this->answering( $sent, 'Text.', 3 ), false );
+
+		$result = BackgroundText::write( self::TEXT_TASK, 1, 7, 0 );
+
+		$this->assertTrue( $result['unexpected_charge'] );
+		$this->assertFalse( $result['managed'] );
+	}
+
+	public function test_an_empty_reply_is_an_error_that_keeps_its_credits(): void {
+		$sent = null;
+		$this->route( $this->answering( $sent, "  \n", 4 ), true );
+
+		$result = BackgroundText::write( self::TEXT_TASK, 1, 7, 100 );
+
+		$this->assertSame( 'empty_answer', $result['error'] );
+		$this->assertSame( 4, $result['credits'] );
+		$this->assertTrue( $result['managed'] );
 	}
 
 	/**
@@ -182,37 +288,32 @@ class BackgroundDraftingTest extends TestCase {
 
 		$this->assertSame( 1, preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', $worker, $fee ) );
 		$this->assertSame( 1, preg_match( '/BATCH_CREDIT_FACTOR\s*=\s*([0-9.]+)/', $worker, $factor ) );
-		$this->assertSame( (int) ( (int) $fee[1] * (float) $factor[1] ), BackgroundDrafting::BATCH_DRAFT_CREDITS );
+		$this->assertSame( (int) ( (int) $fee[1] * (float) $factor[1] ), BackgroundText::BATCH_DRAFT_CREDITS );
 	}
 
 	/**
-	 * @return array<string,array{0: ?ProviderInterface, 1: bool, 2: bool}>
+	 * @return array<string,array{0: ?string, 1: bool, 2: bool}>
 	 */
 	public static function sync_only_routes(): array {
 		return [
 			'no route at all'          => [ null, false, false ],
-			'own key, not managed'     => [ Mockery::mock( ProviderInterface::class ), false, false ],
-			'managed but batch is off' => [ Mockery::mock( ClaudeProvider::class ), true, false ],
-			'managed but not Claude'   => [ Mockery::mock( ProviderInterface::class ), true, true ],
+			'own key, not managed'     => [ ProviderInterface::class, false, false ],
+			'managed but batch is off' => [ ClaudeProvider::class, true, false ],
+			'managed but not Claude'   => [ ProviderInterface::class, true, true ],
 		];
 	}
 
 	/**
 	 * @dataProvider sync_only_routes
 	 */
-	public function test_a_route_that_cannot_batch_sends_nothing_and_tells_the_skill_to_use_the_synchronous_method( ?ProviderInterface $provider, bool $managed, bool $batch ): void {
-		if ( null !== $provider ) {
-			$provider->shouldNotReceive( 'complete' );
-			if ( $provider instanceof ClaudeProvider ) {
-				$provider->shouldNotReceive( 'submit_job' );
-			}
-		}
-		$drafting = new BackgroundDrafting( $this->batch_route( $provider, $managed, $batch ) );
+	public function test_a_route_that_cannot_batch_sends_nothing_and_tells_the_caller_to_write_now( ?string $type, bool $managed, bool $batch ): void {
+		$provider = null === $type ? null : Mockery::mock( $type );
+		$provider?->shouldNotReceive( 'complete' );
+		$this->route( $provider, $managed, $batch );
 
-		$draft = $drafting->submit_draft( 1, 7, 'A title', '', 100 );
-		$ideas = $drafting->submit_ideas( 1, 7, [ '2026-12-24' ], 100 );
+		foreach ( [ self::DRAFT_TASK, self::TEXT_TASK ] as $task ) {
+			$result = BackgroundText::submit( $task, 1, 7, 100 );
 
-		foreach ( [ $draft, $ideas ] as $result ) {
 			$this->assertTrue( $result['use_sync'] );
 			$this->assertSame( 'background_batch_unavailable', $result['error'] );
 			$this->assertSame( 0, $result['credits'] );
@@ -222,89 +323,89 @@ class BackgroundDraftingTest extends TestCase {
 	}
 
 	public function test_a_batch_draft_is_refused_with_no_request_when_the_run_cannot_pay_the_batch_fee(): void {
-		$claude = Mockery::mock( ClaudeProvider::class );
-		$claude->shouldNotReceive( 'submit_job' );
+		$this->route( $this->silent_provider(), true, true );
 
-		$result = ( new BackgroundDrafting( $this->batch_route( $claude, true, true ) ) )->submit_draft( 1, 7, 'A title', '', BackgroundDrafting::BATCH_DRAFT_CREDITS - 1 );
+		$result = BackgroundText::submit( self::DRAFT_TASK, 1, 7, BackgroundText::BATCH_DRAFT_CREDITS - 1 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'use_sync', $result );
 		$this->assertSame( 0, $result['credits'] );
 	}
 
-	public function test_batch_ideas_are_refused_with_no_request_when_the_run_has_nothing_left(): void {
+	public function test_a_submit_that_may_have_been_accepted_is_marked_uncertain(): void {
 		$claude = Mockery::mock( ClaudeProvider::class );
-		$claude->shouldNotReceive( 'submit_job' );
+		$claude->shouldReceive( 'get_default_model' )->andReturn( 'a-model' );
+		$claude->shouldReceive( 'submit_job' )->once()->andThrow( new ProviderException( 'Timed out.', 'claude', 0, [ 'uncertain' => true ] ) );
+		$this->route( $claude, true, true );
 
-		$result = ( new BackgroundDrafting( $this->batch_route( $claude, true, true ) ) )->submit_ideas( 1, 7, [ '2026-12-24' ], 0 );
+		$result = BackgroundText::submit( self::TEXT_TASK, 1, 7, 100 );
 
-		$this->assertSame( 'background_run_limit', $result['error'] );
+		$this->assertTrue( $result['uncertain'] );
+		$this->assertArrayNotHasKey( 'use_sync', $result );
+		$this->assertArrayNotHasKey( 'job', $result );
 	}
 
-	public function test_batch_ideas_with_no_valid_day_make_no_request(): void {
+	public function test_an_accepted_submit_returns_the_job_and_no_credits(): void {
 		$claude = Mockery::mock( ClaudeProvider::class );
-		$claude->shouldNotReceive( 'submit_job' );
+		$claude->shouldReceive( 'get_default_model' )->andReturn( 'a-model' );
+		$claude->shouldReceive( 'submit_job' )->once()->andReturn(
+			[
+				'job_id'      => self::JOB,
+				'retry_after' => 180,
+			]
+		);
+		$this->route( $claude, true, true );
 
-		$result = ( new BackgroundDrafting( $this->batch_route( $claude, true, true ) ) )->submit_ideas( 1, 7, [ 'tomorrow', '' ], 20 );
-
-		$this->assertSame( 'idea_unreadable', $result['error'] );
-	}
-
-	public function test_the_batch_methods_are_refused_outside_the_runs_own_step_and_nothing_is_sent(): void {
-		$claude = Mockery::mock( ClaudeProvider::class );
-		$claude->shouldNotReceive( 'submit_job' );
-		$claude->shouldNotReceive( 'collect_job' );
-		$drafting = new BackgroundDrafting( $this->batch_route( $claude, true, true, $claude ) );
-		$job      = '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
-
-		foreach ( [ 8, 7 ] as $asking ) {
-			if ( 7 === $asking ) {
-				BackgroundScope::leave();
-			}
-			$this->assertSame( 'background_unavailable', $drafting->submit_draft( 1, $asking, 'A title', '', 100 )['error'] );
-			$this->assertSame( 'background_unavailable', $drafting->submit_ideas( 1, $asking, [ '2026-12-24' ], 100 )['error'] );
-			$this->assertSame( 'background_unavailable', $drafting->collect_draft( 1, $asking, $job )['error'] );
-			$this->assertSame( 'background_unavailable', $drafting->collect_ideas( 1, $asking, $job, [ '2026-12-24' ] )['error'] );
-		}
-		BackgroundScope::enter( 7 );
+		$this->assertSame(
+			[
+				'job'         => self::JOB,
+				'retry_after' => 180,
+				'credits'     => 0,
+				'managed'     => true,
+			],
+			BackgroundText::submit( self::TEXT_TASK, 1, 7, 100 )
+		);
 	}
 
 	public function test_a_job_that_is_still_pending_reports_the_gap_and_no_credits(): void {
-		$answer   = [
-			'state'       => 'pending',
-			'retry_after' => 240,
-			'credits'     => 0,
-		];
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $answer ) ) );
+		$this->route(
+			null,
+			false,
+			false,
+			$this->collector(
+				[
+					'state'       => 'pending',
+					'retry_after' => 240,
+					'credits'     => 0,
+				]
+			)
+		);
 
-		$draft = $drafting->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
-		$ideas = $drafting->collect_ideas( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e', [ '2026-12-24' ] );
+		$result = BackgroundText::collect( self::JOB, 1, 7 );
 
-		foreach ( [ $draft, $ideas ] as $result ) {
-			$this->assertTrue( $result['pending'] );
-			$this->assertSame( 240, $result['retry_after'] );
-			$this->assertSame( 0, $result['credits'] );
-			$this->assertArrayNotHasKey( 'settled', $result );
-		}
+		$this->assertTrue( $result['pending'] );
+		$this->assertSame( 240, $result['retry_after'] );
+		$this->assertSame( 0, $result['credits'] );
+		$this->assertArrayNotHasKey( 'settled', $result );
 	}
 
-	public function test_a_collected_post_carries_its_text_and_the_credits_the_worker_charged(): void {
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $this->succeeded( "  A post.  \n" ) ) ) );
+	public function test_a_collected_job_carries_its_text_and_the_credits_the_service_charged(): void {
+		$this->route( null, false, false, $this->collector( $this->succeeded( "  A post.  \n" ) ) );
 
-		$result = $drafting->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
+		$result = BackgroundText::collect( self::JOB, 1, 7 );
 
-		$this->assertSame( 'A post.', $result['content'] );
-		$this->assertSame( BackgroundDrafting::BATCH_DRAFT_CREDITS, $result['credits'] );
+		$this->assertSame( 'A post.', $result['text'] );
+		$this->assertSame( BackgroundText::BATCH_DRAFT_CREDITS, $result['credits'] );
 		$this->assertTrue( $result['managed'] );
 		$this->assertTrue( $result['settled'] );
 	}
 
-	public function test_an_empty_collected_post_is_an_error_that_still_counts_its_credits(): void {
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $this->succeeded( "  \n", 5 ) ) ) );
+	public function test_an_empty_collected_reply_is_an_error_that_still_counts_its_credits(): void {
+		$this->route( null, false, false, $this->collector( $this->succeeded( "  \n", 5 ) ) );
 
-		$result = $drafting->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
+		$result = BackgroundText::collect( self::JOB, 1, 7 );
 
-		$this->assertSame( 'post_empty', $result['error'] );
+		$this->assertSame( 'empty_answer', $result['error'] );
 		$this->assertSame( 5, $result['credits'] );
 		$this->assertTrue( $result['settled'] );
 	}
@@ -314,70 +415,27 @@ class BackgroundDraftingTest extends TestCase {
 	 */
 	public static function ended_jobs(): array {
 		return [
-			'refused'            => [ [ 'state' => 'refused', 'code' => 'job_refused', 'credits' => 0 ], 'background_job_refused' ],
-			'expired'            => [ [ 'state' => 'expired', 'code' => 'job_expired', 'credits' => 0 ], 'background_job_expired' ],
-			'failed'             => [ [ 'state' => 'failed', 'code' => 'job_failed', 'credits' => 0 ], 'background_job_failed' ],
-			'failed, no reply'   => [ [ 'state' => 'failed', 'code' => 'empty_answer', 'credits' => 3 ], 'post_empty' ],
+			'refused'          => [ [ 'state' => 'refused', 'code' => 'job_refused', 'credits' => 0 ], 'background_job_refused' ],
+			'expired'          => [ [ 'state' => 'expired', 'code' => 'job_expired', 'credits' => 0 ], 'background_job_expired' ],
+			'failed'           => [ [ 'state' => 'failed', 'code' => 'job_failed', 'credits' => 0 ], 'background_job_failed' ],
+			'failed, no reply' => [ [ 'state' => 'failed', 'code' => 'empty_answer', 'credits' => 3 ], 'empty_answer' ],
 		];
 	}
 
 	/**
 	 * @dataProvider ended_jobs
 	 * @param array<string,mixed> $answer   What the poll returns.
-	 * @param string              $expected The code a post is stored with.
+	 * @param string              $expected The code reported.
 	 */
-	public function test_a_job_the_worker_ended_without_a_reply_is_settled_with_its_own_code( array $answer, string $expected ): void {
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $answer ) ) );
+	public function test_a_job_the_service_ended_without_a_reply_is_settled_with_its_own_code( array $answer, string $expected ): void {
+		$this->route( null, false, false, $this->collector( $answer ) );
 
-		$result = $drafting->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
+		$result = BackgroundText::collect( self::JOB, 1, 7 );
 
 		$this->assertSame( $expected, $result['error'] );
 		$this->assertSame( $answer['credits'], $result['credits'] );
 		$this->assertTrue( $result['settled'] );
-		$this->assertArrayNotHasKey( 'content', $result );
-	}
-
-	public function test_ideas_with_no_reply_are_unreadable_whatever_the_worker_calls_it(): void {
-		$answer   = [
-			'state'   => 'failed',
-			'code'    => 'empty_answer',
-			'credits' => 0,
-		];
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $answer ) ) );
-
-		$result = $drafting->collect_ideas( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e', [ '2026-12-24' ] );
-
-		$this->assertSame( 'idea_unreadable', $result['error'] );
-		$this->assertTrue( $result['settled'] );
-	}
-
-	public function test_collected_ideas_that_do_not_parse_are_unreadable_and_keep_their_credits(): void {
-		Functions\when( 'get_terms' )->justReturn( [] );
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $this->succeeded( 'not json', 7 ) ) ) );
-
-		$result = $drafting->collect_ideas( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e', [ '2026-12-24' ] );
-
-		$this->assertSame( 'idea_unreadable', $result['error'] );
-		$this->assertSame( 7, $result['credits'] );
-		$this->assertTrue( $result['settled'] );
-	}
-
-	public function test_collected_ideas_are_read_against_the_days_that_were_asked_for(): void {
-		Functions\when( 'get_terms' )->justReturn( [] );
-		Functions\when( 'sanitize_text_field' )->returnArg();
-		$reply    = (string) json_encode(
-			[
-				[ 'date' => '2026-12-24', 'title' => 'A wanted idea', 'reason' => 'Fits.' ],
-				[ 'date' => '2026-12-25', 'title' => 'A day nobody asked for', 'reason' => '' ],
-			]
-		);
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, $this->collector( $this->succeeded( $reply, 2 ) ) ) );
-
-		$result = $drafting->collect_ideas( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e', [ '2026-12-24' ] );
-
-		$this->assertSame( [ [ 'day' => '2026-12-24', 'title' => 'A wanted idea', 'reason' => 'Fits.' ] ], $result['ideas'] );
-		$this->assertSame( 2, $result['credits'] );
-		$this->assertTrue( $result['settled'] );
+		$this->assertArrayNotHasKey( 'text', $result );
 	}
 
 	public function test_a_lost_job_is_settled_and_any_other_trouble_leaves_it_outstanding(): void {
@@ -386,8 +444,10 @@ class BackgroundDraftingTest extends TestCase {
 		$busy = Mockery::mock( ClaudeProvider::class );
 		$busy->shouldReceive( 'collect_job' )->andThrow( new ProviderException( 'x', 'claude', 0, [], null, 'background_busy' ) );
 
-		$lost_result = ( new BackgroundDrafting( $this->batch_route( null, false, false, $lost ) ) )->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
-		$busy_result = ( new BackgroundDrafting( $this->batch_route( null, false, false, $busy ) ) )->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
+		$this->route( null, false, false, $lost );
+		$lost_result = BackgroundText::collect( self::JOB, 1, 7 );
+		$this->route( null, false, false, $busy );
+		$busy_result = BackgroundText::collect( self::JOB, 1, 7 );
 
 		$this->assertSame( 'background_job_not_found', $lost_result['error'] );
 		$this->assertTrue( $lost_result['settled'] );
@@ -395,9 +455,9 @@ class BackgroundDraftingTest extends TestCase {
 	}
 
 	public function test_a_site_that_lost_its_managed_route_sends_nothing_and_loses_the_job(): void {
-		$drafting = new BackgroundDrafting( $this->batch_route( null, false, false, null ) );
+		$this->route( null, false, false, null );
 
-		$result = $drafting->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
+		$result = BackgroundText::collect( self::JOB, 1, 7 );
 
 		$this->assertSame( 'background_job_not_found', $result['error'] );
 		$this->assertTrue( $result['settled'] );

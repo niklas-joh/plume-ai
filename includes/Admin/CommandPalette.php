@@ -91,7 +91,7 @@ final class CommandPalette {
 	 *
 	 * @since 2.3.0
 	 * @param bool $post_editor Whether the current screen is the block-based post editor.
-	 * @return array{urls: array{chat: string, generator: string, calendar: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
+	 * @return array{urls: array{chat: string, generator: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
 	 *         Screen URLs ('' when unavailable) and whether "Ask Plume" can open the editor sidebar.
 	 */
 	public static function data( bool $post_editor = false ): array {
@@ -106,7 +106,6 @@ final class CommandPalette {
 				'generator'  => $can_edit && $modules->is_enabled( 'generator' )
 					? esc_url_raw( admin_url( 'admin.php?page=plume-generator' ) )
 					: '',
-				'calendar'   => $can_edit ? esc_url_raw( admin_url( 'admin.php?page=plume-calendar' ) ) : '',
 				'settings'   => AdminMenu::settings_url(),
 				'seo'        => $seo,
 				// `filter` matches SEO_FILTER_PARAM in src/seo/SeoApp.jsx.

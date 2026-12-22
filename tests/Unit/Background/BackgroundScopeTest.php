@@ -2,15 +2,15 @@
 /**
  * Unit tests for the background scope.
  *
- * @package Plume\Tests\Unit\Runs
+ * @package Plume\Tests\Unit\Background
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Tests\Unit\Background;
 
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundScope;
 
 /**
  * The scope is a stack, so a nested run cannot end the outer one.

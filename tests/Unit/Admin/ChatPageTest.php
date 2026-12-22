@@ -351,11 +351,10 @@ class ChatPageTest extends TestCase {
 		$links = $this->data_for( [ 'plume_connection' => 'managed' ] )['links'];
 
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-generator', $links['generator'] );
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-calendar', $links['calendar'] );
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-usage', $links['usage'] );
-		// Nothing has produced a run yet, so there is no Activity screen.
-		$this->assertSame( '', $links['activity'] );
-		$this->assertSame( 0, $links['waiting'] );
+		// Anything more comes from an add-on.
+		$this->assertSame( [], $links['extra'] );
+		$this->assertNull( $links['notice'] );
 	}
 
 	/**

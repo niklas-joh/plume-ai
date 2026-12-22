@@ -123,7 +123,7 @@ class TierStatusPage {
 					<?php if ( 'free' === $tier && ! $pro_active ) : ?>
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Plume Pro gives your site a larger monthly allowance and Plan my week, which drafts posts for your free days and waits for your approval. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
+						<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
 						<div class="plume-upgrade-actions">
 							<?php if ( ProCheckout::is_enabled() ) : ?>
 							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button button-primary">

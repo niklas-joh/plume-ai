@@ -9,7 +9,9 @@
  *
  *   - every PR needs exactly one `risk:t0|t1|t2` label (Dependabot PRs default to t0)
  *   - sensitive paths force T2 (money, auth, data, CI, and the agent instructions
- *     and gate rules). Worker and proxy code is judged by impact, not path
+ *     and gate rules). Worker and proxy code is judged by impact, not path. A
+ *     renamed file is judged by its old and new names, and a PR whose files cannot
+ *     all be listed is T2
  *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
@@ -205,10 +207,32 @@ export const SENSITIVE = [
 	},
 	{ re: /^uninstall\.php$/, why: 'deletes user data' },
 	{
-		re: /^\.releaserc\.json$|^bin\/(build-wporg|stamp-since-tags)\.sh$/,
+		// .releaserc.json runs these inside the release job; check-wporg-zip.sh
+		// is what keeps Pro and Freemius code out of the WordPress.org zip.
+		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|check-wporg-zip|stamp-since-tags)\.sh$/,
 		why: 'release pipeline',
 	},
 ];
+
+// GitHub lists at most 3,000 files for a pull request (30 pages of 100).
+const FILE_PAGES = 30;
+
+/**
+ * Every path a PR touches. A renamed file counts under its old name too, so that
+ * moving a sensitive file somewhere else cannot lower the tier.
+ *
+ * @param {Array<{filename: string, previous_filename?: string}>} rows PR file rows from the API.
+ * @return {string[]} Unique paths.
+ */
+export function changedPaths( rows ) {
+	return [
+		...new Set(
+			rows.flatMap( ( f ) =>
+				[ f.filename, f.previous_filename ].filter( Boolean )
+			)
+		),
+	];
+}
 
 // Files the Claude review skips (mirrors its paths-ignore).
 const REVIEW_IGNORED =
@@ -362,7 +386,9 @@ export function pollable( pr, now ) {
  * @param {boolean} pr.draft
  * @param {string}  pr.author      login of the PR author
  * @param {string[]} pr.labels
- * @param {string[]} pr.files      changed paths
+ * @param {string[]} pr.files      changed paths, old names of renamed files included
+ * @param {string[]} [pr.currentFiles] changed paths under their new names only; defaults to files
+ * @param {number} [pr.unlisted]      changed files GitHub did not list
  * @param {'success'|'failure'|'missing'} pr.review  outcome of the Claude review on any PR commit
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
@@ -437,6 +463,12 @@ export function evaluate( pr ) {
 			`T2 required: ${ hits[ 0 ].f } (${ hits[ 0 ].why })`
 		);
 	}
+	if ( pr.unlisted > 0 && tier !== 't2' ) {
+		return res(
+			'failure',
+			`T2 required: ${ pr.unlisted } changed files could not be listed`
+		);
+	}
 	if ( labels.has( BLOCKED_LABEL ) ) {
 		return res( 'failure', `Held: ${ BLOCKED_LABEL }` );
 	}
@@ -475,7 +507,17 @@ export function evaluate( pr ) {
 	if ( ciWaiting.length ) {
 		return wait( `Waiting for CI: ${ ciWaiting.join( ', ' ) }`, ciWaiting );
 	}
-	const all = allChecksVerdict( pr.files, pr.checks || {} );
+	// GitHub decides from its own paths-ignore whether PR Quality Checks starts
+	// at all, and may look at new names only. Expecting it for an old name, when
+	// every new name is ignored, could wait for a workflow that never starts.
+	const current = pr.currentFiles || pr.files;
+	const ignoredNow = current.every( ( f ) =>
+		QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) )
+	);
+	const all = allChecksVerdict(
+		ignoredNow ? current : pr.files,
+		pr.checks || {}
+	);
 	if ( all ) {
 		return all.state === 'pending'
 			? wait( all.description, all.waitingOn )
@@ -515,9 +557,9 @@ async function gh(
 	return r.status === 204 ? null : r.json();
 }
 
-async function paged( path ) {
+async function paged( path, maxPages = 10 ) {
 	const out = [];
-	for ( let page = 1; page <= 10; page++ ) {
+	for ( let page = 1; page <= maxPages; page++ ) {
 		const sep = path.includes( '?' ) ? '&' : '?';
 		const batch = await gh(
 			`${ path }${ sep }per_page=100&page=${ page }`
@@ -529,6 +571,17 @@ async function paged( path ) {
 		}
 	}
 	return out;
+}
+
+/**
+ * The PR's file rows, as many as GitHub will list.
+ *
+ * @param {string} repo   owner/name
+ * @param {number} number PR number
+ * @return {Promise<Object[]>} File rows.
+ */
+export function listFiles( repo, number ) {
+	return paged( `/repos/${ repo }/pulls/${ number }/files`, FILE_PAGES );
 }
 
 async function reviewOutcome( repo, number ) {
@@ -730,9 +783,7 @@ async function main() {
 			return;
 		}
 	}
-	const files = (
-		await paged( `/repos/${ repo }/pulls/${ number }/files` )
-	).map( ( f ) => f.filename );
+	const rows = await listFiles( repo, number );
 	const { ci, checks, latestStart } = await ciStatus( repo, pr.head.sha );
 	// The wait starts at the head commit or the newest check start, whichever is
 	// later, so a push or a re-run restarts the timeout clock.
@@ -749,7 +800,10 @@ async function main() {
 			: null,
 		author: pr.user.login,
 		labels: pr.labels.map( ( l ) => l.name ),
-		files,
+		files: changedPaths( rows ),
+		currentFiles: rows.map( ( f ) => f.filename ),
+		// Counted in rows, not paths: a rename is one file with two names.
+		unlisted: Math.max( 0, pr.changed_files - rows.length ),
 		review: await reviewOutcome( repo, number ),
 		blocking: await blockingIssues( repo, number ),
 		ci,

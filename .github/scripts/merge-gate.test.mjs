@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	changedPaths,
 	evaluate,
+	listFiles,
 	pollable,
 	hasPendingReleaseNotes,
 	otherHoldingPr,
@@ -633,4 +635,82 @@ test( 'another open release summary PR holds merges, the PR itself does not', ()
 	assert.equal( otherHoldingPr( items, 1500 ).number, 1400 );
 	assert.equal( otherHoldingPr( [ items[ 0 ] ], 1400 ), undefined );
 	assert.equal( otherHoldingPr( [ items[ 2 ] ], 1500 ), undefined );
+} );
+
+test( 'a renamed file is judged by its old and new names', () => {
+	const rows = [
+		{
+			filename: 'plume-proxy/src/pricing.ts',
+			previous_filename: 'plume-proxy/src/credits.ts',
+		},
+	];
+	const v = run( { files: changedPaths( rows ) } );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /T2 required: plume-proxy\/src\/credits\.ts/ );
+} );
+
+test( 'a rename into ignored paths does not wait for PR Quality Checks', () => {
+	const checks = Object.fromEntries(
+		REQUIRED_CHECKS.map( ( c ) => [ c, 'success' ] )
+	);
+	const v = run( {
+		files: [ 'docs/notes.md', 'includes/notes.txt' ],
+		currentFiles: [ 'docs/notes.md' ],
+		checks,
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'a rename out of a checked folder still expects its checks', () => {
+	const v = run( {
+		files: [ 'tools/a.mjs', 'plume-proxy/src/a.ts' ],
+		currentFiles: [ 'tools/a.mjs' ],
+		checks: {
+			...green,
+			[ `Vitest ${ D } Proxy unit tests` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /Vitest/ );
+} );
+
+test( 'the release build and zip guard scripts are sensitive paths', () => {
+	for ( const f of [ 'bin/build-pro.sh', 'bin/check-wporg-zip.sh' ] ) {
+		assert.match(
+			run( { files: [ f ] } ).description,
+			/T2 required/,
+			f
+		);
+	}
+} );
+
+test( 'files that could not be listed require T2', () => {
+	const v = run( { unlisted: 1 } );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /T2 required: 1 changed files/ );
+	const held = run( { unlisted: 1, labels: [ 'risk:t2' ] } );
+	assert.match( held.description, /Held for the owner/ );
+} );
+
+test( 'listFiles reads past 1,000 files and keeps a late rename', async () => {
+	const all = Array.from( { length: 1500 }, ( _, i ) => ( {
+		filename: `src/file-${ i }.js`,
+	} ) );
+	all[ 1234 ].previous_filename = 'uninstall.php';
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = async ( url ) => {
+		const page = Number( new URL( url ).searchParams.get( 'page' ) );
+		return {
+			ok: true,
+			status: 200,
+			json: async () => all.slice( ( page - 1 ) * 100, page * 100 ),
+		};
+	};
+	try {
+		const rows = await listFiles( 'o/r', 1 );
+		assert.equal( rows.length, 1500 );
+		assert.ok( changedPaths( rows ).includes( 'uninstall.php' ) );
+	} finally {
+		globalThis.fetch = realFetch;
+	}
 } );

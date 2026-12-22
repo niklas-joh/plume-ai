@@ -4,6 +4,7 @@ import {
 	changedPaths,
 	evaluate,
 	listFiles,
+	listIncomplete,
 	pollable,
 	hasPendingReleaseNotes,
 	otherHoldingPr,
@@ -685,11 +686,19 @@ test( 'the release build and zip guard scripts are sensitive paths', () => {
 } );
 
 test( 'files that could not be listed require T2', () => {
-	const v = run( { unlisted: 1 } );
+	const v = run( { incomplete: true } );
 	assert.equal( v.state, 'failure' );
-	assert.match( v.description, /T2 required: 1 changed files/ );
-	const held = run( { unlisted: 1, labels: [ 'risk:t2' ] } );
+	assert.match( v.description, /T2 required: not every changed file/ );
+	const held = run( { incomplete: true, labels: [ 'risk:t2' ] } );
 	assert.match( held.description, /Held for the owner/ );
+} );
+
+test( 'a file list is incomplete unless every row is accounted for', () => {
+	assert.equal( listIncomplete( 12, 12 ), false );
+	assert.equal( listIncomplete( 12, 11 ), true );
+	assert.equal( listIncomplete( 3500, 3000 ), true );
+	assert.equal( listIncomplete( 3000, 3000 ), true );
+	assert.equal( listIncomplete( undefined, 3 ), true );
 } );
 
 test( 'listFiles reads past 1,000 files and keeps a late rename', async () => {

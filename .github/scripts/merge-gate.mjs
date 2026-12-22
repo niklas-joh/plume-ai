@@ -234,6 +234,23 @@ export function changedPaths( rows ) {
 	];
 }
 
+/**
+ * Whether the file list may be missing files. Fails closed: with no total from
+ * GitHub, or a listing as long as the longest one it gives, nothing proves that
+ * every file was read.
+ *
+ * @param {number} total  the PR's changed_files
+ * @param {number} listed file rows read (a rename is one row)
+ * @return {boolean} True when the list cannot be trusted to be complete.
+ */
+export function listIncomplete( total, listed ) {
+	return (
+		! Number.isInteger( total ) ||
+		listed < total ||
+		listed >= FILE_PAGES * 100
+	);
+}
+
 // Files the Claude review skips (mirrors its paths-ignore).
 const REVIEW_IGNORED =
 	/(^|\/)(package-lock\.json|composer\.lock|yarn\.lock)$|\.lock$/;
@@ -388,7 +405,7 @@ export function pollable( pr, now ) {
  * @param {string[]} pr.labels
  * @param {string[]} pr.files      changed paths, old names of renamed files included
  * @param {string[]} [pr.currentFiles] changed paths under their new names only; defaults to files
- * @param {number} [pr.unlisted]      changed files GitHub did not list
+ * @param {boolean} [pr.incomplete]   the changed files could not all be listed
  * @param {'success'|'failure'|'missing'} pr.review  outcome of the Claude review on any PR commit
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
@@ -463,10 +480,10 @@ export function evaluate( pr ) {
 			`T2 required: ${ hits[ 0 ].f } (${ hits[ 0 ].why })`
 		);
 	}
-	if ( pr.unlisted > 0 && tier !== 't2' ) {
+	if ( pr.incomplete && tier !== 't2' ) {
 		return res(
 			'failure',
-			`T2 required: ${ pr.unlisted } changed files could not be listed`
+			'T2 required: not every changed file could be listed'
 		);
 	}
 	if ( labels.has( BLOCKED_LABEL ) ) {
@@ -802,8 +819,7 @@ async function main() {
 		labels: pr.labels.map( ( l ) => l.name ),
 		files: changedPaths( rows ),
 		currentFiles: rows.map( ( f ) => f.filename ),
-		// Counted in rows, not paths: a rename is one file with two names.
-		unlisted: Math.max( 0, pr.changed_files - rows.length ),
+		incomplete: listIncomplete( pr.changed_files, rows.length ),
 		review: await reviewOutcome( repo, number ),
 		blocking: await blockingIssues( repo, number ),
 		ci,

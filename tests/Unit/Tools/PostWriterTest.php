@@ -482,6 +482,29 @@ class PostWriterTest extends TestCase {
 		$this->assertSame( [], $updated_meta );
 	}
 
+	public function test_update_hands_wp_update_post_slashed_data(): void {
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) =>
+			'plume_enable_write_tools' === $key ? true : $default
+		);
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		$sent = [];
+		Functions\when( 'wp_update_post' )->alias(
+			static function ( array $data ) use ( &$sent ): int {
+				$sent = $data;
+				return 5;
+			}
+		);
+
+		$this->make_writer()->update( [ 'post_id' => 5, 'title' => 'A \\ backslash' ], 1 );
+
+		// wp_update_post() unslashes what it is given, so one backslash must arrive as two.
+		$this->assertSame( 'A \\\\ backslash', $sent['post_title'] );
+	}
+
 	// -------------------------------------------------------------------------
 	// WP_Error paths
 	// -------------------------------------------------------------------------

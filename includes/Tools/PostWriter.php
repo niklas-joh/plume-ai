@@ -140,6 +140,7 @@ class PostWriter {
 	 *                     protected meta keys are rejected by default.
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
+	 * @since NEXT_VERSION Parts of the body the post already holds are stored as they are.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true] on success; ['error' => string] on failure.
@@ -176,7 +177,7 @@ class PostWriter {
 		}
 
 		if ( isset( $args['content'] ) ) {
-			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
+			$update_data['post_content'] = $this->saver->content_for_update( (string) $args['content'], (string) ( $post->post_content ?? '' ) );
 		}
 
 		if ( isset( $fields['post_status'] ) ) {
@@ -218,7 +219,8 @@ class PostWriter {
 		}
 
 		if ( count( $update_data ) > 1 ) {
-			$result = \wp_update_post( $update_data, true );
+			// wp_update_post() unslashes its input, which would eat the escapes in block settings.
+			$result = \wp_update_post( \wp_slash( $update_data ), true );
 
 			if ( \is_wp_error( $result ) ) {
 				return [ 'error' => $result->get_error_message() ];

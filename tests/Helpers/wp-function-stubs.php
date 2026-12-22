@@ -64,3 +64,18 @@ if ( ! function_exists( 'sanitize_textarea_field' ) ) {
 		return trim( (string) $str );
 	}
 }
+
+if ( ! function_exists( 'wp_slash' ) ) {
+	/**
+	 * Slash strings the way core does. PostWriter::update() passes its data through it.
+	 *
+	 * @param mixed $value Value to slash.
+	 * @return mixed
+	 */
+	function wp_slash( $value ) {
+		if ( is_array( $value ) ) {
+			return array_map( 'wp_slash', $value );
+		}
+		return is_string( $value ) ? addslashes( $value ) : $value;
+	}
+}

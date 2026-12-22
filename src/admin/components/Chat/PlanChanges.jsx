@@ -21,6 +21,20 @@ const VISIBILITY_NOTES = {
 // A status that takes something away is worth a warning; going live is what was asked.
 const WARNING_VISIBILITIES = [ 'offline', 'unscheduled' ];
 
+/** One note per reason a proposed field is left out, keyed by the reason codes of the server. */
+const SKIPPED_NOTES = {
+	/* translators: %s: comma separated names of fields. */
+	cannot_edit_field: __(
+		'These fields will not change because you are not allowed to edit them: %s.',
+		'plume'
+	),
+	/* translators: %s: comma separated names of fields. */
+	site: __(
+		'These fields will not change because this site does not allow it: %s.',
+		'plume'
+	),
+};
+
 /**
  * The stored value of a change, in words where there is no text to show.
  *
@@ -28,10 +42,6 @@ const WARNING_VISIBILITIES = [ 'offline', 'unscheduled' ];
  * @return {string} Text to show.
  */
 function currentText( change ) {
-	// Checked before null: a hidden value arrives as null too.
-	if ( change.hidden ) {
-		return __( 'Not shown', 'plume' );
-	}
 	if ( change.current === null ) {
 		return __( 'Other stored data', 'plume' );
 	}
@@ -67,7 +77,7 @@ function proposedText( change ) {
  * @param {Object} props
  * @param {string} props.heading Heading above the list of changes.
  * @param {Array}  props.changes Changes from the plan preview.
- * @param {Array}  props.skipped `{ key, label }` of the fields that will not be saved.
+ * @param {Array}  props.skipped `{ key, label, reason }` of the fields that will not be saved.
  * @param {boolean} [props.showCurrent] Whether there is a current version to compare with. A new post has none.
  * @return {ReactElement|null} Nothing when there is nothing to report.
  */
@@ -130,20 +140,25 @@ export default function PlanChanges( {
 					</dl>
 				</>
 			) }
-			{ skipped.length > 0 && (
-				<p className="plume-plan-changes__note">
-					{ sprintf(
-						/* translators: %s: comma separated names of fields. */
-						__(
-							'The assistant also proposed these fields, but they will not change because this site does not allow it: %s.',
-							'plume'
-						),
-						skipped
-							.map( ( field ) => field.label || field.key )
-							.join( ', ' )
-					) }
-				</p>
-			) }
+			{ Object.entries( SKIPPED_NOTES ).map( ( [ reason, note ] ) => {
+				const fields = skipped.filter(
+					( field ) => field.reason === reason
+				);
+				return (
+					fields.length > 0 && (
+						<p key={ reason } className="plume-plan-changes__note">
+							{ sprintf(
+								note,
+								fields
+									.map(
+										( field ) => field.label || field.key
+									)
+									.join( ', ' )
+							) }
+						</p>
+					)
+				);
+			} ) }
 		</section>
 	);
 }

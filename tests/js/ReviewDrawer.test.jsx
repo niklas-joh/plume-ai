@@ -467,7 +467,7 @@ describe( 'ReviewDrawer for a new post', () => {
 			apiFetch.mockResolvedValue( {
 				post: null,
 				changes: [],
-				skipped: [ { key: '_sku', label: 'SKU' } ],
+				skipped: [ { key: '_sku', label: 'SKU', reason: 'site' } ],
 			} );
 			await renderDrawer( metaPlan );
 
@@ -672,7 +672,6 @@ describe( 'ReviewDrawer for an update', () => {
 						current: '',
 						proposed: '',
 					} ),
-					change( { key: 'secret', current: null, hidden: true } ),
 					change( { key: 'gallery', current: null } ),
 				],
 			} )
@@ -680,16 +679,14 @@ describe( 'ReviewDrawer for an update', () => {
 		await renderDrawer();
 
 		expect( container.textContent ).toContain( 'Also changing' );
-		expect( rows() ).toHaveLength( 5 );
+		expect( rows() ).toHaveLength( 4 );
 		expect( rows()[ 0 ] ).toMatch( /Status.*Published.*Draft/ );
 		expect( rows()[ 0 ] ).toContain( 'takes the content offline' );
 		expect( rows()[ 1 ] ).toMatch( /Title.*Current.*Shop.*New.*Our shop/ );
 		expect( rows()[ 2 ] ).toMatch(
 			/SEO title \(Rank Math\).*Not set.*Empty/
 		);
-		expect( rows()[ 3 ] ).toContain( 'secret' );
-		expect( rows()[ 3 ] ).toContain( 'Not shown' );
-		expect( rows()[ 4 ] ).toContain( 'Other stored data' );
+		expect( rows()[ 3 ] ).toContain( 'Other stored data' );
 		expect(
 			container.querySelector( '.plume-plan-changes__note--warning' )
 		).not.toBeNull();
@@ -698,7 +695,7 @@ describe( 'ReviewDrawer for an update', () => {
 		expect( text.indexOf( 'Also changing' ) ).toBeLessThan(
 			text.indexOf( 'Summary of changes' )
 		);
-		expect( subtitle() ).toContain( '6 changes' );
+		expect( subtitle() ).toContain( '5 changes' );
 	} );
 
 	it.each( [
@@ -735,21 +732,46 @@ describe( 'ReviewDrawer for an update', () => {
 		expect( rows()[ 0 ] ).toContain( '<img src=x onerror=1>' );
 	} );
 
-	it( 'names the fields that will not be saved', async () => {
+	it( 'names the fields that will not be saved, under the reason for each', async () => {
 		serve(
 			previewOf( {
 				skipped: [
-					{ key: '_yoast_wpseo_title', label: 'SEO title (Yoast SEO)' },
-					{ key: '_private', label: '' },
+					{
+						key: '_yoast_wpseo_title',
+						label: 'SEO title (Yoast SEO)',
+						reason: 'cannot_edit_field',
+					},
+					{ key: '_private', label: '', reason: 'site' },
+					{ key: 'subtitle', label: '', reason: 'cannot_edit_field' },
 				],
 			} )
 		);
 		await renderDrawer();
 
-		expect( container.textContent ).toContain(
-			'will not change because this site does not allow it: SEO title (Yoast SEO), _private.'
-		);
+		const notes = Array.from(
+			container.querySelectorAll( '.plume-plan-changes__note' )
+		).map( ( note ) => note.textContent );
+		expect( notes ).toEqual( [
+			'These fields will not change because you are not allowed to edit them: SEO title (Yoast SEO), subtitle.',
+			'These fields will not change because this site does not allow it: _private.',
+		] );
 		expect( container.textContent ).not.toContain( 'Also changing' );
+	} );
+
+	it( 'hands the fields that were not saved to the chat', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				path.includes( '/preview' )
+					? previewOf()
+					: { ...applied, not_saved: 'Not saved: subtitle.' }
+			)
+		);
+		await renderDrawer();
+		await click( 'Apply update' );
+
+		expect( onApply ).toHaveBeenCalledWith(
+			expect.objectContaining( { notSaved: 'Not saved: subtitle.' } )
+		);
 	} );
 
 	it( 'counts a change that only renames the post', async () => {

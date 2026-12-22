@@ -15,6 +15,10 @@ class SeoModuleTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
+		// apply_for_post() resolves the person and checks each field they would change.
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'get_post_type' )->justReturn( 'post' );
+		Functions\when( 'is_protected_meta' )->alias( static fn( $key ) => str_starts_with( (string) $key, '_' ) );
 	}
 
 	protected function tearDown(): void {
@@ -504,6 +508,117 @@ class SeoModuleTest extends TestCase {
 
 		$this->assertSame( 1, $result['post_id'] );
 		$this->assertSame( [], $result['updated'] );
+	}
+
+	/**
+	 * Let a person edit the post and its image, but not the listed meta keys.
+	 *
+	 * @param string[] $refused Keys edit_post_meta is refused for.
+	 * @param array[]  $checks  Filled with the user, object and key of every meta check.
+	 * @param array    $written Filled with the meta keys that were written.
+	 */
+	private function stub_field_permissions( array $refused, array &$checks, array &$written ): void {
+		Functions\when( 'user_can' )->alias(
+			static function ( int $user_id, string $capability, ...$args ) use ( $refused, &$checks ): bool {
+				if ( 'edit_post_meta' !== $capability ) {
+					return true;
+				}
+				$checks[] = [ $user_id, $args[0], $args[1] ];
+				return ! in_array( $args[1], $refused, true );
+			}
+		);
+		Functions\when( 'update_post_meta' )->alias(
+			static function ( $id, $key ) use ( &$written ) {
+				$written[] = $key;
+				return true;
+			}
+		);
+	}
+
+	/**
+	 * @dataProvider seo_keys
+	 * @param string   $refused Key the person may not edit.
+	 * @param string   $skipped Field that is left out because of it.
+	 * @param string[] $written Keys that are still written.
+	 */
+	public function test_apply_for_post_writes_neither_key_of_a_field_when_one_is_refused( string $refused, string $skipped, array $written ): void {
+		$checks = [];
+		$saved  = [];
+		$this->stub_field_permissions( [ $refused ], $checks, $saved );
+
+		$result = SeoModule::apply_for_post(
+			1,
+			[
+				'meta_title'     => 'T',
+				'og_description' => 'D',
+			],
+			9
+		);
+
+		$this->assertSame( [ $skipped => 'cannot_edit_field' ], (array) $result['skipped'] );
+		$this->assertSame( $written, $saved );
+		$this->assertNotContains( $skipped, $result['updated'] );
+		$this->assertCount( 1, $result['updated'] );
+	}
+
+	public static function seo_keys(): array {
+		$title       = [ '_yoast_wpseo_title', 'rank_math_title' ];
+		$description = [ '_yoast_wpseo_metadesc', 'rank_math_description' ];
+		return [
+			'Yoast title'           => [ '_yoast_wpseo_title', 'meta_title', $description ],
+			'Rank Math title'       => [ 'rank_math_title', 'meta_title', $description ],
+			'Yoast description'     => [ '_yoast_wpseo_metadesc', 'og_description', $title ],
+			'Rank Math description' => [ 'rank_math_description', 'og_description', $title ],
+		];
+	}
+
+	public function test_apply_for_post_checks_fields_against_the_current_user_when_none_is_named(): void {
+		$checks = [];
+		$saved  = [];
+		$this->stub_field_permissions( [], $checks, $saved );
+
+		SeoModule::apply_for_post( 1, [ 'meta_title' => 'T' ] );
+
+		$this->assertSame(
+			[
+				[ 5, 1, '_yoast_wpseo_title' ],
+				[ 5, 1, 'rank_math_title' ],
+			],
+			$checks
+		);
+	}
+
+	public function test_apply_for_post_skips_alt_text_when_the_image_field_is_refused(): void {
+		$checks = [];
+		$saved  = [];
+		$this->stub_field_permissions( [ '_wp_attachment_image_alt' ], $checks, $saved );
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
+		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
+
+		$result = SeoModule::apply_for_post( 1, [ 'alt_text' => 'Alt' ], 9 );
+
+		$this->assertSame( [ 'alt_text' => 'cannot_edit_image' ], (array) $result['skipped'] );
+		$this->assertSame( [ [ 9, 42, '_wp_attachment_image_alt' ] ], $checks );
+		$this->assertSame( [], $saved );
+	}
+
+	public function test_handle_apply_reports_a_refused_field_and_saves_the_rest(): void {
+		$checks = [];
+		$saved  = [];
+		$this->stub_field_permissions( [ 'rank_math_title' ], $checks, $saved );
+		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 1, 'post_type' => 'post' ] );
+		Functions\when( 'current_user_can' )->justReturn( true );
+
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_param( 'post_id', 1 );
+		$request->set_param( 'meta_title', 'T' );
+		$request->set_param( 'og_description', 'D' );
+
+		$response = SeoModule::handle_apply( $request );
+
+		$this->assertSame( [ 'og_description' ], $response->data['updated'] );
+		$this->assertSame( [ 'meta_title' => 'cannot_edit_field' ], (array) $response->data['skipped'] );
+		$this->assertSame( [ '_yoast_wpseo_metadesc', 'rank_math_description' ], $saved );
 	}
 
 	// ── credit exhaustion ─────────────────────────────────────────────────────

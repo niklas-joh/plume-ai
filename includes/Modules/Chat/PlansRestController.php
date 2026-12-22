@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\Tools\PlanApplier;
+use Plume\Tools\PlanChanges;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolPermissions;
@@ -179,6 +180,7 @@ class PlansRestController {
 	 * @since 1.8.0
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
 	 * @since 2.4.0 The request may choose status 'future' with a `post_date` to schedule the post.
+	 * @since NEXT_VERSION The reply carries `not_saved` when fields were left out.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -239,7 +241,10 @@ class PlansRestController {
 			'seo'    => ChatPostActions::SEO_APPLIED,
 			default  => ChatPostActions::POST_CREATED,
 		};
-		ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'] );
+		// SEO details where every field was refused changed nothing, so nothing is recorded.
+		if ( ! $is_seo || [] !== $result['updated'] ) {
+			ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'] );
+		}
 
 		$response = [
 			'post_id'  => $result['post_id'],
@@ -250,6 +255,10 @@ class PlansRestController {
 			// Lets the card say which fields were saved and which were not, and why.
 			$response['updated'] = $result['updated'];
 			$response['skipped'] = $result['skipped'];
+		}
+		$not_saved = PlanChanges::not_saved_message( $result['skipped_fields'] ?? [] );
+		if ( '' !== $not_saved ) {
+			$response['not_saved'] = $not_saved;
 		}
 
 		// Only after the change went through, so a refused plan never changes the list. The

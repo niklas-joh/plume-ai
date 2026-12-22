@@ -179,7 +179,8 @@ bats tests/shell/build-pro.bats
 
 `tests/InstallCheck/run.sh` checks the two built zips on a throwaway wp-env site: it installs the released
 Plume AI and Plume Pro, puts data in the site, upgrades to your zips, uninstalls, and installs them again on an
-empty site. Every Plume screen in the admin menu must load with its files and without PHP errors, stored data
+empty site. Every Plume screen linked from the dashboard or the Plume home page must load with its files and
+without PHP errors, the previous release's screens must still answer, Plume Pro must still start, stored data
 and the table structure must survive the upgrade, and uninstall must remove Plume AI's data.
 
 It has two cells: `minimum` (the lowest PHP and WordPress named in `plume.php`, Plume AI upgraded first) and

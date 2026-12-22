@@ -75,11 +75,12 @@ remove_site() {
 # Fails on what the last request or command wrote to the debug log, then empties it.
 check_log() {
 	local label="$1" bad deprecations line
-	deprecations=$(grep -c 'PHP Deprecated' "$LOG" || true)
+	# -a: a stray byte must not make grep treat the log as binary and print no lines.
+	deprecations=$(grep -ac 'PHP Deprecated' "$LOG" || true)
 	[[ "$deprecations" == 0 ]] || echo "  ${label}: ${deprecations} deprecation(s), not counted as failures"
 	# Any fatal or parse error counts; notices, warnings and database errors only when they name Plume.
-	bad=$(grep -E 'PHP (Fatal error|Parse error)' "$LOG" || true)
-	bad+=$'\n'$(grep -E 'PHP (Notice|Warning|Recoverable fatal error)|WordPress database error' "$LOG" | grep -i plume || true)
+	bad=$(grep -aE 'PHP (Fatal error|Parse error)' "$LOG" || true)
+	bad+=$'\n'$(grep -aE 'PHP (Notice|Warning|Recoverable fatal error)|WordPress database error' "$LOG" | grep -ai plume || true)
 	bad=$(grep . <<< "$bad" | sort -u || true)
 	if [[ -n "$bad" ]]; then
 		echo "$bad"
@@ -99,7 +100,8 @@ probe() {
 		while IFS=$'\t' read -r type key message; do
 			last="$type"
 			case "$type" in
-				FAIL) fail "$1: ${message}" ;;
+				# A finding already says which step it came from.
+				FAIL) if [[ "$1" == finding ]]; then fail "$message"; else fail "$1: ${message}"; fi ;;
 				NOTE) echo "  note: ${key}: ${message}" ;;
 			esac
 		done < "${SHARED}/results.txt"
@@ -118,33 +120,41 @@ login() {
 	grep -q wordpress_logged_in "$JAR" || die "could not log in"
 }
 
-# Prints the HTTP status of a page and leaves its body in $PAGE. Redirects are not followed.
+# Prints the final HTTP status of a page and leaves its body in $PAGE. A few redirects are followed,
+# because an old address may move to a new screen (and the licensing SDK may redirect once).
 fetch() {
 	: > "$PAGE"
-	curl -sS --max-time 90 -b "$JAR" -c "$JAR" -o "$PAGE" -w '%{http_code}' "$1" || true
+	curl -sSL --max-redirs 5 --max-time 90 -b "$JAR" -c "$JAR" -o "$PAGE" -w '%{http_code}' "$1" || true
 }
 
 decode_entities() {
 	sed -e 's/&#038;/\&/g' -e 's/&amp;/\&/g'
 }
 
-# Sets LINKS to every Plume screen in the real admin menu, after one visit that follows redirects
-# (the licensing SDK may redirect once after activation).
-read_menu() {
-	curl -sSL --max-time 90 -b "$JAR" -c "$JAR" -o /dev/null "${URL}/wp-admin/" || true
+# Prints the Plume screen addresses a page holds, in links or in the data it gives its scripts.
+page_links() {
+	grep -aoE 'admin\.php\?page=plume[a-z0-9-]*' "$PAGE" | sed 's#^#wp-admin/#' || true
+}
+
+# Sets LINKS to every Plume screen that the dashboard or the Plume home page links to. Not only the
+# menu: some screens are left out of it and reached from the home page or the command palette.
+read_screens() {
+	local found
 	fetch "${URL}/wp-admin/" > /dev/null
+	found=$(page_links)
+	fetch "${URL}/wp-admin/admin.php?page=plume" > /dev/null
+	found+=$'\n'$(page_links)
 	# An array, because each link holds a ?, which a shell would read as a file pattern.
-	mapfile -t LINKS < <(sed -n '/id=.adminmenu/,/id=.wpcontent/p' "$PAGE" \
-		| grep -oE "href=['\"]admin\.php\?page=plume[^'\"]*" \
-		| sed -E "s/^href=['\"]/wp-admin\//" | decode_entities | awk '!seen[$0]++')
+	mapfile -t LINKS < <(grep . <<< "$found" | awk '!seen[$0]++')
 }
 
 # Visits every screen without judging it, so the previous release can write what it writes on use.
 visit_screens() {
 	local path
 	login
-	read_menu
-	[[ ${#LINKS[@]} -gt 0 ]] || die "the previous release shows no Plume screen in the menu"
+	read_screens
+	[[ ${#LINKS[@]} -gt 0 ]] || die "the previous release links to no Plume screen"
+	PREVIOUS_LINKS=("${LINKS[@]}")
 	for path in "${LINKS[@]}" wp-admin/index.php wp-admin/plugins.php wp-admin/post-new.php ''; do
 		fetch "${URL}/${path}" > /dev/null
 	done
@@ -152,12 +162,12 @@ visit_screens() {
 
 # Every Plume screen and a few core ones must load cleanly, with every Plume file they ask for.
 check_screens() {
-	local pass="$1" path name status asset result scripts total=0 checked=' '
+	local pass="$1" mixed="${2:-}" path name status asset result scripts total=0 checked=' ' blocked=''
 	echo "--- Screens: ${pass}"
 	login
-	read_menu
-	check_log "${pass}: admin menu"
-	[[ ${#LINKS[@]} -gt 0 ]] || fail "${pass}: no Plume screen in the admin menu"
+	read_screens
+	check_log "${pass}: finding the screens"
+	[[ ${#LINKS[@]} -gt 0 ]] || fail "${pass}: no link to a Plume screen"
 	for path in ${LINKS[@]+"${LINKS[@]}"} wp-admin/index.php wp-admin/plugins.php wp-admin/post-new.php ''; do
 		name="/${path}"
 		status=$(fetch "${URL}/${path}")
@@ -165,6 +175,7 @@ check_screens() {
 		grep -q '</html>' "$PAGE" || fail "${pass}: ${name} is cut off before </html>"
 		# A fatal after the page has started still answers 200.
 		! grep -q 'wp-die-message' "$PAGE" || fail "${pass}: ${name} shows a WordPress error message"
+		! grep -q 'Plume Pro needs' "$PAGE" || blocked="${name}"
 		scripts=$( (grep -oE "<script[^>]*src=['\"][^'\"]*/plugins/plume(-pro)?/" "$PAGE" || true) | wc -l)
 		total=$((total + scripts))
 		echo "  ${name}: ${status}, ${scripts} Plume script(s)"
@@ -179,6 +190,26 @@ check_screens() {
 		check_log "${pass}: ${name}"
 	done
 	[[ "$total" -gt 0 ]] || fail "${pass}: no screen loaded a Plume script"
+	# Plume AI is still active, but Plume Pro has not started. With both upgraded this is always a
+	# failure; while only one is, the list can allow it.
+	[[ -z "$blocked" ]] || if [[ -n "$mixed" ]]; then
+		probe finding "blocked:${mixed}" "${pass}: ${blocked} says Plume Pro did not start" || true
+	else
+		fail "${pass}: ${blocked} says Plume Pro did not start"
+	fi
+}
+
+# Every screen the previous release linked to must still answer, linked or not.
+check_previous_screens() {
+	local pass="$1" path status
+	login
+	for path in "${PREVIOUS_LINKS[@]}"; do
+		status=$(fetch "${URL}/${path}")
+		if [[ "$status" != 200 ]] || grep -q 'wp-die-message' "$PAGE"; then
+			probe finding "removed:screen:${path##*page=}" "${pass}: the previous release had /${path}, which now answers ${status}" || true
+		fi
+		check_log "${pass}: previous /${path}"
+	done
 }
 
 # Installs and activates one of the zips to check, and reads the log after each.
@@ -242,6 +273,8 @@ start_site() {
 		php=$(node -p 'require( process.argv[1] ).phpVersion' "${ROOT}/.wp-env.json")
 		core=$(node -p 'require( process.argv[1] ).core' "${ROOT}/.wp-env.json")
 	fi
+	# Guards against running on whatever versions wp-env picks when a header is not read.
+	[[ "$php" =~ ^[0-9]+\.[0-9]+$ && "$core" =~ \#[0-9]+\.[0-9]+ ]] || die "could not read the PHP and WordPress versions"
 	echo "Site: PHP ${php}, ${core}"
 	cat > "${SITE}/.wp-env.json" <<- JSON
 		{
@@ -322,7 +355,13 @@ install_candidate "${order[0]}" --force
 for plugin in "${order[@]}"; do
 	wp plugin is-active "$plugin" || fail "${plugin} is not active after upgrading ${order[0]}"
 done
-check_screens "${order[0]} upgraded"
+if [[ "$CELL" == minimum ]]; then
+	mixed=old-pro-on-new-free
+else
+	mixed=new-pro-on-old-free
+fi
+check_screens "${order[0]} upgraded" "$mixed"
+check_previous_screens "${order[0]} upgraded"
 
 echo "--- Upgrade ${order[1]}"
 install_candidate "${order[1]}" --force
@@ -330,6 +369,7 @@ for plugin in "${order[@]}"; do
 	wp plugin is-active "$plugin" || fail "${plugin} is not active after upgrading ${order[1]}"
 done
 check_screens "both upgraded"
+check_previous_screens "both upgraded"
 probe compare snapshot.json || true
 probe schema save upgraded-structure.json || true
 check_log "comparing"

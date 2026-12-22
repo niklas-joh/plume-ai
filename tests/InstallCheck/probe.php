@@ -6,7 +6,7 @@
  * Every mode writes `results.txt` next to this file: one `FAIL` or `NOTE` line per finding
  * (tab separated: type, key, message), then `done`. A missing `done` means it did not finish.
  *
- * Modes: seed, snapshot, compare, schema, arm-uninstall, uninstalled, unused.
+ * Modes: seed, snapshot, compare, schema, arm-uninstall, uninstalled, finding, unused.
  *
  * @package Plume
  */
@@ -340,6 +340,10 @@ function plume_ic_snapshot( string $file ): void {
  */
 function plume_ic_compare( string $file ): void {
 	$before = json_decode( (string) file_get_contents( $file ), true );
+	if ( ! isset( $before['option'], $before['usermeta'], $before['postmeta'], $before['tables'], $before['api'] ) ) {
+		plume_ic_line( 'FAIL', 'snapshot', 'could not read the snapshot, so nothing was compared' );
+		return;
+	}
 
 	// Only web requests upgrade the tables (this command does not), so this proves that path ran.
 	$stored = (string) get_option( 'plume_db_version' );
@@ -491,6 +495,10 @@ function plume_ic_uninstalled(): void {
 	foreach ( array( 'option', 'usermeta' ) as $kind ) {
 		foreach ( array_keys( $stored[ $kind ] ) as $name ) {
 			$name = explode( '#', $name )[0];
+			// Plume Pro's data is judged by the known behaviour below, whichever way it goes.
+			if ( str_starts_with( $name, 'plume_pro_' ) ) {
+				continue;
+			}
 			plume_ic_finding( "left:{$kind}:{$name}", "{$kind} {$name} is still there after uninstall" );
 		}
 	}
@@ -546,6 +554,9 @@ switch ( $args[0] ?? '' ) {
 		break;
 	case 'uninstalled':
 		plume_ic_uninstalled();
+		break;
+	case 'finding':
+		plume_ic_finding( $args[1], $args[2] );
 		break;
 	case 'unused':
 		plume_ic_unused();

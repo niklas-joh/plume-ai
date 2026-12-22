@@ -54,7 +54,7 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	 * @return array<string, array{0: array<string, mixed>}>
 	 */
 	public static function settings(): array {
-		return [
+		$settings = [
 			// What the Worker sends for chat on this model.
 			'between_tools, medium effort' => [
 				[
@@ -65,6 +65,9 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 			// The model's own default: adaptive thinking, text omitted.
 			'adaptive default'             => [ [] ],
 		];
+
+		// The core set runs only what the Worker really sends.
+		return 'core' === self::live_set() ? array_slice( $settings, 0, 1, true ) : $settings;
 	}
 
 	/**
@@ -283,6 +286,8 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	 * @param array<string, mixed> $settings Thinking settings.
 	 */
 	public function test_record_what_happens_when_the_thinking_blocks_are_left_out( array $settings ): void {
+		self::skip_unless_measuring();
+
 		$first = $this->first_call( $settings );
 		if ( 0 === $this->thinking_blocks( $first['reply'] ) ) {
 			$this->markTestSkipped( 'The model sent no thinking block on this run, so there is nothing to leave out.' );

@@ -78,6 +78,10 @@ Releases are **not triggered automatically on every merge to `main`**. Instead:
 The scheduled run exits cleanly if there are no releasable commits since the last tag —
 no release is created and no version is bumped.
 
+Before releasing, the workflow runs the full live test set against the real API, which spends
+API credit. A failure, including an empty credit balance, stops the release until the workflow
+is run again. Nothing is run when the release is held or there is nothing to release.
+
 ### Out-of-band (hotfix) release
 
 If a critical fix needs to ship before Friday:

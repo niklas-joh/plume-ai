@@ -175,6 +175,42 @@ bash bin/build-pro.sh
 bats tests/shell/build-pro.bats
 ```
 
+### Install and upgrade check
+
+`tests/InstallCheck/run.sh` checks the two built zips on a throwaway wp-env site: it installs the released
+Plume AI and Plume Pro, puts data in the site, upgrades to your zips, uninstalls, and installs them again on an
+empty site. Every Plume screen in the admin menu must load with its files and without PHP errors, stored data
+and the table structure must survive the upgrade, and uninstall must remove Plume AI's data.
+
+It has two cells: `minimum` (the lowest PHP and WordPress named in `plume.php`, Plume AI upgraded first) and
+`current` (the ones in `.wp-env.json`, Plume Pro upgraded first). Build the zips, then run either:
+
+```bash
+npm ci
+composer install --no-dev
+npm run build
+bash bin/build-wporg.sh --skip-build
+bash bin/build-pro.sh --skip-build
+bash tests/InstallCheck/run.sh minimum
+bash tests/InstallCheck/run.sh current
+```
+
+It needs Docker, a network connection and port 8888, so stop `npm run env:start` first. Run it as a normal
+user, because WP-CLI refuses to run as root. Its site, downloads and logs go to `.artifacts/install-check/`.
+
+| Variable | Meaning |
+|---|---|
+| `PREV_VERSION` | Release to upgrade from, for example `2.4.0`. Default: the one WordPress.org offers |
+| `CANDIDATE_FREE`, `CANDIDATE_PRO` | Zips to check instead of the ones in `dist/` and `dist-pro/` |
+
+**When a difference is intended** (an option that is removed on purpose, say), the failure prints a key such as
+`removed:option:plume_ollama_url`. Add it to `tests/InstallCheck/intentional-changes.php` with the reason. Keep
+the entry until the change is released. After that the check reports it as unused, so remove it then.
+
+CI runs the check from `.github/workflows/release-checks.yml` on pull requests that touch what goes into the
+zips. `release.yml` also runs it in report-only mode: failures show as warnings and do not stop the release. That
+run builds its zips before the version number is stamped, so they are not byte for byte the published ones.
+
 ### E2E tests (Playwright)
 ```bash
 npm run env:start          # start wp-env if not running

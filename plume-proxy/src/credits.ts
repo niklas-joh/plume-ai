@@ -191,7 +191,7 @@ export interface CacheTokenUsage {
  * Raw (unrounded) chat cost in credit units — the building block chatCredits()
  * rounds. Used directly by handleChatProxy()'s per-call billing so that N calls
  * within one agentic-loop turn are billed on their real combined token volume
- * (via a delta-of-cumulative-ceiling against the running KV total) rather than
+ * (via a delta-of-cumulative-ceiling against the running counter total) rather than
  * each call independently rounding up to its own whole credit, which would
  * overcharge multi-step turns relative to a single equivalent-sized call.
  *

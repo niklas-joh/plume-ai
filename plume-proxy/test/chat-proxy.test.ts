@@ -337,7 +337,7 @@ describe( 'handleChatProxy', () => {
 
 	it( 'regression #927: a call that crosses a whole-credit boundary bills the crossing, calls that stay within a window bill 0', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
-				// Seed a raw running total already partway through a credit window.
+		// Seed a raw running total already partway through a credit window.
 		await seedUsage( env, TEST_TOKEN, 0.5 );
 
 		vi.stubGlobal(
@@ -1131,7 +1131,7 @@ describe( 'handleChatProxy', () => {
 
 		const json = ( await response.json() ) as { credits_charged: number };
 		const stored = await getStoredUsage( env );
-		// the counter holds the raw total (2,000 tokens at weight 2.1 = 2.1 credits); the
+		// The counter holds the raw total (2,000 tokens at weight 2.1 = 2.1 credits); the
 		// billed amount is that rounded up to a whole credit.
 		expect( stored ).toBe( rawFreeClaudeUnits( 2000 ) );
 		expect( stored ).toBe( rawChatCreditUnits( 1000, 1000, FREE_CLAUDE_WEIGHT ) );

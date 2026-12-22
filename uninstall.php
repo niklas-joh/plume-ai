@@ -73,8 +73,9 @@ $plume_uninstall_site = static function (): void {
 
 	// The plume_% delete below also removes plume_telemetry_consent, plume_install_id,
 	// the plume_telemetry_state queue and plume_activated_at.
-	// Plume Pro's plume_pro_% rows stay: Plume Pro removes them when it is deleted itself. Both
-	// patterns are escaped, so plume_provider_keys and the like are still deleted.
+	// Plume Pro's rows stay: they are its own, and it has its own clean-up. Both patterns are
+	// escaped, so plume_provider_keys and the like are still deleted. The WordPress.org zip guard
+	// (bin/check-wporg-zip.sh) allows Pro's prefix only in exactly this expression.
 	// Delete options — no WP helper exists for bulk LIKE-pattern option removal; values are escaped via esc_like().
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name NOT LIKE %s", $wpdb->esc_like( 'plume_' ) . '%', $wpdb->esc_like( 'plume_pro_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 };

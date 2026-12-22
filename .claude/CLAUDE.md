@@ -627,7 +627,7 @@ while open review issues remain.
   no model and no PR code, and does the writing with a default-branch copy of the scripts:
   `review-publish.mjs` files the issues and posts the review, `autofix-publish.mjs` checks
   and pushes the commits and settles the issues. Fix commits are therefore pushed when the
-  session ends, not one by one. Jobs that hold credentials restore no Actions cache.
+  session ends, not one by one. The model jobs get no Actions cache access (`cache-mode: none`).
   `.github/scripts/workflow-limits.test.mjs` fails when a change breaks this.
 - An exclusion is recorded on the issue when it is created: label `needs-manual-fix` plus a
   body line `**Not auto-fixed:** <reason>`. The batch auto-fix also applies the label to

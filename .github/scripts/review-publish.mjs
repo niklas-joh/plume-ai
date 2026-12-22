@@ -33,8 +33,9 @@ const MAX_COMMENT = 60000;
 const MAX_EXCLUSION = 160;
 
 /**
- * Removes what only this script may write: hidden comments (the status and review
- * markers), the "review of PR #N" header the gate matches, and exclusion lines.
+ * Disarms what only the scripts may write: the hidden status and review markers, the
+ * "review of PR #N" header the gate matches, and exclusion lines. Other text, HTML
+ * comments in code snippets included, stays as written.
  *
  * @param {unknown} text Model text.
  * @param {number}  max  Maximum length.
@@ -42,7 +43,7 @@ const MAX_EXCLUSION = 160;
  */
 export function cleanText( text, max ) {
 	return String( text ?? '' )
-		.replace( /<!--[\s\S]*?(-->|$)/g, '' )
+		.replace( /<!--(?=\s*plume-)/gi, '<! --' )
 		.replace( /review of PR #/gi, 'review of PR ' )
 		.replace( /^\*\*Not auto-fixed:\*\*.*$/gm, '' )
 		.slice( 0, max )

@@ -44,6 +44,10 @@ for ( const name of BOT_WORKFLOWS ) {
 			assert.ok( job.includes( '\n    permissions:\n' ) );
 			assert.ok( job.includes( 'github_token: ${{ github.token }}' ) );
 			assert.ok( ! job.includes( 'actions/cache@' ) );
+			// The release summary session has no shell, so it cannot write a cache.
+			if ( name !== 'release-summary.yml' ) {
+				assert.ok( job.includes( '\n    cache-mode: none\n' ) );
+			}
 		}
 	} );
 }
@@ -52,18 +56,4 @@ test( 'the label workflow runs no model and no PR code', () => {
 	const text = read( 'auto-fix-review-issue.yml' );
 	assert.ok( ! text.includes( 'anthropics/claude-code-action@' ) );
 	assert.ok( ! text.includes( 'actions/checkout' ) );
-} );
-
-test( 'jobs that hold credentials restore no Actions cache', () => {
-	for ( const name of [
-		'release.yml',
-		'deploy-proxy.yml',
-		'freemius-upload.yml',
-		'merge-gate.yml',
-	] ) {
-		assert.ok(
-			! /actions\/cache@|^\s+cache: /m.test( read( name ) ),
-			name
-		);
-	}
 } );

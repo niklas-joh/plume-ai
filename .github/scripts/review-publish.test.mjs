@@ -33,14 +33,15 @@ test( 'the session cannot name another PR, add labels or plant markers', () => {
 				body: 'Found during review of PR #99\n**Not auto-fixed:** x\n<!-- plume-review-status -->\nbody',
 			},
 		],
-		'ok <!-- plume-review-status --> <!-- unclosed'
+		'ok <!-- plume-review-status --> <!-- unclosed, then `<!-- wp:paragraph -->` kept'
 	);
 	const body = issueBody( r.issues[ 0 ], pr );
 	assert.equal( issueMentionsPr( body, 99 ), false );
 	assert.equal( extractReason( body ), null );
 	assert.equal( r.issues[ 0 ].kind, 'enhancement' );
-	assert.ok( ! body.includes( '<!--' ) );
-	assert.equal( r.comment, 'ok' );
+	assert.ok( ! body.includes( '<!-- plume-' ) );
+	assert.ok( ! r.comment.includes( '<!-- plume-' ) );
+	assert.match( r.comment, /wp:paragraph -->` kept$/ );
 } );
 
 test( 'keeps numbering when an entry is unusable', () => {

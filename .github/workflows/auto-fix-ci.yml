@@ -5,8 +5,7 @@ name: Auto-fix CI Failures
 #            hands the commits over as a git bundle.
 #   publish  runs on a fresh runner, with no model and no PR code. It refuses commits
 #            that touch gate or CI files and pushes the rest.
-# No Actions cache here: this workflow runs as the default branch, so anything it saved
-# could be restored by a job that holds credentials.
+# The first job gets no Actions cache access at all (cache-mode: none).
 on:
   workflow_run:
     workflows: ["CI"]
@@ -21,6 +20,9 @@ jobs:
       github.event.workflow_run.head_commit.author.name != 'claude[bot]' &&
       github.event.workflow_run.head_repository.id == github.repository_id
     runs-on: ubuntu-latest
+    # This workflow runs as the default branch, so anything PR code saved to the Actions
+    # cache could be restored by a job that holds credentials.
+    cache-mode: none
     timeout-minutes: 20
     permissions:
       contents: read
@@ -93,7 +95,8 @@ jobs:
           git bundle create "$out/fix.bundle" "$ref" "^${FAILED_SHA}"
           # Artifacts of a public repository can be downloaded.
           encoded=$(printf '%s' "$TOKEN" | base64 -w0)
-          if git log -p "${FAILED_SHA}..${ref}" | grep -qF -e "$TOKEN" -e "$encoded"; then
+          git log -p "${FAILED_SHA}..${ref}" > "$RUNNER_TEMP/handoff.patch"
+          if grep -qF -e "$TOKEN" -e "$encoded" "$RUNNER_TEMP/handoff.patch"; then
             echo "::error::The hand-over contains a secret; dropping it."
             rm -rf "$out"
             exit 1

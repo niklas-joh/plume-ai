@@ -8,8 +8,7 @@ name: Batch Auto-fix Code Review Issues
 #            It commits locally and hands the commits over as a git bundle.
 #   publish  runs on a fresh runner, with no model and no PR code. It checks the commits,
 #            pushes them, settles the issues and reports.
-# No Actions cache here: this workflow runs as the default branch, so anything it saved
-# could be restored by a job that holds credentials.
+# The first job gets no Actions cache access at all (cache-mode: none).
 on:
   repository_dispatch:
     types: [batch-auto-fix]
@@ -27,6 +26,9 @@ jobs:
   fix:
     name: Claude Batch Auto-fix
     runs-on: ubuntu-latest
+    # This workflow runs as the default branch, so anything PR code saved to the Actions
+    # cache could be restored by a job that holds credentials.
+    cache-mode: none
     timeout-minutes: 40
     permissions:
       contents: read
@@ -220,8 +222,8 @@ jobs:
           done
           # Artifacts of a public repository can be downloaded.
           encoded=$(printf '%s' "$TOKEN" | base64 -w0)
-          if git log -p "${START_SHA}..${ref}" | grep -qF -e "$TOKEN" -e "$encoded" ||
-            grep -rqF -e "$TOKEN" -e "$encoded" "$out"; then
+          git log -p "${START_SHA}..${ref}" > "$RUNNER_TEMP/handoff.patch"
+          if grep -rqF -e "$TOKEN" -e "$encoded" "$out" "$RUNNER_TEMP/handoff.patch"; then
             echo "::error::The hand-over contains a secret; dropping it."
             rm -rf "$out"
             exit 1
@@ -386,5 +388,7 @@ jobs:
           SESSION_OUTCOME: ${{ (steps.apply.outcome == 'failure' && 'failure') || (needs.fix.result != 'success' && needs.fix.result) || needs.fix.outputs.session }}
           UNFIXED_TSV: ${{ runner.temp }}/handoff/autofix-unfixed.tsv
           SUMMARY_TSV: ${{ runner.temp }}/handoff/autofix-summary.tsv
+          # A run for one labelled issue must not replace the PR's review status comment.
+          SKIP_STATUS_COMMENT: ${{ github.event.client_payload.label_issue && 'true' || 'false' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node "$RUNNER_TEMP/trusted/autofix-status.mjs" report

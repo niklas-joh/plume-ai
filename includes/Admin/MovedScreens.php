@@ -34,6 +34,8 @@ final class MovedScreens {
 	 */
 	public static function register(): void {
 		// Core refuses a page nobody registered before any later hook runs, so the redirect hangs off the refusal.
+		// WordPress 7.2 has its own action for a page that does not exist; earlier versions call it denied.
+		add_action( 'wp_admin_page_not_found', [ self::class, 'redirect' ] );
 		add_action( 'admin_page_access_denied', [ self::class, 'redirect' ] );
 		add_action( 'admin_notices', [ self::class, 'render_notices' ] );
 	}

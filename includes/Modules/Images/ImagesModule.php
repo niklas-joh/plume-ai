@@ -488,10 +488,9 @@ class ImagesModule {
 		// so an uncaught refusal here is a 500 on a route whose honest answer is
 		// "that provider is not usable on this site". Two cases reach it. First, a
 		// stored slug make() does not recognise: the settings route validates against
-		// image_provider_choices(), but OnboardingRestController's own argument pairs
-		// an `enum` with a `sanitize_callback`, which disables it (issue #1272), so any
-		// string reaches update_option() there. Second, the WordPress AI Client on a
-		// site where it is not available, which a later slice makes reachable.
+		// image_provider_choices(), but the option can hold a value written by an earlier
+		// version or by other code. Second, the WordPress AI Client on a site where it
+		// is not available, which a later slice makes reachable.
 		try {
 			$provider = $factory->make_image_provider();
 		} catch ( ProviderException $e ) {

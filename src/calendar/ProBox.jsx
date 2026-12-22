@@ -4,7 +4,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { Button } from '@wordpress/components';
 import { X } from 'lucide-react';
 import { proBoxCopy } from '../shared/proBoxCopy';
-import { isSafeHref } from '../admin/dashboard/homeLinks';
+import { isSafeHref } from '../shared/safeHref';
 
 /** User meta that remembers the dismissal; registered in CalendarPage::register_meta(). */
 export const DISMISS_META_KEY = 'plume_calendar_pro_box_dismissed';

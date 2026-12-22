@@ -61,7 +61,7 @@ test.describe( 'Tier gating', () => {
 	} );
 
 	test( 'chat page remains accessible for free-tier users', async ( { page } ) => {
-		// Chat is not Pro-gated — ensure it still renders .plume-shell regardless of tier.
+		// Chat is not Pro-gated: it still renders whatever the tier.
 		// Getter/setter proxy forces isPro: false while preserving restUrl, nonce, etc.
 		await page.addInitScript( () => {
 			let _data = {};
@@ -72,12 +72,11 @@ test.describe( 'Tier gating', () => {
 			} );
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		// .plume-shell is the root chat element (ChatApp.jsx line 297).
-		await page.waitForSelector( '.plume-shell', { timeout: 10000 } );
-		await expect( page.locator( '.plume-shell' ) ).toBeVisible();
-		// Sidebar and composer must also be present for free-tier users.
-		await expect( page.locator( '.plume-sidebar' ) ).toBeVisible();
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		await expect( page.locator( '.plume-home' ) ).toBeVisible( {
+			timeout: 10000,
+		} );
+		// The box must also be present for free-tier users.
 		await expect( page.locator( '.plume-composer' ) ).toBeVisible();
 	} );
 } );

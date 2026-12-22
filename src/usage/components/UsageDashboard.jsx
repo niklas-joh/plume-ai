@@ -46,9 +46,16 @@ export default function UsageDashboard() {
 			.finally( () => setIsLoading( false ) );
 	}, [] );
 
+	// The address may name the plan section below, which what loads here pushes down.
+	useEffect( () => {
+		if ( ! isLoading && '#plume-plan' === window.location.hash ) {
+			document.getElementById( 'plume-plan' )?.scrollIntoView();
+		}
+	}, [ isLoading ] );
+
 	const header = (
 		<PageHeader
-			title={ __( 'Usage', 'plume' ) }
+			title={ __( 'Plan and usage', 'plume' ) }
 			description={ __(
 				'Credits used on the Plume service this month.',
 				'plume'

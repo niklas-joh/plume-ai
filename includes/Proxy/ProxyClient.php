@@ -771,7 +771,7 @@ class ProxyClient {
 			( 503 === $code && 'provider_unavailable' === ( $body['code'] ?? '' ) )
 			|| ( 500 === $code && 'Internal proxy error' === ( $body['error'] ?? '' ) && ! isset( $body['code'] ) )
 		) {
-			return new WP_Error( 'provider_unavailable', __( 'This AI model is temporarily unavailable. Please try again later or choose another model.', 'plume' ) );
+			return new WP_Error( 'provider_unavailable', __( 'This AI model is temporarily unavailable. Please try again later or choose another model in Settings.', 'plume' ) );
 		}
 
 		// The model returned no text. The Worker charged nothing, and the wording stays neutral

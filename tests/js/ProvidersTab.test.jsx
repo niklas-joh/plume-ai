@@ -252,7 +252,9 @@ describe( 'ProvidersTab', () => {
 			);
 			await act( async () => {
 				select.value = 'auto';
-				select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+				select.dispatchEvent(
+					new Event( 'change', { bubbles: true } )
+				);
 			} );
 
 			expect( saveSettings ).toHaveBeenCalledWith( {
@@ -299,7 +301,9 @@ describe( 'ProvidersTab', () => {
 			expect( help.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
 				ROUTE.url
 			);
-			expect( help.textContent ).not.toMatch( /credit|upgrade|subscribe/i );
+			expect( help.textContent ).not.toMatch(
+				/credit|upgrade|subscribe/i
+			);
 			// Alt text is still read through Gemini, and the help says so.
 			expect( help.textContent ).toContain( 'Gemini' );
 		} );
@@ -720,9 +724,9 @@ describe( 'ProvidersTab', () => {
 		};
 
 		const lines = () =>
-			Array.from(
-				container.querySelectorAll( '.plume-key-status' )
-			).map( ( p ) => p.textContent );
+			Array.from( container.querySelectorAll( '.plume-key-status' ) ).map(
+				( p ) => p.textContent
+			);
 
 		beforeEach( () => {
 			apiFetch.mockReset();
@@ -809,8 +813,12 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			// The sentences still show, so the link is the only thing withheld.
-			expect( lines().join( '\n' ) ).toContain( 'OpenAI is also connected' );
-			expect( container.querySelector( '.plume-key-status a' ) ).toBeNull();
+			expect( lines().join( '\n' ) ).toContain(
+				'OpenAI is also connected'
+			);
+			expect(
+				container.querySelector( '.plume-key-status a' )
+			).toBeNull();
 		} );
 
 		it( 'shows nothing on a site without the AI Client', async () => {
@@ -831,6 +839,94 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines() ).toEqual( [] );
+		} );
+	} );
+
+	describe( 'Chat model', () => {
+		const MODELS = [
+			{ slug: 'claude', models: { 'claude-a': 'Claude A' } },
+			{ slug: 'openai', models: { 'gpt-a': 'GPT A' } },
+		];
+		const select = () =>
+			container.querySelector( 'select[aria-label="Chat model"]' );
+		const choose = async ( label, value ) => {
+			const el = container.querySelector(
+				`select[aria-label="${ label }"]`
+			);
+			await act( async () => {
+				el.value = value;
+				el.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+			} );
+		};
+
+		beforeEach( () => {
+			apiFetch.mockImplementation( ( { path } ) =>
+				Promise.resolve( '/plume/v1/providers' === path ? MODELS : {} )
+			);
+		} );
+
+		afterEach( () => {
+			apiFetch.mockReset();
+		} );
+
+		it( 'lists the default model and then those of the default provider', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: NO_KEYS,
+			} );
+
+			expect(
+				[ ...select().options ].map( ( o ) => o.textContent )
+			).toEqual( [ 'Default model', 'Claude A' ] );
+		} );
+
+		it( 'keeps a saved model that is no longer offered', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				chat_model: 'claude-old',
+				api_keys: NO_KEYS,
+			} );
+
+			expect( select().value ).toBe( 'claude-old' );
+		} );
+
+		it( 'is hidden when there is nothing to choose', async () => {
+			apiFetch.mockImplementation( () =>
+				Promise.reject( { data: { status: 404 } } )
+			);
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: NO_KEYS,
+			} );
+
+			expect( select() ).toBeNull();
+		} );
+
+		it( 'saves the choice, and clears it with another provider', async () => {
+			const saveSettings = jest.fn();
+			await act( async () => {
+				root.render(
+					<ProvidersTab
+						settings={ {
+							default_provider: 'claude',
+							api_keys: NO_KEYS,
+						} }
+						saveSettings={ saveSettings }
+						isSaving={ false }
+					/>
+				);
+			} );
+
+			await choose( 'Chat model', 'claude-a' );
+			expect( saveSettings ).toHaveBeenLastCalledWith( {
+				chat_model: 'claude-a',
+			} );
+
+			await choose( 'Default AI Provider', 'openai' );
+			expect( saveSettings ).toHaveBeenLastCalledWith( {
+				default_provider: 'openai',
+				chat_model: '',
+			} );
 		} );
 	} );
 } );

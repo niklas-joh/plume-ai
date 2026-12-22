@@ -42,6 +42,7 @@ class RunErrorsTest extends TestCase {
 				'capability_lost'             => 'capability_lost',
 				'apply_interrupted'           => 'apply_interrupted',
 				'apply_exception'             => 'apply_exception',
+				'connection_not_chosen'       => 'connection_not_chosen',
 				'provider_key_missing'        => 'provider_key_missing',
 				'rate_limit_exceeded'         => 'rate_limit_exceeded',
 				'request_timeout'             => 'request_timeout',

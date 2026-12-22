@@ -295,4 +295,17 @@ class ManagedLinkTest extends TestCase {
 		$this->assertFalse( has_action( 'init', [ ManagedLink::class, 'run' ] ) );
 		$this->assertFalse( has_action( 'wp', [ ManagedLink::class, 'run' ] ) );
 	}
+
+	public function test_connecting_plume_clears_the_holds(): void {
+		ManagedLink::register();
+		$this->assertNotFalse( has_action( 'plume_connection_chosen', [ ManagedLink::class, 'on_licence_change' ] ) );
+
+		// The connect button calls a REST route, so is_admin() is false there: only the holds are cleared.
+		Functions\when( 'is_admin' )->justReturn( false );
+		Functions\expect( 'delete_transient' )->once()->with( ManagedLink::TRANSIENT );
+		Functions\expect( 'delete_transient' )->once()->with( ManagedLink::FAILURE_TRANSIENT );
+		Functions\expect( 'set_transient' )->never();
+
+		ManagedLink::on_licence_change();
+	}
 }

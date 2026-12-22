@@ -20,7 +20,7 @@ test.describe( 'P1 — Plugin activation', () => {
 
 	test( 'Chat page renders the React mount point (#plume-chat)', async ( { page } ) => {
 		await wpLogin( page );
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
 		await expect( page.locator( '#plume-chat' ) ).toBeAttached();
 	} );
 

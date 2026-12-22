@@ -237,3 +237,86 @@ describe( 'Composer — typing and sending', () => {
 	} );
 } );
 
+
+describe( 'Composer — starters and a typed draft', () => {
+	let container;
+	let root;
+
+	beforeEach( () => {
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => root.unmount() );
+		document.body.removeChild( container );
+	} );
+
+	const render = ( fill = null ) =>
+		act( () => {
+			root.render(
+				<Composer
+					onSend={ jest.fn() }
+					isLoading={ false }
+					attachedPost={ null }
+					onAttach={ jest.fn() }
+					onDetach={ jest.fn() }
+					fill={ fill }
+				/>
+			);
+		} );
+
+	const box = () => container.querySelector( '.plume-composer__input' );
+
+	const type = ( text ) => {
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		act( () => {
+			setter.call( box(), text );
+			box().dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	};
+
+	it( 'replaces an untouched starter with the next one', () => {
+		render();
+		render( { id: 1, text: 'Draft an outline for a post about ' } );
+		render( { id: 2, text: 'Shorten this post.' } );
+
+		expect( box().value ).toBe( 'Shorten this post.' );
+	} );
+
+	it( 'keeps typed text on a new line after the starter', () => {
+		render();
+		type( 'the autumn linen range' );
+		render( { id: 1, text: 'Write a post about ' } );
+
+		expect( box().value ).toBe(
+			'Write a post about\nthe autumn linen range'
+		);
+	} );
+
+	it( 'carries the typed text over to another starter only once', () => {
+		render();
+		type( 'the autumn linen range' );
+		render( { id: 1, text: 'Write a post about ' } );
+		render( { id: 2, text: 'Turn these notes into a post:\n' } );
+
+		expect( box().value ).toBe(
+			'Turn these notes into a post:\nthe autumn linen range'
+		);
+	} );
+
+	it( 'keeps what the person added to a starter', () => {
+		render();
+		render( { id: 1, text: 'Write a post about ' } );
+		type( 'Write a post about rain' );
+		render( { id: 2, text: 'Shorten this post.' } );
+
+		expect( box().value ).toBe(
+			'Shorten this post.\nWrite a post about rain'
+		);
+	} );
+} );

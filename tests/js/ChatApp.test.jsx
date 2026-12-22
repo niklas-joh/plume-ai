@@ -23,11 +23,18 @@ jest.mock(
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
 
-// Storage utility used by ChatApp to persist sidebar collapse state.
-jest.mock( '../../src/admin/utils/storage', () => ( {
-	storageGet: jest.fn( () => null ),
-	storageSet: jest.fn(),
-} ) );
+/**
+ * Open the chat screen at an address, as a page load would.
+ *
+ * @param {string} query Query string after `page=plume`.
+ */
+function visit( query = '' ) {
+	window.history.replaceState(
+		{},
+		'',
+		`/wp-admin/admin.php?page=plume${ query }`
+	);
+}
 
 // Provide the global plumeData the component reads on initialisation.
 beforeAll( () => {
@@ -51,8 +58,9 @@ describe( 'ChatApp', () => {
 
 	beforeEach( () => {
 		// The content-gaps request is memoised per page load; reset it so each
-		// test fetches afresh.
+		// test fetches afresh. The open chat lives in the address.
 		resetContentGapsCache();
+		visit();
 		// apiFetch resolves with empty arrays by default so the component does
 		// not enter an error state during mount.
 		const apiFetch = require( '@wordpress/api-fetch' );
@@ -72,79 +80,57 @@ describe( 'ChatApp', () => {
 		document.body.removeChild( container );
 	} );
 
-	it( 'renders without throwing', async () => {
-		// The component makes apiFetch calls on mount; wrap in act so React
-		// flushes effects and state updates before we make assertions.
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		// .plume-shell holds the three-column chat layout.
-		expect( container.querySelector( '.plume-shell' ) ).not.toBeNull();
-	} );
-
-	it( 'renders the compact page header with exactly one h1', async () => {
+	it( 'opens on the home, with one heading and the box', async () => {
 		await act( async () => {
 			root.render( <ChatApp /> );
 		} );
 
 		const headings = container.querySelectorAll( 'h1' );
 		expect( headings ).toHaveLength( 1 );
-		expect( headings[ 0 ].textContent ).toBe( 'Chat' );
+		expect( headings[ 0 ].textContent ).toBe( 'Plume' );
+		expect( container.querySelector( '.plume-home' ) ).not.toBeNull();
 		expect(
-			container.querySelector( '.plume-page-header--compact' )
-		).not.toBeNull();
-		// The shell sits inside the app layout so it fills what the header leaves.
+			container.querySelector( '.plume-composer__input' ).tagName
+		).toBe( 'TEXTAREA' );
+		// The screen sits inside the app layout so it fills the viewport.
 		expect(
-			container.querySelector( '.plume-screen--app .plume-shell' )
+			container.querySelector( '.plume-screen--app .plume-chat' )
 		).not.toBeNull();
 	} );
 
-	it( 'renders the composer input in the DOM', async () => {
+	it( 'asks for no provider list and has no side panels', async () => {
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockClear();
 		await act( async () => {
 			root.render( <ChatApp /> );
 		} );
 
-		// The launch view's Composer always renders .plume-composer__input
-		// (Composer.jsx line 98 — a <textarea>).
-		const input = container.querySelector( '.plume-composer__input' );
-		expect( input ).not.toBeNull();
-		expect( input.tagName.toLowerCase() ).toBe( 'textarea' );
+		expect(
+			apiFetch.mock.calls.map( ( [ args ] ) => args.path )
+		).not.toContain( '/plume/v1/providers' );
+		expect( container.querySelector( 'aside' ) ).toBeNull();
 	} );
 
-	it( 'renders the sidebar element', async () => {
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
+	// wp_localize_script sends a top-level boolean as a string: false is ''.
+	it.each( [
+		[ '', true ],
+		[ '1', false ],
+	] )( 'reads chatEnabled "%s" as PHP sends it', async ( value, off ) => {
+		window.plumeData.chatEnabled = value;
+		try {
+			await act( async () => {
+				root.render( <ChatApp /> );
+			} );
 
-		// ChatApp.jsx line 301 — <aside className="plume-sidebar">.
-		expect( container.querySelector( '.plume-sidebar' ) ).not.toBeNull();
-	} );
-
-	it( 'renders the full quick-actions list without an isPro split', async () => {
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		const {
-			QUICK_ACTIONS,
-		} = require( '../../src/admin/components/Chat/actions' );
-		const buttons = container.querySelectorAll( '.plume-quick-action' );
-		expect( buttons.length ).toBe( QUICK_ACTIONS.length );
-		expect( container.querySelector( '.plume-pro-teaser' ) ).toBeNull();
-	} );
-
-	it( 'enables the model Advanced toggle on every tier', async () => {
-		// Model selection is never tier-gated (WP.org Guideline 5) — the managed
-		// proxy enforces each plan's model catalogue service-side.
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		const toggle = container.querySelector(
-			'.plume-model-advanced-toggle'
-		);
-		expect( toggle.disabled ).toBe( false );
+			expect(
+				container.textContent.includes( 'Chat is turned off.' )
+			).toBe( off );
+			expect( container.querySelector( '.plume-home' ) === null ).toBe(
+				off
+			);
+		} finally {
+			delete window.plumeData.chatEnabled;
+		}
 	} );
 
 	describe( 'registration-retry on send', () => {
@@ -474,10 +460,7 @@ describe( 'ChatApp', () => {
 	} );
 
 	it( 'keeps next steps on a reply after a reload', async () => {
-		const storage = require( '../../src/admin/utils/storage' );
-		storage.storageGet.mockImplementation( ( key ) =>
-			key === 'plume-active-conv' ? '5' : null
-		);
+		visit( '&chat=5' );
 		const apiFetch = require( '@wordpress/api-fetch' );
 		apiFetch.mockImplementation( ( { path } ) => {
 			if ( path === '/plume/v1/conversations/5/messages' ) {
@@ -513,14 +496,10 @@ describe( 'ChatApp', () => {
 		expect( group ).not.toBeNull();
 		expect( group.textContent ).toContain( 'Post created.' );
 		expect( group.textContent ).toContain( 'Open in editor' );
-		storage.storageGet.mockImplementation( () => null );
 	} );
 
 	it( 'shows a pending "New post" plan again after a reload', async () => {
-		const storage = require( '../../src/admin/utils/storage' );
-		storage.storageGet.mockImplementation( ( key ) =>
-			key === 'plume-active-conv' ? '5' : null
-		);
+		visit( '&chat=5' );
 		const apiFetch = require( '@wordpress/api-fetch' );
 		apiFetch.mockImplementation( ( { path } ) => {
 			if ( path === '/plume/v1/conversations/5/pending-plan' ) {
@@ -554,14 +533,10 @@ describe( 'ChatApp', () => {
 		expect( drawer.textContent ).toContain( 'Review New Post' );
 		expect( drawer.textContent ).toContain( 'Spring herbs' );
 		expect( container.querySelector( '.plume-plan-card' ) ).toBeNull();
-		storage.storageGet.mockImplementation( () => null );
 	} );
 
 	it( 'keeps a dismissed restored plan away after the next reply', async () => {
-		const storage = require( '../../src/admin/utils/storage' );
-		storage.storageGet.mockImplementation( ( key ) =>
-			key === 'plume-active-conv' ? '5' : null
-		);
+		visit( '&chat=5' );
 		const apiFetch = require( '@wordpress/api-fetch' );
 		apiFetch.mockImplementation( ( { path, method } ) => {
 			if ( path === '/plume/v1/conversations/5/pending-plan' ) {
@@ -610,168 +585,135 @@ describe( 'ChatApp', () => {
 
 		expect( container.textContent ).toContain( 'Anything else?' );
 		expect( container.querySelector( '.plume-plan-card' ) ).toBeNull();
-		storage.storageGet.mockImplementation( () => null );
 	} );
 
-	describe( 'provider/model persistence', () => {
-		const PROVIDERS = [
-			{
-				slug: 'claude',
-				is_available: true,
-				models: { 'claude-sonnet-4-6': 'Sonnet' },
-			},
-			{
-				slug: 'gemini',
-				is_available: true,
-				models: { 'gemini-3.6-flash': 'Gemini 3.6 Flash' },
-			},
-		];
+	describe( 'the open chat in the address', () => {
+		const CHATS = [ { id: 5, title: 'Spring herbs' } ];
 
-		afterEach( () => {
-			const { storageGet } = require( '../../src/admin/utils/storage' );
-			storageGet.mockReset().mockReturnValue( null );
-		} );
-
-		it( 'restores the last-selected provider/model from storage instead of the plugin default', async () => {
+		function mockChats( messages ) {
 			const apiFetch = require( '@wordpress/api-fetch' );
-			apiFetch.mockImplementation( ( { path } ) =>
-				path === '/plume/v1/providers'
-					? Promise.resolve( PROVIDERS )
-					: Promise.resolve( [] )
-			);
-			const { storageGet } = require( '../../src/admin/utils/storage' );
-			storageGet.mockImplementation( ( key ) => {
-				if ( 'plume-selected-provider' === key ) {
-					return 'gemini';
+			apiFetch.mockClear();
+			apiFetch.mockImplementation( ( { path, method } ) => {
+				if ( path === '/plume/v1/conversations' && ! method ) {
+					return Promise.resolve( CHATS );
 				}
-				if ( 'plume-selected-model' === key ) {
-					return 'gemini-3.6-flash';
-				}
-				return null;
-			} );
-
-			await act( async () => {
-				root.render( <ChatApp /> );
-			} );
-
-			const toggle = container.querySelector(
-				'.plume-model-advanced-toggle'
-			);
-			await act( async () => {
-				toggle.click();
-			} );
-
-			const providerSelect = container.querySelector(
-				'select[aria-label="AI provider"]'
-			);
-			const modelSelect = container.querySelector(
-				'select[aria-label="Model"]'
-			);
-			// window.plumeData.defaultProvider is 'claude' (see beforeAll above) —
-			// this asserts the stored 'gemini' choice wins over that default.
-			expect( providerSelect.value ).toBe( 'gemini' );
-			expect( modelSelect.value ).toBe( 'gemini-3.6-flash' );
-		} );
-
-		it( 'persists the provider to storage when changed via the selector', async () => {
-			const apiFetch = require( '@wordpress/api-fetch' );
-			apiFetch.mockImplementation( ( { path } ) =>
-				path === '/plume/v1/providers'
-					? Promise.resolve( PROVIDERS )
-					: Promise.resolve( [] )
-			);
-			const { storageSet } = require( '../../src/admin/utils/storage' );
-
-			await act( async () => {
-				root.render( <ChatApp /> );
-			} );
-
-			const toggle = container.querySelector(
-				'.plume-model-advanced-toggle'
-			);
-			await act( async () => {
-				toggle.click();
-			} );
-
-			const providerSelect = container.querySelector(
-				'select[aria-label="AI provider"]'
-			);
-			const setter = Object.getOwnPropertyDescriptor(
-				window.HTMLSelectElement.prototype,
-				'value'
-			).set;
-			await act( async () => {
-				setter.call( providerSelect, 'gemini' );
-				providerSelect.dispatchEvent(
-					new Event( 'change', { bubbles: true } )
-				);
-			} );
-
-			expect( storageSet ).toHaveBeenCalledWith(
-				'plume-selected-provider',
-				'gemini'
-			);
-		} );
-
-		it( 'falls back to the plugin default and posts that provider when the stored provider is no longer listed', async () => {
-			const apiFetch = require( '@wordpress/api-fetch' );
-			const posted = [];
-			apiFetch.mockImplementation( ( { path, method, data } ) => {
-				if ( path === '/plume/v1/providers' ) {
-					// Managed site: the server no longer lists openai.
-					return Promise.resolve( [ PROVIDERS[ 0 ] ] );
-				}
-				if ( path === '/plume/v1/conversations' && method === 'POST' ) {
-					return Promise.resolve( {
-						id: 1,
-						title: 'New conversation',
-					} );
-				}
-				if (
-					path === '/plume/v1/conversations/1/messages' &&
-					method === 'POST'
-				) {
-					posted.push( data );
-					return Promise.resolve( {
-						content: 'Hello back',
-						model: 'claude',
-						credits: 1,
-					} );
+				if ( path === '/plume/v1/conversations/5/messages' ) {
+					return messages();
 				}
 				return Promise.resolve( [] );
 			} );
-			const { storageGet } = require( '../../src/admin/utils/storage' );
-			storageGet.mockImplementation( ( key ) =>
-				'plume-selected-provider' === key ? 'openai' : null
+			return apiFetch;
+		}
+
+		const button = ( name ) =>
+			[ ...container.querySelectorAll( 'button' ) ].find(
+				( el ) => el.getAttribute( 'aria-label' ) === name
 			);
 
+		it( 'is added when a chat is opened and removed by New chat', async () => {
+			mockChats( () =>
+				Promise.resolve( [ { role: 'user', content: 'Stored' } ] )
+			);
 			await act( async () => {
 				root.render( <ChatApp /> );
 			} );
 
-			const textarea = container.querySelector(
-				'.plume-composer__input'
-			);
-			const setter = Object.getOwnPropertyDescriptor(
-				window.HTMLTextAreaElement.prototype,
-				'value'
-			).set;
 			await act( async () => {
-				setter.call( textarea, 'Hi there' );
-				textarea.dispatchEvent(
-					new Event( 'input', { bubbles: true } )
-				);
-				textarea.dispatchEvent(
-					new KeyboardEvent( 'keydown', {
-						key: 'Enter',
-						bubbles: true,
-					} )
-				);
+				container.querySelector( '.plume-home-recent__chat' ).click();
+			} );
+			expect( window.location.search ).toContain( 'chat=5' );
+			expect( container.textContent ).toContain( 'Stored' );
+
+			await act( async () => {
+				button( 'New chat' ).click();
+			} );
+			expect( window.location.search ).not.toContain( 'chat=' );
+			expect( container.querySelector( '.plume-home' ) ).not.toBeNull();
+		} );
+
+		it.each( [ '0', '-3', '5abc', '1.5' ] )(
+			'ignores chat=%s and takes it out',
+			async ( value ) => {
+				const apiFetch = mockChats( () => Promise.resolve( [] ) );
+				visit( `&chat=${ value }` );
+				await act( async () => {
+					root.render( <ChatApp /> );
+				} );
+
+				expect( window.location.search ).not.toContain( 'chat=' );
+				expect(
+					apiFetch.mock.calls.filter( ( [ args ] ) =>
+						args.path.endsWith( '/messages' )
+					)
+				).toHaveLength( 0 );
+			}
+		);
+
+		it.each( [
+			// The route's answer for a chat that is not the person's.
+			[ { message: 'Forbidden.' } ],
+			[ { code: 'not_found', data: { status: 404 } } ],
+		] )( 'shows the home for a chat that is gone (%o)', async ( error ) => {
+			mockChats( () => Promise.reject( error ) );
+			visit( '&chat=5' );
+			await act( async () => {
+				root.render( <ChatApp /> );
 			} );
 
-			expect( posted ).toHaveLength( 1 );
-			expect( posted[ 0 ].provider ).toBe( 'claude' );
+			expect( window.location.search ).not.toContain( 'chat=' );
+			expect( container.querySelector( '.plume-home' ) ).not.toBeNull();
+			expect( container.querySelector( '.plume-load-error' ) ).toBeNull();
 		} );
+	} );
+
+	it( 'sends the default provider and the chat model, whatever the browser kept', async () => {
+		window.localStorage.setItem( 'plume-selected-provider', 'gemini' );
+		window.localStorage.setItem(
+			'plume-selected-model',
+			'gemini-3.6-flash'
+		);
+		window.localStorage.setItem( 'plume-active-conv', '9' );
+		window.plumeData.chatModel = 'claude-opus-5-5';
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockClear();
+		const posted = [];
+		apiFetch.mockImplementation( ( { path, method, data } ) => {
+			if ( path === '/plume/v1/conversations' && method === 'POST' ) {
+				return Promise.resolve( { id: 1, title: 'New conversation' } );
+			}
+			if (
+				path === '/plume/v1/conversations/1/messages' &&
+				method === 'POST'
+			) {
+				posted.push( data );
+				return Promise.resolve( { content: 'Hello back' } );
+			}
+			return Promise.resolve( [] );
+		} );
+
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+		const textarea = container.querySelector( '.plume-composer__input' );
+		await act( async () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLTextAreaElement.prototype,
+				'value'
+			).set.call( textarea, 'Hi there' );
+			textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+			textarea.dispatchEvent(
+				new KeyboardEvent( 'keydown', { key: 'Enter', bubbles: true } )
+			);
+		} );
+
+		expect( posted ).toHaveLength( 1 );
+		expect( posted[ 0 ].provider ).toBe( 'claude' );
+		expect( posted[ 0 ].model ).toBe( 'claude-opus-5-5' );
+		expect(
+			apiFetch.mock.calls.map( ( [ args ] ) => args.path )
+		).not.toContain( '/plume/v1/conversations/9/messages' );
+		delete window.plumeData.chatModel;
+		window.localStorage.clear();
 	} );
 } );
 
@@ -822,6 +764,7 @@ describe( 'ChatApp — low-credits hint', () => {
 	}
 
 	beforeEach( () => {
+		visit();
 		container = document.createElement( 'div' );
 		document.body.appendChild( container );
 		root = createRoot( container );
@@ -836,7 +779,7 @@ describe( 'ChatApp — low-credits hint', () => {
 		window.sessionStorage.clear();
 	} );
 
-	it( 'shows the hint directly above the composer in the launch and thread views', async () => {
+	it( 'shows the hint directly above the composer on the home and in the chat', async () => {
 		window.plumeData.creditStatus = LOW;
 		mockChat( () =>
 			Promise.resolve( { content: 'Hello.', credit_status: LOW } )
@@ -845,13 +788,13 @@ describe( 'ChatApp — low-credits hint', () => {
 		await act( async () => {
 			root.render( <ChatApp /> );
 		} );
-		expect( container.querySelector( '.plume-launch' ) ).not.toBeNull();
+		expect( container.querySelector( '.plume-home' ) ).not.toBeNull();
 		expectHintBeforeComposer();
 
 		await act( async () => {
 			typeAndSubmit( 'Hi there' );
 		} );
-		expect( container.querySelector( '.plume-launch' ) ).toBeNull();
+		expect( container.querySelector( '.plume-home' ) ).toBeNull();
 		expectHintBeforeComposer();
 	} );
 
@@ -888,159 +831,5 @@ describe( 'ChatApp — low-credits hint', () => {
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).not.toBeNull();
 		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
-	} );
-} );
-
-describe( 'ChatApp — site-aware starter chip', () => {
-	const GAPS = {
-		scope: 'site',
-		total: 5,
-		gaps: {
-			seo_fields: {
-				count: 2,
-				screen: 'seo',
-				first_post: {
-					id: 42,
-					type: 'post',
-					title: 'Spring ideas',
-					edit_url:
-						'http://localhost/wp-admin/post.php?post=42&action=edit',
-				},
-			},
-		},
-	};
-	let container;
-	let root;
-	let posted;
-
-	function mockApi( gaps = GAPS ) {
-		const apiFetch = require( '@wordpress/api-fetch' );
-		apiFetch.mockClear();
-		posted = [];
-		apiFetch.mockImplementation( ( { path, method, data } ) => {
-			if ( path === '/plume/v1/content-gaps' ) {
-				return Promise.resolve( gaps );
-			}
-			if ( path === '/plume/v1/conversations' && method === 'POST' ) {
-				return Promise.resolve( { id: 1, title: 'New conversation' } );
-			}
-			if (
-				path === '/plume/v1/conversations/1/messages' &&
-				method === 'POST'
-			) {
-				posted.push( data );
-				return Promise.resolve( { content: 'Done.', credits: 1 } );
-			}
-			return Promise.resolve( [] );
-		} );
-		return apiFetch;
-	}
-
-	const gapChip = () =>
-		container.querySelector( '.plume-suggestion-chip--gap' );
-
-	beforeEach( () => {
-		resetContentGapsCache();
-		window.plumeData.flowUrls = {
-			seo: 'http://localhost/wp-admin/admin.php?page=plume-seo',
-			images: '',
-		};
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-		delete window.plumeData.flowUrls;
-	} );
-
-	it( 'shows the chip, attaches the post and sends with its id on click', async () => {
-		const apiFetch = mockApi();
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		const chip = gapChip();
-		expect( chip.textContent ).toBe(
-			'Write SEO fields for “Spring ideas”'
-		);
-		expect( chip.getAttribute( 'title' ) ).toBe( chip.textContent );
-		expect(
-			apiFetch.mock.calls.filter(
-				( [ args ] ) => args.path === '/plume/v1/content-gaps'
-			)
-		).toHaveLength( 1 );
-
-		await act( async () => {
-			chip.click();
-		} );
-
-		expect( posted ).toHaveLength( 1 );
-		expect( posted[ 0 ].context_post_id ).toBe( 42 );
-		expect( posted[ 0 ].content ).toBe(
-			'Write an SEO title and meta description for this post.'
-		);
-		expect(
-			container.querySelector( '.plume-composer__attachment-pill' )
-				.textContent
-		).toContain( 'Spring ideas' );
-	} );
-
-	it( 'keeps the generic chips when the SEO flow is unavailable', async () => {
-		mockApi();
-		window.plumeData.flowUrls = { seo: '', images: '' };
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		expect( gapChip() ).toBeNull();
-		expect(
-			container.querySelectorAll( '.plume-suggestion-chip' )
-		).toHaveLength( 3 );
-	} );
-
-	it( 'keeps the generic chips when the request fails', async () => {
-		const apiFetch = mockApi();
-		apiFetch.mockImplementation( ( { path } ) =>
-			path === '/plume/v1/content-gaps'
-				? Promise.reject( { code: 'rest_forbidden' } )
-				: Promise.resolve( [] )
-		);
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		expect( gapChip() ).toBeNull();
-		expect(
-			container.querySelectorAll( '.plume-suggestion-chip' )
-		).toHaveLength( 3 );
-	} );
-
-	it( 'keeps the generic chips when a post is already attached', async () => {
-		mockApi();
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		// Click the gap chip — sets attachedPost and starts a send.
-		await act( async () => {
-			gapChip().click();
-		} );
-
-		// We're in the thread view now. Click "New conversation" to reset
-		// messages without clearing attachedPost.
-		await act( async () => {
-			container
-				.querySelector( '[aria-label="New conversation"]' )
-				.click();
-		} );
-
-		// Back in the launch view but hasAttachedPost is true, so
-		// buildLaunchSuggestions suppresses the gap chip.
-		expect( gapChip() ).toBeNull();
 	} );
 } );

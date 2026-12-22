@@ -30,7 +30,7 @@ if ( ! defined( 'PLUME_VERSION' ) ) {
 }
 
 /**
- * Chat is covered by ChatPageTest, the dashboard by DashboardPageTest and the Usage
+ * Chat is covered by ChatPageTest and the Usage
  * screen (which must not carry it) by UsageModuleTest.
  *
  * @since NEXT_VERSION

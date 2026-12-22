@@ -102,7 +102,7 @@ final class CommandPalette {
 
 		return [
 			'urls'          => [
-				'chat'       => $chat ? esc_url_raw( admin_url( 'admin.php?page=plume-chat' ) ) : '',
+				'chat'       => $chat ? esc_url_raw( admin_url( 'admin.php?page=plume' ) ) : '',
 				'generator'  => $can_edit && $modules->is_enabled( 'generator' )
 					? esc_url_raw( admin_url( 'admin.php?page=plume-generator' ) )
 					: '',

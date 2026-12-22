@@ -94,19 +94,6 @@ export default function SettingsApp() {
 		}
 	}
 
-	const handleRunSetup = async () => {
-		const data = window.plumeData ?? {};
-		await window.fetch( `${ data.restUrl ?? '' }/onboarding`, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				'X-WP-Nonce': data.nonce ?? '',
-			},
-			body: JSON.stringify( { seen: false } ),
-		} );
-		window.location.href = 'admin.php?page=plume';
-	};
-
 	const tabProps = { settings, saveSettings, isSaving };
 
 	return (
@@ -171,25 +158,6 @@ export default function SettingsApp() {
 					}
 				} }
 			</TabPanel>
-
-			<div className="plume-settings-section plume-settings-setup">
-				<div className="plume-settings-label">
-					{ __( 'Setup', 'plume' ) }
-				</div>
-				<p className="plume-settings-description">
-					{ __(
-						'Re-run the onboarding wizard to change your API connection or provider settings.',
-						'plume'
-					) }
-				</p>
-				<button
-					type="button"
-					className="plume-btn plume-btn--secondary"
-					onClick={ handleRunSetup }
-				>
-					{ __( 'Run setup again', 'plume' ) }
-				</button>
-			</div>
 		</Screen>
 	);
 }

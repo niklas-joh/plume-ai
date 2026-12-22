@@ -53,13 +53,12 @@ test.describe( 'Chat journey', () => {
 			}
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		// Wait for React to hydrate — .plume-shell is the root chat element.
-		await page.waitForSelector( '.plume-shell', { timeout: 10000 } );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		// Wait for React to hydrate: .plume-chat is the root chat element.
+		await page.waitForSelector( '.plume-chat', { timeout: 10000 } );
 
-		// The composer textarea is .plume-composer__input (Composer.jsx line 98).
-		// On the launch screen the composer is inside .plume-launch; after first
-		// message it moves inside .plume-main — both render the same class.
+		// The composer is on the home and, after the first message, under the
+		// thread. Both render .plume-composer__input.
 		await page.fill( '.plume-composer__input', 'Summarise the benefits of integration testing' );
 
 		// Composer submits on Enter (without Shift) — handleKeyDown in Composer.jsx.
@@ -73,7 +72,7 @@ test.describe( 'Chat journey', () => {
 	} );
 
 	test( 'conversation list updates after creating a conversation', async ( { page } ) => {
-		// Mock both GET and POST on /conversations so the sidebar shows our fixture title.
+		// Mock both GET and POST on /conversations so the home shows our fixture title.
 		await page.route( isConversationsUrl, async ( route ) => {
 			if ( route.request().method() === 'POST' ) {
 				await route.fulfill( {
@@ -102,18 +101,15 @@ test.describe( 'Chat journey', () => {
 			}
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		await page.waitForSelector( '.plume-shell', { timeout: 10000 } );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
 
-		// The sidebar is <aside class="plume-sidebar"> (ChatApp.jsx line 301).
-		// Conversation titles are rendered in .plume-conv-item__title
-		// (ConversationHistory.jsx line 54) inside the .plume-conv-list <nav>.
+		// The home lists the most recent chats under "Recent".
 		await expect(
-			page.locator( '.plume-sidebar .plume-conv-list' )
+			page.locator( '.plume-home-recent' )
 		).toContainText( 'Journey Test Conversation', { timeout: 10000 } );
 	} );
 
-	test( 'delete conversation button is present in the sidebar', async ( { page } ) => {
+	test( 'delete conversation button is present in the history', async ( { page } ) => {
 		// Seed one conversation via the GET mock.
 		await page.route( isConversationsUrl, async ( route ) => {
 			if ( route.request().method() === 'GET' ) {
@@ -133,8 +129,8 @@ test.describe( 'Chat journey', () => {
 			}
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		await page.waitForSelector( '.plume-shell', { timeout: 10000 } );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		await page.getByRole( 'button', { name: 'History', exact: true } ).click();
 
 		// Each .plume-conv-item has a .plume-conv-item__delete button
 		// (ConversationHistory.jsx line 101).
@@ -157,12 +153,12 @@ test.describe( 'Chat journey', () => {
 			}
 		} );
 
-		await page.goto( '/wp-admin/admin.php?page=plume-chat' );
-		await page.waitForSelector( '.plume-shell', { timeout: 10000 } );
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		await page.getByRole( 'button', { name: 'History', exact: true } ).click();
 
-		// Empty-state node is .plume-sidebar__empty (ConversationHistory.jsx line 34).
+		// Empty-state node is .plume-history__empty (ConversationHistory.jsx).
 		await expect(
-			page.locator( '.plume-sidebar .plume-sidebar__empty' )
+			page.locator( '.plume-history__empty' )
 		).toBeVisible( { timeout: 10000 } );
 	} );
 } );

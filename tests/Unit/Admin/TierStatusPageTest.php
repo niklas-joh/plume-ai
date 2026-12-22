@@ -51,7 +51,7 @@ class TierStatusPageTest extends TestCase {
 		Functions\when( 'esc_html_e' )->echoArg();
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'get_admin_page_title' )->justReturn( 'Plume AI - Write and Design - Plan &amp; Usage' );
-		Functions\when( 'admin_url' )->alias( fn( $path ) => 'http://example.com/wp-admin/' . ltrim( $path, '/' ) );
+		Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'http://example.com/wp-admin/' . ltrim( $path, '/' ) );
 		Functions\when( 'wp_nonce_url' )->alias( fn( $url, $action ) => $url . '&_wpnonce=nonce-' . $action );
 		// A site on UTC: the reset sentence names the day only.
 		Functions\when( 'wp_date' )->alias( fn( $format, $ts ) => gmdate( $format, $ts ) );
@@ -70,8 +70,9 @@ class TierStatusPageTest extends TestCase {
 	 * @param bool   $registered Whether the site has a stored token.
 	 * @param int    $used       Credits used this month (ignored for unlimited tiers).
 	 * @param array|null $breakdown Value of UsageBreakdown::LAST_GOOD_TRANSIENT, or null for none.
+	 * @param bool       $usage_on  Whether the Usage module is on. Off by default, so the credit rows are printed.
 	 */
-	private function stub_tier_and_registration( string $tier, bool $registered, int $used = 0, ?array $breakdown = null ): void {
+	private function stub_tier_and_registration( string $tier, bool $registered, int $used = 0, ?array $breakdown = null, bool $usage_on = false ): void {
 		$month_key = 'plume_usage_' . gmdate( 'Y_m' );
 		$token     = $registered ? 'test-site-token' : '';
 
@@ -98,7 +99,13 @@ class TierStatusPageTest extends TestCase {
 		);
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( 'get_option' )->alias(
-			function ( string $key, $default = null ) use ( $token, $tier ) {
+			function ( string $key, $default = null ) use ( $token, $tier, $usage_on ) {
+				if ( 'plume_modules' === $key ) {
+					return [ 'usage' => $usage_on ];
+				}
+				if ( 'plume_connection' === $key ) {
+					return '' !== $token ? 'managed' : $default;
+				}
 				if ( 'plume_site_token' === $key ) {
 					return $token;
 				}
@@ -117,7 +124,7 @@ class TierStatusPageTest extends TestCase {
 		// No display stubs needed — render() must exit before any output.
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertSame( '', $output );
@@ -134,7 +141,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( $tier, true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Already bought Plume Pro?', $output );
@@ -157,7 +164,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Connected', $output );
@@ -169,7 +176,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', false );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Not connected', $output );
@@ -183,7 +190,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 1000 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Get Plume Pro', $output );
@@ -201,7 +208,7 @@ class TierStatusPageTest extends TestCase {
 		Filters\expectApplied( 'plume_checkout_pro_enabled' )->andReturn( false );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Get Plume Pro', $output );
@@ -215,7 +222,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 1000 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'managed credits', $output );
@@ -227,7 +234,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'pro_managed', true, 100000 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Get Plume Pro', $output );
@@ -241,7 +248,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 1000 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Use your own API key', $output );
@@ -253,7 +260,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'pro_managed', true, 100000 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'plume_upgrade', $output );
@@ -266,7 +273,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 0 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'test-site-token', $output );
@@ -279,7 +286,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 50 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Credits used this month', $output );
@@ -293,7 +300,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'pro_byok', true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'No credit limit', $output );
@@ -304,7 +311,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 50 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'no credit limit', $output );
@@ -317,7 +324,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'pro_byok', true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Manage your API keys', $output );
@@ -329,7 +336,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', false );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Manage your API keys', $output );
@@ -340,7 +347,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'pro_managed', true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Manage your API keys', $output );
@@ -357,7 +364,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Credits reset', $output );
@@ -372,7 +379,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'pro_byok', true );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringNotContainsString( 'Credits reset', $output );
@@ -390,7 +397,7 @@ class TierStatusPageTest extends TestCase {
 		Functions\when( '_x' )->returnArg();
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = (string) ob_get_clean();
 
 		$this->assertSame( [], preg_grep( '#/v1/usage-breakdown#', $this->requested_urls ), 'The page must read the breakdown from cache only.' );
@@ -468,7 +475,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true, 50 );
 
 		ob_start();
-		TierStatusPage::render();
+		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'plume-screen plume-screen--page', $output );
@@ -487,12 +494,105 @@ class TierStatusPageTest extends TestCase {
 			$this->stub_tier_and_registration( $tier, true, 50 );
 
 			ob_start();
-			TierStatusPage::render();
+			TierStatusPage::render_sections();
 			$output = ob_get_clean();
 
 			$this->assertStringNotContainsString( 'pro_managed', $output, "Slug printed for tier {$tier}." );
 			$this->assertStringNotContainsString( 'pro_byok', $output, "Slug printed for tier {$tier}." );
 		}
+	}
+
+	// ── Plan and usage: order, upgrade text and the connection link ──────────
+
+	/**
+	 * Render the sections with Plume Pro's licence page filter answering, or not.
+	 *
+	 * @param bool $pro_active Whether Plume Pro is active.
+	 * @return string
+	 */
+	private function sections( bool $pro_active = false ): string {
+		Functions\when( '_n' )->alias( fn( $single, $plural, $n ) => 1 === $n ? $single : $plural );
+		Functions\when( '_x' )->returnArg();
+		if ( $pro_active ) {
+			Filters\expectApplied( 'plume_licence_account_url' )->andReturn( 'http://example.com/wp-admin/admin.php?page=plume-pro-account' );
+		}
+		ob_start();
+		TierStatusPage::render_sections();
+		return (string) ob_get_clean();
+	}
+
+	public function test_sections_come_in_the_agreed_order(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', false );
+
+		$output = $this->sections();
+
+		$positions = array_map(
+			fn( string $text ): int => (int) strpos( $output, $text ),
+			[ 'Current plan', 'plume-upgrade-card', 'Service connection', 'Credits used this month', 'plume-licence-card' ]
+		);
+		$sorted    = $positions;
+		sort( $sorted );
+		$this->assertNotContains( 0, $positions );
+		$this->assertSame( $sorted, $positions );
+	}
+
+	public function test_the_upgrade_card_says_what_plume_pro_gives(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+
+		$this->assertStringContainsString(
+			'Plume Pro gives your site a larger monthly allowance and Plan my week, which drafts posts for your free days and waits for your approval. Plume AI stays free either way, and your own API key has no credit limit.',
+			$this->sections()
+		);
+	}
+
+	public function test_no_upgrade_card_while_plume_pro_is_active(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+
+		$this->assertStringNotContainsString( 'Upgrade your plan', $this->sections( true ) );
+	}
+
+	public function test_the_credit_rows_and_header_are_left_to_the_usage_screen(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 50, null, true );
+
+		$output = $this->sections();
+
+		$this->assertStringNotContainsString( 'Credits used this month', $output );
+		$this->assertStringNotContainsString( '<h1', $output );
+		$this->assertStringContainsString( 'Service connection', $output );
+	}
+
+	public function test_an_unconnected_site_is_offered_the_connection(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', false );
+
+		$output = $this->sections();
+
+		$this->assertStringContainsString( 'admin.php?page=plume&connect=1', $output );
+		$this->assertStringContainsString( 'Connect to Plume', $output );
+		// The class that makes the link a tap target.
+		$this->assertStringContainsString( '<a class="plume-upgrade-connect"', $output );
+	}
+
+	public function test_a_buyer_with_an_own_key_is_offered_the_licence_allowance(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', false );
+
+		$output = $this->sections( true );
+
+		$this->assertStringContainsString( 'admin.php?page=plume&connect=1', $output );
+		$this->assertStringContainsString( 'Choose Plume credits to use your Plume Pro allowance', $output );
+		$this->assertStringNotContainsString( 'Connect to Plume<', $output );
+	}
+
+	public function test_no_connection_link_once_chosen(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+
+		$this->assertStringNotContainsString( 'connect=1', $this->sections() );
 	}
 
 	// ── Stylesheet enqueue ───────────────────────────────────────────────────
@@ -505,8 +605,8 @@ class TierStatusPageTest extends TestCase {
 	 */
 	public static function upgrade_hook_provider(): array {
 		return [
-			'English menu title'    => [ 'plume-ai_page_plume-upgrade' ],
-			'translated menu title' => [ 'plume-ki_page_plume-upgrade' ],
+			'English menu title'    => [ 'plume-ai_page_plume-usage' ],
+			'translated menu title' => [ 'plume-ki_page_plume-usage' ],
 		];
 	}
 
@@ -532,7 +632,7 @@ class TierStatusPageTest extends TestCase {
 	public static function other_hook_provider(): array {
 		return [
 			'dashboard' => [ 'toplevel_page_plume' ],
-			'usage'     => [ 'plume-ai_page_plume-usage' ],
+			'old upgrade' => [ 'plume-ai_page_plume-upgrade' ],
 		];
 	}
 

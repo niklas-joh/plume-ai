@@ -2,7 +2,6 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { makeCounterNamespace } from './helpers/counter-mock';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
@@ -192,14 +191,13 @@ async function setup(
 ): Promise< Harness > {
 	vi.useFakeTimers( { toFake: [ 'Date' ] } );
 	const points: AnalyticsEngineDataPoint[] = [];
-	const base = makeEnv( {
+	const env = makeEnv( {
 		PLUME_METRICS: {
 			writeDataPoint: ( dp: AnalyticsEngineDataPoint ) => {
 				points.push( dp );
 			},
 		} as AnalyticsEngineDataset,
 	} );
-	const env: Env = { ...base, USAGE_COUNTER: makeCounterNamespace( base ) };
 	for ( const token of [ TOKEN, OTHER_TOKEN ] ) {
 		const record: SiteRecord = {
 			site_url: `https://${ token.slice( 0, 4 ) }.example.com`,

@@ -3,17 +3,14 @@
 /**
  * Per-feature monthly usage breakdown (#860).
  *
- * The breakdown is stored as KV metadata on the existing
- * `usage:{siteToken}:{YYYY-MM}` key and written by the single `put` that
- * updateUsage() already makes for every billed call. The value itself stays the
- * bare float running total, so checkRateLimit() (plain `get()`, which never
- * returns metadata) and older Worker versions still running during a deploy or
- * after a rollback read it exactly as before. This keeps KV writes at one per
- * billed call, which matters on the Workers Free plan (1,000 writes a day).
+ * Each billed call's feature, credits and action flag are added to its month's
+ * row in the site's `UsageCounter` Durable Object, in the same atomic step as the
+ * running total.
  *
- * The breakdown is display-only: nothing enforces or bills against it. A write
- * by older Worker code simply drops it, and the shared non-atomic
- * read-modify-write (#665) can lose an increment, so it can only under-count.
+ * The breakdown is display-only: nothing enforces or bills against it.
+ *
+ * Also holds the month keys, and the format of the `usage:{siteToken}:{YYYY-MM}`
+ * KV keys that older Workers wrote, which the counter copies in once per month.
  *
  * @since NEXT_VERSION
  */
@@ -21,7 +18,7 @@
 import type { Env, ProxyRequest } from './types';
 import { authenticateRequest } from './auth';
 import { jsonResponse } from './http';
-import { counterFor, usesCounter } from './usageStore';
+import { counterFor } from './usageStore';
 
 /**
  * A billable feature, as sent in the `/v1/chat` body.
@@ -66,9 +63,8 @@ export interface FeatureTally {
 }
 
 /**
- * The KV metadata stored on `usage:{siteToken}:{YYYY-MM}`. Sparse: only features
- * that were used have an entry. At most about 280 bytes as JSON, well under KV's
- * 1,024-byte metadata limit.
+ * One month's breakdown, as stored in the counter's row and in the metadata of an
+ * older `usage:` KV key. Sparse: only features that were used have an entry.
  *
  * @since NEXT_VERSION
  */
@@ -107,8 +103,9 @@ export interface BreakdownMonth {
 }
 
 /**
- * Build the usage KV key for a site and month. Its value is the running credit
- * total; its metadata is the breakdown.
+ * Build the KV key older Workers stored a site's month under. Its value is the
+ * running credit total; its metadata is the breakdown. Only read, to copy the
+ * month into the counter.
  *
  * @since NEXT_VERSION
  * @param {string} siteToken Authenticated site token.
@@ -120,7 +117,7 @@ export function usageKey( siteToken: string, month: string ): string {
 }
 
 /**
- * Format a date as the `YYYY-MM` month key used by the usage key.
+ * Format a date as the `YYYY-MM` month key usage is counted under.
  *
  * Uses UTC getters, so the key never depends on the host's time zone (#1108).
  *
@@ -160,21 +157,6 @@ export function recentMonthKeys(
 	return keys;
 }
 
-/**
- * Absolute KV expiration for a month's usage key: 00:00 UTC on the 1st of
- * month+3. A month stays readable while it is one of the two months before the
- * current one, and is gone once it drops out of that window. Rate limiting is
- * unaffected: it only reads the current month's key.
- *
- * @since NEXT_VERSION
- * @param {string} month Month key in `YYYY-MM` form.
- * @return {number} Expiration in epoch seconds.
- */
-export function usageExpiration( month: string ): number {
-	const [ year, monthNumber ] = month.split( '-' ).map( Number );
-	return Date.UTC( year, monthNumber - 1 + 3, 1 ) / 1000;
-}
-
 function isRecord( value: unknown ): value is Record< string, unknown > {
 	return (
 		typeof value === 'object' && value !== null && ! Array.isArray( value )
@@ -188,13 +170,14 @@ function toCount( value: unknown ): number {
 }
 
 /**
- * Parse the usage key's metadata without trusting it.
+ * Parse a stored breakdown (a counter row or an old KV key's metadata) without
+ * trusting it.
  *
  * Unknown feature keys are dropped; negative, non-finite or non-numeric counts
  * become 0, and fractional counts are floored.
  *
  * @since NEXT_VERSION
- * @param {unknown} meta Metadata returned by `getWithMetadata()`.
+ * @param {unknown} meta Stored breakdown, already decoded from JSON.
  * @return {UsageMetadata|null} Parsed breakdown, or null when missing, malformed or of an unknown version.
  */
 export function parseUsageMetadata( meta: unknown ): UsageMetadata | null {
@@ -301,12 +284,11 @@ export function countsAsAction( feature: Feature, messages: unknown ): boolean {
  * `site:{token}`. The query string and body are ignored, so a caller can never
  * select another site's (or another month's) data.
  *
- * One `getWithMetadata()` read per month and no writes. A failed read for one
- * month reports that month as unrecorded rather than failing the request; the
- * log carries the month only, never the token or key.
+ * One counter call serves all the months. If it fails, every month is reported
+ * as unrecorded rather than failing the request; the log carries no token or key.
  *
- * The current month also carries `used`, the running total from the value that
- * same read already returns, so it costs no extra KV operation (#1107).
+ * The current month also carries `used`, the running total from the same row
+ * (#1107).
  *
  * @since NEXT_VERSION
  * @param {Request} request Incoming request (Bearer site token).
@@ -336,9 +318,8 @@ export async function handleUsageBreakdown(
 }
 
 /**
- * Read each month's total and breakdown from the active backend. A failed read
- * reports the month as unrecorded; on the Durable Object backend one call
- * serves every month, so a failure there covers all of them.
+ * Read each month's total and breakdown from the counter. One call serves every
+ * month, so a failure reports them all as unrecorded.
  *
  * @param {string}   siteToken Authenticated site token.
  * @param {string[]} monthKeys Month keys, newest first.
@@ -350,49 +331,29 @@ async function readStoredMonths(
 	monthKeys: string[],
 	env: Env
 ): Promise< Array< { breakdown: UsageMetadata | null; used: number | null } > > {
-	if ( usesCounter( env ) ) {
-		try {
-			const rows = await counterFor( env, siteToken ).months(
-				siteToken,
-				monthKeys
-			);
-			return rows.map( ( row ) => ( {
-				breakdown: row.breakdown,
-				used: toUsed( String( row.total ) ),
-			} ) );
-		} catch {
-			// eslint-disable-next-line no-console
-			console.warn( 'usage_breakdown: counter read failed' );
-			return monthKeys.map( () => ( { breakdown: null, used: null } ) );
-		}
+	try {
+		const rows = await counterFor( env, siteToken ).months(
+			siteToken,
+			monthKeys
+		);
+		return rows.map( ( row ) => ( {
+			breakdown: row.breakdown,
+			used: toUsed( row.total ),
+		} ) );
+	} catch {
+		// eslint-disable-next-line no-console
+		console.warn( 'usage_breakdown: counter read failed' );
+		return monthKeys.map( () => ( { breakdown: null, used: null } ) );
 	}
-	return Promise.all(
-		monthKeys.map( async ( month ) => {
-			try {
-				const { value, metadata } = await env.USAGE_KV.getWithMetadata(
-					usageKey( siteToken, month )
-				);
-				return {
-					breakdown: parseUsageMetadata( metadata ),
-					used: toUsed( value ),
-				};
-			} catch {
-				// eslint-disable-next-line no-console
-				console.warn( 'usage_breakdown: read failed', { month } );
-				return { breakdown: null, used: null };
-			}
-		} )
-	);
 }
 
 /**
  * Round a stored running total up to whole credits, as every displayed figure is.
  *
- * @param {string|null} value Raw KV value (a float string), or null when unset.
- * @return {number|null} Whole credits; 0 when unset; null when not a finite number.
+ * @param {number} total Raw running total.
+ * @return {number|null} Whole credits; null when not a finite number.
  */
-function toUsed( value: string | null ): number | null {
-	const total = parseFloat( value ?? '0' );
+function toUsed( total: number ): number | null {
 	return Number.isFinite( total ) ? Math.max( 0, Math.ceil( total ) ) : null;
 }
 

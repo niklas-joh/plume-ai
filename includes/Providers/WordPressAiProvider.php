@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Providers\WordPressAi\Client;
+use Plume\Providers\WordPressAi\Conversation;
 use Plume\Providers\WordPressAi\ResultMapper;
 
 /**
@@ -175,8 +176,8 @@ final class WordPressAiProvider extends AbstractProvider {
 	 */
 	private function preferred_model( CompletionRequest $request ): array|string {
 		foreach ( array_reverse( $request->messages ) as $message ) {
-			if ( is_array( $message ) && isset( $message['wp_ai_model'] ) ) {
-				return $message['wp_ai_model'];
+			if ( is_array( $message ) && isset( $message[ Conversation::WP_AI_MODEL_KEY ] ) ) {
+				return $message[ Conversation::WP_AI_MODEL_KEY ];
 			}
 		}
 

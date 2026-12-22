@@ -1,11 +1,11 @@
 {
-  "sha": "2b75ab6c36499ccee8e09c53f014969261de3c0f",
-  "capturedAt": "2026-12-22T08:56:26.550Z",
+  "sha": "0ed12c5ee8bb9b8e4a30b4fdb4219dc26800779e",
+  "capturedAt": "2026-12-22T09:20:55.291Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "f56edd1ddb32e983"
+    "cpu": "a5bece87c28e84bf"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -19,7 +19,7 @@
     "desktop/home-out-of-credits.png": "c6704f35e81285ef1ff06bf9aeff5fe2e86f4fd2731c936f709de95c33d9fe74",
     "desktop/home-unreachable.png": "20d255d524501e5a712ae50cf5bcc1d866adc228ce0bc2b724d4a8eb4761ceda",
     "desktop/history.png": "f835204c159bce68f42ea10699e50665c77f23b928199b993a3a8dd5a6aaa7fd",
-    "desktop/chat.png": "2c02b86b18bee87c270aeaab47daac33b7b54a2aaa6b7a22d3d55cf50b03cf2d",
+    "desktop/chat.png": "08001f6f4dc84d471a0f07f567ee863ba42ab025465bab19d9e33c2dbd2d5c5d",
     "phone/chat.png": "635e7eddbf049a2d8f9f008191397fc689e771bfa8e24a37dc35bb9b97c3e76b",
     "desktop/chat-reply.png": "56bb59206e43ca9f8f175f78ea48c583be0146e4869f556e854c2a1fe8fd8340",
     "phone/chat-reply.png": "855429d30bc16dec6ffe314397d6ba7cb7fb7752203e4f3d7cf659eddb1f5d40",
@@ -29,7 +29,7 @@
     "desktop/chat-streaming.png": "afbce85a50537b73a55ff76eb0f8b87e53e30ae96c062b9cdb5230b77f9d6436",
     "desktop/chat-streaming-step.png": "e254187adfb11cc0cef2691e21aa26144b85adc767ddf5f7739c4cfd9b032b5b",
     "desktop/chat-stopped.png": "b481f0a9739a4e2737cc79d7b63af5970cf167b06608af7f14c67efd40754bc7",
-    "desktop/chat-connection-lost.png": "7458d65bf51c164a67459503d8c2ee1a1b8df2bb2f312aa12ee9e77314632bfa",
+    "desktop/chat-connection-lost.png": "5b637b4a4b9ccef1f05e542b3e8b391727b532d97a40cb83fd8b242ca6ef8432",
     "desktop/generator.png": "78b4a58d0ce86d21c9a8e8baf6127cb97effdcbed1bf9c55beaf2c88d96c1b4f",
     "phone/generator.png": "3922cb799ea81ae3f5707a78ec9e0892fdaf0bca67ba8f98c89543dfd990cbb5",
     "desktop/seo.png": "83d60049a81c8f0191ec116ed6389a2cf1c99cf22384eef1a75a80f1fb67ed63",
@@ -46,7 +46,7 @@
     "phone/activity-review.png": "db0ab3828d9fe1cd9202e76d2ac6f8a544b2adc8ea76c0dd121c22985c5e2181",
     "desktop/activity-upcoming.png": "b6b2ff958fe4751a160d193429eaf95763870e4bd028c85f55f4765debb1963e",
     "desktop/activity-running.png": "fc1d38e93d2386849c3d3751b6e35314c7a06881d2d95b6b7b5ae86a653d5d10",
-    "desktop/activity-history.png": "c889eb3124d136980b62a7bf3daf848f2779f4d38b095c071a0b0c43f6319576",
+    "desktop/activity-history.png": "c6cf6424ab845019936a73da75efd5e7818e354839c22997f2355dd9e3cc9729",
     "desktop/usage.png": "d7a4dcccbaad3a981c997d1fa03a3ca978d2ac74719c2348ab4ac83bcf1834b0",
     "phone/usage.png": "82c601ac1fe6c253feb647804fb3ed9e9a40c8ea6c5da219541ee16af63ef789",
     "desktop/usage-breakdown.png": "32de07db04edb53c64a1d003d8f6aaeb6da584451c2c9c742634bf6ad431390c",

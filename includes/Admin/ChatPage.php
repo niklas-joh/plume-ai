@@ -27,6 +27,7 @@ use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\SiteVoice;
@@ -140,7 +141,7 @@ class ChatPage {
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
 				// No price is stated for a draft that a provider connected in WordPress writes.
-				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : UsageTracker::POST_DRAFT_CREDITS,
+				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
 			]
 		);
 
@@ -238,7 +239,8 @@ class ChatPage {
 			'hasOwnKey'     => $settings->has_any_key(),
 			'hasAiClient'   => $factory->ai_client_present(),
 			'askUsage'      => Telemetry::is_available() && Consent::UNSET === Consent::get(),
-			'freeCredits'   => UsageTracker::FREE_CREDITS,
+			// known(), never get(): this card is shown before consent, when nothing may be contacted.
+			'freeCredits'   => WorkerConfig::known( 'free' )['credit_limit'],
 			'problem'       => null === $failure ? '' : (string) $failure['message'],
 			'regionBlocked' => $region_blocked,
 			'regionMessage' => $region_blocked ? RegionRefusal::message() : '',

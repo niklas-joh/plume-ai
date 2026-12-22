@@ -14,7 +14,6 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\GeminiProvider;
-use Plume\Providers\ManagedDefaults;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\OpenAIProvider;
 
@@ -46,7 +45,7 @@ class ModelLabelsTest extends TestCase {
 	 */
 	public static function known_ids(): array {
 		$cases = [];
-		foreach ( array_merge( ManagedDefaults::labels(), ClaudeProvider::MODELS, OpenAIProvider::MODELS, GeminiProvider::MODELS ) as $id => $label ) {
+		foreach ( array_merge( ClaudeProvider::MODELS, OpenAIProvider::MODELS, GeminiProvider::MODELS ) as $id => $label ) {
 			$cases[ $id ] = [ $id, $label ];
 		}
 		return $cases;
@@ -60,14 +59,6 @@ class ModelLabelsTest extends TestCase {
 	 */
 	public function test_known_ids_use_the_curated_label( string $id, string $label ): void {
 		$this->assertSame( $label, ModelLabels::for_id( $id ) );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_managed_and_provider_labels_agree_for_gpt_luna(): void {
-		$this->assertSame( 'GPT-6 Luna', ModelLabels::for_id( 'gpt-6-luna' ) );
-		$this->assertSame( ManagedDefaults::label( 'gpt-6-luna' ), OpenAIProvider::MODELS['gpt-6-luna'] );
 	}
 
 	/**

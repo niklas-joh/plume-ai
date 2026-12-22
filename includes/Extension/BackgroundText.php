@@ -22,6 +22,8 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
 use Plume\Proxy\ProxyClient;
+use Plume\Tiers\TierManager;
+use Plume\Tiers\WorkerConfig;
 use Plume\Voice\SiteVoice;
 use Plume\Voice\VoiceInjector;
 
@@ -50,21 +52,6 @@ use Plume\Voice\VoiceInjector;
  * @since NEXT_VERSION
  */
 final class BackgroundText {
-
-	/**
-	 * What the managed service charges for one generated post, in credits. Pinned to the Worker by a test.
-	 *
-	 * @since 2.5.0
-	 */
-	public const DRAFT_CREDITS = 10;
-
-	/**
-	 * What the managed service charges for one generated post sent as a batch job, in credits: half of
-	 * DRAFT_CREDITS. Pinned to the Worker (GENERATOR_CREDITS times BATCH_CREDIT_FACTOR) by a test.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public const BATCH_DRAFT_CREDITS = 5;
 
 	/**
 	 * Refusals that mean nothing was accepted and nothing was spent, so the skill may use the synchronous method.
@@ -164,7 +151,7 @@ final class BackgroundText {
 				if ( null === $route['provider'] ) {
 					return self::failed( $route['skip'], 0, false );
 				}
-				if ( $route['managed'] && $remaining < ( 'draft' === $kind ? self::DRAFT_CREDITS : 1 ) ) {
+				if ( $route['managed'] && $remaining < ( 'draft' === $kind ? self::price( 'generator' ) : 1 ) ) {
 					return self::failed( 'background_run_limit', 0, true );
 				}
 
@@ -219,7 +206,7 @@ final class BackgroundText {
 				if ( ! $provider instanceof ClaudeProvider || ! self::route()->batch_available( $route ) ) {
 					return self::use_sync();
 				}
-				if ( $remaining < ( 'draft' === $kind ? self::BATCH_DRAFT_CREDITS : 1 ) ) {
+				if ( $remaining < ( 'draft' === $kind ? self::price( 'generator_batch' ) : 1 ) ) {
 					return self::failed( 'background_run_limit', 0, true );
 				}
 
@@ -367,6 +354,17 @@ final class BackgroundText {
 	}
 
 	/**
+	 * What the managed service charges this site's plan for a fixed price call.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $name Price name, as `/v1/config` sends it.
+	 * @return int Credits.
+	 */
+	private static function price( string $name ): int {
+		return WorkerConfig::get( TierManager::get_user_tier() )['prices'][ $name ];
+	}
+
+	/**
 	 * Cut a string to a length in characters, without splitting a multibyte character.
 	 *
 	 * @since NEXT_VERSION
@@ -466,7 +464,7 @@ final class BackgroundText {
 	private static function waiting( array $answer ): array {
 		return [
 			'pending'     => true,
-			'retry_after' => (int) ( $answer['retry_after'] ?? ProxyClient::RETRY_MIN_SECONDS ),
+			'retry_after' => (int) ( $answer['retry_after'] ?? WorkerConfig::known( 'pro_managed' )['background']['poll_seconds'] ),
 			'credits'     => 0,
 			'managed'     => true,
 		];

@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Admin\UsageWidget;
 use Plume\Tiers\UsageBreakdown;
 
@@ -116,7 +117,7 @@ class UsageWidgetTest extends TestCase {
 
 		$this->assertStringContainsString( 'Free', $output );
 		$this->assertStringContainsString( '25', $output );
-		$this->assertStringContainsString( (string) \Plume\Tiers\UsageTracker::FALLBACK_LIMIT, $output );
+		$this->assertStringContainsString( '100', $output );
 		$this->assertStringContainsString( 'plume-progress-track', $output );
 		$this->assertStringContainsString( 'credits', $output );
 	}
@@ -127,7 +128,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->alias(
 			function ( int $user_id, string $key ) use ( $month_key ): string {
-				// FALLBACK_LIMIT is 100 — 92 used crosses the 80% threshold.
+				// The built-in limit is 100, so 92 used crosses the 80% threshold.
 				if ( $month_key === $key ) {
 					return '92';
 				}
@@ -256,8 +257,8 @@ class UsageWidgetTest extends TestCase {
 	/**
 	 * Stub a registered site without touching the network.
 	 *
-	 * A non-empty token lets UsageTracker reach WorkerConfig on a credit-limit cache
-	 * miss, so the limit is cached here and any request fails the test.
+	 * A non-empty token lets WorkerConfig ask the Worker, so an answer is remembered
+	 * here and any request fails the test.
 	 *
 	 * @param string     $tier      Site tier.
 	 * @param array|null $breakdown Value of UsageBreakdown::LAST_GOOD_TRANSIENT, or null for none.
@@ -270,8 +271,10 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'get_user_meta' )->alias(
 			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
 		);
+		$stored = WorkerAnswers::remembered( $tier );
 		Functions\when( 'get_option' )->alias(
 			fn( $key, $default = false ) => match ( $key ) {
+				'plume_worker_config' => $stored,
 				'plume_site_token' => 'test-site-token',
 				'plume_site_tier'  => $tier,
 				default            => $default,
@@ -280,7 +283,6 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'get_transient' )->alias(
 			fn( $key ) => match ( $key ) {
 				UsageBreakdown::LAST_GOOD_TRANSIENT => $breakdown ?? false,
-				'plume_credit_limit_' . $tier       => 100,
 				default                             => false,
 			}
 		);

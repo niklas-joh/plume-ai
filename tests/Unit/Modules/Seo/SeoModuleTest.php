@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Seo\SeoModule;
 use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 class SeoModuleTest extends TestCase {
@@ -14,6 +15,8 @@ class SeoModuleTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
 		// apply_for_post() resolves the person and checks each field they would change.
 		Functions\when( 'get_current_user_id' )->justReturn( 5 );

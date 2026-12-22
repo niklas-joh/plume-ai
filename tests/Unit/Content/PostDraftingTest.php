@@ -13,18 +13,35 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Content\PostDrafting;
+use Plume\Tests\Helpers\WorkerAnswers;
+use Plume\Tiers\WorkerConfig;
 
 class PostDraftingTest extends TestCase {
+
+	/**
+	 * Option store.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private array $options = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $this->options[ $key ] ?? $fallback );
 	}
 
 	protected function tearDown(): void {
 		Monkey\tearDown();
 		parent::tearDown();
+	}
+
+	/**
+	 * What the managed service reads of one message, in bytes.
+	 */
+	private static function limit(): int {
+		return WorkerAnswers::contract()['limits']['generator']['user_bytes'];
 	}
 
 	private static function instructions(): string {
@@ -48,30 +65,37 @@ class PostDraftingTest extends TestCase {
 	}
 
 	public function test_a_brief_that_just_fits_is_sent_whole(): void {
-		$brief   = str_repeat( 'a', PostDrafting::MAX_PROMPT_BYTES - strlen( self::instructions() ) );
+		$brief   = str_repeat( 'a', self::limit() - strlen( self::instructions() ) );
 		$starter = PostDrafting::starter_prompt( $brief );
 
-		$this->assertSame( PostDrafting::MAX_PROMPT_BYTES, strlen( $starter['prompt'] ) );
+		$this->assertSame( self::limit(), strlen( $starter['prompt'] ) );
 		$this->assertStringEndsWith( $brief, $starter['prompt'] );
 		$this->assertFalse( $starter['cut'] );
 	}
 
 	public function test_a_brief_one_byte_over_is_cut_to_the_limit(): void {
-		$brief   = str_repeat( 'a', PostDrafting::MAX_PROMPT_BYTES - strlen( self::instructions() ) + 1 );
+		$brief   = str_repeat( 'a', self::limit() - strlen( self::instructions() ) + 1 );
 		$starter = PostDrafting::starter_prompt( $brief );
 
-		$this->assertSame( PostDrafting::MAX_PROMPT_BYTES, strlen( $starter['prompt'] ) );
+		$this->assertSame( self::limit(), strlen( $starter['prompt'] ) );
 		$this->assertStringEndsNotWith( $brief, $starter['prompt'] );
 		$this->assertTrue( $starter['cut'] );
+	}
+
+	public function test_the_limit_is_the_one_the_service_last_sent(): void {
+		$facts         = [ 'limits' => [ 'generator' => [ 'user_bytes' => 1000 ] ] ];
+		$this->options = [ WorkerConfig::OPTION => WorkerAnswers::remembered( 'free', [], $facts ) ];
+
+		$this->assertSame( 1000, strlen( PostDrafting::starter_prompt( str_repeat( 'a', 2000 ) )['prompt'] ) );
 	}
 
 	public function test_multibyte_text_is_never_cut_inside_a_character(): void {
 		// Three bytes each, so some offset of the limit falls inside one whatever the instructions' length.
 		foreach ( [ '', 'a', 'ab' ] as $shift ) {
-			$prompt = PostDrafting::starter_prompt( $shift . str_repeat( '€', PostDrafting::MAX_PROMPT_BYTES ) )['prompt'];
+			$prompt = PostDrafting::starter_prompt( $shift . str_repeat( '€', self::limit() ) )['prompt'];
 
-			$this->assertLessThanOrEqual( PostDrafting::MAX_PROMPT_BYTES, strlen( $prompt ) );
-			$this->assertGreaterThan( PostDrafting::MAX_PROMPT_BYTES - 7, strlen( $prompt ) );
+			$this->assertLessThanOrEqual( self::limit(), strlen( $prompt ) );
+			$this->assertGreaterThan( self::limit() - 7, strlen( $prompt ) );
 			$this->assertSame( 1, preg_match( '//u', $prompt ), 'The prompt must stay valid UTF-8.' );
 		}
 	}

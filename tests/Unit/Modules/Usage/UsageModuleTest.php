@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Usage\UsageModule;
 use Plume\Tiers\UsageBreakdown;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 if ( ! defined( 'PLUME_DIR' ) ) {
@@ -107,24 +108,23 @@ class UsageModuleTest extends TestCase {
 				],
 			],
 		];
+		$stored = WorkerAnswers::remembered();
 		Functions\when( 'get_option' )->alias(
-			static fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
+			static fn( $key, $default = false ) => match ( $key ) {
+				'plume_site_token'    => 'sometoken',
+				'plume_worker_config' => $stored,
+				default               => $default,
+			}
 		);
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( '0' );
-		// Key-aware: a blanket stub would also feed UsageTracker's credit-limit transient.
 		Functions\when( 'get_transient' )->alias(
 			static fn( $key ) => UsageBreakdown::TRANSIENT === $key ? $breakdown : false
 		);
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
-		// UsageTracker may still fetch /v1/config for its limit; the breakdown must not fetch.
-		Functions\when( 'wp_remote_get' )->alias(
-			static function ( string $url ) {
-				self::assertStringNotContainsString( '/v1/usage-breakdown', $url );
-				return new \WP_Error( 'http_request_failed', 'offline' );
-			}
-		);
+		// The breakdown and the credit limit are both cached, so nothing is fetched.
+		Functions\expect( 'wp_remote_get' )->never();
 
 		$data = UsageModule::get_usage( new \WP_REST_Request() )->data;
 
@@ -138,7 +138,10 @@ class UsageModuleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_get_usage_headline_reflects_a_freshly_fetched_site_figure(): void {
-		$options = [ 'plume_site_token' => 'sometoken' ];
+		$options = [
+			'plume_site_token'    => 'sometoken',
+			'plume_worker_config' => WorkerAnswers::remembered(),
+		];
 		Functions\when( 'get_option' )->alias(
 			static function ( $key, $default = false ) use ( &$options ) {
 				return $options[ $key ] ?? $default;
@@ -152,10 +155,8 @@ class UsageModuleTest extends TestCase {
 		);
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( '3' );
-		// Warm credit limit, cold breakdown cache.
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => UsageBreakdown::TRANSIENT === $key ? false : 100
-		);
+		// Remembered credit limit, cold breakdown cache.
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
 		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );

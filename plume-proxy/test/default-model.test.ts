@@ -8,10 +8,8 @@ import {
 	getModelForTier,
 } from '../src/index';
 
-// Parity pin for the "Plugin default" label in the chat UI. The plugin mirrors
-// these ids in includes/Providers/ManagedDefaults.php (tests/Unit/Providers/
-// ManagedDefaultsTest.php pins the same literals). Changing a default here must
-// fail this test, forcing the PHP mirror and its label to change with it.
+// A default decides what a chat costs when it names no model, so changing one
+// must be deliberate.
 describe( 'managed default model per tier', () => {
 	const expected = [
 		[ 'claude', 'free', 'claude-sonnet-5-5' ],

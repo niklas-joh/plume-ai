@@ -23,6 +23,7 @@ use Plume\Extension\BackgroundText;
 use Plume\Pro\Runs\RunContext;
 use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Tests\Helpers\RequiresEngine;
+use Plume\Tiers\WorkerConfig;
 
 /**
  * What a skill can and cannot do with a batch job: one job at a time, only its own, and never through a forged note.
@@ -37,6 +38,8 @@ class RunContextBatchTest extends TestCase {
 		parent::setUp();
 		$this->require_engine();
 		Monkey\setUp();
+		WorkerConfig::reset_memo();
+		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
 		Functions\when( 'user_can' )->justReturn( true );
@@ -327,7 +330,7 @@ class RunContextBatchTest extends TestCase {
 		$claude = $this->claude();
 		$claude->shouldNotReceive( 'submit_job' );
 		$row           = $this->run_row();
-		$row['budget'] = BackgroundText::BATCH_DRAFT_CREDITS - 1;
+		$row['budget'] = 4;
 
 		$this->assertSame( 'background_run_limit', $this->context( $row, $claude )->submit_draft( 'A title' )['error'] );
 	}

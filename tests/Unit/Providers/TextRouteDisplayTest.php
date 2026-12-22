@@ -53,7 +53,7 @@ class TextRouteDisplayTest extends TestCase {
 		Functions\when( 'wp_ai_client_prompt' )->justReturn( null );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( '85' );
-		Functions\when( 'get_transient' )->justReturn( 100 );
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'get_option' )->alias(
 			static fn( $key, $default = false ) => 'plume_wp_ai_text_available' === $key

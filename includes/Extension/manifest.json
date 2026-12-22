@@ -57,10 +57,7 @@
 		"contract_classes": {
 			"Plume\\Extension\\BackgroundText": {
 				"kind": "class",
-				"constants": [
-					"BATCH_DRAFT_CREDITS",
-					"DRAFT_CREDITS"
-				],
+				"constants": [],
 				"methods": {
 					"collect": "collect(string $job, int $user_id, int $run_id): array",
 					"is_job": "is_job(mixed $id): bool",

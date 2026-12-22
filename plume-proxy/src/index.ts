@@ -61,6 +61,7 @@ import {
 	chargedCredits,
 	getBackgroundLimits,
 	FLAT_FEATURE_CREDITS,
+	BATCH_CREDIT_FACTOR,
 } from './credits';
 import {
 	FLAT_LIMITS,
@@ -108,9 +109,8 @@ const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
 /**
  * The provider behind managed credits. GET /v1/config reports it as the only
- * enabled provider, and ManagedCatalogue::FALLBACK_ENABLED in the plugin carries
- * the same literal; both sides pin it in their tests. Released plugins read a
- * missing `enabled_providers` as every provider being served, so the field stays.
+ * enabled provider. Released plugins read a missing `enabled_providers` as every
+ * provider being served, so the field stays.
  *
  * @since NEXT_VERSION
  */
@@ -171,11 +171,8 @@ export const DEFAULT_TIER_MODELS: Record<
 
 // Model used when a request names no model (the plugin's "Plugin default" choice).
 // An explicit map rather than allowed[0], so reordering a tier's allow-list can
-// never silently change the default (and the price) of a request. Mirrored in
-// includes/Providers/ManagedDefaults.php, which holds an offline fallback copy
-// (pinned by tests carrying the same literals). Online, the plugin reads the live
-// value from GET /v1/config `default_models`, so a KV override is reflected in the
-// chat UI label; the PHP constants only serve unregistered or unreachable sites.
+// never silently change the default (and the price) of a request. GET /v1/config
+// reports it as `default_models`, which released plugins read.
 // If a KV `config:models` override drops the default from the
 // tier's allow-list, getModelForTier falls back to the list's first entry.
 // This table describes chat. A feature can have its own default on top of it
@@ -494,19 +491,23 @@ async function handleRotateSecret(
  * - `default_models`: model used when a chat names none, keyed by provider.
  * - `enabled_providers`: the provider behind managed credits, Claude.
  * - `models`: allow-list, keyed by provider.
+ * - `prices`: credits per fixed price call; `generator_batch` is a batch job.
+ * - `limits`: the largest request each fixed price feature accepts.
  *
- * All three are null for the unmetered pro_byok tier, which never uses the proxy.
+ * All five are null for the unmetered pro_byok tier, which never uses the proxy.
+ * The plugin ships a copy of these answers that a test writes (see README.md,
+ * "GET /v1/config"): a field may be added, never removed, renamed or retyped.
  *
  * `streaming: true` tells the plugin this Worker understands `stream: true` on
  * /v1/chat, so it never sends the flag to an older Worker (spec §5.2). It is on
  * both shapes to keep one stable response; BYOK is still refused by /v1/chat.
  *
- * Read-only: this never mutates the SiteRecord, so it is safe for the plugin to call on every credit-limit cache miss
- * (see UsageTracker::get_cached_credit_limit() on the PHP side).
+ * Read-only: this never mutates the SiteRecord, so it is safe for the plugin to call
+ * whenever its remembered answer has expired.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
- * @return {Promise<Response>} JSON response with credit_limit, tier, default_models, enabled_providers and models, or an auth error.
+ * @return {Promise<Response>} JSON response with this plan's config, or an auth error.
  */
 async function handleConfig(
 	request: Request,
@@ -524,6 +525,8 @@ async function handleConfig(
 			default_models: null,
 			enabled_providers: null,
 			models: null,
+			prices: null,
+			limits: null,
 			streaming: true,
 			background: await backgroundConfigBlock( env, auth.tier ),
 		} );
@@ -546,9 +549,39 @@ async function handleConfig(
 			Array.isArray( allowed ) && allowed.length > 0
 				? { [ MANAGED_PROVIDER ]: allowed }
 				: {},
+		prices: {
+			generator: FLAT_FEATURE_CREDITS.generator,
+			generator_batch: Math.ceil(
+				FLAT_FEATURE_CREDITS.generator * BATCH_CREDIT_FACTOR
+			),
+			seo: FLAT_FEATURE_CREDITS.seo,
+			images: FLAT_FEATURE_CREDITS.images,
+		},
+		limits: getFlatLimits(),
 		streaming: true,
 		background: await backgroundConfigBlock( env, auth.tier ),
 	} );
+}
+
+/**
+ * `FLAT_LIMITS` in the field names `GET /v1/config` uses.
+ *
+ * @since NEXT_VERSION
+ * @return {Record<string, {user_bytes: number, system_bytes: number, max_tokens: number}>} Limits per fixed price feature.
+ */
+function getFlatLimits() {
+	return Object.fromEntries(
+		Object.entries( FLAT_LIMITS ).map(
+			( [ feature, { userBytes, systemBytes, maxTokens } ] ) => [
+				feature,
+				{
+					user_bytes: userBytes,
+					system_bytes: systemBytes,
+					max_tokens: maxTokens,
+				},
+			]
+		)
+	);
 }
 
 /**

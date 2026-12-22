@@ -30,6 +30,7 @@ use Plume\Voice\VoiceInjector;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 
 /**
  * REST controller for chat conversations, providers, and post search.
@@ -681,15 +682,16 @@ class ChatRestController {
 		// A connection that has gone clears the kept "it works" answer (see WordPressAiProvider), so
 		// trying again can go to the managed service. The person is told what that costs first.
 		if ( $is_connected && ( in_array( $code, [ 'ai_client_unavailable', 'http_request_failed' ], true ) || in_array( $provider_status, [ 401, 403 ], true ) ) ) {
+			$price    = WorkerConfig::known( TierManager::get_user_tier() )['prices']['generator'];
 			$message .= ' ' . sprintf(
 				/* translators: %d: number of credits a drafted post costs. */
 				_n(
 					'If WordPress still has no working provider, trying again uses %d Plume credit.',
 					'If WordPress still has no working provider, trying again uses %d Plume credits.',
-					UsageTracker::POST_DRAFT_CREDITS,
+					$price,
 					'plume'
 				),
-				UsageTracker::POST_DRAFT_CREDITS
+				$price
 			);
 		}
 

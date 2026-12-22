@@ -96,6 +96,7 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             proxy:
               - 'plume-proxy/**'
+              - 'includes/Tiers/worker-config.json'
               - '.github/workflows/analytics-export.yml'
             # Live tests spend API credit, so they run automatically only where a
             # change can alter what is sent to the model or what is done with the

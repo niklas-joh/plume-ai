@@ -20,6 +20,7 @@ use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -70,25 +71,6 @@ class ProxyClient {
 	 * @var string
 	 */
 	public const JOB_ID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D';
-
-	/**
-	 * Most credits one collected job can have charged, the Worker's monthly background allowance for Plume Pro.
-	 *
-	 * A job reserves 5 to 23 credits against a pool of this size, so a figure above it is wrong. Pinned to
-	 * `BACKGROUND_PRO_MONTHLY_CREDITS` in the Worker by a test.
-	 *
-	 * @since NEXT_VERSION
-	 * @var int
-	 */
-	public const MAX_JOB_CREDITS = 240;
-
-	/**
-	 * Fewest and most seconds the Worker's `retry_after` is taken to mean.
-	 *
-	 * @since NEXT_VERSION
-	 * @var int
-	 */
-	public const RETRY_MIN_SECONDS = 180;
 
 	/**
 	 * Most seconds the Worker's `retry_after` is taken to mean.
@@ -417,11 +399,11 @@ class ProxyClient {
 	 * | Worker | Result |
 	 * |---|---|
 	 * | `pending`, or `succeeded` with no `content` key (a settled job polled inside the Worker's gap) | `state` pending with `retry_after`. The credits are only ever taken from the one answer that carries `content`, so a job is never counted twice |
-	 * | `succeeded` with `content` (an empty string too) | The body, with `credits_charged` clamped to 0 to MAX_JOB_CREDITS |
+	 * | `succeeded` with `content` (an empty string too) | The body, with `credits_charged` clamped to 0 to WorkerConfig::job_credit_ceiling() |
 	 * | `refused`, `failed`, `expired` | `state`, a `code` from JOB_CODES (else `job_failed`) and `credits_charged`, which is normally 0 but is the stored charge for an `expired` job that had settled before |
 	 * | 404, or a job id that is not one | WP_Error `background_job_not_found`: the job is lost, so the wait ends |
 	 * | another 4xx | `failed` with `job_failed`, ending the wait |
-	 * | timeout, transport error, 429, 5xx, 3xx, a body that cannot be read, an unknown `state` | `pending` with 180 seconds. The 26 hour limit of the engine bounds this, so a dead Worker cannot keep a run alive for ever |
+	 * | timeout, transport error, 429, 5xx, 3xx, a body that cannot be read, an unknown `state` | `pending` with the Worker's poll time. The 26 hour limit of the engine bounds this, so a dead Worker cannot keep a run alive for ever |
 	 * | 401 | The token is cleared and registration is scheduled, as everywhere, then `pending`, so the next check uses the new token. A new token may belong to a different site record at the Worker, after which jobs submitted under the old one read 404 and are lost: terminal, and at most three jobs |
 	 *
 	 * @since NEXT_VERSION
@@ -557,10 +539,11 @@ class ProxyClient {
 	 * @return int
 	 */
 	private static function clamp_retry( mixed $value ): int {
+		$shortest = WorkerConfig::known( 'pro_managed' )['background']['poll_seconds'];
 		if ( ! is_numeric( $value ) ) {
-			return self::RETRY_MIN_SECONDS;
+			return $shortest;
 		}
-		return (int) max( (float) self::RETRY_MIN_SECONDS, min( (float) self::RETRY_MAX_SECONDS, (float) $value ) );
+		return (int) max( (float) $shortest, min( (float) self::RETRY_MAX_SECONDS, (float) $value ) );
 	}
 
 	/**
@@ -575,7 +558,7 @@ class ProxyClient {
 		if ( ! is_numeric( $value ) ) {
 			return 0;
 		}
-		return (int) max( 0.0, min( (float) self::MAX_JOB_CREDITS, (float) $value ) );
+		return (int) max( 0.0, min( (float) WorkerConfig::job_credit_ceiling(), (float) $value ) );
 	}
 
 	/**

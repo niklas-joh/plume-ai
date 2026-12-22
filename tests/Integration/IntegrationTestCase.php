@@ -15,6 +15,7 @@ namespace Plume\Tests\Integration;
 
 use Plume\Tiers\TierManager;
 use Plume\Proxy\SiteRegistration;
+use Plume\Tiers\WorkerConfig;
 
 /**
  * Base integration test case.
@@ -106,6 +107,9 @@ abstract class IntegrationTestCase extends \WP_UnitTestCase {
 		// rest_get_server() re-fires rest_api_init only when the server is needed.
 		global $wp_rest_server;
 		$wp_rest_server = null;
+
+		// The database is rolled back between tests, but this memo would outlive it.
+		WorkerConfig::reset_memo();
 
 		// Prevent the proxy registration flow from making real network calls.
 		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );

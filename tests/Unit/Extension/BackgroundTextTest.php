@@ -22,6 +22,8 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
+use Plume\Tests\Helpers\WorkerAnswers;
+use Plume\Tiers\WorkerConfig;
 use Plume\Voice\VoiceInjector;
 
 /**
@@ -47,6 +49,7 @@ class BackgroundTextTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		WorkerConfig::reset_memo();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'get_option' )->alias( static fn( string $name, $default = false ) => $default );
@@ -129,17 +132,10 @@ class BackgroundTextTest extends TestCase {
 		return $provider;
 	}
 
-	public function test_the_post_fee_is_the_workers_flat_generator_fee(): void {
-		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
-
-		$this->assertSame( 1, preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
-		$this->assertSame( (int) $m[1], BackgroundText::DRAFT_CREDITS );
-	}
-
 	public function test_a_draft_on_plumes_service_is_refused_with_no_request_when_the_run_cannot_pay_for_it(): void {
 		$this->route( $this->silent_provider(), true );
 
-		$result = BackgroundText::write( self::DRAFT_TASK, 1, 7, BackgroundText::DRAFT_CREDITS - 1 );
+		$result = BackgroundText::write( self::DRAFT_TASK, 1, 7, 9 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'text', $result );
@@ -283,14 +279,6 @@ class BackgroundTextTest extends TestCase {
 		];
 	}
 
-	public function test_the_batch_post_fee_is_half_the_workers_generator_fee(): void {
-		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
-
-		$this->assertSame( 1, preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', $worker, $fee ) );
-		$this->assertSame( 1, preg_match( '/BATCH_CREDIT_FACTOR\s*=\s*([0-9.]+)/', $worker, $factor ) );
-		$this->assertSame( (int) ( (int) $fee[1] * (float) $factor[1] ), BackgroundText::BATCH_DRAFT_CREDITS );
-	}
-
 	/**
 	 * @return array<string,array{0: ?string, 1: bool, 2: bool}>
 	 */
@@ -325,7 +313,7 @@ class BackgroundTextTest extends TestCase {
 	public function test_a_batch_draft_is_refused_with_no_request_when_the_run_cannot_pay_the_batch_fee(): void {
 		$this->route( $this->silent_provider(), true, true );
 
-		$result = BackgroundText::submit( self::DRAFT_TASK, 1, 7, BackgroundText::BATCH_DRAFT_CREDITS - 1 );
+		$result = BackgroundText::submit( self::DRAFT_TASK, 1, 7, 4 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'use_sync', $result );
@@ -395,7 +383,7 @@ class BackgroundTextTest extends TestCase {
 		$result = BackgroundText::collect( self::JOB, 1, 7 );
 
 		$this->assertSame( 'A post.', $result['text'] );
-		$this->assertSame( BackgroundText::BATCH_DRAFT_CREDITS, $result['credits'] );
+		$this->assertSame( 5, $result['credits'] );
 		$this->assertTrue( $result['managed'] );
 		$this->assertTrue( $result['settled'] );
 	}
@@ -461,5 +449,21 @@ class BackgroundTextTest extends TestCase {
 
 		$this->assertSame( 'background_job_not_found', $result['error'] );
 		$this->assertTrue( $result['settled'] );
+	}
+
+	public function test_a_draft_costs_what_the_service_last_said(): void {
+		$stored = WorkerAnswers::remembered( 'free', [ 'background' => true ], [ 'prices' => [ 'generator' => 12 ] + WorkerAnswers::contract()['prices'] ] );
+		Functions\when( 'get_option' )->alias(
+			static fn( string $name, $default = false ) => match ( $name ) {
+				'plume_site_token'   => 'test-token',
+				WorkerConfig::OPTION => $stored,
+				default              => $default,
+			}
+		);
+		$provider = Mockery::mock( ProviderInterface::class );
+		$provider->shouldNotReceive( 'complete' );
+		$this->route( $provider, true );
+
+		$this->assertSame( 'background_run_limit', BackgroundText::write( self::DRAFT_TASK, 1, 7, 11 )['error'] );
 	}
 }

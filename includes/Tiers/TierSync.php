@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\Tiers;
 
-use Plume\Providers\ManagedCatalogue;
 use Plume\Proxy\SiteRegistration;
 use WP_Error;
 
@@ -130,24 +129,11 @@ final class TierSync {
 			if ( ! TierManager::set_site_tier( $tier ) ) {
 				return new WP_Error( 'tier_not_saved', __( 'The plan for this site could not be saved.', 'plume' ) );
 			}
-			self::flush_tier_caches();
+			// What was remembered was asked for under the previous plan.
+			WorkerConfig::forget();
 		}
 
 		set_transient( self::TRANSIENT, 1, DAY_IN_SECONDS );
 		return $tier;
-	}
-
-	/**
-	 * Drop the per-tier caches that were filled under the previous tier.
-	 *
-	 * @since 2.4.0
-	 * @return void
-	 */
-	private static function flush_tier_caches(): void {
-		foreach ( TierConfig::get_valid_tiers() as $slug ) {
-			delete_transient( UsageTracker::CREDIT_LIMIT_TRANSIENT_PREFIX . $slug );
-			delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . $slug );
-		}
-		WorkerConfig::reset_memo();
 	}
 }

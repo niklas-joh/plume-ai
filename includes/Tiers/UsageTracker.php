@@ -21,39 +21,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 class UsageTracker {
 
 	/**
-	 * Monthly credit allowance for the free tier.
-	 *
-	 * Mirrors MONTHLY_CREDIT_LIMITS.free in plume-proxy/src/credits.ts.
-	 *
-	 * @since 1.11.0
-	 */
-	public const FREE_CREDITS = 100;
-
-	/**
-	 * Monthly credit allowance for the pro_managed tier.
-	 *
-	 * Mirrors MONTHLY_CREDIT_LIMITS.pro_managed in plume-proxy/src/credits.ts.
-	 *
-	 * @since 1.11.0
-	 */
-	public const PRO_MANAGED_CREDITS = 500;
-
-	/**
-	 * Fallback monthly credit limit used when the tier is unrecognised.
-	 *
-	 * @since 1.11.0
-	 * @deprecated Use FREE_CREDITS or PRO_MANAGED_CREDITS directly.
-	 */
-	public const FALLBACK_LIMIT = self::FREE_CREDITS;
-
-	/**
-	 * Transient key prefix for the cached monthly credit limit; the tier slug is appended.
-	 *
-	 * @since 2.4.0
-	 */
-	public const CREDIT_LIMIT_TRANSIENT_PREFIX = 'plume_credit_limit_';
-
-	/**
 	 * Usage share, in percent, at which the low-credits warning appears.
 	 *
 	 * One threshold for every screen (Chat, Generator, editor sidebar, dashboards),
@@ -320,68 +287,19 @@ class UsageTracker {
 	}
 
 	/**
-	 * Returns the monthly credit limit for a tier, cached in a transient.
+	 * Returns the monthly credit limit for a tier.
 	 *
-	 * On a cache miss, fetches the live value from the Worker's `GET /v1/config`
-	 * endpoint (the Worker's `MONTHLY_CREDIT_LIMITS` is authoritative — this
-	 * avoids drift between the two). This adds a short, timeout-bounded HTTP
-	 * round trip on a cache miss only (at most once per tier per day, per the
-	 * transient TTL); on any failure (unregistered site, network error,
-	 * non-200, malformed body) this falls back to the hardcoded constants
-	 * below and still caches that fallback, so a slow/unreachable Worker never
-	 * causes a miss on every subsequent call.
+	 * The Worker decides it; see WorkerConfig for what is used when it cannot be asked.
 	 *
 	 * @since 1.11.0
 	 * @since 1.13.1 Fetches the live limit from the Worker on a cache miss
 	 *                      instead of always falling through to a hardcoded value.
+	 * @since NEXT_VERSION Reads WorkerConfig, which has no hardcoded value.
 	 * @param string $tier Tier slug.
 	 * @return int|null Monthly credit limit, or null for the unlimited pro_byok tier.
 	 */
 	public static function get_cached_credit_limit( string $tier ): ?int {
-		if ( 'pro_byok' === $tier ) {
-			return null;
-		}
-
-		$transient_key = self::CREDIT_LIMIT_TRANSIENT_PREFIX . $tier;
-		$cached        = get_transient( $transient_key );
-		if ( false !== $cached ) {
-			return (int) $cached;
-		}
-
-		$limit = self::fetch_live_credit_limit( $tier );
-		if ( null === $limit ) {
-			$tier_limits = [
-				'free'        => self::FREE_CREDITS,
-				'pro_managed' => self::PRO_MANAGED_CREDITS,
-			];
-			$limit       = $tier_limits[ $tier ] ?? self::FALLBACK_LIMIT;
-		}
-
-		set_transient( $transient_key, $limit, DAY_IN_SECONDS );
-		return $limit;
-	}
-
-	/**
-	 * Fetch this site's live credit limit from the Worker's GET /v1/config endpoint.
-	 *
-	 * Transport, authentication and the tier-mismatch guard live in
-	 * WorkerConfig::fetch(); this only validates the `credit_limit` field. Any
-	 * failure (including a tier mismatch) returns null so the caller falls back to
-	 * the hardcoded constant for $tier.
-	 *
-	 * @since 1.13.1
-	 * @since 2.0.0 Delegates the HTTP call to WorkerConfig::fetch().
-	 * @param string $tier Tier slug the result will be cached under; validated against
-	 *                     the Worker's own view of the tier before the limit is trusted.
-	 * @return int|null Live limit from the Worker, or null on any failure.
-	 */
-	private static function fetch_live_credit_limit( string $tier ): ?int {
-		$body = WorkerConfig::fetch( $tier );
-		if ( null === $body || ! isset( $body['credit_limit'] ) || ! is_numeric( $body['credit_limit'] ) ) {
-			return null;
-		}
-
-		return (int) $body['credit_limit'];
+		return WorkerConfig::get( $tier )['credit_limit'];
 	}
 
 	/**

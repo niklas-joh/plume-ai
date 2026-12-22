@@ -12,6 +12,7 @@ namespace Plume\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Admin\ChatPage;
 
 if ( ! defined( 'PLUME_DIR' ) ) {
@@ -46,6 +47,7 @@ class ChatPageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
 
 		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY' ] as $name ) {
 			$this->original_env[ $name ] = getenv( $name );
@@ -77,10 +79,9 @@ class ChatPageTest extends TestCase {
 		Functions\when( 'wp_get_environment_type' )->justReturn( 'production' );
 		Functions\when( 'sanitize_textarea_field' )->returnArg();
 		Functions\when( '__' )->returnArg();
-		// ManagedDefaults::model_id() checks its live-defaults transient first; a miss plus
-		// no site token (get_option returns '') means constants are used and nothing is fetched.
+		// With no site token WorkerConfig answers from what it knows and fetches nothing.
 		Functions\when( 'get_transient' )->justReturn( false );
-		// CreditStatus::for_user() reads this month's counter and caches the credit limit.
+		// CreditStatus::for_user() reads this month's counter.
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->alias( static fn( int $user, string $key = '' ) => 'plume_voice' === $key ? '' : '85' );
 		Functions\when( 'set_transient' )->justReturn( true );
@@ -341,7 +342,21 @@ class ChatPageTest extends TestCase {
 		$this->assertSame( 'Your site cannot be reached.', $this->data_for( $options )['connection']['problem'] );
 
 		$options['plume_site_token'] = 'token';
+		$options['plume_worker_config'] = WorkerAnswers::remembered();
 		$this->assertSame( '', $this->data_for( $options )['connection']['problem'] );
+	}
+
+	/**
+	 * The card is shown before consent, so its number comes from what is already known. setUp()
+	 * forbids every request.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_cards_free_credits_are_the_known_figure(): void {
+		$this->assertSame( 100, $this->data_for()['connection']['freeCredits'] );
+
+		$options = [ 'plume_worker_config' => WorkerAnswers::remembered( 'free', [], [ 'credit_limit' => 70 ] ) ];
+		$this->assertSame( 70, $this->data_for( $options )['connection']['freeCredits'] );
 	}
 
 	/**

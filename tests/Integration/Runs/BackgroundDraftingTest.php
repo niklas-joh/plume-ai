@@ -13,7 +13,6 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Runs;
 
 use Plume\DB\Schema;
-use Plume\Providers\ManagedCatalogue;
 use Plume\Proxy\SiteRegistration;
 use Plume\Runs\BackgroundDrafting;
 use Plume\Runs\BackgroundRoute;
@@ -24,8 +23,10 @@ use Plume\Runs\RunStore;
 use Plume\Runs\StepHandler;
 use Plume\Runs\StepResult;
 use Plume\Settings\ProviderSettings;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 
 /**
  * Tests RunContext::free_days(), ideas() and draft().
@@ -97,7 +98,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 			BackgroundScope::leave();
 		}
 		delete_option( 'plume_inbox_used' );
-		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
+		WorkerConfig::forget();
 		delete_option( SiteRegistration::OPTION_TOKEN );
 		delete_option( 'plume_default_provider' );
 		delete_option( UsageTracker::SITE_USED_OPTION );
@@ -125,23 +126,13 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Make the cached catalogue say the Worker's background lane is on, as `/v1/config` does.
+	 * Remember that the Worker's background lane is on, as `/v1/config` would say.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	private function lane_on(): void {
-		set_transient(
-			ManagedCatalogue::TRANSIENT_PREFIX . 'free',
-			[
-				'enabled_providers' => [ 'claude' ],
-				'models'            => [],
-				'default_models'    => [],
-				'streaming'         => false,
-				'background'        => true,
-			],
-			HOUR_IN_SECONDS
-		);
+		update_option( WorkerConfig::OPTION, WorkerAnswers::remembered( 'free', [ 'background' => true ] ), false );
 	}
 
 	/**

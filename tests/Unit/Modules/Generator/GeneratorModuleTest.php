@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Modules\Generator;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Generator\GeneratorModule;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 class GeneratorModuleTest extends TestCase {
@@ -13,6 +14,8 @@ class GeneratorModuleTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
         Monkey\setUp();
+        \Plume\Tiers\WorkerConfig::reset_memo();
+        WorkerAnswers::unreachable();
     }
 
     protected function tearDown(): void {

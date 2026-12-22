@@ -14,6 +14,7 @@ namespace Plume\Tests\Unit\Modules\Generator;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 use Plume\Modules\Generator\GeneratorModule;
 use Plume\Tiers\WorkerConfig;
@@ -42,6 +43,7 @@ class GeneratorOneShotTextTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		$this->original_env = getenv( 'CLAUDE_API_KEY' );
 		putenv( 'CLAUDE_API_KEY' );
 	}
@@ -74,14 +76,7 @@ class GeneratorOneShotTextTest extends TestCase {
 		Functions\when( 'wp_ai_client_prompt' )->justReturn( null );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( '85' );
-		Functions\when( 'get_transient' )->alias(
-			static function ( string $key ) {
-				if ( str_starts_with( $key, 'plume_credit_limit_' ) ) {
-					return 100;
-				}
-				return false;
-			}
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'update_option' )->justReturn( true );
 		Functions\when( 'get_option' )->alias(

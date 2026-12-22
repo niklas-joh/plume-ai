@@ -26,6 +26,7 @@ use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -47,15 +48,15 @@ class ChatRestControllerStreamTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
 		Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_option' )->justReturn( 'claude' );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'delete_transient' )->justReturn( true );
 		Functions\when( 'wp_json_encode' )->alias( static fn( $data, $flags = 0 ) => json_encode( $data, $flags ) );

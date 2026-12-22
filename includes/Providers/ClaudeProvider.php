@@ -18,6 +18,7 @@ use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
+use Plume\Tiers\WorkerConfig;
 use Plume\Tools\ToolWireFormat;
 
 /**
@@ -271,7 +272,7 @@ class ClaudeProvider extends AbstractProvider {
 		if ( 'pending' === $state ) {
 			return [
 				'state'       => 'pending',
-				'retry_after' => (int) ( $result['retry_after'] ?? ProxyClient::RETRY_MIN_SECONDS ),
+				'retry_after' => (int) ( $result['retry_after'] ?? WorkerConfig::known( 'pro_managed' )['background']['poll_seconds'] ),
 				'credits'     => 0,
 			];
 		}

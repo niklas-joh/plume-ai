@@ -11,6 +11,7 @@ namespace Plume\Tests\Unit\Tiers;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\UsageTracker;
@@ -43,20 +44,24 @@ class CreditStatusTest extends TestCase {
 	}
 
 	/**
-	 * Stub a site on $tier with $used credits this month and a warm credit-limit transient.
+	 * Stub a site on $tier with $used credits this month and a remembered credit limit.
 	 *
 	 * @param int         $used     Credits used.
 	 * @param string      $tier     Site tier.
-	 * @param int|false   $limit    Cached credit limit (false = cold transient).
+	 * @param int         $limit    Remembered credit limit.
 	 * @param string|null $provider Stored default provider (null = option unset).
 	 */
-	private function stub_site( int $used, string $tier = 'free', int|false $limit = 100, ?string $provider = null ): void {
+	private function stub_site( int $used, string $tier = 'free', int $limit = 100, ?string $provider = null ): void {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( (string) $used );
-		Functions\when( 'get_transient' )->justReturn( $limit );
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
+		$stored = WorkerAnswers::remembered( 'free', [], [ 'credit_limit' => $limit ] );
 		Functions\when( 'get_option' )->alias(
-			static function ( $key, $default = false ) use ( $tier, $provider ) {
+			static function ( $key, $default = false ) use ( $tier, $provider, $stored ) {
+				if ( 'plume_worker_config' === $key ) {
+					return $stored;
+				}
 				if ( 'plume_site_tier' === $key ) {
 					return $tier;
 				}

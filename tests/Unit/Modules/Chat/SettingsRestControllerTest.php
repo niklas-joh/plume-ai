@@ -891,13 +891,7 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_post_types' )->justReturn( [] );
         Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_site_tier' === $key ? $tier : $default );
-        Functions\when( 'get_transient' )->justReturn(
-            [
-                'enabled_providers' => [ 'claude' ],
-                'models'            => [],
-                'default_models'    => [],
-            ]
-        );
+        Functions\when( 'get_transient' )->justReturn( false );
         $controller = new class extends SettingsRestController {
             protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
                 return new class extends \Plume\Settings\ProviderSettings {

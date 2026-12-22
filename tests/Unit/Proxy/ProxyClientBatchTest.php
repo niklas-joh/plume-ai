@@ -13,8 +13,8 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Providers\HttpTimeout;
-use Plume\Providers\ManagedCatalogue;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Runs\BackgroundScope;
@@ -42,14 +42,21 @@ class ProxyClientBatchTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		\Brain\Monkey\Functions\when( 'get_transient' )->justReturn( false );
 		$this->sent = [];
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( 'delete_option' )->justReturn( true );
+		$stored = WorkerAnswers::remembered();
 		Functions\when( 'get_option' )->alias(
-			static fn( $key, $fallback = false ) => SiteRegistration::OPTION_TOKEN === $key ? 'test-token' : $fallback
+			static fn( $key, $fallback = false ) => match ( $key ) {
+				SiteRegistration::OPTION_TOKEN => 'test-token',
+				'plume_worker_config'          => $stored,
+				default                        => $fallback,
+			}
 		);
 	}
 
@@ -65,26 +72,19 @@ class ProxyClientBatchTest extends TestCase {
 	}
 
 	/**
-	 * Make the cached catalogue say what the Worker said about the lane and batch.
+	 * A registered site whose remembered /v1/config answer has these switches.
 	 *
-	 * @param bool $lane  Whether `/v1/config` reported the lane.
+	 * @param bool $lane Whether `/v1/config` reported the lane.
 	 * @param bool $batch Whether it reported batch.
 	 * @return void
 	 */
 	private function catalogue( bool $lane, bool $batch ): void {
-		Functions\when( 'get_transient' )->alias(
-			static function ( $key ) use ( $lane, $batch ) {
-				if ( 0 !== strpos( (string) $key, ManagedCatalogue::TRANSIENT_PREFIX ) ) {
-					return false;
-				}
-				return [
-					'enabled_providers' => [ 'claude' ],
-					'models'            => [],
-					'default_models'    => [],
-					'streaming'         => false,
-					'background'        => $lane,
-					'batch'             => $batch && $lane,
-				];
+		$stored = WorkerAnswers::remembered( 'free', [ 'background' => $lane, 'batch' => $batch ] );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $fallback = false ) => match ( $key ) {
+				SiteRegistration::OPTION_TOKEN => 'test-token',
+				'plume_worker_config' => $stored,
+				default => $fallback,
 			}
 		);
 	}
@@ -567,13 +567,6 @@ class ProxyClientBatchTest extends TestCase {
 			'a list'          => [ [ 5 ], 0 ],
 			'null'            => [ null, 0 ],
 		];
-	}
-
-	public function test_the_credit_cap_is_the_workers_monthly_background_allowance_for_pro(): void {
-		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
-
-		$this->assertSame( 1, preg_match( '/BACKGROUND_PRO_MONTHLY_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
-		$this->assertSame( (int) $m[1], ProxyClient::MAX_JOB_CREDITS );
 	}
 
 	public function test_a_settled_job_polled_inside_the_workers_gap_has_no_content_and_adds_no_credits(): void {

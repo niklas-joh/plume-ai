@@ -80,9 +80,6 @@ final class ModelLabels {
 	/**
 	 * Every model id with a curated label.
 	 *
-	 * Provider labels win over the managed ones, the same precedence as
-	 * ManagedCatalogue::labelled_models().
-	 *
 	 * @since 2.2.0
 	 * @return array<string, string> Model id => label.
 	 */
@@ -91,7 +88,6 @@ final class ModelLabels {
 
 		if ( null === $known ) {
 			$known = array_merge(
-				ManagedDefaults::labels(),
 				ClaudeProvider::MODELS,
 				OpenAIProvider::MODELS,
 				GeminiProvider::MODELS

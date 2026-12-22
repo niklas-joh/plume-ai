@@ -202,11 +202,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 		update_option( TierManager::SITE_OPTION, self::$tier, false );
 		wp_set_current_user( self::$editor_user_id );
 
-		// The base class's dummy token may already have cached a failed Worker config (streaming
-		// off) in memory and in the catalogue transients, so read it afresh with the real token.
-		WorkerConfig::reset_memo();
-		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
-		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'pro_managed' );
+		// The base class's dummy token may already have remembered a failed Worker config
+		// (streaming off), so read it afresh with the real token.
+		WorkerConfig::forget();
 
 		// The set measures the managed route, so the site must hold no key of its own.
 		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {

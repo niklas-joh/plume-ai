@@ -13,9 +13,9 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
-use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderException;
 use Plume\Proxy\SiteRegistration;
 use Plume\Runs\BackgroundScope;
@@ -42,6 +42,7 @@ class ClaudeProviderBatchTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
 		$this->sent = [];
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
@@ -49,21 +50,21 @@ class ClaudeProviderBatchTest extends TestCase {
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( 'sanitize_text_field' )->returnArg();
 		Functions\when( 'delete_option' )->justReturn( true );
+		$stored = WorkerAnswers::remembered(
+			'free',
+			[
+				'background' => true,
+				'batch'      => true,
+			]
+		);
 		Functions\when( 'get_option' )->alias(
-			static fn( $key, $fallback = false ) => SiteRegistration::OPTION_TOKEN === $key ? 'test-token' : $fallback
+			static fn( $key, $fallback = false ) => match ( $key ) {
+				SiteRegistration::OPTION_TOKEN => 'test-token',
+				'plume_worker_config'          => $stored,
+				default                        => $fallback,
+			}
 		);
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => 0 === strpos( (string) $key, ManagedCatalogue::TRANSIENT_PREFIX )
-				? [
-					'enabled_providers' => [ 'claude' ],
-					'models'            => [],
-					'default_models'    => [],
-					'streaming'         => false,
-					'background'        => true,
-					'batch'             => true,
-				]
-				: false
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {

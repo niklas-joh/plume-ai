@@ -200,6 +200,15 @@ class ConnectionRestControllerTest extends TestCase {
 		$this->assertContains( [ 'event', 'onboarding_done', [ 'route' => 'connected' ] ], $this->calls );
 	}
 
+	public function test_changing_the_route_drops_the_answer_kept_for_the_other_one(): void {
+		$this->options['plume_wp_ai_text_available'] = [ 'at' => time(), 'ok' => false ];
+		$this->registration_answers( 'tok' );
+
+		$this->save( [ 'route' => 'managed' ] );
+
+		$this->assertArrayNotHasKey( 'plume_wp_ai_text_available', $this->options );
+	}
+
 	public function test_a_connected_provider_that_is_not_ready_is_refused_and_nothing_is_stored(): void {
 		$this->connected_provider_answers( false );
 		Actions\expectDone( 'plume_connection_chosen' )->never();

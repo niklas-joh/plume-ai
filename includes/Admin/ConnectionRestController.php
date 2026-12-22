@@ -100,6 +100,8 @@ class ConnectionRestController {
 		}
 
 		Connection::set( $route );
+		// The kept answer was about the other route: Claude alone there, any provider on Plume credits.
+		delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 
 		// Absent means the question was not shown, so no answer is recorded.
 		$share = $request->get_param( 'share_usage' );

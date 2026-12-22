@@ -56,7 +56,7 @@ const SEO_COLUMNS = [
 	},
 ];
 
-// Read by the SEO badge, the tabs and the work area.
+// Naming only the needed field keeps the list request lean.
 const SEO_FIELDS = [ 'plume_seo_status' ];
 
 // "Next post that needs this" means SEO that is still missing or partial.

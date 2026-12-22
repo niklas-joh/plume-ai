@@ -19,7 +19,10 @@ const fetchChunk = ( ids ) =>
 		path: `/wp/v2/media?per_page=${ CHUNK_SIZE }&status=inherit,private&include=${ ids.join(
 			','
 		) }&_fields=id,source_url,media_details`,
-	} ).catch( () => [] );
+	} ).catch( ( err ) => {
+		console.warn( 'attachFeaturedMedia: batch fetch failed', err );
+		return [];
+	} );
 
 /**
  * Adds each post's featured image as `_embedded['wp:featuredmedia']`, fetched

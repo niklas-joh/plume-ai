@@ -27,7 +27,7 @@ const IMAGES_TABS = [
 	},
 ];
 
-// Read by the tabs, the thumbnail, the alt text note and the work area.
+// Naming only the needed fields keeps the list request lean.
 const IMAGES_FIELDS = [ 'featured_media', 'plume_has_alt_brief' ];
 
 // The thumbnail sits beside the title in a card; the alt text note joins the status line.

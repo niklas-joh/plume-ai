@@ -272,16 +272,6 @@ final class SseEmitter {
 	}
 
 	/**
-	 * Whether begin() has run.
-	 *
-	 * @since 2.4.0
-	 * @return bool
-	 */
-	public function is_open(): bool {
-		return $this->open;
-	}
-
-	/**
 	 * Keep PHP running for the whole run, whatever the browser does.
 	 *
 	 * @return void

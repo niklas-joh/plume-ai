@@ -117,7 +117,7 @@ final class ToolExchange {
 		// Convenience: result for the primary (first) tool call.
 		$first_result        = reset( $tool_results );
 		$default_result      = $tool_results[ $tool_call['id'] ] ?? ( ! empty( $first_result ) ? $first_result : [] );
-		$default_result_json = \wp_json_encode( $default_result );
+		$default_result_json = self::encode_result( $default_result );
 
 		switch ( $provider_slug ) {
 			case 'claude':
@@ -185,7 +185,7 @@ final class ToolExchange {
 					$result_blocks[] = [
 						'type'        => 'tool_result',
 						'tool_use_id' => $tu_id,
-						'content'     => \wp_json_encode( $tu_result ),
+						'content'     => self::encode_result( $tu_result ),
 					];
 				}
 				// Fall back to the primary result if raw content had no tool_use blocks.
@@ -238,7 +238,7 @@ final class ToolExchange {
 					$messages[] = [
 						'role'         => 'tool',
 						'tool_call_id' => $tc_id,
-						'content'      => \wp_json_encode( $tc_result ),
+						'content'      => self::encode_result( $tc_result ),
 					];
 				}
 				break;
@@ -302,5 +302,19 @@ final class ToolExchange {
 		}
 
 		return $messages;
+	}
+
+	/**
+	 * A tool result as the text the model reads.
+	 *
+	 * Unescaped, so it sees real characters and addresses, not \uXXXX and \/, which also
+	 * keeps a post in any script close to its own size.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $result Tool result.
+	 * @return string|false
+	 */
+	private static function encode_result( array $result ): string|false {
+		return \wp_json_encode( $result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 	}
 }

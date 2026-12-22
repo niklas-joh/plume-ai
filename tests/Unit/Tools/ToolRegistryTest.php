@@ -5,6 +5,7 @@ namespace Plume\Tests\Unit\Tools;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use Plume\Tools\StrictSchema;
 use Plume\Tools\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -113,7 +114,7 @@ class ToolRegistryTest extends TestCase {
 		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
 
 		$this->assertSame( [ 'analysis', 'title', 'content' ], $tools['plan_post']['parameters']['required'] );
-		$this->assertSame( [ 'analysis', 'post_id', 'changes', 'content' ], $tools['plan_update']['parameters']['required'] );
+		$this->assertSame( [ 'analysis', 'post_id', 'changes', 'base_version', 'content' ], $tools['plan_update']['parameters']['required'] );
 	}
 
 	public function test_get_site_info_has_no_properties_and_encodes_as_an_object(): void {
@@ -225,6 +226,32 @@ class ToolRegistryTest extends TestCase {
 		$this->assertLessThan( array_search( 'content', $props, true ), array_search( 'analysis', $props, true ) );
 		$this->assertStringContainsString( 'hyperlinks', $tools['plan_update']['parameters']['properties']['content']['description'] );
 		$this->assertStringNotContainsString( 'submit_post_content', $tools['plan_update']['description'] );
+	}
+
+	public function test_the_model_must_state_for_edit_and_the_ability_need_not(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$registry = new ToolRegistry();
+		$tools    = array_column( $registry->get_available(), null, 'name' );
+
+		$this->assertContains( 'for_edit', $tools['get_post_content']['parameters']['required'] );
+		$this->assertNotContains( 'for_edit', $registry->ability( 'get_post_content' )->get_input_schema()['required'] );
+		$this->assertContains( 'base_version', $registry->ability( 'plan_update' )->get_input_schema()['required'] );
+	}
+
+	public function test_the_offered_tools_stay_within_the_strict_limit_on_optional_parameters(): void {
+		$this->stub_write_tools( true );
+		$this->stub_apply_filters_passthrough();
+
+		$optional = 0;
+		foreach ( ( new ToolRegistry() )->get_available() as $tool ) {
+			$strict = StrictSchema::derive( $tool['parameters'] );
+			$this->assertNotNull( $strict, $tool['name'] . ' stays strict.' );
+			$optional += $strict['optional'];
+		}
+
+		$this->assertLessThanOrEqual( StrictSchema::MAX_OPTIONAL, $optional );
 	}
 
 	public function test_plan_update_no_longer_accepts_new_content_directly(): void {

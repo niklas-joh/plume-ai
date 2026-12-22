@@ -78,7 +78,7 @@ final class PostSaver {
 		$stored_loose  = [];
 		foreach ( $this->blocks->segments( $current ) as $segment ) {
 			if ( null !== $segment['name'] ) {
-				$stored_blocks[ $this->block_key( $segment['html'] ) ] = $segment['html'];
+				$stored_blocks[ $this->blocks->key( $segment['html'] ) ] = $segment['html'];
 			} elseif ( '' !== trim( $segment['html'] ) ) {
 				$stored_loose[ trim( $segment['html'] ) ] = $segment['html'];
 			}
@@ -93,7 +93,7 @@ final class PostSaver {
 			}
 
 			if ( null !== $segment['name'] ) {
-				$parts[] = $stored_blocks[ $this->block_key( $html ) ] ?? \wp_kses_post( $html );
+				$parts[] = $stored_blocks[ $this->blocks->key( $html ) ] ?? \wp_kses_post( $html );
 				continue;
 			}
 
@@ -117,17 +117,6 @@ final class PostSaver {
 		}
 
 		return 1 === count( $parts ) ? $parts[0] : implode( "\n\n", array_map( 'trim', $parts ) );
-	}
-
-	/**
-	 * What makes two blocks the same: the way core would write them.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $html One block.
-	 * @return string
-	 */
-	private function block_key( string $html ): string {
-		return \serialize_blocks( \parse_blocks( $html ) );
 	}
 
 	/**

@@ -18,6 +18,7 @@ use Plume\Providers\StreamEvent;
 use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Telemetry;
+use Plume\Tests\Helpers\FakeClock;
 use Plume\Tests\Helpers\StreamingHttpFake;
 use Plume\Tests\Helpers\TelemetryHarness;
 use Plume\Tests\Helpers\TestImages;
@@ -124,11 +125,11 @@ class StreamingProviderTest extends TestCase {
 	// ── Idle and transport ───────────────────────────────────────────────────
 
 	public function test_idle_timeout_throws_request_timeout(): void {
-		// One tick after a 1.05 s pause with a 1 s idle timeout: there is no injected clock.
+		// The clock jumps 1.05 s between chunks, past the 1 s idle timeout.
 		StreamingHttpFake::install( $this->fixture( 'ollama-text.stream' ), [ 30 ], 200, [ 1 => 1 ] );
 		$control = new StreamControl( null, null );
 		try {
-			( new OllamaProvider() )->stream( $this->request( 1 ), fn() => usleep( 1_050_000 ), $control );
+			( new OllamaProvider() )->stream( $this->request( 1 ), fn() => FakeClock::sleep( 1_050_000 ), $control );
 			$this->fail( 'Expected exception.' );
 		} catch ( ProviderException $e ) {
 			$this->assertSame( HttpTimeout::ERROR_CODE, $e->get_error_code() );

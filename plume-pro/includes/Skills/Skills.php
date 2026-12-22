@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Skills;
 
 use Plume\Extension\Api;
+use Plume\Pro\Runs\Setup;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -34,7 +35,7 @@ final class Skills {
 	 * @since 2.5.0
 	 * @var string[]
 	 */
-	public const PLAN_MY_WEEK_CAPABILITIES = [ 'background.text', 'posts.schedule' ];
+	public const PLAN_MY_WEEK_CAPABILITIES = Setup::REQUIRED_CAPABILITIES;
 
 	/**
 	 * Register every skill the installed Plume AI can run. Call once Plume AI has loaded and the compatibility check passed.

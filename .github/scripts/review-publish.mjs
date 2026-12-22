@@ -31,6 +31,9 @@ const MAX_TITLE = 200;
 const MAX_BODY = 20000;
 const MAX_COMMENT = 60000;
 const MAX_EXCLUSION = 160;
+// Together about 90 seconds of waiting for the issue list.
+const LIST_POLL_TRIES = 45;
+const LIST_POLL_MS = 2000;
 
 /**
  * Disarms what only the scripts may write: the hidden status and review markers, the
@@ -141,22 +144,32 @@ export function fillReferences( comment, numbers ) {
  * GitHub's issue list lags a moment behind issue creation. The step that queues auto-fix,
  * and the Merge Gate once this job ends, read that list, so the job waits for it.
  *
- * @param {number[]}       numbers Issues just created.
+ * @param {number[]}       wanted  Issues just created.
  * @param {() => number[]} list    Issue numbers the list shows now.
  * @param {() => void}     pause   Waits before the next look.
  * @param {number}         tries   Looks before giving up.
  * @return {boolean} True when every issue is listed.
  */
-export function waitUntilListed( numbers, list, pause, tries = 45 ) {
+export function waitUntilListed(
+	wanted,
+	list,
+	pause,
+	tries = LIST_POLL_TRIES
+) {
 	for ( let i = 0; i < tries; i++ ) {
 		const listed = new Set( list() );
-		if ( numbers.every( ( n ) => listed.has( n ) ) ) {
+		if ( wanted.every( ( n ) => listed.has( n ) ) ) {
 			return true;
 		}
-		pause();
+		if ( i < tries - 1 ) {
+			pause();
+		}
 	}
 	return false;
 }
+
+const sleep = ( ms ) =>
+	Atomics.wait( new Int32Array( new SharedArrayBuffer( 4 ) ), 0, 0, ms );
 
 // ── CLI (side effects) ──────────────────────────────────────────────────────
 
@@ -264,13 +277,7 @@ function main() {
 			api( [
 				`repos/${ repo }/issues?state=open&labels=code-review&per_page=100`,
 			] ).map( ( i ) => i.number ),
-		() =>
-			Atomics.wait(
-				new Int32Array( new SharedArrayBuffer( 4 ) ),
-				0,
-				0,
-				2000
-			)
+		() => sleep( LIST_POLL_MS )
 	);
 	if ( ! listed ) {
 		throw new Error( 'the new issues are not listed yet; re-run this job' );

@@ -170,7 +170,6 @@ final class TurnRunner {
 				// question and offer Retry, which pays for those changes a second time.
 				if ( [] !== $post_actions && null !== $last_successful_response ) {
 					$observer->on_text_reset();
-					$streamed_reply = '';
 					$final_response = $last_successful_response->with_text( ChatPostActions::saved_line( $post_actions ) );
 					$turn_status    = TurnResult::INTERRUPTED;
 					break;
@@ -267,7 +266,7 @@ final class TurnRunner {
 			// A staged or applied change ends the turn. Its analysis is the reply, with a
 			// fixed line for a call that carried none.
 			if ( null !== $pending_plan ) {
-				$message        = '' !== $pending_plan_message
+				$message = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've prepared the changes for your review.", 'plume' );
 				if ( $plan_held_back ) {

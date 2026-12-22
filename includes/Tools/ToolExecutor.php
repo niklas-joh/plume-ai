@@ -510,6 +510,11 @@ class ToolExecutor {
 			return [ 'error' => 'Post not found.' ];
 		}
 
+		// Refused here too, so the model is told and no approval card appears.
+		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => 'Post type not permitted.' ];
+		}
+
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );
 		if ( '' === $changes && $changes_required ) {
 			return [ 'error' => 'A description of changes is required.' ];
@@ -810,6 +815,11 @@ class ToolExecutor {
 
 		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
 			return [ 'error' => __( 'Insufficient permissions.', 'plume' ) ];
+		}
+
+		// Before the paid AI call below.
+		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => 'Post type not permitted.' ];
 		}
 
 		// The image is sent only when the user asked for its alt text, so Chat stays text-only otherwise.

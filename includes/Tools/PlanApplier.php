@@ -167,9 +167,19 @@ final class PlanApplier {
 			];
 		}
 
+		$registry = new ToolRegistry();
+
+		// The site may have stopped allowing this type since the proposal was made.
+		if ( ! \in_array( $post->post_type, $registry->allowed_post_types(), true ) ) {
+			return [
+				'error' => 'Post type not permitted.',
+				'code'  => self::CODE_FAILED,
+			];
+		}
+
 		if (
 			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
-			|| ! ( new ToolRegistry() )->write_tools_enabled()
+			|| ! $registry->write_tools_enabled()
 			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
 		) {
 			return [

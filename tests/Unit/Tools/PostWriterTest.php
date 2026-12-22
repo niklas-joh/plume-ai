@@ -961,4 +961,50 @@ class PostWriterTest extends TestCase {
 			'trash'   => [ 'trash' ],
 		];
 	}
+
+	// -------------------------------------------------------------------------
+	// Allowed post types and backslashes
+	// -------------------------------------------------------------------------
+
+	public function test_update_refuses_a_post_type_that_is_not_allowed_and_writes_nothing(): void {
+		$this->grant_capabilities( [ 'edit_post' ] );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'update_post_meta' )->never();
+
+		$result = $this->make_writer( [ 'page' ] )->update(
+			[ 'post_id' => 9, 'title' => 'New', 'meta_fields' => [ 'sku' => 'A' ] ],
+			5
+		);
+
+		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
+	}
+
+	public function test_update_hands_core_slashed_data(): void {
+		$this->grant_capabilities( [ 'edit_post', 'edit_post_meta' ] );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		$sent = [];
+		$meta = [];
+		Functions\when( 'wp_update_post' )->alias(
+			static function ( array $data ) use ( &$sent ): int {
+				$sent = $data;
+				return 9;
+			}
+		);
+		Functions\when( 'update_post_meta' )->alias(
+			static function ( int $id, string $key, $value ) use ( &$meta ): bool {
+				$meta[ $key ] = $value;
+				return true;
+			}
+		);
+
+		$this->make_writer()->update( [ 'post_id' => 9, 'title' => 'C:\new', 'meta_fields' => [ 'sku' => 'C:\new' ] ], 5 );
+
+		$this->assertSame( addslashes( 'C:\new' ), $sent['post_title'] );
+		$this->assertSame( addslashes( 'C:\new' ), $meta['sku'] );
+	}
 }

@@ -173,7 +173,7 @@ class ImageDraftsTest extends TestCase {
 			}
 		);
 
-		$id = ImageDrafts::promote( $draft, 12, 'lake-at-dawn', 'Lake at dawn', 'A calm lake at dawn', 'a lake at dawn' );
+		$id = ImageDrafts::promote( $draft, 12, 'lake-at-dawn', 'Lake at dawn', 'A calm lake at dawn \o/', 'a lake at dawn' );
 
 		$this->assertSame( 99, $id );
 		$this->assertSame( 'lake-at-dawn.png', $sideload['name'] );
@@ -181,7 +181,7 @@ class ImageDraftsTest extends TestCase {
 		$this->assertSame( 12, $sideload['post_id'] );
 		$this->assertSame( 'Lake at dawn', $sideload['title'] );
 		$this->assertSame( [ 'post_content' => 'a lake at dawn' ], $sideload['data'] );
-		$this->assertSame( [ 99, 'A calm lake at dawn' ], $meta['_wp_attachment_image_alt'] );
+		$this->assertSame( [ 99, addslashes( 'A calm lake at dawn \o/' ) ], $meta['_wp_attachment_image_alt'], 'Slashed, because core unslashes it.' );
 		$this->assertSame( [ 99, 'a lake at dawn' ], $meta['_plume_prompt'] );
 		$this->assertFileDoesNotExist( $draft['path'] );
 	}

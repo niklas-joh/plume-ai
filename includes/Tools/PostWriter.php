@@ -123,7 +123,7 @@ class PostWriter {
 		// Resolved after the insert, because field permissions are asked about a post.
 		$meta = $this->resolve_meta( $args, $post_type, $user_id, (int) $post_id );
 		foreach ( $meta['write'] as $key => $value ) {
-			\update_post_meta( $post_id, $key, $value );
+			\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 		}
 
 		return [
@@ -146,6 +146,7 @@ class PostWriter {
 	 *                     publish capability and is refused for a post that is already live.
 	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
+	 * @since NEXT_VERSION Refuses a post whose type the site does not allow.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
@@ -166,7 +167,7 @@ class PostWriter {
 		}
 
 		// A revision shares its parent's meta, so it is never written to on its own.
-		if ( 'revision' === $post->post_type ) {
+		if ( 'revision' === $post->post_type || ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => 'Post type not permitted.' ];
 		}
 
@@ -231,7 +232,8 @@ class PostWriter {
 		}
 
 		if ( count( $update_data ) > 1 ) {
-			$result = \wp_update_post( $update_data, true );
+			// wp_update_post() unslashes its input, which would eat the escapes in block settings.
+			$result = \wp_update_post( \wp_slash( $update_data ), true );
 
 			if ( \is_wp_error( $result ) ) {
 				return [ 'error' => $result->get_error_message() ];
@@ -239,7 +241,7 @@ class PostWriter {
 		}
 
 		foreach ( $meta_fields as $key => $value ) {
-			\update_post_meta( $post_id, $key, $value );
+			\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 		}
 
 		return [

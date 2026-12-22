@@ -177,7 +177,7 @@ class PostWriter {
 		}
 
 		if ( isset( $args['content'] ) ) {
-			$update_data['post_content'] = $this->saver->content_for_update( (string) $args['content'], (string) ( $post->post_content ?? '' ) );
+			$update_data['post_content'] = $this->saver->content_for_update( (string) $args['content'], (string) $post->post_content );
 		}
 
 		if ( isset( $fields['post_status'] ) ) {

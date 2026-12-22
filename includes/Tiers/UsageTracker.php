@@ -39,6 +39,15 @@ class UsageTracker {
 	public const PRO_MANAGED_CREDITS = 500;
 
 	/**
+	 * What one post drafted from the chat starter costs, in Plume credits.
+	 *
+	 * Mirrors GENERATOR_CREDITS in plume-proxy/src/credits.ts; a test pins it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const POST_DRAFT_CREDITS = 10;
+
+	/**
 	 * Fallback monthly credit limit used when the tier is unrecognised.
 	 *
 	 * @since 1.11.0

@@ -7,6 +7,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import ImagesApp from '../../src/images/ImagesApp';
+import attachFeaturedMedia from '../../src/images/attachFeaturedMedia';
 
 jest.mock( 'lucide-react', () =>
 	new Proxy( {}, { get: () => () => <span /> } )
@@ -54,6 +55,18 @@ describe( 'ImagesApp', () => {
 
 		expect( container.querySelector( '.plume-page-header' ) ).not.toBeNull();
 		expect( container.querySelector( '[data-testid="post-list-table"]' ) ).not.toBeNull();
+	} );
+
+	it( 'asks the list for the image fields and fetches thumbnails itself', async () => {
+		await act( async () => {
+			root.render( <ImagesApp /> );
+		} );
+
+		expect( mockListProps.fields ).toEqual( [
+			'featured_media',
+			'plume_has_alt_brief',
+		] );
+		expect( mockListProps.preparePosts ).toBe( attachFeaturedMedia );
 	} );
 
 	it( 'renders one h1 with the screen name', async () => {

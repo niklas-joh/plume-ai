@@ -331,6 +331,65 @@ class ActivityStoreTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The badge count is cached, so a second look costs no query, and it follows every change to what is waiting.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_cached_badge_count_follows_every_change(): void {
+		$user = self::$editor_user_id;
+		$run  = $this->make_run( $user, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
+		$ids  = [];
+		for ( $i = 0; $i < 3; $i++ ) {
+			$ids[] = $this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
+		}
+		$this->assertSame( 3, $this->store->count_waiting( $user ) );
+
+		$queries = get_num_queries();
+		$this->assertSame( 3, $this->store->count_waiting( $user ) );
+		$this->assertSame( $queries, get_num_queries(), 'A second look costs no query.' );
+
+		$this->assertTrue( $this->store->reject_proposal( $ids[0], $user ) );
+		$this->assertSame( 2, $this->store->count_waiting( $user ), 'After a rejection.' );
+
+		$this->assertTrue( $this->store->claim_proposal( $ids[1], $user ) );
+		$this->assertTrue( $this->store->finish_proposal( $ids[1], 'applied', '', [] ) );
+		$this->assertSame( 1, $this->store->count_waiting( $user ), 'After an approval.' );
+
+		$this->store->settle_proposals( gmdate( 'Y-m-d H:i:s', time() + MINUTE_IN_SECONDS ), gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) );
+		$this->assertSame( 0, $this->store->count_waiting( $user ), 'After expiry.' );
+
+		$this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
+		$this->assertSame( 1, $this->store->count_waiting( $user ), 'After a new proposal.' );
+
+		$this->store->delete_for_user( $user );
+		$this->assertSame( 0, $this->store->count_waiting( $user ), 'After the runs are deleted.' );
+	}
+
+	/**
+	 * A background run holds the options it loaded when it started. A count an admin page stores while the run is
+	 * still working has to go all the same when the run adds a proposal.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_long_running_request_still_drops_a_count_stored_meanwhile(): void {
+		$user = self::$editor_user_id;
+		$run  = $this->make_run( $user, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
+		update_option( RunStore::WAITING_OPTION, [], true );
+		$loaded_at_start = wp_load_alloptions();
+
+		// Another request: an admin page stores a count.
+		$this->assertSame( 0, $this->store->count_waiting( $user ) );
+		wp_cache_set( 'alloptions', $loaded_at_start, 'options' );
+
+		$this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
+
+		wp_cache_flush();
+		$this->assertSame( 1, $this->store->count_waiting( $user ) );
+	}
+
+	/**
 	 * The route needs the inbox switched on and edit_posts, and rejects bad arguments.
 	 *
 	 * @since NEXT_VERSION

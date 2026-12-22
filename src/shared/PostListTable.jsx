@@ -12,6 +12,20 @@ import { toPlainText } from './toPlainText';
 const PER_PAGE = 20;
 
 /**
+ * REST fields the table, cards, search, sorting, done panel and work areas read.
+ * Asking only for these keeps content and excerpts, which WordPress renders for
+ * every row, out of the list request.
+ */
+const BASE_FIELDS = [
+	'id',
+	'type',
+	'status',
+	'modified',
+	'link',
+	'title.rendered',
+];
+
+/**
  * Shared data table with tab filtering, search, and pagination.
  *
  * Fetches all published posts and pages on mount (all pages, not just the
@@ -31,6 +45,8 @@ const PER_PAGE = 20;
  * @param {Array}    [props.columns]       Optional extra column definitions: `[{ label, render, className?, slot? }]`. `className` goes on the column's `<th>`; set the width in CSS. `slot` (`'thumb'` or `'meta'`, default `'meta'`) places the column in the cards layout and is ignored by the table.
  * @param {'table'|'cards'} [props.layout] `'table'` (default) lists posts in a table whose rows open a work area; `'cards'` lists full-width post cards that open their work area underneath.
  * @param {number}   [props.initialPostId] Post whose work area opens once the list has loaded; 0 for none.
+ * @param {string[]} [props.fields]        Extra REST fields this screen reads, on top of the ones the list itself needs.
+ * @param {Function} [props.preparePosts]  `async ( posts ) => posts`, run once on the merged list before it is shown.
  * @param {string}   [props.initialTab]    Id of the tab to show first (e.g. from a URL arg); an unknown id falls back to the first tab.
  * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
  * @return {ReactElement}
@@ -40,6 +56,7 @@ const PER_PAGE = 20;
  *     tabs={ SEO_TABS }
  *     WorkArea={ SeoWorkArea }
  *     columns={ SEO_COLUMNS }
+ *     fields={ SEO_FIELDS }
  *     initialPostId={ getPostIdFromLocation() }
  *     afterApply={ SEO_AFTER_APPLY }
  * />
@@ -52,6 +69,8 @@ export default function PostListTable( {
 	initialTab,
 	afterApply,
 	layout = 'table',
+	fields,
+	preparePosts,
 } ) {
 	const [ posts, setPosts ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
@@ -77,9 +96,13 @@ export default function PostListTable( {
 				// registered with schema context ['edit'], such as
 				// plume_seo_status. Without it the default 'view' context
 				// strips those fields and they arrive as undefined.
+				const query = `per_page=100&context=edit&status=publish,draft,pending,future,private&_fields=${ [
+					...BASE_FIELDS,
+					...( fields ?? [] ),
+				].join( ',' ) }`;
 				const fetchAllPages = async ( base ) => {
 					const firstResponse = await apiFetch( {
-						path: `${ base }?per_page=100&_embed=1&context=edit&status=publish,draft,pending,future,private&page=1`,
+						path: `${ base }?${ query }&page=1`,
 						parse: false,
 					} );
 					const firstData = await firstResponse.json();
@@ -96,7 +119,7 @@ export default function PostListTable( {
 					for ( let p = 2; p <= totalPages; p++ ) {
 						remainingRequests.push(
 							apiFetch( {
-								path: `${ base }?per_page=100&_embed=1&context=edit&status=publish,draft,pending,future,private&page=${ p }`,
+								path: `${ base }?${ query }&page=${ p }`,
 								parse: false,
 							} ).then( ( r ) => r.json() )
 						);
@@ -114,7 +137,9 @@ export default function PostListTable( {
 				const merged = [ ...allPosts, ...allPages ].sort(
 					( a, b ) => new Date( b.modified ) - new Date( a.modified )
 				);
-				setPosts( merged );
+				setPosts(
+					preparePosts ? await preparePosts( merged ) : merged
+				);
 			} catch ( e ) {
 				setError(
 					getErrorMessage( e, __( 'Failed to load posts.', 'plume' ) )
@@ -124,6 +149,8 @@ export default function PostListTable( {
 			}
 		};
 		fetchAll();
+		// Loads once on mount; `fields` and `preparePosts` are fixed for the life of a screen.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
 
 	useEffect( () => {

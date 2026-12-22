@@ -24,6 +24,10 @@ require_once dirname( __DIR__ ) . '/vendor/antecedent/patchwork/Patchwork.php';
 require_once __DIR__ . '/Helpers/wp-function-stubs.php';
 require_once __DIR__ . '/Helpers/wp-abilities-stubs.php';
 
+// Telemetry answers "is it on?" the first time something asks. Settle it here, so tests that never
+// set telemetry up do not depend on which test ran before them.
+\Plume\Telemetry\Telemetry::reset();
+
 // Public website, as in plume.php (PrivacyPolicy::POLICY_URL and Utm need it).
 if ( ! defined( 'PLUME_WEBSITE_URL' ) ) {
 	define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );

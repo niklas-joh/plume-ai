@@ -143,6 +143,7 @@ class ModuleRegistryTest extends TestCase {
      */
     public function test_migration_sets_marker_without_option(): void {
         $written = $this->stub_options( [] );
+        Functions\expect( 'add_option' )->once()->with( 'plume_modules', [], '', true );
 
         ModuleRegistry::maybe_migrate_defaults();
 
@@ -167,5 +168,39 @@ class ModuleRegistryTest extends TestCase {
         ModuleRegistry::maybe_migrate_defaults();
 
         $this->addToAssertionCount( 1 );
+    }
+
+    /**
+     * A site that migrated long ago may never have saved module settings. Reading an option that
+     * does not exist costs a query on every request, so an empty autoloaded one is stored.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_a_site_with_no_module_option_gets_an_empty_autoloaded_one(): void {
+        $this->stub_options( [ ModuleRegistry::DEFAULTS_MARKER => true ] );
+        Functions\expect( 'add_option' )->once()->with( 'plume_modules', [], '', true );
+
+        ModuleRegistry::maybe_migrate_defaults();
+
+        $this->addToAssertionCount( 1 );
+    }
+
+    /**
+     * Saved module settings are left exactly as they are.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_saved_module_settings_are_never_replaced(): void {
+        $written = $this->stub_options(
+            [
+                'plume_modules'                 => [],
+                ModuleRegistry::DEFAULTS_MARKER => true,
+            ]
+        );
+        Functions\expect( 'add_option' )->never();
+
+        ModuleRegistry::maybe_migrate_defaults();
+
+        $this->assertSame( [], $written->getArrayCopy() );
     }
 }

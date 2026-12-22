@@ -98,6 +98,8 @@ class BackgroundSkillContractTest extends TestCase {
 		);
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'as_enqueue_async_action' )->justReturn( 99 );
+		// Starting a run also books daily housekeeping, which reads whether any run is stored: '0' is none.
+		Functions\when( 'get_option' )->justReturn( '0' );
 
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'create' )->willReturn( $run_id );

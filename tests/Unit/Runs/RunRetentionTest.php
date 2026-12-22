@@ -23,7 +23,8 @@ class RunRetentionTest extends TestCase {
 	public function test_register_hooks_the_job_the_schedule_and_the_user_clean_up(): void {
 		RunRetention::register();
 
-		$this->assertNotFalse( has_action( 'init', [ RunRetention::class, 'maybe_schedule' ] ) );
+		$this->assertNotFalse( has_action( 'admin_init', [ RunRetention::class, 'maybe_schedule' ] ) );
+		$this->assertFalse( has_action( 'init', [ RunRetention::class, 'maybe_schedule' ] ), 'Front-end requests do no scheduling work.' );
 		$this->assertNotFalse( has_action( RunRetention::CRON_HOOK, [ RunRetention::class, 'run' ] ) );
 		$this->assertNotFalse( has_action( 'delete_user', [ RunRetention::class, 'on_delete_user' ] ) );
 	}

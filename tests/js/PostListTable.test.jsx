@@ -174,6 +174,56 @@ describe( 'PostListTable', () => {
 		expect( postFetchPath ).toContain( 'status=publish,draft,pending,future,private' );
 	} );
 
+	it( 'asks only for the fields it reads, on every page, with no embed', async () => {
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockClear();
+		apiFetch.mockImplementation( () =>
+			Promise.resolve( {
+				json: () => Promise.resolve( [] ),
+				headers: { get: () => '2' },
+			} )
+		);
+
+		await act( async () => {
+			root.render(
+				<PostListTable
+					tabs={ STUB_TABS }
+					WorkArea={ StubWorkArea }
+					fields={ [ 'featured_media' ] }
+				/>
+			);
+		} );
+
+		const paths = apiFetch.mock.calls.map( ( [ args ] ) => args.path );
+		expect( paths ).toHaveLength( 4 ); // Two pages each of posts and pages.
+		paths.forEach( ( path ) => {
+			expect( path ).toContain(
+				'&_fields=id,type,status,modified,link,title.rendered,featured_media&page='
+			);
+			expect( path ).not.toContain( '_embed' );
+		} );
+	} );
+
+	it( 'shows what preparePosts returns', async () => {
+		const preparePosts = jest.fn( async ( posts ) =>
+			posts.map( ( p ) => ( { ...p, type: `prepared-${ p.id }` } ) )
+		);
+
+		await act( async () => {
+			root.render(
+				<PostListTable
+					tabs={ STUB_TABS }
+					WorkArea={ StubWorkArea }
+					preparePosts={ preparePosts }
+				/>
+			);
+		} );
+
+		expect( preparePosts ).toHaveBeenCalledTimes( 1 );
+		expect( container.textContent ).toContain( 'prepared-1' );
+		expect( container.textContent ).toContain( 'prepared-2' );
+	} );
+
 	it( 'renders the post title as a link to the live post', async () => {
 		await act( async () => {
 			root.render( <PostListTable tabs={ STUB_TABS } WorkArea={ StubWorkArea } /> );

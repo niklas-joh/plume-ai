@@ -180,6 +180,18 @@ describe( 'a registration made over https', () => {
 		expect( put ).not.toHaveBeenCalled();
 	} );
 
+	it( 'counts a stored address that cannot be read as https', async () => {
+		stubVerifyFetch();
+		const env = makeEnv();
+		await env.USAGE_KV.put( 'site:old-token', JSON.stringify( { site_url: '', tier: 'free' } ) );
+		await env.USAGE_KV.put(
+			`site_url:${ await sha256Hex( 'https://example.com' ) }`,
+			'old-token'
+		);
+		expect( ( await register( env, 'http://example.com' ) ).status ).toBe( 403 );
+		expect( ( await register( env, 'https://example.com' ) ).status ).toBe( 200 );
+	} );
+
 	it( 'is returned when the http callback redirects to https, using the challenge once', async () => {
 		// The plugin answers `verified` only once per challenge.
 		let used = false;

@@ -82,7 +82,7 @@ export function canonicalSiteUrl( url: string ): string {
 		} )
 		.replace( /\/{2,}/g, '/' )
 		.replace( /\/+$/, '' )
-		.replace( /(\/index\.php)+$/i, '' );
+		.replace( /(\/index\.php)+$/, '' );
 	return `https://${ address.slice( 0, slash ) }${ path }`;
 }
 
@@ -409,15 +409,13 @@ export async function handleRegistration(
 	const existing = await findRegistration( env, siteUrl, urlHash );
 	if ( existing ) {
 		const { token, record } = existing;
-		// A token registered over https is never handed to a plain http proof.
-		// No `reason`, so the plugin treats it as transient and retries.
-		let storedProtocol = '';
-		try {
-			storedProtocol = new URL( record.site_url ).protocol;
-		} catch {
-			// Malformed stored URL — skip the https guard.
-		}
-		if ( storedProtocol === 'https:' && ! verification.overHttps ) {
+		// A token registered over https is never handed to a plain http proof,
+		// and a stored address that cannot be read counts as https. No `reason`,
+		// so the plugin treats the refusal as transient and retries.
+		const storedOverHttps =
+			! URL.canParse( record.site_url ) ||
+			new URL( record.site_url ).protocol === 'https:';
+		if ( storedOverHttps && ! verification.overHttps ) {
 			track( {
 				outcome: 'verify_failed',
 				status: 403,

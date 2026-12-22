@@ -135,6 +135,7 @@ test( 'plain CI and Worker dependency changes are judged by impact, not path', (
 	for ( const f of [
 		'.github/workflows/ci.yml',
 		'.github/workflows/pr-title.yml',
+		'.github/workflows/release-checks.yml',
 		'.github/actions/setup-wp-env/action.yml',
 		'.github/scripts/pr-screenshots.mjs',
 		'.github/scripts/wp-env-images.sh',

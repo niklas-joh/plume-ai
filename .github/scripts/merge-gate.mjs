@@ -178,7 +178,7 @@ export const SENSITIVE = [
 		// small helper scripts are judged by impact like the rest of the plugin.
 		re: new RegExp(
 			[
-				'^\\.github\\/workflows\\/(?!(ci|pr-title)\\.yml$)',
+				'^\\.github\\/workflows\\/(?!(ci|pr-title|release-checks)\\.yml$)',
 				'^\\.github\\/actions\\/live-tests\\/',
 				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
 				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',

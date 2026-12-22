@@ -56,6 +56,9 @@ const SEO_COLUMNS = [
 	},
 ];
 
+// Read by the SEO badge, the tabs and the work area.
+const SEO_FIELDS = [ 'plume_seo_status' ];
+
 // "Next post that needs this" means SEO that is still missing or partial.
 const SEO_AFTER_APPLY = {
 	message: __( 'SEO fields applied.', 'plume' ),
@@ -92,6 +95,7 @@ export default function SeoApp() {
 				tabs={ SEO_TABS }
 				WorkArea={ SeoWorkArea }
 				columns={ SEO_COLUMNS }
+				fields={ SEO_FIELDS }
 				initialPostId={ getPostIdFromLocation() }
 				initialTab={ getSeoTabFromLocation() }
 				afterApply={ SEO_AFTER_APPLY }

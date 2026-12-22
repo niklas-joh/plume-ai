@@ -205,6 +205,22 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A first run books daily housekeeping itself, because a run can start from cron, where admin_init never fires.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_start_books_daily_housekeeping(): void {
+		$this->skill( 'count', static fn(): StepResult => StepResult::done( 'x' ) );
+		delete_option( RunStore::USED_OPTION );
+		wp_clear_scheduled_hook( RunRetention::CRON_HOOK );
+
+		$this->assertIsInt( $this->engine->start( 'count', self::$editor_user_id, 10 ) );
+
+		$this->assertNotFalse( wp_next_scheduled( RunRetention::CRON_HOOK ) );
+	}
+
+	/**
 	 * A delayed run schedules its first step for later.
 	 *
 	 * @since NEXT_VERSION

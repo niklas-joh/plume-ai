@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Reads and writes the usage-sharing consent option.
  *
- * The option is autoloaded because Telemetry::refresh() reads it on every request.
+ * The option is autoloaded because Telemetry::refresh() reads it on any request that records an event.
  *
  * @since 2.3.0
  */

@@ -107,6 +107,20 @@ class RunStore {
 	public const USED_OPTION = 'plume_inbox_used';
 
 	/**
+	 * Autoloaded option holding the waiting counts for the menu badge, one entry for each scope.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const WAITING_OPTION = 'plume_inbox_waiting';
+
+	/**
+	 * Seconds a cached waiting count may be used.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const WAITING_TTL = 300;
+
+	/**
 	 * Most characters of text a proposal may carry, so the person approves what they were shown.
 	 *
 	 * @since 2.5.0
@@ -301,6 +315,7 @@ class RunStore {
 		// Read before mark_used(): saving the option is an insert too and replaces insert_id.
 		$id = (int) $wpdb->insert_id;
 		$this->mark_used();
+		$this->forget_waiting();
 		return $id;
 	}
 
@@ -366,14 +381,40 @@ class RunStore {
 	 * Waiting and being applied, over the same runs as proposals_for_review(), so the menu badge and the
 	 * inbox total cannot drift apart.
 	 *
+	 * The menu badge asks on every admin page, so the answer is kept in an autoloaded option, which is
+	 * read without a query. Every change made here to what is waiting empties it. It also lives only a
+	 * few minutes, which bounds the case where a count taken just before a change is stored just after it.
+	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION The count is cached.
 	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
 	 * @return int
 	 */
 	public function count_waiting( ?int $owner_id ): int {
 		global $wpdb;
+		$key    = null === $owner_id ? 'all' : (string) $owner_id;
+		$cached = \get_option( self::WAITING_OPTION, [] );
+		$cached = \is_array( $cached ) ? $cached : [];
+		$now    = time();
+		if ( isset( $cached[ $key ]['count'], $cached[ $key ]['until'] ) && $cached[ $key ]['until'] > $now ) {
+			return (int) $cached[ $key ]['count'];
+		}
+
 		$where = $this->review_where( true, $owner_id );
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", Schema::table( 'proposals' ), Schema::table( 'runs' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls.
+		$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", Schema::table( 'proposals' ), Schema::table( 'runs' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls.
+		if ( null === $count ) {
+			// The query failed: say none, and ask again next time.
+			return 0;
+		}
+
+		$cached         = array_filter( $cached, static fn( $entry ) => isset( $entry['until'] ) && $entry['until'] > $now );
+		$cached[ $key ] = [
+			'count' => (int) $count,
+			'until' => $now + self::WAITING_TTL,
+		];
+		\update_option( self::WAITING_OPTION, $cached, true );
+
+		return (int) $count;
 	}
 
 	/**
@@ -550,12 +591,16 @@ class RunStore {
 	 * @return bool Whether the proposal was claimed and is now finished.
 	 */
 	public function finish_proposal( int $id, string $status, string $error_code, array $result ): bool {
-		$fields = [
+		$fields   = [
 			'status'     => $status,
 			'error_code' => $error_code,
 			'result'     => (string) \wp_json_encode( $result ),
 		];
-		return 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_APPROVED );
+		$finished = 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_APPROVED );
+		if ( $finished ) {
+			$this->forget_waiting();
+		}
+		return $finished;
 	}
 
 	/**
@@ -609,12 +654,16 @@ class RunStore {
 	 * @return bool Whether it was waiting and is now rejected.
 	 */
 	public function reject_proposal( int $id, int $decider_id ): bool {
-		$fields = [
+		$fields   = [
 			'status'     => self::PROPOSAL_REJECTED,
 			'decided_by' => $decider_id,
 			'decided_at' => $this->now(),
 		];
-		return 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_WAITING );
+		$rejected = 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_WAITING );
+		if ( $rejected ) {
+			$this->forget_waiting();
+		}
+		return $rejected;
 	}
 
 	/**
@@ -637,7 +686,11 @@ class RunStore {
 		$failed    = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare( 'UPDATE %i SET status = %s, error_code = %s WHERE status = %s AND decided_at < %s', $proposals, self::PROPOSAL_FAILED, 'apply_interrupted', self::PROPOSAL_APPROVED, $interrupt_before )
 		);
-		return (int) $expired + (int) $failed;
+		$changed   = (int) $expired + (int) $failed;
+		if ( $changed > 0 ) {
+			$this->forget_waiting();
+		}
+		return $changed;
 	}
 
 	/**
@@ -839,6 +892,20 @@ class RunStore {
 	}
 
 	/**
+	 * Drop the cached waiting counts after a change to what is waiting.
+	 *
+	 * The option is emptied, not deleted: reading one that does not exist costs a query.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	private function forget_waiting(): void {
+		if ( [] !== \get_option( self::WAITING_OPTION, false ) ) {
+			\update_option( self::WAITING_OPTION, [], true );
+		}
+	}
+
+	/**
 	 * The WHERE of the review list, already prepared, so the list and the count read the same rows.
 	 *
 	 * @since 2.5.0
@@ -979,7 +1046,9 @@ class RunStore {
 		}
 		$list = implode( ',', array_map( 'intval', $run_ids ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE run_id IN ({$list})", Schema::table( 'proposals' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
-		return $this->delete_ids( Schema::table( 'runs' ), $run_ids );
+		$deleted = $this->delete_ids( Schema::table( 'runs' ), $run_ids );
+		$this->forget_waiting();
+		return $deleted;
 	}
 
 	/**

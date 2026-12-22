@@ -70,10 +70,20 @@ class ModuleRegistry {
 	 *
 	 * The autoloaded marker makes this a single cached option read once it has run.
 	 *
+	 * It also stores an empty, autoloaded module option on a site that has never saved one. The
+	 * registry reads it on every request, and an option that does not exist costs a query each
+	 * time. Saved values are merged over the defaults, so an empty array changes nothing.
+	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Stores the empty module option when there is none.
 	 * @return void
 	 */
 	public static function maybe_migrate_defaults(): void {
+		// Before the marker check: sites that migrated long ago may still have no module option.
+		if ( false === get_option( self::OPTION_KEY, false ) ) {
+			add_option( self::OPTION_KEY, [], '', true );
+		}
+
 		if ( get_option( self::DEFAULTS_MARKER, false ) ) {
 			return;
 		}

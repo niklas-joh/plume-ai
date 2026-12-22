@@ -74,17 +74,22 @@ final class RunRetention {
 	/**
 	 * Hook the job and the clean-up. Called while the plugin boots. It stays on whatever the inbox switch says.
 	 *
+	 * The schedule check runs on admin_init, not init: until a run has been stored it reads an option that
+	 * does not exist, which costs a query, and the front end must not pay for it. RunEngine::start()
+	 * schedules the job too.
+	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Checks the schedule on admin_init instead of init.
 	 * @return void
 	 */
 	public static function register(): void {
-		\add_action( 'init', [ self::class, 'maybe_schedule' ] );
+		\add_action( 'admin_init', [ self::class, 'maybe_schedule' ] );
 		\add_action( self::CRON_HOOK, [ self::class, 'run' ] );
 		\add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
 	}
 
 	/**
-	 * Schedule the daily job once the engine has been used, and again after a reactivation cleared it.
+	 * Schedule the daily job once the engine has been used, and again after a reactivation or another tool cleared it.
 	 *
 	 * @since 2.5.0
 	 * @return void

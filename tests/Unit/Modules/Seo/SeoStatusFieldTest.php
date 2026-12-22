@@ -14,6 +14,7 @@ class SeoStatusFieldTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'get_post_field' )->justReturn( '' );
 	}
 
 	protected function tearDown(): void {
@@ -70,8 +71,12 @@ class SeoStatusFieldTest extends TestCase {
 	public function test_excerpt_detected_as_filled(): void {
 		Functions\when( 'get_post_meta' )->justReturn( '' );
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
+		// The list asks for no excerpt, so the callback has to read it from the post itself.
+		Functions\when( 'get_post_field' )->alias(
+			static fn( $field, $id ) => 'post_excerpt' === $field && 42 === $id ? 'A nice summary.' : ''
+		);
 
-		$result = SeoModule::get_seo_status( [ 'id' => 42, 'excerpt' => [ 'raw' => 'A nice summary.' ] ] );
+		$result = SeoModule::get_seo_status( [ 'id' => 42 ] );
 
 		$this->assertSame( 'filled', $result['excerpt']['status'] );
 		$this->assertSame( 'A nice summary.', $result['excerpt']['value'] );

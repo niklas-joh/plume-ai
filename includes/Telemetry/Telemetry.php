@@ -26,9 +26,9 @@ use Plume\Tiers\TierManager;
  * and no site address.
  *
  * Nothing is recorded, queued or sent unless the site owner opted in (Consent::YES) and
- * telemetry is available (see is_available()). The `active` flag is computed once per
- * request by refresh(); while it is false the provider layer makes no WordPress calls
- * for telemetry.
+ * telemetry is available (see is_available()). The `active` flag is computed by refresh()
+ * the first time a request needs it, so a page view that records nothing reads nothing;
+ * while it is false the provider layer makes no WordPress calls for telemetry.
  *
  * The queue is best effort: two requests that persist at the same moment can lose or
  * duplicate a request's events (read-modify-write on one option), and a failed send
@@ -39,7 +39,7 @@ use Plume\Tiers\TierManager;
 final class Telemetry {
 
 	/**
-	 * Consent option (autoloaded: read on every request).
+	 * Consent option (autoloaded once a choice has been made).
 	 *
 	 * @since 2.3.0
 	 */
@@ -102,11 +102,11 @@ final class Telemetry {
 	public const BATCH_SIZE = 25;
 
 	/**
-	 * Whether this request may record events.
+	 * Whether this request may record events; null until something first asks.
 	 *
-	 * @var bool
+	 * @var bool|null
 	 */
-	private static bool $active = false;
+	private static ?bool $active = null;
 
 	/**
 	 * Events recorded during this request, persisted on shutdown.
@@ -122,7 +122,6 @@ final class Telemetry {
 	 * @return void
 	 */
 	public static function register(): void {
-		self::refresh();
 		add_action( 'shutdown', [ self::class, 'persist' ], 20 );
 		add_action( self::CRON_HOOK, [ self::class, 'send' ] );
 		add_action( 'admin_init', [ self::class, 'maybe_reschedule' ] );
@@ -138,6 +137,9 @@ final class Telemetry {
 	 * @return void
 	 */
 	public static function refresh(): void {
+		// Inactive while the answer is worked out, so a `plume_telemetry_enabled` callback that asks
+		// is_active() gets "no" instead of calling back into this method without end.
+		self::$active = false;
 		self::$active = ( Consent::YES === Consent::get() ) && self::is_available();
 		if ( ! self::$active ) {
 			self::$buffer = [];
@@ -151,8 +153,9 @@ final class Telemetry {
 	 * development environments that still point at the production Worker, so test
 	 * traffic never reaches production statistics.
 	 *
-	 * The result is read at `plugins_loaded`, so add the filter from a plugin or
-	 * mu-plugin: a theme's functions.php loads too late to affect sending.
+	 * The result is read the first time a request needs it, which can be before a theme
+	 * loads, so add the filter from a plugin or mu-plugin rather than a theme's
+	 * functions.php.
 	 *
 	 * @since 2.3.0
 	 * @return bool
@@ -186,13 +189,19 @@ final class Telemetry {
 	}
 
 	/**
-	 * Whether events are being recorded in this request (in-memory flag only).
+	 * Whether events are being recorded in this request.
+	 *
+	 * Worked out on first use, so a page view that records nothing never reads the consent option.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Computed on first use instead of at boot.
 	 * @return bool
 	 */
 	public static function is_active(): bool {
-		return self::$active;
+		if ( null === self::$active ) {
+			self::refresh();
+		}
+		return true === self::$active;
 	}
 
 	/**
@@ -202,7 +211,7 @@ final class Telemetry {
 	 * @return string A v4 UUID, or '' while inactive.
 	 */
 	public static function new_turn_id(): string {
-		return self::$active ? wp_generate_uuid4() : '';
+		return self::is_active() ? wp_generate_uuid4() : '';
 	}
 
 	/**
@@ -217,7 +226,7 @@ final class Telemetry {
 	 * @return void
 	 */
 	public static function record( string $event, array $props = [] ): void {
-		if ( ! self::$active ) {
+		if ( ! self::is_active() ) {
 			return;
 		}
 		$item = self::make_event( $event, $props );
@@ -265,7 +274,7 @@ final class Telemetry {
 	 * @return void
 	 */
 	public static function send(): void {
-		if ( ! self::$active ) {
+		if ( ! self::is_active() ) {
 			self::clear_queue();
 			self::unschedule();
 			return;
@@ -381,10 +390,11 @@ final class Telemetry {
 	 * @return void
 	 */
 	public static function maybe_reschedule(): void {
+		$active    = self::is_active();
 		$scheduled = (bool) wp_next_scheduled( self::CRON_HOOK );
-		if ( self::$active && ! $scheduled ) {
+		if ( $active && ! $scheduled ) {
 			self::schedule();
-		} elseif ( ! self::$active && $scheduled ) {
+		} elseif ( ! $active && $scheduled ) {
 			self::unschedule();
 		}
 	}
@@ -410,7 +420,7 @@ final class Telemetry {
 	 */
 	public static function on_deactivate(): void {
 		try {
-			if ( self::$active ) {
+			if ( self::is_active() ) {
 				$event      = self::make_event( 'deactivated', [] );
 				$install_id = self::install_id();
 				if ( null !== $event && '' !== $install_id ) {
@@ -424,7 +434,7 @@ final class Telemetry {
 	}
 
 	/**
-	 * Reset the in-memory state.
+	 * Reset the in-memory state to inactive, as if refresh() had found no consent.
 	 *
 	 * @internal Test seam.
 	 * @since 2.3.0
@@ -514,7 +524,7 @@ final class Telemetry {
 	 *
 	 * Read lazily (only when sending) so consenting sites do not pay for an extra
 	 * non-autoloaded option query on every request. A missing ID is never recreated
-	 * here: this request's active flag was computed at boot, so a withdrawal made
+	 * here: this request's active flag was computed earlier in it, so a withdrawal made
 	 * meanwhile by another request (which deletes the ID) must not be undone by
 	 * writing a fresh one. Only Consent::set( 'yes' ) creates the ID.
 	 *

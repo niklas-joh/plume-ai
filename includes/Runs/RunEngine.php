@@ -157,6 +157,8 @@ final class RunEngine {
 		if ( 0 === $run_id ) {
 			return new \WP_Error( 'run_not_saved', \__( 'The run could not be saved.', 'plume' ) );
 		}
+		// From here on there is data to keep tidy, and a run can start from cron, where admin_init never fires.
+		RunRetention::maybe_schedule();
 		if ( 0 === $this->queue( $run_id, max( 0, $delay ) ) ) {
 			$this->finish( $run_id, RunStore::QUEUED, RunStore::FAILED, 'queue_unavailable' );
 			return $this->queue_unavailable_error();

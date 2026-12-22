@@ -892,6 +892,7 @@ class SeoModule {
 	 * edit fields on row expand without triggering an additional REST request.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Reads the excerpt from the post, so it is right whatever fields were requested.
 	 * @param array<string, mixed> $post_data Associative REST post data array.
 	 * @return array<string, array{status: string, value: string}> Map of field names to status/value pairs.
 	 */
@@ -913,7 +914,9 @@ class SeoModule {
 			? \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true )
 			: \get_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, true ) );
 
-		$excerpt = $post_data['excerpt']['raw'] ?? '';
+		// Read from the post, not from $post_data: that only holds the fields the request asked for,
+		// and the list screens leave the excerpt out so WordPress does not render it for every row.
+		$excerpt = (string) \get_post_field( 'post_excerpt', $post_id, 'raw' );
 
 		return [
 			'meta_title'     => [
@@ -926,7 +929,7 @@ class SeoModule {
 			],
 			'excerpt'        => [
 				'status' => $excerpt ? 'filled' : 'empty',
-				'value'  => (string) $excerpt,
+				'value'  => $excerpt,
 			],
 			'alt_text'       => [
 				'status' => $alt_text ? 'filled' : 'empty',

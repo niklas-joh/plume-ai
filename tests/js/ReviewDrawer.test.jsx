@@ -435,8 +435,9 @@ describe( 'ReviewDrawer for a new post', () => {
 			expect( container.textContent ).toContain( 'Widgets for all' );
 			// A new post has no current version to compare with.
 			expect(
-				container.querySelector( '.plume-plan-changes__current' )
-			).toBeNull();
+				container.querySelector( '.plume-plan-changes__value' )
+					.textContent
+			).toBe( 'Widgets for all' );
 			expect( button( 'Create post' ).disabled ).toBe( false );
 		} );
 
@@ -682,10 +683,8 @@ describe( 'ReviewDrawer for an update', () => {
 		expect( rows() ).toHaveLength( 4 );
 		expect( rows()[ 0 ] ).toMatch( /Status.*Published.*Draft/ );
 		expect( rows()[ 0 ] ).toContain( 'takes the content offline' );
-		expect( rows()[ 1 ] ).toMatch( /Title.*Current.*Shop.*New.*Our shop/ );
-		expect( rows()[ 2 ] ).toMatch(
-			/SEO title \(Rank Math\).*Not set.*Empty/
-		);
+		expect( rows()[ 1 ] ).toContain( 'Changed from Shop to Our shop.' );
+		expect( rows()[ 2 ] ).toContain( 'SEO title (Rank Math)' );
 		expect( rows()[ 3 ] ).toContain( 'Other stored data' );
 		expect(
 			container.querySelector( '.plume-plan-changes__note--warning' )
@@ -696,6 +695,139 @@ describe( 'ReviewDrawer for an update', () => {
 			text.indexOf( 'Summary of changes' )
 		);
 		expect( subtitle() ).toContain( '5 changes' );
+	} );
+
+	// The part of each row a sighted person reads, and the part a screen reader hears.
+	const seen = () =>
+		Array.from(
+			container.querySelectorAll( '.plume-plan-changes__value' )
+		).map( ( value ) => {
+			const copy = value.cloneNode( true );
+			copy.querySelector( '.screen-reader-text' )?.remove();
+			return copy.textContent;
+		} );
+	const heard = () =>
+		Array.from(
+			container.querySelectorAll(
+				'.plume-plan-changes__value .screen-reader-text'
+			)
+		).map( ( text ) => text.textContent );
+
+	const longBefore =
+		'We sell blue widgets to everyone who lives in the town.';
+	const longAfter =
+		'We sell green widgets to everyone who lives in the town.';
+
+	it( 'shows each kind of change once, in one row per field', async () => {
+		serve(
+			previewOf( {
+				changes: [
+					change( {
+						field: 'status',
+						key: 'post_status',
+						current: 'publish',
+						proposed: 'draft',
+					} ),
+					change( { key: 'was_empty', current: '' } ),
+					change( { key: 'short' } ),
+					change( { key: 'stored', current: null } ),
+					change( { key: 'emptied', proposed: '' } ),
+					change( {
+						key: 'long_emptied',
+						current: longBefore,
+						proposed: '',
+					} ),
+					change( {
+						key: 'long',
+						current: longBefore,
+						proposed: longAfter,
+					} ),
+					change( { key: 'two_lines', current: 'One\nTwo' } ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( seen() ).toEqual( [
+			'Published → Draft',
+			'New was empty',
+			'Old → New',
+			'Other stored data → New',
+			'Old → Empty',
+			`${ longBefore } will be empty`,
+			'We sell blue green widgets to everyone who lives in the town.',
+			'One\nTwo New',
+		] );
+		expect( heard() ).toEqual( [
+			'Changed from Published to Draft.',
+			'Changed from Old to New.',
+			'Changed from Other stored data to New.',
+			'Changed from Old to Empty.',
+			`Changed from ${ longBefore } to Empty.`,
+			`Changed from ${ longBefore } to ${ longAfter }.`,
+			'Changed from One\nTwo to New.',
+		] );
+		// What is seen of a compared row is left out of the accessibility tree.
+		expect(
+			container.querySelectorAll(
+				'.plume-plan-changes__value [aria-hidden="true"]'
+			)
+		).toHaveLength( 7 );
+		expect( rows().join( ' ' ) ).not.toMatch( /Current|Not set/ );
+		expect( container.querySelectorAll( 'dt' ) ).toHaveLength( 8 );
+		expect(
+			container.querySelectorAll( 'dd.plume-plan-changes__value' )
+		).toHaveLength( 8 );
+		expect( container.querySelector( 'del' ).textContent ).toBe(
+			longBefore
+		);
+	} );
+
+	it( 'compares values of 40 characters on one line, and word by word above that', async () => {
+		const forty = 'a'.repeat( 40 );
+		serve(
+			previewOf( {
+				changes: [
+					change( { key: 'at_limit', current: forty } ),
+					change( { key: 'over', current: `${ forty }a` } ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( seen()[ 0 ] ).toBe( `${ forty } → New` );
+		expect( seen()[ 1 ] ).not.toContain( '→' );
+	} );
+
+	it( 'points the arrow from old to new on a right to left site', async () => {
+		// The module itself, so that the component sees the replacement.
+		const spy = jest
+			.spyOn( require( '@wordpress/i18n' ), 'isRTL' )
+			.mockReturnValue( true );
+		serve( previewOf( { changes: [ change() ] } ) );
+		await renderDrawer();
+
+		expect( seen()[ 0 ] ).toBe( 'Old ← New' );
+		spy.mockRestore();
+	} );
+
+	it( 'renders long values as text, never as markup', async () => {
+		serve(
+			previewOf( {
+				changes: [
+					change( {
+						current: `${ longBefore } <b>bold</b>`,
+						proposed: `${ longBefore } <img src=x onerror=1>`,
+					} ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect(
+			container.querySelector( '.plume-plan-changes :is(img, b)' )
+		).toBeNull();
+		expect( seen()[ 0 ] ).toContain( '<img src=x onerror=1>' );
 	} );
 
 	it.each( [

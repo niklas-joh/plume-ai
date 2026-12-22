@@ -1,5 +1,6 @@
-import { __, sprintf } from '@wordpress/i18n';
+import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { statusLabel } from '../../../shared/PostStatusBadge';
+import WordChange from '../../../shared/diff/WordChange';
 
 const FIELD_NAMES = {
 	status: __( 'Status', 'plume' ),
@@ -35,37 +36,87 @@ const SKIPPED_NOTES = {
 	),
 };
 
-/**
- * The stored value of a change, in words where there is no text to show.
- *
- * @param {Object} change One change from the plan preview.
- * @return {string} Text to show.
- */
-function currentText( change ) {
-	if ( change.current === null ) {
-		return __( 'Other stored data', 'plume' );
-	}
-	if ( change.current === '' ) {
-		return __( 'Not set', 'plume' );
-	}
-	return change.field === 'status'
-		? statusLabel( change.current )
-		: change.current;
-}
+// One-line values up to this length are set side by side; longer ones are compared word by word.
+const SHORT_LENGTH = 40;
+
+const isShort = ( text ) =>
+	text.length <= SHORT_LENGTH && ! text.includes( '\n' );
 
 /**
- * The proposed value of a change.
+ * How one field changes, said once.
  *
- * @param {Object} change One change from the plan preview.
- * @return {string} Text to show.
+ * @param {Object}  props
+ * @param {Object}  props.change      One change from the plan preview.
+ * @param {boolean} props.showCurrent Whether there is a current version to compare with.
+ * @return {ReactElement|string} The new value, or the old and new values together.
  */
-function proposedText( change ) {
-	if ( change.proposed === '' ) {
-		return __( 'Empty', 'plume' );
+function ChangeValue( { change, showCurrent } ) {
+	const toText = ( value ) =>
+		change.field === 'status' ? statusLabel( value ) : value;
+	const proposed =
+		change.proposed === ''
+			? __( 'Empty', 'plume' )
+			: toText( change.proposed );
+
+	if ( ! showCurrent ) {
+		return proposed;
 	}
-	return change.field === 'status'
-		? statusLabel( change.proposed )
-		: change.proposed;
+	if ( change.current === '' ) {
+		return (
+			<>
+				{ proposed }{ ' ' }
+				<span className="plume-plan-changes__muted">
+					{ __( 'was empty', 'plume' ) }
+				</span>
+			</>
+		);
+	}
+
+	const current =
+		change.current === null
+			? __( 'Other stored data', 'plume' )
+			: toText( change.current );
+	let shown;
+	if (
+		change.field === 'status' ||
+		change.current === null ||
+		( isShort( change.current ) && isShort( change.proposed ) )
+	) {
+		shown = (
+			<>
+				<span className="plume-plan-changes__muted">{ current }</span>{ ' ' }
+				{ isRTL() ? '←' : '→' } { proposed }
+			</>
+		);
+	} else {
+		shown = (
+			<>
+				<WordChange before={ current } after={ change.proposed } />
+				{ change.proposed === '' && (
+					<>
+						{ ' ' }
+						<span className="plume-plan-changes__muted">
+							{ __( 'will be empty', 'plume' ) }
+						</span>
+					</>
+				) }
+			</>
+		);
+	}
+
+	return (
+		<>
+			<div aria-hidden="true">{ shown }</div>
+			<span className="screen-reader-text">
+				{ sprintf(
+					/* translators: 1: the old value of a field, 2: its new value. */
+					__( 'Changed from %1$s to %2$s.', 'plume' ),
+					current,
+					proposed
+				) }
+			</span>
+		</>
+	);
 }
 
 /**
@@ -106,17 +157,11 @@ export default function PlanChanges( {
 									{ FIELD_NAMES[ change.field ] ??
 										( change.label || change.key ) }
 								</dt>
-								{ showCurrent && (
-									<dd className="plume-plan-changes__current">
-										<span>
-											{ __( 'Current', 'plume' ) }
-										</span>{ ' ' }
-										{ currentText( change ) }
-									</dd>
-								) }
-								<dd className="plume-plan-changes__new">
-									<span>{ __( 'New', 'plume' ) }</span>{ ' ' }
-									{ proposedText( change ) }
+								<dd className="plume-plan-changes__value">
+									<ChangeValue
+										change={ change }
+										showCurrent={ showCurrent }
+									/>
 								</dd>
 								{ VISIBILITY_NOTES[ change.visibility ] && (
 									<dd

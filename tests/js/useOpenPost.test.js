@@ -114,6 +114,18 @@ describe( 'useOpenPost', () => {
 		}
 	);
 
+	it( 'stays locked when a write did not read back as sent', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [],
+			skipped: { alt_text: 'save_failed' },
+		} );
+
+		await guard.execute( updatePlan, {} );
+
+		expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
+		expect( leaveFor ).not.toHaveBeenCalled();
+	} );
+
 	it( 'unlocks and stays when nothing at all was saved', async () => {
 		const answer = {
 			updated: [],

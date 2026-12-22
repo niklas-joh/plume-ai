@@ -58,6 +58,8 @@ class PostWriter {
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`, a local
 	 *                     date and time in the site's time zone; it needs the post type's
 	 *                     publish capability, like `publish`.
+	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
+	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @param array $args    Keyed: title (string), content (string), status (string), post_date (string, with status future), post_type (string), meta_fields (array).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array Post data on success; ['error' => string] on failure.
@@ -118,16 +120,18 @@ class PostWriter {
 			return [ 'error' => $post_id->get_error_message() ];
 		}
 
-		$meta_fields = $this->resolve_meta( $args, $post_type )['write'];
-		foreach ( $meta_fields as $key => $value ) {
+		// Resolved after the insert, because field permissions are asked about a post.
+		$meta = $this->resolve_meta( $args, $post_type, $user_id, (int) $post_id );
+		foreach ( $meta['write'] as $key => $value ) {
 			\update_post_meta( $post_id, $key, $value );
 		}
 
 		return [
-			'post_id'  => $post_id,
-			'edit_url' => \get_edit_post_link( $post_id, 'raw' ),
-			'title'    => $title,
-			'status'   => $status,
+			'post_id'        => $post_id,
+			'edit_url'       => \get_edit_post_link( $post_id, 'raw' ),
+			'title'          => $title,
+			'status'         => $status,
+			'skipped_fields' => $meta['skipped'],
 		];
 	}
 
@@ -140,9 +144,11 @@ class PostWriter {
 	 *                     protected meta keys are rejected by default.
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
+	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
+	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
-	 * @return array ['post_id', 'updated' => true] on success; ['error' => string] on failure.
+	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
 	 */
 	public function update( array $args, int $user_id ): array {
 		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
@@ -157,6 +163,11 @@ class PostWriter {
 		$post = \get_post( $post_id );
 		if ( null === $post ) {
 			return [ 'error' => 'Post not found.' ];
+		}
+
+		// A revision shares its parent's meta, so it is never written to on its own.
+		if ( 'revision' === $post->post_type ) {
+			return [ 'error' => 'Post type not permitted.' ];
 		}
 
 		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
@@ -211,7 +222,9 @@ class PostWriter {
 			$update_data['post_status'] = $status;
 		}
 
-		$meta_fields = $this->resolve_meta( $args, $post->post_type )['write'];
+		// Asked before the post is saved, so a change of status does not move the answer.
+		$meta        = $this->resolve_meta( $args, $post->post_type, $user_id, $post_id );
+		$meta_fields = $meta['write'];
 
 		if ( 1 === count( $update_data ) && empty( $meta_fields ) ) {
 			return [ 'error' => 'No fields to update were provided.' ];
@@ -230,8 +243,9 @@ class PostWriter {
 		}
 
 		return [
-			'post_id' => $post_id,
-			'updated' => true,
+			'post_id'        => $post_id,
+			'updated'        => true,
+			'skipped_fields' => $meta['skipped'],
 		];
 	}
 
@@ -263,23 +277,38 @@ class PostWriter {
 	}
 
 	/**
-	 * The meta a write would save, and the keys it would drop.
+	 * The meta a write would save, and the keys it would drop with the reason for each.
 	 *
-	 * Used by create(), update() and the preview of a plan.
+	 * Used by create(), update() and the preview of a plan. A key the site does not let
+	 * Plume write is dropped as `site`. The rest are then checked against the user, and
+	 * one they may not edit is dropped as `cannot_edit_field`. Without a post there is
+	 * nothing to check them against (the preview of a new post).
 	 *
 	 * @since NEXT_VERSION
 	 * @param array  $args      Keyed: meta_fields (array?).
 	 * @param string $post_type Post type the meta would be written to.
-	 * @return array{write: array<string, string>, skipped: string[]} Pairs to save, and the protected keys left out.
+	 * @param int    $user_id   WordPress user ID making the change.
+	 * @param int    $post_id   Post the meta would be written to, or 0 when there is none yet.
+	 * @return array{write: array<string, string>, skipped: array<string, string>} Pairs to save, and meta key => reason for those left out.
 	 */
-	public function resolve_meta( array $args, string $post_type ): array {
-		$clean = $this->sanitize_meta_fields( $args['meta_fields'] ?? [] );
-		$write = $this->filter_protected_meta( $clean, $post_type );
+	public function resolve_meta( array $args, string $post_type, int $user_id = 0, int $post_id = 0 ): array {
+		$clean   = $this->sanitize_meta_fields( $args['meta_fields'] ?? [] );
+		$allowed = $this->filter_protected_meta( $clean, $post_type );
+		$skipped = array_fill_keys( array_keys( array_diff_key( $clean, $allowed ) ), 'site' );
+		$write   = [];
+
+		foreach ( $allowed as $key => $value ) {
+			// PHP turns a numeric key into an integer, so cast back to text.
+			if ( 0 !== $post_id && ! MetaAccess::may_edit( $user_id, $post_id, (string) $key ) ) {
+				$skipped[ $key ] = 'cannot_edit_field';
+				continue;
+			}
+			$write[ $key ] = $value;
+		}
 
 		return [
 			'write'   => $write,
-			// PHP turns a numeric key into an integer, so cast back to text.
-			'skipped' => array_map( 'strval', array_keys( array_diff_key( $clean, $write ) ) ),
+			'skipped' => $skipped,
 		];
 	}
 

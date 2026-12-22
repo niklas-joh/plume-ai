@@ -71,7 +71,7 @@ const DEFAULT_WIDTH = 460;
  * @param {number}   props.convId             Active conversation ID for the revision request.
  * @param {string}   props.selectedProvider   Provider slug the user selected in chat; forwarded so the revision uses the same model.
  * @param {string}   props.selectedModel      Model slug the user selected in chat; forwarded with the revision request.
- * @param {Function} props.onApply            Called with `{ changes, editUrl, postId, planType, postType, scheduledFor, allowedAlways }` after a successful plan execution.
+ * @param {Function} props.onApply            Called with `{ changes, editUrl, postId, planType, postType, scheduledFor, allowedAlways, notSaved }` after a successful plan execution.
  * @param {Function} props.onClose            Called when the drawer is dismissed.
  * @param {Function} props.onMessagesRefresh  Called after a revision round-trip so ChatApp reloads history.
  * @param {boolean}  [props.isModal]          Show the review in a modal instead of the side drawer.
@@ -394,6 +394,7 @@ export default function ReviewDrawer( {
 				scheduledFor: res.status === 'future' ? scheduledFor : '',
 				// Only say so when the server confirms it changed the list.
 				allowedAlways: alwaysAllow && !! res.permissions,
+				notSaved: res.not_saved ?? '',
 			} );
 		} catch ( err ) {
 			setError(

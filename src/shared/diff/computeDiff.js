@@ -229,7 +229,7 @@ function computeInlineDiff( before, after, words ) {
  * @param {string[]} newTokens
  * @return {Array<{type: string, text: string}>}
  */
-function lcsTokens( oldTokens, newTokens ) {
+export function lcsTokens( oldTokens, newTokens ) {
 	const m = oldTokens.length;
 	const n = newTokens.length;
 

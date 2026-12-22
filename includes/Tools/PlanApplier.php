@@ -122,7 +122,8 @@ final class PlanApplier {
 		$args      = $this->plan_to_tool_args( $plan );
 		$post_type = $is_update ? $post->post_type : \sanitize_key( $args['post_type'] );
 		$fields    = $is_update ? $this->post_writer->resolve_post_fields( $args ) : [];
-		$meta      = $this->post_writer->resolve_meta( $args, $post_type );
+		// A new post does not exist yet, so its fields are checked when it is created.
+		$meta = $this->post_writer->resolve_meta( $args, $post_type, $user_id, $is_update ? (int) $post->ID : 0 );
 
 		return [
 			'post'    => $is_update
@@ -131,7 +132,7 @@ final class PlanApplier {
 					'content' => $post->post_content,
 				]
 				: null,
-			'changes' => PlanChanges::describe( $post, $fields, $meta['write'], $user_id ),
+			'changes' => PlanChanges::describe( $post, $fields, $meta['write'] ),
 			'skipped' => PlanChanges::skipped( $meta['skipped'] ),
 		];
 	}

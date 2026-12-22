@@ -12,8 +12,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import ReviewDrawer from '../../src/admin/components/Chat/ReviewDrawer';
 
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
+jest.mock(
+	'lucide-react',
+	() => new Proxy( {}, { get: () => () => <span /> } )
 );
 
 const apiFetch = require( '@wordpress/api-fetch' );
@@ -89,10 +90,9 @@ describe( 'ReviewDrawer for a new post', () => {
 		await act( async () => {
 			setter.call( field, value );
 			field.dispatchEvent(
-				new Event(
-					proto === 'HTMLSelectElement' ? 'change' : 'input',
-					{ bubbles: true }
-				)
+				new Event( proto === 'HTMLSelectElement' ? 'change' : 'input', {
+					bubbles: true,
+				} )
 			);
 		} );
 	}
@@ -103,8 +103,9 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( container.textContent ).toContain( 'Review New Post' );
 		expect( container.textContent ).toContain( 'Widgets' );
 		expect( container.textContent ).toContain( 'A short outline' );
-		expect( container.querySelector( '.plume-draft__content h2' ) )
-			.not.toBeNull();
+		expect(
+			container.querySelector( '.plume-draft__content h2' )
+		).not.toBeNull();
 		expect( container.textContent ).toContain( 'Full body of the post.' );
 		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
@@ -126,7 +127,9 @@ describe( 'ReviewDrawer for a new post', () => {
 				} ),
 			} )
 		);
-		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.always_allow ).toBeUndefined();
+		expect(
+			apiFetch.mock.calls[ 0 ][ 0 ].data.always_allow
+		).toBeUndefined();
 		expect( onApply ).toHaveBeenCalledWith(
 			expect.objectContaining( {
 				planType: 'create',
@@ -420,7 +423,9 @@ describe( 'ReviewDrawer for a new post', () => {
 				path: '/plume/v1/plans/abc12345/preview?status=draft',
 			} );
 			// The draft itself is on screen while the extra fields load.
-			expect( container.textContent ).toContain( 'Full body of the post.' );
+			expect( container.textContent ).toContain(
+				'Full body of the post.'
+			);
 			expect( button( 'Create post' ).disabled ).toBe( true );
 			expect( button( 'Always allow' ).disabled ).toBe( true );
 
@@ -431,12 +436,15 @@ describe( 'ReviewDrawer for a new post', () => {
 			expect( container.textContent ).toContain(
 				'Also saved with this post'
 			);
-			expect( container.textContent ).toContain( 'SEO title (Rank Math)' );
+			expect( container.textContent ).toContain(
+				'SEO title (Rank Math)'
+			);
 			expect( container.textContent ).toContain( 'Widgets for all' );
 			// A new post has no current version to compare with.
 			expect(
-				container.querySelector( '.plume-plan-changes__current' )
-			).toBeNull();
+				container.querySelector( '.plume-plan-changes__value' )
+					.textContent
+			).toBe( 'Widgets for all' );
 			expect( button( 'Create post' ).disabled ).toBe( false );
 		} );
 
@@ -444,7 +452,9 @@ describe( 'ReviewDrawer for a new post', () => {
 			apiFetch.mockRejectedValue( {} );
 			await renderDrawer( metaPlan );
 
-			expect( container.textContent ).toContain( 'Full body of the post.' );
+			expect( container.textContent ).toContain(
+				'Full body of the post.'
+			);
 			expect(
 				container.querySelector( '[role="alert"]' ).textContent
 			).toContain( 'could not be loaded' );
@@ -459,15 +469,19 @@ describe( 'ReviewDrawer for a new post', () => {
 				button( 'Edit' ).click();
 			} );
 
-			expect( container.querySelector( '#plume-draft-title' ) ).not.toBeNull();
-			expect( container.textContent ).toContain( 'SEO title (Rank Math)' );
+			expect(
+				container.querySelector( '#plume-draft-title' )
+			).not.toBeNull();
+			expect( container.textContent ).toContain(
+				'SEO title (Rank Math)'
+			);
 		} );
 
 		it( 'says which fields will not be saved, even when none will', async () => {
 			apiFetch.mockResolvedValue( {
 				post: null,
 				changes: [],
-				skipped: [ { key: '_sku', label: 'SKU' } ],
+				skipped: [ { key: '_sku', label: 'SKU', reason: 'site' } ],
 			} );
 			await renderDrawer( metaPlan );
 
@@ -521,7 +535,10 @@ describe( 'ReviewDrawer for an update', () => {
 	} );
 
 	const previewOf = ( overrides = {} ) => ( {
-		post: { type: 'page', content: paragraph( 'Previous wording entirely.' ) },
+		post: {
+			type: 'page',
+			content: paragraph( 'Previous wording entirely.' ),
+		},
 		changes: [],
 		skipped: [],
 		...overrides,
@@ -605,7 +622,9 @@ describe( 'ReviewDrawer for an update', () => {
 	}
 
 	async function requestRevision() {
-		const field = container.querySelector( 'textarea[id^="plume-feedback"]' );
+		const field = container.querySelector(
+			'textarea[id^="plume-feedback"]'
+		);
 		const setter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -625,7 +644,9 @@ describe( 'ReviewDrawer for an update', () => {
 		} );
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( container.textContent ).toContain( 'Review Update' );
-		expect( container.textContent ).toContain( 'Previous wording entirely.' );
+		expect( container.textContent ).toContain(
+			'Previous wording entirely.'
+		);
 		expect( container.textContent ).toContain( 'New body.' );
 		expect( subtitle() ).toContain( '1 change' );
 	} );
@@ -672,7 +693,6 @@ describe( 'ReviewDrawer for an update', () => {
 						current: '',
 						proposed: '',
 					} ),
-					change( { key: 'secret', current: null, hidden: true } ),
 					change( { key: 'gallery', current: null } ),
 				],
 			} )
@@ -680,16 +700,12 @@ describe( 'ReviewDrawer for an update', () => {
 		await renderDrawer();
 
 		expect( container.textContent ).toContain( 'Also changing' );
-		expect( rows() ).toHaveLength( 5 );
+		expect( rows() ).toHaveLength( 4 );
 		expect( rows()[ 0 ] ).toMatch( /Status.*Published.*Draft/ );
 		expect( rows()[ 0 ] ).toContain( 'takes the content offline' );
-		expect( rows()[ 1 ] ).toMatch( /Title.*Current.*Shop.*New.*Our shop/ );
-		expect( rows()[ 2 ] ).toMatch(
-			/SEO title \(Rank Math\).*Not set.*Empty/
-		);
-		expect( rows()[ 3 ] ).toContain( 'secret' );
-		expect( rows()[ 3 ] ).toContain( 'Not shown' );
-		expect( rows()[ 4 ] ).toContain( 'Other stored data' );
+		expect( rows()[ 1 ] ).toContain( 'Changed from Shop to Our shop.' );
+		expect( rows()[ 2 ] ).toContain( 'SEO title (Rank Math)' );
+		expect( rows()[ 3 ] ).toContain( 'Other stored data' );
 		expect(
 			container.querySelector( '.plume-plan-changes__note--warning' )
 		).not.toBeNull();
@@ -698,7 +714,147 @@ describe( 'ReviewDrawer for an update', () => {
 		expect( text.indexOf( 'Also changing' ) ).toBeLessThan(
 			text.indexOf( 'Summary of changes' )
 		);
-		expect( subtitle() ).toContain( '6 changes' );
+		expect( subtitle() ).toContain( '5 changes' );
+	} );
+
+	// The part of each row a sighted person reads, and the part a screen reader hears.
+	const seen = () =>
+		Array.from(
+			container.querySelectorAll( '.plume-plan-changes__value' )
+		).map( ( value ) => {
+			const copy = value.cloneNode( true );
+			copy.querySelector( '.screen-reader-text' )?.remove();
+			return copy.textContent;
+		} );
+	const heard = () =>
+		Array.from(
+			container.querySelectorAll(
+				'.plume-plan-changes__value .screen-reader-text'
+			)
+		).map( ( text ) => text.textContent );
+
+	const longBefore =
+		'We sell blue widgets to everyone who lives in the town.';
+	const longAfter =
+		'We sell green widgets to everyone who lives in the town.';
+
+	it( 'shows each kind of change once, in one row per field', async () => {
+		serve(
+			previewOf( {
+				changes: [
+					change( {
+						field: 'status',
+						key: 'post_status',
+						current: 'publish',
+						proposed: 'draft',
+					} ),
+					change( { key: 'was_empty', current: '' } ),
+					change( { key: 'short' } ),
+					change( { key: 'stored', current: null } ),
+					change( { key: 'emptied', proposed: '' } ),
+					change( {
+						key: 'long_emptied',
+						current: longBefore,
+						proposed: '',
+					} ),
+					change( {
+						key: 'long',
+						current: longBefore,
+						proposed: longAfter,
+					} ),
+					change( { key: 'two_lines', current: 'One\nTwo' } ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( seen() ).toEqual( [
+			'Published → Draft',
+			'New was empty',
+			'Old → New',
+			'Other stored data → New',
+			'Old → Empty',
+			`${ longBefore } will be empty`,
+			'We sell blue green widgets to everyone who lives in the town.',
+			'One\nTwo New',
+		] );
+		expect( heard() ).toEqual( [
+			'Changed from Published to Draft.',
+			'Changed from Old to New.',
+			'Changed from Other stored data to New.',
+			'Changed from Old to Empty.',
+			`Changed from ${ longBefore } to Empty.`,
+			`Changed from ${ longBefore } to ${ longAfter }.`,
+			'Changed from One\nTwo to New.',
+		] );
+		// What is seen of a compared row is left out of the accessibility tree.
+		expect(
+			container.querySelectorAll(
+				'.plume-plan-changes__value [aria-hidden="true"]'
+			)
+		).toHaveLength( 7 );
+		expect( rows().join( ' ' ) ).not.toMatch( /Current|Not set/ );
+		expect( container.querySelectorAll( 'dt' ) ).toHaveLength( 8 );
+		expect(
+			container.querySelectorAll( 'dd.plume-plan-changes__value' )
+		).toHaveLength( 8 );
+		expect( container.querySelector( 'del' ).textContent ).toBe(
+			longBefore
+		);
+	} );
+
+	it( 'compares values of 40 characters on one line, and word by word above that', async () => {
+		const forty = 'a'.repeat( 40 );
+		serve(
+			previewOf( {
+				changes: [
+					change( { key: 'at_limit', current: forty } ),
+					change( { key: 'over', current: `${ forty }a` } ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect( seen()[ 0 ] ).toBe( `${ forty } → New` );
+		expect( seen()[ 1 ] ).not.toContain( '→' );
+	} );
+
+	it( 'points the arrow from old to new on a right to left site', async () => {
+		// The module itself, so that the component sees the replacement.
+		const spy = jest
+			.spyOn( require( '@wordpress/i18n' ), 'isRTL' )
+			.mockReturnValue( true );
+		serve( previewOf( { changes: [ change() ] } ) );
+		await renderDrawer();
+
+		expect( seen()[ 0 ] ).toBe( 'Old ← New' );
+		// Each value is isolated, or right to left layout would swap them.
+		expect(
+			Array.from(
+				container.querySelectorAll( '.plume-plan-changes__value bdi' ),
+				( value ) => value.textContent
+			)
+		).toEqual( [ 'Old', 'New' ] );
+		spy.mockRestore();
+	} );
+
+	it( 'renders long values as text, never as markup', async () => {
+		serve(
+			previewOf( {
+				changes: [
+					change( {
+						current: `${ longBefore } <b>bold</b>`,
+						proposed: `${ longBefore } <img src=x onerror=1>`,
+					} ),
+				],
+			} )
+		);
+		await renderDrawer();
+
+		expect(
+			container.querySelector( '.plume-plan-changes :is(img, b)' )
+		).toBeNull();
+		expect( seen()[ 0 ] ).toContain( '<img src=x onerror=1>' );
 	} );
 
 	it.each( [
@@ -731,25 +887,52 @@ describe( 'ReviewDrawer for an update', () => {
 		);
 		await renderDrawer();
 
-		expect( container.querySelector( '.plume-plan-changes img' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-plan-changes img' )
+		).toBeNull();
 		expect( rows()[ 0 ] ).toContain( '<img src=x onerror=1>' );
 	} );
 
-	it( 'names the fields that will not be saved', async () => {
+	it( 'names the fields that will not be saved, under the reason for each', async () => {
 		serve(
 			previewOf( {
 				skipped: [
-					{ key: '_yoast_wpseo_title', label: 'SEO title (Yoast SEO)' },
-					{ key: '_private', label: '' },
+					{
+						key: '_yoast_wpseo_title',
+						label: 'SEO title (Yoast SEO)',
+						reason: 'cannot_edit_field',
+					},
+					{ key: '_private', label: '', reason: 'site' },
+					{ key: 'subtitle', label: '', reason: 'cannot_edit_field' },
 				],
 			} )
 		);
 		await renderDrawer();
 
-		expect( container.textContent ).toContain(
-			'will not change because this site does not allow it: SEO title (Yoast SEO), _private.'
-		);
+		const notes = Array.from(
+			container.querySelectorAll( '.plume-plan-changes__note' )
+		).map( ( note ) => note.textContent );
+		expect( notes ).toEqual( [
+			'These fields will not change because you are not allowed to edit them: SEO title (Yoast SEO), subtitle.',
+			'These fields will not change because this site does not allow it: _private.',
+		] );
 		expect( container.textContent ).not.toContain( 'Also changing' );
+	} );
+
+	it( 'hands the fields that were not saved to the chat', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				path.includes( '/preview' )
+					? previewOf()
+					: { ...applied, not_saved: 'Not saved: subtitle.' }
+			)
+		);
+		await renderDrawer();
+		await click( 'Apply update' );
+
+		expect( onApply ).toHaveBeenCalledWith(
+			expect.objectContaining( { notSaved: 'Not saved: subtitle.' } )
+		);
 	} );
 
 	it( 'counts a change that only renames the post', async () => {
@@ -808,7 +991,9 @@ describe( 'ReviewDrawer for an update', () => {
 		await click( 'Try again' );
 
 		expect( container.querySelector( '[role="alert"]' ) ).toBeNull();
-		expect( container.textContent ).toContain( 'Previous wording entirely.' );
+		expect( container.textContent ).toContain(
+			'Previous wording entirely.'
+		);
 		expect( button( 'Apply update' ).disabled ).toBe( false );
 	} );
 
@@ -863,7 +1048,9 @@ describe( 'ReviewDrawer for an update', () => {
 		await act( async () => {
 			second.resolve( previewOf() );
 		} );
-		expect( container.textContent ).toContain( 'Previous wording entirely.' );
+		expect( container.textContent ).toContain(
+			'Previous wording entirely.'
+		);
 		expect( button( 'Apply update' ).disabled ).toBe( false );
 	} );
 
@@ -883,7 +1070,9 @@ describe( 'ReviewDrawer for an update', () => {
 		await renderDrawer();
 		await requestRevision();
 
-		expect( container.textContent ).not.toContain( 'Previous wording entirely.' );
+		expect( container.textContent ).not.toContain(
+			'Previous wording entirely.'
+		);
 		expect( button( 'Apply update' ).disabled ).toBe( true );
 	} );
 } );

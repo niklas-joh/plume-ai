@@ -22,6 +22,7 @@ const FIELDS = [
 const SKIPPED_REASONS = {
 	image_missing: __( 'the featured image could not be found', 'plume' ),
 	cannot_edit_image: __( 'you are not allowed to edit the image', 'plume' ),
+	cannot_edit_field: __( 'you are not allowed to edit this field', 'plume' ),
 	save_failed: __( 'it could not be saved', 'plume' ),
 };
 
@@ -107,11 +108,15 @@ export default function SeoPlanCard( {
 			edit_url: result.edit_url,
 		} );
 		const skipped = Object.entries( result.skipped ?? {} );
+		// Nothing was written, so neither a success line nor next steps apply.
+		const nothingSaved = skipped.length > 0 && result.updated?.length === 0;
 		return (
 			<div className="plume-plan-card plume-plan-card--done">
-				<span className="plume-plan-card__done-text">
-					{ done.message }
-				</span>
+				{ ! nothingSaved && (
+					<span className="plume-plan-card__done-text">
+						{ done.message }
+					</span>
+				) }
 				{ skipped.map( ( [ field, reason ] ) => (
 					<span key={ field } className="plume-plan-card__done-text">
 						{ sprintf(
@@ -132,18 +137,20 @@ export default function SeoPlanCard( {
 						) }
 					</span>
 				) }
-				<NextSteps
-					className="plume-next-steps--inline"
-					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
-					steps={ done.steps }
-					onStepClick={ ( step ) =>
-						recordNextStepClick(
-							surface,
-							step.key,
-							CHAT_ACTIONS.SEO_APPLIED
-						)
-					}
-				/>
+				{ ! nothingSaved && (
+					<NextSteps
+						className="plume-next-steps--inline"
+						buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
+						steps={ done.steps }
+						onStepClick={ ( step ) =>
+							recordNextStepClick(
+								surface,
+								step.key,
+								CHAT_ACTIONS.SEO_APPLIED
+							)
+						}
+					/>
+				) }
 			</div>
 		);
 	}

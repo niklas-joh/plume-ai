@@ -24,17 +24,32 @@ const EMPTY_FIELDS = {
 	alt_text: '',
 };
 
+/** Messages for an SEO field the person is not allowed to edit, by field key. */
+const REFUSED_FIELD_MESSAGES = {
+	meta_title: __(
+		'Meta title not saved: you do not have permission to edit this field.',
+		'plume'
+	),
+	og_description: __(
+		'OG description not saved: you do not have permission to edit this field.',
+		'plume'
+	),
+};
+
 /**
  * Message for a field the server did not save, from its reason code.
  *
- * Only alt text can be skipped today; unknown codes still get a plain message so
- * this screen copes with reasons added on the server later.
+ * Unknown fields and codes still get a plain message, so this screen copes with
+ * reasons added on the server later.
  *
  * @param {string} field Field key from the `skipped` map.
  * @param {string} code  Reason code.
  * @return {string} Translated message.
  */
 function skippedMessage( field, code ) {
+	if ( code === 'cannot_edit_field' && REFUSED_FIELD_MESSAGES[ field ] ) {
+		return REFUSED_FIELD_MESSAGES[ field ];
+	}
 	if ( field !== 'alt_text' ) {
 		return __( 'A field was not saved.', 'plume' );
 	}

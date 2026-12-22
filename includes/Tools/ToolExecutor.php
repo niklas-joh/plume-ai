@@ -506,7 +506,7 @@ class ToolExecutor {
 		}
 
 		$post = \get_post( $post_id );
-		if ( null === $post ) {
+		if ( null === $post || 'revision' === $post->post_type ) {
 			return [ 'error' => 'Post not found.' ];
 		}
 
@@ -644,6 +644,8 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
+	 * @since NEXT_VERSION An applied change carries `not_saved`, a sentence naming the
+	 *                     fields that were left out.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
 	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval', or the applied change with 'status' => 'applied'.
@@ -670,13 +672,21 @@ class ToolExecutor {
 
 		\delete_transient( self::plan_transient_key( $user_id, $id ) );
 
-		return [
+		$result = [
 			'id'        => $id,
 			'status'    => 'applied',
 			'plan_type' => $data['plan_type'] ?? 'create',
 			'post_id'   => (int) $applied['post_id'],
 			'title'     => $data['new_title'] ?? $data['title'] ?? '',
 		];
+
+		// Nobody reviewed this change and the turn ends here, so the chat adds this to the reply.
+		$not_saved = PlanChanges::not_saved_message( $applied['skipped_fields'] ?? [] );
+		if ( '' !== $not_saved ) {
+			$result['not_saved'] = $not_saved;
+		}
+
+		return $result;
 	}
 
 	/**

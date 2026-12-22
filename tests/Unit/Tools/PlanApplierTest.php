@@ -108,6 +108,26 @@ class PlanApplierTest extends TestCase {
 		$this->assertSame( PlanApplier::CODE_POST_GONE, $result['code'] );
 	}
 
+	public function test_preview_checks_fields_against_the_person_and_the_post(): void {
+		Functions\when( 'get_post' )->justReturn( $this->post() );
+		Functions\when( 'user_can' )->justReturn( true );
+		$writer = $this->createMock( PostWriter::class );
+		$writer->expects( $this->once() )->method( 'resolve_meta' )
+			->with( $this->anything(), 'post', 3, 7 )
+			->willReturn( [ 'write' => [], 'skipped' => [] ] );
+
+		( new PlanApplier( $writer ) )->preview( [ 'plan_type' => 'update', 'post_id' => 7 ], 3 );
+	}
+
+	public function test_preview_of_a_new_post_has_no_post_to_check_fields_against(): void {
+		$writer = $this->createMock( PostWriter::class );
+		$writer->expects( $this->once() )->method( 'resolve_meta' )
+			->with( $this->anything(), 'post', 3, 0 )
+			->willReturn( [ 'write' => [], 'skipped' => [] ] );
+
+		( new PlanApplier( $writer ) )->preview( [ 'title' => 'Hello', 'content' => 'Body' ], 3 );
+	}
+
 	// -------------------------------------------------------------------------
 	// Update plan — user_can check
 	// -------------------------------------------------------------------------

@@ -27,7 +27,7 @@ class SaveFidelityTest extends IntegrationTestCase {
 	private const TEXT = 'C:\new\test and /\d+\.\d+/';
 
 	/** Block markup with backslashes in the body and an escape in the block settings. */
-	private const BLOCKS = '<!-- wp:code {"metadata":{"name":"A \u003c B"}} -->' . "\n"
+	private const BLOCKS = '<!-- wp:code {"metadata":{"name":"A \u002d\u002d B"}} -->' . "\n"
 		. '<pre class="wp-block-code"><code>C:\new\test and /\d+\.\d+/</code></pre>' . "\n"
 		. '<!-- /wp:code -->';
 

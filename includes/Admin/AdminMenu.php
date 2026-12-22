@@ -227,10 +227,11 @@ class AdminMenu {
 		if ( ! is_array( $link ) || ! is_string( $link[ $key ] ?? null ) || ! is_string( $link['url'] ?? null ) ) {
 			return null;
 		}
-		$text  = sanitize_text_field( $link[ $key ] );
-		$admin = wp_parse_url( admin_url() );
-		$url   = wp_parse_url( $link['url'] );
-		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( $link['url'], '..' ) ) {
+		$text    = sanitize_text_field( $link[ $key ] );
+		$admin   = wp_parse_url( admin_url() );
+		$escaped = esc_url_raw( $link['url'] );
+		$url     = wp_parse_url( $escaped );
+		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( $url['path'] ?? '', '..' ) ) {
 			return null;
 		}
 		foreach ( [ 'scheme', 'host', 'port' ] as $part ) {
@@ -244,7 +245,7 @@ class AdminMenu {
 
 		return [
 			$key  => $text,
-			'url' => esc_url_raw( $link['url'] ),
+			'url' => $escaped,
 		];
 	}
 

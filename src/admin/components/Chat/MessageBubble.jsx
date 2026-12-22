@@ -187,7 +187,8 @@ function MessageBubble( {
 			{ isAI && message.credits > 0 && (
 				<div className="plume-bubble__meta">
 					<span>
-						{ message.credits } { _n( 'credit', 'credits', message.credits, 'plume' ) }
+						{ message.credits }{ ' ' }
+						{ _n( 'credit', 'credits', message.credits, 'plume' ) }
 					</span>
 				</div>
 			) }

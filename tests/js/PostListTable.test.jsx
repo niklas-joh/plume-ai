@@ -15,8 +15,6 @@ jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
 
-// DOMPurify is used to sanitise post title HTML in PostRow (PostListTable.jsx
-// line 267). In jsdom there is no real DOM sanitiser, so return the input as-is.
 /** Minimal WorkArea stub used as the expandable row component. */
 const StubWorkArea = () => <div className="stub-work-area" />;
 

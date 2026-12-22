@@ -150,6 +150,7 @@ function inlineImage(
 		typeof imageUrl.url === 'string' &&
 		imageUrl.url.startsWith( 'data:image/' )
 	) {
+		// detail:'low' is intentional — fixed price features downgrade quality to control cost.
 		return {
 			type: 'image_url',
 			image_url: { url: imageUrl.url, detail: 'low' },

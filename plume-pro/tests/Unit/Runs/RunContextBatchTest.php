@@ -22,16 +22,20 @@ use Plume\Background\BackgroundScope;
 use Plume\Extension\BackgroundText;
 use Plume\Pro\Runs\RunContext;
 use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 /**
  * What a skill can and cannot do with a batch job: one job at a time, only its own, and never through a forged note.
  */
 class RunContextBatchTest extends TestCase {
 
+	use RequiresEngine;
+
 	private const JOB = '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->require_engine();
 		Monkey\setUp();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );

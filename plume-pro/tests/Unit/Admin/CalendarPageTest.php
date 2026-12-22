@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Admin\CalendarPage;
+use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 /**
  * Covers the mount point, the capability check and the data handed to the bundle.
@@ -21,8 +22,11 @@ use Plume\Pro\Admin\CalendarPage;
  */
 class CalendarPageTest extends TestCase {
 
+	use RequiresEngine;
+
 	protected function setUp(): void {
 		parent::setUp();
+		$this->require_engine();
 		Monkey\setUp();
 		Functions\when( 'esc_url_raw' )->returnArg();
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );

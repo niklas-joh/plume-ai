@@ -18,11 +18,14 @@ use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Runs\StepHandler;
 use Plume\Pro\Runs\StepResult;
+use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 /**
  * A claimed run always ends up queued again or ended, and its step sees the newest row.
  */
 class RunEngineStepTest extends TestCase {
+
+	use RequiresEngine;
 
 	private const RUN = [
 		'id'      => 7,
@@ -45,6 +48,7 @@ class RunEngineStepTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->require_engine();
 		Monkey\setUp();
 		$this->saved = [];
 		RunEngine::reset_handlers();

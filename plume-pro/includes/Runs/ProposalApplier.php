@@ -458,5 +458,4 @@ final class ProposalApplier {
 			'code'  => $refusal['code'],
 		];
 	}
-
 }

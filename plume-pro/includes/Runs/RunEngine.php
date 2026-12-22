@@ -263,6 +263,11 @@ final class RunEngine {
 				'error_code'  => 'step_exception',
 				'finished_at' => $this->store->now(),
 			];
+			/**
+			 * Set by take_step() before anything there can throw.
+			 *
+			 * @var RunContext|null $context
+			 */
 			if ( null !== $context ) {
 				// The step ran, so what it was charged stays counted.
 				$fields['spent'] = (int) $run['spent'] + $context->charged();
@@ -289,7 +294,7 @@ final class RunEngine {
 		 * @since 2.5.0
 		 * @param bool $enabled Whether background runs may take a step. Default true.
 		 */
-		if ( true !== \apply_filters( 'plume_background_runs_enabled', true ) ) {
+		if ( true !== \apply_filters( 'plume_background_runs_enabled', true ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 			$this->finish( $run_id, RunStore::RUNNING, RunStore::PAUSED, 'runs_off' );
 			return;
 		}
@@ -556,7 +561,7 @@ final class RunEngine {
 		 * @since 2.5.0
 		 * @param mixed $max Default 20. Treated as a whole number of at least 1.
 		 */
-		$max = \apply_filters( 'plume_background_run_max_steps', self::DEFAULT_MAX_STEPS );
+		$max = \apply_filters( 'plume_background_run_max_steps', self::DEFAULT_MAX_STEPS ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 		return \is_numeric( $max ) ? max( 1, (int) $max ) : self::DEFAULT_MAX_STEPS;
 	}
 
@@ -606,5 +611,4 @@ final class RunEngine {
 			$from
 		);
 	}
-
 }

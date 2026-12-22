@@ -188,7 +188,7 @@ class AdminMenu {
 		 * Links and one notice an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
 		 * @since NEXT_VERSION
-		 * @param array{links: array<int,mixed>, notice: mixed} $added Nothing, to start with.
+		 * @param mixed $added `[ 'links' => [], 'notice' => null ]`: nothing, to start with.
 		 */
 		$added = apply_filters(
 			Hooks::HOME_LINKS, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_home_links'.

@@ -36,7 +36,7 @@ final class Inbox {
 		 * @since 2.5.0
 		 * @param bool $enabled Whether the inbox is on. Default true.
 		 */
-		return false !== \apply_filters( 'plume_review_inbox_enabled', true );
+		return false !== \apply_filters( 'plume_review_inbox_enabled', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 	}
 
 	/**

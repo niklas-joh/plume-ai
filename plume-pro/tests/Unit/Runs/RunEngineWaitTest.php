@@ -18,12 +18,15 @@ use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Runs\StepHandler;
 use Plume\Pro\Runs\StepResult;
+use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 /**
  * The series of waits: when a wait goes on, when it starts again, and what stops it. The same rules run on a
  * real WordPress in tests/Integration/Runs/RunEngineTest.php.
  */
 class RunEngineWaitTest extends TestCase {
+
+	use RequiresEngine;
 
 	private const JOB   = '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e';
 	private const OTHER = '11111111-2222-4333-8444-555555555555';
@@ -44,6 +47,7 @@ class RunEngineWaitTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		$this->require_engine();
 		Monkey\setUp();
 		$this->saved  = null;
 		$this->queued = [];

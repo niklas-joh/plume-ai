@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Runs\ProposalPresenter;
+use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 /**
  * Covers the fields the calendar reads: title, date and who may schedule it.
@@ -20,6 +21,8 @@ use Plume\Pro\Runs\ProposalPresenter;
  * @since NEXT_VERSION
  */
 class ProposalPresenterTest extends TestCase {
+
+	use RequiresEngine;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -81,6 +84,7 @@ class ProposalPresenterTest extends TestCase {
 	}
 
 	public function test_a_waiting_proposal_whose_date_has_passed_asks_for_a_new_one(): void {
+		$this->require_engine();
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( 'UTC' ) );
 		Functions\when( 'wp_get_abilities' )->justReturn( [] );

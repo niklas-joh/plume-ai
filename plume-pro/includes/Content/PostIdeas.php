@@ -198,5 +198,4 @@ final class PostIdeas {
 
 		return $ideas;
 	}
-
 }

@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Runs;
 
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }

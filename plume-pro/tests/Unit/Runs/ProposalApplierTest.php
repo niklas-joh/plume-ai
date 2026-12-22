@@ -8,8 +8,11 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Runs\ProposalApplier;
 use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 class ProposalApplierTest extends TestCase {
+
+	use RequiresEngine;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -173,6 +176,7 @@ class ProposalApplierTest extends TestCase {
 	}
 
 	public function test_the_date_state_tells_a_passed_date_from_one_that_does_not_exist(): void {
+		$this->require_engine();
 		$this->stub_clock_and_caps( 'Europe/Luxembourg' );
 		$now      = ( new \DateTimeImmutable( '2027-03-20 12:00', new \DateTimeZone( 'Europe/Luxembourg' ) ) )->getTimestamp();
 		$dated    = fn( string $date ): array => $this->proposal( 'plan_post', [], [ 'scheduled_for' => $date ] );
@@ -205,6 +209,7 @@ class ProposalApplierTest extends TestCase {
 	}
 
 	public function test_a_post_cannot_be_moved_by_someone_who_may_not_schedule_it_or_to_a_date_too_close(): void {
+		$this->require_engine();
 		$this->stub_clock_and_caps( 'UTC', false );
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30' ] ) );
@@ -218,6 +223,7 @@ class ProposalApplierTest extends TestCase {
 	}
 
 	public function test_moving_a_post_saves_the_new_date_and_keeps_the_rest_of_the_context(): void {
+		$this->require_engine();
 		$this->stub_clock_and_caps();
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30', 'note' => 'kept' ] ) );
@@ -227,6 +233,7 @@ class ProposalApplierTest extends TestCase {
 	}
 
 	public function test_a_move_that_loses_to_a_decision_is_not_reported_as_saved(): void {
+		$this->require_engine();
 		$this->stub_clock_and_caps();
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30' ] ) );
@@ -236,6 +243,7 @@ class ProposalApplierTest extends TestCase {
 	}
 
 	public function test_a_post_cannot_be_moved_past_the_day_its_proposal_expires(): void {
+		$this->require_engine();
 		$this->stub_clock_and_caps();
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'proposal' )->willReturn( $this->proposal( 'plan_post', [ 'post_type' => 'post' ], [ 'scheduled_for' => '2026-12-24T09:30' ] ) );

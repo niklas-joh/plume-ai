@@ -980,7 +980,7 @@ class PostWriterTest extends TestCase {
 		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
 	}
 
-	public function test_update_hands_core_slashed_data(): void {
+	public function test_update_passes_slashed_data_to_core_functions(): void {
 		$this->grant_capabilities( [ 'edit_post', 'edit_post_meta' ] );
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'sanitize_text_field' )->returnArg();

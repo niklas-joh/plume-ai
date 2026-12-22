@@ -486,7 +486,7 @@ class SeoModuleTest extends TestCase {
 		$this->assertSame( [ 'excerpt', 'meta_title', 'og_description', 'alt_text' ], $result['updated'] );
 	}
 
-	public function test_apply_for_post_hands_core_slashed_values(): void {
+	public function test_apply_for_post_passes_slashed_values_to_core_functions(): void {
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
 		Functions\when( 'get_current_user_id' )->justReturn( 5 );
 		Functions\when( 'user_can' )->justReturn( true );

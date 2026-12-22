@@ -1,6 +1,6 @@
 {
-  "sha": "4449fed52a0285214f2e7299bd1be573273cadae",
-  "capturedAt": "2026-12-21T22:16:49.257Z",
+  "sha": "50b9cc6cb89d4a4a3eecaf427d92d04146fbcd81",
+  "capturedAt": "2026-12-22T00:48:51.062Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
@@ -18,7 +18,7 @@
     "phone/onboarding-welcome.png": "991a352bf8341d1210d1a9acbac7f0c19219635d27a65590ccdfc94bb2c97883",
     "desktop/onboarding-result-seo.png": "40c746316964834d286b62bbbf24243bde16c622b71e08da6bab49992df421d2",
     "desktop/onboarding-result-out-of-credits.png": "fb02b21125db30f8ac37c30e7d4b67280207fc3efcbb05f6a8c01b59c119ba4b",
-    "desktop/onboarding-result-no-posts.png": "19e6b401541ffef8501c2d4a678ff9f723939a5bc655ae10cbeff434237dded5",
+    "desktop/onboarding-result-no-posts.png": "99c2e208bde7bffc2eab5c64c135da305fd16a62076838a289ac0dc4b5b0d85f",
     "desktop/onboarding-result-unavailable.png": "78739cf0427d5c4f9f507b0abb5ce1367935713eb0f3910a3b720d344a49cad1",
     "desktop/chat.png": "a385ba30204e85e90c788549d7eccdf07dbff17f317c30e39871e5be5655e943",
     "phone/chat.png": "2734452bb8ef680cb6ffb373fbf6f7aa633ec0c53879bc1a0a8fba25660413b1",
@@ -68,7 +68,7 @@
     "desktop/editor-ask-plume-diff.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
     "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
-    "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
+    "desktop/editor-ask-plume-error.png": "3a9829bd23253df695190da95ea891a63e0d09c1b9c47468dfc64126a5390bdb",
     "phone/editor-ask-plume-error.png": "3f35a660a957d8c87707d926293550e547c6ddc917721b8dc955fcf43b76aa51",
     "desktop/editor-ask-plume-out-of-credits.png": "cd7557e3d91586dfbcd08259040da74c3e5710994d3ca340c3963429b4bc39cd",
     "desktop/editor-ask-plume-message.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",

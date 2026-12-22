@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Providers\ProviderException;
 use Plume\Providers\WordPressAi\ResultMapper;
+use Plume\Tests\Helpers\SdkMessageDouble;
 use Plume\Tests\Helpers\TestImages;
 
 /**
@@ -350,5 +351,99 @@ class ResultMapperTest extends TestCase {
 		foreach ( $unreadable as $label => $result ) {
 			$this->assertSame( '', ResultMapper::model_id( $result ), $label );
 		}
+	}
+
+	/**
+	 * A result with one candidate per list of parts.
+	 *
+	 * @param array<int, array<int, array<string, mixed>>> $messages Parts of each model message.
+	 * @return object
+	 */
+	private function conversation_result( array $messages ): object {
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+
+		return new class( $messages ) {
+			public function __construct( private array $messages ) {}
+
+			public function getCandidates(): array {
+				return array_map(
+					static fn( array $parts ) => new class( $parts ) {
+						public function __construct( private array $parts ) {}
+
+						public function getMessage(): object {
+							return new SdkMessageDouble(
+								[
+									'role'  => 'model',
+									'parts' => $this->parts,
+								]
+							);
+						}
+					},
+					$this->messages
+				);
+			}
+
+			public function getProviderMetadata(): object {
+				return new ModelMetadataDouble( 'openai' );
+			}
+
+			public function getModelMetadata(): object {
+				return new ModelMetadataDouble( 'gpt-x' );
+			}
+		};
+	}
+
+	private static function text_part( string $text, string $channel = 'content' ): array {
+		return [ 'channel' => $channel, 'type' => 'text', 'text' => $text ];
+	}
+
+	private static function call_part( array $call ): array {
+		return [ 'channel' => 'content', 'type' => 'functionCall', 'functionCall' => $call ];
+	}
+
+	public function test_a_conversation_answer_carries_text_calls_messages_and_the_model(): void {
+		$thought  = self::text_part( 'secret reasoning', 'thought' ) + [ 'thoughtSignature' => 'sig' ];
+		$response = ResultMapper::conversation_response(
+			$this->conversation_result(
+				[
+					[ $thought, self::text_part( 'Looking.' ) ],
+					[ self::call_part( [ 'name' => 'one' ] ) ],
+					[ self::call_part( [ 'id' => 'b', 'name' => 'two', 'args' => [ 'n' => 1 ] ] ) ],
+					[],
+				]
+			)
+		);
+
+		$calls = [
+			[ 'id' => 'wp_ai_call_0', 'name' => 'one', 'arguments' => [] ],
+			[ 'id' => 'b', 'name' => 'two', 'arguments' => [ 'n' => 1 ] ],
+		];
+		$this->assertSame( 'Looking.', $response->content );
+		$this->assertSame( 'gpt-x', $response->model );
+		$this->assertSame( $calls, $response->raw['tool_calls'] );
+		$this->assertSame( $calls[0], $response->tool_call );
+		$this->assertSame( [ 'openai', 'gpt-x' ], $response->raw['wp_ai_model'] );
+		$this->assertCount( 3, $response->raw['wp_ai_messages'], 'a message with no parts is not replayed' );
+		$this->assertSame( $thought, $response->raw['wp_ai_messages'][0]['parts'][0] );
+		$this->assertArrayNotHasKey( 'id', $response->raw['wp_ai_messages'][1]['parts'][0]['functionCall'] );
+	}
+
+	/** @dataProvider unusable_conversations */
+	public function test_an_unusable_conversation_answer_is_final( array $messages ): void {
+		try {
+			ResultMapper::conversation_response( $this->conversation_result( $messages ) );
+			$this->fail( 'Expected a ProviderException' );
+		} catch ( ProviderException $e ) {
+			$this->assertSame( 'invalid_response', $e->get_error_code() );
+			$this->assertSame( 0, $e->get_http_status() );
+		}
+	}
+
+	public static function unusable_conversations(): array {
+		return [
+			'only thinking' => [ [ [ [ 'channel' => 'thought', 'type' => 'text', 'text' => 'hm' ] ] ] ],
+			'no parts'      => [ [ [] ] ],
+			'too large'     => [ [ [ [ 'channel' => 'thought', 'type' => 'text', 'text' => str_repeat( 'a', ResultMapper::MAX_TEXT_BYTES ) ], [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ] ],
+		];
 	}
 }

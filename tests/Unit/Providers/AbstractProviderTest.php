@@ -43,6 +43,15 @@ class AbstractProviderTest extends TestCase {
 		$provider->complete( $request );
 	}
 
+	public function test_a_server_error_is_still_sent_again_for_other_providers(): void {
+		$this->mock_usage_logger();
+		$provider = $this->make_scripted_provider(
+			[ new ProviderException( 'down', 'openai', 503 ), new CompletionResponse( 'hello', 'm', 1, 1 ) ]
+		);
+
+		$this->assertSame( 'hello', $provider->complete( $this->request() )->content );
+	}
+
 	private function mock_usage_logger(): void {
 		global $wpdb;
 		$wpdb = new \stdClass();

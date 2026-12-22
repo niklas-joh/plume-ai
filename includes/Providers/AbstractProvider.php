@@ -528,6 +528,17 @@ abstract class AbstractProvider implements ProviderInterface {
 	}
 
 	/**
+	 * Whether a request that failed with a retryable error may be sent again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderException $e The failure.
+	 * @return bool
+	 */
+	protected function may_resend( ProviderException $e ): bool {
+		return true;
+	}
+
+	/**
 	 * Wrap a provider call with exponential back-off retry (max 3 attempts).
 	 *
 	 * @since 1.0.0
@@ -552,7 +563,7 @@ abstract class AbstractProvider implements ProviderInterface {
 				if ( '' === $first_error_code && Telemetry::is_active() ) {
 					$first_error_code = ErrorCodes::normalise( $e );
 				}
-				if ( ! $e->is_retryable() || self::MAX_RETRIES === $attempt || ( null !== $may_retry && ! $may_retry() ) ) {
+				if ( ! $e->is_retryable() || self::MAX_RETRIES === $attempt || ! $this->may_resend( $e ) || ( null !== $may_retry && ! $may_retry() ) ) {
 					throw $e;
 				}
 				// Exponential back-off: 500ms, 1000ms, 2000ms.

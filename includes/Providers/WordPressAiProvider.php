@@ -17,13 +17,13 @@ use Plume\Providers\WordPressAi\Client;
 use Plume\Providers\WordPressAi\ResultMapper;
 
 /**
- * Writes one-shot text and generates images through core's AI Client, with credentials that
- * belong to core.
+ * Writes text, holds conversations with tools and generates images through core's AI Client,
+ * with credentials that belong to core.
  *
  * `ProviderFactory::make_ai_client_provider()` is the only way in, and it refuses unless the
- * AI Client can serve the capability asked for. Chat is not served here: a request with tools
- * or a conversation is refused, and `make()` can never return this class. Images are never
- * retried, as for every provider.
+ * AI Client can serve the capability asked for. Chat is not routed here: `make()` can never
+ * return this class. A request is sent again only after a rate limit, because any other failure
+ * may follow a charge on the owner's own bill. Images are never retried.
  *
  * @since 2.4.0
  */
@@ -105,61 +105,54 @@ final class WordPressAiProvider extends AbstractProvider {
 	}
 
 	/**
-	 * No tool calling: the AI Client route is for one-shot text.
+	 * Tools are declared to the SDK, which picks a model that can call them.
 	 *
 	 * @since 2.4.0
 	 * @return bool
 	 */
 	public function supports_tools(): bool {
-		return false;
+		return true;
+	}
+
+	/**
+	 * Only a rate limit is sent again: the provider refused the request, so it is taken as uncharged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderException $e The failure.
+	 * @return bool
+	 */
+	protected function may_resend( ProviderException $e ): bool {
+		return 429 === $e->get_http_status();
 	}
 
 	// Plume's own translated sentences, going out as JSON, so nothing to escape.
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
 	/**
-	 * Write text through the AI Client.
+	 * Write text, or continue a conversation, through the AI Client.
 	 *
-	 * Serves exactly the shape the one-shot callers send: one user message of plain text, no
-	 * tools. Anything else (a conversation, an image message, a tool call) is refused with a
-	 * final 422, which `ProviderException::is_retryable()` does not accept, rather than being
-	 * quietly flattened into something the caller did not ask for.
+	 * One user message of plain text with no tools keeps the one-shot path. Everything else is
+	 * a conversation, preferring the provider and model that wrote its latest answer.
 	 *
 	 * @since 2.5.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return CompletionResponse
-	 * @throws ProviderException When the request is not a one-shot text prompt, or the call fails.
+	 * @throws ProviderException When the request cannot be sent, or the call fails.
 	 *                           The request is never re-sent to another provider.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
-		$message = $request->messages[0] ?? null;
-
-		if (
-			[] !== $request->tools
-			|| 1 !== count( $request->messages )
-			|| ! is_array( $message )
-			|| 'user' !== ( $message['role'] ?? '' )
-			|| ! is_string( $message['content'] ?? null )
-		) {
-			throw new ProviderException(
-				__( 'The WordPress AI Client can only write one-off text in this version of Plume.', 'plume' ),
-				$this->get_slug(),
-				422,
-				[],
-				null,
-				'ai_client_unsupported'
-			);
-		}
+		$message  = $request->messages[0] ?? null;
+		$one_shot = [] === $request->tools
+			&& 1 === count( $request->messages )
+			&& is_array( $message )
+			&& 'user' === ( $message['role'] ?? '' )
+			&& is_string( $message['content'] ?? null );
+		$timeout  = HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT );
 
 		try {
-			$result = Client::generate_text(
-				$message['content'],
-				$request->system,
-				$request->temperature,
-				$request->max_tokens,
-				HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ),
-				$request->model
-			);
+			$result = $one_shot
+				? Client::generate_text( $message['content'], $request->system, $request->temperature, $request->max_tokens, $timeout, $request->model )
+				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $request->max_tokens, $timeout, $this->preferred_model( $request ) );
 		} catch ( ProviderException $e ) {
 			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
 			// it sends the next request back to the managed service instead of failing again for
@@ -170,7 +163,24 @@ final class WordPressAiProvider extends AbstractProvider {
 			throw $e;
 		}
 
-		return ResultMapper::text_response( $result );
+		return $one_shot ? ResultMapper::text_response( $result ) : ResultMapper::conversation_response( $result );
+	}
+
+	/**
+	 * The `[provider, model]` of the latest answer in the history, else the requested model.
+	 *
+	 * @since NEXT_VERSION
+	 * @param CompletionRequest $request The completion request.
+	 * @return array{0: string, 1: string}|string
+	 */
+	private function preferred_model( CompletionRequest $request ): array|string {
+		foreach ( array_reverse( $request->messages ) as $message ) {
+			if ( is_array( $message ) && isset( $message['wp_ai_model'] ) ) {
+				return $message['wp_ai_model'];
+			}
+		}
+
+		return $request->model;
 	}
 
 	/**

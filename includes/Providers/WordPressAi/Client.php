@@ -28,7 +28,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * SDK classes that do not exist on WordPress 6.9, where sites stay on Plume's own
  * providers.
  *
- * Plume therefore names no SDK class, with **one exception**: `provider_configured()`
+ * The wrapper takes a conversation and its tools as SDK objects only, so `Conversation` builds
+ * those. This class names no SDK class, with **one exception**: `provider_configured()`
  * calls the SDK's public `AiClient::isConfigured()`, because the provider registry is
  * reachable no other way. It is guarded by `function_exists( 'wp_ai_client_prompt' )`,
  * `class_exists()` and `method_exists()`, so WordPress 6.9 never touches it, and being a
@@ -239,6 +240,96 @@ final class Client {
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
 	public static function generate_text( string $prompt, string $system, float $temperature, int $max_tokens, int $timeout, string $model = '' ): object {
+		return self::run_text(
+			static function () use ( $prompt, $system, $temperature, $max_tokens, $model ) {
+				$builder = wp_ai_client_prompt( $prompt );
+
+				if ( '' !== $system ) {
+					$builder = $builder->using_system_instruction( $system );
+				}
+
+				if ( '' !== $model ) {
+					$builder = $builder->using_model_preference( $model );
+				}
+
+				return $builder
+					->using_temperature( $temperature )
+					->using_max_tokens( $max_tokens )
+					->generate_text_result();
+			},
+			$timeout
+		);
+	}
+
+	/**
+	 * Continue a conversation, with tools, and hand back the AI Client's own result object.
+	 *
+	 * No temperature is set: the SDK treats it as a requirement when it picks a model, which
+	 * would hide every model that refuses it. A `[provider, model]` pair keeps a conversation
+	 * with the company that signed its earlier messages: the preference alone falls back to
+	 * any provider, so the provider is fixed too and only the model can change.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, mixed>                  $messages   Plume history items (see Conversation).
+	 * @param array<int, array<string, mixed>>   $tools      Canonical tools.
+	 * @param string                             $system     System instruction, or ''.
+	 * @param int                                $max_tokens Most tokens to write.
+	 * @param int                                $timeout    HTTP timeout in seconds, or 0 for core's default.
+	 * @param array{0: string, 1: string}|string $model      `[provider id, model id]`, a preferred model id, or ''.
+	 * @return object The AI Client's result.
+	 * @throws ProviderException When the history cannot be sent, or the prompt is refused or fails.
+	 *
+	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- Every throw is a ProviderException; the sniff cannot resolve them.
+	 */
+	public static function generate_conversation( array $messages, array $tools, string $system, int $max_tokens, int $timeout, array|string $model ): object {
+		try {
+			$history      = Conversation::to_messages( $messages );
+			$declarations = Conversation::to_declarations( $tools );
+
+			if ( [] === $history ) {
+				throw Conversation::unsupported();
+			}
+		} catch ( \Throwable $e ) {
+			// The SDK refusing a shape, or missing altogether, happens before any request is made.
+			throw $e instanceof ProviderException ? $e : Conversation::unsupported();
+		}
+
+		return self::run_text(
+			static function () use ( $history, $declarations, $system, $max_tokens, $model ) {
+				$builder = wp_ai_client_prompt( $history );
+
+				if ( '' !== $system ) {
+					$builder = $builder->using_system_instruction( $system );
+				}
+
+				if ( is_array( $model ) ) {
+					$builder = $builder->using_provider( $model[0] )->using_model_preference( $model );
+				} elseif ( '' !== $model ) {
+					$builder = $builder->using_model_preference( $model );
+				}
+
+				if ( [] !== $declarations ) {
+					$builder = $builder->using_function_declarations( ...$declarations );
+				}
+
+				return $builder
+					->using_max_tokens( $max_tokens )
+					->generate_text_result();
+			},
+			$timeout
+		);
+	}
+
+	/**
+	 * Run a text prompt: availability, request timeout and error mapping.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \Closure $prompt  Builds the prompt and runs it.
+	 * @param int      $timeout HTTP timeout in seconds, or 0 for core's default.
+	 * @return object The AI Client's result.
+	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
+	 */
+	private static function run_text( \Closure $prompt, int $timeout ): object {
 		if ( ! self::is_text_available() ) {
 			throw self::failure(
 				__( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
@@ -254,20 +345,7 @@ final class Client {
 				add_filter( 'wp_ai_client_default_request_timeout', $timeout_filter, PHP_INT_MAX );
 			}
 
-			$builder = wp_ai_client_prompt( $prompt );
-
-			if ( '' !== $system ) {
-				$builder = $builder->using_system_instruction( $system );
-			}
-
-			if ( '' !== $model ) {
-				$builder = $builder->using_model_preference( $model );
-			}
-
-			$result = $builder
-				->using_temperature( $temperature )
-				->using_max_tokens( $max_tokens )
-				->generate_text_result();
+			$result = $prompt();
 		} catch ( \Throwable ) {
 			// Core's wrapper catches `Exception`, so this is an `Error`: a broken integration,
 			// possibly after the provider answered and charged. Status 0 keeps it out of retries.

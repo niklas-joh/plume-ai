@@ -319,6 +319,7 @@ export default function MiniChat( { postId } ) {
 		if ( next ) {
 			setPlan( ( prev ) =>
 				prev &&
+				// Prevent an SEO reply from replacing a post-update plan mid-review.
 				( next.plan_type ?? 'create' ) ===
 					( prev.plan_type ?? 'create' )
 					? next

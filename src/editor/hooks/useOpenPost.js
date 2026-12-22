@@ -109,6 +109,7 @@ function showNotice( id, message, actions ) {
 	} );
 }
 
+/** @return {{ label: string, onClick: Function }} */
 const reloadAction = ( url ) => ( {
 	label: __( 'Reload', 'plume' ),
 	onClick: () => leaveFor( url ),

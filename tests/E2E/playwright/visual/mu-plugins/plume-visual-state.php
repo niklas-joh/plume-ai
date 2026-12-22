@@ -79,41 +79,70 @@ const STATES = [
 ];
 
 /*
- * Activity and the Calendar's proposed posts. The Activity menu entry is listed only once a skill
- * can run in the background (Inbox::listed()), and nothing registers one on a fresh site, so the
- * screen would not exist. The cookie `plume_visual_runs` registers a handler that is never run:
- * every Plume REST call the screens make is mocked by the browser. It is its own cookie so it can
- * sit beside a `plume_visual_state` one, and it is inert outside a `local` admin request.
+ * The Calendar and Activity screens, which Plume Pro owns. The capture runs Plume AI alone, so the
+ * cookie `plume_visual_runs` loads those screens from the checkout (plume-pro/ sits inside the mapped
+ * plugin folder) without Freemius or Composer, and registers a background skill that is never run:
+ * Activity and the proposed posts only show once a skill can run, and every Plume REST call the
+ * screens make is mocked by the browser. It is its own cookie so it can sit beside a
+ * `plume_visual_state` one, and it is inert outside a `local` admin request.
  */
 if ( 'local' === wp_get_environment_type() && is_admin() && isset( $_COOKIE['plume_visual_runs'] ) ) {
-	add_filter(
-		'plume_background_run_handlers',
-		static function ( $handlers ) {
-			$handlers = (array) $handlers;
-			// The anonymous class is built when the filter runs, once the plugin's classes exist.
-			$handlers['weekly-briefing'] = new class() implements \Plume\Runs\StepHandler {
-				/**
-				 * Capability needed to run the skill.
-				 *
-				 * @return string
-				 */
-				public function capability(): string {
-					return 'edit_posts';
+	add_action(
+		'plume_loaded',
+		static function () {
+			// An installed and active Plume Pro has already loaded its own screens.
+			if ( ! defined( 'PLUME_PRO_VERSION' ) ) {
+				$pro = PLUME_DIR . 'plume-pro/';
+				if ( ! is_dir( $pro . 'includes' ) ) {
+					return;
 				}
+				define( 'PLUME_PRO_VERSION', PLUME_VERSION );
+				define( 'PLUME_PRO_FILE', $pro . 'plume-pro.php' );
+				define( 'PLUME_PRO_DIR', $pro );
+				spl_autoload_register(
+					static function ( $class_name ) use ( $pro ) {
+						if ( str_starts_with( $class_name, 'Plume\\Pro\\' ) ) {
+							$file = $pro . 'includes/' . str_replace( '\\', '/', substr( $class_name, strlen( 'Plume\\Pro\\' ) ) ) . '.php';
+							if ( is_readable( $file ) ) {
+								require_once $file;
+							}
+						}
+					}
+				);
+				if ( ! \Plume\Pro\Runs\Setup::available() ) {
+					return;
+				}
+				\Plume\Pro\Runs\Setup::register();
+			}
 
-				/**
-				 * Never called: the capture mocks every run request.
-				 *
-				 * @param \Plume\Runs\RunContext $context Run context.
-				 * @return \Plume\Runs\StepResult
-				 * @throws \LogicException Always.
-				 */
-				public function step( \Plume\Runs\RunContext $context ): \Plume\Runs\StepResult {
-					throw new \LogicException( 'The visual fixture handler never runs.' );
+			// The anonymous class is built here, once Pro's classes can be loaded.
+			\Plume\Pro\Runs\RunEngine::add_handler(
+				'weekly-briefing',
+				new class() implements \Plume\Pro\Runs\StepHandler {
+					/**
+					 * Capability needed to run the skill.
+					 *
+					 * @return string
+					 */
+					public function capability(): string {
+						return 'edit_posts';
+					}
+
+					/**
+					 * Never called: the capture mocks every run request.
+					 *
+					 * @param \Plume\Pro\Runs\RunContext $context Run context.
+					 * @return \Plume\Pro\Runs\StepResult
+					 * @throws \LogicException Always.
+					 */
+					public function step( \Plume\Pro\Runs\RunContext $context ): \Plume\Pro\Runs\StepResult {
+						throw new \LogicException( 'The visual fixture handler never runs.' );
+					}
 				}
-			};
-			return $handlers;
-		}
+			);
+		},
+		// After Plume Pro's own start, when it is active.
+		20
 	);
 }
 

@@ -134,10 +134,8 @@ jobs:
 
             ### Phase 1 — Read all issue bodies and pre-load affected files
 
-            For every issue number listed above:
-            ```
-            cat /tmp/issue-<N>-body.txt
-            ```
+            For every issue number listed above, read `/tmp/issue-<N>-body.txt` with the
+            Read tool.
 
             Extract the file path from each issue's `## Context` section and build a map of
             `file → [issue numbers that touch it]`.
@@ -201,7 +199,8 @@ jobs:
               does is thrown away. For an issue that needs one of those, do not commit, and
               record the reason "gate or CI file, owner applies it" in the unfixed file.
 
-          claude_args: "--model sonnet --allowedTools Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+          # Keep the single quotes: the action reads this like a shell command line.
+          claude_args: "--model sonnet --allowedTools 'Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS'"
 
       - name: Hand the commits over
         if: always() && steps.start.outputs.sha != ''

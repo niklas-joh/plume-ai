@@ -244,7 +244,8 @@ jobs:
 
             Use an empty `issues` list when there is nothing to follow up.
           # No shell and no network: read the checkout, write the result file.
-          claude_args: "--model ${{ steps.model.outputs.model }} --allowedTools Read,Glob,Grep,Edit(.review/**) --disallowedTools Bash,WebFetch,WebSearch,Read(//proc/**)"
+          # Keep the single quotes: the action reads this like a shell command line.
+          claude_args: "--model ${{ steps.model.outputs.model }} --allowedTools 'Read,Glob,Grep,Edit(.review/**)' --disallowedTools 'Bash,WebFetch,WebSearch,Read(//proc/**)'"
 
       - name: Refuse a result that carries the model token
         env:
@@ -293,7 +294,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # TEMPORARY: review-publish.mjs is not on the default branch yet.
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           path: .trusted
           fetch-depth: 1
           sparse-checkout: .github/scripts

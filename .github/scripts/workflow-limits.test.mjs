@@ -71,3 +71,18 @@ for ( const name of [ 'batch-auto-fix.yml', 'auto-fix-ci.yml' ] ) {
 		assert.ok( ! /^\s+ref: /m.test( publish ) );
 	} );
 }
+
+// The action reads claude_args like a shell command line, so tool rules have to be quoted
+// to reach the session as written.
+for ( const name of BOT_WORKFLOWS ) {
+	test( `${ name }: tool rules reach the session as written`, () => {
+		const args = read( name ).match( /^ +claude_args: ".*"$/gm ) ?? [];
+		assert.ok( args.length > 0 );
+		for ( const line of args ) {
+			const unquoted = line
+				.replace( /\$\{\{.*?\}\}/g, '' )
+				.replace( /'[^']*'/g, '' );
+			assert.ok( ! /[()*|&;<>]/.test( unquoted ), line );
+		}
+	} );
+}

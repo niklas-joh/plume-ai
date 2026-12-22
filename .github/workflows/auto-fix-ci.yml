@@ -76,7 +76,8 @@ jobs:
               `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. A commit that
               does is thrown away. If the failure is in one of those, change nothing and say so.
 
-          claude_args: "--model sonnet --allowedTools Bash(gh run view:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS"
+          # Keep the single quotes: the action reads this like a shell command line.
+          claude_args: "--model sonnet --allowedTools 'Bash(gh run view:*),Bash(git fetch:*),Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(composer:*),Bash(npm:*),Bash(npx:*),Bash(./vendor/bin/phpcs:*),Bash(./vendor/bin/phpunit:*),Read,Edit,MultiEdit,Write,Glob,Grep,LS'"
 
       - name: Hand the commits over
         id: handoff

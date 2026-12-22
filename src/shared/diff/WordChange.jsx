@@ -19,7 +19,9 @@ const toWords = ( text ) => text.split( /\s+/ ).filter( Boolean );
 function wordRuns( before, after ) {
 	const oldWords = toWords( before );
 	const newWords = toWords( after );
+	// Marking single words joins them with spaces, which would hide line breaks.
 	if (
+		/[\r\n]/.test( before + after ) ||
 		oldWords.join( ' ' ) === newWords.join( ' ' ) ||
 		oldWords.length * newWords.length > MAX_COMPARISONS
 	) {
@@ -101,7 +103,7 @@ export default function WordChange( { before, after } ) {
 	];
 
 	return (
-		<div className="plume-diff-block__inline">
+		<div className="plume-diff-block__inline" dir="auto">
 			{ runs
 				.filter( ( run ) => run.text !== '' )
 				.map( ( { type, text }, index ) => {

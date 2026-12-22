@@ -25,6 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * applies: the person must be able to edit the post, a rule registered for the key
  * decides, and other plugins' capability filters run as usual.
  *
+ * A revision is never a target: WordPress writes its meta to the parent post, while
+ * the rules it would be judged by are those of the revision type.
+ *
  * @since NEXT_VERSION
  */
 final class MetaAccess {
@@ -42,9 +45,13 @@ final class MetaAccess {
 	 */
 	public static function may_edit( int $user_id, int $post_id, string $key ): bool {
 		$post_type = (string) \get_post_type( $post_id );
-		$hook      = self::applied_hook( $key, $post_type );
-		$lift      = \is_protected_meta( $key, 'post' )
-			&& ! self::has_rule( $hook, "auth_post_{$post_type}_meta_{$key}" );
+		if ( 'revision' === $post_type ) {
+			return false;
+		}
+
+		$hook = self::applied_hook( $key, $post_type );
+		$lift = \is_protected_meta( $key, 'post' )
+			&& ! self::has_rule( [ $hook, "auth_post_meta_{$key}" ], "auth_post_{$post_type}_meta_{$key}" );
 
 		if ( $lift ) {
 			\add_filter( $hook, '__return_true', PHP_INT_MAX );
@@ -78,21 +85,25 @@ final class MetaAccess {
 	 *
 	 * The default for a protected key is `__return_false` added with priority 10 and six
 	 * arguments. A refusal added any other way is a rule of its own and is honoured.
+	 * The general filter counts even when the post type's one is applied, so a rule for
+	 * every post type is not set aside by a type registered without one.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $hook       Filter map_meta_cap() applies.
-	 * @param string $deprecated Filter deprecated in WordPress 4.9.8 that it still applies.
+	 * @param string[] $hooks      The filter map_meta_cap() applies and the general one.
+	 * @param string   $deprecated Filter deprecated in WordPress 4.9.8 that it still applies.
 	 * @return bool
 	 */
-	private static function has_rule( string $hook, string $deprecated ): bool {
+	private static function has_rule( array $hooks, string $deprecated ): bool {
 		// register_meta() never writes to the deprecated filter, so anything there is a rule.
 		if ( [] !== self::callbacks( $deprecated ) ) {
 			return true;
 		}
 
-		foreach ( self::callbacks( $hook ) as $callback ) {
-			if ( '__return_false' !== $callback['function'] || 10 !== $callback['priority'] || 6 !== $callback['accepted_args'] ) {
-				return true;
+		foreach ( array_unique( $hooks ) as $hook ) {
+			foreach ( self::callbacks( $hook ) as $callback ) {
+				if ( '__return_false' !== $callback['function'] || 10 !== $callback['priority'] || 6 !== $callback['accepted_args'] ) {
+					return true;
+				}
 			}
 		}
 

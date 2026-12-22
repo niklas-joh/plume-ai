@@ -67,6 +67,20 @@ describe( 'WordChange', () => {
 		expect( added() ).toEqual( [ 'Two spaced words' ] );
 	} );
 
+	it( 'shows both in full when a value has line breaks, so they stay visible', () => {
+		render(
+			'First line of the address\nSecond line',
+			'First line of the address\nThird line'
+		);
+
+		expect( removed() ).toEqual( [
+			'First line of the address\nSecond line',
+		] );
+		expect( added() ).toEqual( [
+			'First line of the address\nThird line',
+		] );
+	} );
+
 	it( 'shows a change of case as a change', () => {
 		render(
 			'Read the guide to our widgets today',

@@ -165,6 +165,11 @@ class PostWriter {
 			return [ 'error' => 'Post not found.' ];
 		}
 
+		// A revision shares its parent's meta, so it is never written to on its own.
+		if ( 'revision' === $post->post_type ) {
+			return [ 'error' => 'Post type not permitted.' ];
+		}
+
 		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}

@@ -84,8 +84,9 @@ function ChangeValue( { change, showCurrent } ) {
 	) {
 		shown = (
 			<>
-				<span className="plume-plan-changes__muted">{ current }</span>{ ' ' }
-				{ isRTL() ? '←' : '→' } { proposed }
+				{ /* Isolated, so right to left layout cannot swap the two around the arrow. */ }
+				<bdi className="plume-plan-changes__muted">{ current }</bdi>{ ' ' }
+				{ isRTL() ? '←' : '→' } <bdi>{ proposed }</bdi>
 			</>
 		);
 	} else {

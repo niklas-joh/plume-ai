@@ -190,6 +190,23 @@ class MetaAccessTest extends TestCase {
 		$this->assertSame( [], $this->checks[0]['lifted'] );
 	}
 
+	public function test_a_revision_is_never_a_target(): void {
+		Functions\when( 'get_post_type' )->justReturn( 'revision' );
+
+		$this->assertFalse( MetaAccess::may_edit( 4, 9, 'subtitle' ) );
+		$this->assertFalse( MetaAccess::may_edit( 4, 9, '_price' ) );
+		$this->assertSame( [], $this->checks );
+	}
+
+	public function test_a_general_rule_still_counts_when_the_post_type_has_only_the_default(): void {
+		$this->core_default( 'auth_post_meta__price_for_page' );
+		$this->rule( 'auth_post_meta__price', static fn() => false );
+
+		MetaAccess::may_edit( 4, 9, '_price' );
+
+		$this->assertSame( [], $this->checks[0]['lifted'] );
+	}
+
 	public function test_the_lift_is_removed_when_the_check_throws(): void {
 		Functions\when( 'user_can' )->alias(
 			static function (): bool {

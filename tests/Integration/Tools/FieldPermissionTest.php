@@ -355,6 +355,29 @@ class FieldPermissionTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A revision would be judged by the rules of the revision type, while WordPress
+	 * writes its meta to the parent, so it is refused.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_revision_cannot_be_used_to_reach_a_refused_field(): void {
+		$this->register_key( 'plume_locked', 'post', static fn(): bool => false );
+		$post_id     = $this->create_draft();
+		$revision_id = wp_save_post_revision( $post_id );
+		if ( ! is_int( $revision_id ) || $revision_id <= 0 ) {
+			$revision_id = _wp_put_post_revision( $post_id );
+		}
+
+		$this->assertFalse( \Plume\Tools\MetaAccess::may_edit( self::$editor_user_id, $revision_id, 'plume_locked' ) );
+
+		$result = $this->stage( 'plan_update', [ 'plume_locked' => 'Changed' ], self::$editor_user_id, $revision_id );
+
+		$this->assertArrayHasKey( 'error', $result );
+		$this->assertSame( '', get_post_meta( $post_id, 'plume_locked', true ) );
+	}
+
+	/**
 	 * A lock a site puts on a protected key by hand is a rule, not the default.
 	 *
 	 * @since NEXT_VERSION

@@ -381,6 +381,18 @@ class PostWriterTest extends TestCase {
 	// update()
 	// -------------------------------------------------------------------------
 
+	public function test_update_never_writes_to_a_revision(): void {
+		Functions\when( 'get_option' )->justReturn( true );
+		Functions\when( 'absint' )->alias( static fn( $value ): int => abs( (int) $value ) );
+		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 9, 'post_type' => 'revision' ] );
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'update_post_meta' )->never();
+
+		$result = $this->make_writer()->update( [ 'post_id' => 9, 'meta_fields' => [ 'subtitle' => 'New' ] ], 1 );
+
+		$this->assertSame( 'Post type not permitted.', $result['error'] );
+	}
+
 	public function test_update_returns_error_when_write_tools_disabled(): void {
 		Functions\when( 'get_option' )->alias( static fn( $key, $default = null ) =>
 			'plume_enable_write_tools' === $key ? false : $default

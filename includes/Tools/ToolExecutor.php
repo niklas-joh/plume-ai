@@ -506,7 +506,7 @@ class ToolExecutor {
 		}
 
 		$post = \get_post( $post_id );
-		if ( null === $post ) {
+		if ( null === $post || 'revision' === $post->post_type ) {
 			return [ 'error' => 'Post not found.' ];
 		}
 

@@ -2,26 +2,26 @@
 /**
  * Admin page where proposals from background runs wait for a decision.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Admin;
+namespace Plume\Pro\Admin;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Runs\Inbox;
-use Plume\Runs\InboxRestController;
-use Plume\Runs\RunRetention;
+use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\InboxRestController;
+use Plume\Pro\Runs\RunRetention;
 
 /**
  * Renders the Plume Activity screen: "Needs your review", Upcoming, Running now and History.
  *
  * Outputs a React mount point and enqueues the inbox bundle. The screen reads and decides
- * proposals through the `plume/v1/inbox` routes, and reads and stops runs through `plume/v1/activity`.
+ * proposals through the `plume-pro/v1/inbox` routes, and reads and stops runs through `plume-pro/v1/activity`.
  *
  * @since 2.5.0
  */
@@ -36,7 +36,7 @@ class ActivityPage {
 	public static function render(): void {
 		// The menu already gates the screen; this covers a direct page request.
 		if ( ! \current_user_can( 'edit_posts' ) || ! Inbox::enabled() ) {
-			\wp_die( \esc_html__( 'You do not have permission to view this screen.', 'plume' ), 403 );
+			\wp_die( \esc_html__( 'You do not have permission to view this screen.', 'plume-pro' ), 403 );
 		}
 
 		self::enqueue_assets();
@@ -50,29 +50,29 @@ class ActivityPage {
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/inbox/index.asset.php';
+		$asset_file = PLUME_PRO_DIR . 'assets/build/inbox/index.asset.php';
 		$asset      = file_exists( $asset_file )
 			? require $asset_file
 			: [
 				'dependencies' => [],
-				'version'      => PLUME_VERSION,
+				'version'      => PLUME_PRO_VERSION,
 			];
 
 		\wp_enqueue_script(
 			'plume-inbox',
-			PLUME_URL . 'assets/inbox/index.js',
+			plugins_url( 'assets/build/inbox/index.js', PLUME_PRO_FILE ),
 			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n', 'wp-date' ] ),
 			$asset['version'],
 			true
 		);
 
-		\wp_set_script_translations( 'plume-inbox', 'plume', PLUME_DIR . 'languages' );
+		\wp_set_script_translations( 'plume-inbox', 'plume-pro', PLUME_PRO_DIR . 'languages' );
 		\wp_localize_script( 'plume-inbox', 'plumeData', self::data() );
 
 		// wp-components: the screen renders core Buttons and Notices.
 		\wp_enqueue_style(
 			'plume-inbox',
-			PLUME_URL . 'assets/inbox/index.css',
+			plugins_url( 'assets/build/inbox/index.css', PLUME_PRO_FILE ),
 			[ 'wp-components' ],
 			$asset['version']
 		);

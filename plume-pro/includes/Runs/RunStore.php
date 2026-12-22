@@ -2,14 +2,13 @@
 /**
  * Reads and writes the background run tables.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
-use Plume\DB\Schema;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -278,6 +277,26 @@ class RunStore {
 	}
 
 	/**
+	 * The runs that are not over and not paused, oldest first, for the engine to check they still have a job.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $limit Most rows.
+	 * @return array<int,array{id: int, status: string}>
+	 */
+	public function open_runs( int $limit ): array {
+		global $wpdb;
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT id, status FROM %i WHERE status IN (%s, %s) ORDER BY id ASC LIMIT %d', Schema::table( 'runs' ), self::QUEUED, self::RUNNING, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		return array_map(
+			static fn( array $row ): array => [
+				'id'     => (int) $row['id'],
+				'status' => (string) $row['status'],
+			],
+			$rows
+		);
+	}
+
+	/**
 	 * Record a change a run wants to make. It stays waiting until a person decides.
 	 *
 	 * @since 2.5.0
@@ -342,7 +361,7 @@ class RunStore {
 	 */
 	public function proposal( int $id ): ?array {
 		global $wpdb;
-		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT p.*, r.user_id AS run_user_id, r.skill AS run_skill, r.status AS run_status, r.tainted AS run_tainted, r.spent AS run_spent, r.summary AS run_summary FROM %i p LEFT JOIN %i r ON r.id = p.run_id WHERE p.id = %d', Schema::table( 'proposals' ), Schema::table( 'runs' ), $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT p.*, r.user_id AS run_user_id, r.skill AS run_skill, r.status AS run_status, r.tainted AS run_tainted, r.spent AS run_spent, r.summary AS run_summary, r.finished_at AS run_finished_at FROM %i p LEFT JOIN %i r ON r.id = p.run_id WHERE p.id = %d', Schema::table( 'proposals' ), Schema::table( 'runs' ), $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		return is_array( $row ) ? $this->proposal_from_row( $row ) : null;
 	}
 
@@ -365,7 +384,7 @@ class RunStore {
 
 		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", $proposals, $runs ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
 		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare( "SELECT p.*, r.user_id AS run_user_id, r.skill AS run_skill, r.status AS run_status, r.tainted AS run_tainted, r.spent AS run_spent, r.summary AS run_summary FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where} ORDER BY p.id DESC LIMIT %d OFFSET %d", $proposals, $runs, max( 1, $per_page ), max( 0, ( $page - 1 ) * $per_page ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
+			$wpdb->prepare( "SELECT p.*, r.user_id AS run_user_id, r.skill AS run_skill, r.status AS run_status, r.tainted AS run_tainted, r.spent AS run_spent, r.summary AS run_summary, r.finished_at AS run_finished_at FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where} ORDER BY p.id DESC LIMIT %d OFFSET %d", $proposals, $runs, max( 1, $per_page ), max( 0, ( $page - 1 ) * $per_page ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
 			ARRAY_A
 		);
 
@@ -553,8 +572,10 @@ class RunStore {
 	}
 
 	/**
-	 * Take a waiting proposal to apply it. Only one caller can win, and only while its run has not been
-	 * cancelled or failed, so a step that was still running when the run was cancelled cannot get a change applied.
+	 * Take a waiting proposal to apply it. Only one caller can win.
+	 *
+	 * A run that was cancelled or failed keeps the proposals it made before it ended, so they can still be
+	 * approved. One saved after that, by a step that was still running, cannot.
 	 *
 	 * @since 2.5.0
 	 * @param int $id          Proposal id.
@@ -563,18 +584,21 @@ class RunStore {
 	 */
 	public function claim_proposal( int $id, int $approver_id ): bool {
 		global $wpdb;
-		$changed = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$proposals = Schema::table( 'proposals' );
+		$changed   = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				'UPDATE %i SET status = %s, decided_by = %d, decided_at = %s WHERE id = %d AND status = %s AND run_id IN (SELECT id FROM %i WHERE status NOT IN (%s, %s))',
-				Schema::table( 'proposals' ),
+				'UPDATE %i SET status = %s, decided_by = %d, decided_at = %s WHERE id = %d AND status = %s AND EXISTS (SELECT 1 FROM %i r WHERE r.id = %i.run_id AND (r.status NOT IN (%s, %s) OR (r.finished_at IS NOT NULL AND %i.created_at < r.finished_at)))',
+				$proposals,
 				self::PROPOSAL_APPROVED,
 				$approver_id,
 				$this->now(),
 				$id,
 				self::PROPOSAL_WAITING,
 				Schema::table( 'runs' ),
+				$proposals,
 				self::CANCELLED,
-				self::FAILED
+				self::FAILED,
+				$proposals
 			)
 		);
 		return 1 === $changed;
@@ -965,6 +989,7 @@ class RunStore {
 			'run_tainted' => 1 === (int) ( $row['run_tainted'] ?? 0 ),
 			'run_spent'   => (int) ( $row['run_spent'] ?? 0 ),
 			'run_summary' => (string) ( $row['run_summary'] ?? '' ),
+			'run_finished_at' => (string) ( $row['run_finished_at'] ?? '' ),
 		];
 	}
 

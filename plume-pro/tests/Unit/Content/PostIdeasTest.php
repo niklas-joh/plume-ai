@@ -7,16 +7,12 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Content;
+namespace Plume\Pro\Tests\Unit\Content;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Content\PostIdeas;
-use Plume\Providers\CompletionRequest;
-use Plume\Providers\CompletionResponse;
-use Plume\Providers\ProviderException;
-use Plume\Providers\ProviderInterface;
+use Plume\Pro\Content\PostIdeas;
 
 /**
  * Covers the day picking, the prompt and the reply reader.
@@ -234,43 +230,5 @@ class PostIdeasTest extends TestCase {
 		$ideas = PostIdeas::parse_reply( $raw, [ '2026-03-17' ], [] );
 
 		$this->assertSame( 'Fine', $ideas[0]['title'] );
-	}
-
-	public function test_suggest_makes_one_chat_billed_call_and_returns_the_credits(): void {
-		$captured = null;
-		$provider = $this->createMock( ProviderInterface::class );
-		$provider->method( 'get_default_model' )->willReturn( 'model-x' );
-		$provider->expects( $this->once() )
-			->method( 'complete' )
-			->willReturnCallback(
-				static function ( CompletionRequest $request ) use ( &$captured ): CompletionResponse {
-					$captured = $request;
-					return new CompletionResponse(
-						content: json_encode( [ [ 'date' => '2026-03-17', 'title' => 'Idea' ] ] ),
-						model: 'model-x',
-						prompt_tokens: 100,
-						completion_tokens: 50,
-						credits_charged: 2,
-					);
-				}
-			);
-
-		$result = PostIdeas::suggest( $provider, 'Be kind.', [], [], [ '2026-03-17' ], 'en_GB' );
-
-		$this->assertSame( 2, $result['credits'] );
-		$this->assertSame( 'Idea', $result['ideas'][0]['title'] );
-		$this->assertSame( [ 'feature' => 'chat' ], $captured->metadata );
-		$this->assertSame( 'Be kind.', $captured->system );
-		$this->assertSame( PostIdeas::MAX_OUTPUT_TOKENS, $captured->max_tokens );
-		$this->assertSame( PostIdeas::REQUEST_TIMEOUT, $captured->timeout );
-		$this->assertSame( [], $captured->tools );
-	}
-
-	public function test_suggest_lets_a_provider_failure_through(): void {
-		$provider = $this->createMock( ProviderInterface::class );
-		$provider->method( 'complete' )->willThrowException( new ProviderException( 'Down', 'claude', 500 ) );
-
-		$this->expectException( ProviderException::class );
-		PostIdeas::suggest( $provider, '', [], [], [ '2026-03-17' ], 'en_GB' );
 	}
 }

@@ -7,18 +7,17 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
-use Plume\Extension\Hooks;
-use Plume\Runs\RunContext;
-use Plume\Runs\RunEngine;
-use Plume\Runs\RunStore;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\StepHandler;
+use Plume\Pro\Runs\StepResult;
 
 /**
  * The series of waits: when a wait goes on, when it starts again, and what stops it. The same rules run on a
@@ -48,6 +47,7 @@ class RunEngineWaitTest extends TestCase {
 		Monkey\setUp();
 		$this->saved  = null;
 		$this->queued = [];
+		RunEngine::reset_handlers();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_userdata' )->justReturn( (object) [ 'ID' => 1 ] );
 		Functions\when( 'user_can' )->justReturn( true );
@@ -69,6 +69,7 @@ class RunEngineWaitTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		RunEngine::reset_handlers();
 		Monkey\tearDown();
 		Mockery::close();
 		parent::tearDown();
@@ -125,16 +126,9 @@ class RunEngineWaitTest extends TestCase {
 			}
 		};
 		Functions\when( 'apply_filters' )->alias(
-			static function ( string $hook, $value ) use ( $handler, $max_step ) {
-				if ( Hooks::BACKGROUND_SKILLS === $hook ) {
-					return [ 'scripted' => $handler ];
-				}
-				if ( 'plume_background_run_max_steps' === $hook ) {
-					return $max_step;
-				}
-				return $value;
-			}
+			static fn( string $hook, $value ) => 'plume_background_run_max_steps' === $hook ? $max_step : $value
 		);
+		RunEngine::add_handler( 'scripted', $handler );
 
 		( new RunEngine( $store ) )->run_step( 7 );
 
@@ -178,23 +172,24 @@ class RunEngineWaitTest extends TestCase {
 
 	public function test_the_delay_floor_grows_with_the_time_spent_waiting(): void {
 		$now = 1_800_000_000;
-		// Floor and the 10 per cent random extra, for how long the series has gone on.
+		// The floor and the largest random extra, for how long the series has gone on. On the first floor the
+		// extra is up to five minutes, otherwise up to 10 per cent.
 		$cases = [
-			'first minutes'          => [ 180, 0, 180 ],
-			'just under an hour'     => [ 180, 3599, 180 ],
-			'from one hour'          => [ 180, 3600, 900 ],
-			'just under six hours'   => [ 180, 6 * 3600 - 1, 900 ],
-			'from six hours'         => [ 180, 6 * 3600, 3600 ],
-			'asked for more'         => [ 1800, 0, 1800 ],
-			'asked for less'         => [ 10, 0, 180 ],
-			'asked for far too much' => [ 999999, 0, 3600 ],
-			'negative request'       => [ -5, 0, 180 ],
+			'first minutes'          => [ 180, 0, 600, 300 ],
+			'just under an hour'     => [ 180, 3599, 600, 300 ],
+			'from one hour'          => [ 180, 3600, 900, 90 ],
+			'just under six hours'   => [ 180, 6 * 3600 - 1, 900, 90 ],
+			'from six hours'         => [ 180, 6 * 3600, 3600, 360 ],
+			'asked for more'         => [ 1800, 0, 1800, 180 ],
+			'asked for less'         => [ 10, 0, 600, 300 ],
+			'asked for far too much' => [ 999999, 0, 3600, 360 ],
+			'negative request'       => [ -5, 0, 600, 300 ],
 		];
-		foreach ( $cases as $name => [ $asked, $elapsed, $base ] ) {
+		foreach ( $cases as $name => [ $asked, $elapsed, $base, $extra ] ) {
 			for ( $i = 0; $i < 20; $i++ ) {
 				$delay = RunEngine::wait_delay( $asked, $now - $elapsed, $now );
 				$this->assertGreaterThanOrEqual( $base, $delay, $name );
-				$this->assertLessThanOrEqual( $base + intdiv( $base, 10 ), $delay, $name );
+				$this->assertLessThanOrEqual( $base + $extra, $delay, $name );
 			}
 		}
 	}

@@ -2,29 +2,25 @@
 /**
  * Post ideas for days that are free on the calendar.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Content;
+namespace Plume\Pro\Content;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Providers\CompletionRequest;
-use Plume\Providers\ProviderInterface;
-
 /**
- * Asks the site's text provider for one topic per empty day.
+ * Builds the request for one topic per empty day, and reads the reply.
  *
- * The logic is plain functions with no REST types, so a skill can call suggest(). Nothing is
- * stored: the ideas are returned to the caller.
+ * The logic is plain functions. Plume AI sends the prompt, with the site's voice; nothing is stored.
  *
- * It sends the provider only what the site already shows the public: category names with
- * their post counts, and the titles of the latest published posts, plus the dates to fill
- * and the voice settings the Generator also uses. Titles are marked as data, not instructions.
+ * The prompt holds only what the site already shows the public: category names with their post
+ * counts, and the titles of the latest published posts, plus the dates to fill. Titles are marked as
+ * data, not instructions.
  *
  * @since 2.5.0
  */
@@ -45,20 +41,6 @@ final class PostIdeas {
 	public const MAX_SUGGESTIONS = 7;
 
 	/**
-	 * Output-token ceiling for the reply. Seven short ideas fit in well under this.
-	 *
-	 * @since 2.5.0
-	 */
-	public const MAX_OUTPUT_TOKENS = 700;
-
-	/**
-	 * Seconds to wait for the provider.
-	 *
-	 * @since 2.5.0
-	 */
-	public const REQUEST_TIMEOUT = 45;
-
-	/**
 	 * Input caps, so the estimate above holds whatever the site holds.
 	 *
 	 * @since 2.5.0
@@ -66,7 +48,6 @@ final class PostIdeas {
 	public const MAX_CATEGORIES  = 20;
 	public const MAX_TITLES      = 20;
 	public const MAX_TITLE_CHARS = 80;
-	public const MAX_VOICE_CHARS = 800;
 
 	/**
 	 * Longest idea title and reason kept from the reply.
@@ -218,59 +199,4 @@ final class PostIdeas {
 		return $ideas;
 	}
 
-	/**
-	 * The request that asks for the ideas.
-	 *
-	 * Split out of suggest() so a batch job sends exactly the request a synchronous call sends.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string                                      $system     System prompt (the site's voice), already clipped.
-	 * @param array<int, array{name: string, count: int}> $categories Category names with post counts.
-	 * @param string[]                                    $titles     Titles of the latest published posts.
-	 * @param string[]                                    $days       Civil dates to fill.
-	 * @param string                                      $locale     Site language.
-	 * @param string                                      $model      Model id, normally the provider's default.
-	 * @return CompletionRequest
-	 */
-	public static function request( string $system, array $categories, array $titles, array $days, string $locale, string $model ): CompletionRequest {
-		return new CompletionRequest(
-			messages:    [
-				[
-					'role'    => 'user',
-					'content' => self::build_prompt( $categories, $titles, $days, $locale ),
-				],
-			],
-			system:      $system,
-			model:       $model,
-			temperature: 0.7,
-			max_tokens:  self::MAX_OUTPUT_TOKENS,
-			timeout:     self::REQUEST_TIMEOUT,
-			// Token weighted on the managed service, like chat. A flat fee would need a Worker change.
-			metadata:    [ 'feature' => 'chat' ]
-		);
-	}
-
-	/**
-	 * Ask the provider for the ideas.
-	 *
-	 * One call, no retry: a retry after an unreadable reply would charge twice.
-	 *
-	 * @since 2.5.0
-	 * @param ProviderInterface                           $provider   The site's text provider.
-	 * @param string                                      $system     System prompt (the site's voice), already clipped.
-	 * @param array<int, array{name: string, count: int}> $categories Category names with post counts.
-	 * @param string[]                                    $titles     Titles of the latest published posts.
-	 * @param string[]                                    $days       Civil dates to fill.
-	 * @param string                                      $locale     Site language.
-	 * @return array{ideas: array<int, array{date: string, title: string, category: string, reason: string}>, credits: int}
-	 * @throws \Plume\Providers\ProviderException When the provider call fails.
-	 */
-	public static function suggest( ProviderInterface $provider, string $system, array $categories, array $titles, array $days, string $locale ): array {
-		$response = $provider->complete( self::request( $system, $categories, $titles, $days, $locale, $provider->get_default_model() ) );
-
-		return [
-			'ideas'   => self::parse_reply( $response->content, $days, array_column( $categories, 'name' ) ),
-			'credits' => $response->credits_charged,
-		];
-	}
 }

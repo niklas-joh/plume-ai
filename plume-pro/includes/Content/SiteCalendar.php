@@ -2,12 +2,12 @@
 /**
  * What the site already has on its publishing calendar, and what it is about.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Content;
+namespace Plume\Pro\Content;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;

@@ -16,6 +16,7 @@ use Plume\Pro\Core\Compat;
 use Plume\Pro\Core\Plugin;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\PrivacyPolicy;
+use Plume\Pro\Runs\RunPrivacy;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 
 /**
@@ -61,14 +62,27 @@ class PluginTest extends TestCase {
 	}
 
 	/**
-	 * Deactivating Plume Pro must remove the weekly event whatever Plume AI is doing, so the hook is added by boot().
+	 * Deactivating Plume Pro must remove its scheduled work whatever Plume AI is doing, so the hook is added by boot().
 	 */
-	public function test_boot_removes_the_weekly_event_when_plume_pro_is_deactivated(): void {
+	public function test_boot_removes_the_scheduled_work_when_plume_pro_is_deactivated(): void {
 		Functions\when( 'did_action' )->justReturn( 0 );
 
 		Plugin::boot();
 
-		$this->assertNotFalse( has_action( 'deactivate_' . PLUME_PRO_BASENAME, [ PlanMyWeekSchedule::class, 'disarm' ] ) );
+		$this->assertNotFalse( has_action( 'deactivate_' . PLUME_PRO_BASENAME, [ Plugin::class, 'deactivate' ] ) );
+	}
+
+	/**
+	 * Stored runs hold personal data whatever Plume AI is doing, so boot() hooks the privacy tools and the clean-up.
+	 */
+	public function test_boot_hooks_the_privacy_tools_and_the_user_clean_up(): void {
+		Functions\when( 'did_action' )->justReturn( 0 );
+
+		Plugin::boot();
+
+		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_exporters', [ RunPrivacy::class, 'add_exporter' ] ) );
+		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_erasers', [ RunPrivacy::class, 'add_eraser' ] ) );
+		$this->assertNotFalse( has_action( 'delete_user', [ Plugin::class, 'on_delete_user' ] ) );
 	}
 
 	public function test_plan_my_week_starts_with_the_other_features_once_plume_has_loaded(): void {
@@ -132,8 +146,12 @@ class PluginTest extends TestCase {
 		global $wpdb;
 		$wpdb = new class() {
 			public string $options = 'wp_options';
+			public string $prefix  = 'wp_';
 			/** @var string[] */
 			public array $likes = [];
+			public function get_var( string $query ): ?string {
+				return null;
+			}
 			public function esc_like( string $text ): string {
 				return addcslashes( $text, '_%\\' );
 			}
@@ -160,7 +178,8 @@ class PluginTest extends TestCase {
 			]
 		);
 		Functions\expect( 'wp_unschedule_hook' )->once()->with( 'plume_pro_bulk_seo_batch' );
-		Functions\expect( 'delete_option' )->twice();
+		// The two options found by prefix, and the two inbox ones.
+		Functions\expect( 'delete_option' )->times( 4 );
 
 		Plugin::uninstall();
 
@@ -173,8 +192,12 @@ class PluginTest extends TestCase {
 		global $wpdb;
 		$wpdb = new class() {
 			public string $options = 'wp_options';
+			public string $prefix  = 'wp_';
 			/** @var string[] */
 			public array $cleaned = [];
+			public function get_var( string $query ): ?string {
+				return null;
+			}
 			public function esc_like( string $text ): string {
 				return addcslashes( $text, '_%\\' );
 			}
@@ -204,9 +227,64 @@ class PluginTest extends TestCase {
 		Functions\expect( 'restore_current_blog' )->twice();
 		Functions\when( 'get_posts' )->justReturn( [] );
 		Functions\when( '_get_cron_array' )->justReturn( [] );
+		Functions\when( 'delete_option' )->justReturn( true );
 
 		Plugin::uninstall();
 
 		$this->assertSame( [ 'wp_options', 'wp_4_options' ], $wpdb->cleaned );
+	}
+
+	/**
+	 * The run tables belong to both plugins, so they are only dropped when Plume AI is gone.
+	 *
+	 * @dataProvider delete_orders
+	 *
+	 * @param mixed    $free_db_version Plume AI's recorded database version, false once it is deleted.
+	 * @param string[] $expected        Statements run on the tables.
+	 */
+	public function test_uninstall_empties_the_run_tables_and_drops_them_only_without_plume_ai( $free_db_version, array $expected ): void {
+		global $wpdb;
+		$wpdb = new class() {
+			public string $options = 'wp_options';
+			public string $prefix  = 'wp_';
+			/** @var string[] */
+			public array $ran = [];
+			public function esc_like( string $text ): string {
+				return $text;
+			}
+			public function prepare( string $query, ...$args ): string {
+				return str_replace( '%s', (string) $args[0], $query );
+			}
+			public function get_var( string $query ): string {
+				return (string) preg_replace( '/^SHOW TABLES LIKE /', '', $query );
+			}
+			/** @return string[] */
+			public function get_col( string $query ): array {
+				return [];
+			}
+			public function query( string $query ): int {
+				$this->ran[] = $query;
+				return 0;
+			}
+		};
+		Functions\when( 'is_multisite' )->justReturn( false );
+		Functions\when( 'get_posts' )->justReturn( [] );
+		Functions\when( '_get_cron_array' )->justReturn( [] );
+		Functions\when( 'delete_option' )->justReturn( true );
+		Functions\when( 'get_option' )->justReturn( $free_db_version );
+
+		Plugin::uninstall();
+
+		$this->assertSame( $expected, $wpdb->ran );
+	}
+
+	/**
+	 * @return array<string,array{0:mixed,1:string[]}>
+	 */
+	public static function delete_orders(): array {
+		return [
+			'Plume Pro first, Plume AI still there' => [ '5', [ 'DELETE FROM wp_plume_proposals', 'DELETE FROM wp_plume_runs' ] ],
+			'Plume AI already deleted'              => [ false, [ 'DELETE FROM wp_plume_proposals', 'DROP TABLE IF EXISTS wp_plume_proposals', 'DELETE FROM wp_plume_runs', 'DROP TABLE IF EXISTS wp_plume_runs' ] ],
+		];
 	}
 }

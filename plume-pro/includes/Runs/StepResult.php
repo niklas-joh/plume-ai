@@ -2,12 +2,12 @@
 /**
  * What one step of a background run decided.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -15,11 +15,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * The answer a skill's step gives the engine: go on, wait, finish, or fail.
- *
- * Extension API contract class (capability 'background.skills'): the constants and the constructors are
- * listed in `includes/Extension/manifest.json` and may not change within an API major. `wait()` and WAIT
- * belong to the capability 'background.batch': check `Api::supports( 'background.batch' )` before using
- * them, because an older Plume AI does not have them.
  *
  * @since 2.5.0
  */
@@ -89,7 +84,7 @@ final class StepResult {
 	 * back. Plume keeps the request between 3 minutes and an hour, and may wait longer as the wait grows,
 	 * so a check is never more often than the work can finish. A run may wait for at most 26 hours in a
 	 * row; after that it fails with the code `results_timeout`. A wait on a job that is still pending
-	 * does not count as a step. Capability 'background.batch'.
+	 * does not count as a step.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string,mixed> $state   Plain data, stored as JSON. Keep the job id here.

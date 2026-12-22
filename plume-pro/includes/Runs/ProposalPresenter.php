@@ -2,14 +2,12 @@
 /**
  * Turns a stored proposal into what the review screen shows.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
-
-use Plume\Tools\ToolPermissions;
+namespace Plume\Pro\Runs;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -55,7 +53,7 @@ final class ProposalPresenter {
 			'kind'              => $this->kind( $proposal ),
 			'summary'           => $proposal['summary'],
 			// Plain text, for the calendar. Only a new post has one.
-			'title'             => 'plan_post' === $proposal['tool'] && null !== $plan ? (string) $plan['title'] : '',
+			'title'             => null !== $plan ? (string) $plan['title'] : '',
 			// The local date and time a new post is proposed for, `YYYY-MM-DDTHH:mm`, or ''. Never converted: it is the site's own clock.
 			'scheduledFor'      => $scheduled_for,
 			// Whether the viewer may schedule this kind of post. The calendar leaves out what they could not approve.
@@ -83,7 +81,7 @@ final class ProposalPresenter {
 		];
 
 		if ( $detail ) {
-			$item['preview'] = $this->preview( $proposal, $plan, $viewer );
+			$item['preview'] = $this->preview( $proposal, $plan );
 		}
 
 		return $item;
@@ -92,8 +90,8 @@ final class ProposalPresenter {
 	/**
 	 * Whether a proposal is one that must be read in the review panel before it is approved.
 	 *
-	 * True for a run that read text written by other people, for anything that makes a post public and
-	 * for a change to a post that is already live. Bulk approval skips these.
+	 * True for a run that read text written by others and for anything that makes a post public, which a
+	 * scheduled post does. Bulk approval skips these.
 	 *
 	 * @since 2.5.0
 	 * @param array<string,mixed>      $proposal A proposal as RunStore::proposal() returns it.
@@ -101,14 +99,7 @@ final class ProposalPresenter {
 	 * @return bool
 	 */
 	public function needs_single_review( array $proposal, ?array $plan ): bool {
-		if ( true === $proposal['run_tainted'] || null === $plan ) {
-			return true;
-		}
-		if ( 'create' === $plan['plan_type'] ) {
-			return \in_array( $plan['post_status'], ToolPermissions::PUBLIC_STATUSES, true );
-		}
-		$post = \get_post( (int) $plan['post_id'] );
-		return null === $post || \in_array( $post->post_status, ToolPermissions::PUBLIC_STATUSES, true );
+		return true === $proposal['run_tainted'] || null === $plan || \in_array( $plan['post_status'], [ 'publish', 'future' ], true );
 	}
 
 	/**
@@ -117,38 +108,21 @@ final class ProposalPresenter {
 	 * @since 2.5.0
 	 * @param array<string,mixed>      $proposal A proposal as RunStore::proposal() returns it.
 	 * @param array<string,mixed>|null $plan     Its plan.
-	 * @param int                      $viewer   The person looking at it.
 	 * @return array<string,mixed>
 	 */
-	private function preview( array $proposal, ?array $plan, int $viewer ): array {
+	private function preview( array $proposal, ?array $plan ): array {
 		if ( null === $plan ) {
 			return [ 'type' => 'other' ];
 		}
 
-		if ( 'create' === $plan['plan_type'] ) {
-			return [
-				'type'         => 'new_post',
-				'title'        => $plan['title'],
-				'content'      => $plan['content'],
-				'status'       => $plan['post_status'],
-				'scheduledFor' => ProposalApplier::scheduled_for( $proposal ),
-				'postType'     => $plan['post_type'],
-				'meta'         => $this->meta( $plan ),
-			];
-		}
-
-		$post_id = (int) $plan['post_id'];
-		$post    = \get_post( $post_id );
-		// The current text only for someone who may edit the post now: a run's owner may have lost that right.
-		$visible = null !== $post && \user_can( $viewer, 'edit_post', $post_id );
 		return [
-			'type'    => 'edit',
-			'postId'  => $post_id,
-			'title'   => $visible ? \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '',
-			'visible' => $visible,
-			'before'  => $visible ? \wp_kses_post( $post->post_content ) : '',
-			'after'   => $visible ? $plan['new_content'] : '',
-			'live'    => $visible && \in_array( $post->post_status, ToolPermissions::PUBLIC_STATUSES, true ),
+			'type'         => 'new_post',
+			'title'        => $plan['title'],
+			'content'      => $plan['content'],
+			'status'       => $plan['post_status'],
+			'scheduledFor' => ProposalApplier::scheduled_for( $proposal ),
+			'postType'     => $plan['post_type'],
+			'meta'         => $this->meta( $plan ),
 		];
 	}
 
@@ -202,14 +176,10 @@ final class ProposalPresenter {
 	 *
 	 * @since 2.5.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
-	 * @return string new_post, edit or other.
+	 * @return string new_post or other.
 	 */
 	private function kind( array $proposal ): string {
-		return match ( $proposal['tool'] ) {
-			'plan_post'           => 'new_post',
-			'submit_post_content' => 'edit',
-			default               => 'other',
-		};
+		return 'plan_post' === $proposal['tool'] ? 'new_post' : 'other';
 	}
 
 	/**

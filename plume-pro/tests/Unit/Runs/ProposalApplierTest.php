@@ -1,13 +1,13 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\ProposalApplier;
-use Plume\Runs\RunStore;
+use Plume\Pro\Runs\ProposalApplier;
+use Plume\Pro\Runs\RunStore;
 
 class ProposalApplierTest extends TestCase {
 
@@ -48,7 +48,7 @@ class ProposalApplierTest extends TestCase {
 		return new ProposalApplier( $this->createMock( RunStore::class ) );
 	}
 
-	public function test_a_create_plan_is_built_from_a_whitelist_and_never_carries_a_date(): void {
+	public function test_a_plan_is_built_from_a_whitelist_of_the_arguments(): void {
 		$plan = $this->applier()->plan(
 			$this->proposal(
 				'plan_post',
@@ -62,16 +62,16 @@ class ProposalApplierTest extends TestCase {
 					'plan_type'   => 'update',
 					'post_id'     => 3,
 					'base_hash'   => 'x',
-				]
+				],
+				[ 'scheduled_for' => '2026-12-24T09:30' ]
 			)
 		);
 
 		$this->assertSame(
 			[
-				'plan_type'   => 'create',
 				'title'       => 'Hello',
 				'content'     => '# Body',
-				'post_status' => 'publish',
+				'post_status' => 'future',
 				'post_type'   => 'page',
 				'meta_fields' => [ 'k' => 'v' ],
 			],
@@ -79,65 +79,23 @@ class ProposalApplierTest extends TestCase {
 		);
 	}
 
-	public function test_meta_fields_sent_as_key_and_value_pairs_become_the_stored_map(): void {
-		$plan = $this->applier()->plan(
-			$this->proposal(
-				'plan_post',
-				[
-					'title'       => 'Hello',
-					'content'     => '# Body',
-					'meta_fields' => [
-						[ 'key' => '_price', 'value' => '9.99' ],
-						[ 'key' => 'sku', 'value' => 'ABC' ],
-					],
-				]
-			)
-		);
-
-		$this->assertSame( [ '_price' => '9.99', 'sku' => 'ABC' ], $plan['meta_fields'] );
-	}
-
-	public function test_a_status_outside_the_allowed_three_becomes_a_draft(): void {
-		foreach ( [ 'future', 'private', 'trash', '' ] as $status ) {
-			$plan = $this->applier()->plan( $this->proposal( 'plan_post', [ 'title' => 'T', 'content' => 'C', 'status' => $status ] ) );
-			$this->assertSame( 'draft', $plan['post_status'], $status );
-		}
-	}
-
-	public function test_a_create_plan_needs_a_title_and_content(): void {
+	public function test_a_plan_needs_a_title_and_content(): void {
 		$this->assertNull( $this->applier()->plan( $this->proposal( 'plan_post', [ 'title' => '', 'content' => 'C' ] ) ) );
 		$this->assertNull( $this->applier()->plan( $this->proposal( 'plan_post', [ 'title' => 'T', 'content' => '  ' ] ) ) );
 	}
 
-	public function test_an_update_plan_maps_content_to_new_content_and_takes_the_hash_from_the_context_only(): void {
-		$plan = $this->applier()->plan(
-			$this->proposal(
-				'submit_post_content',
-				[ 'post_id' => 5, 'content' => 'New', 'base_hash' => 'from-the-model', 'title' => 'Ignored', 'status' => 'publish' ],
-				[ 'post_id' => 5, 'base_hash' => 'from-the-server' ]
-			)
-		);
-
-		$this->assertSame(
-			[
-				'plan_type'   => 'update',
-				'post_id'     => 5,
-				'new_content' => 'New',
-				'base_hash'   => 'from-the-server',
-			],
-			$plan
-		);
+	public function test_any_other_tool_has_no_plan_and_is_not_applicable(): void {
+		foreach ( [ 'submit_post_content', 'plan_update', 'generate_seo_meta' ] as $tool ) {
+			$proposal = $this->proposal( $tool, [ 'post_id' => 5, 'title' => 'T', 'content' => 'C' ], [ 'scheduled_for' => '2026-12-24T09:30' ] );
+			$this->assertNull( $this->applier()->plan( $proposal ), $tool );
+			$this->assertSame( ProposalApplier::CODE_NOT_APPLICABLE, $this->applier()->blocker( $proposal, 1 )['code'], $tool );
+		}
 	}
 
-	public function test_an_update_with_no_stored_hash_or_a_different_post_has_no_plan(): void {
-		$this->assertNull( $this->applier()->plan( $this->proposal( 'submit_post_content', [ 'post_id' => 5, 'content' => 'New' ], [ 'post_id' => 5 ] ) ) );
-		$this->assertNull( $this->applier()->plan( $this->proposal( 'submit_post_content', [ 'post_id' => 5, 'content' => 'New' ], [ 'post_id' => 6, 'base_hash' => 'h' ] ) ) );
-		$this->assertNull( $this->applier()->plan( $this->proposal( 'submit_post_content', [ 'post_id' => 5, 'content' => ' ' ], [ 'post_id' => 5, 'base_hash' => 'h' ] ) ) );
-	}
+	public function test_a_new_post_without_a_date_is_not_applicable(): void {
+		$blocked = $this->applier()->blocker( $this->proposal( 'plan_post', [ 'title' => 'T', 'content' => 'C' ] ), 1 );
 
-	public function test_any_other_tool_has_no_plan(): void {
-		$this->assertNull( $this->applier()->plan( $this->proposal( 'plan_update', [ 'post_id' => 5, 'changes' => 'x' ] ) ) );
-		$this->assertNull( $this->applier()->plan( $this->proposal( 'generate_seo_meta', [ 'post_id' => 5 ] ) ) );
+		$this->assertSame( ProposalApplier::CODE_NOT_APPLICABLE, $blocked['code'] );
 	}
 
 	public function test_a_proposal_that_is_not_waiting_is_blocked(): void {
@@ -145,29 +103,26 @@ class ProposalApplierTest extends TestCase {
 		$this->assertSame( ProposalApplier::CODE_NOT_WAITING, $blocked['code'] );
 	}
 
-	public function test_the_proposal_of_a_cancelled_or_failed_run_is_blocked(): void {
-		foreach ( [ 'cancelled', 'failed', '' ] as $status ) {
-			$blocked = $this->applier()->blocker( $this->proposal( 'plan_post', [ 'title' => 'T', 'content' => 'C' ], [], 'waiting', $status ), 1 );
-			$this->assertSame( ProposalApplier::CODE_RUN_ENDED, $blocked['code'], $status );
+	public function test_after_a_run_is_stopped_or_fails_what_it_had_saved_can_still_be_decided_and_later_saves_cannot(): void {
+		foreach ( [ 'cancelled', 'failed' ] as $status ) {
+			$saved_before                    = $this->proposal( 'plan_post', [], [], 'waiting', $status );
+			$saved_before['created_at']      = '2026-12-20 10:00:00';
+			$saved_before['run_finished_at'] = '2026-12-20 10:05:00';
+			// No date, so the next check answers: the run no longer stands in the way.
+			$this->assertSame( ProposalApplier::CODE_NOT_APPLICABLE, $this->applier()->blocker( $saved_before, 1 )['code'], $status );
+
+			foreach ( [ '2026-12-20 10:05:00', '2026-12-20 10:06:00' ] as $saved_at ) {
+				$late               = $saved_before;
+				$late['created_at'] = $saved_at;
+				$this->assertSame( ProposalApplier::CODE_RUN_ENDED, $this->applier()->blocker( $late, 1 )['code'], $status . ' ' . $saved_at );
+			}
 		}
 	}
 
-	public function test_an_unsupported_tool_is_blocked_as_not_applicable(): void {
-		$blocked = $this->applier()->blocker( $this->proposal( 'plan_update', [ 'post_id' => 1 ] ), 1 );
-		$this->assertSame( ProposalApplier::CODE_NOT_APPLICABLE, $blocked['code'] );
-	}
+	public function test_a_proposal_whose_run_is_gone_is_blocked(): void {
+		$blocked = $this->applier()->blocker( $this->proposal( 'plan_post', [ 'title' => 'T', 'content' => 'C' ], [], 'waiting', '' ), 1 );
 
-	public function test_only_a_hash_the_step_supplied_counts_as_verified(): void {
-		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 5, 'post_title' => 'T', 'post_content' => 'C' ] );
-
-		$given = ProposalApplier::context_for( 'submit_post_content', [ 'post_id' => 5 ], [ 'base_hash' => 'seen' ] );
-		$this->assertSame( [ 'post_id' => 5, 'base_hash' => 'seen', 'unverified_base' => false ], $given );
-
-		$own = ProposalApplier::context_for( 'submit_post_content', [ 'post_id' => 5 ] );
-		$this->assertSame( md5( "T\0C" ), $own['base_hash'] );
-		$this->assertTrue( $own['unverified_base'] );
-
-		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'base_hash' => 'seen' ] ) );
+		$this->assertSame( ProposalApplier::CODE_RUN_ENDED, $blocked['code'] );
 	}
 
 	/**
@@ -211,45 +166,10 @@ class ProposalApplierTest extends TestCase {
 		$this->assertFalse( ProposalApplier::may_publish( [ 'post_type' => 'Nonsense!' ], 1 ) );
 	}
 
-	public function test_a_stored_date_makes_a_scheduled_plan_and_the_arguments_cannot_change_it(): void {
-		$plan = $this->applier()->plan(
-			$this->proposal(
-				'plan_post',
-				[
-					'title'     => 'Title',
-					'content'   => 'Body',
-					'status'    => 'draft',
-					'post_date' => '2031-01-01 10:00:00',
-				],
-				[ 'scheduled_for' => '2026-12-24T09:30' ]
-			)
-		);
-
-		$this->assertSame( 'future', $plan['post_status'], 'A date makes it a scheduled post whatever status was asked for.' );
-		$this->assertSame( '2026-12-24T09:30', $plan['post_date'], 'The date is the stored one, never the one in the arguments.' );
-	}
-
 	public function test_only_a_new_post_has_a_date(): void {
 		$this->assertSame( '', ProposalApplier::scheduled_for( $this->proposal( 'submit_post_content', [], [ 'scheduled_for' => '2026-12-24T09:30' ] ) ) );
 		$this->assertSame( '2026-12-24T09:30', ProposalApplier::scheduled_for( $this->proposal( 'plan_post', [], [ 'scheduled_for' => '2026-12-24T09:30' ] ) ) );
 		$this->assertSame( '', ProposalApplier::scheduled_for( $this->proposal( 'plan_post', [] ) ) );
-	}
-
-	public function test_a_step_can_give_a_new_post_a_date_and_the_seconds_are_dropped(): void {
-		$this->stub_clock_and_caps();
-
-		$this->assertSame( [ 'scheduled_for' => '2026-12-24T09:30' ], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => '2026-12-24T09:30:45' ] ) );
-		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => 'next week' ] ) );
-		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => '2026-02-31T09:30' ] ) );
-		$this->assertSame( [], ProposalApplier::context_for( 'plan_post', [ 'title' => 'x' ], [ 'scheduled_for' => [ 'x' ] ] ) );
-	}
-
-	public function test_an_edit_never_keeps_a_date(): void {
-		$this->stub_clock_and_caps();
-		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 5, 'post_title' => 'T', 'post_content' => 'C' ] );
-
-		$context = ProposalApplier::context_for( 'submit_post_content', [ 'post_id' => 5 ], [ 'scheduled_for' => '2026-12-24T09:30' ] );
-		$this->assertArrayNotHasKey( 'scheduled_for', $context );
 	}
 
 	public function test_the_date_state_tells_a_passed_date_from_one_that_does_not_exist(): void {

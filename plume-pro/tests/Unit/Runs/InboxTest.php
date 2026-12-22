@@ -1,24 +1,27 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\Inbox;
-use Plume\Runs\RunContext;
-use Plume\Runs\StepHandler;
+use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\StepHandler;
 
 class InboxTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		RunEngine::reset_handlers();
 	}
 
 	protected function tearDown(): void {
+		RunEngine::reset_handlers();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -77,8 +80,8 @@ class InboxTest extends TestCase {
 				return 'edit_posts';
 			}
 
-			public function step( RunContext $context ): \Plume\Runs\StepResult {
-				return \Plume\Runs\StepResult::done( '' );
+			public function step( RunContext $context ): \Plume\Pro\Runs\StepResult {
+				return \Plume\Pro\Runs\StepResult::done( '' );
 			}
 		};
 	}
@@ -95,7 +98,7 @@ class InboxTest extends TestCase {
 
 	public function test_an_administrator_sees_the_inbox_when_a_skill_is_registered_and_an_editor_does_not(): void {
 		Functions\when( 'get_option' )->justReturn( '0' );
-		Filters\expectApplied( 'plume_background_run_handlers' )->andReturn( [ 'x' => $this->handler() ] );
+		RunEngine::add_handler( 'x', $this->handler() );
 
 		Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' === $cap );
 		$this->assertTrue( Inbox::listed() );
@@ -106,7 +109,6 @@ class InboxTest extends TestCase {
 
 	public function test_an_administrator_sees_nothing_while_no_skill_is_registered(): void {
 		Functions\when( 'get_option' )->justReturn( '0' );
-		Filters\expectApplied( 'plume_background_run_handlers' )->andReturn( [] );
 		Functions\when( 'current_user_can' )->justReturn( true );
 
 		$this->assertFalse( Inbox::listed() );

@@ -1,14 +1,14 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\ActivityRestController;
-use Plume\Runs\InboxRestController;
+use Plume\Pro\Runs\ActivityRestController;
+use Plume\Pro\Runs\InboxRestController;
 
 class ActivityRestControllerTest extends TestCase {
 
@@ -22,6 +22,7 @@ class ActivityRestControllerTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		Functions\when( 'as_unschedule_all_actions' )->justReturn( null );
 		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'rest_authorization_required_code' )->justReturn( 401 );
@@ -114,7 +115,7 @@ class ActivityRestControllerTest extends TestCase {
 
 		$this->assertSame( [ '/activity/runs', '/activity/runs/(?P<id>\d+)/stop' ], array_keys( $registered ) );
 		foreach ( $registered as [ $namespace, $args ] ) {
-			$this->assertSame( 'plume/v1', $namespace );
+			$this->assertSame( 'plume-pro/v1', $namespace );
 			$this->assertSame( [ InboxRestController::class, 'check_permission' ], $args['permission_callback'] );
 		}
 		$this->assertSame( 'GET', $registered['/activity/runs'][1]['methods'] );

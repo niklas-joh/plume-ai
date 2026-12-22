@@ -12,12 +12,14 @@ namespace Plume\Pro\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Extension\Api;
 use Plume\Pro\Admin\PlanMyWeekPage;
+use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
 use Plume\Pro\Tests\Unit\Skills\FakeSite;
+
+require_once dirname( __DIR__, 2 ) . '/Helpers/action-scheduler-stub.php';
 
 /**
  * Covers who may use the page, what each form changes and what the page shows.
@@ -101,20 +103,21 @@ class PlanMyWeekPageTest extends TestCase {
 			}
 		);
 		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'UTC' ) );
-		Functions\when( 'wp_schedule_single_event' )->alias(
+		\ActionScheduler::$ready = true;
+		Functions\when( 'as_schedule_single_action' )->alias(
 			static function ( int $when, string $hook ) use ( $self ) {
 				$self->cron[ $hook ][] = $when;
-				return true;
-			}
-		);
-		Functions\when( 'wp_clear_scheduled_hook' )->alias(
-			static function ( string $hook ) use ( $self ) {
-				unset( $self->cron[ $hook ] );
 				return 1;
 			}
 		);
+		Functions\when( 'as_unschedule_all_actions' )->alias(
+			static function ( string $hook ) use ( $self ) {
+				unset( $self->cron[ $hook ] );
+			}
+		);
+		Functions\when( 'as_has_scheduled_action' )->alias( static fn( string $hook ) => isset( $self->cron[ $hook ] ) );
+		Functions\when( 'as_next_scheduled_action' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
 		Functions\when( 'wp_timezone_string' )->justReturn( 'Europe/Luxembourg' );
-		Functions\when( 'wp_next_scheduled' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
 		Functions\when( 'selected' )->alias(
 			static function ( $current, $value ) {
 				echo (string) $current === (string) $value ? 'selected="selected"' : '';
@@ -127,11 +130,12 @@ class PlanMyWeekPageTest extends TestCase {
 		);
 		$this->site->options['time_format'] = 'H:i';
 		$this->site->options['date_format'] = 'j F Y';
-		\Patchwork\redefine( Api::class . '::supports', static fn() => true );
+		// By reference: the replacement is bound to the engine, so it cannot read this test's private list.
+		$started = &$this->started;
 		\Patchwork\redefine(
-			Api::class . '::start_background_run',
-			static function ( string $skill, int $user, int $budget, int $delay = 0 ) use ( $self ) {
-				$self->started[] = [ $skill, $user, $budget, $delay ];
+			RunEngine::class . '::start',
+			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
+				$started[] = [ $skill, $user, $budget, $delay ];
 				return 9;
 			}
 		);
@@ -140,6 +144,7 @@ class PlanMyWeekPageTest extends TestCase {
 	protected function tearDown(): void {
 		$_POST = [];
 		$_GET  = [];
+		\ActionScheduler::$ready = false;
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -345,19 +350,7 @@ class PlanMyWeekPageTest extends TestCase {
 		$this->assertStringEndsWith( 'plan_week=busy', $url );
 	}
 
-	public function test_a_site_without_batch_gets_one_button_and_the_old_message(): void {
-		PlanMyWeekSettings::set_enabled( true, 3 );
-		\Patchwork\redefine( Api::class . '::supports', static fn( string $capability ) => 'background.batch' !== $capability );
-
-		$html = $this->page();
-		$this->assertStringNotContainsString( 'value="overnight"', $html );
-		$this->assertSame( 1, substr_count( $html, 'name="when"' ) );
-
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
-		$this->assertStringEndsWith( 'plan_week=started', $url );
-	}
-
-	public function test_a_site_with_batch_gets_both_buttons_and_both_are_disabled_while_planning(): void {
+	public function test_the_page_offers_both_buttons_and_both_are_disabled_while_planning(): void {
 		PlanMyWeekSettings::set_enabled( true, 3 );
 
 		$html = $this->page();

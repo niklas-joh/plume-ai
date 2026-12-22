@@ -2,12 +2,12 @@
 /**
  * Keeps background run data for a limited time and removes it with a deleted user.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -32,12 +32,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class RunRetention {
 
 	/**
-	 * Daily job that settles and prunes. Cleared on deactivation and uninstall (literal name there).
+	 * Daily Action Scheduler job that settles, prunes and repairs the queue.
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 * @var string
 	 */
-	public const CRON_HOOK = 'plume_runs_housekeeping';
+	public const HOOK = 'plume_pro_runs_housekeeping';
 
 	/**
 	 * Days a proposal may wait for a decision.
@@ -72,20 +72,18 @@ final class RunRetention {
 	private const BATCH = 200;
 
 	/**
-	 * Hook the job and the clean-up. Called while the plugin boots. It stays on whatever the inbox switch says.
+	 * Hook the daily job. It stays on whatever the inbox switch says.
 	 *
-	 * The schedule check runs on admin_init, not init: until a run has been stored it reads an option that
-	 * does not exist, which costs a query, and the front end must not pay for it. RunEngine::start()
-	 * schedules the job too.
+	 * The schedule is checked when Action Scheduler asks plugins to restore their recurring jobs, and
+	 * RunEngine::start() schedules it too, so a visitor's request never pays for the check.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Checks the schedule on admin_init instead of init.
+	 * @since NEXT_VERSION Uses Action Scheduler instead of WP-Cron.
 	 * @return void
 	 */
 	public static function register(): void {
-		\add_action( 'admin_init', [ self::class, 'maybe_schedule' ] );
-		\add_action( self::CRON_HOOK, [ self::class, 'run' ] );
-		\add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
+		\add_action( 'action_scheduler_ensure_recurring_actions', [ self::class, 'maybe_schedule' ] );
+		\add_action( self::HOOK, [ self::class, 'run' ] );
 	}
 
 	/**
@@ -95,10 +93,10 @@ final class RunRetention {
 	 * @return void
 	 */
 	public static function maybe_schedule(): void {
-		if ( ! ( new RunStore() )->in_use() || \wp_next_scheduled( self::CRON_HOOK ) ) {
+		if ( ! RunPresenter::queue_available() || ! ( new RunStore() )->in_use() || \as_has_scheduled_action( self::HOOK, null, RunEngine::GROUP ) ) {
 			return;
 		}
-		\wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::CRON_HOOK );
+		\as_schedule_recurring_action( time() + HOUR_IN_SECONDS, DAY_IN_SECONDS, self::HOOK, [], RunEngine::GROUP );
 	}
 
 	/**
@@ -131,6 +129,8 @@ final class RunRetention {
 				break;
 			}
 		}
+
+		( new RunEngine( $store ) )->reconcile();
 	}
 
 	/**

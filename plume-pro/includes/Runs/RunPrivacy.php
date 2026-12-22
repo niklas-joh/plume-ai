@@ -2,12 +2,12 @@
 /**
  * Plugs background runs into WordPress's personal data export and erasure tools.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -54,8 +54,12 @@ final class RunPrivacy {
 	 */
 	public static function add_exporter( $exporters ): array {
 		$exporters                          = (array) $exporters;
+		// Nothing was ever stored on a site that has no run tables.
+		if ( ! Schema::exists() ) {
+			return $exporters;
+		}
 		$exporters['plume-background-runs'] = [
-			'exporter_friendly_name' => \__( 'Plume background runs', 'plume' ),
+			'exporter_friendly_name' => \__( 'Plume background runs', 'plume-pro' ),
 			'callback'               => [ self::class, 'export' ],
 		];
 		return $exporters;
@@ -70,8 +74,12 @@ final class RunPrivacy {
 	 */
 	public static function add_eraser( $erasers ): array {
 		$erasers                          = (array) $erasers;
+		// Nothing was ever stored on a site that has no run tables.
+		if ( ! Schema::exists() ) {
+			return $erasers;
+		}
 		$erasers['plume-background-runs'] = [
-			'eraser_friendly_name' => \__( 'Plume background runs', 'plume' ),
+			'eraser_friendly_name' => \__( 'Plume background runs', 'plume-pro' ),
 			'callback'             => [ self::class, 'erase' ],
 		];
 		return $erasers;
@@ -97,38 +105,38 @@ final class RunPrivacy {
 		foreach ( $store->export_rows( $ids ) as $run ) {
 			$fields = [
 				[
-					'name'  => \__( 'Skill', 'plume' ),
+					'name'  => \__( 'Skill', 'plume-pro' ),
 					'value' => $run['skill'],
 				],
 				[
-					'name'  => \__( 'Status', 'plume' ),
+					'name'  => \__( 'Status', 'plume-pro' ),
 					'value' => $run['status'],
 				],
 				[
-					'name'  => \__( 'Started', 'plume' ),
+					'name'  => \__( 'Started', 'plume-pro' ),
 					'value' => $run['created_at'],
 				],
 				[
-					'name'  => \__( 'Credits spent', 'plume' ),
+					'name'  => \__( 'Credits spent', 'plume-pro' ),
 					'value' => (string) $run['spent'],
 				],
 			];
 			// A run of someone else only mentions this address. Its text may quote other people, so it stays out.
 			if ( $own > 0 && $run['user_id'] === $own ) {
 				$fields[] = [
-					'name'  => \__( 'Result', 'plume' ),
+					'name'  => \__( 'Result', 'plume-pro' ),
 					'value' => $run['summary'],
 				];
 				foreach ( $run['proposals'] as $proposal ) {
 					$fields[] = [
-						'name'  => \__( 'Proposed change', 'plume' ),
+						'name'  => \__( 'Proposed change', 'plume-pro' ),
 						'value' => $proposal['summary'] . ' (' . $proposal['status'] . ')',
 					];
 				}
 			}
 			$data[] = [
 				'group_id'    => 'plume-background-runs',
-				'group_label' => \__( 'Plume background runs', 'plume' ),
+				'group_label' => \__( 'Plume background runs', 'plume-pro' ),
 				'item_id'     => 'plume-run-' . $run['id'],
 				'data'        => $fields,
 			];
@@ -163,7 +171,7 @@ final class RunPrivacy {
 			'items_removed'  => $removed > 0,
 			'items_retained' => false,
 			'messages'       => $removed > 0
-				? [ \__( 'Plume removed the background runs that act as this account or mention this address, together with the changes they proposed, including any not yet decided.', 'plume' ) ]
+				? [ \__( 'Plume removed the background runs that act as this account or mention this address, together with the changes they proposed, including any not yet decided.', 'plume-pro' ) ]
 				: [],
 			// Stops when a page removes nothing, so a row that cannot be deleted does not loop for ever.
 			'done'           => 0 === $removed || count( $ids ) < self::PER_PAGE,

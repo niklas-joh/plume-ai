@@ -2,12 +2,12 @@
 /**
  * Turns a stored run into what the Activity tabs show.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -208,11 +208,11 @@ final class RunPresenter {
 		$total = array_sum( array_map( 'intval', $counts ) );
 
 		$lead = match ( $status ) {
-			'done'      => 0 === $total ? \__( 'Finished. Nothing needed your decision.', 'plume' ) : '',
-			'failed'    => \__( 'Stopped by an error.', 'plume' ),
-			'stopped'   => \__( 'Stopped early.', 'plume' ),
-			'cancelled' => \__( 'Stopped before it finished.', 'plume' ),
-			'paused'    => \__( 'Paused and not resumed.', 'plume' ),
+			'done'      => 0 === $total ? \__( 'Finished. Nothing needed your decision.', 'plume-pro' ) : '',
+			'failed'    => \__( 'Stopped by an error.', 'plume-pro' ),
+			'stopped'   => \__( 'Stopped early.', 'plume-pro' ),
+			'cancelled' => \__( 'Stopped before it finished.', 'plume-pro' ),
+			'paused'    => \__( 'Paused and not resumed.', 'plume-pro' ),
 			default     => '',
 		};
 
@@ -220,15 +220,15 @@ final class RunPresenter {
 		$waited = (int) ( $counts[ RunStore::PROPOSAL_WAITING ] ?? 0 ) + (int) ( $counts[ RunStore::PROPOSAL_APPROVED ] ?? 0 );
 		$wanted = [
 			/* translators: %d: number of changes that were approved. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_APPLIED ] ?? 0 ), \__( '%d approved', 'plume' ) ],
+			[ (int) ( $counts[ RunStore::PROPOSAL_APPLIED ] ?? 0 ), \__( '%d approved', 'plume-pro' ) ],
 			/* translators: %d: number of changes that were rejected. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_REJECTED ] ?? 0 ), \__( '%d rejected', 'plume' ) ],
+			[ (int) ( $counts[ RunStore::PROPOSAL_REJECTED ] ?? 0 ), \__( '%d rejected', 'plume-pro' ) ],
 			/* translators: %d: number of changes nobody decided in time. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_EXPIRED ] ?? 0 ), \__( '%d expired', 'plume' ) ],
+			[ (int) ( $counts[ RunStore::PROPOSAL_EXPIRED ] ?? 0 ), \__( '%d expired', 'plume-pro' ) ],
 			/* translators: %d: number of changes that could not be applied. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_FAILED ] ?? 0 ), \__( '%d could not be applied', 'plume' ) ],
+			[ (int) ( $counts[ RunStore::PROPOSAL_FAILED ] ?? 0 ), \__( '%d could not be applied', 'plume-pro' ) ],
 			/* translators: %d: number of changes still waiting for a decision. */
-			[ $waited, \__( '%d still waiting for review', 'plume' ) ],
+			[ $waited, \__( '%d still waiting for review', 'plume-pro' ) ],
 		];
 		foreach ( $wanted as [ $number, $format ] ) {
 			if ( $number > 0 ) {
@@ -239,7 +239,7 @@ final class RunPresenter {
 		if ( $total > 0 && array() !== $parts ) {
 			$proposed = sprintf(
 				/* translators: 1: number of changes proposed, 2: how they were decided, e.g. "2 approved and 1 rejected". */
-				\_n( 'Proposed %1$d change: %2$s.', 'Proposed %1$d changes: %2$s.', $total, 'plume' ),
+				\_n( 'Proposed %1$d change: %2$s.', 'Proposed %1$d changes: %2$s.', $total, 'plume-pro' ),
 				$total,
 				\wp_sprintf( '%l', $parts )
 			);

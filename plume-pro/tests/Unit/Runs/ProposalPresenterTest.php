@@ -7,12 +7,12 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\ProposalPresenter;
+use Plume\Pro\Runs\ProposalPresenter;
 
 /**
  * Covers the fields the calendar reads: title, date and who may schedule it.
@@ -24,6 +24,7 @@ class ProposalPresenterTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		Functions\when( '_n' )->alias( static fn( $single, $plural, $number ) => 1 === $number ? $single : $plural );
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_url_raw' )->returnArg();
 		Functions\when( 'sanitize_text_field' )->alias( static fn( $text ) => trim( strip_tags( (string) $text ) ) );

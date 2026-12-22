@@ -2,15 +2,13 @@
 /**
  * REST routes of the review inbox.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
-use Plume\Core\RestApi;
-use Plume\Tools\PlanApplier;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -33,6 +31,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class InboxRestController {
 
 	/**
+	 * REST namespace of Plume Pro's routes.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const API_NAMESPACE = 'plume-pro/v1';
+
+	/**
 	 * Most proposals one bulk request decides: each approval writes a post.
 	 *
 	 * @since 2.5.0
@@ -48,7 +53,7 @@ final class InboxRestController {
 	 */
 	public static function register_routes(): void {
 		\register_rest_route(
-			RestApi::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/inbox/proposals',
 			[
 				'methods'             => WP_REST_Server::READABLE,
@@ -76,7 +81,7 @@ final class InboxRestController {
 		);
 
 		\register_rest_route(
-			RestApi::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/inbox/proposals/bulk',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -100,7 +105,7 @@ final class InboxRestController {
 		);
 
 		\register_rest_route(
-			RestApi::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/inbox/proposals/(?P<id>\d+)',
 			[
 				'methods'             => WP_REST_Server::READABLE,
@@ -110,7 +115,7 @@ final class InboxRestController {
 		);
 
 		\register_rest_route(
-			RestApi::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/inbox/proposals/(?P<id>\d+)/reschedule',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -128,7 +133,7 @@ final class InboxRestController {
 
 		foreach ( [ 'approve', 'reject' ] as $action ) {
 			\register_rest_route(
-				RestApi::API_NAMESPACE,
+				self::API_NAMESPACE,
 				'/inbox/proposals/(?P<id>\d+)/' . $action,
 				[
 					'methods'             => WP_REST_Server::CREATABLE,
@@ -157,10 +162,10 @@ final class InboxRestController {
 	 */
 	public static function check_permission(): bool|WP_Error {
 		if ( ! Inbox::enabled() ) {
-			return new WP_Error( 'plume_inbox_off', \__( 'The review inbox is switched off on this site.', 'plume' ), [ 'status' => 404 ] );
+			return new WP_Error( 'plume_inbox_off', \__( 'The review inbox is switched off on this site.', 'plume-pro' ), [ 'status' => 404 ] );
 		}
 		if ( ! \current_user_can( 'edit_posts' ) ) {
-			return new WP_Error( 'rest_forbidden', \__( 'You are not allowed to review changes.', 'plume' ), [ 'status' => \rest_authorization_required_code() ] );
+			return new WP_Error( 'rest_forbidden', \__( 'You are not allowed to review changes.', 'plume-pro' ), [ 'status' => \rest_authorization_required_code() ] );
 		}
 		return true;
 	}
@@ -257,7 +262,7 @@ final class InboxRestController {
 		$user  = \get_current_user_id();
 		$store = new RunStore();
 		if ( ! $store->reject_proposal( $id, $user ) ) {
-			return new WP_Error( ProposalApplier::CODE_NOT_WAITING, \__( 'This change has already been decided.', 'plume' ), [ 'status' => 409 ] );
+			return new WP_Error( ProposalApplier::CODE_NOT_WAITING, \__( 'This change has already been decided.', 'plume-pro' ), [ 'status' => 409 ] );
 		}
 
 		$fresh = $store->proposal( $id );
@@ -316,12 +321,12 @@ final class InboxRestController {
 			if ( ! $approve ) {
 				$results[] = $store->reject_proposal( $id, $user )
 					? self::result( $id, 'rejected', '' )
-					: self::result( $id, 'error', \__( 'This change has already been decided.', 'plume' ) );
+					: self::result( $id, 'error', \__( 'This change has already been decided.', 'plume-pro' ) );
 				continue;
 			}
 
 			if ( $presenter->needs_single_review( $proposal, $applier->plan( $proposal ) ) ) {
-				$results[] = self::result( $id, 'skipped', \__( 'Open this one to review it first.', 'plume' ) );
+				$results[] = self::result( $id, 'skipped', \__( 'Open this one to review it first.', 'plume-pro' ) );
 				continue;
 			}
 
@@ -344,7 +349,7 @@ final class InboxRestController {
 	private static function visible( int $id ): array|WP_Error {
 		$proposal = ( new RunStore() )->proposal( $id );
 		if ( null === $proposal || ! Inbox::can_see( $proposal, \get_current_user_id() ) ) {
-			return new WP_Error( ProposalApplier::CODE_NOT_FOUND, \__( 'That change does not exist.', 'plume' ), [ 'status' => 404 ] );
+			return new WP_Error( ProposalApplier::CODE_NOT_FOUND, \__( 'That change does not exist.', 'plume-pro' ), [ 'status' => 404 ] );
 		}
 		return $proposal;
 	}
@@ -370,7 +375,7 @@ final class InboxRestController {
 	 * The HTTP status for a refusal code.
 	 *
 	 * @since 2.5.0
-	 * @param string $code A ProposalApplier or PlanApplier code.
+	 * @param string $code A ProposalApplier code.
 	 * @return int
 	 */
 	private static function status_for( string $code ): int {
@@ -383,9 +388,7 @@ final class InboxRestController {
 			ProposalApplier::CODE_RUN_ENDED,
 			ProposalApplier::CODE_STALE,
 			ProposalApplier::CODE_ALREADY_TAKEN,
-			ProposalApplier::CODE_DATE_PASSED,
-			PlanApplier::CODE_STALE,
-			PlanApplier::CODE_POST_GONE                                           => 409,
+			ProposalApplier::CODE_DATE_PASSED                                     => 409,
 			default                                                               => 422,
 		};
 	}

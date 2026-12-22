@@ -1,12 +1,12 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Admin;
+namespace Plume\Pro\Tests\Unit\Admin;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Admin\ActivityPage;
+use Plume\Pro\Admin\ActivityPage;
 
 class ActivityPageTest extends TestCase {
 
@@ -29,7 +29,7 @@ class ActivityPageTest extends TestCase {
 		$data = ActivityPage::data();
 
 		$this->assertSame( 'nonce123', $data['nonce'] );
-		$this->assertSame( [ 'bulkLimit' => \Plume\Runs\InboxRestController::BULK_LIMIT ], $data['inbox'] );
+		$this->assertSame( [ 'bulkLimit' => \Plume\Pro\Runs\InboxRestController::BULK_LIMIT ], $data['inbox'] );
 	}
 
 	public function test_data_nests_the_retention_days_as_an_int(): void {

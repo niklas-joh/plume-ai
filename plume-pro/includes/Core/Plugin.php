@@ -12,6 +12,12 @@ namespace Plume\Pro\Core;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunPrivacy;
+use Plume\Pro\Runs\RunRetention;
+use Plume\Pro\Runs\RunPresenter;
+use Plume\Pro\Runs\Schema;
+use Plume\Pro\Runs\Setup;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\Skills;
 
@@ -54,8 +60,36 @@ final class Plugin {
 		// customer must be able to reach their licence even when Pro's features do not start.
 		add_filter( Compat::LICENCE_ACCOUNT_URL_HOOK, [ Freemius::class, 'licence_page_url' ] );
 		// The same hook register_deactivation_hook() adds, written out so it needs no function that a
-		// unit test would have to stub. Removes the weekly planning event when Plume Pro is switched off.
-		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ PlanMyWeekSchedule::class, 'disarm' ] );
+		// unit test would have to stub. Removes Plume Pro's scheduled work when it is switched off.
+		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ self::class, 'deactivate' ] );
+		// Also before the compatibility check: stored runs hold personal data whatever Plume AI is doing.
+		RunPrivacy::register();
+		add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
+	}
+
+	/**
+	 * Remove Plume Pro's scheduled actions, and let the engine start again on reactivation.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function deactivate(): void {
+		PlanMyWeekSchedule::disarm();
+		self::unschedule_engine_actions();
+		delete_option( Setup::STARTED_OPTION );
+	}
+
+	/**
+	 * Delete a user's runs and proposals with them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int|string $user_id The user being deleted.
+	 * @return void
+	 */
+	public static function on_delete_user( $user_id ): void {
+		if ( Schema::exists() ) {
+			RunRetention::on_delete_user( $user_id );
+		}
 	}
 
 	/**
@@ -90,6 +124,11 @@ final class Plugin {
 
 		PrivacyPolicy::register();
 		ManagedLink::register();
+		if ( Setup::available() ) {
+			Setup::register();
+		} else {
+			add_action( 'admin_notices', [ Compat::class, 'render_engine_notice' ] );
+		}
 		Skills::register();
 	}
 
@@ -106,8 +145,10 @@ final class Plugin {
 	/**
 	 * Remove Plume Pro's own data. Runs from Freemius's `after_uninstall` action.
 	 *
-	 * Touches only `plume_pro_*` data, never Plume AI's. On a multisite network it cleans every
-	 * site, because deleting a plugin removes its files for the whole install.
+	 * Removes `plume_pro_*` data, the runs and proposals, and their options. The two run tables are
+	 * dropped only when Plume AI is no longer installed, so that they are not removed under it. On a
+	 * multisite network it cleans every site, because deleting a plugin removes its files for the
+	 * whole install.
 	 *
 	 * @since 2.4.0
 	 * @since NEXT_VERSION Cleans every site on a multisite network.
@@ -153,6 +194,9 @@ final class Plugin {
 			wp_delete_post( (int) $job_id, true );
 		}
 
+		self::unschedule_engine_actions();
+		self::delete_run_data();
+
 		foreach ( (array) _get_cron_array() as $events ) {
 			foreach ( array_keys( (array) $events ) as $hook ) {
 				if ( str_starts_with( (string) $hook, 'plume_pro_' ) ) {
@@ -172,6 +216,45 @@ final class Plugin {
 		);
 		foreach ( (array) $names as $name ) {
 			delete_option( (string) $name );
+		}
+	}
+
+	/**
+	 * Unschedule the engine's actions, when Action Scheduler is ready.
+	 *
+	 * @return void
+	 */
+	private static function unschedule_engine_actions(): void {
+		if ( ! RunPresenter::queue_available() ) {
+			return;
+		}
+		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK ] as $hook ) {
+			as_unschedule_all_actions( $hook );
+		}
+	}
+
+	/**
+	 * Empty the run tables, and drop them when Plume AI's own data is gone too.
+	 *
+	 * @return void
+	 */
+	private static function delete_run_data(): void {
+		global $wpdb;
+
+		if ( Schema::exists() ) {
+			// Plume AI records its database version while it is installed, and removes it when it is deleted.
+			$drop = false === get_option( 'plume_db_version' );
+			foreach ( [ Schema::table( 'proposals' ), Schema::table( 'runs' ) ] as $table ) {
+				// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- One-off uninstall; the name comes from Schema::table().
+				$wpdb->query( "DELETE FROM {$table}" );
+				if ( $drop ) {
+					$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
+				}
+				// phpcs:enable
+			}
+		}
+		foreach ( [ 'plume_inbox_used', 'plume_inbox_waiting' ] as $option ) {
+			delete_option( $option );
 		}
 	}
 

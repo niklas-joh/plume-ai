@@ -1,9 +1,9 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\StepResult;
 use PHPUnit\Framework\TestCase;
 
 class StepResultTest extends TestCase {

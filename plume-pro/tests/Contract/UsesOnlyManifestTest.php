@@ -52,92 +52,68 @@ class UsesOnlyManifestTest extends TestCase {
 	}
 
 	/**
-	 * RunContext methods that exist only with the `background.batch` capability.
+	 * The classes of the Extension API besides Api and Hooks, with the capability each arrived with.
+	 *
+	 * @var array<string,string>
+	 */
+	private const CONTRACT_CLASSES = [
+		'BackgroundText' => 'background.text',
+		'ScheduledPosts' => 'posts.schedule',
+	];
+
+	/**
+	 * Pro's screens localise the data their own bundles read under the name the bundles expect.
 	 *
 	 * @var string[]
 	 */
-	private const BATCH_METHODS = [ 'submit_ideas', 'collect_ideas', 'submit_draft', 'collect_draft' ];
+	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php' ];
 
-	public function test_references_only_pro_extension_and_manifest_contract_namespaces(): void {
-		$manifest = self::manifest();
-		$contract = is_array( $manifest['php']['contract_classes'] ?? null ) ? array_keys( $manifest['php']['contract_classes'] ) : null;
-		$predates = false;
-
+	public function test_references_only_pro_and_extension_namespaces(): void {
 		foreach ( self::sources() as $path => $source ) {
 			preg_match_all( '/\\\\?\bPlume\\\\([A-Za-z_\\\\]+)/', $source, $matches );
 			foreach ( $matches[1] as $reference ) {
-				if ( 1 === preg_match( '/^(Pro|Extension)(\\\\|$)/', $reference ) ) {
-					continue;
-				}
-				// The classes a skill implements or is handed are part of the Extension API too, but only
-				// when the manifest lists them. A copy of Plume AI that predates the list is skipped.
-				if ( null === $contract && str_starts_with( $reference, 'Runs\\' ) ) {
-					$predates = true;
-					continue;
-				}
-				$this->assertContains(
-					'Plume\\' . $reference,
-					$contract ?? [],
-					"{$path} references Plume\\{$reference}, which is not part of the Extension API."
-				);
+				$this->assertMatchesRegularExpression( '/^(Pro|Extension)(\\\\|$)/', $reference, "{$path} references Plume\\{$reference}, which is not part of the Extension API." );
 			}
-		}
-
-		if ( $predates ) {
-			$this->markTestSkipped( 'This copy of Plume AI does not list contract classes in its manifest.' );
 		}
 	}
 
 	public function test_contract_class_methods_and_constants_used_are_in_the_manifest(): void {
 		$manifest = self::manifest();
-		$contract = $manifest['php']['contract_classes'] ?? null;
-		if ( ! is_array( $contract ) ) {
-			$this->markTestSkipped( 'This copy of Plume AI does not list contract classes in its manifest.' );
-		}
 
-		// Plan my week uses the batch methods only when `Api::supports( 'background.batch' )`. A copy of Plume AI
-		// without that capability does not list them, and the skill never calls them there.
-		$has_batch = in_array( 'background.batch', $manifest['capabilities'] ?? [], true );
-
-		foreach ( self::sources() as $path => $source ) {
-			// Static calls and constants on the contract classes, such as StepResult::done().
-			preg_match_all( '/\bStepResult::(?!class\b)([A-Za-z_]+)\s*(\()?/', $source, $uses, PREG_SET_ORDER );
-			foreach ( $uses as $use ) {
-				if ( 'wait' === $use[1] && ! $has_batch ) {
-					continue;
-				}
-				$list = '(' === ( $use[2] ?? '' ) ? array_keys( $contract['Plume\\Runs\\StepResult']['methods'] ) : $contract['Plume\\Runs\\StepResult']['constants'];
-				$this->assertContains( $use[1], $list, "{$path} uses StepResult::{$use[1]}, which is not in the manifest." );
+		foreach ( self::CONTRACT_CLASSES as $name => $capability ) {
+			if ( null === $manifest || ! in_array( $capability, $manifest['capabilities'], true ) ) {
+				$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
 			}
-			// Methods called on the RunContext a step is handed.
-			preg_match_all( '/\$context->([a-z_]+)\s*\(/', $source, $calls );
-			foreach ( $calls[1] as $method ) {
-				if ( in_array( $method, self::BATCH_METHODS, true ) && ! $has_batch ) {
-					continue;
+			$listed = $manifest['php']['contract_classes'][ 'Plume\\Extension\\' . $name ];
+			foreach ( self::sources() as $path => $source ) {
+				preg_match_all( '/\b' . $name . '::(?!class\b)([A-Za-z_]+)\s*(\()?/', $source, $uses, PREG_SET_ORDER );
+				foreach ( $uses as $use ) {
+					$allowed = '(' === ( $use[2] ?? '' ) ? array_keys( $listed['methods'] ) : $listed['constants'];
+					$this->assertContains( $use[1], $allowed, "{$path} uses {$name}::{$use[1]}, which is not in the manifest." );
 				}
-				$this->assertArrayHasKey( $method, $contract['Plume\\Runs\\RunContext']['methods'], "{$path} calls RunContext::{$method}(), which is not in the manifest." );
 			}
 		}
 	}
 
-	public function test_plan_my_week_capabilities_are_in_the_manifest(): void {
+	public function test_the_capabilities_of_the_background_features_are_listed_and_never_required_to_start(): void {
 		$manifest = self::manifest();
-		if ( null === $manifest || ! in_array( 'background.drafting', $manifest['capabilities'], true ) ) {
+		if ( null === $manifest || ! in_array( 'background.text', $manifest['capabilities'], true ) ) {
 			$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
 		}
 
-		foreach ( \Plume\Pro\Skills\Skills::PLAN_MY_WEEK_CAPABILITIES as $capability ) {
+		foreach ( array_merge( \Plume\Pro\Skills\Skills::PLAN_MY_WEEK_CAPABILITIES, \Plume\Pro\Runs\Setup::REQUIRED_CAPABILITIES ) as $capability ) {
 			$this->assertContains( $capability, $manifest['capabilities'] );
+			// Never a reason to refuse to start the rest of Plume Pro.
+			$this->assertNotContains( $capability, Compat::REQUIRED_CAPABILITIES );
 		}
-		// The skill must never be made a reason to refuse to start the rest of Plume Pro.
-		$this->assertNotContains( 'background.drafting', Compat::REQUIRED_CAPABILITIES );
-		$this->assertNotContains( 'background.skills', Compat::REQUIRED_CAPABILITIES );
 	}
 
 	public function test_does_not_use_the_free_text_domain_or_script_data(): void {
 		foreach ( self::sources() as $path => $source ) {
 			$this->assertDoesNotMatchRegularExpression( "/,\\s*'plume'\\s*\\)/", $source, "{$path} uses the free 'plume' text domain." );
-			$this->assertStringNotContainsString( 'plumeData', $source, "{$path} reads the free plugin's plumeData." );
+			if ( ! in_array( $path, self::OWN_SCREENS, true ) ) {
+				$this->assertStringNotContainsString( 'plumeData', $source, "{$path} reads the free plugin's plumeData." );
+			}
 		}
 	}
 
@@ -150,8 +126,7 @@ class UsesOnlyManifestTest extends TestCase {
 		// Symbols that arrived with a later capability. An older copy of Plume AI (the "Pro against released free"
 		// job) does not list them, and Pro only uses them when that capability is offered.
 		$later = [
-			'start_background_run' => 'background.skills',
-			'BACKGROUND_SKILLS'    => 'background.skills',
+			'HOME_LINKS' => 'home.links',
 		];
 		$has   = static fn( string $symbol ): bool => ! isset( $later[ $symbol ] ) || in_array( $later[ $symbol ], $manifest['capabilities'], true );
 

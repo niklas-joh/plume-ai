@@ -29,12 +29,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Skills {
 
 	/**
-	 * The capabilities Plan my week needs: the skill contract and the drafting methods.
+	 * The capabilities Plan my week needs: background text and post scheduling.
 	 *
 	 * @since 2.5.0
 	 * @var string[]
 	 */
-	public const PLAN_MY_WEEK_CAPABILITIES = [ 'background.skills', 'background.drafting' ];
+	public const PLAN_MY_WEEK_CAPABILITIES = [ 'background.text', 'posts.schedule' ];
 
 	/**
 	 * Register every skill the installed Plume AI can run. Call once Plume AI has loaded and the compatibility check passed.

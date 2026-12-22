@@ -1,12 +1,12 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\RunErrors;
+use Plume\Pro\Runs\RunErrors;
 
 class RunErrorsTest extends TestCase {
 
@@ -158,6 +158,37 @@ class RunErrorsTest extends TestCase {
 			$text = implode( ' ', RunErrors::describe( $code ) );
 			$this->assertDoesNotMatchRegularExpression( '/charge|credit|refund|cost|paid/i', $text, $code );
 			$this->assertDoesNotMatchRegularExpression( '/\d/', $text, $code );
+		}
+	}
+
+	public function test_a_site_with_nowhere_to_send_background_work_is_told_why(): void {
+		$this->assertStringContainsString( 'an AI key of your own', RunErrors::describe( 'background_no_provider' )['message'] );
+		$this->assertStringContainsString( 'included service is not available', RunErrors::describe( 'background_service_unavailable' )['message'] );
+	}
+
+	/**
+	 * Every refusal the managed service can answer a background request with is worded, apart from those only a
+	 * bug in the plugin can cause.
+	 */
+	public function test_every_code_the_service_answers_with_has_its_own_sentence(): void {
+		$codes = [];
+		foreach ( (array) glob( dirname( __DIR__, 4 ) . '/plume-proxy/src/*.ts' ) as $file ) {
+			if ( ! str_ends_with( (string) $file, '.test.ts' ) ) {
+				preg_match_all( "/'(background_[a-z_]+)'/", (string) file_get_contents( (string) $file ), $found );
+				$codes = array_merge( $codes, $found[1] );
+			}
+		}
+		// The first three are names in the Worker's code, not refusals. The rest only a malformed request gets.
+		$codes = array_diff(
+			array_unique( $codes ),
+			[ 'background_counter_missing', 'background_job', 'background_batch' ],
+			[ 'background_run_required', 'background_feature_unsupported', 'background_bad_request' ]
+		);
+
+		$this->assertContains( 'background_jobs_limit', $codes, 'The scan found nothing, so it would pass for the wrong reason.' );
+		$general = RunErrors::describe( 'a_code_nobody_wrote_a_sentence_for' );
+		foreach ( $codes as $code ) {
+			$this->assertNotSame( $general, RunErrors::describe( $code ), "{$code} reads as the general sentence." );
 		}
 	}
 }

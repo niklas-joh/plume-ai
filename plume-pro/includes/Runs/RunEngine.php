@@ -2,14 +2,12 @@
 /**
  * Runs background runs one step at a time on Action Scheduler.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
-
-use Plume\Extension\Hooks;
+namespace Plume\Pro\Runs;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -23,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * background run is not a chat streaming turn (Rest\RunControl).
  *
  * Nothing in the engine can start by itself: the first agent that needs a schedule or an event
- * calls start() from it.
+ * calls start() from it. A skill registers with add_handler().
  *
  * @since 2.5.0
  */
@@ -80,6 +78,37 @@ final class RunEngine {
 	private const WAIT_LIMIT_SECONDS = 26 * 3600;
 
 	/**
+	 * Shortest wait in the first hour, in seconds. Most batch jobs finish within it, and each check is a request.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const WAIT_FIRST_FLOOR_SECONDS = 600;
+
+	/**
+	 * Most random seconds added to a wait at the first hour's floor, so sites do not check in step.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const WAIT_FIRST_JITTER_SECONDS = 300;
+
+	/**
+	 * Most runs reconcile() looks at in one go.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const RECONCILE_LIMIT = 100;
+
+	/**
+	 * The skills that may run, by slug.
+	 *
+	 * @var array<string,StepHandler>
+	 */
+	private static array $handlers = [];
+
+	/**
 	 * What can fire a run. Only `now` and `at` start from here; the others are recorded for the
 	 * agent that registers the schedule or listener.
 	 *
@@ -111,15 +140,36 @@ final class RunEngine {
 	}
 
 	/**
-	 * Whether any skill has registered a handler, so the engine can run something.
+	 * Let a skill run in the background.
 	 *
-	 * Runs the `plume_background_run_handlers` filter, so call it late (after plugins have loaded).
+	 * @since NEXT_VERSION
+	 * @param string      $slug    The skill's slug, as runs are stored.
+	 * @param StepHandler $handler Its code.
+	 * @return void
+	 */
+	public static function add_handler( string $slug, StepHandler $handler ): void {
+		self::$handlers[ $slug ] = $handler;
+	}
+
+	/**
+	 * Forget every handler. For tests only.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function reset_handlers(): void {
+		self::$handlers = [];
+	}
+
+	/**
+	 * Whether any skill has registered a handler, so the engine can run something.
 	 *
 	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function has_handlers(): bool {
-		return [] !== ( new self() )->handlers();
+		return [] !== self::$handlers;
 	}
 
 	/**
@@ -139,15 +189,15 @@ final class RunEngine {
 	 * @return int|\WP_Error The run id, or an error with the code unknown_skill, invalid_trigger, forbidden, queue_unavailable or run_not_saved.
 	 */
 	public function start( string $skill, int $user_id, int $budget, string $trigger_type = 'now', string $trigger_ref = '', int $delay = 0 ): int|\WP_Error {
-		$handler = $this->handlers()[ $skill ] ?? null;
+		$handler = self::$handlers[ $skill ] ?? null;
 		if ( null === $handler ) {
-			return new \WP_Error( 'unknown_skill', \__( 'No such skill is available to run.', 'plume' ) );
+			return new \WP_Error( 'unknown_skill', \__( 'No such skill is available to run.', 'plume-pro' ) );
 		}
 		if ( ! \in_array( $trigger_type, self::TRIGGERS, true ) ) {
-			return new \WP_Error( 'invalid_trigger', \__( 'That is not a way to start a run.', 'plume' ) );
+			return new \WP_Error( 'invalid_trigger', \__( 'That is not a way to start a run.', 'plume-pro' ) );
 		}
 		if ( ! \user_can( $user_id, $handler->capability() ) ) {
-			return new \WP_Error( 'forbidden', \__( 'This user may not run that skill.', 'plume' ) );
+			return new \WP_Error( 'forbidden', \__( 'This user may not run that skill.', 'plume-pro' ) );
 		}
 		if ( ! \function_exists( 'as_enqueue_async_action' ) ) {
 			return $this->queue_unavailable_error();
@@ -155,7 +205,7 @@ final class RunEngine {
 
 		$run_id = $this->store->create( $skill, $user_id, max( 0, $budget ), $trigger_type, $trigger_ref );
 		if ( 0 === $run_id ) {
-			return new \WP_Error( 'run_not_saved', \__( 'The run could not be saved.', 'plume' ) );
+			return new \WP_Error( 'run_not_saved', \__( 'The run could not be saved.', 'plume-pro' ) );
 		}
 		// From here on there is data to keep tidy, and a run can start from cron, where admin_init never fires.
 		RunRetention::maybe_schedule();
@@ -190,6 +240,8 @@ final class RunEngine {
 	/**
 	 * Run one step. Action Scheduler calls this; a second call for a run that is not queued does nothing.
 	 *
+	 * Whatever fails after the run is claimed, the run ends as failed: a run left `running` would wait for ever.
+	 *
 	 * @since 2.5.0
 	 * @param int $run_id Run id.
 	 * @return void
@@ -199,6 +251,37 @@ final class RunEngine {
 		if ( null === $run || RunStore::QUEUED !== $run['status'] || ! $this->store->claim( $run_id ) ) {
 			return;
 		}
+
+		$context = null;
+		try {
+			// Read again now the run is this step's: another worker may have saved a step since the first read.
+			$run = $this->store->get( $run_id ) ?? $run;
+			$this->take_step( $run, $context );
+		} catch ( \Throwable ) {
+			$fields = [
+				'status'      => RunStore::FAILED,
+				'error_code'  => 'step_exception',
+				'finished_at' => $this->store->now(),
+			];
+			if ( null !== $context ) {
+				// The step ran, so what it was charged stays counted.
+				$fields['spent'] = (int) $run['spent'] + $context->charged();
+				$fields['steps'] = (int) $run['steps'] + 1;
+			}
+			$this->store->update( $run_id, $fields, RunStore::RUNNING );
+		}
+	}
+
+	/**
+	 * Check that a claimed run may take its step, run it and save what it did.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $run     The claimed run.
+	 * @param RunContext|null     $context Set to the step's context once there is one, for the caller's clean-up.
+	 * @return void
+	 */
+	private function take_step( array $run, ?RunContext &$context ): void {
+		$run_id = (int) $run['id'];
 
 		/**
 		 * Switch background runs off for the whole site. A run that meets this is paused.
@@ -211,7 +294,7 @@ final class RunEngine {
 			return;
 		}
 
-		$handler = $this->handlers()[ $run['skill'] ] ?? null;
+		$handler = self::$handlers[ $run['skill'] ] ?? null;
 		if ( null === $handler ) {
 			$this->finish( $run_id, RunStore::RUNNING, RunStore::FAILED, 'unknown_skill' );
 			return;
@@ -238,14 +321,11 @@ final class RunEngine {
 		$context  = new RunContext( $run, $this->store );
 		$previous = \get_current_user_id();
 		\wp_set_current_user( $run['user_id'] );
-		// Every managed request in the step goes to the Worker's background lane, whatever the skill does.
-		BackgroundScope::enter( (int) $run['id'] );
 		try {
 			$result = $handler->step( $context );
 		} catch ( \Throwable ) {
 			$result = StepResult::fail( 'step_exception' );
 		} finally {
-			BackgroundScope::leave();
 			\wp_set_current_user( $previous );
 		}
 
@@ -348,9 +428,51 @@ final class RunEngine {
 		}
 
 		// Only while still running, so a run cancelled during the step stays cancelled and queues nothing.
-		if ( 1 === $this->store->update( (int) $run['id'], $fields, RunStore::RUNNING ) && RunStore::QUEUED === $status && 0 === $this->queue( (int) $run['id'], $delay ) ) {
+		if ( 1 !== $this->store->update( (int) $run['id'], $fields, RunStore::RUNNING ) ) {
+			// The database refused the row, for example a value too long for its column. End the run with the
+			// small columns alone. A cancelled run is not `running`, so it is left as it is.
+			$this->store->update(
+				(int) $run['id'],
+				[
+					'status'      => RunStore::FAILED,
+					'error_code'  => 'state_not_saved',
+					'steps'       => $steps,
+					'spent'       => $spent,
+					'finished_at' => $this->store->now(),
+				],
+				RunStore::RUNNING
+			);
+			return;
+		}
+		if ( RunStore::QUEUED === $status && 0 === $this->queue( (int) $run['id'], $delay ) ) {
 			// Left queued with nothing behind it, the run would wait for ever.
 			$this->finish( (int) $run['id'], RunStore::QUEUED, RunStore::FAILED, 'queue_unavailable' );
+		}
+	}
+
+	/**
+	 * Put right the runs that have no job behind them.
+	 *
+	 * A process killed outright, or a queue that was emptied, leaves a run nothing will ever touch again. A
+	 * `running` one is failed, because its step may have done part of its work. A `queued` one is queued again.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function reconcile(): void {
+		if ( ! RunPresenter::queue_available() || ! \function_exists( 'as_has_scheduled_action' ) ) {
+			return;
+		}
+		foreach ( $this->store->open_runs( self::RECONCILE_LIMIT ) as $run ) {
+			// Pending or in progress.
+			if ( \as_has_scheduled_action( self::STEP_HOOK, [ $run['id'] ], self::GROUP ) ) {
+				continue;
+			}
+			if ( RunStore::RUNNING === $run['status'] ) {
+				$this->finish( $run['id'], RunStore::RUNNING, RunStore::FAILED, 'step_died' );
+			} else {
+				$this->queue( $run['id'] );
+			}
 		}
 	}
 
@@ -358,10 +480,10 @@ final class RunEngine {
 	 * Seconds to wait before the next check for a batch job.
 	 *
 	 * The skill's request is kept between WAIT_MIN_SECONDS and WAIT_MAX_SECONDS, then raised to a floor that
-	 * grows with the wait: 3 minutes in the first hour, 15 minutes from one to six hours, an hour after that.
-	 * That is about 60 checks at most in the 26 hours a run may wait, most batches are done inside the first
-	 * hour, and the 26 hour limit is the one limit. A random extra of up to 10 per cent keeps sites from
-	 * checking in step. The delay never exceeds about an hour and six minutes.
+	 * grows with the wait: 10 minutes in the first hour, 15 minutes from one to six hours, an hour after that.
+	 * Most batches are done inside the first hour, and the 26 hour limit is the one limit. A random extra
+	 * keeps sites from checking in step: up to 5 minutes on the first floor, otherwise up to 10 per cent. The
+	 * delay never exceeds about an hour and six minutes.
 	 *
 	 * Public so it can be tested. It is not part of the Extension API.
 	 *
@@ -379,11 +501,11 @@ final class RunEngine {
 		} elseif ( $elapsed >= 3600 ) {
 			$floor = 900;
 		} else {
-			$floor = self::WAIT_MIN_SECONDS;
+			$floor = self::WAIT_FIRST_FLOOR_SECONDS;
 		}
 		$delay = max( $asked, $floor );
 
-		return $delay + random_int( 0, intdiv( $delay, 10 ) );
+		return $delay + random_int( 0, self::WAIT_FIRST_FLOOR_SECONDS === $delay ? self::WAIT_FIRST_JITTER_SECONDS : intdiv( $delay, 10 ) );
 	}
 
 	/**
@@ -397,7 +519,7 @@ final class RunEngine {
 	 */
 	private function end_code( StepResult $result, int $spent, int $budget ): string {
 		if ( StepResult::FAIL === $result->kind ) {
-			return substr( $result->text, 0, 40 );
+			return function_exists( 'mb_substr' ) ? mb_substr( $result->text, 0, 40 ) : substr( $result->text, 0, 40 );
 		}
 		if ( ! in_array( $result->kind, [ StepResult::NEXT, StepResult::WAIT ], true ) ) {
 			return '';
@@ -445,7 +567,7 @@ final class RunEngine {
 	 * @return \WP_Error
 	 */
 	private function queue_unavailable_error(): \WP_Error {
-		return new \WP_Error( 'queue_unavailable', \__( 'The job queue is not available.', 'plume' ) );
+		return new \WP_Error( 'queue_unavailable', \__( 'The job queue is not available.', 'plume-pro' ) );
 	}
 
 	/**
@@ -485,22 +607,4 @@ final class RunEngine {
 		);
 	}
 
-	/**
-	 * The skills that can run in the background, by slug.
-	 *
-	 * @since 2.5.0
-	 * @return array<string,StepHandler>
-	 */
-	private function handlers(): array {
-		/**
-		 * The handlers of the skills that may run in the background, keyed by skill slug.
-		 *
-		 * Part of the Extension API (capability 'background.skills'): the name is Hooks::BACKGROUND_SKILLS.
-		 *
-		 * @since 2.5.0
-		 * @param array<string,mixed> $handlers Slug to StepHandler. Anything else is ignored.
-		 */
-		$handlers = \apply_filters( Hooks::BACKGROUND_SKILLS, [] );
-		return array_filter( (array) $handlers, static fn( $handler ): bool => $handler instanceof StepHandler );
-	}
 }

@@ -7,13 +7,13 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
-use Plume\Runs\RunStore;
+use Plume\Pro\Runs\RunStore;
 use PHPUnit\Framework\TestCase;
 
 /**

@@ -1,28 +1,25 @@
 <?php
 /**
- * Guards the promise Plume Pro and other add-ons build background skills on.
+ * Unit tests for starting a run.
  *
  * @package Plume\Tests\Unit\Runs
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
-use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Extension\Api;
-use Plume\Extension\Hooks;
-use Plume\Runs\RunContext;
-use Plume\Runs\RunEngine;
-use Plume\Runs\RunStore;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\StepHandler;
+use Plume\Pro\Runs\StepResult;
 
 /**
- * The engine must keep asking the filter the manifest names, and keep accepting only a StepHandler.
+ * Only a skill the engine was given can be started, and only by someone who may run it.
  *
  * @since NEXT_VERSION
  */
@@ -32,9 +29,11 @@ class BackgroundSkillContractTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\when( '__' )->returnArg();
+		RunEngine::reset_handlers();
 	}
 
 	protected function tearDown(): void {
+		RunEngine::reset_handlers();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -56,71 +55,33 @@ class BackgroundSkillContractTest extends TestCase {
 		};
 	}
 
-	public function test_the_engine_asks_the_promised_filter_and_drops_anything_that_is_not_a_step_handler(): void {
-		Filters\expectApplied( Hooks::BACKGROUND_SKILLS )
-			->once()
-			->with( [] )
-			->andReturn( [ 'not_a_handler' => new \stdClass() ] );
+	public function test_an_unregistered_skill_cannot_be_started(): void {
 		Functions\expect( 'as_enqueue_async_action' )->never();
 
-		$result = Api::start_background_run( 'not_a_handler', 1, 0 );
+		$result = ( new RunEngine( $this->createMock( RunStore::class ) ) )->start( 'nobody', 1, 0 );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'unknown_skill', $result->get_error_code() );
-	}
-
-	public function test_has_handlers_is_true_only_for_a_registered_step_handler(): void {
-		$registered = [];
-		Functions\when( 'apply_filters' )->alias(
-			static function ( string $hook, $value ) use ( &$registered ) {
-				return Hooks::BACKGROUND_SKILLS === $hook ? $registered : $value;
-			}
-		);
-
 		$this->assertFalse( RunEngine::has_handlers() );
-
-		$registered = [ 'bad' => new \stdClass() ];
-		$this->assertFalse( RunEngine::has_handlers() );
-
-		$registered = [ 'pro_skill' => $this->skill() ];
-		$this->assertTrue( RunEngine::has_handlers() );
 	}
 
 	public function test_start_returns_a_run_id_for_a_registered_skill_and_authorised_user(): void {
-		$skill_slug = 'pro_skill';
-		$run_id     = 42;
-		$skill      = $this->skill();
-
-		Functions\when( 'apply_filters' )->alias(
-			static function ( string $hook, $value ) use ( $skill_slug, $skill ) {
-				return Hooks::BACKGROUND_SKILLS === $hook ? [ $skill_slug => $skill ] : $value;
-			}
-		);
+		RunEngine::add_handler( 'pro_skill', $this->skill() );
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\when( 'as_enqueue_async_action' )->justReturn( 99 );
-		// Starting a run also books daily housekeeping, which reads whether any run is stored: '0' is none.
-		Functions\when( 'get_option' )->justReturn( '0' );
 
 		$store = $this->createMock( RunStore::class );
-		$store->method( 'create' )->willReturn( $run_id );
+		$store->method( 'create' )->willReturn( 42 );
 
-		$result = ( new RunEngine( $store ) )->start( $skill_slug, 7, 0 );
-
-		$this->assertSame( $run_id, $result );
+		$this->assertTrue( RunEngine::has_handlers() );
+		$this->assertSame( 42, ( new RunEngine( $store ) )->start( 'pro_skill', 7, 0 ) );
 	}
 
 	public function test_start_returns_forbidden_when_user_lacks_the_skills_capability(): void {
-		$skill_slug = 'pro_skill';
-		$skill      = $this->skill();
-
-		Functions\when( 'apply_filters' )->alias(
-			static function ( string $hook, $value ) use ( $skill_slug, $skill ) {
-				return Hooks::BACKGROUND_SKILLS === $hook ? [ $skill_slug => $skill ] : $value;
-			}
-		);
+		RunEngine::add_handler( 'pro_skill', $this->skill() );
 		Functions\when( 'user_can' )->justReturn( false );
 
-		$result = Api::start_background_run( $skill_slug, 1, 0 );
+		$result = ( new RunEngine( $this->createMock( RunStore::class ) ) )->start( 'pro_skill', 1, 0 );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'forbidden', $result->get_error_code() );

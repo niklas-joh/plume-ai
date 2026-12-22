@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
@@ -16,11 +16,12 @@ use PHPUnit\Framework\TestCase;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
-use Plume\Runs\BackgroundDrafting;
-use Plume\Runs\BackgroundRoute;
-use Plume\Runs\BackgroundScope;
-use Plume\Runs\RunContext;
-use Plume\Runs\RunStore;
+use Plume\Pro\Runs\Drafting;
+use Plume\Background\BackgroundRoute;
+use Plume\Background\BackgroundScope;
+use Plume\Extension\BackgroundText;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\RunStore;
 
 /**
  * What a skill can and cannot do with a batch job: one job at a time, only its own, and never through a forged note.
@@ -34,9 +35,11 @@ class RunContextBatchTest extends TestCase {
 		Monkey\setUp();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\when( 'user_can' )->justReturn( true );
 	}
 
 	protected function tearDown(): void {
+		$this->use_route( null );
 		BackgroundScope::leave();
 		Monkey\tearDown();
 		Mockery::close();
@@ -94,11 +97,22 @@ class RunContextBatchTest extends TestCase {
 		$route->shouldReceive( 'batch_available' )->andReturn( $batch );
 		$route->shouldReceive( 'managed_claude' )->andReturn( $claude );
 
-		BackgroundScope::enter( 7 );
+		$this->use_route( $route );
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
 
-		return new RunContext( $run, Mockery::mock( RunStore::class ), null, new BackgroundDrafting( $route ) );
+		$store = Mockery::mock( RunStore::class );
+
+		return new RunContext( $run, $store, new Drafting( $store ) );
+	}
+
+	/**
+	 * Point the free plugin's background text at a scripted route, or back at its own.
+	 *
+	 * @param BackgroundRoute|null $route Route.
+	 */
+	private function use_route( ?BackgroundRoute $route ): void {
+		( new \ReflectionProperty( BackgroundText::class, 'route' ) )->setValue( null, $route );
 	}
 
 	/**
@@ -309,7 +323,7 @@ class RunContextBatchTest extends TestCase {
 		$claude = $this->claude();
 		$claude->shouldNotReceive( 'submit_job' );
 		$row           = $this->run_row();
-		$row['budget'] = BackgroundDrafting::BATCH_DRAFT_CREDITS - 1;
+		$row['budget'] = BackgroundText::BATCH_DRAFT_CREDITS - 1;
 
 		$this->assertSame( 'background_run_limit', $this->context( $row, $claude )->submit_draft( 'A title' )['error'] );
 	}

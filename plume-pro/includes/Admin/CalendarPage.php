@@ -2,91 +2,30 @@
 /**
  * Admin page rendering the post calendar.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Admin;
+namespace Plume\Pro\Admin;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Core\ModuleRegistry;
-use Plume\Modules\Generator\GeneratorModule;
-use Plume\Runs\Inbox;
-use Plume\Tiers\TierManager;
-use Plume\Tools\ScheduleDate;
+use Plume\Extension\ScheduledPosts;
+use Plume\Pro\Runs\Inbox;
 
 /**
  * Renders the Plume calendar admin page.
  *
  * Outputs a React mount point and enqueues the calendar bundle. The screen reads
- * posts through the core `wp/v2/posts` route and remembers one dismissal in user
- * meta, written through core's `wp/v2/users/me` route, so it has no REST routes or
- * settings of its own.
+ * posts through the core `wp/v2/posts` route, so it has no REST routes or settings
+ * of its own.
  *
  * @since 2.5.0
  */
 class CalendarPage {
-
-	/**
-	 * User meta key that records the Pro box having been dismissed.
-	 *
-	 * Starts with `plume_`, so uninstall.php already removes it.
-	 *
-	 * @since 2.5.0
-	 */
-	public const META_PRO_BOX_DISMISSED = 'plume_calendar_pro_box_dismissed';
-
-	/**
-	 * Register WordPress hooks.
-	 *
-	 * @since 2.5.0
-	 * @return void
-	 */
-	public static function register(): void {
-		\add_action( 'init', [ self::class, 'register_meta' ] );
-	}
-
-	/**
-	 * Register the Pro box dismissal as user meta that core's REST users route accepts.
-	 *
-	 * @since 2.5.0
-	 * @return void
-	 */
-	public static function register_meta(): void {
-		\register_meta(
-			'user',
-			self::META_PRO_BOX_DISMISSED,
-			[
-				'type'              => 'boolean',
-				'single'            => true,
-				'default'           => false,
-				'show_in_rest'      => true,
-				'sanitize_callback' => 'rest_sanitize_boolean',
-				'auth_callback'     => [ self::class, 'can_write_dismissal' ],
-			]
-		);
-	}
-
-	/**
-	 * Whether the current user may write the dismissal for a user.
-	 *
-	 * Core's users route has already checked `edit_user` for the request. This
-	 * repeats the check so the meta cannot be written by any other path for a
-	 * user the current user may not edit.
-	 *
-	 * @since 2.5.0
-	 * @param bool   $allowed   Whether the meta is already allowed (unused).
-	 * @param string $meta_key  Meta key (unused).
-	 * @param int    $object_id User the meta belongs to.
-	 * @return bool
-	 */
-	public static function can_write_dismissal( $allowed, $meta_key, $object_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- Fixed signature of the auth_callback filter.
-		return \current_user_can( 'edit_user', (int) $object_id );
-	}
 
 	/**
 	 * Output the page markup and enqueue all required assets.
@@ -97,7 +36,7 @@ class CalendarPage {
 	public static function render(): void {
 		// The menu already gates the screen; this covers a direct page request.
 		if ( ! \current_user_can( 'edit_posts' ) ) {
-			\wp_die( \esc_html__( 'You do not have permission to view the calendar.', 'plume' ), 403 );
+			\wp_die( \esc_html__( 'You do not have permission to view the calendar.', 'plume-pro' ), 403 );
 		}
 
 		self::enqueue_assets();
@@ -111,29 +50,29 @@ class CalendarPage {
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/calendar/index.asset.php';
+		$asset_file = PLUME_PRO_DIR . 'assets/build/calendar/index.asset.php';
 		$asset      = file_exists( $asset_file )
 			? require $asset_file
 			: [
 				'dependencies' => [],
-				'version'      => PLUME_VERSION,
+				'version'      => PLUME_PRO_VERSION,
 			];
 
 		\wp_enqueue_script(
 			'plume-calendar',
-			PLUME_URL . 'assets/calendar/index.js',
+			plugins_url( 'assets/build/calendar/index.js', PLUME_PRO_FILE ),
 			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n', 'wp-date' ] ),
 			$asset['version'],
 			true
 		);
 
-		\wp_set_script_translations( 'plume-calendar', 'plume', PLUME_DIR . 'languages' );
+		\wp_set_script_translations( 'plume-calendar', 'plume-pro', PLUME_PRO_DIR . 'languages' );
 		\wp_localize_script( 'plume-calendar', 'plumeData', self::data() );
 
 		// wp-components: the screen renders core Buttons and Notices.
 		\wp_enqueue_style(
 			'plume-calendar',
-			PLUME_URL . 'assets/calendar/index.css',
+			plugins_url( 'assets/build/calendar/index.css', PLUME_PRO_FILE ),
 			[ 'wp-components' ],
 			$asset['version']
 		);
@@ -150,16 +89,13 @@ class CalendarPage {
 	 * - `userId` and `canEditOthers`, so the screen lists only the user's own posts when
 	 *   they may not edit other people's.
 	 * - `writeUrl`, the Generator screen, or '' unless the user may edit posts, the
-	 *   generator module is on and the user may schedule (the Generator's own test).
+	 *   generator module is on and the user may schedule (ScheduledPosts::write_url()).
 	 *   Without it the screen offers no "Write a post" links.
 	 * - `canMove`, whether the user may move posts: the same "may publish posts" test as
 	 *   `writeUrl`. Without it the screen offers no drag and no "Change date" popover. Core
 	 *   still checks `edit_post` and `publish_posts` on every write.
-	 * - `minLeadMinutes`, how far ahead a scheduled time must be (the Generator's own rule,
-	 *   ScheduleDate::MIN_LEAD_SECONDS), so the screen applies one number, not a copy.
-	 * - `proBox`, `{ upgradeUrl }` only for an administrator on the free plan who has not
-	 *   dismissed it, else null. Administrators only because the Upgrade screen needs
-	 *   `manage_options`; the plan test is the one that lists the Upgrade menu entry.
+	 * - `minLeadMinutes`, how far ahead a scheduled time must be
+	 *   (ScheduledPosts::LEAD_SECONDS), so the screen applies one number, not a copy.
 	 *
 	 * - `proposals`, `{ activityUrl }` when the screen should show what background runs propose to schedule, else
 	 *   null. It is set only while the review inbox is on and in use (a skill can run in the background, or a run
@@ -170,23 +106,23 @@ class CalendarPage {
 	 * (shared with the Generator) reads them there.
 	 *
 	 * @since 2.5.0
-	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proBox: array{upgradeUrl: string}|null, proposals: array{activityUrl: string}|null}}
+	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proposals: array{activityUrl: string}|null}}
 	 */
 	public static function data(): array {
 		$user_id = \get_current_user_id();
+		$allowed = \current_user_can( 'edit_posts' ) && ScheduledPosts::allowed( $user_id );
 
 		return [
 			'nonce'       => \wp_create_nonce( 'wp_rest' ),
 			'adminUrl'    => \esc_url_raw( \admin_url() ),
-			'websiteUrl'  => PLUME_WEBSITE_URL,
-			'settingsUrl' => AdminMenu::settings_url(),
+			'websiteUrl'  => 'https://wpaimind.com',
+			'settingsUrl' => \current_user_can( 'manage_options' ) ? \esc_url_raw( \admin_url( 'admin.php?page=plume-settings' ) ) : '',
 			'calendar'    => [
 				'userId'         => $user_id,
 				'canEditOthers'  => \current_user_can( 'edit_others_posts' ),
-				'writeUrl'       => self::write_url(),
-				'canMove'        => GeneratorModule::can_schedule(),
-				'minLeadMinutes' => intdiv( ScheduleDate::MIN_LEAD_SECONDS, 60 ),
-				'proBox'         => self::pro_box( $user_id ),
+				'writeUrl'       => $allowed ? ScheduledPosts::write_url() : '',
+				'canMove'        => ScheduledPosts::allowed( $user_id ),
+				'minLeadMinutes' => intdiv( ScheduledPosts::LEAD_SECONDS, 60 ),
 				'proposals'      => self::proposals(),
 			],
 		];
@@ -199,47 +135,10 @@ class CalendarPage {
 	 * @return array{activityUrl: string}|null
 	 */
 	private static function proposals(): ?array {
-		if ( ! \current_user_can( 'edit_posts' ) || ! GeneratorModule::can_schedule() || ! Inbox::listed() ) {
+		if ( ! \current_user_can( 'edit_posts' ) || ! ScheduledPosts::allowed( \get_current_user_id() ) || ! Inbox::listed() ) {
 			return null;
 		}
 
 		return [ 'activityUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-activity' ) ) ];
-	}
-
-	/**
-	 * The Generator URL for "Write a post", or '' when it must not be offered.
-	 *
-	 * @since 2.5.0
-	 * @return string
-	 */
-	private static function write_url(): string {
-		$allowed = \current_user_can( 'edit_posts' )
-			&& ( new ModuleRegistry() )->is_enabled( 'generator' )
-			&& GeneratorModule::can_schedule();
-
-		return $allowed ? \esc_url_raw( \admin_url( 'admin.php?page=plume-generator' ) ) : '';
-	}
-
-	/**
-	 * Data for the Pro box, or null when the current user must not see it.
-	 *
-	 * "Free" is the site tier slug `free`; `pro_managed` and `pro_byok` are paid. An
-	 * unknown or unverified paid tier already resolves to `free` in
-	 * TierManager::get_user_tier().
-	 *
-	 * @since 2.5.0
-	 * @param int $user_id Current user.
-	 * @return array{upgradeUrl: string}|null
-	 */
-	private static function pro_box( int $user_id ): ?array {
-		if (
-			! \current_user_can( 'manage_options' )
-			|| 'free' !== TierManager::get_user_tier()
-			|| \get_user_meta( $user_id, self::META_PRO_BOX_DISMISSED, true )
-		) {
-			return null;
-		}
-
-		return [ 'upgradeUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-usage#plume-plan' ) ) ];
 	}
 }

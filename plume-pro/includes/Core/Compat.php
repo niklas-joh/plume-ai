@@ -116,6 +116,16 @@ final class Compat {
 	}
 
 	/**
+	 * Notice shown when Plume AI lacks what the Calendar and Plan my week need. Licence features carry on.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function render_engine_notice(): void {
+		self::render( __( 'Update Plume AI to use the Calendar and Plan my week in this version of Plume Pro. Plan my week is paused until then.', 'plume-pro' ) );
+	}
+
+	/**
 	 * Print an error notice for administrators.
 	 *
 	 * @param string $message Plain-text message.

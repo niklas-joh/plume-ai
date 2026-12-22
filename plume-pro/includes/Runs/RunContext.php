@@ -2,19 +2,15 @@
 /**
  * What one step of a background run may do.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
-use Plume\Proxy\ProxyClient;
-use Plume\Tools\ScheduleDate;
-use Plume\Tools\ToolExecutor;
-use Plume\Tools\ToolGate;
-use Plume\Tools\ToolPermissions;
-use Plume\Tools\ToolRegistry;
+use Plume\Extension\BackgroundText;
+use Plume\Extension\ScheduledPosts;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -23,23 +19,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * A step's only way to read or change the site, so the safety rules live in one place.
  *
- * Every call goes through the same ToolGate as the chat, as the run's user, so a tool the
- * site owner switched off, a capability the user has lost and invalid arguments are refused
- * on every call. Beyond that:
- *
- *  - A read runs, and taints the run unless the tool says its result is not outside text.
- *  - A write never runs. It is saved as a proposal for a person to decide. Anything the tool
- *    does not say is a read counts as a write, and anything it does not say is trusted
- *    counts as outside text, so a tool that forgot its labels is held back, not let through.
- *  - A tainted run, one that has read text written by others, can only ever propose. Today
- *    no run acts at all; the rule is recorded now so acting cannot be added without it.
- *
- * Extension API contract class. `state()`, `charge()`, `remaining()`, `taint()` and `call()` (capability
- * 'background.skills'), `free_days()`, `ideas()` and `draft()` (capability 'background.drafting', frozen:
- * a later method gets a capability of its own) and `submit_ideas()`, `collect_ideas()`, `submit_draft()` and
- * `collect_draft()` (capability 'background.batch') are listed in `includes/Extension/manifest.json` and may
- * not change within an API major. Everything else, including the constructor, `run_id()`, `user_id()`,
- * `steps()`, `is_tainted()`, `charged()` and `engine_state()`, belongs to the engine and is not promised.
+ * A step changes nothing on the site. It can ask for text, and it can propose a new post with a date,
+ * which waits for a person to decide. Plume AI checks a proposal as the run's user before it is stored.
+ * A run that has read text written by others is marked (taint()), and what it proposes must be read one
+ * by one.
  *
  * @since 2.5.0
  */
@@ -49,8 +32,8 @@ final class RunContext {
 	 * Where the engine keeps its own notes in a run's state: the job a run waits for and how long it has waited.
 	 *
 	 * A skill never sees it (state() leaves it out) and RunEngine writes it back after every step, so a skill
-	 * cannot forge it through the skill contract. An add-on runs in process and is trusted code, as everywhere
-	 * else in the Extension API.
+	 * cannot forge it through a step. An add-on runs in process and is trusted code, as everywhere
+	 * else in WordPress.
 	 *
 	 * @since NEXT_VERSION
 	 * @var string
@@ -81,38 +64,22 @@ final class RunContext {
 	private bool $tainted;
 
 	/**
-	 * Tools, built when first used.
-	 *
-	 * @var ToolRegistry|null
-	 */
-	private ?ToolRegistry $registry;
-
-	/**
-	 * Executor for read calls, built when first used.
-	 *
-	 * @var ToolExecutor|null
-	 */
-	private ?ToolExecutor $executor = null;
-
-	/**
 	 * Drafting helpers, built when first used.
 	 *
-	 * @var BackgroundDrafting|null
+	 * @var Drafting|null
 	 */
-	private ?BackgroundDrafting $drafting = null;
+	private ?Drafting $drafting = null;
 
 	/**
 	 * Build the context for one step.
 	 *
 	 * @since 2.5.0
-	 * @param array<string,mixed>     $run      The run row, as RunStore::get() returns it.
-	 * @param RunStore                $store    Where the run and its proposals are kept.
-	 * @param ToolRegistry|null       $registry Tools. Built when omitted.
-	 * @param BackgroundDrafting|null $drafting Drafting helpers. Built when omitted.
+	 * @param array<string,mixed> $run      The run row, as RunStore::get() returns it.
+	 * @param RunStore            $store    Where the run and its proposals are kept.
+	 * @param Drafting|null       $drafting Drafting helpers. Built when omitted.
 	 */
-	public function __construct( private array $run, private RunStore $store, ?ToolRegistry $registry = null, ?BackgroundDrafting $drafting = null ) {
+	public function __construct( private array $run, private RunStore $store, ?Drafting $drafting = null ) {
 		$this->tainted  = (bool) ( $run['tainted'] ?? false );
-		$this->registry = $registry;
 		$this->drafting = $drafting;
 		$this->engine   = self::read_engine_state( (array) ( $run['state'] ?? [] ) );
 	}
@@ -131,7 +98,7 @@ final class RunContext {
 	public static function read_engine_state( array $state ): array {
 		$stored = is_array( $state[ self::ENGINE_KEY ] ?? null ) ? $state[ self::ENGINE_KEY ] : [];
 		$notes  = [];
-		if ( ProxyClient::is_job_id( $stored['job'] ?? null ) ) {
+		if ( BackgroundText::is_job( $stored['job'] ?? null ) ) {
 			$notes['job'] = (string) $stored['job'];
 		}
 		if ( is_array( $stored['wait'] ?? null ) && (int) ( $stored['wait']['since'] ?? 0 ) > 0 ) {
@@ -270,7 +237,7 @@ final class RunContext {
 	/**
 	 * Free civil days in the next week, starting two days ahead.
 	 *
-	 * Capability 'background.drafting'. A day is taken when a post is on the calendar for it or a dated
+	 * A day is taken when a post is on the calendar for it or a dated
 	 * proposal is waiting for a decision.
 	 *
 	 * @since 2.5.0
@@ -278,13 +245,13 @@ final class RunContext {
 	 * @return string[] Civil dates (`Y-m-d`), earliest first.
 	 */
 	public function free_days( int $max ): array {
-		return ( $this->drafting ??= new BackgroundDrafting() )->free_days( $this->user_id(), $max );
+		return ( $this->drafting ??= new Drafting( $this->store ) )->free_days( $this->user_id(), $max );
 	}
 
 	/**
 	 * One post idea for each day given, in one call to the text provider.
 	 *
-	 * Capability 'background.drafting'. Plume chooses the route (the managed service, an own key, Ollama or a
+	 * Plume chooses the route (the managed service, an own key, Ollama or a
 	 * provider connected in WordPress), gathers the site's recent titles, categories and voice, and reports any
 	 * credits it spent to the run. A failure the provider reports comes back as an `error`; call it only from a
 	 * step of the run it belongs to, otherwise it is refused.
@@ -297,13 +264,13 @@ final class RunContext {
 		if ( ! empty( $this->engine['uncertain'] ) ) {
 			return $this->refuse( 'background_job_pending' );
 		}
-		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
+		return $this->shape( ( $this->drafting ??= new Drafting( $this->store ) )->ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
 	}
 
 	/**
 	 * Write one post in the site's voice.
 	 *
-	 * Capability 'background.drafting'. Plume chooses the route and reports any credits it spent to the run.
+	 * Plume chooses the route and reports any credits it spent to the run.
 	 * On the managed service the call is refused, and nothing is sent, when fewer credits than a post costs are
 	 * left in the run. A failure the provider reports comes back as an `error`; call it only from a step of the
 	 * run it belongs to, otherwise it is refused.
@@ -318,13 +285,13 @@ final class RunContext {
 		if ( ! empty( $this->engine['uncertain'] ) ) {
 			return $this->refuse( 'background_job_pending' );
 		}
-		return $this->shape( ( $this->drafting ??= new BackgroundDrafting() )->draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
+		return $this->shape( ( $this->drafting ??= new Drafting( $this->store ) )->draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
 	}
 
 	/**
 	 * Send a request for post ideas as a batch job, and get back only its id.
 	 *
-	 * Capability 'background.batch'. Use it on the managed service, which charges half the credits for a job. Plume
+	 * Use it on the managed service, which charges half the credits for a job. Plume
 	 * decides whether it is used: on any other route, or when the service has batch switched off, nothing is sent
 	 * and `use_sync` is true, so call `ideas()` now as before. The same holds for `background_unbilled_limit`.
 	 * Anything else in `error` is a failure as `ideas()` would report it. In particular, never fall back to
@@ -342,13 +309,13 @@ final class RunContext {
 	 *         asking for it, or an error code with a sentence for the person. `use_sync` is true when nothing was submitted and nothing was spent.
 	 */
 	public function submit_ideas( array $days ): array {
-		return $this->submit( fn(): array => ( $this->drafting ??= new BackgroundDrafting() )->submit_ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
+		return $this->submit( fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->submit_ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
 	}
 
 	/**
 	 * Collect the post ideas of a job from `submit_ideas()`.
 	 *
-	 * Capability 'background.batch'. Only a job id this run submitted is accepted: any other is refused with
+	 * Only a job id this run submitted is accepted: any other is refused with
 	 * `background_job_not_found` and nothing is sent. Give the same `$days` the job was submitted with, because the
 	 * reply is checked against them, and the site's categories are read fresh. While the job is not finished
 	 * `pending` is true: end the step with `StepResult::wait()` and the same state. Any other answer settles the
@@ -361,13 +328,13 @@ final class RunContext {
 	 * @return array{pending?: bool, retry_after?: int, ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string}
 	 */
 	public function collect_ideas( string $job, array $days ): array {
-		return $this->collect( $job, fn(): array => ( $this->drafting ??= new BackgroundDrafting() )->collect_ideas( $this->user_id(), $this->run_id(), $job, $days ) );
+		return $this->collect( $job, fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->collect_ideas( $this->user_id(), $this->run_id(), $job, $days ) );
 	}
 
 	/**
 	 * Send one post to be written as a batch job, and get back only its id.
 	 *
-	 * Capability 'background.batch'. The rules of `submit_ideas()` apply: `use_sync` true means call `draft()` now,
+	 * The rules of `submit_ideas()` apply: `use_sync` true means call `draft()` now,
 	 * one job at a time, and never fall back after a timeout. A batch post costs half of what `draft()` does, so
 	 * the call is refused, with nothing sent, when fewer than that are left in the run.
 	 *
@@ -377,13 +344,13 @@ final class RunContext {
 	 * @return array{job?: string, retry_after?: int, error?: string, message?: string, use_sync?: bool} The job id and the seconds to wait, or an error code with a sentence for the person.
 	 */
 	public function submit_draft( string $title, string $angle = '' ): array {
-		return $this->submit( fn(): array => ( $this->drafting ??= new BackgroundDrafting() )->submit_draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
+		return $this->submit( fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->submit_draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
 	}
 
 	/**
 	 * Collect the post of a job from `submit_draft()`.
 	 *
-	 * Capability 'background.batch'. The rules of `collect_ideas()` apply. The post is model output, exactly like
+	 * The rules of `collect_ideas()` apply. The post is model output, exactly like
 	 * that of `draft()`, and follows the same rules.
 	 *
 	 * @since NEXT_VERSION
@@ -391,14 +358,14 @@ final class RunContext {
 	 * @return array{pending?: bool, retry_after?: int, content?: string, error?: string, message?: string}
 	 */
 	public function collect_draft( string $job ): array {
-		return $this->collect( $job, fn(): array => ( $this->drafting ??= new BackgroundDrafting() )->collect_draft( $this->user_id(), $this->run_id(), $job ) );
+		return $this->collect( $job, fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->collect_draft( $this->user_id(), $this->run_id(), $job ) );
 	}
 
 	/**
 	 * Run a submit, after the rules every submit follows, and note the job.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \Closure $send Sends the request. Returns what BackgroundDrafting returned.
+	 * @param \Closure $send Sends the request. Returns what Drafting returned.
 	 * @return array<string,mixed>
 	 */
 	private function submit( \Closure $send ): array {
@@ -412,7 +379,7 @@ final class RunContext {
 		}
 
 		$result = $send();
-		if ( ProxyClient::is_job_id( $result['job'] ?? null ) ) {
+		if ( BackgroundText::is_job( $result['job'] ?? null ) ) {
 			$this->engine['job'] = (string) $result['job'];
 		}
 		if ( ! empty( $result['uncertain'] ) ) {
@@ -427,11 +394,11 @@ final class RunContext {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string   $job   The job id the skill gave.
-	 * @param \Closure $fetch Asks for the result. Returns what BackgroundDrafting returned.
+	 * @param \Closure $fetch Asks for the result. Returns what Drafting returned.
 	 * @return array<string,mixed>
 	 */
 	private function collect( string $job, \Closure $fetch ): array {
-		if ( ! ProxyClient::is_job_id( $job ) || ( $this->engine['job'] ?? null ) !== $job ) {
+		if ( ! BackgroundText::is_job( $job ) || ( $this->engine['job'] ?? null ) !== $job ) {
 			return $this->refuse( 'background_job_not_found' );
 		}
 
@@ -466,7 +433,7 @@ final class RunContext {
 	 * Credits are counted against the run only when they came from Plume's allowance, as `charge()` is for.
 	 *
 	 * @since 2.5.0
-	 * @param array<string,mixed> $result What BackgroundDrafting returned.
+	 * @param array<string,mixed> $result What Drafting returned.
 	 * @return array<string,mixed>
 	 */
 	private function shape( array $result ): array {
@@ -489,89 +456,35 @@ final class RunContext {
 	}
 
 	/**
-	 * Call a tool as the run's user.
+	 * Propose a new post for a day, for a person to approve.
 	 *
-	 * @since 2.5.0
-	 * @param string              $tool    Tool name, for example `get_post_content`.
-	 * @param array<string,mixed> $args    Arguments.
-	 * @param string              $summary For a write: one plain sentence saying what would change. The tool's label is used when empty.
-	 * @param array<string,mixed> $facts   For a write: facts the step collected itself. `base_hash` is the version of the post
-	 *                                     (ToolExecutor::post_version()) when the step read it, so an edit is refused if the post changed since.
-	 *                                     Without it the version at this moment is used and the proposal is marked unverified.
-	 *                                     For `plan_post`, `scheduled_for` is the local date and time (`2026-12-24T09:30`, the site's zone) the
-	 *                                     post is proposed for: it then appears on the calendar on that day and is scheduled, not published, when
-	 *                                     approved. It is refused when it is too close, further ahead than a proposal lives (it would expire first),
-	 *                                     or when this person could not schedule it. The model's own arguments can never carry a date.
-	 * @return array<string,mixed> A read gives the tool's result. A write gives `proposed` and `proposal_id`. A refusal gives `error`, which a model can read.
+	 * Nothing is scheduled until someone approves it. Plume AI checks, as the run's user, that they may
+	 * schedule that kind of post, that publishing is on and that the date can be used.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $post          `title`, `content`, and optionally `post_type`, `meta_fields`, `analysis` and `outline`.
+	 * @param string              $summary       One plain sentence saying what would change.
+	 * @param string              $scheduled_for Local date and time in the site's zone, such as `2026-12-24T09:30`.
+	 * @return array{proposed?: bool, proposal_id?: int, error?: string} The proposal, or a sentence saying why not.
 	 */
-	public function call( string $tool, array $args, string $summary = '', array $facts = [] ): array {
-		$this->registry ??= new ToolRegistry();
-		$ability          = $this->registry->ability( $tool );
-		$meta             = null === $ability ? [] : $ability->get_meta_item( 'plume' );
-		$meta             = is_array( $meta ) ? $meta : [];
-
-		if ( false === ( $meta['writes'] ?? null ) ) {
-			$this->executor ??= new ToolExecutor( $this->registry );
-			$result           = $this->executor->execute( $tool, $args, $this->user_id() );
-			if ( ! isset( $result['error'] ) && false !== ( $meta['untrusted_input'] ?? null ) ) {
-				$this->taint();
-			}
-			return $result;
+	public function propose_post( array $post, string $summary, string $scheduled_for ): array {
+		$checked = ScheduledPosts::check( $post, $scheduled_for, $this->user_id() );
+		if ( isset( $checked['code'] ) ) {
+			return [ 'error' => $checked['message'] ];
+		}
+		$date = ScheduledPosts::date( $checked['date'] );
+		if ( (int) ( $date['timestamp'] ?? 0 ) > time() + RunRetention::proposal_expiry_seconds() ) {
+			return [ 'error' => \__( 'That date is further ahead than a proposal is kept for waiting. Choose an earlier date.', 'plume-pro' ) ];
 		}
 
-		$checked = ( new ToolGate( $this->registry ) )->check( $tool, $args, $this->user_id() );
-		if ( isset( $checked['error'] ) ) {
-			return [ 'error' => $checked['error'] ];
-		}
-
-		if ( array_key_exists( 'scheduled_for', $facts ) ) {
-			$refusal = $this->refuse_date( $tool, $checked['args'], $facts['scheduled_for'] );
-			if ( null !== $refusal ) {
-				return [ 'error' => $refusal ];
-			}
-		}
-
-		$summary = '' !== $summary ? $summary : ( null === $ability ? $tool : $ability->get_label() );
-		$id      = $this->store->add_proposal( $this->run_id(), $tool, $checked['args'], $summary, ProposalApplier::context_for( $tool, $checked['args'], $facts ) );
+		$id = $this->store->add_proposal( $this->run_id(), 'plan_post', $checked['post'], $summary, [ 'scheduled_for' => $checked['date'] ] );
 		if ( 0 === $id ) {
-			return [ 'error' => \__( 'The change could not be saved for review. It may be too long.', 'plume' ) ];
+			return [ 'error' => \__( 'The change could not be saved for review. It may be too long.', 'plume-pro' ) ];
 		}
 
 		return [
 			'proposed'    => true,
 			'proposal_id' => $id,
 		];
-	}
-
-	/**
-	 * Why a date a step wants to give a new post cannot be saved, or null when it can.
-	 *
-	 * @since 2.5.0
-	 * @param string              $tool  Tool name.
-	 * @param array<string,mixed> $args  Arguments the gate has cleaned.
-	 * @param mixed               $raw   The `scheduled_for` the step gave.
-	 * @return string|null A sentence a model can read.
-	 */
-	private function refuse_date( string $tool, array $args, mixed $raw ): ?string {
-		if ( 'plan_post' !== $tool ) {
-			return \__( 'Only a new post can be given a date.', 'plume' );
-		}
-
-		$date = ScheduleDate::parse( $raw );
-		if ( isset( $date['error'] ) ) {
-			return $date['error'];
-		}
-		if ( $date['timestamp'] > time() + RunRetention::proposal_expiry_seconds() ) {
-			return \__( 'That date is further ahead than a proposal is kept for waiting. Choose an earlier date.', 'plume' );
-		}
-		if ( ToolPermissions::publishing_is_off( 'future' ) ) {
-			return \__( 'Scheduling posts is switched off in the Plume settings.', 'plume' );
-		}
-
-		if ( ! ProposalApplier::may_publish( $args, $this->user_id() ) ) {
-			return \__( 'This person may not schedule that kind of post.', 'plume' );
-		}
-
-		return null;
 	}
 }

@@ -1,12 +1,12 @@
 <?php
 declare( strict_types=1 );
 
-namespace Plume\Tests\Unit\Runs;
+namespace Plume\Pro\Tests\Unit\Runs;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Runs\RunPresenter;
+use Plume\Pro\Runs\RunPresenter;
 
 class RunPresenterTest extends TestCase {
 

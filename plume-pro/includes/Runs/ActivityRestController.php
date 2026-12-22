@@ -2,14 +2,13 @@
 /**
  * REST routes of the Activity tabs Upcoming, Running now and History.
  *
- * @package Plume
+ * @package Plume\Pro
  */
 
 declare( strict_types=1 );
 
-namespace Plume\Runs;
+namespace Plume\Pro\Runs;
 
-use Plume\Core\RestApi;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -60,7 +59,7 @@ final class ActivityRestController {
 	 */
 	public static function register_routes(): void {
 		\register_rest_route(
-			RestApi::API_NAMESPACE,
+			InboxRestController::API_NAMESPACE,
 			'/activity/runs',
 			[
 				'methods'             => WP_REST_Server::READABLE,
@@ -88,7 +87,7 @@ final class ActivityRestController {
 		);
 
 		\register_rest_route(
-			RestApi::API_NAMESPACE,
+			InboxRestController::API_NAMESPACE,
 			'/activity/runs/(?P<id>\d+)/stop',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -186,12 +185,12 @@ final class ActivityRestController {
 		$id  = (int) $request->get_param( 'id' );
 		$run = ( new RunStore() )->get( $id );
 		if ( null === $run || ! Inbox::can_see_run( $run, \get_current_user_id() ) ) {
-			return new WP_Error( 'plume_run_not_found', \__( 'That run does not exist.', 'plume' ), [ 'status' => 404 ] );
+			return new WP_Error( 'plume_run_not_found', \__( 'That run does not exist.', 'plume-pro' ), [ 'status' => 404 ] );
 		}
 
 		// Checked first because cancel() would also end a paused run, and a paused run is over for good.
 		if ( \in_array( $run['status'], RunStore::RUN_ENDED, true ) || ! ( new RunEngine() )->cancel( $id ) ) {
-			return new WP_Error( 'plume_run_ended', \__( 'This run has already finished.', 'plume' ), [ 'status' => 409 ] );
+			return new WP_Error( 'plume_run_ended', \__( 'This run has already finished.', 'plume-pro' ), [ 'status' => 409 ] );
 		}
 
 		return new WP_REST_Response(

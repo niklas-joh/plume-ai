@@ -19,10 +19,12 @@ jobs:
     name: Release summary review
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: read
       pull-requests: read
     outputs:
       held: ${{ steps.check.outputs.held }}
+      releasable: ${{ steps.releasable.outputs.releasable }}
     steps:
       - id: check
         env:
@@ -37,9 +39,26 @@ jobs:
             echo "held=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # Only decides whether the live tests are worth paying for. semantic-release
+      # still decides what is released. Any doubt, including a failed call, means yes.
+      - id: releasable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          releasable=true
+          if tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name) \
+            && commits=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${tag}...${GITHUB_SHA}?per_page=100" \
+              --jq 'if .total_commits > 100 then "too many" else .commits[].commit.message end') \
+            && ! grep -qE '^(feat|fix|perf|revert)(\([^)]*\))?!?:|^[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE|^Revert |^too many$' <<< "$commits"; then
+            releasable=false
+            echo "Nothing to release since ${tag}, so the live tests are not run."
+          fi
+          echo "releasable=${releasable}" >> "$GITHUB_OUTPUT"
+
   # The full live test set runs once before every release, because pull requests
   # only run a small part of it. A failure stops the release: fix the cause and
-  # run the workflow again. While the release is held, nothing is run or spent.
+  # run the workflow again. While the release is held, or there is nothing to
+  # release, nothing is run or spent.
   # The job itself is never skipped, so that the jobs after the release still run.
   live-tests:
     name: Live tests before release
@@ -50,12 +69,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.hold.outputs.held != 'true'
+        if: needs.hold.outputs.held != 'true' && needs.hold.outputs.releasable != 'false'
         with:
           persist-credentials: false
 
       - name: Run the live tests
-        if: needs.hold.outputs.held != 'true'
+        if: needs.hold.outputs.held != 'true' && needs.hold.outputs.releasable != 'false'
         uses: ./.github/actions/live-tests
         with:
           set: full

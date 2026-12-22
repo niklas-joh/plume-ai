@@ -86,6 +86,27 @@ make_zip() {
   done
 }
 
+@test "passes the one expression uninstall.php needs to keep Plume Pro's rows" {
+  printf "<?php\n\$wpdb->esc_like( 'plume_pro_' ) . '%%';\n" > "$WORK/plume/uninstall.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 0 ]
+}
+
+@test "fails on any other use of the Pro prefix in uninstall.php" {
+  printf "<?php\n\$wpdb->esc_like( 'plume_pro_' );\ndelete_option( 'plume_pro_x' );\n" > "$WORK/plume/uninstall.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
+@test "fails on that expression in any other file" {
+  printf "<?php\n\$wpdb->esc_like( 'plume_pro_' );\n" > "$WORK/plume/includes/uninstall.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
 @test "fails when the compiled admin bundle is missing (npm run build was skipped)" {
   rm "$WORK/plume/assets/admin/index.js"
   make_zip

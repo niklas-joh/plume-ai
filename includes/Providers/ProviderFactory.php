@@ -224,12 +224,18 @@ class ProviderFactory {
 	 *
 	 * @since NEXT_VERSION
 	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()).
-	 * @throws ProviderException With code 'ai_client_unavailable' when the AI Client stops serving text in between.
 	 */
 	public function connected_text_provider(): ?ProviderInterface {
-		return $this->use_ai_client_for_text( self::default_slug() )
-			? $this->make_ai_client_provider( 'text' )
-			: null;
+		if ( ! $this->use_ai_client_for_text( self::default_slug() ) ) {
+			return null;
+		}
+
+		try {
+			return $this->make_ai_client_provider( 'text' );
+		} catch ( ProviderException $e ) {
+			// It asks again, and the kept answer can run out in between. Same outcome as a "no" above.
+			return null;
+		}
 	}
 
 	/**

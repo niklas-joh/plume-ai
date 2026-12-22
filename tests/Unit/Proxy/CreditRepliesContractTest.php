@@ -6,6 +6,10 @@
  * Worker test writes from the real handlers. A renamed or retyped credit field on
  * either side fails here or there.
  *
+ * A unit test on purpose, although it fakes several WordPress functions: the
+ * integration job does not run for a change to the Worker alone, which is when
+ * this has to run.
+ *
  * @package Plume\Tests\Unit\Proxy
  * @since NEXT_VERSION
  */
@@ -17,6 +21,8 @@ namespace Plume\Tests\Unit\Proxy;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Providers\ClaudeProvider;
+use Plume\Providers\CompletionRequest;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\UsageBreakdown;
@@ -93,10 +99,15 @@ final class CreditRepliesContractTest extends TestCase {
 		$chat = self::replies()['chat'];
 		$this->answer( 200, $chat + [ 'content' => 'Hi' ] );
 
-		ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
+		$response = ( new ClaudeProvider( '' ) )->complete(
+			new CompletionRequest( messages: [ [ 'role' => 'user', 'content' => 'hi' ] ] )
+		);
 
 		$this->assertGreaterThan( 0, $chat['credits_used'] );
 		$this->assertSame( $chat['credits_used'], $this->count_now() );
+		// What this reply cost, shown under the message.
+		$this->assertGreaterThan( 0, $response->credits_charged );
+		$this->assertSame( $chat['credits_charged'], $response->credits_charged );
 	}
 
 	public function test_the_count_is_read_from_a_refusal_at_the_limit(): void {

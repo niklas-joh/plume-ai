@@ -85,7 +85,7 @@ final class TurnPersister {
 			'tools_called'      => \array_values( \array_unique( $tools_called ) ),
 			// Same shape as a reloaded message's post_actions (see get_messages()).
 			'post_actions'      => ChatPostActions::hydrate( $post_actions, $user_id ),
-			// Counts this turn: the Worker's total was recorded from its replies.
+			// The Worker's latest total. A stopped stream shows in it from the next reply.
 			'credit_status'     => CreditStatus::for_user(),
 			// Same shape as a reloaded message's steps (see get_messages()).
 			'steps'             => ChatSteps::hydrate( $step_meta[ ChatSteps::META_KEY ] ?? [] ),

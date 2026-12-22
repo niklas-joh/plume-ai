@@ -113,6 +113,7 @@ class UsageModule {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Adds reset_at, is_low and the site-wide per-feature 'breakdown' (null when unavailable).
+	 * @since NEXT_VERSION No 'can_use' key, which was always true.
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */

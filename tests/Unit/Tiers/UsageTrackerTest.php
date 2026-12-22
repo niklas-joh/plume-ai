@@ -196,6 +196,13 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_site_used_option_name_is_pinned(): void {
+		$this->assertSame( 'plume_site_used', UsageTracker::SITE_USED_OPTION );
+	}
+
+	/**
 	 * @dataProvider site_figures
 	 * @since NEXT_VERSION
 	 * @param int $site_used Figure the Worker reported.

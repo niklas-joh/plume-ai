@@ -371,6 +371,20 @@ describe( 'KV operation budget', () => {
 		expect( opCounts( spies ) ).toEqual( BILLED_CALL_OPS );
 	} );
 
+	it( 'a second billed call reads only the site record and charges the same', async () => {
+		const env = makeEnv();
+		await warmSite( env );
+		stubClaude( 1500, 700 );
+		const first = await ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).json() as { credits_used: number };
+		const before = first.credits_used;
+		const spies = spyKv( env );
+
+		const second = await ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).json() as { credits_used: number; credits_charged: number };
+
+		expect( second.credits_used ).toBe( before + second.credits_charged );
+		expect( opCounts( spies ) ).toEqual( { ...BILLED_CALL_OPS, get: 1 } );
+	} );
+
 	it( 'the first call of a month adds one read, to copy the KV total in', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
@@ -427,7 +441,7 @@ describe( 'KV operation budget', () => {
 		expect( opCounts( spies ) ).toEqual( { ...BILLED_CALL_OPS, get: 2 } );
 	} );
 
-	it( 'GET /v1/usage-breakdown costs 2 gets, plus one read per month not yet copied in', async () => {
+	it( 'GET /v1/usage-breakdown costs 2 gets the first time and 1 after, plus one read per month not yet copied in', async () => {
 		const env = makeEnv();
 		await seedSite( env, TOKEN_A );
 		const spies = spyKv( env );
@@ -439,9 +453,10 @@ describe( 'KV operation budget', () => {
 			getWithMetadata: 3,
 		} );
 
+		// The blocklist is still kept from the first request, so only `site:` is read.
 		vi.clearAllMocks();
 		expect( ( await send( env, breakdownRequest() ) ).status ).toBe( 200 );
-		expect( opCounts( spies ) ).toEqual( { ...BILLED_CALL_OPS, get: 2 } );
+		expect( opCounts( spies ) ).toEqual( { ...BILLED_CALL_OPS, get: 1 } );
 	} );
 } );
 

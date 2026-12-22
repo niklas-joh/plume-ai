@@ -315,7 +315,7 @@ For the dev Worker, use the same commands with `--env dev` in place of `--previe
 example `npx wrangler kv key get "config:blocklist" --binding USAGE_KV --env dev --remote`.
 
 > **`put` replaces the whole value.** Read the current list first and repeat every entry you want
-> to keep. Never paste a site record or a site token into the list. Keep the list short: it is parsed on every authenticated request.
+> to keep. Never paste a site record or a site token into the list. Keep the list short: each Worker instance reads and parses it again every 30 seconds.
 
 **Smoke test after every edit**, in each environment you changed. The Worker checks the signed
 challenge before it reads the list, so a made-up challenge only ever answers
@@ -336,7 +336,7 @@ repeat only the `curl` with a different `site_url` such as `https://www.secret-a
 smoke test with a site that is not on the list: an unblocked site goes on to the real site check,
 and the Worker fetches it and may register it.
 
-Takes effect in about 60 seconds (the KV edge cache), and the key is harmless until a Worker with
+Takes effect in about 60 seconds (up to 30 in KV's edge cache and 30 in the Worker's own copy), and the key is harmless until a Worker with
 this code is deployed. Watch for `site_blocked` and `blocklist:` lines with
 `npx wrangler tail --env dev`.
 
@@ -345,7 +345,7 @@ free allowance. Add it to the list instead.
 
 **Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
 it treats the refusal as a failed registration and retries about every 5 minutes while someone
-keeps using an AI feature. Each attempt costs **0 KV writes and 1 read** (the list itself):
+keeps using an AI feature. Each attempt costs **0 KV writes and at most 1 read** (the list itself):
 challenges are signed, not stored. That is up to roughly 288 reads a day per blocked site, against
 100,000.
 
@@ -428,6 +428,9 @@ issued in the last 5 minutes (the plugin retries after 5 minutes) and resets the
 counts. Nothing else depends on it.
 
 ### KV operations for registration
+
+The counts include one read of the blocklist, which is skipped while the Worker instance still
+holds the list from the last 30 seconds.
 
 | Path | KV operations |
 |---|---|
@@ -764,8 +767,8 @@ affected.
 
 #### Workers Free limits
 
-A billed chat call makes 3 KV reads and 2 Durable Object requests (the pre-call read and the
-charge). KV reads run out first: 100,000 a day is about 33,000 billed calls. The Durable
+A billed chat call makes 1 to 3 KV reads and 2 Durable Object requests (the pre-call read and
+the charge). KV reads run out first: 100,000 a day is at least 33,000 billed calls. The Durable
 Object limits are 100,000 requests, 5 million rows read and 100,000 rows written a day, shared
 by every object class and by the dev Worker. Check Cloudflare's current limits.
 
@@ -778,16 +781,24 @@ by every object class and by the dev Worker. Check Cloudflare's current limits.
 
 Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day for the
 whole account (deletes and lists have their own separate limits of 1,000 a day each). Chat,
-the history view and the dev usage routes write **nothing** to KV. Every authenticated
-request also reads `config:blocklist` once (see "Blocking a site"), which is one extra read,
-edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read.
-Registration has its own table under "Registration limits". The other paths:
+the history view and the dev usage routes write **nothing** to KV.
+
+Two settings are shared by every site, `config:blocklist` and `config:models`. A Worker instance
+keeps each for 30 seconds after reading it (`readSharedConfig()` in `blocklist.ts`) and asks KV
+to edge-cache it for 30, so an edit applies within about 60 seconds and a busy instance reads
+each at most twice a minute. A site's own record is never kept: it is read on every request, so
+a change of plan is not delayed. The blocklist is read alongside the site record, also for an
+unknown token. A failed read is not kept, so while the list is unreadable or malformed every
+request reads it again.
+
+Registration has its own table under "Registration limits". The other paths, with the most they
+can cost (less when the shared settings are already held):
 
 | Path | KV operations |
 |---|---|
 | Billed `/v1/chat` call (including a zero-credit tool continuation) | 3 reads, 0 writes: `site:`, `config:blocklist`, `config:models`. A site's first call of a month reads `usage:` once more, to copy it into the counter. |
 | Rejected `/v1/chat` (429) | 2 reads, 0 writes |
-| 401 for an unknown token | 1 read, 0 writes |
+| 401 for an unknown token | 2 reads, 0 writes: `site:`, `config:blocklist` |
 | 400 / 403 / 413 after authentication | 2 reads, 0 writes |
 | `GET /v1/usage-breakdown` | 2 reads (`site:`, `config:blocklist`), 0 writes. Plus one `getWithMetadata()` for each of the three months not yet copied into the counter. |
 | Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 2 reads (5 before the months are copied); when the remembered `/v1/config` answer has also expired, up to **5 reads** (3 + 2), or 8. Never a write. |

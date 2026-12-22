@@ -23,7 +23,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { IPV4 } from './blocklist';
-import { hmacSha256, toHex } from './challenge';
+import { hmacSha256, toHex } from './signature';
 import type { Env } from './types';
 
 /** New sites one client IP (or IPv6 /48) may register in a UTC hour. @since NEXT_VERSION */

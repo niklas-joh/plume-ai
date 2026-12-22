@@ -2,7 +2,6 @@
 
 import type { Env } from '../types';
 import { jsonResponse } from '../http';
-import { verifyFreemiusSignature } from './signature';
 import {
 	getInstall,
 	getLicense,
@@ -11,6 +10,7 @@ import {
 } from './api';
 import { MAX_INSTALLS_PER_EVENT, makeLicenceReader, readLicenceIndex, reconcileInstall, type ReconcileResult } from './link';
 import { pushTierUpdate } from '../tierSync';
+import { verifyHmac } from '../signature';
 
 /** Largest webhook body accepted, in bytes. Freemius events are a few KB. */
 export const MAX_FREEMIUS_WEBHOOK_BYTES = 524_288;
@@ -272,7 +272,9 @@ export async function handleFreemiusWebhook(
 	if ( ! signature ) {
 		return reject( 'missing_signature', 401 );
 	}
-	if ( ! ( await verifyFreemiusSignature( body, signature, env.FREEMIUS_SECRET_KEY ) ) ) {
+	// Verified over the exact bytes that arrived, never decoded text, so a body that
+	// is not valid UTF-8 cannot be altered by decoding before it is checked.
+	if ( ! ( await verifyHmac( body, signature.trim(), env.FREEMIUS_SECRET_KEY ) ) ) {
 		return reject( 'invalid_signature', 401 );
 	}
 

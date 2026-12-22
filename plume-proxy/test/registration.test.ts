@@ -616,7 +616,7 @@ describe( 'handleRegistration KV contract', () => {
 		expect( stored?.tier_sync_secret ).toBe( data.tier_sync_secret );
 	} );
 
-	it( 'returns the existing token with 3 reads, no write and no secret', async () => {
+	it( 'returns the existing token with 2 reads, no write and no secret', async () => {
 		stubVerifyFetch();
 		const env = makeEnv();
 		const first = ( await (
@@ -629,12 +629,12 @@ describe( 'handleRegistration KV contract', () => {
 		const data = ( await res.json() ) as Record< string, unknown >;
 		expect( data.token ).toBe( first.token );
 		expect( data ).not.toHaveProperty( 'tier_sync_secret' );
-		expect( spies.get ).toHaveBeenCalledTimes( 3 );
+		expect( spies.get ).toHaveBeenCalledTimes( 2 );
 		expect( spies.put ).not.toHaveBeenCalled();
 		expect( spies.delete ).not.toHaveBeenCalled();
 	} );
 
-	it( 'repairs a dangling site_url record with 6 reads and 2 puts', async () => {
+	it( 'repairs a dangling site_url record with 5 reads and 2 puts', async () => {
 		stubVerifyFetch();
 		const env = makeEnv();
 		const first = ( await (
@@ -645,7 +645,7 @@ describe( 'handleRegistration KV contract', () => {
 		const spies = kvSpies( env );
 		const res = await register( env, 'https://dangling.example.com' );
 		expect( res.status ).toBe( 201 );
-		expect( spies.get ).toHaveBeenCalledTimes( 6 );
+		expect( spies.get ).toHaveBeenCalledTimes( 5 );
 		expect( spies.put ).toHaveBeenCalledTimes( 2 );
 		expect( spies.delete ).not.toHaveBeenCalled();
 	} );
@@ -680,7 +680,7 @@ describe( 'handleRegistration KV contract', () => {
 			error: 'Too many registration attempts. Try again later.',
 		} );
 		expect( spies.put ).not.toHaveBeenCalled();
-		expect( spies.get ).toHaveBeenCalledTimes( 5 );
+		expect( spies.get ).toHaveBeenCalledTimes( 4 );
 		expect( points.at( -1 )?.blobs?.[ 5 ] ).toBe( 'reg_rate_limited' );
 		expect( points.at( -1 )?.blobs?.[ 6 ] ).toBe( 'ip_hourly' );
 		expect( log ).toHaveBeenCalledWith( 'registration_new_site_refused', {

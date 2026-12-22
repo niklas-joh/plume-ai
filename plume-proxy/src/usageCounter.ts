@@ -294,10 +294,15 @@ export class UsageCounter extends DurableObject< Env > {
 			total,
 			JSON.stringify( breakdown )
 		);
-		this.ctx.storage.sql.exec(
-			'DELETE FROM usage WHERE month < ?',
-			recentMonthKeys( new Date() ).at( -1 ) ?? month
-		);
+		// Older months can only need dropping when a new one starts, so this runs on
+		// a month's first charge, not on every one. The total is tested, not the
+		// row: ensureMonth() may already have written an empty row.
+		if ( previousTotal === 0 ) {
+			this.ctx.storage.sql.exec(
+				'DELETE FROM usage WHERE month < ?',
+				recentMonthKeys( new Date() ).at( -1 ) ?? month
+			);
+		}
 		return { previousTotal, total, creditsCharged };
 	}
 

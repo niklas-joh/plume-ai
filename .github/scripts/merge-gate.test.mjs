@@ -82,8 +82,6 @@ test( 'dependabot defaults to T0', () => {
 test( 'sensitive paths require T2', () => {
 	for ( const f of [
 		'plume-proxy/wrangler.toml',
-		'plume-proxy/package.json',
-		'plume-proxy/package-lock.json',
 		'plume-proxy/src/auth.ts',
 		'plume-proxy/src/signature.ts',
 		'plume-proxy/src/credits.ts',
@@ -97,8 +95,14 @@ test( 'sensitive paths require T2', () => {
 		'includes/Proxy/LicenceLink.php',
 		'includes/Payments/Checkout.php',
 		'includes/DB/Schema.php',
-		'.github/workflows/ci.yml',
+		'.github/workflows/release.yml',
+		'.github/workflows/pr-checks.yml',
+		'.github/workflows/pr-screenshots.yml',
+		'.github/workflows/some-new-workflow.yml',
+		'.github/workflows/merge-gate.yml',
+		'.github/workflows/batch-auto-fix.yml',
 		'.github/scripts/merge-gate.mjs',
+		'.github/scripts/autofix-publish.mjs',
 		'uninstall.php',
 		'.releaserc.json',
 		'plume-pro/includes/Licensing/Freemius.php',
@@ -124,6 +128,22 @@ test( 'sensitive paths require T2', () => {
 		const v = run( { files: [ f ] } );
 		assert.equal( v.state, 'failure', f );
 		assert.match( v.description, /T2 required/, f );
+	}
+} );
+
+test( 'plain CI and Worker dependency changes are judged by impact, not path', () => {
+	for ( const f of [
+		'.github/workflows/ci.yml',
+		'.github/workflows/pr-title.yml',
+		'.github/workflows/release-checks.yml',
+		'.github/actions/setup-wp-env/action.yml',
+		'.github/scripts/pr-screenshots.mjs',
+		'.github/scripts/wp-env-images.sh',
+		'plume-proxy/package.json',
+		'plume-proxy/package-lock.json',
+	] ) {
+		const v = run( { files: [ f ], labels: [ 'risk:t1' ] } );
+		assert.doesNotMatch( v.description, /T2 required/, f );
 	}
 } );
 

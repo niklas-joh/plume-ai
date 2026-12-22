@@ -154,8 +154,10 @@ export const SENSITIVE = [
 		// by path (the Worker deploys on its own: dev on merge, production on
 		// release). What stays here is config, dependencies, and the files that
 		// hold sign-in, request signing, site registration and credits.
-		re: /^plume-proxy\/(wrangler\.toml|package(-lock)?\.json)$/,
-		why: 'Worker config and dependencies',
+		// Dependency bumps are judged by impact (the dependency audit and the
+		// security review cover them). The Worker config holds routes and bindings.
+		re: /^plume-proxy\/wrangler\.toml$/,
+		why: 'Worker config',
 	},
 	{
 		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|blocklist|tierSync)\.ts$/,
@@ -170,8 +172,19 @@ export const SENSITIVE = [
 		why: 'payments, tiers or database',
 	},
 	{
-		re: /^\.github\/(workflows|actions|scripts)\//,
-		why: 'CI and its permissions',
+		// Every workflow is sensitive unless it is on the read-only list below
+		// (no secrets, no write permission), so a new workflow starts out held.
+		// Plain test and lint workflows, the screenshot and setup actions and the
+		// small helper scripts are judged by impact like the rest of the plugin.
+		re: new RegExp(
+			[
+				'^\\.github\\/workflows\\/(?!(ci|pr-title|release-checks)\\.yml$)',
+				'^\\.github\\/actions\\/live-tests\\/',
+				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
+				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
+			].join( '|' )
+		),
+		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',
 	},
 	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,

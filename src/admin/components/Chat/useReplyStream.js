@@ -157,7 +157,6 @@ export default function useReplyStream( activeConvRef ) {
 		startStream,
 		handleStop,
 		streamNote,
-		setStreamNote,
 		announcement,
 		wantsStream,
 		resetForSend,

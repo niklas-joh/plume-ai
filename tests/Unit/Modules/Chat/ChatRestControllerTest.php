@@ -33,6 +33,7 @@ class ChatRestControllerTest extends ChatControllerTestCase {
         $this->assertContains( 'plume/v1/conversations', $registered );
         $this->assertContains( 'plume/v1/conversations/(?P<id>\\d+)', $registered, 'PATCH /conversations/{id} route must be registered.' );
         $this->assertContains( 'plume/v1/conversations/(?P<id>\\d+)/messages', $registered );
+        $this->assertContains( 'plume/v1/conversations/(?P<id>\\d+)/pending-plan', $registered );
         $this->assertContains( 'plume/v1/providers', $registered );
     }
 

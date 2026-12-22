@@ -53,6 +53,7 @@ trait ChatRestAccess {
 
 	/**
 	 * Factory method for ConversationStore — overridable in tests.
+	 * Not called by ChatLookupsRestController.
 	 *
 	 * @since 1.0.0
 	 * @return ConversationStore
@@ -63,6 +64,7 @@ trait ChatRestAccess {
 
 	/**
 	 * Factory method for ProviderFactory — overridable in tests.
+	 * Not called by ConversationsRestController.
 	 *
 	 * @since 1.0.0
 	 * @return ProviderFactory
@@ -73,6 +75,7 @@ trait ChatRestAccess {
 
 	/**
 	 * Current site tier slug — overridable in tests.
+	 * Not called by ConversationsRestController.
 	 *
 	 * @since 2.1.0
 	 * @return string

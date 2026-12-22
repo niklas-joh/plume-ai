@@ -371,10 +371,10 @@ jobs:
       contents: read
       pull-requests: write  # for the action to post/update its PR comment
     # The job always runs and reports, so the merge gate sees the same check on every
-    # PR. Its steps run only when something that ships changed. "!= 'false'" means a
-    # missing answer runs them rather than passing without looking.
+    # PR. Its steps run only when something that ships changed, or on a manual run.
+    # "!= 'false'" means a missing answer runs them rather than passing without looking.
     env:
-      SHIPPED: ${{ needs.changes.outputs.payload != 'false' }}
+      SHIPPED: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.payload != 'false' }}
     steps:
       - name: Nothing that ships changed
         if: env.SHIPPED != 'true'
@@ -592,10 +592,10 @@ jobs:
     needs: changes
     if: ${{ !github.event.pull_request.draft }}
     # The job always runs and reports, so the merge gate sees the same check on every
-    # PR. Its steps run only when something that ships changed. "!= 'false'" means a
-    # missing answer runs them rather than passing without looking.
+    # PR. Its steps run only when something that ships changed, or on a manual run.
+    # "!= 'false'" means a missing answer runs them rather than passing without looking.
     env:
-      SHIPPED: ${{ needs.changes.outputs.payload != 'false' }}
+      SHIPPED: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.payload != 'false' }}
     steps:
       - name: Nothing that ships changed
         if: env.SHIPPED != 'true'

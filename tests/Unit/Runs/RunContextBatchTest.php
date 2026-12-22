@@ -309,7 +309,7 @@ class RunContextBatchTest extends TestCase {
 		$claude = $this->claude();
 		$claude->shouldNotReceive( 'submit_job' );
 		$row           = $this->run_row();
-		$row['budget'] = BackgroundDrafting::BATCH_DRAFT_CREDITS - 1;
+		$row['budget'] = 4;
 
 		$this->assertSame( 'background_run_limit', $this->context( $row, $claude )->submit_draft( 'A title' )['error'] );
 	}

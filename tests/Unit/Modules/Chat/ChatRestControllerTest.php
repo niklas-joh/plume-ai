@@ -16,6 +16,7 @@ use Plume\Providers\CompletionResponse;
 use Plume\Tests\Helpers\TelemetryHarness;
 use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Telemetry\Telemetry;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 class ChatRestControllerTest extends TestCase {
@@ -26,14 +27,14 @@ class ChatRestControllerTest extends TestCase {
     protected function setUp(): void {
         parent::setUp();
         Monkey\setUp();
+        \Plume\Tiers\WorkerConfig::reset_memo();
+        WorkerAnswers::unreachable();
         // Reply rows get a display name for their model id (ModelLabels).
         Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
         // A successful turn returns credit_status (CreditStatus::for_user()), which reads
         // this month's counter and the cached credit limit. Tests override as needed.
         Functions\when( 'get_user_meta' )->justReturn( '' );
-        Functions\when( 'get_transient' )->alias(
-            static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
-        );
+        Functions\when( 'get_transient' )->justReturn( false );
         Functions\when( 'set_transient' )->justReturn( true );
         $this->tool_registry = $this->createMock( ToolRegistry::class );
         $this->tool_executor = $this->createMock( ToolExecutor::class );
@@ -3680,25 +3681,20 @@ class ChatRestControllerTest extends TestCase {
     }
 
     /**
-     * Stub the options and catalogue transient for a free-tier site.
+     * Stub the options of a free-tier site, with what the Worker said remembered.
      *
      * @param string[]                           $enabled Providers the Worker enables.
      * @param array<string, string[]>            $models  Worker allow-lists per provider.
      */
     private function stub_catalogue( array $enabled, array $models = [] ): void {
+        $stored = WorkerAnswers::remembered( 'free', [], [ 'enabled_providers' => $enabled, 'models' => $models ] );
         Functions\when( 'get_option' )->alias(
             fn( $key, $default = '' ) => match ( $key ) {
+                'plume_worker_config'    => $stored,
                 'plume_site_tier'        => 'free',
                 'plume_default_provider' => 'claude',
                 default                  => $default,
             }
-        );
-        Functions\when( 'get_transient' )->justReturn(
-            [
-                'enabled_providers' => $enabled,
-                'models'            => $models,
-                'default_models'    => [],
-            ]
         );
         Functions\when( '__' )->returnArg();
     }
@@ -3750,13 +3746,16 @@ class ChatRestControllerTest extends TestCase {
         $this->assertArrayNotHasKey( 'gemini', $listed );
     }
 
-    public function test_list_providers_with_an_old_worker_lists_every_provider(): void {
-        $this->stub_catalogue( [ 'claude', 'openai', 'gemini' ], [] );
+    public function test_list_providers_with_no_answer_offers_the_plans_own_models(): void {
+        Functions\when( 'get_option' )->alias(
+            fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default
+        );
+        Functions\when( '__' )->returnArg();
 
         $listed = $this->listed_providers( [] );
 
-        $this->assertSame( [ 'claude', 'openai', 'gemini', 'ollama' ], array_keys( $listed ) );
-        $this->assertSame( ( new \Plume\Providers\ClaudeProvider( 'k' ) )->get_models(), $listed['claude']['models'] );
+        $this->assertSame( [ 'claude', 'ollama' ], array_keys( $listed ) );
+        $this->assertSame( WorkerAnswers::contract( 'free' )['models']['claude'], array_keys( $listed['claude']['models'] ) );
     }
 
     /**

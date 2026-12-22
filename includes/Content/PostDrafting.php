@@ -16,6 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Modules\Chat\ProseDraft;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderInterface;
+use Plume\Tiers\TierManager;
+use Plume\Tiers\WorkerConfig;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
@@ -52,14 +54,6 @@ final class PostDrafting {
 	 * @var int
 	 */
 	public const REQUEST_TIMEOUT = 120;
-
-	/**
-	 * Most bytes the managed service reads of the one user message. Pinned to the Worker by a test.
-	 *
-	 * @since NEXT_VERSION
-	 * @var int
-	 */
-	public const MAX_PROMPT_BYTES = 32768;
 
 	/**
 	 * Sampling temperature for a post.
@@ -156,7 +150,7 @@ final class PostDrafting {
 	/**
 	 * The user message of the chat starter: the instructions, then the person's brief.
 	 *
-	 * A brief that would take the message past MAX_PROMPT_BYTES loses its end. The returned 'cut'
+	 * A brief that would take the message past what the managed service reads loses its end. The returned 'cut'
 	 * flag tells the caller whether that happened, so it does not need to re-derive it.
 	 *
 	 * @since NEXT_VERSION
@@ -165,7 +159,8 @@ final class PostDrafting {
 	 */
 	public static function starter_prompt( string $brief ): array {
 		$brief = trim( $brief );
-		$room  = self::MAX_PROMPT_BYTES - strlen( self::STARTER_INSTRUCTIONS );
+		$limit = WorkerConfig::known( TierManager::get_user_tier() )['limits']['generator']['user_bytes'];
+		$room  = max( 0, $limit - strlen( self::STARTER_INSTRUCTIONS ) );
 		$cut   = strlen( $brief ) > $room;
 		if ( $cut ) {
 			// Not mb_strcut(), which needs the mbstring extension. The pattern drops a character the cut split.

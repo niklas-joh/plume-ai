@@ -5,6 +5,7 @@ namespace Plume\Tests\Unit\Tiers;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Tiers\UsageTracker;
 
@@ -33,8 +34,8 @@ class UsageTrackerTest extends TestCase {
 		Functions\expect( 'get_current_user_id' )->once()->andReturn( 1 );
 		Functions\expect( 'get_user_meta' )
 			->once()->with( 1, $month_key, true )->andReturn( '25000' );
-		// get_user_tier() resolves to 'free' (site option default); get_cached_credit_limit()
-		// hits its transient cache miss and falls back to FALLBACK_LIMIT.
+		// get_user_tier() resolves to 'free' (site option default) and the site has no token,
+		// so the limit is the built-in one.
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 
@@ -42,7 +43,7 @@ class UsageTrackerTest extends TestCase {
 
 		$this->assertSame( 'free', $usage['tier'] );
 		$this->assertSame( 25000, $usage['used'] );
-		$this->assertSame( UsageTracker::FALLBACK_LIMIT, $usage['limit'] );
+		$this->assertSame( 100, $usage['limit'] );
 		$this->assertTrue( $usage['can_use'] );
 	}
 
@@ -284,136 +285,12 @@ class UsageTrackerTest extends TestCase {
 
 	// ── get_cached_credit_limit() ──────────────────────────────────────────────
 
-	public function test_get_cached_credit_limit_returns_cached_transient_value_on_hit(): void {
-		Functions\expect( 'get_transient' )
-			->once()
-			->with( 'plume_credit_limit_free' )
-			->andReturn( 100 );
-		Functions\expect( 'set_transient' )->never();
-		// No fetch attempted on a cache hit.
-		Functions\expect( 'wp_remote_get' )->never();
-
-		$this->assertSame( 100, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_returns_null_for_pro_byok(): void {
-		Functions\expect( 'get_transient' )->never();
-		Functions\expect( 'set_transient' )->never();
-		Functions\expect( 'wp_remote_get' )->never();
-
-		$this->assertNull( UsageTracker::get_cached_credit_limit( 'pro_byok' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_to_hardcoded_value_when_site_is_unregistered(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_pro_managed' )->andReturn( false );
-		// SiteRegistration::get_site_token() reads this option; empty means unregistered.
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? '' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->never();
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_pro_managed', UsageTracker::PRO_MANAGED_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::PRO_MANAGED_CREDITS, UsageTracker::get_cached_credit_limit( 'pro_managed' ) );
-	}
-
-	public function test_get_cached_credit_limit_uses_live_worker_value_on_success(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_pro_managed' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )
-			->once()
-			->andReturn( [ 'response' => [ 'code' => 200 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'credit_limit' => 1_000_000, 'tier' => 'pro_managed' ] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_pro_managed', 1_000_000, \DAY_IN_SECONDS )
-			->andReturn( true );
+	public function test_the_credit_limit_is_the_one_the_worker_gave(): void {
+		$stored = WorkerAnswers::remembered( 'pro_managed', [], [ 'credit_limit' => 1_000_000 ] );
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => 'plume_worker_config' === $key ? $stored : $default );
 
 		$this->assertSame( 1_000_000, UsageTracker::get_cached_credit_limit( 'pro_managed' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_call_fails(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( new \WP_Error( 'http_request_failed', 'timeout' ) );
-		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_response_is_malformed(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		// Body has no credit_limit field at all.
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'tier' => 'free' ] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_tier_disagrees_with_requested_tier(): void {
-		// TierManager::get_user_tier() can downgrade an unverified pro site to 'free'
-		// locally while the Worker's SiteRecord still says 'pro_managed' (issue #932).
-		// The mismatch must be rejected so the wrong-tier value is never cached under
-		// the 'free' key.
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'credit_limit' => 500, 'tier' => 'pro_managed' ] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_returns_non_200(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		// Worker responds 500 with a body — the non-200 branch must fall back to the constant.
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 500 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 500 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( 'Internal Server Error' );
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
+		$this->assertNull( UsageTracker::get_cached_credit_limit( 'pro_byok' ) );
 	}
 
 	// ── Site-wide used figure (#1107) ────────────────────────────────────────
@@ -437,7 +314,7 @@ class UsageTrackerTest extends TestCase {
 				return $default;
 			}
 		);
-		Functions\when( 'get_transient' )->justReturn( 100 );
+		Functions\when( 'get_transient' )->justReturn( false );
 	}
 
 	/**

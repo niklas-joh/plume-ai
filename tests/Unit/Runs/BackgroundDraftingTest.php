@@ -30,6 +30,8 @@ class BackgroundDraftingTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		\Brain\Monkey\Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( '__' )->returnArg();
 		BackgroundScope::enter( 7 );
 	}
@@ -61,18 +63,11 @@ class BackgroundDraftingTest extends TestCase {
 		return $route;
 	}
 
-	public function test_the_post_fee_is_the_workers_flat_generator_fee(): void {
-		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
-
-		$this->assertSame( 1, preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', $worker, $m ) );
-		$this->assertSame( (int) $m[1], BackgroundDrafting::DRAFT_CREDITS );
-	}
-
 	public function test_a_draft_on_plumes_service_is_refused_with_no_request_when_the_run_cannot_pay_for_it(): void {
 		$provider = Mockery::mock( ProviderInterface::class );
 		$provider->shouldNotReceive( 'complete' );
 
-		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->draft( 1, 7, 'A title', '', BackgroundDrafting::DRAFT_CREDITS - 1 );
+		$result = ( new BackgroundDrafting( $this->route( $provider, true ) ) )->draft( 1, 7, 'A title', '', 9 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'content', $result );
@@ -177,14 +172,6 @@ class BackgroundDraftingTest extends TestCase {
 		];
 	}
 
-	public function test_the_batch_post_fee_is_half_the_workers_generator_fee(): void {
-		$worker = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/src/credits.ts' );
-
-		$this->assertSame( 1, preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', $worker, $fee ) );
-		$this->assertSame( 1, preg_match( '/BATCH_CREDIT_FACTOR\s*=\s*([0-9.]+)/', $worker, $factor ) );
-		$this->assertSame( (int) ( (int) $fee[1] * (float) $factor[1] ), BackgroundDrafting::BATCH_DRAFT_CREDITS );
-	}
-
 	/**
 	 * @return array<string,array{0: ?ProviderInterface, 1: bool, 2: bool}>
 	 */
@@ -225,7 +212,7 @@ class BackgroundDraftingTest extends TestCase {
 		$claude = Mockery::mock( ClaudeProvider::class );
 		$claude->shouldNotReceive( 'submit_job' );
 
-		$result = ( new BackgroundDrafting( $this->batch_route( $claude, true, true ) ) )->submit_draft( 1, 7, 'A title', '', BackgroundDrafting::BATCH_DRAFT_CREDITS - 1 );
+		$result = ( new BackgroundDrafting( $this->batch_route( $claude, true, true ) ) )->submit_draft( 1, 7, 'A title', '', 4 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'use_sync', $result );
@@ -294,7 +281,7 @@ class BackgroundDraftingTest extends TestCase {
 		$result = $drafting->collect_draft( 1, 7, '0b9d3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e' );
 
 		$this->assertSame( 'A post.', $result['content'] );
-		$this->assertSame( BackgroundDrafting::BATCH_DRAFT_CREDITS, $result['credits'] );
+		$this->assertSame( 5, $result['credits'] );
 		$this->assertTrue( $result['managed'] );
 		$this->assertTrue( $result['settled'] );
 	}

@@ -13,8 +13,8 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Providers\ClaudeProvider;
-use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
@@ -32,6 +32,7 @@ class BackgroundRouteTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( 'get_transient' )->justReturn( false );
@@ -89,22 +90,19 @@ class BackgroundRouteTest extends TestCase {
 	}
 
 	/**
-	 * Make the cached catalogue say whether the Worker's lane is on.
+	 * A registered site whose remembered /v1/config answer has these switches.
 	 *
 	 * @param bool $lane Whether `/v1/config` reported the lane.
 	 * @return void
 	 */
 	private function lane( bool $lane ): void {
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => 0 === strpos( (string) $key, ManagedCatalogue::TRANSIENT_PREFIX )
-				? [
-					'enabled_providers' => [ 'claude', 'openai' ],
-					'models'            => [],
-					'default_models'    => [],
-					'streaming'         => false,
-					'background'        => $lane,
-				]
-				: false
+		$stored = WorkerAnswers::remembered( 'free', [ 'background' => $lane ] );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $fallback = false ) => match ( $key ) {
+				'plume_site_token' => 'test-token',
+				'plume_worker_config' => $stored,
+				default => $fallback,
+			}
 		);
 	}
 
@@ -160,7 +158,7 @@ class BackgroundRouteTest extends TestCase {
 	}
 
 	public function test_an_old_worker_or_an_unreachable_one_means_no_lane(): void {
-		// The default in setUp(): no cached catalogue, no token, so the fallback entry reads false.
+		// The default in setUp(): nothing remembered and no token, so every switch is off.
 		$skill = new BackgroundRoute( $this->factory( $this->provider( 'claude' ), [ 'claude' ] ), $this->settings( [] ) );
 
 		$this->assertNull( $skill->resolve()['provider'] );
@@ -207,24 +205,20 @@ class BackgroundRouteTest extends TestCase {
 	}
 
 	/**
-	 * Make the cached catalogue say whether the Worker's lane and batch are on.
+	 * A registered site whose remembered /v1/config answer has these switches.
 	 *
-	 * @param bool $lane  Whether `/v1/config` reported the lane.
+	 * @param bool $lane Whether `/v1/config` reported the lane.
 	 * @param bool $batch Whether it reported batch.
 	 * @return void
 	 */
 	private function lane_and_batch( bool $lane, bool $batch ): void {
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => 0 === strpos( (string) $key, ManagedCatalogue::TRANSIENT_PREFIX )
-				? [
-					'enabled_providers' => [ 'claude', 'openai' ],
-					'models'            => [],
-					'default_models'    => [],
-					'streaming'         => false,
-					'background'        => $lane,
-					'batch'             => $batch,
-				]
-				: false
+		$stored = WorkerAnswers::remembered( 'free', [ 'background' => $lane, 'batch' => $batch ] );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $fallback = false ) => match ( $key ) {
+				'plume_site_token' => 'test-token',
+				'plume_worker_config' => $stored,
+				default => $fallback,
+			}
 		);
 	}
 

@@ -137,9 +137,9 @@ add_filter( 'pre_option_plume_site_tier', static fn() => 'free' );
 // SiteRegistration::OPTION_TOKEN, so "Service connection" reads "Connected".
 add_filter( 'pre_option_plume_site_token', static fn() => 'visual-fixture-token' );
 
-// 'plume_credit_limit_' . $tier in UsageTracker::get_cached_credit_limit(), so
-// WorkerConfig::fetch() is never reached.
-add_filter( 'pre_transient_plume_credit_limit_free', static fn() => 100 );
+// WorkerConfig::OPTION. A fresh entry with no facts, so the built-in figures are used, no switch is
+// on and /v1/config is never asked.
+add_filter( 'pre_option_plume_worker_config', static fn() => [ 'free' => [ 'expires' => time() + 60 ] ] );
 
 // UsageTracker::SITE_USED_OPTION (#1107), for the current UTC month.
 add_filter(

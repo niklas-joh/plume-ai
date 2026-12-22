@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use Plume\Modules\Seo\SeoModule;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -45,6 +46,8 @@ class SeoAltTextFromImageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
 		Functions\when( 'get_transient' )->justReturn( false );
 		global $wpdb;
@@ -187,9 +190,11 @@ class SeoAltTextFromImageTest extends TestCase {
 		Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		$stored = WorkerAnswers::remembered( 'pro_managed' === $o['tier'] ? $o['tier'] : 'free', [], [ 'enabled_providers' => $o['enabled'] ] );
 		Functions\when( 'get_option' )->alias(
-			static function ( $key, $default = false ) use ( $o ) {
+			static function ( $key, $default = false ) use ( $o, $stored ) {
 				return match ( $key ) {
+					'plume_worker_config'    => $stored,
 					'plume_default_provider' => $o['default'],
 					'plume_image_provider'   => $o['image_provider'],
 					'plume_site_tier'        => $o['tier'],
@@ -200,13 +205,7 @@ class SeoAltTextFromImageTest extends TestCase {
 				};
 			}
 		);
-		Functions\when( 'get_transient' )->justReturn(
-			[
-				'enabled_providers' => $o['enabled'],
-				'models'            => [],
-				'default_models'    => [],
-			]
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		// ProxyClient clears a stale site token on a 401.
 		Functions\when( 'delete_option' )->justReturn( true );

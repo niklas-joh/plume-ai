@@ -19,6 +19,7 @@ use Plume\Providers\ProviderInterface;
 use Plume\Providers\StreamEvent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Helpers\RecordingTurnObserver;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
@@ -76,9 +77,8 @@ class ChatRestControllerStarterTest extends TestCase {
 		Functions\when( 'get_user_meta' )->justReturn( '' );
 		Functions\when( 'get_bloginfo' )->justReturn( 'Test Site' );
 		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'update_option' )->justReturn( true );
 		Functions\when( 'set_transient' )->alias(
 			function ( $key, $value ) {
 				$this->transients[ $key ] = $value;
@@ -400,7 +400,7 @@ class ChatRestControllerStarterTest extends TestCase {
 
 		$response = $this->send( $this->provider( $this->response() ) );
 
-		$this->assertSame( PostDrafting::MAX_PROMPT_BYTES, strlen( $this->requests[0]->messages[0]['content'] ) );
+		$this->assertSame( WorkerAnswers::contract()['limits']['generator']['user_bytes'], strlen( $this->requests[0]->messages[0]['content'] ) );
 		$this->assertStringEndsWith( 'Your notes were long, so I used the first part.', $response->data['content'] );
 	}
 

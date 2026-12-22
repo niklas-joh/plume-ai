@@ -20,6 +20,7 @@ use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -57,6 +58,8 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		$this->provider_calls = 0;
 		$this->user_id        = 1;
 		$this->transients     = [];
@@ -71,7 +74,7 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( null );
 		Functions\when( 'get_transient' )->alias(
-			fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : ( $this->transients[ (string) $key ] ?? false )
+			fn( $key ) => $this->transients[ (string) $key ] ?? false
 		);
 		Functions\when( 'set_transient' )->alias(
 			function ( $key, $value ) {

@@ -22,7 +22,9 @@ use Plume\Tests\Helpers\FakeClock;
 use Plume\Tests\Helpers\StreamingHttpFake;
 use Plume\Tests\Helpers\TelemetryHarness;
 use Plume\Tests\Helpers\TestImages;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
+use Plume\Tiers\WorkerConfig;
 
 /**
  * Stop, idle, error, retry and managed-route behaviour of provider streaming.
@@ -34,6 +36,8 @@ class StreamingProviderTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
@@ -307,9 +311,8 @@ class StreamingProviderTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'sanitize_key' )->alias( fn( $v ) => $v );
 		Functions\when( 'get_user_meta' )->justReturn( 'free' );
-		Functions\when( 'get_option' )->justReturn( 'mock-site-token' );
 		// A Worker that does not report streaming: the managed route falls back to one burst.
-		Functions\when( 'get_transient' )->justReturn( self::catalogue( false ) );
+		self::worker( false, 'mock-site-token' );
 		Functions\when( 'wp_remote_post' )->justReturn( [ 'response' => [ 'code' => 200 ], 'body' => json_encode( $result ) ] );
 		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
 		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
@@ -340,23 +343,19 @@ class StreamingProviderTest extends TestCase {
 	}
 
 	/**
-	 * A cached managed catalogue.
+	 * Remember what the Worker said about streaming.
 	 *
-	 * @param bool $streaming Whether the Worker reports streaming.
-	 * @return array<string, mixed>
+	 * @param bool   $streaming Whether it reported streaming.
+	 * @param string $token     Site token; every other option read gets it too, as before.
 	 */
-	private static function catalogue( bool $streaming ): array {
-		return [
-			'enabled_providers' => [ 'claude', 'openai', 'gemini' ],
-			'models'            => [],
-			'default_models'    => [],
-			'streaming'         => $streaming,
-		];
+	private static function worker( bool $streaming, string $token ): void {
+		$stored = WorkerAnswers::remembered( 'free', [ 'streaming' => $streaming ], [ 'enabled_providers' => [ 'claude', 'openai', 'gemini' ] ] );
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => 'plume_worker_config' === $key ? $stored : $token );
 	}
 
 	public function test_supports_streaming_by_route(): void {
-		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $fallback );
-		Functions\when( 'get_transient' )->justReturn( self::catalogue( false ) );
+		$stored = WorkerAnswers::remembered( 'free', [ 'streaming' => false ] );
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => 'plume_worker_config' === $key ? $stored : $fallback );
 		$curl = StreamingHttp::is_supported();
 		$this->assertSame( $curl, ( new ClaudeProvider( 'sk' ) )->supports_streaming() );
 		$this->assertSame( $curl, ( new OpenAIProvider( 'sk' ) )->supports_streaming() );
@@ -367,7 +366,15 @@ class StreamingProviderTest extends TestCase {
 		$this->assertFalse( ( new GeminiProvider( '' ) )->supports_streaming() );
 
 		// Keyless providers stream once the Worker reports it (and cURL is there).
-		Functions\when( 'get_transient' )->justReturn( self::catalogue( true ) );
+		$streaming = WorkerAnswers::remembered( 'free', [ 'streaming' => true ], [ 'enabled_providers' => [ 'claude', 'openai', 'gemini' ] ] );
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $fallback = false ) => match ( $key ) {
+				'plume_site_token'    => 'mock-site-token',
+				'plume_worker_config' => $streaming,
+				default               => $fallback,
+			}
+		);
+		WorkerConfig::reset_memo();
 		$this->assertSame( $curl, ( new ClaudeProvider( '' ) )->supports_streaming() );
 		$this->assertSame( $curl, ( new OpenAIProvider( '' ) )->supports_streaming() );
 		$this->assertSame( $curl, ( new GeminiProvider( '' ) )->supports_streaming() );

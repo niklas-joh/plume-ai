@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Proxy\SiteRegistration;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\TierSync;
 use Plume\Tiers\WorkerConfig;
@@ -38,20 +39,12 @@ class TierSyncTest extends TestCase {
 	 */
 	private array $transients = [];
 
-	/**
-	 * Transient keys deleted during the test.
-	 *
-	 * @var string[]
-	 */
-	private array $deleted = [];
-
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		WorkerConfig::reset_memo();
 		$this->options    = [ SiteRegistration::OPTION_TOKEN => 'tok_1' ];
 		$this->transients = [];
-		$this->deleted    = [];
 
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
 		Functions\when( '__' )->returnArg();
@@ -76,12 +69,6 @@ class TierSyncTest extends TestCase {
 		Functions\when( 'set_transient' )->alias(
 			function ( string $key, $value ) {
 				$this->transients[ $key ] = $value;
-				return true;
-			}
-		);
-		Functions\when( 'delete_transient' )->alias(
-			function ( string $key ) {
-				$this->deleted[] = $key;
 				return true;
 			}
 		);
@@ -186,6 +173,7 @@ class TierSyncTest extends TestCase {
 	}
 
 	public function test_plume_screen_adopts_a_new_tier_and_clears_caches(): void {
+		$this->options[ WorkerConfig::OPTION ] = WorkerAnswers::remembered( 'free' );
 		$this->stub_config( '{"tier":"pro_managed"}' );
 		Monkey\Actions\expectDone( 'plume_tier_changed' )->once()->with( 'pro_managed' );
 
@@ -193,9 +181,7 @@ class TierSyncTest extends TestCase {
 
 		$this->assertSame( 'pro_managed', $this->options[ TierManager::SITE_OPTION ] );
 		$this->assertSame( 1, $this->transients[ TierSync::TRANSIENT ] );
-		$this->assertContains( 'plume_credit_limit_pro_managed', $this->deleted );
-		$this->assertContains( 'plume_credit_limit_free', $this->deleted );
-		$this->assertContains( 'plume_managed_catalogue_pro_managed', $this->deleted );
+		$this->assertArrayNotHasKey( WorkerConfig::OPTION, $this->options );
 	}
 
 	public function test_unchanged_tier_writes_nothing_but_the_transient(): void {
@@ -204,7 +190,6 @@ class TierSyncTest extends TestCase {
 		Monkey\Actions\expectDone( 'plume_tier_changed' )->never();
 
 		$this->assertSame( 'free', TierSync::sync() );
-		$this->assertSame( [], $this->deleted );
 		$this->assertSame( 1, $this->transients[ TierSync::TRANSIENT ] );
 	}
 

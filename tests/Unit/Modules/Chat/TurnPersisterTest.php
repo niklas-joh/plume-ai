@@ -13,6 +13,7 @@ use Plume\Modules\Chat\TurnResult;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderInterface;
 use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -24,6 +25,8 @@ class TurnPersisterTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 
 		// WP utility functions used throughout the call chain.
 		Functions\when( '__' )->returnArg();
@@ -33,10 +36,7 @@ class TurnPersisterTest extends TestCase {
 
 		// CreditStatus → UsageTracker::get_usage → TierManager::get_user_tier.
 		Functions\when( 'get_option' )->justReturn( 'free' );
-		// Cache hit for the credit limit transient so get_cached_credit_limit never tries to fetch.
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		// UsageTracker::get_usage reads the user's meta counter.
 		Functions\when( 'get_user_meta' )->justReturn( 0 );
 		// set_transient is called to cache the credit limit and optionally for pending-plan key.

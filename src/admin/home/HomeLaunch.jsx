@@ -23,12 +23,9 @@ const MAX_EXTRA = 4;
  * <AlsoInPlume links={ window.plumeData.links } />
  */
 export function AlsoInPlume( { links = {} } ) {
-	const extra = ( links.extra ?? [] )
+	const items = ( links.extra ?? [] )
 		.filter( ( { label, url } ) => label && isSafeHref( url ) )
 		.slice( 0, MAX_EXTRA );
-	const items = [
-		...extra.map( ( { label, url } ) => [ url, label ] ),
-	].filter( ( [ url ] ) => url );
 
 	if ( ! items.length ) {
 		return null;
@@ -42,7 +39,7 @@ export function AlsoInPlume( { links = {} } ) {
 			<span className="plume-home-muted">
 				{ __( 'Also in Plume:', 'plume' ) }
 			</span>
-			{ items.map( ( [ url, label ] ) => (
+			{ items.map( ( { label, url } ) => (
 				<a
 					key={ `${ url } ${ label }` }
 					href={ url }

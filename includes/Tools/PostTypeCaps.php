@@ -42,16 +42,4 @@ final class PostTypeCaps {
 			'publish' => $object->cap->publish_posts,
 		];
 	}
-
-	/**
-	 * Whether the current user may publish a post type, and so may schedule it.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $post_type Post type slug.
-	 * @return bool False for an unregistered post type.
-	 */
-	public static function can_publish( string $post_type ): bool {
-		$caps = self::resolve( $post_type );
-		return null !== $caps && \current_user_can( $caps['publish'] );
-	}
 }

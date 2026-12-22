@@ -414,7 +414,6 @@ final class RunEngine {
 			if ( $now - $since >= self::WAIT_LIMIT_SECONDS ) {
 				$status = RunStore::FAILED;
 				$code   = 'results_timeout';
-				unset( $notes['job'] );
 			} else {
 				$delay = self::wait_delay( $result->delay, $since, $now );
 			}

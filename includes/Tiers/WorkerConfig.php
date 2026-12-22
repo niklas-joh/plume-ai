@@ -322,21 +322,6 @@ final class WorkerConfig {
 		// A file in the plugin, not a remote address.
 		self::$built_in ??= json_decode( (string) file_get_contents( __DIR__ . '/worker-config.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 
-		if ( ! is_array( self::$built_in ) || ! isset( self::$built_in[ $tier ] ) ) {
-			return [
-				'credit_limit'      => 0,
-				'prices'            => [],
-				'limits'            => [],
-				'enabled_providers' => [],
-				'models'            => [],
-				'background'        => [
-					'monthly_credits' => 0,
-					'run_credits'     => 0,
-					'poll_seconds'    => 180,
-				],
-			];
-		}
-
 		$facts = array_intersect_key(
 			self::$built_in[ $tier ],
 			array_flip( [ 'credit_limit', 'prices', 'limits', 'enabled_providers', 'models', 'background' ] )

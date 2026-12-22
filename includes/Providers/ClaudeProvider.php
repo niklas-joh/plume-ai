@@ -78,7 +78,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * key sends what the managed route sends. Claude Sonnet 5.5 answers `disabled`
 	 * with a 400, so `between_tools` (its lowest setting) is what it gets, and its
 	 * thinking blocks come back in the reply and are given back with the tool
-	 * results (ChatRestController::append_tool_exchange()). Claude Haiku 5.5 takes
+	 * results (ToolExchange::append_tool_exchange()). Claude Haiku 5.5 takes
 	 * `disabled`, so it has none to give back. Any model not named here is left to
 	 * its own default, so its request body is unchanged.
 	 *
@@ -351,7 +351,7 @@ class ClaudeProvider extends AbstractProvider {
 			throw new ProviderException( $result->get_error_message(), 'claude', 0, [], null, $result->get_error_code() );
 		}
 
-		// ProxyClient skips UsageTracker::log_usage() for 'chat' — ChatRestController logs once
+		// ProxyClient skips UsageTracker::log_usage() for 'chat' — TurnPersister logs once
 		// after the full agentic loop completes. Set the flag so AbstractProvider::maybe_log()
 		// does not double-log via the parent path.
 		$this->proxy_logged = true;
@@ -483,7 +483,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * as a single prefix, mirroring how build_system_field() caches the system prompt.
 	 * Below Anthropic's per-model minimum (1,024 tokens for Sonnet 5) the API simply
 	 * skips caching rather than erroring, so no size gate is needed here: the agentic
-	 * loop in ChatRestController re-sends the full tool list on every iteration, and
+	 * loop in TurnRunner re-sends the full tool list on every iteration, and
 	 * tool definitions routinely exceed the minimum on their own.
 	 *
 	 * @since 1.11.0

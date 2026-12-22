@@ -24,11 +24,9 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\RealIntegration\Chat;
 
-use Plume\Modules\Chat\ChatRestController;
+use Plume\Modules\Chat\ToolExchange;
 use Plume\Providers\CompletionResponse;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
-use Plume\Tools\ToolExecutor;
-use Plume\Tools\ToolRegistry;
 
 /**
  * @since NEXT_VERSION
@@ -172,7 +170,7 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function replayed( array $messages, array $reply, string $tool_id ): array {
-		$response   = new CompletionResponse(
+		$response = new CompletionResponse(
 			content: '',
 			model: self::MODEL,
 			prompt_tokens: 1,
@@ -184,11 +182,7 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 				'arguments' => [ 'topic' => 'name' ],
 			],
 		);
-		$registry   = new ToolRegistry();
-		$controller = new ChatRestController( $registry, new ToolExecutor( $registry ) );
-		$method     = new \ReflectionMethod( ChatRestController::class, 'append_tool_exchange' );
-		$method->setAccessible( true );
-		return $method->invoke( $controller, $messages, 'claude', $response, [ $tool_id => [ 'fact' => 'The site is called Plume.' ] ] );
+		return ToolExchange::append_tool_exchange( $messages, 'claude', $response, [ $tool_id => [ 'fact' => 'The site is called Plume.' ] ] );
 	}
 
 	/**

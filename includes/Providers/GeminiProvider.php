@@ -385,7 +385,7 @@ class GeminiProvider extends AbstractProvider {
 	/**
 	 * Convert OpenAI-style message array to Gemini contents format.
 	 *
-	 * Tool-exchange turns built by ChatRestController::append_tool_exchange()'s
+	 * Tool-exchange turns built by ToolExchange::append_tool_exchange()'s
 	 * 'gemini' case already carry Gemini-native `role`/`parts` (functionCall/
 	 * functionResponse), not `content` — passed through verbatim here instead of
 	 * being re-wrapped as `{text: null}`, which Gemini rejects (a Part must have

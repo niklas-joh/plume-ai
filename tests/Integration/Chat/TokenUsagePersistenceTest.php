@@ -18,7 +18,7 @@ use Plume\DB\Schema;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
- * Usage columns written by ChatRestController::finish_turn().
+ * Usage columns written by TurnPersister::finish_turn().
  *
  * @since NEXT_VERSION
  */

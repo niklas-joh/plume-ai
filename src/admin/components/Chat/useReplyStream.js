@@ -75,6 +75,13 @@ export default function useReplyStream( activeConvRef ) {
 	}
 
 	/**
+	 * Drop the note alone: a reply still being looked for keeps being looked for.
+	 */
+	function clearStreamNote() {
+		setStreamNote( null );
+	}
+
+	/**
 	 * Say how a streamed reply that is on screen ended.
 	 *
 	 * @param {boolean} stopped Whether the person stopped it.
@@ -157,6 +164,7 @@ export default function useReplyStream( activeConvRef ) {
 		startStream,
 		handleStop,
 		streamNote,
+		clearStreamNote,
 		announcement,
 		wantsStream,
 		resetForSend,

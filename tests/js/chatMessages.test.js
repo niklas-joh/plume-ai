@@ -33,11 +33,13 @@ describe( 'withFailedSend', () => {
 	} );
 
 	it( 'appends only the error when the last stored row already carries the question', () => {
-		const storedWithQuestion = [ ...stored, { id: 3, role: 'user', content: asked.content } ];
-		expect( withFailedSend( storedWithQuestion, [ asked, error ] ) ).toEqual( [
-			...storedWithQuestion,
-			error,
-		] );
+		const storedWithQuestion = [
+			...stored,
+			{ id: 3, role: 'user', content: asked.content },
+		];
+		expect(
+			withFailedSend( storedWithQuestion, [ asked, error ] )
+		).toEqual( [ ...storedWithQuestion, error ] );
 	} );
 } );
 
@@ -70,7 +72,9 @@ describe( 'findStoredReply', () => {
 
 	describe( 'without userMessageId (null)', () => {
 		it( 'returns the last row when the list grew by at least 2 and it is an assistant row', () => {
-			expect( findStoredReply( rows, null, rows.length - 2 ) ).toBe( rows[ rows.length - 1 ] );
+			expect( findStoredReply( rows, null, rows.length - 2 ) ).toBe(
+				rows[ rows.length - 1 ]
+			);
 		} );
 
 		it( 'returns null when the list has not grown by 2', () => {
@@ -78,8 +82,13 @@ describe( 'findStoredReply', () => {
 		} );
 
 		it( 'returns null when the last row is not an assistant row', () => {
-			const userEnding = [ ...rows, { id: 14, role: 'user', content: 'More' } ];
-			expect( findStoredReply( userEnding, null, rows.length - 1 ) ).toBeNull();
+			const userEnding = [
+				...rows,
+				{ id: 14, role: 'user', content: 'More' },
+			];
+			expect(
+				findStoredReply( userEnding, null, rows.length - 1 )
+			).toBeNull();
 		} );
 	} );
 } );

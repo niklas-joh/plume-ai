@@ -162,6 +162,7 @@ function Chat() {
 		startStream,
 		handleStop,
 		streamNote,
+		clearStreamNote,
 		announcement,
 		wantsStream,
 		resetForSend,
@@ -232,7 +233,7 @@ function Chat() {
 		clearBox();
 		setAttachedPost( null );
 		setMessages( failedSendsRef.current.get( null ) ?? [] );
-		resetForSend();
+		clearStreamNote();
 		openConversation( null );
 	}
 

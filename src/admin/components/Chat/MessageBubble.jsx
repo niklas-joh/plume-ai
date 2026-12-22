@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useRef } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, _n } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
@@ -187,7 +187,7 @@ function MessageBubble( {
 			{ isAI && message.credits > 0 && (
 				<div className="plume-bubble__meta">
 					<span>
-						{ message.credits } { __( 'credits', 'plume' ) }
+						{ message.credits } { _n( 'credit', 'credits', message.credits, 'plume' ) }
 					</span>
 				</div>
 			) }

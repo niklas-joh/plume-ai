@@ -302,7 +302,8 @@ export class UsageCounter extends DurableObject< Env > {
 	}
 
 	/**
-	 * Credits' worth of replies with no text the site has had this month.
+	 * Credits' worth of replies with no text the site has had this month. For
+	 * inspection and tests: the request path goes through `unchargedHold()`.
 	 *
 	 * @since NEXT_VERSION
 	 * @param {string} month Month key in `YYYY-MM` form.

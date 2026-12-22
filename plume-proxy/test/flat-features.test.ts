@@ -381,6 +381,26 @@ async function send( env: Env, req: Request ) {
 	return { status: response.status, json };
 }
 
+/** Make the counter's methods that `fails` picks throw. */
+function breakCounter( env: Env, fails: ( method: string ) => boolean ) {
+	const namespace = env.USAGE_COUNTER!;
+	env.USAGE_COUNTER = {
+		...namespace,
+		idFromName: ( name: string ) => namespace.idFromName( name ),
+		get: ( id: DurableObjectId ) =>
+			new Proxy( namespace.get( id ), {
+				get( target, method: string ) {
+					if ( fails( method ) ) {
+						return async () => {
+							throw new Error( 'unavailable' );
+						};
+					}
+					return ( target as unknown as Record< string, unknown > )[ method ];
+				},
+			} ),
+	} as unknown as typeof namespace;
+}
+
 const uncharged = ( env: Env, month = MONTH ) =>
 	counterFor( env, TOKEN ).unchargedRead( month );
 
@@ -625,6 +645,70 @@ describe( 'replies with no text', () => {
 		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
 	} );
 
+	it( 'gives the room back when a stream fails after it has started', async () => {
+		quiet();
+		vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const env = await nearlyPaused();
+		const [ start ] = claudeSseMessages( FIXTURES.plain );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockImplementation( async () =>
+				sseResponse(
+					sseText( [
+						start,
+						{
+							event: 'error',
+							data: { type: 'error', error: { type: 'overloaded_error' } },
+						},
+					] )
+				)
+			)
+		);
+		const { ctx, flushWaitUntil } = makeCtx();
+		const response = await worker.fetch( post( { stream: true } ), env, ctx );
+		expect( response.status ).toBe( 200 );
+		await readSse( response );
+		await flushWaitUntil();
+
+		stubClaude( 'Text.' );
+		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
+	} );
+
+	it( 'gives the room back when the background gate fails', async () => {
+		quiet();
+		vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const env = await nearlyPaused( 'pro_managed' );
+		const mock = stubClaude( 'Text.' );
+		const counters = env.USAGE_COUNTER!;
+		breakCounter( env, ( method ) => method === 'backgroundOpen' );
+		const { status } = await send(
+			env,
+			post( { run_id: 'run-1' }, '/v1/chat/background' )
+		);
+		expect( status ).toBe( 500 );
+		expect( mock ).not.toHaveBeenCalled();
+
+		env.USAGE_COUNTER = counters;
+		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
+	} );
+
+	it( 'asks a background run to retry while running calls fill the room', async () => {
+		const env = await nearlyPaused( 'pro_managed' );
+		await counterFor( env, TOKEN ).unchargedHold(
+			MONTH,
+			GENERATOR_CREDITS,
+			UNCHARGED_LIMIT
+		);
+		const mock = stubClaude();
+		const { status, json } = await send(
+			env,
+			post( { run_id: 'run-1' }, '/v1/chat/background' )
+		);
+		expect( status ).toBe( 429 );
+		expect( json.code ).toBe( 'background_busy' );
+		expect( mock ).not.toHaveBeenCalled();
+	} );
+
 	it( 'gives the room back when the background gate refuses', async () => {
 		const env = await nearlyPaused( 'pro_managed' );
 		await counterFor( env, TOKEN ).backgroundCharge(
@@ -691,24 +775,7 @@ describe( 'replies with no text', () => {
 		quiet();
 		const error = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
 		const env = await makeSite();
-		const namespace = env.USAGE_COUNTER!;
-		env.USAGE_COUNTER = {
-			...namespace,
-			idFromName: ( name: string ) => namespace.idFromName( name ),
-			get: ( id: DurableObjectId ) => {
-				const stub = namespace.get( id );
-				return new Proxy( stub, {
-					get( target, method: string ) {
-						if ( method.startsWith( 'uncharged' ) ) {
-							return async () => {
-								throw new Error( 'unavailable' );
-							};
-						}
-						return ( target as unknown as Record< string, unknown > )[ method ];
-					},
-				} );
-			},
-		} as unknown as typeof namespace;
+		breakCounter( env, ( method ) => method.startsWith( 'uncharged' ) );
 
 		stubClaude( 'Text.' );
 		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );

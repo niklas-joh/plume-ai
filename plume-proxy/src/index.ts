@@ -105,9 +105,9 @@ import {
 	monthKeyFor,
 } from './usageBreakdown';
 import { counterFor } from './usageStore';
+import type { UnchargedHold } from './usageCounter';
 
 // The Durable Object class must be exported from the entry module (#1121).
-import type { UnchargedHold } from './usageCounter';
 export { UsageCounter } from './usageCounter';
 export { RegistrationQuota } from './registrationQuota';
 export { LicenceReconcileQueue } from './freemius/reconcileQueue';

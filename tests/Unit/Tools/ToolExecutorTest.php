@@ -790,7 +790,7 @@ class ToolExecutorTest extends TestCase {
 	 * @return string
 	 */
 	private static function base_version(): string {
-		return substr( md5( "Title\0Body" ), 0, 8 );
+		return substr( md5( "Title\0Body" ), 0, ToolExecutor::READ_VERSION_LENGTH );
 	}
 
 	public function test_plan_update_without_the_version_it_read_is_refused(): void {

@@ -1,4 +1,9 @@
 <?php
+/**
+ * Unit tests for ToolExchange.
+ *
+ * @package Plume\Tests\Unit\Modules\Chat
+ */
 
 declare( strict_types=1 );
 
@@ -10,6 +15,11 @@ use Plume\Modules\Chat\ToolExchange;
 use Plume\Providers\CompletionResponse;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Tests the tool-exchange message formatting for each provider.
+ *
+ * @since NEXT_VERSION
+ */
 class ToolExchangeTest extends TestCase {
 
 	protected function setUp(): void {

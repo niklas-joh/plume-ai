@@ -310,6 +310,9 @@ final class ToolExchange {
 	 * Unescaped, so it sees real characters and addresses, not \uXXXX and \/, which also
 	 * keeps a post in any script close to its own size.
 	 *
+	 * The return type mirrors wp_json_encode (string|false). The false path is unreachable
+	 * for the well-formed arrays tool results always are, so callers assign to string safely.
+	 *
 	 * @since NEXT_VERSION
 	 * @param array $result Tool result.
 	 * @return string|false

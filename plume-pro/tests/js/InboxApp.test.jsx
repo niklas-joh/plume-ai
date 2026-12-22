@@ -47,7 +47,6 @@ const item = ( id, extra = {} ) => ( {
 	decidedAt: '',
 	reason: 'Your site has nothing on this yet.',
 	run: { id: 1, skill: 'Weekly briefing', status: 'done', spent: 4, tainted: false },
-	unverifiedBase: false,
 	needsSingleReview: false,
 	canApply: true,
 	blockedReason: '',

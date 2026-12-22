@@ -242,6 +242,31 @@ class InboxTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * When the post cannot be saved after the claim, the change waits again and somebody can approve it later.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_post_that_cannot_be_saved_leaves_the_change_waiting(): void {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		$id    = $this->propose( $admin, 'plan_post', $this->post_args() );
+
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+		$refused = $this->call( 'POST', "/proposals/{$id}/approve", $admin );
+		remove_filter( 'wp_insert_post_empty_content', '__return_true' );
+
+		$this->assertGreaterThanOrEqual( 400, $refused->get_status() );
+		$released = $this->store->proposal( $id );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $released['status'] );
+		$this->assertSame( 0, $released['decided_by'] );
+		$this->assertSame( '', $released['decided_at'] );
+		$this->assertNotSame( '', $released['error_code'], 'The claim was taken and given back.' );
+
+		$post = get_post( $this->call( 'POST', "/proposals/{$id}/approve", $admin )->get_data()['postId'] );
+		$this->assertSame( 'future', $post->post_status );
+	}
+
+	/**
 	 * The kill switch closes the routes and the menu entry.
 	 *
 	 * @since NEXT_VERSION

@@ -97,14 +97,6 @@ export default function ReviewPanel( {
 							) }
 						</Notice>
 					) }
-					{ item.unverifiedBase && (
-						<Notice status="warning" isDismissible={ false }>
-							{ __(
-								'The post may have changed after Plume read it. Check the text before you approve.',
-								'plume-pro'
-							) }
-						</Notice>
-					) }
 					{ ! item.canApply && item.blockedReason && (
 						<Notice status="info" isDismissible={ false }>
 							{ item.blockedReason }

@@ -19,6 +19,7 @@ use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Core\Plugin;
 use Plume\Pro\Runs\RunRetention;
 use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\Setup;
 use Plume\Pro\Runs\StepHandler;
 use Plume\Pro\Runs\StepResult;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -916,5 +917,114 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$this->assertArrayNotHasKey( '__plume_engine', $seen['state'] );
 		$this->assertSame( 'background_job_not_found', $seen['collect']['error'] );
+	}
+
+	/**
+	 * Store an unfinished run, with a step waiting in the queue or without one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $status  Run status.
+	 * @param int    $age     Seconds since the run was made.
+	 * @param bool   $has_job Whether a step is waiting for it.
+	 * @return int The run id.
+	 */
+	private function open_run( string $status, int $age = 0, bool $has_job = false ): int {
+		global $wpdb;
+		$id = $this->store->create( 'test-skill', self::$editor_user_id, 10, 'now', '' );
+		$wpdb->update(
+			Schema::table( 'runs' ),
+			[
+				'status'     => $status,
+				'created_at' => gmdate( 'Y-m-d H:i:s', time() - $age ),
+			],
+			[ 'id' => $id ]
+		);
+		if ( $has_job ) {
+			as_enqueue_async_action( RunEngine::STEP_HOOK, [ $id ], RunEngine::GROUP );
+		}
+		return $id;
+	}
+
+	/**
+	 * How many steps wait in the queue for a run.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $run_id Run id.
+	 * @return int
+	 */
+	private function waiting_steps( int $run_id ): int {
+		return count(
+			as_get_scheduled_actions(
+				[
+					'hook'   => RunEngine::STEP_HOOK,
+					'args'   => [ $run_id ],
+					'status' => \ActionScheduler_Store::STATUS_PENDING,
+				],
+				'ids'
+			)
+		);
+	}
+
+	/**
+	 * A run with nothing behind it is put right, and one that still has its step is left alone.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_runs_that_lost_their_step_are_put_right(): void {
+		$dead    = $this->open_run( RunStore::RUNNING );
+		$lost    = $this->open_run( RunStore::QUEUED, HOUR_IN_SECONDS );
+		$healthy = $this->open_run( RunStore::QUEUED, 2 * DAY_IN_SECONDS, true );
+		$paused  = $this->open_run( RunStore::PAUSED );
+
+		$this->engine->reconcile();
+		$this->engine->reconcile();
+
+		$this->assertSame( [ RunStore::FAILED, 'step_died' ], [ $this->store->get( $dead )['status'], $this->store->get( $dead )['error_code'] ] );
+		$this->assertSame( [ RunStore::QUEUED, 1 ], [ $this->store->get( $lost )['status'], $this->waiting_steps( $lost ) ] );
+		$this->assertSame( [ RunStore::QUEUED, 1 ], [ $this->store->get( $healthy )['status'], $this->waiting_steps( $healthy ) ] );
+		$this->assertSame( [ RunStore::PAUSED, 0 ], [ $this->store->get( $paused )['status'], $this->waiting_steps( $paused ) ] );
+	}
+
+	/**
+	 * A run interrupted longer than a run may wait is ended, so it cannot spend credits on a week that has passed.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_old_interrupted_run_is_ended_and_not_carried_on(): void {
+		$old = $this->open_run( RunStore::QUEUED, 27 * HOUR_IN_SECONDS );
+
+		$this->engine->reconcile();
+
+		$run = $this->store->get( $old );
+		$this->assertSame( [ RunStore::FAILED, 'run_interrupted' ], [ $run['status'], $run['error_code'] ] );
+		$this->assertSame( 0, $this->waiting_steps( $old ) );
+	}
+
+	/**
+	 * The first start replaces the old daily job, repairs the runs, and does it once.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_engine_takes_over_from_the_old_schedule_once(): void {
+		delete_option( Setup::STARTED_OPTION );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'plume_runs_housekeeping' );
+		$lost = $this->open_run( RunStore::QUEUED );
+
+		Setup::first_start();
+		$this->assertFalse( get_option( Setup::STARTED_OPTION ), 'A visitor does not start it.' );
+
+		set_current_screen( 'dashboard' );
+		Setup::first_start();
+		$this->assertFalse( wp_next_scheduled( 'plume_runs_housekeeping' ) );
+		$this->assertTrue( as_has_scheduled_action( RunRetention::HOOK ) );
+		$this->assertSame( 1, $this->waiting_steps( $lost ) );
+
+		as_unschedule_all_actions( RunEngine::STEP_HOOK );
+		Setup::first_start();
+		$this->assertSame( 0, $this->waiting_steps( $lost ), 'The second time does nothing.' );
+		set_current_screen( 'front' );
 	}
 }

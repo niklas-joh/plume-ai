@@ -459,7 +459,9 @@ final class RunEngine {
 	 * Put right the runs that have no job behind them.
 	 *
 	 * A process killed outright, or a queue that was emptied, leaves a run nothing will ever touch again. A
-	 * `running` one is failed, because its step may have done part of its work. A `queued` one is queued again.
+	 * `running` one is failed, because its step may have done part of its work. A `queued` one is queued again,
+	 * unless it is older than a run may wait: then the plugin was switched off for a while, and carrying on
+	 * would spend credits on a week that has passed.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -468,6 +470,7 @@ final class RunEngine {
 		if ( ! RunPresenter::queue_available() || ! \function_exists( 'as_has_scheduled_action' ) ) {
 			return;
 		}
+		$too_old = gmdate( 'Y-m-d H:i:s', time() - self::WAIT_LIMIT_SECONDS );
 		foreach ( $this->store->open_runs( self::RECONCILE_LIMIT ) as $run ) {
 			// Pending or in progress.
 			if ( \as_has_scheduled_action( self::STEP_HOOK, [ $run['id'] ], self::GROUP ) ) {
@@ -475,6 +478,8 @@ final class RunEngine {
 			}
 			if ( RunStore::RUNNING === $run['status'] ) {
 				$this->finish( $run['id'], RunStore::RUNNING, RunStore::FAILED, 'step_died' );
+			} elseif ( $run['created_at'] < $too_old ) {
+				$this->finish( $run['id'], RunStore::QUEUED, RunStore::FAILED, 'run_interrupted' );
 			} else {
 				$this->queue( $run['id'] );
 			}

@@ -65,6 +65,10 @@ final class RunErrors {
 				\__( 'A step stopped unexpectedly, for example when the server ran out of time or memory.', 'plume-pro' ),
 				\__( 'Try again. If it keeps happening, ask your host to raise the PHP time and memory limits.', 'plume-pro' )
 			),
+			'run_interrupted'             => self::pair(
+				\__( 'It was interrupted for too long to carry on, for example because Plume Pro was switched off.', 'plume-pro' ),
+				\__( 'Start it again when you are ready.', 'plume-pro' )
+			),
 			'unknown_skill'               => self::pair(
 				\__( 'The skill that ran this is no longer available.', 'plume-pro' ),
 				\__( 'Reactivate the plugin that provides it.', 'plume-pro' )

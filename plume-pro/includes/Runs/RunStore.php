@@ -280,16 +280,17 @@ class RunStore {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $limit Most rows.
-	 * @return array<int,array{id: int, status: string}>
+	 * @return array<int,array{id: int, status: string, created_at: string}>
 	 */
 	public function open_runs( int $limit ): array {
 		global $wpdb;
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT id, status FROM %i WHERE status IN (%s, %s) ORDER BY id ASC LIMIT %d', Schema::table( 'runs' ), self::QUEUED, self::RUNNING, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( 'SELECT id, status, created_at FROM %i WHERE status IN (%s, %s) ORDER BY id ASC LIMIT %d', Schema::table( 'runs' ), self::QUEUED, self::RUNNING, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		return array_map(
 			static fn( array $row ): array => [
-				'id'     => (int) $row['id'],
-				'status' => (string) $row['status'],
+				'id'         => (int) $row['id'],
+				'status'     => (string) $row['status'],
+				'created_at' => (string) $row['created_at'],
 			],
 			$rows
 		);
@@ -304,7 +305,7 @@ class RunStore {
 	 * @param array<string,mixed> $args    Arguments the gate has cleaned. May hold personal data and text written
 	 *                                     by other people, so whatever shows them must escape them.
 	 * @param string              $summary Plain sentence saying what would change.
-	 * @param array<string,mixed> $context What the server knew when the run proposed it (`post_id`, `base_hash`, `unverified_base`). Never taken from the model.
+	 * @param array<string,mixed> $context What the server knew when the run proposed it (`scheduled_for`, the date a new post is proposed for). Never taken from the model.
 	 * @return int The proposal id, or 0 when it could not be saved, including when its text is longer than MAX_PROPOSAL_CHARS.
 	 */
 	public function add_proposal( int $run_id, string $tool, array $args, string $summary, array $context = [] ): int {

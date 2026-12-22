@@ -79,14 +79,6 @@ export default function ProposalCard( {
 					<Badge variant="muted">{ kind }</Badge> { item.run.skill }
 					{ when && ` · ${ when }` }
 				</p>
-				{ item.unverifiedBase && (
-					<p className="plume-inbox__note">
-						{ __(
-							'The post may have changed since Plume read it.',
-							'plume-pro'
-						) }
-					</p>
-				) }
 				{ ! item.canApply && item.blockedReason && (
 					<p className="plume-inbox__note">{ item.blockedReason }</p>
 				) }

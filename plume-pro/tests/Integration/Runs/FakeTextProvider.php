@@ -46,7 +46,7 @@ class FakeTextProvider implements ProviderInterface {
 	public string $charge_on = '';
 
 	/**
-	 * What to do: ok, garbage (an unreadable idea), rate_limit (throw) or empty (a blank post).
+	 * What to do: ok, garbage (an unreadable idea), rate_limit (throw) or empty (a blank answer).
 	 *
 	 * @var string
 	 */
@@ -96,8 +96,8 @@ class FakeTextProvider implements ProviderInterface {
 
 		$prompt = (string) ( $request->messages[0]['content'] ?? '' );
 		if ( str_contains( $prompt, 'Suggest one new blog post topic' ) ) {
-			if ( 'garbage' === $this->mode ) {
-				return new CompletionResponse( 'nonsense', 'm', 1, 1, [], null, 0, 0, $credits );
+			if ( in_array( $this->mode, [ 'garbage', 'empty' ], true ) ) {
+				return new CompletionResponse( 'empty' === $this->mode ? ' ' : 'nonsense', 'm', 1, 1, [], null, 0, 0, $credits );
 			}
 			preg_match( '/\d{4}-\d{2}-\d{2}/', $prompt, $day );
 			$idea = [

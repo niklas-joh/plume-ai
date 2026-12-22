@@ -530,7 +530,6 @@ const inboxProposal = ( over ) => ( {
 		spent: 0,
 		tainted: false,
 	},
-	unverifiedBase: false,
 	needsSingleReview: false,
 	canApply: true,
 	blockedReason: '',

@@ -71,7 +71,6 @@ final class ProposalPresenter {
 				'spent'   => $proposal['run_spent'],
 				'tainted' => $proposal['run_tainted'],
 			],
-			'unverifiedBase'    => true === ( $proposal['context']['unverified_base'] ?? false ),
 			// Only the person who sees the single review panel may approve these: see InboxRestController.
 			'needsSingleReview' => $this->needs_single_review( $proposal, $plan ),
 			'canApply'          => $waiting && null === $blocked,

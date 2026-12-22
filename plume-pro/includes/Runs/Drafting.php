@@ -99,12 +99,12 @@ class Drafting {
 		}
 
 		$written = BackgroundText::write( $this->ideas_task( $days ), $user_id, $run_id, $remaining );
+		if ( ! $written['managed'] && $written['credits'] > 0 ) {
+			// Charged on a route that was meant to cost Plume nothing, reply or not. Stop before a dearer call.
+			return $this->failed( 'unexpected_charge', 0, false );
+		}
 		if ( isset( $written['error'] ) ) {
 			return $this->refused( $written, 'idea_unreadable' );
-		}
-		if ( ! empty( $written['unexpected_charge'] ) ) {
-			// Charged on a route that was meant to cost Plume nothing. Stop before a dearer call.
-			return $this->failed( 'unexpected_charge', 0, false );
 		}
 
 		return $this->read_ideas( $written, $days );

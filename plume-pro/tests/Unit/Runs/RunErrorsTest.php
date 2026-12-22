@@ -36,6 +36,7 @@ class RunErrorsTest extends TestCase {
 				'step_limit'                  => 'step_limit',
 				'step_exception'              => 'step_exception',
 				'step_died'                   => 'step_died',
+				'run_interrupted'             => 'run_interrupted',
 				'unknown_skill'               => 'unknown_skill',
 				'runs_off'                    => 'runs_off',
 				'user_gone'                   => 'user_gone',

@@ -53,7 +53,7 @@ final class RunPrivacy {
 	 * @return array<string,mixed>
 	 */
 	public static function add_exporter( $exporters ): array {
-		$exporters                          = (array) $exporters;
+		$exporters = (array) $exporters;
 		// Nothing was ever stored on a site that has no run tables.
 		if ( ! Schema::exists() ) {
 			return $exporters;
@@ -73,7 +73,7 @@ final class RunPrivacy {
 	 * @return array<string,mixed>
 	 */
 	public static function add_eraser( $erasers ): array {
-		$erasers                          = (array) $erasers;
+		$erasers = (array) $erasers;
 		// Nothing was ever stored on a site that has no run tables.
 		if ( ! Schema::exists() ) {
 			return $erasers;

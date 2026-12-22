@@ -114,7 +114,6 @@ const proposal = ( id ) => ( {
 	decidedAt: '',
 	reason: '',
 	run: { id: 1, skill: 'Weekly briefing', status: 'done', spent: 4, tainted: false },
-	unverifiedBase: false,
 	needsSingleReview: false,
 	canApply: true,
 	blockedReason: '',

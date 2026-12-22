@@ -214,6 +214,10 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$this->assertSame( 'unexpected_charge', $ideas['error'] );
 		$this->assertSame( [ 'chat' ], $this->provider->calls, 'it stops before the dearer call' );
 
+		$this->provider->mode = 'empty';
+		$this->assertSame( 'unexpected_charge', $context->ideas( [ $this->day( 2 ) ] )['error'], 'an empty reply was charged too' );
+		$this->provider->mode = 'ok';
+
 		$this->provider->charge_on = 'generator';
 		$post                      = $context->draft( 'Winter gardening tips' );
 		$this->assertTrue( $post['unexpected_charge'] );

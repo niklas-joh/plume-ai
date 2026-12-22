@@ -269,7 +269,7 @@ class ApproveAllTest extends IntegrationTestCase {
 	 */
 	private function update_post( int $post_id ): array {
 		$executor = new ToolExecutor( new ToolRegistry() );
-		return $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro', 'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, 8 ), 'content' => 'Rewritten body.' ], self::$editor_user_id );
+		return $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro', 'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ), 'content' => 'Rewritten body.' ], self::$editor_user_id );
 	}
 
 	/**
@@ -336,7 +336,7 @@ class ApproveAllTest extends IntegrationTestCase {
 	public function test_always_allow_cannot_flip_never_to_allow_for_a_live_post(): void {
 		$post_id  = self::factory()->post->create( [ 'post_status' => 'publish', 'post_content' => 'Original.' ] );
 		$executor = new ToolExecutor( new ToolRegistry() );
-		$plan     = $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tidy', 'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, 8 ), 'content' => 'Rewritten body.' ], self::$administrator_user_id );
+		$plan     = $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tidy', 'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ), 'content' => 'Rewritten body.' ], self::$administrator_user_id );
 		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
 		wp_set_current_user( self::$administrator_user_id );
 		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );

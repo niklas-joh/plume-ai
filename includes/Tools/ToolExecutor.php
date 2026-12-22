@@ -32,7 +32,7 @@ class ToolExecutor {
 	 * @since NEXT_VERSION
 	 * @var int
 	 */
-	private const READ_VERSION_LENGTH = 8;
+	public const READ_VERSION_LENGTH = 8;
 
 	/**
 	 * Gate every call passes through before it runs.

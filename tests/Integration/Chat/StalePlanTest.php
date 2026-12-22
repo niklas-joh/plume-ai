@@ -29,7 +29,7 @@ class StalePlanTest extends IntegrationTestCase {
 	 */
 	private function stage_update_plan( int $post_id ): array {
 		$executor = new ToolExecutor( new ToolRegistry() );
-		return $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro', 'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, 8 ), 'content' => 'Rewritten body.' ], self::$editor_user_id );
+		return $executor->execute( 'plan_update', [ 'post_id' => $post_id, 'changes' => 'Tighter intro', 'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ), 'content' => 'Rewritten body.' ], self::$editor_user_id );
 	}
 
 	/**

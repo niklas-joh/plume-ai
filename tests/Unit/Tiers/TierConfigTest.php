@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests for TierConfig::tier_label().
+ * Unit tests for TierConfig's plan names.
  *
  * @package Plume\Tests\Unit\Tiers
  */
@@ -59,5 +59,12 @@ class TierConfigTest extends TestCase {
 			$this->assertStringNotContainsString( '_', TierConfig::tier_label( $tier ) );
 			$this->assertNotSame( 'Current plan', TierConfig::tier_label( $tier ) );
 		}
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_every_recognised_tier_has_a_label(): void {
+		$this->assertSame( TierConfig::get_valid_tiers(), array_keys( TierConfig::get_tier_labels() ) );
 	}
 }

@@ -5,7 +5,6 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { setSettings } from '@wordpress/date';
 
 jest.mock( '@wordpress/components', () => {
@@ -60,6 +59,7 @@ jest.mock( '@wordpress/components', () => {
 } );
 
 import PostActions from '../../src/calendar/PostActions';
+import mountRoot from './helpers/mountRoot';
 
 // Sunday 15 March 2026, 12:00 UTC.
 const NOW = Date.UTC( 2026, 2, 15, 12 );
@@ -126,16 +126,13 @@ describe( 'PostActions', () => {
 		await click( toggle );
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		jest.spyOn( Date, 'now' ).mockReturnValue( NOW );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		setSettings( {} );
 		jest.restoreAllMocks();
 	} );

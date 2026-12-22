@@ -6,15 +6,11 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import { setSettings } from '@wordpress/date';
 import InboxApp from '../../src/inbox/InboxApp';
 import { useInbox } from '../../src/inbox/useInbox';
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
+import mountRoot from './helpers/mountRoot';
 
 const mockSpeak = jest.fn();
 jest.mock( '@wordpress/a11y', () => ( { speak: ( ...a ) => mockSpeak( ...a ) } ), {
@@ -101,6 +97,8 @@ describe( 'InboxApp', () => {
 			b.textContent.startsWith( text )
 		);
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		mockSpeak.mockClear();
 		calls = [];
@@ -124,14 +122,9 @@ describe( 'InboxApp', () => {
 			}
 			return { items: waiting, total: waiting.length, totalPages: 1 };
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		delete window.plumeData;
 		setSettings( {} );
 		jest.restoreAllMocks();

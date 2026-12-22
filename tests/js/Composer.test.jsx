@@ -5,16 +5,12 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import Composer from '../../src/admin/components/Chat/Composer';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
 
 // ContextPicker is only rendered when showPicker is true (attachment button
 // clicked). These tests never trigger that action, so a no-op stub suffices.
@@ -24,18 +20,7 @@ describe( 'Composer — attachment pill', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'renders an <a> link when attachedPost.edit_link is set', async () => {
 		const attachedPost = {
@@ -97,18 +82,7 @@ describe( 'Composer — typing and sending', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	const textarea = () => container.querySelector( '.plume-composer__input' );
 
@@ -242,16 +216,7 @@ describe( 'Composer — starters and a typed draft', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	const render = ( fill = null ) =>
 		act( () => {

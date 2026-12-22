@@ -5,19 +5,14 @@
  * @see src/admin/components/Chat/ChatApp.jsx
  */
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
 
 /**
  * Make matchMedia report the phone layout (or not).
@@ -36,6 +31,8 @@ describe( 'ChatApp on a phone', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		resetContentGapsCache();
 		window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume' );
@@ -51,14 +48,9 @@ describe( 'ChatApp on a phone', () => {
 				: Promise.resolve( [] )
 		);
 		setPhone( true );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		delete window.matchMedia;
 		delete window.plumeData;
 	} );

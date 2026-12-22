@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import mountRoot from './helpers/mountRoot';
 
 // ImagesWorkArea reads plumeData once, when the module loads, so it is set before
 // the module is required (an import would be hoisted above this assignment).
@@ -18,14 +18,6 @@ global.window.plumeData = {
 };
 const ImagesWorkArea = require( '../../src/images/ImagesWorkArea' ).default;
 const { ImageLookContext } = require( '../../src/images/lookContext' );
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
-} ) );
 
 const POST = {
 	id: 5,
@@ -42,18 +34,10 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	it( 'renders OutOfCreditsNotice when generation fails with a rate_limit_exceeded error', async () => {
@@ -260,6 +244,8 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 	let root;
 	let nextDraft;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		nextDraft = [ DRAFT_A, DRAFT_B ];
@@ -286,16 +272,6 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 			}
 			return Promise.resolve( {} );
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	const buttonByText = ( text ) =>
@@ -450,6 +426,8 @@ describe( 'ImagesWorkArea studio layout', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		apiFetch.mockImplementation( ( { url } ) => {
@@ -465,16 +443,9 @@ describe( 'ImagesWorkArea studio layout', () => {
 			}
 			return Promise.resolve( {} );
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData.promptMaxLength;
 	} );
 

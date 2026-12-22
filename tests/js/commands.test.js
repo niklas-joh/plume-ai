@@ -11,11 +11,6 @@ import {
 	PLUME_SIDEBAR_ID,
 } from '../../src/commands/commands';
 
-// lucide-react ships ESM only; any component stands in for an icon.
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => null } )
-);
-
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );

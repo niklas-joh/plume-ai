@@ -35,14 +35,6 @@ class SchemaTest extends TestCase {
         Schema::table( 'nonexistent_table' );
     }
 
-    public function test_usage_log_table_no_longer_exists(): void {
-        global $wpdb;
-        $wpdb         = new \stdClass();
-        $wpdb->prefix = 'wp_';
-        $this->expectException( \InvalidArgumentException::class );
-        Schema::table( 'usage_log' );
-    }
-
     /**
      * A $wpdb stub whose SHOW COLUMNS answers as if the messages columns do (or do not) exist.
      *

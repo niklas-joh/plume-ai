@@ -5,13 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import GeneratorWizard from '../../src/generator/components/GeneratorWizard';
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
+import mountRoot from './helpers/mountRoot';
 
 /**
  * Types a title and clicks Generate.
@@ -46,22 +42,17 @@ describe( 'GeneratorWizard — error handling', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		global.window.plumeData = {
 			websiteUrl: 'https://wpaimind.com',
 			settingsUrl: '',
 		};
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete global.window.plumeData;
 		window.sessionStorage.clear();
 	} );

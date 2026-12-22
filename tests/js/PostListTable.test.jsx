@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import PostListTable from '../../src/shared/PostListTable';
+import mountRoot from './helpers/mountRoot';
 
 // @wordpress/element re-exports React hooks. Mock it to forward to React so
 // useState/useEffect are available in the jsdom environment without needing the
@@ -17,10 +17,6 @@ jest.mock( '@wordpress/element', () => ( {
 
 // DOMPurify is used to sanitise post title HTML in PostRow (PostListTable.jsx
 // line 267). In jsdom there is no real DOM sanitiser, so return the input as-is.
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
-} ) );
-
 /** Minimal WorkArea stub used as the expandable row component. */
 const StubWorkArea = () => <div className="stub-work-area" />;
 
@@ -58,6 +54,8 @@ describe( 'PostListTable', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		// PostListTable fetches /wp/v2/posts and /wp/v2/pages using apiFetch with
 		// parse:false, so the mock must return a Response-like object that exposes
@@ -77,18 +75,6 @@ describe( 'PostListTable', () => {
 			}
 			return Promise.resolve( makeResponse( [] ) );
 		} );
-
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		// React 18 createRoot — avoids the deprecated ReactDOM.render warning.
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	it( 'renders a table element after posts load', async () => {
@@ -402,6 +388,8 @@ describe( 'PostListTable — deep links and next steps', () => {
 	const openWorkAreaId = () =>
 		container.querySelector( '.stub-work-area' )?.getAttribute( 'data-id' );
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		window.plumeData = {
 			adminUrl: 'https://example.test/wp-admin/',
@@ -420,16 +408,9 @@ describe( 'PostListTable — deep links and next steps', () => {
 				makeResponse( path.includes( '/wp/v2/posts' ) ? POSTS : [] )
 			)
 		);
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData;
 	} );
 

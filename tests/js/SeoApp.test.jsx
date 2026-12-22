@@ -5,12 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import SeoApp from '../../src/seo/SeoApp';
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
+import mountRoot from './helpers/mountRoot';
 
 // Props of the last PostListTable render (`mock` prefix: allowed in jest.mock).
 let mockListProps = null;
@@ -34,18 +30,7 @@ describe( 'SeoApp', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'renders the page header unconditionally regardless of isPaid', async () => {
 		await act( async () => {

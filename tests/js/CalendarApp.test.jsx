@@ -10,10 +10,6 @@ import apiFetch from '@wordpress/api-fetch';
 import { setSettings } from '@wordpress/date';
 import CalendarApp from '../../src/calendar/CalendarApp';
 
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const mockSpeak = jest.fn();
 jest.mock( '@wordpress/a11y', () => ( { speak: ( ...a ) => mockSpeak( ...a ) } ), {
 	virtual: true,

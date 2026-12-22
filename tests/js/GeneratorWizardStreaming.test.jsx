@@ -6,19 +6,14 @@
  * @see src/shared/stream/useStreamingRun.js
  */
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import GeneratorWizard from '../../src/generator/components/GeneratorWizard';
 import { frame, sseResponse, jsonResponse } from './helpers/sseResponse';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 const STREAMING_ON = { enabled: true, mode: 'auto', probe: false };
 
@@ -73,6 +68,8 @@ describe( 'GeneratorWizard streaming', () => {
 				sseResponse( chunks, { ...extra, signal: options.signal } )
 			);
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		jest.useFakeTimers();
 		window.plumeData = {
@@ -88,14 +85,9 @@ describe( 'GeneratorWizard streaming', () => {
 			}
 			return Promise.resolve( {} );
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		jest.useRealTimers();
 		delete window.plumeData;
 	} );

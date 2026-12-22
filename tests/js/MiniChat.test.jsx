@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import MiniChat from '../../src/editor/components/MiniChat';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -17,11 +17,6 @@ jest.mock( '@wordpress/element', () => ( {
 jest.mock( '@wordpress/data', () => require( './helpers/editorData' ), {
 	virtual: true,
 } );
-
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
 
 /**
  * Types a message into the sidebar chat and sends it.
@@ -118,18 +113,13 @@ describe( 'MiniChat', () => {
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
 	} );
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData;
 		window.sessionStorage.clear();
 	} );

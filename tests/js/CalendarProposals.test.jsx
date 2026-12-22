@@ -6,14 +6,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import CalendarApp from '../../src/calendar/CalendarApp';
-
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/a11y', () => ( { speak: jest.fn() } ), {
 	virtual: true,
@@ -146,6 +141,8 @@ describe( 'CalendarApp proposed posts', () => {
 	const cell = ( iso ) =>
 		container.querySelector( `time[datetime="${ iso }"]` ).closest( 'td' );
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		jest.spyOn( Date, 'now' ).mockReturnValue( NOW );
 		window.plumeData = {
@@ -204,14 +201,9 @@ describe( 'CalendarApp proposed posts', () => {
 			}
 			return {};
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		delete window.plumeData;
 		delete window.matchMedia;
 		jest.restoreAllMocks();

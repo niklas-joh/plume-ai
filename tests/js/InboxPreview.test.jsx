@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import Preview from '../../src/inbox/Preview';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '../../src/shared/MarkdownContent', () => ( {
 	__esModule: true,
@@ -23,16 +23,7 @@ describe( 'Preview of a new post', () => {
 		} );
 	};
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'says when a scheduled post is proposed for, in the site clock', async () => {
 		await show( {

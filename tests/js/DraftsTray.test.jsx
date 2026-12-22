@@ -5,12 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import DraftsTray from '../../src/calendar/DraftsTray';
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/components', () => {
 	const R = require( 'react' );
@@ -60,16 +56,13 @@ describe( 'DraftsTray', () => {
 			( b ) => b.textContent === name
 		);
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		window.plumeData = { adminUrl: 'https://example.test/wp-admin/' };
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		delete window.plumeData;
 	} );
 

@@ -5,24 +5,16 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import InlineDiff from '../../src/shared/diff/InlineDiff';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'InlineDiff', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.__plumeXss;
 	} );
 

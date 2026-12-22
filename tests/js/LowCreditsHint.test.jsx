@@ -11,10 +11,6 @@ import LowCreditsHint from '../../src/shared/LowCreditsHint';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const LOW = {
 	percent_used: 85,
 	is_low: true,

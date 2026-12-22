@@ -17,6 +17,8 @@ use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAiProvider;
 use Plume\Telemetry\Telemetry;
+use Plume\Tests\Helpers\SdkDoubles;
+use Plume\Tests\Helpers\SdkMessageDouble;
 use Plume\Tests\Helpers\TestImages;
 
 /**
@@ -73,6 +75,16 @@ final class ProviderBuilderDouble {
 
 	public function using_model_preference( ...$models ): self {
 		self::$text_calls['model'] = $models;
+		return $this;
+	}
+
+	public function using_provider( string $provider ): self {
+		self::$text_calls['provider'] = $provider;
+		return $this;
+	}
+
+	public function using_function_declarations( ...$declarations ): self {
+		self::$text_calls['declarations'] = $declarations;
 		return $this;
 	}
 
@@ -232,7 +244,7 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $provider->get_slug() );
 		$this->assertSame( [], $provider->get_models() );
 		$this->assertSame( '', $provider->get_default_model() );
-		$this->assertFalse( $provider->supports_tools() );
+		$this->assertTrue( $provider->supports_tools() );
 		$this->assertFalse( $provider->supports_streaming() );
 		$this->assertNull( $provider->image_message( 'describe', 'image/png', 'AAAA' ) );
 		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $this->reported( $provider, 'telemetry_route' ) );
@@ -335,15 +347,12 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( $added[0], $removed[0], 'the plugin default is removed after the call' );
 	}
 
-	/** TP4: anything that is not one plain user message is refused, final, and never sent to core. */
+	/** TP4: what neither path can send is refused, final, and never sent to core. */
 	public function test_requests_the_route_cannot_serve_are_refused_before_any_call(): void {
-		$user    = [ 'role' => 'user', 'content' => 'hello' ];
-		$cases   = [
-			'conversation' => new CompletionRequest( [ $user, [ 'role' => 'assistant', 'content' => 'hi' ], $user ] ),
-			'image block'  => new CompletionRequest( [ [ 'role' => 'user', 'content' => [ [ 'type' => 'text', 'text' => 'x' ] ] ] ] ),
-			'wrong role'   => new CompletionRequest( [ [ 'role' => 'assistant', 'content' => 'hi' ] ] ),
-			'no messages'  => new CompletionRequest( [] ),
-			'tools'        => new CompletionRequest( [ $user ], '', '', 0.7, 2048, [], [ [ 'name' => 'x' ] ] ),
+		SdkDoubles::install();
+		$cases = [
+			'image block' => new CompletionRequest( [ [ 'role' => 'user', 'content' => [ [ 'type' => 'text', 'text' => 'x' ] ] ] ] ),
+			'no messages' => new CompletionRequest( [] ),
 		];
 
 		foreach ( $cases as $name => $request ) {
@@ -355,6 +364,88 @@ class WordPressAiProviderTest extends TestCase {
 		}
 
 		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
+	}
+
+	/** A history or a tool goes the conversation way: no temperature, pinned to the last model that answered. */
+	public function test_a_conversation_is_sent_to_the_model_that_last_answered(): void {
+		SdkDoubles::install();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+		ProviderBuilderDouble::$text_answer = new class() {
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getMessage(): object {
+							return new SdkMessageDouble( [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'Done.' ] ] ] );
+						}
+					},
+				];
+			}
+		};
+		$shape   = [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ];
+		$request = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape, 'wp_ai_model' => [ 'openai', 'old' ] ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape, 'wp_ai_model' => [ 'google', 'new' ] ],
+				[ 'role' => 'user', 'content' => 'More' ],
+			],
+			'Sys',
+			'ignored'
+		);
+
+		$response = ( new WordPressAiProvider() )->complete( $request );
+
+		$this->assertSame( 'Done.', $response->content );
+		$this->assertSame( 'google', ProviderBuilderDouble::$text_calls['provider'] );
+		$this->assertSame( [ [ 'google', 'new' ] ], ProviderBuilderDouble::$text_calls['model'] );
+		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
+	}
+
+	/** Without a named writer the SDK could hand the conversation to any connected provider. */
+	public function test_an_answer_without_a_named_writer_is_not_replayed(): void {
+		SdkDoubles::install();
+		ProviderBuilderDouble::$text_prompts = 0;
+		$shape   = [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ];
+		$request = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape ],
+				[ 'role' => 'user', 'wp_ai' => [ 'role' => 'user' ] + $shape ],
+			]
+		);
+
+		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->complete( $request ) );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
+		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
+	}
+
+	/** A server error may follow a charge on the owner's own bill, so only a rate limit is sent again. */
+	public function test_only_a_rate_limit_is_sent_again(): void {
+		foreach ( [ 500, 502, 503, 504 ] as $status ) {
+			ProviderBuilderDouble::$text_prompts = 0;
+			ProviderBuilderDouble::$text_answer  = new \WP_Error( 'prompt_upstream_server_error', 'x', [ 'status' => $status ] );
+
+			$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+
+			// One builder for the support check and one for the request.
+			$this->assertSame( 2, ProviderBuilderDouble::$text_prompts, (string) $status );
+		}
+
+		ProviderBuilderDouble::$text_prompts = 0;
+		$answers                             = [ new \WP_Error( 'prompt_client_error', 'x', [ 'status' => 429 ] ), new ProviderTextResultDouble( 'ok' ) ];
+		Functions\when( 'wp_ai_client_prompt' )->alias(
+			static function ( $prompt = null ) use ( &$answers ) {
+				++ProviderBuilderDouble::$text_prompts;
+				if ( null !== $prompt ) {
+					ProviderBuilderDouble::$text_answer = array_shift( $answers );
+				}
+				return new ProviderBuilderDouble();
+			}
+		);
+
+		$this->assertSame( 'ok', ( new WordPressAiProvider() )->complete( $this->one_shot() )->content );
+		$this->assertSame( 4, ProviderBuilderDouble::$text_prompts );
 	}
 
 	/** TP5: a stale yes in the factory cannot reach a paid call, because the client asks again. */

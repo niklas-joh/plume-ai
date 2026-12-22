@@ -123,6 +123,122 @@ final class ResultMapper {
 	}
 
 	/**
+	 * Map a conversation result: its text, its tool calls and the messages to replay.
+	 *
+	 * `raw['wp_ai_messages']` holds every candidate as its own message, unchanged, because
+	 * providers differ in how they split an answer and want it back as they sent it.
+	 * `raw['wp_ai_model']` is the `[provider id, model id]` that wrote it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return CompletionResponse
+	 * @throws ProviderException When the result carries no text and no call, or too much.
+	 */
+	public static function conversation_response( object $result ): CompletionResponse {
+		try {
+			return self::read_conversation( $result );
+		} catch ( ProviderException $e ) {
+			throw $e;
+		} catch ( \Throwable ) {
+			throw new ProviderException( __( 'The AI did not return any text. Please try again.', 'plume' ), self::SLUG, 0, [], null, 'invalid_response' );
+		}
+	}
+
+	/**
+	 * Read the candidates of a conversation result.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return CompletionResponse
+	 * @throws ProviderException When the result is not recognised or carries nothing usable.
+	 */
+	private static function read_conversation( object $result ): CompletionResponse {
+		if ( ! method_exists( $result, 'getCandidates' ) ) {
+			throw self::invalid_response( 'The WordPress AI Client returned a result Plume does not recognise' );
+		}
+
+		$messages = [];
+		$calls    = [];
+		$texts    = [];
+
+		foreach ( $result->getCandidates() as $candidate ) {
+			$message = $candidate->getMessage()->toArray();
+
+			if ( [] === $message['parts'] ) {
+				continue;
+			}
+
+			$messages[] = $message;
+			$text       = '';
+
+			foreach ( $message['parts'] as $part ) {
+				if ( isset( $part['functionCall'] ) ) {
+					$call    = $part['functionCall'];
+					$args    = $call['args'] ?? [];
+					$calls[] = [
+						'id'        => Conversation::call_id( $call, count( $calls ) ),
+						'name'      => (string) ( $call['name'] ?? '' ),
+						'arguments' => is_array( $args ) || is_object( $args ) ? (array) $args : [],
+					];
+				} elseif ( 'content' === ( $part['channel'] ?? '' ) && isset( $part['text'] ) ) {
+					$text .= $part['text'];
+				}
+			}
+
+			if ( '' !== $text ) {
+				$texts[] = $text;
+			}
+		}
+
+		$content = implode( "\n\n", $texts );
+
+		if ( '' === $content && [] === $calls ) {
+			throw self::invalid_response( __( 'The AI did not return any text. Please try again.', 'plume' ) );
+		}
+
+		// The messages hold the text too, so this bounds both.
+		$encoded = wp_json_encode( $messages );
+
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > self::MAX_TEXT_BYTES ) {
+			throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
+		}
+
+		$raw = [
+			'tool_calls'                     => $calls,
+			Conversation::WP_AI_MESSAGES_KEY => $messages,
+		];
+
+		$provider = method_exists( $result, 'getProviderMetadata' ) ? (string) $result->getProviderMetadata()->getId() : '';
+		$model    = self::model_id( $result );
+
+		if ( '' !== $provider && '' !== $model ) {
+			$raw[ Conversation::WP_AI_MODEL_KEY ] = [ $provider, $model ];
+		}
+
+		[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
+
+		return new CompletionResponse(
+			content:           $content,
+			model:             self::reported_model( $model ),
+			prompt_tokens:     $prompt_tokens,
+			completion_tokens: $completion_tokens,
+			raw:               $raw,
+			tool_call:         $calls[0] ?? null,
+		);
+	}
+
+	/**
+	 * A model id, kept only when it has the shape of one: it is shown to the owner and sent in usage events.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $model Model id from the result.
+	 * @return string The id, or ''.
+	 */
+	private static function reported_model( string $model ): string {
+		return 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model ) ? $model : '';
+	}
+
+	/**
 	 * Read the text, model id and token counts off a text result.
 	 *
 	 * @since 2.5.0
@@ -145,14 +261,11 @@ final class ResultMapper {
 			throw self::invalid_response( __( 'The text the AI returned is too large to use. Please try again.', 'plume' ) );
 		}
 
-		$model    = self::model_id( $result );
-		$has_form = 1 === preg_match( '/^[A-Za-z0-9._:\/-]{1,64}$/D', $model );
-
 		[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
 
 		return new CompletionResponse(
 			content:           $text,
-			model:             $has_form ? $model : '',
+			model:             self::reported_model( self::model_id( $result ) ),
 			prompt_tokens:     $prompt_tokens,
 			completion_tokens: $completion_tokens,
 		);

@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Providers\ProviderException;
 use Plume\Providers\WordPressAi\Client;
+use Plume\Tests\Helpers\SdkDoubles;
 
 /**
  * The builder core's `wp_ai_client_prompt()` hands back.
@@ -40,11 +41,30 @@ final class BuilderDouble {
 	/** @var array<int, mixed> Every prompt a builder was asked for. */
 	public static array $prompts = [];
 
+	/** @var array<string, array<int, mixed>> Arguments of each conversation builder call. */
+	public static array $calls = [];
+
 	public static function reset(): void {
 		self::$supported = true;
 		self::$answer    = null;
 		self::$models    = [];
 		self::$prompts   = [];
+		self::$calls     = [];
+	}
+
+	public function is_supported_for_text_generation(): bool {
+		return (bool) self::$supported;
+	}
+
+	public function __call( string $name, array $arguments ) {
+		self::$calls[ $name ] = $arguments;
+		if ( 'generate_text_result' === $name ) {
+			if ( self::$answer instanceof \Throwable ) {
+				throw self::$answer;
+			}
+			return self::$answer;
+		}
+		return $this;
 	}
 
 	public function is_supported_for_image_generation(): bool {
@@ -466,4 +486,73 @@ class ClientTest extends TestCase {
 		$this->assertFalse( Client::provider_configured( 'openai' ) );
 	}
 
+	private function converse( array|string $model = '', array $messages = [ [ 'role' => 'user', 'content' => 'Hi' ] ], array $tools = [] ): object {
+		return Client::generate_conversation( $messages, $tools, 'Sys', 8192, 0, $model );
+	}
+
+	public function test_a_follow_up_names_the_provider_as_well_as_the_model(): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = new \stdClass();
+
+		$this->converse( [ 'google', 'gemini-x' ], tools: [ [ 'name' => 'x', 'parameters' => [] ] ] );
+
+		$this->assertSame( [ 'google' ], BuilderDouble::$calls['using_provider'] );
+		$this->assertSame( [ [ 'google', 'gemini-x' ] ], BuilderDouble::$models );
+		$this->assertCount( 1, BuilderDouble::$calls['using_function_declarations'] );
+		$this->assertSame( [ 'Sys' ], BuilderDouble::$calls['using_system_instruction'] );
+		$this->assertSame( [ 8192 ], BuilderDouble::$calls['using_max_tokens'] );
+		$this->assertArrayNotHasKey( 'using_temperature', BuilderDouble::$calls );
+		$this->assertSame( [ 'user' ], array_map( static fn( $m ) => $m->toArray()['role'], BuilderDouble::$prompts[1] ) );
+	}
+
+	public function test_a_first_call_leaves_the_provider_to_core(): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = new \stdClass();
+
+		$this->converse( 'gpt-x' );
+
+		$this->assertSame( [ 'gpt-x' ], BuilderDouble::$models );
+		$this->assertArrayNotHasKey( 'using_provider', BuilderDouble::$calls );
+		$this->assertArrayNotHasKey( 'using_function_declarations', BuilderDouble::$calls );
+	}
+
+	/** @dataProvider provide_throwables */
+	public function test_a_raw_conversation_throwable_is_replaced_and_final( \Throwable $raised ): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = $raised;
+
+		$refusal = $this->refusal( fn() => $this->converse() );
+
+		$this->assertSame( 'invalid_response', $refusal['code'] );
+		$this->assertSame( 0, $refusal['status'] );
+	}
+
+	public function test_an_empty_history_is_refused_before_any_prompt(): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+
+		$refusal = $this->refusal( fn() => $this->converse( messages: [ [ 'role' => 'user', 'content' => ' ' ] ] ) );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
+		$this->assertSame( [], BuilderDouble::$prompts );
+	}
+
+	/**
+	 * Without the SDK classes, converting the history fails before any request.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_failed_conversion_is_unsupported(): void {
+		$this->given_core_ai_client();
+
+		$refusal = $this->refusal( fn() => $this->converse() );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
+		$this->assertSame( 422, $refusal['status'] );
+		$this->assertSame( [], BuilderDouble::$prompts );
+	}
 }

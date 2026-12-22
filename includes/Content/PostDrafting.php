@@ -156,21 +156,25 @@ final class PostDrafting {
 	/**
 	 * The user message of the chat starter: the instructions, then the person's brief.
 	 *
-	 * A brief that would take the message past MAX_PROMPT_BYTES loses its end, so the caller can
-	 * tell from the result whether that happened.
+	 * A brief that would take the message past MAX_PROMPT_BYTES loses its end. The returned 'cut'
+	 * flag tells the caller whether that happened, so it does not need to re-derive it.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $brief What the person typed.
-	 * @return string
+	 * @return array{prompt: string, cut: bool}
 	 */
-	public static function starter_prompt( string $brief ): string {
+	public static function starter_prompt( string $brief ): array {
 		$brief = trim( $brief );
 		$room  = self::MAX_PROMPT_BYTES - strlen( self::STARTER_INSTRUCTIONS );
-		if ( strlen( $brief ) > $room ) {
+		$cut   = strlen( $brief ) > $room;
+		if ( $cut ) {
 			// Not mb_strcut(), which needs the mbstring extension. The pattern drops a character the cut split.
 			$brief = (string) preg_replace( '/[\xC0-\xFF][\x80-\xBF]*$/', '', substr( $brief, 0, $room ) );
 		}
-		return self::STARTER_INSTRUCTIONS . $brief;
+		return [
+			'prompt' => self::STARTER_INSTRUCTIONS . $brief,
+			'cut'    => $cut,
+		];
 	}
 
 	/**

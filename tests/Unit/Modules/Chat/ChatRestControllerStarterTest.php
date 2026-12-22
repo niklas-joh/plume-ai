@@ -223,7 +223,7 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertSame( 'default-model', $request->model );
 		$this->assertSame( [], $request->tools );
 		$this->assertSame( PostDrafting::MAX_OUTPUT_TOKENS, $request->max_tokens );
-		$this->assertSame( [ [ 'role' => 'user', 'content' => PostDrafting::starter_prompt( $this->brief ) ] ], $request->messages );
+		$this->assertSame( [ [ 'role' => 'user', 'content' => PostDrafting::starter_prompt( $this->brief )['prompt'] ] ], $request->messages );
 
 		$plan = $response->data['pending_plan'];
 		$this->assertSame( 'create', $plan['plan_type'] );

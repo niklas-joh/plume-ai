@@ -60,9 +60,10 @@ final class StarterRunner {
 	 * @throws ProviderException When the call fails or the answer is empty.
 	 */
 	public function run( TurnContext $context, TurnObserver $observer ): TurnResult {
-		$brief  = $this->brief( $context->messages );
-		$prompt = PostDrafting::starter_prompt( $brief );
-		$cut    = ! str_ends_with( $prompt, trim( $brief ) );
+		$brief   = $this->brief( $context->messages );
+		$starter = PostDrafting::starter_prompt( $brief );
+		$prompt  = $starter['prompt'];
+		$cut     = $starter['cut'];
 
 		$observer->on_step_start( 1, self::STEP_TOOL );
 

@@ -128,10 +128,10 @@ values above win.
 ### Writing Tests
 These apply to new tests. Do not delete an existing test for these reasons alone.
 - Test what the caller sees (the return value, what is saved, the request sent), not private structure.
-- Do not add tests that search source code as text, compare two copies of a value (remove the copy instead), or check that a removed method or constant stays removed. Existing checks between the plugin and the Worker stay until their copies go.
+- Do not add tests that search source code as text, compare two copies of a value (remove the copy instead), or check that a removed method or constant stays removed. Two exceptions: a security, CI or packaging guard that no behaviour test can reach, and one check that a value still held in both the plugin and the Worker agrees, until the copy goes.
 - Name a test after the rule it protects. Issue numbers go in the PR, not the test name.
 - A unit test that needs more than about three faked WordPress functions belongs in `tests/Integration` (`plume-pro/tests/Integration` for Pro).
-- In Jest, mount with `tests/js/helpers/mountRoot.js`, and do not mock `lucide-react` or DOMPurify.
+- In Jest, mount with `tests/js/helpers/mountRoot.js` (unless the test remounts), and do not mock `lucide-react` or DOMPurify.
 
 ---
 

@@ -22,6 +22,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\RealIntegration\Chat;
 
+use Plume\Content\PostBlocks;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolWireFormat;
@@ -105,7 +106,7 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * A plain text post of about the given length, as get_post_content returns it (tags stripped).
+	 * A post of about the given length, as get_post_content returns it for an edit (numbered blocks).
 	 *
 	 * Sentences differ from one to the next so the text tokenises like real prose.
 	 *
@@ -141,7 +142,12 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 			++$n;
 		}
 
-		return implode( "\n\n", $paragraphs );
+		$blocks = array_map(
+			static fn( string $p ): string => "<!-- wp:paragraph -->\n<p>{$p}</p>\n<!-- /wp:paragraph -->",
+			$paragraphs
+		);
+
+		return ( new PostBlocks() )->numbered( implode( "\n\n", $blocks ) )['content'];
 	}
 
 	/**
@@ -228,7 +234,10 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 								'type'  => 'tool_use',
 								'id'    => 'toolu_01ReadPost42',
 								'name'  => 'get_post_content',
-								'input' => [ 'post_id' => 42 ],
+								'input' => [
+									'post_id'  => 42,
+									'for_edit' => true,
+								],
 							],
 						],
 					],
@@ -240,12 +249,13 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 								'tool_use_id' => 'toolu_01ReadPost42',
 								'content'     => (string) wp_json_encode(
 									[
-										'id'        => 42,
-										'title'     => 'Garden tips for a first year',
-										'content'   => $this->post_body( $words ),
-										'status'    => 'publish',
-										'date'      => '2026-11-02 09:00:00',
-										'permalink' => 'https://example.test/garden-tips/',
+										'id'           => 42,
+										'title'        => 'Garden tips for a first year',
+										'content'      => $this->post_body( $words ),
+										'status'       => 'publish',
+										'date'         => '2026-11-02 09:00:00',
+										'permalink'    => 'https://example.test/garden-tips/',
+										'base_version' => '1a2b3c4d',
 									]
 								),
 							],

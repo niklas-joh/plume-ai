@@ -56,6 +56,7 @@ export default function ConnectionChoice( {
 	disabled,
 } ) {
 	const { providerReady, connectorsUrl, isPro, freeCredits } = connection;
+	const bypassed = bypassesConnection( connection );
 
 	const options = [
 		{
@@ -78,7 +79,7 @@ export default function ConnectionChoice( {
 						),
 						freeCredits
 					) }
-					{ providerReady && (
+					{ providerReady && ! bypassed && (
 						<span className="plume-connection-choice__line">
 							{ __(
 								'Post drafts and SEO details still use your connected provider, which bills you for them.',
@@ -124,7 +125,7 @@ export default function ConnectionChoice( {
 				help={ help }
 				disabled={ disabled }
 			/>
-			{ 'connected' === selected && bypassesConnection( connection ) && (
+			{ 'connected' === selected && bypassed && (
 				<p className="plume-connection-choice__setup">
 					{ __(
 						'Plume writes with your own API key or Ollama for now, as that is your default AI provider.',

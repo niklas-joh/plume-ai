@@ -1083,6 +1083,9 @@ describe( 'ProvidersTab', () => {
 				expect( container.textContent ).toContain(
 					'Plume writes with your own API key or Ollama for now'
 				);
+				expect( container.textContent ).not.toContain(
+					'which bills you for them'
+				);
 			}
 		);
 

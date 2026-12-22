@@ -376,7 +376,8 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						connection={ connection }
 						disabled={ switching }
 						help={
-							connection.providerReady
+							connection.providerReady &&
+							! bypassesConnection( connection )
 								? __(
 										'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use your connected provider, which bills you for them.',
 										'plume'

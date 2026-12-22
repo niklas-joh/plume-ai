@@ -273,28 +273,38 @@ describe( 'per-feature default model', () => {
 		}
 	);
 
-	it( 'a requested model on the tier allow-list wins over the feature default', () => {
+	it.each( [ 'seo', 'images', 'generator' ] as const )(
+		'a model named for %s is ignored, even one on the tier allow-list',
+		( feature ) => {
+			const unnamed = getModelForTier(
+				'claude',
+				'pro_managed',
+				DEFAULT_TIER_MODELS,
+				undefined,
+				feature
+			);
+			expect(
+				getModelForTier(
+					'claude',
+					'pro_managed',
+					DEFAULT_TIER_MODELS,
+					'claude-opus-4-6',
+					feature
+				)
+			).toBe( unnamed );
+		}
+	);
+
+	it( 'still honours a named model for chat', () => {
 		expect(
 			getModelForTier(
 				'claude',
 				'pro_managed',
 				DEFAULT_TIER_MODELS,
 				'claude-opus-4-6',
-				'seo'
+				'chat'
 			)
 		).toBe( 'claude-opus-4-6' );
-		expect(
-			getModelForTier( 'claude', 'free', DEFAULT_TIER_MODELS, SONNET, 'seo' )
-		).toBe( SONNET );
-		expect(
-			getModelForTier(
-				'claude',
-				'pro_managed',
-				DEFAULT_TIER_MODELS,
-				SONNET_4_6,
-				'seo'
-			)
-		).toBe( SONNET_4_6 );
 	} );
 
 	it( 'a requested model off the allow-list falls to the feature default for seo', () => {

@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
+import { FLAT_LIMITS } from '../src/flatFeatures';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
 import {
@@ -304,6 +305,28 @@ describe( 'submitting a job', () => {
 		expect( sent.requests[ 0 ].params.stream ).toBeUndefined();
 		expect( sent.requests[ 0 ].params.model ).toBe( 'claude-sonnet-5-5' );
 		expect( sent.requests[ 0 ].params.max_tokens ).toBeLessThanOrEqual( 4096 );
+	} );
+
+	it( 'applies the fixed price limits to a generator job', async () => {
+		vi.spyOn( console, 'log' ).mockImplementation( () => {} );
+		const { env, anthropic } = await setup();
+		await open(
+			env,
+			jobBody( {
+				feature: 'generator',
+				tools: [ { name: 't', description: 'd', parameters: { type: 'object' } } ],
+				max_tokens: 999_999,
+			} )
+		);
+
+		const [ post ] = anthropic.posts();
+		const { params } = (
+			JSON.parse( post.body! ) as {
+				requests: { params: Record< string, unknown > }[];
+			}
+		 ).requests[ 0 ];
+		expect( params ).not.toHaveProperty( 'tools' );
+		expect( params.max_tokens ).toBe( FLAT_LIMITS.generator.maxTokens );
 	} );
 
 	it( 'keeps no prompt or reply text in the counter row or in the logs', async () => {

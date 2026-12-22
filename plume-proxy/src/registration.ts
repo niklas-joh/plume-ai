@@ -19,6 +19,7 @@ import {
 	toHex,
 	verifyChallenge,
 } from './challenge';
+import { canonicalSiteUrl, siteUrlCandidates } from './siteAddress';
 import {
 	NEW_SITES_PER_IP_HOUR,
 	dailyNewSiteLimit,
@@ -61,7 +62,8 @@ function connectingIp( request: Request ): string {
 /**
  * Cloudflare rate limiting binding check for the registration endpoints, by IP
  * and then by network (ASN). A burst brake only: counts are per location and the
- * period is 10 or 60 seconds, so it is not an hourly quota. A missing or failing
+ * period is 10 or 60 seconds, so it is not an hourly quota. IPv6 callers count
+ * by their /48. A missing or failing
  * binding, or a request with no `cf` data (local runs, tests), lets the request
  * through.
  *
@@ -79,7 +81,10 @@ async function registrationBurstAllowed(
 	scope: 'register' | 'challenge',
 	ip: string
 ): Promise< boolean > {
-	if ( ! ( await allowed( env.REGISTRATION_IP_LIMITER, `${ scope }:${ ip }` ) ) ) {
+	if ( ! ( await allowed(
+			env.REGISTRATION_IP_LIMITER,
+			`${ scope }:${ ipBucket( ip ) }`
+		) ) ) {
 		console.log( 'registration_rate_limited', { scope, by: 'ip' } );
 		return false;
 	}
@@ -181,8 +186,8 @@ export async function handleActivationChallenge(
  *
  * Order, cheapest refusal first: burst limits, input checks, the signed
  * challenge and the private-host check (all without KV), then the blocklist
- * (1 read), the verification callback, the existing-site lookup (reads only)
- * and, for a new site only, the new-site caps and exactly 2 KV writes.
+ * (1 read), the verification callback, the existing-site lookup under every
+ * form of the address (reads only) and, for a new site only, the new-site caps and exactly 2 KV writes.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
@@ -316,21 +321,21 @@ export async function handleRegistration(
 		'/wp-json/plume/v1/activation-verify' +
 		'?challenge=' +
 		encodeURIComponent( challengeToken );
-	const failure = await verifySite( verifyUrl, allowPrivate );
-	if ( failure ) {
+	const verification = await verifySite( verifyUrl, allowPrivate );
+	if ( 'reason' in verification ) {
 		track( {
 			outcome: 'verify_failed',
 			status: 403,
 			siteKey: '',
-			errorCode: failure.reason,
+			errorCode: verification.reason,
 			siteRef: urlHash.slice( 0, 12 ),
 		} );
 		return jsonResponse(
 			{
 				error: 'Site verification failed',
-				reason: failure.reason,
-				...( failure.status !== undefined && {
-					status: failure.status,
+				reason: verification.reason,
+				...( verification.status !== undefined && {
+					status: verification.status,
 				} ),
 			},
 			403
@@ -340,22 +345,32 @@ export async function handleRegistration(
 	// Idempotent — return the existing token if already registered. Reads only.
 	// This must stay after verifySite(): otherwise anyone could collect a
 	// site's token by posting its URL.
-	const existingToken = await env.USAGE_KV.get( `site_url:${ urlHash }` );
-	if ( existingToken ) {
-		const record = await env.USAGE_KV.get< SiteRecord >(
-			`site:${ existingToken }`,
-			'json'
-		);
-		if ( record ) {
+	const existing = await findRegistration( env, siteUrl );
+	if ( existing ) {
+		const { token, record } = existing;
+		// A token registered over https is never handed to a plain http proof.
+		// No `reason`, so the plugin treats it as transient and retries.
+		if (
+			new URL( record.site_url ).protocol === 'https:' &&
+			! verification.overHttps
+		) {
 			track( {
-				outcome: 'existing',
-				status: 200,
-				// The stored, previously verified URL rather than the request value.
-				siteKey: siteKeyFromUrl( record.site_url ),
-				isNew: false,
+				outcome: 'verify_failed',
+				status: 403,
+				siteKey: '',
+				errorCode: 'https_required',
+				siteRef: urlHash.slice( 0, 12 ),
 			} );
-			return jsonResponse( { token: existingToken, tier: record.tier } );
+			return jsonResponse( { error: 'Site verification failed' }, 403 );
 		}
+		track( {
+			outcome: 'existing',
+			status: 200,
+			// The stored, previously verified URL rather than the request value.
+			siteKey: siteKeyFromUrl( record.site_url ),
+			isNew: false,
+		} );
+		return jsonResponse( { token, tier: record.tier } );
 	}
 
 	const refusal = await newSiteRefusal( env, ip, secret );
@@ -389,7 +404,10 @@ export async function handleRegistration(
 
 	// The only KV writes on this path: exactly two, for a verified new site.
 	await env.USAGE_KV.put( `site:${ token }`, JSON.stringify( record ) );
-	await env.USAGE_KV.put( `site_url:${ urlHash }`, token );
+	await env.USAGE_KV.put(
+		`site_url:${ await sha256( canonicalSiteUrl( siteUrl ) ) }`,
+		token
+	);
 
 	track( {
 		outcome: 'registered',
@@ -403,6 +421,36 @@ export async function handleRegistration(
 		{ token, tier: 'free', tier_sync_secret: tierSyncSecret },
 		201
 	);
+}
+
+/**
+ * The existing registration of a site, however its address was written then or
+ * is written now. Reads only.
+ *
+ * @param {Env}    env     Worker environment bindings.
+ * @param {string} siteUrl Trimmed `site_url` from the request body.
+ * @return {Promise<{token: string, record: SiteRecord}|null>} The registration, or null.
+ */
+async function findRegistration(
+	env: Env,
+	siteUrl: string
+): Promise< { token: string; record: SiteRecord } | null > {
+	for ( const candidate of siteUrlCandidates( siteUrl ) ) {
+		const token = await env.USAGE_KV.get(
+			`site_url:${ await sha256( candidate ) }`
+		);
+		if ( ! token ) {
+			continue;
+		}
+		const record = await env.USAGE_KV.get< SiteRecord >(
+			`site:${ token }`,
+			'json'
+		);
+		if ( record ) {
+			return { token, record };
+		}
+	}
+	return null;
 }
 
 /**
@@ -469,15 +517,16 @@ interface VerificationFailure {
  *
  * @param {string}  verifyUrl    Fully-formed callback URL, including the challenge query arg.
  * @param {boolean} allowPrivate Whether private hosts are allowed (local development only).
- * @return {Promise<VerificationFailure|null>} `null` when the site verified; a classified
- *         failure otherwise.
+ * @return {Promise<{overHttps: boolean}|VerificationFailure>} When the site verified,
+ *         whether the request that proved it was https; a classified failure otherwise.
  */
 async function verifySite(
 	verifyUrl: string,
 	allowPrivate: boolean
-): Promise< VerificationFailure | null > {
+): Promise< { overHttps: boolean } | VerificationFailure > {
 	// One budget for both hops.
 	const signal = AbortSignal.timeout( 10_000 );
+	let overHttps = new URL( verifyUrl ).protocol === 'https:';
 	try {
 		let res = await fetch( verifyUrl, { redirect: 'manual', signal } );
 		if ( REDIRECT_STATUSES.has( res.status ) ) {
@@ -491,6 +540,7 @@ async function verifySite(
 				return { reason: 'redirect_refused', status: res.status };
 			}
 			res = await fetch( next, { redirect: 'manual', signal } );
+			overHttps = true;
 			if ( REDIRECT_STATUSES.has( res.status ) ) {
 				await discardBody( res );
 				return { reason: 'redirect_refused', status: res.status };
@@ -507,7 +557,7 @@ async function verifySite(
 			return { reason: 'http_error', status: res.status };
 		}
 		return ( await callbackSaysVerified( res ) )
-			? null
+			? { overHttps }
 			: { reason: 'bad_response' };
 	} catch ( err ) {
 		return classifyFetchError( err );

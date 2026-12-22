@@ -34,6 +34,43 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	protected const CHEAP_MODEL = 'claude-haiku-5-5';
 
 	/**
+	 * Which live tests this run pays for, from the PLUME_LIVE_SET env var.
+	 *
+	 * `core` (the default, and what a pull request runs) holds the cheap checks. `full`
+	 * runs before a release. `measure` adds the measurements, which assert very little
+	 * and cost the most.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string One of core, full or measure.
+	 */
+	protected static function live_set(): string {
+		$set = (string) getenv( 'PLUME_LIVE_SET' );
+		return in_array( $set, [ 'full', 'measure' ], true ) ? $set : 'core';
+	}
+
+	/**
+	 * Skip in the core set.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	protected static function skip_in_core_set(): void {
+		if ( 'core' === self::live_set() ) {
+			self::markTestSkipped( 'Runs before a release (PLUME_LIVE_SET=full).' );
+		}
+	}
+
+	/**
+	 * Skip unless measurements were asked for.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	protected static function skip_unless_measuring(): void {
+		if ( 'measure' !== self::live_set() ) {
+			self::markTestSkipped( 'Measurement, run on request (PLUME_LIVE_SET=measure).' );
+		}
+	}
+
+	/**
 	 * Skip if CLAUDE_API_KEY env var is absent.
 	 *
 	 * Call from setUpBeforeClass() in test classes that need real Anthropic calls.

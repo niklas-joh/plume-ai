@@ -98,6 +98,7 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
+		self::skip_unless_measuring();
 		self::skip_without_api_key();
 	}
 

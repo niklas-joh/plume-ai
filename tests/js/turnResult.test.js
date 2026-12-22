@@ -62,3 +62,21 @@ describe( 'toAssistantMessage', () => {
 		expect( message ).not.toHaveProperty( 'id' );
 	} );
 } );
+
+describe( 'toAssistantMessage tokens', () => {
+	it( 'adds the prompt and completion tokens of a live reply', () => {
+		expect(
+			toAssistantMessage( {
+				content: 'Hi',
+				prompt_tokens: 1000,
+				completion_tokens: '240',
+			} ).tokens
+		).toBe( 1240 );
+	} );
+
+	it( 'leaves tokens out when the reply has none', () => {
+		expect( toAssistantMessage( { content: 'Hi' } ) ).not.toHaveProperty(
+			'tokens'
+		);
+	} );
+} );

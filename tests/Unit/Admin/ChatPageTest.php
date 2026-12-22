@@ -250,6 +250,34 @@ class ChatPageTest extends TestCase {
 	/**
 	 * @since NEXT_VERSION
 	 */
+	public function test_the_connected_route_shows_no_credits_or_service_notices(): void {
+		$data = $this->data_for(
+			[
+				'plume_connection'            => 'connected',
+				'plume_site_token'            => 'token',
+				'plume_reg_permanent_failure' => [
+					'reason'  => 'network_error',
+					'message' => 'Your site cannot be reached.',
+				],
+			]
+		);
+
+		$this->assertSame( 'connected', $data['connection']['route'] );
+		$this->assertTrue( $data['connection']['usesConnected'] );
+		$this->assertFalse( $data['connection']['usesPlume'] );
+		$this->assertSame( '', $data['connection']['problem'] );
+		$this->assertFalse( $data['connection']['showCard'] );
+		// The unit suite has no AI Client, as WordPress 6.9 has none.
+		$this->assertFalse( $data['connection']['providerReady'] );
+		$this->assertSame( '', $data['connection']['connectorsUrl'] );
+		$this->assertFalse( $data['connection']['isPro'] );
+		$this->assertNull( $data['credits'] );
+		$this->assertSame( '', $data['chatModel'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
 	public function test_the_region_message_is_sent_only_when_flagged(): void {
 		$data = $this->data_for( [ 'plume_connection' => 'managed' ] );
 

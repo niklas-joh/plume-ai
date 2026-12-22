@@ -26,6 +26,23 @@ class AiClient {
 	 * @param mixed $availabilityOrIdOrClassName A provider id, class name or availability object.
 	 */
 	public static function isConfigured( $availabilityOrIdOrClassName ): bool {}
+
+	/** The registry the provider plugins register with. */
+	public static function defaultRegistry(): \WordPress\AiClient\Providers\ProviderRegistry {}
+}
+}
+
+namespace WordPress\AiClient\Providers {
+
+/** The providers registered with the SDK. */
+class ProviderRegistry {
+
+	/**
+	 * Whether a provider is registered. SDK: `ProviderRegistry::hasProvider( string ): bool`.
+	 *
+	 * @param string $id_or_class_name Provider id or class name.
+	 */
+	public function hasProvider( string $id_or_class_name ): bool {}
 }
 }
 

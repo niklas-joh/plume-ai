@@ -140,6 +140,31 @@ final class Client {
 		}
 	}
 
+	/**
+	 * Whether a provider plugin has registered this id with core's registry.
+	 *
+	 * A lookup in memory: unlike `provider_configured()` it never asks the provider anything.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	public static function provider_registered( string $connector_id ): bool {
+		if (
+			! function_exists( 'wp_ai_client_prompt' )
+			|| ! class_exists( AiClient::class )
+			|| ! method_exists( AiClient::class, 'defaultRegistry' )
+		) {
+			return false;
+		}
+
+		try {
+			return (bool) AiClient::defaultRegistry()->hasProvider( $connector_id );
+		} catch ( \Throwable ) {
+			return false;
+		}
+	}
+
 	// Every message thrown below is Plume's own translated sentence, going out as JSON
 	// rather than HTML, so there is nothing to escape. A block, because the sniff fires
 	// on the `throw`, not on the `new` inside `failure()`.
@@ -226,34 +251,32 @@ final class Client {
 	 * naming an SDK class. The filter is added just before the builder is made and removed in `finally`
 	 * once the call ends, at the latest priority so another plugin's filter cannot shorten it.
 	 *
-	 * The model is a preference, not a pin (see `generate_image()`), and an empty `$system`,
-	 * `$model` or a non-positive `$timeout` is left to core.
+	 * The model is a preference, not a pin (see `generate_image()`). An empty `$model` prefers
+	 * `ModelChoice::preferences()`, and an empty `$system` or a non-positive `$timeout` is left
+	 * to core. No temperature is set, for the reason given in `generate_conversation()`.
 	 *
 	 * @since 2.5.0
-	 * @param string $prompt      The user prompt.
-	 * @param string $system      System instruction, or ''.
-	 * @param float  $temperature Sampling temperature.
-	 * @param int    $max_tokens  Most tokens to write.
-	 * @param int    $timeout     HTTP timeout in seconds, or 0 for core's default.
-	 * @param string $model       Preferred model id, or '' to let core choose.
+	 * @since NEXT_VERSION Takes no temperature, and prefers Plume's balanced models.
+	 * @param string $prompt     The user prompt.
+	 * @param string $system     System instruction, or ''.
+	 * @param int    $max_tokens Most tokens to write.
+	 * @param int    $timeout    HTTP timeout in seconds, or 0 for core's default.
+	 * @param string $model      Preferred model id, or '' for Plume's preferences.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	public static function generate_text( string $prompt, string $system, float $temperature, int $max_tokens, int $timeout, string $model = '' ): object {
+	public static function generate_text( string $prompt, string $system, int $max_tokens, int $timeout, string $model = '' ): object {
 		return self::run_text(
-			static function () use ( $prompt, $system, $temperature, $max_tokens, $model ) {
+			static function () use ( $prompt, $system, $max_tokens, $model ) {
 				$builder = wp_ai_client_prompt( $prompt );
 
 				if ( '' !== $system ) {
 					$builder = $builder->using_system_instruction( $system );
 				}
 
-				if ( '' !== $model ) {
-					$builder = $builder->using_model_preference( $model );
-				}
+				$builder = $builder->using_model_preference( ...self::model_preference( $model ) );
 
 				return $builder
-					->using_temperature( $temperature )
 					->using_max_tokens( $max_tokens )
 					->generate_text_result();
 			},
@@ -275,7 +298,7 @@ final class Client {
 	 * @param string                             $system     System instruction, or ''.
 	 * @param int                                $max_tokens Most tokens to write.
 	 * @param int                                $timeout    HTTP timeout in seconds, or 0 for core's default.
-	 * @param array{0: string, 1: string}|string $model      `[provider id, model id]`, a preferred model id, or ''.
+	 * @param array{0: string, 1: string}|string $model      `[provider id, model id]`, a preferred model id, or '' for Plume's preferences.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the history cannot be sent, or the prompt is refused or fails.
 	 *
@@ -304,8 +327,8 @@ final class Client {
 
 				if ( is_array( $model ) ) {
 					$builder = $builder->using_provider( $model[0] )->using_model_preference( $model );
-				} elseif ( '' !== $model ) {
-					$builder = $builder->using_model_preference( $model );
+				} else {
+					$builder = $builder->using_model_preference( ...self::model_preference( $model ) );
 				}
 
 				if ( [] !== $declarations ) {
@@ -318,6 +341,19 @@ final class Client {
 			},
 			$timeout
 		);
+	}
+
+	/**
+	 * The model ids to prefer: the one asked for, or Plume's balanced models.
+	 *
+	 * When none of them is available, core chooses, and the reply names the model.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $model Requested model id, or ''.
+	 * @return string[]
+	 */
+	private static function model_preference( string $model ): array {
+		return '' !== $model ? [ $model ] : ModelChoice::preferences( ProviderFactory::default_slug() );
 	}
 
 	/**

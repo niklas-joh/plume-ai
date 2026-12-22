@@ -48,6 +48,12 @@ use Plume\Tiers\UsageTracker;
 class ChatRestController {
 
 	/**
+	 * Most stored messages sent to a provider connected in WordPress, which bills the owner
+	 * for the whole history on every turn.
+	 */
+	private const CONNECTED_HISTORY_LIMIT = 20;
+
+	/**
 	 * Inject the tool registry and executor used during AI tool-call loops.
 	 *
 	 * @since 1.0.0
@@ -465,36 +471,56 @@ class ChatRestController {
 
 		$requested_slug = ! empty( $provider_param ) ? (string) $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
 
-		// Checked before persisting the user turn, like the availability check below:
-		// an own-key site asking for a provider it has no key for (and the managed
-		// service no longer serves) is told so instead of being switched silently.
-		if ( $factory->missing_key_for( $requested_slug, $tier ) ) {
-			return new \WP_REST_Response(
-				[
-					'message' => $factory->missing_key_message( $requested_slug ),
-					'code'    => 'provider_key_missing',
-				],
-				422
-			);
-		}
+		// On the connected route the chosen provider and model mean nothing: the AI Client picks
+		// among the ones connected in WordPress. Nothing below that concerns the service runs.
+		$connected = $factory->uses_connected_provider();
+		if ( $connected ) {
+			$provider_slug = ProviderFactory::AI_CLIENT_SLUG;
+			$model         = '';
+			try {
+				$provider = $factory->make_connected_provider();
+			} catch ( ProviderException $e ) {
+				return new \WP_REST_Response(
+					[
+						'message' => $e->getMessage(),
+						'code'    => $e->get_error_code(),
+					],
+					422
+				);
+			}
+		} else {
+			// Checked before persisting the user turn, like the availability check below:
+			// an own-key site asking for a provider it has no key for (and the managed
+			// service no longer serves) is told so instead of being switched silently.
+			if ( $factory->missing_key_for( $requested_slug, $tier ) ) {
+				return new \WP_REST_Response(
+					[
+						'message' => $factory->missing_key_message( $requested_slug ),
+						'code'    => 'provider_key_missing',
+					],
+					422
+				);
+			}
 
-		$provider_slug = $factory->resolve_text_slug( $requested_slug, $tier );
-		if ( $provider_slug !== $requested_slug ) {
-			// TEMPORARY(#1020): a model id of the requested provider means nothing to the
-			// substituted one (for example gpt-6-sol sent to Claude), so use its default
-			// (CompletionRequest treats an empty model as "provider default").
-			// On removal: delete this reset together with the substitution in
-			// ProviderFactory::resolve_text_slug().
-			$model = '';
-		}
+			$provider_slug = $factory->resolve_text_slug( $requested_slug, $tier );
+			if ( $provider_slug !== $requested_slug ) {
+				// TEMPORARY(#1020): a model id of the requested provider means nothing to the
+				// substituted one (for example gpt-6-sol sent to Claude), so use its default
+				// (CompletionRequest treats an empty model as "provider default").
+				// On removal: delete this reset together with the substitution in
+				// ProviderFactory::resolve_text_slug().
+				$model = '';
+			}
 
-		$provider = $factory->make( $provider_slug );
+			$provider = $factory->make( $provider_slug );
+		}
 
 		// Checked before persisting the user turn: a client-side retry (e.g. while site
 		// registration is still completing in the background) re-sends the same content,
 		// and persisting unconditionally here would duplicate the user message on every
 		// such retry rather than only once the provider actually completes it.
-		if ( ! $provider->is_available() ) {
+		// The connected provider was checked when it was built.
+		if ( ! $connected && ! $provider->is_available() ) {
 			// Proxy-capable providers are only unavailable when the site has
 			// neither an API key nor a proxy registration, so scheduling a
 			// registration is the fix; Ollama has no proxy path and needs a URL.
@@ -548,6 +574,9 @@ class ChatRestController {
 
 		$user_message_id = $store->add_message( $conv_id, 'user', $content );
 		$history         = $store->get_messages( $conv_id );
+		if ( $connected ) {
+			$history = array_slice( $history, -self::CONNECTED_HISTORY_LIMIT );
+		}
 
 		$messages = array_map(
 			fn( $m ) => [
@@ -618,6 +647,10 @@ class ChatRestController {
 		$store->delete_message( $conv_id, $user_message_id );
 
 		$provider_status = $e->get_http_status();
+		// A 429 means "out of Plume credits" to the screen; a connected provider's rate limit is not that.
+		if ( 429 === $provider_status && ProviderFactory::AI_CLIENT_SLUG === $context->provider_slug ) {
+			$provider_status = 503;
+		}
 		// Never forward a provider 401/403 as-is — it would look like a WP auth failure to the client.
 		// Map those (and anything outside 4xx/5xx) to 502.
 		if ( in_array( $provider_status, [ 401, 403 ], true ) || $provider_status < 400 || $provider_status >= 600 ) {

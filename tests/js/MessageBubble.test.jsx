@@ -344,6 +344,34 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.textContent ).not.toContain( 'claude-haiku' );
 	} );
 
+	it.each( [
+		[ true, 'Claude Sonnet 5.6, 1,240 tokens' ],
+		[ '', '3 credits' ],
+	] )(
+		'shows tokens in place of credits only on the connected provider (%s)',
+		( usesConnected, expected ) => {
+			window.plumeData = { connection: { usesConnected } };
+			act( () => {
+				root.render(
+					<MessageBubble
+						message={ {
+							role: 'assistant',
+							content: 'Hello',
+							model_label: 'Claude Sonnet 5.6',
+							credits: usesConnected ? 0 : 3,
+							tokens: 1240,
+						} }
+					/>
+				);
+			} );
+
+			expect(
+				container.querySelector( '.plume-bubble__meta' ).textContent
+			).toBe( expected );
+			delete window.plumeData;
+		}
+	);
+
 	it( 'shows the credits when no model name is sent', () => {
 		renderReply( { credits: 2 } );
 

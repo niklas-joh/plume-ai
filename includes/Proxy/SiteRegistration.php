@@ -87,10 +87,18 @@ class SiteRegistration {
 	/**
 	 * Return the stored site token, or an empty string if not yet registered.
 	 *
+	 * The one place the token is read, so while the site uses its WordPress AI provider
+	 * every caller sees "not registered" and nothing contacts the service. The stored
+	 * token and plan stay, so switching back needs no new registration.
+	 *
 	 * @since 1.2.0
-	 * @return string Stored site token, or empty string when not yet registered.
+	 * @since NEXT_VERSION Empty while the route is `connected`.
+	 * @return string Stored site token, or empty string when not yet registered or not in use.
 	 */
 	public static function get_site_token(): string {
+		if ( Connection::CONNECTED === Connection::get() ) {
+			return '';
+		}
 		return (string) get_option( self::OPTION_TOKEN, '' );
 	}
 
@@ -154,12 +162,18 @@ class SiteRegistration {
 	 * token). Respects the same backoff, so repeated calls never hammer the Worker.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Returns Connection::refusal() until Plume credits are chosen.
+	 * @since NEXT_VERSION Returns Connection::refusal() until Plume credits are chosen, and on
+	 *                     the `connected` route the same code with a message about the allowance.
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {
 		if ( self::is_registered() ) {
 			return null;
+		}
+
+		// Add-ons ask this to link a licence, which would change nothing on this route.
+		if ( Connection::CONNECTED === Connection::get() ) {
+			return new WP_Error( 'connection_not_chosen', __( 'Switch to Plume credits to use the larger allowance.', 'plume' ) );
 		}
 
 		if ( ! Connection::allows_managed() ) {

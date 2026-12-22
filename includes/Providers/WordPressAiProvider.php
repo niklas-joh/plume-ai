@@ -21,9 +21,9 @@ use Plume\Providers\WordPressAi\ResultMapper;
  * Writes text, holds conversations with tools and generates images through core's AI Client,
  * with credentials that belong to core.
  *
- * `ProviderFactory::make_ai_client_provider()` is the only way in, and it refuses unless the
- * AI Client can serve the capability asked for. Chat is not routed here: `make()` can never
- * return this class. A request is sent again only after a rate limit, because any other failure
+ * `ProviderFactory::make_ai_client_provider()` and `make_connected_provider()` are the ways in, and they
+ * refuse unless the AI Client can serve the capability asked for. Chat reaches it only on the
+ * `connected` route: `make()` can never return this class. A request is sent again only after a rate limit, because any other failure
  * may follow a charge on the owner's own bill. Images are never retried.
  *
  * @since 2.4.0
@@ -152,12 +152,12 @@ final class WordPressAiProvider extends AbstractProvider {
 
 		try {
 			$result = $one_shot
-				? Client::generate_text( $message['content'], $request->system, $request->temperature, $request->max_tokens, $timeout, $request->model )
+				? Client::generate_text( $message['content'], $request->system, $request->max_tokens, $timeout, $request->model )
 				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $request->max_tokens, $timeout, $this->preferred_model( $request ) );
 		} catch ( ProviderException $e ) {
 			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
-			// it sends the next request back to the managed service instead of failing again for
-			// up to five minutes. This request is not re-sent anywhere: see use_ai_client_for_text().
+			// it makes the next request ask again, or on the credits route go to the managed service,
+			// instead of failing for up to five minutes. This request is not re-sent anywhere: see use_ai_client_for_text().
 			if ( 'ai_client_unavailable' === $e->get_error_code() || in_array( $e->get_http_status(), [ 401, 403 ], true ) ) {
 				delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 			}

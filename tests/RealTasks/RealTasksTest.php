@@ -17,6 +17,10 @@
  * request: see tests/RealTasks/README.md. It needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
  * without them every task is skipped, and a skipped run proves nothing.
  *
+ * With PLUME_REAL_TASKS_ROUTE=connected the same tasks run on the AI provider connected in
+ * WordPress instead. That uses the provider's own key and bills it, so no site token,
+ * streaming check, allowance or credit figure applies.
+ *
  * @package Plume\Tests\RealTasks
  */
 
@@ -24,9 +28,11 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\RealTasks;
 
+use Plume\Core\Connection;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\TurnObserver;
 use Plume\Providers\ManagedCatalogue;
+use Plume\Providers\ProviderFactory;
 use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
@@ -138,7 +144,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		self::skip_without_proxy_token();
+		if ( ! self::connected_route() ) {
+			self::skip_without_proxy_token();
+		}
 
 		self::build_fixture();
 
@@ -150,6 +158,11 @@ class RealTasksTest extends RealIntegrationTestCase {
 				self::$hidden_env[ $name ] = $value;
 				putenv( $name );
 			}
+		}
+
+		if ( self::connected_route() ) {
+			self::say( sprintf( 'connected route | default provider %s | %d turns, billed by the provider', self::connected_provider(), self::turn_count() ) );
+			return;
 		}
 
 		$url              = rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
@@ -191,16 +204,17 @@ class RealTasksTest extends RealIntegrationTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		if ( self::connected_route() ) {
+			$this->set_up_connected_site();
+			return;
+		}
+
 		update_option( SiteRegistration::OPTION_TOKEN, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
 		update_option( 'plume_proxy_url', rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' ) );
-		update_option( 'blogname', 'Hollow Oak Pottery' );
-		update_option( 'blogdescription', 'Hand-thrown stoneware in Ghent' );
-		update_option( 'plume_enable_write_tools', true );
-		$this->activate_free_tier( self::$editor_user_id );
+		$this->set_up_site();
 		// The plugin ignores the Worker's catalogue (and so streaming) unless its plan matches the
 		// Worker's plan for the token. The test site holds no tier sync secret, so no signature is needed.
 		update_option( TierManager::SITE_OPTION, self::$tier, false );
-		wp_set_current_user( self::$editor_user_id );
 
 		// The base class's dummy token may already have cached a failed Worker config (streaming
 		// off) in memory and in the catalogue transients, so read it afresh with the real token.
@@ -208,19 +222,74 @@ class RealTasksTest extends RealIntegrationTestCase {
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
 		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'pro_managed' );
 
-		// The set measures the managed route, so the site must hold no key of its own.
-		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {
-			( new ProviderSettings() )->set_api_key( $provider, '' );
-		}
-		$this->assertFalse(
-			( new ProviderSettings() )->has_any_key(),
-			'The site has a provider key of its own, so chat would not use the managed route.'
-		);
+		$this->remove_own_keys();
 
 		// The set measures the streamed path the chat screen uses, never the JSON fallback.
 		$this->assertTrue(
 			StreamingHttp::is_supported() && ManagedCatalogue::streaming( TierManager::get_user_tier() ),
 			'The managed route does not stream here, so the run would not measure what the chat screen does.'
+		);
+	}
+
+	/**
+	 * Whether this run asks for the provider connected in WordPress.
+	 *
+	 * @return bool
+	 */
+	private static function connected_route(): bool {
+		return Connection::CONNECTED === getenv( 'PLUME_REAL_TASKS_ROUTE' );
+	}
+
+	/**
+	 * The default provider of a connected run, which decides the model preference order.
+	 *
+	 * @return string
+	 */
+	private static function connected_provider(): string {
+		$slug = (string) getenv( 'PLUME_REAL_TASKS_PROVIDER' );
+		return in_array( $slug, [ 'openai', 'gemini' ], true ) ? $slug : 'claude';
+	}
+
+	/**
+	 * The fixture site's settings, the same on both routes.
+	 *
+	 * @return void
+	 */
+	private function set_up_site(): void {
+		update_option( 'blogname', 'Hollow Oak Pottery' );
+		update_option( 'blogdescription', 'Hand-thrown stoneware in Ghent' );
+		update_option( 'plume_enable_write_tools', true );
+		$this->activate_free_tier( self::$editor_user_id );
+		wp_set_current_user( self::$editor_user_id );
+	}
+
+	/**
+	 * A key of the site's own would send chat straight to the provider, past the route under test.
+	 *
+	 * @return void
+	 */
+	private function remove_own_keys(): void {
+		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {
+			( new ProviderSettings() )->set_api_key( $provider, '' );
+		}
+		$this->assertFalse( ( new ProviderSettings() )->has_any_key(), 'The site has a provider key of its own.' );
+	}
+
+	/**
+	 * Put the site on the connected route, and fail rather than measure anything else.
+	 *
+	 * @return void
+	 */
+	private function set_up_connected_site(): void {
+		$this->set_up_site();
+		$this->remove_own_keys();
+		update_option( 'plume_default_provider', self::connected_provider() );
+		Connection::set( Connection::CONNECTED );
+
+		$factory = new ProviderFactory( new ProviderSettings() );
+		$this->assertTrue(
+			$factory->uses_connected_provider() && $factory->check_connected_provider(),
+			'No provider connected in WordPress can write text here (see tests/RealTasks/README.md).'
 		);
 	}
 
@@ -689,7 +758,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			null === $counted ? 'from the replies, counter unknown' : 'from the replies, counter shows ' . $counted . ' so far',
 			$minutes,
 			$not_run + $missing
-		) . ( ( 0 === $credits && $writes > 0 ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
+		) . ( ( 0 === $credits && $writes > 0 && ! self::connected_route() ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
 	}
 
 	/**

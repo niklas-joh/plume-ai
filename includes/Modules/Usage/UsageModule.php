@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ChatPage;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
@@ -79,6 +80,7 @@ class UsageModule {
 				// For the credit actions (own key, more credits) on the quota card.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'connection'    => ChatPage::connection_data(),
 			]
 		);
 

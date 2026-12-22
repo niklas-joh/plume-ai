@@ -57,7 +57,8 @@ final class Conversation {
 	private const CALL_ID_PREFIX = 'wp_ai_call_';
 
 	/**
-	 * The SDK messages for a history. Blank text items are dropped.
+	 * The SDK messages for a history. Blank text items are dropped, and so are replies before
+	 * the first question: the AI Client refuses a conversation that starts with one.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<int, mixed> $messages Plume history items.
@@ -72,6 +73,10 @@ final class Conversation {
 
 			if ( 'user' !== $role && 'assistant' !== $role ) {
 				throw self::unsupported();
+			}
+
+			if ( [] === $sdk && 'assistant' === $role ) {
+				continue;
 			}
 
 			if ( is_array( $item['wp_ai'] ?? null ) ) {

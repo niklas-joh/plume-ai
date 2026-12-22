@@ -43,6 +43,8 @@ export function toUserMessage( content ) {
  * @param {string}   [body.model]          Provider model id.
  * @param {string}   [body.model_label]    Human model name.
  * @param {number}   [body.credits]        Credits the turn cost.
+ * @param {number}   [body.prompt_tokens]  Tokens sent.
+ * @param {number}   [body.completion_tokens] Tokens received.
  * @param {Object}   [body.pending_plan]   Plan awaiting approval.
  * @param {number}   [body.id]             Stored reply id; absent when it was not stored.
  * @param {Array}    [body.steps]          Tool calls of the turn, `{tool, label, ok}` (ChatSteps::hydrate()).
@@ -51,7 +53,11 @@ export function toUserMessage( content ) {
  */
 export function toAssistantMessage( body ) {
 	const id = Number( body.id );
+	const tokens =
+		( Number( body.prompt_tokens ) || 0 ) +
+		( Number( body.completion_tokens ) || 0 );
 	return {
+		...( tokens > 0 ? { tokens } : {} ),
 		...( id > 0 ? { id } : {} ),
 		localKey: nextLocalKey(),
 		role: 'assistant',

@@ -13,6 +13,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
+use Plume\Providers\ProviderFactory;
+use Plume\Providers\WordPressAi\Connectors;
+use Plume\Runs\RunStore;
+use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 
 /**
@@ -32,6 +37,7 @@ class SettingsPage {
 	 */
 	public static function render(): void {
 		self::enqueue_assets();
+		self::render_open_job_warning();
 		echo '<div id="plume-settings" class="plume-page"></div>';
 	}
 
@@ -68,14 +74,37 @@ class SettingsPage {
 				'isPaid'        => TierManager::is_paid(),
 				'siteTitle'     => get_bloginfo( 'name' ),
 				'tier'          => TierManager::get_user_tier(),
+				'connection'    => ChatPage::connection_data(),
 			]
 		);
 
 		wp_enqueue_style(
 			'plume-admin',
 			PLUME_URL . 'assets/admin/index.css',
-			[],
+			[ 'wp-components' ],
 			$asset['version']
 		);
+	}
+
+	/**
+	 * Warn while a background job is still open on Plume's service, which a change of
+	 * route would leave to end without a result. Only where there is a route to change to.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	private static function render_open_job_warning(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$ready = ( new Connectors( new ProviderFactory( new ProviderSettings() ) ) )->has_ready_provider();
+		if ( ( ! $ready && Connection::CONNECTED !== Connection::get() ) || ! ( new RunStore() )->has_open_job() ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning">
+			<p><?php esc_html_e( 'A background task is still waiting on Plume\'s service. If Plume uses your WordPress AI provider, it cannot collect the result, and the task ends at its normal time limit.', 'plume' ); ?></p>
+		</div>
+		<?php
 	}
 }

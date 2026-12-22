@@ -4,6 +4,9 @@ import { Button, ExternalLink, Notice, Spinner } from '@wordpress/components';
 import Screen from '../../shared/Screen';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { withUtm } from '../../shared/telemetry';
+import ConnectionChoice, {
+	offersConnectionChoice,
+} from '../../shared/ConnectionChoice';
 import { connectPlume } from './connect';
 
 /**
@@ -26,7 +29,8 @@ function chatUrl( href ) {
 }
 
 /**
- * The first card: how Plume reaches an AI model, and the answer about usage
+ * The first card: how Plume reaches an AI model (Plume credits, or the provider
+ * set up in WordPress where that applies), and the answer about usage
  * statistics. Nothing is requested until a button is pressed.
  *
  * Reads `plumeData.connection`. Only an administrator gets buttons.
@@ -45,6 +49,9 @@ export default function ConnectScreen( {
 	const connection = data.connection ?? {};
 	const [ saving, setSaving ] = useState( false );
 	const [ failure, setFailure ] = useState( null );
+	const [ route, setRoute ] = useState( 'managed' );
+	// Said with a success, so it is read before the card goes.
+	const [ note, setNote ] = useState( '' );
 	const statusRef = useRef( null );
 	// The statistics answer, so that "Try again" sends it too.
 	const shareRef = useRef();
@@ -59,10 +66,15 @@ export default function ConnectScreen( {
 	const connect = async ( share ) => {
 		shareRef.current = share;
 		setSaving( true );
-		const { ready, message } = await connectPlume( share );
+		const { ready, message } = await connectPlume( share, route );
 
-		if ( ready ) {
+		if ( ready && ! message ) {
 			navigate( chatUrl( window.location.href ) );
+			return;
+		}
+		if ( ready ) {
+			setNote( message );
+			setSaving( false );
 			return;
 		}
 
@@ -71,6 +83,11 @@ export default function ConnectScreen( {
 	};
 
 	const usesOwnDefault = ! connection.usesPlume;
+	const offersChoice = offersConnectionChoice( connection );
+	const hasTwoChoices = offersChoice && Boolean( connection.providerReady );
+	const connectNote = hasTwoChoices
+		? __( 'Both start Plume with the connection you chose.', 'plume' )
+		: __( 'Both start Plume with Plume credits.', 'plume' );
 	const privacyUrl = withUtm(
 		`${ data.websiteUrl || DEFAULT_WEBSITE_URL }/privacy-policy`,
 		'onboarding',
@@ -78,7 +95,17 @@ export default function ConnectScreen( {
 	);
 
 	let actions = null;
-	if ( ! failure ) {
+	if ( note ) {
+		actions = (
+			<Button
+				variant="primary"
+				className="plume-connect__button"
+				onClick={ () => navigate( chatUrl( window.location.href ) ) }
+			>
+				{ __( 'Continue', 'plume' ) }
+			</Button>
+		);
+	} else if ( ! failure ) {
 		actions = connection.askUsage ? (
 			<>
 				<p>
@@ -103,7 +130,7 @@ export default function ConnectScreen( {
 					{ __( 'Skip and continue', 'plume' ) }
 				</Button>
 				<p className="plume-home-muted plume-connect__note">
-					{ __( 'Both start Plume with Plume credits.', 'plume' ) }
+					{ connectNote }
 				</p>
 			</>
 		) : (
@@ -134,10 +161,15 @@ export default function ConnectScreen( {
 						{ __( 'Welcome to Plume', 'plume' ) }
 					</h2>
 					<p className="plume-home-muted">
-						{ __(
-							'Plume writes and improves posts on your site, using Plume credits to reach an AI model.',
-							'plume'
-						) }
+						{ hasTwoChoices
+							? __(
+									'Plume writes and improves posts on your site. First, choose how it reaches an AI model.',
+									'plume'
+								)
+							: __(
+									'Plume writes and improves posts on your site, using Plume credits to reach an AI model.',
+									'plume'
+								) }
 						{ connection.askUsage && (
 							<>
 								{ ' ' }
@@ -160,36 +192,42 @@ export default function ConnectScreen( {
 				) : (
 					<>
 						<section className="plume-connect__route">
-							<h3 className="plume-connect__subheading">
-								{ __( 'How Plume connects', 'plume' ) }
-							</h3>
-							<p>
-								<strong>
-									{ __( 'Plume credits', 'plume' ) }
-								</strong>{ ' ' }
-								<span className="plume-home-badge">
-									{ __( 'No key needed', 'plume' ) }
-								</span>
-							</p>
-							<p className="plume-home-muted">
-								{ sprintf(
-									/* translators: %d: number of free credits a month. */
-									__(
-										'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
+							{ offersChoice ? (
+								<ConnectionChoice
+									label={ __(
+										'Choose how Plume connects',
 										'plume'
-									),
-									connection.freeCredits
-								) }
-							</p>
-							{ connection.hasAiClient &&
-								! connection.hasOwnKey && (
+									) }
+									selected={ route }
+									onChange={ setRoute }
+									connection={ connection }
+									disabled={ saving }
+								/>
+							) : (
+								<>
+									<h3 className="plume-connect__subheading">
+										{ __( 'How Plume connects', 'plume' ) }
+									</h3>
+									<p>
+										<strong>
+											{ __( 'Plume credits', 'plume' ) }
+										</strong>{ ' ' }
+										<span className="plume-home-badge">
+											{ __( 'No key needed', 'plume' ) }
+										</span>
+									</p>
 									<p className="plume-home-muted">
-										{ __(
-											'If an AI provider is already set up in WordPress, posts and SEO details use that instead and cost no credits.',
-											'plume'
+										{ sprintf(
+											/* translators: %d: number of free credits a month. */
+											__(
+												'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
+												'plume'
+											),
+											connection.freeCredits
 										) }
 									</p>
-								) }
+								</>
+							) }
 							{ connection.usesPlume && connection.hasOwnKey && (
 								<p className="plume-home-muted">
 									{ __(
@@ -230,6 +268,14 @@ export default function ConnectScreen( {
 											'plume'
 										) }
 									</p>
+								) }
+								{ note && (
+									<Notice
+										status="info"
+										isDismissible={ false }
+									>
+										{ note }
+									</Notice>
 								) }
 								{ ! saving && failure && (
 									<Notice

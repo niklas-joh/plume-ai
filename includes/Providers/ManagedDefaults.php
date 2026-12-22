@@ -105,10 +105,15 @@ final class ManagedDefaults {
 		'claude-haiku-5-5'          => 'Claude Haiku 5.5',
 		'claude-sonnet-4-6'         => 'Claude Sonnet 4.6',
 		'claude-sonnet-5-5'         => 'Claude Sonnet 5.5',
+		'claude-sonnet-5-6'         => 'Claude Sonnet 5.6',
+		'gpt-5.4-mini'              => 'GPT-5.4 mini',
 		'gpt-6-luna'                => 'GPT-6 Luna',
 		'gpt-6-sol'                 => 'GPT-6 Sol',
+		'gpt-6.2-sol'               => 'GPT-6.2 Sol',
+		'gemini-3-flash-preview'    => 'Gemini 3 Flash',
 		'gemini-3.1-flash-lite'     => 'Gemini 3.1 Flash Lite',
 		'gemini-3.6-flash'          => 'Gemini 3.6 Flash',
+		'gemini-4-hydrogen'         => 'Gemini 4 Hydrogen',
 	];
 
 	/**

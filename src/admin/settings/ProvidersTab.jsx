@@ -15,6 +15,11 @@ import { __, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import ProviderPluginPrompt from '../../shared/ProviderPluginPrompt';
+import ConnectionChoice, {
+	bypassesConnection,
+	offersConnectionChoice,
+} from '../../shared/ConnectionChoice';
+import { connectPlume } from '../home/connect';
 import { useConnectors, connectorLine } from './connectors';
 
 // `envVar` mirrors ProviderSettings::ENV_VARS.
@@ -72,6 +77,11 @@ const automaticImageOption = () => ( {
  * A saved key can be removed after confirmation; a key set by a server environment
  * variable cannot be changed here, so its field is disabled and says so.
  *
+ * "How Plume connects" (from `plumeData.connection`, where a choice applies) saves
+ * through `/plume/v1/connection` as soon as a radio is picked. On the 'connected'
+ * route the Chat model select and the notices about chatting through the Plume
+ * service are left out, because chat does not use them.
+ *
  * Where WordPress's Connectors screen has also set up Claude, OpenAI or Google, a
  * line under that key field says so and what Plume uses it for. It is loaded
  * separately from the settings (`/plume/v1/settings/connectors`), because it can be
@@ -111,6 +121,38 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const keyInputs = useRef( {} );
 
 	const [ providerModels, setProviderModels ] = useState( [] );
+
+	const connection = window.plumeData?.connection ?? {};
+	const [ route, setRoute ] = useState( () =>
+		'connected' === connection.route ? 'connected' : 'managed'
+	);
+	const [ switching, setSwitching ] = useState( false );
+	// What the last switch said: `{ route, message, failed }`.
+	const [ routeAnswer, setRouteAnswer ] = useState( null );
+	const choosesRoute = offersConnectionChoice( connection );
+	const usesProvider =
+		'connected' === route && ! bypassesConnection( connection );
+
+	async function chooseRoute( next ) {
+		setSwitching( true );
+		setRouteAnswer( null );
+		const { ready, status, message } = await connectPlume(
+			undefined,
+			next
+		);
+		setSwitching( false );
+
+		// A refusal stores nothing. Plume credits are stored even when the
+		// site cannot be registered yet.
+		if ( ready || ( status && 'refused' !== status ) ) {
+			setRoute( next );
+			// Kept for when this tab is opened again without a page load.
+			connection.route = next;
+		}
+		if ( message ) {
+			setRouteAnswer( { route: next, message, failed: ! ready } );
+		}
+	}
 
 	// Which models there are depends on the keys, so this is read again after one changes.
 	async function loadProviderModels() {
@@ -325,6 +367,45 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 
 	return (
 		<div className="plume-providers-tab">
+			{ choosesRoute && (
+				<section className="plume-settings-section">
+					<ConnectionChoice
+						label={ __( 'How Plume connects', 'plume' ) }
+						selected={ route }
+						onChange={ chooseRoute }
+						connection={ connection }
+						disabled={ switching }
+						help={
+							connection.providerReady
+								? __(
+										'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use your connected provider, which bills you for them.',
+										'plume'
+									)
+								: undefined
+						}
+					/>
+					{ routeAnswer && (
+						<Notice
+							status={ routeAnswer.failed ? 'warning' : 'info' }
+							isDismissible={ false }
+						>
+							{ routeAnswer.message }{ ' ' }
+							{ routeAnswer.failed && (
+								<Button
+									variant="link"
+									disabled={ switching }
+									onClick={ () =>
+										chooseRoute( routeAnswer.route )
+									}
+								>
+									{ __( 'Try again', 'plume' ) }
+								</Button>
+							) }
+						</Notice>
+					) }
+				</section>
+			) }
+
 			{ /* Default & image provider selects */ }
 			<section className="plume-settings-section">
 				<h3 className="plume-settings-section-title">
@@ -346,7 +427,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						__nextHasNoMarginBottom
 					/>
 
-					{ chatModelOptions.length > 0 && (
+					{ ! usesProvider && chatModelOptions.length > 0 && (
 						<SelectControl
 							label={ __( 'Chat model', 'plume' ) }
 							options={ [
@@ -364,7 +445,8 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						/>
 					) }
 
-					{ needsOwnKey( defaultProvider ) &&
+					{ ! usesProvider &&
+						needsOwnKey( defaultProvider ) &&
 						( hasAnyOwnKey ? (
 							<Notice status="info" isDismissible={ false }>
 								{ sprintf(
@@ -402,10 +484,15 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						help={
 							automaticImages ? (
 								<>
-									{ __(
-										'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is still described with Gemini, using your API key or the Plume service, and counts as an SEO request.',
-										'plume'
-									) }
+									{ usesProvider
+										? __(
+												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is written from the post text by your WordPress AI provider.',
+												'plume'
+											)
+										: __(
+												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is still described with Gemini, using your API key or the Plume service, and counts as an SEO request.',
+												'plume'
+											) }
 									{ imageRoute.show && (
 										<>
 											<br />
@@ -458,7 +545,8 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 					const isEnvKey = keySources[ id ] === 'env';
 					const connectorInfoLine = connectorLine(
 						id,
-						connectors?.providers?.[ id ]
+						connectors?.providers?.[ id ],
+						usesProvider ? 'connected' : 'managed'
 					);
 					return (
 						<div

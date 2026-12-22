@@ -61,11 +61,25 @@ class ConversationTest extends TestCase {
 		$this->assertSame( [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'Hi' ] ], $shapes[1]['parts'] );
 	}
 
+	public function test_replies_before_the_first_question_are_dropped(): void {
+		$shapes = $this->shapes(
+			[
+				[ 'role' => 'assistant', 'content' => 'Welcome' ],
+				[ 'role' => 'assistant', 'content' => 'Again' ],
+				[ 'role' => 'user', 'content' => 'One' ],
+				[ 'role' => 'user', 'content' => 'Two' ],
+				[ 'role' => 'assistant', 'content' => 'Three' ],
+			]
+		);
+
+		$this->assertSame( [ 'user', 'user', 'model' ], array_column( $shapes, 'role' ) );
+	}
+
 	public function test_a_wp_ai_shape_passes_through_and_empty_arguments_become_an_object(): void {
 		$thought = [ 'channel' => 'thought', 'type' => 'text', 'text' => '', 'thoughtSignature' => 'sig==' ];
 		$shape   = self::model( $thought, self::call( 'a', 'list_posts' ), self::call( 'b', 'get_post', [] ), self::call( 'c', 'get_post', [ 'id' => 1 ] ) );
 
-		$parts = $this->shapes( [ [ 'role' => 'assistant', 'wp_ai' => $shape ] ] )[0]['parts'];
+		$parts = $this->shapes( [ [ 'role' => 'user', 'content' => 'Go' ], [ 'role' => 'assistant', 'wp_ai' => $shape ] ] )[1]['parts'];
 
 		$this->assertSame( $thought, $parts[0] );
 		$this->assertEquals( new \stdClass(), $parts[1]['functionCall']['args'] );

@@ -190,17 +190,6 @@ describe( 'ConnectScreen', () => {
 		).toBeNull();
 	} );
 
-	it( 'mentions a provider set up in WordPress only where it would be used', () => {
-		render( { hasAiClient: true } );
-		expect( container.textContent ).toContain(
-			'already set up in WordPress'
-		);
-
-		render( { hasAiClient: true, hasOwnKey: true } );
-		expect( container.textContent ).not.toContain(
-			'already set up in WordPress'
-		);
-	} );
 
 	it( 'says the default provider stays when it does not use Plume credits', () => {
 		render( { usesPlume: false, hasOwnKey: true } );
@@ -220,5 +209,127 @@ describe( 'ConnectScreen', () => {
 			'An administrator needs to connect Plume before you can use it.'
 		);
 		expect( container.querySelectorAll( 'button' ) ).toHaveLength( 0 );
+	} );
+
+	describe( 'with a choice of connection', () => {
+		const READY = {
+			route: '',
+			hasAiClient: true,
+			providerReady: true,
+			connectorsUrl: '/wp-admin/options-connectors.php',
+			usesConnected: false,
+			isPro: false,
+		};
+		const radios = () => [
+			...container.querySelectorAll( 'input[type="radio"]' ),
+		];
+		const pickProvider = () => act( () => radios()[ 1 ].click() );
+
+		it( 'offers both, with Plume credits first and selected', () => {
+			render( READY );
+
+			expect( container.querySelector( 'legend' ).textContent ).toBe(
+				'Choose how Plume connects'
+			);
+			expect( radios().map( ( r ) => [ r.value, r.checked ] ) ).toEqual(
+				[
+					[ 'managed', true ],
+					[ 'connected', false ],
+				]
+			);
+			const text = container.textContent;
+			expect( text ).toContain( 'No key needed' );
+			expect( text ).toContain(
+				'100 free credits a month. Your requests go to Plume’s service, which uses Claude.'
+			);
+			expect( text ).toContain(
+				'Post drafts and SEO details still use your connected provider, which bills you for them.'
+			);
+			expect( text ).toContain(
+				'Your messages and the site content they need go to the provider set up in Settings, Connectors. It bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with your provider.'
+			);
+			expect( text ).toContain(
+				'Both start Plume with the connection you chose.'
+			);
+			expect( text ).not.toContain( 'larger allowance' );
+			expect( apiFetch ).not.toHaveBeenCalled();
+		} );
+
+		it( 'tells an active licence where the larger allowance applies', () => {
+			render( { ...READY, isPro: true } );
+
+			expect( container.textContent ).toContain(
+				'Your larger allowance applies only with Plume credits.'
+			);
+		} );
+
+		it( 'sends the chosen route, and again on Try again', async () => {
+			apiFetch.mockResolvedValueOnce( {
+				status: 'refused',
+				message: 'No provider answered.',
+			} );
+			render( READY );
+			pickProvider();
+
+			await press( 'Accept and share' );
+
+			expect( container.textContent ).toContain( 'No provider answered.' );
+			apiFetch.mockResolvedValueOnce( { status: 'ready' } );
+			await press( 'Try again' );
+
+			expect( apiFetch.mock.calls.map( ( [ o ] ) => o.data ) ).toEqual( [
+				{ route: 'connected', share_usage: true },
+				{ route: 'connected', share_usage: true },
+			] );
+			expect( navigate ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'shows what a successful answer says before moving on', async () => {
+			apiFetch.mockResolvedValue( {
+				status: 'ready',
+				message: 'Plume has not been tested with this provider.',
+			} );
+			render( READY );
+			pickProvider();
+
+			await press( 'Accept and share' );
+
+			expect( container.textContent ).toContain(
+				'Plume has not been tested with this provider.'
+			);
+			expect( button( 'Try again' ) ).toBeUndefined();
+			expect( navigate ).not.toHaveBeenCalled();
+			await press( 'Continue' );
+			expect( navigate ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'shows a link to set a provider up instead of a second choice', () => {
+			render( { ...READY, providerReady: false } );
+
+			expect( radios() ).toHaveLength( 1 );
+			const link = [ ...container.querySelectorAll( 'a' ) ].find(
+				( a ) => 'Set one up' === a.textContent
+			);
+			expect( link.getAttribute( 'href' ) ).toBe(
+				'/wp-admin/options-connectors.php'
+			);
+			expect( container.textContent ).not.toContain(
+				'still use your connected provider'
+			);
+		} );
+
+		it.each( [
+			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '' } ],
+			[ 'a site with its own key', { hasOwnKey: true } ],
+		] )( 'shows only Plume credits on %s', ( name, overrides ) => {
+			render( { ...READY, ...overrides } );
+
+			expect( radios() ).toHaveLength( 0 );
+			expect( container.textContent ).toContain( 'Plume credits' );
+			expect( container.textContent ).toContain(
+				'Both start Plume with Plume credits.'
+			);
+			expect( container.textContent ).not.toContain( 'Set one up' );
+		} );
 	} );
 } );

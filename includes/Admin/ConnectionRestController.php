@@ -11,7 +11,10 @@ namespace Plume\Admin;
 
 use Plume\Core\Connection;
 use Plume\Extension\Hooks;
+use Plume\Providers\ProviderFactory;
+use Plume\Providers\WordPressAi\Connectors;
 use Plume\Proxy\SiteRegistration;
+use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use WP_REST_Request;
@@ -81,15 +84,23 @@ class ConnectionRestController {
 	/**
 	 * Store the choice, record the usage answer and register the site.
 	 *
-	 * The choice is kept even when the site cannot be registered, so pressing again
-	 * only tries the connection.
+	 * Plume credits are kept even when the site cannot be registered, so pressing again
+	 * only tries the connection. A provider connected in WordPress is checked first and not
+	 * stored unless it can write text; choosing it never contacts Plume's service.
 	 *
 	 * @since NEXT_VERSION
 	 * @param WP_REST_Request $request Incoming REST request.
-	 * @return WP_REST_Response `route`, `status` (`ready`, `unreachable` or `retry`) and `message`.
+	 * @return WP_REST_Response `route`, `status` (`ready`, `unreachable`, `retry` or `refused`) and `message`.
 	 */
 	public static function save( WP_REST_Request $request ): WP_REST_Response {
-		$route = (string) $request->get_param( 'route' );
+		$route     = (string) $request->get_param( 'route' );
+		$connected = Connection::CONNECTED === $route;
+		$factory   = new ProviderFactory( new ProviderSettings() );
+
+		if ( $connected && ! $factory->check_connected_provider() ) {
+			return self::answer( $route, 'refused', __( 'No AI provider set up in WordPress can write text yet. Check Settings → Connectors in WordPress, then try again.', 'plume' ) );
+		}
+
 		Connection::set( $route );
 
 		// Absent means the question was not shown, so no answer is recorded.
@@ -98,14 +109,18 @@ class ConnectionRestController {
 			Consent::set( rest_sanitize_boolean( $share ) ? Consent::YES : Consent::NO, 'onboarding' );
 		}
 
-		if ( ! SiteRegistration::is_registered() ) {
+		if ( ! $connected && ! SiteRegistration::is_registered() ) {
 			// Like the retry button, this skips the backoff because a person pressed.
 			SiteRegistration::record_registration_outcome( SiteRegistration::register() );
 		}
 
 		$status  = 'ready';
 		$message = '';
-		if ( ! SiteRegistration::is_registered() ) {
+		if ( $connected ) {
+			if ( ( new Connectors( $factory ) )->only_untested_providers() ) {
+				$message = __( 'Plume has not been tested with this provider.', 'plume' );
+			}
+		} elseif ( ! SiteRegistration::is_registered() ) {
 			$failure = SiteRegistration::get_permanent_failure();
 			$status  = null === $failure ? 'retry' : 'unreachable';
 			$message = null === $failure ? '' : $failure['message'];
@@ -117,6 +132,19 @@ class ConnectionRestController {
 
 		do_action( Hooks::CONNECTION_CHOSEN, $route ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::CONNECTION_CHOSEN is 'plume_connection_chosen'.
 
+		return self::answer( $route, $status, $message );
+	}
+
+	/**
+	 * The response body.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $route   Route asked for.
+	 * @param string $status  Outcome.
+	 * @param string $message Translated explanation, or ''.
+	 * @return WP_REST_Response
+	 */
+	private static function answer( string $route, string $status, string $message ): WP_REST_Response {
 		return new WP_REST_Response(
 			[
 				'route'   => $route,

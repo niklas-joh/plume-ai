@@ -63,39 +63,52 @@ export function useConnectors() {
  * Says only what is true on every site: an OpenAI or Google connection serves
  * images when the Image Provider is Automatic, and every connection can write
  * text, but only on a site with no API key of its own, so the line says that
- * condition rather than promising it. Chat uses none of them.
+ * condition rather than promising it. Chat uses one of them only on the
+ * 'connected' route, and the line says which applies.
  * It does not say the key above is needed, because a site on the Plume service
  * has none. The answer can be up to a minute old, so it does not say "now". The
  * server only says where a key lives when it is the server's own, so that is all
  * this mentions.
  *
- * @param {string}  slug  Plume provider slug: claude, openai or gemini.
- * @param {?Object} state `{ connected, source }` for that provider.
+ * @param {string}  slug    Plume provider slug: claude, openai or gemini.
+ * @param {?Object} state   `{ connected, source }` for that provider.
+ * @param {string}  [route] 'connected' when chat runs on the WordPress AI provider.
  * @return {string} The status text, or '' when there is nothing to say.
  */
-export function connectorLine( slug, state ) {
+export function connectorLine( slug, state, route = 'managed' ) {
 	if ( ! state?.connected || ! CONNECTOR_NAMES[ slug ] ) {
 		return '';
 	}
 
 	const name = CONNECTOR_NAMES[ slug ];
-	const line = IMAGE_PROVIDERS.includes( slug )
-		? sprintf(
-				/* translators: %s: AI provider name, e.g. "OpenAI". */
+	const makesImages = IMAGE_PROVIDERS.includes( slug );
+	let text;
+	if ( 'connected' === route ) {
+		text = makesImages
+			? /* translators: %s: AI provider name, e.g. "OpenAI". */
+				__(
+					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. Chat, posts and SEO text run on your WordPress AI provider when your site has no API key of its own, so those do not use your Plume credits.',
+					'plume'
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				__(
+					'%s is also connected in WordPress. Chat, posts and SEO text run on your WordPress AI provider when your site has no API key of its own, so those do not use your Plume credits. Images do not use this connection.',
+					'plume'
+				);
+	} else {
+		text = makesImages
+			? /* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(
 					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still does, and it is not sent through this connection.',
 					'plume'
-				),
-				name
-			)
-		: sprintf(
-				/* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
 				__(
 					'%s is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still uses your Plume credits, and images do not use this connection.',
 					'plume'
-				),
-				name
-			);
+				);
+	}
+	const line = sprintf( text, name );
 
 	return state.source === 'env' || state.source === 'constant'
 		? `${ line } ${ __( 'Its key is set by the server.', 'plume' ) }`

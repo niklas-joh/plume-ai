@@ -88,6 +88,19 @@ npx wp-env run tests-wordpress -- bash -c "
 
 In GitHub Actions there is no workflow of its own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
 
+## Running on the provider connected in WordPress
+
+The same tasks can run on the provider set up under Settings → Connectors instead of the managed service. **The provider bills your key for every run.** It needs WordPress 7.0 or later, a provider plugin, and that plugin's own key variable. It needs no site token.
+
+| Variable | Value |
+|---|---|
+| `PLUME_REAL_TASKS_ROUTE` | `connected` |
+| `PLUME_REAL_TASKS_PROVIDER` | `claude` (default), `openai` or `gemini`: the default provider, which decides the model order |
+| `PLUME_REAL_TASKS_PLUGIN` | Full path to the provider plugin's main file inside the tests container |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` | The key the provider plugin reads |
+
+Set them in place of `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL` in the command above. A run fails, and does not fall back to the managed service, when no connected provider can write text. It does not stream, sets no allowance aside and reports no credits, so read the pass counts and the provider's own usage page.
+
 ## Changing a task
 
 Add or change it in `TaskCatalogue`, keep the cheap tasks first, and add a unit test for any new rule in `tests/Unit/RealTasks/OutcomeClassifierTest.php`. A rule must be something a machine can check from the drawer, the reply or the site, never a matter of taste.

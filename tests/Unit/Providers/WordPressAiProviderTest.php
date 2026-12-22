@@ -267,9 +267,9 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 0, $response->credits_charged );
 		$this->assertSame( 'Write a post.', ProviderBuilderDouble::$text_calls['prompt'] );
 		$this->assertSame( 'You are an editor.', ProviderBuilderDouble::$text_calls['system'] );
-		$this->assertSame( 0.4, ProviderBuilderDouble::$text_calls['temperature'] );
+		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
 		$this->assertSame( 1500, ProviderBuilderDouble::$text_calls['max_tokens'] );
-		$this->assertArrayNotHasKey( 'model', ProviderBuilderDouble::$text_calls, 'an empty model is left to core' );
+		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::preferences( 'claude' ), ProviderBuilderDouble::$text_calls['model'], "Plume's balanced models are preferred" );
 	}
 
 	/** TP2: an empty system prompt is not sent, and a stream arrives as one piece. */
@@ -339,7 +339,7 @@ class WordPressAiProviderTest extends TestCase {
 		$response = ( new WordPressAiProvider() )->complete( $request );
 
 		$this->assertSame( '{"ideas":[]}', $response->content );
-		$this->assertSame( 0.7, ProviderBuilderDouble::$text_calls['temperature'] );
+		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
 		$this->assertCount( 1, $added );
 		$this->assertSame( 'wp_ai_client_default_request_timeout', $added[0][0] );
 		$this->assertSame( (float) PLUME_HTTP_TIMEOUT, ( $added[0][1] )() );

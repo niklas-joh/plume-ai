@@ -11,6 +11,8 @@ namespace Plume\Admin;
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
 use Plume\Payments\ProCheckout;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\UpgradeRedirect;
 use Plume\Tiers\TierConfig;
@@ -88,7 +90,8 @@ class TierStatusPage {
 	 * @since 2.4.0 Shows what this month produced on this site under the credits meter.
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @since 2.5.0 Adds the "Already bought Plume Pro?" card.
-	 * @since NEXT_VERSION Renamed from render(); the upgrade card follows the plan and the connection is offered.
+	 * @since NEXT_VERSION Renamed from render(); the upgrade card follows the plan and the connection is
+	 *                     offered. On the WordPress AI provider route it says so and shows no credit rows.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -98,6 +101,12 @@ class TierStatusPage {
 		$tier       = TierManager::get_user_tier();
 		$has_screen = ( new ModuleRegistry() )->is_enabled( 'usage' );
 		$pro_active = LicencePanel::pro_is_active();
+		$connected  = ( new ProviderFactory( new ProviderSettings() ) )->uses_connected_provider();
+
+		// The allowance is Plume credits, so it does nothing on the other route.
+		$allowance_note = Connection::CONNECTED === Connection::get()
+			? __( 'The larger allowance applies when Plume uses Plume credits. Plan my week works with either.', 'plume' )
+			: '';
 
 		$tier_labels = TierConfig::get_tier_labels();
 		$tier_label  = $tier_labels[ $tier ] ?? TierConfig::tier_label( $tier );
@@ -124,6 +133,9 @@ class TierStatusPage {
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
 						<p><?php esc_html_e( 'Plume Pro gives your site a larger monthly allowance and Plan my week, which drafts posts for your free days and waits for your approval. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
+						<?php if ( '' !== $allowance_note ) : ?>
+						<p><?php echo esc_html( $allowance_note ); ?></p>
+						<?php endif; ?>
 						<div class="plume-upgrade-actions">
 							<?php if ( ProCheckout::is_enabled() ) : ?>
 							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button button-primary">
@@ -141,7 +153,14 @@ class TierStatusPage {
 						<tr>
 							<th scope="row"><?php esc_html_e( 'Service connection', 'plume' ); ?></th>
 							<td>
-								<?php if ( SiteRegistration::is_registered() ) : ?>
+								<?php if ( $connected ) : ?>
+									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Using your WordPress AI provider. It bills you, and no Plume credits are used.', 'plume' ); ?></span>
+									<p>
+										<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>">
+											<?php esc_html_e( 'Change how Plume connects', 'plume' ); ?>
+										</a>
+									</p>
+								<?php elseif ( SiteRegistration::is_registered() ) : ?>
 									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Connected', 'plume' ); ?></span>
 								<?php else : ?>
 									<span class="plume-status--expired"><?php esc_html_e( 'Not connected yet', 'plume' ); ?></span>
@@ -163,7 +182,7 @@ class TierStatusPage {
 							</td>
 						</tr>
 						<?php
-						if ( ! $has_screen ) {
+						if ( ! $has_screen && ! $connected ) {
 							self::render_credit_rows();
 						}
 						?>
@@ -173,6 +192,14 @@ class TierStatusPage {
 					<p>
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>">
 							<?php esc_html_e( 'Manage your API keys →', 'plume' ); ?>
+						</a>
+					</p>
+					<?php endif; ?>
+					<?php if ( $pro_active && '' !== $allowance_note ) : ?>
+					<p>
+						<?php echo esc_html( $allowance_note ); ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>">
+							<?php esc_html_e( 'Switch to Plume credits to use the larger allowance', 'plume' ); ?>
 						</a>
 					</p>
 					<?php endif; ?>

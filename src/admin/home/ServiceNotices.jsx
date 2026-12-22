@@ -12,17 +12,18 @@ import { connectPlume } from './connect';
  *
  * @param {Object}   props
  * @param {string}   props.problem   Stored failure message.
+ * @param {string}   [props.route]   The route the person chose, tried again as it is.
  * @param {boolean}  props.canChoose Whether the person may connect the site.
  * @param {Function} props.onReady   Called once the site is connected.
  * @return {ReactElement} The notice.
  */
-function Unreachable( { problem, canChoose, onReady } ) {
+function Unreachable( { problem, canChoose, route, onReady } ) {
 	const [ message, setMessage ] = useState( problem );
 	const [ trying, setTrying ] = useState( false );
 
 	const tryAgain = async () => {
 		setTrying( true );
-		const result = await connectPlume();
+		const result = await connectPlume( undefined, route || 'managed' );
 
 		if ( result.ready ) {
 			onReady();
@@ -58,6 +59,7 @@ function Unreachable( { problem, canChoose, onReady } ) {
  * @param {boolean}  props.outOfCredits   Show the out-of-credits notice instead of the hint.
  * @param {?Object}  props.creditStatus   Status for the low-credits hint.
  * @param {Function} [props.onReady]      Called once a retry connects the site. Reloads by default.
+ * @param {boolean}  [props.providerGone] A send found the WordPress AI provider unavailable.
  * @return {ReactElement|null} The notices.
  *
  * @example
@@ -68,6 +70,7 @@ export default function ServiceNotices( {
 	outOfCredits,
 	creditStatus,
 	onReady = () => window.location.reload(),
+	providerGone = false,
 } ) {
 	const {
 		websiteUrl = DEFAULT_WEBSITE_URL,
@@ -75,12 +78,42 @@ export default function ServiceNotices( {
 		creditStatus: localised,
 	} = window.plumeData ?? {};
 
+	// Truthiness: the page data may send booleans as '1' and ''.
+	const providerUnavailable =
+		providerGone ||
+		( !! connection.usesConnected && ! connection.providerReady );
+
 	return (
 		<>
+			{ providerUnavailable && (
+				<Notice status="warning" isDismissible={ false }>
+					{ __(
+						'The AI provider connected in WordPress is not available right now.',
+						'plume'
+					) }
+					{ connection.connectorsUrl && connection.canChoose && (
+						<a
+							className="plume-home-notice__action"
+							href={ connection.connectorsUrl }
+						>
+							{ __( 'Open Connectors', 'plume' ) }
+						</a>
+					) }
+					{ settingsUrl && (
+						<a
+							className="plume-home-notice__action"
+							href={ settingsUrl }
+						>
+							{ __( 'Choose how Plume connects', 'plume' ) }
+						</a>
+					) }
+				</Notice>
+			) }
 			{ connection.problem && (
 				<Unreachable
 					problem={ connection.problem }
 					canChoose={ connection.canChoose }
+					route={ connection.route }
 					onReady={ onReady }
 				/>
 			) }

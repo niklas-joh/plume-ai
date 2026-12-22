@@ -167,6 +167,28 @@ describe( 'UsageDashboard', () => {
 		).toBe( 'Credits reset on 1 December.' );
 	} );
 
+	it( 'shows the connected provider in place of credits, without a request', async () => {
+		window.plumeData = {
+			settingsUrl: '/wp-admin/admin.php?page=plume-settings',
+			connection: { usesConnected: true },
+		};
+
+		await act( async () => {
+			root.render( <UsageDashboard /> );
+		} );
+
+		expect( container.textContent ).toContain(
+			'Using your WordPress AI provider'
+		);
+		expect(
+			container.querySelector( 'a[href$="page=plume-settings"]' )
+		).not.toBeNull();
+		expect( container.querySelector( '.plume-usage__quota' ) ).toBeNull();
+		expect( container.querySelector( '.plume-usage__stats' ) ).toBeNull();
+		expect( container.textContent ).not.toContain( 'credits used' );
+		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
 	it( 'offers the ways forward while credits are low', async () => {
 		apiFetch.mockResolvedValue( {
 			tier_label: 'Free',

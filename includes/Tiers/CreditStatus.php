@@ -110,12 +110,17 @@ final class CreditStatus {
 	 *
 	 * @since 2.3.0
 	 * @since 2.5.0 Takes whether the screen only writes one-shot text.
+	 * @since NEXT_VERSION Not metered while the site runs on its WordPress AI provider.
 	 * @param bool $one_shot_text True for one-shot text, which a connected WordPress provider can write for free.
 	 * @return bool False for an own-key or Ollama default, and for one-shot text written through a connected provider.
 	 */
 	private static function is_metered( bool $one_shot_text ): bool {
 		$tier    = TierManager::get_user_tier();
 		$factory = new ProviderFactory( new ProviderSettings() );
+
+		if ( $factory->uses_connected_provider() ) {
+			return false;
+		}
 
 		if ( $one_shot_text ) {
 			return 'managed' === $factory->default_text_route( $tier );

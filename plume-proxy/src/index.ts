@@ -542,7 +542,10 @@ async function handleConfig(
 		// Always sent: released plugins read a missing list as all three being on.
 		enabled_providers: [ MANAGED_PROVIDER ],
 		// A KV override that is not a list, or an empty list, is left out rather than passed on.
-		models: Array.isArray( allowed ) && allowed.length > 0 ? { [ MANAGED_PROVIDER ]: allowed } : {},
+		models:
+			Array.isArray( allowed ) && allowed.length > 0
+				? { [ MANAGED_PROVIDER ]: allowed }
+				: {},
 		streaming: true,
 		background: await backgroundConfigBlock( env, auth.tier ),
 	} );
@@ -1051,6 +1054,32 @@ async function prepareChat(
 
 	const parsed = JSON.parse( bodyText ) as ProxyRequest;
 	metric.surface = normaliseSurface( parsed.surface );
+	const provider: string = parsed.provider ?? MANAGED_PROVIDER;
+	const retired = RETIRED_PROVIDERS.includes( provider );
+	if ( provider !== MANAGED_PROVIDER && ! retired ) {
+		return jsonResponse( { error: 'Unknown provider' }, 400 );
+	}
+	metric.provider = provider;
+	metric.requestedProvider = provider;
+
+	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
+	if ( auth.tier === 'pro_byok' ) {
+		return jsonResponse(
+			{ error: 'BYOK tier must call Anthropic directly' },
+			403
+		);
+	}
+
+	// Before the rate limit, so nothing is read, held, sent or charged, and before
+	// the feature check, because plugins before 1.11.0 send no feature.
+	if ( retired ) {
+		metric.errorCode = PLUGIN_UPDATE_CODE;
+		return jsonResponse(
+			{ error: PLUGIN_UPDATE_TEXT, code: PLUGIN_UPDATE_CODE },
+			400
+		);
+	}
+
 	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
 		return jsonResponse(
 			{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },
@@ -1064,31 +1093,6 @@ async function prepareChat(
 
 	const { model, max_tokens: maxTokens } = body;
 	const { site_token: siteToken, tier } = auth;
-
-	const provider: string = body.provider ?? MANAGED_PROVIDER;
-	const retired = RETIRED_PROVIDERS.includes( provider );
-	if ( provider !== MANAGED_PROVIDER && ! retired ) {
-		return jsonResponse( { error: 'Unknown provider' }, 400 );
-	}
-	metric.provider = provider;
-	metric.requestedProvider = provider;
-
-	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
-	if ( tier === 'pro_byok' ) {
-		return jsonResponse(
-			{ error: 'BYOK tier must call Anthropic directly' },
-			403
-		);
-	}
-
-	// Before the rate limit, so nothing is read, held, sent or charged.
-	if ( retired ) {
-		metric.errorCode = PLUGIN_UPDATE_CODE;
-		return jsonResponse(
-			{ error: PLUGIN_UPDATE_TEXT, code: PLUGIN_UPDATE_CODE },
-			400
-		);
-	}
 
 	const effectiveTier = tier as ProxyTier;
 

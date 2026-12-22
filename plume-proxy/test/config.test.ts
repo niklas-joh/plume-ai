@@ -286,7 +286,7 @@ describe( '/v1/config default_models', () => {
 		const data = await getConfig( env );
 		expect( data.default_models ).toEqual( {} );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
-		expect( data.models ).toEqual( { claude: [] } );
+		expect( data.models ).toEqual( {} );
 	} );
 
 	it( 'returns null default_models for the pro_byok tier', async () => {

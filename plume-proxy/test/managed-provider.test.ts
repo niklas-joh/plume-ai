@@ -93,6 +93,24 @@ describe( 'a request for a provider managed credits no longer run on', () => {
 		}
 	);
 
+	// Plugins before 1.11.0 send no feature with the request.
+	it( 'asks for an update when the request names no feature', async () => {
+		const env = await makeSite( 'free' );
+		const fetchMock = stubClaude();
+
+		const res = await worker.fetch(
+			chatRequest( { provider: 'openai', feature: undefined } ),
+			env,
+			makeCtx().ctx
+		);
+
+		expect( res.status ).toBe( 400 );
+		expect( ( ( await res.json() ) as { code: string } ).code ).toBe(
+			'plugin_update_required'
+		);
+		expect( fetchMock ).not.toHaveBeenCalled();
+	} );
+
 	it( 'still tells a pro_byok site to call its provider itself', async () => {
 		const env = await makeSite( 'pro_byok' );
 		const res = await worker.fetch(

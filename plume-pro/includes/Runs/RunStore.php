@@ -587,7 +587,7 @@ class RunStore {
 		$proposals = Schema::table( 'proposals' );
 		$changed   = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->prepare(
-				'UPDATE %i SET status = %s, decided_by = %d, decided_at = %s WHERE id = %d AND status = %s AND EXISTS (SELECT 1 FROM %i r WHERE r.id = %i.run_id AND (r.status NOT IN (%s, %s) OR (r.finished_at IS NOT NULL AND %i.created_at < r.finished_at)))',
+				'UPDATE %i p SET status = %s, decided_by = %d, decided_at = %s WHERE p.id = %d AND p.status = %s AND EXISTS (SELECT 1 FROM %i r WHERE r.id = p.run_id AND (r.status NOT IN (%s, %s) OR (r.finished_at IS NOT NULL AND p.created_at < r.finished_at)))',
 				$proposals,
 				self::PROPOSAL_APPROVED,
 				$approver_id,
@@ -595,10 +595,8 @@ class RunStore {
 				$id,
 				self::PROPOSAL_WAITING,
 				Schema::table( 'runs' ),
-				$proposals,
 				self::CANCELLED,
 				self::FAILED,
-				$proposals
 			)
 		);
 		return 1 === $changed;

@@ -122,7 +122,7 @@ final class Compat {
 	 * @return void
 	 */
 	public static function render_engine_notice(): void {
-		self::render( __( 'Update Plume AI to use the Calendar and Plan my week in this version of Plume Pro. Plan my week is paused until then.', 'plume-pro' ) );
+		self::render( __( 'Update Plume AI to use the Calendar and Plan my week.', 'plume-pro' ) );
 	}
 
 	/**

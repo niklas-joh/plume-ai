@@ -44,6 +44,13 @@ final class ScheduledPosts {
 	public const LEAD_SECONDS = ScheduleDate::MIN_LEAD_SECONDS;
 
 	/**
+	 * Post status for posts to be published at a future date.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const STATUS_FUTURE = 'future';
+
+	/**
 	 * Check a new post and its date without saving anything.
 	 *
 	 * @since NEXT_VERSION
@@ -96,7 +103,7 @@ final class ScheduledPosts {
 		if ( null === $caps ) {
 			return self::refusal( 'post_type_not_allowed', \__( 'Plume is not allowed to write this kind of post.', 'plume' ) );
 		}
-		if ( ToolPermissions::publishing_is_off( 'future' ) ) {
+		if ( ToolPermissions::publishing_is_off( self::STATUS_FUTURE ) ) {
 			return self::refusal( 'publishing_off', \__( 'Publishing is switched off in the Plume settings.', 'plume' ) );
 		}
 		if ( ! \user_can( $user_id, $caps['create'] ) || ! \user_can( $user_id, $caps['publish'] ) ) {
@@ -112,7 +119,7 @@ final class ScheduledPosts {
 			'title'     => $title,
 			'content'   => $content,
 			'post_type' => $post_type,
-			'status'    => 'future',
+			'status'    => self::STATUS_FUTURE,
 		];
 		foreach ( [ 'analysis', 'outline' ] as $field ) {
 			if ( isset( $clean[ $field ] ) ) {
@@ -149,7 +156,7 @@ final class ScheduledPosts {
 			'plan_type'   => 'create',
 			'title'       => $checked['post']['title'],
 			'content'     => $checked['post']['content'],
-			'post_status' => 'future',
+			'post_status' => self::STATUS_FUTURE,
 			'post_type'   => $checked['post']['post_type'],
 			'post_date'   => $checked['date'],
 		];

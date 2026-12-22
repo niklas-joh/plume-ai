@@ -414,6 +414,7 @@ final class RunEngine {
 			if ( $now - $since >= self::WAIT_LIMIT_SECONDS ) {
 				$status = RunStore::FAILED;
 				$code   = 'results_timeout';
+				unset( $notes['job'] );
 			} else {
 				$delay = self::wait_delay( $result->delay, $since, $now );
 			}
@@ -492,8 +493,8 @@ final class RunEngine {
 	 * The skill's request is kept between WAIT_MIN_SECONDS and WAIT_MAX_SECONDS, then raised to a floor that
 	 * grows with the wait: 10 minutes in the first hour, 15 minutes from one to six hours, an hour after that.
 	 * Most batches are done inside the first hour, and the 26 hour limit is the one limit. A random extra
-	 * keeps sites from checking in step: up to 5 minutes on the first floor, otherwise up to 10 per cent. The
-	 * delay never exceeds about an hour and six minutes.
+	 * keeps sites from checking in step: up to 5 minutes when the delay lands exactly at the first-hour
+	 * floor (10 minutes), up to 10 per cent otherwise. The delay never exceeds about an hour and six minutes.
 	 *
 	 * Public so it can be tested. It is not part of the Extension API.
 	 *

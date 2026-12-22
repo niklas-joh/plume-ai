@@ -212,6 +212,13 @@ export class UsageCounter extends DurableObject< Env > {
 				credits INTEGER NOT NULL DEFAULT 0
 			)`
 		);
+		// Fees not charged for replies with no text (see flatFeatures.ts).
+		ctx.storage.sql.exec(
+			`CREATE TABLE IF NOT EXISTS uncharged (
+				month TEXT PRIMARY KEY,
+				units REAL NOT NULL
+			)`
+		);
 		ctx.storage.sql.exec(
 			`CREATE TABLE IF NOT EXISTS background_inflight (
 				id INTEGER PRIMARY KEY CHECK ( id = 1 ),
@@ -273,6 +280,45 @@ export class UsageCounter extends DurableObject< Env > {
 			recentMonthKeys( new Date() ).at( -1 ) ?? month
 		);
 		return { previousTotal, total, creditsCharged };
+	}
+
+	/**
+	 * Credits' worth of replies with no text the site has had this month.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @return {Promise<number>} Fees not charged.
+	 */
+	async unchargedRead( month: string ): Promise< number > {
+		return (
+			this.ctx.storage.sql
+				.exec< { units: number } >(
+					'SELECT units FROM uncharged WHERE month = ?',
+					month
+				)
+				.toArray()[ 0 ]?.units ?? 0
+		);
+	}
+
+	/**
+	 * Count the fee of one reply that had no text and was not charged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @param {number} units Credits the reply would have cost.
+	 * @return {Promise<void>}
+	 */
+	async unchargedAdd( month: string, units: number ): Promise< void > {
+		this.ctx.storage.sql.exec(
+			`INSERT INTO uncharged (month, units) VALUES (?, ?)
+			ON CONFLICT(month) DO UPDATE SET units = units + excluded.units`,
+			month,
+			units
+		);
+		this.ctx.storage.sql.exec(
+			'DELETE FROM uncharged WHERE month < ?',
+			recentMonthKeys( new Date() ).at( -1 ) ?? month
+		);
 	}
 
 	/**

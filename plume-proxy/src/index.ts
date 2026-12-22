@@ -65,7 +65,15 @@ import {
 	MONTHLY_CREDIT_LIMITS,
 	chargedCredits,
 	getBackgroundLimits,
+	FLAT_FEATURE_CREDITS,
 } from './credits';
+import {
+	FLAT_LIMITS,
+	limitFlatRequest,
+	UNCHARGED_LIMIT,
+	UNCHARGED_LIMIT_CODE,
+	UNCHARGED_LIMIT_TEXT,
+} from './flatFeatures';
 import {
 	isJobId,
 	pollJob,
@@ -204,10 +212,11 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 // Model used when a request names no model, for features that should not follow
 // the chat default. SEO and the Generator are billed a flat credit whatever
 // model answers, so the cheaper model costs the same to the customer and less
-// to run. Compiled only (not overridable through KV). It is looked up by the
-// provider that serves the request and deliberately bypasses the chat
-// allow-list, so these models stay out of the chat dropdown. If a model here
-// is retired, the feature needs a deploy.
+// to run. Images is not listed, so it follows the tier default. Compiled only
+// (not overridable through KV). It is looked up by the provider that serves the
+// request and deliberately bypasses the chat allow-list, so these models stay
+// out of the chat dropdown. If a model here is retired, the feature needs a
+// deploy.
 export const FEATURE_DEFAULT_MODELS: Partial<
 	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
 > = {
@@ -215,11 +224,16 @@ export const FEATURE_DEFAULT_MODELS: Partial<
 	generator: { claude: CLAUDE_SONNET_5_5 },
 };
 
-// Features whose model the Worker chooses, whatever the client asked for. The
-// Generator has no model picker, and every plugin release so far sends
-// claude-sonnet-4-6, so honouring the request would keep the old model until
-// each site updates. Chat is not listed: its model is the site owner's choice.
-const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator' ];
+// Features whose model the Worker chooses, whatever the client asked for. They
+// have a fixed price and no model picker in the plugin. Every plugin release so
+// far sends claude-sonnet-4-6 for the Generator, so honouring the request would
+// also keep the old model until each site updates. Chat is not listed: its model
+// is the site owner's choice.
+const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [
+	'generator',
+	'seo',
+	'images',
+];
 
 // Fallback token weights — relative cost multipliers applied to raw token counts
 // before computing credits, so quota enforcement is provider/model-agnostic.
@@ -1152,7 +1166,7 @@ async function handleChatProxyInner(
 		// reply with no text costs nothing. Returned directly, so handleChatProxy()
 		// still records the row with status 502.
 		if ( isEmptyTextAnswer( prep, normalized ) ) {
-			markEmptyAnswer( prep, normalized, metric );
+			await markEmptyAnswer( prep, normalized, metric, env );
 			await releaseBackground( env, prep );
 			return {
 				response: jsonResponse(
@@ -1234,16 +1248,18 @@ async function prepareChat(
 		return jsonResponse( { error: 'Request too large' }, 413 );
 	}
 
-	const body = JSON.parse( bodyText ) as ProxyRequest;
-	metric.surface = normaliseSurface( body.surface );
-	if ( ! body.feature || ! VALID_FEATURES.includes( body.feature ) ) {
+	const parsed = JSON.parse( bodyText ) as ProxyRequest;
+	metric.surface = normaliseSurface( parsed.surface );
+	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
 		return jsonResponse(
 			{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },
 			400
 		);
 	}
-	const { feature } = body;
+	const { feature } = parsed;
 	metric.feature = feature;
+	// Everything below reads the limited request, on every lane.
+	const body = limitFlatRequest( parsed );
 
 	const { model, max_tokens: maxTokens } = body;
 	const { site_token: siteToken, tier } = auth;
@@ -1308,20 +1324,13 @@ async function prepareChat(
 	}
 
 	const cfg = await getModelConfig( env );
-	// A request that carries tools never takes a feature's own model: the models
-	// chosen that way (Claude Sonnet 5.5) expect their thinking blocks back
-	// between tool calls. Only chat gives them back (the plugin replays
-	// `assistant_content`), and chat names its model from its own list. A caller
-	// other than chat that sends tools is served the tier default, which is now
-	// that model, so it must replay `assistant_content` too.
-	const modelFeature = body.tools && body.tools.length > 0 ? undefined : feature;
 	// The lane names no model, so the plan's default answers: never a dearer one.
 	const route = resolveChatRoute(
 		provider,
 		effectiveTier,
 		cfg,
 		background ? undefined : model,
-		modelFeature
+		feature
 	);
 	// Record what was actually served (the provider can be substituted, #1020).
 	metric.provider = route.provider;
@@ -1334,7 +1343,8 @@ async function prepareChat(
 	const clampedMaxTokens = Math.min(
 		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
 		MAX_TOKENS[ effectiveTier ],
-		background ? limits.maxTokens : Infinity
+		background ? limits.maxTokens : Infinity,
+		feature === 'chat' ? Infinity : FLAT_LIMITS[ feature ].maxTokens
 	);
 
 	let upstreamBody = body;
@@ -1353,6 +1363,29 @@ async function prepareChat(
 	}
 
 	upstreamBody = withStrictTools( upstreamBody, cfg );
+
+	// Before the background gate, so a refusal leaves nothing marked in flight.
+	// Batch jobs have their own limit (BATCH_UNCHARGED_LIMIT).
+	if (
+		! job &&
+		countsWhenEmpty( feature ) &&
+		( await unchargedLimitReached( env, siteToken ) )
+	) {
+		if ( background ) {
+			return backgroundRefusal( metric, {
+				status: 429,
+				code: 'background_unbilled_limit',
+				error: 'Background allowance limit reached',
+			} );
+		}
+		// 403 on purpose: every plugin release words a 429 as the monthly credit
+		// limit, and treats a 401 as a lost registration.
+		metric.errorCode = UNCHARGED_LIMIT_CODE;
+		return jsonResponse(
+			{ error: UNCHARGED_LIMIT_TEXT, code: UNCHARGED_LIMIT_CODE },
+			403
+		);
+	}
 
 	// The gate is last: nothing after it can fail, and nothing before it marks
 	// anything in flight. The month is read here, once, and travels with the call.
@@ -1506,6 +1539,47 @@ function rawContributionFor(
 }
 
 /**
+ * Whether a feature's empty replies go uncharged, and so are counted.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest['feature']} feature Feature of the call.
+ * @return {boolean} True for generator and seo.
+ */
+function countsWhenEmpty(
+	feature: ProxyRequest[ 'feature' ]
+): feature is 'generator' | 'seo' {
+	return feature === 'generator' || feature === 'seo';
+}
+
+/**
+ * Whether the site has had `UNCHARGED_LIMIT` credits' worth of empty replies
+ * this month. A counter that cannot be read lets the call through: the limit
+ * must not take the features down with it. Logs the error name only.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}    env       Worker environment.
+ * @param {string} siteToken Authenticated site token.
+ * @return {Promise<boolean>} True when the call must be refused.
+ */
+async function unchargedLimitReached(
+	env: Env,
+	siteToken: string
+): Promise< boolean > {
+	try {
+		const units = await counterFor( env, siteToken ).unchargedRead(
+			getCurrentMonth()
+		);
+		return units >= UNCHARGED_LIMIT;
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'uncharged: read failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+		return false;
+	}
+}
+
+/**
  * Whether a finished generator or seo call answered with nothing to use: no
  * text and no tool call. Chat is left out on purpose: a tool-call turn with
  * empty text is normal there, and it is billed by tokens, which is real spend.
@@ -1520,7 +1594,7 @@ function isEmptyTextAnswer(
 	normalized: NormalizedResponse
 ): boolean {
 	return (
-		( prep.feature === 'generator' || prep.feature === 'seo' ) &&
+		countsWhenEmpty( prep.feature ) &&
 		normalized.content.trim() === '' &&
 		( normalized.tool_calls?.length ?? 0 ) === 0
 	);
@@ -1528,20 +1602,23 @@ function isEmptyTextAnswer(
 
 /**
  * Record why a call answered with no text, so the next occurrence names its
- * cause (`max_tokens`, `refusal`, ...). Credits stay at 0. Logs identifiers and
- * counts only, never the prompt or the reply.
+ * cause (`max_tokens`, `refusal`, ...), and add the fee that was not charged to
+ * the site's monthly count. Credits stay at 0. Logs identifiers and counts only,
+ * never the prompt or the reply.
  *
  * @since NEXT_VERSION
  * @param {PreparedChat}       prep       Prepared call.
  * @param {NormalizedResponse} normalized Normalised upstream reply.
  * @param {ChatMetric}         metric     Metric to fill.
- * @return {void}
+ * @param {Env}                env        Worker environment.
+ * @return {Promise<void>}
  */
-function markEmptyAnswer(
+async function markEmptyAnswer(
 	prep: PreparedChat,
 	normalized: NormalizedResponse,
-	metric: ChatMetric
-): void {
+	metric: ChatMetric,
+	env: Env
+): Promise< void > {
 	metric.errorCode = EMPTY_ANSWER_CODE;
 	metric.upstreamErrorType = normalized.stop_reason ?? '';
 	metric.inputTokens = normalized.usage.input_tokens;
@@ -1557,6 +1634,20 @@ function markEmptyAnswer(
 		output_tokens: normalized.usage.output_tokens,
 		input_tokens: normalized.usage.input_tokens,
 	} );
+	if ( ! countsWhenEmpty( prep.feature ) ) {
+		return;
+	}
+	try {
+		await counterFor( env, prep.siteToken ).unchargedAdd(
+			getCurrentMonth(),
+			FLAT_FEATURE_CREDITS[ prep.feature ]
+		);
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'uncharged: write failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
 }
 
 /**
@@ -1888,7 +1979,7 @@ function buildSseResponse(
 			// A cancelled stream is not checked: a Stop before any text is billed by
 			// tokens by design.
 			if ( o.kind === 'complete' && isEmptyTextAnswer( prep, o.final ) ) {
-				markEmptyAnswer( prep, o.final, metric );
+				await markEmptyAnswer( prep, o.final, metric, env );
 				await releaseBackground( env, prep );
 				recordOnce( 502 );
 				return { kind: 'empty' };
@@ -2076,10 +2167,10 @@ export function getModelForTier(
  * Pick the served model from a pre-resolved allow-list, so callers that already
  * hold the list (resolveChatRoute) do not recompute it (#1022).
  *
- * Order: the feature default when the Worker chooses that feature's model
- * (WORKER_CHOOSES_MODEL), then a requested model on the tier allow-list, then
- * the feature default for the provider that serves the request, then the tier
- * default.
+ * Order: when the Worker chooses the feature's model (WORKER_CHOOSES_MODEL),
+ * the feature default, else the tier default. Otherwise a requested model on the
+ * tier allow-list, then the feature default for the provider that serves the
+ * request, then the tier default.
  *
  * @param {Provider}  provider         Provider slug that serves the request.
  * @param {ProxyTier} tier             Resolved proxy tier.
@@ -2107,12 +2198,10 @@ function pickModel(
 	const featureDefault = feature
 		? FEATURE_DEFAULT_MODELS[ feature ]?.[ provider ]
 		: undefined;
-	if (
-		featureDefault &&
-		feature &&
-		WORKER_CHOOSES_MODEL.includes( feature )
-	) {
-		return featureDefault;
+	if ( feature && WORKER_CHOOSES_MODEL.includes( feature ) ) {
+		return (
+			featureDefault ?? resolveDefaultModel( provider, tier, allowed )
+		);
 	}
 	if ( requestedModel && allowed.includes( requestedModel ) ) {
 		return requestedModel;

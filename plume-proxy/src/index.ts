@@ -114,7 +114,7 @@ const MAX_BODY_BYTES = 1_048_576; // 1 MB
  *
  * @since NEXT_VERSION
  */
-export const MANAGED_PROVIDER: Provider = 'claude';
+const MANAGED_PROVIDER: Provider = 'claude';
 
 /**
  * Providers that released plugins before 2.1.0 can still ask for. Nothing serves

@@ -143,8 +143,7 @@ export interface SseMessage {
 }
 
 /**
- * Incremental SSE reader. `next()` calls are serialised, so overlapping reads
- * cannot lose or reorder messages.
+ * Incremental SSE reader. Await each `next()` before asking for another.
  *
  * @since NEXT_VERSION
  */
@@ -159,7 +158,6 @@ export class SseReader {
 	private data: string[] = [];
 	private readonly queue: SseMessage[] = [];
 	private done = false;
-	private chain: Promise< unknown > = Promise.resolve();
 
 	/**
 	 * @param {ReadableStream<Uint8Array>} body Upstream body.
@@ -173,22 +171,7 @@ export class SseReader {
 	 *
 	 * @return {Promise<SseMessage|null>} The message, or null at the end of the body.
 	 */
-	next(): Promise< SseMessage | null > {
-		const result = this.chain.then( () => this.read() );
-		this.chain = result.catch( () => undefined );
-		return result;
-	}
-
-	/** Release the upstream body. Never throws. */
-	async cancel(): Promise< void > {
-		try {
-			await this.reader.cancel();
-		} catch {
-			// Already errored or closed.
-		}
-	}
-
-	private async read(): Promise< SseMessage | null > {
+	async next(): Promise< SseMessage | null > {
 		while ( this.queue.length === 0 ) {
 			if ( this.done ) {
 				return null;
@@ -213,6 +196,15 @@ export class SseReader {
 			}
 		}
 		return this.queue.shift() ?? null;
+	}
+
+	/** Release the upstream body. Never throws. */
+	async cancel(): Promise< void > {
+		try {
+			await this.reader.cancel();
+		} catch {
+			// Already errored or closed.
+		}
 	}
 
 	private feed( text: string ): void {

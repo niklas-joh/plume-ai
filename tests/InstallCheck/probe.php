@@ -351,7 +351,8 @@ function plume_ic_compare( string $file ): void {
 	$now = plume_ic_stored();
 	foreach ( array( 'option', 'usermeta', 'postmeta' ) as $kind ) {
 		foreach ( $before[ $kind ] as $name => $values ) {
-			if ( 'plume_db_version' === $name ) {
+			// The version is checked above, and the other is a count cached for five minutes.
+			if ( 'plume_db_version' === $name || 'plume_inbox_waiting' === $name ) {
 				continue;
 			}
 			// Meta names carry the user or post id after a #, which the key leaves out.

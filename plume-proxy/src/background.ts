@@ -188,13 +188,13 @@ export function jobReservation( feature: string, weight: number ): number {
 
 /**
  * The `background` block of `GET /v1/config`: whether the lane is on and the
- * amounts, or null for a tier that never uses the Worker. The plugin reads only
- * `lane`; no screen may print the amounts.
+ * amounts, or null for a tier that never uses the Worker. No screen may print
+ * the amounts.
  *
  * @since NEXT_VERSION
  * @param {Env}      env  Worker environment.
  * @param {SiteTier} tier Site tier.
- * @return {Promise<{lane: boolean, monthly_credits: number, run_credits: number} | null>} Block, or null.
+ * @return {Promise<{lane: boolean, batch: boolean, monthly_credits: number, run_credits: number, poll_seconds: number} | null>} Block, or null.
  */
 export async function backgroundConfigBlock(
 	env: Env,
@@ -204,6 +204,7 @@ export async function backgroundConfigBlock(
 	batch: boolean;
 	monthly_credits: number;
 	run_credits: number;
+	poll_seconds: number;
 } | null > {
 	if ( tier === 'pro_byok' ) {
 		return null;
@@ -217,6 +218,7 @@ export async function backgroundConfigBlock(
 		batch: switches.batch && pool,
 		monthly_credits: limits.monthlyCredits,
 		run_credits: limits.runCredits,
+		poll_seconds: BATCH_POLL_SECONDS,
 	};
 }
 

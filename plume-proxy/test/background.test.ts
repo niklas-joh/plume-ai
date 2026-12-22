@@ -998,6 +998,7 @@ describe( 'GET /v1/config background block', () => {
 				batch: on,
 				monthly_credits: monthly,
 				run_credits: run,
+				poll_seconds: 180,
 			} );
 		}
 	);

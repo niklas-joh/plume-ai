@@ -59,7 +59,7 @@ curl -s http://localhost:8787/v1/chat | jq .
 # {"error":"Method not allowed"}
 ```
 
-## Tier limits (mirrors UsageTracker::FREE_CREDITS / PRO_MANAGED_CREDITS)
+## Tier limits
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
@@ -570,32 +570,31 @@ rate; the minimum gap is `BATCH_POLL_SECONDS` in `src/background.ts`.
 
 ## `GET /v1/config`
 
-Bearer-authenticated and read-only. Response for the metered tiers:
-
-```json
-{
-  "credit_limit": 500,
-  "tier": "pro_managed",
-  "default_models": { "claude": "claude-sonnet-5-5" },
-  "enabled_providers": [ "claude" ],
-  "models": { "claude": [ "claude-haiku-5-5", "claude-sonnet-5-5" ] },
-  "streaming": true,
-  "background": { "lane": true, "batch": true, "monthly_credits": 240, "run_credits": 60 }
-}
-```
+Bearer-authenticated and read-only. The plugin reads its limits, prices, models and timings from
+here. The full answer for each tier is in `includes/Tiers/worker-config.json`.
 
 | Field | Meaning |
 |---|---|
-| `credit_limit` | Monthly credits for the tier. |
 | `tier` | The site's tier. |
-| `default_models` | Model a chat uses when it names none, under `claude`. Left empty only if a KV override empties Claude's allow-list. |
+| `credit_limit` | Monthly credits for the tier. |
+| `prices` | Credits per fixed price call: `generator`, `generator_batch` (a batch job), `seo`, `images`. |
+| `limits` | Per fixed price feature, `user_bytes`, `system_bytes` and `max_tokens`. |
+| `default_models` | Model a chat uses when it names none, under `claude`. Left empty only if a KV override empties Claude's allow-list. Read by released plugins only. |
 | `enabled_providers` | Always `[ "claude" ]`. It stays in the response because released plugins read a missing list as Claude, OpenAI and Gemini all being available. |
 | `models` | Claude's allow-list for this tier, under `claude`. |
-| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. `null` for `pro_byok`. |
-| `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
+| `background` | The background lane (see "Background lane"), with `poll_seconds`, the fewest seconds between two polls of a batch job. `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. No plugin screen may print the amounts. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. |
+| `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. |
 
-For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and
-`models` are all `null` (BYOK sites never use the proxy).
+For `pro_byok` (those sites never use the proxy), `credit_limit`, `default_models`,
+`enabled_providers`, `models`, `prices`, `limits` and `background` are `null`.
+
+**Compatibility.** Released plugins keep reading this address, so a field may be added, never
+removed, renamed or given another type. A break needs a new address.
+
+**The plugin's built-in copy.** `includes/Tiers/worker-config.json` holds the answer for each tier
+with nothing overridden in KV. The plugin uses it until it has had an answer of its own, and
+`test/config-contract.test.ts` fails when it differs from what the Worker answers. Never edit it by
+hand: change the Worker, then run `npm run contract` and commit the file.
 
 ## Streaming `POST /v1/chat`
 
@@ -755,7 +754,7 @@ Registration has its own table under "Registration limits". The other paths:
 | 401 for an unknown token | 1 read, 0 writes |
 | 400 / 403 / 413 after authentication | 2 reads, 0 writes |
 | `GET /v1/usage-breakdown` | 2 reads (`site:`, `config:blocklist`), 0 writes. Plus one `getWithMetadata()` for each of the three months not yet copied into the counter. |
-| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 2 reads (5 before the months are copied); when the daily `/v1/config` credit-limit transient also misses, up to **5 reads** (3 + 2), or 8. Never a write. |
+| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 2 reads (5 before the months are copied); when the remembered `/v1/config` answer has also expired, up to **5 reads** (3 + 2), or 8. Never a write. |
 | `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 0 writes each. |
 | `POST /rotate-secret` | 2 reads, 0 writes (3 reads when the secret has its own key). The first call for a site with no secret: 3 reads, 1 write. Over its limit: 2 reads, 0 writes. |
 

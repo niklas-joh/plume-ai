@@ -1,11 +1,11 @@
 {
-  "sha": "2a061b4d9718e5005ea0c810e1136939b8b859d7",
-  "capturedAt": "2026-12-22T11:07:11.119Z",
+  "sha": "31c2bc679abc245737d43e8a996ba759c15f551d",
+  "capturedAt": "2026-12-22T13:12:09.003Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
-    "fonts": "4128817269f28a77",
+    "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "5cc632cfbd586b37"
+    "cpu": "f137dd9ca0557770"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -19,7 +19,7 @@
     "desktop/home-out-of-credits.png": "c6704f35e81285ef1ff06bf9aeff5fe2e86f4fd2731c936f709de95c33d9fe74",
     "desktop/home-unreachable.png": "20d255d524501e5a712ae50cf5bcc1d866adc228ce0bc2b724d4a8eb4761ceda",
     "desktop/history.png": "f835204c159bce68f42ea10699e50665c77f23b928199b993a3a8dd5a6aaa7fd",
-    "desktop/chat.png": "08001f6f4dc84d471a0f07f567ee863ba42ab025465bab19d9e33c2dbd2d5c5d",
+    "desktop/chat.png": "2c02b86b18bee87c270aeaab47daac33b7b54a2aaa6b7a22d3d55cf50b03cf2d",
     "phone/chat.png": "635e7eddbf049a2d8f9f008191397fc689e771bfa8e24a37dc35bb9b97c3e76b",
     "desktop/chat-reply.png": "56bb59206e43ca9f8f175f78ea48c583be0146e4869f556e854c2a1fe8fd8340",
     "phone/chat-reply.png": "855429d30bc16dec6ffe314397d6ba7cb7fb7752203e4f3d7cf659eddb1f5d40",
@@ -46,7 +46,7 @@
     "phone/activity-review.png": "db0ab3828d9fe1cd9202e76d2ac6f8a544b2adc8ea76c0dd121c22985c5e2181",
     "desktop/activity-upcoming.png": "b6b2ff958fe4751a160d193429eaf95763870e4bd028c85f55f4765debb1963e",
     "desktop/activity-running.png": "fc1d38e93d2386849c3d3751b6e35314c7a06881d2d95b6b7b5ae86a653d5d10",
-    "desktop/activity-history.png": "c889eb3124d136980b62a7bf3daf848f2779f4d38b095c071a0b0c43f6319576",
+    "desktop/activity-history.png": "c6cf6424ab845019936a73da75efd5e7818e354839c22997f2355dd9e3cc9729",
     "desktop/usage.png": "d7a4dcccbaad3a981c997d1fa03a3ca978d2ac74719c2348ab4ac83bcf1834b0",
     "phone/usage.png": "82c601ac1fe6c253feb647804fb3ed9e9a40c8ea6c5da219541ee16af63ef789",
     "desktop/usage-breakdown.png": "32de07db04edb53c64a1d003d8f6aaeb6da584451c2c9c742634bf6ad431390c",
@@ -54,8 +54,8 @@
     "desktop/upgrade.png": "aed4353dafe3fe6a85d8d547471894fbab69a95b12a82b0a3b45395459ff5089",
     "phone/upgrade.png": "f7c19520b9dbe14a973876c09293aad74e6a8e4847ab56042a7a9e3f606bce40",
     "desktop/upgrade-out-of-credits.png": "21275e281d4fa3596b87f3bed3a97fb5f6bf1fb3da1513984d1508e0bc2718d9",
-    "desktop/settings.png": "8279c25633b0940db36d85092fc6bcbb232d8d61996dcc09686dad12fc7a7e67",
-    "phone/settings.png": "1e8a9be0a815d5174446d23a66142c6e8b1586c91bfff354f5eb88ccbc9da90b",
+    "desktop/settings.png": "065857abe3fc5a790a92203127aad41ffeca736593f6d779ad17f58d8ed749ef",
+    "phone/settings.png": "27c96835b6e201cb625367637c3f24f138372473ca737e6f05b9171a079e43cd",
     "desktop/editor-sidebar.png": "42494baa9cbfa1d018430261d26e4520c35bf3db88ef09003118e373b18a0e1b",
     "phone/editor-sidebar.png": "93c5e1d1a5eeb5b2b516beed5a6b66cd3ab04f16812f06fa3b5e3975131251f3",
     "desktop/editor-sidebar-resumed.png": "63714b7f68af6c54523f2224623a1e3970ffbf04ed9b1121702426b4d04bb9de",
@@ -68,7 +68,7 @@
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
     "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
     "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
-    "phone/editor-ask-plume-error.png": "feab86986fe4f3ca1ec6f41cb7cd873b3b24240067f978b43b81c77ad9d84a7e",
+    "phone/editor-ask-plume-error.png": "3f35a660a957d8c87707d926293550e547c6ddc917721b8dc955fcf43b76aa51",
     "desktop/editor-ask-plume-out-of-credits.png": "cd7557e3d91586dfbcd08259040da74c3e5710994d3ca340c3963429b4bc39cd",
     "desktop/editor-ask-plume-message.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "desktop/editor-ask-plume-refine.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",

@@ -22,10 +22,6 @@ import ConnectionChoice, {
 import { connectPlume } from '../home/connect';
 import { useConnectors, connectorLine } from './connectors';
 
-// Keeps the last chosen route across tab re-opens without a page load. Using a
-// module-level variable avoids mutating window.plumeData.connection directly.
-let cachedConnectionRoute = null;
-
 // `envVar` mirrors ProviderSettings::ENV_VARS.
 const API_KEY_PROVIDERS = [
 	{ id: 'claude', label: 'Claude (Anthropic)', envVar: 'CLAUDE_API_KEY' },
@@ -127,10 +123,8 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const [ providerModels, setProviderModels ] = useState( [] );
 
 	const connection = window.plumeData?.connection ?? {};
-	const [ route, setRoute ] = useState(
-		() =>
-			cachedConnectionRoute ??
-			( 'connected' === connection.route ? 'connected' : 'managed' )
+	const [ route, setRoute ] = useState( () =>
+		'connected' === connection.route ? 'connected' : 'managed'
 	);
 	const [ switching, setSwitching ] = useState( false );
 	// What the last switch said: `{ route, message, failed }`.
@@ -152,7 +146,8 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 		// site cannot be registered yet.
 		if ( ready || ( status && 'refused' !== status ) ) {
 			setRoute( next );
-			cachedConnectionRoute = next;
+			// Kept in the page data for when this tab is opened again without a page load.
+			window.plumeData.connection = { ...connection, route: next };
 		}
 		if ( message ) {
 			setRouteAnswer( { route: next, message, failed: ! ready } );

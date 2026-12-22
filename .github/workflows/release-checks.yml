@@ -1,0 +1,86 @@
+name: Release checks
+
+# Builds the two plugin zips and runs tests/InstallCheck/run.sh on them: upgrade from the release
+# WordPress.org offers, uninstall and fresh install, on the oldest supported PHP and WordPress
+# and on the ones in .wp-env.json. See "Install and upgrade check" in CONTRIBUTING.md.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      report-only:
+        description: Show failures as warnings and do not fail the run.
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - 'includes/**'
+      - 'plume-pro/**'
+      - 'src/**'
+      - 'languages/**'
+      - 'assets/**'
+      - 'plume.php'
+      - 'uninstall.php'
+      - 'readme.txt'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'webpack.config.js'
+      - 'bin/build-wporg.sh'
+      - 'bin/build-pro.sh'
+      - 'bin/check-wporg-zip.sh'
+      - '.wp-env.json'
+      - '.github/scripts/wp-env-images.sh'
+      - 'tests/InstallCheck/**'
+      - '.github/workflows/release-checks.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+jobs:
+  install-check:
+    name: Install and upgrade check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Job level only: a failed step still marks the job, and the run that called it carries on.
+    continue-on-error: ${{ inputs.report-only == true }}
+    env:
+      REPORT_ONLY: ${{ inputs.report-only == true }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+
+      - name: Build both zips
+        id: build
+        run: |
+          npm ci
+          composer install --no-dev --prefer-dist --no-interaction
+          npm run build
+          bin/build-wporg.sh --skip-build
+          bin/check-wporg-zip.sh dist/plume-*.zip
+          bin/build-pro.sh --skip-build
+
+      - name: Oldest supported PHP and WordPress, Plume AI upgraded first
+        timeout-minutes: 16
+        run: bash tests/InstallCheck/run.sh minimum
+
+      - name: Current PHP and WordPress, Plume Pro upgraded first
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 16
+        run: bash tests/InstallCheck/run.sh current

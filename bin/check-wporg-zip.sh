@@ -61,6 +61,15 @@ WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 unzip -q "$ZIP" -d "$WORK_DIR"
 
+# uninstall.php has to name Plume Pro's prefix to leave Pro's rows in place. Only that one
+# expression is taken out before the search, so any other use of the prefix there still fails.
+for script in "$WORK_DIR"/*/uninstall.php; do
+    if [[ -f "$script" ]]; then
+        sed "s/esc_like( 'plume_pro_' )/esc_like()/g" "$script" > "${script}.checked"
+        mv "${script}.checked" "$script"
+    fi
+done
+
 for signature in "${SIGNATURES[@]}"; do
     HITS=$(grep -rIlE --exclude='CHANGELOG.md' -e "$signature" "$WORK_DIR" | sed "s|^${WORK_DIR}/||" || true)
     if [[ -n "$HITS" ]]; then

@@ -55,6 +55,18 @@ jobs:
           fi
           echo "releasable=${releasable}" >> "$GITHUB_OUTPUT"
 
+  # Upgrade, uninstall and fresh install of the two zips. Report only: no job waits for it.
+  # The zips are built before semantic-release stamps the version.
+  install-check:
+    name: Install and upgrade check (report only)
+    needs: hold
+    if: needs.hold.outputs.held != 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-checks.yml
+    with:
+      report-only: true
+
   # The full live test set runs once before every release, because pull requests
   # only run a small part of it. A failure stops the release: fix the cause and
   # run the workflow again. While the release is held, or there is nothing to

@@ -433,5 +433,8 @@ class ChatPageTest extends TestCase {
 		// No post type is allowed in this set-up, so no draft is offered.
 		$this->assertFalse( $data['canDraftPosts'] );
 		$this->assertSame( \Plume\Tiers\UsageTracker::POST_DRAFT_CREDITS, $data['draftCredits'] );
+
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', fn() => true );
+		$this->assertTrue( $this->data_for()['canDraftPosts'] );
 	}
 }

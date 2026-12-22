@@ -67,6 +67,11 @@ final class PostDrafting {
 	private const TEMPERATURE = 0.7;
 
 	/**
+	 * Longest text above the title that is dropped as a lead-in, such as "Here is your post:".
+	 */
+	private const LEAD_IN_BYTES = 80;
+
+	/**
 	 * What the chat starter asks for. The person's brief follows it, so a cut only ever takes the brief.
 	 */
 	private const STARTER_INSTRUCTIONS = 'Write a complete blog post from the brief below, in Markdown. '
@@ -176,9 +181,10 @@ final class PostDrafting {
 	 * @return array{title: string, body: string}
 	 */
 	public static function read( string $markdown ): array {
-		// Only a lead-in line may come before the title. A later "# " belongs to the post, and the text above it must not be lost.
-		if ( 1 === preg_match( '/^#[ \t]+(.+)$/m', $markdown, $found, PREG_OFFSET_CAPTURE )
-			&& ! str_contains( trim( substr( $markdown, 0, $found[0][1] ) ), "\n" ) ) {
+		// Only a short lead-in may come before the title. A later "# " belongs to the post, and the text above it must not be lost.
+		$has_title = 1 === preg_match( '/^#[ \t]+(.+)$/m', $markdown, $found, PREG_OFFSET_CAPTURE );
+		$lead_in   = $has_title ? trim( substr( $markdown, 0, $found[0][1] ) ) : '';
+		if ( $has_title && strlen( $lead_in ) <= self::LEAD_IN_BYTES && ! str_contains( $lead_in, "\n" ) ) {
 			$title = trim( str_replace( '**', '', $found[1][0] ), "# \t\r" );
 			if ( '' !== $title ) {
 				return [

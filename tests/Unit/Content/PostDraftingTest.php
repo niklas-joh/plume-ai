@@ -82,6 +82,14 @@ class PostDraftingTest extends TestCase {
 		$this->assertStringContainsString( 'A fleece.', $read['body'] );
 	}
 
+	public function test_an_opening_paragraph_above_a_hash_line_is_kept(): void {
+		$opening = 'Frost arrives quietly, often a week before anyone has thought about covering the beds at the end of the garden.';
+		$read    = PostDrafting::read( $opening . "\n\n# What to cover\n\nA fleece." );
+
+		$this->assertStringContainsString( 'often a week before', $read['title'] . $read['body'] );
+		$this->assertStringContainsString( 'What to cover', $read['body'] );
+	}
+
 	public function test_without_a_hash_line_the_prose_split_reads_the_title(): void {
 		$read = PostDrafting::read( "## Frost in the garden\n\nCover it." );
 

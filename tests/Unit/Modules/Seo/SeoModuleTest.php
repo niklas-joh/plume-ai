@@ -445,7 +445,7 @@ class SeoModuleTest extends TestCase {
 		$this->assertSame( [], (array) $result['skipped'] );
 	}
 
-	public function test_apply_for_post_compares_unslashed_value_on_read_back(): void {
+	public function test_apply_for_post_keeps_backslashes_in_alt_text(): void {
 		$this->stub_alt_text_round_trip();
 		Functions\when( 'get_current_user_id' )->justReturn( 5 );
 		Functions\when( 'user_can' )->justReturn( true );
@@ -484,6 +484,32 @@ class SeoModuleTest extends TestCase {
 
 		$this->assertSame( 7, $result['post_id'] );
 		$this->assertSame( [ 'excerpt', 'meta_title', 'og_description', 'alt_text' ], $result['updated'] );
+	}
+
+	public function test_apply_for_post_passes_slashed_values_to_core_functions(): void {
+		Functions\when( 'get_post_thumbnail_id' )->justReturn( 0 );
+		Functions\when( 'get_current_user_id' )->justReturn( 5 );
+		Functions\when( 'user_can' )->justReturn( true );
+		$excerpt = '';
+		$meta    = [];
+		Functions\when( 'wp_update_post' )->alias(
+			static function ( array $data ) use ( &$excerpt ): int {
+				$excerpt = $data['post_excerpt'];
+				return 1;
+			}
+		);
+		Functions\when( 'update_post_meta' )->alias(
+			static function ( $id, $key, $value ) use ( &$meta ): bool {
+				$meta[ $key ] = $value;
+				return true;
+			}
+		);
+
+		SeoModule::apply_for_post( 1, [ 'excerpt' => 'C:\new', 'meta_title' => 'C:\new', 'alt_text' => 'C:\new' ] );
+
+		$this->assertSame( addslashes( 'C:\new' ), $excerpt );
+		$this->assertSame( addslashes( 'C:\new' ), $meta['rank_math_title'] );
+		$this->assertSame( addslashes( 'C:\new' ), $meta['_plume_image_alt_brief'] );
 	}
 
 	public function test_apply_for_post_keeps_alt_text_on_the_post_when_there_is_no_image(): void {

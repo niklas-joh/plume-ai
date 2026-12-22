@@ -83,6 +83,7 @@ final class PostSaver {
 			$post_data['post_date_gmt'] = $post_dates['post_date_gmt'] ?? '';
 		}
 
-		return \wp_insert_post( $post_data, true );
+		// wp_insert_post() unslashes its input, which would eat backslashes in the title and body.
+		return \wp_insert_post( \wp_slash( $post_data ), true );
 	}
 }

@@ -129,4 +129,12 @@ class PostSaverTest extends TestCase {
 		$this->assertSame( 42, ( new PostSaver() )->insert( 'T', 'C', 'draft', 'post', 3 ) );
 		$this->assertNotContains( 'plume_enable_write_tools', $asked, 'The callers own the gates, not the saver.' );
 	}
+
+	public function test_insert_slashes_the_data_because_core_unslashes_it(): void {
+		( new PostSaver() )->insert( 'C:\new', 'C:\new', 'draft', 'post', 3 );
+
+		$this->assertSame( addslashes( 'C:\new' ), $this->inserted[0]['post_title'] );
+		$this->assertSame( addslashes( 'C:\new' ), $this->inserted[0]['post_content'] );
+		$this->assertSame( 3, $this->inserted[0]['post_author'] );
+	}
 }

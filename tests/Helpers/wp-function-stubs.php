@@ -64,3 +64,18 @@ if ( ! function_exists( 'sanitize_textarea_field' ) ) {
 		return trim( (string) $str );
 	}
 }
+
+if ( ! function_exists( 'wp_slash' ) ) {
+	/**
+	 * Core's wp_slash(): adds slashes to strings, walks arrays, leaves other types alone.
+	 *
+	 * @param mixed $value Value to slash.
+	 * @return mixed
+	 */
+	function wp_slash( $value ) {
+		if ( is_array( $value ) ) {
+			return array_map( 'wp_slash', $value );
+		}
+		return is_string( $value ) ? addslashes( $value ) : $value;
+	}
+}

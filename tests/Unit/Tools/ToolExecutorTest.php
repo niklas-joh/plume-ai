@@ -541,6 +541,7 @@ class ToolExecutorTest extends TestCase {
 		$post->post_title   = 'Great Post';
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
+		$post->post_type    = 'post';
 
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'get_post' )->justReturn( $post );
@@ -1158,5 +1159,32 @@ class ToolExecutorTest extends TestCase {
 			[ 'plan_type', 'title', 'outline', 'content', 'post_type', 'post_status', 'id', 'status', 'can_always_allow' ],
 			array_keys( $result )
 		);
+	}
+
+	// -------------------------------------------------------------------------
+	// Allowed post types
+	// -------------------------------------------------------------------------
+
+	public function test_an_update_of_a_post_type_that_is_not_allowed_stages_nothing(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+		$executor = $this->make_executor( [ 'page' ] );
+
+		foreach ( [ 'plan_update', 'submit_post_content' ] as $tool ) {
+			$result = $executor->execute( $tool, [ 'post_id' => 5, 'changes' => 'x', 'content' => 'New body' ], 1 );
+
+			$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result, $tool );
+		}
+		$this->assertSame( [], $stored );
+	}
+
+	public function test_seo_details_of_a_post_type_that_is_not_allowed_are_not_generated(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+
+		$result = $this->make_executor( [ 'page' ] )->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
+		$this->assertSame( [], $bodies, 'No paid AI request is made.' );
 	}
 }

@@ -715,6 +715,7 @@ class SeoModule {
 	 * @since 2.4.0 Without a featured image, alt text is kept as the post's image alt brief.
 	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @since NEXT_VERSION Each meta key is checked against the user before it is written.
+	 * @since NEXT_VERSION Takes unslashed values and keeps their backslashes.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -737,7 +738,7 @@ class SeoModule {
 			\wp_update_post(
 				[
 					'ID'           => $post_id,
-					'post_excerpt' => $excerpt,
+					'post_excerpt' => \wp_slash( $excerpt ),
 				]
 			);
 			$updated[] = 'excerpt';
@@ -756,7 +757,7 @@ class SeoModule {
 				}
 			}
 			foreach ( $keys as $key ) {
-				\update_post_meta( $post_id, $key, $value );
+				\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 			}
 			$updated[] = $field;
 		}
@@ -767,7 +768,7 @@ class SeoModule {
 			if ( ! $thumb_id ) {
 				// No image yet: keep the alt text on the post so the Images screen can use it
 				// as a prompt and as the alt text of the image it creates.
-				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, $alt_text );
+				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, \wp_slash( $alt_text ) );
 				$updated[] = 'alt_text';
 			} elseif ( 'attachment' !== \get_post_type( $thumb_id ) ) {
 				$skipped['alt_text'] = 'image_missing';
@@ -775,12 +776,12 @@ class SeoModule {
 				// edit_post on the parent post does not grant rights over the attachment.
 				$skipped['alt_text'] = 'cannot_edit_image';
 			} else {
-				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', $alt_text );
+				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', \wp_slash( $alt_text ) );
 				// Always read back: update_post_meta() is also false for an unchanged value,
 				// and a plugin hook can overwrite the value after a successful write (#1155).
 				\wp_cache_delete( $thumb_id, 'post_meta' );
 				$stored = (string) \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true );
-				if ( \wp_unslash( $alt_text ) === $stored ) {
+				if ( $alt_text === $stored ) {
 					$updated[] = 'alt_text';
 				} else {
 					$skipped['alt_text'] = 'save_failed';

@@ -144,4 +144,18 @@ class PlanApplierTest extends TestCase {
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertSame( PlanApplier::CODE_FAILED, $result['code'] );
 	}
+
+	public function test_apply_refuses_seo_details_for_a_post_type_that_is_no_longer_allowed(): void {
+		Functions\when( 'get_post' )->justReturn( $this->post( [ 'post_type' => 'product' ] ) );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => $default );
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\expect( 'update_post_meta' )->never();
+		Functions\expect( 'wp_update_post' )->never();
+
+		$result = ( new PlanApplier( $this->make_writer() ) )->apply( [ 'plan_type' => 'seo', 'post_id' => 7, 'excerpt' => 'E' ], 1 );
+
+		$this->assertSame( PlanApplier::CODE_FAILED, $result['code'] );
+		$this->assertSame( 'Post type not permitted.', $result['error'] );
+	}
 }

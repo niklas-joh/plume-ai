@@ -195,8 +195,9 @@ final class ImageDrafts {
 					'tmp_name' => $tmp,
 				],
 				$post_id,
-				$title,
-				[ 'post_content' => $description ]
+				// Core unslashes both, and the file array above must stay as it is.
+				\wp_slash( $title ),
+				[ 'post_content' => \wp_slash( $description ) ]
 			);
 		} finally {
 			if ( file_exists( $tmp ) ) {
@@ -208,8 +209,8 @@ final class ImageDrafts {
 			return $attachment_id;
 		}
 
-		\update_post_meta( $attachment_id, '_wp_attachment_image_alt', $alt_text );
-		\update_post_meta( $attachment_id, '_plume_prompt', \sanitize_textarea_field( $draft['prompt'] ) );
+		\update_post_meta( $attachment_id, '_wp_attachment_image_alt', \wp_slash( $alt_text ) );
+		\update_post_meta( $attachment_id, '_plume_prompt', \wp_slash( \sanitize_textarea_field( $draft['prompt'] ) ) );
 		self::delete( $draft );
 		return (int) $attachment_id;
 	}

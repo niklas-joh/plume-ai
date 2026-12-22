@@ -503,6 +503,11 @@ const editorChatHandlers = ( { list, messages = json( 200, [] ) } ) => [
 		route: /^\/conversations\/\d+\/messages$/,
 		reply: messages,
 	},
+	{
+		method: 'GET',
+		route: /^\/conversations\/\d+\/pending-plan$/,
+		reply: json( 200, { pending_plan: null } ),
+	},
 ];
 
 /**
@@ -1239,7 +1244,9 @@ const CAPTURE = {
 		'editor-sidebar-chat-loading',
 		{ list: null },
 		( sidebar ) =>
-			sidebar.locator( '.plume-editor-mini-chat [role="status"]' )
+			sidebar.locator( '.plume-editor-mini-chat__empty', {
+				hasText: 'Loading your earlier chat',
+			} )
 	),
 
 	// Composing: the popover as it opens, before anything is asked.

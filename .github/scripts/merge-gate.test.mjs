@@ -96,6 +96,9 @@ test( 'sensitive paths require T2', () => {
 		'includes/Payments/Checkout.php',
 		'includes/DB/Schema.php',
 		'.github/workflows/release.yml',
+		'.github/workflows/pr-checks.yml',
+		'.github/workflows/pr-screenshots.yml',
+		'.github/workflows/some-new-workflow.yml',
 		'.github/workflows/merge-gate.yml',
 		'.github/workflows/batch-auto-fix.yml',
 		'.github/scripts/merge-gate.mjs',
@@ -131,7 +134,6 @@ test( 'sensitive paths require T2', () => {
 test( 'plain CI and Worker dependency changes are judged by impact, not path', () => {
 	for ( const f of [
 		'.github/workflows/ci.yml',
-		'.github/workflows/pr-checks.yml',
 		'.github/workflows/pr-title.yml',
 		'.github/actions/setup-wp-env/action.yml',
 		'.github/scripts/pr-screenshots.mjs',

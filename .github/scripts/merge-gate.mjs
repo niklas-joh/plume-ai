@@ -172,10 +172,18 @@ export const SENSITIVE = [
 		why: 'payments, tiers or database',
 	},
 	{
-		// Only the CI that holds secrets, spends credit, deploys or releases, and
-		// the files that make up the gate itself. Plain test, lint, screenshot and
-		// helper changes are judged by impact like the rest of the plugin.
-		re: /^\.github\/workflows\/(merge-gate|batch-auto-fix|auto-fix-ci|auto-fix-review-issue|claude|claude-code-review|release|release-alert|release-checks|release-summary|wporg-deploy|deploy-proxy|freemius-upload|analytics-export|mirror-wp-env-images)\.yml$|^\.github\/actions\/live-tests\/|^\.github\/scripts\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\.(mjs|sh)$|^\.github\/scripts\/workflow-limits\.test\.mjs$/,
+		// Every workflow is sensitive unless it is on the read-only list below
+		// (no secrets, no write permission), so a new workflow starts out held.
+		// Plain test and lint workflows, the screenshot and setup actions and the
+		// small helper scripts are judged by impact like the rest of the plugin.
+		re: new RegExp(
+			[
+				'^\\.github\\/workflows\\/(?!(ci|pr-title)\\.yml$)',
+				'^\\.github\\/actions\\/live-tests\\/',
+				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
+				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
+			].join( '|' )
+		),
 		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',
 	},
 	{

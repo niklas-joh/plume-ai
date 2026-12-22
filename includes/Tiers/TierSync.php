@@ -125,14 +125,9 @@ final class TierSync {
 		}
 
 		$stored = (string) get_option( TierManager::SITE_OPTION, 'free' );
-		if ( $stored !== $tier ) {
+		// The second test catches a stored tier whose signature is missing or stale.
+		if ( $stored !== $tier || TierManager::get_user_tier() !== $tier ) {
 			if ( ! TierManager::set_site_tier( $tier ) ) {
-				return new WP_Error( 'tier_not_saved', __( 'The plan for this site could not be saved.', 'plume' ) );
-			}
-			self::flush_tier_caches();
-		} elseif ( TierManager::get_user_tier() !== $tier ) {
-			// Same tier, but its signature is missing or stale: the Worker just confirmed it.
-			if ( ! TierManager::sign_site_tier() ) {
 				return new WP_Error( 'tier_not_saved', __( 'The plan for this site could not be saved.', 'plume' ) );
 			}
 			self::flush_tier_caches();

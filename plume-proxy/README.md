@@ -80,13 +80,15 @@ by Claude with the tier's default Claude model. See
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
 default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
-Claude Sonnet 5.5, both on every managed plan. Both are billed a flat credit
-whatever model answers, so no credit amount changes. Chat answers on Sonnet 5.5
-by default too, and bills by token (below).
+Claude Sonnet 5.5, both on every managed plan. Images has no entry and follows
+the tier default. All three are billed a flat credit whatever model answers, so
+no credit amount changes. Chat answers on Sonnet 5.5 by default too, and bills by
+token (below).
 
-The Generator has no model picker and every plugin release asks for Sonnet 4.6,
-so `WORKER_CHOOSES_MODEL` makes the Worker's choice win over the request for
-that feature. Sites get the new model without updating the plugin.
+SEO, Images and the Generator have no model picker, so `WORKER_CHOOSES_MODEL`
+makes the Worker's choice win over a model named in the request. Every plugin
+release asks for Sonnet 4.6 for the Generator, so this also gives sites the new
+model without updating the plugin.
 
 Both models think unless a request says otherwise, which the models they
 replace never did, so the Worker turns thinking down on every request, chat
@@ -116,16 +118,50 @@ works. Haiku 5.5 is the other free chat choice: chat sends it `thinking: {"type"
 (`MODEL_THINKING`), so it has no thinking blocks to give back. Weights are per model:
 Sonnet 5.5 is 2.1 and Haiku 5.5 is 0.1, so a chat turn uses fewer credits than on Sonnet 4.6 (Sonnet 4.6 stays 3, Haiku 4.5
 stays 1; a flat fee feature never reads the weight). A test pins the
-allow-lists, and a request that carries tools never takes a feature's own model, so a
-Generator call with tools is served by the tier default.
+allow-lists.
 
-A request picks its model in this order: the feature default when the Worker
-chooses that feature's model, then a requested model that is on the tier
-allow-list, then the feature default for the provider that serves the request,
-then the tier default. The feature default bypasses the chat allow-list on
+A request picks its model like this. For a feature whose model the Worker
+chooses: the feature default for the provider that serves the request, else the
+tier default. For chat: a requested model that is on the tier allow-list, else
+the tier default. The feature default bypasses the chat allow-list on
 purpose, and `GET /v1/config` is resolved without a feature, so `default_models`
 and `models` keep describing chat. The table is compiled and not overridable
 through the `config:models` KV key, so changing it needs a deploy.
+
+### Limits on fixed price features
+
+SEO, Images and the Generator have a fixed credit price, so the Worker serves the
+request the plugin sends and no more (`src/flatFeatures.ts`), on every lane:
+
+| Feature | User text | System text | `max_tokens` | Image |
+|---|---|---|---|---|
+| `seo` | 32,768 bytes | 4,096 bytes | 512 | one, inline |
+| `images` | 32,768 bytes | 4,096 bytes | 512 | none |
+| `generator` | 32,768 bytes | 32,768 bytes | 4,096 | none |
+
+Only the last user message and the system text are sent on. Tools and earlier
+turns are left out. Text over a limit is shortened at the end, on a whole
+character, and `flat_request_clipped` is logged with the feature and part, never
+the text. Bytes are counted after the JSON is decoded. Chat is not affected.
+
+A limit must stay at or above what a released plugin version sends. Raise it and
+deploy the Worker before the plugin asks for more. A PHPUnit test
+(`tests/Unit/Proxy/FlatFeatureCapsDriftTest.php`) checks `max_tokens`.
+
+**Replies with no text.** An SEO or Generator reply with no text is not charged.
+Each one adds the fee it would have cost to a monthly count in the site's usage
+counter, shared by both features and by the background lane. At
+`UNCHARGED_LIMIT` (100: 10 drafts or 100 SEO replies) both features pause until
+the next month: `403 empty_answer_limit`, or `429 background_unbilled_limit` on
+the background lane. Nothing is sent to the provider or charged. Images and chat
+carry on. If the count cannot be read, the request goes ahead. Batch jobs have
+their own limit (below).
+
+Each call sets its fee aside before it starts and gives it back when it ends, so
+requests sent at the same time cannot all pass the limit together. While those
+already running fill what is left, a further one is refused with
+`403 requests_busy` (`429 background_busy` on the background lane) and can be
+tried again. A fee nobody gives back lapses after ten minutes.
 
 ## KV hotfix procedure (model weights)
 

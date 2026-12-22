@@ -105,6 +105,11 @@ class TierManagerTest extends TestCase {
 			->once()
 			->with( TierManager::SITE_OPTION, 'pro_managed', false )
 			->andReturn( false );
+		// The stored tier is still the old one, so the write really failed.
+		Functions\expect( 'get_option' )
+			->once()
+			->with( TierManager::SITE_OPTION, '' )
+			->andReturn( 'free' );
 		Functions\expect( 'do_action' )->never();
 
 		$this->assertFalse( TierManager::set_site_tier( 'pro_managed' ) );

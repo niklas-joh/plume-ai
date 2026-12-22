@@ -78,7 +78,7 @@ class UsageTracker {
 	 * Largest site-wide figure accepted from the Worker.
 	 *
 	 * Far above any real monthly allowance. A higher value can only be corrupt, and
-	 * since the stored figure never decreases within a month it would otherwise stick.
+	 * would otherwise show as the month's usage until the Worker next reports.
 	 *
 	 * @since 2.3.0
 	 */
@@ -173,9 +173,11 @@ class UsageTracker {
 	 * @since 1.11.0 limit now comes from get_cached_credit_limit() instead of
 	 *                      the deleted TierManager::get_monthly_limit(); can_use is
 	 *                      hardcoded true rather than computed locally.
-	 * @since 2.3.0 used is the higher of the user's own counter and the
-	 *                      site-wide figure last reported by the Worker (#1107),
-	 *                      since the Worker enforces the limit per site.
+	 * @since 2.3.0 used includes the site-wide figure last reported by the
+	 *                      Worker (#1107), since the Worker enforces the limit per site.
+	 * @since NEXT_VERSION used is that site-wide figure whenever there is one for this
+	 *                      month, even when the user's own counter is higher. The
+	 *                      counter only fills in until the Worker has reported.
 	 * @param int|null $user_id User ID; defaults to the current user.
 	 * @return array{tier: string, used: int, limit: int|null, remaining: int|null, can_use: bool}
 	 */
@@ -184,13 +186,9 @@ class UsageTracker {
 		$tier    = TierManager::get_user_tier();
 		$limit   = self::get_cached_credit_limit( $tier );
 
-		$key  = self::get_current_month_key();
-		$used = (int) get_user_meta( $user_id, $key, true );
-
-		$site_used = self::get_site_used();
-		if ( null !== $site_used ) {
-			$used = max( $used, $site_used );
-		}
+		// The Worker's figure wins, lower included: its count can go down (a new site
+		// token, a reset), and the local counter would never follow it.
+		$used = self::get_site_used() ?? (int) get_user_meta( $user_id, self::get_current_month_key(), true );
 
 		if ( null === $limit ) {
 			return [
@@ -216,14 +214,15 @@ class UsageTracker {
 	 *
 	 * Called with values taken straight from a Worker response, so both are
 	 * validated here. Writes only when the figure belongs to the current UTC month
-	 * and either starts that month's record or raises it; a lower value (an
-	 * out-of-order response) is ignored.
+	 * and differs from the stored one. The latest report replaces the stored figure,
+	 * lower included.
 	 *
-	 * The read-compare-write is not atomic: two concurrent responses can race and
-	 * the lower one may win. That is harmless, because the figure is display-only
-	 * and the next managed call reports the Worker's total again and corrects it.
+	 * Two concurrent responses can arrive out of order and leave the older figure
+	 * stored. That is harmless, because the figure is display-only and the next
+	 * managed call reports the Worker's total again and corrects it.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION A lower figure replaces the stored one.
 	 * @param mixed $used          Whole credits used site-wide (Worker `credits_used` or `used`).
 	 * @param mixed $credits_month Month the figure belongs to, in the Worker's `YYYY-MM` form.
 	 * @return void
@@ -244,7 +243,7 @@ class UsageTracker {
 		}
 
 		$stored = self::read_site_used_option();
-		if ( null !== $stored && $stored['month'] === $month && $used <= $stored['used'] ) {
+		if ( null !== $stored && $stored['month'] === $month && $used === $stored['used'] ) {
 			return;
 		}
 

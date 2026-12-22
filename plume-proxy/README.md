@@ -326,6 +326,12 @@ and `POST /register` checks the signature and the 5-minute expiry without touchi
 can be reused within its 5 minutes; that buys outbound callback fetches only, which the limits
 below bound.
 
+A site keeps one registration however its address is written (letter case in the host, `www.`,
+`http` or `https`, trailing or repeated slashes, `/index.php`). The `site_url:` key uses that one
+form, and older records stored under another common form are still found. A registration made
+over `https` is only returned when the callback was answered over `https`. Path letter case still
+counts. In the limits below, an IPv4 client counts by its address and an IPv6 client by its /48.
+
 | Limit | Value | Where |
 |---|---|---|
 | Challenges per client IP | 10 per 60 s | `REGISTRATION_IP_LIMITER` (binding) |
@@ -342,7 +348,7 @@ below bound.
 - **The new-site caps are exact.** `RegistrationQuota` is one global SQLite Durable Object
   (migration `v2`). It is asked only after a **new** site has verified, increments the hourly and
   daily counts together, and prunes old rows on write. The hourly count is keyed by an HMAC of
-  the client IP (an IPv6 address counts by its /64), so no raw IP is stored or logged. Raise the
+  the client IP (an IPv6 address counts by its /48), so no raw IP is stored or logged. Raise the
   daily cap by editing `REGISTRATION_DAILY_NEW_SITE_LIMIT` (both var blocks) and deploying; a
   value that is not a positive integer means 200.
 - **Over a limit:** HTTP **429** `Too many registration attempts. Try again later.` (or `Too
@@ -357,7 +363,7 @@ below bound.
   `REGISTRATION_CHALLENGE_SECRET`, or one shorter than 32 characters, makes both endpoints answer
   503 and log `registration_secret_missing` (never the value). Chat and other authenticated
   requests do not use the secret.
-- **Site URLs.** Malformed input (not http or https, userinfo, a query or a fragment) gets
+- **Site URLs.** Malformed input (not http or https, userinfo, a query, a fragment or a control character) gets
   **400** `Invalid site_url`. A well-formed URL whose host can never be reached from the edge
   (an IP address, `localhost` or `*.localhost`, `*.local`, `*.internal`, or a non-default port)
   gets **403** `{ "error": "Site verification failed", "reason": "network_error" }` without a
@@ -396,10 +402,11 @@ counts. Nothing else depends on it.
 | `GET /activation-challenge` | 0 reads, 0 writes |
 | `POST /register`: invalid input, bad or expired challenge, private host, missing secret, or IP/ASN limiter | 0 reads, 0 writes |
 | `POST /register`: blocked site, or verification failed | 1 read, 0 writes |
-| `POST /register`: already registered | 3 reads, 0 writes |
-| `POST /register`: new site refused by the new-site limiter or quota (429/503) | 2 reads, 0 writes |
-| `POST /register`: new site | 2 reads, 2 writes (plus one Durable Object request, not KV) |
-| `POST /register`: stale `site_url:` record whose `site:` record is gone | 3 reads, 2 writes (the stale key is overwritten) |
+| `POST /register`: registered over `https`, callback answered over `http` (403) | 3 to 7 reads, 0 writes |
+| `POST /register`: already registered | 3 reads (up to 7 when stored under another form of the address), 0 writes |
+| `POST /register`: new site refused by the new-site limiter or quota (429/503) | 5 or 6 reads, 0 writes |
+| `POST /register`: new site | 5 or 6 reads, 2 writes (plus one Durable Object request, not KV) |
+| `POST /register`: stale `site_url:` record whose `site:` record is gone | 6 or 7 reads, 2 writes (the stale key is overwritten) |
 
 No path deletes a key. Keys written by the previous code (`challenge:*`, `challenge_ip:*`,
 `reg_ip:*`) expire on their own within an hour.

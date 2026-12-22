@@ -135,15 +135,6 @@ jobs:
           name: autofix-handoff
           path: ${{ runner.temp }}/handoff
 
-      - name: Fetch the failing branch
-        # HEAD moves to the branch, but its files are never written: this job holds the PAT.
-        env:
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
-        run: |
-          set -euo pipefail
-          git fetch origin "refs/heads/${BRANCH}"
-          git update-ref --no-deref HEAD FETCH_HEAD
-
       - name: Push the allowed commits
         env:
           # The PAT, so that CI runs on the pushed commit.

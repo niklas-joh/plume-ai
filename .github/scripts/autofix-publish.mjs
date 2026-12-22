@@ -139,6 +139,26 @@ function git( dir, args, { input, env } = {} ) {
 }
 
 /**
+ * Moves the detached HEAD to the branch's tip on origin. Its files are not written.
+ *
+ * @param {string} dir    Repository.
+ * @param {string} branch Branch to publish to.
+ * @return {boolean} True when HEAD is on the tip.
+ */
+export function pointAtBranch( dir, branch ) {
+	return (
+		git( dir, [
+			'fetch',
+			'--no-tags',
+			'--no-recurse-submodules',
+			'origin',
+			`refs/heads/${ branch }`,
+		] ).ok &&
+		git( dir, [ 'update-ref', '--no-deref', 'HEAD', 'FETCH_HEAD' ] ).ok
+	);
+}
+
+/**
  * Replays one commit on top of another without a working tree.
  *
  * @param {string} dir    Repository.
@@ -166,7 +186,7 @@ function replayTree( dir, head, commit ) {
  * author) and leaves the gate files alone. Each is judged on the result of applying it.
  *
  * @param {Object} args             Inputs.
- * @param {string} args.repoDir     Repository with HEAD detached at the branch tip.
+ * @param {string} args.repoDir     Repository with HEAD detached where to build.
  * @param {string} args.bundle      Path of the bundle; may not exist (nothing to do).
  * @param {string} args.branch      Branch the bundle holds.
  * @param {string} args.expectedSha Commit the session was started for, from a trusted event.
@@ -383,6 +403,10 @@ function cmdApply() {
 		throw new Error( 'refusing to push to this branch' );
 	}
 	checkPullRequest( repo, branch );
+	// A new branch starts from the default branch checkout.
+	if ( process.env.NEW_BRANCH !== 'true' && ! pointAtBranch( '.', branch ) ) {
+		throw new Error( 'the branch could not be fetched' );
+	}
 	const result = applyHandoff( {
 		repoDir: '.',
 		bundle: path.join( need( 'HANDOFF_DIR' ), 'fix.bundle' ),

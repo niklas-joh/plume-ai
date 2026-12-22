@@ -12,6 +12,7 @@ import {
 	applyHandoff,
 	isPushableBranch,
 	planSettlement,
+	pointAtBranch,
 } from './autofix-publish.mjs';
 
 const BRANCH = 'feat/x';
@@ -171,6 +172,22 @@ test( 'publishes nothing onto a rewritten branch', () => {
 	const r = s.apply();
 	assert.match( r.error, /rewritten/ );
 	assert.equal( r.published.length, 0 );
+} );
+
+test( 'points HEAD at the branch without writing its files', () => {
+	const s = scenario();
+	const job = path.join( path.dirname( s.repo ), 'job' );
+	git( path.dirname( job ), 'clone', '-q', s.repo, job );
+	git( s.repo, 'checkout', '-q', BRANCH );
+	const tip = commit( s.repo, 'a.txt', 'two\n', 'owner change', 'Owner' );
+	git( job, 'checkout', '-q', '--detach' );
+	assert.ok( pointAtBranch( job, BRANCH ) );
+	assert.equal( git( job, 'rev-parse', 'HEAD' ), tip );
+	assert.equal(
+		fs.readFileSync( path.join( job, 'a.txt' ), 'utf8' ),
+		'one\n'
+	);
+	assert.equal( pointAtBranch( job, 'no-such-branch' ), false );
 } );
 
 test( 'never pushes to the default branch or an unsafe name', () => {

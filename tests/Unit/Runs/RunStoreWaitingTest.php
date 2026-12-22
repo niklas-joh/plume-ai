@@ -51,6 +51,12 @@ class RunStoreWaitingTest extends TestCase {
 				return true;
 			}
 		);
+		Functions\when( 'delete_option' )->alias(
+			function ( string $key ): bool {
+				unset( $this->options[ $key ] );
+				return true;
+			}
+		);
 	}
 
 	protected function tearDown(): void {

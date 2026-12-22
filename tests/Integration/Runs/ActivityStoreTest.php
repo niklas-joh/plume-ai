@@ -367,6 +367,29 @@ class ActivityStoreTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A background run holds the options it loaded when it started. A count an admin page stores while the run is
+	 * still working has to go all the same when the run adds a proposal.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_long_running_request_still_drops_a_count_stored_meanwhile(): void {
+		$user = self::$editor_user_id;
+		$run  = $this->make_run( $user, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
+		update_option( RunStore::WAITING_OPTION, [], true );
+		$loaded_at_start = wp_load_alloptions();
+
+		// Another request: an admin page stores a count.
+		$this->assertSame( 0, $this->store->count_waiting( $user ) );
+		wp_cache_set( 'alloptions', $loaded_at_start, 'options' );
+
+		$this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
+
+		wp_cache_flush();
+		$this->assertSame( 1, $this->store->count_waiting( $user ) );
+	}
+
+	/**
 	 * The route needs the inbox switched on and edit_posts, and rejects bad arguments.
 	 *
 	 * @since NEXT_VERSION

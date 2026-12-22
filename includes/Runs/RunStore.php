@@ -382,7 +382,7 @@ class RunStore {
 	 * inbox total cannot drift apart.
 	 *
 	 * The menu badge asks on every admin page, so the answer is kept in an autoloaded option, which is
-	 * read without a query. Every change made here to what is waiting empties it. It also lives only a
+	 * read without a query. Every change made here to what is waiting deletes it. It also lives only a
 	 * few minutes, which bounds the case where a count taken just before a change is stored just after it.
 	 *
 	 * @since 2.5.0
@@ -894,15 +894,15 @@ class RunStore {
 	/**
 	 * Drop the cached waiting counts after a change to what is waiting.
 	 *
-	 * The option is emptied, not deleted: reading one that does not exist costs a query.
+	 * It deletes rather than checks first, because delete_option() looks in the database. get_option()
+	 * answers from what this request loaded when it started, so a long background run would miss a
+	 * count that an admin page stored meanwhile, and leave it in place.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	private function forget_waiting(): void {
-		if ( [] !== \get_option( self::WAITING_OPTION, false ) ) {
-			\update_option( self::WAITING_OPTION, [], true );
-		}
+		\delete_option( self::WAITING_OPTION );
 	}
 
 	/**

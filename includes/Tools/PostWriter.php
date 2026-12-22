@@ -26,6 +26,11 @@ use Plume\Content\ContentNormaliser;
  */
 class PostWriter {
 
+	/**
+	 * Refusal for a post type that may not be read or written.
+	 *
+	 * @since NEXT_VERSION
+	 */
 	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted.';
 
 	/**

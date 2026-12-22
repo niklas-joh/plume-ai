@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostBlocks;
+
 /**
  * Executes tool calls on behalf of an authenticated user.
  *
@@ -21,6 +23,16 @@ if ( ! defined( 'ABSPATH' ) ) {
  * handle two different return types.
  */
 class ToolExecutor {
+
+	/**
+	 * Characters of a post's version the model is given to hand back with an edit.
+	 *
+	 * Short, so it costs little and is hard to copy wrongly.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	public const READ_VERSION_LENGTH = 8;
 
 	/**
 	 * Gate every call passes through before it runs.
@@ -187,6 +199,8 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Access is decided by read_post (and edit_post for password-protected posts).
+	 * @since NEXT_VERSION With `for_edit`, returns the stored content as numbered blocks and a
+	 *                     `base_version`; this needs edit_post.
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
@@ -206,9 +220,22 @@ class ToolExecutor {
 			return [ 'error' => 'Not authorised to read this post.' ];
 		}
 
-		$content = \wp_strip_all_tags( \apply_filters( 'the_content', $post->post_content ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		$for_edit = true === filter_var( $args['for_edit'] ?? false, FILTER_VALIDATE_BOOLEAN );
+		if ( $for_edit ) {
+			// The stored markup holds block settings, shortcodes and comments, which the right to read does not cover.
+			if ( ! \user_can( $user_id, 'edit_post', $post->ID ) ) {
+				return [ 'error' => \__( 'Insufficient permissions to edit this post.', 'plume' ) ];
+			}
+			$numbered = ( new PostBlocks() )->numbered( $post->post_content );
+			if ( isset( $numbered['error'] ) ) {
+				return $numbered;
+			}
+			$content = $numbered['content'];
+		} else {
+			$content = \wp_strip_all_tags( \apply_filters( 'the_content', $post->post_content ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		}
 
-		return [
+		$result = [
 			'id'        => $post->ID,
 			'title'     => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 			'content'   => $content,
@@ -216,6 +243,11 @@ class ToolExecutor {
 			'date'      => $post->post_date,
 			'permalink' => \get_permalink( $post->ID ),
 		];
+		if ( $for_edit ) {
+			$result['base_version'] = self::read_version( $post );
+		}
+
+		return $result;
 	}
 
 	/**
@@ -447,6 +479,7 @@ class ToolExecutor {
 	 * output budget with the short fields, but that saved only about 150 words, and the limit that
 	 * matters is the cap on the whole reply, which is the same either way (#1403).
 	 *
+	 * @since NEXT_VERSION Needs the `base_version` of the read it builds on, and takes keep lines.
 	 * @since 2.5.0 Carries the new body itself; the staged draft and the second call are gone.
 	 * @since 1.12.0 Removed new_content; staged a draft instead of the final plan.
 	 * @since 1.0.0
@@ -489,13 +522,18 @@ class ToolExecutor {
 	 *
 	 * One sequence shared by plan_update() and submit_post_content(), so the two cannot drift.
 	 *
+	 * A model editing from the chat must have read the post it rewrites, so plan_update also
+	 * needs a description of the changes, the version of that read, and may keep blocks by
+	 * number. Callers of submit_post_content() already know the post.
+	 *
 	 * @since 2.5.0
-	 * @param array $args             Tool arguments: post_id, changes, content, and optionally new_title, status and meta_fields.
-	 * @param int   $user_id          WordPress user ID performing the call.
-	 * @param bool  $changes_required Whether a description of the changes must be given.
+	 * @since NEXT_VERSION Checks `base_version` and rebuilds the body for plan_update.
+	 * @param array $args      Tool arguments: post_id, changes, content, base_version (plan_update), and optionally new_title, status and meta_fields.
+	 * @param int   $user_id   WordPress user ID performing the call.
+	 * @param bool  $from_read Whether this is plan_update, built on a read for an edit.
 	 * @return array ['error' => string], or the plan data (plan_type, post_id, post_type, base_hash, changes, new_content, post_status and any title or meta).
 	 */
-	private function build_update_plan( array $args, int $user_id, bool $changes_required ): array {
+	private function build_update_plan( array $args, int $user_id, bool $from_read ): array {
 		$post_id = \absint( $args['post_id'] ?? 0 );
 		if ( 0 === $post_id ) {
 			return [ 'error' => 'A valid post_id is required.' ];
@@ -516,11 +554,25 @@ class ToolExecutor {
 		}
 
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );
-		if ( '' === $changes && $changes_required ) {
+		if ( '' === $changes && $from_read ) {
 			return [ 'error' => 'A description of changes is required.' ];
 		}
 
-		$new_content = \wp_kses_post( $args['content'] ?? '' );
+		if ( $from_read && self::read_version( $post ) !== (string) ( $args['base_version'] ?? '' ) ) {
+			return [ 'error' => \__( 'This post has changed since it was read, or was not read for editing. Call get_post_content again with for_edit true and build the change on that.', 'plume' ) ];
+		}
+
+		$new_content = (string) ( $args['content'] ?? '' );
+		if ( $from_read && '' !== $new_content ) {
+			// Filters only what is new: a block the model keeps is copied as it is stored.
+			$rebuilt = ( new PostBlocks() )->rebuild( $new_content, $post->post_content );
+			if ( isset( $rebuilt['error'] ) ) {
+				return $rebuilt;
+			}
+			$new_content = $rebuilt['content'];
+		} else {
+			$new_content = \wp_kses_post( $new_content );
+		}
 		if ( '' === $new_content ) {
 			return [ 'error' => 'The full updated post content (content) is required.' ];
 		}
@@ -625,6 +677,17 @@ class ToolExecutor {
 	 */
 	public static function post_version( object $post ): string {
 		return \md5( $post->post_title . "\0" . $post->post_content );
+	}
+
+	/**
+	 * The short form of a post's version that a read for an edit gives out.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post|object $post The post.
+	 * @return string
+	 */
+	private static function read_version( object $post ): string {
+		return substr( self::post_version( $post ), 0, self::READ_VERSION_LENGTH );
 	}
 
 	/**
@@ -773,7 +836,8 @@ class ToolExecutor {
 			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
 			'can_always_allow' => \user_can( $user_id, 'manage_options' ),
 		];
-		\set_transient( self::plan_transient_key( $user_id, $id ), $plan, HOUR_IN_SECONDS );
+		// The fingerprint stays on the stored plan: what is returned here goes to the model.
+		\set_transient( self::plan_transient_key( $user_id, $id ), $plan + [ 'seen_state' => PlanApplier::seo_state( $post ) ], HOUR_IN_SECONDS );
 
 		return $plan;
 	}

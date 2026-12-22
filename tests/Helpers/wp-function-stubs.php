@@ -79,3 +79,15 @@ if ( ! function_exists( 'wp_slash' ) ) {
 		return is_string( $value ) ? addslashes( $value ) : $value;
 	}
 }
+
+if ( ! function_exists( 'has_blocks' ) ) {
+	/**
+	 * Core's test for a string. An update plan asks it whether an answer holds block markup.
+	 *
+	 * @param mixed $post Content.
+	 * @return bool
+	 */
+	function has_blocks( $post = null ) {
+		return str_contains( (string) $post, '<!-- wp:' );
+	}
+}

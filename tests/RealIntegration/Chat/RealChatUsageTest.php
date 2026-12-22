@@ -26,6 +26,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\RealIntegration\Chat;
 
+use Plume\Content\PostBlocks;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolWireFormat;
@@ -213,14 +214,17 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 */
 	private function tool_result( string $name ): string {
 		if ( 'get_post_content' === $name ) {
+			$body = "<!-- wp:paragraph -->\n<p>Herbs are the easiest way to start growing food at home. You need a sunny windowsill, a few pots and about ten minutes a week.</p>\n<!-- /wp:paragraph -->\n\n"
+				. "<!-- wp:paragraph -->\n<p>Basil, chives, mint, parsley and thyme all do well indoors, and each one gives you something to cook with within a month.</p>\n<!-- /wp:paragraph -->\n\n"
+				. "<!-- wp:paragraph -->\n<p>This guide shows how to choose pots, when to water and how to pick leaves so the plants keep growing.</p>\n<!-- /wp:paragraph -->";
+
 			return (string) wp_json_encode(
 				[
-					'id'      => 42,
-					'title'   => 'Five easy herbs for a sunny windowsill',
-					'content' => 'Herbs are the easiest way to start growing food at home. You need a sunny windowsill, a few pots and about ten minutes a week. '
-						. 'Basil, chives, mint, parsley and thyme all do well indoors, and each one gives you something to cook with within a month. '
-						. 'This guide shows how to choose pots, when to water and how to pick leaves so the plants keep growing.',
-					'status'  => 'publish',
+					'id'           => 42,
+					'title'        => 'Five easy herbs for a sunny windowsill',
+					'content'      => ( new PostBlocks() )->numbered( $body )['content'],
+					'status'       => 'publish',
+					'base_version' => '1a2b3c4d',
 				]
 			);
 		}

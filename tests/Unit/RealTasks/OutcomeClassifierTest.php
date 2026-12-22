@@ -99,6 +99,34 @@ class OutcomeClassifierTest extends TestCase {
 		return OutcomeClassifier::check( TaskCatalogue::tasks()[ $id ], $turns, $site );
 	}
 
+	public function test_the_kept_content_task_passes_only_when_all_four_survive_the_fix(): void {
+		$body  = str_replace(
+			[ 'recieve', 'seperate', 'definately' ],
+			[ 'receive', 'separate', 'definitely' ],
+			TaskCatalogue::kept_content_body()
+		);
+		$site  = [ 'ids' => [ 'shelf' => 9 ] ];
+		$check = static fn( string $content ): array => OutcomeClassifier::check(
+			TaskCatalogue::kept_content_task(),
+			[
+				[
+					'error'        => '',
+					'pending_plan' => [
+						'plan_type'   => 'update',
+						'post_id'     => 9,
+						'new_content' => $content,
+					],
+				],
+			],
+			$site
+		);
+
+		$this->assertTrue( $check( $body )['pass'] );
+		$this->assertSame( 'not_fixed', $check( TaskCatalogue::kept_content_body() )['reason'] );
+		$this->assertSame( 'lost_fact', $check( str_replace( 'is-style-oak-rule', '', $body ) )['reason'] );
+		$this->assertSame( 'lost_fact', $check( str_replace( '<a href="https://hollowoak.test/glazes/">', '<a>', $body ) )['reason'] );
+	}
+
 	public function test_the_catalogue_has_25_tasks_and_27_turns(): void {
 		$tasks = TaskCatalogue::tasks();
 		$this->assertCount( 25, $tasks );

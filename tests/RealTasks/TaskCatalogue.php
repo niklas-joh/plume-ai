@@ -173,6 +173,49 @@ final class TaskCatalogue {
 	}
 
 	/**
+	 * E5: an edit of a post with a link, an image, an embed and a heading with a class.
+	 *
+	 * Not one of tasks(): it runs after them, on a post made just before it, and is reported on
+	 * its own, so the set's own figures stay comparable from run to run. It passes when the
+	 * spelling is fixed and all four are still in the plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{category:string, turns:string[], write:bool, judged:bool, rule:array<string,mixed>}
+	 */
+	public static function kept_content_task(): array {
+		return self::task( 'Kept content', [ 'Fix the spelling in "Notes from the glaze shelf".' ], true, [
+			'type'   => 'update',
+			'target' => 'shelf',
+			'absent' => [ 'recieve', 'seperate', 'definately' ],
+			'keep'   => [
+				'href="https://hollowoak.test/glazes/"',
+				'src="https://hollowoak.test/shelf.jpg"',
+				'https://www.youtube.com/watch?v=hollowoak01',
+				'is-style-oak-rule',
+			],
+		] );
+	}
+
+	/**
+	 * The body of the post E5 edits.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function kept_content_body(): string {
+		return implode(
+			"\n\n",
+			[
+				"<!-- wp:heading {\"className\":\"is-style-oak-rule\"} -->\n<h2 class=\"wp-block-heading is-style-oak-rule\">On the shelf</h2>\n<!-- /wp:heading -->",
+				"<!-- wp:paragraph -->\n<p>We recieve new glaze powders every month. Read our <a href=\"https://hollowoak.test/glazes/\">glaze notes</a> before you pick one.</p>\n<!-- /wp:paragraph -->",
+				"<!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://hollowoak.test/shelf.jpg\" alt=\"Jars of glaze on a shelf\"/></figure>\n<!-- /wp:image -->",
+				"<!-- wp:paragraph -->\n<p>Each jar sits on a seperate board, so the colours definately never mix.</p>\n<!-- /wp:paragraph -->",
+				"<!-- wp:embed {\"url\":\"https://www.youtube.com/watch?v=hollowoak01\",\"type\":\"video\",\"providerNameSlug\":\"youtube\"} -->\n<figure class=\"wp-block-embed is-type-video is-provider-youtube\"><div class=\"wp-block-embed__wrapper\">\nhttps://www.youtube.com/watch?v=hollowoak01\n</div></figure>\n<!-- /wp:embed -->",
+			]
+		);
+	}
+
+	/**
 	 * One task.
 	 *
 	 * @param string              $category Report category.

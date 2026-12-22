@@ -453,6 +453,36 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( $line, $response->data['content'] );
 	}
 
+	/**
+	 * A plan refused for its version gets a new read and one more try, which makes one card.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_refused_version_is_read_again_and_makes_one_card(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		$this->tool_executor->expects( $this->exactly( 3 ) )->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'error' => 'This post has changed since it was read, or was not read for editing.' ],
+			[ 'id' => 4, 'content' => "=== block 1 ===\nBody.", 'base_version' => 'abcd1234' ],
+			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'update', 'post_id' => 4 ]
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider(
+					[
+						$this->tool_call( 'plan_update', [ 'post_id' => 4 ] ),
+						$this->tool_call( 'get_post_content', [ 'post_id' => 4, 'for_edit' => true ] ),
+						$this->tool_call( 'plan_update', [ 'post_id' => 4, 'base_version' => 'abcd1234' ] ),
+					]
+				)
+			)
+		);
+
+		$this->assertSame( 'p1', $response->data['pending_plan']['id'] );
+	}
+
 	/** The fields left out of an applied change are named, whatever else the same turn did. */
 	public function test_the_note_on_fields_not_saved_survives_a_proposal_that_waits_in_the_same_turn(): void {
 		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(

@@ -23,6 +23,8 @@ It is not part of Real Integration and never runs on a pull request, because eve
 | Post | P1 to P7 | New posts: plain, a follow-up that needs the latest post's body, dates, "write something", German, kept as a draft, typed in a hurry |
 | Follow-up | F1, F2 | A second turn in the same conversation |
 
+One more task, E5, runs after the set and is reported on its own, so the set's figures stay comparable. It asks for the spelling of a post to be fixed, on a post with a link, an image, an embed and a heading with a class, made just before the task runs. It passes when the mistakes are gone and all four are still in the plan. Its credits are not in the summary's total, but the Worker's counter includes them.
+
 P4 ("Write something for the blog") is judged: a draft passes and a question fails, because the direction is to draft first and let the drawer be the approval. The summary gives the pass rate with and without it.
 
 F1 measures a known gap: a turn's history holds the reply text only, so the second turn cannot see the first draft.

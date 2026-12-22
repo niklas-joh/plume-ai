@@ -880,7 +880,7 @@ class PlansRestControllerTest extends TestCase {
 	// ── preview_plan ──────────────────────────────────────────────────────────
 
 	/**
-	 * Stub everything a preview reads, and make any write fail the test.
+	 * Stub everything a preview reads, and make any change to a post fail the test.
 	 *
 	 * @param array|false $plan Stored plan.
 	 * @param object|null $post Post the plan targets, as it is now.
@@ -896,7 +896,8 @@ class PlansRestControllerTest extends TestCase {
 		Functions\when( 'is_protected_meta' )->justReturn( false );
 		Functions\when( 'user_can' )->justReturn( true );
 		Functions\expect( 'delete_transient' )->never();
-		Functions\expect( 'set_transient' )->never();
+		// An update preview notes what it showed on the person's own plan.
+		Functions\when( 'set_transient' )->justReturn( true );
 		$this->post_writer->expects( $this->never() )->method( 'update' );
 		$this->post_writer->expects( $this->never() )->method( 'create' );
 	}
@@ -973,6 +974,24 @@ class PlansRestControllerTest extends TestCase {
 			],
 			$response->data['skipped']
 		);
+	}
+
+	public function test_preview_keeps_what_it_showed_on_the_plan_and_leaves_it_out_of_the_answer(): void {
+		$this->stub_preview( $this->update_plan(), $this->live_page() );
+		$stored = null;
+		Functions\when( 'set_transient' )->alias(
+			static function ( $key, $value ) use ( &$stored ) {
+				$stored = $value;
+				return true;
+			}
+		);
+		$this->post_writer->method( 'resolve_post_fields' )->willReturn( [] );
+		$this->post_writer->method( 'resolve_meta' )->willReturn( [ 'write' => [], 'skipped' => [] ] );
+
+		$response = $this->preview();
+
+		$this->assertNotEmpty( $stored['seen_state'] );
+		$this->assertArrayNotHasKey( 'seen_state', $response->data );
 	}
 
 	public function test_preview_of_a_new_post_reports_only_the_extra_fields(): void {

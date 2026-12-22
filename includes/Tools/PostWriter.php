@@ -151,6 +151,7 @@ class PostWriter {
 	 *                     protected meta keys are rejected by default.
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
+	 * @since NEXT_VERSION Parts of the body the post already holds are stored as they are.
 	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since NEXT_VERSION Refuses a post whose type the site does not allow.
@@ -195,7 +196,7 @@ class PostWriter {
 		}
 
 		if ( isset( $args['content'] ) ) {
-			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
+			$update_data['post_content'] = $this->saver->content_for_update( (string) $args['content'], (string) $post->post_content );
 		}
 
 		if ( isset( $fields['post_status'] ) ) {

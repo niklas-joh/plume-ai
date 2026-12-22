@@ -139,9 +139,10 @@ class SaveFidelityTest extends IntegrationTestCase {
 		$planned = ( new ToolExecutor( $registry ) )->execute(
 			'plan_update',
 			[
-				'post_id' => $block_id,
-				'changes' => 'Rewrite it',
-				'content' => 'Replaced',
+				'post_id'      => $block_id,
+				'changes'      => 'Rewrite it',
+				'base_version' => substr( ToolExecutor::post_version( get_post( $block_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ),
+				'content'      => 'Replaced',
 			],
 			$admin
 		);

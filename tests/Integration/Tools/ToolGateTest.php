@@ -335,9 +335,10 @@ class ToolGateTest extends IntegrationTestCase {
 		$result = $this->gate->check(
 			'plan_update',
 			[
-				'post_id'     => 5,
-				'changes'     => 'Tighten the intro',
-				'content'     => 'The tightened post.',
+				'post_id'      => 5,
+				'changes'      => 'Tighten the intro',
+				'base_version' => 'abcd1234',
+				'content'      => 'The tightened post.',
 				'new_title'   => null,
 				'status'      => '',
 				'meta_fields' => null,
@@ -436,10 +437,11 @@ class ToolGateTest extends IntegrationTestCase {
 				'content'  => 'C',
 			],
 			'plan_update'         => [
-				'analysis' => 'A',
-				'post_id'  => 1,
-				'changes'  => 'C',
-				'content'  => 'C',
+				'analysis'     => 'A',
+				'post_id'      => 1,
+				'changes'      => 'C',
+				'base_version' => 'abcd1234',
+				'content'      => 'C',
 			],
 			'submit_post_content' => [
 				'post_id' => 1,

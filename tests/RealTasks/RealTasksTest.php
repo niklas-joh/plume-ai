@@ -1,6 +1,7 @@
 <?php
 /**
- * The real tasks: 25 things a site owner asks chat for, run on the managed route.
+ * The real tasks: 25 things a site owner asks chat for, run on the managed route, and one
+ * more (E5) run last and reported apart from them.
  *
  * Each task runs in a fresh conversation through the production chat controller, streamed
  * as on the chat screen, against a small fixture site whose facts no model can guess. The
@@ -33,6 +34,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
+use Plume\Tools\ToolAbilities;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 
@@ -322,8 +324,39 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @param string $id Task id.
 	 */
 	public function test_task( string $id ): void {
-		$task = TaskCatalogue::tasks()[ $id ];
+		$this->run_task( $id, TaskCatalogue::tasks()[ $id ] );
+	}
 
+	/**
+	 * E5, declared after the set so it runs last: an edit keeps what it was not asked to change.
+	 *
+	 * Its post is made here, so the set's tasks see the same site as in earlier runs.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_edit_keeps_links_images_embeds_and_classes(): void {
+		$body                 = TaskCatalogue::kept_content_body();
+		self::$ids['shelf']   = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_title'   => 'Notes from the glaze shelf',
+				'post_content' => $body,
+				'post_author'  => self::$editor_user_id,
+			]
+		);
+		self::$words['shelf'] = OutcomeClassifier::words( $body );
+
+		$this->run_task( 'E5', TaskCatalogue::kept_content_task() );
+	}
+
+	/**
+	 * Run one task, record and print the result, and fail the test when it does not pass.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $id   Task id.
+	 * @param array<string,mixed> $task Task, as TaskCatalogue builds it.
+	 */
+	private function run_task( string $id, array $task ): void {
 		if ( 0.0 === self::$started ) {
 			self::$started = microtime( true );
 		}
@@ -444,25 +477,21 @@ class RealTasksTest extends RealIntegrationTestCase {
 		);
 		$request->set_header( 'accept', 'text/event-stream' );
 
-		// Note which fixture bodies the turn read (get_post_content runs them through the_content),
-		// so a failed task can say which post the model looked at without printing any text.
+		// Note which fixture posts the turn read, so a failed task can say which post the model
+		// looked at without printing any text.
 		$read    = [];
-		$bodies  = [];
-		foreach ( self::$ids as $key => $id ) {
-			$bodies[ $key ] = (string) get_post_field( 'post_content', $id, 'raw' );
-		}
-		$watcher = static function ( $content ) use ( &$read, $bodies ) {
-			$key = array_search( (string) $content, $bodies, true );
-			if ( false !== $key ) {
-				$read[ $key ] = true;
+		$keys    = array_flip( self::$ids );
+		$watcher = static function ( $ability, $input ) use ( &$read, $keys ) {
+			$id = (int) ( ( (array) $input )['post_id'] ?? 0 );
+			if ( ToolAbilities::ability_name( 'get_post_content' ) === $ability && isset( $keys[ $id ] ) ) {
+				$read[ $keys[ $id ] ] = true;
 			}
-			return $content;
 		};
-		add_filter( 'the_content', $watcher, -1000 );
+		add_action( 'wp_before_execute_ability', $watcher, 10, 2 );
 		try {
 			$response = $controller->send_message( $request );
 		} finally {
-			remove_filter( 'the_content', $watcher, -1000 );
+			remove_action( 'wp_before_execute_ability', $watcher, 10 );
 		}
 		$status   = $response->get_status();
 		$data     = (array) $response->get_data();
@@ -627,10 +656,14 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @return string
 	 */
 	private static function summary(): string {
-		$run          = array_filter( self::$records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
-		$not_run      = count( self::$records ) - count( $run );
+		// E5 is left out of every figure here and reported at the end of the line.
+		$records      = array_intersect_key( self::$records, TaskCatalogue::tasks() );
+		$run          = array_filter( $records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
+		$not_run      = count( $records ) - count( $run );
 		$total        = count( TaskCatalogue::tasks() );
-		$missing      = $total - count( self::$records );
+		$missing      = $total - count( $records );
+		$kept         = self::$records['E5'] ?? [];
+		$kept_result  = ! isset( $kept['pass'] ) ? 'not run' : ( $kept['pass'] ? 'PASS' : 'FAIL ' . $kept['reason'] );
 		$passed       = count( array_filter( $run, static fn( array $r ): bool => $r['pass'] ) );
 		$unjudged     = array_filter( $run, static fn( array $r ): bool => ! $r['judged'] );
 		$passed_plain = count( array_filter( $unjudged, static fn( array $r ): bool => $r['pass'] ) );
@@ -689,7 +722,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			null === $counted ? 'from the replies, counter unknown' : 'from the replies, counter shows ' . $counted . ' so far',
 			$minutes,
 			$not_run + $missing
-		) . ( ( 0 === $credits && $writes > 0 ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
+		) . ' | E5, not in the figures above: ' . $kept_result . ( ( 0 === $credits && $writes > 0 ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
 	}
 
 	/**

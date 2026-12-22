@@ -1011,6 +1011,34 @@ describe( 'ReviewDrawer for an update', () => {
 		expect( button( 'Apply update' ).disabled ).toBe( true );
 	} );
 
+	it( 'reloads the preview when the post changed during the review, and keeps the plan', async () => {
+		apiFetch.mockImplementation( ( { path } ) =>
+			path.includes( '/preview' )
+				? Promise.resolve( previewOf() )
+				: Promise.reject( {
+						code: 'plan_state_changed',
+						message: 'The status of this post changed.',
+						data: { status: 409 },
+					} )
+		);
+		await renderDrawer();
+		await click( 'Apply update' );
+
+		expect(
+			container.querySelector( '[role="alert"]' ).textContent
+		).toContain( 'The status of this post changed.' );
+		expect(
+			apiFetch.mock.calls.filter( ( [ args ] ) =>
+				args.path.endsWith( '/preview' )
+			)
+		).toHaveLength( 2 );
+		expect(
+			apiFetch.mock.calls.some( ( [ args ] ) => args.method === 'DELETE' )
+		).toBe( false );
+		expect( onApply ).not.toHaveBeenCalled();
+		expect( button( 'Apply update' ).disabled ).toBe( false );
+	} );
+
 	it( 'loads the revised plan and ignores a late answer for the old one', async () => {
 		const first = deferred();
 		const second = deferred();

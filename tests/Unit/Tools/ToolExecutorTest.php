@@ -352,6 +352,24 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( 42, $result['id'] );
 	}
 
+	public function test_get_post_content_is_the_same_whether_for_edit_is_false_or_absent(): void {
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $v ) => $v );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => strip_tags( $v ) );
+		Functions\when( 'get_permalink' )->justReturn( 'https://example.com/p' );
+		Functions\when( 'user_can' )->justReturn( true );
+		$post               = $this->make_post( 42, 'publish', 3 );
+		$post->post_content = '<!-- wp:paragraph --><p>Body.</p><!-- /wp:paragraph -->';
+		Functions\when( 'get_post' )->justReturn( $post );
+
+		$absent = $this->make_executor()->execute( 'get_post_content', [ 'post_id' => 42 ], 99 );
+		$false  = $this->make_executor()->execute( 'get_post_content', [ 'post_id' => 42, 'for_edit' => false ], 99 );
+
+		$this->assertSame( $absent, $false );
+		$this->assertSame( [ 'id', 'title', 'content', 'status', 'date', 'permalink' ], array_keys( $absent ) );
+		$this->assertSame( 'Body.', $absent['content'] );
+	}
+
 	public function test_get_post_content_blocks_password_protected_post_without_edit_post(): void {
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'get_post' )->justReturn( $this->make_post( 42, 'publish', 3, 'secret' ) );
@@ -629,6 +647,8 @@ class ToolExecutorTest extends TestCase {
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
 		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'get_post_meta' )->justReturn( [] );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Functions\when( 'get_option' )->alias(
 			static fn( $key, $default = false ) => match ( $key ) {
 				'plume_default_provider' => 'claude',
@@ -669,7 +689,11 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( [ 'T', 'D', 'E', 'A guess' ], [ $result['meta_title'], $result['og_description'], $result['excerpt'], $result['alt_text'] ] );
 		$this->assertArrayNotHasKey( 'applied', $result, 'Nothing was applied, so the chat must not record a change.' );
 		$this->assertSame( [], $writes, 'Nothing is written before a person approves.' );
-		$this->assertSame( $result, $stored[ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ] );
+		$kept = $stored[ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ];
+		$this->assertNotEmpty( $kept['seen_state'] );
+		$this->assertArrayNotHasKey( 'seen_state', $result, 'The result goes back to the model.' );
+		unset( $kept['seen_state'] );
+		$this->assertSame( $result, $kept );
 	}
 
 	public function test_generate_seo_meta_does_not_count_tokens_as_credits(): void {
@@ -762,11 +786,33 @@ class ToolExecutorTest extends TestCase {
 		);
 	}
 
+	/**
+	 * The base_version of the post stub_update_plan() returns.
+	 *
+	 * @return string
+	 */
+	private static function base_version(): string {
+		return substr( md5( "Title\0Body" ), 0, ToolExecutor::READ_VERSION_LENGTH );
+	}
+
+	public function test_plan_update_without_the_version_it_read_is_refused(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+		Functions\when( '__' )->returnArg();
+
+		foreach ( [ [], [ 'base_version' => '' ], [ 'base_version' => 'made-up1' ] ] as $version ) {
+			$result = $this->make_executor()->execute( 'plan_update', [ 'post_id' => 5, 'changes' => 'x', 'content' => 'New body' ] + $version, 1 );
+
+			$this->assertStringContainsString( 'for_edit true', $result['error'] ?? '' );
+		}
+		$this->assertSame( [], $stored, 'Nothing is staged on a version the model has not seen.' );
+	}
+
 	public function test_plan_update_returns_error_when_content_missing(): void {
 		$stored = [];
 		$this->stub_update_plan( $stored );
 
-		$result = $this->make_executor()->execute( 'plan_update', [ 'post_id' => 5, 'changes' => 'Made the intro punchier' ], 1 );
+		$result = $this->make_executor()->execute( 'plan_update', [ 'post_id' => 5, 'changes' => 'Made the intro punchier', 'base_version' => self::base_version() ], 1 );
 
 		$this->assertArrayHasKey( 'error', $result );
 		$this->assertStringContainsString( 'content', strtolower( $result['error'] ) );
@@ -782,8 +828,9 @@ class ToolExecutorTest extends TestCase {
 			[
 				'post_id'   => 5,
 				'changes'   => 'Made the intro punchier',
-				'new_title' => 'Improved Title',
-				'content'   => 'Full updated post body',
+				'new_title'    => 'Improved Title',
+				'base_version' => self::base_version(),
+				'content'      => 'Full updated post body',
 			],
 			1
 		);
@@ -810,7 +857,7 @@ class ToolExecutorTest extends TestCase {
 		$stored = [];
 		$this->stub_update_plan( $stored );
 
-		$args = [ 'post_id' => 5, 'changes' => 'Updated', 'content' => 'New body' ];
+		$args = [ 'post_id' => 5, 'changes' => 'Updated', 'base_version' => self::base_version(), 'content' => 'New body' ];
 		if ( null !== $meta_fields ) {
 			$args['meta_fields'] = $meta_fields;
 		}
@@ -850,6 +897,16 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( 'update', $result['plan_type'] );
 		$this->assertSame( 'Full updated post body', $result['new_content'] );
 		$this->assertSame( 'Updated the post content.', $result['changes'], 'A summary is optional here and gets a plain default.' );
+	}
+
+	public function test_submit_post_content_needs_no_version_and_leaves_keep_lines_alone(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+		Functions\when( '__' )->returnArg();
+
+		$result = $this->make_executor()->execute( 'submit_post_content', [ 'post_id' => 5, 'content' => "[[keep 1]]\nMore." ], 1 );
+
+		$this->assertSame( "[[keep 1]]\nMore.", $result['new_content'] );
 	}
 
 	public function test_plan_post_ignores_analysis_field_in_stored_plan(): void {

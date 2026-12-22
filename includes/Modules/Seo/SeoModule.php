@@ -59,7 +59,7 @@ class SeoModule {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const SEO_META_KEYS = [
+	public const SEO_META_KEYS = [
 		'meta_title'     => [ '_yoast_wpseo_title', 'rank_math_title' ],
 		'og_description' => [ '_yoast_wpseo_metadesc', 'rank_math_description' ],
 	];

@@ -402,6 +402,11 @@ export default function ReviewDrawer( {
 					__( 'Something went wrong. Please try again.', 'plume' )
 			);
 			setIsApplying( false );
+			// The post changed while the review was open. Show it as it is now, so
+			// the person can approve again without another request to the AI.
+			if ( err?.code === 'plan_state_changed' ) {
+				retry();
+			}
 		}
 	}
 

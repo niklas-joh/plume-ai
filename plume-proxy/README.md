@@ -163,6 +163,38 @@ already running fill what is left, a further one is refused with
 `403 requests_busy` (`429 background_busy` on the background lane) and can be
 tried again. A fee nobody gives back lapses after ten minutes.
 
+### Weekly check of drafted posts
+
+A post drafted from chat is a `generator` call with surface `admin_chat`; the
+Generator screen's calls carry `admin_generator` and are the baseline. Run this
+against `plume_metrics` once a week (interactive lane only). `error_code`
+`cancelled` marks a stopped draft and outcome `empty_answer` a reply with no text.
+Sites that do not share usage statistics are not counted.
+
+```sql
+SELECT
+  blob5 AS tier,
+  blob4 AS model,
+  blob10 AS surface,
+  sumIf(_sample_interval, blob6 = 'ok') AS drafts,
+  SUM(_sample_interval * double4) AS credits,
+  SUM(_sample_interval * double7) AS input_tokens,
+  SUM(_sample_interval * double8) AS output_tokens,
+  SUM(_sample_interval * double9) AS cache_read_tokens,
+  SUM(_sample_interval * double10) AS cache_write_tokens,
+  quantileExactWeighted(0.95)(double8, _sample_interval) AS output_tokens_p95,
+  sumIf(_sample_interval, blob6 = 'empty_answer' OR blob7 = 'cancelled')
+    / SUM(_sample_interval) AS share_empty_or_stopped
+FROM plume_metrics
+WHERE blob1 = 'chat'
+  AND blob2 = 'generator'
+  AND blob13 = ''
+  AND blob10 IN ('admin_chat', 'admin_generator')
+  AND timestamp > NOW() - INTERVAL '7' DAY
+GROUP BY tier, model, surface
+ORDER BY tier, model, surface
+```
+
 ## KV hotfix procedure (model weights)
 
 Model token weights can be overridden via KV without a code deployment.

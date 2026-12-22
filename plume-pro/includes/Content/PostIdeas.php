@@ -83,7 +83,7 @@ final class PostIdeas {
 			$day = $start->modify( "+{$i} days" )->format( 'Y-m-d' );
 			if ( ! isset( $taken[ $day ] ) ) {
 				$days[] = $day;
-				$found++;
+				++$found;
 			}
 		}
 

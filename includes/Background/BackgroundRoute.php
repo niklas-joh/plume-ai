@@ -72,7 +72,7 @@ class BackgroundRoute {
 	 * @return array{provider: ?ProviderInterface, managed: bool, skip: string} The provider and the route, or the code for a site that cannot do background text.
 	 */
 	public function resolve(): array {
-		$settings      = $this->settings ??= new ProviderSettings();
+		$settings        = $this->settings ??= new ProviderSettings();
 		$this->factory ??= new ProviderFactory( $settings );
 
 		try {
@@ -139,7 +139,7 @@ class BackgroundRoute {
 	 * @return ClaudeProvider|null
 	 */
 	public function managed_claude(): ?ClaudeProvider {
-		$settings = $this->settings ??= new ProviderSettings();
+		$settings        = $this->settings ??= new ProviderSettings();
 		$this->factory ??= new ProviderFactory( $settings );
 
 		if ( ! $this->factory->is_managed_route( 'claude', TierManager::get_user_tier() ) ) {

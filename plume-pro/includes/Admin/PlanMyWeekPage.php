@@ -167,7 +167,7 @@ final class PlanMyWeekPage {
 		$day      = PlanMyWeekSettings::day();
 		$hour     = PlanMyWeekSettings::hour();
 		// An int only for an action waiting for its time.
-		$next     = $enabled && RunPresenter::queue_available() ? as_next_scheduled_action( PlanMyWeekSchedule::HOOK, null, RunEngine::GROUP ) : false;
+		$next = $enabled && RunPresenter::queue_available() ? as_next_scheduled_action( PlanMyWeekSchedule::HOOK, null, RunEngine::GROUP ) : false;
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Plan my week', 'plume-pro' ); ?></h1>

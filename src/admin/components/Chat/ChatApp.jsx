@@ -290,7 +290,14 @@ function Chat() {
 	// Re-opens what the server still holds for review, so a reload or another
 	// device finds it again. A reply that arrives for a chat no longer open is
 	// ignored; it is read again when the person returns.
-	async function loadPendingPlan( convId ) {
+	// Keep the date a link asked for with the new post drafted for it.
+	function datePlan( plan, date ) {
+		if ( date && 'create' === plan?.plan_type ) {
+			setPlanDate( { planId: plan.id, date } );
+		}
+	}
+
+	async function loadPendingPlan( convId, date = '' ) {
 		try {
 			const res = await apiFetch( {
 				path: `/plume/v1/conversations/${ convId }/pending-plan`,
@@ -299,6 +306,7 @@ function Chat() {
 			if ( ! plan || activeConvRef.current !== convId ) {
 				return;
 			}
+			datePlan( plan, date );
 			if ( opensInReviewDrawer( plan ) ) {
 				setDrawerPlan( plan );
 			} else {
@@ -591,17 +599,19 @@ function Chat() {
 					} );
 					setAnnouncement( LOST_NOTICE );
 				}
-				recoverLostReply( convId, outcome.userMessageId, storedBefore );
+				recoverLostReply(
+					convId,
+					outcome.userMessageId,
+					storedBefore,
+					draft?.date
+				);
 				return;
 			}
 			if ( outcome.status !== 'done' ) {
 				return;
 			}
 			const res = outcome.body;
-			const plan = res.pending_plan;
-			if ( draft?.date && plan && 'create' === plan.plan_type ) {
-				setPlanDate( { planId: plan.id, date: draft.date } );
-			}
+			datePlan( res.pending_plan, draft?.date );
 			finishTurn( res, convId );
 			if ( stream && isOpen() ) {
 				const stopped = res.status === 'stopped';
@@ -744,8 +754,14 @@ function Chat() {
 	 * @param {number}  convId        Conversation the message was sent to.
 	 * @param {?number} userMessageId Stored user message, from `run.open`; null when it never arrived.
 	 * @param {number}  storedBefore  Stored rows before the send.
+	 * @param {string}  [date]        Date a link gave the draft that was asked for.
 	 */
-	async function recoverLostReply( convId, userMessageId, storedBefore ) {
+	async function recoverLostReply(
+		convId,
+		userMessageId,
+		storedBefore,
+		date
+	) {
 		const token = pollTokenRef.current;
 		for ( let attempt = 0; attempt < LOST_POLLS; attempt++ ) {
 			await new Promise( ( resolve ) =>
@@ -773,7 +789,7 @@ function Chat() {
 					setAnnouncement( REPLY_READY );
 				}
 				// The stored row carries no plan, so ask for one that waits for review.
-				loadPendingPlan( convId );
+				loadPendingPlan( convId, date );
 				return;
 			}
 		}

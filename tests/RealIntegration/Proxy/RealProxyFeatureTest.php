@@ -7,7 +7,6 @@
  * that require the proxy tier, not just chat.
  *
  * SKIPPED when PLUME_CI_SITE_TOKEN is absent.
- * Cost: ~$0.001/run (claude-haiku-4-5-20251001, three short AI turns).
  *
  * @package Plume\Tests\RealIntegration\Proxy
  */

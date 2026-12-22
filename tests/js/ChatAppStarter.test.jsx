@@ -6,6 +6,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import { frame, sseResponse } from './helpers/sseResponse';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
 
@@ -299,6 +300,50 @@ describe( 'ChatApp, the Write a post starter', () => {
 			expect(
 				container.querySelector( '#plume-draft-schedule' ).value
 			).toBe( DATE );
+		} );
+
+		it( 'keeps the date when the reply is found again after a lost connection', async () => {
+			jest.useFakeTimers();
+			window.plumeData.streaming = {
+				enabled: true,
+				mode: 'auto',
+				probe: false,
+			};
+			replies.push( () =>
+				Promise.resolve(
+					sseResponse( [
+						frame( 'run.open', { run_id: 'r', user_message_id: 5 } ),
+					] )
+				)
+			);
+			const { pending_plan: plan } = await newPost();
+			const answer = apiFetch.getMockImplementation();
+			apiFetch.mockImplementation( ( options ) => {
+				if ( 'POST' !== options.method && posted.length ) {
+					if ( options.path.endsWith( '/pending-plan' ) ) {
+						return Promise.resolve( { pending_plan: plan } );
+					}
+					if ( options.path.endsWith( '/messages' ) ) {
+						return Promise.resolve( [
+							{ id: 5, role: 'user', content: 'Write it' },
+							{ id: 6, role: 'assistant', content: 'Done.' },
+						] );
+					}
+				}
+				return answer( options );
+			} );
+			try {
+				await mount();
+				await send();
+				await act( async () => {
+					jest.advanceTimersByTime( 5000 );
+					await flush( 30 );
+				} );
+
+				expect( status() ).toBe( 'future' );
+			} finally {
+				jest.useRealTimers();
+			}
 		} );
 
 		it( 'gives no date to a draft asked for after the pill was removed', async () => {

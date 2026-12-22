@@ -406,15 +406,18 @@ export async function handleRegistration(
 	// Idempotent — return the existing token if already registered. Reads only.
 	// This must stay after verifySite(): otherwise anyone could collect a
 	// site's token by posting its URL.
-	const existing = await findRegistration( env, siteUrl );
+	const existing = await findRegistration( env, siteUrl, urlHash );
 	if ( existing ) {
 		const { token, record } = existing;
 		// A token registered over https is never handed to a plain http proof.
 		// No `reason`, so the plugin treats it as transient and retries.
-		if (
-			new URL( record.site_url ).protocol === 'https:' &&
-			! verification.overHttps
-		) {
+		let storedProtocol = '';
+		try {
+			storedProtocol = new URL( record.site_url ).protocol;
+		} catch {
+			// Malformed stored URL — skip the https guard.
+		}
+		if ( storedProtocol === 'https:' && ! verification.overHttps ) {
 			track( {
 				outcome: 'verify_failed',
 				status: 403,
@@ -494,11 +497,18 @@ export async function handleRegistration(
  */
 async function findRegistration(
 	env: Env,
-	siteUrl: string
+	siteUrl: string,
+	knownUrlHash?: string
 ): Promise< { token: string; record: SiteRecord } | null > {
+	let isFirst = true;
 	for ( const candidate of siteUrlCandidates( siteUrl ) ) {
+		const candidateHash =
+			isFirst && knownUrlHash !== undefined
+				? knownUrlHash
+				: await sha256( candidate );
+		isFirst = false;
 		const token = await env.USAGE_KV.get(
-			`site_url:${ await sha256( candidate ) }`
+			`site_url:${ candidateHash }`
 		);
 		if ( ! token ) {
 			continue;

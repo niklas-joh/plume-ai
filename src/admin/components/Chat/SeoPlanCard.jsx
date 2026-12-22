@@ -1,9 +1,9 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import apiFetch from '@wordpress/api-fetch';
 import { Search, X, Loader2 } from 'lucide-react';
 import NextSteps from '../../../shared/NextSteps';
 import { CHAT_ACTIONS, stepsForAction } from './chatPostActions';
+import executePlan from './executePlan';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import { recordNextStepClick } from '../../../shared/telemetry';
 
@@ -45,12 +45,23 @@ const SKIPPED_REASONS = {
  * @param {string}   [props.plan.alt_text]         Proposed featured image alt text.
  * @param {boolean}  [props.plan.can_always_allow] Whether the signed-in user may change what the assistant does without asking. Shows the Always allow button.
  * @param {Function} props.onDismiss               Called when the user dismisses the card; the parent discards the plan on the server.
+ * @param {Function} [props.execute]               Applies the plan, `( plan, data )`; resolves with the server's answer.
+ * @param {string}   [props.surface]               Screen reported with a next-step click.
+ * @param {?string}  [props.blockedReason]         Why the plan cannot be applied yet. Turns the apply buttons off and is shown.
+ * @param {?string}  [props.note]                  Extra line shown under the post title.
  * @return {ReactElement}
  *
  * @example
  * <SeoPlanCard plan={ pending_plan } onDismiss={ () => clearPlan() } />
  */
-export default function SeoPlanCard( { plan, onDismiss } ) {
+export default function SeoPlanCard( {
+	plan,
+	onDismiss,
+	execute = executePlan,
+	surface = SURFACE_ADMIN_CHAT,
+	blockedReason = null,
+	note = null,
+} ) {
 	const [ values, setValues ] = useState( () =>
 		Object.fromEntries(
 			FIELDS.map( ( { key } ) => [ key, plan[ key ] ?? '' ] )
@@ -70,10 +81,9 @@ export default function SeoPlanCard( { plan, onDismiss } ) {
 		setIsExecuting( true );
 		setError( null );
 		try {
-			const response = await apiFetch( {
-				path: `/plume/v1/plans/${ plan.id }/execute`,
-				method: 'POST',
-				data: { ...values, always_allow: alwaysAllow || undefined },
+			const response = await execute( plan, {
+				...values,
+				always_allow: alwaysAllow || undefined,
 			} );
 			setResult( response );
 			// Only say so when the server confirms it changed the list.
@@ -128,7 +138,7 @@ export default function SeoPlanCard( { plan, onDismiss } ) {
 					steps={ done.steps }
 					onStepClick={ ( step ) =>
 						recordNextStepClick(
-							SURFACE_ADMIN_CHAT,
+							surface,
 							step.key,
 							CHAT_ACTIONS.SEO_APPLIED
 						)
@@ -161,6 +171,7 @@ export default function SeoPlanCard( { plan, onDismiss } ) {
 						{ plan.post_title }
 					</p>
 				) }
+				{ note && <p className="plume-plan-card__note">{ note }</p> }
 				{ FIELDS.map( ( { key, label, rows } ) => (
 					<label
 						key={ key }
@@ -185,12 +196,15 @@ export default function SeoPlanCard( { plan, onDismiss } ) {
 			</div>
 
 			{ error && <p className="plume-plan-card__error">{ error }</p> }
+			{ blockedReason && (
+				<p className="plume-plan-card__note">{ blockedReason }</p>
+			) }
 
 			<div className="plume-plan-card__actions">
 				<button
 					className="plume-btn plume-btn--primary plume-btn--sm"
 					onClick={ () => handleConfirm( false ) }
-					disabled={ isExecuting }
+					disabled={ isExecuting || !! blockedReason }
 					type="button"
 				>
 					{ isExecuting ? (
@@ -207,7 +221,7 @@ export default function SeoPlanCard( { plan, onDismiss } ) {
 					<button
 						className="plume-btn plume-btn--ghost plume-btn--sm"
 						onClick={ () => handleConfirm( true ) }
-						disabled={ isExecuting }
+						disabled={ isExecuting || !! blockedReason }
 						title={ __(
 							'Approve this and let the assistant write SEO details without asking from now on.',
 							'plume'

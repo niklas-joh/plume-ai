@@ -164,7 +164,7 @@ describe( 'mobile tap targets', () => {
 
 	it.each( [
 		[ 'src/shared/shared.css', '.plume-tab' ],
-		[ 'src/admin/admin.css', '.plume-btn' ],
+		[ 'src/styles/buttons.css', '.plume-btn' ],
 		[ 'src/images/images.css', '.plume-look-swatch' ],
 		[ 'src/admin/dashboard/home-categories.css', '.plume-home-action' ],
 	] )(

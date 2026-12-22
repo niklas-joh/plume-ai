@@ -6,9 +6,20 @@
  * history is parsed with them.
  */
 
+import { __ } from '@wordpress/i18n';
+
 export const REVISION_PREFIX = 'Please revise your proposed changes.';
 const INLINE_LABEL = 'Inline feedback:';
 const OVERALL_LABEL = 'Overall: ';
+
+/**
+ * The line that introduces the person's own draft, sent after the feedback.
+ *
+ * @return {string} Translated label.
+ */
+export function ownDraftLabel() {
+	return __( 'My current version of the post, with my own edits:', 'plume' );
+}
 
 /**
  * Build the revision-request message sent to the AI.

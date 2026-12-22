@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ChatPage;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -67,6 +68,8 @@ class EditorModule {
 				'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
 				'currentPostId' => isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : ( isset( $_GET['post'] ) ? \absint( $_GET['post'] ) : 0 ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post ID for editor sidebar; no form processing.
 				'isPaid'        => TierManager::is_paid(),
+				// Which statuses the plan review in the sidebar may offer.
+				'publishCaps'   => ChatPage::publish_caps(),
 				'siteTitle'     => \get_bloginfo( 'name' ),
 				// For the out-of-credits notice in the sidebar chat.
 				'websiteUrl'    => PLUME_WEBSITE_URL,

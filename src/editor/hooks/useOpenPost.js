@@ -109,7 +109,12 @@ function showNotice( id, message, actions ) {
 	} );
 }
 
-/** @return {{ label: string, onClick: Function }} */
+/**
+ * The notice button that reloads the editor.
+ *
+ * @param {string} [url] Where to go; this page again when absent.
+ * @return {{label: string, onClick: Function}} A notice action.
+ */
 const reloadAction = ( url ) => ( {
 	label: __( 'Reload', 'plume' ),
 	onClick: () => leaveFor( url ),

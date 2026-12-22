@@ -1,7 +1,7 @@
 import { memo, useState, useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
-import { Cpu, Copy, Check, RotateCcw } from 'lucide-react';
+import { Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
 import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
@@ -26,7 +26,6 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Object}  props.message              Message object from the conversation history.
  * @param {string}   props.message.role           Either 'user' or 'assistant'.
  * @param {string}   props.message.content        Message text (Markdown for AI, plain text for user).
- * @param {string}   [props.message.model_label]  Human model name displayed in the meta line for AI messages. The raw model id is never shown.
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
  * @param {boolean}  [props.message.isError]      When true, applies the error modifier class.
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
@@ -185,15 +184,11 @@ function MessageBubble( {
 					</button>
 				</div>
 			) }
-			{ isAI && message.model_label && (
+			{ isAI && message.credits > 0 && (
 				<div className="plume-bubble__meta">
-					<Cpu size={ 10 } strokeWidth={ 1.5 } />
-					<span>{ message.model_label }</span>
-					{ message.credits > 0 && (
-						<span>
-							{ message.credits } { __( 'credits', 'plume' ) }
-						</span>
-					) }
+					<span>
+						{ message.credits } { __( 'credits', 'plume' ) }
+					</span>
 				</div>
 			) }
 			{ canCopy && (

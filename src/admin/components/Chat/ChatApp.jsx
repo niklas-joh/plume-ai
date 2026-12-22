@@ -950,7 +950,7 @@ function Chat() {
 					retryDisabled={ busyElsewhere }
 					onPlanDismiss={ handlePlanDismiss }
 				/>
-				{ notices }
+				<div className="plume-chat__notices">{ notices }</div>
 				<Composer
 					{ ...composerProps }
 					isRunning={ isRunning }

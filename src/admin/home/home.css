@@ -354,6 +354,19 @@ body:has(.plume-chat-screen) {
 	color: var(--color-text-secondary);
 }
 
+/* The thread pads its children, so a notice with its own background sits
+   inside this wrapper to line up with the box. */
+.plume-chat__notices {
+	display: flex;
+	flex: none;
+	flex-flow: column;
+	gap: var(--space-2);
+}
+
+.plume-chat__notices .plume-composer-note {
+	padding-inline: 0;
+}
+
 /* ── History ── */
 
 .plume-history .plume-conv-item__body {

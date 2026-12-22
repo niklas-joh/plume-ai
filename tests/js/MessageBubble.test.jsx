@@ -321,7 +321,7 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.querySelector( '.plume-plan-card' ) ).not.toBeNull();
 	} );
 
-	it( 'shows the human model name under an AI reply', () => {
+	const renderReply = ( message ) =>
 		act( () => {
 			root.render(
 				<MessageBubble
@@ -329,33 +329,41 @@ describe( 'MessageBubble post plan', () => {
 						role: 'assistant',
 						content: 'Hello',
 						model: 'claude-haiku-4-5-20251001',
-						model_label: 'Claude Haiku 4.5',
+						...message,
 					} }
 				/>
 			);
 		} );
+
+	it( 'shows only the credits under an AI reply, not the model', () => {
+		renderReply( { model_label: 'Claude Haiku 4.5', credits: 15 } );
 
 		const meta = container.querySelector( '.plume-bubble__meta' );
-		expect( meta.textContent ).toContain( 'Claude Haiku 4.5' );
-		expect( container.textContent ).not.toContain( '20251001' );
-	} );
-
-	it( 'never falls back to the raw model id when no label is sent', () => {
-		act( () => {
-			root.render(
-				<MessageBubble
-					message={ {
-						role: 'assistant',
-						content: 'Hello',
-						model: 'claude-haiku-4-5-20251001',
-					} }
-				/>
-			);
-		} );
-
-		expect( container.querySelector( '.plume-bubble__meta' ) ).toBeNull();
+		expect( meta.textContent ).toBe( '15 credits' );
+		expect( container.textContent ).not.toContain( 'Claude Haiku' );
 		expect( container.textContent ).not.toContain( 'claude-haiku' );
 	} );
+
+	it( 'shows the credits when no model name is sent', () => {
+		renderReply( { credits: 2 } );
+
+		expect(
+			container.querySelector( '.plume-bubble__meta' ).textContent
+		).toBe( '2 credits' );
+	} );
+
+	it.each( [ undefined, 0 ] )(
+		'leaves no line under a reply that cost %s credits',
+		( credits ) => {
+			renderReply( { model_label: 'Claude Haiku 4.5', credits } );
+
+			expect(
+				container.querySelector( '.plume-bubble__meta' )
+			).toBeNull();
+			expect( container.textContent ).not.toContain( 'Claude Haiku' );
+			expect( container.textContent ).not.toContain( 'claude-haiku' );
+		}
+	);
 } );
 
 describe( 'MessageBubble next steps', () => {

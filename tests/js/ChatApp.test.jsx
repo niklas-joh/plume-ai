@@ -459,6 +459,33 @@ describe( 'ChatApp', () => {
 		} );
 	} );
 
+	it( 'keeps the credits notice of an opened chat in line with the box', async () => {
+		visit( '&chat=5' );
+		window.plumeData.credits = { left: 0, limit: 100 };
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				path === '/plume/v1/conversations/5/messages'
+					? [ { role: 'user', content: 'Write about herbs' } ]
+					: []
+			)
+		);
+
+		try {
+			await act( async () => {
+				root.render( <ChatApp /> );
+			} );
+
+			expect(
+				container.querySelector(
+					'.plume-chat__notices .plume-out-of-credits-banner'
+				)
+			).not.toBeNull();
+		} finally {
+			delete window.plumeData.credits;
+		}
+	} );
+
 	it( 'keeps next steps on a reply after a reload', async () => {
 		visit( '&chat=5' );
 		const apiFetch = require( '@wordpress/api-fetch' );
@@ -496,6 +523,9 @@ describe( 'ChatApp', () => {
 		expect( group ).not.toBeNull();
 		expect( group.textContent ).toContain( 'Post created.' );
 		expect( group.textContent ).toContain( 'Open in editor' );
+		expect( group.querySelector( 'a' ).className ).toBe(
+			'plume-next-step-chip'
+		);
 	} );
 
 	it( 'shows a pending "New post" plan again after a reload', async () => {
@@ -758,8 +788,10 @@ describe( 'ChatApp — low-credits hint', () => {
 	function expectHintBeforeComposer() {
 		const hint = container.querySelector( '.plume-low-credits' );
 		expect( hint ).not.toBeNull();
+		// In a chat the notices share a wrapper that lines them up with the box.
+		const block = hint.closest( '.plume-chat__notices' ) ?? hint;
 		expect(
-			hint.nextElementSibling.classList.contains( 'plume-composer' )
+			block.nextElementSibling.classList.contains( 'plume-composer' )
 		).toBe( true );
 	}
 

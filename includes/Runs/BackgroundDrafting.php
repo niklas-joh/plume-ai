@@ -13,10 +13,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostDrafting;
 use Plume\Content\PostIdeas;
 use Plume\Content\ProviderFailure;
 use Plume\Content\SiteCalendar;
-use Plume\Modules\Generator\GeneratorModule;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
@@ -76,13 +76,6 @@ final class BackgroundDrafting {
 	 * @var string[]
 	 */
 	private const USE_SYNC_CODES = [ 'background_batch_unavailable', 'background_unbilled_limit' ];
-
-	/**
-	 * Sampling temperature for a post, the same as the Generator uses.
-	 *
-	 * @since 2.5.0
-	 */
-	private const TEMPERATURE = 0.7;
 
 	/**
 	 * Most days one call to ideas() looks at.
@@ -415,24 +408,7 @@ final class BackgroundDrafting {
 		$voice = SiteVoice::get();
 		$tone  = '' !== ( $voice['tone'] ?? '' ) ? $voice['tone'] : 'professional';
 
-		return new CompletionRequest(
-			messages:    [
-				[
-					'role'    => 'user',
-					'content' => GeneratorModule::build_prompt( $title, $angle, $tone, 'medium' ),
-				],
-			],
-			system:      ( new VoiceInjector() )->build_system_prompt( 'Post generation', $user_id ),
-			model:       $provider->get_default_model(),
-			temperature: self::TEMPERATURE,
-			max_tokens:  GeneratorModule::MAX_OUTPUT_TOKENS,
-			timeout:     GeneratorModule::REQUEST_TIMEOUT,
-			metadata:    [
-				'feature'    => 'generator',
-				'post_title' => $title,
-				'surface'    => '',
-			]
-		);
+		return PostDrafting::request( PostDrafting::build_prompt( $title, $angle, $tone, 'medium' ), $user_id, $provider, $title, '' );
 	}
 
 	/**

@@ -54,6 +54,7 @@ final class TurnResult {
 	 * @param int                              $cache_read_tokens Prompt-cache tokens read across the turn.
 	 * @param int                              $cache_write_tokens Prompt-cache tokens written across the turn.
 	 * @param array<int, array<string, mixed>> $steps             Tool calls of the turn, in order, as ChatSteps::entry() builds them; since NEXT_VERSION.
+	 * @param bool                             $usage_logged      The call's credits are already in the usage counter, so they are not added again; since NEXT_VERSION.
 	 */
 	public function __construct(
 		public readonly CompletionResponse $final_response,
@@ -67,5 +68,6 @@ final class TurnResult {
 		public readonly int $cache_read_tokens = 0,
 		public readonly int $cache_write_tokens = 0,
 		public readonly array $steps = [],
+		public readonly bool $usage_logged = false,
 	) {}
 }

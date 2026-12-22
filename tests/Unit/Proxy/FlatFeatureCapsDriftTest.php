@@ -55,7 +55,7 @@ class FlatFeatureCapsDriftTest extends TestCase {
 		return [
 			'seo'       => [ 'seo', 'includes/Modules/Seo/SeoModule.php' ],
 			'images'    => [ 'images', 'includes/Modules/Images/ImagesModule.php' ],
-			'generator' => [ 'generator', 'includes/Modules/Generator/GeneratorModule.php' ],
+			'generator' => [ 'generator', 'includes/Content/PostDrafting.php' ],
 		];
 	}
 
@@ -78,5 +78,23 @@ class FlatFeatureCapsDriftTest extends TestCase {
 			}
 			$this->assertLessThanOrEqual( self::worker_limit( $feature ), (int) $value );
 		}
+	}
+
+	/**
+	 * The starter cuts a long brief to fit the Worker's limit, so the two must agree.
+	 */
+	public function test_the_starter_prompt_limit_is_the_workers(): void {
+		preg_match( '/generator:\s*\{[^}]*userBytes:\s*([0-9_]+)/', self::source( 'plume-proxy/src/flatFeatures.ts' ), $found );
+
+		$this->assertSame( (int) str_replace( '_', '', $found[1] ?? '' ), \Plume\Content\PostDrafting::MAX_PROMPT_BYTES );
+	}
+
+	/**
+	 * The price shown before sending is the fee the Worker takes.
+	 */
+	public function test_the_price_shown_is_the_workers_fee(): void {
+		preg_match( '/GENERATOR_CREDITS\s*=\s*(\d+)/', self::source( 'plume-proxy/src/credits.ts' ), $found );
+
+		$this->assertSame( (int) ( $found[1] ?? 0 ), \Plume\Tiers\UsageTracker::POST_DRAFT_CREDITS );
 	}
 }

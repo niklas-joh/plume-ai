@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Content\PostDrafting;
 use Plume\Content\ProviderFailure;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
@@ -38,32 +39,6 @@ use Plume\Tools\ScheduleDate;
 class GeneratorModule {
 
 	use BuildsRestErrorResponse;
-
-	/**
-	 * Output-token ceiling for one generated post.
-	 *
-	 * Sized for the longest option (1200–1800 words, with Markdown and non-English
-	 * text needing more tokens per word). The previous 2000 cut long drafts off
-	 * mid-sentence. This is a ceiling, not a cost: billing is on tokens actually
-	 * produced, and the managed service caps every plan above this value.
-	 *
-	 * @since 2.2.0
-	 * @var int
-	 */
-	public const MAX_OUTPUT_TOKENS = 4096;
-
-	/**
-	 * HTTP timeout in seconds for one generation request.
-	 *
-	 * A full 4096-token draft takes about 55 s at ~78 tokens/s and 80–100 s on slower
-	 * 40–50 tokens/s models, so the 60 s default cut long drafts off. 120 s leaves
-	 * headroom. Hosts and CDNs that close connections at 60–100 s are unaffected by this
-	 * value; streaming (#1044) is the full fix for those.
-	 *
-	 * @since 2.2.0
-	 * @var int
-	 */
-	public const REQUEST_TIMEOUT = 120;
 
 	/**
 	 * Seconds of grace time kept for content generation before re-validating the schedule.
@@ -345,31 +320,13 @@ class GeneratorModule {
 			}
 		}
 
-		$prompt = self::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length );
+		$prompt = PostDrafting::build_prompt( (string) $title, (string) $keywords, (string) $tone, (string) $length );
 
 		$factory  = new ProviderFactory( new ProviderSettings() );
 		$provider = $factory->make_default();
-		$voice    = new \Plume\Voice\VoiceInjector();
 
-		$req = new CompletionRequest(
-			messages:    [
-				[
-					'role'    => 'user',
-					'content' => $prompt,
-				],
-			],
-			system:      $voice->build_system_prompt( 'Post generation', \get_current_user_id() ),
-			model:       $provider->get_default_model(),
-			temperature: 0.7,
-			max_tokens:  self::MAX_OUTPUT_TOKENS,
-			timeout:     self::REQUEST_TIMEOUT,
-			metadata:    [
-				'feature'    => 'generator',
-				'post_title' => $title,
-				// Already allow-listed by the REST arg's sanitize_callback.
-				'surface'    => is_string( $surface ) ? $surface : '',
-			]
-		);
+		// Already allow-listed by the REST arg's sanitize_callback.
+		$req = PostDrafting::request( $prompt, \get_current_user_id(), $provider, (string) $title, is_string( $surface ) ? $surface : '' );
 
 		return [
 			'title'    => (string) $title,
@@ -377,35 +334,6 @@ class GeneratorModule {
 			'provider' => $provider,
 			'request'  => $req,
 		];
-	}
-
-	/**
-	 * The instruction that asks the provider to write a post.
-	 *
-	 * Public so a background skill writes its post with the same words the Generator uses.
-	 *
-	 * @since 2.5.0
-	 * @param string $title    Post title.
-	 * @param string $keywords Keywords to include, or ''.
-	 * @param string $tone     Tone of voice.
-	 * @param string $length   short, medium or long. Anything else is medium.
-	 * @return string
-	 */
-	public static function build_prompt( string $title, string $keywords, string $tone, string $length ): string {
-		$length_map = [
-			'short'  => '300–500',
-			'medium' => '600–900',
-			'long'   => '1200–1800',
-		];
-		$word_count = $length_map[ $length ] ?? '600–900';
-
-		return "Write a complete blog post with the following specifications:\n\n"
-			. "Title: {$title}\n"
-			. ( '' !== $keywords ? "Keywords to include: {$keywords}\n" : '' )
-			. "Tone: {$tone}\n"
-			. "Length: approximately {$word_count} words\n\n"
-			. 'Write the post in Markdown. Use ## for main section headings and ### for sub-headings. '
-			. 'Return only the post body — no title, no preamble, no code fence around the post.';
 	}
 
 	/**

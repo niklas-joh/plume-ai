@@ -419,4 +419,20 @@ class ChatPageTest extends TestCase {
 		$data                        = $this->data_for( $options );
 		$this->assertSame( '', $data['chatModel'] );
 	}
+
+	/**
+	 * The starter rows need to know whether a draft is allowed, and the price line what it costs.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_what_the_write_a_post_starter_needs(): void {
+		$data = $this->data_for();
+
+		// No post type is allowed in this set-up, so no draft is offered.
+		$this->assertFalse( $data['canDraftPosts'] );
+		$this->assertSame( \Plume\Tiers\UsageTracker::POST_DRAFT_CREDITS, $data['draftCredits'] );
+
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', fn() => true );
+		$this->assertTrue( $this->data_for()['canDraftPosts'] );
+	}
 }

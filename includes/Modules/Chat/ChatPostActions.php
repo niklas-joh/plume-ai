@@ -188,7 +188,7 @@ final class ChatPostActions {
 			$title = self::title( $post_id );
 			if (
 				'' === $title
-				|| false !== strpbrk( $title, '[]`*<@' )
+				|| false !== strpbrk( $title, '[]`*<@_' )
 				|| false !== stripos( $title, 'http://' )
 				|| false !== stripos( $title, 'https://' )
 				|| false !== stripos( $title, 'www.' )

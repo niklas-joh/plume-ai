@@ -230,6 +230,7 @@ class ChatPostActionsTest extends TestCase {
 			'closing square' => [ 'a] b' ],
 			'code'           => [ 'Use `this`' ],
 			'emphasis'       => [ '**Sale**' ],
+			'underscore'     => [ '_Important_' ],
 			'encoded tag'    => [ '&lt;img src=x' ],
 			'email'          => [ 'Write to a@example.test' ],
 			'http'           => [ 'See http://example.test' ],

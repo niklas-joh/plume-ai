@@ -1656,8 +1656,8 @@ async function settleCharge(
 	// figure the Worker enforces (#1107). Labelled with the month that was
 	// read: at a UTC month boundary the charge may go to the new month,
 	// and the plugin then ignores this stale-month figure. Left out when the
-	// write failed: the plugin keeps rising values only, so an unsaved total
-	// would stick for the rest of the month.
+	// write failed: the plugin shows the latest report, and this total holds a
+	// charge that was never saved.
 	// Left out of a background reply: the plugin stores these as the site-wide
 	// interactive figure, and a pool figure there would corrupt the meters.
 	if ( usageSaved && ! prep.background ) {

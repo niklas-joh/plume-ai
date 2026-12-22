@@ -25,11 +25,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The chat home is the one exception: its badge shows credits left of the
  * monthly allowance (see ChatPage), without the plan.
  *
- * The percentage comes from UsageTracker::get_usage(): the higher of the user's
- * own counter and the site-wide figure the Worker last reported (#1107), since
- * the Worker enforces the limit per site. The site figure is only as fresh as
- * the site's last managed call; the limit itself is always enforced by the
- * Worker's 429.
+ * The percentage comes from UsageTracker::get_usage(): the site-wide figure the
+ * Worker last reported (#1107), since the Worker enforces the limit per site, or
+ * the user's own counter until it has reported this month. The site figure is
+ * only as fresh as the site's last managed call; the limit itself is always
+ * enforced by the Worker's 429.
  *
  * @since 2.3.0
  */

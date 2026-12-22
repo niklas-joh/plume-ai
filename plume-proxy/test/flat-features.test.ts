@@ -566,11 +566,87 @@ describe( 'replies with no text', () => {
 		expect( ( await send( env, post( { feature: 'images' } ) ) ).status ).toBe( 200 );
 	} );
 
+	it( 'lets no more calls run at once than the limit has room for', async () => {
+		quiet();
+		const env = await makeSite();
+		const mock = stubClaude( '' );
+		const room = UNCHARGED_LIMIT / GENERATOR_CREDITS;
+
+		const replies = await Promise.all(
+			Array.from( { length: room * 3 }, () => send( env, post( {} ) ) )
+		);
+
+		expect( mock ).toHaveBeenCalledTimes( room );
+		const refused = replies.filter( ( reply ) => reply.status === 403 );
+		expect( refused ).toHaveLength( room * 2 );
+		for ( const { json } of refused ) {
+			expect( json.code ).toBe( 'requests_busy' );
+			expect( json.error ).toContain( 'Nothing was charged' );
+		}
+		expect( await uncharged( env ) ).toBe( UNCHARGED_LIMIT );
+		expect( ( await readUsage( env, TOKEN ) ).total ).toBe( 0 );
+	} );
+
+	/** A site with room under the limit for exactly one more generator call. */
+	async function nearlyPaused( tier: SiteRecord[ 'tier' ] = 'free' ) {
+		const env = await makeSite( tier );
+		await counterFor( env, TOKEN ).unchargedSettle(
+			'',
+			MONTH,
+			UNCHARGED_LIMIT - GENERATOR_CREDITS
+		);
+		return env;
+	}
+
+	it( 'gives the room back after a reply with text', async () => {
+		const env = await nearlyPaused();
+		stubClaude( 'Text.' );
+		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
+		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
+	} );
+
+	it( 'gives the room back after a failed call, streamed or not', async () => {
+		quiet();
+		vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const env = await nearlyPaused();
+		const mock = vi
+			.fn()
+			.mockImplementation( async () => new Response( '{}', { status: 500 } ) );
+		vi.stubGlobal( 'fetch', mock );
+
+		for ( const stream of [ false, true, false ] ) {
+			const { ctx, flushWaitUntil } = makeCtx();
+			const response = await worker.fetch( post( { stream } ), env, ctx );
+			expect( response.status ).not.toBe( 403 );
+			await response.text();
+			await flushWaitUntil();
+		}
+		stubClaude( 'Text.' );
+		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
+	} );
+
+	it( 'gives the room back when the background gate refuses', async () => {
+		const env = await nearlyPaused( 'pro_managed' );
+		await counterFor( env, TOKEN ).backgroundCharge(
+			MONTH,
+			'run-0',
+			'none',
+			1_000_000_000
+		);
+		stubClaude( 'Text.' );
+		const { status } = await send(
+			env,
+			post( { run_id: 'run-1' }, '/v1/chat/background' )
+		);
+		expect( status ).toBe( 429 );
+		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
+	} );
+
 	it( 'starts again in a new month', async () => {
 		vi.useFakeTimers( { toFake: [ 'Date' ] } );
 		vi.setSystemTime( new Date( '2026-12-31T12:00:00Z' ) );
 		const env = await makeSite();
-		await counterFor( env, TOKEN ).unchargedAdd( '2026-12', UNCHARGED_LIMIT );
+		await counterFor( env, TOKEN ).unchargedSettle( '', '2026-12', UNCHARGED_LIMIT );
 		stubClaude( 'Text.' );
 		expect( ( await send( env, post( {} ) ) ).status ).toBe( 403 );
 
@@ -598,7 +674,7 @@ describe( 'replies with no text', () => {
 
 	it( 'refuses the background lane with its own code and leaves nothing in flight', async () => {
 		const env = await makeSite( 'pro_managed' );
-		await counterFor( env, TOKEN ).unchargedAdd( MONTH, UNCHARGED_LIMIT );
+		await counterFor( env, TOKEN ).unchargedSettle( '', MONTH, UNCHARGED_LIMIT );
 		const mock = stubClaude();
 		const lane = () =>
 			send( env, post( { run_id: 'run-1' }, '/v1/chat/background' ) );
@@ -638,7 +714,7 @@ describe( 'replies with no text', () => {
 		expect( ( await send( env, post( {} ) ) ).status ).toBe( 200 );
 		stubClaude( '' );
 		expect( ( await send( env, post( {} ) ) ).status ).toBe( 502 );
-		expect( error ).toHaveBeenCalledWith( 'uncharged: read failed', {
+		expect( error ).toHaveBeenCalledWith( 'uncharged: hold failed', {
 			name: 'Error',
 		} );
 		expect( error ).toHaveBeenCalledWith( 'uncharged: write failed', {

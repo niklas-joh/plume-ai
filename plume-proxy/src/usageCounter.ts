@@ -36,6 +36,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { chargedCredits, type BackgroundLimits } from './credits';
+import { UNCHARGED_HOLD_MS } from './flatFeatures';
 import type { BackgroundCode } from './background';
 import type { Env } from './types';
 import {
@@ -154,6 +155,17 @@ export type PollClaim =
 	| { found: false }
 	| { found: true; claim: boolean; retryAfter: number; row: BackgroundJobRow };
 
+/**
+ * Answer of `unchargedHold()`: a pass carries the token that settles the call,
+ * a refusal says whether the month's count alone has reached the limit or only
+ * the calls still running take it there.
+ *
+ * @since NEXT_VERSION
+ */
+export type UnchargedHold =
+	| { ok: true; token: string }
+	| { ok: false; reached: boolean };
+
 interface UsageRow extends Record< string, SqlStorageValue > {
 	total: number;
 	breakdown: string | null;
@@ -217,6 +229,13 @@ export class UsageCounter extends DurableObject< Env > {
 			`CREATE TABLE IF NOT EXISTS uncharged (
 				month TEXT PRIMARY KEY,
 				units REAL NOT NULL
+			)`
+		);
+		ctx.storage.sql.exec(
+			`CREATE TABLE IF NOT EXISTS uncharged_holds (
+				token TEXT PRIMARY KEY,
+				units REAL NOT NULL,
+				at INTEGER NOT NULL
 			)`
 		);
 		ctx.storage.sql.exec(
@@ -290,6 +309,10 @@ export class UsageCounter extends DurableObject< Env > {
 	 * @return {Promise<number>} Fees not charged.
 	 */
 	async unchargedRead( month: string ): Promise< number > {
+		return this.uncharged( month );
+	}
+
+	private uncharged( month: string ): number {
 		return (
 			this.ctx.storage.sql
 				.exec< { units: number } >(
@@ -301,14 +324,71 @@ export class UsageCounter extends DurableObject< Env > {
 	}
 
 	/**
-	 * Count the fee of one reply that had no text and was not charged.
+	 * Set a call's fee aside before it starts, so that calls running at the same
+	 * time cannot all pass the limit together. Refused when the month's count
+	 * plus the fees already set aside have reached it. A hold nobody settles
+	 * lapses after `UNCHARGED_HOLD_MS`.
 	 *
 	 * @since NEXT_VERSION
 	 * @param {string} month Month key in `YYYY-MM` form.
-	 * @param {number} units Credits the reply would have cost.
+	 * @param {number} units Credits the call would cost.
+	 * @param {number} limit Credits' worth of empty replies allowed in a month.
+	 * @return {Promise<UnchargedHold>} The token, or why it was refused.
+	 */
+	async unchargedHold(
+		month: string,
+		units: number,
+		limit: number
+	): Promise< UnchargedHold > {
+		// Synchronous from here to the end: nothing else can run in between.
+		const counted = this.uncharged( month );
+		const sql = this.ctx.storage.sql;
+		sql.exec(
+			'DELETE FROM uncharged_holds WHERE at < ?',
+			Date.now() - UNCHARGED_HOLD_MS
+		);
+		const held =
+			sql
+				.exec< { units: number } >(
+					'SELECT COALESCE( SUM( units ), 0 ) AS units FROM uncharged_holds'
+				)
+				.toArray()[ 0 ]?.units ?? 0;
+		if ( counted + held >= limit ) {
+			return { ok: false, reached: counted >= limit };
+		}
+		const token = crypto.randomUUID();
+		sql.exec(
+			'INSERT INTO uncharged_holds (token, units, at) VALUES (?, ?, ?)',
+			token,
+			units,
+			Date.now()
+		);
+		return { ok: true, token };
+	}
+
+	/**
+	 * End a call's hold and, when its reply had no text, count the fee that was
+	 * not charged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} token Token from `unchargedHold()`, or '' if it had none.
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @param {number} units Credits to count: 0 for a call that was billed or
+	 *                       never answered.
 	 * @return {Promise<void>}
 	 */
-	async unchargedAdd( month: string, units: number ): Promise< void > {
+	async unchargedSettle(
+		token: string,
+		month: string,
+		units: number
+	): Promise< void > {
+		this.ctx.storage.sql.exec(
+			'DELETE FROM uncharged_holds WHERE token = ?',
+			token
+		);
+		if ( units <= 0 ) {
+			return;
+		}
 		this.ctx.storage.sql.exec(
 			`INSERT INTO uncharged (month, units) VALUES (?, ?)
 			ON CONFLICT(month) DO UPDATE SET units = units + excluded.units`,

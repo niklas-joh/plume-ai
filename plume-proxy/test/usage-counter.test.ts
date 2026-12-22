@@ -6,6 +6,7 @@ import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
 import { getBackgroundLimits } from '../src/credits';
+import { UNCHARGED_HOLD_MS } from '../src/flatFeatures';
 
 const TOKEN =
 	'cccc0000000000000000000000000000000000000000000000000000000000c1';
@@ -297,5 +298,40 @@ describe( 'UsageCounter background lane', () => {
 		await stub.backgroundCharge( MONTH, 'a', 'none', 1 );
 		expect( ( await stub.backgroundRead( '2000-01', 'a' ) ).pool ).toBe( 0 );
 		expect( ( await stub.backgroundRead( oldest ?? MONTH, 'a' ) ).pool ).toBe( 1 );
+	} );
+} );
+
+describe( 'UsageCounter replies with no text', () => {
+	it( 'counts fees set aside towards the limit until they are settled or lapse', async () => {
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
+		const { stub } = setup();
+		const first = await stub.unchargedHold( MONTH, 10, 10 );
+		expect( first.ok ).toBe( true );
+		expect( await stub.unchargedHold( MONTH, 1, 10 ) ).toEqual( {
+			ok: false,
+			reached: false,
+		} );
+
+		vi.advanceTimersByTime( UNCHARGED_HOLD_MS + 1 );
+		expect( ( await stub.unchargedHold( MONTH, 10, 10 ) ).ok ).toBe( true );
+
+		await stub.unchargedSettle( '', MONTH, 10 );
+		expect( await stub.unchargedHold( MONTH, 1, 10 ) ).toEqual( {
+			ok: false,
+			reached: true,
+		} );
+		vi.useRealTimers();
+	} );
+
+	it( 'prunes months older than the last three when it counts', async () => {
+		const { stub } = setup();
+		const [ , , oldest ] = recentMonthKeys( new Date() );
+		await stub.unchargedSettle( '', '2000-01', 1 );
+		await stub.unchargedSettle( '', oldest ?? MONTH, 1 );
+		await stub.unchargedSettle( '', MONTH, 1 );
+		expect( await stub.unchargedRead( '2000-01' ) ).toBe( 0 );
+		expect( await stub.unchargedRead( oldest ?? MONTH ) ).toBe(
+			oldest ? 1 : 2
+		);
 	} );
 } );

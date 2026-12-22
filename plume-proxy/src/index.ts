@@ -70,6 +70,8 @@ import {
 import {
 	FLAT_LIMITS,
 	limitFlatRequest,
+	UNCHARGED_BUSY_CODE,
+	UNCHARGED_BUSY_TEXT,
 	UNCHARGED_LIMIT,
 	UNCHARGED_LIMIT_CODE,
 	UNCHARGED_LIMIT_TEXT,
@@ -105,6 +107,7 @@ import {
 import { counterFor } from './usageStore';
 
 // The Durable Object class must be exported from the entry module (#1121).
+import type { UnchargedHold } from './usageCounter';
 export { UsageCounter } from './usageCounter';
 export { RegistrationQuota } from './registrationQuota';
 export { LicenceReconcileQueue } from './freemius/reconcileQueue';
@@ -1049,6 +1052,8 @@ interface BackgroundMark {
 interface PreparedChat {
 	/** Set only for a background call that passed the gate. */
 	background?: BackgroundMark;
+	/** Token of the fee set aside for a seo or generator call (`unchargedHold()`). */
+	hold?: string;
 	body: ProxyRequest;
 	feature: ProxyRequest[ 'feature' ];
 	siteToken: string;
@@ -1182,6 +1187,7 @@ async function handleChatProxyInner(
 	} catch ( error ) {
 		if ( marked ) {
 			await releaseBackground( env, marked );
+			await releaseHold( env, marked.siteToken, marked.hold );
 		}
 		return {
 			response: chatErrorResponse( error, metric ),
@@ -1366,25 +1372,40 @@ async function prepareChat(
 
 	// Before the background gate, so a refusal leaves nothing marked in flight.
 	// Batch jobs have their own limit (BATCH_UNCHARGED_LIMIT).
-	if (
-		! job &&
-		countsWhenEmpty( feature ) &&
-		( await unchargedLimitReached( env, siteToken ) )
-	) {
-		if ( background ) {
-			return backgroundRefusal( metric, {
-				status: 429,
-				code: 'background_unbilled_limit',
-				error: 'Background allowance limit reached',
-			} );
-		}
-		// 403 on purpose: every plugin release words a 429 as the monthly credit
-		// limit, and treats a 401 as a lost registration.
-		metric.errorCode = UNCHARGED_LIMIT_CODE;
-		return jsonResponse(
-			{ error: UNCHARGED_LIMIT_TEXT, code: UNCHARGED_LIMIT_CODE },
-			403
+	let hold: string | undefined;
+	if ( ! job && countsWhenEmpty( feature ) ) {
+		const held = await holdUncharged(
+			env,
+			siteToken,
+			FLAT_FEATURE_CREDITS[ feature ]
 		);
+		if ( held && ! held.ok ) {
+			if ( background ) {
+				return backgroundRefusal( metric, {
+					status: 429,
+					code: held.reached
+						? 'background_unbilled_limit'
+						: 'background_busy',
+					error: 'Background allowance limit reached',
+				} );
+			}
+			// 403 on purpose: every plugin release words a 429 as the monthly
+			// credit limit, and treats a 401 as a lost registration.
+			const code = held.reached
+				? UNCHARGED_LIMIT_CODE
+				: UNCHARGED_BUSY_CODE;
+			metric.errorCode = code;
+			return jsonResponse(
+				{
+					error: held.reached
+						? UNCHARGED_LIMIT_TEXT
+						: UNCHARGED_BUSY_TEXT,
+					code,
+				},
+				403
+			);
+		}
+		hold = held?.token;
 	}
 
 	// The gate is last: nothing after it can fail, and nothing before it marks
@@ -1432,6 +1453,7 @@ async function prepareChat(
 		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
 		metric.creditLimit = limits.monthlyCredits;
 		if ( ! gate.ok ) {
+			await releaseHold( env, siteToken, hold );
 			return backgroundRefusal( metric, {
 				status: 429,
 				code: gate.code,
@@ -1449,6 +1471,7 @@ async function prepareChat(
 
 	return {
 		background: mark,
+		hold,
 		body,
 		feature,
 		siteToken,
@@ -1552,30 +1575,67 @@ function countsWhenEmpty(
 }
 
 /**
- * Whether the site has had `UNCHARGED_LIMIT` credits' worth of empty replies
- * this month. A counter that cannot be read lets the call through: the limit
+ * Set a seo or generator call's fee aside against `UNCHARGED_LIMIT` before it
+ * starts. A counter that cannot be reached lets the call through: the limit
  * must not take the features down with it. Logs the error name only.
  *
  * @since NEXT_VERSION
  * @param {Env}    env       Worker environment.
  * @param {string} siteToken Authenticated site token.
- * @return {Promise<boolean>} True when the call must be refused.
+ * @param {number} units     Credits the call would cost.
+ * @return {Promise<UnchargedHold|null>} The counter's answer, or null if it failed.
  */
-async function unchargedLimitReached(
+async function holdUncharged(
 	env: Env,
-	siteToken: string
-): Promise< boolean > {
+	siteToken: string,
+	units: number
+): Promise< UnchargedHold | null > {
 	try {
-		const units = await counterFor( env, siteToken ).unchargedRead(
-			getCurrentMonth()
+		return await counterFor( env, siteToken ).unchargedHold(
+			getCurrentMonth(),
+			units,
+			UNCHARGED_LIMIT
 		);
-		return units >= UNCHARGED_LIMIT;
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
-		console.error( 'uncharged: read failed', {
+		console.error( 'uncharged: hold failed', {
 			name: ( error as { name?: unknown } )?.name,
 		} );
-		return false;
+		return null;
+	}
+}
+
+/**
+ * Settle a call's hold: drop it, and count `units` if the reply had no text.
+ * Never throws. A hold that cannot be dropped lapses by itself.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}              env       Worker environment.
+ * @param {string}           siteToken Authenticated site token.
+ * @param {string|undefined} hold      Token from the hold, if one was taken.
+ * @param {number}           [units]   Fee to count as not charged.
+ * @return {Promise<void>}
+ */
+async function releaseHold(
+	env: Env,
+	siteToken: string,
+	hold: string | undefined,
+	units = 0
+): Promise< void > {
+	if ( ! hold && units === 0 ) {
+		return;
+	}
+	try {
+		await counterFor( env, siteToken ).unchargedSettle(
+			hold ?? '',
+			getCurrentMonth(),
+			units
+		);
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'uncharged: write failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
 	}
 }
 
@@ -1634,19 +1694,13 @@ async function markEmptyAnswer(
 		output_tokens: normalized.usage.output_tokens,
 		input_tokens: normalized.usage.input_tokens,
 	} );
-	if ( ! countsWhenEmpty( prep.feature ) ) {
-		return;
-	}
-	try {
-		await counterFor( env, prep.siteToken ).unchargedAdd(
-			getCurrentMonth(),
+	if ( countsWhenEmpty( prep.feature ) ) {
+		await releaseHold(
+			env,
+			prep.siteToken,
+			prep.hold,
 			FLAT_FEATURE_CREDITS[ prep.feature ]
 		);
-	} catch ( error ) {
-		// eslint-disable-next-line no-console
-		console.error( 'uncharged: write failed', {
-			name: ( error as { name?: unknown } )?.name,
-		} );
 	}
 }
 
@@ -1733,6 +1787,9 @@ async function settleCharge(
 			name: ( error as { name?: unknown } )?.name,
 		} );
 	}
+
+	// The reply had text, or was stopped and billed, so nothing is counted.
+	await releaseHold( env, siteToken, prep.hold );
 
 	metric.creditsCharged = creditsCharged;
 	metric.creditsUsedAfter = Math.ceil( totalAfter );
@@ -1973,6 +2030,7 @@ function buildSseResponse(
 					code: metric.errorCode,
 					name: ( o.error as { name?: unknown } )?.name,
 				} );
+				await releaseHold( env, prep.siteToken, prep.hold );
 				recordOnce( o.code === 'upstream_stream' ? 503 : 500 );
 				return { kind: 'error' };
 			}

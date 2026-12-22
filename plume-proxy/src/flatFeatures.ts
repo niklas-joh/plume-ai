@@ -47,6 +47,27 @@ export const FLAT_LIMITS: Record<
 export const UNCHARGED_LIMIT = 100;
 
 /**
+ * How long a running call's fee counts towards `UNCHARGED_LIMIT` if the Worker
+ * never says how it ended (an invocation the platform stopped, say). Longer
+ * than any call takes, so a lost one cannot pause a site for the month.
+ *
+ * @since NEXT_VERSION
+ */
+export const UNCHARGED_HOLD_MS = 10 * 60 * 1000;
+
+/**
+ * What the person is told when the calls already running could take the site
+ * to `UNCHARGED_LIMIT`, so this one has to wait for them.
+ *
+ * @since NEXT_VERSION
+ */
+export const UNCHARGED_BUSY_TEXT =
+	'Several SEO or Generator requests are already running for this site. Please try again in a moment. Nothing was charged.';
+
+/** Error code of the refusal above. @since NEXT_VERSION */
+export const UNCHARGED_BUSY_CODE = 'requests_busy';
+
+/**
  * What the person is told once `UNCHARGED_LIMIT` is reached. Plugin versions
  * show the Worker's text for this code, so it is written to be read.
  *

@@ -157,6 +157,12 @@ the background lane. Nothing is sent to the provider or charged. Images and chat
 carry on. If the count cannot be read, the request goes ahead. Batch jobs have
 their own limit (below).
 
+Each call sets its fee aside before it starts and gives it back when it ends, so
+requests sent at the same time cannot all pass the limit together. While those
+already running fill what is left, a further one is refused with
+`403 requests_busy` (`429 background_busy` on the background lane) and can be
+tried again. A fee nobody gives back lapses after ten minutes.
+
 ## KV hotfix procedure (model weights)
 
 Model token weights can be overridden via KV without a code deployment.

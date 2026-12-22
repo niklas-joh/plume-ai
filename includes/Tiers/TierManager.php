@@ -72,7 +72,7 @@ class TierManager {
 		if ( ! in_array( $site_tier, TierConfig::get_valid_tiers(), true ) ) {
 			return 'free';
 		}
-		if ( in_array( $site_tier, [ 'pro_managed', 'pro_byok' ], true ) && ! self::is_site_tier_verified( $site_tier ) ) {
+		if ( in_array( $site_tier, TierConfig::PAID_TIERS, true ) && ! self::is_site_tier_verified( $site_tier ) ) {
 			return 'free';
 		}
 		return $site_tier;
@@ -127,7 +127,7 @@ class TierManager {
 		if ( '' === $secret ) {
 			return true;
 		}
-		if ( ! in_array( $tier, [ 'pro_managed', 'pro_byok' ], true ) ) {
+		if ( ! in_array( $tier, TierConfig::PAID_TIERS, true ) ) {
 			// Free carries no signature; remove any left over from a paid plan.
 			delete_option( self::SITE_OPTION_SIG );
 			return true;
@@ -193,7 +193,7 @@ class TierManager {
 			return false; // Not registered — no action needed.
 		}
 		$site_tier = (string) get_option( self::SITE_OPTION, 'free' );
-		if ( ! in_array( $site_tier, [ 'pro_managed', 'pro_byok' ], true ) ) {
+		if ( ! in_array( $site_tier, TierConfig::PAID_TIERS, true ) ) {
 			return false; // Free tier — nothing to verify.
 		}
 		$stored_sig = (string) get_option( self::SITE_OPTION_SIG, '' );

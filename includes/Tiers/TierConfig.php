@@ -35,6 +35,16 @@ class TierConfig {
 	const TIERS = [ 'free', 'pro_managed', 'pro_byok' ];
 
 	/**
+	 * Tier slugs that represent a paid (Pro) plan.
+	 *
+	 * Single source of truth used by TierManager when checking paid status.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	const PAID_TIERS = [ 'pro_managed', 'pro_byok' ];
+
+	/**
 	 * Production proxy URL used when PLUME_PROXY_URL is not defined.
 	 *
 	 * @since 1.8.1

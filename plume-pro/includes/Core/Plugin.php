@@ -126,10 +126,10 @@ final class Plugin {
 		ManagedLink::register();
 		if ( Setup::available() ) {
 			Setup::register();
+			Skills::register();
 		} else {
 			add_action( 'admin_notices', [ Compat::class, 'render_engine_notice' ] );
 		}
-		Skills::register();
 	}
 
 	/**

@@ -538,6 +538,22 @@ class AdminMenuTest extends TestCase {
 		$this->assertSame( [], $this->home_links( [ 'links' => [ $link ] ] )['extra'] );
 	}
 
+	public function test_a_valid_admin_link_whose_query_contains_dots_is_accepted(): void {
+		$links = $this->home_links(
+			[
+				'links' => [
+					[
+						'label' => 'Range',
+						'url'   => 'https://example.test/wp-admin/admin.php?page=plume-x&range=2026..2027',
+					],
+				],
+			]
+		);
+
+		$this->assertCount( 1, $links['extra'] );
+		$this->assertSame( 'Range', $links['extra'][0]['label'] );
+	}
+
 	public function test_a_filter_that_returns_nonsense_adds_nothing(): void {
 		$links = $this->home_links( 'nonsense' );
 

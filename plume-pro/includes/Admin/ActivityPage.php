@@ -23,14 +23,14 @@ use Plume\Pro\Runs\RunRetention;
  * Outputs a React mount point and enqueues the inbox bundle. The screen reads and decides
  * proposals through the `plume-pro/v1/inbox` routes, and reads and stops runs through `plume-pro/v1/activity`.
  *
- * @since 2.5.0
+ * @since NEXT_VERSION
  */
 class ActivityPage {
 
 	/**
 	 * Output the page markup and enqueue all required assets.
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public static function render(): void {
@@ -46,7 +46,7 @@ class ActivityPage {
 	/**
 	 * Enqueue the inbox script and stylesheet, and localise runtime data.
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
@@ -85,7 +85,7 @@ class ActivityPage {
 	 * scalars to strings. `inbox` carries `bulkLimit` (most proposals one bulk request decides) and
 	 * `activity` carries `retentionDays` (days finished runs are kept, for the note under History).
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 * @return array{nonce: string, inbox: array{bulkLimit: int}, activity: array{retentionDays: int}}
 	 */
 	public static function data(): array {

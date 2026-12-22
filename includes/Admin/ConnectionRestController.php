@@ -95,10 +95,13 @@ class ConnectionRestController {
 	public static function save( WP_REST_Request $request ): WP_REST_Response {
 		$route     = (string) $request->get_param( 'route' );
 		$connected = Connection::CONNECTED === $route;
-		$factory   = new ProviderFactory( new ProviderSettings() );
+		$factory   = null;
 
-		if ( $connected && ! $factory->check_connected_provider() ) {
-			return self::answer( $route, 'refused', __( 'No AI provider set up in WordPress can write text yet. Check Settings → Connectors in WordPress, then try again.', 'plume' ) );
+		if ( $connected ) {
+			$factory = new ProviderFactory( new ProviderSettings() );
+			if ( ! $factory->check_connected_provider() ) {
+				return self::answer( $route, 'refused', __( 'No AI provider set up in WordPress can write text yet. Check Settings → Connectors in WordPress, then try again.', 'plume' ) );
+			}
 		}
 
 		Connection::set( $route );
@@ -116,7 +119,7 @@ class ConnectionRestController {
 
 		$status  = 'ready';
 		$message = '';
-		if ( $connected ) {
+		if ( $connected && $factory instanceof ProviderFactory ) {
 			if ( ( new Connectors( $factory ) )->only_untested_providers() ) {
 				$message = __( 'Plume has not been tested with this provider.', 'plume' );
 			}

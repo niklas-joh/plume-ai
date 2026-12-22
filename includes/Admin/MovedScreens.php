@@ -67,6 +67,9 @@ final class MovedScreens {
 	 * @return void
 	 */
 	public static function render_notices(): void {
+		// An add-on that brings the screens back puts its links on the chat home; an older one does not.
+		$outdated = defined( 'PLUME_PRO_VERSION' ) && ! has_filter( Hooks::HOME_LINKS ) && current_user_can( 'update_plugins' );
+
 		if ( self::arrived_from_the_calendar() ) {
 			printf(
 				'<div class="notice notice-info is-dismissible"><p>%s</p></div>',
@@ -74,8 +77,7 @@ final class MovedScreens {
 			);
 		}
 
-		// An add-on that brings the screens back puts its links on the chat home; an older one does not.
-		if ( defined( 'PLUME_PRO_VERSION' ) && ! has_filter( Hooks::HOME_LINKS ) && self::is_plume_admin_page() && current_user_can( 'update_plugins' ) ) {
+		if ( $outdated && ( self::arrived_from_the_calendar() || self::is_plume_admin_page() ) ) {
 			printf(
 				'<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
 				esc_html__( 'Update Plume Pro. The Calendar and Plan my week are paused until you do.', 'plume' ),

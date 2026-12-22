@@ -37,12 +37,13 @@ final class PostBlocks {
 	/**
 	 * Anything that looks meant as a keep line, however it was mistyped.
 	 *
-	 * A bracket, "keep" and a number, so that text such as "[Keep reading]" is not one.
+	 * A double bracket or brace and "keep", or a single bracket, "keep" and a number, so that
+	 * text such as "[Keep reading]" is not one.
 	 *
 	 * @since NEXT_VERSION
 	 * @var string
 	 */
-	private const LOOKS_LIKE_KEEP = '/[\\[{<]\\s*keep[\\s:_-]*(?:blocks?\\s*)?\\d/i';
+	private const LOOKS_LIKE_KEEP = '/(?:\\[\\[|\\{\\{)\\s*keep|[\\[{<]\\s*keep[\\s:_#-]*(?:blocks?[\\s:_#-]*)?\\d/i';
 
 	/**
 	 * Build the splitter.
@@ -146,15 +147,13 @@ final class PostBlocks {
 		// A marker that was not read would be stored as words while the blocks it stands for are lost.
 		$keeps   = (bool) array_filter( $items, static fn( array $item ): bool => isset( $item['from'] ) );
 		$already = (int) preg_match_all( self::LOOKS_LIKE_KEEP, $post_content );
-		foreach ( $items as $item ) {
-			if ( ! isset( $item['text'] ) ) {
-				continue;
-			}
-			// A post that already holds such words may keep as many of them as it had.
-			if ( preg_match_all( self::LOOKS_LIKE_KEEP, $item['text'] ) > $already ) {
-				return [ 'error' => \__( 'A keep line was not understood. Write each one alone on its own line, such as [[keep 3]] or [[keep 3-7]].', 'plume' ) ];
-			}
-			if ( $keeps && ! $this->is_balanced( $item['text'] ) ) {
+		// A post that already holds such words may keep as many of them as it had.
+		$texts = array_column( $items, 'text' );
+		if ( preg_match_all( self::LOOKS_LIKE_KEEP, implode( "\n", $texts ) ) > $already ) {
+			return [ 'error' => \__( 'A keep line was not understood. Write each one alone on its own line, such as [[keep 3]] or [[keep 3-7]].', 'plume' ) ];
+		}
+		foreach ( $texts as $text ) {
+			if ( $keeps && ! $this->is_balanced( $text ) ) {
 				return [ 'error' => \__( 'Keep lines go between blocks, not inside one. Keep the whole block, or write it out in full.', 'plume' ) ];
 			}
 		}

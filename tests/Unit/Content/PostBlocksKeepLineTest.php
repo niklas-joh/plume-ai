@@ -67,6 +67,10 @@ class PostBlocksKeepLineTest extends TestCase {
 			'braces'          => [ '{{keep 1}}' ],
 			'a colon'         => [ '[[keep: 1]]' ],
 			'the word block'  => [ '[[keep block 1]]' ],
+			'no number'       => [ '[[keep]]' ],
+			'all of them'     => [ '[[keep all]]' ],
+			'a hash'          => [ '[[keep #1]]' ],
+			'underscores'     => [ '[[keep_block_1]]' ],
 		];
 	}
 

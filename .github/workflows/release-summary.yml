@@ -41,8 +41,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      # Required by anthropics/claude-code-action when using claude_code_oauth_token.
-      id-token: write
     outputs:
       run: ${{ steps.input.outputs.run }}
       open: ${{ steps.input.outputs.open }}

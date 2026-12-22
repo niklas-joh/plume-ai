@@ -11,6 +11,5 @@
 defined( 'WP_CLI' ) || exit;
 
 return array(
-	'known:uninstall-removes-pro-options' => 'uninstall.php deletes every plume_% option and user meta key, which includes plume_pro_*.',
 	'known:uninstall-keeps-prompt-meta'   => 'uninstall.php does not delete _plume_prompt post meta.',
 );

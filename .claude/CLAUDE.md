@@ -616,8 +616,19 @@ while open review issues remain.
   `.claude/rules/` and `.claude/personas/`. Auto-fix never edits those, because a pushed
   workflow runs with repository secrets before the owner reads it. It leaves such an issue
   open with the reason "gate or CI file, owner applies it". The bot also never changes a
-  PR's risk or `needs-owner` labels, approves, or merges. The prompt in
-  `.github/workflows/batch-auto-fix.yml` repeats this list, so change both together.
+  PR's risk or `needs-owner` labels, approves, or merges. `FORBIDDEN_PATHS` in
+  `.github/scripts/autofix-publish.mjs` enforces the list (and also refuses hooks, MCP
+  config, symlinks and submodules), and the prompts in `batch-auto-fix.yml` and
+  `auto-fix-ci.yml` repeat it, so change them together.
+- **A job that runs a model over PR content can write nothing.** The review, the batch
+  auto-fix and the CI auto-fix each run in two jobs. The first runs the model (and, for the
+  fixes, the branch's own install scripts) with a read-only workflow token, no `GH_PAT` and no
+  `id-token`, and hands over a file or a git bundle. The second runs on a fresh runner with
+  no model and no PR code, and does the writing with a default-branch copy of the scripts:
+  `review-publish.mjs` files the issues and posts the review, `autofix-publish.mjs` checks
+  and pushes the commits and settles the issues. Fix commits are therefore pushed when the
+  session ends, not one by one. The model jobs get no Actions cache access (`cache-mode: none`).
+  `.github/scripts/workflow-limits.test.mjs` fails when a change breaks this.
 - An exclusion is recorded on the issue when it is created: label `needs-manual-fix` plus a
   body line `**Not auto-fixed:** <reason>`. The batch auto-fix also applies the label to
   issues it could not fix, so a re-run does not re-queue them.
@@ -632,8 +643,9 @@ while open review issues remain.
 - Every `code-review` issue also ends closed, or open with the reason on it, never open and
   unexplained: see "Close issues with their PR" section, which follows Pull Request Rules.
 - Review and reporting stay non-blocking, and review triggers on `opened` only (no loops).
-- `auto-fix-review-issue.yml` (label path) does not yet follow this contract: it can close
-  an issue it could not fix. Tracked as a follow-up.
+- Labelling an issue `auto-fix` (`auto-fix-review-issue.yml`) queues that one issue for the
+  batch auto-fix, so it follows the same contract. For a merged or closed PR the fix lands on
+  a new `fix/issue-<N>-review` PR.
 
 ---
 

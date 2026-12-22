@@ -40,8 +40,6 @@ class ChatRestControllerStreamTest extends TestCase {
 	private TurnObserver $observer;
 	/** @var array<int, array> add_message() calls. */
 	private array $saved = [];
-	/** @var int[] Credits passed to UsageTracker::log_usage(). */
-	private array $logged = [];
 	/** @var string[] Tools the executor ran. */
 	private array $executed = [];
 
@@ -65,9 +63,6 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->tool_executor = $this->createMock( ToolExecutor::class );
 		$this->observer      = new RecordingTurnObserver();
 		$this->observer->stream = true;
-
-		global $wpdb;
-		$wpdb = WpdbStubFactory::recording_credits( $this->logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	protected function tearDown(): void {
@@ -461,7 +456,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertNotSame( 'Hello world, this is long', $sent, 'The stream was cut off.' );
 		$this->assertSame( $sent, $response->data['content'] );
 		$this->assertSame( 'stopped', end( $stop->events )[2] );
-		$this->assertSame( [ 1 ], $this->logged, 'The partial call\'s credits are logged.' );
+		$this->assertSame( 1, $response->data['credits'], 'The partial call\'s credits are reported.' );
 		$this->assertSame( 'user', $this->saved[0][1], 'The user message is kept.' );
 		$this->assertSame( $sent, $this->saved[1][2] );
 	}
@@ -562,7 +557,6 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 0, $writes, 'No event frame is written.' );
 		$this->assertSame( 0, $finished, 'The response is not ended early, so the JSON reply goes out.' );
 		$this->assertSame( 'assistant', $this->saved[1][1], 'The reply is stored.' );
-		$this->assertSame( [ 3 ], $this->logged, 'The reply is charged once.' );
 	}
 
 	// ── Dropped connection (Q2) ───────────────────────────────────────────────
@@ -608,7 +602,7 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->assertSame( 1, ignore_user_abort() );
 		$this->assertSame( 'All done.', $response->data['content'] );
 		$this->assertSame( 'assistant', $this->saved[1][1], 'The reply is stored.' );
-		$this->assertSame( [ 5 ], $this->logged, 'log_usage() runs once, with the full credits.' );
+		$this->assertSame( 5, $response->data['credits'], 'The full credits are reported.' );
 		$this->assertGreaterThan( 0, $stop_checks );
 		$this->assertFalse( $this->observer->should_stop() );
 	}

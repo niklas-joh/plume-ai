@@ -1130,7 +1130,6 @@ const CAPTURE = {
 				used: 100,
 				limit: 100,
 				remaining: 0,
-				can_use: false,
 				is_low: true,
 			},
 			async ( page ) => {

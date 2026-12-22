@@ -38,8 +38,6 @@ class ChatRestControllerStarterTest extends TestCase {
 	private array $saved = [];
 	/** @var int[] delete_message() message ids. */
 	private array $deleted = [];
-	/** @var int[] Credits passed to UsageTracker::log_usage(). */
-	private array $logged = [];
 	/** @var CompletionRequest[] */
 	private array $requests = [];
 	/** @var array<string, mixed> Transients set. */
@@ -96,9 +94,6 @@ class ChatRestControllerStarterTest extends TestCase {
 		Functions\when( 'wp_cache_delete' )->justReturn( true );
 		Functions\expect( 'wp_insert_post' )->never();
 		$this->observer = new RecordingTurnObserver();
-
-		global $wpdb;
-		$wpdb = WpdbStubFactory::recording_credits( $this->logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	protected function tearDown(): void {
@@ -303,7 +298,6 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertCount( 1, $this->requests );
 		$this->assertSame( [ [ 'role' => 'user', 'content' => PostDrafting::starter_prompt( $this->brief )['prompt'] ] ], $this->requests[0]->messages );
 		$this->assertSame( 0, $response->data['credits'] );
-		$this->assertSame( [], $this->logged );
 		$this->assertSame( 'pending_approval', $response->data['pending_plan']['status'] );
 	}
 
@@ -384,7 +378,6 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertSame( 429, $response->get_status() );
 		$this->assertSame( 'rate_limit_exceeded', $response->data['code'] );
 		$this->assertSame( [ 1 ], $this->deleted );
-		$this->assertSame( [], $this->logged );
 		$this->assertSame( [], $this->transients );
 	}
 
@@ -404,7 +397,7 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertStringEndsWith( 'Your notes were long, so I used the first part.', $response->data['content'] );
 	}
 
-	public function test_stop_during_a_stream_makes_no_draft_and_logs_the_estimate_once(): void {
+	public function test_stop_during_a_stream_makes_no_draft_and_reports_the_estimate(): void {
 		$this->observer->stream = true;
 
 		$response = $this->send( $this->provider( $this->response( 'Half a post', 3, true ), true ) );
@@ -412,7 +405,7 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertSame( 'Stopped before the draft was ready.', $response->data['content'] );
 		$this->assertNull( $response->data['pending_plan'] );
 		$this->assertSame( 'stopped', $this->observer->events[ count( $this->observer->events ) - 1 ][2] );
-		$this->assertSame( [ 3 ], $this->logged );
+		$this->assertSame( 3, $response->data['credits'] );
 		$this->assertSame( [], $this->transients );
 	}
 
@@ -426,7 +419,7 @@ class ChatRestControllerStarterTest extends TestCase {
 	}
 
 	/**
-	 * The managed route as it really is, where the proxy client records the credits itself.
+	 * The managed route as it really is, through the proxy client.
 	 *
 	 * @param array<string, mixed> $body What the service answers.
 	 */
@@ -449,14 +442,13 @@ class ChatRestControllerStarterTest extends TestCase {
 	/**
 	 * @dataProvider paid_outcomes
 	 */
-	public function test_credits_are_counted_once( string $text, bool $stop, int $credits ): void {
+	public function test_the_reply_reports_what_the_service_charged( string $text, bool $stop, int $credits ): void {
 		$this->observer->stop = $stop;
 
 		$response = $this->send( $this->managed( 200, [ 'content' => $text, 'model' => 'm', 'credits_charged' => $credits ] ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( $credits, $response->data['credits'] );
-		$this->assertSame( [ $credits ], $this->logged );
 	}
 
 	public function test_out_of_credits_on_the_service_stores_nothing(): void {
@@ -466,6 +458,5 @@ class ChatRestControllerStarterTest extends TestCase {
 
 		$this->assertSame( 'rate_limit_exceeded', $response->data['code'] );
 		$this->assertSame( [ 1 ], $this->deleted );
-		$this->assertSame( [], $this->logged );
 	}
 }

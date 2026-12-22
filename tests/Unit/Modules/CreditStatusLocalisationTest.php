@@ -62,7 +62,7 @@ class CreditStatusLocalisationTest extends TestCase {
 				'wp_unslash'                 => null,
 				'__'                         => null,
 				'get_current_user_id'        => 1,
-				'get_user_meta'              => '85',
+				'get_user_meta'              => '',
 				'get_transient'              => false,
 				'set_transient'              => true,
 				'wp_get_global_settings'     => [],
@@ -80,7 +80,15 @@ class CreditStatusLocalisationTest extends TestCase {
 		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => strtolower( (string) $v ) );
 		Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );
-		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => $default );
+		// The Worker has reported 85 credits used this month.
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => 'plume_site_used' === $key
+				? [
+					'month' => gmdate( 'Y-m' ),
+					'used'  => 85,
+				]
+				: $default
+		);
 		Functions\when( 'wp_localize_script' )->alias(
 			function ( string $handle, string $name, array $data ): void {
 				$this->localised = $data;

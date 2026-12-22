@@ -20,8 +20,7 @@ use Plume\Tests\Helpers\TestImages;
 
 /**
  * Images are generated with the user's own API key and never reach the managed
- * proxy, so ImagesModule::handle_generate() must never write to the credit meter
- * (UsageTracker::log_usage writes via $wpdb->query and add_user_meta).
+ * proxy, so ImagesModule::handle_generate() uses no credits.
  *
  * The real OpenAI provider runs end to end with WordPress and HTTP functions
  * stubbed, so no production seam is needed.
@@ -39,14 +38,9 @@ class ImagesModuleUsageTest extends TestCase {
 	/** @var string Throwaway uploads base directory. */
 	private string $uploads = '';
 
-	/** @var mixed Original $wpdb global, restored in tearDown. */
-	private mixed $original_wpdb = null;
-
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
-
-		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 
 		// ImageDrafts::promote() require_once's these core files.
 		// They do not exist in the unit-test tree, so provide empty placeholders.
@@ -64,12 +58,6 @@ class ImagesModuleUsageTest extends TestCase {
 				$this->created_files[] = $file;
 			}
 		}
-
-		// Any write to the credit meter would go through one of these two calls.
-		$wpdb = Mockery::mock( 'stdClass' );
-		$wpdb->shouldNotReceive( 'query' );
-		$GLOBALS['wpdb'] = $wpdb;
-		Functions\expect( 'add_user_meta' )->never();
 
 		Functions\when( 'get_option' )->alias(
 			static fn( string $name, $default = false ) => 'plume_image_provider' === $name ? 'openai' : $default
@@ -126,12 +114,6 @@ class ImagesModuleUsageTest extends TestCase {
 			rmdir( $d ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- test fixture.
 		}
 
-		if ( null === $this->original_wpdb ) {
-			unset( $GLOBALS['wpdb'] );
-		} else {
-			$GLOBALS['wpdb'] = $this->original_wpdb;
-		}
-
 		Telemetry::reset();
 		Mockery::close();
 		Monkey\tearDown();
@@ -183,26 +165,25 @@ class ImagesModuleUsageTest extends TestCase {
 	}
 
 	/**
-	 * A fully successful batch returns 201 and writes no usage.
+	 * A fully successful batch returns 201 with every image.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_success_writes_no_usage(): void {
+	public function test_success_returns_201_with_every_image(): void {
 		$this->stub_generation( [ true, true, true ] );
 
 		$response = ImagesModule::handle_generate( $this->request( 3 ) );
 
 		$this->assertSame( 201, $response->get_status() );
 		$this->assertSame( 3, $response->data['count'] );
-		// The never() expectations on $wpdb->query and add_user_meta are verified in tearDown.
 	}
 
 	/**
-	 * When every image fails the route returns 500 and writes no usage.
+	 * When every image fails the route returns 500.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_all_fail_returns_500_and_writes_no_usage(): void {
+	public function test_all_fail_returns_500(): void {
 		$this->stub_generation( [ false, false, false ] );
 
 		$response = ImagesModule::handle_generate( $this->request( 3 ) );

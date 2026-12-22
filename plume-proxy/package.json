@@ -8,7 +8,7 @@
     "deploy:dev": "wrangler deploy --env dev",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "contract": "vitest run test/config-contract.test.ts -u",
+    "contract": "vitest run test/config-contract.test.ts test/usage-contract.test.ts -u",
     "test:watch": "vitest"
   },
   "engines": {

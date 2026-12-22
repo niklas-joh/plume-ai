@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Providers\ModelLabels;
 use Plume\Tiers\CreditStatus;
-use Plume\Tiers\UsageTracker;
 
 /**
  * What is written once a turn has a reply, and the body returned for it.
@@ -26,7 +25,7 @@ use Plume\Tiers\UsageTracker;
 final class TurnPersister {
 
 	/**
-	 * Store the reply and log the turn's usage.
+	 * Store the reply and report the turn's credits.
 	 *
 	 * The returned array is the JSON body of send_message() and, unchanged, the
 	 * `done` payload of the streaming mode (spec §4), `post_actions` included.
@@ -48,17 +47,6 @@ final class TurnPersister {
 		$credits_accumulated     = $result->credits;
 		$prompt_tokens_total     = $result->prompt_tokens;
 		$completion_tokens_total = $result->completion_tokens;
-
-		// Log the sum of the Worker's per-iteration charges exactly once per user message,
-		// after all tool-call iterations are complete. Every iteration was already billed
-		// individually by the Worker (see plume-proxy/src/index.ts::handleChatProxy); this
-		// keeps WordPress's local dashboard-mirror counter (UsageTracker — purely cosmetic,
-		// the Worker's KV ledger remains the sole authoritative source) in sync with the
-		// real total. ProxyClient::chat() skips logging for 'chat' so this is the only
-		// place that writes it. The starter's one call is the exception: it is already counted.
-		if ( ! $result->usage_logged ) {
-			UsageTracker::log_usage( $credits_accumulated, $user_id );
-		}
 
 		$post_actions = ChatPostActions::dedupe( $post_actions );
 		// Summed over every provider call of the turn, the same basis as the tokens column.
@@ -97,9 +85,8 @@ final class TurnPersister {
 			'tools_called'      => \array_values( \array_unique( $tools_called ) ),
 			// Same shape as a reloaded message's post_actions (see get_messages()).
 			'post_actions'      => ChatPostActions::hydrate( $post_actions, $user_id ),
-			// Counts this turn: the Worker's total was recorded from its replies, and
-			// log_usage() above covers a site with no reported total yet.
-			'credit_status'     => CreditStatus::for_user( $user_id ),
+			// Counts this turn: the Worker's total was recorded from its replies.
+			'credit_status'     => CreditStatus::for_user(),
 			// Same shape as a reloaded message's steps (see get_messages()).
 			'steps'             => ChatSteps::hydrate( $step_meta[ ChatSteps::META_KEY ] ?? [] ),
 		];

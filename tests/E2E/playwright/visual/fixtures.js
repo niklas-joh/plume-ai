@@ -38,7 +38,6 @@ const USAGE = {
 	used: 1240,
 	limit: 5000,
 	remaining: 3760,
-	can_use: true,
 	// For the /usage REST fixture; the first of the month after FIXED_NOW.
 	reset_at: '2026-02-01T00:00:00Z',
 	is_low: false,

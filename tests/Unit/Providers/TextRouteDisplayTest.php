@@ -52,16 +52,20 @@ class TextRouteDisplayTest extends TestCase {
 	public function test_the_warning_stays_when_a_provider_is_connected_because_chat_messages_use_credits(): void {
 		Functions\when( 'wp_ai_client_prompt' )->justReturn( null );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '85' );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'get_option' )->alias(
-			static fn( $key, $default = false ) => 'plume_wp_ai_text_available' === $key
+			static fn( $key, $default = false ) => 'plume_site_used' === $key
 				? [
-					'at' => time() - 60,
-					'ok' => true,
+					'month' => gmdate( 'Y-m' ),
+					'used'  => 85,
 				]
-				: $default
+				: ( 'plume_wp_ai_text_available' === $key
+					? [
+						'at' => time() - 60,
+						'ok' => true,
+					]
+					: $default )
 		);
 
 		$this->assertTrue( CreditStatus::for_user()['is_low'] );

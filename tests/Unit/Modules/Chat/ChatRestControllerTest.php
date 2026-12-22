@@ -1129,13 +1129,16 @@ class ChatRestControllerTest extends TestCase {
      *
      * @since NEXT_VERSION
      */
-    public function test_send_message_returns_credit_status_after_logging_the_turn(): void {
+    public function test_send_message_returns_the_credit_status_the_worker_reported(): void {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_option' )->alias(
-            static fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default
+            static fn( $key, $default = '' ) => match ( $key ) {
+                'plume_default_provider' => 'claude',
+                'plume_site_used'        => [ 'month' => gmdate( 'Y-m' ), 'used' => 85 ],
+                default                  => $default,
+            }
         );
-        Functions\when( 'get_user_meta' )->justReturn( '85' );
 
         $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
         $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
@@ -2981,15 +2984,12 @@ class ChatRestControllerTest extends TestCase {
         $this->assertContains( 'plan_post', $response->data['tools_called'] );
     }
 
-    // ── Credit logging ────────────────────────────────────────────────────────
+    // ── Credits of a turn ─────────────────────────────────────────────────────
 
-    public function test_send_message_logs_credits_once_after_loop(): void {
-        // Verifies the single UsageTracker::log_usage() call added after the while loop.
-        // A two-iteration exchange (tool call → final answer) must produce exactly one
-        // DB write for credits, reflecting the SUM of every iteration's credits_charged —
-        // every successful Worker call this turn is billed on its own usage (#927), so
-        // the local dashboard-mirror counter must match the real total, not just the
-        // final call's amount.
+    public function test_send_message_reports_the_credits_of_every_iteration(): void {
+        // A two-iteration exchange (tool call → final answer) reports the SUM of every
+        // iteration's credits_charged: every successful Worker call this turn is billed
+        // on its own usage (#927).
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_option' )->alias( fn( $key, $default = '' ) => match ( $key ) {
@@ -3004,7 +3004,7 @@ class ChatRestControllerTest extends TestCase {
             [ 'role' => 'user', 'content' => 'Hello' ],
         ] );
 
-        // Iteration 1: tool call (3 credits from Worker, but ProxyClient skips logging).
+        // Iteration 1: tool call (3 credits from Worker).
         $tool_response = new CompletionResponse(
             content:           '',
             model:             'claude-3-5-sonnet',
@@ -3015,7 +3015,7 @@ class ChatRestControllerTest extends TestCase {
             credits_charged:   3,
         );
 
-        // Iteration 2: final answer (3 more credits — controller logs this value once).
+        // Iteration 2: final answer (3 more credits).
         $final_response = new CompletionResponse(
             content:           'Final answer',
             model:             'claude-3-5-sonnet',
@@ -3040,23 +3040,6 @@ class ChatRestControllerTest extends TestCase {
         $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
         $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
 
-        // Use a Mockery $wpdb to assert exactly one DB write for credits and capture the value.
-        global $wpdb;
-        $original_wpdb       = $wpdb;
-        $captured_credits    = null;
-        $wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-        $wpdb->usermeta      = 'wp_usermeta';
-        $wpdb->rows_affected = 1;
-        // Capture the first prepared argument (the credit amount) so the test pins the
-        // actual value written, not merely that a single query was issued.
-        $wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing(
-            function ( $sql, $credits ) use ( &$captured_credits ) {
-                $captured_credits = $credits;
-                return $sql;
-            }
-        );
-        $wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
         $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
 
         $request = new \WP_REST_Request( 'POST' );
@@ -3065,18 +3048,15 @@ class ChatRestControllerTest extends TestCase {
 
         $response = $controller->send_message( $request );
 
-        $wpdb = $original_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
         $this->assertSame( 200, $response->get_status() );
         $this->assertSame( 6, $response->data['credits'], 'credits field must reflect the sum of every iteration\'s credits_charged (3 + 3).' );
-        $this->assertSame( 6, $captured_credits, 'log_usage must write the summed total (6) to usermeta, not just the final iteration\'s 3.' );
     }
 
-    public function test_send_message_logs_sum_of_all_iteration_credits_when_amounts_differ(): void {
+    public function test_send_message_sums_iterations_that_charge_differently(): void {
         // Locks down the accounting rule (relates to #880, revised for #927): every
         // successful iteration is billed by the Worker on its own usage, so when
         // intermediate and final iterations charge different amounts, the controller
-        // must log their SUM once — never just the final value, the intermediate
+        // must report their SUM, never just the final value, the intermediate
         // value alone, or 0.
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
@@ -3092,7 +3072,7 @@ class ChatRestControllerTest extends TestCase {
             [ 'role' => 'user', 'content' => 'Hello' ],
         ] );
 
-        // Iteration 1: tool call charging 3 credits — ProxyClient skips logging for chat.
+        // Iteration 1: tool call charging 3 credits.
         $tool_response = new CompletionResponse(
             content:           '',
             model:             'claude-3-5-sonnet',
@@ -3128,20 +3108,6 @@ class ChatRestControllerTest extends TestCase {
         $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
         $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
 
-        global $wpdb;
-        $original_wpdb       = $wpdb;
-        $wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-        $wpdb->usermeta      = 'wp_usermeta';
-        $wpdb->rows_affected = 1;
-        $logged_credits      = null;
-        $wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing(
-            function ( $sql, $credits = null ) use ( &$logged_credits ) {
-                $logged_credits = $credits;
-                return $sql;
-            }
-        );
-        $wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
         $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
 
         $request = new \WP_REST_Request( 'POST' );
@@ -3150,11 +3116,8 @@ class ChatRestControllerTest extends TestCase {
 
         $response = $controller->send_message( $request );
 
-        $wpdb = $original_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
         $this->assertSame( 200, $response->get_status() );
         $this->assertSame( 10, $response->data['credits'], 'credits field must reflect the sum of all iterations (3 + 7), not just the final 7.' );
-        $this->assertSame( 10, $logged_credits, 'usermeta must record the summed total (10), not just the final iteration (7), the intermediate alone (3), or 0.' );
     }
 
     public function test_send_message_sums_credits_across_three_or_more_iterations(): void {
@@ -3216,20 +3179,6 @@ class ChatRestControllerTest extends TestCase {
         $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
         $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
 
-        global $wpdb;
-        $original_wpdb       = $wpdb;
-        $logged_credits      = null;
-        $wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-        $wpdb->usermeta      = 'wp_usermeta';
-        $wpdb->rows_affected = 1;
-        $wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing(
-            function ( $sql, $credits = null ) use ( &$logged_credits ) {
-                $logged_credits = $credits;
-                return $sql;
-            }
-        );
-        $wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
         $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
 
         $request = new \WP_REST_Request( 'POST' );
@@ -3238,11 +3187,8 @@ class ChatRestControllerTest extends TestCase {
 
         $response = $controller->send_message( $request );
 
-        $wpdb = $original_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
         $this->assertSame( 200, $response->get_status() );
         $this->assertSame( 7, $response->data['credits'], '2 + 4 + 1 across three iterations, not just the final 1.' );
-        $this->assertSame( 7, $logged_credits );
     }
 
     public function test_send_message_sums_credits_across_all_iterations_when_max_iterations_exhausted(): void {
@@ -3295,20 +3241,6 @@ class ChatRestControllerTest extends TestCase {
         $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
         $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
 
-        global $wpdb;
-        $original_wpdb       = $wpdb;
-        $logged_credits      = null;
-        $wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-        $wpdb->usermeta      = 'wp_usermeta';
-        $wpdb->rows_affected = 1;
-        $wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing(
-            function ( $sql, $credits = null ) use ( &$logged_credits ) {
-                $logged_credits = $credits;
-                return $sql;
-            }
-        );
-        $wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
         $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
 
         $request = new \WP_REST_Request( 'POST' );
@@ -3317,20 +3249,17 @@ class ChatRestControllerTest extends TestCase {
 
         $response = $controller->send_message( $request );
 
-        $wpdb = $original_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
         $this->assertSame( 200, $response->get_status() );
         $this->assertStringContainsString( 'maximum number of steps', $response->data['content'] );
         // 5 iterations (MAX_TOOL_ITERATIONS) x 2 credits each = 10, not just the last call's 2.
         $this->assertSame( 10, $response->data['credits'] );
-        $this->assertSame( 10, $logged_credits );
     }
 
     public function test_send_message_finishes_gracefully_when_rate_limit_hit_mid_loop_after_prior_success(): void {
         // #927 design decision: a Worker 429 (monthly credit quota exhausted) mid-loop,
         // after at least one earlier iteration already succeeded, must not surface as a
         // hard error — the turn finishes gracefully with what was already done, and the
-        // already-billed partial total is still logged (not silently dropped).
+        // already-billed partial total is still reported (not silently dropped).
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_option' )->alias( fn( $key, $default = '' ) => match ( $key ) {
@@ -3392,20 +3321,6 @@ class ChatRestControllerTest extends TestCase {
         $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
         $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
 
-        global $wpdb;
-        $original_wpdb       = $wpdb;
-        $logged_credits      = null;
-        $wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-        $wpdb->usermeta      = 'wp_usermeta';
-        $wpdb->rows_affected = 1;
-        $wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing(
-            function ( $sql, $credits = null ) use ( &$logged_credits ) {
-                $logged_credits = $credits;
-                return $sql;
-            }
-        );
-        $wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
         $controller = $this->make_controller( $store_mock, $factory_mock, $voice_mock );
 
         $request = new \WP_REST_Request( 'POST' );
@@ -3414,14 +3329,11 @@ class ChatRestControllerTest extends TestCase {
 
         $response = $controller->send_message( $request );
 
-        $wpdb = $original_wpdb; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-
         // Normal 200 with a graceful message, not a 502.
         $this->assertSame( 200, $response->get_status() );
         $this->assertStringContainsString( "usage limit", $response->data['content'] );
         // Only iteration 1's already-billed 3 credits — no charge for the rejected iteration 2.
         $this->assertSame( 3, $response->data['credits'] );
-        $this->assertSame( 3, $logged_credits, 'the partial-turn total must still be logged, not dropped, on the graceful mid-loop exit.' );
     }
 
     public function test_send_message_returns_hard_error_when_rate_limit_hit_on_first_iteration(): void {

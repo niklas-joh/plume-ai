@@ -246,12 +246,8 @@ class SeoModule {
 	 * supply its own guard at minimum.
 	 *
 	 * **Side effects:** On success this method fires a live AI provider request.
-	 * Credit usage is logged by the proxy layer for the pro_managed tier; BYOK
-	 * (pro_byok) tiers are unlimited and credit usage is not tracked locally.
-	 * Callers MUST NOT call UsageTracker::log_usage() after this method; doing
-	 * so double-counts credits. Callers are responsible for checking usage limits
-	 * before invoking this method; the credit spend is not reversible if the
-	 * result is discarded.
+	 * On Plume credits the service counts and limits the spend, and it is not
+	 * reversible if the result is discarded.
 	 *
 	 * @since 1.0.0
 	 * @since 2.2.0 Returns the 'rate_limit_exceeded' error code (instead of
@@ -690,7 +686,6 @@ class SeoModule {
 			return self::error_response( $result->get_error_message(), $code, $code_map[ $code ] ?? 500 );
 		}
 
-		// Usage logged by the provider layer — do not call log_usage() here (see generate_for_post() docblock).
 		return new \WP_REST_Response( array_merge( [ 'post_id' => $post_id ], $result ), 200 );
 	}
 

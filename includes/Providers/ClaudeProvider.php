@@ -25,7 +25,7 @@ use Plume\Tools\ToolWireFormat;
  * Handles completions, streaming, and key-aware routing for Anthropic Claude.
  *
  * Sites without a configured key route through the managed proxy so that
- * usage is logged centrally; a configured API key calls the Anthropic API
+ * the service counts the credits; a configured API key calls the Anthropic API
  * directly, on any tier.
  *
  * @since 1.0.0
@@ -104,13 +104,6 @@ class ClaudeProvider extends AbstractProvider {
 	private const CHAT_EFFORT = [
 		self::MODEL_SONNET_5_5 => 'medium',
 	];
-
-	/**
-	 * Tracks whether the proxy handled logging so maybe_log() can skip double-logging.
-	 *
-	 * @var bool
-	 */
-	private bool $proxy_logged = false;
 
 	/**
 	 * Constructor.
@@ -197,8 +190,8 @@ class ClaudeProvider extends AbstractProvider {
 
 	/**
 	 * Route completion by key presence:
-	 *   - no API key  → managed proxy (ProxyClient handles usage logging)
-	 *   - own API key → direct Anthropic API call (AbstractProvider logs usage)
+	 *   - no API key  → managed proxy (ProxyClient records the credit count)
+	 *   - own API key → direct Anthropic API call
 	 *
 	 * @since 1.0.0
 	 * @since 1.12.0 Routes on the configured API key instead of the tier,
@@ -212,10 +205,8 @@ class ClaudeProvider extends AbstractProvider {
 			return $this->complete_via_proxy( $request );
 		}
 
-		// Own key configured — direct Anthropic API call; AbstractProvider::complete() will log usage.
-		$this->proxy_logged = false;
-		$body               = $this->build_body( $request );
-		$raw                = $this->post( '/messages', $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
+		$body = $this->build_body( $request );
+		$raw  = $this->post( '/messages', $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
 		return $this->parse_response( $raw, $request );
 	}
 
@@ -296,22 +287,6 @@ class ClaudeProvider extends AbstractProvider {
 	}
 
 	/**
-	 * Suppress AbstractProvider usage logging when the proxy already logged it.
-	 *
-	 * @since 1.0.0
-	 * @param CompletionRequest  $request  The original completion request.
-	 * @param CompletionResponse $response The completed response.
-	 * @return void
-	 */
-	protected function maybe_log( CompletionRequest $request, CompletionResponse $response ): void {
-		if ( $this->proxy_logged ) {
-			$this->proxy_logged = false; // Reset for re-use.
-			return;
-		}
-		parent::maybe_log( $request, $response );
-	}
-
-	/**
 	 * The options both the complete and the stream route send to the proxy, so they cannot differ.
 	 *
 	 * @since 2.4.0
@@ -352,11 +327,6 @@ class ClaudeProvider extends AbstractProvider {
 			throw new ProviderException( $result->get_error_message(), 'claude', 0, [], null, $result->get_error_code() );
 		}
 
-		// ProxyClient skips UsageTracker::log_usage() for 'chat' — TurnPersister logs once
-		// after the full agentic loop completes. Set the flag so AbstractProvider::maybe_log()
-		// does not double-log via the parent path.
-		$this->proxy_logged = true;
-
 		// Build CompletionResponse directly from the proxy's normalised shape { content, usage, model, tool_calls? }.
 		// parse_response() expects the upstream Claude wire format and cannot handle the normalised response.
 		// Prefer the model slug the Worker resolved (it may differ from what the request asked for), then
@@ -391,14 +361,11 @@ class ClaudeProvider extends AbstractProvider {
 			if ( ! $this->managed_streams() ) {
 				return $this->stream_via_complete( $request, $on_event );
 			}
-			$response           = $this->stream_via_proxy( $request, $this->proxy_options( $request ), ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL, $on_event, $control );
-			$this->proxy_logged = true; // ProxyClient records the credits; AbstractProvider must not log again.
-			return $response;
+			return $this->stream_via_proxy( $request, $this->proxy_options( $request ), ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL, $on_event, $control );
 		}
-		$this->proxy_logged = false;
-		$body               = $this->build_body( $request, true );
-		$body['stream']     = true;
-		[ $raw, $stopped ]  = $this->stream_request(
+		$body              = $this->build_body( $request, true );
+		$body['stream']    = true;
+		[ $raw, $stopped ] = $this->stream_request(
 			self::API_BASE . '/messages',
 			$this->http_args( $body, PLUME_HTTP_TIMEOUT ),
 			new SseParser(),
@@ -407,7 +374,7 @@ class ClaudeProvider extends AbstractProvider {
 			$control,
 			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT )
 		);
-		$response           = $this->parse_response( $raw, $request );
+		$response          = $this->parse_response( $raw, $request );
 		return $stopped ? $response->with_partial() : $response;
 	}
 

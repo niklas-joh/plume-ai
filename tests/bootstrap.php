@@ -171,8 +171,7 @@ if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
 	define( 'HOUR_IN_SECONDS', 3600 );
 }
 
-// Minimal $wpdb stub so UsageTracker::log_usage() doesn't throw in tests
-// that don't set up their own $wpdb mock (e.g. provider tests).
+// Minimal $wpdb stub for tests that don't set up their own $wpdb mock.
 global $wpdb;
 if ( null === $wpdb ) {
 	$wpdb = \Plume\Tests\Helpers\WpdbStubFactory::create();

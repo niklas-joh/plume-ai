@@ -12,7 +12,6 @@ namespace Plume\Admin;
 use Plume\Core\Connection;
 use Plume\Extension\Hooks;
 use Plume\Providers\ProviderFactory;
-use Plume\Providers\WordPressAi\Connectors;
 use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Consent;
@@ -95,13 +94,9 @@ class ConnectionRestController {
 	public static function save( WP_REST_Request $request ): WP_REST_Response {
 		$route     = (string) $request->get_param( 'route' );
 		$connected = Connection::CONNECTED === $route;
-		$factory   = null;
 
-		if ( $connected ) {
-			$factory = new ProviderFactory( new ProviderSettings() );
-			if ( ! $factory->check_connected_provider() ) {
-				return self::answer( $route, 'refused', __( 'No AI provider set up in WordPress can write text yet. Check Settings → Connectors in WordPress, then try again.', 'plume' ) );
-			}
+		if ( $connected && ! ( new ProviderFactory( new ProviderSettings() ) )->check_connected_provider() ) {
+			return self::answer( $route, 'refused', __( 'Claude is not ready to use through WordPress yet. Check Settings → Connectors in WordPress, then try again.', 'plume' ) );
 		}
 
 		Connection::set( $route );
@@ -119,11 +114,7 @@ class ConnectionRestController {
 
 		$status  = 'ready';
 		$message = '';
-		if ( $connected && $factory instanceof ProviderFactory ) {
-			if ( ( new Connectors( $factory ) )->only_untested_providers() ) {
-				$message = __( 'Plume has not been tested with this provider.', 'plume' );
-			}
-		} elseif ( ! SiteRegistration::is_registered() ) {
+		if ( ! $connected && ! SiteRegistration::is_registered() ) {
 			$failure = SiteRegistration::get_permanent_failure();
 			$status  = null === $failure ? 'retry' : 'unreachable';
 			$message = null === $failure ? '' : $failure['message'];

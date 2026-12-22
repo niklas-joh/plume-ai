@@ -37,6 +37,14 @@ final class ProviderBuilderDouble {
 
 	public static bool $text_supported = true;
 
+	/** @var string[]|null Providers connected for text, or null to answer $text_supported alone. */
+	public static ?array $connected = null;
+
+	/** @var string[] The provider pinned at each text support check, '' for none. */
+	public static array $checked = [];
+
+	private string $pinned = '';
+
 	/** @var mixed What generate_text_result() answers with, or a Throwable it raises. */
 	public static $text_answer = null;
 
@@ -55,6 +63,10 @@ final class ProviderBuilderDouble {
 	}
 
 	public function is_supported_for_text_generation(): bool {
+		self::$checked[] = $this->pinned;
+		if ( null !== self::$connected && '' !== $this->pinned ) {
+			return in_array( $this->pinned, self::$connected, true );
+		}
 		return self::$text_supported;
 	}
 
@@ -80,6 +92,7 @@ final class ProviderBuilderDouble {
 
 	public function using_provider( string $provider ): self {
 		self::$text_calls['provider'] = $provider;
+		$this->pinned                 = $provider;
 		return $this;
 	}
 
@@ -185,6 +198,8 @@ class WordPressAiProviderTest extends TestCase {
 		ProviderBuilderDouble::$text_answer    = null;
 		ProviderBuilderDouble::$text_calls     = [];
 		ProviderBuilderDouble::$text_prompts   = 0;
+		ProviderBuilderDouble::$connected      = null;
+		ProviderBuilderDouble::$checked        = [];
 
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
@@ -270,6 +285,53 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
 		$this->assertSame( 1500, ProviderBuilderDouble::$text_calls['max_tokens'] );
 		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::preferences( 'claude' ), ProviderBuilderDouble::$text_calls['model'], "Plume's balanced models are preferred" );
+	}
+
+	/** On the connected route both one-shot text and chat are pinned to Claude, whatever else is connected. */
+	public function test_the_connected_route_pins_claude_for_text_and_chat(): void {
+		SdkDoubles::install();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+		ProviderBuilderDouble::$connected = [ 'anthropic', 'openai' ];
+		$claude                           = \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'];
+		$conversation                     = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'user', 'content' => 'More' ],
+			]
+		);
+
+		foreach ( [ 'one-shot' => $this->one_shot(), 'chat' => $conversation ] as $name => $request ) {
+			ProviderBuilderDouble::$text_calls  = [];
+			ProviderBuilderDouble::$checked     = [];
+			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_builder_error', 'stop' );
+
+			$this->refusal( static fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $request ) );
+
+			$this->assertSame( [ 'anthropic' ], ProviderBuilderDouble::$checked, $name );
+			$this->assertSame( 'anthropic', ProviderBuilderDouble::$text_calls['provider'], $name );
+			$this->assertSame( $claude, ProviderBuilderDouble::$text_calls['model'], $name );
+		}
+	}
+
+	/** Without a pin nothing changes: a site with only OpenAI keeps writing through it. */
+	public function test_text_without_a_pin_names_no_provider(): void {
+		ProviderBuilderDouble::$connected   = [ 'openai' ];
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'ok' );
+
+		( new WordPressAiProvider() )->complete( $this->one_shot() );
+
+		$this->assertSame( [ '' ], ProviderBuilderDouble::$checked );
+		$this->assertArrayNotHasKey( 'provider', ProviderBuilderDouble::$text_calls );
+	}
+
+	/** With Claude gone the pinned request is refused before a prompt is run, naming Claude. */
+	public function test_a_pinned_request_is_refused_when_only_another_provider_is_connected(): void {
+		ProviderBuilderDouble::$connected = [ 'openai' ];
+
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
+
+		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
+		$this->assertStringStartsWith( 'Claude is not available through WordPress', $refusal['message'] );
 	}
 
 	/** TP2: an empty system prompt is not sent, and a stream arrives as one piece. */

@@ -55,6 +55,14 @@ class Connectors {
 	];
 
 	/**
+	 * The only connector the connected route uses, for chat and one-shot text.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const ROUTE_PROVIDER = 'anthropic';
+
+	/**
 	 * Option holding the last answers: `at` (Unix time) and `ok` (slug => bool).
 	 *
 	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options
@@ -125,7 +133,7 @@ class Connectors {
 	}
 
 	/**
-	 * Whether any AI provider has what it needs to be asked, without asking it.
+	 * Whether an AI provider has what it needs to be asked, without asking it.
 	 *
 	 * Any `ai_provider` connector counts, not only Plume's three: it has to be registered with
 	 * the AI Client and either need no key or have one in an environment variable, a constant
@@ -133,22 +141,13 @@ class Connectors {
 	 * anyone has pressed a button. It says nothing about whether the key works.
 	 *
 	 * @since NEXT_VERSION
+	 * @param string $id Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
-	public function has_ready_provider(): bool {
-		return [] !== $this->ready_providers();
-	}
-
-	/**
-	 * Whether the only providers with a key are ones Plume has not been tested with.
-	 *
-	 * @since NEXT_VERSION
-	 * @return bool
-	 */
-	public function only_untested_providers(): bool {
+	public function has_ready_provider( string $id = '' ): bool {
 		$ready = $this->ready_providers();
 
-		return [] !== $ready && [] === array_intersect( $ready, array_values( self::PROVIDERS ) );
+		return '' === $id ? [] !== $ready : in_array( $id, $ready, true );
 	}
 
 	/**

@@ -88,7 +88,7 @@ export default function UsageDashboard() {
 			<Screen header={ header }>
 				<p className="plume-usage__connected">
 					{ __(
-						'Using your WordPress AI provider. It bills you, and no Plume credits are used.',
+						'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.',
 						'plume'
 					) }
 				</p>

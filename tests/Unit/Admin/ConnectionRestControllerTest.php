@@ -174,7 +174,6 @@ class ConnectionRestControllerTest extends TestCase {
 	 */
 	private function connected_provider_answers( bool $ready ): void {
 		\Patchwork\redefine( 'Plume\Providers\ProviderFactory::check_connected_provider', fn() => $ready );
-		\Patchwork\redefine( 'Plume\Providers\WordPressAi\Connectors::only_untested_providers', fn() => false );
 		\Patchwork\redefine(
 			'Plume\Proxy\SiteRegistration::register',
 			function () {
@@ -208,7 +207,7 @@ class ConnectionRestControllerTest extends TestCase {
 		$data = $this->save( [ 'route' => 'connected', 'share_usage' => true ] );
 
 		$this->assertSame( 'refused', $data['status'] );
-		$this->assertNotSame( '', $data['message'] );
+		$this->assertSame( 'Claude is not ready to use through WordPress yet. Check Settings → Connectors in WordPress, then try again.', $data['message'] );
 		$this->assertSame( [], $this->options );
 		$this->assertSame( [], $this->calls );
 	}

@@ -48,6 +48,13 @@ class ConnectedRouteTest extends TestCase {
 	 */
 	private array $env = [];
 
+	/**
+	 * Every provider the factory double was asked about.
+	 *
+	 * @var string[]
+	 */
+	public array $probed = [];
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -88,20 +95,46 @@ class ConnectedRouteTest extends TestCase {
 	/**
 	 * A factory whose AI Client answers without core.
 	 *
-	 * @param bool $available Whether the AI Client can write text.
+	 * @param bool          $available Whether the AI Client can write text.
+	 * @param string[]|null $connected Providers that can write text, or null to answer $available for any.
 	 */
-	private function factory( bool $available = true ): ProviderFactory {
-		return new class( new ProviderSettings(), $available ) extends ProviderFactory {
-			public function __construct( ProviderSettings $settings, private bool $available ) {
+	private function factory( bool $available = true, ?array $connected = null ): ProviderFactory {
+		$probed = function ( string $provider ): void {
+			$this->probed[] = $provider;
+		};
+		return new class( new ProviderSettings(), $available, $connected, $probed ) extends ProviderFactory {
+			public function __construct( ProviderSettings $settings, private bool $available, private ?array $connected, private \Closure $probed ) {
 				parent::__construct( $settings );
 			}
 			public function ai_client_present(): bool {
 				return true;
 			}
-			protected function probe_ai_client_text(): bool {
-				return $this->available;
+			protected function probe_ai_client_text( string $provider = '' ): bool {
+				( $this->probed )( $provider );
+				if ( null === $this->connected ) {
+					return $this->available;
+				}
+				return '' === $provider ? [] !== $this->connected : in_array( $provider, $this->connected, true );
 			}
 		};
+	}
+
+	public function test_with_only_openai_connected_the_route_cannot_be_chosen_and_text_on_credits_still_runs(): void {
+		$this->assertFalse( $this->factory( true, [ 'openai' ] )->check_connected_provider() );
+		$this->assertSame( [ 'anthropic' ], $this->probed );
+		$this->assertArrayNotHasKey( ProviderFactory::AI_CLIENT_TEXT_OPTION, $this->options, 'a no for Claude is not kept' );
+
+		$this->options[ Connection::OPTION ] = Connection::MANAGED;
+		$this->probed                        = [];
+
+		$this->assertInstanceOf( WordPressAiProvider::class, $this->factory( true, [ 'openai' ] )->make_default() );
+		$this->assertSame( [ '' ], $this->probed );
+	}
+
+	public function test_the_connected_route_asks_about_claude_only(): void {
+		$this->factory( true, [ 'anthropic', 'openai' ] )->make_connected_provider();
+
+		$this->assertSame( [ 'anthropic' ], $this->probed );
 	}
 
 	public function test_the_site_reads_as_not_registered_and_keeps_its_token(): void {
@@ -196,7 +229,7 @@ class ConnectedRouteTest extends TestCase {
 		\Plume\Admin\UsageWidget::render();
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'Using your WordPress AI provider', $html );
+		$this->assertStringContainsString( 'Using Claude through your WordPress connection', $html );
 		$this->assertStringNotContainsString( 'remaining', $html );
 	}
 
@@ -230,7 +263,8 @@ class ConnectedRouteTest extends TestCase {
 		$connectors = $this->connectors_double( [ 'acme' => [ 'type' => $type, 'authentication' => $authentication ] ], $registered );
 
 		$this->assertSame( $expected, $connectors->has_ready_provider() );
-		$this->assertSame( $expected, $connectors->only_untested_providers() );
+		$this->assertSame( $expected, $connectors->has_ready_provider( 'acme' ) );
+		$this->assertFalse( $connectors->has_ready_provider( Connectors::ROUTE_PROVIDER ) );
 	}
 
 	/**

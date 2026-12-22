@@ -178,7 +178,7 @@ describe( 'UsageDashboard', () => {
 		} );
 
 		expect( container.textContent ).toContain(
-			'Using your WordPress AI provider'
+			'Using Claude through your WordPress connection'
 		);
 		expect(
 			container.querySelector( 'a[href$="page=plume-settings"]' )

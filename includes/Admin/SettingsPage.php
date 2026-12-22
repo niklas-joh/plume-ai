@@ -103,7 +103,7 @@ class SettingsPage {
 		}
 		?>
 		<div class="notice notice-warning">
-			<p><?php esc_html_e( 'A background task is still waiting on Plume\'s service. If Plume uses your WordPress AI provider, it cannot collect the result, and the task ends at its normal time limit.', 'plume' ); ?></p>
+			<p><?php esc_html_e( 'A background task is still waiting on Plume\'s service. If Plume uses Claude through WordPress, it cannot collect the result, and the task ends at its normal time limit.', 'plume' ); ?></p>
 		</div>
 		<?php
 	}

@@ -837,7 +837,7 @@ class ProviderFactoryTest extends TestCase {
             public function ai_client_present(): bool {
                 return $this->present;
             }
-            protected function probe_ai_client_text(): bool {
+            protected function probe_ai_client_text( string $provider = '' ): bool {
                 ++$this->probes;
                 return $this->text;
             }

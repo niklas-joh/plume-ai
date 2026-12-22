@@ -154,7 +154,7 @@ class TierStatusPage {
 							<th scope="row"><?php esc_html_e( 'Service connection', 'plume' ); ?></th>
 							<td>
 								<?php if ( $connected ) : ?>
-									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Using your WordPress AI provider. It bills you, and no Plume credits are used.', 'plume' ); ?></span>
+									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.', 'plume' ); ?></span>
 									<p>
 										<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>">
 											<?php esc_html_e( 'Change how Plume connects', 'plume' ); ?>

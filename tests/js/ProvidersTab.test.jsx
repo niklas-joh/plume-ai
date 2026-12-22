@@ -938,6 +938,7 @@ describe( 'ProvidersTab', () => {
 			hasAiClient: true,
 			hasOwnKey: false,
 			providerReady: true,
+			anyProviderReady: true,
 			connectorsUrl: '/wp-admin/options-connectors.php',
 			freeCredits: 100,
 			isPro: false,
@@ -989,21 +990,6 @@ describe( 'ProvidersTab', () => {
 			expect( posts() ).toEqual( [ { route: 'connected' } ] );
 			expect( radios()[ 1 ].checked ).toBe( true );
 			expect( window.plumeData.connection.route ).toBe( 'connected' );
-		} );
-
-		it( 'passes on what a successful switch says', async () => {
-			await renderTab( SETTINGS );
-			apiFetch.mockResolvedValueOnce( {
-				status: 'ready',
-				message: 'Plume has not been tested with this provider.',
-			} );
-
-			await pick( 1 );
-
-			expect( container.textContent ).toContain(
-				'Plume has not been tested with this provider.'
-			);
-			expect( buttonIn( container, 'Try again' ) ).toBeUndefined();
 		} );
 
 		it( 'keeps the old route and says why when the provider is refused', async () => {
@@ -1103,7 +1089,7 @@ describe( 'ProvidersTab', () => {
 
 		it.each( [
 			[ 'managed', 'Chat still uses your Plume credits' ],
-			[ 'connected', 'Chat, posts and SEO text run on your' ],
+			[ 'connected', 'Chat, posts and SEO text run on it' ],
 		] )( 'describes the connection for the %s route', ( route, words ) => {
 			expect(
 				connectorLine( 'claude', { connected: true }, route )

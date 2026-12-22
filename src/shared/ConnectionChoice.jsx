@@ -31,9 +31,9 @@ export function offersConnectionChoice( connection ) {
 }
 
 /**
- * The choice between Plume credits and the AI provider connected in WordPress,
- * for the first card and Settings. Without a ready provider the second choice is
- * replaced by a link to set one up.
+ * The choice between Plume credits and the person's own Claude account connected
+ * in WordPress, for the first card and Settings. Without Claude ready the second
+ * choice is replaced by a link to set it up.
  *
  * @param {Object}   props
  * @param {string}   props.label      Name of the radio group.
@@ -55,7 +55,13 @@ export default function ConnectionChoice( {
 	help,
 	disabled,
 } ) {
-	const { providerReady, connectorsUrl, isPro, freeCredits } = connection;
+	const {
+		providerReady,
+		anyProviderReady,
+		connectorsUrl,
+		isPro,
+		freeCredits,
+	} = connection;
 	const bypassed = bypassesConnection( connection );
 
 	const options = [
@@ -79,7 +85,7 @@ export default function ConnectionChoice( {
 						),
 						freeCredits
 					) }
-					{ providerReady && ! bypassed && (
+					{ anyProviderReady && ! bypassed && (
 						<span className="plume-connection-choice__line">
 							{ __(
 								'Post drafts and SEO details still use your connected provider, which bills you for them.',
@@ -95,11 +101,11 @@ export default function ConnectionChoice( {
 	if ( providerReady ) {
 		options.push( {
 			value: 'connected',
-			label: __( 'My WordPress AI provider', 'plume' ),
+			label: __( 'My own Claude account', 'plume' ),
 			description: (
 				<>
 					{ __(
-						'Your messages and the site content they need go to the provider set up in Settings, Connectors. It bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with your provider.',
+						'Your messages and the site content they need go to Anthropic, through the connection set up in Settings, Connectors. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with Anthropic.',
 						'plume'
 					) }
 					{ isPro && (
@@ -136,11 +142,11 @@ export default function ConnectionChoice( {
 			{ ! providerReady && connectorsUrl && (
 				<p className="plume-connection-choice__setup">
 					{ __(
-						'Want to use your own AI provider instead?',
+						'Want to use your own Claude account instead?',
 						'plume'
 					) }{ ' ' }
 					<a href={ connectorsUrl }>
-						{ __( 'Set one up', 'plume' ) }
+						{ __( 'Connect it in WordPress', 'plume' ) }
 					</a>
 				</p>
 			) }

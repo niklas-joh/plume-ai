@@ -59,7 +59,7 @@ function Unreachable( { problem, canChoose, route, onReady } ) {
  * @param {boolean}  props.outOfCredits   Show the out-of-credits notice instead of the hint.
  * @param {?Object}  props.creditStatus   Status for the low-credits hint.
  * @param {Function} [props.onReady]      Called once a retry connects the site. Reloads by default.
- * @param {boolean}  [props.providerGone] A send found the WordPress AI provider unavailable.
+ * @param {boolean}  [props.providerGone] A send found Claude unavailable through WordPress.
  * @return {ReactElement|null} The notices.
  *
  * @example
@@ -88,7 +88,7 @@ export default function ServiceNotices( {
 			{ providerUnavailable && (
 				<Notice status="warning" isDismissible={ false }>
 					{ __(
-						'The AI provider connected in WordPress is not available right now.',
+						'Claude is not available through WordPress right now.',
 						'plume'
 					) }
 					{ connection.connectorsUrl && connection.canChoose && (

@@ -161,7 +161,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 		}
 
 		if ( self::connected_route() ) {
-			self::say( sprintf( 'connected route | default provider %s | %d turns, billed by the provider', self::connected_provider(), self::turn_count() ) );
+			self::say( sprintf( 'connected route (Claude) | %d turns, billed by Anthropic', self::turn_count() ) );
 			return;
 		}
 
@@ -241,16 +241,6 @@ class RealTasksTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * The default provider of a connected run, which decides the model preference order.
-	 *
-	 * @return string
-	 */
-	private static function connected_provider(): string {
-		$slug = (string) getenv( 'PLUME_REAL_TASKS_PROVIDER' );
-		return in_array( $slug, [ 'openai', 'gemini' ], true ) ? $slug : 'claude';
-	}
-
-	/**
 	 * The fixture site's settings, the same on both routes.
 	 *
 	 * @return void
@@ -283,13 +273,13 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private function set_up_connected_site(): void {
 		$this->set_up_site();
 		$this->remove_own_keys();
-		update_option( 'plume_default_provider', self::connected_provider() );
+		update_option( 'plume_default_provider', 'claude' );
 		Connection::set( Connection::CONNECTED );
 
 		$factory = new ProviderFactory( new ProviderSettings() );
 		$this->assertTrue(
 			$factory->uses_connected_provider() && $factory->check_connected_provider(),
-			'No provider connected in WordPress can write text here (see tests/RealTasks/README.md).'
+			'Claude, connected in WordPress, cannot write text here (see tests/RealTasks/README.md).'
 		);
 	}
 

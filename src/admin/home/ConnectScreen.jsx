@@ -50,8 +50,6 @@ export default function ConnectScreen( {
 	const [ saving, setSaving ] = useState( false );
 	const [ failure, setFailure ] = useState( null );
 	const [ route, setRoute ] = useState( 'managed' );
-	// Said with a success, so it is read before the card goes.
-	const [ note, setNote ] = useState( '' );
 	const statusRef = useRef( null );
 	// The statistics answer, so that "Try again" sends it too.
 	const shareRef = useRef();
@@ -68,13 +66,8 @@ export default function ConnectScreen( {
 		setSaving( true );
 		const { ready, message } = await connectPlume( share, route );
 
-		if ( ready && ! message ) {
-			navigate( chatUrl( window.location.href ) );
-			return;
-		}
 		if ( ready ) {
-			setNote( message );
-			setSaving( false );
+			navigate( chatUrl( window.location.href ) );
 			return;
 		}
 
@@ -95,17 +88,7 @@ export default function ConnectScreen( {
 	);
 
 	let actions = null;
-	if ( note ) {
-		actions = (
-			<Button
-				variant="primary"
-				className="plume-connect__button"
-				onClick={ () => navigate( chatUrl( window.location.href ) ) }
-			>
-				{ __( 'Continue', 'plume' ) }
-			</Button>
-		);
-	} else if ( ! failure ) {
+	if ( ! failure ) {
 		actions = connection.askUsage ? (
 			<>
 				<p>
@@ -268,14 +251,6 @@ export default function ConnectScreen( {
 											'plume'
 										) }
 									</p>
-								) }
-								{ note && (
-									<Notice
-										status="info"
-										isDismissible={ false }
-									>
-										{ note }
-									</Notice>
 								) }
 								{ ! saving && failure && (
 									<Notice

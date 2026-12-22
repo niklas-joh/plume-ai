@@ -61,6 +61,14 @@ final class WordPressAiProvider extends AbstractProvider {
 	private string $image_model = '';
 
 	/**
+	 * Pin text and chat to one connector, or leave the choice to core. Images are not pinned.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $only_provider Connector id, or '' for any.
+	 */
+	public function __construct( private readonly string $only_provider = '' ) {}
+
+	/**
 	 * Provider slug.
 	 *
 	 * @since 2.4.0
@@ -152,8 +160,8 @@ final class WordPressAiProvider extends AbstractProvider {
 
 		try {
 			$result = $one_shot
-				? Client::generate_text( $message['content'], $request->system, $request->max_tokens, $timeout, $request->model )
-				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $request->max_tokens, $timeout, $this->preferred_model( $request ) );
+				? Client::generate_text( $message['content'], $request->system, $request->max_tokens, $timeout, $request->model, $this->only_provider )
+				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $request->max_tokens, $timeout, $this->preferred_model( $request ), $this->only_provider );
 		} catch ( ProviderException $e ) {
 			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
 			// it makes the next request ask again, or on the credits route go to the managed service,

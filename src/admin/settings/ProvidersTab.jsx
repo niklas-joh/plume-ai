@@ -133,6 +133,24 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const usesProvider =
 		'connected' === route && ! bypassesConnection( connection );
 
+	// Who runs, and bills, the background tasks.
+	function backgroundHelp() {
+		if ( usesProvider ) {
+			return connection.providerReady
+				? __(
+						'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use Claude through WordPress, and Anthropic bills you for them.',
+						'plume'
+					)
+				: undefined;
+		}
+		return connection.anyProviderReady && ! bypassesConnection( connection )
+			? __(
+					'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use your connected provider, which bills you for them.',
+					'plume'
+				)
+			: undefined;
+	}
+
 	async function chooseRoute( next ) {
 		setSwitching( true );
 		setRouteAnswer( null );
@@ -375,15 +393,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						onChange={ chooseRoute }
 						connection={ connection }
 						disabled={ switching }
-						help={
-							connection.providerReady &&
-							! bypassesConnection( connection )
-								? __(
-										'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use your connected provider, which bills you for them.',
-										'plume'
-									)
-								: undefined
-						}
+						help={ backgroundHelp() }
 					/>
 					{ routeAnswer && (
 						<Notice
@@ -487,7 +497,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 								<>
 									{ usesProvider
 										? __(
-												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is written from the post text by your WordPress AI provider.',
+												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is written from the post text by Claude through WordPress.',
 												'plume'
 											)
 										: __(

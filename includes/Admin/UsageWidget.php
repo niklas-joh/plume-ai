@@ -85,7 +85,7 @@ class UsageWidget {
 	 */
 	public static function render(): void {
 		if ( ( new ProviderFactory( new ProviderSettings() ) )->uses_connected_provider() ) {
-			echo '<div class="plume-usage-widget"><p>' . esc_html__( 'Using your WordPress AI provider. It bills you, and no Plume credits are used.', 'plume' ) . '</p></div>';
+			echo '<div class="plume-usage-widget"><p>' . esc_html__( 'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.', 'plume' ) . '</p></div>';
 			return;
 		}
 

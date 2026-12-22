@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\Connection;
 use Plume\Providers\WordPressAi\Client;
+use Plume\Providers\WordPressAi\Connectors;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 
@@ -206,9 +207,11 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Ask, once and afresh, whether the connected provider can write text.
+	 * Ask, once and afresh, whether Claude can write text through WordPress.
 	 *
-	 * For the moment an administrator chooses it. It may cost a request to the provider.
+	 * For the moment an administrator chooses the connected route. It may cost a request to the
+	 * provider. The answer is not kept: a "no" for Claude must not stop one-shot text on Plume
+	 * credits, which may run on another connected provider.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
@@ -216,7 +219,9 @@ class ProviderFactory {
 	public function check_connected_provider(): bool {
 		delete_option( self::AI_CLIENT_TEXT_OPTION );
 
-		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && $this->ai_client_available( 'text' );
+		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
+			&& $this->ai_client_present()
+			&& $this->probe_ai_client_text( Connectors::ROUTE_PROVIDER );
 	}
 
 	/**
@@ -234,13 +239,13 @@ class ProviderFactory {
 		}
 
 		if ( ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && $this->ai_client_available( 'text' ) ) {
-			return new WordPressAiProvider();
+			return new WordPressAiProvider( Connectors::ROUTE_PROVIDER );
 		}
 
 		// The message is plain translated text, surfaced through JSON REST responses, not HTML.
 		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		throw new ProviderException(
-			__( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
+			__( 'Claude is not available through WordPress right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
 			self::AI_CLIENT_SLUG,
 			422,
 			[],
@@ -603,7 +608,7 @@ class ProviderFactory {
 			return $answer;
 		}
 
-		$available = $this->probe_ai_client_text();
+		$available = $this->probe_ai_client_text( Connection::CONNECTED === Connection::get() ? Connectors::ROUTE_PROVIDER : '' );
 
 		update_option(
 			self::AI_CLIENT_TEXT_OPTION,
@@ -649,10 +654,12 @@ class ProviderFactory {
 	 * Ask core, uncached, whether the AI Client can write text. See `probe_ai_client_image()`.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Can ask about one provider.
+	 * @param string $provider Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
-	protected function probe_ai_client_text(): bool {
-		return Client::is_text_available();
+	protected function probe_ai_client_text( string $provider = '' ): bool {
+		return Client::is_text_available( $provider );
 	}
 
 	/**

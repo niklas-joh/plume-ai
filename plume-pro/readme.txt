@@ -13,7 +13,7 @@ A larger monthly allowance for Plume AI, on the Plume managed service. Needs Plu
 
 == Description ==
 
-Write more, with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or the AI provider connected in WordPress.
+Write more, with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
@@ -97,7 +97,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 `plume-proxy.plumewp.workers.dev`
 
 * **Used for:** Confirming your licence and applying the Pro allowance.
-* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses the AI provider connected in WordPress, nothing is sent.
+* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses Claude through WordPress, nothing is sent.
 * **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
 
 = Your text provider =

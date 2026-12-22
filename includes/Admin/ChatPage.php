@@ -199,7 +199,7 @@ class ChatPage {
 	 * Reads options and core's connector list only, so nothing leaves the site.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -216,26 +216,30 @@ class ChatPage {
 		$failure = ( $uses_plume && ! SiteRegistration::is_registered() ) ? SiteRegistration::get_permanent_failure() : null;
 
 		$region_blocked = RegionRefusal::is_flagged();
+		$connectors     = new Connectors( $factory );
 
 		return [
-			'route'         => $route,
-			'showCard'      => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
-			'canChoose'     => $can_choose,
-			'usesPlume'     => $uses_plume,
-			'hasOwnKey'     => $settings->has_any_key(),
-			'hasAiClient'   => $factory->ai_client_present(),
-			'askUsage'      => Telemetry::is_available() && Consent::UNSET === Consent::get(),
-			'freeCredits'   => UsageTracker::FREE_CREDITS,
-			'problem'       => null === $failure ? '' : (string) $failure['message'],
-			'regionBlocked' => $region_blocked,
-			'regionMessage' => $region_blocked ? RegionRefusal::message() : '',
-			'providerReady' => ( new Connectors( $factory ) )->has_ready_provider(),
-			'connectorsUrl' => $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && current_user_can( ProviderPrompt::CONNECTORS_CAP )
+			'route'            => $route,
+			'showCard'         => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
+			'canChoose'        => $can_choose,
+			'usesPlume'        => $uses_plume,
+			'hasOwnKey'        => $settings->has_any_key(),
+			'hasAiClient'      => $factory->ai_client_present(),
+			'askUsage'         => Telemetry::is_available() && Consent::UNSET === Consent::get(),
+			'freeCredits'      => UsageTracker::FREE_CREDITS,
+			'problem'          => null === $failure ? '' : (string) $failure['message'],
+			'regionBlocked'    => $region_blocked,
+			'regionMessage'    => $region_blocked ? RegionRefusal::message() : '',
+			// Whether Claude is ready, which draws the second choice.
+			'providerReady'    => $connectors->has_ready_provider( Connectors::ROUTE_PROVIDER ),
+			// Whether any provider is, which one-shot text on Plume credits uses.
+			'anyProviderReady' => $connectors->has_ready_provider(),
+			'connectorsUrl'    => $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && current_user_can( ProviderPrompt::CONNECTORS_CAP )
 				? admin_url( ProviderPrompt::CONNECTORS_PAGE )
 				: '',
-			'usesConnected' => $connected,
-			'usesOllama'    => 'ollama' === $slug,
-			'isPro'         => LicencePanel::pro_is_active(),
+			'usesConnected'    => $connected,
+			'usesOllama'       => 'ollama' === $slug,
+			'isPro'            => LicencePanel::pro_is_active(),
 		];
 	}
 

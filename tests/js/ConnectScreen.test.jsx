@@ -216,6 +216,7 @@ describe( 'ConnectScreen', () => {
 			route: '',
 			hasAiClient: true,
 			providerReady: true,
+			anyProviderReady: true,
 			connectorsUrl: '/wp-admin/options-connectors.php',
 			usesConnected: false,
 			isPro: false,
@@ -246,8 +247,9 @@ describe( 'ConnectScreen', () => {
 				'Post drafts and SEO details still use your connected provider, which bills you for them.'
 			);
 			expect( text ).toContain(
-				'Your messages and the site content they need go to the provider set up in Settings, Connectors. It bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with your provider.'
+				'Your messages and the site content they need go to Anthropic, through the connection set up in Settings, Connectors. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with Anthropic.'
 			);
+			expect( text ).toContain( 'My own Claude account' );
 			expect( text ).toContain(
 				'Both start Plume with the connection you chose.'
 			);
@@ -284,31 +286,16 @@ describe( 'ConnectScreen', () => {
 			expect( navigate ).toHaveBeenCalledTimes( 1 );
 		} );
 
-		it( 'shows what a successful answer says before moving on', async () => {
-			apiFetch.mockResolvedValue( {
-				status: 'ready',
-				message: 'Plume has not been tested with this provider.',
-			} );
-			render( READY );
-			pickProvider();
-
-			await press( 'Accept and share' );
-
-			expect( container.textContent ).toContain(
-				'Plume has not been tested with this provider.'
-			);
-			expect( button( 'Try again' ) ).toBeUndefined();
-			expect( navigate ).not.toHaveBeenCalled();
-			await press( 'Continue' );
-			expect( navigate ).toHaveBeenCalledTimes( 1 );
-		} );
-
 		it( 'shows a link to set a provider up instead of a second choice', () => {
-			render( { ...READY, providerReady: false } );
+			render( {
+				...READY,
+				providerReady: false,
+				anyProviderReady: false,
+			} );
 
 			expect( radios() ).toHaveLength( 1 );
 			const link = [ ...container.querySelectorAll( 'a' ) ].find(
-				( a ) => 'Set one up' === a.textContent
+				( a ) => 'Connect it in WordPress' === a.textContent
 			);
 			expect( link.getAttribute( 'href' ) ).toBe(
 				'/wp-admin/options-connectors.php'
@@ -316,10 +303,22 @@ describe( 'ConnectScreen', () => {
 			expect( container.textContent ).not.toContain(
 				'still use your connected provider'
 			);
+			expect( container.textContent ).toContain(
+				'Want to use your own Claude account instead?'
+			);
+		} );
+
+		it( 'still says where drafts go when only another provider is ready', () => {
+			render( { ...READY, providerReady: false } );
+
+			expect( radios() ).toHaveLength( 1 );
+			expect( container.textContent ).toContain(
+				'still use your connected provider'
+			);
 		} );
 
 		it.each( [
-			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '' } ],
+			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '', anyProviderReady: '' } ],
 			[ 'a site with its own key', { hasOwnKey: true } ],
 		] )( 'shows only Plume credits on %s', ( name, overrides ) => {
 			render( { ...READY, ...overrides } );
@@ -329,7 +328,9 @@ describe( 'ConnectScreen', () => {
 			expect( container.textContent ).toContain(
 				'Both start Plume with Plume credits.'
 			);
-			expect( container.textContent ).not.toContain( 'Set one up' );
+			expect( container.textContent ).not.toContain(
+				'Connect it in WordPress'
+			);
 		} );
 	} );
 } );

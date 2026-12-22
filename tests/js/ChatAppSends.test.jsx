@@ -539,7 +539,7 @@ describe( 'ChatApp: the WordPress AI provider', () => {
 		await submit( 'Write about rain' );
 
 		expect( container.textContent ).toContain(
-			'The AI provider connected in WordPress is not available right now.'
+			'Claude is not available through WordPress right now.'
 		);
 		expect( box().value ).toBe( 'Write about rain' );
 		expect( container.querySelector( '.plume-bubble' ) ).toBeNull();
@@ -553,7 +553,7 @@ describe( 'ChatApp: the WordPress AI provider', () => {
 		await mount( { ...CONNECTION, providerReady: '' } );
 
 		expect( container.textContent ).toContain(
-			'The AI provider connected in WordPress is not available right now.'
+			'Claude is not available through WordPress right now.'
 		);
 	} );
 

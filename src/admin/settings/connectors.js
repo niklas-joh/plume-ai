@@ -63,8 +63,8 @@ export function useConnectors() {
  * Says only what is true on every site: an OpenAI or Google connection serves
  * images when the Image Provider is Automatic, and every connection can write
  * text, but only on a site with no API key of its own, so the line says that
- * condition rather than promising it. Chat uses one of them only on the
- * 'connected' route, and the line says which applies.
+ * condition rather than promising it. On the 'connected' route only Claude
+ * runs chat and text, and the line says which applies.
  * It does not say the key above is needed, because a site on the Plume service
  * has none. The answer can be up to a minute old, so it does not say "now". The
  * server only says where a key lives when it is the server's own, so that is all
@@ -72,7 +72,7 @@ export function useConnectors() {
  *
  * @param {string}  slug    Plume provider slug: claude, openai or gemini.
  * @param {?Object} state   `{ connected, source }` for that provider.
- * @param {string}  [route] 'connected' when chat runs on the WordPress AI provider.
+ * @param {string}  [route] 'connected' when chat runs on Claude through WordPress.
  * @return {string} The status text, or '' when there is nothing to say.
  */
 export function connectorLine( slug, state, route = 'managed' ) {
@@ -87,12 +87,12 @@ export function connectorLine( slug, state, route = 'managed' ) {
 		text = makesImages
 			? /* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(
-					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. Chat, posts and SEO text run on your WordPress AI provider when your site has no API key of its own, so those do not use your Plume credits.',
+					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. Chat, posts and SEO text run on Claude through WordPress when your site has no API key of its own, so those do not use your Plume credits.',
 					'plume'
 				)
 			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
 				__(
-					'%s is also connected in WordPress. Chat, posts and SEO text run on your WordPress AI provider when your site has no API key of its own, so those do not use your Plume credits. Images do not use this connection.',
+					'%s is also connected in WordPress. Chat, posts and SEO text run on it when your site has no API key of its own, so those do not use your Plume credits. Images do not use this connection.',
 					'plume'
 				);
 	} else {

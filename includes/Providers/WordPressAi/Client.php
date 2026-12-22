@@ -91,15 +91,17 @@ final class Client {
 	 * factory keeps the answer, and `generate_text()` asks again before any paid call.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Can ask about one provider.
+	 * @param string $provider Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
-	public static function is_text_available(): bool {
+	public static function is_text_available( string $provider = '' ): bool {
 		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
 			return false;
 		}
 
 		try {
-			return (bool) wp_ai_client_prompt()->is_supported_for_text_generation();
+			return (bool) self::pinned( wp_ai_client_prompt(), $provider )->is_supported_for_text_generation();
 		} catch ( \Throwable ) {
 			// An availability check must answer, never raise.
 			return false;
@@ -256,31 +258,34 @@ final class Client {
 	 * to core. No temperature is set, for the reason given in `generate_conversation()`.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Takes no temperature, and prefers Plume's balanced models.
+	 * @since NEXT_VERSION Takes no temperature, prefers Plume's balanced models and can pin a provider.
 	 * @param string $prompt     The user prompt.
 	 * @param string $system     System instruction, or ''.
 	 * @param int    $max_tokens Most tokens to write.
 	 * @param int    $timeout    HTTP timeout in seconds, or 0 for core's default.
 	 * @param string $model      Preferred model id, or '' for Plume's preferences.
+	 * @param string $provider   Only connector to use, or '' for any. A pin replaces $model with that
+	 *                           provider's list in `ModelChoice`.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	public static function generate_text( string $prompt, string $system, int $max_tokens, int $timeout, string $model = '' ): object {
+	public static function generate_text( string $prompt, string $system, int $max_tokens, int $timeout, string $model = '', string $provider = '' ): object {
 		return self::run_text(
-			static function () use ( $prompt, $system, $max_tokens, $model ) {
-				$builder = wp_ai_client_prompt( $prompt );
+			static function () use ( $prompt, $system, $max_tokens, $model, $provider ) {
+				$builder = self::pinned( wp_ai_client_prompt( $prompt ), $provider );
 
 				if ( '' !== $system ) {
 					$builder = $builder->using_system_instruction( $system );
 				}
 
-				$builder = $builder->using_model_preference( ...self::model_preference( $model ) );
+				$builder = $builder->using_model_preference( ...self::model_preference( $model, $provider ) );
 
 				return $builder
 					->using_max_tokens( $max_tokens )
 					->generate_text_result();
 			},
-			$timeout
+			$timeout,
+			$provider
 		);
 	}
 
@@ -299,12 +304,13 @@ final class Client {
 	 * @param int                                $max_tokens Most tokens to write.
 	 * @param int                                $timeout    HTTP timeout in seconds, or 0 for core's default.
 	 * @param array{0: string, 1: string}|string $model      `[provider id, model id]`, a preferred model id, or '' for Plume's preferences.
+	 * @param string                             $provider   Only connector to use, or '' for any. A `[provider, model]` pair still wins.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the history cannot be sent, or the prompt is refused or fails.
 	 *
 	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- Every throw is a ProviderException; the sniff cannot resolve them.
 	 */
-	public static function generate_conversation( array $messages, array $tools, string $system, int $max_tokens, int $timeout, array|string $model ): object {
+	public static function generate_conversation( array $messages, array $tools, string $system, int $max_tokens, int $timeout, array|string $model, string $provider = '' ): object {
 		try {
 			$history      = Conversation::to_messages( $messages );
 			$declarations = Conversation::to_declarations( $tools );
@@ -318,18 +324,16 @@ final class Client {
 		}
 
 		return self::run_text(
-			static function () use ( $history, $declarations, $system, $max_tokens, $model ) {
-				$builder = wp_ai_client_prompt( $history );
+			static function () use ( $history, $declarations, $system, $max_tokens, $model, $provider ) {
+				$builder = self::pinned( wp_ai_client_prompt( $history ), is_array( $model ) ? $model[0] : $provider );
 
 				if ( '' !== $system ) {
 					$builder = $builder->using_system_instruction( $system );
 				}
 
-				if ( is_array( $model ) ) {
-					$builder = $builder->using_provider( $model[0] )->using_model_preference( $model );
-				} else {
-					$builder = $builder->using_model_preference( ...self::model_preference( $model ) );
-				}
+				$builder = is_array( $model )
+					? $builder->using_model_preference( $model )
+					: $builder->using_model_preference( ...self::model_preference( $model, $provider ) );
 
 				if ( [] !== $declarations ) {
 					$builder = $builder->using_function_declarations( ...$declarations );
@@ -339,20 +343,39 @@ final class Client {
 					->using_max_tokens( $max_tokens )
 					->generate_text_result();
 			},
-			$timeout
+			$timeout,
+			is_array( $model ) ? $model[0] : $provider
 		);
 	}
 
 	/**
-	 * The model ids to prefer: the one asked for, or Plume's balanced models.
+	 * Keep a prompt with one provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed  $builder  Core's prompt builder.
+	 * @param string $provider Connector id, or '' to leave the choice to core.
+	 * @return mixed The builder.
+	 */
+	private static function pinned( $builder, string $provider ) {
+		return '' === $provider ? $builder : $builder->using_provider( $provider );
+	}
+
+	/**
+	 * The model ids to prefer: the pinned provider's balanced models, else the one asked for,
+	 * else all of Plume's balanced models.
 	 *
 	 * When none of them is available, core chooses, and the reply names the model.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $model Requested model id, or ''.
+	 * @param string $model    Requested model id, or ''.
+	 * @param string $provider Pinned connector id, or ''.
 	 * @return string[]
 	 */
-	private static function model_preference( string $model ): array {
+	private static function model_preference( string $model, string $provider ): array {
+		if ( '' !== $provider ) {
+			return ModelChoice::MODELS[ (string) array_search( $provider, Connectors::PROVIDERS, true ) ] ?? [];
+		}
+
 		return '' !== $model ? [ $model ] : ModelChoice::preferences( ProviderFactory::default_slug() );
 	}
 
@@ -361,14 +384,17 @@ final class Client {
 	 *
 	 * @since NEXT_VERSION
 	 * @param \Closure $prompt  Builds the prompt and runs it.
-	 * @param int      $timeout HTTP timeout in seconds, or 0 for core's default.
+	 * @param int      $timeout  HTTP timeout in seconds, or 0 for core's default.
+	 * @param string   $provider Pinned connector id, or ''.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	private static function run_text( \Closure $prompt, int $timeout ): object {
-		if ( ! self::is_text_available() ) {
+	private static function run_text( \Closure $prompt, int $timeout, string $provider ): object {
+		if ( ! self::is_text_available( $provider ) ) {
 			throw self::failure(
-				__( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
+				Connectors::ROUTE_PROVIDER === $provider
+					? __( 'Claude is not available through WordPress right now. Check Settings → Connectors in WordPress, then try again.', 'plume' )
+					: __( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
 				'ai_client_unavailable',
 				422
 			);

@@ -30,4 +30,31 @@ final class WpdbStubFactory {
 			public function get_charset_collate(): string { return ''; }
 		};
 	}
+
+	/**
+	 * The same stub, recording the credits of each write to the usage mirror.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int[] $logged Filled by reference, one entry per write.
+	 * @return object
+	 */
+	public static function recording_credits( array &$logged ): object {
+		return new class( $logged ) {
+			public string $usermeta      = 'wp_usermeta';
+			public string $prefix        = 'wp_';
+			public int    $rows_affected = 1;
+			private array $logged;
+			public function __construct( array &$logged ) {
+				$this->logged = &$logged;
+			}
+			public function prepare( string $sql, ...$args ): string {
+				if ( str_contains( $sql, 'meta_value = meta_value +' ) ) {
+					$this->logged[] = $args[0];
+				}
+				return $sql;
+			}
+			public function query( string $sql ): int { return 1; }
+			public function get_var( string $sql ): ?string { return null; }
+		};
+	}
 }

@@ -235,6 +235,41 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// A refused plan: the guard stays out of the correction
+	// -------------------------------------------------------------------------
+
+	public function test_a_refused_then_corrected_plan_stages_nothing_from_prose(): void {
+		$this->tool_executor = $this->createMock( ToolExecutor::class );
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls( [ 'error' => 'A title is required.' ], self::PLAN_PENDING );
+		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
+
+		$body = $this->send(
+			'Write me a post about site speed',
+			[ $this->tool_call( 'plan_post' ), $this->tool_call( 'plan_post', [ 'analysis' => 'The analysis.' ] ) ]
+		);
+
+		$this->assertSame( 'abc12345', $body['pending_plan']['id'] );
+		$this->assertSame( 'The analysis.', $body['content'] );
+		$this->assertSame( 2, $this->provider_calls );
+	}
+
+	/** Refused plan calls still count as called, or the guard would stage a post from the explanation. */
+	public function test_a_twice_refused_plan_followed_by_article_text_stages_nothing(): void {
+		$article                         = $this->fixture( 'prose-create-article' );
+		$this->tool_results['plan_post'] = [ 'error' => 'Insufficient permissions.' ];
+		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
+
+		$body = $this->send(
+			'Write me a post about site speed',
+			[ $this->tool_call( 'plan_post' ), $this->tool_call( 'plan_post' ), $this->text( $article ) ]
+		);
+
+		$this->assertSame( $article, $body['content'] );
+		$this->assertNull( $body['pending_plan'] );
+		$this->assertSame( 3, $this->provider_calls );
+	}
+
+	// -------------------------------------------------------------------------
 	// 1b: a claim that a plan was staged when none was
 	// -------------------------------------------------------------------------
 

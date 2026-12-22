@@ -173,6 +173,81 @@ class ChatPostActionsTest extends TestCase {
 		);
 	}
 
+	// ── saved_line ──────────────────────────────────────────────────────────
+
+	/** @param array<int, string> $titles Post id to title, as get_the_title() returns it. */
+	private function saved_line( array $titles ): string {
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_the_title' )->alias( static fn( $id ) => $titles[ $id ] ?? '' );
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => strip_tags( $v ) );
+		Functions\when( 'wp_get_list_item_separator' )->justReturn( ', ' );
+
+		return ChatPostActions::saved_line(
+			array_map( static fn( int $id ): array => [ 'action' => 'seo_applied', 'post_id' => $id ], array_keys( $titles ) )
+		);
+	}
+
+	private const ENDING  = ' Those changes are kept, so ask me for the rest instead of sending the same request again.';
+	private const GENERIC = 'I saved changes to your site, but the AI service stopped before I could finish.' . self::ENDING;
+
+	public function test_saved_line_names_the_post_with_its_decoded_title(): void {
+		$this->assertSame(
+			"I saved the SEO details for “Don\u{2019}t stop”, but the AI service stopped before I could finish." . self::ENDING,
+			$this->saved_line( [ 9 => 'Don&#8217;t <em>stop</em>' ] )
+		);
+	}
+
+	/** Every post is named, not only the three a message keeps links for, and each once. */
+	public function test_saved_line_names_every_post_once(): void {
+		$line = $this->saved_line( [ 1 => 'One', 2 => 'Two', 3 => 'Three', 4 => 'Four' ] );
+		$this->assertStringContainsString( 'for “One”, “Two”, “Three”, “Four”, but', $line );
+
+		$twice = ChatPostActions::saved_line(
+			[
+				[ 'action' => 'seo_applied', 'post_id' => 1 ],
+				[ 'action' => 'seo_applied', 'post_id' => 1 ],
+			]
+		);
+		$this->assertStringContainsString( 'for “One”, but', $twice );
+	}
+
+	public function test_saved_line_without_a_title_is_generic(): void {
+		$this->assertSame( self::GENERIC, $this->saved_line( [ 9 => '' ] ) );
+	}
+
+	/**
+	 * The reply is Markdown with autolinks, so such a title is not repeated in it.
+	 *
+	 * @dataProvider unsafe_titles
+	 */
+	public function test_saved_line_leaves_out_a_title_that_would_be_formatted_or_linked( string $title ): void {
+		$this->assertSame( self::GENERIC, $this->saved_line( [ 1 => 'Fine', 2 => $title ] ) );
+	}
+
+	public static function unsafe_titles(): array {
+		return [
+			'link'           => [ '[Click](there)' ],
+			'closing square' => [ 'a] b' ],
+			'code'           => [ 'Use `this`' ],
+			'emphasis'       => [ '**Sale**' ],
+			'underscore'     => [ '_Important_' ],
+			'encoded tag'    => [ '&lt;img src=x' ],
+			'email'          => [ 'Write to a@example.test' ],
+			'http'           => [ 'See http://example.test' ],
+			'https capitals' => [ 'See HTTPS://EXAMPLE.TEST' ],
+			'www'            => [ 'See Www.example.test' ],
+			'ftp'            => [ 'See ftp://example.test' ],
+			'strikethrough'  => [ '~~gone~~' ],
+		];
+	}
+
+	public function test_saved_line_keeps_a_title_on_one_line(): void {
+		$line = $this->saved_line( [ 1 => "Sale\n\n# Now" ] );
+
+		$this->assertStringContainsString( '“Sale # Now”', $line );
+		$this->assertStringNotContainsString( "\n", $line );
+	}
+
 	// ── plan link ───────────────────────────────────────────────────────────
 
 	public function test_an_executed_plan_is_recorded_on_the_message_that_carried_it(): void {

@@ -6,6 +6,8 @@
  * A fix session runs in a job with a read-only token. It commits locally and hands the
  * commits over as a git bundle. This script runs in a second job, on a fresh runner that
  * never ran the session or any code from the PR, and is the only part that can write.
+ * That runner never checks the PR branch out either: commits are applied to the git
+ * objects alone, so none of the branch's files are written next to the write tokens.
  * TRUST: run it from a default-branch copy. Everything in the hand-over is untrusted.
  *
  * Subcommands:
@@ -99,11 +101,14 @@ export function touchesForbidden( entries ) {
 }
 
 /**
- * @param {string}   dir  Repository.
- * @param {string[]} args git arguments.
+ * @param {string}   dir             Repository.
+ * @param {string[]} args            git arguments.
+ * @param {Object}   [options]       Extras.
+ * @param {string}   [options.input] Text for stdin.
+ * @param {Object}   [options.env]   Extra environment variables.
  * @return {{ok: boolean, out: string}} Result.
  */
-function git( dir, args ) {
+function git( dir, args, { input, env } = {} ) {
 	const r = spawnSync(
 		'git',
 		[
@@ -121,8 +126,10 @@ function git( dir, args ) {
 		{
 			encoding: 'utf8',
 			maxBuffer: 64 * 1024 * 1024,
+			input,
 			env: {
 				...process.env,
+				...env,
 				GIT_COMMITTER_NAME: BOT_NAME,
 				GIT_COMMITTER_EMAIL: BOT_EMAIL,
 			},
@@ -132,14 +139,34 @@ function git( dir, args ) {
 }
 
 /**
- * Applies the hand-over commits on top of the checked out branch.
+ * Replays one commit on top of another without a working tree.
+ *
+ * @param {string} dir    Repository.
+ * @param {string} head   Commit to build on.
+ * @param {string} commit Single-parent commit to replay.
+ * @return {string} The resulting tree, or an empty string on a conflict.
+ */
+function replayTree( dir, head, commit ) {
+	const r = git( dir, [
+		'merge-tree',
+		'--write-tree',
+		`--merge-base=${ commit }^`,
+		head,
+		commit,
+	] );
+	return r.ok ? r.out.split( '\n' )[ 0 ] : '';
+}
+
+/**
+ * Applies the hand-over commits on top of HEAD, the tip of the target branch. Nothing is
+ * checked out: only the detached HEAD moves, to the commit to push.
  *
  * A commit is taken only when it is not already on the branch or behind the reviewed
  * commit, has one parent, is authored by the bot (the CI auto-fix loop guard reads the
  * author) and leaves the gate files alone. Each is judged on the result of applying it.
  *
  * @param {Object} args             Inputs.
- * @param {string} args.repoDir     Checkout of the target branch.
+ * @param {string} args.repoDir     Repository with HEAD detached at the branch tip.
  * @param {string} args.bundle      Path of the bundle; may not exist (nothing to do).
  * @param {string} args.branch      Branch the bundle holds.
  * @param {string} args.expectedSha Commit the session was started for, from a trusted event.
@@ -150,9 +177,10 @@ export function applyHandoff( { repoDir, bundle, branch, expectedSha } ) {
 	if ( ! fs.existsSync( bundle ) ) {
 		return result;
 	}
+	const base = git( repoDir, [ 'rev-parse', 'HEAD' ] ).out.trim();
 	if (
 		! SHA_RE.test( expectedSha ) ||
-		! git( repoDir, [ 'merge-base', '--is-ancestor', expectedSha, 'HEAD' ] )
+		! git( repoDir, [ 'merge-base', '--is-ancestor', expectedSha, base ] )
 			.ok
 	) {
 		result.error = 'the branch was rewritten after the session was started';
@@ -175,7 +203,7 @@ export function applyHandoff( { repoDir, bundle, branch, expectedSha } ) {
 		'--reverse',
 		'--topo-order',
 		'FETCH_HEAD',
-		'^HEAD',
+		`^${ base }`,
 		`^${ expectedSha }`,
 	] );
 	const commits = list.out.split( '\n' ).filter( Boolean );
@@ -184,14 +212,20 @@ export function applyHandoff( { repoDir, bundle, branch, expectedSha } ) {
 		return result;
 	}
 
+	let head = base;
 	for ( const commit of commits ) {
-		const meta = git( repoDir, [
+		const [
+			parents = '',
+			author = '',
+			email = '',
+			date = '',
+			message = '',
+		] = git( repoDir, [
 			'show',
 			'--no-patch',
-			'--format=%P%x00%an%x00%B',
+			'--format=%P%x00%an%x00%ae%x00%aI%x00%B',
 			commit,
 		] ).out.split( '\0' );
-		const [ parents = '', author = '', message = '' ] = meta;
 		const reject = ( reason ) =>
 			result.rejected.push( { message: message.trim(), reason } );
 
@@ -203,8 +237,8 @@ export function applyHandoff( { repoDir, bundle, branch, expectedSha } ) {
 			reject( 'the commit is not authored by the bot' );
 			continue;
 		}
-		if ( ! git( repoDir, [ 'cherry-pick', commit ] ).ok ) {
-			git( repoDir, [ 'cherry-pick', '--abort' ] );
+		const tree = replayTree( repoDir, head, commit );
+		if ( ! tree ) {
 			reject( CONFLICT_REASON );
 			continue;
 		}
@@ -213,18 +247,43 @@ export function applyHandoff( { repoDir, bundle, branch, expectedSha } ) {
 			'-r',
 			'--no-renames',
 			'-z',
-			'HEAD~1',
-			'HEAD',
+			head,
+			tree,
 		] );
+		if ( diff.ok && ! diff.out ) {
+			reject( 'the fix changes nothing on the newer branch' );
+			continue;
+		}
 		if ( ! diff.ok || touchesForbidden( parseDiffTree( diff.out ) ) ) {
-			git( repoDir, [ 'reset', '--hard', 'HEAD~1' ] );
 			reject( GATE_REASON );
 			continue;
 		}
-		result.published.push( {
-			sha: git( repoDir, [ 'rev-parse', 'HEAD' ] ).out.trim(),
-			message: message.trim(),
-		} );
+		const made = git(
+			repoDir,
+			[ 'commit-tree', tree, '-p', head, '-F', '-' ],
+			{
+				input: message,
+				env: {
+					GIT_AUTHOR_NAME: author,
+					GIT_AUTHOR_EMAIL: email,
+					GIT_AUTHOR_DATE: date,
+				},
+			}
+		);
+		if ( ! made.ok ) {
+			result.error = 'a commit could not be written';
+			break;
+		}
+		head = made.out.trim();
+		result.published.push( { sha: head, message: message.trim() } );
+	}
+	// The report step reads START_SHA..HEAD.
+	if (
+		result.published.length &&
+		! git( repoDir, [ 'update-ref', '--no-deref', 'HEAD', head ] ).ok
+	) {
+		result.error = 'the result could not be recorded';
+		result.published = [];
 	}
 	return result;
 }

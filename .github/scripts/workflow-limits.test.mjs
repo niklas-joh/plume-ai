@@ -57,3 +57,17 @@ test( 'the label workflow runs no model and no PR code', () => {
 	assert.ok( ! text.includes( 'anthropics/claude-code-action@' ) );
 	assert.ok( ! text.includes( 'actions/checkout' ) );
 } );
+
+// The publish jobs hold write tokens, so the branch's files never reach their disk.
+for ( const name of [ 'batch-auto-fix.yml', 'auto-fix-ci.yml' ] ) {
+	test( `${ name }: the publish job never checks the PR branch out`, () => {
+		const publish = jobs( read( name ) ).find( ( job ) =>
+			job.startsWith( '  publish:' )
+		);
+		assert.ok( publish );
+		assert.ok(
+			! /git (checkout (?!--detach\n)|switch|reset|pull)/.test( publish )
+		);
+		assert.ok( ! /^\s+ref: /m.test( publish ) );
+	} );
+}

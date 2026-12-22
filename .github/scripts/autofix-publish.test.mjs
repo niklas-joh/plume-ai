@@ -60,6 +60,8 @@ function scenario() {
 	git( session, 'config', 'user.name', BOT_NAME );
 	git( session, 'config', 'user.email', 'bot@b.test' );
 	const bundle = path.join( root, 'fix.bundle' );
+	// The publish job stays on a detached default branch, not the PR branch.
+	git( repo, 'checkout', '-q', '--detach' );
 	return {
 		repo,
 		session,
@@ -91,9 +93,11 @@ test( 'publishes the bot commits in order', () => {
 	assert.equal( r.error, '' );
 	assert.equal( r.published.length, 2 );
 	assert.equal( git( s.repo, 'log', '-1', '--format=%an' ), BOT_NAME );
+	assert.equal( git( s.repo, 'show', 'HEAD:a.txt' ), 'two' );
+	// Nothing from the branch is written to disk.
 	assert.equal(
 		fs.readFileSync( path.join( s.repo, 'a.txt' ), 'utf8' ),
-		'two\n'
+		'one\n'
 	);
 } );
 
@@ -155,10 +159,8 @@ test( 'applies on top of newer commits and reports a conflict', () => {
 	const r = s.apply();
 	assert.equal( r.rejected[ 0 ].reason, CONFLICT_REASON );
 	assert.equal( r.published.length, 1 );
-	assert.equal(
-		fs.readFileSync( path.join( s.repo, 'a.txt' ), 'utf8' ),
-		'owner\n'
-	);
+	assert.equal( git( s.repo, 'show', 'HEAD:a.txt' ), 'owner' );
+	assert.equal( git( s.repo, 'show', 'HEAD:b.txt' ), 'bot' );
 } );
 
 test( 'publishes nothing onto a rewritten branch', () => {

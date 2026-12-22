@@ -3,8 +3,8 @@ name: Auto-fix CI Failures
 # Two jobs, so that whatever runs the failing branch cannot write anything:
 #   autofix  runs the model with a read-only token and no PAT. It commits locally and
 #            hands the commits over as a git bundle.
-#   publish  runs on a fresh runner, with no model and no PR code. It refuses commits
-#            that touch gate or CI files and pushes the rest.
+#   publish  runs on a fresh runner, with no model, and never checks the branch out.
+#            It refuses commits that touch gate or CI files and pushes the rest.
 # The first job gets no Actions cache access at all (cache-mode: none).
 on:
   workflow_run:
@@ -129,25 +129,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Stage trusted scripts
-        # Copied out before the failing branch replaces the working tree.
-        run: |
-          mkdir -p "$RUNNER_TEMP/trusted"
-          cp .github/scripts/autofix-status.mjs .github/scripts/autofix-publish.mjs "$RUNNER_TEMP/trusted/"
-
       - name: Fetch the hand-over
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: autofix-handoff
           path: ${{ runner.temp }}/handoff
 
-      - name: Check out the failing branch
+      - name: Fetch the failing branch
+        # HEAD moves to the branch, but its files are never written: this job holds the PAT.
         env:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
           git fetch origin "refs/heads/${BRANCH}"
-          git checkout -B "$BRANCH" FETCH_HEAD
+          git update-ref --no-deref HEAD FETCH_HEAD
 
       - name: Push the allowed commits
         env:
@@ -159,4 +154,4 @@ jobs:
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
           HANDOFF_DIR: ${{ runner.temp }}/handoff
           RESULT_FILE: ${{ runner.temp }}/publish-result.json
-        run: node "$RUNNER_TEMP/trusted/autofix-publish.mjs" apply
+        run: node .github/scripts/autofix-publish.mjs apply

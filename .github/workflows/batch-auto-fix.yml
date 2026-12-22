@@ -256,19 +256,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Stage trusted scripts
-        # Copied out before the PR branch replaces the working tree: they run with
-        # write tokens and must never be PR-controlled code.
-        run: |
-          mkdir -p "$RUNNER_TEMP/trusted"
-          cp .github/scripts/autofix-status.mjs .github/scripts/autofix-publish.mjs "$RUNNER_TEMP/trusted/"
-
       - name: Validate dispatch payload
         # Again, from the event: nothing the fix job says is taken on trust.
         id: payload
         env:
           PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
-        run: node "$RUNNER_TEMP/trusted/autofix-status.mjs" validate-payload
+        run: node .github/scripts/autofix-status.mjs validate-payload
 
       - name: Ensure needs-manual-fix label exists
         env:
@@ -287,7 +280,9 @@ jobs:
           name: autofix-handoff
           path: ${{ runner.temp }}/handoff
 
-      - name: Check out the branch to fix
+      - name: Find the commit to build on
+        # HEAD moves to the branch, but its files are never written: this job holds
+        # write tokens.
         id: start
         if: steps.payload.outputs.has_issues == 'true'
         env:
@@ -296,11 +291,11 @@ jobs:
           set -euo pipefail
           if git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" >/dev/null; then
             git fetch origin "refs/heads/${BRANCH}"
-            git checkout -B "$BRANCH" FETCH_HEAD
+            git update-ref --no-deref HEAD FETCH_HEAD
             echo "new_branch=false" >> "$GITHUB_OUTPUT"
           elif [[ "$BRANCH" =~ ^fix/issue-[0-9]+-review$ ]]; then
             # A review issue on a merged or closed PR: start from the default branch.
-            git checkout -b "$BRANCH"
+            git checkout --detach
             echo "new_branch=true" >> "$GITHUB_OUTPUT"
           else
             echo "::error::Branch ${BRANCH} does not exist."
@@ -325,7 +320,7 @@ jobs:
           EXPECTED_SHA: ${{ steps.start.outputs.new_branch == 'true' && steps.start.outputs.sha || github.event.client_payload.head_sha }}
           HANDOFF_DIR: ${{ runner.temp }}/handoff
           RESULT_FILE: ${{ runner.temp }}/publish-result.json
-        run: node "$RUNNER_TEMP/trusted/autofix-publish.mjs" apply
+        run: node .github/scripts/autofix-publish.mjs apply
 
       - name: Open the PR for a new branch
         if: steps.start.outputs.new_branch == 'true' && steps.apply.outputs.pushed == 'true'
@@ -360,7 +355,7 @@ jobs:
           RESULT_FILE: ${{ runner.temp }}/publish-result.json
           # A fix on a new branch closes its issue when that PR merges.
           CLOSE_FIXED: ${{ steps.start.outputs.new_branch != 'true' }}
-        run: node "$RUNNER_TEMP/trusted/autofix-publish.mjs" settle
+        run: node .github/scripts/autofix-publish.mjs settle
 
       - name: Report outcome (deterministic)
         # No LLM. Fixed = issue closed AND a commit in START_SHA..HEAD references it
@@ -391,4 +386,4 @@ jobs:
           # A run for one labelled issue must not replace the PR's review status comment.
           SKIP_STATUS_COMMENT: ${{ github.event.client_payload.label_issue && 'true' || 'false' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node "$RUNNER_TEMP/trusted/autofix-status.mjs" report
+        run: node .github/scripts/autofix-status.mjs report

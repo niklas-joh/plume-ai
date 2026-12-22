@@ -123,7 +123,7 @@ class CommandPaletteTest extends TestCase {
 		self::assertSame( CommandPalette::HANDLE, $this->localised['handle'] );
 		self::assertSame( 'plumeCommands', $this->localised['name'] );
 		self::assertFalse( $this->localised['data']['editorSidebar'] );
-		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-chat', $this->localised['data']['urls']['chat'] );
+		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume', $this->localised['data']['urls']['chat'] );
 	}
 
 	public function test_editor_sidebar_is_true_in_the_block_post_editor_with_chat_on(): void {
@@ -153,7 +153,7 @@ class CommandPaletteTest extends TestCase {
 	public function test_data_offers_every_url_to_an_administrator(): void {
 		$urls = CommandPalette::data()['urls'];
 
-		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-chat', $urls['chat'] );
+		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume', $urls['chat'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-generator', $urls['generator'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-calendar', $urls['calendar'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $urls['settings'] );

@@ -8,18 +8,10 @@ export interface Env {
 	USAGE_KV: KVNamespace;
 	/**
 	 * Durable Object namespace holding each site's monthly credit counters (#1121).
-	 * Optional: an absent binding keeps the KV counters.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	USAGE_COUNTER?: DurableObjectNamespace< UsageCounter >;
-	/**
-	 * `kv` keeps the old KV counters even when `USAGE_COUNTER` is bound; any other
-	 * value (or none) uses the Durable Object when it is bound.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	USAGE_BACKEND?: string;
+	USAGE_COUNTER: DurableObjectNamespace< UsageCounter >;
 	/** Workers Analytics Engine dataset for usage metrics. Optional: absent binding disables metrics. @since NEXT_VERSION */
 	PLUME_METRICS?: AnalyticsEngineDataset;
 	/**

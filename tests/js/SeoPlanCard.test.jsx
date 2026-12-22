@@ -142,6 +142,47 @@ describe("SeoPlanCard", () => {
     );
   });
 
+  it("shows only the reasons when no field was saved", async () => {
+    apiFetch.mockResolvedValue({
+      post_id: 7,
+      edit_url: "http://example.com/wp-admin/post.php?post=7",
+      updated: [],
+      skipped: {
+        meta_title: "cannot_edit_field",
+        og_description: "cannot_edit_field",
+      },
+    });
+    render();
+
+    await click(button(/apply seo details/i));
+
+    expect(container.textContent).toContain(
+      "Meta title was not saved: you are not allowed to edit this field.",
+    );
+    expect(container.textContent).toContain(
+      "Description was not saved: you are not allowed to edit this field.",
+    );
+    expect(container.textContent).not.toContain("SEO fields saved");
+    expect(container.querySelector(".plume-next-steps--inline")).toBeNull();
+  });
+
+  it("says what was saved alongside what was refused", async () => {
+    apiFetch.mockResolvedValue({
+      post_id: 7,
+      edit_url: "",
+      updated: ["og_description"],
+      skipped: { meta_title: "cannot_edit_field" },
+    });
+    render();
+
+    await click(button(/apply seo details/i));
+
+    expect(container.textContent).toContain("SEO fields saved");
+    expect(container.textContent).toContain(
+      "Meta title was not saved: you are not allowed to edit this field.",
+    );
+  });
+
   it("confirms Always allow only when the server changed the list", async () => {
     apiFetch.mockResolvedValue({
       post_id: 7,

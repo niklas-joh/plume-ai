@@ -3,8 +3,7 @@
  * to another (Generator, Chat, SEO, Images).
  *
  * Screen base URLs come from PHP (`AdminMenu::flow_urls()`, localised as
- * `plumeData.flowUrls`, and as `plumeDashboard.flowUrls` on the dashboard), so
- * page slugs are not repeated here.
+ * `plumeData.flowUrls`), so page slugs are not repeated here.
  */
 
 /** Query arg that carries the post id into the SEO and Images screens. */

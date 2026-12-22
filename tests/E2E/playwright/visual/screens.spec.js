@@ -17,8 +17,8 @@ const ADMIN = '/wp-admin/admin.php?page=';
 const READY_TIMEOUT = 15_000;
 
 /**
- * GET /usage mock. The Usage screen, the dashboard usage widget and the
- * out-of-credits notice all read it (the last two for the produced line).
+ * GET /usage mock. Plan and usage and the out-of-credits notice read it (the
+ * notice for the produced line).
  *
  * @param {Object} body Response body.
  * @return {Object} Router handler for prepare().
@@ -56,21 +56,34 @@ async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
 }
 
 /**
- * Captures the PHP-rendered Upgrade page in a state pinned server-side by the
- * visual-state mu-plugin (the screen id is the state name). The page makes no
- * Plume REST calls, so no handlers are needed.
+ * Captures "Plan and usage" in a state pinned server-side by the visual-state
+ * mu-plugin (the screen id is the state name). The plan and connection are
+ * printed in PHP; the usage screen above them reads GET /usage.
  *
  * @param {Object}                                    args
  * @param {import('@playwright/test').Page}           args.page
  * @param {string}                                    args.baseURL
  * @param {import('@playwright/test').TestInfo}       args.testInfo
  * @param {string}                                    id    Screen id and server state.
+ * @param {Object}                                    usage Body for GET /usage.
  * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
  * @return {Promise<void>}
  */
-async function captureUpgrade( { page, baseURL, testInfo }, id, ready ) {
-	const log = await prepare( page, { baseURL, serverState: id } );
-	await page.goto( `${ ADMIN }plume-upgrade` );
+async function captureUpgrade(
+	{ page, baseURL, testInfo },
+	id,
+	usage,
+	ready
+) {
+	const log = await prepare( page, {
+		baseURL,
+		serverState: id,
+		handlers: [ usageHandler( usage ) ],
+	} );
+	await page.goto( `${ ADMIN }plume-usage` );
+	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
 	// The page can hold more than one card (the licence card sits beside the
 	// upgrade card), and a locator that matches several fails in strict mode.
 	// Waiting for the first one is enough: `ready()` checks the rest.
@@ -217,7 +230,6 @@ const chatHandlers = ( messageReply ) => [
 		route: /^\/conversations\/\d+\/pending-plan$/,
 		reply: json( 200, { pending_plan: null } ),
 	},
-	{ method: 'GET', route: /^\/providers$/, reply: json( 200, fx.PROVIDERS ) },
 	// Site-aware starters read the content gaps when Chat opens.
 	{
 		method: 'GET',
@@ -236,17 +248,93 @@ const chatHandlers = ( messageReply ) => [
 ];
 
 /**
- * Opens Chat with the fixture conversations and sends the fixture prompt.
+ * Opens the chat home and waits for the recent chats.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function openHome( page ) {
+	await page.goto( `${ ADMIN }plume` );
+	await expect( page.locator( '.plume-home-recent' ) ).toContainText(
+		fx.CONVERSATIONS[ 0 ].title,
+		{ timeout: READY_TIMEOUT }
+	);
+}
+
+/**
+ * Waits until the chat has been renamed after its first reply.
+ *
+ * @param {{seen: string[]}} log Request log from prepare().
+ * @return {Promise<void>}
+ */
+async function expectRenamed( log ) {
+	await expect
+		.poll( () => log.seen.some( ( key ) => key.startsWith( 'PATCH ' ) ), {
+			timeout: READY_TIMEOUT,
+		} )
+		.toBe( true );
+}
+
+/**
+ * Captures the chat home in one state.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id             Screen id.
+ * @param {Object}                                    [state]
+ * @param {Object}                                    [state.plumeData] Extra `plumeData` overrides.
+ * @param {Array<Object>}                             [state.handlers]  Handlers that win over chatHandlers().
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} [state.ready] Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureHome(
+	{ page, baseURL, testInfo },
+	id,
+	{ plumeData = {}, handlers = [], ready = async () => {} } = {}
+) {
+	const log = await prepare( page, {
+		baseURL,
+		plumeData,
+		handlers: [ ...handlers, ...chatHandlers( null ) ],
+	} );
+	await openHome( page );
+	await ready( page );
+	// The 100dvh app layout has no document scroll: viewport shot.
+	await shoot( page, testInfo, log, { id, fullPage: false } );
+}
+
+/**
+ * Captures the first card. The site itself has made its choice (see
+ * visual-setup.js); the card is asked for through `plumeData.connection`.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id         Screen id.
+ * @param {Object}                                    connection `plumeData.connection`.
+ * @return {Promise<void>}
+ */
+async function captureConnect( { page, baseURL, testInfo }, id, connection ) {
+	// The card requests nothing until a button is pressed.
+	const log = await prepare( page, { baseURL, plumeData: { connection } } );
+	await page.goto( `${ ADMIN }plume` );
+	await expect(
+		page.getByRole( 'heading', { name: 'Welcome to Plume' } )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
+ * Opens the chat home with the fixture conversations and sends the fixture prompt.
  *
  * @param {import('@playwright/test').Page} page
  * @return {Promise<void>}
  */
 async function sendPrompt( page ) {
-	await page.goto( `${ ADMIN }plume-chat` );
-	await expect( page.locator( '.plume-conv-list' ) ).toContainText(
-		fx.CONVERSATIONS[ 0 ].title,
-		{ timeout: READY_TIMEOUT }
-	);
+	await openHome( page );
 	const input = page.locator( '.plume-composer__input' ).first();
 	await input.fill( fx.USER_PROMPT );
 	await input.press( 'Enter' );
@@ -261,7 +349,7 @@ async function sendPrompt( page ) {
  * @param {string}  id      Screen id from screens.json.
  * @param {string[]} chunks SSE frames for POST …/messages (see sseFrame()).
  * @param {boolean} hold    Keep the stream open after the last frame.
- * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @param {(page: import('@playwright/test').Page, log: {seen: string[]}) => Promise<void>} ready Waits for the state.
  * @return {(args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>} Capture step.
  */
 const streamedChatCapture =
@@ -288,7 +376,7 @@ const streamedChatCapture =
 			],
 		} );
 		await sendPrompt( page );
-		await ready( page );
+		await ready( page, log );
 		await shoot( page, testInfo, log, { id, fullPage: false } );
 	};
 
@@ -303,104 +391,6 @@ const RUN_OPEN = sseFrame( 'run.open', {
 
 /** Half of fx.REPLY, cut mid-list, as the bubble shows it while it streams. */
 const PARTIAL_REPLY = fx.REPLY.content.split( '\n' ).slice( 0, 6 ).join( '\n' );
-
-// ── Dashboard briefing ────────────────────────────────────────────────────────
-/**
- * Dashboard capture with one GET /content-gaps reply; the reply decides which
- * briefing state is shown.
- *
- * @param {string}   id                  Screen id from screens.json.
- * @param {?Object}  reply               Response for GET …/content-gaps, or null to never answer.
- * @param {(page: import('@playwright/test').Page) => import('@playwright/test').Locator} ready
- *                                       Element that proves the briefing is in its state.
- * @param {Object}   [shotOptions]       Extra shoot() options.
- * @return {(args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>} Capture step.
- */
-const dashboardCapture =
-	( id, reply, ready, shotOptions = {} ) =>
-	async ( { page, baseURL, testInfo } ) => {
-		const log = await prepare( page, {
-			baseURL,
-			// These captures cover the briefing, which only the classic home
-			// layout shows (the `plume_home_action_led` switch turned off).
-			dashboard: { home: { actionLed: false } },
-			// The usage widget fetches GET /usage for its produced line (#1138).
-			handlers: [
-				usageHandler(),
-				{ method: 'GET', route: /^\/content-gaps$/, reply },
-			],
-		} );
-		await page.goto( `${ ADMIN }plume` );
-		await expect( page.locator( '.plume-page-header__title' ) ).toBeVisible(
-			{ timeout: READY_TIMEOUT }
-		);
-		await expect( page.locator( '.plume-usage-widget' ) ).toBeVisible();
-		await expect(
-			page.locator( '.plume-usage-widget__produced' )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
-		await expect( ready( page ) ).toBeVisible( { timeout: READY_TIMEOUT } );
-		await shoot( page, testInfo, log, { id, ...shotOptions } );
-	};
-
-/**
- * Opens onboarding (forced unseen) and, when `gapsReply` is set, finishes the
- * managed route so the first-result step loads with that reply.
- * `gapsReply: null` captures the welcome step.
- *
- * @param {Object}  args
- * @param {import('@playwright/test').Page}     args.page
- * @param {string}  args.baseURL
- * @param {import('@playwright/test').TestInfo} args.testInfo
- * @param {string}  args.id          Screen id.
- * @param {?Object} args.gapsReply   Reply for GET /content-gaps, or null for the welcome step.
- * @param {string}  [args.heading]   Result <h2> to wait for.
- * @param {Object}  [args.dashboard] Extra plumeDashboard overrides over ONBOARDING_DASHBOARD.
- * @return {Promise<void>}
- */
-async function captureOnboarding( {
-	page,
-	baseURL,
-	testInfo,
-	id,
-	gapsReply,
-	heading,
-	dashboard = {},
-} ) {
-	const log = await prepare( page, {
-		baseURL,
-		dashboard: { ...fx.ONBOARDING_DASHBOARD, ...dashboard },
-		handlers: [
-			{
-				method: 'POST',
-				route: /^\/onboarding$/,
-				reply: json( 200, fx.ONBOARDING_REPLY ),
-			},
-			...( gapsReply
-				? [
-						{
-							method: 'GET',
-							route: /^\/content-gaps$/,
-							reply: gapsReply,
-						},
-					]
-				: [] ),
-		],
-	} );
-	await page.goto( `${ ADMIN }plume` );
-	await expect( page.locator( '.plume-ob-consent' ) ).toBeVisible( {
-		timeout: READY_TIMEOUT,
-	} );
-	if ( gapsReply ) {
-		await page.getByRole( 'button', { name: 'Get started →' } ).click();
-		await expect(
-			page.getByRole( 'heading', { level: 2, name: heading } )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
-		await expect( page.locator( '.plume-ob-result--loading' ) ).toHaveCount(
-			0
-		);
-	}
-	await shoot( page, testInfo, log, { id } );
-}
 
 /**
  * Opens the core command palette through its store (a keyboard shortcut is
@@ -502,6 +492,11 @@ const editorChatHandlers = ( { list, messages = json( 200, [] ) } ) => [
 		method: 'GET',
 		route: /^\/conversations\/\d+\/messages$/,
 		reply: messages,
+	},
+	{
+		method: 'GET',
+		route: /^\/conversations\/\d+\/pending-plan$/,
+		reply: json( 200, { pending_plan: null } ),
 	},
 ];
 
@@ -716,102 +711,107 @@ const LIST_BLOCK = {
  * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
  */
 const CAPTURE = {
-	dashboard: dashboardCapture(
-		'dashboard',
-		json( 200, fx.CONTENT_GAPS ),
-		( page ) => page.locator( '.plume-briefing__item' )
-	),
-	'dashboard-briefing-all-clear': dashboardCapture(
-		'dashboard-briefing-all-clear',
-		json( 200, fx.CONTENT_GAPS_ALL_CLEAR ),
-		( page ) =>
-			page
-				.locator( '.plume-briefing__message' )
-				.filter( { hasText: 'all caught up' } )
-	),
-	'dashboard-briefing-no-posts': dashboardCapture(
-		'dashboard-briefing-no-posts',
-		json( 200, fx.CONTENT_GAPS_NO_POSTS ),
-		( page ) =>
-			page
-				.locator( '.plume-briefing' )
-				.getByRole( 'link', { name: 'Write your first post' } )
-	),
-	'dashboard-briefing-error': dashboardCapture(
-		'dashboard-briefing-error',
-		json( 500, fx.CONTENT_GAPS_ERROR ),
-		( page ) =>
-			page
-				.locator( '.plume-briefing' )
-				.getByRole( 'button', { name: 'Try again' } )
-	),
-	// A reply that never comes: no network idle to wait for.
-	'dashboard-briefing-loading': dashboardCapture(
-		'dashboard-briefing-loading',
-		null,
-		( page ) => page.locator( '.plume-briefing__status[aria-busy="true"]' ),
-		{ networkIdle: false }
-	),
+	async connect( args ) {
+		await captureConnect( args, 'connect', fx.CONNECT );
+	},
 
-	async 'onboarding-welcome'( args ) {
-		await captureOnboarding( {
-			...args,
-			id: 'onboarding-welcome',
-			gapsReply: null,
+	async 'connect-not-admin'( args ) {
+		await captureConnect( args, 'connect-not-admin', {
+			...fx.CONNECT,
+			canChoose: false,
 		} );
 	},
 
-	async 'onboarding-result-seo'( args ) {
-		await captureOnboarding( {
-			...args,
-			id: 'onboarding-result-seo',
-			gapsReply: json( 200, fx.onboardingGaps() ),
-			heading: "Here's a first quick win",
+	async home( args ) {
+		await captureHome( args, 'home' );
+	},
+
+	async 'home-write-open'( args ) {
+		await captureHome( args, 'home-write-open', {
+			ready: async ( page ) => {
+				await page
+					.getByRole( 'button', { name: 'Write', exact: true } )
+					.click();
+				await expect(
+					page.getByRole( 'menuitem', { name: 'Draft an outline' } )
+				).toBeVisible();
+			},
 		} );
 	},
 
-	async 'onboarding-result-out-of-credits'( args ) {
-		await captureOnboarding( {
-			...args,
-			id: 'onboarding-result-out-of-credits',
-			gapsReply: json( 200, fx.onboardingGaps() ),
-			heading: "Here's a first quick win",
-			dashboard: { creditStatus: fx.ONBOARDING_OUT_OF_CREDITS },
+	// No posts: the first list is already open.
+	async 'home-empty-site'( args ) {
+		await captureHome( args, 'home-empty-site', {
+			handlers: [
+				{
+					method: 'GET',
+					route: /^\/content-gaps$/,
+					reply: json( 200, fx.CONTENT_GAPS_NO_POSTS ),
+				},
+			],
+			ready: async ( page ) => {
+				await expect(
+					page.getByRole( 'menuitem', { name: 'Draft an outline' } )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+			},
 		} );
 	},
 
-	async 'onboarding-result-no-posts'( args ) {
-		await captureOnboarding( {
-			...args,
-			id: 'onboarding-result-no-posts',
-			gapsReply: json( 200, fx.onboardingGaps( { total: 0, seo: 0 } ) ),
-			heading: "Let's write your first post",
+	async 'home-out-of-credits'( args ) {
+		await captureHome( args, 'home-out-of-credits', {
+			plumeData: fx.OUT_OF_CREDITS_DATA,
+			// The notice fetches GET /usage for its produced line (admin only).
+			handlers: [ usageHandler() ],
+			ready: async ( page ) => {
+				await expect(
+					page.locator( '.plume-out-of-credits-banner' )
+				).toContainText( 'This month on this site:', {
+					timeout: READY_TIMEOUT,
+				} );
+			},
 		} );
 	},
 
-	async 'onboarding-result-unavailable'( args ) {
-		await captureOnboarding( {
-			...args,
-			id: 'onboarding-result-unavailable',
-			gapsReply: json( 500, {
-				code: 'internal_server_error',
-				message: 'Screenshot capture: content gaps unavailable',
-			} ),
-			heading: "You're all set",
+	async 'home-unreachable'( args ) {
+		await captureHome( args, 'home-unreachable', {
+			plumeData: fx.UNREACHABLE_DATA,
+			ready: async ( page ) => {
+				await expect(
+					page.getByRole( 'button', { name: 'Try again' } )
+				).toBeVisible();
+			},
+		} );
+	},
+
+	async history( args ) {
+		await captureHome( args, 'history', {
+			ready: async ( page ) => {
+				await page
+					.getByRole( 'button', { name: 'History', exact: true } )
+					.click();
+				await expect(
+					page.locator( '.plume-conv-list' )
+				).toContainText( fx.CONVERSATIONS[ 2 ].title );
+			},
 		} );
 	},
 
 	async chat( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
-			handlers: chatHandlers( null ),
+			handlers: [
+				{
+					method: 'GET',
+					route: /^\/conversations\/\d+\/messages$/,
+					reply: json( 200, fx.CHAT_THREAD ),
+				},
+				...chatHandlers( null ),
+			],
 		} );
-		await page.goto( `${ ADMIN }plume-chat` );
-		await expect( page.locator( '.plume-conv-list' ) ).toContainText(
-			fx.CONVERSATIONS[ 2 ].title,
-			{ timeout: READY_TIMEOUT }
-		);
-		// The 100dvh app layout has no document scroll: viewport shot.
+		await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
+		await expect(
+			page.locator( '.plume-bubble--ai .plume-bubble__content' )
+		).toContainText( 'Launch post outline', { timeout: READY_TIMEOUT } );
 		await shoot( page, testInfo, log, { id: 'chat', fullPage: false } );
 	},
 
@@ -824,10 +824,8 @@ const CAPTURE = {
 		await expect(
 			page.locator( '.plume-bubble--ai .plume-bubble__content' ).last()
 		).toContainText( 'Launch post outline', { timeout: READY_TIMEOUT } );
-		// The title PATCH follows the reply; shoot after the list is renamed.
-		await expect(
-			page.locator( '.plume-conv-item__title' ).first()
-		).toHaveText( fx.RENAMED_TITLE, { timeout: READY_TIMEOUT } );
+		// The title PATCH follows the reply; shoot after the chat is renamed.
+		await expectRenamed( log );
 		await shoot( page, testInfo, log, {
 			id: 'chat-reply',
 			fullPage: false,
@@ -846,9 +844,7 @@ const CAPTURE = {
 				.locator( '.plume-bubble__next-steps' )
 				.getByRole( 'group', { name: 'Next steps' } )
 		).toContainText( 'SEO fields saved', { timeout: READY_TIMEOUT } );
-		await expect(
-			page.locator( '.plume-conv-item__title' ).first()
-		).toHaveText( fx.RENAMED_TITLE, { timeout: READY_TIMEOUT } );
+		await expectRenamed( log );
 		await shoot( page, testInfo, log, {
 			id: 'chat-next-steps',
 			fullPage: false,
@@ -958,14 +954,12 @@ const CAPTURE = {
 			),
 		],
 		false,
-		async ( page ) => {
+		async ( page, log ) => {
 			await expect( page.locator( '.plume-stream-note--stopped' ) ).toHaveText(
 				'Stopped',
 				{ timeout: READY_TIMEOUT }
 			);
-			await expect(
-				page.locator( '.plume-conv-item__title' ).first()
-			).toHaveText( fx.RENAMED_TITLE, { timeout: READY_TIMEOUT } );
+			await expectRenamed( log );
 		}
 	),
 
@@ -1138,38 +1132,41 @@ const CAPTURE = {
 	},
 
 	async upgrade( args ) {
-		await captureUpgrade( args, 'upgrade', async ( page ) => {
-			const table = page.locator( '#plume-upgrade .form-table' );
-			await expect( table ).toContainText( 'Free' );
-			await expect(
-				table
-					.locator( 'tr' )
-					.filter( { hasText: 'Service connection' } )
-					.locator( '.plume-status--active' )
-			).toContainText( 'Connected' );
-			await expect( table ).toContainText( '37 / 100' );
-			await expect( table ).toContainText(
-				'This month on this site: 4 drafts, 10 SEO suggestions, 3 chat messages.'
-			);
-		} );
+		await captureUpgrade(
+			args,
+			'upgrade',
+			{ ...fx.USAGE_WITH_BREAKDOWN, tier: 'free', tier_label: 'Free' },
+			async ( page ) => {
+				const plan = page.locator( '#plume-upgrade' );
+				await expect( plan ).toContainText( 'Free' );
+				await expect(
+					plan
+						.locator( 'tr' )
+						.filter( { hasText: 'Service connection' } )
+						.locator( '.plume-status--active' )
+				).toContainText( 'Connected' );
+			}
+		);
 	},
 
 	async 'upgrade-out-of-credits'( args ) {
 		await captureUpgrade(
 			args,
 			'upgrade-out-of-credits',
+			{
+				...fx.USAGE_WITH_BREAKDOWN,
+				tier: 'free',
+				tier_label: 'Free',
+				used: 100,
+				limit: 100,
+				remaining: 0,
+				can_use: false,
+				is_low: true,
+			},
 			async ( page ) => {
-				const table = page.locator( '#plume-upgrade .form-table' );
-				await expect( table ).toContainText( '100 / 100' );
 				await expect(
-					table
-						.locator( 'tr' )
-						.filter( { hasText: 'Credits remaining' } )
-						.locator( 'td' )
-				).toHaveText( '0' );
-				await expect( table ).toContainText(
-					'This month on this site: 10 drafts, 30 SEO suggestions, 10 chat messages.'
-				);
+					page.locator( '.plume-progress' )
+				).toBeVisible();
 			}
 		);
 	},
@@ -1189,6 +1186,11 @@ const CAPTURE = {
 					method: 'GET',
 					route: /^\/settings\/connectors$/,
 					reply: json( 200, fx.CONNECTORS ),
+				},
+				{
+					method: 'GET',
+					route: /^\/providers$/,
+					reply: json( 200, fx.PROVIDERS ),
 				},
 			],
 		} );
@@ -1239,7 +1241,9 @@ const CAPTURE = {
 		'editor-sidebar-chat-loading',
 		{ list: null },
 		( sidebar ) =>
-			sidebar.locator( '.plume-editor-mini-chat [role="status"]' )
+			sidebar.locator( '.plume-editor-mini-chat__empty', {
+				hasText: 'Loading your earlier chat',
+			} )
 	),
 
 	// Composing: the popover as it opens, before anything is asked.

@@ -8,8 +8,13 @@ import worker from '../src/index';
 import { ClaudeAccumulator } from '../src/streaming';
 import { GENERATOR_CREDITS, generatorCancelCreditUnits, rawChatCreditUnits } from '../src/credits';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
-import { currentMonthKey } from './helpers/month';
 import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
+import {
+	failCounterCharge,
+	readUsage,
+	seedUsage,
+	spyCounterCharge,
+} from './helpers/usage';
 import {
 	makeCtx,
 	readSse,
@@ -37,7 +42,6 @@ afterEach( () => {
 } );
 
 const TOKEN = 'feed'.padEnd( 64, '1' );
-const USAGE_KEY = () => `usage:${ TOKEN }:${ currentMonthKey() }`;
 
 interface SiteOptions {
 	tier?: SiteRecord[ 'tier' ];
@@ -71,7 +75,7 @@ async function makeSite( opts: SiteOptions = {} ): Promise< Env > {
 		} )
 	);
 	if ( opts.prior !== undefined ) {
-		await env.USAGE_KV.put( USAGE_KEY(), String( opts.prior ) );
+		await seedUsage( env, TOKEN, opts.prior );
 	}
 	if ( opts.allProviders ) {
 		await enableAllProviders( env );
@@ -131,7 +135,7 @@ function msgs( list: SseOut[] ): string[] {
 }
 
 async function stored( env: Env ): Promise< number > {
-	return Number( ( await env.USAGE_KV.get( USAGE_KEY() ) ) ?? 0 );
+	return ( await readUsage( env, TOKEN ) ).total;
 }
 
 function only( events: ParsedEvent[], name: string ): ParsedEvent[] {
@@ -260,7 +264,7 @@ describe( 'stream: checks before the stream answer JSON exactly as today', () =>
 				error: 'This AI model is temporarily unavailable.',
 				code: 'provider_unavailable',
 			} );
-			expect( await env.USAGE_KV.get( USAGE_KEY() ) ).toBeNull();
+			expect( await stored( env ) ).toBe( 0 );
 		}
 	);
 } );
@@ -507,7 +511,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		);
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
+		const charge = spyCounterCharge( env );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
 		const events = await readThenCancel( res, 4 );
@@ -525,7 +529,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 			10
 		);
 		expect( await stored( env ) ).toBeCloseTo( expected, 10 );
-		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( charge ).toHaveBeenCalledTimes( 1 );
 		expect( points ).toHaveLength( 1 );
 		expect( points[ 0 ].blobs?.[ 5 ] ).toBe( 'ok' );
 		expect( points[ 0 ].blobs?.[ 6 ] ).toBe( 'cancelled' );
@@ -622,7 +626,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		);
 		await readThenCancel( res, 2 );
 		await vi.advanceTimersByTimeAsync( 19_900 );
-		expect( await env.USAGE_KV.get( USAGE_KEY() ) ).toBeNull();
+		expect( await stored( env ) ).toBe( 0 );
 		expect( calls[ 0 ].signal.aborted ).toBe( false );
 		await vi.advanceTimersByTimeAsync( 100 );
 		await flushWaitUntil();
@@ -638,7 +642,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 		stubSse( msgs( [ claudeStart( 10 ), claudeTextBlock, claudeText( 'hi' ) ] ), { hang: true } );
 		const env = await makeSite();
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
+		const charge = spyCounterCharge( env );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
 		const reader = res.body!.getReader();
@@ -646,13 +650,13 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		await reader.cancel();
 		await reader.cancel();
 		await flushWaitUntil();
-		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( charge ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( 'cancel after completion bills nothing extra', async () => {
 		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
 		const env = await makeSite();
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
+		const charge = spyCounterCharge( env );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
 		const reader = res.body!.getReader();
@@ -661,7 +665,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 		}
 		await reader.cancel();
 		await flushWaitUntil();
-		expect( put ).toHaveBeenCalledTimes( 1 );
+		expect( charge ).toHaveBeenCalledTimes( 1 );
 	} );
 } );
 
@@ -940,7 +944,6 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 		// two cases below that count pushes or error the body early behave
 		// differently there (see the Sonnet 5.5 test after this table).
 		const env = await makeSite( { points, tier: 'pro_managed' } );
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch(
 			chatRequest( { ...BASE, model: 'claude-sonnet-4-6', stream: true } ),
@@ -966,7 +969,7 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 		} );
 		expect( only( events, 'text' ).length ).toBeGreaterThan( 0 );
 		// Not billed (Decision 8).
-		expect( put ).not.toHaveBeenCalled();
+		expect( await stored( env ) ).toBe( 0 );
 		expect( points ).toHaveLength( 1 );
 		expect( points[ 0 ].doubles?.[ 0 ] ).toBe( status );
 		expect( points[ 0 ].blobs?.[ 6 ] ).toBe( blob );
@@ -1005,7 +1008,6 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 			vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 			setup();
 			const env = await makeSite();
-			const put = vi.spyOn( env.USAGE_KV, 'put' );
 			const { ctx, flushWaitUntil } = makeCtx();
 			const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
 			const text = await res.text();
@@ -1018,7 +1020,7 @@ describe( 'stream: failures after commit end with exactly one error event', () =
 			expect( only( events, 'error' ) ).toHaveLength( 1 );
 			expect( only( events, 'done' ) ).toHaveLength( 0 );
 			expect( events[ events.length - 1 ].event ).toBe( 'error' );
-			expect( put ).not.toHaveBeenCalled();
+			expect( await stored( env ) ).toBe( 0 );
 			expect( text ).not.toContain( 'SECRET_UPSTREAM' );
 		}
 	);
@@ -1085,7 +1087,6 @@ describe( 'stream: an upstream body that ends before the end marker is an unbill
 		stubSse( body );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { allProviders: true, points } );
-		const put = vi.spyOn( env.USAGE_KV, 'put' );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch(
 			chatRequest( { ...BASE, provider, stream: true } ),
@@ -1104,7 +1105,7 @@ describe( 'stream: an upstream body that ends before the end marker is an unbill
 				error: 'This AI model is temporarily unavailable.',
 			},
 		} );
-		expect( put ).not.toHaveBeenCalled();
+		expect( await stored( env ) ).toBe( 0 );
 		expect( points ).toHaveLength( 1 );
 		expect( points[ 0 ].doubles?.[ 0 ] ).toBe( 503 );
 		expect( points[ 0 ].blobs?.[ 5 ] ).toBe( 'upstream_error' );
@@ -1133,24 +1134,12 @@ describe( 'stream: an upstream body that ends before the end marker is an unbill
 // ── Usage write failure ──────────────────────────────────────────────────────
 
 describe( 'stream: usage write failure', () => {
-	function failUsagePut( env: Env ) {
-		const original = env.USAGE_KV.put.bind( env.USAGE_KV );
-		vi.spyOn( env.USAGE_KV, 'put' ).mockImplementation( async ( key, ...rest ) => {
-			if ( String( key ).startsWith( 'usage:' ) ) {
-				const e = new Error( 'KV put() limit exceeded' );
-				e.name = 'KVLimitError';
-				throw e;
-			}
-			return original( key, ...( rest as [ string ] ) );
-		} );
-	}
-
 	it( 'still sends done, without credits_used / credits_month, and records usage_write_failed', async () => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 		stubSse( nativeSse( 'claude', FIXTURES.plain ) );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
-		failUsagePut( env );
+		failCounterCharge( env );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const events = await readSse(
 			await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx )
@@ -1169,7 +1158,7 @@ describe( 'stream: usage write failure', () => {
 		stubSse( msgs( [ claudeStart( 10 ), claudeTextBlock, claudeText( 'hi' ) ] ), { hang: true } );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
-		failUsagePut( env );
+		failCounterCharge( env );
 		const { ctx, flushWaitUntil } = makeCtx();
 		const res = await worker.fetch( chatRequest( { ...BASE, stream: true } ), env, ctx );
 		await readThenCancel( res, 2 );

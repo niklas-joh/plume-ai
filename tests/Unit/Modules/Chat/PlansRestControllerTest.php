@@ -777,6 +777,106 @@ class PlansRestControllerTest extends TestCase {
 		$this->assertSame( 'rest_action_switched_off', $result->get_error_code() );
 	}
 
+	// ── fields that were not saved ────────────────────────────────────────────
+
+	/**
+	 * Apply an update plan whose writer reports the given fields as left out.
+	 *
+	 * @param array<string, string> $skipped Meta key => reason.
+	 */
+	private function execute_with_skipped_fields( array $skipped ): \WP_REST_Response {
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_current_user_id' )->justReturn( 4 );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( (int) $v ) );
+		Functions\when( 'get_transient' )->alias(
+			static fn( $key ) => 'plume_plan_4_def67890' === $key
+				? [
+					'plan_type'   => 'update',
+					'post_id'     => 42,
+					'new_content' => 'Body',
+				]
+				: false
+		);
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_edit_post_link' )->justReturn( '' );
+		$this->post_writer->method( 'update' )->willReturn(
+			[
+				'post_id'        => 42,
+				'updated'        => true,
+				'skipped_fields' => $skipped,
+			]
+		);
+
+		return ( new PlansRestController( $this->post_writer ) )->execute_plan( $this->make_request( 'def67890' ) );
+	}
+
+	public function test_execute_plan_names_the_fields_that_were_not_saved(): void {
+		$response = $this->execute_with_skipped_fields( [ 'subtitle' => 'cannot_edit_field' ] );
+
+		$this->assertSame( 'Not saved, because you are not allowed to edit them: subtitle.', $response->data['not_saved'] );
+	}
+
+	public function test_execute_plan_adds_no_note_when_every_field_was_saved(): void {
+		$response = $this->execute_with_skipped_fields( [] );
+
+		$this->assertArrayNotHasKey( 'not_saved', $response->data );
+	}
+
+	/**
+	 * @dataProvider seo_outcomes
+	 * @param bool $may_edit Whether the person may edit the SEO fields.
+	 * @param int  $records  How often the change is recorded on the chat message.
+	 */
+	public function test_an_seo_plan_is_recorded_as_applied_only_when_something_was_saved( bool $may_edit, int $records ): void {
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'get_current_user_id' )->justReturn( 4 );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( (int) $v ) );
+		Functions\when( 'get_transient' )->alias(
+			static fn( $key ) => 'plume_plan_4_abc12345' === $key
+				? [
+					'plan_type'  => 'seo',
+					'post_id'    => 7,
+					'meta_title' => 'Title',
+				]
+				: [
+					'conversation_id' => 42,
+					'message_id'      => 17,
+				]
+		);
+		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 7, 'post_type' => 'post', 'post_status' => 'draft' ] );
+		Functions\when( 'get_post_type' )->justReturn( 'post' );
+		Functions\when( 'is_protected_meta' )->justReturn( false );
+		Functions\when( 'user_can' )->alias( static fn( $user_id, $capability ) => 'edit_post_meta' === $capability ? $may_edit : true );
+		Functions\when( 'update_post_meta' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_edit_post_link' )->justReturn( '' );
+
+		$store = $this->createMock( \Plume\DB\ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 4 ] );
+		$store->method( 'get_message' )->willReturn( [ 'meta' => null ] );
+		$store->expects( $this->exactly( $records ) )->method( 'update_message_meta' );
+
+		$controller = new class( $this->post_writer, $store ) extends PlansRestController {
+			public function __construct( PostWriter $writer, private \Plume\DB\ConversationStore $store_override ) {
+				parent::__construct( $writer );
+			}
+			protected function make_store(): \Plume\DB\ConversationStore {
+				return $this->store_override;
+			}
+		};
+
+		$response = $controller->execute_plan( $this->make_request( 'abc12345' ) );
+
+		$this->assertSame( $may_edit ? [ 'meta_title' ] : [], $response->data['updated'] );
+	}
+
+	public static function seo_outcomes(): array {
+		return [
+			'saved'   => [ true, 1 ],
+			'refused' => [ false, 0 ],
+		];
+	}
+
 	// ── preview_plan ──────────────────────────────────────────────────────────
 
 	/**
@@ -842,11 +942,11 @@ class PlansRestControllerTest extends TestCase {
 			]
 		);
 		$this->post_writer->expects( $this->once() )->method( 'resolve_meta' )
-			->with( $this->callback( static fn( $args ) => 42 === $args['post_id'] ), 'page' )
+			->with( $this->callback( static fn( $args ) => 42 === $args['post_id'] ), 'page', 4, 42 )
 			->willReturn(
 				[
 					'write'   => [ 'rank_math_title' => 'Shop' ],
-					'skipped' => [ '_yoast_wpseo_title' ],
+					'skipped' => [ '_yoast_wpseo_title' => 'cannot_edit_field' ],
 				]
 			);
 
@@ -864,7 +964,16 @@ class PlansRestControllerTest extends TestCase {
 		);
 		$this->assertSame( [ 'post_status', 'post_title', 'rank_math_title' ], array_column( $response->data['changes'], 'key' ) );
 		$this->assertSame( 'offline', $response->data['changes'][0]['visibility'] );
-		$this->assertSame( [ [ 'key' => '_yoast_wpseo_title', 'label' => 'SEO title (Yoast SEO)' ] ], $response->data['skipped'] );
+		$this->assertSame(
+			[
+				[
+					'key'    => '_yoast_wpseo_title',
+					'label'  => 'SEO title (Yoast SEO)',
+					'reason' => 'cannot_edit_field',
+				],
+			],
+			$response->data['skipped']
+		);
 	}
 
 	public function test_preview_keeps_what_it_showed_on_the_plan_and_leaves_it_out_of_the_answer(): void {

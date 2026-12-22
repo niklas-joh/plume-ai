@@ -16,7 +16,7 @@ import { makeSqlStorage } from './sql-storage';
  * between its read and its write.
  *
  * @param {Env} env Env whose USAGE_KV the counter copies legacy totals from.
- *                  The returned namespace is not attached to it.
+ *                  The returned namespace is not attached to it (`makeEnv()` does that).
  * @return {DurableObjectNamespace<UsageCounter>} Namespace to bind as USAGE_COUNTER.
  */
 export function makeCounterNamespace(

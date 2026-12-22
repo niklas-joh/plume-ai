@@ -44,11 +44,14 @@ class RegionUnsupportedNotice {
 	/**
 	 * Render the notice for an administrator on a Plume admin page while a refusal is on record.
 	 *
+	 * Not on the home, which shows the same message above the chat box.
+	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Left off the home.
 	 * @return void
 	 */
 	public static function maybe_display(): void {
-		if ( ! \current_user_can( 'manage_options' ) || ! self::is_plume_admin_page() ) {
+		if ( ! \current_user_can( 'manage_options' ) || ! self::is_plume_admin_page() || self::is_plume_home() ) {
 			return;
 		}
 		if ( ! RegionRefusal::is_flagged() ) {

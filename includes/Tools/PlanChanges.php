@@ -26,18 +26,16 @@ final class PlanChanges {
 	/**
 	 * List the values a write would change, status first, then title, then meta.
 	 *
-	 * A value equal to the stored one is left out. A meta value the user may not read is
-	 * listed with a null current value and `hidden` set, and is never left out, so its
-	 * absence cannot be used to guess it.
+	 * A value equal to the stored one is left out. Every meta key passed in is one the
+	 * person may edit (see PostWriter::resolve_meta()), so its value is theirs to read.
 	 *
 	 * @since NEXT_VERSION
-	 * @param object|null           $post    Post as it is now, or null for a plan that creates one.
-	 * @param array                 $fields  From PostWriter::resolve_post_fields().
-	 * @param array<string, string> $meta    Meta pairs that would be written.
-	 * @param int                   $user_id WordPress user ID who is reviewing.
-	 * @return array<int, array<string, mixed>> Each with field, key, label, current (string, or null for other stored data), proposed, visibility and, when unreadable, hidden.
+	 * @param object|null           $post   Post as it is now, or null for a plan that creates one.
+	 * @param array                 $fields From PostWriter::resolve_post_fields().
+	 * @param array<string, string> $meta   Meta pairs that would be written.
+	 * @return array<int, array<string, mixed>> Each with field, key, label, current (string, or null for other stored data), proposed and visibility.
 	 */
-	public static function describe( ?object $post, array $fields, array $meta, int $user_id ): array {
+	public static function describe( ?object $post, array $fields, array $meta ): array {
 		$changes = [];
 
 		if ( null !== $post && isset( $fields['post_status'] ) ) {
@@ -57,24 +55,14 @@ final class PlanChanges {
 		}
 
 		foreach ( $meta as $key => $proposed ) {
-			$key    = (string) $key;
-			$hidden = null !== $post && ! self::may_read( $post, $key, $user_id );
-
-			if ( $hidden ) {
-				$current = null;
-			} else {
-				// A new post has nothing stored yet.
-				$current = null === $post ? '' : self::stored_value( (int) $post->ID, $key );
-				if ( $current === $proposed ) {
-					continue;
-				}
+			$key = (string) $key;
+			// A new post has nothing stored yet.
+			$current = null === $post ? '' : self::stored_value( (int) $post->ID, $key );
+			if ( $current === $proposed ) {
+				continue;
 			}
 
-			$change = self::change( 'meta', $key, $current, $proposed );
-			if ( $hidden ) {
-				$change['hidden'] = true;
-			}
-			$changes[] = $change;
+			$changes[] = self::change( 'meta', $key, $current, $proposed );
 		}
 
 		return $changes;
@@ -84,18 +72,53 @@ final class PlanChanges {
 	 * Name the keys a write would drop.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string[] $keys Meta keys that will not be saved.
-	 * @return array<int, array{key: string, label: string}> Label is empty for a key with no known name.
+	 * @param array<string, string> $fields Meta key => reason, from PostWriter::resolve_meta().
+	 * @return array<int, array{key: string, label: string, reason: string}> Label is empty for a key with no known name.
 	 */
-	public static function skipped( array $keys ): array {
+	public static function skipped( array $fields ): array {
 		$skipped = [];
-		foreach ( $keys as $key ) {
+		foreach ( $fields as $key => $reason ) {
+			// PHP turns a numeric key into an integer, so cast back to text.
+			$key       = (string) $key;
 			$skipped[] = [
-				'key'   => $key,
-				'label' => self::label( $key ),
+				'key'    => $key,
+				'label'  => self::label( $key ),
+				'reason' => $reason,
 			];
 		}
 		return $skipped;
+	}
+
+	/**
+	 * Say which fields of a change that has been made were left out, and why.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, string> $skipped_fields Meta key => reason, from a write.
+	 * @return string Empty when nothing was left out.
+	 */
+	public static function not_saved_message( array $skipped_fields ): string {
+		$names = [];
+		foreach ( self::skipped( $skipped_fields ) as $field ) {
+			$names[ $field['reason'] ][] = '' !== $field['label'] ? $field['label'] : $field['key'];
+		}
+
+		$sentences = [];
+		if ( isset( $names['cannot_edit_field'] ) ) {
+			$sentences[] = \sprintf(
+				/* translators: %s: comma separated names of fields. */
+				\__( 'Not saved, because you are not allowed to edit them: %s.', 'plume' ),
+				implode( ', ', $names['cannot_edit_field'] )
+			);
+		}
+		if ( isset( $names['site'] ) ) {
+			$sentences[] = \sprintf(
+				/* translators: %s: comma separated names of fields. */
+				\__( 'Not saved, because this site does not allow it: %s.', 'plume' ),
+				implode( ', ', $names['site'] )
+			);
+		}
+
+		return implode( ' ', $sentences );
 	}
 
 	/**
@@ -136,42 +159,6 @@ final class PlanChanges {
 			return 'unscheduled';
 		}
 		return 'publish' === $to ? 'live' : '';
-	}
-
-	/**
-	 * Whether the current value of a meta key may be shown to this user.
-	 *
-	 * A protected key that reaches this point was allowed by the site. Core denies such a
-	 * key when nothing has registered an access rule for it, so it is only checked when
-	 * a rule exists. Every other key is always checked.
-	 *
-	 * @since NEXT_VERSION
-	 * @param object $post    Post the key belongs to.
-	 * @param string $key     Meta key.
-	 * @param int    $user_id WordPress user ID who is reviewing.
-	 * @return bool
-	 */
-	private static function may_read( object $post, string $key, int $user_id ): bool {
-		if ( \is_protected_meta( $key, 'post' ) && ! self::has_access_rule( $key, (string) $post->post_type ) ) {
-			// Core would deny everyone here, yet the site has allowed this key to be written.
-			return true;
-		}
-		return \user_can( $user_id, 'edit_post_meta', (int) $post->ID, $key );
-	}
-
-	/**
-	 * Whether anything has registered who may access a meta key.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $key       Meta key.
-	 * @param string $post_type Post type the key is read from.
-	 * @return bool
-	 */
-	private static function has_access_rule( string $key, string $post_type ): bool {
-		return false !== \has_filter( "auth_post_meta_{$key}" )
-			|| false !== \has_filter( "auth_post_meta_{$key}_for_{$post_type}" )
-			// Deprecated in WordPress 4.9.8, but map_meta_cap() still applies it.
-			|| false !== \has_filter( "auth_post_{$post_type}_meta_{$key}" );
 	}
 
 	/**

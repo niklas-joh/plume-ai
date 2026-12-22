@@ -57,10 +57,10 @@ async function globalSetup() {
 	wpCli( 'option set plume_site_tier pro_managed', { stdio: 'inherit' } );
 	console.log( '[E2E setup] Site tier set to pro_managed.' );
 
-	// Mark onboarding as seen so the dashboard renders normally.
-	// On a fresh install the wizard blocks the dashboard and chat views.
-	wpCli( 'option set plume_onboarding_seen 1', { stdio: 'inherit' } );
-	console.log( '[E2E setup] Onboarding marked as seen.' );
+	// Choose Plume credits, as the first card would. With no choice stored the
+	// chat screen shows that card instead of chat.
+	wpCli( 'option set plume_connection managed', { stdio: 'inherit' } );
+	console.log( '[E2E setup] Connection choice stored.' );
 
 	// ── Real API key injection (optional) ────────────────────────────────────
 	// When CLAUDE_API_KEY is set (CI secret), store it encrypted in WordPress DB

@@ -81,6 +81,10 @@ final class RunErrors {
 				\__( 'A change could not be made.', 'plume' ),
 				\__( 'Check the post before trying again.', 'plume' )
 			),
+			'connection_not_chosen'       => self::pair(
+				\__( 'Plume is not connected yet.', 'plume' ),
+				\__( 'An administrator can connect it from the Plume AI screen.', 'plume' )
+			),
 			'provider_key_missing'        => self::pair(
 				\__( 'There is no AI key for the provider this site is set to use.', 'plume' ),
 				\__( 'Add the key in the Plume settings, or choose another provider.', 'plume' )

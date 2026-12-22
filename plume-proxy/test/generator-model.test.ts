@@ -10,7 +10,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker, { DEFAULT_MODEL_TOKEN_WEIGHT } from '../src/index';
 import { GENERATOR_CREDITS } from '../src/credits';
 import { makeEnv } from './helpers/kv-mock';
-import { currentMonthKey } from './helpers/month';
+import { readUsage } from './helpers/usage';
 import { makeCtx, readSse, sseResponse, sseText, type SseOut } from './helpers/stream';
 import type { Env } from '../src/types';
 
@@ -118,7 +118,7 @@ const joined = ( events: Array< { event: string; data: any } > ) =>
 		.map( ( e ) => e.data.delta )
 		.join( '' );
 const stored = async ( env: Env ) =>
-	Number( ( await env.USAGE_KV.get( `usage:${ TOKEN }:${ currentMonthKey() }` ) ) ?? 0 );
+	( await readUsage( env, TOKEN ) ).total;
 
 describe( 'Generator on Claude Sonnet 5.5: the request', () => {
 	it( 'streams from Sonnet 5.5 with thinking at its lowest setting and no sampling or tool fields', async () => {

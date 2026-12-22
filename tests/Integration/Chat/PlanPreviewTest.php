@@ -115,6 +115,7 @@ class PlanPreviewTest extends IntegrationTestCase {
 			array_column( $data['changes'], 'key' )
 		);
 		$this->assertSame( [ '_yoast_wpseo_title' ], array_column( $data['skipped'], 'key' ) );
+		$this->assertSame( [ 'site' ], array_column( $data['skipped'], 'reason' ) );
 		$this->assertSame( 'publish', get_post_status( $page_id ), 'A preview writes nothing.' );
 
 		$execute = rest_do_request( new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' ) );

@@ -150,7 +150,7 @@ class ImageDraftsTest extends TestCase {
 		Functions\when( 'wp_schedule_event' )->justReturn( true );
 		Functions\when( 'is_wp_error' )->justReturn( false );
 		Functions\when( 'wp_tempnam' )->alias( static fn(): string => (string) tempnam( sys_get_temp_dir(), 'plume_test_' ) );
-		$draft = ImageDrafts::get( ImageDrafts::create( TestImages::png(), 7, 12, 'a lake at dawn' )['draft_id'], 7 );
+		$draft = ImageDrafts::get( ImageDrafts::create( TestImages::png(), 7, 12, 'a lake at dawn \o/' )['draft_id'], 7 );
 
 		$sideload = [];
 		Functions\when( 'media_handle_sideload' )->alias(
@@ -173,16 +173,16 @@ class ImageDraftsTest extends TestCase {
 			}
 		);
 
-		$id = ImageDrafts::promote( $draft, 12, 'lake-at-dawn', 'Lake at dawn', 'A calm lake at dawn', 'a lake at dawn' );
+		$id = ImageDrafts::promote( $draft, 12, 'lake-at-dawn', 'Lake at dawn \o/', 'A calm lake at dawn \o/', 'a lake at dawn \o/' );
 
 		$this->assertSame( 99, $id );
 		$this->assertSame( 'lake-at-dawn.png', $sideload['name'] );
 		$this->assertSame( base64_decode( TestImages::PNG_B64 ), $sideload['bytes'] );
 		$this->assertSame( 12, $sideload['post_id'] );
-		$this->assertSame( 'Lake at dawn', $sideload['title'] );
-		$this->assertSame( [ 'post_content' => 'a lake at dawn' ], $sideload['data'] );
-		$this->assertSame( [ 99, 'A calm lake at dawn' ], $meta['_wp_attachment_image_alt'] );
-		$this->assertSame( [ 99, 'a lake at dawn' ], $meta['_plume_prompt'] );
+		$this->assertSame( addslashes( 'Lake at dawn \o/' ), $sideload['title'] );
+		$this->assertSame( [ 'post_content' => addslashes( 'a lake at dawn \o/' ) ], $sideload['data'] );
+		$this->assertSame( [ 99, addslashes( 'A calm lake at dawn \o/' ) ], $meta['_wp_attachment_image_alt'], 'Slashed, because core unslashes it.' );
+		$this->assertSame( [ 99, addslashes( 'a lake at dawn \o/' ) ], $meta['_plume_prompt'] );
 		$this->assertFileDoesNotExist( $draft['path'] );
 	}
 

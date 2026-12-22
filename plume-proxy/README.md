@@ -2,7 +2,7 @@
 
 Minimal Cloudflare Worker that protects the Anthropic API key for Free/Trial/Pro Managed users.
 WordPress signs requests with HMAC-SHA256; the Worker validates the signature, enforces per-tier
-token limits via KV, and forwards to Anthropic.
+monthly credit limits with a Durable Object counter, and forwards to Anthropic.
 
 ## wp-config.php constants
 
@@ -448,9 +448,9 @@ background_run_required`, `400 background_feature_unsupported`, `400 background_
 `413` and `401`.
 
 Where it lives: three tables in each site's `UsageCounter` Durable Object (`background`,
-`background_runs`, `background_inflight`), so every check and charge is atomic and the lane
-works whatever `USAGE_BACKEND` says. It needs the `USAGE_COUNTER` binding; without it the lane
-answers 503. A call is charged to the month the gate read, even if it ends after midnight.
+`background_runs`, `background_inflight`), apart from the interactive `usage` table, so every
+check and charge is atomic. A call is charged to the month the gate read, even if it ends after
+midnight.
 Rows older than three months are deleted on write. `/dev/reset-usage` and `/dev/set-usage` do
 not touch these tables, and the dev Worker has no pool reset, so a dev site that spends its
 pool waits for the next month.
@@ -634,9 +634,8 @@ Billing:
   Gemini `finishReason`): it gets an `error` event and never `done`.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
-- The rate-limit read happens before the stream and the usage write after it. On the
-  KV backend a long stream widens the read-modify-write race (#665); on the Durable
-  Object backend the write is atomic (see "Usage counter backend").
+- The rate-limit read happens before the stream and the charge after it. The charge is one
+  atomic step, however long the stream ran (see "Usage counter").
 
 ## `GET /v1/usage-breakdown`
 
@@ -664,90 +663,97 @@ feature for the current month and the two before it, newest first:
 
 | Field | Meaning |
 |---|---|
-| `month` | `YYYY-MM` (UTC), the same month as the `usage:` key. |
-| `recorded` | `false` when the month has no stored breakdown: no billed calls since this was deployed, a value last written by an older Worker version, or expired or malformed metadata. |
+| `month` | `YYYY-MM` (UTC). |
+| `recorded` | `false` when the month has no stored breakdown: no billed calls, a total set by a `/dev/*` route, a total copied from a KV key without a readable breakdown, or a failed read. |
 | `features` | Always all four features, zero-filled. |
-| `credits` | Sum of each call's whole `credits_charged`. Across features this equals the rounded-up primary total, apart from lost concurrent increments (see below). |
+| `credits` | Sum of each call's whole `credits_charged`. Across features this equals the rounded-up primary total, except in a month whose total was partly counted in KV (see "Usage counter"). |
 | `actions` | User-visible actions. Every billed generator, SEO or image call is one; a chat call counts only when it is a fresh user turn, not a tool-result continuation of the agentic loop. |
 
 There is no `total`: the plugin computes it from the features. Every key is built only
 from the authenticated token; the query string and body are ignored. Any tier may call
 it (a `pro_byok` site simply has no data). `405` for anything but `GET`, `401` for a
-missing or unknown token. A failed KV read for one month reports that month as
-`recorded: false` instead of failing the request.
+missing or unknown token. One call to the site's counter serves all three months, so if it
+fails every month is reported as `recorded: false` and `used` is left out, instead of failing
+the request.
 
-### Storage: metadata on the `usage:` key
+### Usage counter
 
-| | |
-|---|---|
-| Key | `usage:{siteToken}:{YYYY-MM}`, the existing monthly usage key. There is no separate breakdown key. |
-| Value | Unchanged: the bare float running total (for example `"42.5"`). `checkRateLimit()` reads it with a plain `get()`, which never returns metadata, so rate limiting is identical by construction, and older Worker versions (during a deploy, or after a rollback) read it as before. |
-| Metadata | `{ "v": 1, "features": { "chat": { "credits": n, "actions": n }, … } }`, only the features used. At most about 280 bytes as JSON (all eight counts at `Number.MAX_SAFE_INTEGER`), under KV's 1,024-byte metadata limit; a test pins this. |
-| Expiry | Absolute: 00:00 UTC on the 1st of the month three months later (`2026-11` expires on `2027-02-01`), so the two previous months stay readable. Before this change the key expired at the end of its month. The rate check only reads the current month's key, so enforcement is unaffected. |
-| Written by | `updateUsage()`, in the same single `put` that already stores the total after each billed `/v1/chat` call. No write on any rejected or failed call. Any new path that charges credits must go through `updateUsage()` with a `charge`. |
+Monthly credit totals and breakdowns live in `UsageCounter`, a SQLite-backed Durable Object,
+one per site, one row per month (#665, #1121). It is the only store: the Worker writes no usage
+to KV.
 
-The breakdown is **display-only**. It shares the total's existing non-atomic read-modify-write
-(#665, #1121), so concurrent calls for one site can lose an increment of both, and the breakdown
-can only under-count. A write by an older Worker version keeps the total and drops the
-metadata, so that month then reads `recorded: false`. Keys written before the deploy keep no
-breakdown, so the deploy month is partial: its breakdown covers only calls made after it.
-
-#### Usage counter backend
-
-Monthly credit totals live in one of two places, chosen by the `USAGE_BACKEND` var in
-`wrangler.toml` (#665, #1121):
-
-| `USAGE_BACKEND` | Where totals live | Notes |
-|---|---|---|
-| `kv` (production today) | The `usage:{siteToken}:{YYYY-MM}` KV key, as described below. | KV has no atomic increment, so calls that finish together can lose increments. |
-| `durable_object` (dev Worker) | `UsageCounter`, a SQLite-backed Durable Object, one per site, one row per month. | Each charge is one atomic step that also works out the whole credits charged, so concurrent calls never lose an increment or share a stale starting total. No usage writes to KV. |
-
-How the Durable Object backend behaves:
-
-- **Switching on resets nobody.** The first time a site's month is touched, the object copies
-  that month's KV total and breakdown in. KV is read for this once per site and month and is
-  never written by the counter. If that KV read fails, the call fails rather than counting
-  from zero.
-- **Switching is one-way in practice.** Usage counted in the object is not written back to KV,
-  so going back to `kv` returns each site to its old, lower KV total and hands back credits
-  for that month. Switching forward a second time also ignores usage counted in KV in the
-  meantime, because the object's row already exists.
-- **Runbook for the production switch.** Flip it once, preferably in the first days of a month
-  so little usage is at stake, and only when no older Worker version is still serving, so
-  usage is not split across the two stores. Do not flip it in a Friday release week. Let the
-  dev Worker run for a few days first with no rise in `usage_write_failed`; it is shared with
-  staging.
+- **Atomic charges.** Each charge is one step that adds the raw units, works out the whole
+  credits charged and adds them to the breakdown, so concurrent calls never lose an increment
+  or share a stale starting total. The total is a float; only the charge is rounded.
 - **In-flight calls are still charged.** The limit is checked before the provider call and
   charged after it, so calls already running when a site reaches its limit finish and are
   charged. The total stays exact; a burst can overshoot the limit by what was already in
   flight. Holding credits back before the call is a possible follow-up.
-- **Free plan limits.** Each billed chat call makes two Durable Object requests (the
-  pre-call read and the charge), so the Workers Free daily Durable Object request limit
-  allows roughly half that many chat calls a day. Check Cloudflare's current limits and
-  pricing before switching production.
+- **The breakdown is display-only.** Nothing enforces or bills against it.
+- **A failed charge** still delivers the reply and logs `usage_write_failed`. It is not
+  retried, because a retry could charge twice.
 - **Rows expire on write.** Months older than the breakdown window are deleted when the site
   is next charged, so each object holds a few rows.
-- `/v1/usage-breakdown`, `/dev/set-usage` and `/dev/reset-usage` use the same backend.
+- `/v1/usage-breakdown`, `/dev/set-usage` and `/dev/reset-usage` use the same counter. The two
+  dev routes also clear the month's breakdown, which cannot match an arbitrary total.
 - A new migration tag is needed to change the class later; `v1` creates `UsageCounter`.
+
+#### Totals copied in from KV
+
+Older Workers counted in the KV key `usage:{siteToken}:{YYYY-MM}`: the value is the running
+total as a float string and the metadata is the breakdown,
+`{ "v": 1, "features": { "chat": { "credits": n, "actions": n }, … } }`.
+
+- **Nobody is reset.** The first time a site's month is touched, the object copies that
+  month's KV total and breakdown in, before the limit check. This is one KV read per site and
+  month, and the key is never written. If the read fails or the value is not a number, the call
+  fails before the provider is reached, rather than counting from zero.
+- **The copy can miss a little, in the site's favour.** A KV read can be about a minute old,
+  and a call still running on an older Worker version charges KV when it ends. Neither is read
+  again, so no call is charged twice.
+- **The copy is temporary.** A key for month M expires at 00:00 UTC on the 1st of M+3, when M
+  also leaves the history. From the 1st of (last month written to KV) + 3 the copy can be
+  removed. Not before, or a site would start a month with a fresh allowance.
+
+#### Rolling back to a Worker that counts in KV
+
+Usage counted in the object is not written back to KV. A rollback returns each site to its old
+KV total for the month, or to 0 for a month that has no key, so sites get credits back and
+never lose them. Deploying the counter again ignores what was counted in KV meanwhile, for any
+month that already has a row in the object. A Cloudflare version rollback lasts only until the
+next deploy of `main`, so the change has to be reverted there too. Background pools are not
+affected.
+
+#### Workers Free limits
+
+A billed chat call makes 3 KV reads and 2 Durable Object requests (the pre-call read and the
+charge). KV reads run out first: 100,000 a day is about 33,000 billed calls. The Durable
+Object limits are 100,000 requests, 5 million rows read and 100,000 rows written a day, shared
+by every object class and by the dev Worker. Check Cloudflare's current limits.
+
+- If an object request limit is exceeded, the check before the call fails, so chat answers a
+  5xx and no provider call is made until 00:00 UTC.
+- If only the rows-written limit is used up, reads still work and charges fail: calls are
+  served, not counted, and logged as `usage_write_failed`.
 
 #### KV operations (Workers Free plan)
 
 Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day for the
-whole account (deletes and lists have their own separate limits of 1,000 a day each). The
-breakdown adds **no** KV writes and **no** reads to the request path. Every authenticated
+whole account (deletes and lists have their own separate limits of 1,000 a day each). Chat,
+the history view and the dev usage routes write **nothing** to KV. Every authenticated
 request also reads `config:blocklist` once (see "Blocking a site"), which is one extra read,
 edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read.
 Registration has its own table under "Registration limits". The other paths:
 
 | Path | KV operations |
 |---|---|
-| Billed `/v1/chat` call (including a zero-credit tool continuation) | 5 reads, 1 write: `site:`, `config:blocklist`, `usage:` (rate check), `config:models`, then `updateUsage()`'s re-read (now `getWithMetadata()`, still one read) and its one `put`. |
-| Rejected `/v1/chat` (429) | 3 reads, 0 writes |
+| Billed `/v1/chat` call (including a zero-credit tool continuation) | 3 reads, 0 writes: `site:`, `config:blocklist`, `config:models`. A site's first call of a month reads `usage:` once more, to copy it into the counter. |
+| Rejected `/v1/chat` (429) | 2 reads, 0 writes |
 | 401 for an unknown token | 1 read, 0 writes |
 | 400 / 403 / 413 after authentication | 2 reads, 0 writes |
-| `GET /v1/usage-breakdown` | 5 reads (`site:`, `config:blocklist` plus one `getWithMetadata()` per month), 0 writes |
-| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 5 reads; when the daily `/v1/config` credit-limit transient also misses, up to **8 reads** (3 + 5). Never a write. |
-| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 1 write each. No delete and no `list()`. |
+| `GET /v1/usage-breakdown` | 2 reads (`site:`, `config:blocklist`), 0 writes. Plus one `getWithMetadata()` for each of the three months not yet copied into the counter. |
+| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 2 reads (5 before the months are copied); when the daily `/v1/config` credit-limit transient also misses, up to **5 reads** (3 + 2), or 8. Never a write. |
+| `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 0 writes each. |
 | `POST /rotate-secret` | 2 reads, 0 writes (3 reads when the secret has its own key). The first call for a site with no secret: 3 reads, 1 write. Over its limit: 2 reads, 0 writes. |
 
 The signed `/dev/*` routes make one more read when the secret has its own key.
@@ -758,10 +764,6 @@ gets one from `POST /rotate-secret`, stored under `tier_secret:{token}`; the rec
 rewritten. Readers look in the record first, then in that key. The route returns the stored
 secret and creates one only when there is none. It allows 5 calls a minute per site and
 location (`ROTATE_SECRET_LIMITER`); a missing or failing limiter allows the call.
-
-`/dev/reset-usage` and `/dev/set-usage` both clear the current month's breakdown in their
-single write (the `put` carries no metadata), because a breakdown cannot match an arbitrary
-total.
 
 ## Freemius webhooks
 

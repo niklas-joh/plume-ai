@@ -177,7 +177,7 @@ class ProxyClientStreamTest extends TestCase {
 
 	public function test_it_returns_not_registered_without_a_request_and_schedules_registration(): void {
 		Functions\when( 'get_option' )->alias(
-			static fn( $key, $fallback = false ) => SiteRegistration::OPTION_TOKEN === $key ? '' : $fallback
+			static fn( $key, $fallback = false ) => 'plume_connection' === $key ? 'managed' : ( SiteRegistration::OPTION_TOKEN === $key ? '' : $fallback )
 		);
 		Functions\when( 'has_action' )->justReturn( false );
 		Functions\expect( 'add_action' )->once()->with( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] );

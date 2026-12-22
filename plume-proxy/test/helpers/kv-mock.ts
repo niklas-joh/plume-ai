@@ -1,4 +1,5 @@
 import type { Env } from '../../src/types';
+import { makeCounterNamespace } from './counter-mock';
 import { makeQuotaNamespace } from './quota-mock';
 
 /** A 64-character test value for REGISTRATION_CHALLENGE_SECRET. */
@@ -93,13 +94,15 @@ export function makeKV(): KVNamespace {
 
 /**
  * Build a test Env object with default stub values, including a registration
- * challenge secret and an in-memory RegistrationQuota namespace.
+ * challenge secret, an in-memory RegistrationQuota namespace and a UsageCounter
+ * namespace. The counter keeps this Env, so change `USAGE_KV` by writing to it,
+ * not by replacing it, if the counter should see the change.
  *
  * @param {Partial<Env>} overrides Optional overrides for specific bindings.
  * @return {Env} Complete Env fixture.
  */
 export function makeEnv( overrides: Partial< Env > = {} ): Env {
-	return {
+	const env = {
 		USAGE_KV: makeKV(),
 		ANTHROPIC_API_KEY: 'sk-test',
 		OPENAI_API_KEY: 'sk-openai-test',
@@ -108,6 +111,10 @@ export function makeEnv( overrides: Partial< Env > = {} ): Env {
 		REGISTRATION_QUOTA: makeQuotaNamespace(),
 		...overrides,
 	} as Env;
+	if ( ! ( 'USAGE_COUNTER' in overrides ) ) {
+		env.USAGE_COUNTER = makeCounterNamespace( env );
+	}
+	return env;
 }
 
 /**

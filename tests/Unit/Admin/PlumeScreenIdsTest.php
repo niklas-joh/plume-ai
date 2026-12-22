@@ -89,7 +89,7 @@ class PlumeScreenIdsTest extends TestCase {
 		$ids = $this->registered_screen_ids();
 
 		// A menu that registered nothing would pass the loop below for no reason.
-		foreach ( [ 'plume', 'plume-chat', 'plume-generator', 'plume-settings', 'plume-upgrade' ] as $expected ) {
+		foreach ( [ 'plume', 'plume-chat', 'plume-generator', 'plume-settings', 'plume-upgrade', 'plume-usage' ] as $expected ) {
 			$this->assertArrayHasKey( $expected, $ids, "AdminMenu no longer registers '{$expected}'. Update this test and ManagedLink::is_plume_screen() in plume-pro together." );
 		}
 

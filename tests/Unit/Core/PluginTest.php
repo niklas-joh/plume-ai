@@ -122,6 +122,35 @@ class PluginTest extends TestCase {
     }
 
     /**
+     * Settings must stay reachable while Chat is off, or it could not be turned on again.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_init_hooks_registers_the_settings_routes_with_chat_off(): void {
+        $registered = [];
+        Functions\when( 'add_action' )->alias(
+            static function ( $hook, $callback = null ) use ( &$registered ) {
+                $registered[] = [ $hook, $callback ];
+                return true;
+            }
+        );
+        Functions\when( 'get_option' )->alias(
+            static fn( $key, $default = false ) => 'plume_modules' === $key ? [ 'chat' => false ] : $default
+        );
+        Functions\when( 'add_filter' )->justReturn( true );
+
+        Plugin::instance();
+
+        $settings = array_filter(
+            $registered,
+            static fn( array $entry ): bool => 'plume_register_rest_routes' === $entry[0]
+                && is_array( $entry[1] )
+                && $entry[1][0] instanceof \Plume\Modules\Chat\SettingsRestController
+        );
+        $this->assertCount( 1, $settings );
+    }
+
+    /**
      * The schema upgrade runs for admin/cron (init) and REST (rest_api_init) requests;
      * Schema::maybe_upgrade() itself skips the front end.
      *

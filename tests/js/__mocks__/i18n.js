@@ -36,4 +36,5 @@ module.exports = {
 	_n: ( singular, plural, count ) => ( 1 === count ? singular : plural ),
 	_nx: ( singular, plural, count ) => ( 1 === count ? singular : plural ),
 	sprintf,
+	isRTL: () => false,
 };

@@ -3,7 +3,7 @@ import { __ } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Modal, Notice } from '@wordpress/components';
 import { getErrorMessage } from '../shared/errors';
-import { isSafeHref } from '../admin/dashboard/homeLinks';
+import { isSafeHref } from '../shared/safeHref';
 import ReviewPanel from '../inbox/ReviewPanel';
 
 /**

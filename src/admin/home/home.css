@@ -1,0 +1,434 @@
+/* The chat home and the first card. Phone first; 783px is the one step, as in
+   wp-admin. No borders and no box inside a box: grey fills and spacing only. */
+
+/* The screens are white, not the admin's grey, so the grey fills read. */
+body:has(.plume-home-screen),
+body:has(.plume-chat-screen) {
+	background: var(--color-bg);
+}
+
+.plume-screen.plume-home-screen {
+	gap: var(--space-4);
+	padding: 0 var(--space-4) var(--space-8) var(--space-2);
+}
+
+.plume-home-header {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--plume-tap-target);
+}
+
+.plume-home-header__title {
+	margin: 0;
+	padding: 0;
+	font-size: var(--text-xl);
+	font-weight: 600;
+}
+
+.plume-home-column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	width: 100%;
+	max-width: 640px;
+	margin-inline: auto;
+	font-size: var(--text-base);
+}
+
+.plume-home-column p {
+	margin: 0;
+	font-size: inherit;
+	line-height: 1.45;
+}
+
+.plume-home-intro {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.plume-home-column .plume-home-heading {
+	margin: 0;
+	font-size: 1.625rem;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.plume-home-muted {
+	color: var(--color-text-secondary);
+}
+
+.plume-home-badge {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--space-6);
+	padding: 0 var(--space-3);
+	border-radius: var(--radius-lg);
+	background: color-mix(in srgb, var(--wp-admin-theme-color, currentColor) 10%, var(--color-bg));
+	font-size: var(--text-sm);
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.plume-connect__route,
+.plume-connect__choose {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.plume-home-column .plume-connect__subheading {
+	margin: 0;
+	font-size: var(--text-lg);
+	font-weight: 600;
+}
+
+.plume-connect__button.components-button {
+	justify-content: center;
+	width: 100%;
+	height: auto;
+	min-height: var(--plume-tap-target);
+}
+
+.plume-connect__button--quiet.components-button {
+	background: var(--color-surface-2);
+}
+
+.plume-connect__status:empty {
+	display: none;
+}
+
+.plume-connect__status .components-notice {
+	margin: 0;
+}
+
+.plume-home-column .plume-connect__note {
+	text-align: center;
+}
+
+.plume-connect__note a {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+}
+
+/* ── Chat screen ── */
+
+.plume-chat-screen {
+	background: var(--color-bg);
+	color: var(--color-text-primary);
+}
+
+.plume-chat-screen > .plume-home-header {
+	flex: none;
+	padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+}
+
+.plume-home-header__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin-left: auto;
+}
+
+.plume-home-action.components-button {
+	justify-content: center;
+	min-width: var(--plume-tap-target);
+	min-height: var(--plume-tap-target);
+	padding: 0 var(--space-2);
+	color: var(--color-text-primary);
+}
+
+.plume-home-badge-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+	text-decoration: none;
+}
+
+/* WordPress fills the icons in its buttons; these are drawn with lines. */
+.plume-chat .components-button svg,
+.plume-home-action.components-button svg {
+	flex: none;
+	fill: none;
+}
+
+/* Fills what the header leaves and anchors the review drawer. */
+.plume-chat {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	overflow: clip;
+	font-family: var(--font-sans);
+	font-size: var(--text-base);
+}
+
+.plume-home {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+/* Tight enough that the home does not scroll on a phone with a list open. */
+.plume-home .plume-home-column {
+	gap: var(--space-4);
+}
+
+.plume-home-ask,
+.plume-home-starters,
+.plume-home-recent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+/* The column already gives the gutter. */
+.plume-home .plume-composer {
+	padding: 0;
+}
+
+/* Below the box, unlike in a chat: the box sits near the top of a scrolling
+   area here, and a list opening upwards would put the search out of reach. */
+.plume-home .plume-context-picker {
+	top: calc(100% + var(--space-1));
+	right: 0;
+	bottom: auto;
+	left: 0;
+}
+
+.plume-home-note,
+.plume-home-links,
+.plume-home-waiting {
+	font-size: var(--text-base);
+}
+
+.plume-home-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.plume-home-chip.components-button {
+	gap: var(--space-2);
+	min-height: var(--plume-tap-target);
+	padding: 0 var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-2);
+	color: var(--color-text-primary);
+}
+
+.plume-home-chip.components-button[aria-expanded="true"] {
+	background: var(--color-text-primary);
+	color: var(--color-bg);
+}
+
+.plume-home-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.plume-home-row.components-button {
+	justify-content: space-between;
+	gap: var(--space-3);
+	width: 100%;
+	height: auto;
+	min-height: var(--plume-tap-target);
+	padding: var(--space-1) 0;
+	text-align: start;
+	color: var(--color-text-primary);
+}
+
+.plume-home-row .components-menu-item__item {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-width: 0;
+	white-space: normal;
+}
+
+.plume-home-row__label {
+	overflow-wrap: anywhere;
+}
+
+.plume-home-recent__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.plume-home-recent__head h3 {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: 500;
+	color: var(--color-text-secondary);
+}
+
+.plume-home-recent__head .components-button,
+.plume-home-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+}
+
+.plume-home-recent ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plume-home-recent li {
+	margin: 0;
+}
+
+.plume-home-recent__chat {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	width: 100%;
+	min-height: var(--plume-tap-target);
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.plume-home-recent__title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plume-home-recent__chat .plume-home-muted {
+	flex: none;
+}
+
+.plume-home-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--space-3);
+}
+
+/* Outranks the link button reset, which drops the margin and the height. */
+.components-notice .plume-home-notice__action {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+	margin-inline-start: var(--space-2);
+}
+
+.plume-chat .components-notice {
+	margin: 0;
+}
+
+/* One column, the same width as the home's. The padding does the centring, so
+   the scrollbar stays at the edge of the screen. */
+.plume-chat__thread {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+/* Outranks the padding the message list and the box set for themselves. */
+.plume-chat .plume-chat__thread > * {
+	padding-inline: max(var(--space-4), calc((100% - 640px) / 2));
+}
+
+.plume-chat__voice {
+	margin: 0;
+	padding-block: var(--space-2);
+	font-size: var(--text-base);
+	color: var(--color-text-secondary);
+}
+
+/* The thread pads its children, so a notice with its own background sits
+   inside this wrapper to line up with the box. */
+.plume-chat__notices {
+	display: flex;
+	flex: none;
+	flex-flow: column;
+	gap: var(--space-2);
+}
+
+.plume-chat__notices .plume-composer-note {
+	padding-inline: 0;
+}
+
+/* ── History ── */
+
+.plume-history .plume-conv-item__body {
+	min-height: var(--plume-tap-target);
+}
+
+.plume-history .plume-conv-item__title,
+.plume-history .plume-conv-item__date {
+	font-size: var(--text-base);
+}
+
+/*
+ * WordPress places the dialog's header against whatever contains it, which is
+ * the frame only while the opening animation's transform is applied.
+ */
+.plume-history.components-modal__frame {
+	position: relative;
+}
+
+/* Outranks the compact size WordPress gives the dialog's close button. */
+.plume-history.components-modal__frame .components-modal__header .components-button.has-icon,
+.plume-history .plume-conv-item__confirm .plume-btn {
+	justify-content: center;
+	min-width: var(--plume-tap-target);
+	min-height: var(--plume-tap-target);
+}
+
+@media (min-width: 783px) {
+
+	.plume-chat-screen > .plume-home-header {
+		padding-inline: var(--space-5);
+	}
+
+	.plume-home {
+		padding-top: var(--space-5);
+	}
+
+	.plume-home .plume-home-column {
+		gap: var(--space-5);
+	}
+
+	.plume-home-intro--centred {
+		text-align: center;
+	}
+
+	.plume-home-chips {
+		justify-content: center;
+	}
+
+	.plume-home .plume-composer__input,
+	.plume-chat .plume-composer__input {
+		font-size: var(--text-base);
+	}
+
+	.plume-history.components-modal__frame {
+		width: 480px;
+	}
+}
+
+@media (min-width: 783px) and (pointer: coarse) {
+
+	.plume-chat .plume-composer__input {
+		font-size: var(--plume-touch-font-size);
+	}
+}

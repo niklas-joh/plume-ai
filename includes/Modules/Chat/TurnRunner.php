@@ -97,6 +97,7 @@ final class TurnRunner {
 		$final_response           = null;
 		$pending_plan             = null;
 		$applied_plan             = false;
+		$not_saved                = [];
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
 		$plan_held_back           = false;
@@ -256,6 +257,9 @@ final class TurnRunner {
 					// The site's permission list let the assistant make this change itself:
 					// there is no card, and the change shows as a post action on the reply.
 					$applied_plan = true;
+					if ( ! empty( $result['not_saved'] ) ) {
+						$not_saved[] = (string) $result['not_saved'];
+					}
 				}
 
 				if ( in_array( $status, [ 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
@@ -338,6 +342,13 @@ final class TurnRunner {
 				[] === $steps
 					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
 					: __( 'I have no more to add after those steps.', 'plume' )
+			);
+		}
+
+		// Added last, so neither a proposal waiting from the same turn nor the guard can drop it.
+		if ( [] !== $not_saved ) {
+			$final_response = $final_response->with_text(
+				implode( "\n\n", [ rtrim( $final_response->content ), ...array_unique( $not_saved ) ] )
 			);
 		}
 

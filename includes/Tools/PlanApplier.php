@@ -55,7 +55,7 @@ final class PlanApplier {
 			return $this->apply_seo( $plan, $user_id );
 		}
 
-		$stale = $this->stale_error( $plan ) ?? $this->review_state_error( $plan );
+		$stale = $this->stale_error( $plan ) ?? $this->review_state_error( $plan, $user_id );
 		if ( null !== $stale ) {
 			return $stale;
 		}
@@ -125,7 +125,8 @@ final class PlanApplier {
 		$args      = $this->plan_to_tool_args( $plan );
 		$post_type = $is_update ? $post->post_type : \sanitize_key( $args['post_type'] );
 		$fields    = $is_update ? $this->post_writer->resolve_post_fields( $args ) : [];
-		$meta      = $this->post_writer->resolve_meta( $args, $post_type );
+		// A new post does not exist yet, so its fields are checked when it is created.
+		$meta = $this->post_writer->resolve_meta( $args, $post_type, $user_id, $is_update ? (int) $post->ID : 0 );
 
 		$preview = [
 			'post'    => $is_update
@@ -134,7 +135,7 @@ final class PlanApplier {
 					'content' => $post->post_content,
 				]
 				: null,
-			'changes' => PlanChanges::describe( $post, $fields, $meta['write'], $user_id ),
+			'changes' => PlanChanges::describe( $post, $fields, $meta['write'] ),
 			'skipped' => PlanChanges::skipped( $meta['skipped'] ),
 		];
 		if ( $is_update ) {
@@ -189,9 +190,19 @@ final class PlanApplier {
 			];
 		}
 
+		$registry = new ToolRegistry();
+
+		// The site may have stopped allowing this type since the proposal was made.
+		if ( ! \in_array( $post->post_type, $registry->allowed_post_types(), true ) ) {
+			return [
+				'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED,
+				'code'  => self::CODE_FAILED,
+			];
+		}
+
 		if (
 			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
-			|| ! ( new ToolRegistry() )->write_tools_enabled()
+			|| ! $registry->write_tools_enabled()
 			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
 		) {
 			return [
@@ -264,10 +275,11 @@ final class PlanApplier {
 	 * person never saw. A plan that was never reviewed has no fingerprint and is let through.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array $plan Stored plan.
+	 * @param array $plan    Stored plan.
+	 * @param int   $user_id WordPress user ID who is approving it.
 	 * @return array|null ['error' => string, 'code' => string], or null when the plan may be applied.
 	 */
-	private function review_state_error( array $plan ): ?array {
+	private function review_state_error( array $plan, int $user_id ): ?array {
 		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['seen_state'] ) ) {
 			return null;
 		}
@@ -277,7 +289,8 @@ final class PlanApplier {
 			return $this->post_gone_error();
 		}
 
-		$meta = $this->post_writer->resolve_meta( $this->plan_to_tool_args( $plan ), $post->post_type );
+		// The same fields the preview fingerprinted: only those this person may write.
+		$meta = $this->post_writer->resolve_meta( $this->plan_to_tool_args( $plan ), $post->post_type, $user_id, (int) $post->ID );
 		if ( self::fingerprint( (int) $post->ID, (string) $post->post_status, array_keys( $meta['write'] ) ) !== (string) $plan['seen_state'] ) {
 			return [
 				'error' => \sprintf(

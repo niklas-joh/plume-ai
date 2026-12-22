@@ -173,8 +173,7 @@ class ClaudeProviderTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 
 		// Mock get_option to return empty token (site not registered — called by SiteRegistration::get_site_token()).
-		Functions\when( 'get_option' )
-			->justReturn( '' );
+		Functions\when( 'get_option' )->alias( fn( $key ) => 'plume_connection' === $key ? 'managed' : '' );
 
 		// is_wp_error must return true when passed the WP_Error returned by ProxyClient::chat().
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );

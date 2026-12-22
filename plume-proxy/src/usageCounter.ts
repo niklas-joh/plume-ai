@@ -15,9 +15,17 @@
  * for months older than the breakdown window are deleted on write, so storage
  * stays at a few rows per site and needs no alarm.
  *
- * Totals that existed in KV before the switch are copied in the first time a
- * month is touched (see `ensureMonth()`), so turning this on does not reset
- * anyone's credits. KV is only read for that copy and is never written here.
+ * This is the only store credits are counted in. A month's total that an older
+ * Worker left in KV is copied in the first time the month is touched (see
+ * `ensureMonth()`), so nobody's used credits are reset. KV is only read for that
+ * copy and is never written.
+ *
+ * The copy is temporary. A KV key for month M expires at 00:00 UTC on the 1st of
+ * M+3, the moment M also leaves the three-month history, so `ensureMonth()`,
+ * `usageKey()` and their tests may be removed from the 1st of (last month written
+ * to KV) + 3, and not before: without the copy a site would start the month with a
+ * fresh allowance. `read()`, `charge()` and `months()` already treat a missing row
+ * as 0.
  *
  * Methods take the site token on every call because a Durable Object cannot
  * recover the name it was created from; it is only used to build the KV key
@@ -166,8 +174,8 @@ export class UsageCounter extends DurableObject< Env > {
 				breakdown TEXT
 			)`
 		);
-		// Background lane (see background.ts). Independent of `usage`, so the lane
-		// works whatever `USAGE_BACKEND` says. The in-flight mark is one row for
+		// Background lane (see background.ts). Independent of `usage`: its pool is
+		// kept apart from the interactive credits. The in-flight mark is one row for
 		// the site, not a column of a month, so a call that straddles midnight on
 		// the 1st cannot leave a mark the new month's gate never sees.
 		ctx.storage.sql.exec(
@@ -890,7 +898,8 @@ export class UsageCounter extends DurableObject< Env > {
 	/**
 	 * Copy a month's legacy KV total and breakdown in, once. A failed or
 	 * unreadable KV value throws instead of seeding zero: a silent zero would
-	 * hand the site a fresh allowance.
+	 * hand the site a fresh allowance. Temporary: the file header says when it may
+	 * be removed.
 	 *
 	 * @param {string} siteToken Authenticated site token.
 	 * @param {string} month     Month key in `YYYY-MM` form.

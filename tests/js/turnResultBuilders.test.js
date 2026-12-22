@@ -165,6 +165,19 @@ describe( 'toAppliedPlanMessage', () => {
 		);
 	} );
 
+	it( 'names the fields that were not saved, after the summary', () => {
+		const message = toAppliedPlanMessage( {
+			changes: 'Tightened the intro.',
+			postId: 7,
+			notSaved:
+				'Not saved, because you are not allowed to edit them: subtitle.',
+		} );
+
+		expect( message.content ).toBe(
+			'Tightened the intro.\n\nNot saved, because you are not allowed to edit them: subtitle.'
+		);
+	} );
+
 	it( 'falls back to empty strings for a missing summary or link', () => {
 		const message = toAppliedPlanMessage( { postId: 3 } );
 

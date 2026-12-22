@@ -251,21 +251,6 @@
 	gap: var(--space-2);
 }
 
-.plume-seo-panel--locked {
-	text-align: center;
-	padding: var(--space-4);
-}
-
-.plume-seo-panel--locked > svg {
-	color: var(--color-text-muted);
-}
-
-.plume-seo-panel__locked-text {
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-	margin-top: var(--space-2);
-}
-
 .plume-seo-panel__score-row {
 	display: flex;
 	align-items: center;

@@ -85,6 +85,63 @@ describe( 'useOpenPost', () => {
 		expect( locks() ).toEqual( [ [], [] ] );
 	} );
 
+	it.each( [
+		[
+			'the server names a field it left out',
+			{ not_saved: 'Not saved: price.' },
+		],
+		[
+			'an SEO field was left out',
+			{ updated: [ 'excerpt' ], skipped: { meta_title: 'x' } },
+		],
+	] )(
+		'keeps the page when %s, so the person can read it',
+		async ( label, answer ) => {
+			apiFetch.mockResolvedValue( {
+				edit_url: 'https://e.test/12',
+				...answer,
+			} );
+
+			await guard.execute( updatePlan, {} );
+
+			expect( leaveFor ).not.toHaveBeenCalled();
+			expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
+			expect( notice( 'plume-apply' ).content ).toContain(
+				answer.not_saved ?? 'Plume updated this post.'
+			);
+			press( 'plume-apply', 'Reload' );
+			expect( leaveFor ).toHaveBeenCalledWith( 'https://e.test/12' );
+		}
+	);
+
+	it( 'stays locked when a write did not read back as sent', async () => {
+		apiFetch.mockResolvedValue( {
+			updated: [],
+			skipped: { alt_text: 'save_failed' },
+		} );
+
+		await guard.execute( updatePlan, {} );
+
+		expect( locks() ).toEqual( [ [ applyLock ], [ applyLock ] ] );
+		expect( leaveFor ).not.toHaveBeenCalled();
+	} );
+
+	it( 'unlocks and stays when nothing at all was saved', async () => {
+		const answer = {
+			updated: [],
+			skipped: { meta_title: 'cannot_edit_field' },
+		};
+		apiFetch.mockResolvedValue( answer );
+
+		await expect( guard.execute( updatePlan, {} ) ).resolves.toEqual(
+			answer
+		);
+
+		expect( leaveFor ).not.toHaveBeenCalled();
+		expect( locks() ).toEqual( [ [], [] ] );
+		expect( notice( 'plume-apply' ) ).toBeUndefined();
+	} );
+
 	it( 'applies to a blank new post as a draft', async () => {
 		editor.setState( { status: 'auto-draft', dirty: true } );
 		apiFetch.mockResolvedValue( {} );

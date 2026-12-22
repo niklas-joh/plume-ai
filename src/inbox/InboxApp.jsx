@@ -3,7 +3,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { getErrorMessage } from '../shared/errors';
-import { isSafeHref } from '../admin/dashboard/homeLinks';
+import { isSafeHref } from '../shared/safeHref';
 import ProposalCard from './ProposalCard';
 import ReviewPanel from './ReviewPanel';
 

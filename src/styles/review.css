@@ -787,8 +787,8 @@
 	color: var(--wp-admin-theme-color, #3858e9);
 }
 
-/* What applying changes besides the text: status, title and extra fields. One
-   column on a phone, with current and new side by side from 783px. */
+/* What applying changes besides the text: status, title and extra fields, one
+   row each. */
 .plume-plan-changes {
 	margin-bottom: var(--space-3);
 	font-size: var(--text-sm);
@@ -805,50 +805,30 @@
 
 .plume-plan-changes__list {
 	margin: 0;
+	padding: var(--space-3);
+	border-radius: var(--radius-sm);
+	background: var(--color-surface);
 }
 
-.plume-plan-changes__row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-1);
-	padding: var(--space-2) 0;
-	border-top: 1px solid var(--color-border);
+.plume-plan-changes__row + .plume-plan-changes__row {
+	margin-top: var(--space-3);
 }
 
 .plume-plan-changes__label {
 	font-weight: 600;
 }
 
-.plume-plan-changes__current,
-.plume-plan-changes__new {
+.plume-plan-changes__value {
 	margin: 0;
-	padding: var(--space-1) var(--space-2);
-	border: 1px solid;
-	border-radius: var(--radius-sm);
 }
 
-.plume-plan-changes__current {
-	background: var(--diff-removed-bg);
-	border-color: var(--diff-removed-border);
+/* Values shown in full keep their own line breaks. */
+.plume-plan-changes .plume-diff-block__inline {
+	white-space: pre-wrap;
 }
 
-.plume-plan-changes__new {
-	background: var(--diff-added-bg);
-	border-color: var(--diff-added-border);
-}
-
-.plume-plan-changes__current span,
-.plume-plan-changes__new span {
-	display: block;
-	font-weight: 600;
-}
-
-.plume-plan-changes__current span {
-	color: var(--diff-removed-text);
-}
-
-.plume-plan-changes__new span {
-	color: var(--diff-added-text);
+.plume-plan-changes__muted {
+	color: var(--color-text-secondary);
 }
 
 .plume-plan-changes__note {
@@ -861,22 +841,6 @@
 	border-left: 3px solid var(--color-warning);
 	background: var(--diff-annotated-bg);
 	font-weight: 600;
-}
-
-.plume-plan-changes__label + .plume-plan-changes__new {
-	grid-column: 1 / -1;
-}
-
-@media (min-width: 783px) {
-
-	.plume-plan-changes__row {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	}
-
-	.plume-plan-changes__label,
-	.plume-plan-changes__note {
-		grid-column: 1 / -1;
-	}
 }
 
 /* Plan summary: Markdown content of the AI's proposed changes */
@@ -900,13 +864,41 @@
 	padding-left: var(--space-5);
 }
 
-/* Next steps under a reply that changed a post: one group per post, stacked.
-   Inside each group, next-steps.css stacks the links on phones (44px targets)
-   and lays them out in a row from 783px. */
+/* Next steps under a reply that changed a post: one group per post, stacked. */
 .plume-bubble__next-steps {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
 	margin-top: var(--space-2);
 	padding: 0 var(--space-4);
+}
+
+/* A wrapping row at every width, unlike the other screens' next steps. */
+.plume-bubble__next-steps .plume-next-steps__actions {
+	flex-flow: row wrap;
+	align-items: center;
+}
+
+/* Looks like the home's starter chips. Four classes, to outrank the shared
+   0,3,0 rule in next-steps.css, which drops the height from 783px. */
+.wp-core-ui .plume-bubble__next-steps .plume-next-steps__actions > .plume-next-step-chip {
+	box-sizing: border-box;
+	min-height: var(--plume-tap-target);
+	padding: var(--space-1) var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-surface-2);
+	color: var(--color-text-primary);
+	font-size: var(--text-base);
+	text-decoration: none;
+}
+
+.wp-core-ui .plume-bubble__next-steps .plume-next-steps__actions > .plume-next-step-chip:hover {
+	background: color-mix(in srgb, var(--color-text-primary) 12%, var(--color-bg));
+}
+
+/* The outline replaces wp-admin's own link ring, which would double it. */
+.wp-core-ui .plume-bubble__next-steps .plume-next-steps__actions > .plume-next-step-chip:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #2271b1);
+	outline-offset: 2px;
+	box-shadow: none;
 }

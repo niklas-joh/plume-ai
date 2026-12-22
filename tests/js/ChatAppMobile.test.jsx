@@ -1,11 +1,12 @@
 /**
- * Unit tests for the chat screen's phone layout (panels as drawers).
+ * The chat screen is one column at every width; on a phone the header buttons
+ * are icons with names.
  *
  * @see src/admin/components/Chat/ChatApp.jsx
  */
-import React from 'react';
-import { act } from 'react';
+import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import apiFetch from '@wordpress/api-fetch';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
 
@@ -17,11 +18,6 @@ jest.mock(
 	'lucide-react',
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
-
-jest.mock( '../../src/admin/utils/storage', () => ( {
-	storageGet: jest.fn( () => null ),
-	storageSet: jest.fn(),
-} ) );
 
 /**
  * Make matchMedia report the phone layout (or not).
@@ -40,14 +36,15 @@ describe( 'ChatApp on a phone', () => {
 	let container;
 	let root;
 
-	beforeAll( () => {
-		window.HTMLElement.prototype.scrollIntoView = jest.fn();
-		global.window.plumeData = { defaultProvider: 'claude' };
-	} );
-
 	beforeEach( () => {
 		resetContentGapsCache();
-		const apiFetch = require( '@wordpress/api-fetch' );
+		window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume' );
+		window.HTMLElement.prototype.scrollIntoView = jest.fn();
+		window.plumeData = {
+			defaultProvider: 'claude',
+			credits: { left: 64, limit: 100 },
+			links: { usage: '/wp-admin/admin.php?page=plume-usage' },
+		};
 		apiFetch.mockImplementation( ( { path } ) =>
 			path === '/plume/v1/conversations'
 				? Promise.resolve( [ { id: 3, title: 'Spring ideas' } ] )
@@ -60,152 +57,55 @@ describe( 'ChatApp on a phone', () => {
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
+		act( () => root.unmount() );
 		document.body.removeChild( container );
 		delete window.matchMedia;
+		delete window.plumeData;
 	} );
 
-	const toggle = ( label ) =>
-		container.querySelector(
-			`.plume-mobile-bar button[aria-label="${ label }"]`
-		);
-	const shell = () => container.querySelector( '.plume-shell' );
-	const main = () => container.querySelector( '.plume-main' );
-
-	it( 'opens the conversation list as a drawer and moves focus into it', async () => {
-		await act( async () => {
+	const mount = () =>
+		act( async () => {
 			root.render( <ChatApp /> );
 		} );
-		const open = toggle( 'Conversations' );
-		expect( open.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
-		expect( open.getAttribute( 'aria-controls' ) ).toBe(
-			container.querySelector( '.plume-sidebar' ).id
-		);
+	const header = () => container.querySelector( '.plume-home-header' );
+	const action = ( name ) =>
+		header().querySelector( `button[aria-label="${ name }"]` );
 
-		await act( async () => {
-			open.click();
-		} );
+	it( 'names its icon buttons and keeps the badge short', async () => {
+		await mount();
 
-		expect( shell().classList ).toContain(
-			'plume-shell--show-conversations'
-		);
-		expect( open.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
+		expect( action( 'History' ).textContent ).toBe( '' );
+		expect( action( 'New chat' ).textContent ).toBe( '' );
 		expect(
-			container
-				.querySelector( '.plume-sidebar' )
-				.contains( document.activeElement )
-		).toBe( true );
-		// The rest of the screen cannot be reached while the drawer is open.
-		expect( main().hasAttribute( 'inert' ) ).toBe( true );
+			header().querySelector( '.plume-home-badge' ).textContent
+		).toBe( '64 credits left' );
 	} );
 
-	it( 'closes on Escape and returns focus to the button that opened it', async () => {
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-		await act( async () => {
-			toggle( 'Conversations' ).click();
-		} );
+	it( 'spells the buttons and the allowance out on a wide screen', async () => {
+		setPhone( false );
+		await mount();
 
-		await act( async () => {
-			document.dispatchEvent(
-				new KeyboardEvent( 'keydown', { key: 'Escape', bubbles: true } )
-			);
-		} );
-
-		expect( shell().classList ).not.toContain(
-			'plume-shell--show-conversations'
-		);
-		expect( main().hasAttribute( 'inert' ) ).toBe( false );
-		expect( document.activeElement ).toBe( toggle( 'Conversations' ) );
+		expect( action( 'History' ).textContent ).toBe( 'History' );
+		expect( action( 'New chat' ).textContent ).toBe( 'New chat' );
+		expect(
+			header().querySelector( '.plume-home-badge' ).textContent
+		).toBe( '64 of 100 credits left' );
 	} );
 
-	it( 'closes when the backdrop is tapped', async () => {
+	it( 'opens past chats over the screen and closes them on a choice', async () => {
+		await mount();
 		await act( async () => {
-			root.render( <ChatApp /> );
+			action( 'History' ).click();
 		} );
-		await act( async () => {
-			toggle( 'Model and quick actions' ).click();
-		} );
-		expect( shell().classList ).toContain( 'plume-shell--show-tools' );
-
-		await act( async () => {
-			container.querySelector( '.plume-drawer-backdrop' ).click();
-		} );
-
-		expect( shell().classList ).not.toContain( 'plume-shell--show-tools' );
-	} );
-
-	it( 'closes the tools drawer when a quick action fires', async () => {
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-		const count = container.querySelectorAll(
-			'.plume-quick-action'
-		).length;
-		expect( count ).toBeGreaterThan( 0 );
-
-		// Every action, so both paths are covered: sending straight away, and
-		// asking for a post to be attached first.
-		for ( let i = 0; i < count; i++ ) {
-			await act( async () => {
-				toggle( 'Model and quick actions' ).click();
-			} );
-			expect( shell().classList ).toContain( 'plume-shell--show-tools' );
-
-			await act( async () => {
-				container
-					.querySelectorAll( '.plume-quick-action' )
-					[ i ].click();
-			} );
-
-			expect( shell().classList ).not.toContain(
-				'plume-shell--show-tools'
-			);
-		}
-	} );
-
-	it( 'closes the list once a conversation is chosen', async () => {
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-		await act( async () => {
-			toggle( 'Conversations' ).click();
-		} );
+		expect(
+			container.querySelector( '[role="dialog"]' ).textContent
+		).toContain( 'Spring ideas' );
 
 		await act( async () => {
 			container.querySelector( '.plume-conv-item__body' ).click();
 		} );
 
-		expect( shell().classList ).not.toContain(
-			'plume-shell--show-conversations'
-		);
-	} );
-
-	it( 'ignores the stored desktop collapse state', async () => {
-		const storage = require( '../../src/admin/utils/storage' );
-		storage.storageGet.mockImplementation( ( key ) =>
-			key === 'plume-sidebar-collapsed' ? '1' : null
-		);
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		expect( shell().classList ).not.toContain(
-			'plume-shell--sidebar-collapsed'
-		);
-		storage.storageGet.mockImplementation( () => null );
-	} );
-
-	it( 'shows no phone bar or inert content on a desktop', async () => {
-		setPhone( false );
-		await act( async () => {
-			root.render( <ChatApp /> );
-		} );
-
-		expect( container.querySelector( '.plume-mobile-bar' ) ).toBeNull();
-		expect( main().hasAttribute( 'inert' ) ).toBe( false );
+		expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
+		expect( window.location.search ).toContain( 'chat=3' );
 	} );
 } );

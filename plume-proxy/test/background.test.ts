@@ -2,7 +2,6 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { makeCounterNamespace } from './helpers/counter-mock';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
@@ -15,7 +14,7 @@ import {
 	BACKGROUND_RUN_CREDITS,
 	getBackgroundLimits,
 } from '../src/credits';
-import { usageKey } from '../src/usageBreakdown';
+import { readUsage } from './helpers/usage';
 import type { Env, SiteRecord } from '../src/types';
 
 const TOKEN =
@@ -45,25 +44,18 @@ interface Harness {
 async function setup(
 	options: {
 		tier?: SiteRecord[ 'tier' ];
-		counter?: boolean;
-		backend?: string;
 		lane?: string;
 	} = {}
 ): Promise< Harness > {
 	const points: AnalyticsEngineDataPoint[] = [];
-	const base = makeEnv( {
+	const env = makeEnv( {
 		DEV_ENDPOINTS_ENABLED: '1',
 		PLUME_METRICS: {
 			writeDataPoint: ( dp: AnalyticsEngineDataPoint ) => {
 				points.push( dp );
 			},
 		} as AnalyticsEngineDataset,
-		...( options.backend ? { USAGE_BACKEND: options.backend } : {} ),
 	} );
-	const env: Env =
-		options.counter === false
-			? base
-			: { ...base, USAGE_COUNTER: makeCounterNamespace( base ) };
 	const record: SiteRecord = {
 		site_url: 'https://example.com',
 		tier: options.tier ?? 'pro_managed',
@@ -214,8 +206,7 @@ describe( 'a served background call', () => {
 		expect( res.json.credits_charged ).toBe( 3 );
 		expect( res.json ).not.toHaveProperty( 'credits_used' );
 		expect( res.json ).not.toHaveProperty( 'credits_month' );
-		expect( await env.USAGE_KV.get( usageKey( TOKEN, MONTH ) ) ).toBeNull();
-		expect( await counterOf( env ).read( TOKEN, MONTH ) ).toBe( 0 );
+		expect( ( await readUsage( env, TOKEN ) ).total ).toBe( 0 );
 		// The pool holds the raw 2.1, which is what is billed from.
 		expect( await peek( env, MONTH, 'run-1' ) ).toEqual( {
 			pool: 2.1,
@@ -239,44 +230,24 @@ describe( 'a served background call', () => {
 		);
 	} );
 
-	it.each( [ 'kv', undefined ] )(
-		'still works when the interactive allowance is used up (backend %s)',
-		async ( backend ) => {
-			const { env } = await setup( { backend } );
-			stubClaude();
-			if ( backend === 'kv' ) {
-				await env.USAGE_KV.put( usageKey( TOKEN, MONTH ), '500' );
-			} else {
-				await counterOf( env ).setTotal( MONTH, 500 );
-			}
-			expect( ( await send( env, interactive() ) ).status ).toBe( 429 );
-			const res = await send( env, lane() );
-			expect( res.status ).toBe( 200 );
-			expect( res.json ).not.toHaveProperty( 'credits_used' );
-		}
-	);
-
-	it.each( [ 'kv', undefined ] )(
-		'leaves the interactive route working when the pool is used up (backend %s)',
-		async ( backend ) => {
-			const { env } = await setup( { backend } );
-			stubClaude();
-			const stub = counterOf( env );
-			await stub.backgroundCharge( MONTH, 'x', 'none', 240 );
-			const res = await send( env, lane() );
-			expect( res.status ).toBe( 429 );
-			expect( res.json.code ).toBe( 'background_budget_exhausted' );
-			expect( ( await send( env, interactive() ) ).status ).toBe( 200 );
-		}
-	);
-
-	it( 'serves the lane from the counter while interactive credits stay on KV', async () => {
-		const { env } = await setup( { backend: 'kv' } );
+	it( 'still works when the interactive allowance is used up', async () => {
+		const { env } = await setup();
 		stubClaude();
-		expect( ( await send( env, lane() ) ).status ).toBe( 200 );
-		await send( env, interactive() );
-		expect( await env.USAGE_KV.get( usageKey( TOKEN, MONTH ) ) ).not.toBeNull();
-		expect( ( await peek( env, MONTH ) ).pool ).toBeGreaterThan( 0 );
+		await counterOf( env ).setTotal( MONTH, 500 );
+		expect( ( await send( env, interactive() ) ).status ).toBe( 429 );
+		const res = await send( env, lane() );
+		expect( res.status ).toBe( 200 );
+		expect( res.json ).not.toHaveProperty( 'credits_used' );
+	} );
+
+	it( 'leaves the interactive route working when the pool is used up', async () => {
+		const { env } = await setup();
+		stubClaude();
+		await counterOf( env ).backgroundCharge( MONTH, 'x', 'none', 240 );
+		const res = await send( env, lane() );
+		expect( res.status ).toBe( 429 );
+		expect( res.json.code ).toBe( 'background_budget_exhausted' );
+		expect( ( await send( env, interactive() ) ).status ).toBe( 200 );
 	} );
 
 	it( 'gives only pro_managed a pool and a run cap; every other plan has none', async () => {
@@ -1005,14 +976,6 @@ describe( 'the kill switch', () => {
 			false
 		);
 	} );
-
-	it( 'answers 503 and makes no upstream call when the counter is not bound', async () => {
-		const { env } = await setup( { counter: false } );
-		const fetchMock = stubClaude();
-		const res = await send( env, lane() );
-		expect( res.status ).toBe( 503 );
-		expect( fetchMock ).not.toHaveBeenCalled();
-	} );
 } );
 
 describe( 'GET /v1/config background block', () => {
@@ -1045,22 +1008,17 @@ describe( 'GET /v1/config background block', () => {
 		expect( ( await config( env ) ).json.background ).toBeNull();
 	} );
 
-	it.each( [
-		[ true, undefined ],
-		[ true, '{"enabled":false}' ],
-		[ false, undefined ],
-		[ false, '{"enabled":false}' ],
-	] )(
-		'says lane true exactly when the lane answers anything but 503 (binding %s, switch %s)',
-		async ( bound, laneValue ) => {
-			const { env } = await setup( { counter: bound, lane: laneValue } );
+	it.each( [ undefined, '{"enabled":false}' ] )(
+		'says lane true exactly when the lane answers anything but 503 (switch %s)',
+		async ( laneValue ) => {
+			const { env } = await setup( { lane: laneValue } );
 			stubClaude();
 			const reported = (
 				( await config( env ) ).json.background as { lane: boolean }
 			 ).lane;
 			const status = ( await send( env, lane() ) ).status;
 			expect( reported ).toBe( status !== 503 );
-			expect( reported ).toBe( bound && laneValue === undefined );
+			expect( reported ).toBe( laneValue === undefined );
 		}
 	);
 } );

@@ -54,7 +54,9 @@ describe( 'MarkdownContent', () => {
 			'[click](javascript:alert(4)) [ok](https://example.test "t")';
 		const el = await render( { content: hostile, allowedTags: TAGS } );
 		expect( el.querySelector( 'script, img, svg, style' ) ).toBeNull();
-		expect( el.innerHTML ).not.toMatch( /onerror|onload|style=|class=|javascript:/i );
+		expect( el.innerHTML ).not.toMatch(
+			/onerror|onload|style=|class=|javascript:/i
+		);
 		const links = Array.from( el.querySelectorAll( 'a' ) );
 		links.forEach( ( a ) => {
 			expect( a.getAttribute( 'rel' ) ).toBe( 'noopener noreferrer' );
@@ -70,18 +72,41 @@ describe( 'MarkdownContent', () => {
 			content: '<a href="https://e.test" target="_blank">x</a>',
 			allowedTags: TAGS,
 		} );
-		expect( el.querySelector( 'a' ).hasAttribute( 'target' ) ).toBe( false );
+		expect( el.querySelector( 'a' ).hasAttribute( 'target' ) ).toBe(
+			false
+		);
 	} );
 
 	it.each( [ [ undefined ], [ [] ] ] )(
-		'leaves behaviour unrestricted when allowedTags is %p',
+		'keeps what Markdown produces when allowedTags is %p',
 		async ( allowedTags ) => {
 			const el = await render( {
-				content: '| a |\n|---|\n| b |\n\n<h2 class="k">Title</h2>',
+				content:
+					'## Title\n\n| a |\n|---|\n| b |\n\n3. three\n4. four\n\n[ok](https://example.test "t")',
 				allowedTags,
 			} );
-			expect( el.querySelector( 'table' ) ).not.toBeNull();
 			expect( el.querySelector( 'h2' ) ).not.toBeNull();
+			expect( el.querySelector( 'table td' ) ).not.toBeNull();
+			expect( el.querySelector( 'ol' ).getAttribute( 'start' ) ).toBe(
+				'3'
+			);
+			expect( el.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+				'https://example.test'
+			);
+		}
+	);
+
+	it.each( [
+		'<input type="image" src="https://elsewhere.test/a.png">',
+		'<table background="https://elsewhere.test/a.png"><tbody><tr><td background="https://elsewhere.test/b.png">x</td></tr></tbody></table>',
+		'![alt](https://elsewhere.test/a.png)',
+		'<video poster="https://elsewhere.test/a.png"></video>',
+		'<div style="background:url(https://elsewhere.test/a.png)">x</div>',
+	] )(
+		'never renders something that loads an address: %s',
+		async ( content ) => {
+			const el = await render( { content } );
+			expect( el.innerHTML ).not.toContain( 'elsewhere.test' );
 		}
 	);
 } );

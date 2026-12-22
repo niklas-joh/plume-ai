@@ -40,7 +40,7 @@ export default function ChatNextSteps( {
 					key={ group.key }
 					message={ group.message }
 					steps={ group.steps }
-					buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
+					buttonClassName="plume-next-step-chip"
 					onStepClick={ ( step ) =>
 						recordNextStepClick( surface, step.key, group.trigger )
 					}

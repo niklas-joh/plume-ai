@@ -160,6 +160,22 @@ class TierSyncTest extends TestCase {
 		$this->assertSame( [], $this->transients );
 	}
 
+	/**
+	 * A site with nothing chosen has no token, so a direct sync sends nothing either.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_direct_sync_with_nothing_chosen_sends_nothing(): void {
+		$this->options = [];
+		Functions\when( '__' )->returnArg();
+		Functions\expect( 'wp_remote_get' )->never();
+
+		$result = TierSync::sync();
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'not_registered', $result->get_error_code() );
+	}
+
 	public function test_recent_sync_makes_no_request(): void {
 		$this->transients[ TierSync::TRANSIENT ] = 1;
 		Functions\expect( 'wp_remote_get' )->never();

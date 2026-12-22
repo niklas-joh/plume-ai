@@ -483,6 +483,46 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( 'p1', $response->data['pending_plan']['id'] );
 	}
 
+	/** The fields left out of an applied change are named, whatever else the same turn did. */
+	public function test_the_note_on_fields_not_saved_survives_a_proposal_that_waits_in_the_same_turn(): void {
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[
+				'status'    => 'applied',
+				'not_saved' => 'Not saved, because you are not allowed to edit them: subtitle.',
+			],
+			[
+				'status'    => 'pending_approval',
+				'id'        => 'p1',
+				'plan_type' => 'update',
+			]
+		);
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		$two_calls = new CompletionResponse(
+			content:           '',
+			model:             'claude-3-5-sonnet',
+			prompt_tokens:     1,
+			completion_tokens: 1,
+			credits_charged:   0,
+			raw:               [
+				'content' => [
+					[ 'type' => 'tool_use', 'id' => 'a', 'name' => 'plan_update', 'input' => [ 'post_id' => 4 ] ],
+					[ 'type' => 'tool_use', 'id' => 'b', 'name' => 'plan_update', 'input' => [ 'post_id' => 5 ] ],
+				],
+			],
+			tool_call:         [ 'id' => 'a', 'name' => 'plan_update', 'arguments' => [ 'post_id' => 4 ] ],
+		);
+		$saved = [];
+
+		$response = $this->send( $this->controller( $this->recording_store( $saved ), $this->provider( [ $two_calls ] ) ) );
+
+		$this->assertSame(
+			"I've prepared the changes for your review.\n\nNot saved, because you are not allowed to edit them: subtitle.",
+			$response->data['content']
+		);
+		$this->assertSame( $response->data['content'], $saved[1][2], 'The stored reply carries the note too.' );
+	}
+
 	public function test_running_out_of_steps_finishes_with_step_limit(): void {
 		$this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Site' ] );
 		$provider = $this->provider( array_fill( 0, 5, $this->tool_call( 'get_site_info' ) ) );

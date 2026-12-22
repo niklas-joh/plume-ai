@@ -25,7 +25,6 @@
 import {
 	BATCH_POLL_SECONDS,
 	BATCH_STALE_HOURS,
-	requireCounterEnv,
 	type BackgroundCode,
 } from './background';
 import { createBatch, fetchJobResult, retrieveBatch } from './batch';
@@ -161,10 +160,11 @@ export async function submitJob(
 	} finally {
 		metric.upstreamMs = Date.now() - start;
 	}
-	const attached = await counterFor(
-		requireCounterEnv( env ),
-		job.siteToken
-	).jobAttach( job.jobId, batchId, Date.now() );
+	const attached = await counterFor( env, job.siteToken ).jobAttach(
+		job.jobId,
+		batchId,
+		Date.now()
+	);
 	if ( ! attached ) {
 		// The job was released while Anthropic took the batch: nothing can collect it.
 		throw upstreamHttpError( 'Claude batch error', 503, {} );
@@ -220,7 +220,7 @@ export async function collectJob(
 	row: BackgroundJobRow,
 	ctx: JobContext
 ): Promise< JobOutcome > {
-	const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
+	const stub = counterFor( env, ctx.siteToken );
 	const overdue =
 		Date.now() - row.created_at >
 		( BATCH_STALE_HOURS + OVERDUE_EXTRA_HOURS ) * MS_PER_HOUR;
@@ -451,11 +451,10 @@ export async function sweepStaleJobs(
 	ctx: JobContext
 ): Promise< void > {
 	try {
-		const stale = await counterFor(
-			requireCounterEnv( env ),
-			ctx.siteToken
-		).jobsStale( Date.now() - BATCH_STALE_HOURS * MS_PER_HOUR );
-		const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
+		const stale = await counterFor( env, ctx.siteToken ).jobsStale(
+			Date.now() - BATCH_STALE_HOURS * MS_PER_HOUR
+		);
+		const stub = counterFor( env, ctx.siteToken );
 		// All stale jobs at once (a site has at most three), so the wait before
 		// the new job is one Anthropic round trip, not one per job. Each goes
 		// through the same poll gap as a plugin poll, so a stuck job is not asked
@@ -507,7 +506,7 @@ export async function pollJob(
 	if ( ! isJobId( jobId ) ) {
 		return notFound();
 	}
-	const stub = counterFor( requireCounterEnv( env ), ctx.siteToken );
+	const stub = counterFor( env, ctx.siteToken );
 	const claim = await stub.jobClaimPoll(
 		jobId,
 		Date.now(),

@@ -91,6 +91,7 @@ function useWaitingText( isWaiting ) {
  * @param {?string} [props.announcement] Said once in the status region when not waiting (a streamed run ended).
  * @param {?{kind: string, text: string}} [props.streamNote] Note shown under the conversation (`stopped` or `lost`).
  * @param {Function} [props.onRetry] Called with a failed message to send it again; offered on the newest message only.
+ * @param {boolean} [props.retryDisabled] Disables that offer while another reply is on its way.
  * @param {Function} [props.onPlanDismiss] Called with the plan id when the user dismisses a plan card.
  * @return {ReactElement}
  */
@@ -103,6 +104,7 @@ export default function MessageList( {
 	announcement = null,
 	streamNote = null,
 	onRetry,
+	retryDisabled = false,
 	onPlanDismiss,
 } ) {
 	const listRef = useRef( null );
@@ -163,7 +165,7 @@ export default function MessageList( {
 						key={ messageKey( msg, i ) }
 						message={ msg }
 						// Only the bubble offering Retry needs it, so the rest stay memoised.
-						isLoading={ canRetry && isLoading }
+						isLoading={ canRetry && ( isLoading || retryDisabled ) }
 						onPlanDismiss={ onPlanDismiss }
 						onRetry={ canRetry ? () => onRetry( msg ) : undefined }
 					/>

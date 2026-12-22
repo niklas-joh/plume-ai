@@ -6,9 +6,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { enableAllProviders, makeEnv } from './helpers/kv-mock';
-import { currentMonthKey } from './helpers/month';
 import { FREE_CLAUDE_WEIGHT } from './helpers/free-claude-weight';
 import { makeCtx, readSse, sseResponse } from './helpers/stream';
+import { readUsage, seedUsage } from './helpers/usage';
 import {
 	FIXTURES,
 	TEXT_AND_TOOL,
@@ -25,7 +25,7 @@ afterEach( () => {
 } );
 
 const TOKEN = 'c0ffee'.padEnd( 64, '0' );
-const PRIOR = '0.7';
+const PRIOR = 0.7;
 
 async function makeSiteEnv( provider: FixtureProvider ) {
 	const env = makeEnv();
@@ -35,7 +35,7 @@ async function makeSiteEnv( provider: FixtureProvider ) {
 		created_at: Date.now(),
 	};
 	await env.USAGE_KV.put( `site:${ TOKEN }`, JSON.stringify( record ) );
-	await env.USAGE_KV.put( `usage:${ TOKEN }:${ currentMonthKey() }`, PRIOR );
+	await seedUsage( env, TOKEN, PRIOR );
 	if ( provider !== 'claude' ) {
 		await enableAllProviders( env );
 	}
@@ -74,7 +74,7 @@ function stubUpstream( provider: FixtureProvider, fixture: ReplyFixture ) {
 }
 
 async function storedUsage( env: ReturnType< typeof makeEnv > ) {
-	return env.USAGE_KV.getWithMetadata( `usage:${ TOKEN }:${ currentMonthKey() }` );
+	return readUsage( env, TOKEN );
 }
 
 type Body = Record< string, unknown > & {
@@ -168,8 +168,7 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 
 			const storedA = await storedUsage( envA );
 			const storedB = await storedUsage( envB );
-			expect( storedB.value ).toBe( storedA.value );
-			expect( storedB.metadata ).toEqual( storedA.metadata );
+			expect( storedB ).toEqual( storedA );
 
 			// Text deltas add up to the reply, and each tool's deltas to its arguments.
 			const text = events
@@ -217,7 +216,7 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 		async ( provider, fixture, raw ) => {
 			stubUpstream( provider, FIXTURES[ fixture ] );
 			const env = await makeSiteEnv( provider );
-			await env.USAGE_KV.put( `usage:${ TOKEN }:${ currentMonthKey() }`, '0' );
+			await seedUsage( env, TOKEN, 0 );
 			const { ctx, flushWaitUntil } = makeCtx();
 			const res = await worker.fetch(
 				request( {
@@ -231,7 +230,7 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 			);
 			await readSse( res );
 			await flushWaitUntil();
-			expect( Number( ( await storedUsage( env ) ).value ) ).toBeCloseTo( raw, 10 );
+			expect( ( await storedUsage( env ) ).total ).toBeCloseTo( raw, 10 );
 		}
 	);
 } );

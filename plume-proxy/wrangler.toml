@@ -26,8 +26,8 @@ id = "71612d363b07408bb70eec49d5739b1c"
 preview_id = "38975852f1bc4c838da456ea9a21e789"
 
 # Per-site monthly credit counters (#665, #1121). SQLite-backed, which is the only
-# kind the Workers Free plan allows. Takes over from the KV counters once the
-# USAGE_BACKEND var below is changed from "kv".
+# kind the Workers Free plan allows. The only store the Worker counts credits in;
+# a month's total left in KV by older code is copied in on first use.
 [[durable_objects.bindings]]
 name = "USAGE_COUNTER"
 class_name = "UsageCounter"
@@ -153,12 +153,6 @@ namespace_id = "1107"
 # Setup steps: README.md, "Freemius webhooks".
 
 [vars]
-# Which store counts monthly credits. "kv" is the old KV read-modify-write, which can
-# lose increments under bursts. Remove this line (or set "durable_object") to use the
-# USAGE_COUNTER Durable Object. Totals already in KV are copied in on first use, so
-# switching forwards resets nobody. Treat it as one-way: usage counted in the Durable
-# Object is not written back to KV, so switching back to "kv" restores the old total.
-USAGE_BACKEND = "kv"
 # "shadow" logs events, calls the Freemius API once and writes nothing. "link" also lowers and
 # raises sites that linked a licence, but only while FREEMIUS_LINK_ENABLED is set (README.md).
 FREEMIUS_MODE = "link"
@@ -195,7 +189,6 @@ name = "plume-proxy-dev"
 
 [env.dev.vars]
 DEV_ENDPOINTS_ENABLED = "1"
-USAGE_BACKEND = "durable_object"
 # Vars are not inherited by environments, so the Freemius ones are repeated here.
 # Dev runs the full licence link (route and webhook) so a sandbox purchase, cancel, refund and
 # renewal can be proven here first. Production runs it too, for live licences only.

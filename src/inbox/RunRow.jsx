@@ -1,7 +1,7 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import Badge from '../shared/Badge';
-import { isSafeHref } from '../admin/dashboard/homeLinks';
+import { isSafeHref } from '../shared/safeHref';
 import {
 	creditsText,
 	dateTimeText,

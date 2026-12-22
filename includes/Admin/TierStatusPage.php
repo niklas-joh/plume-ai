@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Core\Connection;
+use Plume\Core\ModuleRegistry;
 use Plume\Payments\ProCheckout;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\UpgradeRedirect;
@@ -22,20 +24,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Admin page displaying the site's current plan and monthly token usage.
- *
- * Registered as the render callback for the "Upgrade" submenu page under the
- * plugin's own admin menu. Not added to the Settings menu.
+ * The plan, connection and licence sections of the "Plan and usage" screen.
  *
  * @since 1.2.0
+ * @since NEXT_VERSION Part of "Plan and usage" instead of a page of its own.
  */
 class TierStatusPage {
 
 	/**
-	 * End of the Upgrade page's hook suffix. WordPress builds the prefix from
+	 * End of the "Plan and usage" page's hook suffix. WordPress builds the prefix from
 	 * the (translated) parent menu title, so only the slug part is stable.
 	 */
-	private const HOOK_SUFFIX = '_page_plume-upgrade';
+	private const HOOK_SUFFIX = '_page_plume-usage';
 
 	/**
 	 * Register WordPress hooks for the tier status page.
@@ -48,9 +48,9 @@ class TierStatusPage {
 	}
 
 	/**
-	 * Enqueue the shared admin stylesheet on the upgrade page only.
+	 * Enqueue the shared admin stylesheet on "Plan and usage" only.
 	 *
-	 * Only the stylesheet: the page is rendered in PHP, so the admin script
+	 * Only the stylesheet: these sections are rendered in PHP, so the admin script
 	 * bundle is not needed.
 	 *
 	 * @since 1.2.0
@@ -76,36 +76,41 @@ class TierStatusPage {
 	}
 
 	/**
-	 * Render the Plan & Usage page for administrators.
+	 * Print the plan sections for administrators.
 	 *
 	 * No `.wrap`: as on the React screens, core notices then stay above the
-	 * header instead of being moved under the first `.wrap h1`.
+	 * header instead of being moved under the first `.wrap h1`. The header and the
+	 * credit rows are printed only while the Usage module is off; otherwise the
+	 * usage screen above shows them.
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Uses the shared page header and screen layout, and adds a "Credits reset" row.
 	 * @since 2.4.0 Shows what this month produced on this site under the credits meter.
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @since 2.5.0 Adds the "Already bought Plume Pro?" card.
+	 * @since NEXT_VERSION Renamed from render(); the upgrade card follows the plan and the connection is offered.
 	 * @return void
 	 */
-	public static function render(): void {
+	public static function render_sections(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$tier  = TierManager::get_user_tier();
-		$usage = UsageTracker::get_usage();
+		$tier       = TierManager::get_user_tier();
+		$has_screen = ( new ModuleRegistry() )->is_enabled( 'usage' );
+		$pro_active = LicencePanel::pro_is_active();
 
 		$tier_labels = TierConfig::get_tier_labels();
 		$tier_label  = $tier_labels[ $tier ] ?? TierConfig::tier_label( $tier );
-		$registered  = SiteRegistration::is_registered();
 		?>
 		<div id="plume-upgrade" class="plume-page">
 			<div class="plume-screen plume-screen--page plume-upgrade">
 				<?php
-				PageHeader::render(
-					get_admin_page_title(),
-					__( 'Your plan, credits and connection to the Plume service.', 'plume' )
-				);
+				if ( ! $has_screen ) {
+					PageHeader::render(
+						get_admin_page_title(),
+						__( 'Your plan, credits and connection to the Plume service.', 'plume' )
+					);
+				}
 				?>
 				<div class="plume-screen__body">
 					<table class="form-table" role="presentation">
@@ -113,60 +118,12 @@ class TierStatusPage {
 							<th scope="row"><?php esc_html_e( 'Current plan', 'plume' ); ?></th>
 							<td><strong><?php echo esc_html( $tier_label ); ?></strong></td>
 						</tr>
-						<tr>
-							<th scope="row"><?php esc_html_e( 'Service connection', 'plume' ); ?></th>
-							<td>
-								<?php if ( $registered ) : ?>
-									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Connected', 'plume' ); ?></span>
-								<?php else : ?>
-									<span class="plume-status--expired"><?php esc_html_e( 'Not connected — connects automatically the first time you use an AI feature', 'plume' ); ?></span>
-								<?php endif; ?>
-							</td>
-						</tr>
-						<?php if ( null !== $usage['limit'] ) : ?>
-						<tr>
-							<th scope="row"><?php esc_html_e( 'Credits used this month', 'plume' ); ?></th>
-							<td>
-								<?php
-								echo esc_html(
-									number_format_i18n( $usage['used'] ) . ' / ' . number_format_i18n( $usage['limit'] )
-								);
-								?>
-								<br>
-								<progress
-									class="plume-usage-meter"
-									max="<?php echo esc_attr( (string) $usage['limit'] ); ?>"
-									value="<?php echo esc_attr( (string) $usage['used'] ); ?>">
-								</progress>
-								<?php
-								// Cache only: the page must not wait on the Worker.
-								$produced = UsageBreakdownFormatter::format_produced_line( UsageBreakdown::get_cached() );
-								if ( '' !== $produced ) :
-									?>
-									<p class="description"><?php echo esc_html( $produced ); ?></p>
-								<?php endif; ?>
-							</td>
-						</tr>
-						<tr>
-							<th scope="row"><?php esc_html_e( 'Credits remaining', 'plume' ); ?></th>
-							<td><?php echo esc_html( number_format_i18n( $usage['remaining'] ?? 0 ) ); ?></td>
-						</tr>
-						<tr>
-							<th scope="row"><?php esc_html_e( 'Credits reset', 'plume' ); ?></th>
-							<td><?php echo esc_html( UsageTracker::format_reset_sentence() ); ?></td>
-						</tr>
-						<?php else : ?>
-						<tr>
-							<th scope="row"><?php esc_html_e( 'Credit usage', 'plume' ); ?></th>
-							<td><?php esc_html_e( 'No credit limit (your API key, your cost)', 'plume' ); ?></td>
-						</tr>
-						<?php endif; ?>
 					</table>
 
-					<?php if ( 'free' === $tier ) : ?>
+					<?php if ( 'free' === $tier && ! $pro_active ) : ?>
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Plume Pro is a separate plugin that you install next to Plume AI. It gives your site a larger monthly allowance on the Plume managed service. After you buy it, your licence and the download arrive by email, and Plume Pro then updates itself. Plume AI stays free either way: enter your own API key in Settings for no credit limit, billed directly by your provider.', 'plume' ); ?></p>
+						<p><?php esc_html_e( 'Plume Pro gives your site a larger monthly allowance and Plan my week, which drafts posts for your free days and waits for your approval. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
 						<div class="plume-upgrade-actions">
 							<?php if ( ProCheckout::is_enabled() ) : ?>
 							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button button-primary">
@@ -179,6 +136,39 @@ class TierStatusPage {
 						</div>
 					</div>
 					<?php endif; ?>
+
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row"><?php esc_html_e( 'Service connection', 'plume' ); ?></th>
+							<td>
+								<?php if ( SiteRegistration::is_registered() ) : ?>
+									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Connected', 'plume' ); ?></span>
+								<?php else : ?>
+									<span class="plume-status--expired"><?php esc_html_e( 'Not connected yet', 'plume' ); ?></span>
+									<?php if ( '' === Connection::get() ) : ?>
+										<p>
+											<a class="plume-upgrade-connect" href="<?php echo esc_url( admin_url( 'admin.php?page=plume&connect=1' ) ); ?>">
+												<?php
+												// A bought licence can only be linked once the site is connected.
+												echo esc_html(
+													$pro_active
+														? __( 'Choose Plume credits to use your Plume Pro allowance', 'plume' )
+														: __( 'Connect to Plume', 'plume' )
+												);
+												?>
+											</a>
+										</p>
+									<?php endif; ?>
+								<?php endif; ?>
+							</td>
+						</tr>
+						<?php
+						if ( ! $has_screen ) {
+							self::render_credit_rows();
+						}
+						?>
+					</table>
+
 					<?php if ( 'free' !== $tier ) : ?>
 					<p>
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>">
@@ -190,6 +180,54 @@ class TierStatusPage {
 				</div>
 			</div>
 		</div>
+		<?php
+	}
+
+	/**
+	 * Print the credit rows of the plan table.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	private static function render_credit_rows(): void {
+		$usage = UsageTracker::get_usage();
+		if ( null === $usage['limit'] ) :
+			?>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Credit usage', 'plume' ); ?></th>
+				<td><?php esc_html_e( 'No credit limit (your API key, your cost)', 'plume' ); ?></td>
+			</tr>
+			<?php
+			return;
+		endif;
+		?>
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Credits used this month', 'plume' ); ?></th>
+			<td>
+				<?php echo esc_html( number_format_i18n( $usage['used'] ) . ' / ' . number_format_i18n( $usage['limit'] ) ); ?>
+				<br>
+				<progress
+					class="plume-usage-meter"
+					max="<?php echo esc_attr( (string) $usage['limit'] ); ?>"
+					value="<?php echo esc_attr( (string) $usage['used'] ); ?>">
+				</progress>
+				<?php
+				// Cache only: the page must not wait on the Worker.
+				$produced = UsageBreakdownFormatter::format_produced_line( UsageBreakdown::get_cached() );
+				if ( '' !== $produced ) :
+					?>
+					<p class="description"><?php echo esc_html( $produced ); ?></p>
+				<?php endif; ?>
+			</td>
+		</tr>
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Credits remaining', 'plume' ); ?></th>
+			<td><?php echo esc_html( number_format_i18n( $usage['remaining'] ?? 0 ) ); ?></td>
+		</tr>
+		<tr>
+			<th scope="row"><?php esc_html_e( 'Credits reset', 'plume' ); ?></th>
+			<td><?php echo esc_html( UsageTracker::format_reset_sentence() ); ?></td>
+		</tr>
 		<?php
 	}
 }

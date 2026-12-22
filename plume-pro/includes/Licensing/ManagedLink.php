@@ -67,10 +67,14 @@ final class ManagedLink {
 	 * Hook the checks.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Also checks again once Plume AI has been connected.
 	 * @return void
 	 */
 	public static function register(): void {
 		add_action( 'current_screen', [ self::class, 'on_current_screen' ] );
+		// Without this a buyer who installs both plugins and then connects would keep the free
+		// allowance until the hold ran out. A literal name, so an older Plume AI is harmless.
+		add_action( 'plume_connection_chosen', [ self::class, 'on_licence_change' ], 10, 0 );
 		$fs = Freemius::instance();
 		if ( null !== $fs ) {
 			foreach ( [ 'after_license_change', 'after_license_activation', 'after_license_deactivation', 'after_account_connection' ] as $action ) {

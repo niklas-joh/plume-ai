@@ -1,6 +1,6 @@
 <?php
 /**
- * The "Already bought Plume Pro?" card on the Plan & Usage screen.
+ * The "Already bought Plume Pro?" card on the Plan and usage screen.
  *
  * @package Plume
  */
@@ -76,6 +76,18 @@ final class LicencePanel {
 			</p>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Whether Plume Pro is active on this site.
+	 *
+	 * The plan cannot tell: a site still counts as free until the licence is linked.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function pro_is_active(): bool {
+		return '' !== self::account_url();
 	}
 
 	/**

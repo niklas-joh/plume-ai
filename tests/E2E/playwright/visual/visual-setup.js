@@ -5,7 +5,7 @@
  * 2. Normalises the server-rendered state that would otherwise differ between
  *    a PR run (after the full suite) and a baseline run on `main` (no suite),
  *    in one WP-CLI call, and installs the cookie-gated visual-state mu-plugin
- *    (Upgrade shots). See SERVER_STATE in fixtures.js for the full list.
+ *    (the two plan shots). See SERVER_STATE in fixtures.js for the full list.
  * 3. Logs in once and saves the session as storageState for every shot.
  *
  * Deliberately does NOT inject an API key or read CLAUDE_API_KEY: every Plume
@@ -40,16 +40,16 @@ function buildCliScript( user, pass ) {
 		'wp rewrite structure /%postname%/ --hard',
 		'wp rewrite flush --hard',
 		`wp user get ${ user } --field=login >/dev/null 2>&1 || wp user create ${ user } ${ user }@example.com --role=administrator --user_pass=${ pass }`,
-		// The Upgrade page is PHP-rendered and free-tier only; the mu-plugin pins
-		// its state per request, gated by a cookie only those shots set. Paths
+		// The plan section of "Plan and usage" is PHP-rendered; the mu-plugin pins
+		// its free-plan state per request, gated by a cookie only those shots set. Paths
 		// come from WordPress constants (sh -c ignores wp-env's working dir), and
-		// a failure only warns, so it costs the two Upgrade shots, not the run.
-		`wp eval '$d = WPMU_PLUGIN_DIR; $s = PLUME_DIR . "tests/E2E/playwright/visual/mu-plugins/plume-visual-state.php"; exit( wp_mkdir_p( $d ) && copy( $s, $d . "/plume-visual-state.php" ) ? 0 : 1 );' || echo "::warning::[screens setup] Could not install the visual-state mu-plugin; Upgrade shots will fail."`,
+		// a failure only warns, so it costs the two plan shots, not the run.
+		`wp eval '$d = WPMU_PLUGIN_DIR; $s = PLUME_DIR . "tests/E2E/playwright/visual/mu-plugins/plume-visual-state.php"; exit( wp_mkdir_p( $d ) && copy( $s, $d . "/plume-visual-state.php" ) ? 0 : 1 );' || echo "::warning::[screens setup] Could not install the visual-state mu-plugin; The plan shots will fail."`,
 		// The baseline job runs no suite, so global-setup.js never sets the tier
-		// there; without this every desktop shot would differ by the free-tier
-		// "Upgrade" menu entry (AdminMenu.php).
+		// there; without this every shot would differ by what the free tier shows.
 		'wp option update plume_site_tier pro_managed',
-		'wp option update plume_onboarding_seen 1',
+		// Without a stored choice every chat shot would be the first card.
+		'wp option update plume_connection managed',
 		// The dashboard Activity widget prints post dates from PHP ("Today, 6:34 am"),
 		// which the browser clock cannot fake. The seeded posts take the install
 		// time, so every run differed. A fixed past date renders as a stable

@@ -67,7 +67,7 @@ if ( ! function_exists( 'sanitize_textarea_field' ) ) {
 
 if ( ! function_exists( 'wp_slash' ) ) {
 	/**
-	 * Slash strings the way core does. PostWriter::update() passes its data through it.
+	 * Core's wp_slash(): adds slashes to strings, walks arrays, leaves other types alone.
 	 *
 	 * @param mixed $value Value to slash.
 	 * @return mixed

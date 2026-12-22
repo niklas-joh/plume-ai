@@ -559,11 +559,13 @@ class ToolExecutorTest extends TestCase {
 		$post->post_title   = 'Great Post';
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
+		$post->post_type    = 'post';
 
 		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
 		Functions\when( 'get_post' )->justReturn( $post );
 		Functions\when( 'get_post_thumbnail_id' )->justReturn( 42 );
 		Functions\when( 'get_post_type' )->justReturn( 'attachment' );
+		Functions\when( 'is_protected_meta' )->justReturn( false );
 		Functions\when( 'user_can' )->alias( fn( $u, $cap, $id = null ) => 42 === (int) $id ? $can_edit_image : true );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
@@ -1146,6 +1148,60 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( 55, $result['post_id'] );
 	}
 
+	/**
+	 * Let the assistant create posts itself, with a writer that reports the given fields as left out.
+	 *
+	 * @param array<string, string> $skipped Meta key => reason.
+	 */
+	private function apply_directly_with_skipped_fields( array $skipped ): array {
+		$this->stub_plan_helpers();
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'delete_transient' )->justReturn( true );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => ToolPermissions::OPTION === $key ? [ 'create_post' => 'allow' ] : $default
+		);
+		$writer = $this->createMock( PostWriter::class );
+		$writer->method( 'create' )->willReturn(
+			[
+				'post_id'        => 55,
+				'skipped_fields' => $skipped,
+			]
+		);
+
+		return $this->make_executor( [ 'post', 'page' ], null, true, new PlanApplier( $writer ) )->execute(
+			'plan_post',
+			[ 'title' => 'Widgets', 'content' => 'Full body.' ],
+			1
+		);
+	}
+
+	public function test_a_change_applied_without_asking_names_the_fields_that_were_not_saved(): void {
+		$result = $this->apply_directly_with_skipped_fields( [ '_sku' => 'site' ] );
+
+		$this->assertSame( 'applied', $result['status'] );
+		$this->assertSame( 'Not saved, because this site does not allow it: SKU.', $result['not_saved'] );
+	}
+
+	public function test_a_change_applied_without_asking_has_no_note_when_every_field_was_saved(): void {
+		$this->assertArrayNotHasKey( 'not_saved', $this->apply_directly_with_skipped_fields( [] ) );
+	}
+
+	public function test_generate_seo_meta_applies_the_other_fields_when_one_is_refused(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+		Functions\when( 'user_can' )->alias(
+			static fn( $user_id, $capability, $id = null, $key = null ) => 'rank_math_title' !== $key
+		);
+		// The alt text is read back after saving, so let it read what was written.
+		Functions\when( 'get_post_meta' )->justReturn( 'A guess' );
+
+		$result = $this->make_executor()->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertSame( [ 'meta_title' => 'cannot_edit_field' ], (array) $result['skipped'] );
+		$this->assertSame( [ 'excerpt', 'og_description', 'alt_text' ], $result['applied'] );
+	}
+
 	public function test_plan_post_errors_and_plan_data_are_unchanged_by_the_shared_helper(): void {
 		$this->stub_plan_helpers( [ 'edit_posts' ] );
 		Functions\when( 'set_transient' )->justReturn( true );
@@ -1160,5 +1216,32 @@ class ToolExecutorTest extends TestCase {
 			[ 'plan_type', 'title', 'outline', 'content', 'post_type', 'post_status', 'id', 'status', 'can_always_allow' ],
 			array_keys( $result )
 		);
+	}
+
+	// -------------------------------------------------------------------------
+	// Allowed post types
+	// -------------------------------------------------------------------------
+
+	public function test_an_update_of_a_post_type_that_is_not_allowed_stages_nothing(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+		$executor = $this->make_executor( [ 'page' ] );
+
+		foreach ( [ 'plan_update', 'submit_post_content' ] as $tool ) {
+			$result = $executor->execute( $tool, [ 'post_id' => 5, 'changes' => 'x', 'content' => 'New body' ], 1 );
+
+			$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result, $tool );
+		}
+		$this->assertSame( [], $stored );
+	}
+
+	public function test_seo_details_of_a_post_type_that_is_not_allowed_are_not_generated(): void {
+		$this->stub_successful_seo_with_image( $bodies, true );
+
+		$result = $this->make_executor( [ 'page' ] )->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
+		putenv( 'CLAUDE_API_KEY=' );
+
+		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
+		$this->assertSame( [], $bodies, 'No paid AI request is made.' );
 	}
 }

@@ -1224,4 +1224,83 @@ class SettingsRestControllerTest extends TestCase {
 
         $this->assertTrue( ( new SettingsRestController() )->check_permission() );
     }
+
+    /**
+     * Save a request against stored options and return what was written.
+     *
+     * @param array<string,mixed> $params  Request body.
+     * @param array<string,mixed> $options Stored options.
+     * @return array<string,mixed> Option name => value written.
+     */
+    private function saved_by( array $params, array $options ): array {
+        $written = [];
+        Functions\when( 'get_option' )->alias(
+            static function ( $key, $default = false ) use ( $options, &$written ) {
+                return $written[ $key ] ?? $options[ $key ] ?? $default;
+            }
+        );
+        Functions\when( 'update_option' )->alias(
+            static function ( $key, $value ) use ( &$written ) {
+                $written[ $key ] = $value;
+                return true;
+            }
+        );
+        Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+
+        $request = new \WP_REST_Request( 'POST', '/plume/v1/settings' );
+        $request->set_body_params( $params );
+        ( new SettingsRestController() )->save_settings( $request );
+
+        return $written;
+    }
+
+    /**
+     * @since NEXT_VERSION
+     */
+    public function test_save_settings_stores_the_chat_model(): void {
+        $written = $this->saved_by( [ 'chat_model' => 'claude-opus-5-5' ], [] );
+
+        $this->assertSame( 'claude-opus-5-5', $written['plume_chat_model'] );
+    }
+
+    /**
+     * A model belongs to one provider, so another provider starts from its own default.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_changing_the_default_provider_clears_the_chat_model(): void {
+        $options = [
+            'plume_default_provider' => 'claude',
+            'plume_chat_model'       => 'claude-opus-5-5',
+        ];
+
+        $this->assertSame( '', $this->saved_by( [ 'default_provider' => 'openai' ], $options )['plume_chat_model'] );
+        $this->assertArrayNotHasKey( 'plume_chat_model', $this->saved_by( [ 'default_provider' => 'claude' ], $options ) );
+        $this->assertSame(
+            'gpt-6-sol',
+            $this->saved_by(
+                [
+                    'default_provider' => 'openai',
+                    'chat_model'       => 'gpt-6-sol',
+                ],
+                $options
+            )['plume_chat_model']
+        );
+    }
+
+    /**
+     * @since NEXT_VERSION
+     */
+    public function test_get_settings_returns_the_chat_model(): void {
+        Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
+        Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => $v );
+        Functions\when( 'get_post_types' )->justReturn( [] );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        $controller = $this->make_controller_with_tier( 'free' );
+        Functions\when( 'get_option' )->alias(
+            static fn( $key, $default = false ) => 'plume_chat_model' === $key ? 'claude-opus-5-5' : $default
+        );
+
+        $this->assertSame( 'claude-opus-5-5', $controller->get_settings( new \WP_REST_Request() )->data['chat_model'] );
+    }
 }

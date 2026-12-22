@@ -393,6 +393,30 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 		).toBe( message );
 	} );
 
+	it.each( [
+		[
+			'meta_title',
+			'Meta title not saved: you do not have permission to edit this field.',
+		],
+		[
+			'og_description',
+			'OG description not saved: you do not have permission to edit this field.',
+		],
+	] )( 'says that %s was refused', async ( field, message ) => {
+		apiFetch.mockResolvedValue( {
+			updated: [],
+			skipped: { [ field ]: 'cannot_edit_field' },
+		} );
+		const onDone = jest.fn();
+		await render( { onDone } );
+		await clickApply();
+
+		expect( onDone ).not.toHaveBeenCalled();
+		expect(
+			container.querySelector( '.plume-work-warning' ).textContent
+		).toBe( message );
+	} );
+
 	it( 'shows a plain message for a reason code this screen does not know', async () => {
 		apiFetch.mockResolvedValue( {
 			updated: [ 'meta_title' ],

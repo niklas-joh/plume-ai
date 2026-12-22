@@ -166,7 +166,6 @@ describe( 'mobile tap targets', () => {
 		[ 'src/shared/shared.css', '.plume-tab' ],
 		[ 'src/styles/buttons.css', '.plume-btn' ],
 		[ 'src/images/images.css', '.plume-look-swatch' ],
-		[ 'src/admin/dashboard/home-categories.css', '.plume-home-action' ],
 	] )(
 		'%s gives %s 44px on a phone and resets it from 783px',
 		( file, selector ) => {
@@ -227,12 +226,6 @@ describe( 'dead CSS', () => {
 	it( 'has no stepper rules left in generator.css', () => {
 		expect( read( 'src/generator/generator.css' ) ).not.toMatch(
 			/plume-generator__step/
-		);
-	} );
-
-	it( 'has no shortcut tile rules left in dashboard.css', () => {
-		expect( read( 'src/admin/dashboard/dashboard.css' ) ).not.toMatch(
-			/plume-dash-tile/
 		);
 	} );
 } );

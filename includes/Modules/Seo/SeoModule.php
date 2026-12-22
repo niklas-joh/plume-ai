@@ -26,6 +26,7 @@ use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImagesModule;
+use Plume\Tools\MetaAccess;
 use Plume\Voice\ContentLanguage;
 use Plume\Voice\SiteVoice;
 
@@ -54,7 +55,7 @@ class SeoModule {
 	private const DESCRIPTION_MAX = 160;
 
 	/**
-	 * Meta keys the SEO fields are stored under, one per SEO plugin.
+	 * The meta keys each SEO field is saved to, one for Yoast SEO and one for Rank Math.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -705,10 +706,16 @@ class SeoModule {
 	 * an attachment), 'cannot_edit_image' and 'save_failed' (the value read back after
 	 * saving differs, for example because another plugin changed it in a hook).
 	 *
+	 * The meta title and description are each saved to a Yoast SEO key and a Rank Math
+	 * key, or to neither: when the user may not edit one of the two, the field is skipped
+	 * as 'cannot_edit_field'.
+	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
 	 * @since 2.4.0 Without a featured image, alt text is kept as the post's image alt brief.
 	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
+	 * @since NEXT_VERSION Each meta key is checked against the user before it is written.
+	 * @since NEXT_VERSION Takes unslashed values and keeps their backslashes.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -717,59 +724,64 @@ class SeoModule {
 	 *                                      any future direct caller must apply sanitize_text_field() /
 	 *                                      sanitize_textarea_field() itself.
 	 * @param int                  $user_id Optional. User performing the change; defaults to the current user.
-	 *                                      Alt text is only written when this user may edit the attachment.
+	 *                                      Meta is only written where this user may edit the field, and alt
+	 *                                      text only when they may also edit the attachment.
 	 * @return array{post_id: int, updated: string[], skipped: object}
 	 */
 	public static function apply_for_post( int $post_id, array $fields, int $user_id = 0 ): array {
 		$updated = [];
 		$skipped = [];
+		$user_id = 0 !== $user_id ? $user_id : \get_current_user_id();
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
 			\wp_update_post(
 				[
 					'ID'           => $post_id,
-					'post_excerpt' => $excerpt,
+					'post_excerpt' => \wp_slash( $excerpt ),
 				]
 			);
 			$updated[] = 'excerpt';
 		}
 
-		$meta_title = $fields['meta_title'] ?? null;
-		if ( null !== $meta_title && '' !== $meta_title ) {
-			\update_post_meta( $post_id, '_yoast_wpseo_title', $meta_title );
-			\update_post_meta( $post_id, 'rank_math_title', $meta_title );
-			$updated[] = 'meta_title';
-		}
-
-		$og_description = $fields['og_description'] ?? null;
-		if ( null !== $og_description && '' !== $og_description ) {
-			\update_post_meta( $post_id, '_yoast_wpseo_metadesc', $og_description );
-			\update_post_meta( $post_id, 'rank_math_description', $og_description );
-			$updated[] = 'og_description';
+		foreach ( self::SEO_META_KEYS as $field => $keys ) {
+			$value = $fields[ $field ] ?? null;
+			if ( null === $value || '' === $value ) {
+				continue;
+			}
+			// Both are checked before either is written, so the two plugins never disagree.
+			foreach ( $keys as $key ) {
+				if ( ! MetaAccess::may_edit( $user_id, $post_id, $key ) ) {
+					$skipped[ $field ] = 'cannot_edit_field';
+					continue 2;
+				}
+			}
+			foreach ( $keys as $key ) {
+				\update_post_meta( $post_id, $key, \wp_slash( $value ) );
+			}
+			$updated[] = $field;
 		}
 
 		$alt_text = $fields['alt_text'] ?? null;
 		if ( null !== $alt_text && '' !== $alt_text ) {
 			$thumb_id = (int) \get_post_thumbnail_id( $post_id );
-			$user_id  = 0 !== $user_id ? $user_id : \get_current_user_id();
 			if ( ! $thumb_id ) {
 				// No image yet: keep the alt text on the post so the Images screen can use it
 				// as a prompt and as the alt text of the image it creates.
-				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, $alt_text );
+				\update_post_meta( $post_id, ImagesModule::ALT_BRIEF_META, \wp_slash( $alt_text ) );
 				$updated[] = 'alt_text';
 			} elseif ( 'attachment' !== \get_post_type( $thumb_id ) ) {
 				$skipped['alt_text'] = 'image_missing';
-			} elseif ( ! \user_can( $user_id, 'edit_post', $thumb_id ) ) {
+			} elseif ( ! \user_can( $user_id, 'edit_post', $thumb_id ) || ! MetaAccess::may_edit( $user_id, $thumb_id, '_wp_attachment_image_alt' ) ) {
 				// edit_post on the parent post does not grant rights over the attachment.
 				$skipped['alt_text'] = 'cannot_edit_image';
 			} else {
-				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', $alt_text );
+				\update_post_meta( $thumb_id, '_wp_attachment_image_alt', \wp_slash( $alt_text ) );
 				// Always read back: update_post_meta() is also false for an unchanged value,
 				// and a plugin hook can overwrite the value after a successful write (#1155).
 				\wp_cache_delete( $thumb_id, 'post_meta' );
 				$stored = (string) \get_post_meta( $thumb_id, '_wp_attachment_image_alt', true );
-				if ( \wp_unslash( $alt_text ) === $stored ) {
+				if ( $alt_text === $stored ) {
 					$updated[] = 'alt_text';
 				} else {
 					$skipped['alt_text'] = 'save_failed';

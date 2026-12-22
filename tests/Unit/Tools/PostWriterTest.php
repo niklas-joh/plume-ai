@@ -25,6 +25,7 @@ class PostWriterTest extends TestCase {
 		Functions\when( 'get_post' )->alias(
 			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post' ]
 		);
+		Functions\when( 'get_post_type' )->justReturn( 'post' );
 		// Mirrors core: keys prefixed with an underscore are protected. The second
 		// argument is a meta *object* type ('post', 'term', ...), never a post-type
 		// slug — asserted here so a regression on that argument fails loudly.
@@ -379,6 +380,18 @@ class PostWriterTest extends TestCase {
 	// -------------------------------------------------------------------------
 	// update()
 	// -------------------------------------------------------------------------
+
+	public function test_update_never_writes_to_a_revision(): void {
+		Functions\when( 'get_option' )->justReturn( true );
+		Functions\when( 'absint' )->alias( static fn( $value ): int => abs( (int) $value ) );
+		Functions\when( 'get_post' )->justReturn( (object) [ 'ID' => 9, 'post_type' => 'revision' ] );
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'update_post_meta' )->never();
+
+		$result = $this->make_writer()->update( [ 'post_id' => 9, 'meta_fields' => [ 'subtitle' => 'New' ] ], 1 );
+
+		$this->assertSame( 'Post type not permitted.', $result['error'] );
+	}
 
 	public function test_update_returns_error_when_write_tools_disabled(): void {
 		Functions\when( 'get_option' )->alias( static fn( $key, $default = null ) =>
@@ -799,7 +812,130 @@ class PostWriterTest extends TestCase {
 		);
 
 		$this->assertSame( [ 'subtitle' => 'A subtitle', '_price' => '10' ], $resolved['write'] );
-		$this->assertSame( [ '_yoast_wpseo_title' ], $resolved['skipped'] );
+		$this->assertSame( [ '_yoast_wpseo_title' => 'site' ], $resolved['skipped'] );
+	}
+
+	/**
+	 * Let a user write posts, but not the listed meta keys.
+	 *
+	 * @param string[] $refused Keys edit_post_meta is refused for.
+	 * @param array[]  $checks  Filled with the arguments of every edit_post_meta check.
+	 */
+	private function refuse_meta_keys( array $refused, array &$checks = [] ): void {
+		Functions\when( 'user_can' )->alias(
+			static function ( int $user_id, string $capability, ...$args ) use ( $refused, &$checks ): bool {
+				if ( 'edit_post_meta' !== $capability ) {
+					return true;
+				}
+				$checks[] = [ $user_id, $capability, ...$args ];
+				return ! in_array( $args[1], $refused, true );
+			}
+		);
+	}
+
+	/** Stubs shared by the tests that save meta with a create or an update. */
+	private function stub_meta_write( array &$written ): void {
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( (int) $v ) );
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'wp_kses_post' )->returnArg();
+		Functions\when( 'has_blocks' )->justReturn( true );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'get_edit_post_link' )->justReturn( '' );
+		Functions\when( 'update_post_meta' )->alias(
+			static function ( int $post_id, string $key, string $value ) use ( &$written ): void {
+				$written[ $post_id ][ $key ] = $value;
+			}
+		);
+	}
+
+	public function test_update_writes_the_other_fields_and_names_the_one_that_was_refused(): void {
+		$written = [];
+		$this->stub_meta_write( $written );
+		$this->refuse_meta_keys( [ 'locked' ] );
+		Functions\when( 'wp_update_post' )->justReturn( 5 );
+
+		$result = $this->make_writer()->update(
+			[
+				'post_id'     => 5,
+				'title'       => 'New',
+				'meta_fields' => [
+					'locked'   => 'No',
+					'subtitle' => 'Yes',
+					'_sku'     => 'X',
+				],
+			],
+			3
+		);
+
+		$this->assertTrue( $result['updated'] );
+		$this->assertSame(
+			[
+				'_sku'   => 'site',
+				'locked' => 'cannot_edit_field',
+			],
+			$result['skipped_fields']
+		);
+		$this->assertSame( [ 5 => [ 'subtitle' => 'Yes' ] ], $written );
+	}
+
+	public function test_create_checks_the_fields_against_the_new_post(): void {
+		$written = [];
+		$checks  = [];
+		$this->stub_meta_write( $written );
+		$this->refuse_meta_keys( [ 'locked' ], $checks );
+		Functions\when( 'wp_insert_post' )->justReturn( 123 );
+
+		$result = $this->make_writer()->create(
+			[
+				'title'       => 'T',
+				'meta_fields' => [
+					'locked'   => 'No',
+					'subtitle' => 'Yes',
+				],
+			],
+			3
+		);
+
+		$this->assertSame( [ 'locked' => 'cannot_edit_field' ], $result['skipped_fields'] );
+		$this->assertSame( [ 123 => [ 'subtitle' => 'Yes' ] ], $written );
+		$this->assertSame(
+			[
+				[ 3, 'edit_post_meta', 123, 'locked' ],
+				[ 3, 'edit_post_meta', 123, 'subtitle' ],
+			],
+			$checks
+		);
+	}
+
+	public function test_resolve_meta_makes_no_permission_check_without_a_post(): void {
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\expect( 'user_can' )->never();
+
+		$resolved = $this->make_writer()->resolve_meta( [ 'meta_fields' => [ 'subtitle' => 'New' ] ], 'post', 3 );
+
+		$this->assertSame(
+			[
+				'write'   => [ 'subtitle' => 'New' ],
+				'skipped' => [],
+			],
+			$resolved
+		);
+	}
+
+	public function test_resolve_meta_keeps_the_site_reason_for_a_key_that_is_not_allowed(): void {
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		$checks = [];
+		$this->refuse_meta_keys( [ '_sku' ], $checks );
+
+		$resolved = $this->make_writer()->resolve_meta( [ 'meta_fields' => [ '_sku' => 'X' ] ], 'post', 3, 5 );
+
+		$this->assertSame( [ '_sku' => 'site' ], $resolved['skipped'] );
+		$this->assertSame( [], $checks, 'The allow list is checked first.' );
 	}
 
 	public function test_resolve_meta_without_meta_fields_is_empty(): void {
@@ -847,5 +983,51 @@ class PostWriterTest extends TestCase {
 			'private' => [ 'private' ],
 			'trash'   => [ 'trash' ],
 		];
+	}
+
+	// -------------------------------------------------------------------------
+	// Allowed post types and backslashes
+	// -------------------------------------------------------------------------
+
+	public function test_update_refuses_a_post_type_that_is_not_allowed_and_writes_nothing(): void {
+		$this->grant_capabilities( [ 'edit_post' ] );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'update_post_meta' )->never();
+
+		$result = $this->make_writer( [ 'page' ] )->update(
+			[ 'post_id' => 9, 'title' => 'New', 'meta_fields' => [ 'sku' => 'A' ] ],
+			5
+		);
+
+		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
+	}
+
+	public function test_update_passes_slashed_data_to_core_functions(): void {
+		$this->grant_capabilities( [ 'edit_post', 'edit_post_meta' ] );
+		Functions\when( 'absint' )->alias( static fn( $v ) => (int) abs( $v ) );
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		$sent = [];
+		$meta = [];
+		Functions\when( 'wp_update_post' )->alias(
+			static function ( array $data ) use ( &$sent ): int {
+				$sent = $data;
+				return 9;
+			}
+		);
+		Functions\when( 'update_post_meta' )->alias(
+			static function ( int $id, string $key, $value ) use ( &$meta ): bool {
+				$meta[ $key ] = $value;
+				return true;
+			}
+		);
+
+		$this->make_writer()->update( [ 'post_id' => 9, 'title' => 'C:\new', 'meta_fields' => [ 'sku' => 'C:\new' ] ], 5 );
+
+		$this->assertSame( addslashes( 'C:\new' ), $sent['post_title'] );
+		$this->assertSame( addslashes( 'C:\new' ), $meta['sku'] );
 	}
 }

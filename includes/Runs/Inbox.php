@@ -90,6 +90,8 @@ final class Inbox {
 	/**
 	 * How many changes wait for a person to decide, for the badge on the menu.
 	 *
+	 * Cached by RunStore, so it can be a few minutes old if a change lands while it is being counted.
+	 *
 	 * @since 2.5.0
 	 * @param int $user_id The person.
 	 * @return int

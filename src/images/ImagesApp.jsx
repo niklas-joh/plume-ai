@@ -8,6 +8,7 @@ import ProviderPluginPrompt from '../shared/ProviderPluginPrompt';
 import PostListTable from '../shared/PostListTable';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import ImagesBadge from './ImagesBadge';
+import attachFeaturedMedia from './attachFeaturedMedia';
 import ImagesWorkArea from './ImagesWorkArea';
 import LookStrip from './LookStrip';
 import { ImageLookContext } from './lookContext';
@@ -25,6 +26,9 @@ const IMAGES_TABS = [
 		filter: ( p ) => !! p.featured_media,
 	},
 ];
+
+// Naming only the needed fields keeps the list request lean.
+const IMAGES_FIELDS = [ 'featured_media', 'plume_has_alt_brief' ];
 
 // The thumbnail sits beside the title in a card; the alt text note joins the status line.
 const IMAGES_COLUMNS = [
@@ -152,6 +156,8 @@ export default function ImagesApp() {
 					tabs={ IMAGES_TABS }
 					WorkArea={ ImagesWorkArea }
 					columns={ IMAGES_COLUMNS }
+					fields={ IMAGES_FIELDS }
+					preparePosts={ attachFeaturedMedia }
 					layout="cards"
 					initialTab="no-image"
 					initialPostId={ getPostIdFromLocation() }

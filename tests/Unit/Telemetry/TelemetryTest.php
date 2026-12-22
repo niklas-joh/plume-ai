@@ -24,6 +24,64 @@ class TelemetryTest extends TestCase {
 		parent::tearDown();
 	}
 
+	// ── The active flag is worked out on first use ────────────────────────────
+
+	/**
+	 * Put the flag back to "nothing has asked yet", which only a fresh request has.
+	 */
+	private function as_a_new_request(): void {
+		$flag = new \ReflectionProperty( Telemetry::class, 'active' );
+		$flag->setAccessible( true );
+		$flag->setValue( null, null );
+	}
+
+	public function test_a_request_that_records_nothing_never_reads_consent(): void {
+		$this->as_a_new_request();
+		Functions\expect( 'get_option' )->never();
+
+		Telemetry::register();
+		Telemetry::persist();
+
+		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_the_first_question_reads_consent_and_later_ones_do_not(): void {
+		$this->as_a_new_request();
+		Functions\expect( 'get_option' )->once()->andReturn( 'no' );
+
+		$this->assertFalse( Telemetry::is_active() );
+		$this->assertFalse( Telemetry::is_active() );
+	}
+
+	public function test_an_event_is_recorded_when_it_is_the_first_question(): void {
+		$h = TelemetryHarness::install(
+			[
+				Telemetry::OPTION_CONSENT    => 'yes',
+				Telemetry::OPTION_INSTALL_ID => TelemetryHarness::INSTALL_ID,
+			]
+		);
+		$this->as_a_new_request();
+
+		Telemetry::record( 'consent_given', [ 'source' => 'settings' ] );
+
+		$this->assertCount( 1, $h->flush() );
+	}
+
+	public function test_a_filter_that_asks_whether_it_is_active_does_not_recurse(): void {
+		TelemetryHarness::install( [ Telemetry::OPTION_CONSENT => 'yes' ] );
+		$this->as_a_new_request();
+		$seen = [];
+		Filters\expectApplied( 'plume_telemetry_enabled' )->once()->andReturnUsing(
+			static function ( $enabled ) use ( &$seen ) {
+				$seen[] = Telemetry::is_active();
+				return $enabled;
+			}
+		);
+
+		$this->assertTrue( Telemetry::is_active() );
+		$this->assertSame( [ false ], $seen );
+	}
+
 	// ── Activation ────────────────────────────────────────────────────────────
 
 	public function test_inactive_by_default_and_record_makes_no_wordpress_calls(): void {

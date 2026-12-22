@@ -50,6 +50,7 @@ class AdminMenuTest extends TestCase {
 		$wpdb->prefix = 'wp_';
 		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static fn( string $sql, ...$args ): string => $sql . ' [' . implode( ',', $args ) . ']' );
 		$wpdb->shouldReceive( 'get_var' )->andReturn( (string) $waiting );
+		Functions\when( 'update_option' )->justReturn( true ); // The count is cached once read.
 		$GLOBALS['wpdb'] = $wpdb;
 	}
 

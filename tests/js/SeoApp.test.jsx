@@ -56,6 +56,14 @@ describe( 'SeoApp', () => {
 		expect( container.querySelector( '[data-testid="post-list-table"]' ) ).not.toBeNull();
 	} );
 
+	it( 'asks the list for the SEO status', async () => {
+		await act( async () => {
+			root.render( <SeoApp /> );
+		} );
+
+		expect( mockListProps.fields ).toEqual( [ 'plume_seo_status' ] );
+	} );
+
 	it( 'renders one h1 with the screen name', async () => {
 		await act( async () => {
 			root.render( <SeoApp /> );

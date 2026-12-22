@@ -382,12 +382,7 @@ class ContentGapsTest extends IntegrationTestCase {
 		$empty_descs  = 0;
 		foreach ( $ids as $id ) {
 			wp_cache_flush();
-			$status = SeoModule::get_seo_status(
-				[
-					'id'      => $id,
-					'excerpt' => [ 'raw' => '' ],
-				]
-			);
+			$status = SeoModule::get_seo_status( [ 'id' => $id ] );
 			$this->assertNotEmpty( $status, 'get_seo_status() needs a user who can edit the post.' );
 			$empty_titles += 'empty' === $status['meta_title']['status'] ? 1 : 0;
 			$empty_descs  += 'empty' === $status['og_description']['status'] ? 1 : 0;

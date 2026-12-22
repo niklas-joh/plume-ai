@@ -34,6 +34,7 @@ WPENV="${ROOT}/node_modules/.bin/wp-env"
 MOUNT=/var/www/html/wp-content/install-check
 URL=http://localhost:8888
 FAILURES=0
+CORE_PAGES=(wp-admin/index.php wp-admin/plugins.php wp-admin/post-new.php '')
 
 summary() {
 	[[ -z "${GITHUB_STEP_SUMMARY:-}" ]] || echo "$1" >> "$GITHUB_STEP_SUMMARY"
@@ -155,7 +156,7 @@ visit_screens() {
 	read_screens
 	[[ ${#LINKS[@]} -gt 0 ]] || die "the previous release links to no Plume screen"
 	PREVIOUS_LINKS=("${LINKS[@]}")
-	for path in "${LINKS[@]}" wp-admin/index.php wp-admin/plugins.php wp-admin/post-new.php ''; do
+	for path in ${LINKS[@]+"${LINKS[@]}"} "${CORE_PAGES[@]}"; do
 		fetch "${URL}/${path}" > /dev/null
 	done
 }
@@ -168,7 +169,7 @@ check_screens() {
 	read_screens
 	check_log "${pass}: finding the screens"
 	[[ ${#LINKS[@]} -gt 0 ]] || fail "${pass}: no link to a Plume screen"
-	for path in ${LINKS[@]+"${LINKS[@]}"} wp-admin/index.php wp-admin/plugins.php wp-admin/post-new.php ''; do
+	for path in ${LINKS[@]+"${LINKS[@]}"} "${CORE_PAGES[@]}"; do
 		name="/${path}"
 		status=$(fetch "${URL}/${path}")
 		[[ "$status" == 200 ]] || fail "${pass}: ${name} answered ${status}"

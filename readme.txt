@@ -30,12 +30,12 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 
 = Plans =
 
-Plume AI is free to install and use. Chat, the Post generator, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on for sites that want a larger monthly allowance on the Plume managed service.
+Plume AI is free to install and use. Chat, the Post generator, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on that adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service.
 
 Credits are the monthly allowance on the Plume managed service. Requests that go straight to your own provider, with your own API key or with an AI provider connected in WordPress 7.0 and later, do not use credits. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, and Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It gives your site a larger monthly allowance of credits on the Plume managed service.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service.
 * **Your own API key** (free): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
@@ -48,7 +48,6 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 
 = Bundled software =
 
-* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, will run Plume's background jobs as features that need them arrive. It is a library for plugins, the same one WooCommerce uses.
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
 
 == Installation ==

@@ -12,9 +12,7 @@ namespace Plume\Tests\Unit\Modules;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Admin\GeneratorPage;
 use Plume\Modules\Editor\EditorModule;
-use Plume\Modules\Generator\GeneratorModule;
 use Plume\Modules\Images\ImagesModule;
 use Plume\Modules\Seo\SeoModule;
 use Plume\Tiers\WorkerConfig;
@@ -69,7 +67,6 @@ class CreditStatusLocalisationTest extends TestCase {
 				'set_transient'              => true,
 				'wp_get_global_settings'     => [],
 				'wp_get_registered_image_subsizes' => [],
-				'wp_timezone_string'         => 'UTC',
 			]
 		);
 		Functions\when( 'get_post_type_object' )->justReturn(
@@ -107,11 +104,9 @@ class CreditStatusLocalisationTest extends TestCase {
 	 */
 	public static function screens(): array {
 		return [
-			'editor sidebar'         => [ [ EditorModule::class, 'enqueue_assets' ], '' ],
-			'SEO'                    => [ [ SeoModule::class, 'enqueue_assets' ], 'plume-seo' ],
-			'Images'                 => [ [ ImagesModule::class, 'enqueue_assets' ], 'plume-images' ],
-			'Generator (module)'     => [ [ GeneratorModule::class, 'enqueue_assets' ], 'plume-generator' ],
-			'Generator (admin page)' => [ [ GeneratorPage::class, 'enqueue_assets' ], '' ],
+			'editor sidebar' => [ [ EditorModule::class, 'enqueue_assets' ], '' ],
+			'SEO'            => [ [ SeoModule::class, 'enqueue_assets' ], 'plume-seo' ],
+			'Images'         => [ [ ImagesModule::class, 'enqueue_assets' ], 'plume-images' ],
 		];
 	}
 
@@ -132,23 +127,6 @@ class CreditStatusLocalisationTest extends TestCase {
 		$this->assertSame( [ 'percent_used', 'is_low', 'reset_at' ], array_keys( $this->localised['creditStatus'] ) );
 		$this->assertSame( 85, $this->localised['creditStatus']['percent_used'] );
 		$this->assertTrue( $this->localised['creditStatus']['is_low'] );
-	}
-
-	/**
-	 * Both Generator localisations carry the schedule flag, because the admin page's
-	 * is printed last and wins: leaving it out there would hide the schedule choice.
-	 */
-	public function test_generator_screens_localise_whether_the_user_may_schedule(): void {
-		$_GET['page'] = 'plume-generator';
-
-		GeneratorModule::enqueue_assets( 'hook' );
-		$this->assertTrue( $this->localised['canSchedule'] );
-		$this->assertSame( 'UTC', $this->localised['siteTimezone'] );
-
-		$this->localised = null;
-		GeneratorPage::enqueue_assets( 'hook' );
-		$this->assertTrue( $this->localised['canSchedule'] );
-		$this->assertSame( 'UTC', $this->localised['siteTimezone'] );
 	}
 
 	public function test_images_screen_localises_the_look_and_sizes(): void {

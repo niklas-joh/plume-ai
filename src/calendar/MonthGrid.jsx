@@ -23,7 +23,7 @@ const CELL_LIMIT = 3;
  * @param {string}                 props.today      Today's civil date.
  * @param {number}                 props.nowMs      Current time in milliseconds.
  * @param {string}                 props.labelledBy Id of the month heading.
- * @param {string}                 props.writeUrl   Generator URL, or '' when "Write a post" is not offered.
+ * @param {string}                 props.writeUrl   Address of "Write a post", or '' when "Write a post" is not offered.
  * @param {Function}               props.onShowDay  `( iso ) => void`, opens the list on a day.
  * @param {?Object}                props.moves      Move controls, or null (see CalendarPost).
  * @param {?Object}                 props.proposals  Controls for proposed posts (see CalendarProposal), or null.

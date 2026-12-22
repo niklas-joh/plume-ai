@@ -162,8 +162,9 @@ tried again. A fee nobody gives back lapses after ten minutes.
 
 ### Weekly check of drafted posts
 
-A post drafted from chat is a `generator` call with surface `admin_chat`; the
-Generator screen's calls carry `admin_generator` and are the baseline. Run this
+A post drafted from chat is a `generator` call with surface `admin_chat`.
+`admin_generator` comes only from older plugin versions and fades out. Drafts written
+by a provider connected in WordPress are not counted here. Run this
 against `plume_metrics` once a week (interactive lane only). `error_code`
 `cancelled` marks a stopped draft and outcome `empty_answer` a reply with no text.
 Refused and failed calls are left out. The Worker cannot see a Stop on a reply that

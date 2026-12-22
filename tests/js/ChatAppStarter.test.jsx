@@ -252,6 +252,75 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( button( 'Try again' ) ).toBeUndefined();
 	} );
 
+	describe( 'from a Calendar link', () => {
+		const DATE = '2026-12-24T09:00';
+
+		beforeEach( () => {
+			window.history.replaceState(
+				{},
+				'',
+				`/wp-admin/admin.php?page=plume&plume_starter=write_post&schedule_at=${ encodeURIComponent(
+					DATE
+				) }`
+			);
+		} );
+
+		const newPost = () =>
+			Promise.resolve( {
+				content: 'Here is a draft.',
+				pending_plan: {
+					id: 'abc12345',
+					plan_type: 'create',
+					title: 'Linen',
+					content: 'Body',
+					post_type: 'post',
+				},
+			} );
+
+		const status = () =>
+			container.querySelector( '#plume-draft-status' ).value;
+
+		it( 'chooses the starter without sending, and dates the draft it produces', async () => {
+			// A failed first try keeps the date for the second.
+			replies.push(
+				() => Promise.reject( { message: 'No luck' } ),
+				newPost
+			);
+			await mount();
+
+			expect( pill() ).not.toBeNull();
+			expect( container.querySelector( 'textarea' ).value ).not.toBe( '' );
+			expect( posted ).toHaveLength( 0 );
+
+			await send();
+			await click( button( 'Try again' ) );
+
+			expect( status() ).toBe( 'future' );
+			expect(
+				container.querySelector( '#plume-draft-schedule' ).value
+			).toBe( DATE );
+		} );
+
+		it( 'gives no date to a draft asked for after the pill was removed', async () => {
+			// The new chat is on screen before a real reply arrives.
+			let answer;
+			replies.push(
+				() => new Promise( ( resolve ) => ( answer = resolve ) )
+			);
+			await mount();
+			await click(
+				container.querySelector( '[aria-label="Remove Write a post"]' )
+			);
+			await send();
+			await act( async () => {
+				answer( await newPost() );
+				await flush();
+			} );
+
+			expect( status() ).toBe( 'draft' );
+		} );
+	} );
+
 	it( 'offers no writing rows when a post may not be drafted', async () => {
 		window.plumeData.canDraftPosts = '';
 		await mount();

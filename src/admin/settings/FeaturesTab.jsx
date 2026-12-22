@@ -60,14 +60,6 @@ const MODULES = [
 		),
 	},
 	{
-		slug: 'generator',
-		label: __( 'Generator', 'plume' ),
-		description: __(
-			'Full AI-driven post and page generation workflow.',
-			'plume'
-		),
-	},
-	{
 		slug: 'usage',
 		label: __( 'Usage', 'plume' ),
 		description: __(

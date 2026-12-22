@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Resolves the language for the generator, chat, AI SEO and the Images screen.
+ * Resolves the language for post drafts, chat, AI SEO and the Images screen.
  *
  * The order is: a per-post override set through a filter, then the language the
  * owner typed into Voice, then the site locale. One copy of that order, used by
@@ -112,7 +112,7 @@ final class ContentLanguage {
 		/**
 		 * Filters the locale generated text for a post is written in.
 		 *
-		 * Covers the post generator, chat, AI SEO and the Images screen. Returning
+		 * Covers post drafts, chat, AI SEO and the Images screen. Returning
 		 * anything other than get_locale() marks the post as being in that language,
 		 * which outranks the language set under Voice. A filter that must also beat
 		 * the Voice field is deliberately not offered.

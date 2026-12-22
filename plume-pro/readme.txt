@@ -13,7 +13,7 @@ A larger monthly allowance for Plume AI, on the Plume managed service. Needs Plu
 
 == Description ==
 
-Write more, with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO.
+Write more, with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 

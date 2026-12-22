@@ -987,13 +987,7 @@ class ChatRestController {
 	 * @return bool
 	 */
 	public static function wants_event_stream( \WP_REST_Request $request ): bool {
-		$accept = (string) $request->get_header( 'accept' );
-		if ( false === stripos( $accept, 'text/event-stream' ) ) {
-			return false;
-		}
-		if ( Surface::EDITOR_BLOCK === $request->get_param( 'surface' ) ) {
-			return false;
-		}
-		return StreamingCapability::enabled();
+		return Surface::EDITOR_BLOCK !== $request->get_param( 'surface' )
+			&& StreamingCapability::requested( $request );
 	}
 }

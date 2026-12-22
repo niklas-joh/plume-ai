@@ -2,7 +2,7 @@
 /**
  * Real integration tests for the proxy (Trial/Pro-Managed) path.
  *
- * Routes AI calls through the real Cloudflare Worker. Tests chat, generator,
+ * Routes AI calls through the real Cloudflare Worker. Tests chat, post drafting
  * and SEO features to verify the full proxy pipeline works for all features
  * that require the proxy tier, not just chat.
  *
@@ -77,30 +77,34 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * Generator via proxy (trial tier) creates a real draft post.
+	 * The "Write a post" starter via the proxy stages a draft for review. The starter ignores
+	 * a requested model, so the brief asks for a short post to keep the call small.
 	 *
-	 * @since 1.8.0
+	 * @since NEXT_VERSION
 	 */
-	public function test_proxy_generator_creates_real_draft_post(): void {
+	public function test_proxy_write_a_post_starter_stages_a_draft(): void {
 		wp_set_current_user( self::$editor_user_id );
+
+		$create  = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Starter Test' ] );
+		$conv_id = $create->get_data()['id'];
 
 		$response = $this->rest_do(
 			'POST',
-			'/plume/v1/generate',
+			"/plume/v1/conversations/{$conv_id}/messages",
 			[
-				'title'  => 'Automated testing benefits',
-				'tone'   => 'professional',
-				'length' => 'short',
+				'content' => 'Write a post about why automated tests matter, about 100 words.',
+				'starter' => 'write_post',
 			]
 		);
 
-		$this->assertNotSame( 403, $response->get_status(), 'Proxy trial tier must not block generator.' );
+		$data = $response->get_data();
 		$this->assertSame(
-			201,
+			200,
 			$response->get_status(),
-			sprintf( 'Generator must return 201 via proxy, got %d.', $response->get_status() )
+			sprintf( 'Expected 200 from proxy, got %d. Body: %s', $response->get_status(), wp_json_encode( $data ) )
 		);
-		$this->assertNotEmpty( $response->get_data()['post_id'] ?? 0, 'Generator must return a post_id.' );
+		$this->assertSame( 'create', $data['pending_plan']['plan_type'] ?? '' );
+		$this->assertNotEmpty( $data['pending_plan']['content'] ?? '' );
 	}
 
 	/**

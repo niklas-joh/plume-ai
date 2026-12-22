@@ -86,7 +86,7 @@ describe( 'UsageBreakdown', () => {
 			[ ...tr.children ].map( ( cell ) => cell.textContent )
 		);
 		expect( rows ).toEqual( [
-			[ 'Generator', '12', '120' ],
+			[ 'Post drafts', '12', '120' ],
 			[ 'SEO', '30', '60' ],
 			[ 'Chat', '5', '10' ],
 		] );

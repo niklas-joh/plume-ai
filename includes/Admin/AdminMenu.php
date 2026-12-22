@@ -25,12 +25,12 @@ class AdminMenu {
 	/**
 	 * Old addresses that now redirect to another screen.
 	 */
-	private const REDIRECTS = [ 'plume-chat', 'plume-upgrade' ];
+	private const REDIRECTS = [ 'plume-chat', 'plume-generator', 'plume-upgrade' ];
 
 	/**
 	 * Screens that keep their address and are not listed in the menu.
 	 */
-	private const HIDDEN = [ 'plume-generator', 'plume-calendar', 'plume-activity' ];
+	private const HIDDEN = [ 'plume-calendar', 'plume-activity' ];
 
 	/**
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
@@ -77,7 +77,6 @@ class AdminMenu {
 		add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
 
 		// Hidden from the menu, still reachable from the home and the command palette.
-		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
 		add_submenu_page( 'plume', __( 'Calendar', 'plume' ), __( 'Calendar', 'plume' ), 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
 		// Where background runs are seen and proposals wait for a decision. Registered once something can produce them.
 		if ( $listed ) {
@@ -88,6 +87,8 @@ class AdminMenu {
 		// hook name is the one WordPress returns, because it holds the translated menu title.
 		$chat = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
 		add_action( 'load-' . $chat, [ self::class, 'redirect_chat' ] );
+		$write = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-generator', [ ChatPage::class, 'render' ] );
+		add_action( 'load-' . $write, [ self::class, 'redirect_write_post' ] );
 		$upgrade = add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-upgrade', [ UsagePage::class, 'render' ] );
 		add_action( 'load-' . $upgrade, [ self::class, 'redirect_upgrade' ] );
 
@@ -144,6 +145,29 @@ class AdminMenu {
 		if ( isset( $_GET['plume_prompt'] ) ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
 			$url .= '&plume_prompt=' . rawurlencode( sanitize_textarea_field( wp_unslash( $_GET['plume_prompt'] ) ) );
+		}
+		wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
+	 * Send the address of the former post form to the "Write a post" starter in chat,
+	 * or to the home where drafting is not offered. A date in the link is kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function redirect_write_post(): void {
+		$url = ChatPage::write_url();
+		if ( '' === $url ) {
+			$url = admin_url( 'admin.php?page=plume' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read only: it fills a date field and saves nothing.
+		} elseif ( isset( $_GET['schedule_at'] ) && is_string( $_GET['schedule_at'] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- used only when it is exactly a date and time.
+			$when = wp_unslash( $_GET['schedule_at'] );
+			if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $when ) ) {
+				$url .= '&schedule_at=' . rawurlencode( $when );
+			}
 		}
 		wp_safe_redirect( $url );
 		exit;
@@ -210,7 +234,7 @@ class AdminMenu {
 	 * user cannot open, or whose module is off, maps to an empty string.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{generator: string, calendar: string, activity: string, usage: string, waiting: int}
+	 * @return array{calendar: string, activity: string, usage: string, waiting: int}
 	 */
 	public static function home_links(): array {
 		$can_edit = current_user_can( 'edit_posts' );
@@ -218,11 +242,10 @@ class AdminMenu {
 		$url      = static fn( bool $open, string $slug ): string => $open ? esc_url_raw( admin_url( 'admin.php?page=' . $slug ) ) : '';
 
 		return [
-			'generator' => $url( $can_edit && ( new ModuleRegistry() )->is_enabled( 'generator' ), 'plume-generator' ),
-			'calendar'  => $url( $can_edit, 'plume-calendar' ),
-			'activity'  => $url( $activity, 'plume-activity' ),
-			'usage'     => $url( current_user_can( 'manage_options' ), 'plume-usage' ),
-			'waiting'   => $activity ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0,
+			'calendar' => $url( $can_edit, 'plume-calendar' ),
+			'activity' => $url( $activity, 'plume-activity' ),
+			'usage'    => $url( current_user_can( 'manage_options' ), 'plume-usage' ),
+			'waiting'  => $activity ? \Plume\Runs\Inbox::waiting_count( get_current_user_id() ) : 0,
 		];
 	}
 

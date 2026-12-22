@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
+use Plume\Modules\Chat\StarterRunner;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Proxy\RegionRefusal;
@@ -47,6 +48,20 @@ class ChatPage {
 	public static function render(): void {
 		self::enqueue_assets();
 		echo '<div id="plume-chat" class="plume-page"></div>';
+	}
+
+	/**
+	 * Address of the chat home with the "Write a post" starter chosen.
+	 *
+	 * Every link that offers to write a post uses this, so they all appear and disappear together.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string '' unless chat is on and the current user may have a post drafted.
+	 */
+	public static function write_url(): string {
+		$allowed = ( new ModuleRegistry() )->is_enabled( 'chat' ) && PostDrafting::is_allowed( new ToolRegistry() );
+
+		return $allowed ? esc_url_raw( admin_url( 'admin.php?page=plume&plume_starter=' . StarterRunner::WRITE_POST ) ) : '';
 	}
 
 	/**

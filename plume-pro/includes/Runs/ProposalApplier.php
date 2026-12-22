@@ -255,7 +255,7 @@ final class ProposalApplier {
 		}
 
 		if ( ! self::may_publish( $proposal['args'], $user_id ) ) {
-			return $this->error( $this->refusal( self::CODE_FORBIDDEN, \__( 'You are not allowed to schedule this kind of post.', 'plume-pro' ) ) );
+			return $this->error( $this->refusal( self::CODE_FORBIDDEN, \__( 'You do not have permission to schedule this kind of post.', 'plume-pro' ) ) );
 		}
 
 		$date = ScheduledPosts::date( $raw );
@@ -394,10 +394,10 @@ final class ProposalApplier {
 	 */
 	private function post_refusal( array $proposal, string $code, string $message ): array {
 		if ( 'publishing_off' === $code ) {
-			return $this->refusal( self::CODE_PUBLISHING_OFF, \__( 'Publishing is switched off in the Plume settings.', 'plume-pro' ) );
+			return $this->refusal( self::CODE_PUBLISHING_OFF, $message );
 		}
 		if ( in_array( $code, [ 'forbidden', 'forbidden_publish' ], true ) ) {
-			return $this->refusal( self::CODE_FORBIDDEN, \__( 'You are not allowed to schedule this kind of post.', 'plume-pro' ) );
+			return $this->refusal( self::CODE_FORBIDDEN, $message );
 		}
 		if ( in_array( $code, [ 'date_passed', 'invalid_date' ], true ) ) {
 			return 'passed' === self::date_state( $proposal )

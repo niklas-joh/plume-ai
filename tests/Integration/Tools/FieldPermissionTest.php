@@ -371,9 +371,25 @@ class FieldPermissionTest extends IntegrationTestCase {
 
 		$this->assertFalse( \Plume\Tools\MetaAccess::may_edit( self::$editor_user_id, $revision_id, 'plume_locked' ) );
 
-		$result = $this->stage( 'plan_update', [ 'plume_locked' => 'Changed' ], self::$editor_user_id, $revision_id );
+		// Run directly: stage() expects a plan, and this one must be refused.
+		wp_set_current_user( self::$editor_user_id );
+		$result = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_update',
+			[
+				'post_id'     => $revision_id,
+				'changes'     => 'Fields filled in.',
+				'content'     => 'Rewritten body.',
+				'meta_fields' => [
+					[
+						'key'   => 'plume_locked',
+						'value' => 'Changed',
+					],
+				],
+			],
+			self::$editor_user_id
+		);
 
-		$this->assertArrayHasKey( 'error', $result );
+		$this->assertSame( 'Post not found.', $result['error'] ?? '' );
 		$this->assertSame( '', get_post_meta( $post_id, 'plume_locked', true ) );
 	}
 

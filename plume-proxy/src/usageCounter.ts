@@ -12,8 +12,8 @@
  * `blockConcurrencyWhile()`.
  *
  * One object per site, named by the site token, with one row per month. Rows
- * for months older than the breakdown window are deleted on write, so storage
- * stays at a few rows per site and needs no alarm.
+ * for months older than the breakdown window are deleted on a month's first
+ * charge, so storage stays at a few rows per site and needs no alarm.
  *
  * This is the only store credits are counted in. A month's total that an older
  * Worker left in KV is copied in the first time the month is touched (see

@@ -767,8 +767,8 @@ affected.
 
 #### Workers Free limits
 
-A billed chat call makes 1 to 3 KV reads and 2 Durable Object requests (the pre-call read and
-the charge). KV reads run out first: 100,000 a day is at least 33,000 billed calls. The Durable
+A billed chat call makes 1 to 3 KV reads (one more on a site's first call of a month) and 2
+Durable Object requests (the pre-call read and the charge). KV reads run out first: 100,000 a day is at least 33,000 billed calls. The Durable
 Object limits are 100,000 requests, 5 million rows read and 100,000 rows written a day, shared
 by every object class and by the dev Worker. Check Cloudflare's current limits.
 
@@ -786,8 +786,8 @@ the history view and the dev usage routes write **nothing** to KV.
 Two settings are shared by every site, `config:blocklist` and `config:models`. A Worker instance
 keeps each for 30 seconds after reading it (`readSharedConfig()` in `blocklist.ts`) and asks KV
 to edge-cache it for 30, so an edit applies within about 60 seconds and a busy instance reads
-each at most twice a minute. A site's own record is never kept: it is read on every request, so
-a change of plan is not delayed. The blocklist is read alongside the site record, also for an
+each about twice a minute. A site's own record is never kept: it is read on every request, so
+the Worker adds no delay of its own to a change of plan. The blocklist is read alongside the site record, also for an
 unknown token. A failed read is not kept, so while the list is unreadable or malformed every
 request reads it again.
 

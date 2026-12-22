@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
+import { createHmac } from 'node:crypto';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { pushTierUpdate } from '../src/tierSync';
 
@@ -18,6 +19,20 @@ describe( 'pushTierUpdate', () => {
 		await pushTierUpdate( 'https://example.com', 'secret', 'pro_managed' );
 
 		expect( fetchMock ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'signs the timestamp, a full stop and the body with the site secret', async () => {
+		const fetchMock = vi.fn().mockResolvedValue( new Response( null, { status: 200 } ) );
+		vi.stubGlobal( 'fetch', fetchMock );
+
+		await pushTierUpdate( 'https://example.com', 'secret', 'pro_managed' );
+
+		const init = fetchMock.mock.calls[ 0 ][ 1 ] as RequestInit;
+		const headers = new Headers( init.headers );
+		const expected = createHmac( 'sha256', 'secret' )
+			.update( `${ headers.get( 'X-Plume-Timestamp' ) }.${ init.body as string }` )
+			.digest( 'hex' );
+		expect( headers.get( 'X-Plume-Signature' ) ).toBe( expected );
 	} );
 
 	it( 'retries on 5xx and succeeds on second attempt', async () => {

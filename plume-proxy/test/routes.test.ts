@@ -73,4 +73,18 @@ describe( 'request routing', () => {
 		const res = await call( method, path );
 		expect( res.status ).toBe( 401 );
 	} );
+
+	// Each of these gives an answer no other handler gives, so a route wired to
+	// the wrong handler shows up.
+	it.each( [
+		[ 'POST', '/register', 400, { error: 'Invalid JSON' } ],
+		[ 'GET', '/activation-challenge', 200, { challenge: expect.any( String ) } ],
+		[ 'POST', '/webhooks/freemius', 503, { error: 'not_configured' } ],
+		[ 'POST', '/v1/licence/link', 503, { error: 'not_enabled' } ],
+		[ 'POST', '/v1/events', 415, { error: 'unsupported_media_type' } ],
+	] )( 'sends %s %s to its own handler', async ( method, path, status, body ) => {
+		const res = await call( method as string, path as string );
+		expect( res.status ).toBe( status );
+		expect( await res.json() ).toEqual( body );
+	} );
 } );

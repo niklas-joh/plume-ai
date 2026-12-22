@@ -19,11 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class ToolRegistry {
 
 	/**
-	 * Write tools that may only be invoked once per conversation turn.
+	 * The plan tools: write tools that stage or apply a change to a post.
 	 *
-	 * Consumed by TurnRunner's strip guard; defined here beside the tool
-	 * definitions so a plan-tool rename cannot silently desync the guard from the
-	 * tools it removes after first use.
+	 * A turn ends once one of them succeeds, and TurnRunner stops offering them after
+	 * repeated refusals. Defined here beside the tool definitions so a plan-tool rename
+	 * cannot silently desync the runner from them.
 	 *
 	 * @since 1.11.0
 	 * @var string[]

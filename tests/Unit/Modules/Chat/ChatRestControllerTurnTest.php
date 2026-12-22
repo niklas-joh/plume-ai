@@ -849,4 +849,124 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertStringStartsWith( 'Voice guidelines.', $out['requests'][0]->system );
 		$this->assertSame( 200, $out['response']->get_status() );
 	}
+
+	// ── A refused plan ────────────────────────────────────────────────────────
+
+	private const PLAN_HINT = 'If the reason can be corrected, correct it and call the tool once more.';
+
+	/** @return array<int, array{name: string}> The three plan tools and one read tool. */
+	private function chat_tools(): array {
+		return array_map(
+			static fn( string $name ): array => [ 'name' => $name ],
+			[ 'plan_post', 'plan_update', 'submit_post_content', 'get_post_content' ]
+		);
+	}
+
+	/**
+	 * One response asking for several tools at once.
+	 *
+	 * @param array<int, array{0: string, 1?: array<string, mixed>}> $calls Tool name and arguments per call.
+	 */
+	private function tool_calls( array $calls ): CompletionResponse {
+		$blocks = [];
+		foreach ( $calls as $i => $call ) {
+			$blocks[] = [ 'type' => 'tool_use', 'id' => 'tu_' . $i, 'name' => $call[0], 'input' => $call[1] ?? [] ];
+		}
+		return new CompletionResponse(
+			content:           '',
+			model:             'claude-3-5-sonnet',
+			prompt_tokens:     1,
+			completion_tokens: 1,
+			raw:               [ 'content' => $blocks ],
+			tool_call:         [ 'id' => 'tu_0', 'name' => $calls[0][0], 'arguments' => $calls[0][1] ?? [] ],
+		);
+	}
+
+	/** @param int[] $logged Filled by reference with each write to the usage mirror. */
+	private function record_logged_credits( array &$logged ): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$wpdb = new class( $logged ) {
+			public string $usermeta   = 'wp_usermeta';
+			public string $prefix     = 'wp_';
+			public int $rows_affected = 1;
+			private array $logged;
+			public function __construct( array &$logged ) {
+				$this->logged = &$logged;
+			}
+			public function prepare( string $sql, ...$args ): string {
+				if ( str_contains( $sql, 'meta_value = meta_value +' ) ) {
+					$this->logged[] = $args[0];
+				}
+				return $sql;
+			}
+			public function query( string $sql ): int {
+				return 1;
+			}
+			public function get_var( string $sql ): ?string {
+				return null;
+			}
+		};
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_a_refused_plan_can_be_corrected_once(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'error' => 'A title is required.' ],
+			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
+		);
+		$logged = [];
+		$this->record_logged_credits( $logged );
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[ $this->tool_call( 'plan_post', [], 3 ), $this->tool_call( 'plan_post', [], 4 ) ],
+			$this->chat_tools()
+		);
+
+		$this->assertCount( 2, $out['requests'] );
+		$this->assertSame( $this->chat_tools(), $out['requests'][1]->tools, 'The plan tools are still offered for the correction.' );
+		$this->assertSame( 'p1', $out['response']->data['pending_plan']['id'] );
+		$this->assertSame( 7, $out['response']->data['credits'] );
+		$this->assertSame( [ 7 ], $logged );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_after_two_refused_rounds_no_plan_tool_is_offered(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'error' => 'Insufficient permissions.' ] );
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[
+				// Two refusals in one response are one round, so one correction is still left.
+				$this->tool_calls( [ [ 'plan_post' ], [ 'plan_update' ] ] ),
+				$this->tool_call( 'plan_post' ),
+				$this->text( 'You cannot edit that post.' ),
+			],
+			$this->chat_tools()
+		);
+
+		$this->assertCount( 3, $out['requests'] );
+		$this->assertSame( $this->chat_tools(), $out['requests'][1]->tools );
+		$this->assertSame( [ [ 'name' => 'get_post_content' ] ], $out['requests'][2]->tools );
+		$this->assertSame( 'You cannot edit that post.', $out['response']->data['content'] );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_only_the_first_refusal_tells_the_model_to_try_again(): void {
+		Functions\when( 'get_post' )->justReturn( false );
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'error' => 'A title is required.' ] );
+
+		$out = $this->send_recorded(
+			'admin_chat',
+			[ $this->tool_call( 'plan_post' ), $this->tool_call( 'plan_post' ), $this->text( 'Sorry.' ) ],
+			$this->chat_tools()
+		);
+
+		$this->assertSame( 1, substr_count( (string) json_encode( $out['requests'][1]->messages ), self::PLAN_HINT ) );
+		$this->assertSame( 1, substr_count( (string) json_encode( $out['requests'][2]->messages ), self::PLAN_HINT ) );
+		$this->assertSame( 2, substr_count( (string) json_encode( $out['requests'][2]->messages ), 'A title is required.' ) );
+	}
 }

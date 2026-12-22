@@ -3611,62 +3611,41 @@ class ChatRestControllerTest extends TestCase {
         $this->assertNull( $response->data['pending_plan'] );
     }
 
-    // ── strip_single_use_tools ───────────────────────────────────────────────
+    // ── offered_tools ────────────────────────────────────────────────────────
 
     /**
-     * Call the private strip_single_use_tools method via reflection.
+     * Call the private offered_tools method via reflection.
      */
-    private function call_strip_single_use_tools( array $tools, array $tools_called ): array {
-        $method = new \ReflectionMethod( TurnRunner::class, 'strip_single_use_tools' );
+    private function call_offered_tools( array $tools, int $refused_plan_rounds ): array {
+        $method = new \ReflectionMethod( TurnRunner::class, 'offered_tools' );
         $method->setAccessible( true );
         $runner = new TurnRunner( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $runner, $tools, $tools_called );
+        return $method->invoke( $runner, $tools, $refused_plan_rounds );
     }
 
-    public function test_strip_single_use_tools_removes_a_called_single_use_tool(): void {
+    public function test_offered_tools_keeps_the_full_list_for_one_correction(): void {
         $tools = [
             [ 'name' => 'get_recent_posts', 'description' => '...' ],
             [ 'name' => 'plan_post', 'description' => '...' ],
         ];
 
-        $result = $this->call_strip_single_use_tools( $tools, [ 'plan_post' ] );
-
-        $this->assertCount( 1, $result );
-        $this->assertSame( 'get_recent_posts', $result[0]['name'] );
+        $this->assertSame( $tools, $this->call_offered_tools( $tools, 0 ) );
+        $this->assertSame( $tools, $this->call_offered_tools( $tools, 1 ) );
     }
 
-    public function test_strip_single_use_tools_never_removes_data_gathering_tools(): void {
+    public function test_offered_tools_drops_only_the_plan_tools_after_two_refused_rounds(): void {
         // Regression guard for #803: stripping data-gathering tools breaks multi-step
         // sequential chains like get_recent_posts -> get_post_content -> plan_update.
-        $tools = [
-            [ 'name' => 'get_recent_posts', 'description' => '...' ],
-            [ 'name' => 'get_post_content', 'description' => '...' ],
-            [ 'name' => 'search_posts', 'description' => '...' ],
-            [ 'name' => 'get_pages', 'description' => '...' ],
-            [ 'name' => 'get_site_info', 'description' => '...' ],
-            [ 'name' => 'plan_post', 'description' => '...' ],
-        ];
+        $reads = [ 'get_recent_posts', 'get_post_content', 'search_posts', 'get_pages', 'get_site_info' ];
+        $tools = array_map(
+            static fn( string $name ): array => [ 'name' => $name ],
+            array_merge( $reads, [ 'plan_post', 'plan_update', 'submit_post_content' ] )
+        );
 
-        $result = $this->call_strip_single_use_tools( $tools, [ 'get_recent_posts', 'get_post_content', 'plan_post' ] );
+        $result = $this->call_offered_tools( $tools, 2 );
 
-        $names = array_column( $result, 'name' );
-        $this->assertContains( 'get_recent_posts', $names );
-        $this->assertContains( 'get_post_content', $names );
-        $this->assertContains( 'search_posts', $names );
-        $this->assertContains( 'get_pages', $names );
-        $this->assertContains( 'get_site_info', $names );
-        $this->assertNotContains( 'plan_post', $names );
-    }
-
-    public function test_strip_single_use_tools_returns_unchanged_when_nothing_called(): void {
-        $tools = [
-            [ 'name' => 'get_recent_posts', 'description' => '...' ],
-            [ 'name' => 'plan_post', 'description' => '...' ],
-        ];
-
-        $result = $this->call_strip_single_use_tools( $tools, [ 'get_recent_posts' ] );
-
-        $this->assertCount( 2, $result );
+        $this->assertSame( $reads, array_column( $result, 'name' ) );
+        $this->assertSame( array_keys( $reads ), array_keys( $result ), 'The list stays a list for the provider.' );
     }
 
     // ── Managed provider catalogue (#1020) ────────────────────────────────────

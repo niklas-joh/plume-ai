@@ -35,6 +35,11 @@ final class TurnRunner {
 	private const MAX_TOOL_ITERATIONS = 5;
 
 	/**
+	 * Rounds of refused plan calls after which the plan tools are no longer offered.
+	 */
+	private const MAX_PLAN_ATTEMPTS = 2;
+
+	/**
 	 * Inject the tool registry and executor the loop uses.
 	 *
 	 * @since NEXT_VERSION
@@ -59,6 +64,7 @@ final class TurnRunner {
 	 * A turn ends when Stop was pressed, when a response carries no tool call (its text is
 	 * the reply), when a tool staged or applied a change (the reply is its analysis, or a
 	 * fixed line), or at the step or credit limit. No tool exists only to end a turn.
+	 * A refused plan does not end it: the model gets one correction (see offered_tools()).
 	 *
 	 * @since 2.4.0
 	 * @param TurnContext  $context  What prepare_turn() resolved.
@@ -89,6 +95,7 @@ final class TurnRunner {
 		$pending_plan             = null;
 		$applied_plan             = false;
 		$pending_plan_message     = '';
+		$refused_plan_rounds      = 0;
 		$tools_called             = [];
 		$steps                    = [];
 		$post_actions             = [];
@@ -117,7 +124,7 @@ final class TurnRunner {
 				break;
 			}
 
-			$tools = $this->strip_single_use_tools( $tools_full, $tools_called );
+			$tools = $this->offered_tools( $tools_full, $refused_plan_rounds );
 
 			$req = new CompletionRequest(
 				messages:   $messages,
@@ -186,6 +193,7 @@ final class TurnRunner {
 			$all_tool_uses = ToolExchange::extract_tool_calls( $response, $provider_slug );
 
 			$tool_results = [];
+			$plan_refused = false;
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
 				// One SEO proposal waits on the card at a time. Refuse a second before it runs, so it costs no credits.
@@ -204,15 +212,24 @@ final class TurnRunner {
 				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
 				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
 				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $tool_name, $step['subject'] ) );
-				$steps[]                   = $step;
-				$tool_results[ $tu['id'] ] = $result;
-				$tools_called[]            = $tool_name;
-				$post_action               = ChatPostActions::from_tool_result( $tool_name, $result );
+				$steps[] = $step;
+				// Refused plans are listed too: the terminal guard must see that a plan tool was called.
+				$tools_called[] = $tool_name;
+				$post_action    = ChatPostActions::from_tool_result( $tool_name, $result );
 				if ( null !== $post_action ) {
 					$post_actions[] = $post_action;
 				}
 
 				$status = $result['status'] ?? '';
+				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && ! in_array( $status, [ 'pending_approval', 'applied' ], true ) ) {
+					$plan_refused = true;
+					if ( 0 === $refused_plan_rounds ) {
+						// For the model only: the tool descriptions otherwise tell it not to call again.
+						$result['error'] = trim( ( $result['error'] ?? '' ) . ' This change was not staged. If the reason can be corrected, correct it and call the tool once more. Otherwise tell the user why.' );
+					}
+				}
+				$tool_results[ $tu['id'] ] = $result;
+
 				if ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
 				} elseif ( 'applied' === $status ) {
@@ -242,6 +259,11 @@ final class TurnRunner {
 					: __( "I've made the changes.", 'plume' );
 				$final_response = $response->with_text( $message );
 				break;
+			}
+
+			// Counted per response, so two bad calls at once still leave one correction.
+			if ( $plan_refused ) {
+				++$refused_plan_rounds;
 			}
 
 			$messages = ToolExchange::append_tool_exchange( $messages, $provider_slug, $response, $tool_results );
@@ -388,33 +410,28 @@ final class TurnRunner {
 	}
 
 	/**
-	 * Removes single-use write tools from the tool list once they've been called.
+	 * The tools to offer on the next call of the turn.
 	 *
-	 * Both plan_post and plan_update instruct the model "do not call again" in their
-	 * descriptions, and the agentic loop above already breaks via $pending_plan when
-	 * either returns a pending_approval result. This is a defensive second layer: if a
-	 * call to either tool ever returns a non-pending_approval result (e.g. an error),
-	 * the loop does not break, and without this filter the tool would remain available
-	 * for the model to call again, risking a duplicate approval card. Data-gathering
-	 * tools (get_recent_posts, get_post_content, search_posts, get_pages, get_site_info)
-	 * are deliberately never stripped — PR #792 did that and #803 reverted it because it
-	 * broke multi-step sequential chains such as get_recent_posts -> get_post_content -> plan_update.
+	 * The full list, until MAX_PLAN_ATTEMPTS responses have held a refused plan call; from
+	 * then on without the plan tools, which bounds what a plan that keeps failing can cost.
+	 * Data-gathering tools (get_recent_posts, get_post_content, search_posts, get_pages,
+	 * get_site_info) are never removed: PR #792 did that and #803 reverted it because it
+	 * broke multi-step chains such as get_recent_posts -> get_post_content -> plan_update.
 	 *
-	 * @since 1.11.0
-	 * @param array<int, array<string, mixed>> $tools        Canonical tool list.
-	 * @param string[]                         $tools_called Tool names called so far this request.
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $tools               Canonical tool list.
+	 * @param int                              $refused_plan_rounds Responses so far with a refused plan call.
 	 * @return array<int, array<string, mixed>> Filtered tool list.
 	 */
-	private function strip_single_use_tools( array $tools, array $tools_called ): array {
-		$single_use = array_intersect( \Plume\Tools\ToolRegistry::SINGLE_USE_TOOLS, $tools_called );
-		if ( empty( $single_use ) || empty( $tools ) ) {
+	private function offered_tools( array $tools, int $refused_plan_rounds ): array {
+		if ( $refused_plan_rounds < self::MAX_PLAN_ATTEMPTS ) {
 			return $tools;
 		}
 
 		return array_values(
 			array_filter(
 				$tools,
-				static fn( array $t ): bool => ! in_array( $t['name'] ?? '', $single_use, true )
+				static fn( array $t ): bool => ! in_array( $t['name'] ?? '', ToolRegistry::SINGLE_USE_TOOLS, true )
 			)
 		);
 	}

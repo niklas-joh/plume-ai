@@ -169,6 +169,8 @@ A post drafted from chat is a `generator` call with surface `admin_chat`; the
 Generator screen's calls carry `admin_generator` and are the baseline. Run this
 against `plume_metrics` once a week (interactive lane only). `error_code`
 `cancelled` marks a stopped draft and outcome `empty_answer` a reply with no text.
+Refused and failed calls are left out. The Worker cannot see a Stop on a reply that
+was not streamed, so that one counts as a draft.
 Sites that do not share usage statistics are not counted.
 
 ```sql
@@ -188,6 +190,7 @@ SELECT
 FROM plume_metrics
 WHERE blob1 = 'chat'
   AND blob2 = 'generator'
+  AND blob6 IN ('ok', 'empty_answer')
   AND blob13 = ''
   AND blob10 IN ('admin_chat', 'admin_generator')
   AND timestamp > NOW() - INTERVAL '7' DAY

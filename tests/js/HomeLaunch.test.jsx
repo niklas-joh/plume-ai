@@ -244,30 +244,57 @@ describe( 'the chat home', () => {
 		).toContain( 'Chat 4' );
 	} );
 
-	it( 'hides the other screens and waiting changes when there are none', async () => {
+	it( 'shows no links row and no notice when there is nothing to link', async () => {
+		window.plumeData.links = { generator: '', extra: [], notice: null };
 		await mount();
 
 		expect( container.querySelector( '.plume-home-links' ) ).toBeNull();
 		expect( container.querySelector( '.plume-home-waiting' ) ).toBeNull();
 	} );
 
-	it( 'links only the screens the person can open, and what waits', async () => {
+	const linkTexts = () =>
+		[ ...container.querySelectorAll( '.plume-home-links a' ) ].map(
+			( el ) => el.textContent
+		);
+
+	it( "shows an add-on's links in the same row, and its notice", async () => {
 		window.plumeData.links = {
-			calendar: '/calendar',
-			activity: '/activity',
-			generator: '',
-			waiting: 3,
+			generator: '/generator',
+			extra: [
+				{ label: 'One', url: '/one' },
+				{ label: '<b>Two</b>', url: 'https://example.test/two' },
+			],
+			notice: { text: '3 things <em>wait</em>', url: '/waiting' },
 		};
 		await mount();
 
-		expect(
-			[ ...container.querySelectorAll( '.plume-home-links a' ) ].map(
-				( el ) => el.textContent
-			)
-		).toEqual( [ 'Calendar', 'Activity' ] );
-		const waiting = container.querySelector( '.plume-home-waiting' );
-		expect( waiting.textContent ).toBe( '3 changes wait for your review' );
-		expect( waiting.getAttribute( 'href' ) ).toBe( '/activity' );
+		expect( linkTexts() ).toEqual( [ 'Post form', 'One', '<b>Two</b>' ] );
+		const notice = container.querySelector( '.plume-home-waiting' );
+		expect( notice.textContent ).toBe( '3 things <em>wait</em>' );
+		expect( notice.getAttribute( 'href' ) ).toBe( '/waiting' );
+	} );
+
+	it( 'leaves out unsafe links and adds at most four', async () => {
+		window.plumeData.links = {
+			extra: [
+				{ label: 'Script', url: 'javascript:alert(1)' },
+				{ label: 'Elsewhere', url: '//evil.test' },
+				...[ 1, 2, 3, 4, 5 ].map( ( n ) => ( {
+					label: `Link ${ n }`,
+					url: `/link-${ n }`,
+				} ) ),
+			],
+			notice: { text: 'Look', url: 'javascript:alert(1)' },
+		};
+		await mount();
+
+		expect( linkTexts() ).toEqual( [
+			'Link 1',
+			'Link 2',
+			'Link 3',
+			'Link 4',
+		] );
+		expect( container.querySelector( '.plume-home-waiting' ) ).toBeNull();
 	} );
 
 	it.each( [
@@ -380,7 +407,9 @@ describe( 'the chat home', () => {
 		window.plumeData.chatEnabled = false;
 		window.plumeData.settingsUrl =
 			'/wp-admin/admin.php?page=plume-settings';
-		window.plumeData.links = { activity: '/activity' };
+		window.plumeData.links = {
+			extra: [ { label: 'Extra', url: '/extra' } ],
+		};
 		await mount();
 
 		expect( container.textContent ).toContain( 'Chat is turned off.' );
@@ -392,7 +421,7 @@ describe( 'the chat home', () => {
 			)
 		).toEqual( [
 			'/wp-admin/admin.php?page=plume-settings&tab=features',
-			'/activity',
+			'/extra',
 		] );
 	} );
 } );

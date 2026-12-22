@@ -8,7 +8,6 @@
  */
 import { __ } from '@wordpress/i18n';
 import {
-	CalendarDays,
 	Feather,
 	FilePenLine,
 	ListChecks,
@@ -73,7 +72,6 @@ const goTo =
  * @param {Object}   data.urls               Screen URLs; '' when unavailable.
  * @param {string}   [data.urls.chat]        Chat screen.
  * @param {string}   [data.urls.generator]   Generator screen.
- * @param {string}   [data.urls.calendar]    Calendar screen.
  * @param {string}   [data.urls.settings]    Settings screen (administrators only).
  * @param {string}   [data.urls.seoMissing]  SEO screen on its "Missing" tab.
  * @param {boolean}  [data.editorSidebar]    `true` in the post editor when the Plume sidebar is available.
@@ -143,28 +141,6 @@ export function buildStaticCommands(
 				navigate,
 				record,
 				NEXT_STEP.GENERATOR
-			),
-		} );
-	}
-
-	if ( urls.calendar ) {
-		commands.push( {
-			name: 'plume/calendar',
-			label: __( 'Open calendar', 'plume' ),
-			icon: <CalendarDays />,
-			category: 'view',
-			keywords: [
-				'Plume',
-				__( 'schedule', 'plume' ),
-				__( 'scheduled posts', 'plume' ),
-				__( 'drafts', 'plume' ),
-				__( 'publish', 'plume' ),
-			],
-			callback: goTo(
-				urls.calendar,
-				navigate,
-				record,
-				NEXT_STEP.GENERIC
 			),
 		} );
 	}

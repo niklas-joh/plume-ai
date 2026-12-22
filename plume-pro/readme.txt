@@ -13,7 +13,7 @@ A content calendar, Plan my week and a larger monthly allowance for Plume AI. Ne
 
 == Description ==
 
-Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO.
+Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 

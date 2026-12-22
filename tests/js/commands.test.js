@@ -55,14 +55,14 @@ jest.mock(
 const BASE = 'https://example.test/wp-admin/admin.php?page=';
 const URLS = {
 	chat: `${ BASE }plume-chat`,
-	generator: `${ BASE }plume-generator`,
+	write: `${ BASE }plume&plume_starter=write_post`,
 	settings: `${ BASE }plume-settings`,
 	seo: `${ BASE }plume-seo`,
 	seoMissing: `${ BASE }plume-seo&filter=missing`,
 };
 const EMPTY_URLS = {
 	chat: '',
-	generator: '',
+	write: '',
 	settings: '',
 	seo: '',
 	seoMissing: '',
@@ -99,7 +99,7 @@ describe( 'buildStaticCommands', () => {
 
 	it.each( [
 		[ 'chat', 'plume/ask' ],
-		[ 'generator', 'plume/generate-post' ],
+		[ 'write', 'plume/generate-post' ],
 		[ 'seoMissing', 'plume/seo-missing' ],
 		[ 'settings', 'plume/settings' ],
 	] )( 'leaves a command out when urls.%s is empty', ( key, name ) => {
@@ -146,7 +146,7 @@ describe( 'buildStaticCommands', () => {
 	} );
 
 	it.each( [
-		[ 'plume/generate-post', URLS.generator ],
+		[ 'plume/generate-post', URLS.write ],
 		[ 'plume/seo-missing', URLS.seoMissing ],
 		[ 'plume/settings', URLS.settings ],
 	] )( '%s closes the palette and opens %s', ( name, url ) => {
@@ -199,7 +199,7 @@ describe( 'buildStaticCommands recording', () => {
 			),
 			'plume/generate-post'
 		).callback( { close: jest.fn() } );
-		expect( navigate ).toHaveBeenCalledWith( URLS.generator );
+		expect( navigate ).toHaveBeenCalledWith( URLS.write );
 	} );
 } );
 

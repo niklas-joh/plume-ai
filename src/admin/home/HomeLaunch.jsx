@@ -27,7 +27,6 @@ export function AlsoInPlume( { links = {} } ) {
 		.filter( ( { label, url } ) => label && isSafeHref( url ) )
 		.slice( 0, MAX_EXTRA );
 	const items = [
-		[ links.generator, __( 'Post form', 'plume' ) ],
 		...extra.map( ( { label, url } ) => [ url, label ] ),
 	].filter( ( [ url ] ) => url );
 

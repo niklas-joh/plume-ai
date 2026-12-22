@@ -55,6 +55,7 @@ class CommandPaletteTest extends TestCase {
 			}
 		);
 		$this->stub_screen( 'dashboard', false );
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', static fn(): bool => true );
 		$this->stub_modules( [] );
 		$this->stub_caps( [ 'edit_posts', 'manage_options' ] );
 	}
@@ -154,25 +155,20 @@ class CommandPaletteTest extends TestCase {
 		$urls = CommandPalette::data()['urls'];
 
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume', $urls['chat'] );
-		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-generator', $urls['generator'] );
+		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post', $urls['write'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $urls['settings'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-seo', $urls['seo'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-seo&filter=missing', $urls['seoMissing'] );
 		self::assertArrayNotHasKey( 'images', $urls );
 	}
 
-	public function test_data_empties_chat_and_generator_when_their_modules_are_off(): void {
-		$this->stub_modules(
-			[
-				'chat'      => false,
-				'generator' => false,
-			]
-		);
+	public function test_data_empties_chat_and_write_a_post_when_the_chat_module_is_off(): void {
+		$this->stub_modules( [ 'chat' => false ] );
 
 		$data = CommandPalette::data( true );
 
 		self::assertSame( '', $data['urls']['chat'] );
-		self::assertSame( '', $data['urls']['generator'] );
+		self::assertSame( '', $data['urls']['write'] );
 		self::assertFalse( $data['editorSidebar'] );
 		self::assertNotSame( '', $data['urls']['seoMissing'] );
 	}

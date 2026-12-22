@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Extension;
 
-use Plume\Core\ModuleRegistry;
+use Plume\Admin\ChatPage;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
@@ -212,22 +212,15 @@ final class ScheduledPosts {
 	}
 
 	/**
-	 * Where writing a post starts, for the current user.
+	 * Address of "Write a post" in chat, for the current user.
+	 *
+	 * Add `schedule_at` with a local `YYYY-MM-DDTHH:mm` to it, and the draft is offered for that date.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $local_date The day or time to schedule for, `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, or ''.
-	 * @return string An admin address, or '' when the person cannot write posts or the generator is off.
+	 * @return string An admin address, or '' when the person cannot have a post drafted or chat is off.
 	 */
-	public static function write_url( string $local_date = '' ): string {
-		if ( ! \current_user_can( 'edit_posts' ) || ! ( new ModuleRegistry() )->is_enabled( 'generator' ) ) {
-			return '';
-		}
-		$url = \admin_url( 'admin.php?page=plume-generator' );
-		if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/', $local_date ) ) {
-			$url .= '&schedule_at=' . rawurlencode( $local_date );
-		}
-
-		return \esc_url_raw( $url );
+	public static function write_url(): string {
+		return ChatPage::write_url();
 	}
 
 	/**

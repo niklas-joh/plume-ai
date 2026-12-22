@@ -21,8 +21,8 @@ use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
 
 /**
- * One place for how a post is asked for, so the Generator, background drafts and the chat
- * starter are priced and shaped the same.
+ * One place for how a post is asked for, so background drafts and the chat starter are
+ * priced and shaped the same.
  *
  * @since NEXT_VERSION
  */

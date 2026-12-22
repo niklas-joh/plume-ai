@@ -24,7 +24,6 @@ class ModuleRegistryTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( [] );
         $registry = new ModuleRegistry();
         $this->assertTrue( $registry->is_enabled( 'chat' ) );
-        $this->assertTrue( $registry->is_enabled( 'generator' ) );
         $this->assertTrue( $registry->is_enabled( 'usage' ) );
     }
 
@@ -44,7 +43,7 @@ class ModuleRegistryTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( [] );
         $registry = new ModuleRegistry();
         $modules  = $registry->get_all();
-        $expected = [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'generator', 'usage' ];
+        $expected = [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'usage' ];
         foreach ( $expected as $key ) {
             $this->assertArrayHasKey( $key, $modules );
         }

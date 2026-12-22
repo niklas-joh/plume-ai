@@ -22,8 +22,8 @@ use Plume\Providers\WordPressAi\ResultMapper;
  * with credentials that belong to core.
  *
  * `ProviderFactory::make_ai_client_provider()` is the only way in, and it refuses unless the
- * AI Client can serve the capability asked for. Chat is not routed here: `make()` can never
- * return this class. A request is sent again only after a rate limit, because any other failure
+ * AI Client can serve the capability asked for. Chat's own messages are not routed here:
+ * `make()` can never return this class, and only the "Write a post" starter asks for it. A request is sent again only after a rate limit, because any other failure
  * may follow a charge on the owner's own bill. Images are never retried.
  *
  * @since 2.4.0

@@ -775,7 +775,7 @@ class ProxyClient {
 		}
 
 		// The model returned no text. The Worker charged nothing, and the wording stays neutral
-		// because SEO shares this guard with the Generator.
+		// because SEO shares this guard with post drafts.
 		if ( 502 === $code && 'empty_answer' === ( $body['code'] ?? '' ) ) {
 			return new WP_Error( 'empty_answer', __( 'The AI model returned no text, so nothing was charged. Please try again.', 'plume' ) );
 		}

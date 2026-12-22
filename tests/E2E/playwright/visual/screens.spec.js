@@ -987,15 +987,6 @@ const CAPTURE = {
 		}
 	),
 
-	async generator( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
-		await page.goto( `${ ADMIN }plume-generator` );
-		await expect( page.locator( '.plume-generator__card' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await shoot( page, testInfo, log, { id: 'generator' } );
-	},
-
 	async seo( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
@@ -1026,30 +1017,6 @@ const CAPTURE = {
 		} );
 		await expect( page.locator( '.plume-list-loading' ) ).toHaveCount( 0 );
 		await shoot( page, testInfo, log, { id: 'images' } );
-	},
-
-	async 'generator-done'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [
-				{
-					method: 'POST',
-					route: /^\/generate$/,
-					reply: json( 200, fx.GENERATED ),
-				},
-			],
-		} );
-		await page.goto( `${ ADMIN }plume-generator` );
-		const title = page.locator( '.plume-generator__card input' ).first();
-		await expect( title ).toBeVisible( { timeout: READY_TIMEOUT } );
-		await title.fill( 'How we test every recipe' );
-		await page.getByRole( 'button', { name: 'Generate Post' } ).click();
-		await expect(
-			page.getByRole( 'group', { name: 'Next steps' } )
-		).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await shoot( page, testInfo, log, { id: 'generator-done' } );
 	},
 
 	async 'seo-deep-link'( { page, baseURL, testInfo } ) {

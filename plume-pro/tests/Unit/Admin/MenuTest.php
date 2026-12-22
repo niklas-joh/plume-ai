@@ -71,6 +71,18 @@ class MenuTest extends TestCase {
 		$this->assertArrayHasKey( 'plume-activity', $this->pages );
 	}
 
+	public function test_the_calendar_is_highlighted_while_activity_is_open(): void {
+		Functions\when( 'remove_submenu_page' )->justReturn( false );
+		$original = $GLOBALS['plugin_page'] ?? null;
+
+		$GLOBALS['plugin_page'] = 'plume-activity';
+		$this->assertSame( 'plume-calendar', Menu::hide_activity( null ) );
+		$GLOBALS['plugin_page'] = 'plume-seo';
+		$this->assertSame( 'plume-seo', Menu::hide_activity( 'plume-seo' ) );
+
+		$GLOBALS['plugin_page'] = $original;
+	}
+
 	public function test_without_anything_to_review_there_is_only_a_plain_calendar_entry(): void {
 		$this->inbox( false, 0 );
 

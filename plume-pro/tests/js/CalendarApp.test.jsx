@@ -421,7 +421,8 @@ describe( 'CalendarApp', () => {
 	} );
 
 	describe( 'write a post for this day', () => {
-		const WRITE = 'https://example.test/wp-admin/admin.php?page=plume-generator';
+		const WRITE =
+			'https://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post';
 		const withWriteUrl = ( writeUrl = WRITE ) => {
 			window.plumeData.calendar = {
 				userId: 3,
@@ -436,7 +437,7 @@ describe( 'CalendarApp', () => {
 				a.textContent.startsWith( 'Write a post' )
 			);
 
-		it( 'links a future empty day to the Generator at 09:00 with the day for screen readers', async () => {
+		it( 'links a future empty day to chat at 09:00 with the day for screen readers', async () => {
 			withWriteUrl();
 			await mount();
 			expect( link( '2026-03-16' ).getAttribute( 'href' ) ).toBe(

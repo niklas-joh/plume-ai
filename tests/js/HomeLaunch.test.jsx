@@ -259,7 +259,6 @@ describe( 'the chat home', () => {
 
 	it( "shows an add-on's links in the same row, and its notice", async () => {
 		window.plumeData.links = {
-			generator: '/generator',
 			extra: [
 				{ label: 'One', url: '/one' },
 				{ label: '<b>Two</b>', url: 'https://example.test/two' },
@@ -268,7 +267,7 @@ describe( 'the chat home', () => {
 		};
 		await mount();
 
-		expect( linkTexts() ).toEqual( [ 'Post form', 'One', '<b>Two</b>' ] );
+		expect( linkTexts() ).toEqual( [ 'One', '<b>Two</b>' ] );
 		const notice = container.querySelector( '.plume-home-waiting' );
 		expect( notice.textContent ).toBe( '3 things <em>wait</em>' );
 		expect( notice.getAttribute( 'href' ) ).toBe( '/waiting' );

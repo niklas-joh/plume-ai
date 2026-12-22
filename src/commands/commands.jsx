@@ -71,7 +71,7 @@ const goTo =
  * @param {Object}   data                    `window.plumeCommands` (see CommandPalette::data()).
  * @param {Object}   data.urls               Screen URLs; '' when unavailable.
  * @param {string}   [data.urls.chat]        Chat screen.
- * @param {string}   [data.urls.generator]   Generator screen.
+ * @param {string}   [data.urls.write]       "Write a post" in chat.
  * @param {string}   [data.urls.settings]    Settings screen (administrators only).
  * @param {string}   [data.urls.seoMissing]  SEO screen on its "Missing" tab.
  * @param {boolean}  [data.editorSidebar]    `true` in the post editor when the Plume sidebar is available.
@@ -123,10 +123,10 @@ export function buildStaticCommands(
 		} );
 	}
 
-	if ( urls.generator ) {
+	if ( urls.write ) {
 		commands.push( {
 			name: 'plume/generate-post',
-			label: __( 'Generate a post with Plume', 'plume' ),
+			label: __( 'Write a post with Plume', 'plume' ),
 			icon: <FilePenLine />,
 			category: 'view',
 			keywords: [
@@ -136,12 +136,7 @@ export function buildStaticCommands(
 				__( 'article', 'plume' ),
 				__( 'AI', 'plume' ),
 			],
-			callback: goTo(
-				urls.generator,
-				navigate,
-				record,
-				NEXT_STEP.GENERATOR
-			),
+			callback: goTo( urls.write, navigate, record, NEXT_STEP.GENERATOR ),
 		} );
 	}
 

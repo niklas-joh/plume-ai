@@ -18,20 +18,15 @@ use Plume\Extension\Hooks;
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
  *
- * Five entries at most: Chat, SEO, Images, Settings and Plan and usage. Other
- * screens keep their address but are not listed.
+ * Five entries at most: Chat, SEO, Images, Settings and Plan and usage. Old
+ * addresses still work, and lead to one of them.
  */
 class AdminMenu {
 
 	/**
 	 * Old addresses that now redirect to another screen.
 	 */
-	private const REDIRECTS = [ 'plume-chat', 'plume-upgrade' ];
-
-	/**
-	 * Screens that keep their address and are not listed in the menu.
-	 */
-	private const HIDDEN = [ 'plume-generator' ];
+	private const REDIRECTS = [ 'plume-chat', 'plume-generator', 'plume-upgrade' ];
 
 	/**
 	 * Most links an add-on may put on the chat home.
@@ -76,18 +71,16 @@ class AdminMenu {
 		// module is off, because it is where the site is connected and a licence is linked.
 		add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
 
-		// Hidden from the menu, still reachable from the home and the command palette.
-		add_submenu_page( 'plume', __( 'Generator', 'plume' ), __( 'Generator', 'plume' ), 'edit_posts', 'plume-generator', [ GeneratorPage::class, 'render' ] );
-
 		// Old addresses. Their `load-` hook redirects before anything is printed; the
 		// hook name is the one WordPress returns, because it holds the translated menu title.
 		$chat = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
 		add_action( 'load-' . $chat, [ self::class, 'redirect_chat' ] );
+		$write = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-generator', [ ChatPage::class, 'render' ] );
+		add_action( 'load-' . $write, [ self::class, 'redirect_write_post' ] );
 		$upgrade = add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-upgrade', [ UsagePage::class, 'render' ] );
 		add_action( 'load-' . $upgrade, [ self::class, 'redirect_upgrade' ] );
 
 		add_action( 'admin_enqueue_scripts', [ self::class, 'hide_redirects' ], 1 );
-		add_filter( 'submenu_file', [ self::class, 'hide_entries' ] );
 	}
 
 	/**
@@ -107,27 +100,6 @@ class AdminMenu {
 	}
 
 	/**
-	 * Take the unlisted screens out of the menu and highlight Chat on them.
-	 *
-	 * Removed this late, during the menu's own output, so their titles, screen ids and
-	 * access checks are worked out as for any listed page. They stay in the command
-	 * palette on purpose: it is one way to find them.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string|null $submenu_file The submenu file core would highlight.
-	 * @return string|null
-	 */
-	public static function hide_entries( $submenu_file ) {
-		global $plugin_page;
-
-		foreach ( self::HIDDEN as $slug ) {
-			remove_submenu_page( 'plume', $slug );
-		}
-
-		return in_array( $plugin_page, self::HIDDEN, true ) ? 'plume' : $submenu_file;
-	}
-
-	/**
 	 * Send the old Chat address to the home, keeping a prompt that was in the link.
 	 *
 	 * @since NEXT_VERSION
@@ -139,6 +111,29 @@ class AdminMenu {
 		if ( isset( $_GET['plume_prompt'] ) ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
 			$url .= '&plume_prompt=' . rawurlencode( sanitize_textarea_field( wp_unslash( $_GET['plume_prompt'] ) ) );
+		}
+		wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
+	 * Send the address of the former post form to the "Write a post" starter in chat,
+	 * or to the home where drafting is not offered. A date in the link is kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function redirect_write_post(): void {
+		$url = ChatPage::write_url();
+		if ( '' === $url ) {
+			$url = admin_url( 'admin.php?page=plume' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read only: it fills a date field and saves nothing.
+		} elseif ( isset( $_GET['schedule_at'] ) && is_string( $_GET['schedule_at'] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- used only when it is exactly a date and time.
+			$when = wp_unslash( $_GET['schedule_at'] );
+			if ( 1 === preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $when ) ) {
+				$url .= '&schedule_at=' . rawurlencode( $when );
+			}
 		}
 		wp_safe_redirect( $url );
 		exit;
@@ -176,14 +171,12 @@ class AdminMenu {
 	 * What the chat home links to: Plume's own screens, and the links and notice add-ons offer.
 	 *
 	 * Uses esc_url_raw() for the same reason as flow_urls(). A screen the current
-	 * user cannot open, or whose module is off, maps to an empty string.
+	 * user cannot open maps to an empty string.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{generator: string, usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}
+	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}
 	 */
 	public static function home_links(): array {
-		$url = static fn( bool $open, string $slug ): string => $open ? esc_url_raw( admin_url( 'admin.php?page=' . $slug ) ) : '';
-
 		/**
 		 * Links and one notice an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
@@ -208,10 +201,9 @@ class AdminMenu {
 		}
 
 		return [
-			'generator' => $url( current_user_can( 'edit_posts' ) && ( new ModuleRegistry() )->is_enabled( 'generator' ), 'plume-generator' ),
-			'usage'     => $url( current_user_can( 'manage_options' ), 'plume-usage' ),
-			'extra'     => $extra,
-			'notice'    => self::home_link( $added['notice'] ?? null, 'text' ),
+			'usage'  => current_user_can( 'manage_options' ) ? esc_url_raw( admin_url( 'admin.php?page=plume-usage' ) ) : '',
+			'extra'  => $extra,
+			'notice' => self::home_link( $added['notice'] ?? null, 'text' ),
 		];
 	}
 

@@ -51,7 +51,7 @@ class VoiceInjector {
 		// a language the owner typed, so the resolver decides rather than this branch.
 		//
 		// Guarded here rather than at each call site: chat builds its prompt while a user
-		// turn is already stored and outside any try, and the generator builds it while
+		// turn is already stored and outside any try, and SEO builds it while
 		// assembling a request, so a third-party callback on plume_content_locale that
 		// throws would fatal and leave that turn orphaned. Falling back to the owner's own
 		// language, or to none, loses one sentence and nothing else.

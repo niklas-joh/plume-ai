@@ -33,6 +33,7 @@ class CalendarPageTest extends TestCase {
 		Functions\when( 'wp_create_nonce' )->justReturn( 'nonce123' );
 		Functions\when( 'get_current_user_id' )->justReturn( 7 );
 		Functions\when( 'plugins_url' )->alias( static fn( string $path ): string => 'http://example.test/wp-content/plugins/plume-pro/' . $path );
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', static fn(): bool => \current_user_can( 'edit_posts' ) );
 	}
 
 	protected function tearDown(): void {
@@ -80,7 +81,7 @@ class CalendarPageTest extends TestCase {
 				'calendar'    => [
 					'userId'         => 7,
 					'canEditOthers'  => true,
-					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume-generator',
+					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post',
 					'canMove'        => true,
 					'minLeadMinutes' => 5,
 					'proposals'      => null,
@@ -130,8 +131,8 @@ class CalendarPageTest extends TestCase {
 		$this->assertSame( '', CalendarPage::data()['calendar']['writeUrl'] );
 	}
 
-	public function test_write_url_is_empty_while_the_generator_module_is_off(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], [ 'generator' => false ] );
+	public function test_write_url_is_empty_while_the_chat_module_is_off(): void {
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], [ 'chat' => false ] );
 
 		$this->assertSame( '', CalendarPage::data()['calendar']['writeUrl'] );
 	}
@@ -140,7 +141,7 @@ class CalendarPageTest extends TestCase {
 		$this->stub_user( [ 'edit_posts', 'publish_posts', 'edit_others_posts' ] );
 
 		$this->assertSame(
-			'http://example.test/wp-admin/admin.php?page=plume-generator',
+			'http://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post',
 			CalendarPage::data()['calendar']['writeUrl']
 		);
 	}

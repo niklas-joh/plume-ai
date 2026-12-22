@@ -88,8 +88,8 @@ class CalendarPage {
 	 * casts top-level scalars to strings. It carries:
 	 * - `userId` and `canEditOthers`, so the screen lists only the user's own posts when
 	 *   they may not edit other people's.
-	 * - `writeUrl`, the Generator screen, or '' unless the user may edit posts, the
-	 *   generator module is on and the user may schedule (ScheduledPosts::write_url()).
+	 * - `writeUrl`, "Write a post" in chat (ScheduledPosts::write_url()), or '' unless the user
+	 *   may also publish posts, because the links name a day to schedule for.
 	 *   Without it the screen offers no "Write a post" links.
 	 * - `canMove`, whether the user may move posts: the same "may publish posts" test as
 	 *   `writeUrl`. Without it the screen offers no drag and no "Change date" popover. Core
@@ -102,8 +102,8 @@ class CalendarPage {
 	 *   has been stored) and for a user who may edit and schedule posts. It is a switch for the screen and nothing
 	 *   more: every inbox route checks the person again. `activityUrl` is where a proposal is reviewed in full.
 	 *
-	 * `websiteUrl` and `settingsUrl` sit at the top level because the out-of-credits notice
-	 * (shared with the Generator) reads them there.
+	 * `websiteUrl` and `settingsUrl` sit at the top level because the shared
+	 * out-of-credits notice reads them there.
 	 *
 	 * @since 2.5.0
 	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proposals: array{activityUrl: string}|null}}

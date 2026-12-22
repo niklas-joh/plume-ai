@@ -78,7 +78,7 @@
 					"check": "check(array $post, string $date, int $user_id): array",
 					"create": "create(array $post, string $date, int $user_id): array",
 					"date": "date(mixed $raw): array",
-					"write_url": "write_url(string $local_date = ''): string"
+					"write_url": "write_url(): string"
 				}
 			}
 		}

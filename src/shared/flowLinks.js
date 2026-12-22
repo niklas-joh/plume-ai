@@ -1,6 +1,6 @@
 /**
  * URL helpers for the "next step" links that hand a post from one Plume screen
- * to another (Generator, Chat, SEO, Images).
+ * to another (Chat, SEO, Images).
  *
  * Screen base URLs come from PHP (`AdminMenu::flow_urls()`, localised as
  * `plumeData.flowUrls`), so page slugs are not repeated here.

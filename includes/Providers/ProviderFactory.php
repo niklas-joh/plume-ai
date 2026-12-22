@@ -180,7 +180,7 @@ class ProviderFactory {
 	/**
 	 * Return the active provider for text completions (resolved from plugin settings).
 	 *
-	 * Used by Generator and SEO. Applies the same runtime resolution as chat (see
+	 * Used by SEO and background drafting. Applies the same runtime resolution as chat (see
 	 * resolve_text_slug()).
 	 *
 	 * @since 1.0.0
@@ -197,8 +197,9 @@ class ProviderFactory {
 
 		// Before the missing-key throw below, which fires first on exactly the keyless sites
 		// this route is for.
-		if ( $this->use_ai_client_for_text( $requested ) ) {
-			return $this->make_ai_client_provider( 'text' );
+		$connected = $this->connected_text_provider();
+		if ( null !== $connected ) {
+			return $connected;
 		}
 
 		if ( $this->missing_key_for( $requested, $tier ) ) {
@@ -216,6 +217,25 @@ class ProviderFactory {
 		}
 
 		return $this->make( $this->resolve_text_slug( $requested, $tier ) );
+	}
+
+	/**
+	 * The provider connected in WordPress, when it should write the site's one-shot text.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()).
+	 */
+	public function connected_text_provider(): ?ProviderInterface {
+		if ( ! $this->use_ai_client_for_text( self::default_slug() ) ) {
+			return null;
+		}
+
+		try {
+			return $this->make_ai_client_provider( 'text' );
+		} catch ( ProviderException $e ) {
+			// It asks again, and the kept answer can run out in between. Same outcome as a "no" above.
+			return null;
+		}
 	}
 
 	/**
@@ -241,7 +261,8 @@ class ProviderFactory {
 	 * (no longer configured, or its key rejected) also clears the kept availability answer, so the
 	 * very next request is answered by the managed service instead of failing for five minutes.
 	 *
-	 * Chat never asks: it uses `make()`, which cannot return the AI Client provider.
+	 * Chat's own messages never ask: they use `make()`, which cannot return the AI Client provider.
+	 * Only the "Write a post" starter does, through `connected_text_provider()`.
 	 *
 	 * @since 2.5.0
 	 * @param string $requested Requested provider slug, never empty.
@@ -272,8 +293,8 @@ class ProviderFactory {
 	/**
 	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
 	 *
-	 * One-shot text is the generator, SEO text and image prompt ideas. Chat is not:
-	 * it never uses the AI Client, so a chat screen asks `is_managed_route()` instead.
+	 * One-shot text is a drafted post, SEO text and image prompt ideas. A chat message is not,
+	 * apart from the "Write a post" starter, so a chat screen asks `is_managed_route()` instead.
 	 *
 	 * - `connected`: the request would be written through a provider connected in WordPress, so it
 	 *   spends no Plume credits.

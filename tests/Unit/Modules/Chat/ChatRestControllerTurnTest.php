@@ -955,33 +955,6 @@ class ChatRestControllerTurnTest extends TestCase {
 		);
 	}
 
-	/** @param int[] $logged Filled by reference with each write to the usage mirror. */
-	private function record_logged_credits( array &$logged ): void {
-		global $wpdb;
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb = new class( $logged ) {
-			public string $usermeta   = 'wp_usermeta';
-			public string $prefix     = 'wp_';
-			public int $rows_affected = 1;
-			private array $logged;
-			public function __construct( array &$logged ) {
-				$this->logged = &$logged;
-			}
-			public function prepare( string $sql, ...$args ): string {
-				if ( str_contains( $sql, 'meta_value = meta_value +' ) ) {
-					$this->logged[] = $args[0];
-				}
-				return $sql;
-			}
-			public function query( string $sql ): int {
-				return 1;
-			}
-			public function get_var( string $sql ): ?string {
-				return null;
-			}
-		};
-	}
-
 	/** @since NEXT_VERSION */
 	public function test_a_refused_plan_can_be_corrected_once(): void {
 		Functions\when( 'get_post' )->justReturn( false );
@@ -989,8 +962,9 @@ class ChatRestControllerTurnTest extends TestCase {
 			[ 'error' => 'A title is required.' ],
 			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
 		);
+		global $wpdb;
 		$logged = [];
-		$this->record_logged_credits( $logged );
+		$wpdb   = WpdbStubFactory::recording_credits( $logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		$out = $this->send_recorded(
 			'admin_chat',
@@ -1041,5 +1015,75 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( 1, substr_count( (string) json_encode( $out['requests'][1]->messages ), self::PLAN_HINT ) );
 		$this->assertSame( 1, substr_count( (string) json_encode( $out['requests'][2]->messages ), self::PLAN_HINT ) );
 		$this->assertSame( 2, substr_count( (string) json_encode( $out['requests'][2]->messages ), 'A title is required.' ) );
+	}
+
+	// ── A failure after part of the turn ──────────────────────────────────────
+
+	/** @return array<string, array{0: ProviderException}> */
+	public static function provider_failures(): array {
+		return [
+			'timeout'                  => [ new ProviderException( 'Timed out', 'claude' ) ],
+			'forbidden'                => [ new ProviderException( 'Forbidden', 'claude', 403 ) ],
+			'429 with another code'    => [ new ProviderException( 'Slow down', 'claude', 429, [], null, 'throttled' ) ],
+			'service unavailable, 503' => [ new ProviderException( 'Unavailable', 'claude', 503 ) ],
+		];
+	}
+
+	/**
+	 * A change that was saved is never thrown away with the question: that would invite a paid repeat.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider provider_failures
+	 */
+	public function test_a_failure_after_a_saved_change_finishes_with_what_was_done( ProviderException $failure ): void {
+		$this->stub_saved_post( 'Launch' );
+		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn( [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ] );
+		global $wpdb;
+		$logged = [];
+		$wpdb   = WpdbStubFactory::recording_credits( $logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$saved  = [];
+		$store = $this->recording_store( $saved );
+		$store->expects( $this->never() )->method( 'delete_message' );
+		// The last entry would be returned by a further call, which must not be made.
+		$provider = $this->provider( [ $this->tool_call( 'generate_seo_meta', [ 'post_id' => 7 ], 3 ), $failure, $this->text( 'Never sent' ) ] );
+
+		$response = $this->send( $this->controller( $store, $provider ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( [ 'on_done', $response->data, 'interrupted' ], end( $this->observer->events ) );
+		$this->assertStringContainsString( 'I saved the SEO details for “Launch”, but the AI service stopped', $response->data['content'] );
+		$this->assertSame( $response->data['content'], $saved[1][2] );
+		$this->assertSame( [ [ 'action' => 'seo_applied', 'post_id' => 7 ] ], $saved[1][5]['post_actions'] );
+		$this->assertSame( [ 'generate_seo_meta' ], array_column( $saved[1][5]['steps'], 'tool' ) );
+		$this->assertSame( 'seo_applied', $response->data['post_actions'][0]['action'] );
+		$this->assertSame( 3, $saved[1][6]['credits_charged'] );
+		$this->assertSame( [ 3 ], $logged );
+	}
+
+	/** Nothing on the site to protect, so the error and Retry stay as they are. */
+	public function test_a_failure_after_only_a_read_still_reports_the_error(): void {
+		$this->tool_executor->method( 'execute' )->willReturn( [ 'name' => 'Site' ] );
+		$store = $this->store();
+		$store->expects( $this->once() )->method( 'delete_message' )->with( 10, 1 );
+		$provider = $this->provider( [ $this->tool_call( 'get_site_info' ), new ProviderException( 'Unavailable', 'claude', 503 ) ] );
+
+		$response = $this->send( $this->controller( $store, $provider ) );
+
+		$this->assertSame( 503, $response->get_status() );
+		$this->assertSame( 'on_error', end( $this->observer->events )[0] );
+	}
+
+	/** Stubs what reading a saved post's title and editor link needs. */
+	private function stub_saved_post( string $title ): void {
+		$post              = new \WP_Post();
+		$post->post_type   = 'post';
+		$post->post_status = 'publish';
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_strip_all_tags' )->returnArg();
+		Functions\when( 'get_the_title' )->justReturn( $title );
+		Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/edit' );
+		Functions\when( 'wp_get_list_item_separator' )->justReturn( ', ' );
 	}
 }

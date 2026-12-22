@@ -113,7 +113,7 @@ Each frame is `id: <seq>` (monotonic from 1 per run), `event: <type>`, `data: <J
 | `step.end` | `step, tool, call, ok, label` | The tool has run in PHP (or was refused, `ok: false`). `label` names what the call was about, for example "Reading “Spring sale”" (ChatSteps::label()). |
 | `text.delta` | `delta, part ('reply'\|'draft')` | Reply text (Chat) or draft Markdown (Generator). |
 | `text.reset` | `{}` | Discard the streamed reply text, because more steps follow. |
-| `done` | `status ('complete'\|'stopped'\|'step_limit'\|'credit_limit')` plus **today's JSON body**: Chat `content, model, model_label, credits, prompt_tokens, completion_tokens, pending_plan, tools_called, message_id`; Generator `post_id, edit_url, content, credits_used` | Terminal. `content` is authoritative and replaces the streamed text. |
+| `done` | `status ('complete'\|'stopped'\|'step_limit'\|'credit_limit'\|'interrupted')` plus **today's JSON body**: Chat `content, model, model_label, credits, prompt_tokens, completion_tokens, pending_plan, tools_called, message_id`; Generator `post_id, edit_url, content, credits_used` | Terminal. `content` is authoritative and replaces the streamed text. |
 | `error` | `code, message, http_status` (the status the JSON path would have returned), `retry_after?` | Terminal. The client maps it exactly like a JSON error. |
 
 Chat's `done` also carries `post_actions` (#1119): the posts the turn changed, in the shape `GET …/messages` returns for a reloaded reply, which rebuilds them from the stored `{action, post_id}`. The client builds the finished message with `toAssistantMessage( done )` (`src/admin/components/Chat/turnResult.js`), so next steps never render mid-stream.

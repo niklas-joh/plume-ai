@@ -14,6 +14,7 @@ use Plume\Modules\Chat\SseTurnObserver;
 use Plume\Modules\Chat\TurnObserver;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
+use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
 use Plume\Providers\StreamControl;
@@ -64,30 +65,8 @@ class ChatRestControllerStreamTest extends TestCase {
 		$this->observer      = new RecordingTurnObserver();
 		$this->observer->stream = true;
 
-		$logged = &$this->logged;
 		global $wpdb;
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb = new class( $logged ) {
-			public string $usermeta      = 'wp_usermeta';
-			public string $prefix        = 'wp_';
-			public int $rows_affected    = 1;
-			private array $logged;
-			public function __construct( array &$logged ) {
-				$this->logged = &$logged;
-			}
-			public function prepare( string $sql, ...$args ): string {
-				if ( str_contains( $sql, 'meta_value = meta_value +' ) ) {
-					$this->logged[] = $args[0];
-				}
-				return $sql;
-			}
-			public function query( string $sql ): int {
-				return 1;
-			}
-			public function get_var( string $sql ): ?string {
-				return null;
-			}
-		};
+		$wpdb = WpdbStubFactory::recording_credits( $this->logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 	}
 
 	protected function tearDown(): void {
@@ -114,6 +93,9 @@ class ChatRestControllerStreamTest extends TestCase {
 						'id'        => 'plan-1',
 						'plan_type' => 'plan_post' === $name ? 'new' : 'update',
 					];
+				}
+				if ( 'generate_seo_meta' === $name ) {
+					return [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ];
 				}
 				return [ 'ok' => true ];
 			}
@@ -193,7 +175,7 @@ class ChatRestControllerStreamTest extends TestCase {
 	 * A streaming provider: each script entry is [ events, response ]. When the control
 	 * asks to stop after an event, the response comes back partial, as the providers do.
 	 *
-	 * @param array<int, array{0: StreamEvent[], 1: CompletionResponse}> $script
+	 * @param array<int, array{0: StreamEvent[], 1: CompletionResponse|\Throwable}> $script A Throwable is thrown after its events.
 	 */
 	private function streaming_provider( array $script, bool $streams = true ): ProviderInterface {
 		$provider = $this->createMock( ProviderInterface::class );
@@ -214,6 +196,9 @@ class ChatRestControllerStreamTest extends TestCase {
 					if ( null !== $control && $control->should_stop() ) {
 						return $response->with_partial();
 					}
+				}
+				if ( $response instanceof \Throwable ) {
+					throw $response;
 				}
 				return $response;
 			}
@@ -366,6 +351,35 @@ class ChatRestControllerStreamTest extends TestCase {
 		$deltas = implode( '', array_column( array_filter( $this->observer->events, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 ) );
 		$this->assertSame( 'Tighter.', $deltas, 'Only the analysis streams as the reply, never the post body.' );
 		$this->assertNotContains( 'on_step_progress', $this->observer->names() );
+	}
+
+	/** A streamed turn that fails after a saved change ends as a normal reply, so no Retry is offered. */
+	public function test_a_failure_after_a_saved_change_clears_the_live_text_and_finishes(): void {
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		Functions\when( 'get_the_title' )->justReturn( 'Launch' );
+		Functions\when( 'wp_strip_all_tags' )->returnArg();
+		Functions\when( 'wp_get_list_item_separator' )->justReturn( ', ' );
+
+		$response = $this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $this->tool_events( 'generate_seo_meta', [ 'post_id' => 7 ] ), $this->response( 'generate_seo_meta', [ 'post_id' => 7 ] ) ],
+						[ $this->text_events( 'Half a reply' ), new ProviderException( 'Stream broke', 'claude', 502 ) ],
+					]
+				)
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$names = $this->observer->names();
+		$this->assertNotContains( 'on_error', $names );
+		$this->assertSame( 'on_done', end( $names ) );
+		$last_delta = max( array_keys( $names, 'on_text_delta', true ) );
+		$this->assertContains( 'on_text_reset', array_slice( $names, $last_delta ), 'The live text is cleared before done.' );
+		$this->assertStringContainsString( 'the AI service stopped', $response->data['content'] );
+		$this->assertStringNotContainsString( 'Half', $response->data['content'] );
 	}
 
 	// ── Words around tool calls ───────────────────────────────────────────────

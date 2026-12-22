@@ -168,11 +168,61 @@ final class ChatPostActions {
 	}
 
 	/**
+	 * The reply for a turn the AI service cut short after changes were saved.
+	 *
+	 * The next turn's history holds reply text only, so the posts are named: otherwise
+	 * "continue" could write, and charge for, the same change again.
+	 *
+	 * The reply is rendered as Markdown with autolinks, so when a title would be formatted
+	 * or linked no post is named, rather than only some of them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{action:string,post_id:int}> $actions Changes saved this turn, of
+	 *                                                              posts the tool has checked
+	 *                                                              the user can edit.
+	 * @return string
+	 */
+	public static function saved_line( array $actions ): string {
+		$titles = [];
+		foreach ( array_unique( array_column( $actions, 'post_id' ) ) as $post_id ) {
+			$title = self::title( $post_id );
+			if (
+				'' === $title
+				|| false !== strpbrk( $title, '[]`*<@' )
+				|| false !== stripos( $title, 'http://' )
+				|| false !== stripos( $title, 'https://' )
+				|| false !== stripos( $title, 'www.' )
+			) {
+				return __( 'I saved changes to your site, but the AI service stopped before I could finish. Those changes are kept, so ask me for the rest instead of sending the same request again.', 'plume' );
+			}
+			$titles[] = '“' . $title . '”';
+		}
+
+		return sprintf(
+			/* translators: %s: titles of the posts whose SEO details were saved, each in quotation marks. */
+			__( 'I saved the SEO details for %s, but the AI service stopped before I could finish. Those changes are kept, so ask me for the rest instead of sending the same request again.', 'plume' ),
+			implode( \wp_get_list_item_separator(), $titles )
+		);
+	}
+
+	/**
+	 * A post's title as plain text.
+	 *
+	 * Decoded because get_the_title() runs wptexturize (an apostrophe arrives as `&#8217;`)
+	 * and the title is shown as text.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int|\WP_Post $post Post or post id.
+	 * @return string
+	 */
+	private static function title( int|\WP_Post $post ): string {
+		return html_entity_decode( \wp_strip_all_tags( \get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' );
+	}
+
+	/**
 	 * Add what the client shows for each action, dropping posts the user cannot edit.
 	 *
-	 * Deleted and trashed posts are dropped as well. The title is decoded because
-	 * get_the_title() runs wptexturize (an apostrophe arrives as `&#8217;`) and React
-	 * renders it as text.
+	 * Deleted and trashed posts are dropped as well.
 	 *
 	 * @since 2.3.0
 	 * @param array<int, array{action:string,post_id:int}> $actions Stored actions.
@@ -202,7 +252,7 @@ final class ChatPostActions {
 				'action'    => $item['action'],
 				'post_id'   => $item['post_id'],
 				'post_type' => (string) $post->post_type,
-				'title'     => html_entity_decode( \wp_strip_all_tags( \get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+				'title'     => self::title( $post ),
 				// null without edit_post for the current user; '' when the type has no edit screen.
 				'edit_url'  => (string) ( \get_edit_post_link( $item['post_id'], 'raw' ) ?? '' ),
 			];

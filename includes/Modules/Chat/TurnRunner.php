@@ -63,7 +63,8 @@ final class TurnRunner {
 	 *
 	 * A turn ends when Stop was pressed, when a response carries no tool call (its text is
 	 * the reply), when a tool staged or applied a change (the reply is its analysis, or a
-	 * fixed line), or at the step or credit limit. No tool exists only to end a turn.
+	 * fixed line), at the step or credit limit, or when the AI service fails after a change
+	 * was saved (TurnResult::INTERRUPTED). No tool exists only to end a turn.
 	 * A refused plan does not end it: the model gets one correction (see offered_tools()).
 	 * One plan waits for approval per turn: once one does, further changes are not run.
 	 *
@@ -71,8 +72,9 @@ final class TurnRunner {
 	 * @param TurnContext  $context  What prepare_turn() resolved.
 	 * @param TurnObserver $observer Receives the steps of the turn.
 	 * @return TurnResult
-	 * @throws ProviderException Any provider failure except the graceful mid-loop
-	 *                           credit-limit exit; send_message() maps it to a response.
+	 * @throws ProviderException A provider failure that neither graceful exit covers: the
+	 *                           mid-loop credit limit, or any failure after a saved
+	 *                           change. send_message() maps it to a response.
 	 */
 	public function run_turn( TurnContext $context, TurnObserver $observer ): TurnResult {
 		$provider      = $context->provider;
@@ -157,14 +159,23 @@ final class TurnRunner {
 				// The iteration cap already bounds worst-case cost per turn, so this is purely
 				// about how the loop exits, not a new spending allowance: no further (billed)
 				// call is made. On the very first iteration there's nothing to gracefully wrap
-				// up, or for any other exception, rethrow so the existing outer catch block
-				// (status mapping, Retry-After, etc.) handles it exactly as before.
+				// up.
 				if ( 'rate_limit_exceeded' === $e->get_error_code() && null !== $last_successful_response ) {
 					$limit_message  = __( "I've reached this turn's usage limit while working on your request. Here's what I was able to complete before stopping.", 'plume' );
 					$final_response = $last_successful_response->with_text( $limit_message );
 					$turn_status    = TurnResult::CREDIT_LIMIT;
 					break;
 				}
+				// Post actions exist only for changes really saved. Failing the turn would delete the
+				// question and offer Retry, which pays for those changes a second time.
+				if ( [] !== $post_actions && null !== $last_successful_response ) {
+					$observer->on_text_reset();
+					$streamed_reply = '';
+					$final_response = $last_successful_response->with_text( ChatPostActions::saved_line( $post_actions ) );
+					$turn_status    = TurnResult::INTERRUPTED;
+					break;
+				}
+				// Otherwise the outer catch handles it (status mapping, Retry-After, etc.).
 				throw $e;
 			}
 

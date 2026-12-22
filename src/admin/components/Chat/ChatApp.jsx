@@ -287,9 +287,6 @@ function Chat() {
 		loadPendingPlan( activeConvId );
 	}, [ activeConvId ] );
 
-	// Re-opens what the server still holds for review, so a reload or another
-	// device finds it again. A reply that arrives for a chat no longer open is
-	// ignored; it is read again when the person returns.
 	// Keep the date a link asked for with the new post drafted for it.
 	function datePlan( plan, date ) {
 		if ( date && 'create' === plan?.plan_type ) {
@@ -297,6 +294,9 @@ function Chat() {
 		}
 	}
 
+	// Re-opens what the server still holds for review, so a reload or another
+	// device finds it again. A reply that arrives for a chat no longer open is
+	// ignored; it is read again when the person returns.
 	async function loadPendingPlan( convId, date = '' ) {
 		try {
 			const res = await apiFetch( {

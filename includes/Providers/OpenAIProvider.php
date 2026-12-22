@@ -47,12 +47,8 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * Models offered in the selector.
 	 *
-	 * Mirrors the union of plume-proxy/src/index.ts DEFAULT_TIER_MODELS.openai
-	 * (free + pro_managed) so the selector never offers a model the Worker will
-	 * reject for proxy-routed (non-BYOK) requests. The Worker still enforces
-	 * per-tier (getModelForTier returns allowed[0] for any non-tier model), so a
-	 * model from the other tier is substituted cross-tier and the response reports
-	 * the Worker-returned model. Keep the two in sync.
+	 * The models offered with the site's own key. Managed credits run on Claude only,
+	 * so none of these is served by the Plume service.
 	 *
 	 * @since 2.2.0 Visibility widened from private to public.
 	 * @var array<string, string>
@@ -384,8 +380,7 @@ class OpenAIProvider extends AbstractProvider {
 				]
 			);
 		}
-		// Mirrors callOpenAI() in plume-proxy/src/index.ts: `max_tokens` is deprecated
-		// for OpenAI reasoning models, and gpt-6-luna/sol allow function calling on
+		// `max_tokens` is deprecated for OpenAI reasoning models, and gpt-6-luna/sol allow function calling on
 		// Chat Completions only with reasoning_effort 'none'.
 		$body = [
 			'model'                 => $model,

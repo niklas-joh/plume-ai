@@ -88,10 +88,9 @@ class ChatPage {
 		$default_slug = $stored_slug;
 		$chat_model   = '';
 		if ( ! $connection['showCard'] ) {
-			// TEMPORARY(#1020): a stored default the managed service no longer serves
-			// resolves to Claude here, as in send_message(), so the preselected
-			// provider is the one a chat really uses.
-			// On removal: use the stored slug directly; resolve_text_slug() then returns it unchanged.
+			// A stored default the managed service does not serve resolves to Claude
+			// here, as in send_message(), so the preselected provider is the one a
+			// chat really uses.
 			$default_slug = $factory->resolve_text_slug( $stored_slug, $tier );
 
 			$offered    = self::offered_models( $default_slug, $factory, $tier );

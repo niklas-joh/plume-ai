@@ -3802,9 +3802,8 @@ class ChatRestControllerTest extends TestCase {
         return $provider;
     }
 
-    // TEMPORARY(#1020): the `$model` reset when the provider was substituted.
-    // On removal: delete this test with the substitution in send_message().
-    public function test_temporary_1020_send_message_substitutes_claude_and_clears_the_model(): void {
+    // A keyless site with another provider stored is answered by Claude, without its model id.
+    public function test_send_message_switches_a_keyless_site_to_claude_and_clears_the_model(): void {
         $this->stub_catalogue( [ 'claude' ] );
         $store = $this->createMock( \Plume\DB\ConversationStore::class );
         $store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );

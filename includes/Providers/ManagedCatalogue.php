@@ -19,12 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reads the managed catalogue (enabled providers, model allow-lists, default models)
  * from the Worker's GET /v1/config and caches it in a per-tier transient.
  *
- * The Worker is the source of truth (#1020, #1006, #998): which providers are served
- * and which models each one offers is decided there, so the chat dropdown, the
- * "Plugin default" label and the settings screen follow a KV change without a plugin
- * release. FALLBACK_ENABLED exists only for sites that cannot ask: an unregistered
- * site or an unreachable Worker. It fails closed to Claude because that is the only
- * provider the Worker is guaranteed to serve.
+ * The Worker is the source of truth (#1006, #998): which models are offered is
+ * decided there, so the chat dropdown, the "Plugin default" label and the settings
+ * screen follow a KV change without a plugin release. FALLBACK_ENABLED exists only
+ * for sites that cannot ask: an unregistered site or an unreachable Worker. It fails
+ * closed to Claude because managed credits run on Claude only.
  *
  * Fallback chain when reading the Worker (backwards compatible in either deploy order):
  *
@@ -84,12 +83,9 @@ final class ManagedCatalogue {
 	/**
 	 * Providers enabled when the Worker cannot be asked.
 	 *
-	 * Mirrors DEFAULT_ENABLED_PROVIDERS in plume-proxy/src/index.ts and is pinned by
-	 * tests carrying the same literal on both sides, so keep the two in step.
-	 *
-	 * TEMPORARY(#1020): Claude-only while OpenAI and Gemini are unavailable.
-	 * On removal: return every provider (all of ProviderFactory::PROXY_CAPABLE) here
-	 * and update the parity tests on both sides together with the Worker default.
+	 * Managed credits run on Claude only. Mirrors MANAGED_PROVIDER in
+	 * plume-proxy/src/index.ts and is pinned by tests carrying the same literal on
+	 * both sides, so keep the two in step.
 	 *
 	 * @since 2.1.0
 	 * @var string[]

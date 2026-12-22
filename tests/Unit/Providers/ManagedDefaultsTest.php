@@ -17,7 +17,7 @@ use Plume\Providers\ManagedDefaults;
 /**
  * Pins the managed-proxy default model per provider and tier.
  *
- * The literals below are the same ones pinned by plume-proxy/test/default-model.test.ts
+ * The Claude literals below are the same ones pinned by plume-proxy/test/default-model.test.ts
  * (DEFAULT_MODEL_BY_TIER), so a change on either side fails a test on that side.
  *
  * @since NEXT_VERSION
@@ -189,12 +189,12 @@ class ManagedDefaultsTest extends TestCase {
 	}
 
 	/**
-	 * When the Worker serves a disabled provider with Claude, the "Plugin default"
-	 * label for that provider follows the Worker (#1020).
+	 * When /v1/config reports a model for a provider, the "Plugin default" label for
+	 * that provider follows it rather than the offline constant.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_worker_reported_substitute_model_wins_for_a_disabled_provider(): void {
+	public function test_worker_reported_model_wins_over_the_offline_constant(): void {
 		$this->stub_token( 'sometoken' );
 		Functions\when( 'get_transient' )->justReturn( self::catalogue( [ 'openai' => 'claude-haiku-4-5-20251001' ] ) );
 

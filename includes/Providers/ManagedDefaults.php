@@ -18,9 +18,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Used only to label the "Plugin default" choice in the chat UI. The Worker is the
  * source of truth: model_id() reads the live `default_models` from GET /v1/config
  * (via ManagedCatalogue, cached in a per-tier transient), so a KV `config:models`
- * override on the Worker is reflected here. For a provider the Worker does not serve,
- * `default_models` reports the model that actually answers (#1020). The FREE and PRO constants below are
- * only the offline fallback, for unregistered sites and an unreachable Worker; they
+ * override on the Worker is reflected here. `default_models` only names Claude, the one
+ * provider managed credits run on. The FREE and PRO constants below are only the
+ * offline fallback, for unregistered sites and an unreachable Worker; the Claude ones
  * are pinned by tests carrying the same literals as DEFAULT_MODEL_BY_TIER in
  * plume-proxy/src/index.ts, so keep the two in step.
  *

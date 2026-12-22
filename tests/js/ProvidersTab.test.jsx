@@ -351,10 +351,7 @@ describe( 'ProvidersTab', () => {
 		expect( help.textContent ).toContain( 'API key' );
 	} );
 
-	// TEMPORARY(#1020): the "Chats use Claude" notice is only true while the Worker
-	// substitutes Claude for keyless sites.
-	// On removal: delete this describe block with the temporary notice variant.
-	describe( 'TEMPORARY(#1020) notice when the site has no own key', () => {
+	describe( 'notice when the site has no own key', () => {
 		it( 'tells the user chats use Claude', async () => {
 			await renderTab( {
 				default_provider: 'openai',
@@ -366,13 +363,13 @@ describe( 'ProvidersTab', () => {
 			expect( notice ).not.toBeNull();
 			expect( notice.dataset.status ).toBe( 'info' );
 			expect( notice.textContent ).toBe(
-				'OpenAI is temporarily unavailable through the Plume service. Chats use Claude until you add your own OpenAI API key below.'
+				'OpenAI is not available through the Plume service. Chats use Claude until you add your own OpenAI API key below.'
 			);
 		} );
 	} );
 
 	describe( 'notice when the site has an own key for another provider', () => {
-		it( 'shows the permanent "not available" text without promising Claude', async () => {
+		it( 'shows the "not available" text without promising Claude', async () => {
 			await renderTab( {
 				default_provider: 'openai',
 				managed_providers: [ 'claude' ],

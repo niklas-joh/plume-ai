@@ -106,4 +106,4 @@ The Plume managed service above, an API key you added, or a provider connected i
 
 * **Used for:** Plan my week, if you switch it on.
 * **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps only its own settings on your site, and every post waits as a proposal until you approve it.
-* **Links:** The terms and privacy policy of the provider your site uses. For the managed service, Anthropic, OpenAI and Gemini, see the links in the Plume AI readme.
+* **Links:** The terms and privacy policy of the provider your site uses. For the managed service and for Anthropic, OpenAI and Gemini accounts, see the links in the Plume AI readme.

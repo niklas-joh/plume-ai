@@ -548,8 +548,8 @@ class SeoModule {
 	 * always native; make_image_provider() resolves the route for *generating* one.
 	 *
 	 * The make_vision_provider() result does not go through resolve_text_slug(), so a provider
-	 * the managed service no longer serves is checked here: the Worker would hand the request
-	 * to another provider whose format does not match the image part.
+	 * the managed service does not serve is checked here: the Worker would refuse the
+	 * request.
 	 *
 	 * The tier is the current user's, as in ProviderFactory::make_default(), so this
 	 * assumes generate_for_post() runs for the current user (true for REST and Chat).

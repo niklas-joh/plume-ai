@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Providers\WordPressAi\Client;
+use Plume\Providers\WordPressAi\Conversation;
 use Plume\Providers\WordPressAi\ResultMapper;
 
 /**
@@ -172,12 +173,18 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * @since NEXT_VERSION
 	 * @param CompletionRequest $request The completion request.
 	 * @return array{0: string, 1: string}|string
+	 * @throws ProviderException When an answer does not say who wrote it: another company could then receive it.
 	 */
 	private function preferred_model( CompletionRequest $request ): array|string {
 		foreach ( array_reverse( $request->messages ) as $message ) {
-			if ( is_array( $message ) && isset( $message['wp_ai_model'] ) ) {
-				return $message['wp_ai_model'];
+			if ( ! is_array( $message ) || ! isset( $message['wp_ai'] ) || 'assistant' !== ( $message['role'] ?? '' ) ) {
+				continue;
 			}
+			if ( ! isset( $message['wp_ai_model'] ) ) {
+				$refusal = Conversation::unsupported();
+				throw $refusal;
+			}
+			return $message['wp_ai_model'];
 		}
 
 		return $request->model;

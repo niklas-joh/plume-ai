@@ -401,6 +401,25 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
 	}
 
+	/** Without a named writer the SDK could hand the conversation to any connected provider. */
+	public function test_an_answer_without_a_named_writer_is_not_replayed(): void {
+		SdkDoubles::install();
+		ProviderBuilderDouble::$text_prompts = 0;
+		$shape   = [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ];
+		$request = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape ],
+				[ 'role' => 'user', 'wp_ai' => [ 'role' => 'user' ] + $shape ],
+			]
+		);
+
+		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->complete( $request ) );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
+		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
+	}
+
 	/** A server error may follow a charge on the owner's own bill, so only a rate limit is sent again. */
 	public function test_only_a_rate_limit_is_sent_again(): void {
 		foreach ( [ 500, 502, 503, 504 ] as $status ) {

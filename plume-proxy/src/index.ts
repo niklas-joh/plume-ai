@@ -1447,7 +1447,12 @@ async function prepareChat(
 				? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
 				: opened;
 		} else {
-			gate = await counter.backgroundOpen( month, runId, limits );
+			gate = await counter
+				.backgroundOpen( month, runId, limits )
+				.catch( async ( error: unknown ) => {
+					await releaseHold( env, siteToken, hold );
+					throw error;
+				} );
 		}
 		// Pool figures, never the interactive allowance, on every lane row.
 		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
@@ -2060,7 +2065,8 @@ function buildSseResponse(
 			recordOnce( 200 );
 			return { kind: o.kind, body };
 		} )
-		.catch( ( error: unknown ): Settlement => {
+		.catch( async ( error: unknown ): Promise< Settlement > => {
+			await releaseHold( env, prep.siteToken, prep.hold );
 			metric.errorCode ||= errorCodeFromThrown( error );
 			// eslint-disable-next-line no-console
 			console.error( 'stream: settle failed', {

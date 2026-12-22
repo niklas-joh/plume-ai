@@ -14,10 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Connection;
-use Plume\Providers\ProviderFactory;
-use Plume\Providers\WordPressAi\Connectors;
 use Plume\Runs\RunStore;
-use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 
 /**
@@ -36,8 +33,9 @@ class SettingsPage {
 	 * @return void
 	 */
 	public static function render(): void {
-		self::enqueue_assets();
-		self::render_open_job_warning();
+		$connection = ChatPage::connection_data();
+		self::enqueue_assets( $connection );
+		self::render_open_job_warning( $connection );
 		echo '<div id="plume-settings" class="plume-page"></div>';
 	}
 
@@ -45,9 +43,10 @@ class SettingsPage {
 	 * Enqueue the admin script and stylesheet, and localise runtime data.
 	 *
 	 * @since 1.0.0
+	 * @param array<string, mixed> $connection Pre-computed connection data, or empty to compute now.
 	 * @return void
 	 */
-	public static function enqueue_assets(): void {
+	public static function enqueue_assets( array $connection = [] ): void {
 		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
 		$asset      = file_exists( $asset_file )
 			? require $asset_file
@@ -74,7 +73,7 @@ class SettingsPage {
 				'isPaid'        => TierManager::is_paid(),
 				'siteTitle'     => get_bloginfo( 'name' ),
 				'tier'          => TierManager::get_user_tier(),
-				'connection'    => ChatPage::connection_data(),
+				'connection'    => [] === $connection ? ChatPage::connection_data() : $connection,
 			]
 		);
 
@@ -91,14 +90,15 @@ class SettingsPage {
 	 * route would leave to end without a result. Only where there is a route to change to.
 	 *
 	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $connection Pre-computed connection data from connection_data().
 	 * @return void
 	 */
-	private static function render_open_job_warning(): void {
+	private static function render_open_job_warning( array $connection ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$ready = ( new Connectors( new ProviderFactory( new ProviderSettings() ) ) )->has_ready_provider();
-		if ( ( ! $ready && Connection::CONNECTED !== Connection::get() ) || ! ( new RunStore() )->has_open_job() ) {
+		$ready = $connection['providerReady'];
+		if ( ( ! $ready && Connection::CONNECTED !== $connection['route'] ) || ! ( new RunStore() )->has_open_job() ) {
 			return;
 		}
 		?>

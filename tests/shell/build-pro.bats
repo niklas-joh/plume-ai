@@ -20,6 +20,12 @@ setup() {
   printf '=== Plume Pro ===\n' > "$WORK/plume-pro/readme.txt"
   printf '<?php\n' > "$WORK/plume-pro/vendor/autoload.php"
   printf '<?php\n' > "$WORK/plume-pro/vendor/freemius/wordpress-sdk/start.php"
+  for entry in calendar inbox; do
+    mkdir -p "$WORK/plume-pro/assets/build/$entry"
+    printf 'console.log(1);\n' > "$WORK/plume-pro/assets/build/$entry/index.js"
+    printf '.a{}\n' > "$WORK/plume-pro/assets/build/$entry/index.css"
+    printf '<?php return [];\n' > "$WORK/plume-pro/assets/build/$entry/index.asset.php"
+  done
 
   # A fake composer: the fixture already holds a vendor folder.
   printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/fakebin/composer"
@@ -141,4 +147,15 @@ zip_file() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"SDK"* ]]
   [ -z "$(ls "$WORK"/dist-pro/*.zip 2> /dev/null)" ]
+}
+
+@test "fails and leaves no zip when a Pro bundle is missing" {
+  for file in calendar/index.js calendar/index.css inbox/index.asset.php; do
+    mv "$WORK/plume-pro/assets/build/$file" "$TMP/held"
+    build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"plume-pro/assets/build/$file is missing"* ]]
+    [ -z "$(ls "$WORK"/dist-pro/*.zip 2> /dev/null)" ]
+    mv "$TMP/held" "$WORK/plume-pro/assets/build/$file"
+  done
 }

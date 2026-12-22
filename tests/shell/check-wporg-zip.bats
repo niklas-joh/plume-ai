@@ -8,7 +8,7 @@ SCRIPT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/bin/check-wporg-zi
 setup() {
   WORK="$(mktemp -d /tmp/check-wporg-zip-XXXXXX)"
   mkdir -p "$WORK/plume/includes/Proxy"
-  for entry in admin editor generator usage seo images calendar inbox commands; do
+  for entry in admin editor generator usage seo images commands; do
     mkdir -p "$WORK/plume/assets/$entry"
     printf 'console.log(1);\n' > "$WORK/plume/assets/$entry/index.js"
     printf '<?php return [];\n' > "$WORK/plume/assets/$entry/index.asset.php"

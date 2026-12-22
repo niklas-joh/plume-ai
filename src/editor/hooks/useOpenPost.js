@@ -124,8 +124,9 @@ const reloadAction = ( url ) => ( {
  * Applies a plan from the editor. The only way the sidebar applies one.
  *
  * For a plan that changes the open post: refuses while there is unsaved work,
- * locks saving for the request, unlocks on a refusal (4xx), stays locked when
- * the outcome is unknown, and reloads the editor on success.
+ * locks saving for the request, unlocks on a refusal (4xx) or when nothing was
+ * saved, stays locked when the outcome is unknown, and reloads the editor on
+ * success unless there is something left out to read first.
  *
  * @param {Object} plan   Pending plan.
  * @param {Object} [data] Edits and choices to apply with it.
@@ -175,13 +176,31 @@ async function execute( plan, data = {} ) {
 		waiting.delete( lockName );
 	}
 
-	// Says why saving is locked if the browser asks and the person stays.
-	showNotice( APPLY_LOCK, staleMessage(), [
-		reloadAction( response?.edit_url ),
-	] );
-	// A reload would drop unsaved input in classic meta boxes without asking, so
-	// with those on screen the person presses Reload when they are ready.
-	if ( ! select( 'core/edit-post' )?.hasMetaBoxes?.() ) {
+	const skipped = Object.values( response?.skipped ?? {} );
+	// SEO details where every field was refused changed nothing.
+	if (
+		response?.updated?.length === 0 &&
+		! skipped.includes( 'save_failed' )
+	) {
+		unlock( lockName );
+		return response;
+	}
+
+	// Says why saving is locked while the person is still on the page.
+	showNotice(
+		APPLY_LOCK,
+		response?.not_saved
+			? `${ response.not_saved } ${ staleMessage() }`
+			: staleMessage(),
+		[ reloadAction( response?.edit_url ) ]
+	);
+	// A reload would drop unsaved input in classic meta boxes without asking,
+	// and the lines saying what was left out. The person then presses Reload.
+	if (
+		! response?.not_saved &&
+		skipped.length === 0 &&
+		! select( 'core/edit-post' )?.hasMetaBoxes?.()
+	) {
 		leaveFor( response?.edit_url );
 	}
 	return response;

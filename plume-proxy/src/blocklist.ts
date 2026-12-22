@@ -147,7 +147,7 @@ function parseBlocklist( raw: string | null ): string[] {
 }
 
 /**
- * The hosts on the owner's blocklist, at most 60 seconds behind an edit.
+ * The hosts on the owner's blocklist, about 60 seconds behind an edit.
  *
  * Fails open on purpose and never throws: a missing key is the normal state, and
  * a KV hiccup or a malformed value must not take the free tier offline. Each

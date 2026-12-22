@@ -292,7 +292,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 }
 
 /**
- * Load model config from USAGE_KV (`config:models`), at most 60 seconds behind
+ * Load model config from USAGE_KV (`config:models`), about 60 seconds behind
  * an edit (see readSharedConfig()). Do not change the returned object: it is
  * shared between requests.
  *

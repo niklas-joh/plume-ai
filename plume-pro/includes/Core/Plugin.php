@@ -106,12 +106,38 @@ final class Plugin {
 	/**
 	 * Remove Plume Pro's own data. Runs from Freemius's `after_uninstall` action.
 	 *
-	 * Touches only `plume_pro_*` data, never Plume AI's.
+	 * Touches only `plume_pro_*` data, never Plume AI's. On a multisite network it cleans every
+	 * site, because deleting a plugin removes its files for the whole install.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Cleans every site on a multisite network.
 	 * @return void
 	 */
 	public static function uninstall(): void {
+		if ( ! is_multisite() ) {
+			self::uninstall_site();
+			return;
+		}
+		$site_ids = get_sites(
+			[
+				'fields' => 'ids',
+				'number' => 0,
+			]
+		);
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( (int) $site_id );
+			self::uninstall_site();
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * Remove Plume Pro's data from the current site.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	private static function uninstall_site(): void {
 		global $wpdb;
 
 		$job_ids = get_posts(

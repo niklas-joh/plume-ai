@@ -496,7 +496,7 @@ describe( 'a failed usage write still answers 200', () => {
 			credits_charged: number;
 		};
 		// The site total was never saved, so it is left out (#1107 follow-up):
-		// the plugin stores rising values only and would keep an unsaved charge.
+		// the plugin shows the latest report and would show a charge never saved.
 		const { credits_used: _used, credits_month: _month, ...rest } =
 			expected as Record< string, unknown >;
 		expect( body ).toEqual( rest );

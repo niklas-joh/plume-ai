@@ -477,18 +477,36 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	/**
+	 * The service's count can go down (a reset, a new site token), and the local
+	 * counter must not hold the screen at the old total.
+	 *
+	 * @dataProvider lower_site_figures
 	 * @since NEXT_VERSION
+	 * @param int $site_used Figure the Worker reported.
 	 */
-	public function test_get_usage_keeps_the_user_meta_when_it_is_higher(): void {
+	public function test_get_usage_uses_the_site_figure_when_user_meta_is_higher( int $site_used ): void {
 		$this->stub_site_used(
 			[
 				'month' => gmdate( 'Y_m' ),
-				'used'  => 5,
+				'used'  => $site_used,
 			]
 		);
-		Functions\when( 'get_user_meta' )->justReturn( '40' );
+		Functions\when( 'get_user_meta' )->justReturn( '100' );
 
-		$this->assertSame( 40, UsageTracker::get_usage( 1 )['used'] );
+		$usage = UsageTracker::get_usage( 1 );
+
+		$this->assertSame( $site_used, $usage['used'] );
+		$this->assertSame( 100 - $site_used, $usage['remaining'] );
+	}
+
+	/**
+	 * @return array<string, array{0: int}>
+	 */
+	public static function lower_site_figures(): array {
+		return [
+			'lower' => [ 82 ],
+			'zero'  => [ 0 ],
+		];
 	}
 
 	/**
@@ -660,13 +678,37 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	/**
-	 * An out-of-order response (or a stale cached breakdown) must never lower it.
-	 *
-	 * @dataProvider not_higher
+	 * @dataProvider lower_site_figures
 	 * @since NEXT_VERSION
 	 * @param int $used Reported figure.
 	 */
-	public function test_record_site_used_never_writes_a_lower_or_equal_value( int $used ): void {
+	public function test_record_site_used_lowers_the_figure_within_the_month( int $used ): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 100,
+			]
+		);
+		Functions\expect( 'update_option' )
+			->once()
+			->with(
+				UsageTracker::SITE_USED_OPTION,
+				[
+					'month' => gmdate( 'Y_m' ),
+					'used'  => $used,
+				],
+				false
+			)
+			->andReturn( true );
+
+		UsageTracker::record_site_used( $used, gmdate( 'Y-m' ) );
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_record_site_used_skips_the_write_when_the_figure_is_unchanged(): void {
 		$this->stub_site_used(
 			[
 				'month' => gmdate( 'Y_m' ),
@@ -675,18 +717,8 @@ class UsageTrackerTest extends TestCase {
 		);
 		Functions\expect( 'update_option' )->never();
 
-		UsageTracker::record_site_used( $used, gmdate( 'Y-m' ) );
+		UsageTracker::record_site_used( 40, gmdate( 'Y-m' ) );
 		$this->addToAssertionCount( 1 );
-	}
-
-	/**
-	 * @return array<string, array{0: int}>
-	 */
-	public static function not_higher(): array {
-		return [
-			'lower' => [ 39 ],
-			'equal' => [ 40 ],
-		];
 	}
 
 	/**

@@ -5,7 +5,6 @@ import { dateTimeText } from './activityText';
 
 const KIND_LABELS = {
 	new_post: () => __( 'New post', 'plume-pro' ),
-	edit: () => __( 'Change to a post', 'plume-pro' ),
 	other: () => __( 'Change', 'plume-pro' ),
 };
 

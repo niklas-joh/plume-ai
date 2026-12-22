@@ -55,7 +55,7 @@ final class PlanApplier {
 			return $this->apply_seo( $plan, $user_id );
 		}
 
-		$stale = $this->stale_error( $plan ) ?? $this->state_error( $plan );
+		$stale = $this->stale_error( $plan ) ?? $this->review_state_error( $plan );
 		if ( null !== $stale ) {
 			return $stale;
 		}
@@ -258,6 +258,8 @@ final class PlanApplier {
 	/**
 	 * Refuse an update plan when the status or a field it writes changed after the review opened.
 	 *
+	 * Distinct from stale_error(): stale_error catches a post edited since the plan was staged
+	 * (title or body changed); this catches a status or meta change during the review window.
 	 * The review shows those values as they were, so approving would overwrite what the
 	 * person never saw. A plan that was never reviewed has no fingerprint and is let through.
 	 *
@@ -265,7 +267,7 @@ final class PlanApplier {
 	 * @param array $plan Stored plan.
 	 * @return array|null ['error' => string, 'code' => string], or null when the plan may be applied.
 	 */
-	private function state_error( array $plan ): ?array {
+	private function review_state_error( array $plan ): ?array {
 		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['seen_state'] ) ) {
 			return null;
 		}

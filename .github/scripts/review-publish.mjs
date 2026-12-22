@@ -137,6 +137,27 @@ export function fillReferences( comment, numbers ) {
 	);
 }
 
+/**
+ * GitHub's issue list lags a moment behind issue creation. The step that queues auto-fix,
+ * and the Merge Gate once this job ends, read that list, so the job waits for it.
+ *
+ * @param {number[]}       numbers Issues just created.
+ * @param {() => number[]} list    Issue numbers the list shows now.
+ * @param {() => void}     pause   Waits before the next look.
+ * @param {number}         tries   Looks before giving up.
+ * @return {boolean} True when every issue is listed.
+ */
+export function waitUntilListed( numbers, list, pause, tries = 45 ) {
+	for ( let i = 0; i < tries; i++ ) {
+		const listed = new Set( list() );
+		if ( numbers.every( ( n ) => listed.has( n ) ) ) {
+			return true;
+		}
+		pause();
+	}
+	return false;
+}
+
 // ── CLI (side effects) ──────────────────────────────────────────────────────
 
 const need = ( name ) => {
@@ -186,6 +207,7 @@ function main() {
 	}
 	const review = parseReview( raw );
 
+	const created = [];
 	// A re-run must not file the same findings twice.
 	const open = paged(
 		`repos/${ repo }/issues?state=open&labels=code-review&per_page=100`
@@ -201,15 +223,20 @@ function main() {
 		if ( existing ) {
 			return existing.number;
 		}
-		return api( [ '--method', 'POST', `repos/${ repo }/issues` ], {
-			title: issue.title,
-			body: issueBody( issue, pr ),
-			labels: [
-				'code-review',
-				issue.kind,
-				...( issue.reason ? [ MANUAL_LABEL ] : [] ),
-			],
-		} ).number;
+		const { number } = api(
+			[ '--method', 'POST', `repos/${ repo }/issues` ],
+			{
+				title: issue.title,
+				body: issueBody( issue, pr ),
+				labels: [
+					'code-review',
+					issue.kind,
+					...( issue.reason ? [ MANUAL_LABEL ] : [] ),
+				],
+			}
+		);
+		created.push( number );
+		return number;
 	} );
 
 	const body = `${ REVIEW_MARKER }\n${ fillReferences( review.comment, numbers ) }`;
@@ -229,6 +256,24 @@ function main() {
 		);
 	} else {
 		api( [ '--method', 'POST', base ], { body } );
+	}
+	// Failing here holds the merge, which is safer than a blocking issue going unseen.
+	const listed = waitUntilListed(
+		created,
+		() =>
+			api( [
+				`repos/${ repo }/issues?state=open&labels=code-review&per_page=100`,
+			] ).map( ( i ) => i.number ),
+		() =>
+			Atomics.wait(
+				new Int32Array( new SharedArrayBuffer( 4 ) ),
+				0,
+				0,
+				2000
+			)
+	);
+	if ( ! listed ) {
+		throw new Error( 'the new issues are not listed yet; re-run this job' );
 	}
 	console.log(
 		`Posted the review with ${ numbers.filter( Boolean ).length } issue(s).`

@@ -6,6 +6,7 @@ import {
 	fillReferences,
 	issueBody,
 	parseReview,
+	waitUntilListed,
 } from './review-publish.mjs';
 import { issueMentionsPr, extractReason } from './autofix-status.mjs';
 
@@ -82,4 +83,33 @@ test( 'spots a secret, plain or encoded', () => {
 		carriesSecret( Buffer.from( secret ).toString( 'base64' ), [ secret ] )
 	);
 	assert.equal( carriesSecret( 'clean', [ secret, '', undefined ] ), false );
+} );
+
+test( 'waits until the list shows the new issues', () => {
+	const seen = [ [], [ 1 ], [ 2, 1 ] ];
+	let pauses = 0;
+	assert.ok(
+		waitUntilListed(
+			[ 1, 2 ],
+			() => seen.shift(),
+			() => pauses++
+		)
+	);
+	assert.equal( pauses, 2 );
+	assert.equal(
+		waitUntilListed(
+			[ 3 ],
+			() => [],
+			() => {},
+			3
+		),
+		false
+	);
+	assert.ok(
+		waitUntilListed(
+			[],
+			() => [],
+			() => assert.fail( 'nothing to wait for' )
+		)
+	);
 } );

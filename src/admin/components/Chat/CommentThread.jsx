@@ -77,6 +77,8 @@ export default function CommentThread( {
 			handleSave();
 		}
 		if ( e.key === 'Escape' ) {
+			// A modal around the review must not take this as its own.
+			e.preventDefault();
 			handleCancelInput();
 		}
 	}

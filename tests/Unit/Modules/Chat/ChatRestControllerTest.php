@@ -7,6 +7,8 @@ namespace Plume\Tests\Unit\Modules\Chat;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Chat\ChatRestController;
+use Plume\Modules\Chat\ToolExchange;
+use Plume\Modules\Chat\TurnRunner;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
 use Plume\Providers\CompletionRequest;
@@ -1754,6 +1756,158 @@ class ChatRestControllerTest extends TestCase {
         $this->assertStringNotContainsString( 'Private Post', $captured_system ?? '' );
     }
 
+    // ── system prompt and site brief ─────────────────────────────────────────
+
+    private const EDITOR_BLOCK_INSTRUCTION = 'You are a text editor inside the WordPress block editor. You only change the text the user gives you. You have no tools and no access to posts, images or settings: never ask which post it is, never mention post IDs, tools or images, and never act as a chat assistant.';
+
+    /**
+     * Send one message through a controller whose site_brief() is overridden.
+     *
+     * The injector double writes the arguments it was given into its return value, so
+     * the whole system string can be compared character for character.
+     *
+     * @since NEXT_VERSION
+     * @param array<string, mixed> $params         Body params added to the request.
+     * @param bool                 $supports_tools What the provider double reports.
+     * @param array<int, mixed>    $log            Receives the injector and site brief calls, in order.
+     * @return string System string sent to the provider.
+     */
+    private function system_sent( array $params, bool $supports_tools, array &$log ): string {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->justReturn( 'claude' );
+        Functions\when( '__' )->alias( fn( $s ) => $s );
+        Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );
+        Functions\when( 'esc_attr' )->alias( fn( $v ) => $v );
+        Functions\when( 'current_user_can' )->justReturn( true );
+
+        $post             = new \WP_Post();
+        $post->ID         = 5;
+        $post->post_title = 'My Test Post';
+        Functions\when( 'get_post' )->justReturn( $post );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [] );
+
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
+
+        $system        = null;
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( $supports_tools );
+        $provider_mock->method( 'complete' )->willReturnCallback(
+            function ( $req ) use ( &$system ) {
+                $system = $req->system;
+                return new CompletionResponse( 'done', 'claude', 1, 1 );
+            }
+        );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->method( 'build_system_prompt' )->willReturnCallback(
+            function ( string $instruction, int $user_id, int $post_id, string $surface ) use ( &$log ): string {
+                $log[] = 'build_system_prompt';
+                return sprintf( 'VOICE(%d,%d,%s)', $user_id, $post_id, $surface )
+                    . ( '' !== $instruction ? "\n\n" . $instruction : '' );
+            }
+        );
+
+        $controller = new class(
+            $this->tool_registry,
+            $this->tool_executor,
+            $store_mock,
+            $factory_mock,
+            $voice_mock,
+            $log
+        ) extends ChatRestController {
+            /** @var array<int, mixed> */
+            private array $log;
+
+            public function __construct(
+                ToolRegistry $tr,
+                ToolExecutor $te,
+                private \Plume\DB\ConversationStore $store_override,
+                private \Plume\Providers\ProviderFactory $factory_override,
+                private \Plume\Voice\VoiceInjector $voice_override,
+                array &$log
+            ) {
+                parent::__construct( $tr, $te );
+                $this->log = &$log;
+            }
+            protected function make_store(): \Plume\DB\ConversationStore {
+                return $this->store_override;
+            }
+            protected function make_provider_factory(): \Plume\Providers\ProviderFactory {
+                return $this->factory_override;
+            }
+            protected function make_voice_injector(): \Plume\Voice\VoiceInjector {
+                return $this->voice_override;
+            }
+            protected function site_brief( bool $tools_offered ): string {
+                $this->log[] = [ 'site_brief', $tools_offered ];
+                return 'SITE BRIEF';
+            }
+        };
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '10' ] );
+        $request->set_body_params( [ 'content' => 'Hello', 'provider' => 'claude', 'model' => '' ] + $params );
+
+        $this->assertSame( 200, $controller->send_message( $request )->get_status() );
+        $this->assertNotNull( $system );
+
+        return $system;
+    }
+
+    /**
+     * @since NEXT_VERSION
+     */
+    public function test_send_message_asks_an_overridden_site_brief_once_after_the_voice_prompt(): void {
+        $log    = [];
+        $system = $this->system_sent( [], true, $log );
+
+        $this->assertSame( [ 'build_system_prompt', [ 'site_brief', true ] ], $log );
+        $this->assertStringContainsString( 'SITE BRIEF', $system );
+    }
+
+    /**
+     * @since NEXT_VERSION
+     */
+    public function test_send_message_does_not_ask_for_the_site_brief_on_editor_block(): void {
+        $log    = [];
+        $system = $this->system_sent( [ 'surface' => 'editor_block' ], true, $log );
+
+        $this->assertSame( [ 'build_system_prompt' ], $log );
+        $this->assertStringNotContainsString( 'SITE BRIEF', $system );
+    }
+
+    /**
+     * @since NEXT_VERSION
+     */
+    public function test_send_message_sends_the_whole_chat_system_prompt_with_brief_and_context_post(): void {
+        $log    = [];
+        $system = $this->system_sent( [ 'context_post_id' => '5' ], false, $log );
+
+        $this->assertSame(
+            "VOICE(1,5,)\n\nSITE BRIEF\n\nCurrent context: You are working on a WordPress post titled 'My Test Post' (ID: 5). You MUST call get_post_content with post_id=5 to retrieve the full content before answering any question about this post's body, text, or details beyond its title.",
+            $system
+        );
+    }
+
+    /**
+     * @since NEXT_VERSION
+     */
+    public function test_send_message_sends_the_whole_editor_block_system_prompt(): void {
+        $log    = [];
+        $system = $this->system_sent( [ 'surface' => 'editor_block', 'context_post_id' => '5' ], false, $log );
+
+        $this->assertSame( "VOICE(1,0,editor_block)\n\n" . self::EDITOR_BLOCK_INSTRUCTION, $system );
+    }
+
     public function test_all_iterations_of_one_turn_share_a_turn_id(): void {
         $h = TelemetryHarness::install( [ 'plume_default_provider' => 'claude' ] );
         $h->consent_yes();
@@ -1876,7 +2030,7 @@ class ChatRestControllerTest extends TestCase {
     // ── append_tool_exchange: Gemini multi-tool ───────────────────────────────
 
     /**
-     * Call the private append_tool_exchange method via reflection.
+     * Call ToolExchange::append_tool_exchange().
      */
     private function call_append_tool_exchange(
         array $messages,
@@ -1884,10 +2038,7 @@ class ChatRestControllerTest extends TestCase {
         CompletionResponse $response,
         array $tool_results
     ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'append_tool_exchange' );
-        $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $messages, $provider_slug, $response, $tool_results );
+        return ToolExchange::append_tool_exchange( $messages, $provider_slug, $response, $tool_results );
     }
 
     public function test_gemini_append_tool_exchange_handles_single_tool_call(): void {
@@ -2224,16 +2375,44 @@ class ChatRestControllerTest extends TestCase {
         $this->assertSame( 'get_site_info', $model_parts[1]['functionCall']['name'] );
     }
 
+    /**
+     * A provider with no wire format of its own gets the result as plain text.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_append_tool_exchange_without_a_wire_format_adds_one_plain_user_message(): void {
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+
+        $response = new CompletionResponse(
+            content: '',
+            model: 'llama3.2',
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            raw: [],
+            tool_call: [ 'id' => 'o1', 'name' => 'get_site_info', 'arguments' => [] ],
+        );
+        $history  = [ [ 'role' => 'user', 'content' => 'What is this site?' ] ];
+
+        $messages = $this->call_append_tool_exchange( $history, 'ollama', $response, [
+            'o1' => [ 'name' => 'Plume AI' ],
+        ] );
+
+        $this->assertSame(
+            [
+                $history[0],
+                [ 'role' => 'user', 'content' => 'Tool result: {"name":"Plume AI"}' ],
+            ],
+            $messages
+        );
+    }
+
     // ── extract_tool_calls ─────────────────────────────────────────────────────
 
     /**
-     * Call the private extract_tool_calls method via reflection.
+     * Call ToolExchange::extract_tool_calls().
      */
     private function call_extract_tool_calls( CompletionResponse $response, string $provider_slug ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'extract_tool_calls' );
-        $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $response, $provider_slug );
+        return ToolExchange::extract_tool_calls( $response, $provider_slug );
     }
 
     public function test_extract_tool_calls_returns_all_gemini_function_calls(): void {
@@ -3444,10 +3623,10 @@ class ChatRestControllerTest extends TestCase {
      * Call the private strip_single_use_tools method via reflection.
      */
     private function call_strip_single_use_tools( array $tools, array $tools_called ): array {
-        $method = new \ReflectionMethod( ChatRestController::class, 'strip_single_use_tools' );
+        $method = new \ReflectionMethod( TurnRunner::class, 'strip_single_use_tools' );
         $method->setAccessible( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-        return $method->invoke( $controller, $tools, $tools_called );
+        $runner = new TurnRunner( $this->tool_registry, $this->tool_executor );
+        return $method->invoke( $runner, $tools, $tools_called );
     }
 
     public function test_strip_single_use_tools_removes_a_called_single_use_tool(): void {

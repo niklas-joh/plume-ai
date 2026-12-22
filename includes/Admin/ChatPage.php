@@ -252,14 +252,15 @@ class ChatPage {
 	/**
 	 * Map each writable post type to whether the current user may publish it.
 	 *
-	 * The plan review card uses this to offer only the statuses the user can act on:
+	 * The plan review uses this to offer only the statuses the user can act on:
 	 * a Contributor holds edit_posts but not publish_posts, so offering them
 	 * "Published" would only produce a 403 when they confirmed the plan.
 	 *
 	 * @since 1.13.2
+	 * @since NEXT_VERSION Public, so the block editor sidebar gets the same list.
 	 * @return array<string, bool> Post type slug => whether publishing is permitted.
 	 */
-	private static function publish_caps(): array {
+	public static function publish_caps(): array {
 		$caps = [];
 
 		foreach ( ( new ToolRegistry() )->allowed_post_types() as $post_type ) {

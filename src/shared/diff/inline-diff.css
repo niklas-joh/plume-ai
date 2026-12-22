@@ -16,9 +16,16 @@
 	margin: 0;
 }
 
-.plume-inline-diff__row--removed {
+/* On the content only: a line through the row would strike its notes too. */
+.plume-inline-diff__row--removed > div {
 	color: var(--color-error-text, #b91c1c);
 	text-decoration: line-through;
+}
+
+.plume-inline-diff__row--removed img {
+	opacity: 0.45;
+	outline: 2px dashed var(--color-error-text, #b91c1c);
+	outline-offset: -2px;
 }
 
 .plume-inline-diff__row--added {
@@ -39,4 +46,25 @@
 	text-decoration: none;
 	border-radius: var(--radius-sm, 4px);
 	padding: 0 var(--space-0-5, 2px);
+}
+
+/* A full-size image must fit the popover. */
+.plume-inline-diff img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* Plain lines naming what a row's words do not show: links, images, formatting. */
+.plume-inline-diff .plume-diff-notes,
+.plume-inline-diff .plume-diff-notes li {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.plume-inline-diff .plume-diff-notes {
+	color: var(--color-text-secondary, #50575e);
+	font-size: var(--text-sm, 12px);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 }

@@ -7,8 +7,8 @@ module.exports = {
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	// `label` names an icon button, as it does in the real component.
 	// Forwards its ref, as the real component does.
-	Button: React.forwardRef( ( { children, onClick, disabled, type, variant, isBusy, style, className, label, ...rest }, ref ) =>
-		React.createElement(
+	Button: React.forwardRef( function Button( { children, onClick, disabled, type, style, className, label, ...rest }, ref ) {
+		return React.createElement(
 			'button',
 			{
 				ref,
@@ -21,13 +21,25 @@ module.exports = {
 				...Object.fromEntries( Object.entries( rest ).filter( ( [ key ] ) => key.startsWith( 'aria-' ) ) ),
 			},
 			children
-		)
-	),
-	Modal: ( { title, children, onRequestClose, className } ) =>
+		);
+	} ),
+	// Closes on Escape and its button only, and leaves an Escape that was already handled, as the real modal does.
+	Modal: ( { title, children, className, onRequestClose } ) =>
 		React.createElement(
 			'div',
-			{ role: 'dialog', 'aria-label': title, className },
-			React.createElement( 'button', { 'aria-label': 'Close', onClick: onRequestClose } ),
+			{
+				role: 'dialog',
+				'aria-label': title,
+				className,
+				onKeyDown: ( event ) => {
+					if ( 'Escape' === event.key && ! event.defaultPrevented ) {
+						event.preventDefault();
+						onRequestClose();
+					}
+				},
+			},
+			React.createElement( 'h1', null, title ),
+			React.createElement( 'button', { type: 'button', 'aria-label': 'Close', onClick: onRequestClose } ),
 			children
 		),
 	NavigableMenu: ( { children, className, 'aria-label': label } ) =>

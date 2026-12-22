@@ -45,6 +45,23 @@ them before the end-to-end tests, and `release.yml` builds them when it packages
   `node --test .github/scripts/*.test.mjs`) do work in cloud sessions. Run the ones that match
   what you changed.
 
+### Live tests cost money
+
+Every live run spends API credit, so treat it as scarce.
+
+| Set | When it runs | What it holds |
+|---|---|---|
+| `core` | On a ready PR that changes providers, the proxy client, chat or tools, or has the `run-live-tests` label | The cheap checks |
+| `full` | Once before every release (`release.yml`) | `core` plus every model, the edit length cases and both thinking settings |
+| `measure` | Manual dispatch only | `full` plus the chat usage and site brief measurements |
+
+- Never dispatch a `full` or `measure` run, or the real task set (`tests/RealTasks`), unless the
+  person you are working for has agreed to that run in the thread.
+- Never re-run a red live job before reading its log. If the log says the credit balance is too
+  low, stop: label the PR `agent:blocked` and say so.
+- A new live test uses `CHEAP_MODEL` and stays in `core` only if it takes a few short calls. A
+  measurement calls `skip_unless_measuring()`. Do not add repeats or models to `core`.
+
 ---
 
 ## Where the shared instructions live
@@ -276,7 +293,7 @@ Pro), JS and CSS lint, the PR title, PHPStan, PHP Compat, the PHP integration te
 dependency audit, the zip guard, the proxy tests and `WP Plugin Check`, so its report can be read
 before the PR is marked ready. These skip while the PR is a draft and run
 once it is marked ready, then on every later push: `Lighthouse`, `E2E` and the
-screenshots. `Real Integration` also waits for ready. After that it runs on a push only while the PR has no passing run yet, and not after two red runs in a row. The Claude review and the auto-fix that follows it still start
+screenshots. `Real Integration` also waits for ready. After that it runs on a push only while the newest finished run on the PR is not a pass. The Claude review and the auto-fix that follows it still start
 when the PR opens, draft or not, so the bot's fixes land before anyone reviews. The Plugin Check
 comment appears on the draft, and the screenshot comment only after the PR is ready. `Real Integration` spends real
 credits, so do not turn a PR back into a draft and mark it ready again unless you must: each

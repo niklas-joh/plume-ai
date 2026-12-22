@@ -61,11 +61,21 @@ class EditorModuleTest extends TestCase {
                 'rest_url'                   => 'http://example.test/wp-json/plume/v1',
                 'esc_url_raw'                => null,
                 'get_bloginfo'               => 'Test site',
-                'current_user_can'           => true,
+                'wp_get_abilities'           => [],
                 'get_current_user_id'        => 1,
                 'get_user_meta'              => '10',
                 'get_transient'              => false,
                 'set_transient'              => true,
+            ]
+        );
+        // A user who may publish posts but not pages.
+        Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'publish_pages' !== $cap );
+        Functions\when( 'get_post_type_object' )->alias(
+            static fn( string $type ): object => (object) [
+                'cap' => (object) [
+                    'create_posts'  => "edit_{$type}s",
+                    'publish_posts' => "publish_{$type}s",
+                ],
             ]
         );
         Functions\when( 'wp_enqueue_script' )->alias(
@@ -108,6 +118,23 @@ class EditorModuleTest extends TestCase {
         $data = $this->localised_data();
 
         self::assertFalse( $data['inlineRewrite'] );
+    }
+
+    /**
+     * The review in the sidebar offers "Published" only to someone who may publish.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_localises_which_post_types_the_user_may_publish(): void {
+        $data = $this->localised_data();
+
+        self::assertSame(
+            [
+                'post' => true,
+                'page' => false,
+            ],
+            $data['publishCaps']
+        );
     }
 
     /**

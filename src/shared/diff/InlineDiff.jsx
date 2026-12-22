@@ -1,6 +1,7 @@
 import { useMemo } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { computeDiff } from './computeDiff';
+import DiffNotes from './DiffNotes';
 import { toDiffRows, ROW_KINDS } from './diffRows';
 import { htmlToText } from './htmlToText';
 import './inline-diff.css';
@@ -12,7 +13,8 @@ import './inline-diff.css';
  * a block-toolbar popover. Word-level edits are shown inline with
  * `<del>`/`<ins>` markers; most screen readers do not announce those, so each
  * changed row also carries a hidden plain "Before … After …" text and the
- * visual diff is hidden from assistive technology.
+ * visual diff is hidden from assistive technology. A change to links, images or
+ * formatting is named in plain lines under its row.
  *
  * @param {Object} props
  * @param {string} props.before Current content (block markup or HTML).
@@ -56,6 +58,7 @@ export default function InlineDiff( { before, after } ) {
 								aria-hidden="true"
 								dangerouslySetInnerHTML={ { __html: row.html } }
 							/>
+							<DiffNotes details={ row.details } />
 						</div>
 					);
 				}
@@ -63,12 +66,16 @@ export default function InlineDiff( { before, after } ) {
 				const srLabel = {
 					[ ROW_KINDS.REMOVED ]: __( 'Removed:', 'plume' ),
 					[ ROW_KINDS.ADDED ]: __( 'Added:', 'plume' ),
+					[ ROW_KINDS.MARKUP ]: __( 'Changed:', 'plume' ),
 				}[ row.kind ];
+				// --markup is not a CSS modifier class; map it to --changed, which shares its visual treatment.
+				const modifier =
+					row.kind === ROW_KINDS.MARKUP ? 'changed' : row.kind;
 
 				return (
 					<div
 						key={ row.id }
-						className={ `plume-inline-diff__row plume-inline-diff__row--${ row.kind }` }
+						className={ `plume-inline-diff__row plume-inline-diff__row--${ modifier }` }
 					>
 						{ srLabel && (
 							<span className="screen-reader-text">
@@ -77,6 +84,7 @@ export default function InlineDiff( { before, after } ) {
 						) }
 						{ /* Sanitised with DOMPurify in computeDiff(). */ }
 						<div dangerouslySetInnerHTML={ { __html: row.html } } />
+						<DiffNotes details={ row.details } />
 					</div>
 				);
 			} ) }

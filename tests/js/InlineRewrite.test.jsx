@@ -353,7 +353,7 @@ describe( 'InlineRewrite', () => {
 		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
 
-	it( 'keeps links and bold on Accept and says the preview cannot show them', async () => {
+	it( 'keeps links and bold on Accept and says so under the preview', async () => {
 		mockApi( () =>
 			Promise.resolve( { content: rw( 'The <strong>quick</strong> <a href="https://e.test">fox</a> jumps.' ) } )
 		);
@@ -361,7 +361,7 @@ describe( 'InlineRewrite', () => {
 		await click( 'Ask Plume' );
 		await click( 'Rewrite' );
 		expect( container.textContent ).toContain(
-			'Formatting such as links or bold is not shown in this preview.'
+			'Links and bold are kept when you accept, even where the preview does not draw them.'
 		);
 		expect( container.querySelector( '.plume-inline-diff strong' ) ).toBeNull();
 		await click( 'Accept' );

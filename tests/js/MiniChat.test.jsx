@@ -13,13 +13,15 @@ jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
 
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
+// The block editor's store, a webpack external.
+jest.mock( '@wordpress/data', () => require( './helpers/editorData' ), {
+	virtual: true,
+} );
 
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
-} ) );
+jest.mock(
+	'lucide-react',
+	() => new Proxy( {}, { get: () => () => <span /> } )
+);
 
 /**
  * Types a message into the sidebar chat and sends it.
@@ -66,7 +68,10 @@ function mockApi( {
 	const answer = ( value ) =>
 		typeof value === 'function' ? value() : Promise.resolve( value );
 	apiFetch.mockImplementation( ( { path, method } ) => {
-		if ( ! method && path.startsWith( '/plume/v1/conversations?post_id=' ) ) {
+		if (
+			! method &&
+			path.startsWith( '/plume/v1/conversations?post_id=' )
+		) {
 			return answer( list );
 		}
 		if ( ! method && path.endsWith( '/messages' ) ) {
@@ -240,10 +245,11 @@ describe( 'MiniChat', () => {
 
 		expect( container.querySelector( '.plume-low-credits' ) ).toBeNull();
 		expect(
-			container.querySelector( '.plume-out-of-credits-banner' ).textContent
+			container.querySelector( '.plume-out-of-credits-banner' )
+				.textContent
 		).toContain( 'Credits reset on 1 December.' );
 	} );
-	describe( 'resuming the post\'s chat', () => {
+	describe( "resuming the post's chat", () => {
 		const posts = ( method ) =>
 			apiFetch.mock.calls.filter(
 				( [ args ] ) =>
@@ -252,7 +258,7 @@ describe( 'MiniChat', () => {
 					method
 			);
 
-		it( 'asks for this post\'s conversations on mount', async () => {
+		it( "asks for this post's conversations on mount", async () => {
 			mockApi();
 			await act( async () => {
 				root.render( <MiniChat postId={ 12 } /> );
@@ -276,8 +282,9 @@ describe( 'MiniChat', () => {
 				)
 			).toBe( true );
 			expect(
-				container.querySelector( '.plume-editor-mini-chat__bubble--user' )
-					.textContent
+				container.querySelector(
+					'.plume-editor-mini-chat__bubble--user'
+				).textContent
 			).toBe( 'Tighten the intro' );
 			expect(
 				container.querySelector( '.plume-editor-mini-chat__bubble--ai' )
@@ -349,7 +356,9 @@ describe( 'MiniChat', () => {
 			} );
 
 			const status = container.querySelector( '[role="status"]' );
-			expect( status.textContent ).toContain( 'Loading your earlier chat' );
+			expect( status.textContent ).toContain(
+				'Loading your earlier chat'
+			);
 			expect( container.textContent ).not.toContain(
 				'Ask anything about this post'
 			);

@@ -46,6 +46,11 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 	 * @return array<string, array{0: string}>
 	 */
 	public static function models(): array {
+		// One cheap model is enough to catch a schema the API refuses. The rest run before a release.
+		if ( 'core' === self::live_set() ) {
+			return [ 'haiku 5.5' => [ 'claude-haiku-5-5' ] ];
+		}
+
 		return [
 			'haiku 4.5'  => [ 'claude-haiku-4-5-20251001' ],
 			'sonnet 4.6' => [ 'claude-sonnet-4-6' ],

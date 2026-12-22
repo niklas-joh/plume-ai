@@ -15,9 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Pure decision table for the terminal state guard.
  *
- * It takes plain values, so the controller's loop state never has to be mocked to test it,
- * and the plain PHP verifier runs the same derivation as the controller. It never calls a
- * model and never touches WordPress; the controller carries out the action it returns.
+ * It takes plain values, so the turn's loop state never has to be mocked to test it,
+ * and the plain PHP verifier runs the same derivation as TerminalStateGuard. It never calls a
+ * model and never touches WordPress; TerminalStateGuard carries out the action it returns.
  *
  * @since 2.5.0
  */
@@ -54,7 +54,7 @@ final class TerminalGuard {
 	 * @param bool     $has_pending_plan   Whether the loop produced a plan awaiting approval.
 	 * @param bool     $applied_plan       Whether the loop applied a plan.
 	 * @param bool     $live_pending_plan  Whether the conversation already has a live plan on its card.
-	 *                                     False also means "not looked up": the controller reads this
+	 *                                     False also means "not looked up": TerminalStateGuard reads this
 	 *                                     only for a completed turn that staged nothing, which is the
 	 *                                     only branch of decide() that consults it.
 	 * @param string   $post_type_hint     'post' or 'page'.

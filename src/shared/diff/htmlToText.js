@@ -1,13 +1,13 @@
 /**
  * Extracts the plain-text content of an HTML string.
  *
- * Shared by the diff machinery: `DiffView` uses it to build clean aria-label
- * text, `InlineDiff` uses it for its screen-reader before/after text, and
- * `computeDiff`'s `normalizeForComparison` uses it for LCS equality keys.
- * They all need the same `div.innerHTML -> textContent` parse.
+ * Shared by the diff views and Ask Plume: `DiffView` uses it to build clean
+ * aria-label text, `InlineDiff` uses it for its screen-reader before/after text,
+ * and `InlineRewrite` uses it to compare and check block text. They all need the
+ * same `div.innerHTML -> textContent` parse.
  *
  * The non-DOM fallback returns an empty string rather than stripping tags with
- * a regex: both callers only ever run in the browser, and `/<[^>]*>/g` is
+ * a regex: the callers only ever run in the browser, and `/<[^>]*>/g` is
  * flagged by static analysis as incomplete HTML sanitisation
  * (CodeQL rule: js/incomplete-html-tag-sanitization).
  *

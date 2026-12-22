@@ -2,9 +2,10 @@
 /**
  * Real-API chat E2E journey — zero mocking.
  *
- * Requires CLAUDE_API_KEY. global-setup.js stores the key encrypted in the
- * WordPress DB and sets site tier to pro_byok when the variable is present.
- * Skipped automatically when CLAUDE_API_KEY is absent.
+ * Requires CLAUDE_API_KEY and PLUME_LIVE_E2E=true, because it spends API credit.
+ * global-setup.js stores the key encrypted in the WordPress DB and sets site tier
+ * to pro_byok when the key is present. CI sets PLUME_LIVE_E2E only for changes to
+ * providers, the proxy client, chat or tools, or with the `run-live-tests` label.
  *
  * Cost: ~$0.001/run (claude-haiku-4-5-20251001, two short turns).
  */
@@ -12,8 +13,8 @@ const { test, expect } = require( '@playwright/test' );
 const { wpLogin } = require( '../helpers/login' );
 
 test.skip(
-	() => ! process.env.CLAUDE_API_KEY,
-	'CLAUDE_API_KEY not set — skipping real-API E2E tests.'
+	() => ! process.env.CLAUDE_API_KEY || 'true' !== process.env.PLUME_LIVE_E2E,
+	'Real-API E2E needs CLAUDE_API_KEY and PLUME_LIVE_E2E=true.'
 );
 
 // Real LLM calls can take up to 30 s; increase timeout for this suite.

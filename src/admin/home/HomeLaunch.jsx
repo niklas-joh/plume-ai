@@ -1,27 +1,31 @@
 import { useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { Button, MenuItem, NavigableMenu } from '@wordpress/components';
 import { ChevronRight } from 'lucide-react';
+import { isSafeHref } from '../../shared/safeHref';
 import { relativeDate } from './relativeDate';
 
 /** Chats listed under "Recent". */
 const RECENT = 3;
 
+/** Most links an add-on may add to the row. */
+const MAX_EXTRA = 4;
+
 /**
  * One row of links to the other Plume screens the person can open.
  *
  * @param {Object} props
- * @param {Object} [props.links] `plumeData.links`; '' means not available.
+ * @param {Object} [props.links] `plumeData.links`; '' means not available. `extra` is a
+ *                               list of `{ label, url }` an add-on supplies.
  * @return {ReactElement|null} The row, or null when there is nothing to link.
  *
  * @example
  * <AlsoInPlume links={ window.plumeData.links } />
  */
 export function AlsoInPlume( { links = {} } ) {
-	const items = [
-		[ links.calendar, __( 'Calendar', 'plume' ) ],
-		[ links.activity, __( 'Activity', 'plume' ) ],
-	].filter( ( [ url ] ) => url );
+	const items = ( links.extra ?? [] )
+		.filter( ( { label, url } ) => label && isSafeHref( url ) )
+		.slice( 0, MAX_EXTRA );
 
 	if ( ! items.length ) {
 		return null;
@@ -35,8 +39,12 @@ export function AlsoInPlume( { links = {} } ) {
 			<span className="plume-home-muted">
 				{ __( 'Also in Plume:', 'plume' ) }
 			</span>
-			{ items.map( ( [ url, label ] ) => (
-				<a key={ url } href={ url } className="plume-home-link">
+			{ items.map( ( { label, url } ) => (
+				<a
+					key={ `${ url } ${ label }` }
+					href={ url }
+					className="plume-home-link"
+				>
 					{ label }
 				</a>
 			) ) }
@@ -163,21 +171,12 @@ export default function HomeLaunch( {
 					) }
 				</div>
 
-				{ links.waiting > 0 && links.activity && (
+				{ links.notice?.text && isSafeHref( links.notice.url ) && (
 					<a
 						className="plume-home-link plume-home-waiting"
-						href={ links.activity }
+						href={ links.notice.url }
 					>
-						{ sprintf(
-							/* translators: %d: number of changes waiting. */
-							_n(
-								'%d change waits for your review',
-								'%d changes wait for your review',
-								links.waiting,
-								'plume'
-							),
-							links.waiting
-						) }
+						{ links.notice.text }
 					</a>
 				) }
 

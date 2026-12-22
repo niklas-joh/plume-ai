@@ -16,9 +16,8 @@ use PHPUnit\Framework\TestCase;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderInterface;
-use Plume\Runs\BackgroundDrafting;
-use Plume\Runs\BackgroundRoute;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundRoute;
+use Plume\Extension\BackgroundText;
 
 class PostDraftingUnchangedPromptsTest extends TestCase {
 
@@ -36,7 +35,7 @@ class PostDraftingUnchangedPromptsTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		BackgroundScope::leave();
+		( new \ReflectionProperty( BackgroundText::class, 'route' ) )->setValue( null, null );
 		Monkey\tearDown();
 		Mockery::close();
 		parent::tearDown();
@@ -54,9 +53,19 @@ class PostDraftingUnchangedPromptsTest extends TestCase {
 		);
 		$route = Mockery::mock( BackgroundRoute::class );
 		$route->shouldReceive( 'resolve' )->andReturn( [ 'provider' => $provider, 'managed' => false, 'skip' => '' ] );
-		BackgroundScope::enter( 7 );
+		( new \ReflectionProperty( BackgroundText::class, 'route' ) )->setValue( null, $route );
+		Functions\when( 'user_can' )->justReturn( true );
 
-		( new BackgroundDrafting( $route ) )->draft( 1, 7, 'Winter', 'soil, frost', 100 );
+		BackgroundText::write(
+			[
+				'kind'  => 'draft',
+				'title' => 'Winter',
+				'angle' => 'soil, frost',
+			],
+			1,
+			7,
+			100
+		);
 
 		$this->assertSame(
 			<<<'JSON'

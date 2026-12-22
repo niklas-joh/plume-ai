@@ -9,8 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Admin;
 
-use Plume\Extension\Api;
 use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
@@ -145,7 +146,7 @@ final class PlanMyWeekPage {
 			self::back( 'refused' );
 		}
 
-		self::back( ! $sync && Api::supports( 'background.batch' ) ? 'started_overnight' : 'started' );
+		self::back( $sync ? 'started' : 'started_overnight' );
 	}
 
 	/**
@@ -162,11 +163,11 @@ final class PlanMyWeekPage {
 		$enabled  = PlanMyWeekSettings::enabled();
 		$per_week = PlanMyWeekSettings::per_week();
 		$paused   = PlanMyWeekSettings::paused();
-		$batch    = Api::supports( 'background.batch' );
 		$planning = PlanMyWeek::is_planning();
 		$day      = PlanMyWeekSettings::day();
 		$hour     = PlanMyWeekSettings::hour();
-		$next     = $enabled ? wp_next_scheduled( PlanMyWeekSchedule::HOOK ) : false;
+		// An int only for an action waiting for its time.
+		$next = $enabled && RunPresenter::queue_available() ? as_next_scheduled_action( PlanMyWeekSchedule::HOOK, null, RunEngine::GROUP ) : false;
 		?>
 		<div class="wrap">
 			<h1><?php echo esc_html__( 'Plan my week', 'plume-pro' ); ?></h1>
@@ -205,7 +206,7 @@ final class PlanMyWeekPage {
 								<?php endforeach; ?>
 							</select>
 							<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the site's time zone, for example Europe/Luxembourg. */ __( 'On your site\'s clock (%s). Plume plans the seven days that start two days after it runs.', 'plume-pro' ), wp_timezone_string() ) ); ?></p>
-							<?php if ( false !== $next ) : ?>
+							<?php if ( is_int( $next ) ) : ?>
 								<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the date and time of the next planned run. */ __( 'Next plan: %s, or soon after.', 'plume-pro' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $next ) ) ); ?></p>
 							<?php endif; ?>
 						</td>
@@ -231,14 +232,9 @@ final class PlanMyWeekPage {
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_NOW ); ?>" />
 				<?php wp_nonce_field( self::ACTION_NOW ); ?>
 				<?php $off = ! $enabled || $planning ? ' disabled="disabled"' : ''; ?>
-				<?php if ( $batch ) : ?>
-					<button type="submit" name="when" value="overnight" class="button button-primary"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan overnight (recommended)', 'plume-pro' ); ?></button>
-					<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
-					<p class="description"><?php echo esc_html__( 'Overnight starts straight away and runs in the background. It uses less of your included allowance and usually finishes within a few hours. Plan now waits for the answers, takes a few minutes and uses more of your allowance. Sites that use their own AI key always plan straight away.', 'plume-pro' ); ?></p>
-				<?php else : ?>
-					<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
-					<p class="description"><?php echo esc_html__( 'It takes a few minutes, and the posts appear in your review inbox.', 'plume-pro' ); ?></p>
-				<?php endif; ?>
+				<button type="submit" name="when" value="overnight" class="button button-primary"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan overnight (recommended)', 'plume-pro' ); ?></button>
+				<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
+				<p class="description"><?php echo esc_html__( 'Overnight starts straight away and runs in the background. It uses less of your included allowance and usually finishes within a few hours. Plan now waits for the answers, takes a few minutes and uses more of your allowance. Sites that use their own AI key always plan straight away.', 'plume-pro' ); ?></p>
 				<?php if ( ! $enabled ) : ?>
 					<p class="description"><?php echo esc_html__( 'Switch Plan my week on first.', 'plume-pro' ); ?></p>
 				<?php endif; ?>

@@ -12,11 +12,10 @@ namespace Plume\Pro\Tests\Unit\Skills;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Extension\Api;
-use Plume\Extension\Hooks;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSettings;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\StepResult;
 
 /**
  * Walks the three steps with a context whose answers the test chooses.
@@ -94,23 +93,13 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertGreaterThanOrEqual( 4 * 10 + 3, PlanMyWeek::RUN_BUDGET );
 	}
 
-	public function test_register_adds_the_skill_and_keeps_the_others(): void {
-		$added = [];
-		Functions\when( 'add_filter' )->alias(
-			static function ( string $name, callable $callback ) use ( &$added ) {
-				$added[ $name ] = $callback;
-				return true;
-			}
-		);
+	public function test_register_gives_the_engine_the_skill(): void {
+		RunEngine::reset_handlers();
 
 		PlanMyWeek::register();
 
-		$this->assertArrayHasKey( Hooks::BACKGROUND_SKILLS, $added );
-		$other    = new PlanMyWeek();
-		$handlers = $added[ Hooks::BACKGROUND_SKILLS ]( [ 'other' => $other ] );
-		$this->assertSame( $other, $handlers['other'] );
-		$this->assertInstanceOf( PlanMyWeek::class, $handlers[ PlanMyWeek::SLUG ] );
-		$this->assertInstanceOf( PlanMyWeek::class, $added[ Hooks::BACKGROUND_SKILLS ]( 'not an array' )[ PlanMyWeek::SLUG ] );
+		$this->assertTrue( RunEngine::has_handlers() );
+		RunEngine::reset_handlers();
 	}
 
 	public function test_gather_stops_when_switched_off_and_spends_nothing(): void {
@@ -238,8 +227,8 @@ class PlanMyWeekTest extends TestCase {
 		$this->site->ideas = [ 'error' => 'background_busy', 'message' => 'Busy.' ];
 		$started           = [];
 		\Patchwork\redefine(
-			Api::class . '::start_background_run',
-			static function ( string $skill, int $user, int $budget, int $delay = 0 ) use ( &$started ) {
+			RunEngine::class . '::start',
+			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
 				$started[] = [ $skill, $user, $budget, $delay ];
 				return 55;
 			}
@@ -261,7 +250,7 @@ class PlanMyWeekTest extends TestCase {
 	 */
 	public function test_a_busy_service_is_not_retried_for_a_button_press_or_a_retry( bool $manual, bool $retried ): void {
 		$this->site->ideas = [ 'error' => 'background_busy', 'message' => 'Busy.' ];
-		\Patchwork\redefine( Api::class . '::start_background_run', static fn() => $this->fail( 'No retry expected.' ) );
+		\Patchwork\redefine( RunEngine::class . '::start', fn() => $this->fail( 'No retry expected.' ) );
 
 		$result = $this->step( $this->skill(), [ 'stage' => 'ideas', 'token' => 'token123', 'days' => [ '2026-12-21' ], 'manual' => $manual, 'retried' => $retried ] );
 
@@ -280,7 +269,7 @@ class PlanMyWeekTest extends TestCase {
 
 	public function test_a_retry_that_cannot_be_queued_falls_back_to_the_plain_sentence(): void {
 		$this->site->ideas = [ 'error' => 'background_busy', 'message' => 'Busy.' ];
-		\Patchwork\redefine( Api::class . '::start_background_run', static fn() => new \WP_Error( 'queue_unavailable' ) );
+		\Patchwork\redefine( RunEngine::class . '::start', fn() => new \WP_Error( 'queue_unavailable' ) );
 
 		$result = $this->step( $this->skill(), [ 'stage' => 'ideas', 'token' => 'token123', 'days' => [ '2026-12-21' ], 'manual' => false, 'retried' => false ] );
 
@@ -301,14 +290,12 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), $this->writing() );
 
 		$this->assertSame( [ 'First', 'Because one' ], $this->site->args( 'draft' ) );
-		[ $tool, $args, $summary, $facts ] = $this->site->args( 'call' );
-		$this->assertSame( 'plan_post', $tool );
+		[ $args, $summary, $date ] = $this->site->args( 'propose_post' );
 		$this->assertSame( 'First', $args['title'] );
 		$this->assertSame( 'Body', $args['content'] );
 		$this->assertSame( 'Because one', $args['analysis'] );
-		$this->assertSame( 'draft', $args['status'] );
 		$this->assertStringContainsString( 'First', $summary );
-		$this->assertSame( [ 'scheduled_for' => '2026-12-21T09:00' ], $facts, 'The date is the calendar\'s, never the model\'s.' );
+		$this->assertSame( '2026-12-21T09:00', $date, 'The date is the calendar\'s, never the model\'s.' );
 		$this->assertSame( StepResult::NEXT, $result->kind );
 		$this->assertSame( 1, $result->state['next'] );
 		$this->assertSame( 1, $result->state['saved'] );
@@ -320,7 +307,7 @@ class PlanMyWeekTest extends TestCase {
 
 		$this->step( $this->skill(), $state );
 
-		$this->assertSame( 'First', $this->site->args( 'call' )[1]['analysis'] );
+		$this->assertSame( 'First', $this->site->args( 'propose_post' )[0]['analysis'] );
 	}
 
 	public function test_the_last_post_ends_the_run_with_a_plain_summary_and_frees_the_lock(): void {
@@ -350,7 +337,7 @@ class PlanMyWeekTest extends TestCase {
 
 		$this->assertSame( StepResult::DONE, $result->kind );
 		$this->assertSame( 'Proposed 1 of 2 posts for the coming week. It then stopped. The allowance for this run is used up.', $result->text );
-		$this->assertSame( 0, $this->site->count( 'call' ), 'Nothing is saved after a failed draft.' );
+		$this->assertSame( 0, $this->site->count( 'propose_post' ), 'Nothing is saved after a failed draft.' );
 	}
 
 	public function test_a_failed_first_draft_plans_nothing(): void {
@@ -388,7 +375,7 @@ class PlanMyWeekTest extends TestCase {
 
 		$result = $this->step( $this->skill(), $this->writing() );
 
-		$this->assertSame( 1, $this->site->count( 'call' ), 'The post that was paid for is saved.' );
+		$this->assertSame( 1, $this->site->count( 'propose_post' ), 'The post that was paid for is saved.' );
 		$this->assertSame( StepResult::DONE, $result->kind );
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
 		$this->assertStringContainsString( 'switched off because your AI provider reported a cost Plume did not expect', $result->text );
@@ -515,7 +502,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_ideas_are_sent_as_a_batch_job_and_the_run_waits_with_the_job_kept(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->submit_ideas = [ [ 'job' => $this->job(), 'retry_after' => 180 ] ];
 
 		$result = $this->step( $this->skill(), $this->ideating() );
@@ -528,7 +514,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_job_that_is_not_ready_keeps_the_run_waiting_with_the_same_state(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->collect_ideas = [ [ 'pending' => true, 'retry_after' => 900 ] ];
 		$state                     = $this->ideating( [ 'job' => $this->job() ] );
 
@@ -542,7 +527,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_collected_ideas_go_on_as_before_and_the_job_is_dropped(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->collect_ideas = [ [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ] ];
 
 		$result = $this->step( $this->skill(), $this->ideating( [ 'job' => $this->job() ] ) );
@@ -554,7 +538,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_final_collect_error_stops_the_run_and_never_asks_again_the_synchronous_way(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->collect_ideas = [ [ 'error' => 'background_job_refused', 'message' => 'The AI model declined this request.' ] ];
 
 		$result = $this->step( $this->skill(), $this->ideating( [ 'job' => $this->job() ] ) );
@@ -566,7 +549,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_trouble_fetching_a_result_waits_again_then_stops_after_three(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->collect_ideas = [ [ 'error' => 'background_unavailable', 'message' => 'Not now.' ] ];
 		$state                     = $this->ideating( [ 'job' => $this->job() ] );
 
@@ -584,7 +566,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_use_sync_asks_the_usual_way_in_the_same_step_and_stays_direct(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
 
 		$result = $this->step( $this->skill(), $this->ideating() );
@@ -600,7 +581,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_use_sync_answer_is_never_shown_to_the_person(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
 
 		$result = $this->step( $this->skill(), $this->ideating() );
@@ -609,21 +589,7 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertSame( '', $result->text );
 	}
 
-	public function test_without_background_batch_nothing_is_ever_submitted(): void {
-		$this->site->batch = false;
-		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
-
-		$this->step( $this->skill(), $this->ideating() );
-		$this->step( $this->skill(), $this->writing() );
-
-		$this->assertSame( 0, $this->site->count( 'submit_ideas' ) );
-		$this->assertSame( 0, $this->site->count( 'submit_draft' ) );
-		$this->assertSame( 1, $this->site->count( 'ideas' ) );
-		$this->assertSame( 1, $this->site->count( 'draft' ) );
-	}
-
 	public function test_plan_now_never_submits(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->ideas = [ 'ideas' => [ [ 'day' => '2026-12-21', 'title' => 'A', 'reason' => 'R' ] ] ];
 
 		$this->step( $this->skill(), $this->ideating( [ 'sync' => true ] ) );
@@ -634,23 +600,22 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_post_is_sent_waited_for_then_saved_before_the_next_is_sent(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->submit_drafts  = [ [ 'job' => $this->job(), 'retry_after' => 180 ] ];
 		$this->site->collect_drafts = [ [ 'pending' => true, 'retry_after' => 180 ], [ 'content' => 'Body' ] ];
 
 		$sent = $this->step( $this->skill(), $this->writing() );
 		$this->assertSame( StepResult::WAIT, $sent->kind );
 		$this->assertSame( $this->job(), $sent->state['job'] );
-		$this->assertSame( 0, $this->site->count( 'call' ), 'Nothing saved yet.' );
+		$this->assertSame( 0, $this->site->count( 'propose_post' ), 'Nothing saved yet.' );
 
 		$pending = $this->step( $this->skill(), $sent->state );
 		$this->assertSame( StepResult::WAIT, $pending->kind );
-		$this->assertSame( 0, $this->site->count( 'call' ) );
+		$this->assertSame( 0, $this->site->count( 'propose_post' ) );
 
 		$saved = $this->step( $this->skill(), $pending->state );
 		$this->assertSame( StepResult::NEXT, $saved->kind );
-		$this->assertSame( 1, $this->site->count( 'call' ) );
-		$this->assertSame( 'Body', $this->site->args( 'call' )[1]['content'] );
+		$this->assertSame( 1, $this->site->count( 'propose_post' ) );
+		$this->assertSame( 'Body', $this->site->args( 'propose_post' )[0]['content'] );
 		$this->assertSame( 1, $saved->state['saved'] );
 		$this->assertSame( 1, $saved->state['next'] );
 		$this->assertArrayNotHasKey( 'job', $saved->state );
@@ -659,7 +624,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_failed_collected_draft_keeps_the_posts_already_saved(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->collect_drafts = [ [ 'error' => 'post_empty', 'message' => 'The model gave no text.' ] ];
 
 		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job(), 'next' => 1, 'saved' => 1 ] ) );
@@ -670,7 +634,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_three_waiting_jobs_wait_and_retry_three_times_then_stop_without_paying_full_price(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->submit_ideas = [ [ 'error' => 'background_jobs_limit', 'message' => 'Too many.' ] ];
 		$state                    = $this->ideating( [ 'manual' => true ] );
 
@@ -688,12 +651,11 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_scheduled_run_with_nothing_saved_is_retried_once_when_the_service_holds_three_jobs(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->submit_ideas = [ [ 'error' => 'background_jobs_limit', 'message' => 'Too many.' ] ];
 		$started                  = [];
 		\Patchwork\redefine(
-			Api::class . '::start_background_run',
-			static function ( string $skill, int $user, int $budget, int $delay = 0 ) use ( &$started ) {
+			RunEngine::class . '::start',
+			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
 				$started[] = $delay;
 				return 56;
 			}
@@ -706,7 +668,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_any_other_submit_error_stops_the_run_and_never_asks_the_usual_way(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->submit_ideas = [ [ 'error' => 'background_job_pending', 'message' => 'A request from this run was still waiting.' ] ];
 
 		$result = $this->step( $this->skill(), $this->ideating() );
@@ -754,9 +715,7 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertStringContainsString( 'already going', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
 	}
 
-	public function test_a_job_that_was_sent_is_still_collected_if_batch_is_no_longer_offered(): void {
-		FakeSite::skip_unless_batch();
-		$this->site->batch          = false;
+	public function test_a_job_that_was_sent_is_collected_and_never_sent_again(): void {
 		$this->site->collect_drafts = [ [ 'content' => 'Body' ] ];
 
 		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job() ] ) );
@@ -772,7 +731,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_use_sync_answer_in_the_write_stage_writes_the_post_the_usual_way(): void {
-		FakeSite::skip_unless_batch();
 
 		$result = $this->step( $this->skill(), $this->writing() );
 
@@ -784,7 +742,6 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_trouble_fetching_a_post_waits_again_and_a_run_keeps_what_it_saved(): void {
-		FakeSite::skip_unless_batch();
 		$this->site->collect_drafts = [ [ 'error' => 'background_unavailable', 'message' => 'Not now.' ] ];
 
 		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job(), 'next' => 1, 'saved' => 1 ] ) );
@@ -793,6 +750,6 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertSame( $this->job(), $result->state['job'] );
 		$this->assertSame( 1, $result->state['collects'] );
 		$this->assertSame( 1, $result->state['saved'] );
-		$this->assertSame( 0, $this->site->count( 'call' ) );
+		$this->assertSame( 0, $this->site->count( 'propose_post' ) );
 	}
 }

@@ -15,7 +15,7 @@ use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\StreamControl;
 use Plume\Providers\Streaming\SseParser;
 use Plume\Providers\Streaming\StreamingHttp;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundScope;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;

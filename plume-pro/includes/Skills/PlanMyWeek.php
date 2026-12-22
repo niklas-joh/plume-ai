@@ -9,13 +9,12 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Skills;
 
-use Plume\Extension\Api;
-use Plume\Extension\Hooks;
 use Plume\Pro\Admin\PlanMyWeekNotice;
 use Plume\Pro\Licensing\Freemius;
-use Plume\Runs\RunContext;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Pro\Runs\RunContext;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\StepHandler;
+use Plume\Pro\Runs\StepResult;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -40,7 +39,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Unless a person chose "Plan now", each request goes to Plume's background service as a batch job at
  * half the credits: the step sends it, then waits (`StepResult::wait()`) and collects it in a later
  * step. A run holds one job at a time. Where a batch is not available (an own key, a provider connected
- * in WordPress, an older Plume AI) Plume AI answers `use_sync` and the same step makes the request
+ * in WordPress) Plume AI answers `use_sync` and the same step makes the request
  * straight away, as before. A job that was sent is never repeated through the synchronous route, so no
  * request is paid twice.
  *
@@ -183,16 +182,7 @@ final class PlanMyWeek implements StepHandler {
 	 * @return void
 	 */
 	public static function register(): void {
-		add_filter(
-			Hooks::BACKGROUND_SKILLS,
-			static function ( $handlers ) {
-				$list = is_array( $handlers ) ? $handlers : [];
-
-				$list[ self::SLUG ] = new self();
-
-				return $list;
-			}
-		);
+		RunEngine::add_handler( self::SLUG, new self() );
 	}
 
 	/**
@@ -294,7 +284,7 @@ final class PlanMyWeek implements StepHandler {
 			return StepResult::done( self::taken_over_notice() );
 		}
 
-		// A job that was sent is always collected, whatever the installed Plume AI offers now, so it is never asked for twice.
+		// A job that was sent is always collected, so it is never asked for twice.
 		$result = null;
 		$job    = (string) ( $state['job'] ?? '' );
 		if ( '' !== $job ) {
@@ -383,7 +373,7 @@ final class PlanMyWeek implements StepHandler {
 		$draft = null;
 		$job   = (string) ( $state['job'] ?? '' );
 
-		// A job that was sent is always collected, whatever the installed Plume AI offers now.
+		// A job that was sent is always collected.
 		if ( '' !== $job ) {
 			$got = $context->collect_draft( $job );
 			if ( $this->still_waiting( $got ) ) {
@@ -405,21 +395,19 @@ final class PlanMyWeek implements StepHandler {
 			return $this->stopped( $state, $saved, count( $ideas ), (string) $draft['error'], (string) ( $draft['message'] ?? '' ) );
 		}
 
-		$proposed = $context->call(
-			'plan_post',
+		$proposed = $context->propose_post(
 			[
 				'analysis' => '' !== $angle ? $angle : $title,
 				'title'    => $title,
 				'outline'  => $angle,
 				'content'  => (string) ( $draft['content'] ?? '' ),
-				'status'   => 'draft',
 			],
 			sprintf(
 				/* translators: %s: post title. */
 				__( 'Publish the new post "%s" on its day', 'plume-pro' ),
 				$title
 			),
-			[ 'scheduled_for' => $day . 'T' . self::POST_TIME ]
+			$day . 'T' . self::POST_TIME
 		);
 		$charged = ! empty( $draft['unexpected_charge'] );
 		if ( isset( $proposed['error'] ) ) {
@@ -477,7 +465,7 @@ final class PlanMyWeek implements StepHandler {
 	}
 
 	/**
-	 * Whether this step may send its request as a batch job: the installed Plume AI offers it, the person did not
+	 * Whether this step may send its request as a batch job: the person did not
 	 * choose Plan now, and no earlier request of this run came back as one to make straight away (`direct`: an own
 	 * key, a provider connected in WordPress). Plume AI still decides, per request, whether a batch is possible.
 	 *
@@ -486,7 +474,7 @@ final class PlanMyWeek implements StepHandler {
 	 * @return bool
 	 */
 	private function may_batch( array $state ): bool {
-		return empty( $state['sync'] ) && empty( $state['direct'] ) && Api::supports( 'background.batch' );
+		return empty( $state['sync'] ) && empty( $state['direct'] );
 	}
 
 	/**

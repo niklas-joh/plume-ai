@@ -13,9 +13,12 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
+use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
+
+require_once dirname( __DIR__, 2 ) . '/Helpers/action-scheduler-stub.php';
 
 /**
  * Covers when the run fires, how the event is kept in place, and who a run may start as.
@@ -27,14 +30,14 @@ class PlanMyWeekScheduleTest extends TestCase {
 	private FakeSite $site;
 
 	/**
-	 * Cron events by hook, as [ timestamp ].
+	 * Scheduled actions by hook, as [ timestamp ].
 	 *
 	 * @var array<string,int[]>
 	 */
 	private array $cron = [];
 
 	/**
-	 * Runs started through the Extension API, as [ skill, user, budget, delay ].
+	 * Runs started, as [ skill, user, budget, delay ].
 	 *
 	 * @var array<int,array{0:string,1:int,2:int,3:int}>
 	 */
@@ -87,34 +90,38 @@ class PlanMyWeekScheduleTest extends TestCase {
 		Functions\when( 'is_admin' )->alias( static fn() => $self->admin_request );
 		Functions\when( 'wp_doing_cron' )->alias( static fn() => $self->cron_request );
 		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'Europe/Luxembourg' ) );
-		Functions\when( 'wp_schedule_single_event' )->alias(
+		\ActionScheduler::$ready = true;
+		Functions\when( 'as_schedule_single_action' )->alias(
 			static function ( int $when, string $hook ) use ( $self ) {
 				$self->cron[ $hook ][] = $when;
-				return true;
-			}
-		);
-		Functions\when( 'wp_clear_scheduled_hook' )->alias(
-			static function ( string $hook ) use ( $self ) {
-				unset( $self->cron[ $hook ] );
 				return 1;
 			}
 		);
-		Functions\when( 'wp_next_scheduled' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
+		Functions\when( 'as_unschedule_all_actions' )->alias(
+			static function ( string $hook ) use ( $self ) {
+				unset( $self->cron[ $hook ] );
+			}
+		);
+		Functions\when( 'as_has_scheduled_action' )->alias( static fn( string $hook ) => isset( $self->cron[ $hook ] ) );
+		Functions\when( 'as_next_scheduled_action' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
 		Functions\when( 'user_can' )->alias(
 			static fn( int $user, string $cap ) => ( 'publish_posts' === $cap && in_array( $user, $self->publishers, true ) ) || ( 'manage_options' === $cap && in_array( $user, $self->admins, true ) )
 		);
 
 		\Patchwork\redefine( Api::class . '::supports', static fn( string $capability ) => $self->supported );
+		// By reference: the replacement is bound to the engine, so it cannot read this test's private list.
+		$started = &$this->started;
 		\Patchwork\redefine(
-			Api::class . '::start_background_run',
-			static function ( string $skill, int $user, int $budget, int $delay = 0 ) use ( $self ) {
-				$self->started[] = [ $skill, $user, $budget, $delay ];
-				return 100 + count( $self->started );
+			RunEngine::class . '::start',
+			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
+				$started[] = [ $skill, $user, $budget, $delay ];
+				return 100 + count( $started );
 			}
 		);
 	}
 
 	protected function tearDown(): void {
+		\ActionScheduler::$ready = false;
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -343,7 +350,7 @@ class PlanMyWeekScheduleTest extends TestCase {
 
 	public function test_a_refused_start_leaves_no_button_flag_behind(): void {
 		PlanMyWeekSettings::set_enabled( true, 7 );
-		\Patchwork\redefine( Api::class . '::start_background_run', static fn() => new \WP_Error( 'queue_unavailable' ) );
+		\Patchwork\redefine( RunEngine::class . '::start', fn() => new \WP_Error( 'queue_unavailable' ) );
 
 		$result = PlanMyWeekSchedule::start_run( true, 7 );
 

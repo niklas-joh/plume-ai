@@ -1,0 +1,147 @@
+<?php
+/**
+ * The Calendar and Activity menu entries and their links on the Plume home.
+ *
+ * @package Plume\Pro
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\Admin;
+
+use Plume\Extension\Hooks;
+use Plume\Pro\Runs\Inbox;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Lists the Calendar under the Plume menu, with a count of changes waiting for review.
+ *
+ * Activity is reached from the Calendar and the Plume home, so it has a page but no menu entry.
+ *
+ * @since NEXT_VERSION
+ */
+final class Menu {
+
+	/**
+	 * Hook the pages and the home links.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function register(): void {
+		// After Plume AI's own entries and Plan my week.
+		add_action( 'admin_menu', [ self::class, 'add_pages' ], 30 );
+		add_filter( 'submenu_file', [ self::class, 'hide_activity' ] );
+		add_filter( Hooks::HOME_LINKS, [ self::class, 'home_links' ] );
+	}
+
+	/**
+	 * Add the two pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function add_pages(): void {
+		$listed  = self::activity_listed();
+		$waiting = $listed ? Inbox::waiting_count( get_current_user_id() ) : 0;
+		$title   = __( 'Calendar', 'plume-pro' );
+
+		add_submenu_page( 'plume', $title, $waiting > 0 ? self::title_with_count( $waiting ) : $title, 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
+
+		if ( $listed ) {
+			add_submenu_page( 'plume', __( 'Activity', 'plume-pro' ), __( 'Activity', 'plume-pro' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
+		}
+	}
+
+	/**
+	 * Take Activity out of the visible menu, and highlight the Calendar while it is open.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string|null $submenu_file The submenu file WordPress will highlight.
+	 * @return string|null
+	 */
+	public static function hide_activity( $submenu_file ) {
+		global $plugin_page;
+
+		remove_submenu_page( 'plume', 'plume-activity' );
+
+		return 'plume-activity' === $plugin_page ? 'plume-calendar' : $submenu_file;
+	}
+
+	/**
+	 * Add the Calendar and Activity links, and say how many changes wait.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $home `[ 'links' => [], 'notice' => null ]`, as Plume AI passes it.
+	 * @return array<string,mixed>
+	 */
+	public static function home_links( $home ): array {
+		$home          = is_array( $home ) ? $home : [];
+		$home['links'] = (array) ( $home['links'] ?? [] );
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return $home;
+		}
+
+		$home['links'][] = [
+			'label' => __( 'Calendar', 'plume-pro' ),
+			'url'   => admin_url( 'admin.php?page=plume-calendar' ),
+		];
+
+		if ( ! self::activity_listed() ) {
+			return $home;
+		}
+
+		$activity        = admin_url( 'admin.php?page=plume-activity' );
+		$home['links'][] = [
+			'label' => __( 'Activity', 'plume-pro' ),
+			'url'   => $activity,
+		];
+		$waiting         = Inbox::waiting_count( get_current_user_id() );
+		if ( $waiting > 0 ) {
+			$home['notice'] = [
+				'text' => self::waiting_sentence( $waiting ),
+				'url'  => $activity,
+			];
+		}
+
+		return $home;
+	}
+
+	/**
+	 * Whether the current person has an Activity screen.
+	 *
+	 * @return bool
+	 */
+	private static function activity_listed(): bool {
+		return current_user_can( 'edit_posts' ) && Inbox::listed();
+	}
+
+	/**
+	 * "3 changes waiting for your review".
+	 *
+	 * @param int $waiting How many.
+	 * @return string
+	 */
+	private static function waiting_sentence( int $waiting ): string {
+		/* translators: %s: number of changes. */
+		return sprintf( _n( '%s change waiting for your review', '%s changes waiting for your review', $waiting, 'plume-pro' ), number_format_i18n( $waiting ) );
+	}
+
+	/**
+	 * The Calendar menu title with WordPress's own count bubble.
+	 *
+	 * @param int $waiting How many changes wait.
+	 * @return string
+	 */
+	private static function title_with_count( int $waiting ): string {
+		return esc_html__( 'Calendar', 'plume-pro' ) . sprintf(
+			' <span class="update-plugins count-%1$d"><span class="plugin-count" aria-hidden="true">%2$s</span><span class="screen-reader-text">%3$s</span></span>',
+			$waiting,
+			esc_html( number_format_i18n( $waiting ) ),
+			esc_html( self::waiting_sentence( $waiting ) )
+		);
+	}
+}

@@ -20,6 +20,9 @@ FS_PRODUCT_ID='47394'
 FS_PUBLIC_KEY='pk_13a5ffff46c6804c7d02f772f9eeb'
 FS_CLASS_FILE="includes/Licensing/Freemius.php"
 FS_SDK_FILE="${PLUGIN_SLUG}/vendor/freemius/wordpress-sdk/start.php"
+# The bundles of plume-pro/webpack.config.js. They are build output, so a zip made without
+# `npm run build` would ship admin screens that load nothing.
+PRO_BUNDLES=(calendar inbox)
 VERSION=""
 SKIP_BUILD=false
 
@@ -176,6 +179,15 @@ if ! grep -qF -- " ${FS_SDK_FILE}" <<< "$ZIP_LISTING"; then
     echo "build-pro: the Freemius SDK (${FS_SDK_FILE}) is missing from the zip." >&2
     ZIP_FAILED=1
 fi
+for entry in "${PRO_BUNDLES[@]}"; do
+    for file in index.js index.css index.asset.php; do
+        bundle="${PLUGIN_SLUG}/assets/build/${entry}/${file}"
+        if ! grep -qE -- " ${bundle//./\\.}\$" <<< "$ZIP_LISTING"; then
+            echo "build-pro: ${bundle} is missing from the zip. Run 'npm run build' before packaging." >&2
+            ZIP_FAILED=1
+        fi
+    done
+done
 if [[ "$ZIP_FAILED" -ne 0 ]]; then
     rm -f "${DIST_DIR}/${ZIP_NAME}"
     exit 1

@@ -180,11 +180,11 @@ final class WordPressAiProvider extends AbstractProvider {
 			if ( ! is_array( $message ) || ! isset( $message['wp_ai'] ) || 'assistant' !== ( $message['role'] ?? '' ) ) {
 				continue;
 			}
-			if ( ! isset( $message['wp_ai_model'] ) ) {
+			if ( ! isset( $message[ Conversation::WP_AI_MODEL_KEY ] ) ) {
 				$refusal = Conversation::unsupported();
 				throw $refusal;
 			}
-			return $message['wp_ai_model'];
+			return $message[ Conversation::WP_AI_MODEL_KEY ];
 		}
 
 		return $request->model;

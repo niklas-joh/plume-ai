@@ -33,6 +33,30 @@ final class Conversation {
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
 	/**
+	 * Key for the SDK messages array in a CompletionResponse raw payload.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const WP_AI_MESSAGES_KEY = 'wp_ai_messages';
+
+	/**
+	 * Key for the [provider id, model id] pair in a CompletionResponse raw payload and history items.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const WP_AI_MODEL_KEY = 'wp_ai_model';
+
+	/**
+	 * Prefix for a generated call id when the provider sends none.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const CALL_ID_PREFIX = 'wp_ai_call_';
+
+	/**
 	 * The SDK messages for a history. Blank text items are dropped.
 	 *
 	 * @since NEXT_VERSION
@@ -164,7 +188,7 @@ final class Conversation {
 	public static function call_id( array $call, int $position ): string {
 		$id = (string) ( $call['id'] ?? '' );
 
-		return '' !== $id ? $id : 'wp_ai_call_' . $position;
+		return '' !== $id ? $id : self::CALL_ID_PREFIX . $position;
 	}
 
 	/**

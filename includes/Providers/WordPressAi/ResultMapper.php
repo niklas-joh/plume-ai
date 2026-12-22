@@ -204,15 +204,15 @@ final class ResultMapper {
 		}
 
 		$raw = [
-			'tool_calls'     => $calls,
-			'wp_ai_messages' => $messages,
+			'tool_calls'                     => $calls,
+			Conversation::WP_AI_MESSAGES_KEY => $messages,
 		];
 
 		$provider = method_exists( $result, 'getProviderMetadata' ) ? (string) $result->getProviderMetadata()->getId() : '';
 		$model    = self::model_id( $result );
 
 		if ( '' !== $provider && '' !== $model ) {
-			$raw['wp_ai_model'] = [ $provider, $model ];
+			$raw[ Conversation::WP_AI_MODEL_KEY ] = [ $provider, $model ];
 		}
 
 		[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );

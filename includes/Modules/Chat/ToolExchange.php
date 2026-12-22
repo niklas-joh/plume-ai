@@ -296,14 +296,14 @@ final class ToolExchange {
 				break;
 
 			case 'wp_ai':
-				$model_messages = $tool_response->raw['wp_ai_messages'] ?? [];
-				$model          = $tool_response->raw['wp_ai_model'] ?? null;
+				$model_messages = $tool_response->raw[ Conversation::WP_AI_MESSAGES_KEY ] ?? [];
+				$model          = $tool_response->raw[ Conversation::WP_AI_MODEL_KEY ] ?? null;
 				foreach ( $model_messages as $message ) {
 					$item       = [
 						'role'  => 'assistant',
 						'wp_ai' => $message,
 					];
-					$messages[] = null === $model ? $item : $item + [ 'wp_ai_model' => $model ];
+					$messages[] = null === $model ? $item : $item + [ Conversation::WP_AI_MODEL_KEY => $model ];
 				}
 				foreach ( Conversation::tool_results( $model_messages, $tool_results ) as $message ) {
 					$messages[] = [

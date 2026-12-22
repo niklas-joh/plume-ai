@@ -20,6 +20,7 @@ const fetchChunk = ( ids ) =>
 			','
 		) }&_fields=id,source_url,media_details`,
 	} ).catch( ( err ) => {
+		// eslint-disable-next-line no-console -- The list carries on, so leave a trace for whoever debugs a missing thumbnail.
 		console.warn( 'attachFeaturedMedia: batch fetch failed', err );
 		return [];
 	} );

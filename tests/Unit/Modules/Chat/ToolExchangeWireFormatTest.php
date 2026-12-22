@@ -7,12 +7,11 @@ namespace Plume\Tests\Unit\Modules\Chat;
 use Brain\Monkey\Functions;
 use Plume\Modules\Chat\ToolExchange;
 use Plume\Providers\CompletionResponse;
-use PHPUnit\Framework\TestCase;
 
 /**
  * What ToolExchange reads from, and writes back to, each provider.
  */
-class ToolExchangeWireFormatTest extends TestCase {
+class ToolExchangeWireFormatTest extends ChatControllerTestCase {
 
     // ── append_tool_exchange: Gemini multi-tool ───────────────────────────────
 

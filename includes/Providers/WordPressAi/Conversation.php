@@ -75,8 +75,20 @@ final class Conversation {
 				throw self::unsupported();
 			}
 
+			// Drop leading assistant messages (the AI Client refuses a conversation that starts with one).
 			if ( [] === $sdk && 'assistant' === $role ) {
 				continue;
+			}
+
+			// Drop leading user messages that consist only of tool results: they are orphaned
+			// when the history window cut off the matching tool call. The AI Client would
+			// reject a conversation that opens with responses to calls it never saw.
+			if ( [] === $sdk && 'user' === $role && is_array( $item['wp_ai'] ?? null ) ) {
+				$parts         = $item['wp_ai']['parts'] ?? [];
+				$non_responses = array_filter( $parts, static fn( $p ) => ( $p['type'] ?? '' ) !== 'functionResponse' );
+				if ( [] !== $parts && [] === array_values( $non_responses ) ) {
+					continue;
+				}
 			}
 
 			if ( is_array( $item['wp_ai'] ?? null ) ) {

@@ -182,13 +182,28 @@ class Connectors {
 	}
 
 	/**
+	 * Cached result of wp_get_connectors() for this instance's lifetime.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<mixed>|null
+	 */
+	private ?array $connectors_cache = null;
+
+	/**
 	 * Every connector core knows. Its own method so the tests can answer for core.
+	 *
+	 * The result is kept for the lifetime of this object: wp_get_connectors() may read
+	 * options once per connector when source() is called, so a single cache prevents the
+	 * list from being read several times within ready_providers() and connector_auth().
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<mixed>
 	 */
 	protected function connectors(): array {
-		return function_exists( 'wp_get_connectors' ) ? wp_get_connectors() : [];
+		if ( null === $this->connectors_cache ) {
+			$this->connectors_cache = function_exists( 'wp_get_connectors' ) ? wp_get_connectors() : [];
+		}
+		return $this->connectors_cache;
 	}
 
 	/**

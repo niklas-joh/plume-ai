@@ -47,6 +47,7 @@ function MessageBubble( {
 	onPlanDismiss,
 } ) {
 	const isAI = message.role === 'assistant';
+	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ copied, setCopied ] = useState( false );
 	const copiedTimerRef = useRef( null );
 	useEffect( () => () => clearTimeout( copiedTimerRef.current ), [] );
@@ -101,8 +102,7 @@ function MessageBubble( {
 	}
 	const revision = isAI ? null : parseRevisionMessage( message.content );
 	// Truthiness: the page data may send booleans as '1' and ''.
-	const showTokens =
-		!! window.plumeData?.connection?.usesConnected && message.tokens > 0;
+	const showTokens = usesConnected && message.tokens > 0;
 
 	if ( message.outOfCredits ) {
 		const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =

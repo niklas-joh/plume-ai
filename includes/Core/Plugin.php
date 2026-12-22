@@ -18,6 +18,7 @@ use Plume\Telemetry\EventsRestController;
 use Plume\Telemetry\PrivacyPolicy;
 use Plume\Telemetry\Telemetry;
 use Plume\Telemetry\UpgradeRedirect;
+use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImageDrafts;
 
@@ -248,7 +249,7 @@ class Plugin {
 		$users = get_users(
 			[
 				'meta_key'   => TierManager::META_KEY,
-				'meta_value' => [ 'pro_managed', 'pro_byok' ],
+				'meta_value' => TierConfig::PAID_TIERS,
 				'fields'     => 'ID',
 				'number'     => 1,
 			]

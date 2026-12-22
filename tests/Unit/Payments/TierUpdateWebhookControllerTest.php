@@ -83,6 +83,10 @@ class TierUpdateWebhookControllerTest extends TestCase {
 			->once()
 			->with( 'plume_site_tier', 'pro_managed', false )
 			->andReturn( true );
+		Functions\expect( 'update_option' )
+			->once()
+			->with( 'plume_site_tier_sig', hash_hmac( 'sha256', 'pro_managed', self::SECRET ), false )
+			->andReturn( true );
 		Functions\when( 'do_action' )->justReturn( null );
 
 		$body = wp_json_encode_stub( [ 'tier' => 'pro_managed' ] );
@@ -230,6 +234,10 @@ class TierUpdateWebhookControllerTest extends TestCase {
 		Functions\expect( 'update_option' )
 			->once()
 			->with( 'plume_site_tier', 'pro_managed', false )
+			->andReturn( true );
+		Functions\expect( 'update_option' )
+			->once()
+			->with( 'plume_site_tier_sig', hash_hmac( 'sha256', 'pro_managed', self::SECRET ), false )
 			->andReturn( true );
 		Functions\when( 'do_action' )->justReturn( null );
 

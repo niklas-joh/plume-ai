@@ -1,8 +1,8 @@
 /*
  * Plume — Admin dashboard widget styles.
  *
- * Enqueued by UsageWidget. The Upgrade page (TierStatusPage) uses the shared
- * admin stylesheet instead (src/admin/upgrade.css).
+ * Enqueued by UsageWidget. "Plan and usage" (TierStatusPage) uses the usage
+ * stylesheet instead (src/usage/plan.css).
  * Tokens match those defined in :root within assets/admin/index.css; hex
  * values are fallbacks for when the CSS custom properties are not yet defined.
  */

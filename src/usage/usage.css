@@ -1,4 +1,5 @@
 @import "../styles/tokens.css";
+@import "./plan.css";
 
 /* ── Plan badge (in the page header actions) ── */
 .plume-usage__period {

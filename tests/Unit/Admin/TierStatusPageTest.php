@@ -616,10 +616,10 @@ class TierStatusPageTest extends TestCase {
 	/**
 	 * @dataProvider upgrade_hook_provider
 	 */
-	public function test_enqueue_styles_loads_the_shared_admin_stylesheet_on_the_upgrade_page( string $hook ): void {
+	public function test_enqueue_styles_loads_the_usage_stylesheet_on_the_upgrade_page( string $hook ): void {
 		Functions\expect( 'wp_enqueue_style' )
 			->once()
-			->with( 'plume-admin', PLUME_URL . 'assets/admin/index.css', [], \Mockery::type( 'string' ) );
+			->with( 'plume-usage', PLUME_URL . 'assets/usage/index.css', [], \Mockery::type( 'string' ) );
 		Functions\expect( 'wp_enqueue_script' )->never();
 
 		TierStatusPage::enqueue_styles( $hook );

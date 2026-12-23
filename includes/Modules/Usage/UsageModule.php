@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ScreenAssets;
 use Plume\Core\RestApi;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
@@ -50,23 +51,7 @@ class UsageModule {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/usage/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		\wp_enqueue_script(
-			'plume-usage',
-			PLUME_URL . 'assets/usage/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n' ] ),
-			$asset['version'],
-			true
-		);
-
-		\wp_set_script_translations( 'plume-usage', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'usage' );
 
 		\wp_localize_script(
 			'plume-usage',
@@ -83,12 +68,7 @@ class UsageModule {
 			]
 		);
 
-		\wp_enqueue_style(
-			'plume-usage',
-			PLUME_URL . 'assets/usage/index.css',
-			[],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'usage' );
 	}
 
 	/**

@@ -35,7 +35,7 @@ use Plume\Voice\SiteVoice;
 /**
  * Renders the Plume chat admin page.
  *
- * Outputs a React mount point and enqueues the shared admin bundle with the
+ * Outputs a React mount point and enqueues the chat (`admin`) bundle with the
  * localised data the chat screen starts from.
  */
 class ChatPage {
@@ -77,23 +77,7 @@ class ChatPage {
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-i18n', 'wp-api-fetch' ] ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( 'plume-admin', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'admin' );
 
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
@@ -145,12 +129,7 @@ class ChatPage {
 			]
 		);
 
-		wp_enqueue_style(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.css',
-			[ 'wp-components' ],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
 	}
 
 	/**

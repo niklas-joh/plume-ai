@@ -256,9 +256,11 @@ get_previous() {
 		fi
 		rm -rf "${dir}/src"
 		mkdir -p "${dir}/src"
-		git -C "$ROOT" archive "v${version}" plume-pro bin/build-pro.sh | tar -x -C "${dir}/src" \
+		git -C "$ROOT" archive "v${version}" plume-pro bin/build-pro.sh src package.json | tar -x -C "${dir}/src" \
 			|| die "could not read Plume Pro from v${version}"
-		bash "${dir}/src/bin/build-pro.sh" --skip-build || die "could not build Plume Pro ${version}"
+		# Pro's bundles are not committed, so build-pro.sh builds them, with this checkout's packages.
+		ln -s "${ROOT}/node_modules" "${dir}/src/node_modules"
+		bash "${dir}/src/bin/build-pro.sh" || die "could not build Plume Pro ${version}"
 		cp "${dir}"/src/dist-pro/plume-pro-*.zip "${dir}/plume-pro.zip"
 	fi
 	cp "${dir}/plume.zip" "${SHARED}/previous-plume.zip"

@@ -69,7 +69,7 @@ class ToolGate {
 	public const CODE_INVALID_ARGUMENTS = 'invalid_arguments';
 
 	/**
-	 * Inject the registry that holds the tool definitions and the availability rule.
+	 * Inject the registry that holds the tools' abilities and the availability rule.
 	 *
 	 * @since 2.4.0
 	 * @param ToolRegistry $registry The tool registry.
@@ -163,6 +163,7 @@ class ToolGate {
 	 * the object). `required` is always an array, or core would read each property's own flag.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Takes the ability's input schema.
 	 * @param array<string,mixed> $input The ability's input schema.
 	 * @return array{type: string, properties: array<string,mixed>, required: array<int,string>}
 	 */

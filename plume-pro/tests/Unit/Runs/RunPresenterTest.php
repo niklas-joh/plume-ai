@@ -266,6 +266,7 @@ class RunPresenterTest extends TestCase {
 		$this->assertSame( [], $running['errors'] );
 		$this->assertSame( [], $running['links'] );
 		$this->assertTrue( $running['canStop'] );
+		$this->assertSame( '', $running['finishedAt'], 'A time that was never stored stays empty, not now.' );
 	}
 
 	public function test_a_running_run_with_no_started_time_falls_back_to_when_it_was_created(): void {

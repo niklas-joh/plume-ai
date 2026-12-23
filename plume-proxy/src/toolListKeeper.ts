@@ -6,8 +6,9 @@
  * Every managed site sends through one Anthropic account, and the tool list comes first in each
  * request, so one stored copy serves every site with the same list. A chat call stores it for an
  * hour, and each further use starts the hour again. When no chat has used a list for a while, this
- * Durable Object asks for it, with `max_tokens: 0`, before the hour is up. Only tool definitions, the model and its settings are stored: no site key,
- * message or system text. A signed site chooses what it sends, so the limits below are hard.
+ * Durable Object asks for it, with `max_tokens: 0`, before the hour is up. Only tool definitions,
+ * the model and its settings are stored: no site key, message or system text. A signed site chooses
+ * what it sends, so the limits below are hard.
  *
  * KV `config:models` `keep_tools_ready: false` turns it off.
  *

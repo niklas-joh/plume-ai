@@ -16,6 +16,7 @@ import {
 	SEO_CREDITS,
 } from '../src/credits';
 import { counterFor } from '../src/usageStore';
+import { BLOB, DOUBLE } from '../src/metrics';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { readUsage } from './helpers/usage';
@@ -724,5 +725,39 @@ describe( 'replies with no text', () => {
 		expect( error ).toHaveBeenCalledWith( 'uncharged: write failed', {
 			name: 'Error',
 		} );
+	} );
+} );
+
+describe( 'where the fee hold sits among the checks', () => {
+	it( 'records the model and the allowance when the fee limit refuses', async () => {
+		const points: AnalyticsEngineDataPoint[] = [];
+		const env = await makeSite( 'free', points );
+		stubClaude();
+		await counterFor( env, TOKEN ).unchargedSettle( '', MONTH, UNCHARGED_LIMIT );
+
+		const { status } = await send( env, post( {} ) );
+
+		expect( status ).toBe( 403 );
+		const point = points.at( -1 )!;
+		expect( point.blobs?.[ BLOB.ERROR_CODE ] ).toBe( 'empty_answer_limit' );
+		expect( point.blobs?.[ BLOB.MODEL ] ).toBe( SONNET_5_5 );
+		expect( point.doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 100 );
+	} );
+
+	it( 'sets no fee aside for a request no model can serve', async () => {
+		vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const env = await makeSite();
+		await env.USAGE_KV.put(
+			'config:models',
+			JSON.stringify( { tier_models: { claude: { free: [] } } } )
+		);
+		await counterFor( env, TOKEN ).unchargedSettle( '', MONTH, UNCHARGED_LIMIT - GENERATOR_CREDITS );
+
+		const { status, json } = await send( env, post( {} ) );
+
+		expect( status ).toBe( 400 );
+		expect( json.code ).toBe( 'model_unavailable' );
+		const room = await counterFor( env, TOKEN ).unchargedHold( MONTH, GENERATOR_CREDITS, UNCHARGED_LIMIT );
+		expect( room?.ok ).toBe( true );
 	} );
 } );

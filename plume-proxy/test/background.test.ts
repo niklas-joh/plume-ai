@@ -5,6 +5,8 @@ import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
+import { UNCHARGED_LIMIT } from '../src/flatFeatures';
+import { counterFor } from '../src/usageStore';
 import {
 	BACKGROUND_MAX_BODY_BYTES,
 	BACKGROUND_MAX_TOKENS,
@@ -1046,5 +1048,31 @@ describe( 'dev endpoints', () => {
 			( await send( env, devPost( '/dev/reset-usage', '{}' ) ) ).status
 		).toBe( 200 );
 		expect( await peek( env, MONTH, 'run-1' ) ).toEqual( before );
+	} );
+} );
+
+describe( 'which refusal answers on the lane', () => {
+	it( 'says the lane is unavailable to a site without a pool, whatever else is wrong', async () => {
+		const { env } = await setup( { tier: 'free' } );
+		const res = await send( env, lane( laneBody( { run_id: '' } ) ) );
+
+		expect( res.status ).toBe( 503 );
+		expect( res.json.code ).toBe( 'background_unavailable' );
+	} );
+
+	it.each( [
+		[ 'a missing run id', { run_id: '' }, 'background_run_required', '' ],
+		[ 'the flat fee limit', { feature: 'generator' }, 'background_unbilled_limit', SONNET_5_5 ],
+	] )( 'records no pool figures for %s, refused before the gate', async ( _name, extra, code, model ) => {
+		const { env, points } = await setup();
+		stubClaude();
+		await counterFor( env, TOKEN ).unchargedSettle( '', MONTH, UNCHARGED_LIMIT );
+		const res = await send( env, lane( laneBody( extra ) ) );
+
+		expect( res.json.code ).toBe( code );
+		const point = points.at( -1 )!;
+		expect( point.blobs?.[ BLOB.MODEL ] ).toBe( model );
+		expect( point.doubles?.[ DOUBLE.CREDITS_USED_AFTER ] ).toBe( 0 );
+		expect( point.doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 0 );
 	} );
 } );

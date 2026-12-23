@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,6 +32,7 @@ import {
 	checkAndCleanDraft,
 	collectItems,
 	draftSections,
+	flaggedNotes,
 	formatItems,
 	parseSubject,
 	TITLE_TAG,
@@ -567,6 +569,40 @@ test( 'checkAndCleanDraft rejects anything outside the layout', () => {
 	);
 } );
 
+test( 'apply accepts questionable wording and writes down where it is', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'plume-wording-' ) );
+	try {
+		const readme = join( dir, 'readme.txt' );
+		const draft = join( dir, 'draft.md' );
+		const where = join( dir, 'wording.txt' );
+		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
+		writeFileSync(
+			draft,
+			'**New features**\n\n* See more.\n* Post at a fixed price.\n'
+		);
+		const applied = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(
+					new URL( './readme-changelog-draft.mjs', import.meta.url )
+				),
+				'apply',
+				draft,
+				readme,
+			],
+			{ env: { ...process.env, WORDING_FILE: where } }
+		);
+		assert.equal( applied.status, 0 );
+		const at = readFileSync( where, 'utf8' ).trim().split( ':' ).pop();
+		assert.match(
+			readFileSync( readme, 'utf8' ).split( '\n' )[ at - 1 ],
+			/Post at a fixed price\./
+		);
+	} finally {
+		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
 test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves alone', () => {
 	const readme =
 		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
@@ -582,37 +618,28 @@ test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves
 	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
 } );
 
-test( 'checkAndCleanDraft accepts "fixed" only when it describes a price', () => {
-	for ( const phrase of [
-		'a fixed price',
-		'a fixed credit cost',
-		'A fixed fee',
-	] ) {
-		const draft = `**New features**\n\n* Draft a post for ${ phrase }.`;
-		assert.equal( checkAndCleanDraft( draft ), draft );
-	}
-	for ( const phrase of [
-		'We fixed the price',
-		'a fixed bug',
-		'Fixed costs',
-	] ) {
-		assert.throws(
-			() => checkAndCleanDraft( `**Bug fixes**\n\n* ${ phrase }` ),
-			/writing rules/,
-			phrase
-		);
-	}
+test( 'wording and length are flagged for the owner, never rejected', () => {
+	const notes = [
+		'Draft a post at a fixed price.',
+		'Now works properly',
+		'Great news!',
+		'Enjoy a game-changing editor',
+		'a '.repeat( 140 ).trim(),
+	];
+	const clean = checkAndCleanDraft(
+		`**New features**\n\n${ [ ...notes, 'Enjoy replies.' ]
+			.map( ( n ) => `* ${ n }` )
+			.join( '\n' ) }`
+	);
+	assert.deepEqual( flaggedNotes( draftSections( clean ) ), notes );
 } );
 
-test( 'checkAndCleanDraft rejects links, odd line breaks, banned wording and bad structure', () => {
+test( 'checkAndCleanDraft rejects links, odd line breaks and bad structure', () => {
 	const bad = [
 		'**Bug fixes**\n\n* See [the docs](https://evil.example) now',
 		'**Bug fixes**\n\n* Visit https://evil.example',
 		'**Bug fixes**\n\n* Fine\r== Description ==\r= 9.9.9 =\r* x',
 		'**Bug fixes**\n\n* Fine\u2028* x',
-		'**Bug fixes**\n\n* Fixed the thing',
-		'**Bug fixes**\n\n* Now works properly',
-		'**Bug fixes**\n\n* Great news!',
 		'**Bug fixes**\n\n* Use `code`',
 		'**Bug fixes**\n\n* Write to me@evil.example',
 		'**Bug fixes**\n\n* Go to evil.example/login',
@@ -622,7 +649,6 @@ test( 'checkAndCleanDraft rejects links, odd line breaks, banned wording and bad
 		'**Bug fixes**\n\n* Safe\u202etext',
 		'**Bug fixes**\n\n* Zero\u200bwidth',
 		'**Bug fixes**\n\n* sk-abcdefghijklmnopqrstuvwxyz0123456789',
-		'**Bug fixes**\n\n* It no  longer fails',
 		'**Bug fixes**\n\n* A\n\n**Bug fixes**\n\n* B',
 		'**Bug fixes**\n\n**Performance**\n\n* B',
 	];
@@ -662,14 +688,6 @@ test( 'collectItems lists a repeated Changelog line once per heading', () => {
 		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
 	);
 	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
-} );
-
-test( 'checkAndCleanDraft names an over-long bullet instead of calling it a stray line', () => {
-	assert.throws(
-		() =>
-			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 131 ) }` ),
-		/longer than 260 characters/
-	);
 } );
 
 test( 'prDescriptionReader gives the PR description for a commit', () => {
@@ -900,33 +918,6 @@ test( 'checkAndCleanDraft accepts area lines and checks them', () => {
 			JSON.stringify( d )
 		);
 	}
-} );
-
-test( 'checkAndCleanDraft rejects hype wording', () => {
-	for ( const word of [
-		'amazing',
-		'Seamless',
-		'powerful',
-		'game\u2011changing',
-		'effortlessly',
-		'game-changing',
-		'supercharge',
-		'ultimate',
-	] ) {
-		assert.throws(
-			() =>
-				checkAndCleanDraft(
-					`**New features**\n\n* Enjoy an ${ word } editor`
-				),
-			/writing rules/,
-			word
-		);
-	}
-	assert.doesNotThrow( () =>
-		checkAndCleanDraft(
-			'**New features**\n\n* Enjoy a clearer editor, ready when you are'
-		)
-	);
 } );
 
 test( 'collectItems lists a repeated Changelog line once even across areas', () => {

@@ -171,11 +171,15 @@ jobs:
           node-version: '24'
 
       - name: Check the drafts and add them to the readme files
+        id: apply
         env:
           DRAFT: ${{ needs.draft.outputs.draft }}
           DRAFT_PRO: ${{ needs.draft.outputs.draft_pro }}
         run: |
           set -euo pipefail
+          # Lines the owner should read twice, as path:line.
+          export WORDING_FILE="$RUNNER_TEMP/wording.txt"
+          touch "$WORDING_FILE"
           # Each draft that exists is checked and applied on its own; the other readme is left alone.
           if [[ -n "$DRAFT" ]]; then
             printf '%s' "$DRAFT" | base64 -d > "$RUNNER_TEMP/draft.md"
@@ -185,12 +189,14 @@ jobs:
             printf '%s' "$DRAFT_PRO" | base64 -d > "$RUNNER_TEMP/draft-pro.md"
             node bin/readme-changelog-draft.mjs apply --pro "$RUNNER_TEMP/draft-pro.md" plume-pro/readme.txt
           fi
+          echo "check=$(tr '\n' ' ' < "$WORDING_FILE")" >> "$GITHUB_OUTPUT"
 
       - name: Push the branch and open the PR
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}   # A PAT, so CI starts on the PR this job opens.
           OPEN_PR: ${{ needs.draft.outputs.open }}
           GAPS: ${{ needs.draft.outputs.gaps }}
+          CHECK: ${{ steps.apply.outputs.check }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -206,15 +212,15 @@ jobs:
           git commit -m "docs(release): draft the release summary"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
 
-          if [[ -n "$OPEN_PR" ]]; then
-            echo "Updated #${OPEN_PR} with a fresh draft."
-            exit 0
-          fi
-          gh label create release-pending --color FBCA04 --description "Release summary waiting for the owner; holds releasing PRs" 2>/dev/null || true
           gap_note=""
           # Only PR numbers pass this check, so nothing written in a PR can reach the text.
           if [[ "$GAPS" =~ ^[0-9]+([[:space:]][0-9]+)*$ ]]; then
             gap_note="⚠️ No Changelog line in: $(printf '#%s ' $GAPS)Their entries come from the PR title, so check the wording. Add a line to the PR description and redraft, or write \"Changelog: none\" there to leave one out."$'\n\n'
+          fi
+          # Only paths and line numbers pass this check.
+          check_note=""
+          if [[ "$CHECK" =~ ^((plume-pro/)?readme\.txt:[0-9]+[[:space:]]*)+$ ]]; then
+            check_note="⚠️ Check the wording or length of: $(printf '`%s` ' $CHECK)(file and line)."$'\n\n'
           fi
           body=$(cat <<'EOF'
           ⚠️ Held for the owner: approve the release summary.
@@ -236,7 +242,14 @@ jobs:
           Changelog: none
           EOF
           )
+          # A redraft keeps the PR, so its notes are brought up to date.
+          if [[ -n "$OPEN_PR" ]]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/pulls/${OPEN_PR}" -f body="${gap_note}${check_note}${body}" >/dev/null
+            echo "Updated #${OPEN_PR} with a fresh draft."
+            exit 0
+          fi
+          gh label create release-pending --color FBCA04 --description "Release summary waiting for the owner; holds releasing PRs" 2>/dev/null || true
           gh pr create --base main --head "$BRANCH" \
             --title "docs(release): review the release summary" \
-            --body "${gap_note}${body}" \
+            --body "${gap_note}${check_note}${body}" \
             --label release-pending --label risk:t2 --label needs-owner

@@ -581,8 +581,8 @@ Anthropic promises 24 hours; a batch past that expires and costs nothing.
   synchronous call and a job cannot spend the same credits, and the pool can end past its limit
   by one call, as before. A synchronous call in flight holds no reservation, so the worst
   overshoot is a little more than one call. At most three jobs are pending per site.
-* **Jobs that cost Plume and not the site.** Anthropic bills the tokens of a refused or empty
-  answer and the site is charged nothing, so a site may have at most `BATCH_UNCHARGED_LIMIT` (10)
+* **Jobs that cost Plume and not the site.** Anthropic bills the tokens of an answer that is
+  refused, empty or does not fit its schema, and the site is charged nothing, so a site may have at most `BATCH_UNCHARGED_LIMIT` (10)
   of them a month; the next submit answers `429 background_unbilled_limit`. Expired, errored and
   cancelled batches are not billed by Anthropic and do not count.
 * **Polling.** At most one status call to Anthropic per job every 180 seconds, enforced in the

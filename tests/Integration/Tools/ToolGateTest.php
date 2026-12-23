@@ -526,21 +526,21 @@ class ToolGateTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	private function register_outside_tool( array $flags ): void {
-		global $wp_current_filter;
-		// Core accepts an ability only while it is collecting them.
-		$wp_current_filter[] = 'wp_abilities_api_init';
-		wp_register_ability(
-			'other-plugin/lookup',
-			[
-				'label'               => 'Lookup',
-				'description'         => 'Looks something up.',
-				'category'            => 'plume-content',
-				'input_schema'        => [ 'type' => 'object' ],
-				'execute_callback'    => static fn() => [ 'ran' => true ],
-				'permission_callback' => '__return_true',
-				'meta'                => [ 'plume' => [ 'tool' => 'lookup' ] + $flags ],
-			]
+		$this->during_abilities_init(
+			function () use ( $flags ) {
+				wp_register_ability(
+					'other-plugin/lookup',
+					[
+						'label'               => 'Lookup',
+						'description'         => 'Looks something up.',
+						'category'            => 'plume-content',
+						'input_schema'        => [ 'type' => 'object' ],
+						'execute_callback'    => static fn() => [ 'ran' => true ],
+						'permission_callback' => '__return_true',
+						'meta'                => [ 'plume' => [ 'tool' => 'lookup' ] + $flags ],
+					]
+				);
+			}
 		);
-		array_pop( $wp_current_filter );
 	}
 }

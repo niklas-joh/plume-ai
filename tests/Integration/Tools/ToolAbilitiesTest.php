@@ -272,16 +272,4 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 		);
 	}
 
-	/**
-	 * Run a callback as if core were collecting abilities, the only time it accepts one.
-	 *
-	 * @param callable $callback What to run.
-	 * @return void
-	 */
-	private function during_abilities_init( callable $callback ): void {
-		global $wp_current_filter;
-		$wp_current_filter[] = 'wp_abilities_api_init';
-		$callback();
-		array_pop( $wp_current_filter );
-	}
 }

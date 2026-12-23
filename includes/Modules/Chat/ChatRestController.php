@@ -283,7 +283,7 @@ class ChatRestController {
 	 * @since 1.0.0
 	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
 	 *                     the current user; the raw meta column is never returned.
-	 * @since NEXT_VERSION Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
+	 * @since 2.6.0 Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
 	 *                           is not owned by the caller.
@@ -395,7 +395,7 @@ class ChatRestController {
 	 *                           next month UTC) on a rate limit, except from a provider connected in WordPress; 502 when the provider returns
 	 *                           401/403; 503 with code 'not_registered' while registration is still
 	 *                           completing; 500 on other provider errors or iteration-limit breach.
-	 * @since NEXT_VERSION With `starter` set to `write_post` the message is drafted into a post that
+	 * @since 2.6.0 With `starter` set to `write_post` the message is drafted into a post that
 	 *                     waits for review (see StarterRunner), by the provider connected in WordPress
 	 *                     when the site's one-shot text goes there; 422 `post_type_not_allowed` when the person
 	 *                     or the site does not allow it, before anything is stored or spent.
@@ -949,7 +949,7 @@ class ChatRestController {
 	 * Built once per user message. SiteBrief catches its own failures, so a site that
 	 * cannot be read gives an empty brief and the turn runs as before.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param bool $tools_offered Whether the provider takes tools this turn.
 	 * @return string Empty when there is nothing to add.
 	 */

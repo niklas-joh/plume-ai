@@ -23,42 +23,42 @@ if ( ! defined( 'ABSPATH' ) ) {
  * one. It holds a sentence Plume Pro or Plume AI wrote (never model output), cut to a fixed length, and it is
  * printed escaped and only to people who can manage the site. It carries no link to buy or upgrade anything.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class PlanMyWeekNotice {
 
 	/**
 	 * Option holding `[ 'text' => string, 'time' => int ]`. Not autoloaded.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const OPTION = 'plume_pro_plan_week_notice';
 
 	/**
 	 * The `admin-post.php` action behind the dismiss link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const ACTION_DISMISS = 'plume_pro_plan_week_dismiss';
 
 	/**
 	 * Most characters kept of a note.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MAX_LENGTH = 300;
 
 	/**
 	 * Seconds a note is shown for, three days.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const LIFETIME = 259200;
 
 	/**
 	 * Hook the notice and the dismiss handler.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -69,7 +69,7 @@ final class PlanMyWeekNotice {
 	/**
 	 * Keep a note about a run that has just ended, replacing the last one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $text One plain sentence.
 	 * @return void
 	 */
@@ -92,7 +92,7 @@ final class PlanMyWeekNotice {
 	/**
 	 * The note to show, or null when there is none, it is malformed or it is older than LIFETIME.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return array{text: string, time: int}|null
 	 */
 	public static function current(): ?array {
@@ -113,7 +113,7 @@ final class PlanMyWeekNotice {
 	/**
 	 * Print the note, on the Dashboard and on Plume's own screens, to people who can manage the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function render(): void {
@@ -155,7 +155,7 @@ final class PlanMyWeekNotice {
 	 * Remove the note when its owner follows the dismiss link. Only the note the link was made for goes, so a
 	 * page left open cannot dismiss a newer one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function handle_dismiss(): void {

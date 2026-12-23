@@ -44,7 +44,7 @@ final class StepResult {
 	/**
 	 * Ask again later.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const WAIT = 'wait';
 
@@ -52,7 +52,7 @@ final class StepResult {
 	 * Use next(), wait(), done() or fail().
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Added $delay.
+	 * @since 2.6.0 Added $delay.
 	 * @param string              $kind  NEXT, WAIT, DONE or FAIL.
 	 * @param array<string,mixed> $state What to keep for the next step.
 	 * @param string              $text  The summary when done, the error code when failed.
@@ -86,7 +86,7 @@ final class StepResult {
 	 * row; after that it fails with the code `results_timeout`. A wait on a job that is still pending
 	 * does not count as a step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $state   Plain data, stored as JSON. Keep the job id here.
 	 * @param int                 $seconds Seconds to wait, as the job's `retry_after` said.
 	 * @return self

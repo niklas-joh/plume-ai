@@ -100,14 +100,14 @@ final class PlanMyWeek implements StepHandler {
 	 * Most times a run waits and tries again to send a job because the service already holds three for this site.
 	 * The count is for the whole run, so a week cannot spend its steps on retries.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MAX_SUBMITS = 3;
 
 	/**
 	 * Most times a run waits and asks again after a result could not be fetched for a reason that may pass.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MAX_COLLECT_ERRORS = 3;
 
@@ -115,7 +115,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Seconds to wait before sending a job again when the service holds three already. The engine keeps this
 	 * between three minutes and an hour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const SUBMIT_RETRY_SECONDS = 180;
 
@@ -123,7 +123,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Codes of a collected result that end the job for good. Any other trouble fetching a result may pass, and
 	 * the job stays outstanding, so it is asked about again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string[]
 	 */
 	public const FINAL_COLLECT_CODES = [
@@ -451,7 +451,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * End a run before it began, leaving a note for the person when they were promised one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $summary One plain sentence.
 	 * @param bool   $notify  Whether to leave a note.
 	 * @return StepResult
@@ -469,7 +469,7 @@ final class PlanMyWeek implements StepHandler {
 	 * choose Plan now, and no earlier request of this run came back as one to make straight away (`direct`: an own
 	 * key, a provider connected in WordPress). Plume AI still decides, per request, whether a batch is possible.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $state The run's state.
 	 * @return bool
 	 */
@@ -482,7 +482,7 @@ final class PlanMyWeek implements StepHandler {
 	 * when the service already holds three jobs for this site, or stop. A job that was sent is never repeated
 	 * through the synchronous route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $state The run's state.
 	 * @param array<string,mixed> $sent  What submit_ideas() or submit_draft() answered.
 	 * @return StepResult
@@ -511,7 +511,7 @@ final class PlanMyWeek implements StepHandler {
 	 * A trouble that is not final leaves the job outstanding in Plume AI, and asking again is only a poll, so it
 	 * costs nothing. After MAX_COLLECT_ERRORS of them in a row the run stops, because the answer may never come.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $got What collect_ideas() or collect_draft() answered.
 	 * @return bool
 	 */
@@ -527,7 +527,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Wait again for the job the state holds, at the pace Plume AI asked for. A fetch that failed counts, and
 	 * after MAX_COLLECT_ERRORS in a row the run stops.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $state The run's state, which keeps its job.
 	 * @param array<string,mixed> $got   What collect_ideas() or collect_draft() answered.
 	 * @return StepResult
@@ -620,7 +620,7 @@ final class PlanMyWeek implements StepHandler {
 	 * Writes only when the held lock is this run's own. A lock that has gone (it aged out and nobody took it) is
 	 * taken again. A lock another run now holds means this run is late and must stop without writing anything.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $token This run's token.
 	 * @return bool Whether this run still holds the lock.
 	 */
@@ -643,7 +643,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Whether a run that refreshed the lock within LOCK_LIFETIME is planning now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	public static function is_planning(): bool {
@@ -659,7 +659,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * The sentence for a run that found another run holding the lock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string
 	 */
 	private static function taken_over_notice(): string {

@@ -131,7 +131,7 @@ class SiteRegistration {
 	 *                      scheduled on shutdown of the first proxy-backed request.
 	 * @since 1.13.3 Delegates outcome handling (backoff + permanent-failure
 	 *                      bookkeeping) to record_registration_outcome().
-	 * @since NEXT_VERSION Does nothing until an administrator has chosen Plume credits.
+	 * @since 2.6.0 Does nothing until an administrator has chosen Plume credits.
 	 * @return void
 	 */
 	public static function maybe_register(): void {
@@ -154,7 +154,7 @@ class SiteRegistration {
 	 * token). Respects the same backoff, so repeated calls never hammer the Worker.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Returns Connection::refusal() until Plume credits are chosen.
+	 * @since 2.6.0 Returns Connection::refusal() until Plume credits are chosen.
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {
@@ -186,7 +186,7 @@ class SiteRegistration {
 	 * can verify it, then sends the challenge alongside the site URL.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Refuses to send anything until Plume credits are chosen.
+	 * @since 2.6.0 Refuses to send anything until Plume credits are chosen.
 	 * @return string|WP_Error The stored site token on success, or a WP_Error on failure.
 	 */
 	public static function register(): string|WP_Error {
@@ -329,7 +329,7 @@ class SiteRegistration {
 	 * generic "still connecting" message.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION Returns Connection::refusal() first when nothing is chosen.
+	 * @since 2.6.0 Returns Connection::refusal() first when nothing is chosen.
 	 * @return WP_Error `connection_not_chosen` until Plume credits are chosen; `site_unreachable`
 	 *                   when a permanent failure is stored; otherwise the existing generic
 	 *                   `not_registered` "connecting…" error.

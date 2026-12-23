@@ -35,7 +35,7 @@ final class TurnResult {
 	/**
 	 * The AI service failed after the turn had already saved a change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const INTERRUPTED = 'interrupted';
 

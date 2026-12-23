@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Looks after people coming from a version that had the Calendar and Activity screens: their old addresses lead
  * somewhere useful, and a site whose add-on is too old to bring the screens back is told to update it.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class MovedScreens {
 
@@ -29,7 +29,7 @@ final class MovedScreens {
 	/**
 	 * Hook the redirects and the notices.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -43,7 +43,7 @@ final class MovedScreens {
 	/**
 	 * Send an old Calendar or Activity address on, when no plugin has registered the screen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function redirect(): void {
@@ -63,7 +63,7 @@ final class MovedScreens {
 	/**
 	 * The one line on the posts list after the redirect, and the note that the add-on needs updating.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function render_notices(): void {
@@ -90,7 +90,7 @@ final class MovedScreens {
 	/**
 	 * Whether any plugin registered an admin page under this slug, for anybody.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $slug Page slug.
 	 * @return bool
 	 */
@@ -113,7 +113,7 @@ final class MovedScreens {
 	/**
 	 * Whether this is the posts list the old Calendar address leads to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	private static function arrived_from_the_calendar(): bool {

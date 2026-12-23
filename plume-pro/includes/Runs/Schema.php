@@ -19,28 +19,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The names and columns are the ones Plume AI 2.5 created, so a site keeps its history when the screens move
  * here. A new column needs DB_VERSION raised and the column added to the check in create_tables().
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class Schema {
 
 	/**
 	 * Version of the tables. Raise it when a column or key changes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const DB_VERSION = 1;
 
 	/**
 	 * Option that records the version the tables were last brought to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const VERSION_OPTION = 'plume_pro_db_version';
 
 	/**
 	 * The tables, by logical name.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var array<string,string>
 	 */
 	private const TABLES = [
@@ -51,7 +51,7 @@ final class Schema {
 	/**
 	 * A table's full name on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $name `runs` or `proposals`.
 	 * @return string
 	 * @throws \InvalidArgumentException For any other name.
@@ -67,7 +67,7 @@ final class Schema {
 	/**
 	 * Whether both tables are there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	public static function exists(): bool {
@@ -84,7 +84,7 @@ final class Schema {
 	/**
 	 * Create or update the tables on admin, cron and REST requests, so a visitor never pays for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function maybe_upgrade(): void {
@@ -100,7 +100,7 @@ final class Schema {
 	/**
 	 * Create the tables with dbDelta() and record the version once they are there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool Whether they are current.
 	 */
 	public static function create_tables(): bool {

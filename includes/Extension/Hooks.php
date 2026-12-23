@@ -39,7 +39,7 @@ final class Hooks {
 	 * register. Argument: `string $route`, currently always 'managed'.
 	 * Capability: 'connection.chosen'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const CONNECTION_CHOSEN = 'plume_connection_chosen';
 
@@ -62,7 +62,7 @@ final class Hooks {
 	 * At most four links are shown, and one notice line. Text is plain text, and an address outside the site's
 	 * admin is left out. Capability: 'home.links'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const HOME_LINKS = 'plume_home_links';
 }

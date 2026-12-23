@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The plan, connection and licence sections of the "Plan and usage" screen.
  *
  * @since 1.2.0
- * @since NEXT_VERSION Part of "Plan and usage" instead of a page of its own.
+ * @since 2.6.0 Part of "Plan and usage" instead of a page of its own.
  */
 class TierStatusPage {
 
@@ -88,7 +88,7 @@ class TierStatusPage {
 	 * @since 2.4.0 Shows what this month produced on this site under the credits meter.
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @since 2.5.0 Adds the "Already bought Plume Pro?" card.
-	 * @since NEXT_VERSION Renamed from render(); the upgrade card follows the plan and the connection is offered.
+	 * @since 2.6.0 Renamed from render(); the upgrade card follows the plan and the connection is offered.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -186,7 +186,7 @@ class TierStatusPage {
 	/**
 	 * Print the credit rows of the plan table.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	private static function render_credit_rows(): void {

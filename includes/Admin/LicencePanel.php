@@ -83,7 +83,7 @@ final class LicencePanel {
 	 *
 	 * The plan cannot tell: a site still counts as free until the licence is linked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	public static function pro_is_active(): bool {

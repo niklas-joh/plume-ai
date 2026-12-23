@@ -269,7 +269,7 @@ final class Client {
 	 * with the company that signed its earlier messages: the preference alone falls back to
 	 * any provider, so the provider is fixed too and only the model can change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, mixed>                  $messages   Plume history items (see Conversation).
 	 * @param array<int, array<string, mixed>>   $tools      Canonical tools.
 	 * @param string                             $system     System instruction, or ''.
@@ -323,7 +323,7 @@ final class Client {
 	/**
 	 * Run a text prompt: availability, request timeout and error mapping.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param \Closure $prompt  Builds the prompt and runs it.
 	 * @param int      $timeout HTTP timeout in seconds, or 0 for core's default.
 	 * @return object The AI Client's result.

@@ -60,7 +60,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * human name from one source.
 	 *
 	 * @since 2.2.0 Visibility widened from private to public.
-	 * @since NEXT_VERSION Added Claude Sonnet 5.5 and Claude Haiku 5.5.
+	 * @since 2.6.0 Added Claude Sonnet 5.5 and Claude Haiku 5.5.
 	 * @var array<string, string>
 	 */
 	public const MODELS = [
@@ -83,7 +83,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * `disabled`, so it has none to give back. Any model not named here is left to
 	 * its own default, so its request body is unchanged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var array<string, array{type: string}>
 	 */
 	private const MODEL_THINKING = [
@@ -98,7 +98,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * request to that model, because Anthropic answers an effort that differs from
 	 * one message to the next of a conversation with a 400.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var array<string, string>
 	 */
 	private const CHAT_EFFORT = [
@@ -228,7 +228,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * model included). The exception has status 0, so nothing retries it, and carries the Worker's code.
 	 * Its raw response has `uncertain` set when the job may exist all the same.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array{job_id: string, retry_after: int}
 	 * @throws ProviderException When the job was not accepted, or may not have been.
@@ -255,7 +255,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * Credits come only from the one answer that carries the reply: ProxyClient::poll_job() reads a job it
 	 * has already settled, polled too soon, as pending.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job_id Job id, as submit_job() returned it.
 	 * @return array{state: string, retry_after?: int, response?: CompletionResponse, code?: string, credits: int} `state` is pending, succeeded, refused, failed or expired.
 	 *         `credits` is what the Worker charged: normally 0 unless the job succeeded.
@@ -505,7 +505,7 @@ class ClaudeProvider extends AbstractProvider {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Added $streaming.
-	 * @since NEXT_VERSION Adds the thinking (and, for chat, effort) setting of Claude Sonnet 5.5 and Claude Haiku 5.5.
+	 * @since 2.6.0 Adds the thinking (and, for chat, effort) setting of Claude Sonnet 5.5 and Claude Haiku 5.5.
 	 * @param CompletionRequest $request   The completion request.
 	 * @param bool              $streaming Whether the body is for a streaming request (adds eager_input_streaming).
 	 * @return array

@@ -530,7 +530,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Whether a request that failed with a retryable error may be sent again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ProviderException $e The failure.
 	 * @return bool
 	 */

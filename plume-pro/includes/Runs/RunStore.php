@@ -107,14 +107,14 @@ class RunStore {
 	/**
 	 * Autoloaded option holding the waiting counts for the menu badge, one entry for each scope.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const WAITING_OPTION = 'plume_inbox_waiting';
 
 	/**
 	 * Seconds a cached waiting count may be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const WAITING_TTL = 300;
 
@@ -278,7 +278,7 @@ class RunStore {
 	/**
 	 * The runs that are not over and not paused, oldest first, for the engine to check they still have a job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $limit Most rows.
 	 * @return array<int,array{id: int, status: string, created_at: string}>
 	 */
@@ -405,7 +405,7 @@ class RunStore {
 	 * few minutes, which bounds the case where a count taken just before a change is stored just after it.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION The count is cached.
+	 * @since 2.6.0 The count is cached.
 	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
 	 * @return int
 	 */
@@ -920,7 +920,7 @@ class RunStore {
 	 * answers from what this request loaded when it started, so a long background run would miss a
 	 * count that an admin page stored meanwhile, and leave it in place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	private function forget_waiting(): void {

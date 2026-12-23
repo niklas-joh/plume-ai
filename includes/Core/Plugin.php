@@ -260,7 +260,7 @@ class Plugin {
 	/**
 	 * Clear the daily background run job an earlier version scheduled. It has nothing left to do here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function retire_run_housekeeping(): void {

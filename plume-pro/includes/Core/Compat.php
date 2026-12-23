@@ -118,7 +118,7 @@ final class Compat {
 	/**
 	 * Notice shown when Plume AI lacks what the Calendar and Plan my week need. Licence features carry on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function render_engine_notice(): void {

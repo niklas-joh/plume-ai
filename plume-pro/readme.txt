@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, seo, content
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.5.0
+Stable tag: 2.6.0
 Requires PHP: 8.1
 Requires Plugins: plume
 License: GPLv2 or later
@@ -69,7 +69,7 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
-= NEXT_VERSION =
+= 2.6.0 - 2026-12-23 =
 
 **New features**
 

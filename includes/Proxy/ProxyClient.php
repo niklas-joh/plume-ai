@@ -67,7 +67,7 @@ class ProxyClient {
 	 * The Worker issues the id, so it is checked on receipt and again before every request, and it is
 	 * never taken from model output or a web request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	public const JOB_ID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D';
@@ -75,7 +75,7 @@ class ProxyClient {
 	/**
 	 * Most seconds the Worker's `retry_after` is taken to mean.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	public const RETRY_MAX_SECONDS = 3600;
@@ -83,7 +83,7 @@ class ProxyClient {
 	/**
 	 * The `code` values a finished job can carry that Plume keeps. Anything else reads `job_failed`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string[]
 	 */
 	private const JOB_CODES = [
@@ -319,7 +319,7 @@ class ProxyClient {
 	 * the request may have reached the Worker and been accepted, so the caller must never send it again by
 	 * another route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<array{role: string, content: string}> $messages Chat message history.
 	 * @param string                                      $feature  'chat' or 'generator', the features the lane serves.
 	 * @param array<string, mixed>                        $options  As for chat(). 'timeout' is ignored: a job's call is never held open for long.
@@ -406,7 +406,7 @@ class ProxyClient {
 	 * | timeout, transport error, 429, 5xx, 3xx, a body that cannot be read, an unknown `state` | `pending` with the Worker's poll time. The 26 hour limit of the engine bounds this, so a dead Worker cannot keep a run alive for ever |
 	 * | 401 | The token is cleared and registration is scheduled, as everywhere, then `pending`, so the next check uses the new token. A new token may belong to a different site record at the Worker, after which jobs submitted under the old one read 404 and are lost: terminal, and at most three jobs |
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job_id Job id, as submit_job() returned it.
 	 * @return array<string, mixed>|WP_Error A `state` of pending, succeeded, refused, failed or expired with the fields above, or an error.
 	 */
@@ -488,7 +488,7 @@ class ProxyClient {
 	/**
 	 * Whether a value is a job id the Worker could have issued.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $value Candidate id.
 	 * @return bool
 	 */
@@ -648,7 +648,7 @@ class ProxyClient {
 	/**
 	 * The site token, or the error that says why there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string|WP_Error The token, or the not registered error.
 	 */
 	private static function site_token_or_error(): string|WP_Error {

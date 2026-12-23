@@ -252,7 +252,7 @@ final class PlanMyWeekPage {
 	 *
 	 * A fixed midday in UTC is shown in UTC, so no time zone can move it to a neighbouring day.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $day 0 (Sunday) to 6 (Saturday).
 	 * @return string
 	 */
@@ -264,7 +264,7 @@ final class PlanMyWeekPage {
 	/**
 	 * An hour of the day, written the way the site writes times, for example 18:00 or 6 pm.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $hour 0 to 23.
 	 * @return string
 	 */
@@ -277,7 +277,7 @@ final class PlanMyWeekPage {
 	 *
 	 * The caller has already checked the person and the nonce, in guard().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $field Name of the form field.
 	 * @return int|null
 	 */

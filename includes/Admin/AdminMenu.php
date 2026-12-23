@@ -38,7 +38,7 @@ class AdminMenu {
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
-	 * @since NEXT_VERSION Chat is the top-level screen; Dashboard is gone; Usage and Upgrade are one page.
+	 * @since 2.6.0 Chat is the top-level screen; Dashboard is gone; Usage and Upgrade are one page.
 	 * @return void
 	 */
 	public static function register(): void {
@@ -90,7 +90,7 @@ class AdminMenu {
 	 * priority 10 of the same hook. Earlier (`admin_init`) makes the old addresses
 	 * fail, and later (`submenu_file`) leaves them in the palette.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function hide_redirects(): void {
@@ -102,7 +102,7 @@ class AdminMenu {
 	/**
 	 * Send the old Chat address to the home, keeping a prompt that was in the link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function redirect_chat(): void {
@@ -120,7 +120,7 @@ class AdminMenu {
 	 * Send the address of the former post form to the "Write a post" starter in chat,
 	 * or to the home where drafting is not offered. A date in the link is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function redirect_write_post(): void {
@@ -142,7 +142,7 @@ class AdminMenu {
 	/**
 	 * Send the old Upgrade address to the plan section of Plan and usage.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function redirect_upgrade(): void {
@@ -173,14 +173,14 @@ class AdminMenu {
 	 * Uses esc_url_raw() for the same reason as flow_urls(). A screen the current
 	 * user cannot open maps to an empty string.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}
 	 */
 	public static function home_links(): array {
 		/**
 		 * Links and one notice an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.6.0
 		 * @param mixed $added `[ 'links' => [], 'notice' => null ]`: nothing, to start with.
 		 */
 		$added = apply_filters(
@@ -210,7 +210,7 @@ class AdminMenu {
 	/**
 	 * One link an add-on offered, checked: plain text, and an address inside this site's admin.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed  $link What the filter returned.
 	 * @param string $key  The key of the text: `label` or `text`.
 	 * @return array<string,string>|null The text under `$key` and the `url`, or null when either is unusable.

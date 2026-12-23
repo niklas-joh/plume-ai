@@ -4,9 +4,9 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
-import { isOutOfCreditsError } from '../shared/credits';
 import { getThrottleMessage } from './throttleMessage';
 import { getErrorMessage } from '../shared/errors';
+import { useActionError } from '../shared/useActionError';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 import { SURFACE_ADMIN_IMAGES } from '../shared/surfaces';
 import ImagePreviews from './ImagePreviews';
@@ -68,8 +68,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ selectedId, setSelectedId ] = useState( null );
 	const [ writing, setWriting ] = useState( null );
 	const [ setting, setSetting ] = useState( false );
-	const [ error, setError ] = useState( null );
-	const [ outOfCredits, setOutOfCredits ] = useState( false );
+	const { error, outOfCredits, setError, handle, clear } = useActionError();
 	const [ warning, setWarning ] = useState( null );
 	// A note from the server about the images that did come back, such as the shape not being applied.
 	const [ notice, setNotice ] = useState( null );
@@ -106,17 +105,14 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		const throttled = getThrottleMessage( e );
 		if ( throttled ) {
 			setError( throttled );
-		} else if ( isOutOfCreditsError( e ) ) {
-			setOutOfCredits( true );
 		} else {
-			setError( getErrorMessage( e, fallback ) );
+			handle( e, fallback );
 		}
 	};
 
 	const handleWrite = async ( source ) => {
 		setWriting( source );
-		setError( null );
-		setOutOfCredits( false );
+		clear();
 		try {
 			const data = await postTo( '/images/prompt', {
 				post_id: post.id,
@@ -136,8 +132,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		if ( ! prompt.trim() ) {
 			return;
 		}
-		setError( null );
-		setOutOfCredits( false );
+		clear();
 		setWarning( null );
 		setNotice( null );
 		discardDrafts( images.map( ( img ) => img.draft_id ) );

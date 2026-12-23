@@ -199,6 +199,36 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertSame( 'invalid_json', $response->data['code'] );
 	}
 
+	public function test_prompt_that_times_out_is_502_request_timeout(): void {
+		$this->stub_claude( '' );
+		Functions\when( 'wp_remote_post' )->justReturn( new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) );
+
+		$response = ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+
+		$this->assertSame( 502, $response->get_status() );
+		$this->assertSame( 'request_timeout', $response->data['code'] );
+	}
+
+	public function test_prompt_without_a_key_for_the_default_provider_is_422(): void {
+		// A site with its own Claude key, set to a provider it has no key for.
+		$this->stub_claude( '' );
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		\Plume\Tests\Helpers\WorkerAnswers::unreachable();
+		Functions\when( 'get_option' )->alias(
+			static fn( string $key, $default = null ) => match ( $key ) {
+				'plume_default_provider' => 'openai',
+				'plume_provider_settings' => [],
+				'plume_site_tier' => 'free',
+				default => $default,
+			}
+		);
+
+		$response = ImagesModule::handle_prompt( $this->request( '/images/prompt', [ 'post_id' => 12, 'source' => 'post' ] ) );
+
+		$this->assertSame( 422, $response->get_status() );
+		$this->assertSame( 'provider_key_missing', $response->data['code'] );
+	}
+
 	// ── /images/apply ────────────────────────────────────────────────────────
 
 	public function test_apply_saves_the_draft_sets_it_featured_and_discards_the_rest(): void {

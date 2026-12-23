@@ -7,6 +7,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import { TRAY_MAX_PAGES } from '../../src/calendar/dateMath';
 import { useDraftsTray } from '../../src/calendar/useDraftsTray';
 
 jest.mock( '@wordpress/element', () => ( {
@@ -22,8 +23,8 @@ const draft = ( id, modified, extra = {} ) => ( {
 	...extra,
 } );
 
-const response = ( posts ) => ( {
-	headers: { get: () => '1' },
+const response = ( posts, totalPages = 1 ) => ( {
+	headers: { get: () => String( totalPages ) },
 	json: async () => posts,
 } );
 
@@ -82,5 +83,13 @@ describe( 'useDraftsTray', () => {
 		} );
 		expect( tray.drafts.map( ( d ) => d.id ) ).toEqual( [ 2, 1 ] );
 		expect( tray.drafts[ 0 ].title.raw ).toBe( 'Renamed' );
+	} );
+
+	it( 'reads no more than the page limit and says more drafts exist', async () => {
+		apiFetch.mockClear();
+		apiFetch.mockResolvedValue( response( [], TRAY_MAX_PAGES + 1 ) );
+		await act( async () => tray.reload() );
+		expect( apiFetch ).toHaveBeenCalledTimes( TRAY_MAX_PAGES );
+		expect( tray.capped ).toBe( true );
 	} );
 } );

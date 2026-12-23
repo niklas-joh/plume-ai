@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, Fragment } from '@wordpress/element';
-import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { getErrorMessage } from './errors';
+import fetchAllPages from './fetchAllPages';
 import DOMPurify from 'dompurify';
 import NextSteps from './NextSteps';
 import { buildFlowUrl, buildEditUrl } from './flowLinks';
@@ -91,7 +91,6 @@ export default function PostListTable( {
 	useEffect( () => {
 		const fetchAll = async () => {
 			try {
-				// Fetch all pages for a given post-type base path.
 				// context=edit is required so WordPress includes fields
 				// registered with schema context ['edit'], such as
 				// plume_seo_status. Without it the default 'view' context
@@ -100,39 +99,16 @@ export default function PostListTable( {
 					...BASE_FIELDS,
 					...( fields ?? [] ),
 				].join( ',' ) }`;
-				const fetchAllPages = async ( base ) => {
-					const firstResponse = await apiFetch( {
-						path: `${ base }?${ query }&page=1`,
-						parse: false,
-					} );
-					const firstData = await firstResponse.json();
-					const totalPages = parseInt(
-						firstResponse.headers.get( 'X-WP-TotalPages' ) ?? '1',
-						10
+				const list = ( base ) =>
+					fetchAllPages(
+						( p ) => `${ base }?${ query }&page=${ p }`
 					);
 
-					if ( totalPages <= 1 ) {
-						return firstData;
-					}
-
-					const remainingRequests = [];
-					for ( let p = 2; p <= totalPages; p++ ) {
-						remainingRequests.push(
-							apiFetch( {
-								path: `${ base }?${ query }&page=${ p }`,
-								parse: false,
-							} ).then( ( r ) => r.json() )
-						);
-					}
-					const remainingData =
-						await Promise.all( remainingRequests );
-					return [ firstData, ...remainingData ].flat();
-				};
-
-				const [ allPosts, allPages ] = await Promise.all( [
-					fetchAllPages( '/wp/v2/posts' ),
-					fetchAllPages( '/wp/v2/pages' ),
-				] );
+				const [ { items: allPosts }, { items: allPages } ] =
+					await Promise.all( [
+						list( '/wp/v2/posts' ),
+						list( '/wp/v2/pages' ),
+					] );
 
 				const merged = [ ...allPosts, ...allPages ].sort(
 					( a, b ) => new Date( b.modified ) - new Date( a.modified )

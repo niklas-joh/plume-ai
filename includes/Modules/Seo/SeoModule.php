@@ -15,6 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ScreenAssets;
+use Plume\Content\ContentGaps;
+use Plume\Content\ModelJson;
+use Plume\Content\ProviderFailure;
 use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ManagedCatalogue;
@@ -62,8 +65,8 @@ class SeoModule {
 	 * @since 2.6.0
 	 */
 	private const SEO_META_KEYS = [
-		'meta_title'     => [ '_yoast_wpseo_title', 'rank_math_title' ],
-		'og_description' => [ '_yoast_wpseo_metadesc', 'rank_math_description' ],
+		'meta_title'     => ContentGaps::TITLE_KEYS,
+		'og_description' => ContentGaps::DESC_KEYS,
 	];
 
 	/**
@@ -314,24 +317,14 @@ class SeoModule {
 				: null;
 
 			[ $response, $alt_text_source ] = self::complete_seo( $provider, $factory, $image_msg, $text_msg, $metadata );
-		} catch ( ProviderException $e ) {
-			// Surface the provider message when it is user-actionable (e.g. proxy auth, not registered).
-			$raw_msg = $e->getMessage();
-			$msg     = '' !== $raw_msg ? $raw_msg : __( 'Provider error. Please try again later.', 'plume' );
-			// Credit exhaustion keeps its own code: the SEO screen shows the
-			// out-of-credits notice for it instead of a plain error line.
-			$code = 'rate_limit_exceeded' === $e->get_error_code() ? 'rate_limit_exceeded' : 'provider_error';
-			return new \WP_Error( $code, $msg );
 		} catch ( \Throwable $e ) {
-			return new \WP_Error( 'unexpected_error', __( 'An unexpected error occurred. Please try again later.', 'plume' ) );
+			[ $message, $code, $status ] = ProviderFailure::describe( $e );
+			return new \WP_Error( $code, $message, [ 'status' => $status ] );
 		}
 
-		$raw  = trim( $response->content );
-		$raw  = preg_replace( '/^```(?:json)?\s*/i', '', $raw );
-		$raw  = preg_replace( '/\s*```$/i', '', $raw );
-		$data = json_decode( $raw, true );
+		$data = ModelJson::decode( $response->content );
 
-		if ( ! is_array( $data ) ) {
+		if ( null === $data ) {
 			return new \WP_Error( 'invalid_json', __( 'AI returned invalid JSON.', 'plume' ) );
 		}
 
@@ -638,6 +631,8 @@ class SeoModule {
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since 2.4.0 Sends the featured image for alt text; the reply adds
 	 *                     `alt_text_source` and `has_featured_image`.
+	 * @since NEXT_VERSION A timeout is reported as 'request_timeout', and a missing own key
+	 *                     as 422 'provider_key_missing'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -654,15 +649,15 @@ class SeoModule {
 		// The SEO screen always asks for alt text that describes the featured image.
 		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '', true );
 		if ( \is_wp_error( $result ) ) {
+			$code     = (string) $result->get_error_code();
 			$code_map = [
-				'not_found'           => 404,
-				'forbidden'           => 403,
-				'provider_error'      => 502,
-				'rate_limit_exceeded' => 429,
-				// 'invalid_json' and 'unexpected_error' intentionally fall through to 500.
+				'not_found' => 404,
+				'forbidden' => 403,
+				// 'invalid_json' falls through to 500.
 			];
-			$code = (string) $result->get_error_code();
-			return self::error_response( $result->get_error_message(), $code, $code_map[ $code ] ?? 500 );
+			// A failed provider call carries its own status.
+			$status = (int) ( $result->get_error_data()['status'] ?? $code_map[ $code ] ?? 500 );
+			return self::error_response( $result->get_error_message(), $code, $status );
 		}
 
 		return new \WP_REST_Response( array_merge( [ 'post_id' => $post_id ], $result ), 200 );
@@ -902,8 +897,8 @@ class SeoModule {
 		// Read meta directly: core's post_meta object cache already caches these values,
 		// primes them for REST collections and invalidates them on every meta add/update/delete.
 		// A separate plugin cache only served stale values under persistent object caches (#1105).
-		$meta_title     = self::first_meta( $post_id, '_yoast_wpseo_title', 'rank_math_title' );
-		$og_description = self::first_meta( $post_id, '_yoast_wpseo_metadesc', 'rank_math_description' );
+		$meta_title     = self::first_meta( $post_id, ...ContentGaps::TITLE_KEYS );
+		$og_description = self::first_meta( $post_id, ...ContentGaps::DESC_KEYS );
 
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import apiFetch from '@wordpress/api-fetch';
+import fetchAllPages from '../../../src/shared/fetchAllPages';
 import { isUndatedDraft, MAX_PAGES, rangePath } from './dateMath';
-
-const parsePage = async ( response ) => await response.json();
 
 /**
  * Posts of every status shown between two civil dates, read from core REST.
@@ -38,30 +36,23 @@ export function useCalendarPosts( first, last, options ) {
 
 	useEffect( () => {
 		const token = ++latestToken.current;
-		const request = ( page ) =>
-			apiFetch( {
-				path: rangePath( first, last, { canEditOthers, userId, page } ),
-				parse: false,
-			} );
-
 		setState( ( s ) => ( { ...s, loading: true, error: null } ) );
 		( async () => {
 			try {
-				const head = await request( 1 );
-				const total =
-					Number( head.headers.get( 'X-WP-TotalPages' ) ) || 1;
-				const rest = await Promise.all(
-					Array.from(
-						{ length: Math.min( total, MAX_PAGES ) - 1 },
-						( _, i ) => request( i + 2 ).then( parsePage )
-					)
+				const { items, totalPages } = await fetchAllPages(
+					( page ) =>
+						rangePath( first, last, {
+							canEditOthers,
+							userId,
+							page,
+						} ),
+					{ maxPages: MAX_PAGES }
 				);
-				const all = [ ...( await parsePage( head ) ), ...rest.flat() ];
 				if ( token !== latestToken.current ) {
 					return;
 				}
 				// The query is padded by a day; keep only what the grid shows.
-				const posts = all.filter(
+				const posts = items.filter(
 					( p ) =>
 						p.date &&
 						p.date.slice( 0, 10 ) >= first &&
@@ -71,15 +62,9 @@ export function useCalendarPosts( first, last, options ) {
 					posts,
 					loading: false,
 					error: null,
-					truncated: total > MAX_PAGES,
+					truncated: totalPages > MAX_PAGES,
 				} );
-			} catch ( thrown ) {
-				// With `parse: false` apiFetch rejects with the raw response, so
-				// read its body to keep the server's own message.
-				const error =
-					'function' === typeof thrown?.json
-						? await thrown.json().catch( () => thrown )
-						: thrown;
+			} catch ( error ) {
 				if ( token === latestToken.current ) {
 					setState( {
 						posts: [],

@@ -19,8 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Turns a failed provider call into a message, an error code and an HTTP status.
  *
- * Shared by the calendar ideas route and background drafting, so a background run does not
- * depend on a REST controller for the same mapping.
+ * Shared by the SEO and Images screens and by background drafting, so the same failure has the
+ * same code and status in each.
  *
  * @since 2.5.0
  */

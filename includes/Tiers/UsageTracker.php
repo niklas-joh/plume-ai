@@ -1,6 +1,6 @@
 <?php
 /**
- * Tracks per-user monthly API request consumption against tier limits.
+ * The site's monthly credit use, as the service counts it.
  *
  * @package Plume
  */
@@ -14,9 +14,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Tracks per-user monthly credit consumption.
+ * The one monthly credit count: the figure the Worker reports for this site.
+ *
+ * The plugin counts nothing itself. The Worker counts, enforces the limit and
+ * sends the total with its replies; this class keeps the latest one for the screens.
  *
  * @since 1.2.0
+ * @since NEXT_VERSION The per-user counter in user meta is no longer written or read.
  */
 class UsageTracker {
 
@@ -34,7 +38,8 @@ class UsageTracker {
 	/**
 	 * Option holding the site-wide credits used this month, as last reported by the Worker.
 	 *
-	 * Shape: `[ 'month' => 'Y_m' (UTC), 'used' => int ]`. Non-autoloaded. Written by
+	 * Shape: `[ 'month' => 'YYYY-MM' (UTC), 'used' => int ]`; versions before NEXT_VERSION
+	 * stored the month as `YYYY_MM`. Non-autoloaded. Written by
 	 * record_site_used() from responses the plugin already receives; never fetched.
 	 *
 	 * @since 2.3.0
@@ -52,19 +57,27 @@ class UsageTracker {
 	public const SITE_USED_MAX = 10_000_000;
 
 	/**
-	 * Returns the wp_usermeta key for the current calendar month's token counter.
+	 * The current month as the Worker names it: `YYYY-MM`, in UTC.
 	 *
-	 * Centralises the key format so all consumers derive it from a single place —
-	 * get_usage() and log_usage() here, plus the separate private developer-tools
-	 * plugin, which writes this counter directly. Public for that reason: if the
-	 * format ever changes, only this method needs updating, but external callers
-	 * must resolve the key through it rather than rebuilding the string.
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function current_month(): string {
+		return gmdate( 'Y-m' );
+	}
+
+	/**
+	 * The user meta key the plugin's own credit counter used.
+	 *
+	 * Nothing in Plume reads or writes that counter now. The method stays only
+	 * because the separate private developer-tools plugin calls it.
 	 *
 	 * @since 1.11.0
+	 * @deprecated NEXT_VERSION Use record_site_used() to set the figure the screens show.
 	 * @return string Meta key in the form plume_credits_YYYY_MM.
 	 */
 	public static function get_current_month_key(): string {
-		return 'plume_credits_' . gmdate( 'Y_m' );
+		return 'plume_credits_' . str_replace( '-', '_', self::current_month() );
 	}
 
 	/**
@@ -130,49 +143,32 @@ class UsageTracker {
 	}
 
 	/**
-	 * Returns the current month's usage summary for a user.
+	 * Returns the current month's usage summary for the site.
 	 *
-	 * `can_use` is always true: the Cloudflare Worker's KV ledger is the sole
-	 * source of truth for credit enforcement now (it rejects exhausted requests
-	 * with a 429), so this local summary exists purely for dashboard display.
+	 * Display only: the Worker enforces the limit and refuses an exhausted request
+	 * with a 429. Until it has reported a figure this month the count is 0.
 	 *
 	 * @since 1.2.0
 	 * @since 1.11.0 limit now comes from get_cached_credit_limit() instead of
-	 *                      the deleted TierManager::get_monthly_limit(); can_use is
-	 *                      hardcoded true rather than computed locally.
+	 *                      the deleted TierManager::get_monthly_limit().
 	 * @since 2.3.0 used includes the site-wide figure last reported by the
 	 *                      Worker (#1107), since the Worker enforces the limit per site.
 	 * @since 2.6.0 used is that site-wide figure whenever there is one for this
-	 *                      month, even when the user's own counter is higher. The
-	 *                      counter only fills in until the Worker has reported.
-	 * @param int|null $user_id User ID; defaults to the current user.
-	 * @return array{tier: string, used: int, limit: int|null, remaining: int|null, can_use: bool}
+	 *                      month, even when the user's own counter is higher.
+	 * @since NEXT_VERSION used is that figure alone. The `$user_id` argument and the
+	 *                      `can_use` key, always true, are gone.
+	 * @return array{tier: string, used: int, limit: int|null, remaining: int|null}
 	 */
-	public static function get_usage( ?int $user_id = null ): array {
-		$user_id = $user_id ?? get_current_user_id();
-		$tier    = TierManager::get_user_tier();
-		$limit   = self::get_cached_credit_limit( $tier );
-
-		// The Worker's figure wins, lower included: its count can go down (a new site
-		// token, a reset), and the local counter would never follow it.
-		$used = self::get_site_used() ?? (int) get_user_meta( $user_id, self::get_current_month_key(), true );
-
-		if ( null === $limit ) {
-			return [
-				'tier'      => $tier,
-				'used'      => $used,
-				'limit'     => null,
-				'remaining' => null,
-				'can_use'   => true,
-			];
-		}
+	public static function get_usage(): array {
+		$tier  = TierManager::get_user_tier();
+		$limit = self::get_cached_credit_limit( $tier );
+		$used  = self::get_site_used() ?? 0;
 
 		return [
 			'tier'      => $tier,
 			'used'      => $used,
 			'limit'     => $limit,
-			'remaining' => max( 0, $limit - $used ),
-			'can_use'   => true,
+			'remaining' => null === $limit ? null : max( 0, $limit - $used ),
 		];
 	}
 
@@ -203,21 +199,19 @@ class UsageTracker {
 			return;
 		}
 
-		// The Worker keys months as YYYY-MM; the plugin's month keys use gmdate( 'Y_m' ).
-		$month = str_replace( '-', '_', $credits_month );
-		if ( gmdate( 'Y_m' ) !== $month ) {
+		if ( self::current_month() !== $credits_month ) {
 			return;
 		}
 
 		$stored = self::read_site_used_option();
-		if ( null !== $stored && $stored['month'] === $month && $used === $stored['used'] ) {
+		if ( null !== $stored && $stored['month'] === $credits_month && $used === $stored['used'] ) {
 			return;
 		}
 
 		update_option(
 			self::SITE_USED_OPTION,
 			[
-				'month' => $month,
+				'month' => $credits_month,
 				'used'  => $used,
 			],
 			false
@@ -262,7 +256,7 @@ class UsageTracker {
 	 */
 	private static function get_site_used(): ?int {
 		$stored = self::read_site_used_option();
-		if ( null === $stored || gmdate( 'Y_m' ) !== $stored['month'] ) {
+		if ( null === $stored || self::current_month() !== $stored['month'] ) {
 			return null;
 		}
 		return $stored['used'];
@@ -270,6 +264,9 @@ class UsageTracker {
 
 	/**
 	 * Read and validate the site-wide figure option.
+	 *
+	 * The month is returned as `YYYY-MM` whichever way it was stored, so a figure
+	 * recorded before an update in the same month is not lost.
 	 *
 	 * @since 2.3.0
 	 * @return array{month: string, used: int}|null The stored record, or null when missing or malformed.
@@ -281,7 +278,7 @@ class UsageTracker {
 			return null;
 		}
 		return [
-			'month' => $stored['month'],
+			'month' => str_replace( '_', '-', $stored['month'] ),
 			'used'  => $stored['used'],
 		];
 	}
@@ -300,47 +297,5 @@ class UsageTracker {
 	 */
 	public static function get_cached_credit_limit( string $tier ): ?int {
 		return WorkerConfig::get( $tier )['credit_limit'];
-	}
-
-	/**
-	 * Increments the current month's credit counter for a user.
-	 *
-	 * Uses an atomic SQL UPDATE to avoid a read-modify-write race condition under concurrency.
-	 *
-	 * @since 1.2.0
-	 * @since 2.3.0 Clears the user-meta cache after the direct increment.
-	 * @param int      $credits Number of credits to add.
-	 * @param int|null $user_id User ID; defaults to the current user.
-	 * @return void
-	 */
-	public static function log_usage( int $credits, ?int $user_id = null ): void {
-		// BYOK users bypass the Worker entirely and have no credit limit; credits_charged is
-		// always 0 for them. Skip the DB write to avoid a no-op UPDATE on every chat message.
-		if ( $credits <= 0 ) {
-			return;
-		}
-		global $wpdb;
-		$user_id = $user_id ?? get_current_user_id();
-		$key     = self::get_current_month_key();
-		// Atomic increment avoids the read-modify-write race condition that occurs when two
-		// concurrent requests read the same value and each overwrites it. $wpdb->update()
-		// cannot express SET meta_value = meta_value + %d, so a direct query is required.
-		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare(
-				"UPDATE {$wpdb->usermeta} SET meta_value = meta_value + %d WHERE user_id = %d AND meta_key = %s",
-				$credits,
-				$user_id,
-				$key
-			)
-		);
-		if ( ! $wpdb->rows_affected ) {
-			add_user_meta( $user_id, $key, $credits, true );
-			return;
-		}
-		// The direct query bypasses the meta API, so the user-meta cache (primed by
-		// current_user_can() loading caps, among others) would still hold the
-		// pre-increment value for the credit_status returned in this same request,
-		// and for later requests under a persistent object cache.
-		wp_cache_delete( $user_id, 'user_meta' );
 	}
 }

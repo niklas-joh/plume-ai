@@ -26,8 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * monthly allowance (see ChatPage), without the plan.
  *
  * The percentage comes from UsageTracker::get_usage(): the site-wide figure the
- * Worker last reported (#1107), since the Worker enforces the limit per site, or
- * the user's own counter until it has reported this month. The site figure is
+ * Worker last reported (#1107), since the Worker enforces the limit per site. It is
  * only as fresh as the site's last managed call; the limit itself is always
  * enforced by the Worker's 429.
  *
@@ -36,21 +35,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class CreditStatus {
 
 	/**
-	 * The credit status for a user, or null when the site has no credit limit.
+	 * The credit status shown to the current user, or null when the site has no credit limit.
 	 *
 	 * @since 2.3.0
-	 * @param int|null $user_id Defaults to the current user.
+	 * @since NEXT_VERSION Takes no user: the count is the site's.
 	 * @return array{percent_used:int, is_low:bool, reset_at:string}|null Null when the site has no credit limit (pro_byok).
 	 */
-	public static function for_user( ?int $user_id = null ): ?array {
-		return self::from_usage( UsageTracker::get_usage( $user_id ) );
+	public static function for_user(): ?array {
+		return self::from_usage( UsageTracker::get_usage() );
 	}
 
 	/**
 	 * The credit status for a usage summary the caller has already read.
 	 *
 	 * Lets a caller that also needs the raw summary (the Usage screen, the
-	 * dashboards) read the user meta once instead of twice.
+	 * dashboards) read it once instead of twice.
 	 *
 	 * @since 2.3.0
 	 * @param array<string, mixed> $usage Summary from UsageTracker::get_usage(); reads `used` and `limit`.

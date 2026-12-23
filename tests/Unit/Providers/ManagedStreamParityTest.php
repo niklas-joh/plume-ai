@@ -16,7 +16,6 @@ use Plume\Providers\StreamControl;
 use Plume\Providers\StreamEvent;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tests\Helpers\StreamingHttpFake;
-use Plume\Tests\Helpers\WpdbStubFactory;
 
 /**
  * Managed route: stream() through the Worker gives the same CompletionResponse as complete().
@@ -32,9 +31,6 @@ class ManagedStreamParityTest extends TestCase {
 
 	private const DIR = __DIR__ . '/../../fixtures/streaming/managed/';
 
-	/** @var int $wpdb->query() calls (UsageTracker::log_usage()). */
-	public int $queries = 0;
-
 	/** @var array<int, string> update_option() keys. */
 	private array $updated = [];
 
@@ -44,7 +40,6 @@ class ManagedStreamParityTest extends TestCase {
 		\Plume\Tiers\WorkerConfig::reset_memo();
 		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
 		Functions\when( 'get_transient' )->justReturn( false );
-		$this->queries = 0;
 		$this->updated = [];
 		$test          = $this;
 		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
@@ -58,19 +53,9 @@ class ManagedStreamParityTest extends TestCase {
 			}
 		);
 		$this->worker_reports_streaming( true );
-		global $wpdb;
-		$wpdb = new class( $this ) extends \stdClass { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-			public string $usermeta   = 'wp_usermeta';
-			public int $rows_affected = 1;
-			public function __construct( private ManagedStreamParityTest $test ) {}
-			public function prepare( string $sql, ...$args ): string { return $sql; }
-			public function query( string $sql ): int { ++$this->test->queries; return 1; }
-		};
 	}
 
 	protected function tearDown(): void {
-		global $wpdb;
-		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -151,7 +136,6 @@ class ManagedStreamParityTest extends TestCase {
 		$this->assertFalse( $actual->partial );
 		$this->assertEquals( $expected, $actual, 'The whole CompletionResponse, raw included.' );
 		$this->assertSame( $expected->credits_charged, $actual->credits_charged );
-		$this->assertSame( 0, $this->queries, 'Chat credits are logged once, by the controller.' );
 		if ( 'old-worker-json' === $fixture ) {
 			$this->assertSame( [], $events, 'A JSON reply has no events.' );
 		}
@@ -252,7 +236,6 @@ class ManagedStreamParityTest extends TestCase {
 
 		$this->assertSame( 1, $fake->calls, 'A started stream is not replayed (it would bill twice).' );
 		$this->assertNotEmpty( $events );
-		$this->assertSame( 0, $this->queries );
 	}
 
 	/**
@@ -293,7 +276,6 @@ class ManagedStreamParityTest extends TestCase {
 		$this->assertSame( 2, $actual->credits_charged, 'The last credits estimate; tokens and credits are estimates.' );
 		$this->assertSame( 1200, $actual->prompt_tokens );
 		$this->assertSame( 'claude-haiku-4-5-20251001', $actual->model );
-		$this->assertSame( 0, $this->queries );
 		$this->assertSame( [], $this->updated, 'Nothing is recorded locally for a partial reply.' );
 	}
 

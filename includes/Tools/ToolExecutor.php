@@ -826,8 +826,6 @@ class ToolExecutor {
 			return $this->stage_seo_plan( $post, $seo_data, $user_id );
 		}
 
-		// No log_usage() here: it takes credits, and ProxyClient already counts the managed
-		// SEO calls from the Worker's credits_charged (see generate_for_post()).
 		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $seo_data, $user_id );
 
 		return [

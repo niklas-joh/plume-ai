@@ -15,8 +15,7 @@ declare( strict_types=1 );
 
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	/**
-	 * No-op object-cache delete. UsageTracker::log_usage() calls it after its direct
-	 * SQL increment, which every proxied request reaches.
+	 * No-op object-cache delete.
 	 *
 	 * @param int|string $key   Cache key.
 	 * @param string     $group Cache group.

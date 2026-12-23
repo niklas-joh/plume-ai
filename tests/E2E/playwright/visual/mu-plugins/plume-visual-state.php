@@ -174,7 +174,7 @@ add_filter( 'pre_option_plume_worker_config', static fn() => [ 'free' => [ 'expi
 add_filter(
 	'pre_option_plume_site_used',
 	static fn() => [
-		'month' => gmdate( 'Y_m' ),
+		'month' => gmdate( 'Y-m' ),
 		'used'  => $plume_visual_used,
 	]
 );
@@ -200,20 +200,6 @@ add_filter(
 );
 // Arrow functions capture by value, so the file-scope helpers can go.
 unset( $plume_visual_name, $plume_visual_used, $plume_visual_features );
-
-// UsageTracker::get_current_month_key(): the per-user counter reads 0, so the
-// site-wide figure above is what the page shows.
-add_filter(
-	'get_user_metadata',
-	static function ( $value, $object_id, $meta_key, $single ) {
-		if ( true === $single && 'plume_credits_' . gmdate( 'Y_m' ) === $meta_key ) {
-			return [ 0 ];
-		}
-		return $value;
-	},
-	10,
-	4
-);
 
 // Safety net: the faked token must never reach the Worker or anything else.
 add_filter(

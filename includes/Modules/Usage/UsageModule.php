@@ -109,10 +109,11 @@ class UsageModule {
 	}
 
 	/**
-	 * Return the current user's token usage summary.
+	 * Return the site's credit usage summary.
 	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Adds reset_at, is_low and the site-wide per-feature 'breakdown' (null when unavailable).
+	 * @since NEXT_VERSION No 'can_use' key, which was always true.
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */
@@ -130,7 +131,6 @@ class UsageModule {
 				'used'       => $usage['used'],
 				'limit'      => $usage['limit'],
 				'remaining'  => $usage['remaining'],
-				'can_use'    => $usage['can_use'],
 				// The fallback only runs for pro_byok (no limit), where the screen shows ∞ and no date.
 				'reset_at'   => $status['reset_at'] ?? UsageTracker::get_reset_at_iso(),
 				'is_low'     => (bool) ( $status['is_low'] ?? false ),

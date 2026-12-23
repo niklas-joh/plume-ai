@@ -1,0 +1,85 @@
+{
+	"month": "2020-03",
+	"chat": {
+		"credits_charged": 1,
+		"credits_used": 41,
+		"credits_month": "2020-03"
+	},
+	"limit_reached": {
+		"error": "Rate limit exceeded",
+		"used": 100,
+		"limit": 100,
+		"credits_month": "2020-03"
+	},
+	"breakdown": {
+		"months": [
+			{
+				"month": "2020-03",
+				"recorded": false,
+				"features": {
+					"chat": {
+						"credits": 0,
+						"actions": 0
+					},
+					"generator": {
+						"credits": 0,
+						"actions": 0
+					},
+					"seo": {
+						"credits": 0,
+						"actions": 0
+					},
+					"images": {
+						"credits": 0,
+						"actions": 0
+					}
+				},
+				"used": 40
+			},
+			{
+				"month": "2020-02",
+				"recorded": false,
+				"features": {
+					"chat": {
+						"credits": 0,
+						"actions": 0
+					},
+					"generator": {
+						"credits": 0,
+						"actions": 0
+					},
+					"seo": {
+						"credits": 0,
+						"actions": 0
+					},
+					"images": {
+						"credits": 0,
+						"actions": 0
+					}
+				}
+			},
+			{
+				"month": "2020-01",
+				"recorded": false,
+				"features": {
+					"chat": {
+						"credits": 0,
+						"actions": 0
+					},
+					"generator": {
+						"credits": 0,
+						"actions": 0
+					},
+					"seo": {
+						"credits": 0,
+						"actions": 0
+					},
+					"images": {
+						"credits": 0,
+						"actions": 0
+					}
+				}
+			}
+		]
+	}
+}

@@ -200,8 +200,6 @@ final class StarterRunner {
 			cache_read_tokens:  $response->cache_read_tokens,
 			cache_write_tokens: $response->cache_write_tokens,
 			steps:              $steps,
-			// The proxy client records every call that finished; a stopped stream it does not.
-			usage_logged: ! $response->partial,
 		);
 	}
 }

@@ -81,9 +81,8 @@ class ChatPageTest extends TestCase {
 		Functions\when( '__' )->returnArg();
 		// With no site token WorkerConfig answers from what it knows and fetches nothing.
 		Functions\when( 'get_transient' )->justReturn( false );
-		// CreditStatus::for_user() reads this month's counter.
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias( static fn( int $user, string $key = '' ) => 'plume_voice' === $key ? '' : '85' );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
 		Functions\when( 'set_transient' )->justReturn( true );
 		// publish_caps() is irrelevant here; no post types means no capability lookups.
 		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_allowed_post_types' === $hook ? [] : $value );
@@ -209,6 +208,13 @@ class ChatPageTest extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	private function data_for( array $options = [] ): array {
+		// The Worker has reported 85 credits used this month.
+		$options += [
+			'plume_site_used' => [
+				'month' => gmdate( 'Y-m' ),
+				'used'  => 85,
+			],
+		];
 		Functions\when( 'get_option' )->alias(
 			static fn( string $name, $default = false ) => array_key_exists( $name, $options ) ? $options[ $name ] : $default
 		);
@@ -229,7 +235,7 @@ class ChatPageTest extends TestCase {
 		$chosen = [ 'plume_connection' => 'managed' ];
 
 		$data = $this->data_for( $chosen );
-		// 85 used this month, as stubbed above.
+		// 85 used this month, as data_for() stores it.
 		$this->assertSame(
 			[
 				'left'  => 15,

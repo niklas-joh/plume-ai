@@ -178,7 +178,7 @@ class ProxyClient {
 			return $failure;
 		}
 
-		self::record_success( $body, $feature, $request['user_id'], $request['background'] );
+		self::record_success( $body, $request['background'] );
 
 		return $body;
 	}
@@ -261,7 +261,7 @@ class ProxyClient {
 
 		if ( is_wp_error( $response ) ) {
 			if ( null !== $done ) {
-				return self::finish_stream( $done, $feature, $request['user_id'] );
+				return self::finish_stream( $done );
 			}
 			if ( HttpTimeout::is_timeout( $response ) ) {
 				return new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message() );
@@ -282,7 +282,7 @@ class ProxyClient {
 		}
 
 		if ( null !== $done ) {
-			return self::finish_stream( $done, $feature, $request['user_id'] );
+			return self::finish_stream( $done );
 		}
 
 		$error = $reader->error();
@@ -297,7 +297,7 @@ class ProxyClient {
 		// An old Worker, or a stale capability flag after a rollback, answers a stream request
 		// with its normal JSON reply: that is the result.
 		if ( ! $reader->has_events() && is_array( $json_body ) && array_key_exists( 'content', $json_body ) ) {
-			return self::finish_stream( $json_body, $feature, $request['user_id'] );
+			return self::finish_stream( $json_body );
 		}
 
 		// The connection ended without a terminal event. The Worker may still have billed a
@@ -470,7 +470,7 @@ class ProxyClient {
 				return self::pending_job( $body['retry_after'] ?? null );
 			}
 			$body['credits_charged'] = self::clamp_credits( $body['credits_charged'] ?? 0 );
-			self::record_success( $body, 'generator', get_current_user_id(), true );
+			self::record_success( $body, true );
 			return $body;
 		}
 		if ( in_array( $state, [ 'refused', 'failed', 'expired' ], true ) ) {
@@ -564,13 +564,11 @@ class ProxyClient {
 	/**
 	 * Record a finished stream and return its body.
 	 *
-	 * @param array<string, mixed> $body    The `done` body.
-	 * @param string               $feature Feature tag.
-	 * @param int                  $user_id User the call is for.
+	 * @param array<string, mixed> $body The `done` body.
 	 * @return array<string, mixed>
 	 */
-	private static function finish_stream( array $body, string $feature, int $user_id ): array {
-		self::record_success( $body, $feature, $user_id );
+	private static function finish_stream( array $body ): array {
+		self::record_success( $body );
 		return $body;
 	}
 
@@ -582,7 +580,7 @@ class ProxyClient {
 	 * @param array<string, mixed>                        $options  See chat().
 	 * @param string                                      $provider Provider slug.
 	 * @param bool                                        $stream   Whether to add the `stream` field. Only chat_stream() passes true.
-	 * @return array{token: string, user_id: int, body: string, timeout: int, path: string, background: bool}|WP_Error
+	 * @return array{token: string, body: string, timeout: int, path: string, background: bool}|WP_Error
 	 */
 	private static function build_request( array $messages, string $feature, array $options, string $provider, bool $stream ): array|WP_Error {
 		$token = self::site_token_or_error();
@@ -636,7 +634,6 @@ class ProxyClient {
 
 		return [
 			'token'      => (string) $token,
-			'user_id'    => get_current_user_id(),
 			'body'       => $body_json,
 			// A client-side setting: deliberately not part of the payload sent to the Worker.
 			'timeout'    => HttpTimeout::resolve( (int) ( $options['timeout'] ?? 0 ), PLUME_HTTP_TIMEOUT ),
@@ -802,37 +799,27 @@ class ProxyClient {
 	}
 
 	/**
-	 * Record what a successful reply cost.
+	 * Keep the site's credit figure up to date from a successful reply.
 	 *
 	 * @param array<string, mixed> $body       The reply body (JSON, or a stream's `done`).
-	 * @param string               $feature    Feature tag.
-	 * @param int                  $user_id    User the call is for.
 	 * @param bool                 $background Whether the call was made to the background lane.
 	 * @return void
 	 */
-	private static function record_success( array $body, string $feature, int $user_id, bool $background = false ): void {
+	private static function record_success( array $body, bool $background = false ): void {
 		// A call went through, so whatever refused the region before no longer does. One read
 		// on the usual path; a write only after a refusal.
 		RegionRefusal::clear_if_flagged();
 
-		// A background call spends from its own pool. Neither the per-user log nor the site-wide
-		// figure may ever see it, whatever the reply carries, or the credit meters would be wrong.
+		// A background call spends from its own pool. Its figures must never become the
+		// site-wide one, whatever the reply carries, or the credit meters would be wrong.
 		// The run counts `credits_charged` itself.
 		if ( $background ) {
 			return;
 		}
 
-		// Chat credits are logged once, as an accumulated sum across all agentic-loop
-		// iterations, by ChatRestController::send_message() after the loop completes
-		// (each iteration is billed individually by the Worker; PHP sums what it reports).
-		// The per-iteration ProxyClient call must not additionally log them here.
-		if ( isset( $body['credits_charged'] ) && 'chat' !== $feature ) {
-			UsageTracker::log_usage( (int) $body['credits_charged'], $user_id );
-		}
-
 		// Every managed feature goes through here, so this one call keeps the site-wide
-		// figure current for all of them (#1107). Unlike log_usage() above it is a
-		// running total, so recording it on every agentic-loop iteration is correct.
+		// figure current for all of them (#1107). It is a running total, so recording it
+		// on every agentic-loop iteration is correct.
 		if ( isset( $body['credits_used'] ) ) {
 			UsageTracker::record_site_used( $body['credits_used'], $body['credits_month'] ?? null );
 		}

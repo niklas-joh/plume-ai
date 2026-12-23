@@ -40,6 +40,22 @@ class UsageWidgetTest extends TestCase {
 		parent::tearDown();
 	}
 
+	/**
+	 * Store the figure the Worker last reported for this month.
+	 *
+	 * @param int $used Credits used site-wide.
+	 */
+	private function stub_used( int $used ): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => 'plume_site_used' === $key
+				? [
+					'month' => gmdate( 'Y-m' ),
+					'used'  => $used,
+				]
+				: $default
+		);
+	}
+
 	// ── Hook registration ────────────────────────────────────────────────────
 
 	public function test_register_hooks_adds_dashboard_setup_action(): void {
@@ -92,17 +108,7 @@ class UsageWidgetTest extends TestCase {
 	// ── render() — limited tier (free) ───────────────────────────────────────
 
 	public function test_render_shows_plan_label_and_progress_bar_for_free_tier(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			function ( int $user_id, string $key ) use ( $month_key ): string {
-				if ( $month_key === $key ) {
-					return '25';
-				}
-				return '';
-			}
-		);
+		$this->stub_used( 25 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
@@ -123,18 +129,7 @@ class UsageWidgetTest extends TestCase {
 	}
 
 	public function test_render_shows_upgrade_notice_when_above_80_percent(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			function ( int $user_id, string $key ) use ( $month_key ): string {
-				// The built-in limit is 100, so 92 used crosses the 80% threshold.
-				if ( $month_key === $key ) {
-					return '92';
-				}
-				return '';
-			}
-		);
+		$this->stub_used( 92 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
@@ -160,12 +155,7 @@ class UsageWidgetTest extends TestCase {
 	 * @return string Widget HTML.
 	 */
 	private function render_with_used( int $used ): string {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
-		);
+		$this->stub_used( $used );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
@@ -222,21 +212,10 @@ class UsageWidgetTest extends TestCase {
 	// ── render() — unlimited tier (pro_byok) ─────────────────────────────────
 
 	public function test_render_shows_no_credit_limit_message_for_pro_byok(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		// pro_byok lives on the site option now.
 		Functions\when( 'get_option' )->alias(
 			fn( $key, $default = false ) =>
 				'plume_site_tier' === $key ? 'pro_byok' : $default
-		);
-		Functions\when( 'get_user_meta' )->alias(
-			function ( int $user_id, string $key ) use ( $month_key ): string {
-				if ( $month_key === $key ) {
-					return '0';
-				}
-				return '';
-			}
 		);
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
@@ -265,16 +244,14 @@ class UsageWidgetTest extends TestCase {
 	 * @param int        $used      Credits used this month.
 	 */
 	private function stub_registered_site( string $tier, ?array $breakdown, int $used = 25 ): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
-		);
 		$stored = WorkerAnswers::remembered( $tier );
 		Functions\when( 'get_option' )->alias(
 			fn( $key, $default = false ) => match ( $key ) {
 				'plume_worker_config' => $stored,
+				'plume_site_used'    => [
+					'month' => gmdate( 'Y-m' ),
+					'used'  => $used,
+				],
 				'plume_site_token' => 'test-site-token',
 				'plume_site_tier'  => $tier,
 				default            => $default,

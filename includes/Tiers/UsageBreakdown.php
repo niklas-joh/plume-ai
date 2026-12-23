@@ -140,7 +140,7 @@ final class UsageBreakdown {
 		$cached = get_transient( self::LAST_GOOD_TRANSIENT );
 		// The Worker keys months in UTC.
 		if ( ! is_array( $cached ) || ! isset( $cached['months'][0]['month'] )
-			|| gmdate( 'Y-m' ) !== $cached['months'][0]['month'] ) {
+			|| UsageTracker::current_month() !== $cached['months'][0]['month'] ) {
 			return null;
 		}
 

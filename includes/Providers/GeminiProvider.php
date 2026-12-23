@@ -55,17 +55,6 @@ class GeminiProvider extends AbstractProvider {
 	];
 
 	/**
-	 * Tracks whether the proxy handled logging so maybe_log() can skip double-logging.
-	 *
-	 * Mutable flag reset in do_complete() (pro_byok path) and maybe_log() (proxy path).
-	 * PHP does not run concurrent requests on the same instance, so there is no race risk
-	 * in practice; a future async runtime should replace this with a tagged return value.
-	 *
-	 * @var bool
-	 */
-	private bool $proxy_logged = false;
-
-	/**
 	 * Constructor.
 	 *
 	 * @since 1.0.0
@@ -147,8 +136,8 @@ class GeminiProvider extends AbstractProvider {
 
 	/**
 	 * Route completion by key presence:
-	 *   - no API key  → managed proxy (ProxyClient handles usage logging)
-	 *   - own API key → direct Gemini API call (AbstractProvider logs usage)
+	 *   - no API key  → managed proxy (ProxyClient records the credit count)
+	 *   - own API key → direct Gemini API call
 	 *
 	 * @since 1.0.0
 	 * @since 1.12.0 Routes on the configured API key instead of the tier,
@@ -162,28 +151,10 @@ class GeminiProvider extends AbstractProvider {
 			return $this->complete_via_proxy( $request );
 		}
 
-		// Own key configured — direct Gemini API call; AbstractProvider::complete() will log usage.
-		$this->proxy_logged = false;
-		$model              = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
-		$body               = $this->build_body( $request );
-		$raw                = $this->post( "/models/{$model}:generateContent", $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
+		$model = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
+		$body  = $this->build_body( $request );
+		$raw   = $this->post( "/models/{$model}:generateContent", $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
 		return $this->parse_response( $raw, $model );
-	}
-
-	/**
-	 * Suppress AbstractProvider usage logging when the proxy already logged it.
-	 *
-	 * @since 1.0.0
-	 * @param CompletionRequest  $request  The original completion request.
-	 * @param CompletionResponse $response The completed response.
-	 * @return void
-	 */
-	protected function maybe_log( CompletionRequest $request, CompletionResponse $response ): void {
-		if ( $this->proxy_logged ) {
-			$this->proxy_logged = false; // Reset for re-use.
-			return;
-		}
-		parent::maybe_log( $request, $response );
 	}
 
 	/**
@@ -234,9 +205,6 @@ class GeminiProvider extends AbstractProvider {
 			throw new ProviderException( $result->get_error_message(), 'gemini', 0, [], null, $result->get_error_code() );
 		}
 
-		// ProxyClient::chat() already called UsageTracker::log_usage() — flag to suppress parent logging.
-		$this->proxy_logged = true;
-
 		// Build CompletionResponse directly from the proxy's normalised shape { content, usage, model, tool_calls? }.
 		// parse_response() expects the upstream Gemini wire format and cannot handle the normalised response.
 		$worker_model = \sanitize_text_field( $result['model'] ?? '' );
@@ -268,14 +236,11 @@ class GeminiProvider extends AbstractProvider {
 			if ( ! $this->managed_streams() ) {
 				return $this->stream_via_complete( $request, $on_event );
 			}
-			$model              = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
-			$response           = $this->stream_via_proxy( $request, $this->proxy_options( $request, $model ), $model, $on_event, $control );
-			$this->proxy_logged = true; // ProxyClient records the credits; AbstractProvider must not log again.
-			return $response;
+			$model = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
+			return $this->stream_via_proxy( $request, $this->proxy_options( $request, $model ), $model, $on_event, $control );
 		}
-		$this->proxy_logged = false;
-		$model              = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
-		[ $raw, $stopped ]  = $this->stream_request(
+		$model             = ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL;
+		[ $raw, $stopped ] = $this->stream_request(
 			$this->url( "/models/{$model}:streamGenerateContent", [ 'alt' => 'sse' ] ),
 			$this->http_args( $this->build_body( $request ), PLUME_HTTP_TIMEOUT ),
 			new SseParser(),
@@ -284,7 +249,7 @@ class GeminiProvider extends AbstractProvider {
 			$control,
 			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT )
 		);
-		$response           = $this->parse_response( $raw, $model );
+		$response          = $this->parse_response( $raw, $model );
 		return $stopped ? $response->with_partial() : $response;
 	}
 

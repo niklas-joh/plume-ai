@@ -92,7 +92,6 @@ export default function UsageDashboard() {
 	const {
 		used,
 		limit,
-		can_use: canUse,
 		reset_at: resetAt = '',
 		is_low: isLow = false,
 		breakdown = null,
@@ -140,7 +139,6 @@ export default function UsageDashboard() {
 				<UsageQuota
 					used={ used }
 					limit={ limit }
-					canUse={ canUse }
 					resetAt={ resetAt }
 					isLow={ isLow }
 					breakdown={ breakdown }
@@ -158,31 +156,21 @@ export default function UsageDashboard() {
 /**
  * Quota bar, credit count, reset date and, when needed, the ways forward.
  *
- * Exhausted when the Worker says so (`can_use`, kept for compatibility although
- * it is always true since 1.11.0) or when the counter has reached the limit.
- * `used` is the site-wide total the Worker last reported (#1107), or the user's
- * own counter until it has reported this month.
+ * Exhausted when the count has reached the limit. `used` is the site-wide total
+ * the Worker last reported this month (#1107).
  *
  * @param {Object}      props
  * @param {number}      props.used        Credits used this month.
  * @param {number}      props.limit       Monthly credit limit.
- * @param {boolean}     props.canUse      `can_use` from the REST response.
  * @param {string}      props.resetAt     ISO reset moment (`reset_at`).
  * @param {boolean}     props.isLow       Low-credits flag (`is_low`).
  * @param {Object|null} [props.breakdown] Site-wide `breakdown`; adds the
  *                                        "This month on this site: …" line when it has something to say.
  * @return {ReactElement}
  */
-function UsageQuota( {
-	used,
-	limit,
-	canUse,
-	resetAt,
-	isLow,
-	breakdown = null,
-} ) {
+function UsageQuota( { used, limit, resetAt, isLow, breakdown = null } ) {
 	const usedPct = Math.min( 100, ( used / limit ) * 100 );
-	const exhausted = ! canUse || used >= limit;
+	const exhausted = used >= limit;
 	const producedLine = formatProducedLine( breakdown );
 	const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
 		window.plumeData ?? {};

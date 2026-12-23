@@ -9,9 +9,9 @@ import worker from '../src/index';
 import {
 	MAX_TRACKED,
 	MAX_WRITES_PER_DAY,
+	RENEW_FOR_MS,
 	RETRY_MS,
 	TOUCH_EVERY_MS,
-	UNUSED_MS,
 	ToolListKeeper,
 } from '../src/toolListKeeper';
 import { makeEnv } from './helpers/kv-mock';
@@ -214,16 +214,28 @@ describe( 'the keeper', () => {
 		expect( k.alarmAt() ).toBe( NOW + 2 * TOUCH_EVERY_MS );
 	} );
 
-	it( 'drops a list no chat has used for three days and then stops', async () => {
+	it( 'stops renewing three hours after the last chat', async () => {
 		const bodies = stubAnthropic();
 		const k = makeKeeper();
 		await k.keeper.seen( list( 'one' ) );
 		while ( k.alarmAt() !== null ) {
 			await k.ring();
 		}
-		expect( Date.now() ).toBeGreaterThanOrEqual( NOW + UNUSED_MS );
-		expect( Date.now() ).toBeLessThan( NOW + UNUSED_MS + TOUCH_EVERY_MS );
-		expect( bodies.length ).toBeGreaterThan( 80 );
+		expect( bodies ).toHaveLength( 3 );
+		expect( Date.now() ).toBeLessThan( NOW + RENEW_FOR_MS + TOUCH_EVERY_MS );
+	} );
+
+	it( 'renews the list in use, not a quiet one that was heard more often', async () => {
+		const bodies = stubAnthropic();
+		const k = makeKeeper();
+		for ( const word of [ 'one', 'one', 'two', 'two' ] ) {
+			await k.keeper.seen( list( word ) );
+		}
+		vi.advanceTimersByTime( 4 * 60 * 60_000 );
+		await k.keeper.seen( list( 'three' ) );
+		await k.ring();
+		await k.ring();
+		expect( bodies ).toEqual( [ list( 'three' ) ] );
 	} );
 
 	it( 'sends no touch while chats keep using the list', async () => {
@@ -281,9 +293,13 @@ describe( 'the keeper', () => {
 		await k.keeper.seen( list( 'one' ) );
 		for ( let i = 0; i <= MAX_WRITES_PER_DAY; i++ ) {
 			await k.ring();
+			await k.keeper.seen( list( 'one' ) );
 		}
 		expect( bodies ).toHaveLength( MAX_WRITES_PER_DAY );
 		expect( k.alarmAt() ).toBe( Date.UTC( 2026, 11, 11 ) );
+		vi.setSystemTime( Date.UTC( 2026, 11, 11 ) );
+		await k.keeper.seen( list( 'one' ) );
+		await k.ring();
 		await k.ring();
 		expect( bodies ).toHaveLength( MAX_WRITES_PER_DAY + 1 );
 	} );

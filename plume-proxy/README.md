@@ -259,13 +259,15 @@ The dev Worker has its own KV namespace, so repeat either command with `--env de
 Anthropic's prompt cache is shared by every site, because they all send through one account and the
 tool list comes first in each request. A streamed chat call on a plan's default model, whose tools
 are all Plume's own (`src/chat-tool-names.json`), stores that list for an hour, and each further chat starts the hour
-again. When no chat has used a list for about 50 minutes, the `ToolListKeeper` Durable Object renews
-it with a request that asks for no reply (`max_tokens: 0`), so the next chat reads it instead of
-storing it again. It keeps tool definitions and model settings only, never a site key, a message or
-system text. No site is charged for a renewal.
+again. In a gap between chats, the `ToolListKeeper` Durable Object renews it about every 50 minutes
+with a request that asks for no reply (`max_tokens: 0`), so the next chat reads it instead of
+storing it again. It stops three hours after the last chat: chats through the day keep the list
+stored, while an idle Worker, or one person testing now and then, causes only a few renewals. It
+keeps tool definitions and model settings only, never a site key, a message or system text. No site
+is charged for a renewal.
 
 It limits itself: it renews 2 lists at most (those heard in the last day, then the most often heard,
-from up to 8 it remembers), none unused for 3 days, 3 renewals a day that have to store a list again,
+from up to 8 it remembers, which it forgets after 3 unused days), 3 renewals a day that have to store a list again,
 and 200,000 input token equivalents of renewals a month (read x 0.05, stored x 2). Past a limit it
 stops renewing until the next day or month. Look for `tool_list_keeper:` in the logs: `touched` should
 show tokens read and none written.

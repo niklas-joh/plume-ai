@@ -5,10 +5,11 @@
  *
  * Every managed site sends through one Anthropic account, and the tool list comes first in each
  * request, so one stored copy serves every site with the same list. A chat call stores it for an
- * hour, and each further use starts the hour again. When no chat has used a list for a while, this
- * Durable Object asks for it, with `max_tokens: 0`, before the hour is up. Only tool definitions,
- * the model and its settings are stored: no site key, message or system text. A signed site chooses
- * what it sends, so the limits below are hard.
+ * hour, and each further use starts the hour again. In a gap between chats this Durable Object asks
+ * for it, with `max_tokens: 0`, before the hour is up, for up to RENEW_FOR_MS after the last chat.
+ * A service with chats through the day keeps it stored; one person testing now and then causes only
+ * a few renewals. Only tool definitions, the model and its settings are stored: no site key, message
+ * or system text. A signed site chooses what it sends, so the limits below are hard.
  *
  * KV `config:models` `keep_tools_ready: false` turns it off.
  *
@@ -29,7 +30,10 @@ export const TOUCH_EVERY_MS = 50 * MINUTE_MS;
 /** Wait before retrying a touch that failed for a passing reason. @since NEXT_VERSION */
 export const RETRY_MS = 5 * MINUTE_MS;
 
-/** A list no chat has used for this long is dropped. @since NEXT_VERSION */
+/** A list no chat has used for this long is not renewed until a chat uses it again. @since NEXT_VERSION */
+export const RENEW_FOR_MS = 3 * 60 * MINUTE_MS;
+
+/** A list no chat has used for this long is forgotten. @since NEXT_VERSION */
 export const UNUSED_MS = 3 * DAY_MS;
 
 /** Most lists touched: those heard in the last day, then the most often heard. @since NEXT_VERSION */
@@ -72,6 +76,7 @@ const KEPT_NAMES: ReadonlySet< string > = new Set( names.tools );
 interface ListRow extends Record< string, SqlStorageValue > {
 	fingerprint: string;
 	touch: string;
+	seen_at: number;
 	due_at: number;
 }
 
@@ -222,7 +227,7 @@ export class ToolListKeeper extends DurableObject< Env > {
 	private ranked( now: number ): ListRow[] {
 		return this.ctx.storage.sql
 			.exec< ListRow >(
-				'SELECT fingerprint, touch, due_at FROM lists ORDER BY (seen_at > ?) DESC, hits DESC, seen_at DESC',
+				'SELECT fingerprint, touch, seen_at, due_at FROM lists ORDER BY (seen_at > ?) DESC, hits DESC, seen_at DESC',
 				now - DAY_MS
 			)
 			.toArray();
@@ -259,10 +264,10 @@ export class ToolListKeeper extends DurableObject< Env > {
 			sql.exec( 'DELETE FROM lists' );
 			return null;
 		}
-		const rows = this.ranked( now );
+		const recent = this.ranked( now ).filter( ( row ) => row.seen_at > now - RENEW_FOR_MS );
 		let next: number | null = null;
 		let dropped = 0;
-		for ( const row of rows.slice( 0, MAX_LISTS ) ) {
+		for ( const row of recent.slice( 0, MAX_LISTS ) ) {
 			let due = row.due_at;
 			// A minute's grace, so a list added just before the alarm is not left past its hour.
 			if ( due <= now + MINUTE_MS ) {
@@ -284,7 +289,7 @@ export class ToolListKeeper extends DurableObject< Env > {
 			next = next === null ? due : Math.min( next, due );
 		}
 		// A list that moves up after a drop still needs the alarm.
-		return next ?? ( rows.length > dropped ? now + TOUCH_EVERY_MS : null );
+		return next ?? ( recent.length > dropped ? now + TOUCH_EVERY_MS : null );
 	}
 
 	/**
@@ -358,10 +363,10 @@ export class ToolListKeeper extends DurableObject< Env > {
 	}
 }
 
-/** Read and JSON-parse `config:models` from KV. Returns null when absent; throws on a parse error. */
-async function readModelsConfigKv( env: Env ): Promise< Record< string, unknown > | null > {
+/** Read and JSON-parse `config:models` from KV. Empty when absent; throws on a parse error. */
+async function readModelsConfigKv( env: Env ): Promise< Record< string, unknown > > {
 	const raw = await env.USAGE_KV.get( 'config:models' );
-	return raw ? ( JSON.parse( raw ) as Record< string, unknown > ) : null;
+	return raw ? ( JSON.parse( raw ) as Record< string, unknown > ) : {};
 }
 
 /**
@@ -373,7 +378,7 @@ async function readModelsConfigKv( env: Env ): Promise< Record< string, unknown 
 async function switchedOff( env: Env ): Promise< boolean > {
 	try {
 		const config = await readModelsConfigKv( env );
-		return ! keepSwitchOn( config?.keep_tools_ready );
+		return ! keepSwitchOn( config.keep_tools_ready );
 	} catch {
 		return true;
 	}
